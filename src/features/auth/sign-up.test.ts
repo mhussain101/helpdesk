@@ -1,17 +1,23 @@
 // Runs the real sign-up against a real Postgres (PGlite, in memory). No mocks.
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
 import { member, organization, user } from "@/db/schema";
 import { createAuth, type Auth } from "@/lib/auth";
+import { fileMailer } from "@/lib/mailer";
 import { signUpOwner } from "./sign-up";
 
 let db: Db;
 let auth: Auth;
+let emailDir: string;
 
 beforeEach(async () => {
+  emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   db = await createPgliteDb("memory://");
-  auth = createAuth(db, { nextjs: false });
+  auth = createAuth(db, { mailer: fileMailer(emailDir), nextjs: false });
 });
 
 const valid = { email: "Priya@Example.com", password: "correct-horse-1", workspaceName: "Acme Support" };
@@ -31,8 +37,9 @@ describe("signUpOwner", () => {
     expect(memberships).toEqual([{ role: "owner", name: "Acme Support" }]);
   });
 
-  it("lets the new owner sign in with the same password", async () => {
+  it("lets the new owner sign in with the same password once verified", async () => {
     await signUpOwner({ auth, db }, valid);
+    await db.update(user).set({ emailVerified: true });
     const signedIn = await auth.api.signInEmail({ body: { email: "priya@example.com", password: valid.password } });
     expect(signedIn.user.email).toBe("priya@example.com");
   });

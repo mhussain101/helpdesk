@@ -1,31 +1,89 @@
 // The Release 0 promise, clicked through in a real browser:
-// sign up → empty inbox → sign out → sign in → inbox again.
-import { expect, test } from "@playwright/test";
+// sign up → check your email → verify → inbox → sign out → sign in → inbox again.
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { readCapturedEmails } from "../src/lib/captured-emails";
 
-test("a new owner can sign up, sign out and sign back in", async ({ page }) => {
-  const email = `owner-${Date.now()}@example.com`;
-  const password = "correct-horse-1";
+const password = "correct-horse-1";
 
+async function signUp(page: Page, email: string) {
   await page.goto("/");
   await page.getByRole("link", { name: "Create your helpdesk" }).click();
-
   await page.getByLabel("Work email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByLabel("Workspace name").fill("Smoke Test Co");
   await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+}
 
+/** The verification link from the email captured for this address. */
+async function linkFor(email: string): Promise<string> {
+  await expect.poll(async () => (await readCapturedEmails()).some((m) => m.to === email)).toBe(true);
+  const mail = (await readCapturedEmails()).filter((m) => m.to === email).at(-1)!;
+  return mail.text.match(/https?:\/\/\S+/)![0];
+}
+
+async function signIn(page: Page, email: string) {
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+test("a new owner can sign up, verify, sign out and sign back in", async ({ page }) => {
+  const email = `owner-${Date.now()}@example.com`;
+  await signUp(page, email);
+  await expect(page.getByText(email)).toBeVisible();
+  await expect(page.getByText("The link works for 24 hours.")).toBeVisible();
+
+  // The inbox is closed until verified.
+  await page.goto("/inbox");
+  await expect(page).toHaveURL(/\/check-email/);
+
+  await page.goto(await linkFor(email));
   await expect(page).toHaveURL(/\/inbox$/);
   await expect(page.getByText("Smoke Test Co")).toBeVisible();
   await expect(page.getByText("No tickets yet.")).toBeVisible();
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
-
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await signIn(page, email);
   await expect(page).toHaveURL(/\/inbox$/);
   await expect(page.getByText("Smoke Test Co")).toBeVisible();
+});
+
+test("the link opened in another browser verifies but still needs the password", async ({ page, browser }: { page: Page; browser: Browser }) => {
+  const email = `other-${Date.now()}@example.com`;
+  await signUp(page, email);
+  const link = await linkFor(email);
+
+  const other = await (await browser.newContext()).newPage();
+  await other.goto(link);
+  await expect(other).toHaveURL(/\/sign-in/);
+  await expect(other.getByText("Email address verified")).toBeVisible();
+  await expect(other.getByLabel("Email")).toHaveValue(email);
+  await other.goto("/inbox");
+  await expect(other).toHaveURL(/\/sign-in$/);
+  await other.goBack();
+  await signIn(other, email);
+  await expect(other).toHaveURL(/\/inbox$/);
+});
+
+test("signing in before verifying shows the holding page", async ({ page, browser }: { page: Page; browser: Browser }) => {
+  const email = `early-${Date.now()}@example.com`;
+  await signUp(page, email);
+  const other = await (await browser.newContext()).newPage();
+  await other.goto("/sign-in");
+  await signIn(other, email);
+  await expect(other.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  // The restricted session keeps every protected page on the holding page until verified.
+  await other.goto("/inbox");
+  await expect(other).toHaveURL(/\/check-email/);
+  await expect(other.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await expect(other.getByText(email)).toBeVisible();
+
+  // Verifying (here in the sign-up browser) opens the inbox for the signed-in second browser too.
+  await page.goto(await linkFor(email));
+  await other.goto("/inbox");
+  await expect(other).toHaveURL(/\/inbox$/);
 });
 
 test("the inbox sends signed-out visitors to sign in", async ({ page }) => {

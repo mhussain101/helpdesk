@@ -8,6 +8,20 @@
       "when": 1797697569065,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797713554047,
+      "tag": "0001_sour_ghost_rider",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797713554514,
+      "tag": "0002_verify_existing_users",
+      "breakpoints": true
     }
   ]
 }

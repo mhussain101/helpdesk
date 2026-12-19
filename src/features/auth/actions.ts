@@ -1,11 +1,12 @@
 "use server";
 
 import { APIError } from "better-auth/api";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
 import { getAuth } from "@/lib/auth";
 import { signUpOwner, type FieldErrors } from "./sign-up";
+import { PENDING_COOKIE } from "./verification";
 
 export type SignUpState = { fieldErrors: FieldErrors; values: { email: string; workspaceName: string } };
 
@@ -19,7 +20,15 @@ export async function signUpAction(_prev: SignUpState, formData: FormData): Prom
     { ...values, password: String(formData.get("password") ?? "") },
   );
   if (!result.ok) return { fieldErrors: result.fieldErrors, values };
-  redirect("/inbox");
+  // Remember this browser, so the emailed link can sign it straight in. Only a random secret goes in the cookie.
+  (await cookies()).set(PENDING_COOKIE, result.pendingSecret, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: 24 * 60 * 60,
+    path: "/",
+  });
+  redirect(`/check-email?email=${encodeURIComponent(result.email)}`);
 }
 
 export type SignInState = { error: string | null; email: string };
@@ -28,18 +37,22 @@ export async function signInAction(_prev: SignInState, formData: FormData): Prom
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
   if (!email || !password) return { error: "Enter your email and password", email };
+  let verified: boolean;
   try {
     const auth = await getAuth();
-    await auth.api.signInEmail({ body: { email, password }, headers: await headers() });
+    const result = await auth.api.signInEmail({ body: { email, password }, headers: await headers() });
+    verified = result.user.emailVerified;
   } catch (error) {
     if (error instanceof APIError) return { error: "Email or password is wrong", email };
     throw error;
   }
-  redirect("/inbox");
+  // The password was right, so a session is open. Until verified it reaches only the holding page.
+  redirect(verified ? "/inbox" : `/check-email?email=${encodeURIComponent(email)}`);
 }
 
 export async function signOutAction(): Promise<void> {
   const auth = await getAuth();
-  await auth.api.signOut({ headers: await headers() });
+  await auth.api.signOut({ headers: await headers() }).catch(() => undefined);
+  (await cookies()).delete(PENDING_COOKIE);
   redirect("/sign-in");
 }
