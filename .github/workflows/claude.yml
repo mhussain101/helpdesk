@@ -49,6 +49,10 @@ jobs:
           additional_permissions: |
             actions: read
 
+          # TEMPORARY: print Claude's full output in the job log, to see why its `git push`
+          # was refused with a 403 on issue #4. Remove once the cause is known.
+          show_full_output: true
+
           # Optional: Give a custom prompt to Claude. If this is not specified, Claude will perform the instructions specified in the comment that tagged it.
           # prompt: 'Update the pull request description to include a summary of changes.'
 
