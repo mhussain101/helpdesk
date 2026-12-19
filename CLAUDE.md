@@ -38,3 +38,17 @@ Next.js 16 App Router (`src/app`), TypeScript, Tailwind 4, Drizzle ORM on Postgr
 - Product decisions belong to the owner: if a ticket leaves a rule open, ask. Don't invent one.
 - Work on a branch, open a PR, never push to `main`. Never merge: the owner merges after checking the Vercel preview.
 - PR description: what a user can now do, how to check it on the preview, and the requirement IDs covered.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live in GitHub Issues for mhussain101/helpdesk (gh CLI). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default roles, label = role name: needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
