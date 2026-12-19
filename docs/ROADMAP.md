@@ -11,25 +11,34 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 ## Release 0: Walking skeleton (target: day 1–2)
 *Proves the pipeline end to end: code → PR → CI → preview → production.*
 
-- [ ] Next.js app deployed on Vercel at a real URL, with a "Helpdesk" landing page
-- [ ] CI (lint, typecheck, unit test, build) required on `main`
+- [x] Next.js app deployed on Vercel at a real URL (https://chatnow.help), with a landing page
+- [ ] CI (lint, typecheck, unit test, build) required on `main` (CI runs on every PR; *required* needs GitHub Pro or a public repo)
 - [x] Drizzle set up with a first migration (auth + workspace tables); PGlite locally and in CI
-- [ ] Neon connected on Vercel
+- [x] Neon connected on Vercel (Frankfurt, functions in `fra1`)
 - [x] Sign up (email, password, workspace name) → lands on an **empty inbox page** showing the workspace name
 - [x] Sign in / sign out
 - [x] One Playwright smoke test: sign up → see empty inbox
 
 ## Release 1: Safe sign-up (≈ week 1)
-*Slice 1 rules, added one ticket at a time on top of the skeleton.*
+*Spec: issue #3. Tickets #4–#13. Decisions from the Release 1 grilling (19 Dec) are in `docs/requirements/baseline.md` §1a.*
 
-- [ ] Workspace subdomain picked at sign-up: rules, reserved names, race-safe uniqueness (TEN-01, D81)
-- [ ] Password rule: 8+ characters with a capital, number and symbol; breached-password list (D73)
-- [ ] Email verification: link valid 24 hours, "Check your email" holding page (D72, D74, D77)
-- [ ] Holding page: resend (1-minute wait, 3 per day), change address (3 max), 5 presses per hour per IP (D79, D82, D84, D87)
-- [ ] 3 wrong passwords lock the account; "account locked" email; reset link valid 60 minutes (D69, D71, IAM-01)
-- [ ] Field-level form errors in the agreed style (D61, D62)
-- [ ] Audit rows written for sign-in, failed sign-in and sign-out (D8, D9)
-- [ ] Unfinished sign-ups deleted after 7 days (D65)
+- [ ] #4 Verify your email before the inbox (D72, D74, D77, D84)
+- [ ] #5 Send the email again: 1-minute wait, 3 per 24 hours, only the newest link works (D82)
+- [ ] #6 Don't reveal existing accounts at sign-up
+- [ ] #7 Choose your workspace address (TEN-01, D81)
+- [ ] #8 Timezone on sign-up (D74)
+- [ ] #9 Password rule: 10+ characters, leaked passwords refused
+- [ ] #10 Forgot password: 60-minute single-use link (IAM-01)
+- [ ] #11 Lock after 5 wrong passwords for 15 minutes, email at each lock
+- [ ] #12 Per-IP sign-in limit: 20 failed per 15 minutes
+- [ ] #13 12-hour idle sign-out (D65)
+
+## Release 1b: Sign-up tidy-up (after Release 1)
+- [ ] "Change email address" on the holding page, 3 changes max (D79)
+- [ ] At most 5 holding-page button presses an hour per IP (D87)
+- [ ] Unfinished sign-ups deleted after 7 days; 3 sign-ups per email per day (D65)
+- [ ] Audit rows for sign-in, failed sign-in and sign-out (D8, D9)
+- Candidates not yet discussed: email typo suggestion (D67), support email line on the holding page (D82), "Demo environment" notice (PRIV-03)
 
 ## Release 2: Tickets (≈ week 2)
 *An agent can run their support from this.*
@@ -76,8 +85,8 @@ In that order unless customer conversations say otherwise.
 
 | Decision | Needed by | Default if you don't decide |
 | --- | --- | --- |
-| Product name and domain | Release 1 (subdomains, sender address) | Build on the `*.vercel.app` URL with workspace in the path; switch to subdomains when the domain is bought |
-| Owner must set up two-factor before first use? | Release 4 | No. Two-factor is required for everyone from Release 4 on. |
-| Hosting region (EU) | Before the first real customer | Vercel + Neon in Frankfurt (`eu-central-1`) from day one |
+| Product name and domain | Before Release 3 (workspace addresses start serving pages) | Working name **ChatNow** on test domain `chatnow.help`. Domain and sender are settings, so the swap needs no code change. "Axon" was considered and dropped (trademark risk). |
+| Owner must set up two-factor before first use? | Decided | No. Two-factor arrives for everyone in Release 4. |
+| Hosting region (EU) | Decided | Vercel functions `fra1` + Neon Frankfurt (`eu-central-1`); Resend in Ireland (`eu-west-1`) |
 | Pricing | Before the first real customer | Not needed to build |
 | Chat open questions (baseline §8, items 5–7) | Release 6 grilling | |
