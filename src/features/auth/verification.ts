@@ -24,6 +24,11 @@ export async function startPendingVerification(db: Db, userId: string): Promise<
   return secret;
 }
 
+/** Where a signed-in person must go instead of a protected page: the holding page until verified, else null. */
+export function holdingPageFor(user: { email: string; emailVerified: boolean }): string | null {
+  return user.emailVerified ? null : `/check-email?email=${encodeURIComponent(user.email)}`;
+}
+
 /** The unverified email this browser signed up with, or null. */
 export async function pendingEmail(db: Db, secret: string | undefined): Promise<string | null> {
   if (!secret) return null;

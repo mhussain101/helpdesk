@@ -10,7 +10,7 @@ import { createAuth, type Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer } from "@/lib/mailer";
 import { signUpOwner } from "./sign-up";
-import { pendingEmail, verifyLink } from "./verification";
+import { holdingPageFor, pendingEmail, verifyLink } from "./verification";
 
 let db: Db;
 let auth: Auth;
@@ -46,11 +46,52 @@ describe("sign-up", () => {
     expect(row.emailVerified).toBe(false);
   });
 
-  it("refuses sign-in until the email is verified", async () => {
+  it("opens a restricted session on sign-in before verifying, and a full one after", async () => {
+    const { userId, token } = await signUp();
+    await expect(auth.api.signInEmail({ body: { email: input.email, password: "wrong-password" } })).rejects.toThrow();
+    expect(await sessionsFor(userId)).toHaveLength(0);
+
+    const early = await auth.api.signInEmail({ body: { email: input.email, password: input.password } });
+    expect(await sessionsFor(userId)).toHaveLength(1);
+    // A protected page sends this person to the holding page, not to sign-in.
+    expect(holdingPageFor(early.user)).toBe(`/check-email?email=${encodeURIComponent(input.email)}`);
+
+    await verifyLink({ auth, db }, { token });
+    const later = await auth.api.signInEmail({ body: { email: input.email, password: input.password } });
+    expect(holdingPageFor(later.user)).toBeNull();
+  });
+
+  it("has no public send-verification-email: it sends nothing", async () => {
     await signUp();
-    await expect(auth.api.signInEmail({ body: { email: input.email, password: input.password } })).rejects.toMatchObject({
-      status: "FORBIDDEN",
-    });
+    const before = (await readCapturedEmails(emailDir)).length;
+    const response = await auth.handler(
+      new Request("http://localhost:3000/api/auth/send-verification-email", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "http://localhost:3000" },
+        body: JSON.stringify({ email: input.email }),
+      }),
+    );
+    expect(response.status).toBe(404);
+    expect(await readCapturedEmails(emailDir)).toHaveLength(before);
+  });
+
+  it("gives openSession no web address and opens no session through the handler", async () => {
+    const { userId, token } = await signUp();
+    await verifyLink({ auth, db }, { token });
+    for (const p of ["open-session", "openSession", "open_session", ""]) {
+      for (const method of ["GET", "POST"]) {
+        const response = await auth.handler(
+          new Request(`http://localhost:3000/api/auth/${p}`, {
+            method,
+            headers: { "content-type": "application/json", origin: "http://localhost:3000" },
+            ...(method === "POST" ? { body: JSON.stringify({ userId }) } : {}),
+          }),
+        );
+        expect(response.status).toBe(404);
+        expect(response.headers.get("set-cookie")).toBeNull();
+      }
+    }
+    expect(await sessionsFor(userId)).toHaveLength(0);
   });
 });
 

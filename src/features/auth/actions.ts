@@ -37,18 +37,17 @@ export async function signInAction(_prev: SignInState, formData: FormData): Prom
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
   if (!email || !password) return { error: "Enter your email and password", email };
+  let verified: boolean;
   try {
     const auth = await getAuth();
-    await auth.api.signInEmail({ body: { email, password }, headers: await headers() });
+    const result = await auth.api.signInEmail({ body: { email, password }, headers: await headers() });
+    verified = result.user.emailVerified;
   } catch (error) {
-    // Better Auth checks the password before it checks verification, so this person knows the password.
-    if (error instanceof APIError && error.body?.code === "EMAIL_NOT_VERIFIED") {
-      redirect(`/check-email?email=${encodeURIComponent(email)}`);
-    }
     if (error instanceof APIError) return { error: "Email or password is wrong", email };
     throw error;
   }
-  redirect("/inbox");
+  // The password was right, so a session is open. Until verified it reaches only the holding page.
+  redirect(verified ? "/inbox" : `/check-email?email=${encodeURIComponent(email)}`);
 }
 
 export async function signOutAction(): Promise<void> {

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readCapturedEmails } from "./captured-emails";
 import { createMailer, fileMailer, resendMailer } from "./mailer";
 
-const mail = { to: "a@example.com", subject: "Hi", text: "Body" };
+const mail = { to: "a@example.com", subject: "Hi", text: "Body", html: "<p>Body</p>" };
 
 describe("fileMailer", () => {
   it("captures each email as a file", async () => {
@@ -14,6 +14,7 @@ describe("fileMailer", () => {
     await fileMailer(dir).send({ ...mail, subject: "Second" });
     expect(await readdir(dir)).toHaveLength(2);
     expect((await readCapturedEmails(dir)).map((m) => m.subject).sort()).toEqual(["Hi", "Second"]);
+    expect((await readCapturedEmails(dir))[0]).toMatchObject({ text: "Body", html: "<p>Body</p>" });
   });
 });
 
@@ -25,7 +26,11 @@ describe("resendMailer", () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("https://api.resend.com/emails");
     expect(init.headers.Authorization).toBe("Bearer re_key");
-    expect(JSON.parse(init.body)).toMatchObject({ from: "Help <help@x.com>", to: ["a@example.com"], subject: "Hi" });
+    expect(JSON.parse(init.body)).toMatchObject({ from: "Help <help@x.com>", to: ["a@example.com"],
+      subject: "Hi",
+      text: "Body",
+      html: "<p>Body</p>",
+    });
   });
 
   it("fails loudly when Resend refuses", async () => {

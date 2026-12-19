@@ -46,12 +46,12 @@ export function verificationLink(token: string): string {
   return `${appUrl()}/verify-email?token=${encodeURIComponent(token)}`;
 }
 
-// An endpoint with no path has no web address: only server code (auth.api.openSession) can call it.
+// A server-only endpoint has no web address: only server code (auth.api.openSession) can call it.
 // It opens a session for a user whose email link was just verified in the browser that signed up.
 const openSessionPlugin = {
   id: "open-session",
   endpoints: {
-    openSession: createAuthEndpoint({ method: "POST", body: z.object({ userId: z.string() }) }, async (ctx) => {
+    openSession: createAuthEndpoint.serverOnly({ method: "POST", body: z.object({ userId: z.string() }) }, async (ctx) => {
       const found = await ctx.context.internalAdapter.findUserById(ctx.body.userId);
       if (!found || !found.emailVerified) return ctx.json({ ok: false });
       const session = await ctx.context.internalAdapter.createSession(found.id);
@@ -68,7 +68,11 @@ export function createAuth(db: Db, { mailer, nextjs = true }: { mailer: Mailer; 
     secret: secret(),
     trustedOrigins: trustedOrigins(),
     database: drizzleAdapter(db, { provider: "pg", schema }),
-    emailAndPassword: { enabled: true, requireEmailVerification: true },
+    // Sign-in works before verification, but opens only a restricted session: requireUser sends such a
+    // person to the holding page. Sign-up itself opens no session (autoSignIn: false).
+    emailAndPassword: { enabled: true, autoSignIn: false },
+    // Closed until ticket #5 adds resend with D82's wait and daily limit. Server code can still call it.
+    disabledPaths: ["/send-verification-email"],
     emailVerification: {
       sendOnSignUp: true,
       expiresIn: VERIFICATION_LINK_SECONDS,
@@ -78,6 +82,7 @@ export function createAuth(db: Db, { mailer, nextjs = true }: { mailer: Mailer; 
           to: user.email,
           subject: "Confirm your email address",
           text: `Confirm your email address to open your helpdesk:\n\n${verificationLink(token)}\n\nThe link works for 24 hours.`,
+          html: `<p>Confirm your email address to open your helpdesk:</p><p><a href="${verificationLink(token)}">Confirm your email address</a></p><p>The link works for 24 hours.</p>`,
         });
       },
     },

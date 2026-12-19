@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-export type Mail = { to: string; subject: string; text: string };
+export type Mail = { to: string; subject: string; text: string; html: string };
 export type Mailer = { send(mail: Mail): Promise<void> };
 
 export const EMAIL_DIR = path.join(process.cwd(), ".data", "emails");
@@ -26,7 +26,7 @@ export function resendMailer(opts: { apiKey: string; from: string; fetch?: typeo
       const response = await doFetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { Authorization: `Bearer ${opts.apiKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ from: opts.from, to: [mail.to], subject: mail.subject, text: mail.text }),
+        body: JSON.stringify({ from: opts.from, to: [mail.to], subject: mail.subject, text: mail.text, html: mail.html }),
       });
       if (!response.ok) throw new Error(`Resend refused the email (${response.status})`);
     },

@@ -6,7 +6,7 @@ import { connection } from "next/server";
 import { getDb } from "@/db/client";
 import { member, organization } from "@/db/schema";
 import { getAuth } from "@/lib/auth";
-import { PENDING_COOKIE, pendingEmail } from "./verification";
+import { PENDING_COOKIE, holdingPageFor, pendingEmail } from "./verification";
 
 export type CurrentUser = {
   id: string;
@@ -27,6 +27,10 @@ export async function requireUser(): Promise<CurrentUser> {
     const email = await pendingEmail(db, (await cookies()).get(PENDING_COOKIE)?.value);
     redirect(email ? `/check-email?email=${encodeURIComponent(email)}` : "/sign-in");
   }
+
+  // Signed in but not verified: a restricted session that reaches only the holding page.
+  const holdingPage = holdingPageFor(session.user);
+  if (holdingPage) redirect(holdingPage);
 
   const [workspace] = await db
     .select({ id: organization.id, name: organization.name, slug: organization.slug, role: member.role })

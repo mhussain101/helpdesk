@@ -74,8 +74,16 @@ test("signing in before verifying shows the holding page", async ({ page, browse
   await other.goto("/sign-in");
   await signIn(other, email);
   await expect(other.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  // The restricted session keeps every protected page on the holding page until verified.
   await other.goto("/inbox");
-  await expect(other).toHaveURL(/\/sign-in$/);
+  await expect(other).toHaveURL(/\/check-email/);
+  await expect(other.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await expect(other.getByText(email)).toBeVisible();
+
+  // Verifying (here in the sign-up browser) opens the inbox for the signed-in second browser too.
+  await page.goto(await linkFor(email));
+  await other.goto("/inbox");
+  await expect(other).toHaveURL(/\/inbox$/);
 });
 
 test("the inbox sends signed-out visitors to sign in", async ({ page }) => {
