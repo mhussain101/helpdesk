@@ -1,0 +1,40 @@
+# Helpdesk
+
+A multi-tenant help desk (shared inbox for email, web form and live chat) for support teams of 2–25 agents.
+Built by one founder, shipped one vertical slice at a time.
+
+@AGENTS.md
+
+## Where things are
+
+- What to build next: GitHub Issues labelled `ready-for-agent`. Order and scope: `docs/ROADMAP.md`.
+- Product rules (password rules, link lifetimes, wording, limits): `docs/requirements/baseline.md`.
+  Rules cite IDs like `D73` or `TKT-09`. Follow the rule; if a ticket and the baseline disagree, ask.
+- How we work day to day: `docs/HOW-WE-WORK.md`.
+
+## Stack
+
+Next.js 16 App Router (`src/app`), TypeScript, Tailwind 4, Drizzle ORM on Postgres, Better Auth
+(email + password, its `organization` plugin = our "workspace"), Vitest, Playwright. Hosted on Vercel with Neon.
+
+- `src/db/schema.ts`: all tables. After changing it run `npm run db:generate` and commit the new file in `drizzle/`.
+- `src/db/client.ts`: `getDb()`. Uses `DATABASE_URL` if set, else PGlite (local Postgres in `.data/pglite`).
+- `src/lib/auth.ts`: `getAuth()` / `createAuth(db)`.
+- `src/features/<area>/`: the logic for a feature, its server actions and its tests, kept together.
+  Pages in `src/app` stay thin and call into `src/features`.
+
+## Commands
+
+- `npm run dev`: app on http://localhost:3000, no setup needed
+- `npm run check`: lint + typecheck + unit/integration tests. Run before every commit.
+- `npm run test:e2e`: browser tests (builds the app first)
+
+## Rules
+
+- Every ticket is a vertical slice: the table, logic and screen a user needs, and nothing for later tickets.
+- Test-first (`/tdd`). Integration tests use a real database: `createPgliteDb("memory://")`. Don't mock the database.
+- Each slice adds or extends one Playwright test that clicks through what the user can now do.
+- No new dependency, service, abstraction or infrastructure unless the ticket in hand needs it. Say why in the PR.
+- Product decisions belong to the owner: if a ticket leaves a rule open, ask. Don't invent one.
+- Work on a branch, open a PR, never push to `main`. Never merge: the owner merges after checking the Vercel preview.
+- PR description: what a user can now do, how to check it on the preview, and the requirement IDs covered.

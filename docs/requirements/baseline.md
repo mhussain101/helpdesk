@@ -1,0 +1,400 @@
+# Helpdesk + Live Chat: requirements baseline for the rebuild
+
+Distilled on 19 Dec 2026 from the first attempt (the old `ProjectsPortfolio101/helpdesk` repo). The
+original files cited below (`docs/prd/PRD.md`, `docs/planning/...`) are kept outside this repo in
+`~/Documents/helpdesk-archive/helpdesk-docs-and-plan.tar.gz`. This keeps the product rules and drops the process. Where the old PRD and a later decision disagree, the later
+decision wins and both are cited.
+
+How to read the sources:
+
+- `PRD` = `docs/prd/PRD.md` (6,989 lines, last revised 13 Dec). Story IDs such as `TKT-03` are stable.
+- `D##` = `docs/planning/step2-decisions.md` (D1 to D90, 11 to 18 Dec). These are newer than the PRD,
+  and many were never written back into it (e.g. the PRD still says "12+ character password" and
+  "resend option"; D73 and D79 replace both).
+- `C##` = chat redesign and design decisions 1a to 27 in `docs/planning/chat-redesign-decisions.md`.
+- `FM` = `docs/prd/feature-map.md` (MVP / V1 / Later / Won't tags for about 180 features).
+
+---
+
+## 1. The product in one paragraph
+
+A multi-tenant help desk with live chat for small and medium businesses with 2 to 25 support agents
+(ecommerce, SaaS, agencies), aimed at UK and EU customers first (GDPR from day one). A business signs up,
+gets its own workspace at `name.<product-domain>`, connects its support email, puts a chat widget on its
+site, and its agents work every email, web form request and chat from one shared inbox. The pitch: Zendesk's
+admin model (groups, custom fields, views, macros, triggers, automations, an SLA policy) with its sharp
+edges removed, live chat included in every plan rather than a paid extra, a versioned multilingual
+knowledge base, and AI that drafts and summarises for agents but never answers customers on its own
+(PRD §1, C9). The old plan's phases: **MVP** = everything tagged MVP in the feature map (about 90 stories
+in 11 epics, PRD §4), built in phases P0 Foundations, P1 Core ticketing, P2 Real-time chat, P3 Automation
+and SLAs, P4 Knowledge base, P5 AI, P6 Integrations, privacy and reporting, over 8 to 12 weeks. **V1** = the
+2 to 3 months after MVP (customer-facing AI agent first, Google/Apple sign-in, passkeys, WhatsApp, CSAT
+on tickets, merge tickets, agent SSO, public API keys, operator console). **Later / Won't** are listed in FM.
+No billing, plans or seat limits in the MVP. Demo data only until a "go to EU cloud" step.
+
+## 2. Roles and personas (PRD §2, §17)
+
+| Persona | Role in product | What they need |
+| --- | --- | --- |
+| Priya | **Owner** of a workspace (founder / head of ops, 12-person ecommerce brand) | Set up in an afternoon; trust data is safe; see whether support improves. Only role that can change retention, transfer ownership, delete the workspace. |
+| Marco | **Admin** (support lead, 8 agents) | Build predictable rules, test them before saving; manage agents, groups, fields; privacy requests. |
+| Aisha | **Agent** (40 to 80 tickets a day, email and chat at once) | One queue, fast replies, customer context, no collisions with colleagues, chats that never drop. |
+| Tom | **End user / customer** of the business | Quick answer (ideally self-service), no repeating himself, chat that survives reloads, one place to see his requests. |
+| Developer at the business | Integrator | One script tag for the widget, signed visitor identity, signed webhooks. |
+| Mohsin | **Platform operator** | A list of workspaces and their user counts (D80). Deferred to after the first real customer (D83); until then support tasks run from written runbooks (D68, D86). |
+
+Roles are bundles of capabilities (PRD §17 matrix). Agent ticket scope is one of: all tickets, my groups'
+tickets, tickets assigned to me (IAM-06). Admins cannot change retention or delete the workspace (security
+rule, PRD §17 note).
+
+## 3. Features as vertical slices, thinnest first
+
+Each slice is something a real person can use end to end. Order is a recommendation for the rebuild, not
+the old phase order. Rules listed are the ones already decided; cite before changing.
+
+### Slice 1: Sign up, verify, sign in (one owner, one workspace, empty inbox)
+
+User story: *As Priya, I sign up with my email and a password, name my workspace, confirm my email, and land
+in my own (empty) inbox at `acme.<domain>`; I can sign out and back in, and reset a forgotten password.*
+
+- Sign-up page asks for email and password on the same page, plus workspace name, subdomain and
+  timezone (D74, PRD TEN-01). After submitting, the person sees only a **holding page** until the email is
+  verified (D74, D30).
+- Workspace address is `WorkspaceName.myDomain.com`, **no `www.`**; the marketing site may be
+  `www.myDomain.com` (D81).
+- Subdomain: lowercase letters, numbers and hyphens only; reserved names `admin, api, app, help, mail,
+  status, support, www` and anything under 3 characters; two people racing for the same name: exactly
+  one wins, the other sees "Subdomain unavailable" (PRD TEN-01, accepted with Defaults 1 to 14).
+- Password: at least 8 characters with a capital, a number and a symbol, and not on a bundled list of
+  the 100,000 most common breached passwords ("Choose a different password") (D73 replaces the PRD's 12
+  characters; breached list PRD TEN-01). D73 notes this is a knowing exception to OWASP ASVS.
+- Email checks: format check ("Enter a valid email address") and a suggestion for typos after the @ only
+  ("Did you mean gmail.com?"), never for the part before it. A mailbox-verification service is V1, not
+  MVP (D67, D68).
+- Confirmation link lasts **24 hours** (D72). In the browser that signed up, the link signs you straight
+  in. In another browser or device it shows "Email address verified", then a sign-in form with the email
+  pre-filled; nobody chooses a password again, and the account opens only with link plus correct password
+  (D77, D84).
+- Holding page (exact words in `docs/planning/design-notes/2026-12-17-holding-page-words.md`, as amended by
+  D84): heading "Check your email"; shows the address in full; "The link works for 24 hours."; buttons
+  "Send the email again" (enabled one minute after each email, D82) and "Change email address"; a support
+  email line; "Sign out". Up to **3 emails per address per 24 hours** (counting the first) and **3 address
+  changes** (D79). Both buttons together: at most **5 presses an hour per IP**; over that, "That's too
+  many tries for now. Try again in an hour." (D87, D84). Changing the address there does not ask for the
+  password again (D84). Each new email makes earlier links stop working. Signed-out holding page says "Sign
+  in to continue" with email pre-filled (D84).
+- Unfinished sign-ups are deleted after 7 days (and hold the workspace name until then); at most 3
+  workspace sign-ups per email address per day (D65). Support can release a held name by runbook (D86).
+- Before verification the workspace's public surfaces (help centre, web form, widget, inbound email)
+  answer "not found", exactly like a workspace that does not exist (D16); only the sign-in related
+  operations work (six in D60; the resend button of D79 is in addition).
+- Sign-in: **3 wrong passwords in a row lock the account** until the person resets the password; a
+  success or a reset restarts the count; no time window; an "account locked" email is sent at the third
+  failure; a separate per-IP limit stays (D69, D71).
+- Password reset link: 60 minutes, single use (PRD IAM-01). The audit actor of a reset is the person who
+  requested it (D29).
+- Sessions: secure, HttpOnly, SameSite=Lax cookie scoped to the workspace host (PRD IAM-01). Stay signed in
+  after closing the browser; idle limit 12 hours for staff, 30 days for customers (D65, PRD IAM-01).
+- Form errors: no error-summary box. The field gets a 2 px red outline with an icon and a plain-words
+  message beneath it; errors appear on submit and clear when fixed; focus goes to the first bad field;
+  nothing typed is lost (D61, D62 R1 to R10).
+- Every sign-in, failed sign-in and sign-out is written to the audit log (D8, D9).
+- "Demo environment, do not enter real customer data" shown on sign-up until real-customer go-live (PRD PRIV-03).
+
+### Slice 2: Tickets an agent can create and work
+
+User story: *As Aisha, I create a ticket for a customer, see it in my inbox, reply publicly or add a private
+note, and move it through its statuses.*
+
+- Statuses: New, Open, Pending, On-hold, Solved, Closed (PRD TKT-01). Ticket has priority, type, assignee,
+  group. Ticket numbers are a gapless per-workspace sequence (ADR 0003); rows use UUIDv7.
+- Public reply vs internal note must be unmistakable in the composer (WS-03); a public message never
+  renders an internal note (PRD §20 audit decisions).
+- Every change is in an append-only history: who or what, when, before and after (TKT-02).
+- Inbox: lists update live within 2 s; sortable by updated, priority, requester, status, assignee, number
+  (WS-01). Agents land in the shared inbox after signing in; no home dashboard (C3b).
+- Status badge colours: Open emerald, Pending blue, Waiting purple, Solved slate, Due soon amber, Overdue
+  red; calm soft badge plus 8 px vivid dot; never colour alone (C22 to C27, NFR A11Y-04).
+- Soft delete with a 30-day "Deleted tickets" view and restore; hidden from every view, search, report and
+  rule; admins and owner can delete, admins can grant it to agents (TKT-09).
+- Attachments: checked by file signature (PNG, JPEG, GIF, WebP, HEIC, PDF, text, CSV, DOCX, XLSX, PPTX), 20 MB
+  per file, 10 per comment, signed download links valid 5 minutes, one upload per file (TKT-04, D31).
+- Customer record page with all their tickets and chats; editable details (WS-08).
+- Search across tickets, customers and organisations, results grouped by type (TKT-08).
+
+### Slice 3: Customers reach you by web form and get email replies
+
+User story: *As Tom, I fill in the help form on acme's site, get an email with my ticket reference, and the
+agent's reply reaches my inbox from acme's own support address.*
+
+- Web form with attachments, bot check (Cloudflare Turnstile, server-verified), 10 submissions per IP per
+  minute (WEB-01).
+- Outgoing email from the business's own address after SPF/DKIM verification of its domain; one domain per
+  workspace; subject carries `[#101]`; 5 send attempts at 1, 5, 15, 30 minutes (EML-03, PRD §20).
+- Requester-facing notifications on receipt, public reply and solve (starter triggers, TEN-03).
+- An unverified workspace sends no invitation or reply email (D18, D30).
+- Company signature plus personal agent signature on replies (WS-07).
+- Customer portal: create an account, see all my requests, reply online; customer-facing statuses: New/Open/
+  On-hold show "Open", Pending shows "Awaiting your reply", Solved/Closed show "Solved" (WEB-03, WEB-05).
+  Portal accounts are per workspace: same email in two workspaces is two people (PRD §20).
+
+### Slice 4: Bring in the existing support mailbox
+
+User story: *As Priya, I forward support@mydomain to my workspace's inbound address and every email becomes
+a ticket; replies land on the same ticket.*
+
+- Each workspace gets an inbound address like `x123@inbound.<domain>`; mail to an unknown inbound address
+  is dropped (EML-01). Ticket exists within 10 s of the provider's webhook.
+- Threading by headers, then `[#101]` in the subject only from the requester or a CC; never across
+  workspaces; quoted text stripped (EML-02). CCs stay copied (TKT-05).
+- Spam, auto-replies and mail loops held in a "suspended" queue admins can recover (EML-04); allow/block
+  lists of domains or addresses (EML-05). Over 25 MB: suspended "Too large".
+- Access mode: Open, Restricted (allow-listed only) or Closed (known customers only); applies to email,
+  web form and portal sign-up, never to live chat, and the admin screen says so (TEN-05).
+- Provider: Postmark first, behind one adapter so it can be swapped (ADR 0001, INT-02).
+
+### Slice 5: A team: invite agents, two-factor, roles, groups
+
+User story: *As Marco, I invite agents by email, they set a password and two-factor, and I put them in
+groups; I can deactivate someone who leaves.*
+
+- Invitation: single-use link valid 7 days; accepting needs a password and two-factor enrolment;
+  "This invite has expired" / "already been used" messages; ended invitations deleted after 30 days
+  (IAM-07, D15).
+- Two-factor is mandatory for owner, admins and agents (IAM-02, D75): TOTP, 30 s step, one step of drift;
+  10 recovery codes shown once; 15-minute lock after 5 wrong codes; an admin resets an agent's lost
+  factor after re-entering their own password (D10). QR code drawn in the browser (D14).
+- Deactivation ends all sessions at once; their tickets keep the assignee but are flagged "Assignee
+  deactivated"; demotion ends sessions; the owner cannot be deactivated or demoted until ownership is
+  transferred ("Ownership must be transferred first") (IAM-07).
+- See and end my sessions (IAM-04). Change my own email via a link sent to the new address, audited
+  (D76, new scope).
+- Groups: at least one per workspace, names unique; starter groups Support and Escalations (ADM-01, TEN-03).
+- Ticket scope per agent: all / my groups / assigned to me (IAM-06).
+
+### Slice 6: Views, macros, custom fields (working the queue efficiently)
+
+- Views: starter views My open, Unassigned in my group, SLA at risk, Stalled 24h; personal and shared
+  views; max 10,000 results; under 300 ms (RUL-01, TEN-03).
+- Macros: one click fills a reply and sets fields; preview before applying; placeholders such as first
+  name and ticket link; a missing value renders blank (RUL-02, RUL-06).
+- Custom ticket fields (drop-down, checkbox, text, number...), archive and restore with stable option keys;
+  arrange the form; drag also works with Move up / Move down buttons (ADM-03, ADM-04, A11Y-06).
+- Bulk update up to 100 tickets ("Select 50 more matching") (TKT-06). Mark as duplicate (TKT-07).
+
+### Slice 7: Live chat
+
+User story: *As Tom, I open the chat on acme's site and type straight away; an agent answers in real time,
+and the chat survives page changes and network drops.*
+
+- Widget: one script tag; launcher visible within 1 s; under 60 KB gzipped; no cookie banner needed; brand
+  colour on launcher, header, visitor's own messages and main button; text on it white or black,
+  whichever contrasts more (CHT-01, PRV-05, C16, C21). Widget uses the system font; the app uses Inter,
+  self-hosted (C15).
+- A chat is a **conversation**, a separate object from a ticket; agents turn it into a ticket by hand only
+  (C1a, CHT-11). One conversation can make several tickets; each gets the transcript as one read-only
+  internal note; files are shared, not copied; tags and converting agent carry over (C1b, C1c).
+- Pre-chat form off by default; admin picks name/email and whether required (C2a, CHT-02). Unnamed visitor
+  shows as "Visitor" + short number. A typed email matching an existing customer is suggested to the agent,
+  who confirms; never auto-linked; earlier chats from the same browser linked one by one (C2b, C2c).
+- Routing: least busy, then longest idle; 30 s offers; capacity 1 to 10 per agent, default 3; Online / Away /
+  Offline; Away gets no offers (C4, CHT-04, WS-05). Offline: the form creates a ticket (channel
+  `chat_offline`), email required; 5 new chats or offline messages per IP per minute (CHT-08).
+- Real time: agent-to-visitor under 500 ms p95; messages persisted before broadcast; ordered by sequence
+  number; never lost or duplicated; reconnect grace 2 min agents, 10 min visitors (CHT-05, CHT-10).
+- Resume after page change (visitor token 24 h) (CHT-03). Ended-by-agent chats do not resume on reload.
+- Ending: by agent, by visitor ("visitor left" when the tab closes), or automatic after visitor silence,
+  default 5 minutes, admin-configurable; agent alert when a visitor message has waited 2 minutes (C5a
+  revised, CHT-07). A returning visitor always starts a new conversation (C5b).
+- Shared inbox shows chats and tickets in one list, filter All / Chats / Tickets; a chat row shows "Waiting"
+  with queue and wait time, or the agent who has it; unread count is a **pill** (WS-09, C3a, D90).
+- Rating at end: three faces Great / Okay / Not good, optional comment up to 500 chars, on by default,
+  score = % Great minus % Not good (C10b, CHT-12). Emailed transcript: admin setting, off by default, visitor
+  ticks "Email me a copy"; 3 per address per 24 h; never includes internal notes (C8a, CHT-13).
+- SLAs and triggers apply to tickets only, not conversations (C6a, C6b). Macros in chat insert only public
+  text (CHT-09). Signed visitor identity from the business's site: HMAC-SHA256, expires within 10 min (IAM-08).
+- Collision detection: "Aisha is viewing / replying" (WS-04). Notifications for assignment, mentions, new
+  chats, SLA breaches within 2 s (WS-06).
+
+### Slice 8: Knowledge base and help centre
+
+- Categories and sections with visibility; draft then publish; revisions with compare and restore;
+  human translations per enabled language with statuses missing/draft/published/outdated (KB-01 to KB-04).
+- Public branded help centre, server-rendered, LCP 1.5 s on slow 4G, search 1 to 200 chars, "Was this
+  helpful?" one vote per visitor per article per day, comment up to 1,000 chars (KB-05 to KB-07).
+- Web form suggests up to 3 articles after 400 ms pause and at least 3 words (WEB-02). Agents insert article
+  links from the composer (KB-08).
+- Cut order if late: KB languages first, then KB versioning (PRD §4).
+
+### Slice 9: Rules, business hours, SLAs
+
+- Triggers on create/update with ordering, cascade cap 10 passes per update (RUL-03). Time-based
+  automations every 5 minutes, fire-once (RUL-04). Preview which tickets a rule matches before saving
+  (RUL-05). Every rule change recorded with before/after (RUL-07). Clone a rule or view, second clone
+  named "(copy 2)" (ADM-06).
+- Starter pack (TEN-03): triggers notifying requester (receipt, public reply, solve), assignee (assignment,
+  reopen), group (group assignment); automations Close 96h after solved (editable, not deletable), Pending
+  reminder after 48 business hours, Auto-solve 72h after reminder, Pre-breach escalation 2h, Unassigned 2h
+  alert; each workspace gets its own copy; agents cannot change them.
+- Business hours default Mon to Fri 09:00 to 17:30 in the workspace timezone, plus holidays (ADM-05).
+- One SLA policy: first reply / next reply / resolution: Urgent 1h/2h/8h, High 4h/4h/24h, Normal 8h/8h/48h,
+  Low 24h/24h/120h; resolution pauses in Pending and On-hold; "at risk" under 25% left; full clock audit
+  trail (SLA-01 to SLA-03).
+- Organisations by email domain with tags and tier; free-mail domains cannot be mapped (ADM-02).
+
+### Slice 10: AI assist (agent-only, human always sends)
+
+- One gateway redacts personal data, logs calls (kept 30 days), 20 s timeout, monthly cap 2,000,000 tokens
+  per workspace (admins can only lower), kill switch (AI-01).
+- Reply draft grounded in the last 20 public messages and top 5 KB articles (AI-02); summary of tickets with
+  4+ messages in at most 5 bullets (AI-03); suggested intent/sentiment/priority within 10 s, 10 seeded
+  intents (AI-04); 50-ticket evaluation set with planted prompt-injection tickets (AI-05); agents see where
+  AI helped (AI-06). Success target: 60% of drafts sent with light or no edits (PRD §1).
+
+### Slice 11: Privacy, audit, retention
+
+- Export everything about a person (JSON, ready in 5 min, link 24 h) (PRV-01). Erase a person: name, email,
+  messages, attachments, AI logs redacted everywhere; tickets stay for reports as "Erased user"; also
+  deletes never-accepted invitations (PRV-02, D17, J5).
+- Ticket retention off or 6 to 120 months (PRV-03). Conversation retention 1 to 120 months, default 12,
+  cannot be off; never-linked anonymous conversations deleted after 90 days fixed (PRV-06, C8c).
+- Audit log append-only, kept 400 days; IP kept 30 days then removed/hashed; if the audit write fails the
+  action rolls back (PRV-04, PRD §20).
+
+### Slice 12: Reporting, webhooks, Slack, onboarding checklist, demo data
+
+- Dashboard of volumes, first reply, resolution, SLA attainment, backlog, chat figures; ticket and chat
+  figures never summed together (RPT-01, PRD §19, C7a, C7b). CSV export of a view, link 24 h (RPT-02).
+- Webhooks in the Standard Webhooks format, retries 1m/5m/30m/2h/6h/24h, auto-disable after 50 failures,
+  410 Gone disables at once, secret rotation with 24 h overlap; conversation events: started, ended,
+  turned into ticket, rated; no message text (INT-01, C11).
+- Slack alerts for urgent/breached tickets (INT-03, cut order 3).
+- Getting-started checklist (goal: sign-up to working helpdesk in under 15 minutes) (TEN-06). Demo data
+  generator, removable, `is_demo` flag (TEN-04).
+
+---
+
+## 4. Non-functional requirements that matter to users
+
+- **Tenant isolation.** Shared Postgres, `tenant_id` on every row, row-level security; a record from another
+  workspace answers 404 (an ID of another workspace in a body answers 400); cross-tenant leak tests in CI
+  on every merge (PRD goal 5, TEN-02, D2). Same email in two workspaces is two separate people.
+- **Security basics.** Passwords argon2id; TOTP and webhook secrets encrypted (AES-256-GCM or XChaCha20);
+  tokens stored hashed; strict CSP, HSTS; CSRF tokens; `Cache-Control: no-store` on signed-in answers;
+  rate limits per IP, user and workspace on sign-up, sign-in, widget, forms and API; uploads checked by
+  file signature; SSRF protection on webhooks (NFR SEC-01 to SEC-08, D11). OWASP ASVS 5 Level 2 is the
+  checklist, with the D73 password exception.
+- **Email deliverability.** Send from the business's own verified domain (SPF, DKIM shown in setup);
+  bounces handled; loops and auto-replies suspended (EML-03, EML-04). Shared sending domain protected by
+  never sending from unverified workspaces (D18).
+- **Privacy / GDPR.** Data minimisation (IP hashed outside security logs), no third-party trackers,
+  cookie-free widget, EU hosting before real data, sub-processor list and DPA before go-live (NFR PRIV-01
+  to PRIV-04, PRV-05).
+- **Accessibility.** WCAG 2.2 AA everywhere incl. widget; full keyboard; new chat messages announced
+  politely; drag-and-drop always has button alternatives; axe checks with zero serious issues (NFR A11Y-01
+  to A11Y-06).
+- **Performance.** API reads p95 under 200 ms; chat under 500 ms p95; agent app LCP under 2.5 s; widget
+  under 60 KB; help centre LCP under 1.5 s (NFR PERF-01 to PERF-08).
+- **i18n.** UI English only at launch, every string externalised; KB content multilingual; customer's
+  preferred language drives article language, AI draft language and a rule condition (discovery, WEB-04).
+- **Reliability.** Workers idempotent with retries; zero-downtime migrations; 99.9% after cloud move;
+  nightly encrypted backups with one restore drill (NFR OPS, SEC-09).
+- **Browsers.** Last 2 versions of Chrome, Edge, Firefox, Safari; widget also iOS Safari 16+ (OPS-05).
+
+## 5. Tech stack that was chosen (ADR 0001, 8 Dec 2026) and a one-line opinion each
+
+| Area | Chosen | Opinion for a solo founder |
+| --- | --- | --- |
+| Language/runtime | TypeScript strict, Node 26 | Fine. |
+| Web | One Next.js 16 app (agent app, admin, portal, help centre), Tailwind 4 + shadcn/ui | Good choice; keep one app. |
+| API | Separate Fastify 5 REST API, Zod schemas generating OpenAPI | Overkill at first; Next.js route handlers/server actions are enough until a public API (V1). |
+| Realtime | Socket.IO 4.8 with Valkey Streams adapter | Reasonable, but only needed from the chat slice; consider a hosted realtime service. |
+| Jobs | BullMQ on Valkey fed by a Postgres outbox | Heavy; a Postgres-backed queue (pg-boss / Graphile Worker) avoids running Valkey early. |
+| Database | PostgreSQL 18 + Drizzle 1.0 RC, RLS policies in raw SQL | Postgres + Drizzle good; RLS is worth it here but keep it to a simple policy per table. |
+| Auth | Better Auth (password, sessions); own TOTP code (D1) | Better Auth reasonable; use its 2FA plugin rather than hand-writing TOTP. |
+| Email | Postmark (inbound + outbound), later Amazon SES; Mailpit locally | Good. |
+| Search | Postgres full-text + pg_trgm | Good, no extra service. |
+| Files | SeaweedFS self-hosted | Unnecessary; use S3-compatible hosted storage (R2/S3). |
+| AI | Claude models via a gateway; Ollama locally | Use the Claude API directly; skip local Ollama. |
+| Widget | Preact + Vite, under 60 KB | Good. |
+| Monorepo | pnpm 12 + Turborepo, 4 apps + 13 packages | Far too many packages; start with one app (+ widget later). |
+| Tests | Vitest 5 + Testcontainers, Playwright + axe | Good; keep. |
+| Lint/format | Oxlint (type-aware) + slim ESLint, Prettier | Fine; plain defaults suffice. |
+| Hosting | Docker Compose on a home Mac mini via Cloudflare Tunnel until a cloud move | Avoid; use a managed host (e.g. Vercel/Render/Fly + managed Postgres, EU region) from day one. |
+| Observability | grafana/otel-lgtm stack + Prometheus, Sentry (EU) | Drop the self-hosted stack; Sentry EU free tier is enough. |
+
+## 6. Process and infrastructure items to DROP
+
+None of these is product. The rebuild should knowingly leave them out.
+
+- The orchestrator plus 12 sub-agents with model/effort assignments, turn limits and lanes (`.claude/agents/*`,
+  BUILD-PLAN §1, D22, D58).
+- Phase budgets and the Fable cap (`.claude/budget.json`, `docs/phase.json`), the `budget-gate.sh` hook,
+  budget forecasts and the budget decisions (D3, D20, D28, D89).
+- Spend telemetry: Prometheus, Grafana "Build spend" dashboard, otel-lgtm, `spend-dashboard` and
+  `alert-reload` containers, alerts at 80%/100% (INFRA-05, INFRA-05b, INFRA-07, C13).
+- Hooks `guard-bash.sh`, `guard-files.sh`, `guard-subagent-files.sh`, `no-merge.sh`; `scripts/merge-gate.sh`;
+  CODEOWNERS on all files; the `pr-policy` check; board automation; weekly summary workflow (INFRA-14a/b/e/h).
+- Gates G0 to G4 as signed files, the 920-line G0 checklist, "every PR needs Mohsin" (D52).
+- The bot account, the GitHub queue runner (`~/.helpdesk-queue-runner`, `~/helpdesk-runner-src`), the GitHub
+  App identity proofs and threat model (D19, D23, D27, D51 to D57, D59).
+- Claude Code sandbox experiments, decoy files, worktree package-repair scripts and the pnpm store work
+  (D33, D36 to D50, INFRA-21/22/25/26).
+- 16 ADRs and a 139-operation API contract written before any feature code; migration-lint tooling with
+  ~40 fixtures; scenario-per-story tagging with `@ci` levels; "Definition of Ready" checks (D32, D35).
+- Four mood boards, design proposals per badge colour, and a 766-line DESIGN.md before any screen existed.
+  Keep only the outcome: direction A (calm, cool grey, white cards, one emerald accent), Inter, the status
+  colours (C14 to C27).
+- `.plan/HANDOFF.md` (2,156 lines), numbered decision logs as a workflow, story `.num` files.
+
+Keep (cheap, standard): one CI workflow (lint, typecheck, test), secret scanning and Dependabot/Renovate,
+branch protection with PRs.
+
+## 7. What code exists today
+
+Honest summary: **nothing runs as a product.** There is no screen, no API endpoint and no worker.
+
+- `apps/api`, `apps/web`, `apps/widget`, `apps/worker`: each a 2-line placeholder `export {}`.
+- `packages/db`: 14 SQL migrations (with down files) creating the whole MVP schema with RLS (tenancy,
+  identity, tickets, chat, rules, SLA, KB, integrations, email, AI, ticket events, outbox, audit), plus
+  a migration runner and a migration linter with many fixtures. About 5,800 lines. Never exercised by an
+  app; would need re-checking against later decisions (e.g. D63 to D87 changed sign-up).
+- `packages/api-spec`: Zod schemas for 139 operations generating OpenAPI and a typed client. About 15,400
+  lines; no server implements them.
+- `packages/testing`: a two-tenant leak test harness (~1,100 lines). `packages/services`: 36 lines.
+- Docker Compose for Postgres, Valkey, SeaweedFS, Mailpit, Ollama, otel-lgtm, spend dashboard, backup.
+- CI and repo-policy workflows, Renovate, CodeQL.
+- Worth salvaging as reference only: the data model (`docs/architecture/data-model.md`, migrations), the
+  holding-page copy, DESIGN.md colour tokens, and the PRD's Gherkin scenarios as test ideas.
+
+## 8. Open product questions the old docs left unresolved
+
+1. **Product name and domain.** Still open (PRD §20). Blocks the workspace address, sender domain, inbound
+   address domain and support email shown on the holding page (D82).
+2. Does the owner need two-factor before the first slice ships, or only once a second person is invited?
+   (PRD J1.3 says forced before first ticket access.)
+3. Where to host after the Mac mini plan (old open item: Render, Fly.io or AWS) and which EU region.
+4. Ticket numbers: must they be gapless, and can a workspace choose a starting number? (ADR 0003 questions 1, 3)
+5. Conversation statuses: C10a lists Waiting / Active / On hold / Closed, but WS-09 says only "Waiting" or
+   the agent's name, no On hold. Which stands?
+6. When one chat makes several tickets, does each copy the whole transcript or only a selected part? (C1c)
+7. New-chat alert (sound twice at 0 and 15 s?) and where open chat tabs sit at 1,280 px (ARCH-03 D4, D7;
+   designer recommended option A for both, never decided).
+8. Error-message details still open: screen-reader count, wording of three sign-up sentences, scope of
+   "undo where we can" (D62).
+9. Owner transfer and workspace deletion: runbook until V1, but the transfer story was never written (D21).
+10. Operator console scope (D80 "amongst other things") and how it reads across tenants.
+11. Mailbox-verification service for V1: which vendor, what it stores (D67, D68).
+12. Help centre cookies; whether customers see an "AI-assisted" label; seeded AI intents generic or
+    tailored; whether agents may edit the KB by default; malware scanner choice (PRD §20).
+13. Session lengths (12 h staff / 30 days customers) to be "looked at again" before real customers (D65).
+14. Which extra report metrics join the dashboard (RPT-01, "#110 question 3").
+15. Pricing: chat included in every plan, but prices not set (C9).
+
+---
+
+## Recommended first slice
+
+Slice 1 above: owner sign-up with workspace subdomain, email verification with the holding page, sign-in
+with the 3-strikes lockout, password reset, sign-out, and an empty inbox page, deployed to a real URL.
+Defer two-factor, invitations and the audit-log screen to slice 5; still write audit rows from day one.
