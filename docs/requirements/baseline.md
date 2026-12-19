@@ -16,6 +16,24 @@ How to read the sources:
 
 ---
 
+## 1a. Release 1 decisions (grilling, 19 Dec 2026)
+
+These replace the older rules where they differ. Spec: GitHub issue #3.
+
+- **Password** (replaces D73): at least 10 characters, no character-type rules, refused if in Have I Been Pwned's leaked-password list ("Choose a different password"). Only a 5-character hash prefix leaves the server.
+- **Lockout** (replaces D71): 5 wrong passwords in a row lock the account for **15 minutes**; an email is sent at each lock; a success or a reset restarts the count, a reset ends the lock. Per-IP limit: **20 failed sign-ins per 15 minutes**.
+- **Never reveal who has an account**: sign-up with a known email shows the normal holding page and emails "You already have an account"; password reset always says "If an account exists for that email, we've sent a link". Amends ADR-0001.
+- **Workspace address**: TEN-01 rules plus a **maximum of 30 characters**; pre-filled from the workspace name, editable, live availability check. On screen it's "workspace address", never "subdomain"; a taken one shows "That address is taken". Reserved and displayed in Release 1, serving pages from Release 3.
+- **Timezone** asked on sign-up (D74), browser's timezone pre-selected.
+- **Sessions**: staff stay signed in across browser restarts, signed out after 12 hours idle (D65 kept).
+- **Two-factor**: not before Release 4 (answers open question 2).
+- **Email**: Resend, sender from the `EMAIL_FROM` setting (`ChatNow <accounts@chatnow.help>`); Postmark only reconsidered for inbound mail in Release 3.
+- **Name and domain**: working name ChatNow on test domain `chatnow.help`; choose the real ones before Release 3 (answers open question 1 for now).
+- **Release 0 accounts** are marked verified when verification ships.
+- **Moved to Release 1b**: change email address (D79), 5 presses an hour per IP (D87), deleting unfinished sign-ups after 7 days (D65), sign-in audit rows (D8, D9).
+
+---
+
 ## 1. The product in one paragraph
 
 A multi-tenant help desk with live chat for small and medium businesses with 2 to 25 support agents
