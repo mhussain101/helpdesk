@@ -1,10 +1,10 @@
 // Sign-up: one owner, one new workspace. Used by the sign-up page's server action and by tests.
-import { APIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { organization } from "@/db/schema";
+import { organization, user } from "@/db/schema";
 import type { Auth } from "@/lib/auth";
+import { startPendingVerification } from "./verification";
 import { firstFreeSlug, slugFromName } from "./workspace-slug";
 
 export const signUpInput = z.object({
@@ -21,7 +21,7 @@ export type SignUpInput = z.input<typeof signUpInput>;
 export type FieldErrors = Partial<Record<keyof SignUpInput, string>>;
 
 export type SignUpResult =
-  | { ok: true; userId: string; workspaceSlug: string }
+  | { ok: true; userId: string; email: string; workspaceSlug: string; pendingSecret: string }
   | { ok: false; fieldErrors: FieldErrors };
 
 export async function signUpOwner(
@@ -39,19 +39,19 @@ export async function signUpOwner(
   }
   const { email, password, workspaceName } = parsed.data;
 
-  let userId: string;
-  try {
-    const result = await deps.auth.api.signUpEmail({
-      body: { email, password, name: email.split("@")[0] },
-      headers: deps.headers,
-    });
-    userId = result.user.id;
-  } catch (error) {
-    if (error instanceof APIError && /already exists/i.test(error.message)) {
-      return { ok: false, fieldErrors: { email: "An account with this email already exists. Sign in instead." } };
-    }
-    throw error;
+  // Better Auth answers a known email with a fake success when verification is required,
+  // so check ourselves to keep the existing message. Ticket #6 replaces this.
+  const existing = await deps.db.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1);
+  if (existing.length > 0) {
+    return { ok: false, fieldErrors: { email: "An account with this email already exists. Sign in instead." } };
   }
+
+  // Opens no session: the owner must verify the emailed link first.
+  const created = await deps.auth.api.signUpEmail({
+    body: { email, password, name: email.split("@")[0] },
+    headers: deps.headers,
+  });
+  const userId = created.user.id;
 
   const slug = await firstFreeSlug(slugFromName(workspaceName), async (candidate) => {
     const rows = await deps.db
@@ -65,5 +65,6 @@ export async function signUpOwner(
   // No headers: this is a server-side "system" call that creates the workspace with this user as owner.
   await deps.auth.api.createOrganization({ body: { name: workspaceName, slug, userId } });
 
-  return { ok: true, userId, workspaceSlug: slug };
+  const pendingSecret = await startPendingVerification(deps.db, userId);
+  return { ok: true, userId, email, workspaceSlug: slug, pendingSecret };
 }

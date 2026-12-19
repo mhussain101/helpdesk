@@ -115,3 +115,19 @@ export const invitation = pgTable(
     index("invitation_email_idx").on(t.email),
   ],
 );
+
+// Which browser signed up. The cookie holds a random secret; only its SHA-256 hash is stored here.
+// The verification link signs a browser in only if its cookie matches a row for the user in the link.
+export const pendingVerification = pgTable(
+  "pending_verification",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    secretHash: text("secret_hash").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("pending_verification_user_id_idx").on(t.userId)],
+);

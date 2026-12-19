@@ -1,0 +1,72 @@
+// Finishing email verification, and telling which browser signed up.
+// The sign-up browser holds a random secret in a cookie; we keep only its hash. A link signs a browser
+// in only when that browser's secret matches the user named in the (already verified) link.
+import { APIError } from "better-auth/api";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { and, eq, gt } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { pendingVerification, user } from "@/db/schema";
+import { VERIFICATION_LINK_SECONDS, type Auth } from "@/lib/auth";
+
+export const PENDING_COOKIE = "helpdesk_pending_verification";
+
+const hash = (secret: string) => createHash("sha256").update(secret).digest("hex");
+
+/** Remember the signing-up browser. Returns the secret for its cookie. */
+export async function startPendingVerification(db: Db, userId: string): Promise<string> {
+  const secret = randomBytes(32).toString("base64url");
+  await db.insert(pendingVerification).values({
+    id: randomUUID(),
+    userId,
+    secretHash: hash(secret),
+    expiresAt: new Date(Date.now() + VERIFICATION_LINK_SECONDS * 1000),
+  });
+  return secret;
+}
+
+/** The unverified email this browser signed up with, or null. */
+export async function pendingEmail(db: Db, secret: string | undefined): Promise<string | null> {
+  if (!secret) return null;
+  const [row] = await db
+    .select({ email: user.email, verified: user.emailVerified })
+    .from(pendingVerification)
+    .innerJoin(user, eq(user.id, pendingVerification.userId))
+    .where(and(eq(pendingVerification.secretHash, hash(secret)), gt(pendingVerification.expiresAt, new Date())));
+  return row && !row.verified ? row.email : null;
+}
+
+export type VerifyResult =
+  | { status: "invalid" }
+  | { status: "verified"; email: string }
+  | { status: "signed-in"; email: string };
+
+export async function verifyLink(
+  deps: { auth: Auth; db: Db },
+  input: { token: string; secret?: string },
+): Promise<VerifyResult> {
+  try {
+    await deps.auth.api.verifyEmail({ query: { token: input.token } });
+  } catch (error) {
+    if (error instanceof APIError) return { status: "invalid" };
+    throw error;
+  }
+  // verifyEmail has checked the signature and expiry, so the payload can be trusted.
+  const payload = JSON.parse(Buffer.from(input.token.split(".")[1], "base64url").toString("utf8")) as {
+    email?: string;
+    userId?: string;
+  };
+  const [owner] = payload.userId
+    ? await deps.db.select().from(user).where(eq(user.id, payload.userId))
+    : await deps.db.select().from(user).where(eq(user.email, String(payload.email)));
+  if (!owner) return { status: "invalid" };
+
+  const pending = await deps.db.select().from(pendingVerification).where(eq(pendingVerification.userId, owner.id));
+  await deps.db.delete(pendingVerification).where(eq(pendingVerification.userId, owner.id));
+  const now = new Date();
+  const sameBrowser =
+    !!input.secret && pending.some((p) => p.secretHash === hash(input.secret!) && p.expiresAt > now);
+  if (!sameBrowser) return { status: "verified", email: owner.email };
+
+  await deps.auth.api.openSession({ body: { userId: owner.id } });
+  return { status: "signed-in", email: owner.email };
+}

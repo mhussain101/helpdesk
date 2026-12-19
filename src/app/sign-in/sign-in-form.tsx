@@ -5,12 +5,15 @@ import { useActionState } from "react";
 import { AuthCard, Field, SubmitButton } from "@/components/ui";
 import { signInAction, type SignInState } from "@/features/auth/actions";
 
-const initial: SignInState = { error: null, email: "" };
-
-export function SignInForm() {
-  const [state, formAction, pending] = useActionState(signInAction, initial);
+export function SignInForm({ email = "", notice }: { email?: string; notice?: string }) {
+  const [state, formAction, pending] = useActionState(signInAction, { error: null, email } satisfies SignInState);
   return (
     <AuthCard title="Sign in">
+      {notice && (
+        <p role="status" className="mb-4 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100">
+          {notice}
+        </p>
+      )}
       <form action={formAction} className="flex flex-col gap-4" noValidate>
         <Field label="Email" name="email" type="email" autoComplete="email" required defaultValue={state.email} />
         <Field label="Password" name="password" type="password" autoComplete="current-password" required error={state.error ?? undefined} />

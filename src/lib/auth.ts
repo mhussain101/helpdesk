@@ -1,4 +1,8 @@
 import { betterAuth } from "better-auth";
+import { createAuthEndpoint } from "better-auth/api";
+import { setSessionCookie } from "better-auth/cookies";
+import * as z from "zod";
+import { createMailer, type Mailer } from "@/lib/mailer";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { organization } from "better-auth/plugins/organization";
@@ -35,15 +39,50 @@ function secret(): string {
   return DEV_SECRET;
 }
 
+export const VERIFICATION_LINK_SECONDS = 24 * 60 * 60;
+
+/** Where the emailed link points. Our own route decides whether to sign the browser in. */
+export function verificationLink(token: string): string {
+  return `${appUrl()}/verify-email?token=${encodeURIComponent(token)}`;
+}
+
+// An endpoint with no path has no web address: only server code (auth.api.openSession) can call it.
+// It opens a session for a user whose email link was just verified in the browser that signed up.
+const openSessionPlugin = {
+  id: "open-session",
+  endpoints: {
+    openSession: createAuthEndpoint({ method: "POST", body: z.object({ userId: z.string() }) }, async (ctx) => {
+      const found = await ctx.context.internalAdapter.findUserById(ctx.body.userId);
+      if (!found || !found.emailVerified) return ctx.json({ ok: false });
+      const session = await ctx.context.internalAdapter.createSession(found.id);
+      await setSessionCookie(ctx, { session, user: found });
+      return ctx.json({ ok: true });
+    }),
+  },
+};
+
 /** nextjs: false for tests that call the auth API outside a Next.js request. */
-export function createAuth(db: Db, { nextjs = true }: { nextjs?: boolean } = {}) {
+export function createAuth(db: Db, { mailer, nextjs = true }: { mailer: Mailer; nextjs?: boolean }) {
   return betterAuth({
     baseURL: appUrl(),
     secret: secret(),
     trustedOrigins: trustedOrigins(),
     database: drizzleAdapter(db, { provider: "pg", schema }),
-    emailAndPassword: { enabled: true },
+    emailAndPassword: { enabled: true, requireEmailVerification: true },
+    emailVerification: {
+      sendOnSignUp: true,
+      expiresIn: VERIFICATION_LINK_SECONDS,
+      autoSignInAfterVerification: false,
+      async sendVerificationEmail({ user, token }) {
+        await mailer.send({
+          to: user.email,
+          subject: "Confirm your email address",
+          text: `Confirm your email address to open your helpdesk:\n\n${verificationLink(token)}\n\nThe link works for 24 hours.`,
+        });
+      },
+    },
     plugins: [
+      openSessionPlugin,
       // Workspaces. Only the sign-up flow creates them (as a server action), never the browser.
       organization({ allowUserToCreateOrganization: false }),
       // Must stay last: lets server actions set the sign-in cookie.
@@ -58,7 +97,9 @@ const globalForAuth = globalThis as unknown as { helpdeskAuth?: Promise<Auth> };
 
 export function getAuth(): Promise<Auth> {
   if (!globalForAuth.helpdeskAuth) {
-    globalForAuth.helpdeskAuth = import("@/db/client").then(async ({ getDb }) => createAuth(await getDb()));
+    globalForAuth.helpdeskAuth = import("@/db/client").then(async ({ getDb }) =>
+      createAuth(await getDb(), { mailer: createMailer() }),
+    );
   }
   return globalForAuth.helpdeskAuth;
 }

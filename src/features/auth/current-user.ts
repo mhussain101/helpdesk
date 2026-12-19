@@ -1,10 +1,12 @@
 import "server-only";
 import { eq } from "drizzle-orm";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { getDb } from "@/db/client";
 import { member, organization } from "@/db/schema";
 import { getAuth } from "@/lib/auth";
+import { PENDING_COOKIE, pendingEmail } from "./verification";
 
 export type CurrentUser = {
   id: string;
@@ -15,12 +17,17 @@ export type CurrentUser = {
 /** The signed-in user and their workspace, or a redirect to sign-in. */
 export async function requireUser(): Promise<CurrentUser> {
   // Read the request first: that marks the page as per-request, so the build never opens a database.
+  await connection();
   const requestHeaders = await headers();
   const auth = await getAuth();
   const session = await auth.api.getSession({ headers: requestHeaders });
-  if (!session) redirect("/sign-in");
-
   const db = await getDb();
+  if (!session) {
+    // Signed up in this browser but not verified yet: the holding page, not the sign-in form.
+    const email = await pendingEmail(db, (await cookies()).get(PENDING_COOKIE)?.value);
+    redirect(email ? `/check-email?email=${encodeURIComponent(email)}` : "/sign-in");
+  }
+
   const [workspace] = await db
     .select({ id: organization.id, name: organization.name, slug: organization.slug, role: member.role })
     .from(member)
