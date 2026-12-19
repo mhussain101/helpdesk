@@ -86,6 +86,21 @@ test("signing in before verifying shows the holding page", async ({ page, browse
   await expect(other).toHaveURL(/\/inbox$/);
 });
 
+test("the holding page asks a signed-out visitor to sign in to continue", async ({ page }) => {
+  const email = "someone@example.com";
+  await page.goto(`/check-email?email=${encodeURIComponent(email)}`);
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await expect(page.getByText(email)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Sign in to continue" }).click();
+  await expect(page).toHaveURL(/\/sign-in\?email=/);
+  await expect(page.getByLabel("Email")).toHaveValue(email);
+
+  // With no email at all, there is nothing to hold: straight to sign-in.
+  await page.goto("/check-email");
+  await expect(page).toHaveURL(/\/sign-in$/);
+});
+
 test("the inbox sends signed-out visitors to sign in", async ({ page }) => {
   await page.goto("/inbox");
   await expect(page).toHaveURL(/\/sign-in$/);

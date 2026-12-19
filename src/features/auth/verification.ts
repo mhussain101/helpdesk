@@ -29,6 +29,28 @@ export function holdingPageFor(user: { email: string; emailVerified: boolean }):
   return user.emailVerified ? null : `/check-email?email=${encodeURIComponent(user.email)}`;
 }
 
+export type HoldingPageView =
+  | { redirect: string }
+  | { email: string; action: "sign-out" }
+  | { email: string; action: "sign-in"; signInHref: string };
+
+/**
+ * What the "Check your email" page shows. A signed-in unverified person, or the browser that signed up, gets
+ * "Sign out". Anyone else gets "Sign in to continue" with the email filled in (D84), or the sign-in page if
+ * no email is known.
+ */
+export function holdingPageView(input: {
+  user: { email: string; emailVerified: boolean } | null;
+  pendingEmail: string | null;
+  emailParam?: string;
+}): HoldingPageView {
+  if (input.user) return input.user.emailVerified ? { redirect: "/inbox" } : { email: input.user.email, action: "sign-out" };
+  if (input.pendingEmail) return { email: input.pendingEmail, action: "sign-out" };
+  const email = input.emailParam?.trim();
+  if (!email) return { redirect: "/sign-in" };
+  return { email, action: "sign-in", signInHref: `/sign-in?email=${encodeURIComponent(email)}` };
+}
+
 /** The unverified email this browser signed up with, or null. */
 export async function pendingEmail(db: Db, secret: string | undefined): Promise<string | null> {
   if (!secret) return null;

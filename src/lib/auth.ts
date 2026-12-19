@@ -1,5 +1,5 @@
 import { betterAuth } from "better-auth";
-import { createAuthEndpoint } from "better-auth/api";
+import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import * as z from "zod";
 import { createMailer, type Mailer } from "@/lib/mailer";
@@ -61,6 +61,18 @@ const openSessionPlugin = {
   },
 };
 
+// What a session can reach before its email is verified (#3 user story 25): reading itself, signing out,
+// and signing in or up again. Everything else under /api/auth is refused. Our pages are closed by requireUser.
+const OPEN_TO_UNVERIFIED = new Set(["/get-session", "/sign-out", "/sign-in/email", "/sign-up/email"]);
+
+const unverifiedSessionGuard = createAuthMiddleware(async (ctx) => {
+  if (OPEN_TO_UNVERIFIED.has(ctx.path)) return;
+  const current = await getSessionFromCtx(ctx, { disableRefresh: true });
+  if (current && !current.user.emailVerified) {
+    throw new APIError("FORBIDDEN", { message: "Verify your email address first", code: "EMAIL_NOT_VERIFIED" });
+  }
+});
+
 /** nextjs: false for tests that call the auth API outside a Next.js request. */
 export function createAuth(db: Db, { mailer, nextjs = true }: { mailer: Mailer; nextjs?: boolean }) {
   return betterAuth({
@@ -69,10 +81,12 @@ export function createAuth(db: Db, { mailer, nextjs = true }: { mailer: Mailer; 
     trustedOrigins: trustedOrigins(),
     database: drizzleAdapter(db, { provider: "pg", schema }),
     // Sign-in works before verification, but opens only a restricted session: requireUser sends such a
-    // person to the holding page. Sign-up itself opens no session (autoSignIn: false).
+    // person to the holding page, and unverifiedSessionGuard closes the rest of /api/auth to them.
+    // Sign-up itself opens no session (autoSignIn: false).
     emailAndPassword: { enabled: true, autoSignIn: false },
     // Closed until ticket #5 adds resend with D82's wait and daily limit. Server code can still call it.
     disabledPaths: ["/send-verification-email"],
+    hooks: { before: unverifiedSessionGuard },
     emailVerification: {
       sendOnSignUp: true,
       expiresIn: VERIFICATION_LINK_SECONDS,
