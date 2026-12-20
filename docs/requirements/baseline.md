@@ -20,7 +20,7 @@ How to read the sources:
 
 These replace the older rules where they differ. Spec: GitHub issue #3.
 
-- **Password** (replaces D73): at least 10 characters, no character-type rules, refused if in Have I Been Pwned's leaked-password list ("Choose a different password"). Only a 5-character hash prefix leaves the server.
+- **Password** (replaces D73): at least 10 characters, no character-type rules, refused if in Have I Been Pwned's leaked-password list ("This password has appeared in a data breach. Choose a different password"), checked before anything reveals whether the email has an account. Only a 5-character hash prefix leaves the server. The sign-up and reset pages list the length rule and tick it as it is met; the breach check is not listed as a rule (owner, 20 Dec).
 - **Lockout** (replaces D71): 5 wrong passwords in a row lock the account for **15 minutes**; an email is sent at each lock; a success or a reset restarts the count, a reset ends the lock. Per-IP limit: **20 failed sign-ins per 15 minutes**.
 - **Never reveal who has an account**: sign-up with a known email shows the normal holding page and emails "You already have an account"; password reset always says "If an account exists for that email, we've sent a link". Amends ADR-0001.
 - **Workspace address**: TEN-01 rules plus a **maximum of 30 characters**; pre-filled from the workspace name, editable, live availability check. On screen it's "workspace address", never "subdomain"; a taken one shows "That address is taken". Reserved names add `dev`, `preview` and `staging` to TEN-01's list, kept for our own test sites: `admin, api, app, dev, help, mail, preview, staging, status, support, www`. Reserved and displayed in Release 1, serving pages from Release 3.

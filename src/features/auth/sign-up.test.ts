@@ -8,6 +8,7 @@ import { createPgliteDb, type Db } from "@/db/client";
 import { member, organization, user } from "@/db/schema";
 import { createAuth, type Auth } from "@/lib/auth";
 import { fileMailer, type Mailer } from "@/lib/mailer";
+import { pwnedPasswords } from "@/lib/leaked-passwords";
 import { signUpOwner } from "./sign-up";
 
 let db: Db;
@@ -88,13 +89,45 @@ describe("signUpOwner", () => {
     expect(result).toEqual({ ok: false, fieldErrors: { workspaceAddress: "That address is reserved" } });
   });
 
+  it("refuses a 9-character password, and creates nothing", async () => {
+    const result = await signUpOwner({ auth, db, mailer }, { ...valid, password: "nine-char" });
+    expect(result).toEqual({ ok: false, fieldErrors: { password: "Use at least 10 characters" } });
+    expect(await db.select().from(user)).toHaveLength(0);
+  });
+
+  it("accepts a 10-character password", async () => {
+    expect(await signUpOwner({ auth, db, mailer }, { ...valid, password: "ten-chars!" })).toMatchObject({ ok: true });
+  });
+
+  // "password1234" is on the fixed leaked list that stands in for Have I Been Pwned outside production.
+  const LEAKED = "This password has appeared in a data breach. Choose a different password";
+
+  it("refuses a leaked password, and creates nothing", async () => {
+    const result = await signUpOwner({ auth, db, mailer }, { ...valid, password: "password1234" });
+    expect(result).toEqual({ ok: false, fieldErrors: { password: LEAKED } });
+    expect(await db.select().from(user)).toHaveLength(0);
+    expect(await db.select().from(organization)).toHaveLength(0);
+  });
+
+  it("refuses a leaked password the same way when the email already has an account, so the answer reveals nothing (#6)", async () => {
+    await signUpOwner({ auth, db, mailer }, valid);
+    const again = await signUpOwner({ auth, db, mailer }, { ...valid, workspaceAddress: "acme-two", password: "password1234" });
+    expect(again).toEqual({ ok: false, fieldErrors: { password: LEAKED } });
+  });
+
+  it("still signs up when the leaked-password service is down, with the length rule only", async () => {
+    const down = (async () => new Response("down", { status: 503 })) as typeof fetch;
+    const authWhileDown = createAuth(db, { mailer, nextjs: false, leakedPasswords: pwnedPasswords({ fetch: down }) });
+    expect(await signUpOwner({ auth: authWhileDown, db, mailer }, { ...valid, password: "password1234" })).toMatchObject({ ok: true });
+  });
+
   it("explains each bad field and creates nothing", async () => {
     const result = await signUpOwner({ auth, db, mailer }, { email: "not-an-email", password: "short", workspaceName: " ", workspaceAddress: "a", timezone: "" });
     expect(result).toEqual({
       ok: false,
       fieldErrors: {
         email: "Enter a valid email address",
-        password: "Use at least 8 characters",
+        password: "Use at least 10 characters",
         workspaceName: "Enter your workspace name",
         workspaceAddress: "Use at least 3 characters",
         timezone: "Choose a timezone from the list",

@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { startTransition, useActionState, useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import { AuthCard, Field, SelectField, SubmitButton } from "@/components/ui";
+import { PasswordField } from "@/components/password-field";
 import { checkAddressAction, signUpAction, type SignUpState } from "@/features/auth/actions";
-import { PASSWORD_HINT } from "@/features/auth/password-rule";
 import { isTimezone, preselectTimezone, timezoneGroups } from "@/features/auth/timezone";
 import { checkAddress, suggestAddress } from "@/features/auth/workspace-address";
 
@@ -79,7 +79,7 @@ export function SignUpForm({
     <AuthCard title="Create your helpdesk">
       <form action={formAction} onSubmit={submit} className="flex flex-col gap-4" noValidate>
         <Field label="Work email" name="email" type="email" autoComplete="email" required defaultValue={state.values.email} error={e.email} />
-        <Field label="Password" name="password" type="password" autoComplete="new-password" required hint={PASSWORD_HINT} error={e.password} />
+        <PasswordField label="Password" error={e.password} />
         <Field
           label="Workspace name"
           name="workspaceName"

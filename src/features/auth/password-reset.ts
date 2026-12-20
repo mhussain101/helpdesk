@@ -1,5 +1,5 @@
 // Forgot password (#10, IAM-01). Asking always gets the same answer, so it never reveals who has an account.
-// The emailed link works once, for 60 minutes. The new password follows the sign-up rule. A reset signs out every
+// The emailed link works once, for 60 minutes. The new password follows the sign-up rule, leaked-password check included (#9). A reset signs out every
 // session (Better Auth's revokeSessionsOnPasswordReset), ends a lockout (#11) and then signs this browser in.
 import { isAPIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
@@ -8,7 +8,7 @@ import type { Db } from "@/db/client";
 import { user } from "@/db/schema";
 import type { Auth } from "@/lib/auth";
 import { clearWrongPasswords } from "./lockout";
-import { newPassword } from "./password-rule";
+import { leakedPasswordError, newPassword } from "./password-rule";
 
 const emailInput = z.email({ error: "Enter a valid email address" }).trim().toLowerCase();
 
@@ -48,6 +48,8 @@ export async function resetPassword(
   if (!userId) return { ok: false, reason: "invalid-link" };
   const parsed = newPassword.safeParse(input.password);
   if (!parsed.success) return { ok: false, fieldErrors: { password: parsed.error.issues[0].message } };
+  const leaked = await leakedPasswordError(deps.auth, parsed.data);
+  if (leaked) return { ok: false, fieldErrors: { password: leaked } };
 
   const [person] = await deps.db.select({ email: user.email }).from(user).where(eq(user.id, userId));
   if (!person) return { ok: false, reason: "invalid-link" };

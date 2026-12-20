@@ -143,7 +143,7 @@ test("a forgotten password can be reset by email, which signs out other browsers
   await other.goto(link);
   await other.getByLabel("New password").fill("short");
   await other.getByRole("button", { name: "Set new password" }).click();
-  await expect(other.getByText("Use at least 8 characters")).toBeVisible();
+  await expect(other.getByText("Use at least 10 characters")).toBeVisible();
   await other.getByLabel("New password").fill("brand-new-horse-2");
   await other.getByRole("button", { name: "Set new password" }).click();
   await expect(other).toHaveURL(/\/inbox$/);
@@ -364,6 +364,34 @@ test("when the browser says only UTC, sign-up pre-selects the internet address's
   await expect(page.getByText("Choose a timezone from the list")).toBeVisible();
 
   await timezone.selectOption("Europe/Paris");
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+});
+
+test("sign-up lists the password rule, ticks it once met, and refuses a short or leaked password", { tag: "@TC-9-01" }, async ({ page }) => {
+  await page.goto("/sign-up");
+  const rule = page.getByRole("list", { name: "Must have" }).getByRole("listitem");
+  await expect(rule).toHaveText("At least 10 characters (not yet)");
+
+  const passwordBox = page.getByLabel("Password");
+  await passwordBox.fill("nine-char");
+  await expect(rule).toHaveText("At least 10 characters (not yet)");
+  await passwordBox.fill("ten-chars!");
+  await expect(rule).toHaveText("At least 10 characters (done)");
+
+  await page.getByLabel("Work email").fill(`rule-${Date.now()}@example.com`);
+  await page.getByLabel("Workspace name").fill("Password Rule Co");
+  await page.getByLabel("Workspace address").fill(`qa-pw-${Date.now()}`);
+  await passwordBox.fill("nine-char");
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByText("Use at least 10 characters")).toBeVisible();
+
+  // On the fixed leaked list that stands in for Have I Been Pwned outside Vercel.
+  await passwordBox.fill("password1234");
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByText("This password has appeared in a data breach. Choose a different password")).toBeVisible();
+
+  await passwordBox.fill(password);
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
 });
