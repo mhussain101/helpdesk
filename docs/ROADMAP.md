@@ -29,7 +29,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [x] #8 Timezone on sign-up (D74)
 - [ ] #9 Password rule: 10+ characters, leaked passwords refused
 - [x] #10 Forgot password: 60-minute single-use link (IAM-01)
-- [ ] #11 Lock after 5 wrong passwords for 15 minutes, email at each lock
+- [x] #11 Lock after 5 wrong passwords for 15 minutes, email at each lock
 - [ ] #12 Per-IP sign-in limit: 20 failed per 15 minutes
 - [ ] #13 12-hour idle sign-out (D65)
 
