@@ -42,6 +42,19 @@ Next.js 16 App Router (`src/app`), TypeScript, Tailwind 4, Drizzle ORM on Postgr
   unrelated work, or a long session), tell the owner unasked: "Good point to start a new session", with a one-line
   prompt to paste into it. Keep everything a new session needs in the repo and GitHub, never only in the chat.
 
+## Test scripts
+
+Every shipped ticket has a manual test script in `docs/test-scripts/`; layout and conventions in its `README.md`.
+
+- Every slice adds or updates its `<NNN>-<slug>.md` in the same PR as its Playwright test, plus manual-only cases
+  where a person adds value (a real inbox, a phone, Safari).
+- Every new Playwright test gets its case's tag: `test("…", { tag: "@TC-<issue>-<nn>" }, …)`. `npm test` fails
+  until tags and scripts match.
+- Any PR that changes a covered behaviour updates that script in the same PR.
+- The PR description lists the PR's new or changed cases as checkboxes, each with its title and a full link to the
+  script on the PR's branch:
+  `- [ ] [TC-10-01](https://github.com/mhussain101/helpdesk/blob/<branch>/docs/test-scripts/010-forgot-password.md) A forgotten password can be reset by email`.
+
 ## Agent skills
 
 ### Issue tracker

@@ -1,5 +1,6 @@
 // The sign-up promise, clicked through in a real browser:
 // sign up → check your email (send it again if needed) → verify → inbox → sign out → sign in → inbox again.
+// Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 
@@ -28,7 +29,7 @@ async function signIn(page: Page, email: string) {
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-test("a new owner can sign up, verify, sign out and sign back in", async ({ page }) => {
+test("a new owner can sign up, verify, sign out and sign back in", { tag: "@TC-0-01" }, async ({ page }) => {
   const email = `owner-${Date.now()}@example.com`;
   await signUp(page, email);
   await expect(page.getByText(email)).toBeVisible();
@@ -50,7 +51,7 @@ test("a new owner can sign up, verify, sign out and sign back in", async ({ page
   await expect(page.getByText("Smoke Test Co")).toBeVisible();
 });
 
-test("the link opened in another browser verifies but still needs the password", async ({ page, browser }: { page: Page; browser: Browser }) => {
+test("the link opened in another browser verifies but still needs the password", { tag: "@TC-4-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   const email = `other-${Date.now()}@example.com`;
   await signUp(page, email);
   const link = await linkFor(email);
@@ -67,7 +68,7 @@ test("the link opened in another browser verifies but still needs the password",
   await expect(other).toHaveURL(/\/inbox$/);
 });
 
-test("signing in before verifying shows the holding page", async ({ page, browser }: { page: Page; browser: Browser }) => {
+test("signing in before verifying shows the holding page", { tag: "@TC-4-02" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   const email = `early-${Date.now()}@example.com`;
   await signUp(page, email);
   const other = await (await browser.newContext()).newPage();
@@ -86,7 +87,7 @@ test("signing in before verifying shows the holding page", async ({ page, browse
   await expect(other).toHaveURL(/\/inbox$/);
 });
 
-test("the owner can send the email again after a minute, and only the newest link works", async ({ page }) => {
+test("the owner can send the email again after a minute, and only the newest link works", { tag: "@TC-5-01" }, async ({ page }) => {
   // The one-minute wait is real: the server enforces it, so the test waits it out.
   test.setTimeout(150_000);
   const email = `resend-${Date.now()}@example.com`;
@@ -112,7 +113,7 @@ test("the owner can send the email again after a minute, and only the newest lin
   await expect(page.getByText("Smoke Test Co")).toBeVisible();
 });
 
-test("a forgotten password can be reset by email, which signs out other browsers and opens the inbox", async ({
+test("a forgotten password can be reset by email, which signs out other browsers and opens the inbox", { tag: "@TC-10-01" }, async ({
   page,
   browser,
 }: {
@@ -156,7 +157,7 @@ test("a forgotten password can be reset by email, which signs out other browsers
   await expect(other.getByRole("link", { name: "Send a new link" })).toHaveAttribute("href", "/forgot-password");
 });
 
-test("signing up again with a known email looks like any sign-up, and that address is told it has an account", async ({
+test("signing up again with a known email looks like any sign-up, and that address is told it has an account", { tag: "@TC-6-01" }, async ({
   page,
   browser,
 }: {
@@ -202,7 +203,7 @@ test("signing up again with a known email looks like any sign-up, and that addre
   await expect(owner.getByText("Smoke Test Co")).toBeVisible();
 });
 
-test("the holding page asks a signed-out visitor to sign in to continue", async ({ page }) => {
+test("the holding page asks a signed-out visitor to sign in to continue", { tag: "@TC-4-03" }, async ({ page }) => {
   const email = "someone@example.com";
   await page.goto(`/check-email?email=${encodeURIComponent(email)}`);
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
@@ -217,7 +218,7 @@ test("the holding page asks a signed-out visitor to sign in to continue", async 
   await expect(page).toHaveURL(/\/sign-in$/);
 });
 
-test("the inbox sends signed-out visitors to sign in", async ({ page }) => {
+test("the inbox sends signed-out visitors to sign in", { tag: "@TC-0-02" }, async ({ page }) => {
   await page.goto("/inbox");
   await expect(page).toHaveURL(/\/sign-in$/);
 });

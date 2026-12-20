@@ -1,0 +1,265 @@
+// Manual test scripts: one Markdown file per issue in docs/test-scripts/, one case per scenario.
+// The layout is fixed (see CLAUDE.md, "Test scripts") so that this module can check the cases
+// against the Playwright tests' @TC-… tags and export them as rows for the Google Sheet.
+import ts from "typescript";
+
+export type CaseType = "Playwright" | "Manual only";
+
+export type TestCase = {
+  id: string;
+  title: string;
+  type: CaseType;
+  /** The exact title of the Playwright test() that carries this case's tag; empty for manual-only cases. */
+  playwright: string;
+  preconditions: string;
+  steps: string;
+  expected: string;
+};
+
+export type Script = {
+  file: string;
+  issue: number;
+  feature: string;
+  release: string;
+  requirements: string;
+  cases: TestCase[];
+  /** Ways the file breaks the fixed layout. */
+  problems: string[];
+};
+
+const fields = ["Type", "Playwright", "Preconditions", "Steps", "Expected"] as const;
+type Field = (typeof fields)[number];
+const fieldLine = new RegExp(`^(${fields.join("|")}):\\s*(.*)$`);
+
+export function parseScript(file: string, markdown: string): Script {
+  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
+  const script: Script = { file, issue: NaN, feature: "", release: "", requirements: "", cases: [], problems: [] };
+  const problem = (message: string) => script.problems.push(`${file}: ${message}`);
+
+  const heading = lines.findIndex((line) => line.startsWith("# "));
+  const title = lines[heading]?.match(/^# #(\d+) (.+)$/);
+  if (title) {
+    script.issue = Number(title[1]);
+    script.feature = title[2].trim();
+  } else {
+    problem('start the file with "# #<issue> <feature>", e.g. "# #10 Forgot password"');
+  }
+  const header = heading >= 0 ? lines[heading + 1]?.match(/^Release: (.+?) · Requirements: (.+)$/) : null;
+  if (header) {
+    script.release = header[1].trim();
+    script.requirements = header[2].trim();
+  } else {
+    problem('follow the heading with "Release: R<n> · Requirements: <IDs>"');
+  }
+
+  const number = file.match(/^(\d{3})-[a-z0-9-]+\.md$/);
+  if (!number) problem("name it <NNN>-<slug>.md, e.g. 010-forgot-password.md");
+  else if (title && Number(number[1]) !== script.issue) {
+    problem(`the file is numbered ${number[1]} but its heading is for #${script.issue}`);
+  }
+
+  for (const section of caseSections(lines)) {
+    const name = section[0].match(/^## (TC-(\d+)-\d+) — (.+)$/);
+    if (!name) {
+      problem(`case headings read "## TC-<issue>-<nn> — <scenario>", not "${section[0]}"`);
+      continue;
+    }
+    const [, id, issue, caseTitle] = name;
+    if (title && Number(issue) !== script.issue) problem(`${id} belongs to #${issue}, not #${script.issue}`);
+
+    const values = fieldValues(section.slice(1));
+    if (values.Type !== "Playwright" && values.Type !== "Manual only") {
+      problem(`${id}: Type must be "Playwright" or "Manual only"`);
+    }
+    if (values.Type === "Playwright" && !values.Playwright) {
+      problem(`${id}: a Playwright case needs a Playwright: <exact test title> line`);
+    }
+    if (values.Type === "Manual only" && values.Playwright) problem(`${id}: a Manual only case has no Playwright: line`);
+    for (const field of ["Preconditions", "Steps", "Expected"] as const) {
+      if (!values[field]) problem(`${id}: ${field} is missing`);
+    }
+
+    script.cases.push({
+      id,
+      title: caseTitle.trim(),
+      type: values.Type as CaseType,
+      playwright: values.Playwright,
+      preconditions: values.Preconditions,
+      steps: values.Steps,
+      expected: values.Expected,
+    });
+  }
+  return script;
+}
+
+/** The lines of each "## " section, heading first. */
+function caseSections(lines: string[]): string[][] {
+  const sections: string[][] = [];
+  for (const line of lines) {
+    if (line.startsWith("## ")) sections.push([line]);
+    else sections.at(-1)?.push(line);
+  }
+  return sections;
+}
+
+/** Each field's text: the rest of its line plus every line up to the next field, trimmed. */
+function fieldValues(lines: string[]): Record<Field, string> {
+  const values = Object.fromEntries(fields.map((f) => [f, ""])) as Record<Field, string>;
+  let current: Field | undefined;
+  const collected: Partial<Record<Field, string[]>> = {};
+  for (const line of lines) {
+    const match = line.match(fieldLine);
+    if (match) {
+      current = match[1] as Field;
+      collected[current] = [match[2]];
+    } else if (current) {
+      collected[current]!.push(line);
+    }
+  }
+  for (const field of fields) values[field] = (collected[field] ?? []).join("\n").trim();
+  return values;
+}
+
+export type SourceFile = { file: string; text: string };
+
+type PlaywrightTest = { where: string; title: string; caseIds: string[] };
+
+/**
+ * What is wrong between the scripts and the Playwright specs, as one line per problem; empty when they agree.
+ * Each Playwright test carries a @TC-… tag, each tag names a Playwright case, each Playwright case
+ * matches exactly one test with the title it gives, and no two cases share an ID.
+ */
+export function checkTestScripts(scriptFiles: SourceFile[], specFiles: SourceFile[]): string[] {
+  const scripts = scriptFiles.map(({ file, text }) => parseScript(file, text));
+  const tests = specFiles.flatMap(findPlaywrightTests);
+  const problems = scripts.flatMap((s) => s.problems);
+
+  const cases = new Map<string, { script: Script; testCase: TestCase }[]>();
+  for (const script of scripts) {
+    for (const testCase of script.cases) cases.set(testCase.id, [...(cases.get(testCase.id) ?? []), { script, testCase }]);
+  }
+  for (const [id, uses] of cases) {
+    if (uses.length > 1) problems.push(`${id} is used by more than one case (${uses.map((u) => u.script.file).join(", ")})`);
+  }
+
+  for (const test of tests) {
+    if (test.caseIds.length === 0) problems.push(`${test.where}: "${test.title}" has no @TC-… tag`);
+    for (const id of test.caseIds) {
+      const found = cases.get(id)?.[0];
+      if (!found) {
+        problems.push(`${test.where}: "${test.title}" is tagged @${id}, which no script in docs/test-scripts/ has`);
+      } else if (found.testCase.type !== "Playwright") {
+        problems.push(
+          `${test.where}: "${test.title}" is tagged @${id}, but ${found.script.file} has ${id} as ${found.testCase.type}`,
+        );
+      }
+    }
+  }
+
+  for (const { script, testCase } of [...cases.values()].map((uses) => uses[0])) {
+    if (testCase.type !== "Playwright") continue;
+    const matches = tests.filter((t) => t.caseIds.includes(testCase.id));
+    const where = `${script.file}: ${testCase.id}`;
+    if (matches.length === 0) {
+      problems.push(`${where} is a Playwright case, but no test is tagged @${testCase.id}`);
+    } else if (matches.length > 1) {
+      problems.push(
+        `${where} must match exactly one test, but ${matches.length} are tagged @${testCase.id} (${matches.map((t) => t.where).join(", ")})`,
+      );
+    } else if (matches[0].title !== testCase.playwright) {
+      problems.push(
+        `${where} names the test "${testCase.playwright}", but the test tagged @${testCase.id} is "${matches[0].title}"`,
+      );
+    }
+  }
+  return problems;
+}
+
+const testCalls = new Set(["test", "test.only", "test.skip", "test.fixme", "test.fail"]);
+
+/** Every test("title", { tag }, …) call in a spec, with the TC IDs among its tags. */
+function findPlaywrightTests({ file, text }: SourceFile): PlaywrightTest[] {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const tests: PlaywrightTest[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node) && testCalls.has(node.expression.getText(source))) {
+      const [title, details] = node.arguments;
+      if (title && ts.isStringLiteralLike(title)) {
+        const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+        tests.push({ where: `${file}:${line}`, title: title.text, caseIds: tagsOf(details).flatMap(caseIdOf) });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return tests;
+}
+
+function tagsOf(details: ts.Expression | undefined): string[] {
+  if (!details || !ts.isObjectLiteralExpression(details)) return [];
+  const tag = details.properties.find(
+    (p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && p.name.getText() === "tag",
+  )?.initializer;
+  if (!tag) return [];
+  const values = ts.isArrayLiteralExpression(tag) ? [...tag.elements] : [tag];
+  return values.filter(ts.isStringLiteralLike).map((v) => v.text);
+}
+
+function caseIdOf(tag: string): string[] {
+  const match = tag.match(/^@(TC-\d+-\d+)$/);
+  return match ? [match[1]] : [];
+}
+
+/** Where the sheet's "Script file (link)" column points. */
+export const scriptsUrl = "https://github.com/mhussain101/helpdesk/blob/main/docs/test-scripts/";
+
+/** The Google Sheet's Scripts tab, in order. */
+export const sheetColumns = [
+  "TC ID",
+  "Issue",
+  "Feature",
+  "Release",
+  "Scenario",
+  "Requirement IDs",
+  "Type",
+  "Preconditions & test data",
+  "Steps",
+  "Expected result",
+  "Playwright test",
+  "Script file (link)",
+  "Added in PR",
+];
+
+/**
+ * The Scripts tab as rows: the header, then one row per case, by issue and case number.
+ * `addedIn` maps a TC ID to the PR that added it, e.g. "#31". Throws if any script breaks the layout.
+ */
+export function toSheetRows(scriptFiles: SourceFile[], addedIn: Record<string, string>): string[][] {
+  const scripts = scriptFiles.map(({ file, text }) => parseScript(file, text));
+  const problems = scripts.flatMap((s) => s.problems);
+  if (problems.length > 0) throw new Error(`Fix the test scripts first:\n${problems.join("\n")}`);
+
+  const rows = scripts.flatMap((script) =>
+    script.cases.map((c) => [
+      c.id,
+      `#${script.issue}`,
+      script.feature,
+      script.release,
+      c.title,
+      script.requirements,
+      c.type,
+      c.preconditions,
+      c.steps,
+      c.expected,
+      c.playwright,
+      scriptsUrl + script.file,
+      addedIn[c.id] ?? "",
+    ]),
+  );
+  const order = (id: string) => id.split("-").slice(1).map(Number);
+  rows.sort((a, b) => {
+    const [x, y] = [order(a[0]), order(b[0])];
+    return x[0] - y[0] || x[1] - y[1];
+  });
+  return [sheetColumns, ...rows];
+}
