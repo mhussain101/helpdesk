@@ -7,30 +7,53 @@ export function Field({
   name,
   error,
   hint,
+  suffix,
+  live,
   ...input
-}: { label: string; name: string; error?: string; hint?: string } & InputHTMLAttributes<HTMLInputElement>) {
+}: {
+  label: string;
+  name: string;
+  error?: string;
+  hint?: string;
+  /** Text after the box, e.g. the domain after a workspace address. */
+  suffix?: string;
+  /** The message under the field changes as the person types: screen readers announce it. */
+  live?: boolean;
+} & InputHTMLAttributes<HTMLInputElement>) {
   const errorId = `${name}-error`;
+  const box = (
+    <input
+      id={name}
+      name={name}
+      aria-invalid={error ? true : undefined}
+      aria-describedby={error ? errorId : undefined}
+      className={`min-w-0 rounded-md border px-3 py-2 text-base outline-none focus:ring-2 focus:ring-emerald-600 ${
+        suffix ? "flex-1" : ""
+      } ${error ? "border-2 border-red-600" : "border-zinc-300 dark:border-zinc-700"} bg-white dark:bg-zinc-900`}
+      {...input}
+    />
+  );
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={name} className="text-sm font-medium">
         {label}
       </label>
-      <input
-        id={name}
-        name={name}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? errorId : undefined}
-        className={`rounded-md border px-3 py-2 text-base outline-none focus:ring-2 focus:ring-emerald-600 ${
-          error ? "border-2 border-red-600" : "border-zinc-300 dark:border-zinc-700"
-        } bg-white dark:bg-zinc-900`}
-        {...input}
-      />
-      {hint && !error && <p className="text-sm text-zinc-500">{hint}</p>}
-      {error && (
-        <p id={errorId} className="text-sm text-red-700 dark:text-red-400">
-          {error}
-        </p>
+      {suffix ? (
+        <div className="flex items-center gap-1.5">
+          {box}
+          <span className="text-zinc-600 dark:text-zinc-400">{suffix}</span>
+        </div>
+      ) : (
+        box
       )}
+      <div aria-live={live ? "polite" : undefined}>
+        {hint && !error && <p className="text-sm text-zinc-500">{hint}</p>}
+        {error && (
+          <p id={errorId} className="text-sm text-red-700 dark:text-red-400">
+            {error}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

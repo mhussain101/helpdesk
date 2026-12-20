@@ -37,7 +37,7 @@ const password = "correct-horse-1";
 const wrong = "wrong-horse-9";
 
 async function verifiedOwner() {
-  const result = await signUpOwner({ auth, db, mailer }, { email, password, workspaceName: "Acme" });
+  const result = await signUpOwner({ auth, db, mailer }, { email, password, workspaceName: "Acme", workspaceAddress: "acme" });
   if (!result.ok) throw new Error("sign-up failed");
   await db.update(user).set({ emailVerified: true }).where(eq(user.id, result.userId));
   return result.userId;

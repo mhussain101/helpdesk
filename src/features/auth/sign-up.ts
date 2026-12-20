@@ -2,13 +2,14 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { organization, user } from "@/db/schema";
+import { member, organization, user } from "@/db/schema";
 import type { Auth } from "@/lib/auth";
 import { newPassword } from "./password-rule";
 import type { Mailer } from "@/lib/mailer";
 import { resendExistingAccountEmail } from "./existing-account";
 import { startPendingVerification } from "./verification";
-import { firstFreeSlug, slugFromName } from "./workspace-slug";
+import { addressAvailability, isUniqueViolation } from "./address-availability";
+import { TAKEN, checkAddress } from "./workspace-address";
 
 export const signUpInput = z.object({
   email: z.email({ error: "Enter a valid email address" }).trim().toLowerCase(),
@@ -18,6 +19,13 @@ export const signUpInput = z.object({
     .trim()
     .min(2, { error: "Enter your workspace name" })
     .max(60, { error: "Use 60 characters or fewer" }),
+  workspaceAddress: z
+    .string()
+    .trim()
+    .superRefine((address, ctx) => {
+      const problem = checkAddress(address);
+      if (problem) ctx.addIssue({ code: "custom", message: problem });
+    }),
 });
 
 export type SignUpInput = z.input<typeof signUpInput>;
@@ -41,7 +49,10 @@ export async function signUpOwner(
     }
     return { ok: false, fieldErrors };
   }
-  const { email, password, workspaceName } = parsed.data;
+  const { email, password, workspaceName, workspaceAddress } = parsed.data;
+
+  // Before the known-email branch, so a taken address reads the same whoever is asking (#6).
+  if ((await addressAvailability(deps.db, workspaceAddress)) === "taken") return taken();
 
   // A known email gets the same answer as a new one (#6): create nothing, and email the address instead.
   const [existing] = await deps.db.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1);
@@ -53,25 +64,33 @@ export async function signUpOwner(
     return { ok: true, userId: existing.id, email, pendingSecret };
   }
 
-  // Opens no session: the owner must verify the emailed link first.
-  const created = await deps.auth.api.signUpEmail({
-    body: { email, password, name: email.split("@")[0] },
-    headers: deps.headers,
-  });
-  const userId = created.user.id;
+  // Claim the address first: the unique constraint picks one winner of a race, before any account or email exists.
+  const workspaceId = crypto.randomUUID();
+  try {
+    await deps.db.insert(organization).values({ id: workspaceId, name: workspaceName, slug: workspaceAddress });
+  } catch (error) {
+    if (isUniqueViolation(error)) return taken();
+    throw error;
+  }
 
-  const slug = await firstFreeSlug(slugFromName(workspaceName), async (candidate) => {
-    const rows = await deps.db
-      .select({ id: organization.id })
-      .from(organization)
-      .where(eq(organization.slug, candidate))
-      .limit(1);
-    return rows.length > 0;
-  });
-
-  // No headers: this is a server-side "system" call that creates the workspace with this user as owner.
-  await deps.auth.api.createOrganization({ body: { name: workspaceName, slug, userId } });
+  let userId: string;
+  try {
+    // Opens no session: the owner must verify the emailed link first.
+    const created = await deps.auth.api.signUpEmail({
+      body: { email, password, name: email.split("@")[0] },
+      headers: deps.headers,
+    });
+    userId = created.user.id;
+  } catch (error) {
+    await deps.db.delete(organization).where(eq(organization.id, workspaceId));
+    throw error;
+  }
+  await deps.db.insert(member).values({ id: crypto.randomUUID(), organizationId: workspaceId, userId, role: "owner" });
 
   const pendingSecret = await startPendingVerification(deps.db, userId);
-  return { ok: true, userId, email, workspaceSlug: slug, pendingSecret };
+  return { ok: true, userId, email, workspaceSlug: workspaceAddress, pendingSecret };
+}
+
+function taken(): SignUpResult {
+  return { ok: false, fieldErrors: { workspaceAddress: TAKEN } };
 }

@@ -22,12 +22,12 @@ beforeEach(async () => {
   auth = createAuth(db, { mailer, nextjs: false });
 });
 
-const valid = { email: "Priya@Example.com", password: "correct-horse-1", workspaceName: "Acme Support" };
+const valid = { email: "Priya@Example.com", password: "correct-horse-1", workspaceName: "Acme Support", workspaceAddress: "acme" };
 
 describe("signUpOwner", () => {
   it("creates the owner, their workspace, and makes them its owner", async () => {
     const result = await signUpOwner({ auth, db, mailer }, valid);
-    expect(result).toMatchObject({ ok: true, workspaceSlug: "acme-support" });
+    expect(result).toMatchObject({ ok: true, workspaceSlug: "acme" });
 
     const [owner] = await db.select().from(user).where(eq(user.email, "priya@example.com"));
     expect(owner).toBeDefined();
@@ -46,20 +46,38 @@ describe("signUpOwner", () => {
     expect(signedIn.user.email).toBe("priya@example.com");
   });
 
-  it("gives a second workspace with the same name its own address", async () => {
+  it("refuses an address another workspace has, and creates no account", async () => {
     await signUpOwner({ auth, db, mailer }, valid);
     const second = await signUpOwner({ auth, db, mailer }, { ...valid, email: "tom@example.com" });
-    expect(second).toMatchObject({ ok: true, workspaceSlug: "acme-support-2" });
+    expect(second).toEqual({ ok: false, fieldErrors: { workspaceAddress: "That address is taken" } });
+    expect(await db.select().from(user).where(eq(user.email, "tom@example.com"))).toHaveLength(0);
+  });
+
+  it("gives an address two people race for to exactly one of them", async () => {
+    const results = await Promise.all([
+      signUpOwner({ auth, db, mailer }, { ...valid, email: "tom@example.com" }),
+      signUpOwner({ auth, db, mailer }, { ...valid, email: "ana@example.com" }),
+    ]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results.filter((r) => !r.ok)).toEqual([{ ok: false, fieldErrors: { workspaceAddress: "That address is taken" } }]);
+    expect(await db.select().from(user)).toHaveLength(1);
+    expect(await db.select().from(organization)).toHaveLength(1);
+  });
+
+  it("refuses an address that breaks the rules", async () => {
+    const result = await signUpOwner({ auth, db, mailer }, { ...valid, workspaceAddress: "support" });
+    expect(result).toEqual({ ok: false, fieldErrors: { workspaceAddress: "That address is reserved" } });
   });
 
   it("explains each bad field and creates nothing", async () => {
-    const result = await signUpOwner({ auth, db, mailer }, { email: "not-an-email", password: "short", workspaceName: " " });
+    const result = await signUpOwner({ auth, db, mailer }, { email: "not-an-email", password: "short", workspaceName: " ", workspaceAddress: "a" });
     expect(result).toEqual({
       ok: false,
       fieldErrors: {
         email: "Enter a valid email address",
         password: "Use at least 8 characters",
         workspaceName: "Enter your workspace name",
+        workspaceAddress: "Use at least 3 characters",
       },
     });
     expect(await db.select().from(user)).toHaveLength(0);

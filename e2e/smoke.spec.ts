@@ -12,6 +12,8 @@ async function signUp(page: Page, email: string) {
   await page.getByLabel("Work email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByLabel("Workspace name").fill("Smoke Test Co");
+  // A fresh address each time: the app and its database outlive a single run.
+  await page.getByLabel("Workspace address").fill(`smoke-${Math.random().toString(36).slice(2, 10)}`);
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
 }
@@ -259,4 +261,58 @@ test("the holding page asks a signed-out visitor to sign in to continue", { tag:
 test("the inbox sends signed-out visitors to sign in", { tag: "@TC-0-02" }, async ({ page }) => {
   await page.goto("/inbox");
   await expect(page).toHaveURL(/\/sign-in$/);
+});
+
+test("the owner chooses their workspace address and sees it in the inbox", { tag: "@TC-7-01" }, async ({
+  page,
+  browser,
+}: {
+  page: Page;
+  browser: Browser;
+}) => {
+  const email = `address-${Date.now()}@example.com`;
+  const address = `qa-${Date.now()}`;
+  await page.goto("/sign-up");
+  await page.getByLabel("Work email").fill(email);
+  await page.getByLabel("Password").fill(password);
+
+  // The address follows the workspace name until the owner edits it.
+  const field = page.getByLabel("Workspace address");
+  await page.getByLabel("Workspace name").fill("Northwind Help Team");
+  await expect(field).toHaveValue("northwind-help-team");
+  await field.fill("Support");
+  await expect(page.getByText("Use only lowercase letters, numbers and hyphens")).toBeVisible();
+  await field.fill("support");
+  await expect(page.getByText("That address is reserved")).toBeVisible();
+  await field.fill(address);
+  await expect(page.getByText(`${address}.localhost is available`)).toBeVisible();
+  await page.getByLabel("Workspace name").fill("Northwind Help");
+  await expect(field).toHaveValue(address);
+  await expect(page.getByText(/subdomain/i)).toHaveCount(0);
+
+  // Someone else takes the address between the check and submit: told so, with everything typed kept.
+  const rival = await (await browser.newContext()).newPage();
+  await rival.goto("/sign-up");
+  await rival.getByLabel("Work email").fill(`rival-${email}`);
+  await rival.getByLabel("Password").fill(password);
+  await rival.getByLabel("Workspace name").fill("Rival");
+  await rival.getByLabel("Workspace address").fill(address);
+  await rival.getByRole("button", { name: "Create workspace" }).click();
+  await expect(rival.getByRole("heading", { name: "Check your email" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByText("That address is taken")).toBeVisible();
+  await expect(field).toBeFocused();
+  await expect(page.getByLabel("Work email")).toHaveValue(email);
+  await expect(page.getByLabel("Password")).toHaveValue(password);
+  await expect(page.getByLabel("Workspace name")).toHaveValue("Northwind Help");
+
+  const mine = `${address}-2`;
+  await field.fill(mine);
+  await expect(page.getByText(`${mine}.localhost is available`)).toBeVisible();
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await page.goto(await linkFor(email));
+  await expect(page).toHaveURL(/\/inbox$/);
+  await expect(page.getByRole("banner").getByText(`${mine}.localhost`)).toBeVisible();
 });

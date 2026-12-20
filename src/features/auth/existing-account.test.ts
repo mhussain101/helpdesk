@@ -37,8 +37,8 @@ beforeEach(async () => {
 afterEach(() => vi.useRealTimers());
 
 const email = "priya@example.com";
-const owner = { email, password: "correct-horse-1", workspaceName: "Acme" };
-const stranger = { email: "Priya@Example.com", password: "another-password-9", workspaceName: "Taken Name" };
+const owner = { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme" };
+const stranger = { email: "Priya@Example.com", password: "another-password-9", workspaceName: "Taken Name", workspaceAddress: "taken-name" };
 
 async function signUp(input: SignUpInput) {
   const result = await signUpOwner({ auth, db, mailer }, input);
@@ -55,6 +55,12 @@ async function verifiedOwner() {
 }
 
 describe("signing up with an email that already has an account", () => {
+  it("is told a taken address is taken, like anyone else", async () => {
+    await verifiedOwner();
+    const again = await signUpOwner({ auth, db, mailer }, { ...stranger, workspaceAddress: "acme" });
+    expect(again).toEqual({ ok: false, fieldErrors: { workspaceAddress: "That address is taken" } });
+  });
+
   it("answers like a new sign-up, creates nothing, and leaves the workspace address free", async () => {
     const first = await verifiedOwner();
     at(2 * MINUTE);
@@ -65,7 +71,7 @@ describe("signing up with an email that already has an account", () => {
     expect(await db.select().from(organization)).toHaveLength(1);
 
     // The address the stranger typed is still free for anyone else.
-    const other = await signUp({ email: "tom@example.com", password: "correct-horse-2", workspaceName: "Taken Name" });
+    const other = await signUp({ email: "tom@example.com", password: "correct-horse-2", workspaceName: "Taken Name", workspaceAddress: "taken-name" });
     expect(other.workspaceSlug).toBe("taken-name");
 
     // The existing password is unchanged.
