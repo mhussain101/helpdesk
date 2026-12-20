@@ -1,5 +1,5 @@
 {
-  "id": "da3e3c42-29f4-42fb-963a-6c1e9b274c46",
+  "id": "c1289f6f-eb59-46c6-b24e-a6a578f642e7",
   "prevId": "7d9f7f19-8694-414f-b3cd-b1132c1ec4fa",
   "version": "7",
   "dialect": "postgresql",
@@ -373,13 +373,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "timezone": {
-          "name": "timezone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'UTC'"
-        },
         "logo": {
           "name": "logo",
           "type": "text",
@@ -644,6 +637,19 @@
         "image": {
           "name": "image",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failed_sign_ins": {
+          "name": "failed_sign_ins",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "locked_until": {
+          "name": "locked_until",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },

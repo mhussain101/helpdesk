@@ -1,6 +1,5 @@
 "use server";
 
-import { isAPIError } from "better-auth/api";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
@@ -8,6 +7,7 @@ import { getAuth } from "@/lib/auth";
 import { requestPasswordReset, resetPassword } from "./password-reset";
 import { createMailer } from "@/lib/mailer";
 import { holdingPagePerson } from "./current-user";
+import { signIn } from "./sign-in";
 import { resendExistingAccountEmail } from "./existing-account";
 import { addressAvailability } from "./address-availability";
 import { signUpOwner, type FieldErrors } from "./sign-up";
@@ -51,23 +51,17 @@ export async function checkAddressAction(address: string): Promise<{ error: stri
   return { error: (await addressAvailability(await getDb(), address)) === "taken" ? TAKEN : null };
 }
 
-export type SignInState = { error: string | null; email: string };
+export type SignInState = { error: string | null; locked?: boolean; email: string };
 
 export async function signInAction(_prev: SignInState, formData: FormData): Promise<SignInState> {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
   if (!email || !password) return { error: "Enter your email and password", email };
-  let verified: boolean;
-  try {
-    const auth = await getAuth();
-    const result = await auth.api.signInEmail({ body: { email, password }, headers: await headers() });
-    verified = result.user.emailVerified;
-  } catch (error) {
-    if (isAPIError(error)) return { error: "Email or password is wrong", email };
-    throw error;
-  }
+  const result = await signIn({ auth: await getAuth(), headers: await headers() }, { email, password });
+  // Locked (#11): the form says so and offers a password reset.
+  if (!result.ok) return result.error === "locked" ? { error: null, locked: true, email } : { error: "Email or password is wrong", email };
   // The password was right, so a session is open. Until verified it reaches only the holding page.
-  redirect(verified ? "/inbox" : `/check-email?email=${encodeURIComponent(email)}`);
+  redirect(result.verified ? "/inbox" : `/check-email?email=${encodeURIComponent(email)}`);
 }
 
 export async function signOutAction(): Promise<void> {
