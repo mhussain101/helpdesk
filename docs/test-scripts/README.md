@@ -11,6 +11,22 @@ Each case has an ID `TC-<issue>-<nn>`. Release 0 had no issue, so its cases are 
 a Playwright case has no test or names another title, or two cases share an ID.
 `npm run test-scripts:export` prints every case as rows for the Google Sheet's Scripts tab.
 
+## The Google Sheet
+
+On every merge to `main` the "Sync test sheet" GitHub Action (`npm run test-scripts:sync`) writes the sheet:
+
+- **Scripts tab**: rewritten from the export, one row per case; leftover rows below are cleared.
+- **Features tab**: one row per issue, matched by Issue. Issue, Feature, Release, Requirement IDs and Cases follow
+  the scripts. PR and Merged on are filled in once (from the merge that added the issue's script) and then left as
+  they are. Status, Last release passed, Open bugs and Notes are for people and never written, except that a new
+  issue's row starts with Status "Built — awaiting preview check" and Open bugs "0". If the header row is changed,
+  the sync stops without writing.
+- **"Run – Release N" tabs** are never touched.
+
+It signs in as a Google Cloud service account whose JSON key is the `GOOGLE_SERVICE_ACCOUNT_JSON` Actions secret,
+shared on the sheet as Editor. `npm run test-scripts:sync -- --dry-run` (with that variable set) prints what it would
+write. Syncing by hand ("sync the test sheet" in a Claude session) is only a fallback for when the Action can't run.
+
 ## Layout
 
 The export and the check parse this layout, so keep the heading, the `Release:` line, the `## TC-…` headings

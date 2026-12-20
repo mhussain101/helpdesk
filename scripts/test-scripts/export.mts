@@ -1,25 +1,14 @@
 // npm run test-scripts:export [-- --out <file>]
 // Prints the Google Sheet's Scripts tab as JSON rows (header first), one row per case in docs/test-scripts/.
 // "Added in PR" comes from local git history: the merge commit that first added the case's heading.
-// No network calls: a Claude session writes these rows to the sheet through the Google Sheets connector.
-import { execFileSync } from "node:child_process";
+// No network calls. `npm run test-scripts:sync` writes these rows to the sheet (CI does it on every merge to main).
 import { writeFileSync } from "node:fs";
-import { repoRoot, readTestScripts } from "./files.mts";
+import { readTestScripts } from "./files.mts";
+import { caseIds, originOf } from "./git.mts";
 import { toSheetRows } from "./test-scripts.mts";
 
-/** "#31" for a case whose heading arrived in the squash-merge "… (#31)", or "" if it isn't merged yet. */
-function addedIn(id: string): string {
-  const subjects = execFileSync(
-    "git",
-    ["log", "--reverse", "--format=%s", "-S", `## ${id} —`, "--", "docs/test-scripts"],
-    { cwd: repoRoot, encoding: "utf8" },
-  );
-  return subjects.split("\n")[0].match(/\((#\d+)\)$/)?.[1] ?? "";
-}
-
 const scripts = readTestScripts();
-const ids = scripts.flatMap(({ text }) => [...text.matchAll(/^## (TC-\d+-\d+) —/gm)].map((m) => m[1]));
-const rows = toSheetRows(scripts, Object.fromEntries(ids.map((id) => [id, addedIn(id)])));
+const rows = toSheetRows(scripts, Object.fromEntries(caseIds(scripts).map((id) => [id, originOf(id).pr])));
 const json = JSON.stringify(rows, null, 2) + "\n";
 
 const out = process.argv.indexOf("--out");
