@@ -43,8 +43,13 @@ in the Google Sheet.
 
 Sheet: [Helpdesk — test scripts & results](https://docs.google.com/spreadsheets/d/1Za-eDXhuwm02oghfJMzKMmDlW62F6yDaNFHctKKK7po/edit).
 
-1. **Sync.** Tell a local Claude session "sync the test sheet". It runs `npm run test-scripts:export` and writes the
-   Features and Scripts tabs through the Google Sheets connector, matching rows by TC ID. It never touches Run tabs.
+1. **Sync.** Nothing to do: the sheet syncs itself on every merge to `main` (the "Sync test sheet" GitHub Action).
+   It rewrites the Scripts tab from the scripts, adds a Features row for each new issue (Status "Built — awaiting
+   preview check", Open bugs "0") and refreshes the generated Features columns. It never changes Status, Last release
+   passed, Open bugs or Notes, nor PR and Merged on once filled in, and never touches Run tabs. Check the Action's
+   last run on `main` is green; to sync again, run it from Actions → "Sync test sheet" → Run workflow. Fallback if
+   the Action can't run: tell a local Claude session "sync the test sheet" (it writes the same rows through the
+   Google Sheets connector).
 2. **Copy a Run tab.** Copy the Scripts tab to a new "Run – Release N" tab. Fill in its header: the release, the
    production commit, the Playwright CI run link for that commit, the tester's name and the run dates.
 3. **Tester runs it.** For each case the tester records Result (Pass / Fail / Blocked / Not run), Tested by, Date

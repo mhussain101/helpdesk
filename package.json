@@ -14,7 +14,8 @@
     "test:e2e": "playwright test",
     "db:generate": "drizzle-kit generate",
     "test-scripts:export": "node scripts/test-scripts/export.mts",
-    "check": "npm run lint && npm run typecheck && npm run test"
+    "check": "npm run lint && npm run typecheck && npm run test",
+    "test-scripts:sync": "node scripts/test-scripts/sync-sheet.mts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
