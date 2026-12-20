@@ -8,11 +8,11 @@ import { requestPasswordReset, resetPassword } from "./password-reset";
 import { createMailer } from "@/lib/mailer";
 import { holdingPagePerson } from "./current-user";
 import { signIn } from "./sign-in";
-import { resendExistingAccountEmail } from "./existing-account";
+import { changeEmail, resendFromHoldingPage } from "./change-email";
 import { addressAvailability } from "./address-availability";
 import { signUpOwner, type FieldErrors } from "./sign-up";
 import { TAKEN, checkAddress } from "./workspace-address";
-import { resendVerificationEmail, type ResendStatus } from "./verification-email";
+import type { ResendStatus } from "./verification-email";
 import { PENDING_COOKIE } from "./verification";
 
 export type SignUpState = {
@@ -83,11 +83,9 @@ export async function resendVerificationAction(): Promise<ResendState> {
   const person = await holdingPagePerson();
   // Verified meanwhile, or signed out in another tab: the inbox sends them where they now belong.
   if (!person) redirect("/inbox");
-  const db = await getDb();
-  // Signed up with an email that already had an account: that email again, under the same wait and limit (#6).
-  const result = person.existingAccount
-    ? await resendExistingAccountEmail({ db, mailer: createMailer() }, person.userId)
-    : await resendVerificationEmail({ auth: await getAuth(), db }, person.userId);
+  // To the address the page shows, under that address's wait and limit: "You already have an account" when it has
+  // one (#6, #42).
+  const result = await resendFromHoldingPage({ auth: await getAuth(), db: await getDb(), mailer: createMailer() }, person);
   switch (result.status) {
     case "verified":
       redirect("/inbox");
@@ -98,6 +96,21 @@ export async function resendVerificationAction(): Promise<ResendState> {
     case "limit":
       return { state: "limit" };
   }
+}
+
+export type ChangeEmailState = { email: string; error?: string };
+
+/** The change-email page (#42). On success, back to the holding page, which shows the new address. */
+export async function changeEmailAction(_prev: ChangeEmailState, formData: FormData): Promise<ChangeEmailState> {
+  const email = String(formData.get("email") ?? "");
+  const person = await holdingPagePerson();
+  // Signed out meanwhile: the holding page sends them to sign in. Verified: on to the inbox.
+  if (!person) redirect("/check-email");
+  const result = await changeEmail({ auth: await getAuth(), db: await getDb(), mailer: createMailer() }, person, { email });
+  if (result.ok) redirect(`/check-email?email=${encodeURIComponent(result.email)}`);
+  // Out of changes (another tab used the last), or not offered: the holding page says what's left.
+  if ("reason" in result) redirect("/check-email");
+  return { email, error: result.fieldErrors.email };
 }
 
 export type ForgotPasswordState = { sent: boolean; email: string; error?: string };

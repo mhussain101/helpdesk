@@ -144,14 +144,25 @@ export const pendingVerification = pgTable(
   (t) => [index("pending_verification_user_id_idx").on(t.userId)],
 );
 
-// The verification emails a person has been sent (#5, D82). Better Auth's links can't be revoked, so we keep the
-// SHA-256 hash of the newest one and refuse any other. sentAt holds the send times of the last 24 hours, for the
-// one-minute wait and the limit of 3 a day.
+// The newest verification link of a person, and their unfinished sign-up's address changes (#5, #42). Better Auth's
+// links can't be revoked, so we keep the SHA-256 hash of the newest one and refuse any other (a change sets a value
+// that matches no link). emailChanges: changes made from the holding page, at most 3 for the sign-up's life.
+// shownEmail: the address the holding page shows when the last change went to an address that already has an
+// account (#42); the person's own email stays as it was. Null otherwise.
 export const verificationEmail = pgTable("verification_email", {
   userId: text("user_id")
     .primaryKey()
     .references(() => user.id, { onDelete: "cascade" }),
   latestTokenHash: text("latest_token_hash"),
+  emailChanges: integer("email_changes").notNull().default(0),
+  shownEmail: text("shown_email"),
+});
+
+// The holding page's emails to each address in the last 24 hours (#5, #42, D82), whoever they were for: the
+// verification email and "You already have an account" alike. Keyed by address, so a new address starts its own
+// count of 3 a day, and the one-minute wait follows the address too.
+export const emailsSentToAddress = pgTable("emails_sent_to_address", {
+  email: text("email").primaryKey(),
   sentAt: timestamp("sent_at", { withTimezone: true }).array().notNull().default(sql`'{}'`),
 });
 

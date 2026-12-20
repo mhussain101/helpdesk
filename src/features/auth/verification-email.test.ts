@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
-import { user, verificationEmail } from "@/db/schema";
+import { emailsSentToAddress, user, verificationEmail } from "@/db/schema";
 import { createAuth, type Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
@@ -50,14 +50,14 @@ const isVerified = async (userId: string) => (await db.select().from(user).where
 describe("the one-minute wait", () => {
   it("refuses a resend within a minute of the last email, and sends one after", async () => {
     const userId = await signUp();
-    expect(await getResendStatus(db, userId)).toEqual({ state: "wait", until: new Date(start.getTime() + MINUTE) });
+    expect(await getResendStatus(db, email)).toEqual({ state: "wait", until: new Date(start.getTime() + MINUTE) });
 
     at(59 * SECOND);
     expect(await resend(userId)).toEqual({ status: "wait", until: new Date(start.getTime() + MINUTE) });
     expect(await emailsTo(email)).toHaveLength(1);
 
     at(MINUTE);
-    expect(await getResendStatus(db, userId)).toEqual({ state: "ready" });
+    expect(await getResendStatus(db, email)).toEqual({ state: "ready" });
     expect(await resend(userId)).toEqual({ status: "sent", until: new Date(start.getTime() + 2 * MINUTE) });
     const mails = await emailsTo(email);
     expect(mails).toHaveLength(2);
@@ -89,7 +89,7 @@ describe("the daily limit", () => {
     expect(await emailsTo(email)).toHaveLength(3);
 
     at(3 * HOUR);
-    expect(await getResendStatus(db, userId)).toEqual({ state: "limit" });
+    expect(await getResendStatus(db, email)).toEqual({ state: "limit" });
     expect(await resend(userId)).toEqual({ status: "limit" });
     at(24 * HOUR - SECOND);
     expect(await resend(userId)).toEqual({ status: "limit" });
@@ -145,7 +145,8 @@ describe("an account that signed up before this change", () => {
     const userId = await signUp();
     const old = await latestToken();
     await db.delete(verificationEmail).where(eq(verificationEmail.userId, userId));
-    expect(await getResendStatus(db, userId)).toEqual({ state: "ready" });
+    await db.delete(emailsSentToAddress).where(eq(emailsSentToAddress.email, email));
+    expect(await getResendStatus(db, email)).toEqual({ state: "ready" });
 
     // A few seconds on: links issued in the same second for the same person are identical.
     at(5 * SECOND);

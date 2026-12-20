@@ -1,0 +1,1 @@
+ALTER TABLE "verification_email" DROP COLUMN "sent_at";

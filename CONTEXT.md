@@ -18,6 +18,10 @@ _Avoid_: Admin (a different, lesser role), account holder
 The short name the owner picks at sign-up that identifies their workspace on the web (the `acme` in `acme.<domain>`); unique across the product, never reused while held.
 _Avoid_: Subdomain (on screen), slug (in product talk), URL
 
+**Unfinished sign-up**:
+A sign-up whose email address has not been verified yet: the person, their workspace (holding its workspace address) and their owner membership, waiting on the emailed link.
+_Avoid_: Pending account, unverified user (in product talk)
+
 **Staff member**:
 A person who works in one or more workspaces (owner, admin or agent), with one login and one password across all of them.
 _Avoid_: User (too broad: customers are users too), agent (a specific role)

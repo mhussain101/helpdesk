@@ -69,7 +69,7 @@ export async function signUpOwner(
   if (existing) {
     // Hash the password anyway, so this answer takes about as long as a real sign-up.
     await (await deps.auth.$context).password.hash(password);
-    await resendExistingAccountEmail(deps, existing.id);
+    await resendExistingAccountEmail(deps, email);
     const pendingSecret = await startPendingVerification(deps.db, existing.id, { existingAccount: true });
     return { ok: true, userId: existing.id, email, pendingSecret };
   }

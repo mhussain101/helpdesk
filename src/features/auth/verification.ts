@@ -5,7 +5,7 @@ import { isAPIError } from "better-auth/api";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { pendingVerification, user } from "@/db/schema";
+import { pendingVerification, user, verificationEmail } from "@/db/schema";
 import { VERIFICATION_LINK_SECONDS, type Auth } from "@/lib/auth";
 
 export const PENDING_COOKIE = "helpdesk_pending_verification";
@@ -59,6 +59,7 @@ export function holdingPageView(input: {
   return { email, action: "sign-in", signInHref: `/sign-in?email=${encodeURIComponent(email)}` };
 }
 
+/** email: the address the holding page shows, which a change may have set to another account's address (#42). */
 export type PendingUser = { id: string; email: string; existingAccount: boolean };
 
 /**
@@ -73,12 +74,16 @@ export async function pendingUser(db: Db, secret: string | undefined): Promise<P
       email: user.email,
       verified: user.emailVerified,
       existingAccount: pendingVerification.existingAccount,
+      shownEmail: verificationEmail.shownEmail,
     })
     .from(pendingVerification)
     .innerJoin(user, eq(user.id, pendingVerification.userId))
+    .leftJoin(verificationEmail, eq(verificationEmail.userId, user.id))
     .where(and(eq(pendingVerification.secretHash, hash(secret)), gt(pendingVerification.expiresAt, new Date())));
   if (!row || (row.verified && !row.existingAccount)) return null;
-  return { id: row.id, email: row.email, existingAccount: row.existingAccount };
+  // A browser that typed a known email shows that email, whatever that account's own sign-up has done since.
+  const email = row.existingAccount ? row.email : (row.shownEmail ?? row.email);
+  return { id: row.id, email, existingAccount: row.existingAccount };
 }
 
 /** The email this browser is waiting on, or null. */
