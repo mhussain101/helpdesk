@@ -1,9 +1,10 @@
 import { betterAuth } from "better-auth";
-import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import * as z from "zod";
 import { createMailer, type Mailer } from "@/lib/mailer";
 import { isNewestLink, rememberNewestLink } from "@/features/auth/verification-email";
+import { clearWrongPasswords, countWrongPassword, isLocked, LOCKED_CODE } from "@/features/auth/lockout";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { organization } from "better-auth/plugins/organization";
@@ -78,6 +79,10 @@ const openSessionPlugin = {
 // and signing in or up again. Everything else under /api/auth is refused. Our pages are closed by requireUser.
 const OPEN_TO_UNVERIFIED = new Set(["/get-session", "/sign-out", "/sign-in/email", "/sign-up/email"]);
 
+function lockedError() {
+  return new APIError("FORBIDDEN", { message: "This account is locked for now", code: LOCKED_CODE });
+}
+
 async function refuseUnverifiedSession(ctx: Parameters<typeof getSessionFromCtx>[0] & { path: string }) {
   if (OPEN_TO_UNVERIFIED.has(ctx.path)) return;
   const current = await getSessionFromCtx(ctx, { disableRefresh: true });
@@ -121,6 +126,20 @@ export function createAuth(db: Db, { mailer, nextjs = true }: { mailer: Mailer; 
         if (ctx.path === "/verify-email" && typeof ctx.query?.token === "string" && !(await isNewestLink(db, ctx.query.token))) {
           throw new APIError("UNAUTHORIZED", { message: "A newer link was sent", code: "INVALID_TOKEN" });
         }
+        // Lockout (#11): a locked account is refused before the password is even checked.
+        if (ctx.path === "/sign-in/email" && typeof ctx.body?.email === "string" && (await isLocked(db, ctx.body.email.toLowerCase()))) {
+          throw lockedError();
+        }
+      }),
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== "/sign-in/email" || typeof ctx.body?.email !== "string") return;
+        const email = ctx.body.email.toLowerCase();
+        if (!isAPIError(ctx.context.returned)) {
+          await clearWrongPasswords(db, { email });
+          return;
+        }
+        // The 5th wrong password in a row locks the account, and already says so.
+        if (await countWrongPassword({ db, mailer, resetPageLink: appLink("/forgot-password") }, email)) throw lockedError();
       }),
     },
     emailVerification: {
