@@ -23,6 +23,11 @@ export function SignInForm({ email = "", notice }: { email?: string; notice?: st
           to sign in now.
         </div>
       )}
+      {state.tooManyTries && (
+        <div role="alert" className="mb-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100">
+          That&apos;s too many tries for now. Try again in 15 minutes.
+        </div>
+      )}
       <form action={formAction} className="flex flex-col gap-4" noValidate>
         <Field label="Email" name="email" type="email" autoComplete="email" required defaultValue={state.email} />
         <Field label="Password" name="password" type="password" autoComplete="current-password" required error={state.error ?? undefined} />

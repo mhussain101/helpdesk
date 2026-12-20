@@ -197,6 +197,51 @@ test("five wrong passwords lock the account, even against the right password, an
   await expect.poll(async () => (await readCapturedEmails()).some((m) => m.to === email && m.subject === "Your account was locked")).toBe(true);
 });
 
+test("twenty failed sign-ins from one IP address refuse the next, but not other addresses", { tag: "@TC-12-01" }, async ({
+  page,
+  browser,
+}: {
+  page: Page;
+  browser: Browser;
+}) => {
+  // Twenty sign-ins, one after another.
+  test.setTimeout(90_000);
+  const email = `ip-limit-${Date.now()}@example.com`;
+  await signUp(page, email);
+  await page.goto(await linkFor(email));
+  await expect(page).toHaveURL(/\/inbox$/);
+
+  // Locally the app reads the client's address from x-forwarded-for, so each browser can pose as its own IP.
+  // A fresh one each run (in the 198.18.0.0/15 benchmarking range), so earlier runs don't count.
+  const randomIp = () => `198.18.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}`;
+  const fromIp = async (ip: string) => (await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": ip } })).newPage();
+
+  const attacker = await fromIp(randomIp());
+  await attacker.goto("/sign-in");
+  // Addresses with no account, so the per-account lock never comes into it.
+  await attacker.getByLabel("Email").fill(`nobody-${Date.now()}@example.com`);
+  for (let i = 1; i <= 20; i++) {
+    await attacker.getByLabel("Password").fill("wrong-horse-9");
+    await attacker.getByRole("button", { name: "Sign in" }).click();
+    await expect(attacker.getByLabel("Password")).toHaveValue("");
+    await expect(attacker.getByText("Email or password is wrong")).toBeVisible();
+  }
+
+  // The 21st, even with a real account's right password, is refused.
+  await signIn(attacker, email);
+  // Found by its text: Next.js adds its own empty role="alert" route announcer.
+  await expect(attacker.getByRole("alert").filter({ hasText: "too many tries" })).toHaveText(
+    "That's too many tries for now. Try again in 15 minutes.",
+  );
+  await expect(attacker).toHaveURL(/\/sign-in$/);
+
+  // Someone at another address signs in as usual.
+  const colleague = await fromIp(randomIp());
+  await colleague.goto("/sign-in");
+  await signIn(colleague, email);
+  await expect(colleague).toHaveURL(/\/inbox$/);
+});
+
 test("signing up again with a known email looks like any sign-up, and that address is told it has an account", { tag: "@TC-6-01" }, async ({
   page,
   browser,
