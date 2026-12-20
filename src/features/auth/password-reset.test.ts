@@ -171,3 +171,21 @@ describe("a successful reset", () => {
     });
   });
 });
+
+describe("a reset of a locked account (#11)", () => {
+  it("ends the lock at once and restarts the wrong-password count", async () => {
+    await verifiedOwner();
+    for (let i = 0; i < 5; i++) await signIn("wrong-horse-9").catch(() => undefined);
+    await expect(signIn(oldPassword)).rejects.toThrow();
+
+    await requestPasswordReset({ auth }, { email });
+    expect(await resetPassword({ auth, db }, { token: await resetToken(), password: newPassword })).toEqual({
+      ok: true,
+      email,
+      verified: true,
+    });
+    // A fresh 5: four wrong passwords don't lock it again.
+    for (let i = 0; i < 4; i++) await signIn("wrong-horse-9").catch(() => undefined);
+    expect((await signIn(newPassword)).user.email).toBe(email);
+  });
+});

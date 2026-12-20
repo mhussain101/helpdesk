@@ -157,6 +157,44 @@ test("a forgotten password can be reset by email, which signs out other browsers
   await expect(other.getByRole("link", { name: "Send a new link" })).toHaveAttribute("href", "/forgot-password");
 });
 
+test("five wrong passwords lock the account, even against the right password, and offer a reset", { tag: "@TC-11-01" }, async ({
+  page,
+  browser,
+}: {
+  page: Page;
+  browser: Browser;
+}) => {
+  const email = `locked-${Date.now()}@example.com`;
+  await signUp(page, email);
+  await page.goto(await linkFor(email));
+  await expect(page).toHaveURL(/\/inbox$/);
+
+  const other = await (await browser.newContext()).newPage();
+  await other.goto("/sign-in");
+  await other.getByLabel("Email").fill(email);
+  for (let i = 1; i <= 4; i++) {
+    await other.getByLabel("Password").fill("wrong-horse-9");
+    await other.getByRole("button", { name: "Sign in" }).click();
+    // The form empties the password once the attempt is answered; wait for that before the next try.
+    await expect(other.getByLabel("Password")).toHaveValue("");
+    await expect(other.getByText("Email or password is wrong")).toBeVisible();
+  }
+  await other.getByLabel("Password").fill("wrong-horse-9");
+  await other.getByRole("button", { name: "Sign in" }).click();
+  // Found by its text: Next.js adds its own empty role="alert" route announcer.
+  const locked = other.getByRole("alert").filter({ hasText: "This account is locked" });
+  await expect(locked).toContainText("This account is locked for 15 minutes after too many wrong passwords.");
+  await expect(locked.getByRole("link", { name: "Reset your password" })).toHaveAttribute("href", "/forgot-password");
+
+  // Even the right password is refused while locked.
+  await signIn(other, email);
+  await expect(other.getByLabel("Password")).toHaveValue("");
+  await expect(locked).toBeVisible();
+  await expect(other).toHaveURL(/\/sign-in$/);
+
+  await expect.poll(async () => (await readCapturedEmails()).some((m) => m.to === email && m.subject === "Your account was locked")).toBe(true);
+});
+
 test("signing up again with a known email looks like any sign-up, and that address is told it has an account", { tag: "@TC-6-01" }, async ({
   page,
   browser,

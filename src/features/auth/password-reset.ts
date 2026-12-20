@@ -1,12 +1,13 @@
 // Forgot password (#10, IAM-01). Asking always gets the same answer, so it never reveals who has an account.
 // The emailed link works once, for 60 minutes. The new password follows the sign-up rule. A reset signs out every
-// session (Better Auth's revokeSessionsOnPasswordReset) and then signs this browser in.
+// session (Better Auth's revokeSessionsOnPasswordReset), ends a lockout (#11) and then signs this browser in.
 import { isAPIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { user } from "@/db/schema";
 import type { Auth } from "@/lib/auth";
+import { clearWrongPasswords } from "./lockout";
 import { newPassword } from "./password-rule";
 
 const emailInput = z.email({ error: "Enter a valid email address" }).trim().toLowerCase();
@@ -58,6 +59,8 @@ export async function resetPassword(
     if (isAPIError(error)) return { ok: false, reason: "invalid-link" };
     throw error;
   }
+  // A reset ends any lock and restarts the wrong-password count (#11), so the sign-in below works.
+  await clearWrongPasswords(deps.db, { userId });
   // Sign this browser in. An unverified account gets the restricted session that reaches only the holding page.
   const signedIn = await deps.auth.api.signInEmail({
     body: { email: person.email, password: parsed.data },
