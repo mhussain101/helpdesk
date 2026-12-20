@@ -3,6 +3,7 @@ import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx }
 import { setSessionCookie } from "better-auth/cookies";
 import * as z from "zod";
 import { createMailer, type Mailer } from "@/lib/mailer";
+import { isNewestLink, rememberNewestLink } from "@/features/auth/verification-email";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { organization } from "better-auth/plugins/organization";
@@ -65,13 +66,13 @@ const openSessionPlugin = {
 // and signing in or up again. Everything else under /api/auth is refused. Our pages are closed by requireUser.
 const OPEN_TO_UNVERIFIED = new Set(["/get-session", "/sign-out", "/sign-in/email", "/sign-up/email"]);
 
-const unverifiedSessionGuard = createAuthMiddleware(async (ctx) => {
+async function refuseUnverifiedSession(ctx: Parameters<typeof getSessionFromCtx>[0] & { path: string }) {
   if (OPEN_TO_UNVERIFIED.has(ctx.path)) return;
   const current = await getSessionFromCtx(ctx, { disableRefresh: true });
   if (current && !current.user.emailVerified) {
     throw new APIError("FORBIDDEN", { message: "Verify your email address first", code: "EMAIL_NOT_VERIFIED" });
   }
-});
+}
 
 /** nextjs: false for tests that call the auth API outside a Next.js request. */
 export function createAuth(db: Db, { mailer, nextjs = true }: { mailer: Mailer; nextjs?: boolean }) {
@@ -84,9 +85,17 @@ export function createAuth(db: Db, { mailer, nextjs = true }: { mailer: Mailer; 
     // person to the holding page, and unverifiedSessionGuard closes the rest of /api/auth to them.
     // Sign-up itself opens no session (autoSignIn: false).
     emailAndPassword: { enabled: true, autoSignIn: false },
-    // Closed until ticket #5 adds resend with D82's wait and daily limit. Server code can still call it.
+    // Closed to browsers: resending goes through resendVerificationEmail, which applies D82's wait and daily limit.
     disabledPaths: ["/send-verification-email"],
-    hooks: { before: unverifiedSessionGuard },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        await refuseUnverifiedSession(ctx);
+        // Only the newest verification email's link works (#5). Covers our /verify-email page and Better Auth's own.
+        if (ctx.path === "/verify-email" && typeof ctx.query?.token === "string" && !(await isNewestLink(db, ctx.query.token))) {
+          throw new APIError("UNAUTHORIZED", { message: "A newer link was sent", code: "INVALID_TOKEN" });
+        }
+      }),
+    },
     emailVerification: {
       sendOnSignUp: true,
       expiresIn: VERIFICATION_LINK_SECONDS,
@@ -98,6 +107,7 @@ export function createAuth(db: Db, { mailer, nextjs = true }: { mailer: Mailer; 
           text: `Confirm your email address to open your helpdesk:\n\n${verificationLink(token)}\n\nThe link works for 24 hours.`,
           html: `<p>Confirm your email address to open your helpdesk:</p><p><a href="${verificationLink(token)}">Confirm your email address</a></p><p>The link works for 24 hours.</p>`,
         });
+        await rememberNewestLink(db, user.id, token);
       },
     },
     plugins: [

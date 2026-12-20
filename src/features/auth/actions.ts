@@ -1,11 +1,13 @@
 "use server";
 
-import { APIError } from "better-auth/api";
+import { isAPIError } from "better-auth/api";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
 import { getAuth } from "@/lib/auth";
+import { unverifiedUserId } from "./current-user";
 import { signUpOwner, type FieldErrors } from "./sign-up";
+import { resendVerificationEmail, type ResendStatus } from "./verification-email";
 import { PENDING_COOKIE } from "./verification";
 
 export type SignUpState = { fieldErrors: FieldErrors; values: { email: string; workspaceName: string } };
@@ -43,7 +45,7 @@ export async function signInAction(_prev: SignInState, formData: FormData): Prom
     const result = await auth.api.signInEmail({ body: { email, password }, headers: await headers() });
     verified = result.user.emailVerified;
   } catch (error) {
-    if (error instanceof APIError) return { error: "Email or password is wrong", email };
+    if (isAPIError(error)) return { error: "Email or password is wrong", email };
     throw error;
   }
   // The password was right, so a session is open. Until verified it reaches only the holding page.
@@ -55,4 +57,24 @@ export async function signOutAction(): Promise<void> {
   await auth.api.signOut({ headers: await headers() }).catch(() => undefined);
   (await cookies()).delete(PENDING_COOKIE);
   redirect("/sign-in");
+}
+
+/** What the holding page's "Send the email again" shows. until is an ISO time: when the button enables again. */
+export type ResendState = { state: ResendStatus["state"]; until?: string; sent?: boolean };
+
+export async function resendVerificationAction(): Promise<ResendState> {
+  const userId = await unverifiedUserId();
+  // Verified meanwhile, or signed out in another tab: the inbox sends them where they now belong.
+  if (!userId) redirect("/inbox");
+  const result = await resendVerificationEmail({ auth: await getAuth(), db: await getDb() }, userId);
+  switch (result.status) {
+    case "verified":
+      redirect("/inbox");
+    case "sent":
+      return { state: "wait", until: result.until.toISOString(), sent: true };
+    case "wait":
+      return { state: "wait", until: result.until.toISOString() };
+    case "limit":
+      return { state: "limit" };
+  }
 }

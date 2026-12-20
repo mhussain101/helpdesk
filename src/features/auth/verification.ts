@@ -1,7 +1,7 @@
 // Finishing email verification, and telling which browser signed up.
 // The sign-up browser holds a random secret in a cookie; we keep only its hash. A link signs a browser
 // in only when that browser's secret matches the user named in the (already verified) link.
-import { APIError } from "better-auth/api";
+import { isAPIError } from "better-auth/api";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
 import type { Db } from "@/db/client";
@@ -51,15 +51,20 @@ export function holdingPageView(input: {
   return { email, action: "sign-in", signInHref: `/sign-in?email=${encodeURIComponent(email)}` };
 }
 
-/** The unverified email this browser signed up with, or null. */
-export async function pendingEmail(db: Db, secret: string | undefined): Promise<string | null> {
+/** The unverified person who signed up in this browser, or null. */
+export async function pendingUser(db: Db, secret: string | undefined): Promise<{ id: string; email: string } | null> {
   if (!secret) return null;
   const [row] = await db
-    .select({ email: user.email, verified: user.emailVerified })
+    .select({ id: user.id, email: user.email, verified: user.emailVerified })
     .from(pendingVerification)
     .innerJoin(user, eq(user.id, pendingVerification.userId))
     .where(and(eq(pendingVerification.secretHash, hash(secret)), gt(pendingVerification.expiresAt, new Date())));
-  return row && !row.verified ? row.email : null;
+  return row && !row.verified ? { id: row.id, email: row.email } : null;
+}
+
+/** The unverified email this browser signed up with, or null. */
+export async function pendingEmail(db: Db, secret: string | undefined): Promise<string | null> {
+  return (await pendingUser(db, secret))?.email ?? null;
 }
 
 export type VerifyResult =
@@ -74,7 +79,9 @@ export async function verifyLink(
   try {
     await deps.auth.api.verifyEmail({ query: { token: input.token } });
   } catch (error) {
-    if (error instanceof APIError) {
+    // Not instanceof: the auth instance is shared across Next.js server bundles, each with its own copy of
+    // Better Auth's error class, so the error may come from another copy than the one imported here.
+    if (isAPIError(error)) {
       // Say why in the server log (the reason code only, never the token or the email address).
       console.warn("Verification link refused:", error.body?.code ?? error.status);
       return { status: "invalid" };

@@ -22,6 +22,13 @@
       "when": 1797713554514,
       "tag": "0002_verify_existing_users",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797726014861,
+      "tag": "0003_rapid_unicorn",
+      "breakpoints": true
     }
   ]
 }
