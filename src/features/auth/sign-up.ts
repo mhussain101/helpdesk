@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Db } from "@/db/client";
 import { organization, user } from "@/db/schema";
 import type { Auth } from "@/lib/auth";
+import { newPassword } from "./password-rule";
 import type { Mailer } from "@/lib/mailer";
 import { resendExistingAccountEmail } from "./existing-account";
 import { startPendingVerification } from "./verification";
@@ -11,7 +12,7 @@ import { firstFreeSlug, slugFromName } from "./workspace-slug";
 
 export const signUpInput = z.object({
   email: z.email({ error: "Enter a valid email address" }).trim().toLowerCase(),
-  password: z.string().min(8, { error: "Use at least 8 characters" }).max(128),
+  password: newPassword,
   workspaceName: z
     .string()
     .trim()

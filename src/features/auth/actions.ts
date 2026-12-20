@@ -5,6 +5,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
 import { getAuth } from "@/lib/auth";
+import { requestPasswordReset, resetPassword } from "./password-reset";
 import { createMailer } from "@/lib/mailer";
 import { holdingPagePerson } from "./current-user";
 import { resendExistingAccountEmail } from "./existing-account";
@@ -84,4 +85,28 @@ export async function resendVerificationAction(): Promise<ResendState> {
     case "limit":
       return { state: "limit" };
   }
+}
+
+export type ForgotPasswordState = { sent: boolean; email: string; error?: string };
+
+export async function forgotPasswordAction(_prev: ForgotPasswordState, formData: FormData): Promise<ForgotPasswordState> {
+  const email = String(formData.get("email") ?? "");
+  const result = await requestPasswordReset({ auth: await getAuth() }, { email });
+  if (!result.ok) return { sent: false, email, error: result.fieldErrors.email };
+  return { sent: true, email };
+}
+
+export type ResetPasswordState = { error?: string };
+
+export async function resetPasswordAction(_prev: ResetPasswordState, formData: FormData): Promise<ResetPasswordState> {
+  const result = await resetPassword(
+    { auth: await getAuth(), db: await getDb(), headers: await headers() },
+    { token: String(formData.get("token") ?? ""), password: String(formData.get("password") ?? "") },
+  );
+  if (!result.ok) {
+    if ("reason" in result) redirect("/reset-password?error=invalid-link");
+    return { error: result.fieldErrors.password };
+  }
+  // Signed in. Unverified accounts still land on the holding page.
+  redirect(result.verified ? "/inbox" : `/check-email?email=${encodeURIComponent(result.email)}`);
 }
