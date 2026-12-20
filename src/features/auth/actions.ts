@@ -9,16 +9,19 @@ import { requestPasswordReset, resetPassword } from "./password-reset";
 import { createMailer } from "@/lib/mailer";
 import { holdingPagePerson } from "./current-user";
 import { resendExistingAccountEmail } from "./existing-account";
+import { addressAvailability } from "./address-availability";
 import { signUpOwner, type FieldErrors } from "./sign-up";
+import { TAKEN, checkAddress } from "./workspace-address";
 import { resendVerificationEmail, type ResendStatus } from "./verification-email";
 import { PENDING_COOKIE } from "./verification";
 
-export type SignUpState = { fieldErrors: FieldErrors; values: { email: string; workspaceName: string } };
+export type SignUpState = { fieldErrors: FieldErrors; values: { email: string; workspaceName: string; workspaceAddress: string } };
 
 export async function signUpAction(_prev: SignUpState, formData: FormData): Promise<SignUpState> {
   const values = {
     email: String(formData.get("email") ?? ""),
     workspaceName: String(formData.get("workspaceName") ?? ""),
+    workspaceAddress: String(formData.get("workspaceAddress") ?? ""),
   };
   const result = await signUpOwner(
     { auth: await getAuth(), db: await getDb(), mailer: createMailer(), headers: await headers() },
@@ -35,6 +38,13 @@ export async function signUpAction(_prev: SignUpState, formData: FormData): Prom
     path: "/",
   });
   redirect(`/check-email?email=${encodeURIComponent(result.email)}`);
+}
+
+/** The sign-up form's live check of the workspace address: why it can't be used, or null if it's free. */
+export async function checkAddressAction(address: string): Promise<{ error: string | null }> {
+  const problem = checkAddress(address);
+  if (problem) return { error: problem };
+  return { error: (await addressAvailability(await getDb(), address)) === "taken" ? TAKEN : null };
 }
 
 export type SignInState = { error: string | null; email: string };
