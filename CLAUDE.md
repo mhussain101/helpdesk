@@ -9,6 +9,7 @@ Built by one founder, shipped one vertical slice at a time.
 
 - What to build next: GitHub Issues labelled `ready-for-agent`. Order and scope: `docs/ROADMAP.md`.
 - Product rules (password rules, link lifetimes, wording, limits): `docs/requirements/baseline.md`.
+- How screens look (colours, fonts, buttons, forms, layout): `docs/DESIGN.md`. Read it before building or changing a screen.
   Rules cite IDs like `D73` or `TKT-09`. Follow the rule; if a ticket and the baseline disagree, ask.
 - How we work day to day: `docs/HOW-WE-WORK.md`.
 

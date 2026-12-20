@@ -4,7 +4,7 @@ Source for every rule: [`docs/requirements/baseline.md`](requirements/baseline.m
 Each release is a GitHub milestone. Each bullet is roughly one ticket: one PR, one preview link, at most a day.
 Before each release: `/grill-with-docs` → `/to-spec` → `/to-tickets`. The bullets below are a starting point for that grilling, not a fixed spec.
 
-The old MVP was about 90 stories across 11 epics. That's months of work. The order below gets something **sellable to a 3-person email support team** first (Releases 0–3), then adds what makes it better than the alternatives.
+The old MVP was about 90 stories across 11 epics. That's months of work. The order below gets something **usable by a 3-person email support team** first (Releases 0–3), then adds what makes it better than the alternatives. Selling starts at version 1, once everything is in, webhooks included (baseline §1c).
 
 ---
 
@@ -34,11 +34,17 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [x] #13 12-hour idle sign-out (D65)
 
 ## Release 1b: Sign-up tidy-up (after Release 1)
-- [ ] "Change email address" on the holding page, 3 changes max (D79)
-- [ ] At most 5 holding-page button presses an hour per IP (D87)
-- [ ] Unfinished sign-ups deleted after 7 days; 3 sign-ups per email per day (D65)
-- [ ] Audit rows for sign-in, failed sign-in and sign-out (D8, D9)
-- Candidates not yet discussed: email typo suggestion (D67), support email line on the holding page (D82), "Demo environment" notice (PRIV-03)
+*Spec: issue #39. Tickets #40–#47. Decisions from the Release 1b grilling (20 Dec) are in `docs/requirements/baseline.md` §1b.*
+*Can start at once: #40, #41, #42, #43. "3 sign-ups per email per day" (D65) needs no ticket: emails are capped at 3 a day per address.*
+
+- [ ] #40 "Demo environment" notice on sign-up, off at go-live via `DEMO_NOTICE` (PRIV-03)
+- [ ] #41 Support email line on the holding page, from `SUPPORT_EMAIL` (D82). *Owner: set up the mailbox before merge.*
+- [ ] #42 Change email address on the holding page: 3 changes max, 3 emails a day per address (D79, D84)
+- [ ] #43 Your recent sign-ins: audit rows for sign-in, failed sign-in and sign-out (D8, D9)
+- [ ] #44 Sign-up with a known email keeps its form, so changing away looks the same (amends #6, ADR-0001). *After #42.*
+- [ ] #45 At most 5 holding-page presses an hour per IP (D87). *After #42.*
+- [ ] #46 Email typo suggestion on sign-up and change email (D67). *After #42.*
+- [ ] #47 Daily cleanup: unfinished sign-ups deleted after 7 days, idle sign-outs recorded (D65). *After #43, #44. Owner: add `CRON_SECRET` in Vercel before merge.*
 
 ## Release 2: Tickets (≈ week 2)
 *An agent can run their support from this.*
@@ -52,7 +58,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] Search tickets and customers (TKT-08)
 - [ ] Soft delete + 30-day restore (TKT-09)
 
-## Release 3: Email in and out (≈ weeks 3–4). **First version you could sell.**
+## Release 3: Email in and out (≈ weeks 3–4). **First version a team could use.**
 
 - [ ] Public web form creates a ticket; bot check; rate limit (WEB-01)
 - [ ] Requester gets an email with `[#101]`; agent replies are emailed (EML-03)
