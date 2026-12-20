@@ -22,7 +22,7 @@ Steps:
 7. Open the emailed link again in the private window.
 
 Expected: Step 1 shows "Forgot password". Step 2 shows "If an account exists for that email, we've sent a link.".
-Step 4 says "Use at least 8 characters". Step 5 opens the inbox with the workspace name.
+Step 4 says "Use at least 10 characters". Step 5 opens the inbox with the workspace name.
 Step 6 opens the sign-in page: the earlier sign-in has ended. Step 7 says "This link has expired or has already been
 used." with a "Send a new link" link to the Forgot password page.
 

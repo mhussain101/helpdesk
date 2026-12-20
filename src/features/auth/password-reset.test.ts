@@ -133,7 +133,22 @@ describe("the new password", () => {
 
     expect(await resetPassword({ auth, db }, { token, password: "short" })).toEqual({
       ok: false,
-      fieldErrors: { password: "Use at least 8 characters" },
+      fieldErrors: { password: "Use at least 10 characters" },
+    });
+    expect(await resetLinkWorks({ auth }, token)).toBe(true);
+    expect((await signIn(oldPassword)).user.email).toBe(email);
+  });
+});
+
+describe("a leaked new password", () => {
+  it("is refused with the reason, and the link keeps working", async () => {
+    await verifiedOwner();
+    await requestPasswordReset({ auth }, { email });
+    const token = await resetToken();
+
+    expect(await resetPassword({ auth, db }, { token, password: "password1234" })).toEqual({
+      ok: false,
+      fieldErrors: { password: "This password has appeared in a data breach. Choose a different password" },
     });
     expect(await resetLinkWorks({ auth }, token)).toBe(true);
     expect((await signIn(oldPassword)).user.email).toBe(email);

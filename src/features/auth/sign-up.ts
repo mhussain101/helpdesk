@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { Db } from "@/db/client";
 import { member, organization, user } from "@/db/schema";
 import type { Auth } from "@/lib/auth";
-import { newPassword } from "./password-rule";
+import { leakedPasswordError, newPassword } from "./password-rule";
 import type { Mailer } from "@/lib/mailer";
 import { resendExistingAccountEmail } from "./existing-account";
 import { startPendingVerification } from "./verification";
@@ -56,6 +56,10 @@ export async function signUpOwner(
     return { ok: false, fieldErrors };
   }
   const { email, password, workspaceName, workspaceAddress, timezone } = parsed.data;
+
+  // Before the known-email branch, so a leaked password is refused the same whoever's email it is (#6, #9).
+  const leaked = await leakedPasswordError(deps.auth, password);
+  if (leaked) return { ok: false, fieldErrors: { password: leaked } };
 
   // Before the known-email branch, so a taken address reads the same whoever is asking (#6).
   if ((await addressAvailability(deps.db, workspaceAddress)) === "taken") return taken();

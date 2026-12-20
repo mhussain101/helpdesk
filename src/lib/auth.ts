@@ -3,6 +3,7 @@ import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx, 
 import { setSessionCookie } from "better-auth/cookies";
 import * as z from "zod";
 import { createMailer, type Mailer } from "@/lib/mailer";
+import { createLeakedPasswords, fixedLeakedPasswords, LOCAL_LEAKED_PASSWORDS, type LeakedPasswords } from "@/lib/leaked-passwords";
 import { isNewestLink, rememberNewestLink } from "@/features/auth/verification-email";
 import { clearWrongPasswords, countWrongPassword, isLocked, LOCKED_CODE } from "@/features/auth/lockout";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -75,6 +76,20 @@ const openSessionPlugin = {
   },
 };
 
+// Whether a new password is in a data breach (#9). Server-only, like openSession: sign-up and password reset ask
+// it before anything else, so the answer is the same whether or not the email has an account (#6).
+function leakedPasswordPlugin(leakedPasswords: LeakedPasswords) {
+  return {
+    id: "leaked-password",
+    endpoints: {
+      isLeakedPassword: createAuthEndpoint.serverOnly(
+        { method: "POST", body: z.object({ password: z.string() }) },
+        async (ctx) => ctx.json({ leaked: await leakedPasswords.isLeaked(ctx.body.password) }),
+      ),
+    },
+  };
+}
+
 // What a session can reach before its email is verified (#3 user story 25): reading itself, signing out,
 // and signing in or up again. Everything else under /api/auth is refused. Our pages are closed by requireUser.
 const OPEN_TO_UNVERIFIED = new Set(["/get-session", "/sign-out", "/sign-in/email", "/sign-up/email"]);
@@ -91,8 +106,18 @@ async function refuseUnverifiedSession(ctx: Parameters<typeof getSessionFromCtx>
   }
 }
 
-/** nextjs: false for tests that call the auth API outside a Next.js request. */
-export function createAuth(db: Db, { mailer, nextjs = true }: { mailer: Mailer; nextjs?: boolean }) {
+/**
+ * nextjs: false for tests that call the auth API outside a Next.js request.
+ * leakedPasswords: defaults to the fixed local list; getAuth passes Have I Been Pwned on Vercel.
+ */
+export function createAuth(
+  db: Db,
+  {
+    mailer,
+    nextjs = true,
+    leakedPasswords = fixedLeakedPasswords(LOCAL_LEAKED_PASSWORDS),
+  }: { mailer: Mailer; nextjs?: boolean; leakedPasswords?: LeakedPasswords },
+) {
   return betterAuth({
     baseURL: appUrl(),
     secret: secret(),
@@ -158,6 +183,7 @@ export function createAuth(db: Db, { mailer, nextjs = true }: { mailer: Mailer; 
     },
     plugins: [
       openSessionPlugin,
+      leakedPasswordPlugin(leakedPasswords),
       // Workspaces. Only the sign-up flow creates them (as a server action), never the browser.
       organization({ allowUserToCreateOrganization: false }),
       // Must stay last: lets server actions set the sign-in cookie.
@@ -173,7 +199,7 @@ const globalForAuth = globalThis as unknown as { helpdeskAuth?: Promise<Auth> };
 export function getAuth(): Promise<Auth> {
   if (!globalForAuth.helpdeskAuth) {
     globalForAuth.helpdeskAuth = import("@/db/client").then(async ({ getDb }) =>
-      createAuth(await getDb(), { mailer: createMailer() }),
+      createAuth(await getDb(), { mailer: createMailer(), leakedPasswords: createLeakedPasswords() }),
     );
   }
   return globalForAuth.helpdeskAuth;
