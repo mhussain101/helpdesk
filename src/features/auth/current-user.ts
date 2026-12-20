@@ -6,7 +6,8 @@ import { connection } from "next/server";
 import { getDb } from "@/db/client";
 import { member, organization } from "@/db/schema";
 import { getAuth } from "@/lib/auth";
-import { PENDING_COOKIE, holdingPageFor, holdingPageView, pendingEmail, type HoldingPageView } from "./verification";
+import { getResendStatus, type ResendStatus } from "./verification-email";
+import { PENDING_COOKIE, holdingPageFor, holdingPageView, pendingEmail, pendingUser, type HoldingPageView } from "./verification";
 
 export type CurrentUser = {
   id: string;
@@ -53,4 +54,22 @@ export async function holdingPageForRequest(emailParam: string | undefined): Pro
     pendingEmail: session ? null : await pendingEmail(db, (await cookies()).get(PENDING_COOKIE)?.value),
     emailParam,
   });
+}
+
+/**
+ * The person on the holding page who may ask for the email again: signed in but unverified, or the browser that
+ * signed up. Null for anyone else, who must sign in first.
+ */
+export async function unverifiedUserId(): Promise<string | null> {
+  await connection();
+  const auth = await getAuth();
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (session) return session.user.emailVerified ? null : session.user.id;
+  return (await pendingUser(await getDb(), (await cookies()).get(PENDING_COOKIE)?.value))?.id ?? null;
+}
+
+/** Whether "Send the email again" is available to this request, or null when it isn't offered. */
+export async function resendStatusForRequest(): Promise<ResendStatus | null> {
+  const userId = await unverifiedUserId();
+  return userId ? getResendStatus(await getDb(), userId) : null;
 }

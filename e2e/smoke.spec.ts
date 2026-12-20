@@ -1,5 +1,5 @@
-// The Release 0 promise, clicked through in a real browser:
-// sign up → check your email → verify → inbox → sign out → sign in → inbox again.
+// The sign-up promise, clicked through in a real browser:
+// sign up → check your email (send it again if needed) → verify → inbox → sign out → sign in → inbox again.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 
@@ -84,6 +84,32 @@ test("signing in before verifying shows the holding page", async ({ page, browse
   await page.goto(await linkFor(email));
   await other.goto("/inbox");
   await expect(other).toHaveURL(/\/inbox$/);
+});
+
+test("the owner can send the email again after a minute, and only the newest link works", async ({ page }) => {
+  // The one-minute wait is real: the server enforces it, so the test waits it out.
+  test.setTimeout(150_000);
+  const email = `resend-${Date.now()}@example.com`;
+  await signUp(page, email);
+  const firstLink = await linkFor(email);
+
+  const resend = page.getByRole("button", { name: "Send the email again" });
+  await expect(resend).toBeDisabled();
+  await expect(page.getByText(/You can send it again in \d+ seconds?\./)).toBeVisible();
+  await expect(resend).toBeEnabled({ timeout: 75_000 });
+  await resend.click();
+  await expect(page.getByText("We sent a new link. Links in earlier emails no longer work.")).toBeVisible();
+  await expect(resend).toBeDisabled();
+  await expect.poll(async () => (await readCapturedEmails()).filter((m) => m.to === email).length).toBe(2);
+  const newestLink = await linkFor(email);
+  expect(newestLink).not.toBe(firstLink);
+
+  // The first email's link is refused; the newest one signs this browser straight in.
+  await page.goto(firstLink);
+  await expect(page).toHaveURL(/\/sign-in\?error=invalid-link/);
+  await page.goto(newestLink);
+  await expect(page).toHaveURL(/\/inbox$/);
+  await expect(page.getByText("Smoke Test Co")).toBeVisible();
 });
 
 test("the holding page asks a signed-out visitor to sign in to continue", async ({ page }) => {

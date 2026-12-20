@@ -1,6 +1,7 @@
 // Database tables. The four auth tables (user, session, account, verification) and the three
 // workspace tables (organization, member, invitation) follow the layout Better Auth expects.
 // "Organization" is Better Auth's name for what the product calls a workspace.
+import { sql } from "drizzle-orm";
 import { boolean, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 export const user = pgTable("user", {
@@ -131,3 +132,14 @@ export const pendingVerification = pgTable(
   },
   (t) => [index("pending_verification_user_id_idx").on(t.userId)],
 );
+
+// The verification emails a person has been sent (#5, D82). Better Auth's links can't be revoked, so we keep the
+// SHA-256 hash of the newest one and refuse any other. sentAt holds the send times of the last 24 hours, for the
+// one-minute wait and the limit of 3 a day.
+export const verificationEmail = pgTable("verification_email", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  latestTokenHash: text("latest_token_hash"),
+  sentAt: timestamp("sent_at", { withTimezone: true }).array().notNull().default(sql`'{}'`),
+});
