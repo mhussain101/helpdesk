@@ -22,7 +22,7 @@ beforeEach(async () => {
   auth = createAuth(db, { mailer, nextjs: false });
 });
 
-const valid = { email: "Priya@Example.com", password: "correct-horse-1", workspaceName: "Acme Support", workspaceAddress: "acme" };
+const valid = { email: "Priya@Example.com", password: "correct-horse-1", workspaceName: "Acme Support", workspaceAddress: "acme", timezone: "Europe/Berlin" };
 
 describe("signUpOwner", () => {
   it("creates the owner, their workspace, and makes them its owner", async () => {
@@ -37,6 +37,25 @@ describe("signUpOwner", () => {
       .innerJoin(organization, eq(member.organizationId, organization.id))
       .where(eq(member.userId, owner.id));
     expect(memberships).toEqual([{ role: "owner", name: "Acme Support" }]);
+  });
+
+  it("saves the chosen timezone on the workspace", async () => {
+    await signUpOwner({ auth, db, mailer }, { ...valid, timezone: "America/New_York" });
+    const [workspace] = await db.select({ timezone: organization.timezone }).from(organization).where(eq(organization.slug, "acme"));
+    expect(workspace).toEqual({ timezone: "America/New_York" });
+  });
+
+  it("leaves a workspace made without one, such as those from before #8, with no timezone rather than UTC", async () => {
+    await db.insert(organization).values({ id: "older", name: "Older", slug: "older" });
+    const [workspace] = await db.select({ timezone: organization.timezone }).from(organization);
+    expect(workspace).toEqual({ timezone: null });
+  });
+
+  // UTC and its other names are not a place, so they are never saved, whatever is sent.
+  it.each(["Mars/Olympus_Mons", "+01:00", "UTC", "Etc/UTC", "utc", "GMT", "Etc/GMT+5", "Zulu", ""])("refuses %j as a timezone, and creates nothing", async (timezone) => {
+    const result = await signUpOwner({ auth, db, mailer }, { ...valid, timezone });
+    expect(result).toEqual({ ok: false, fieldErrors: { timezone: "Choose a timezone from the list" } });
+    expect(await db.select().from(organization)).toHaveLength(0);
   });
 
   it("lets the new owner sign in with the same password once verified", async () => {
@@ -70,7 +89,7 @@ describe("signUpOwner", () => {
   });
 
   it("explains each bad field and creates nothing", async () => {
-    const result = await signUpOwner({ auth, db, mailer }, { email: "not-an-email", password: "short", workspaceName: " ", workspaceAddress: "a" });
+    const result = await signUpOwner({ auth, db, mailer }, { email: "not-an-email", password: "short", workspaceName: " ", workspaceAddress: "a", timezone: "" });
     expect(result).toEqual({
       ok: false,
       fieldErrors: {
@@ -78,6 +97,7 @@ describe("signUpOwner", () => {
         password: "Use at least 8 characters",
         workspaceName: "Enter your workspace name",
         workspaceAddress: "Use at least 3 characters",
+        timezone: "Choose a timezone from the list",
       },
     });
     expect(await db.select().from(user)).toHaveLength(0);

@@ -1,16 +1,28 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useActionState, useEffect, useState, type FormEvent } from "react";
-import { AuthCard, Field, SubmitButton } from "@/components/ui";
+import { startTransition, useActionState, useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
+import { AuthCard, Field, SelectField, SubmitButton } from "@/components/ui";
 import { checkAddressAction, signUpAction, type SignUpState } from "@/features/auth/actions";
 import { PASSWORD_HINT } from "@/features/auth/password-rule";
+import { isTimezone, preselectTimezone, timezoneGroups } from "@/features/auth/timezone";
 import { checkAddress, suggestAddress } from "@/features/auth/workspace-address";
 
-const initial: SignUpState = { fieldErrors: {}, values: { email: "", workspaceName: "", workspaceAddress: "" } };
+const initial: SignUpState = { fieldErrors: {}, values: { email: "", workspaceName: "", workspaceAddress: "", timezone: "" } };
 
-/** domain: what workspace addresses sit under, e.g. chatnow.help. */
-export function SignUpForm({ domain }: { domain: string }) {
+/**
+ * domain: what workspace addresses sit under, e.g. chatnow.help. timezones: the IANA names to offer.
+ * addressTimezone: the timezone guessed from the visitor's internet address, if any.
+ */
+export function SignUpForm({
+  domain,
+  timezones,
+  addressTimezone,
+}: {
+  domain: string;
+  timezones: string[];
+  addressTimezone: string | null;
+}) {
   const [state, formAction, pending] = useActionState(signUpAction, initial);
   const e = state.fieldErrors;
 
@@ -39,6 +51,17 @@ export function SignUpForm({ domain }: { domain: string }) {
   const submitError = address === state.values.workspaceAddress ? e.workspaceAddress : undefined;
   const addressError = submitError ?? ruleError ?? checked?.error ?? undefined;
   const available = !addressError && checked ? `${address}.${domain} is available` : undefined;
+
+  // Pre-selected: the browser's own timezone, else the address's guess, else blank (never UTC), until the owner
+  // picks another (or a refused submit sends one back). On the server the browser's is not known yet.
+  const browserTimezone = useSyncExternalStore(noSubscription, readBrowserTimezone, () => null);
+  const [chosenTimezone, setTimezone] = useState(state.values.timezone || null);
+  const timezone = chosenTimezone ?? preselectTimezone(browserTimezone, addressTimezone) ?? "";
+  // The browser may spell its timezone differently from the server's list (Asia/Kolkata, Asia/Calcutta): offer it too.
+  // Offsets only once in the browser: the page may be built in advance, and they change with summer time.
+  const now = useSyncExternalStore(noSubscription, readPageOpened, () => null);
+  const offered = !isTimezone(timezone) || timezones.includes(timezone) ? timezones : [timezone, ...timezones];
+  const timezoneOptions = timezoneGroups(offered, now);
 
   // Taken on submit (someone else got it first): send the owner straight to the field.
   useEffect(() => {
@@ -88,6 +111,16 @@ export function SignUpForm({ domain }: { domain: string }) {
           hint={available}
           error={addressError}
         />
+        <SelectField
+          label="Timezone"
+          name="timezone"
+          required
+          value={timezone}
+          onChange={(event) => setTimezone(event.target.value)}
+          options={timezoneOptions}
+          placeholder="Choose a timezone"
+          error={timezone === state.values.timezone ? e.timezone : undefined}
+        />
         <SubmitButton pending={pending}>Create workspace</SubmitButton>
       </form>
       <p className="mt-6 text-sm text-zinc-600 dark:text-zinc-400">
@@ -99,3 +132,9 @@ export function SignUpForm({ domain }: { domain: string }) {
     </AuthCard>
   );
 }
+
+// The browser's timezone never changes while the page is open, so there is nothing to subscribe to.
+const noSubscription = () => () => {};
+const readBrowserTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+let pageOpened: Date | undefined;
+const readPageOpened = () => (pageOpened ??= new Date());

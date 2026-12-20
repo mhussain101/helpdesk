@@ -316,3 +316,54 @@ test("the owner chooses their workspace address and sees it in the inbox", { tag
   await expect(page).toHaveURL(/\/inbox$/);
   await expect(page.getByRole("banner").getByText(`${mine}.localhost`)).toBeVisible();
 });
+
+test("sign-up pre-selects the browser's timezone and the owner can pick another", { tag: "@TC-8-01" }, async ({ browser }: { browser: Browser }) => {
+  const page = await (await browser.newContext({ timezoneId: "Asia/Tokyo" })).newPage();
+  const email = `timezone-${Date.now()}@example.com`;
+  await page.goto("/sign-up");
+  const timezone = page.getByLabel("Timezone");
+  await expect(timezone).toHaveValue("Asia/Tokyo");
+  // Grouped by region, each place with its offset: Tokyo has no summer time, so it is always UTC+09:00.
+  await expect(timezone.locator('optgroup[label="Asia"] option[value="Asia/Tokyo"]')).toHaveText("Tokyo (UTC+09:00)");
+
+  await timezone.selectOption("America/New_York");
+  await expect(timezone.locator('optgroup[label="America"] option[value="America/New_York"]')).toHaveText(/^New York \(UTC-0[45]:00\)$/);
+  await page.getByLabel("Work email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByLabel("Workspace name").fill("Time Zone Co");
+  // A refused submit keeps the timezone the owner picked.
+  await page.getByLabel("Workspace address").fill("support");
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByText("That address is reserved")).toBeVisible();
+  await expect(timezone).toHaveValue("America/New_York");
+
+  await page.getByLabel("Workspace address").fill(`qa-tz-${Date.now()}`);
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+});
+
+test("when the browser says only UTC, sign-up pre-selects the internet address's timezone, else leaves Timezone blank", { tag: "@TC-8-03" }, async ({ browser }: { browser: Browser }) => {
+  // Vercel sends its guess in this header; here the test plays Vercel's part.
+  const guessed = await (await browser.newContext({ timezoneId: "UTC", extraHTTPHeaders: { "x-vercel-ip-timezone": "Europe/Berlin" } })).newPage();
+  await guessed.goto("/sign-up");
+  await expect(guessed.getByLabel("Timezone")).toHaveValue("Europe/Berlin");
+
+  // No guess either: nothing is chosen, UTC is not on the list, and the owner must pick before signing up.
+  const page = await (await browser.newContext({ timezoneId: "UTC" })).newPage();
+  await page.goto("/sign-up");
+  const timezone = page.getByLabel("Timezone");
+  await expect(timezone).toHaveValue("");
+  await expect(timezone.locator("option:checked")).toHaveText("Choose a timezone");
+  await expect(timezone.locator('option[value="UTC"]')).toHaveCount(0);
+
+  await page.getByLabel("Work email").fill(`blank-tz-${Date.now()}@example.com`);
+  await page.getByLabel("Password").fill(password);
+  await page.getByLabel("Workspace name").fill("Blank Time Co");
+  await page.getByLabel("Workspace address").fill(`qa-blank-tz-${Date.now()}`);
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByText("Choose a timezone from the list")).toBeVisible();
+
+  await timezone.selectOption("Europe/Paris");
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+});
