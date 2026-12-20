@@ -41,7 +41,7 @@ Before each release, a tester runs every case that passed on preview against pro
 using the scripts in [`docs/test-scripts/`](test-scripts/README.md). The tester has no GitHub access and works only
 in the Google Sheet.
 
-Sheet: **Helpdesk — test scripts & results**: _link to be added once the sheet exists_.
+Sheet: [Helpdesk — test scripts & results](https://docs.google.com/spreadsheets/d/1Za-eDXhuwm02oghfJMzKMmDlW62F6yDaNFHctKKK7po/edit).
 
 1. **Sync.** Tell a local Claude session "sync the test sheet". It runs `npm run test-scripts:export` and writes the
    Features and Scripts tabs through the Google Sheets connector, matching rows by TC ID. It never touches Run tabs.
