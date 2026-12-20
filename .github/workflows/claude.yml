@@ -65,6 +65,14 @@ jobs:
           additional_permissions: |
             actions: read
 
+          # On a pull request whose author lacks write access the action denies npm, npx, node and
+          # other code-running commands, even those claude_args allows. It never trusts a bot author,
+          # so on @claude's own pull requests `npm run check` was denied. Lift that for @claude's pull
+          # requests only. They are branches in this repo, written only by @claude and people with write
+          # access (fork pull requests stay skipped: allow_fork_prs is off), and only someone with
+          # write access can start this job. Every other pull request keeps the restriction.
+          restrict_untrusted_prs: ${{ (github.event.pull_request.user.login || github.event.issue.user.login) == 'claude[bot]' && 'false' || 'true' }}
+
           # Optional: Give a custom prompt to Claude. If this is not specified, Claude will perform the instructions specified in the comment that tagged it.
           # prompt: 'Update the pull request description to include a summary of changes.'
 
@@ -73,6 +81,6 @@ jobs:
           # or https://code.claude.com/docs/en/cli-reference for available options
           # claude_args: '--allowed-tools Bash(gh pr *)'
           claude_args: >-
-            --allowed-tools "Bash(npm run *),Bash(npm test *),Bash(npx vitest *),Bash(npx playwright test *),Bash(npx drizzle-kit generate *)"
+            --allowed-tools "Bash(npm ci),Bash(npx playwright install --with-deps chromium),Bash(npm run *),Bash(npm test *),Bash(npx vitest *),Bash(npx playwright test *),Bash(npx drizzle-kit generate *)"
 
 
