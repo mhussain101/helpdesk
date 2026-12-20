@@ -112,6 +112,50 @@ test("the owner can send the email again after a minute, and only the newest lin
   await expect(page.getByText("Smoke Test Co")).toBeVisible();
 });
 
+test("a forgotten password can be reset by email, which signs out other browsers and opens the inbox", async ({
+  page,
+  browser,
+}: {
+  page: Page;
+  browser: Browser;
+}) => {
+  const email = `reset-${Date.now()}@example.com`;
+  await signUp(page, email);
+  await page.goto(await linkFor(email));
+  await expect(page).toHaveURL(/\/inbox$/);
+
+  // Signed out on this computer, they forgot the password.
+  const other = await (await browser.newContext()).newPage();
+  await other.goto("/sign-in");
+  await other.getByRole("link", { name: "Forgot password?" }).click();
+  await expect(other.getByRole("heading", { name: "Forgot password" })).toBeVisible();
+  await other.getByLabel("Email").fill(email);
+  await other.getByRole("button", { name: "Send link" }).click();
+  await expect(other.getByText("If an account exists for that email, we've sent a link.")).toBeVisible();
+
+  await expect.poll(async () => (await readCapturedEmails()).some((m) => m.to === email && m.subject === "Reset your password")).toBe(true);
+  const mail = (await readCapturedEmails()).filter((m) => m.to === email && m.subject === "Reset your password").at(-1)!;
+  const link = mail.text.match(/https?:\/\/\S+/)![0];
+
+  await other.goto(link);
+  await other.getByLabel("New password").fill("short");
+  await other.getByRole("button", { name: "Set new password" }).click();
+  await expect(other.getByText("Use at least 8 characters")).toBeVisible();
+  await other.getByLabel("New password").fill("brand-new-horse-2");
+  await other.getByRole("button", { name: "Set new password" }).click();
+  await expect(other).toHaveURL(/\/inbox$/);
+  await expect(other.getByText("Smoke Test Co")).toBeVisible();
+
+  // The browser that was signed in before the reset is signed out.
+  await page.goto("/inbox");
+  await expect(page).toHaveURL(/\/sign-in$/);
+
+  // The link works once.
+  await other.goto(link);
+  await expect(other.getByText("This link has expired or has already been used.")).toBeVisible();
+  await expect(other.getByRole("link", { name: "Send a new link" })).toHaveAttribute("href", "/forgot-password");
+});
+
 test("the holding page asks a signed-out visitor to sign in to continue", async ({ page }) => {
   const email = "someone@example.com";
   await page.goto(`/check-email?email=${encodeURIComponent(email)}`);

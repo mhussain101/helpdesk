@@ -19,6 +19,11 @@ export function SignInForm({ email = "", notice }: { email?: string; notice?: st
         <Field label="Password" name="password" type="password" autoComplete="current-password" required error={state.error ?? undefined} />
         <SubmitButton pending={pending}>Sign in</SubmitButton>
       </form>
+      <p className="mt-4 text-sm">
+        <Link href="/forgot-password" className="font-medium text-emerald-700 underline">
+          Forgot password?
+        </Link>
+      </p>
       <p className="mt-6 text-sm text-zinc-600 dark:text-zinc-400">
         New here?{" "}
         <Link href="/sign-up" className="font-medium text-emerald-700 underline">
