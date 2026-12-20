@@ -11,6 +11,19 @@ export function timezoneList(): string[] {
   return [DEFAULT_TIMEZONE, ...Intl.supportedValuesOf("timeZone").filter((tz) => tz !== DEFAULT_TIMEZONE)];
 }
 
+/**
+ * What sign-up selects before the owner picks: the browser's own timezone, else the guess from the visitor's
+ * internet address (Vercel's x-vercel-ip-timezone header), else UTC. A browser that says only UTC counts as
+ * none, since privacy modes report UTC whatever the real timezone is.
+ */
+export function preselectTimezone(browser: string | null, fromAddress: string | null): string {
+  if (browser && !isUtc(browser)) return browser;
+  if (fromAddress && isTimezone(fromAddress)) return fromAddress;
+  return browser || DEFAULT_TIMEZONE;
+}
+
+const isUtc = (tz: string) => tz === "UTC" || tz === "Etc/UTC";
+
 export type TimezoneOption = { value: string; label: string };
 export type TimezoneGroup = { label: string; options: TimezoneOption[] };
 

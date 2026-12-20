@@ -341,3 +341,11 @@ test("sign-up pre-selects the browser's timezone and the owner can pick another"
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
 });
+
+test("when the browser says only UTC, sign-up pre-selects the timezone of the visitor's internet address", { tag: "@TC-8-03" }, async ({ browser }: { browser: Browser }) => {
+  // Vercel sends its guess in this header; here the test plays Vercel's part.
+  const context = await browser.newContext({ timezoneId: "UTC", extraHTTPHeaders: { "x-vercel-ip-timezone": "Europe/Berlin" } });
+  const page = await context.newPage();
+  await page.goto("/sign-up");
+  await expect(page.getByLabel("Timezone")).toHaveValue("Europe/Berlin");
+});

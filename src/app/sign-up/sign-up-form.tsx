@@ -5,13 +5,24 @@ import { startTransition, useActionState, useEffect, useState, useSyncExternalSt
 import { AuthCard, Field, SelectField, SubmitButton } from "@/components/ui";
 import { checkAddressAction, signUpAction, type SignUpState } from "@/features/auth/actions";
 import { PASSWORD_HINT } from "@/features/auth/password-rule";
-import { DEFAULT_TIMEZONE, timezoneGroups } from "@/features/auth/timezone";
+import { preselectTimezone, timezoneGroups } from "@/features/auth/timezone";
 import { checkAddress, suggestAddress } from "@/features/auth/workspace-address";
 
 const initial: SignUpState = { fieldErrors: {}, values: { email: "", workspaceName: "", workspaceAddress: "", timezone: "" } };
 
-/** domain: what workspace addresses sit under, e.g. chatnow.help. timezones: the IANA names to offer. */
-export function SignUpForm({ domain, timezones }: { domain: string; timezones: string[] }) {
+/**
+ * domain: what workspace addresses sit under, e.g. chatnow.help. timezones: the IANA names to offer.
+ * addressTimezone: the timezone guessed from the visitor's internet address, if any.
+ */
+export function SignUpForm({
+  domain,
+  timezones,
+  addressTimezone,
+}: {
+  domain: string;
+  timezones: string[];
+  addressTimezone: string | null;
+}) {
   const [state, formAction, pending] = useActionState(signUpAction, initial);
   const e = state.fieldErrors;
 
@@ -41,10 +52,11 @@ export function SignUpForm({ domain, timezones }: { domain: string; timezones: s
   const addressError = submitError ?? ruleError ?? checked?.error ?? undefined;
   const available = !addressError && checked ? `${address}.${domain} is available` : undefined;
 
-  // Pre-selected: the browser's own timezone, until the owner picks another (or a refused submit sends one back).
-  const browserTimezone = useSyncExternalStore(noSubscription, readBrowserTimezone, () => DEFAULT_TIMEZONE);
+  // Pre-selected: the browser's own timezone, else the address's guess, until the owner picks another (or a
+  // refused submit sends one back). On the server the browser's is not known yet.
+  const browserTimezone = useSyncExternalStore(noSubscription, readBrowserTimezone, () => null);
   const [chosenTimezone, setTimezone] = useState(state.values.timezone || null);
-  const timezone = chosenTimezone ?? browserTimezone;
+  const timezone = chosenTimezone ?? preselectTimezone(browserTimezone, addressTimezone);
   // The browser may spell its timezone differently from the server's list (Asia/Kolkata, Asia/Calcutta): offer it too.
   // Offsets only once in the browser: the page may be built in advance, and they change with summer time.
   const now = useSyncExternalStore(noSubscription, readPageOpened, () => null);
@@ -121,6 +133,6 @@ export function SignUpForm({ domain, timezones }: { domain: string; timezones: s
 
 // The browser's timezone never changes while the page is open, so there is nothing to subscribe to.
 const noSubscription = () => () => {};
-const readBrowserTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || DEFAULT_TIMEZONE;
+const readBrowserTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || null;
 let pageOpened: Date | undefined;
 const readPageOpened = () => (pageOpened ??= new Date());

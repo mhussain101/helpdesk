@@ -2,7 +2,9 @@
 Release: R1 · Requirements: D74, Baseline §1a (timezone)
 
 Sign-up asks for the workspace's timezone from a list of IANA timezones grouped by region (Africa, America, Asia…),
-each shown as its place and today's offset from UTC, with the browser's own timezone already selected. The choice is saved on the workspace; nothing shows or uses it yet (business hours will, in Release 7).
+each shown as its place and today's offset from UTC, with the browser's own timezone already selected. If the
+browser gives none, or says only UTC (as privacy modes do), the timezone Vercel guesses from the visitor's internet
+address is selected instead, else UTC. The choice is saved on the workspace; nothing shows or uses it yet (business hours will, in Release 7).
 
 ## TC-8-01 — Sign-up pre-selects the browser's timezone and the owner can pick another
 Type: Playwright
@@ -35,3 +37,16 @@ Expected: Step 1 shows the phone's own timezone selected, the region headings sh
 list scrolls and picks with a finger. Step 2 shows "Kolkata (UTC+05:30)" or "Calcutta (UTC+05:30)" selected under
 Asia (Safari and the server may use either name), and signing up with
 it works. Afterwards set the Mac's time zone back.
+
+## TC-8-03 — When the browser says only UTC, sign-up pre-selects the internet address's timezone
+Type: Playwright
+Playwright: when the browser says only UTC, sign-up pre-selects the timezone of the visitor's internet address
+
+Preconditions: The Vercel preview (the guess comes from Vercel, so it does nothing locally). Firefox.
+
+Steps:
+1. In Firefox, open `about:config` and set `privacy.resistFingerprinting` to true.
+2. Open sign-up on the preview.
+
+Expected: Timezone shows the timezone where you are (from your internet address), not "UTC". On a VPN it shows the
+VPN's location instead. Afterwards set `privacy.resistFingerprinting` back to false.
