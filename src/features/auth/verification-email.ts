@@ -40,13 +40,27 @@ export async function resendVerificationEmail(deps: { auth: Auth; db: Db }, user
   if (!person) throw new Error("No such user");
   if (person.verified) return { status: "verified" };
 
-  // Claim the send in one statement, so two presses at once can't both pass the wait or the limit.
+  const claim = await claimEmailSend(deps.db, userId);
+  if (claim.status !== "sent") return claim;
+  // A server call: the browser's /send-verification-email stays closed. The email hook records the new link.
+  await deps.auth.api.sendVerificationEmail({ body: { email: person.email } });
+  return claim;
+}
+
+export type ClaimResult = Exclude<ResendResult, { status: "verified" }>;
+
+/**
+ * Records one more email to this person if the wait and the daily limit allow it, and says whether it may go.
+ * Every email from the holding page counts here, whichever it is: verification or "You already have an account".
+ */
+export async function claimEmailSend(db: Db, userId: string): Promise<ClaimResult> {
+  // One statement, so two presses at once can't both pass the wait or the limit.
   // The conditions are resendStatusFrom's, in SQL.
   const now = new Date();
   const dayAgo = sql`${new Date(now.getTime() - DAY_MS).toISOString()}::timestamptz`;
   const waitAgo = sql`${new Date(now.getTime() - RESEND_WAIT_MS).toISOString()}::timestamptz`;
   const sentAt = sql.raw(`"verification_email"."sent_at"`);
-  const claimed = await deps.db
+  const claimed = await db
     .insert(verificationEmail)
     .values({ userId, sentAt: [now] })
     .onConflictDoUpdate({
@@ -58,13 +72,10 @@ export async function resendVerificationEmail(deps: { auth: Auth; db: Db }, user
     .returning({ userId: verificationEmail.userId });
 
   if (claimed.length === 0) {
-    const status = await getResendStatus(deps.db, userId);
+    const status = await getResendStatus(db, userId);
     if (status.state === "limit") return { status: "limit" };
     return { status: "wait", until: status.state === "wait" ? status.until : new Date(now.getTime() + RESEND_WAIT_MS) };
   }
-
-  // A server call: the browser's /send-verification-email stays closed. The email hook records the new link.
-  await deps.auth.api.sendVerificationEmail({ body: { email: person.email } });
   return { status: "sent", until: new Date(now.getTime() + RESEND_WAIT_MS) };
 }
 

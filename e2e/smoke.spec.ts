@@ -156,6 +156,52 @@ test("a forgotten password can be reset by email, which signs out other browsers
   await expect(other.getByRole("link", { name: "Send a new link" })).toHaveAttribute("href", "/forgot-password");
 });
 
+test("signing up again with a known email looks like any sign-up, and that address is told it has an account", async ({
+  page,
+  browser,
+}: {
+  page: Page;
+  browser: Browser;
+}) => {
+  // The one-minute wait before "Send the email again" is real, so the test waits it out.
+  test.setTimeout(150_000);
+  const email = `known-${Date.now()}@example.com`;
+  await signUp(page, email);
+  await page.goto(await linkFor(email));
+  await expect(page).toHaveURL(/\/inbox$/);
+
+  // Someone else signs up with the same email: the very same holding page.
+  const other = await (await browser.newContext()).newPage();
+  await signUp(other, email);
+  await expect(other.getByText(email)).toBeVisible();
+  await expect(other.getByText("The link works for 24 hours.")).toBeVisible();
+  const resend = other.getByRole("button", { name: "Send the email again" });
+  await expect(resend).toBeDisabled();
+  await expect(other.getByRole("button", { name: "Sign out" })).toBeVisible();
+
+  // The owner's verification email went under a minute ago, so the shared wait holds this one back
+  // (the integration tests cover the email sent at sign-up). Send the email again sends it once the minute is up.
+  const accountEmails = async () =>
+    (await readCapturedEmails()).filter((m) => m.to === email && m.subject === "You already have an account");
+  await expect(resend).toBeEnabled({ timeout: 75_000 });
+  await resend.click();
+  await expect(other.getByText("We sent a new link. Links in earlier emails no longer work.")).toBeVisible();
+  await expect.poll(async () => (await accountEmails()).length).toBe(1);
+  const mail = (await accountEmails())[0];
+  expect(mail.text).toContain("/forgot-password");
+  expect(mail.text).not.toContain("verify-email");
+
+  // The email's sign-in link opens sign-in with the address filled in; the owner's password still works.
+  const signInLink = mail.text.match(/https?:\/\/\S+\/sign-in\S*/)![0];
+  const owner = await (await browser.newContext()).newPage();
+  await owner.goto(signInLink);
+  await expect(owner.getByLabel("Email")).toHaveValue(email);
+  await owner.getByLabel("Password").fill(password);
+  await owner.getByRole("button", { name: "Sign in" }).click();
+  await expect(owner).toHaveURL(/\/inbox$/);
+  await expect(owner.getByText("Smoke Test Co")).toBeVisible();
+});
+
 test("the holding page asks a signed-out visitor to sign in to continue", async ({ page }) => {
   const email = "someone@example.com";
   await page.goto(`/check-email?email=${encodeURIComponent(email)}`);

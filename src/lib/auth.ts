@@ -49,6 +49,11 @@ export function resetLink(token: string): string {
   return `${appUrl()}/reset-password?token=${encodeURIComponent(token)}`;
 }
 
+/** A full web address of one of our pages, for links in emails. */
+export function appLink(pathAndQuery: string): string {
+  return `${appUrl()}${pathAndQuery}`;
+}
+
 /** Where the emailed link points. Our own route decides whether to sign the browser in. */
 export function verificationLink(token: string): string {
   return `${appUrl()}/verify-email?token=${encodeURIComponent(token)}`;

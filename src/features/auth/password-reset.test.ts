@@ -10,13 +10,14 @@ import { createPgliteDb, type Db } from "@/db/client";
 import { session, user } from "@/db/schema";
 import { createAuth, type Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
-import { fileMailer } from "@/lib/mailer";
+import { fileMailer, type Mailer } from "@/lib/mailer";
 import { requestPasswordReset, resetLinkWorks, resetPassword } from "./password-reset";
 import { signUpOwner } from "./sign-up";
 
 let db: Db;
 let auth: Auth;
 let emailDir: string;
+let mailer: Mailer;
 
 const start = new Date("2026-12-20T09:00:00Z");
 const at = (ms: number) => vi.setSystemTime(new Date(start.getTime() + ms));
@@ -27,7 +28,8 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
   db = await createPgliteDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
-  auth = createAuth(db, { mailer: fileMailer(emailDir), nextjs: false });
+  mailer = fileMailer(emailDir);
+  auth = createAuth(db, { mailer, nextjs: false });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -36,7 +38,7 @@ const oldPassword = "correct-horse-1";
 const newPassword = "brand-new-horse-2";
 
 async function verifiedOwner() {
-  const result = await signUpOwner({ auth, db }, { email, password: oldPassword, workspaceName: "Acme" });
+  const result = await signUpOwner({ auth, db, mailer }, { email, password: oldPassword, workspaceName: "Acme" });
   if (!result.ok) throw new Error("sign-up failed");
   await db.update(user).set({ emailVerified: true }).where(eq(user.id, result.userId));
   return result.userId;
@@ -159,7 +161,7 @@ describe("a successful reset", () => {
   });
 
   it("says when the email is not verified yet, so the person lands on the holding page", async () => {
-    const result = await signUpOwner({ auth, db }, { email, password: oldPassword, workspaceName: "Acme" });
+    const result = await signUpOwner({ auth, db, mailer }, { email, password: oldPassword, workspaceName: "Acme" });
     if (!result.ok) throw new Error("sign-up failed");
     await requestPasswordReset({ auth }, { email });
     expect(await resetPassword({ auth, db }, { token: await resetToken(), password: newPassword })).toEqual({

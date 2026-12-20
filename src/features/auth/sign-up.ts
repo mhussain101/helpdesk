@@ -5,6 +5,8 @@ import type { Db } from "@/db/client";
 import { organization, user } from "@/db/schema";
 import type { Auth } from "@/lib/auth";
 import { newPassword } from "./password-rule";
+import type { Mailer } from "@/lib/mailer";
+import { resendExistingAccountEmail } from "./existing-account";
 import { startPendingVerification } from "./verification";
 import { firstFreeSlug, slugFromName } from "./workspace-slug";
 
@@ -21,12 +23,13 @@ export const signUpInput = z.object({
 export type SignUpInput = z.input<typeof signUpInput>;
 export type FieldErrors = Partial<Record<keyof SignUpInput, string>>;
 
+/** ok whether or not the email already had an account (#6): the caller must not show any difference. */
 export type SignUpResult =
-  | { ok: true; userId: string; email: string; workspaceSlug: string; pendingSecret: string }
+  | { ok: true; userId: string; email: string; workspaceSlug?: string; pendingSecret: string }
   | { ok: false; fieldErrors: FieldErrors };
 
 export async function signUpOwner(
-  deps: { auth: Auth; db: Db; headers?: Headers },
+  deps: { auth: Auth; db: Db; mailer: Mailer; headers?: Headers },
   raw: SignUpInput,
 ): Promise<SignUpResult> {
   const parsed = signUpInput.safeParse(raw);
@@ -40,11 +43,14 @@ export async function signUpOwner(
   }
   const { email, password, workspaceName } = parsed.data;
 
-  // Better Auth answers a known email with a fake success when verification is required,
-  // so check ourselves to keep the existing message. Ticket #6 replaces this.
-  const existing = await deps.db.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1);
-  if (existing.length > 0) {
-    return { ok: false, fieldErrors: { email: "An account with this email already exists. Sign in instead." } };
+  // A known email gets the same answer as a new one (#6): create nothing, and email the address instead.
+  const [existing] = await deps.db.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1);
+  if (existing) {
+    // Hash the password anyway, so this answer takes about as long as a real sign-up.
+    await (await deps.auth.$context).password.hash(password);
+    await resendExistingAccountEmail(deps, existing.id);
+    const pendingSecret = await startPendingVerification(deps.db, existing.id, { existingAccount: true });
+    return { ok: true, userId: existing.id, email, pendingSecret };
   }
 
   // Opens no session: the owner must verify the emailed link first.
