@@ -342,10 +342,28 @@ test("sign-up pre-selects the browser's timezone and the owner can pick another"
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
 });
 
-test("when the browser says only UTC, sign-up pre-selects the timezone of the visitor's internet address", { tag: "@TC-8-03" }, async ({ browser }: { browser: Browser }) => {
+test("when the browser says only UTC, sign-up pre-selects the internet address's timezone, else leaves Timezone blank", { tag: "@TC-8-03" }, async ({ browser }: { browser: Browser }) => {
   // Vercel sends its guess in this header; here the test plays Vercel's part.
-  const context = await browser.newContext({ timezoneId: "UTC", extraHTTPHeaders: { "x-vercel-ip-timezone": "Europe/Berlin" } });
-  const page = await context.newPage();
+  const guessed = await (await browser.newContext({ timezoneId: "UTC", extraHTTPHeaders: { "x-vercel-ip-timezone": "Europe/Berlin" } })).newPage();
+  await guessed.goto("/sign-up");
+  await expect(guessed.getByLabel("Timezone")).toHaveValue("Europe/Berlin");
+
+  // No guess either: nothing is chosen, UTC is not on the list, and the owner must pick before signing up.
+  const page = await (await browser.newContext({ timezoneId: "UTC" })).newPage();
   await page.goto("/sign-up");
-  await expect(page.getByLabel("Timezone")).toHaveValue("Europe/Berlin");
+  const timezone = page.getByLabel("Timezone");
+  await expect(timezone).toHaveValue("");
+  await expect(timezone.locator("option:checked")).toHaveText("Choose a timezone");
+  await expect(timezone.locator('option[value="UTC"]')).toHaveCount(0);
+
+  await page.getByLabel("Work email").fill(`blank-tz-${Date.now()}@example.com`);
+  await page.getByLabel("Password").fill(password);
+  await page.getByLabel("Workspace name").fill("Blank Time Co");
+  await page.getByLabel("Workspace address").fill(`qa-blank-tz-${Date.now()}`);
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByText("Choose a timezone from the list")).toBeVisible();
+
+  await timezone.selectOption("Europe/Paris");
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
 });

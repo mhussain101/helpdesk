@@ -63,17 +63,20 @@ type SelectOption = { value: string; label: string };
 /**
  * A list to pick from, with the same label, outline and message as Field.
  * options: value and the text shown, or groups of them under a heading ({ label, options }).
+ * placeholder: shown while nothing is chosen (value ""); it can't be picked back once something is.
  */
 export function SelectField({
   label,
   name,
   error,
   options,
+  placeholder,
   ...select
 }: {
   label: string;
   name: string;
   error?: string;
+  placeholder?: string;
   options: (SelectOption | { label: string; options: SelectOption[] })[];
 } & SelectHTMLAttributes<HTMLSelectElement>) {
   const errorId = `${name}-error`;
@@ -92,6 +95,11 @@ export function SelectField({
         } bg-white dark:bg-zinc-900`}
         {...select}
       >
+        {placeholder && (
+          <option value="" disabled>
+            {placeholder}
+          </option>
+        )}
         {options.map((item) =>
           "options" in item ? (
             <optgroup key={item.label} label={item.label}>

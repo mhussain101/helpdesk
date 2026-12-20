@@ -10,7 +10,7 @@ import { resendExistingAccountEmail } from "./existing-account";
 import { startPendingVerification } from "./verification";
 import { addressAvailability, isUniqueViolation } from "./address-availability";
 import { TAKEN, checkAddress } from "./workspace-address";
-import { TIMEZONE_INVALID, isTimezone } from "./timezone";
+import { TIMEZONE_INVALID, isTimezone, placeTimezone } from "./timezone";
 
 export const signUpInput = z.object({
   email: z.email({ error: "Enter a valid email address" }).trim().toLowerCase(),
@@ -30,8 +30,8 @@ export const signUpInput = z.object({
   timezone: z
     .string({ error: TIMEZONE_INVALID })
     .refine(isTimezone, { error: TIMEZONE_INVALID })
-    // Stored as Intl spells it, e.g. europe/berlin as Europe/Berlin.
-    .transform((tz) => new Intl.DateTimeFormat("en-US", { timeZone: tz }).resolvedOptions().timeZone),
+    // Stored as Intl spells it, e.g. europe/berlin as Europe/Berlin. Never UTC: see placeTimezone.
+    .transform((tz) => placeTimezone(tz)!),
 });
 
 export type SignUpInput = z.input<typeof signUpInput>;

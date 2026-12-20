@@ -37,8 +37,8 @@ beforeEach(async () => {
 afterEach(() => vi.useRealTimers());
 
 const email = "priya@example.com";
-const owner = { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "UTC" };
-const stranger = { email: "Priya@Example.com", password: "another-password-9", workspaceName: "Taken Name", workspaceAddress: "taken-name", timezone: "UTC" };
+const owner = { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London" };
+const stranger = { email: "Priya@Example.com", password: "another-password-9", workspaceName: "Taken Name", workspaceAddress: "taken-name", timezone: "Europe/London" };
 
 async function signUp(input: SignUpInput) {
   const result = await signUpOwner({ auth, db, mailer }, input);
@@ -57,7 +57,7 @@ async function verifiedOwner() {
 describe("signing up with an email that already has an account", () => {
   it("is told a taken address is taken, like anyone else", async () => {
     await verifiedOwner();
-    const again = await signUpOwner({ auth, db, mailer }, { ...stranger, workspaceAddress: "acme", timezone: "UTC" });
+    const again = await signUpOwner({ auth, db, mailer }, { ...stranger, workspaceAddress: "acme", timezone: "Europe/London" });
     expect(again).toEqual({ ok: false, fieldErrors: { workspaceAddress: "That address is taken" } });
   });
 
@@ -71,7 +71,7 @@ describe("signing up with an email that already has an account", () => {
     expect(await db.select().from(organization)).toHaveLength(1);
 
     // The address the stranger typed is still free for anyone else.
-    const other = await signUp({ email: "tom@example.com", password: "correct-horse-2", workspaceName: "Taken Name", workspaceAddress: "taken-name", timezone: "UTC" });
+    const other = await signUp({ email: "tom@example.com", password: "correct-horse-2", workspaceName: "Taken Name", workspaceAddress: "taken-name", timezone: "Europe/London" });
     expect(other.workspaceSlug).toBe("taken-name");
 
     // The existing password is unchanged.

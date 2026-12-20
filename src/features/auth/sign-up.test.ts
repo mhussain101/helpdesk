@@ -45,7 +45,8 @@ describe("signUpOwner", () => {
     expect(workspace).toEqual({ timezone: "America/New_York" });
   });
 
-  it.each(["Mars/Olympus_Mons", "+01:00"])("refuses %s as a timezone, and creates nothing", async (timezone) => {
+  // UTC and its other names are not a place, so they are never saved, whatever is sent.
+  it.each(["Mars/Olympus_Mons", "+01:00", "UTC", "Etc/UTC", "utc", "GMT", "Etc/GMT+5", "Zulu", ""])("refuses %j as a timezone, and creates nothing", async (timezone) => {
     const result = await signUpOwner({ auth, db, mailer }, { ...valid, timezone });
     expect(result).toEqual({ ok: false, fieldErrors: { timezone: "Choose a timezone from the list" } });
     expect(await db.select().from(organization)).toHaveLength(0);
