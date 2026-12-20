@@ -11,3 +11,7 @@ A staff member has one login (email, password, lockout state) that can belong to
 ## Amended 19 Dec 2026 (Release 1 grilling)
 
 The second consequence no longer holds. Sign-up must not reveal which emails have accounts: signing up with a known email shows the same "Check your email" page as any new sign-up, and that address is emailed "You already have an account" with sign-in and reset links. An email can still own only one workspace in Release 1. Shipped with ticket #6.
+
+## Amended 20 Dec 2026 (Release 1b grilling)
+
+A sign-up with a known email no longer creates nothing. It keeps its form (workspace name, workspace address, timezone, and the password only as a hash) and holds its workspace address, so that "Change email address" on the holding page can create the sign-up for a new address exactly as a normal change would. Otherwise the difference between the two cases would reveal who has an account. The kept form is deleted with other unfinished sign-ups after 7 days. See baseline §1b.
