@@ -74,7 +74,11 @@ export async function verifyLink(
   try {
     await deps.auth.api.verifyEmail({ query: { token: input.token } });
   } catch (error) {
-    if (error instanceof APIError) return { status: "invalid" };
+    if (error instanceof APIError) {
+      // Say why in the server log (the reason code only, never the token or the email address).
+      console.warn("Verification link refused:", error.body?.code ?? error.status);
+      return { status: "invalid" };
+    }
     throw error;
   }
   // verifyEmail has checked the signature and expiry, so the payload can be trusted.
