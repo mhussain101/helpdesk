@@ -45,6 +45,12 @@ describe("signUpOwner", () => {
     expect(workspace).toEqual({ timezone: "America/New_York" });
   });
 
+  it("leaves a workspace made without one, such as those from before #8, with no timezone rather than UTC", async () => {
+    await db.insert(organization).values({ id: "older", name: "Older", slug: "older" });
+    const [workspace] = await db.select({ timezone: organization.timezone }).from(organization);
+    expect(workspace).toEqual({ timezone: null });
+  });
+
   // UTC and its other names are not a place, so they are never saved, whatever is sent.
   it.each(["Mars/Olympus_Mons", "+01:00", "UTC", "Etc/UTC", "utc", "GMT", "Etc/GMT+5", "Zulu", ""])("refuses %j as a timezone, and creates nothing", async (timezone) => {
     const result = await signUpOwner({ auth, db, mailer }, { ...valid, timezone });
