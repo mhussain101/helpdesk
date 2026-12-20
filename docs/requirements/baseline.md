@@ -68,6 +68,46 @@ These replace the older rules where they differ. An **unfinished sign-up** is on
 - **Email typo suggestion** (D67), after the @ only, on the sign-up and change-email pages: suggested when the domain is one or two letters off one of gmail.com, googlemail.com, outlook.com, hotmail.com, hotmail.co.uk, live.com, yahoo.com, yahoo.co.uk, icloud.com, me.com, aol.com, proton.me, protonmail.com, btinternet.com, sky.com. Clicking it fills the field in; it never blocks submitting.
 - **Demo notice** (PRIV-03): "Demo environment, do not enter real customer data" as a banner at the top of the sign-up page only, on while the `DEMO_NOTICE` setting is on (the default); turned off at go-live with no code change.
 
+## 1c. Design decisions (design consultation, 20 Dec 2026)
+
+These replace the older design rules (C14 to C27 where they differ, and the "Keep only the outcome" line in §6).
+Full rules: `docs/DESIGN.md`. Pictures: the sign-up canvas, rows "Combined design" and "States"
+(https://claude.ai/artifact/KM5etHbxf6jNkRA26qqemA).
+
+- **Selling starts at version 1**, once every feature is in, webhooks included (they let a business build ChatNow
+  into its own product without its users signing in to ChatNow). Releases 0 to 3 are no longer "the first version
+  you could sell". Public words such as the sign-up panel describe the product as it will be at version 1.
+- **Colour** (replaces C14's emerald accent; amends C26): violet `#6D28D9` is the one accent and means "needs you":
+  primary buttons, links, focus, the 3 px bar on a selected row (row background grey `#F1F5F9`), and the Waiting
+  badge (fill `#EDE9FE`, text `#5B21B6`, dot `#6D28D9`). This drops the old rule that a status colour is never the
+  accent. Open stays emerald; Pending, Solved, Due soon and Overdue are unchanged.
+- **Shapes** (replaces direction A's flat 8 px): pill buttons, 12 px fields with a `#8B84A3` edge (3.5:1), cards
+  16 to 20 px. A soft shadow only on a card alone on a page (sign-up, sign-in, reset, holding page, dialogs);
+  cards in the app stay flat with a border.
+- **Type** (amends C15): Inter for everything, plus Space Grotesk 700 for the one page title of each screen and the
+  sign-up panel headline; both bundled with the app. Never in rows, buttons, badges, labels or messages. Widget and
+  emails keep system fonts. Page titles outside the app are centred on phone and desktop.
+- **Layout**: sign-up only is a split page with a deep violet (`#2E1065`) panel; on phones the panel sits under the
+  page title and above the fields. Sign-in, forgot password, reset password and the holding page are one centred card.
+- **Name**: ChatNow in the logo (the working name of §1a).
+- **Sign-up words**: title "Let's set up your helpdesk", no line under it. Panel: "Every customer conversation in
+  one place" with "**Email**, **web form** and **live chat** in one shared inbox", "Connects to your own product with
+  **webhooks**", "Your data hosted **in the EU**". Link "Already with us? Sign in". Button "Create workspace".
+- **Workspace address**: a long address is cut off before ".chatnow.help", never under it, and written out in full
+  below the field. An "Available" (green) or "Taken" (red) pill sits on the label row; when taken, the field error
+  "That address is taken" shows too. Every pill and badge has a 1 px outline in its text colour.
+- **Password rule list** (amends §1a): from the first key, a red X and red text until met, then a green tick. This
+  list is live guidance, not a field error, so the "errors appear on submit" rule (D61, D62) doesn't apply to it.
+- **Buttons**: label always centred; hover `#4C1D95` with a soft glow; pressed `#2E1065`, 1 px lower; busy is grey
+  `#6B7280` with the -ing label and no spinner or dots ("Creating workspace"), and ignores a second press.
+- **Dark mode** (decided 20 Dec): kept. It follows the device's light/dark setting; a System / Light / Dark switch,
+  saved per person, comes later with its own ticket. Same violet accent, lightened where it is text (`#C4B5FD`); the
+  button is `#7C3AED` with white text. Every pair meets the same contrast as light mode. Cards alone on a page get a
+  1 px border instead of the shadow. Values in `docs/DESIGN.md`.
+- **Landing page** (`/`): ChatNow logo, title "ChatNow", the same sentence and buttons, in the new look.
+- **Not decided yet**: colours for New, On-hold and Closed, the app's own layout (with Release 2), where the dark
+  mode switch sits, whether every string must still be externalised (§4, i18n).
+
 ---
 
 ## 1. The product in one paragraph
@@ -119,9 +159,9 @@ in my own (empty) inbox at `acme.<domain>`; I can sign out and back in, and rese
 - Subdomain: lowercase letters, numbers and hyphens only; reserved names `admin, api, app, help, mail,
   status, support, www` and anything under 3 characters; two people racing for the same name: exactly
   one wins, the other sees "Subdomain unavailable" (PRD TEN-01, accepted with Defaults 1 to 14).
-- Password: at least 8 characters with a capital, a number and a symbol, and not on a bundled list of
-  the 100,000 most common breached passwords ("Choose a different password") (D73 replaces the PRD's 12
-  characters; breached list PRD TEN-01). D73 notes this is a knowing exception to OWASP ASVS.
+- ~~Password: at least 8 characters with a capital, a number and a symbol, and not on a bundled list of
+  the 100,000 most common breached passwords (D73).~~ **Replaced by §1a**: at least 10 characters, no
+  character-type rules, leaked passwords refused.
 - Email checks: format check ("Enter a valid email address") and a suggestion for typos after the @ only
   ("Did you mean gmail.com?"), never for the part before it. A mailbox-verification service is V1, not
   MVP (D67, D68).
@@ -167,8 +207,9 @@ note, and move it through its statuses.*
 - Every change is in an append-only history: who or what, when, before and after (TKT-02).
 - Inbox: lists update live within 2 s; sortable by updated, priority, requester, status, assignee, number
   (WS-01). Agents land in the shared inbox after signing in; no home dashboard (C3b).
-- Status badge colours: Open emerald, Pending blue, Waiting purple, Solved slate, Due soon amber, Overdue
-  red; calm soft badge plus 8 px vivid dot; never colour alone (C22 to C27, NFR A11Y-04).
+- Status badge colours: Open emerald, Pending blue, Waiting violet (the accent, §1c), Solved slate, Due soon
+  amber, Overdue red; soft badge with an outline in its text colour plus 8 px vivid dot; never colour alone
+  (C22 to C27 as amended by §1c, NFR A11Y-04). Values in `docs/DESIGN.md`.
 - Soft delete with a 30-day "Deleted tickets" view and restore; hidden from every view, search, report and
   rule; admins and owner can delete, admins can grant it to agents (TKT-09).
 - Attachments: checked by file signature (PNG, JPEG, GIF, WebP, HEIC, PDF, text, CSV, DOCX, XLSX, PPTX), 20 MB
@@ -244,7 +285,7 @@ and the chat survives page changes and network drops.*
 - Widget: one script tag; launcher visible within 1 s; under 60 KB gzipped; no cookie banner needed; brand
   colour on launcher, header, visitor's own messages and main button; text on it white or black,
   whichever contrasts more (CHT-01, PRV-05, C16, C21). Widget uses the system font; the app uses Inter,
-  self-hosted (C15).
+  self-hosted, with Space Grotesk for page titles (C15 as amended by §1c).
 - A chat is a **conversation**, a separate object from a ticket; agents turn it into a ticket by hand only
   (C1a, CHT-11). One conversation can make several tickets; each gets the transcript as one read-only
   internal note; files are shared, not copied; tags and converting agent carry over (C1b, C1c).
@@ -397,8 +438,8 @@ None of these is product. The rebuild should knowingly leave them out.
 - 16 ADRs and a 139-operation API contract written before any feature code; migration-lint tooling with
   ~40 fixtures; scenario-per-story tagging with `@ci` levels; "Definition of Ready" checks (D32, D35).
 - Four mood boards, design proposals per badge colour, and a 766-line DESIGN.md before any screen existed.
-  Keep only the outcome: direction A (calm, cool grey, white cards, one emerald accent), Inter, the status
-  colours (C14 to C27).
+  Keep only the outcome, now replaced by §1c and `docs/DESIGN.md` (20 Dec): a violet accent, friendly
+  rounded shapes, Inter with Space Grotesk titles, the status colours.
 - `.plan/HANDOFF.md` (2,156 lines), numbered decision logs as a workflow, story `.num` files.
 
 Keep (cheap, standard): one CI workflow (lint, typecheck, test), secret scanning and Dependabot/Renovate,
