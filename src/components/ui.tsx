@@ -58,7 +58,12 @@ export function Field({
   );
 }
 
-/** A list to pick from, with the same label, outline and message as Field. options: value and the text shown. */
+type SelectOption = { value: string; label: string };
+
+/**
+ * A list to pick from, with the same label, outline and message as Field.
+ * options: value and the text shown, or groups of them under a heading ({ label, options }).
+ */
 export function SelectField({
   label,
   name,
@@ -69,7 +74,7 @@ export function SelectField({
   label: string;
   name: string;
   error?: string;
-  options: { value: string; label: string }[];
+  options: (SelectOption | { label: string; options: SelectOption[] })[];
 } & SelectHTMLAttributes<HTMLSelectElement>) {
   const errorId = `${name}-error`;
   return (
@@ -87,11 +92,21 @@ export function SelectField({
         } bg-white dark:bg-zinc-900`}
         {...select}
       >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
+        {options.map((item) =>
+          "options" in item ? (
+            <optgroup key={item.label} label={item.label}>
+              {item.options.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </optgroup>
+          ) : (
+            <option key={item.value} value={item.value}>
+              {item.label}
+            </option>
+          ),
+        )}
       </select>
       {error && (
         <p id={errorId} className="text-sm text-red-700 dark:text-red-400">

@@ -11,6 +11,36 @@ export function timezoneList(): string[] {
   return [DEFAULT_TIMEZONE, ...Intl.supportedValuesOf("timeZone").filter((tz) => tz !== DEFAULT_TIMEZONE)];
 }
 
+export type TimezoneOption = { value: string; label: string };
+export type TimezoneGroup = { label: string; options: TimezoneOption[] };
+
+/**
+ * names grouped by region (America, Europe…), each labelled with its place and its offset on the day `now`,
+ * e.g. "New York (UTC-05:00)", or with its place alone when now is null. UTC, and any name without a region,
+ * comes first in a group of its own.
+ */
+export function timezoneGroups(names: string[], now: Date | null = new Date()): TimezoneGroup[] {
+  const groups = new Map<string, TimezoneOption[]>();
+  for (const tz of [...names].sort()) {
+    const slash = tz.indexOf("/");
+    const region = slash === -1 ? DEFAULT_TIMEZONE : tz.slice(0, slash);
+    const place = (slash === -1 ? tz : tz.slice(slash + 1)).replaceAll("_", " ").replaceAll("/", " / ");
+    const options = groups.get(region) ?? [];
+    options.push({ value: tz, label: now ? `${place} (${utcOffset(tz, now)})` : place });
+    groups.set(region, options);
+  }
+  const regions = [...groups.keys()].sort((a, b) => (a === DEFAULT_TIMEZONE ? -1 : b === DEFAULT_TIMEZONE ? 1 : a.localeCompare(b)));
+  return regions.map((label) => ({ label, options: groups.get(label)! }));
+}
+
+/** e.g. "UTC+05:30". Intl says "GMT" for no offset at all. */
+function utcOffset(tz: string, now: Date): string {
+  const name = new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "longOffset" })
+    .formatToParts(now)
+    .find((part) => part.type === "timeZoneName")?.value;
+  return !name || name === "GMT" ? "UTC+00:00" : name.replace("GMT", "UTC");
+}
+
 // A name, not an offset such as "+01:00", which Intl also accepts.
 const NAME = /^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+)*$/;
 

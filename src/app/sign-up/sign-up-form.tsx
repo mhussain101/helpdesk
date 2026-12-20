@@ -5,7 +5,7 @@ import { startTransition, useActionState, useEffect, useState, useSyncExternalSt
 import { AuthCard, Field, SelectField, SubmitButton } from "@/components/ui";
 import { checkAddressAction, signUpAction, type SignUpState } from "@/features/auth/actions";
 import { PASSWORD_HINT } from "@/features/auth/password-rule";
-import { DEFAULT_TIMEZONE } from "@/features/auth/timezone";
+import { DEFAULT_TIMEZONE, timezoneGroups } from "@/features/auth/timezone";
 import { checkAddress, suggestAddress } from "@/features/auth/workspace-address";
 
 const initial: SignUpState = { fieldErrors: {}, values: { email: "", workspaceName: "", workspaceAddress: "", timezone: "" } };
@@ -46,10 +46,9 @@ export function SignUpForm({ domain, timezones }: { domain: string; timezones: s
   const [chosenTimezone, setTimezone] = useState(state.values.timezone || null);
   const timezone = chosenTimezone ?? browserTimezone;
   // The browser may spell its timezone differently from the server's list (Asia/Kolkata, Asia/Calcutta): offer it too.
-  const timezoneOptions = (timezones.includes(timezone) ? timezones : [timezone, ...timezones]).map((tz) => ({
-    value: tz,
-    label: tz.replaceAll("_", " "),
-  }));
+  // Offsets only once in the browser: the page may be built in advance, and they change with summer time.
+  const now = useSyncExternalStore(noSubscription, readPageOpened, () => null);
+  const timezoneOptions = timezoneGroups(timezones.includes(timezone) ? timezones : [timezone, ...timezones], now);
 
   // Taken on submit (someone else got it first): send the owner straight to the field.
   useEffect(() => {
@@ -123,3 +122,5 @@ export function SignUpForm({ domain, timezones }: { domain: string; timezones: s
 // The browser's timezone never changes while the page is open, so there is nothing to subscribe to.
 const noSubscription = () => () => {};
 const readBrowserTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || DEFAULT_TIMEZONE;
+let pageOpened: Date | undefined;
+const readPageOpened = () => (pageOpened ??= new Date());

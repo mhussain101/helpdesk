@@ -323,8 +323,11 @@ test("sign-up pre-selects the browser's timezone and the owner can pick another"
   await page.goto("/sign-up");
   const timezone = page.getByLabel("Timezone");
   await expect(timezone).toHaveValue("Asia/Tokyo");
+  // Grouped by region, each place with its offset: Tokyo has no summer time, so it is always UTC+09:00.
+  await expect(timezone.locator('optgroup[label="Asia"] option[value="Asia/Tokyo"]')).toHaveText("Tokyo (UTC+09:00)");
 
-  await timezone.selectOption({ label: "America/New York" });
+  await timezone.selectOption("America/New_York");
+  await expect(timezone.locator('optgroup[label="America"] option[value="America/New_York"]')).toHaveText(/^New York \(UTC-0[45]:00\)$/);
   await page.getByLabel("Work email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByLabel("Workspace name").fill("Time Zone Co");
