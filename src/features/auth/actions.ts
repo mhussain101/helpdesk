@@ -51,15 +51,20 @@ export async function checkAddressAction(address: string): Promise<{ error: stri
   return { error: (await addressAvailability(await getDb(), address)) === "taken" ? TAKEN : null };
 }
 
-export type SignInState = { error: string | null; locked?: boolean; email: string };
+export type SignInState = { error: string | null; locked?: boolean; tooManyTries?: boolean; email: string };
 
 export async function signInAction(_prev: SignInState, formData: FormData): Promise<SignInState> {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
   if (!email || !password) return { error: "Enter your email and password", email };
   const result = await signIn({ auth: await getAuth(), headers: await headers() }, { email, password });
-  // Locked (#11): the form says so and offers a password reset.
-  if (!result.ok) return result.error === "locked" ? { error: null, locked: true, email } : { error: "Email or password is wrong", email };
+  if (!result.ok) {
+    // Locked (#11): the form says so and offers a password reset.
+    if (result.error === "locked") return { error: null, locked: true, email };
+    // Too many failures from this IP (#12).
+    if (result.error === "too-many") return { error: null, tooManyTries: true, email };
+    return { error: "Email or password is wrong", email };
+  }
   // The password was right, so a session is open. Until verified it reaches only the holding page.
   redirect(result.verified ? "/inbox" : `/check-email?email=${encodeURIComponent(email)}`);
 }

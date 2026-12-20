@@ -1,11 +1,12 @@
 import { betterAuth } from "better-auth";
-import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
+import { APIError, createAuthEndpoint, createAuthMiddleware, getIP, getSessionFromCtx, isAPIError } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import * as z from "zod";
 import { createMailer, type Mailer } from "@/lib/mailer";
 import { createLeakedPasswords, fixedLeakedPasswords, LOCAL_LEAKED_PASSWORDS, type LeakedPasswords } from "@/lib/leaked-passwords";
 import { isNewestLink, rememberNewestLink } from "@/features/auth/verification-email";
 import { clearWrongPasswords, countWrongPassword, isLocked, LOCKED_CODE } from "@/features/auth/lockout";
+import { countFailedSignIn, isIpBlocked, TOO_MANY_TRIES_CODE } from "@/features/auth/ip-limit";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { organization } from "better-auth/plugins/organization";
@@ -98,6 +99,18 @@ function lockedError() {
   return new APIError("FORBIDDEN", { message: "This account is locked for now", code: LOCKED_CODE });
 }
 
+function tooManyTriesError() {
+  return new APIError("TOO_MANY_REQUESTS", { message: "That's too many tries for now", code: TOO_MANY_TRIES_CODE });
+}
+
+/**
+ * The client's IP address, as Better Auth reads it (x-forwarded-for, which Vercel sets itself). Null if unknown:
+ * then the per-IP limit doesn't apply. Server actions pass Next's request headers; tests may pass none.
+ */
+function clientIp(ctx: { request?: Request; headers?: Headers; context: { options: Parameters<typeof getIP>[1] } }) {
+  return getIP(ctx.request ?? ctx.headers ?? new Headers(), ctx.context.options);
+}
+
 async function refuseUnverifiedSession(ctx: Parameters<typeof getSessionFromCtx>[0] & { path: string }) {
   if (OPEN_TO_UNVERIFIED.has(ctx.path)) return;
   const current = await getSessionFromCtx(ctx, { disableRefresh: true });
@@ -151,8 +164,12 @@ export function createAuth(
         if (ctx.path === "/verify-email" && typeof ctx.query?.token === "string" && !(await isNewestLink(db, ctx.query.token))) {
           throw new APIError("UNAUTHORIZED", { message: "A newer link was sent", code: "INVALID_TOKEN" });
         }
+        if (ctx.path !== "/sign-in/email") return;
+        // Per-IP limit (#12): an IP with 20 failures in its window is refused, whatever the account.
+        const ip = clientIp(ctx);
+        if (ip && (await isIpBlocked(db, ip))) throw tooManyTriesError();
         // Lockout (#11): a locked account is refused before the password is even checked.
-        if (ctx.path === "/sign-in/email" && typeof ctx.body?.email === "string" && (await isLocked(db, ctx.body.email.toLowerCase()))) {
+        if (typeof ctx.body?.email === "string" && (await isLocked(db, ctx.body.email.toLowerCase()))) {
           throw lockedError();
         }
       }),
@@ -163,6 +180,9 @@ export function createAuth(
           await clearWrongPasswords(db, { email });
           return;
         }
+        // A wrong email or password. (Attempts refused by the before hook never get here, so aren't counted.)
+        const ip = clientIp(ctx);
+        if (ip) await countFailedSignIn(db, ip);
         // The 5th wrong password in a row locks the account, and already says so.
         if (await countWrongPassword({ db, mailer, resetPageLink: appLink("/forgot-password") }, email)) throw lockedError();
       }),

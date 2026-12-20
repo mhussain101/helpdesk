@@ -154,3 +154,11 @@ export const verificationEmail = pgTable("verification_email", {
   latestTokenHash: text("latest_token_hash"),
   sentAt: timestamp("sent_at", { withTimezone: true }).array().notNull().default(sql`'{}'`),
 });
+
+// Per-IP sign-in limit (#12): failed sign-ins from one IP address in its current 15-minute window, which starts at
+// its first failure. Kept by features/auth/ip-limit; a row is deleted once its window has passed.
+export const signInFailureByIp = pgTable("sign_in_failure_by_ip", {
+  ip: text("ip").primaryKey(),
+  failures: integer("failures").notNull(),
+  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
+});
