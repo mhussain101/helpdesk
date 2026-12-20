@@ -1,0 +1,1 @@
+ALTER TABLE "pending_verification" ADD COLUMN "existing_account" boolean DEFAULT false NOT NULL;
