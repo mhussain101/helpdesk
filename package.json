@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "db:generate": "drizzle-kit generate",
+    "test-scripts:export": "node scripts/test-scripts/export.mts",
     "check": "npm run lint && npm run typecheck && npm run test"
   },
   "dependencies": {

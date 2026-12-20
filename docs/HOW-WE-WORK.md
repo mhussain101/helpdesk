@@ -16,7 +16,7 @@ Three rules:
 | 3. Split | `/to-tickets` | Thin tracer-bullet tickets with blocking links, each at most a day |
 | 4. Triage | `/triage` | Tickets labelled `ready-for-agent` (Claude can build it) or `ready-for-human` (you decide or do it) |
 | 5. Build | `/implement #<issue>`, or comment `@claude implement this` on the issue | Test-first, self-review, then a PR |
-| 6. Check | — | CI goes green, Vercel posts a preview link. You click through the acceptance criteria. |
+| 6. Check | — | CI goes green, Vercel posts a preview link. You click through the acceptance criteria, then each TC case listed in the PR description, ticking its box when it passes. Merging with every box ticked means "passed on preview". |
 | 7. Ship | press **Merge** | Vercel deploys to production |
 
 Side tools: `/diagnosing-bugs` for a bug, `/prototype` when unsure what a screen should be, `/ask-matt` when unsure which skill fits.
@@ -34,6 +34,24 @@ Every Friday: `/improve-codebase-architecture`, then `/retro`.
 
 **End of day, 5 minutes**
 5. Merge what's green and checked. Write one line in the milestone issue: what shipped today.
+
+## Release test run
+
+Before each release, a tester runs every case that passed on preview against production (https://chatnow.help),
+using the scripts in [`docs/test-scripts/`](test-scripts/README.md). The tester has no GitHub access and works only
+in the Google Sheet.
+
+Sheet: **Helpdesk — test scripts & results**: _link to be added once the sheet exists_.
+
+1. **Sync.** Tell a local Claude session "sync the test sheet". It runs `npm run test-scripts:export` and writes the
+   Features and Scripts tabs through the Google Sheets connector, matching rows by TC ID. It never touches Run tabs.
+2. **Copy a Run tab.** Copy the Scripts tab to a new "Run – Release N" tab. Fill in its header: the release, the
+   production commit, the Playwright CI run link for that commit, the tester's name and the run dates.
+3. **Tester runs it.** For each case the tester records Result (Pass / Fail / Blocked / Not run), Tested by, Date
+   and Actual result / notes. Test data: addresses `qa+r{N}-tc<id>@…` and workspaces starting `qa-`.
+4. **File bugs from the failures.** Tell Claude "file bugs from Run – Release N". It opens one issue per failed case,
+   labelled `needs-triage` and `bug`, quoting the TC ID, steps and actual result, and links it in the Bug issue
+   column. If the script was wrong rather than the app, the fix PR updates the script.
 
 ## Rules of thumb
 
