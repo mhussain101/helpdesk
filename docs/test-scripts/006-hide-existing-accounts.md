@@ -31,7 +31,8 @@ Preconditions: The "You already have an account" email from TC-6-01, read in a r
 Steps:
 1. Open the email.
 2. Tap "Sign in".
+3. Go back to the email and tap "Reset it".
 
 Expected: The email is in the inbox rather than spam, from the app's sender address. It says someone tried to sign
 up with this address and that you can ignore it if it wasn't you. "Sign in" opens sign-in with the address filled in.
-The reset link is not checked here: its page arrives with #10.
+"Reset it" opens the Forgot password page.

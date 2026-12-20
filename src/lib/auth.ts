@@ -42,6 +42,13 @@ function secret(): string {
 
 export const VERIFICATION_LINK_SECONDS = 24 * 60 * 60;
 
+export const RESET_LINK_SECONDS = 60 * 60;
+
+/** Where the password reset email's link points: our own page, which asks for the new password. */
+export function resetLink(token: string): string {
+  return `${appUrl()}/reset-password?token=${encodeURIComponent(token)}`;
+}
+
 /** A full web address of one of our pages, for links in emails. */
 export function appLink(pathAndQuery: string): string {
   return `${appUrl()}${pathAndQuery}`;
@@ -89,9 +96,24 @@ export function createAuth(db: Db, { mailer, nextjs = true }: { mailer: Mailer; 
     // Sign-in works before verification, but opens only a restricted session: requireUser sends such a
     // person to the holding page, and unverifiedSessionGuard closes the rest of /api/auth to them.
     // Sign-up itself opens no session (autoSignIn: false).
-    emailAndPassword: { enabled: true, autoSignIn: false },
-    // Closed to browsers: resending goes through resendVerificationEmail, which applies D82's wait and daily limit.
-    disabledPaths: ["/send-verification-email"],
+    emailAndPassword: {
+      enabled: true,
+      autoSignIn: false,
+      // Forgot password (#10, IAM-01): a 60-minute single-use link; a reset signs out every session.
+      resetPasswordTokenExpiresIn: RESET_LINK_SECONDS,
+      revokeSessionsOnPasswordReset: true,
+      async sendResetPassword({ user, token }) {
+        await mailer.send({
+          to: user.email,
+          subject: "Reset your password",
+          text: `Choose a new password with this link:\n\n${resetLink(token)}\n\nThe link works for 60 minutes, once. If you didn't ask for this, you can ignore this email: your password stays the same.`,
+          html: `<p>Choose a new password with this link:</p><p><a href="${resetLink(token)}">Reset your password</a></p><p>The link works for 60 minutes, once. If you didn't ask for this, you can ignore this email: your password stays the same.</p>`,
+        });
+      },
+    },
+    // Closed to browsers. Resending goes through resendVerificationEmail, which applies D82's wait and daily limit.
+    // Password reset goes through features/auth/password-reset, which applies our password rule.
+    disabledPaths: ["/send-verification-email", "/request-password-reset", "/reset-password"],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         await refuseUnverifiedSession(ctx);

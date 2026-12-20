@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { AuthCard, Field, SubmitButton } from "@/components/ui";
 import { signUpAction, type SignUpState } from "@/features/auth/actions";
+import { PASSWORD_HINT } from "@/features/auth/password-rule";
 
 const initial: SignUpState = { fieldErrors: {}, values: { email: "", workspaceName: "" } };
 
@@ -14,7 +15,7 @@ export function SignUpForm() {
     <AuthCard title="Create your helpdesk">
       <form action={formAction} className="flex flex-col gap-4" noValidate>
         <Field label="Work email" name="email" type="email" autoComplete="email" required defaultValue={state.values.email} error={e.email} />
-        <Field label="Password" name="password" type="password" autoComplete="new-password" required hint="At least 8 characters" error={e.password} />
+        <Field label="Password" name="password" type="password" autoComplete="new-password" required hint={PASSWORD_HINT} error={e.password} />
         <Field label="Workspace name" name="workspaceName" autoComplete="organization" required placeholder="Acme Support" defaultValue={state.values.workspaceName} error={e.workspaceName} />
         <SubmitButton pending={pending}>Create workspace</SubmitButton>
       </form>
