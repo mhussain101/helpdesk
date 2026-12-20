@@ -34,7 +34,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [x] #13 12-hour idle sign-out (D65)
 
 ## Release 1b: Sign-up tidy-up (after Release 1)
-*Spec: issue #39. Tickets #40–#47. Decisions from the Release 1b grilling (20 Dec) are in `docs/requirements/baseline.md` §1b.*
+*Spec: issue #39. Tickets #40–#47, plus the restyle #49–#50 (design decisions, baseline §1c). Decisions from the Release 1b grilling (20 Dec) are in `docs/requirements/baseline.md` §1b.*
 *Can start at once: #40, #41, #42, #43. "3 sign-ups per email per day" (D65) needs no ticket: emails are capped at 3 a day per address.*
 
 - [ ] #40 "Demo environment" notice on sign-up, off at go-live via `DEMO_NOTICE` (PRIV-03)
@@ -45,6 +45,8 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] #45 At most 5 holding-page presses an hour per IP (D87). *After #42.*
 - [ ] #46 Email typo suggestion on sign-up and change email (D67). *After #42.*
 - [ ] #47 Daily cleanup: unfinished sign-ups deleted after 7 days, idle sign-outs recorded (D65). *After #43, #44. Owner: add `CRON_SECRET` in Vercel before merge.*
+- [ ] #49 The new look on every screen, light and dark, following the device (§1c, DESIGN.md)
+- [ ] #50 The new sign-up page: violet panel, address pill (§1c). *After #49.*
 
 ## Release 2: Tickets (≈ week 2)
 *An agent can run their support from this.*

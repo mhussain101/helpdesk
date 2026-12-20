@@ -100,8 +100,13 @@ Full rules: `docs/DESIGN.md`. Pictures: the sign-up canvas, rows "Combined desig
   list is live guidance, not a field error, so the "errors appear on submit" rule (D61, D62) doesn't apply to it.
 - **Buttons**: label always centred; hover `#4C1D95` with a soft glow; pressed `#2E1065`, 1 px lower; busy is grey
   `#6B7280` with the -ing label and no spinner or dots ("Creating workspace"), and ignores a second press.
-- **Not decided yet**: dark mode (proposed: light only until designed), colours for New, On-hold and Closed, the
-  app's own layout (with Release 2), whether every string must still be externalised (§4, i18n).
+- **Dark mode** (decided 20 Dec): kept. It follows the device's light/dark setting; a System / Light / Dark switch,
+  saved per person, comes later with its own ticket. Same violet accent, lightened where it is text (`#C4B5FD`); the
+  button is `#7C3AED` with white text. Every pair meets the same contrast as light mode. Cards alone on a page get a
+  1 px border instead of the shadow. Values in `docs/DESIGN.md`.
+- **Landing page** (`/`): ChatNow logo, title "ChatNow", the same sentence and buttons, in the new look.
+- **Not decided yet**: colours for New, On-hold and Closed, the app's own layout (with Release 2), where the dark
+  mode switch sits, whether every string must still be externalised (§4, i18n).
 
 ---
 

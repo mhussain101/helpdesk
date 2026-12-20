@@ -13,32 +13,47 @@ Friendly and rounded, with one violet accent that means "needs you".
 
 ## Colour
 
-Every value is a token in `src/app/globals.css` (`@theme`). Components use the token, never a hex.
-Contrast is the WCAG 2.2 ratio against the background named.
+Every value is a token in `src/app/globals.css` (`@theme`). Components use the token, never a hex, and never a
+`dark:` class: each token has a light and a dark value, and the dark values apply when the device asks for dark
+(`prefers-color-scheme: dark`). Contrast is the WCAG 2.2 ratio against the background named.
 
-| Token | Hex | Used for | Contrast |
-| --- | --- | --- | --- |
-| `accent` | #6D28D9 | Primary buttons, links, focus ring, selected-row bar, the logo | white text 7.1; on `page` 6.6 |
-| `accent-hover` | #4C1D95 | Primary button and link on hover | white text 11.0 |
-| `accent-pressed` | #2E1065 | Primary button while pressed | white text 15.2 |
-| `accent-deep` | #2E1065 | The sign-up panel | white 15.2; `panel-text` 12.8 |
-| `panel-text` | #EDE9FE | Body text on the sign-up panel | 12.8 on `accent-deep` |
-| `panel-tick` | #C4B5FD | Ticks on the sign-up panel | 8.3 on `accent-deep` |
-| `ink` | #1C1530 | Headings and body text | 17.5 on white |
-| `muted` | #4B4363 | Secondary text, help text, ".chatnow.help" | 9.2 on white |
-| `page` | #F6F5FB | Page background behind cards | |
-| `surface` | #FFFFFF | Cards and fields | |
-| `field-border` | #8B84A3 | The edge of every field | 3.5 on white, 3.3 on `page` |
-| `busy` | #6B7280 | A button while its action runs | white text 4.8 |
-| `danger` | #B91C1C | Field errors, the error border, an unmet rule's X | 6.5 on white |
-| `success` | #166534 | A met rule's tick, "Available" | 7.1 on white |
-| `selected-row` | #F1F5F9 | Background of the selected row (with a 3 px `accent` bar) | bar 6.5 on it |
+| Token | Light | Dark | Used for | Contrast light / dark |
+| --- | --- | --- | --- | --- |
+| `accent` | #6D28D9 | #7C3AED | Primary button fill | white text 7.1 / 5.7 |
+| `accent-hover` | #4C1D95 | #6A26D3 | Primary button on hover | white text 11.0 / 7.4 |
+| `accent-pressed` | #2E1065 | #521FA0 | Primary button while pressed | white text 15.2 / 10.2 |
+| `accent-text` | #6D28D9 | #C4B5FD | Links, focus ring, selected-row bar, the logo | 6.6 on `page` / 9.4 on `surface` |
+| `accent-text-hover` | #4C1D95 | #DDD6FE | Link on hover | 10.1 on `page` / 12.5 on `surface` |
+| `accent-deep` | #2E1065 | #2E1065 | The sign-up panel | white 15.2; `panel-text` 12.8 |
+| `panel-text` | #EDE9FE | #EDE9FE | Body text on the sign-up panel | 12.8 on `accent-deep` |
+| `panel-tick` | #C4B5FD | #C4B5FD | Ticks on the sign-up panel | 8.3 on `accent-deep` |
+| `ink` | #1C1530 | #EEEBF5 | Headings and body text | 17.5 / 14.7 on `surface` |
+| `muted` | #4B4363 | #ABA4C2 | Secondary text, help text, ".chatnow.help" | 9.2 / 7.3 on `surface` |
+| `page` | #F6F5FB | #121019 | Page background behind cards | |
+| `surface` | #FFFFFF | #1C1829 | Cards and fields | |
+| `card-edge` | none | #2A2440 | 1 px border of a card alone on a page (dark only; light uses the shadow) | |
+| `field-border` | #8B84A3 | #77708F | The edge of every field | 3.5 / 3.7 on `surface` |
+| `busy` | #6B7280 | #6B7280 | A button while its action runs | white text 4.8 |
+| `danger` | #B91C1C | #FCA5A5 | Field errors, the error border, an unmet rule's X | 6.5 / 9.1 on `surface` |
+| `success` | #166534 | #86EFAC | A met rule's tick, "Available" | 7.1 / 12.3 on `surface` |
+| `selected-row` | #F1F5F9 | #2A2440 | Background of the selected row (with a 3 px `accent-text` bar) | bar 6.5 / 8.0 on it |
 
-**Violet means "needs you".** `accent` is only for what a person can act on: the main button, links,
+In light mode `accent` and `accent-text` are the same violet. In dark mode they split: a violet dark enough to
+hold white button text is only 3.0:1 as text on a dark card, so links and focus use the lighter `accent-text`.
+In both modes each button step is at least 1.4× darker than the one before (dark: 1.47×, then 1.72×).
+
+**Violet means "needs you".** `accent` and `accent-text` are only for what a person can act on: the main button, links,
 focus, the selected row, and the Waiting badge (a ticket waiting on us). Never use it for decoration.
 
 **Never colour alone.** Every state also has a word or a shape: a tick or an X beside a rule, "Taken"
 in the pill, the message under a field, the 3 px bar on a selected row.
+
+### Dark mode
+
+- Follows the device's light/dark setting. A System / Light / Dark switch, saved per person, comes later with its
+  own ticket (where it sits is not decided yet); build the tokens so that switch only has to set the mode.
+- A card alone on a page has no shadow in dark mode (it can't be seen); it gets a 1 px `card-edge` border instead.
+- The sign-up panel keeps `accent-deep` in both modes.
 
 ### Pills and status badges
 
@@ -55,6 +70,19 @@ outline in its text colour** (so its shape shows even where the pale fill doesn'
 | Solved | #F1F5F9 | #475569 | #64748B | 6.9 |
 | Due soon | #FEF3C7 | #92400E | #D76F04 | 6.4 |
 | Overdue | #FEE2E2 | #991B1B | #B91C1C | 6.8 |
+
+Dark mode: a dark fill with a light text, outline and dot (the dot takes the text colour).
+
+| Pill | Fill | Text, outline and dot | Text contrast |
+| --- | --- | --- | --- |
+| Available | #0F2A1A | #86EFAC | 10.9 |
+| Taken | #3B1219 | #FCA5A5 | 8.6 |
+| Open | #0B2A22 | #6EE7B7 | 10.1 |
+| Pending | #13233F | #93C5FD | 8.7 |
+| Waiting | #2A1F4A | #C4B5FD | 8.2 |
+| Solved | #232736 | #CBD5E1 | 10.0 |
+| Due soon | #33240A | #FCD34D | 10.4 |
+| Overdue | #3B1219 | #FCA5A5 | 8.6 |
 
 The dot is 8 px and `aria-hidden`; the word is what the badge says. New, On-hold and Closed have no
 colours yet: decide them with the ticket that first shows them.
@@ -78,7 +106,8 @@ colours yet: decide them with the ticket that first shows them.
 - **Fields** (input, select): 12 px radius, 46 px high, 1.5 px `field-border`; 2 px `danger` when in error.
 - **Cards**: 20 px radius on desktop, 16 px on phones.
 - **Shadow** `0 8px 30px rgba(60,30,120,0.10)` only on a card that stands alone on a page (sign-up,
-  sign-in, password reset, the holding page, dialogs). Cards inside the app are flat with a 1 px border.
+  sign-in, password reset, the holding page, dialogs); in dark mode a 1 px `card-edge` border instead.
+  Cards inside the app are flat with a 1 px border.
 
 ## Buttons
 
@@ -93,7 +122,7 @@ colours yet: decide them with the ticket that first shows them.
 | Default | `accent` fill, white text |
 | Hover | `accent-hover` fill plus glow `0 6px 16px rgba(76,29,149,0.35)` |
 | Pressed | `accent-pressed` fill, no glow, moves down 1 px |
-| Keyboard focus | 2 px `accent` outline, 3 px gap (`:focus-visible` only) |
+| Keyboard focus | 2 px `accent-text` outline, 3 px gap (`:focus-visible` only) |
 | Busy | `busy` grey fill, label in the -ing form without dots ("Creating workspace"), no spinner. `aria-disabled="true"`; a second press does nothing; the new label is announced politely |
 
 Each step is at least 1.4× darker than the one before (default → hover 1.5×, hover → pressed 1.4×), so the
@@ -125,6 +154,8 @@ With reduced motion asked for, the 1 px move and the glow transition are dropped
   "Already with us? Sign in" on one row, the centred title, the panel as a rounded card, then the form.
 - **Sign-in, forgot password, reset password, holding page**: one centred card on `page`, logo above it,
   title centred.
+- **Landing page** (`/`): the ChatNow logo, the centred title "ChatNow", the sentence "One shared inbox for every
+  email, form and chat your customers send.", then "Create your helpdesk" (primary) and "Sign in" (outline).
 - Page titles on the pages outside the app are centred on every screen size.
 - Nothing scrolls sideways at 320 px wide or at 200% zoom. Every tap target is at least 24 × 24 px; aim for 44 px on phones.
 
@@ -151,8 +182,7 @@ isn't the person's own action is announced politely.
 
 ## Not decided yet
 
-- Dark mode. Proposed: light only until it is designed, so the restyle removes today's `dark:` classes
-  (owner to confirm in the restyle ticket).
+- Where the dark mode switch sits (with Settings, or also on the pages outside the app).
 - Colours for the New, On-hold and Closed badges.
 - The app's own layout (navigation, inbox list, open ticket, where its page titles sit, control sizes),
   designed with the Release 2 tickets.
