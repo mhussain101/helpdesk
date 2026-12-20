@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { addressDomain } from "@/features/auth/address-availability";
 import { signOutAction } from "@/features/auth/actions";
 import { requireUser } from "@/features/auth/current-user";
 
@@ -18,7 +19,14 @@ async function Inbox() {
   return (
     <div className="flex flex-1 flex-col">
       <header className="flex items-center justify-between border-b border-zinc-200 px-6 py-3 dark:border-zinc-800">
-        <span className="font-semibold">{user.workspace?.name ?? "Your workspace"}</span>
+        <div className="flex items-baseline gap-3">
+          <span className="font-semibold">{user.workspace?.name ?? "Your workspace"}</span>
+          {user.workspace && (
+            <span className="text-sm text-zinc-600 dark:text-zinc-400">
+              {user.workspace.slug}.{addressDomain()}
+            </span>
+          )}
+        </div>
         <div className="flex items-center gap-4 text-sm">
           <span className="text-zinc-600 dark:text-zinc-400">{user.email}</span>
           <form action={signOutAction}>

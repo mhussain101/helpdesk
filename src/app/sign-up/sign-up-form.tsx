@@ -1,22 +1,93 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { startTransition, useActionState, useEffect, useState, type FormEvent } from "react";
 import { AuthCard, Field, SubmitButton } from "@/components/ui";
-import { signUpAction, type SignUpState } from "@/features/auth/actions";
+import { checkAddressAction, signUpAction, type SignUpState } from "@/features/auth/actions";
 import { PASSWORD_HINT } from "@/features/auth/password-rule";
+import { checkAddress, suggestAddress } from "@/features/auth/workspace-address";
 
-const initial: SignUpState = { fieldErrors: {}, values: { email: "", workspaceName: "" } };
+const initial: SignUpState = { fieldErrors: {}, values: { email: "", workspaceName: "", workspaceAddress: "" } };
 
-export function SignUpForm() {
+/** domain: what workspace addresses sit under, e.g. chatnow.help. */
+export function SignUpForm({ domain }: { domain: string }) {
   const [state, formAction, pending] = useActionState(signUpAction, initial);
   const e = state.fieldErrors;
+
+  const [workspaceName, setWorkspaceName] = useState(state.values.workspaceName);
+  const [address, setAddress] = useState(state.values.workspaceAddress);
+  // The address follows the workspace name until the owner edits it.
+  const [addressEdited, setAddressEdited] = useState(false);
+
+  // The rules are checked as the owner types; whether someone has the address needs the server.
+  const ruleError = address ? checkAddress(address) : null;
+  const [availability, setAvailability] = useState<{ address: string; error: string | null } | null>(null);
+  useEffect(() => {
+    if (!address || checkAddress(address)) return;
+    let current = true;
+    const timer = setTimeout(async () => {
+      const result = await checkAddressAction(address);
+      if (current) setAvailability({ address, ...result });
+    }, 300);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [address]);
+  const checked = availability?.address === address ? availability : null;
+  // A refusal from the last submit stands until the owner changes the address.
+  const submitError = address === state.values.workspaceAddress ? e.workspaceAddress : undefined;
+  const addressError = submitError ?? ruleError ?? checked?.error ?? undefined;
+  const available = !addressError && checked ? `${address}.${domain} is available` : undefined;
+
+  // Taken on submit (someone else got it first): send the owner straight to the field.
+  useEffect(() => {
+    if (state.fieldErrors.workspaceAddress) document.getElementById("workspaceAddress")?.focus();
+  }, [state]);
+
+  // Submitting through startTransition, not the form's own action, so nothing typed is cleared on a refusal.
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    startTransition(() => formAction(data));
+  }
+
   return (
     <AuthCard title="Create your helpdesk">
-      <form action={formAction} className="flex flex-col gap-4" noValidate>
+      <form action={formAction} onSubmit={submit} className="flex flex-col gap-4" noValidate>
         <Field label="Work email" name="email" type="email" autoComplete="email" required defaultValue={state.values.email} error={e.email} />
         <Field label="Password" name="password" type="password" autoComplete="new-password" required hint={PASSWORD_HINT} error={e.password} />
-        <Field label="Workspace name" name="workspaceName" autoComplete="organization" required placeholder="Acme Support" defaultValue={state.values.workspaceName} error={e.workspaceName} />
+        <Field
+          label="Workspace name"
+          name="workspaceName"
+          autoComplete="organization"
+          required
+          placeholder="Acme Support"
+          value={workspaceName}
+          onChange={(event) => {
+            setWorkspaceName(event.target.value);
+            if (!addressEdited) setAddress(suggestAddress(event.target.value));
+          }}
+          error={e.workspaceName}
+        />
+        <Field
+          label="Workspace address"
+          name="workspaceAddress"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          required
+          placeholder="acme"
+          suffix={`.${domain}`}
+          live
+          value={address}
+          onChange={(event) => {
+            setAddressEdited(true);
+            setAddress(event.target.value);
+          }}
+          hint={available}
+          error={addressError}
+        />
         <SubmitButton pending={pending}>Create workspace</SubmitButton>
       </form>
       <p className="mt-6 text-sm text-zinc-600 dark:text-zinc-400">
