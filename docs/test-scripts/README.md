@@ -24,7 +24,8 @@ On every merge to `main` the "Sync test sheet" GitHub Action (`npm run test-scri
 - **"Run – Release N" tabs** are never touched.
 
 It signs in as a Google Cloud service account whose JSON key is the `GOOGLE_SERVICE_ACCOUNT_JSON` Actions secret,
-shared on the sheet as Editor. `npm run test-scripts:sync -- --dry-run` (with that variable set) prints what it would
+shared on the sheet as Editor (to set that up or rotate the key, run `bash scripts/setup-test-sheet-sync.sh`).
+`npm run test-scripts:sync -- --dry-run` (with that variable set) prints what it would
 write. Syncing by hand ("sync the test sheet" in a Claude session) is only a fallback for when the Action can't run.
 
 ## Layout
