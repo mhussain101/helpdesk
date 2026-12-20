@@ -29,6 +29,14 @@ Next.js 16 App Router (`src/app`), TypeScript, Tailwind 4, Drizzle ORM on Postgr
 - `npm run check`: lint + typecheck + unit/integration tests. Run before every commit.
 - `npm run test:e2e`: browser tests (builds the app first)
 
+Locally, Claude Code runs commands in a macOS sandbox. Use these forms so nothing fails and has to be run twice:
+
+- New branch: `git switch -c <branch> --no-track origin/main`. Push: `git push origin HEAD`, then
+  `gh pr create --head <branch>`. The sandbox refuses writes to `.git/config`, which `-u` and tracking need.
+- `gh` and `npm run test:e2e` can't run in the sandbox (TLS checks; Chromium won't start). The owner's
+  `sandbox.excludedCommands` runs them outside it. If they still fail with a TLS or Chromium launch error,
+  rerun outside the sandbox rather than debugging.
+
 ## Rules
 
 - Every ticket is a vertical slice: the table, logic and screen a user needs, and nothing for later tickets.
