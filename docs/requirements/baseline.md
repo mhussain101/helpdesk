@@ -32,6 +32,42 @@ These replace the older rules where they differ. Spec: GitHub issue #3.
 - **Release 0 accounts** are marked verified when verification ships.
 - **Moved to Release 1b**: change email address (D79), 5 presses an hour per IP (D87), deleting unfinished sign-ups after 7 days (D65), sign-in audit rows (D8, D9).
 
+## 1b. Release 1b decisions (grilling, 20 Dec 2026)
+
+These replace the older rules where they differ. An **unfinished sign-up** is one whose email address has not been verified.
+
+**Change email address on the holding page (D79, D84)**
+
+- Offered to whoever sees "Send the email again": signed in, or in the browser that signed up. A "Change email address" button opens a page of its own: one email field with the same checks as sign-up, no password asked (D84), and a "Back" link. After a change the holding page shows the new address, a new email goes to it, and every earlier link stops working.
+- At most **3 changes** for the whole life of the unfinished sign-up. When they are used up the button goes and the page says "You've changed the address 3 times. To use another address, sign up again."
+- The limit of 3 emails a day counts **per address**: each new address starts its own count of 3 in 24 hours. Changing back to an earlier address continues that address's count.
+- **Changing to an address that already has an account** behaves like #6: the holding page shows the new address as usual, that address is emailed "You already have an account", and the unfinished sign-up stays as it was until it is deleted after 7 days.
+- **Changing away from an existing account's address** (the browser signed up with an email that already had an account, #6) must look exactly like a normal change, or the difference would reveal who has an account. So from Release 1b a sign-up with a known email keeps its form (workspace name, workspace address, timezone; the password only as a hash) and holds its workspace address from the first submit, so others see "That address is taken". A change to a new address then creates the sign-up for that address, as if it had been the original. Amends #6 and ADR-0001.
+
+**Holding-page limit per IP (D87)**
+
+- At most **5 presses an hour per IP**, counting only presses that would send an email: "Send the email again" and submitting a new address. Refused presses do not count. The hour starts at the first counted press (as #12). Over the limit: "That's too many tries for now. Try again in an hour."
+
+**Deleting unfinished sign-ups (D65)**
+
+- An unfinished sign-up is deleted **7 days after it was first submitted**, whatever resends or changes happened since: the person, the workspace, the membership, pending rows, a kept sign-up form (above) and the person's audit rows. Its workspace address is freed. No email is sent.
+- Runs once a day as a Vercel Cron job, protected by a `CRON_SECRET` setting the owner adds in Vercel.
+- **3 workspace sign-ups per email per day** (D65) needs no ticket: a known email already creates nothing (#6) and its emails are capped at 3 a day (#5).
+
+**Sign-in audit rows (D8, D9)**
+
+- A row for each of: "Signed in" (password sign-in or the verification link, including the sign-in after a password reset), "Wrong password", "Sign-in refused: account locked", "Signed out" (pressing Sign out), "Signed out after 12 hours idle", "Signed out: password reset" (each other session a reset ends). Each row has its time, IP address and browser.
+- Every session that ends gets a sign-out row, so there are never two sign-ins without a sign-out between them (owner, 20 Dec). An idle sign-out is written, once per session and timestamped at the moment the session expired, whichever comes first: when that person next signs in (their expired sessions are closed first), or by the daily cleanup job.
+- A failed sign-in with an email that has no account writes no row; the per-IP limit covers it.
+- Rows are kept until Release 10 sets a retention period.
+- **"Your recent sign-ins"** page, linked from the inbox header: your own **last 10** events, newest first, each with date and time in the workspace timezone, the event, the IP address and the browser ("Chrome on macOS"; "Unknown browser" when not recognised, with no new dependency). The workspace-wide audit view stays in Release 10.
+
+**Smaller items**
+
+- **Support email line** on the holding page (D82): "Need help? Email support@chatnow.help", from a `SUPPORT_EMAIL` setting. The owner makes sure that mailbox reaches them before the ticket merges.
+- **Email typo suggestion** (D67), after the @ only, on the sign-up and change-email pages: suggested when the domain is one or two letters off one of gmail.com, googlemail.com, outlook.com, hotmail.com, hotmail.co.uk, live.com, yahoo.com, yahoo.co.uk, icloud.com, me.com, aol.com, proton.me, protonmail.com, btinternet.com, sky.com. Clicking it fills the field in; it never blocks submitting.
+- **Demo notice** (PRIV-03): "Demo environment, do not enter real customer data" as a banner at the top of the sign-up page only, on while the `DEMO_NOTICE` setting is on (the default); turned off at go-live with no code change.
+
 ---
 
 ## 1. The product in one paragraph
