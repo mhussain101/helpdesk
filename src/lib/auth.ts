@@ -5,6 +5,7 @@ import * as z from "zod";
 import { createMailer, type Mailer } from "@/lib/mailer";
 import { createLeakedPasswords, fixedLeakedPasswords, LOCAL_LEAKED_PASSWORDS, type LeakedPasswords } from "@/lib/leaked-passwords";
 import { isNewestLink, rememberNewestLink } from "@/features/auth/verification-email";
+import { IDLE_SIGN_OUT_SECONDS } from "@/features/auth/session-cookie";
 import { clearWrongPasswords, countWrongPassword, isLocked, LOCKED_CODE } from "@/features/auth/lockout";
 import { countFailedSignIn, isIpBlocked, TOO_MANY_TRIES_CODE } from "@/features/auth/ip-limit";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -46,6 +47,8 @@ function secret(): string {
 export const VERIFICATION_LINK_SECONDS = 24 * 60 * 60;
 
 export const RESET_LINK_SECONDS = 60 * 60;
+
+const SESSION_REFRESH_SECONDS = 5 * 60;
 
 /** Where the password reset email's link points: our own page, which asks for the new password. */
 export function resetLink(token: string): string {
@@ -136,6 +139,9 @@ export function createAuth(
     secret: secret(),
     trustedOrigins: trustedOrigins(),
     database: drizzleAdapter(db, { provider: "pg", schema }),
+    // Idle sign-out (#13): each request at least 5 minutes after the last refresh restarts the 12 hours, so a
+    // session ends between 11h55m and 12h after its last activity. src/proxy.ts rolls the browser's cookie too.
+    session: { expiresIn: IDLE_SIGN_OUT_SECONDS, updateAge: SESSION_REFRESH_SECONDS },
     // Sign-in works before verification, but opens only a restricted session: requireUser sends such a
     // person to the holding page, and unverifiedSessionGuard closes the rest of /api/auth to them.
     // Sign-up itself opens no session (autoSignIn: false).
