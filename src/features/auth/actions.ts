@@ -15,13 +15,17 @@ import { TAKEN, checkAddress } from "./workspace-address";
 import { resendVerificationEmail, type ResendStatus } from "./verification-email";
 import { PENDING_COOKIE } from "./verification";
 
-export type SignUpState = { fieldErrors: FieldErrors; values: { email: string; workspaceName: string; workspaceAddress: string } };
+export type SignUpState = {
+  fieldErrors: FieldErrors;
+  values: { email: string; workspaceName: string; workspaceAddress: string; timezone: string };
+};
 
 export async function signUpAction(_prev: SignUpState, formData: FormData): Promise<SignUpState> {
   const values = {
     email: String(formData.get("email") ?? ""),
     workspaceName: String(formData.get("workspaceName") ?? ""),
     workspaceAddress: String(formData.get("workspaceAddress") ?? ""),
+    timezone: String(formData.get("timezone") ?? ""),
   };
   const result = await signUpOwner(
     { auth: await getAuth(), db: await getDb(), mailer: createMailer(), headers: await headers() },

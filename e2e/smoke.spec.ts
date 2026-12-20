@@ -278,3 +278,25 @@ test("the owner chooses their workspace address and sees it in the inbox", { tag
   await expect(page).toHaveURL(/\/inbox$/);
   await expect(page.getByRole("banner").getByText(`${mine}.localhost`)).toBeVisible();
 });
+
+test("sign-up pre-selects the browser's timezone and the owner can pick another", { tag: "@TC-8-01" }, async ({ browser }: { browser: Browser }) => {
+  const page = await (await browser.newContext({ timezoneId: "Asia/Tokyo" })).newPage();
+  const email = `timezone-${Date.now()}@example.com`;
+  await page.goto("/sign-up");
+  const timezone = page.getByLabel("Timezone");
+  await expect(timezone).toHaveValue("Asia/Tokyo");
+
+  await timezone.selectOption({ label: "America/New York" });
+  await page.getByLabel("Work email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByLabel("Workspace name").fill("Time Zone Co");
+  // A refused submit keeps the timezone the owner picked.
+  await page.getByLabel("Workspace address").fill("support");
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByText("That address is reserved")).toBeVisible();
+  await expect(timezone).toHaveValue("America/New_York");
+
+  await page.getByLabel("Workspace address").fill(`qa-tz-${Date.now()}`);
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+});

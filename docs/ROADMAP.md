@@ -22,13 +22,13 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 ## Release 1: Safe sign-up (≈ week 1)
 *Spec: issue #3. Tickets #4–#13. Decisions from the Release 1 grilling (19 Dec) are in `docs/requirements/baseline.md` §1a.*
 
-- [ ] #4 Verify your email before the inbox (D72, D74, D77, D84)
-- [ ] #5 Send the email again: 1-minute wait, 3 per 24 hours, only the newest link works (D82)
-- [ ] #6 Don't reveal existing accounts at sign-up
-- [ ] #7 Choose your workspace address (TEN-01, D81)
-- [ ] #8 Timezone on sign-up (D74)
+- [x] #4 Verify your email before the inbox (D72, D74, D77, D84)
+- [x] #5 Send the email again: 1-minute wait, 3 per 24 hours, only the newest link works (D82)
+- [x] #6 Don't reveal existing accounts at sign-up
+- [x] #7 Choose your workspace address (TEN-01, D81)
+- [x] #8 Timezone on sign-up (D74)
 - [ ] #9 Password rule: 10+ characters, leaked passwords refused
-- [ ] #10 Forgot password: 60-minute single-use link (IAM-01)
+- [x] #10 Forgot password: 60-minute single-use link (IAM-01)
 - [ ] #11 Lock after 5 wrong passwords for 15 minutes, email at each lock
 - [ ] #12 Per-IP sign-in limit: 20 failed per 15 minutes
 - [ ] #13 12-hour idle sign-out (D65)

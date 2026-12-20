@@ -1,16 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useActionState, useEffect, useState, type FormEvent } from "react";
-import { AuthCard, Field, SubmitButton } from "@/components/ui";
+import { startTransition, useActionState, useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
+import { AuthCard, Field, SelectField, SubmitButton } from "@/components/ui";
 import { checkAddressAction, signUpAction, type SignUpState } from "@/features/auth/actions";
 import { PASSWORD_HINT } from "@/features/auth/password-rule";
+import { DEFAULT_TIMEZONE } from "@/features/auth/timezone";
 import { checkAddress, suggestAddress } from "@/features/auth/workspace-address";
 
-const initial: SignUpState = { fieldErrors: {}, values: { email: "", workspaceName: "", workspaceAddress: "" } };
+const initial: SignUpState = { fieldErrors: {}, values: { email: "", workspaceName: "", workspaceAddress: "", timezone: "" } };
 
-/** domain: what workspace addresses sit under, e.g. chatnow.help. */
-export function SignUpForm({ domain }: { domain: string }) {
+/** domain: what workspace addresses sit under, e.g. chatnow.help. timezones: the IANA names to offer. */
+export function SignUpForm({ domain, timezones }: { domain: string; timezones: string[] }) {
   const [state, formAction, pending] = useActionState(signUpAction, initial);
   const e = state.fieldErrors;
 
@@ -39,6 +40,16 @@ export function SignUpForm({ domain }: { domain: string }) {
   const submitError = address === state.values.workspaceAddress ? e.workspaceAddress : undefined;
   const addressError = submitError ?? ruleError ?? checked?.error ?? undefined;
   const available = !addressError && checked ? `${address}.${domain} is available` : undefined;
+
+  // Pre-selected: the browser's own timezone, until the owner picks another (or a refused submit sends one back).
+  const browserTimezone = useSyncExternalStore(noSubscription, readBrowserTimezone, () => DEFAULT_TIMEZONE);
+  const [chosenTimezone, setTimezone] = useState(state.values.timezone || null);
+  const timezone = chosenTimezone ?? browserTimezone;
+  // The browser may spell its timezone differently from the server's list (Asia/Kolkata, Asia/Calcutta): offer it too.
+  const timezoneOptions = (timezones.includes(timezone) ? timezones : [timezone, ...timezones]).map((tz) => ({
+    value: tz,
+    label: tz.replaceAll("_", " "),
+  }));
 
   // Taken on submit (someone else got it first): send the owner straight to the field.
   useEffect(() => {
@@ -88,6 +99,15 @@ export function SignUpForm({ domain }: { domain: string }) {
           hint={available}
           error={addressError}
         />
+        <SelectField
+          label="Timezone"
+          name="timezone"
+          required
+          value={timezone}
+          onChange={(event) => setTimezone(event.target.value)}
+          options={timezoneOptions}
+          error={timezone === state.values.timezone ? e.timezone : undefined}
+        />
         <SubmitButton pending={pending}>Create workspace</SubmitButton>
       </form>
       <p className="mt-6 text-sm text-zinc-600 dark:text-zinc-400">
@@ -99,3 +119,7 @@ export function SignUpForm({ domain }: { domain: string }) {
     </AuthCard>
   );
 }
+
+// The browser's timezone never changes while the page is open, so there is nothing to subscribe to.
+const noSubscription = () => () => {};
+const readBrowserTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || DEFAULT_TIMEZONE;

@@ -10,6 +10,7 @@ import { resendExistingAccountEmail } from "./existing-account";
 import { startPendingVerification } from "./verification";
 import { addressAvailability, isUniqueViolation } from "./address-availability";
 import { TAKEN, checkAddress } from "./workspace-address";
+import { TIMEZONE_INVALID, isTimezone } from "./timezone";
 
 export const signUpInput = z.object({
   email: z.email({ error: "Enter a valid email address" }).trim().toLowerCase(),
@@ -26,6 +27,11 @@ export const signUpInput = z.object({
       const problem = checkAddress(address);
       if (problem) ctx.addIssue({ code: "custom", message: problem });
     }),
+  timezone: z
+    .string({ error: TIMEZONE_INVALID })
+    .refine(isTimezone, { error: TIMEZONE_INVALID })
+    // Stored as Intl spells it, e.g. europe/berlin as Europe/Berlin.
+    .transform((tz) => new Intl.DateTimeFormat("en-US", { timeZone: tz }).resolvedOptions().timeZone),
 });
 
 export type SignUpInput = z.input<typeof signUpInput>;
@@ -49,7 +55,7 @@ export async function signUpOwner(
     }
     return { ok: false, fieldErrors };
   }
-  const { email, password, workspaceName, workspaceAddress } = parsed.data;
+  const { email, password, workspaceName, workspaceAddress, timezone } = parsed.data;
 
   // Before the known-email branch, so a taken address reads the same whoever is asking (#6).
   if ((await addressAvailability(deps.db, workspaceAddress)) === "taken") return taken();
@@ -67,7 +73,7 @@ export async function signUpOwner(
   // Claim the address first: the unique constraint picks one winner of a race, before any account or email exists.
   const workspaceId = crypto.randomUUID();
   try {
-    await deps.db.insert(organization).values({ id: workspaceId, name: workspaceName, slug: workspaceAddress });
+    await deps.db.insert(organization).values({ id: workspaceId, name: workspaceName, slug: workspaceAddress, timezone });
   } catch (error) {
     if (isUniqueViolation(error)) return taken();
     throw error;

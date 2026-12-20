@@ -37,7 +37,7 @@ afterEach(() => vi.useRealTimers());
 const email = "priya@example.com";
 
 async function signUp() {
-  const result = await signUpOwner({ auth, db, mailer }, { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme" });
+  const result = await signUpOwner({ auth, db, mailer }, { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "UTC" });
   if (!result.ok) throw new Error("sign-up failed");
   return result.userId;
 }

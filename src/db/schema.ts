@@ -71,6 +71,8 @@ export const organization = pgTable("organization", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   slug: text("slug").notNull().unique(),
+  /** IANA name, e.g. Europe/Berlin, chosen at sign-up (D74). Business hours will use it (Release 7). */
+  timezone: text("timezone").notNull().default("UTC"),
   logo: text("logo"),
   metadata: text("metadata"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
