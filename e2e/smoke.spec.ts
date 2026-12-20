@@ -440,3 +440,24 @@ test("sign-up lists the password rule, ticks it once met, and refuses a short or
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
 });
+
+test("staff stay signed in after closing the browser", { tag: "@TC-13-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  const email = `restart-${Date.now()}@example.com`;
+  await signUp(page, email);
+  await page.goto(await linkFor(email));
+  await expect(page).toHaveURL(/\/inbox$/);
+
+  // A cookie that only lasts the browser session would have no expiry (-1). This one lasts 12 hours (#13).
+  const state = await page.context().storageState();
+  const cookie = state.cookies.find((c) => c.name.endsWith("better-auth.session_token"));
+  const hoursLeft = (cookie!.expires - Date.now() / 1000) / 3600;
+  expect(hoursLeft).toBeGreaterThan(11.9);
+  expect(hoursLeft).toBeLessThanOrEqual(12);
+
+  // "Restart" the browser: a new one with only what the old one kept.
+  await page.context().close();
+  const restarted = await (await browser.newContext({ storageState: state })).newPage();
+  await restarted.goto("/inbox");
+  await expect(restarted).toHaveURL(/\/inbox$/);
+  await expect(restarted.getByText("Smoke Test Co")).toBeVisible();
+});
