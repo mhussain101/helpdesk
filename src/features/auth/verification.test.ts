@@ -5,12 +5,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
-import { pendingVerification, session, user } from "@/db/schema";
+import { invitation, pendingVerification, session, user } from "@/db/schema";
 import { createAuth, type Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer } from "@/lib/mailer";
 import { signUpOwner } from "./sign-up";
-import { holdingPageFor, pendingEmail, verifyLink } from "./verification";
+import { holdingPageFor, holdingPageView, pendingEmail, verifyLink } from "./verification";
 
 let db: Db;
 let auth: Auth;
@@ -92,6 +92,91 @@ describe("sign-up", () => {
       }
     }
     expect(await sessionsFor(userId)).toHaveLength(0);
+  });
+});
+
+describe("an unverified session", () => {
+  /** Sign in, and return a function that calls /api/auth with that session's cookie. */
+  async function signedInCaller() {
+    const { headers } = await auth.api.signInEmail({
+      body: { email: input.email, password: input.password },
+      returnHeaders: true,
+    });
+    const cookie = headers.get("set-cookie")!.split(";")[0];
+    return (p: string, body?: unknown) =>
+      auth.handler(
+        new Request(`http://localhost:3000/api/auth${p}`, {
+          method: body === undefined ? "GET" : "POST",
+          headers: { cookie, origin: "http://localhost:3000", "content-type": "application/json" },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        }),
+      );
+  }
+  const changes = [
+    ["/update-user", { name: "Renamed" }],
+    ["/change-password", { currentPassword: input.password, newPassword: "another-horse-2" }],
+    ["/organization/set-active", { organizationSlug: "acme" }],
+    ["/organization/invite-member", { email: "new@example.com", role: "member" }],
+  ] as const;
+
+  it("is refused by Better Auth's own addresses and changes nothing", async () => {
+    const { userId } = await signUp();
+    const call = await signedInCaller();
+    for (const [p, body] of changes) expect((await call(p, body)).status, p).toBe(403);
+
+    const [row] = await db.select().from(user).where(eq(user.id, userId));
+    expect(row.name).not.toBe("Renamed");
+    expect(await db.select().from(invitation)).toHaveLength(0);
+    await expect(
+      auth.api.signInEmail({ body: { email: input.email, password: "another-horse-2" } }),
+    ).rejects.toThrow();
+  });
+
+  it("can still read its session and sign out", async () => {
+    const { userId } = await signUp();
+    const call = await signedInCaller();
+    expect((await call("/get-session")).status).toBe(200);
+    expect((await call("/sign-out", {})).status).toBe(200);
+    expect(await sessionsFor(userId)).toHaveLength(0);
+  });
+
+  it("reaches them again once the email is verified", async () => {
+    const { token } = await signUp();
+    await verifyLink({ auth, db }, { token });
+    const call = await signedInCaller();
+    for (const [p, body] of changes) expect((await call(p, body)).status, p).toBe(200);
+  });
+});
+
+describe("the holding page", () => {
+  const unverified = { email: "priya@example.com", emailVerified: false };
+  it("keeps Sign out for an unverified session, whatever the address says", () => {
+    expect(holdingPageView({ user: unverified, pendingEmail: null, emailParam: "x@example.com" })).toEqual({
+      email: "priya@example.com",
+      action: "sign-out",
+    });
+  });
+  it("sends a verified session to the inbox", () => {
+    expect(holdingPageView({ user: { ...unverified, emailVerified: true }, pendingEmail: null })).toEqual({
+      redirect: "/inbox",
+    });
+  });
+  it("keeps Sign out in the browser that signed up, so it can forget that browser", () => {
+    expect(holdingPageView({ user: null, pendingEmail: "priya@example.com" })).toEqual({
+      email: "priya@example.com",
+      action: "sign-out",
+    });
+  });
+  it("asks anyone else to sign in to continue, with the email filled in", () => {
+    expect(holdingPageView({ user: null, pendingEmail: null, emailParam: "priya@example.com" })).toEqual({
+      email: "priya@example.com",
+      action: "sign-in",
+      signInHref: "/sign-in?email=priya%40example.com",
+    });
+  });
+  it("sends a visitor with no email at all to sign in", () => {
+    expect(holdingPageView({ user: null, pendingEmail: null })).toEqual({ redirect: "/sign-in" });
+    expect(holdingPageView({ user: null, pendingEmail: null, emailParam: "  " })).toEqual({ redirect: "/sign-in" });
   });
 });
 

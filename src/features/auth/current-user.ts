@@ -6,7 +6,7 @@ import { connection } from "next/server";
 import { getDb } from "@/db/client";
 import { member, organization } from "@/db/schema";
 import { getAuth } from "@/lib/auth";
-import { PENDING_COOKIE, holdingPageFor, pendingEmail } from "./verification";
+import { PENDING_COOKIE, holdingPageFor, holdingPageView, pendingEmail, type HoldingPageView } from "./verification";
 
 export type CurrentUser = {
   id: string;
@@ -40,4 +40,17 @@ export async function requireUser(): Promise<CurrentUser> {
     .limit(1);
 
   return { id: session.user.id, email: session.user.email, workspace: workspace ?? null };
+}
+
+/** What the "Check your email" page shows for this request. */
+export async function holdingPageForRequest(emailParam: string | undefined): Promise<HoldingPageView> {
+  await connection();
+  const auth = await getAuth();
+  const session = await auth.api.getSession({ headers: await headers() });
+  const db = await getDb();
+  return holdingPageView({
+    user: session?.user ?? null,
+    pendingEmail: session ? null : await pendingEmail(db, (await cookies()).get(PENDING_COOKIE)?.value),
+    emailParam,
+  });
 }

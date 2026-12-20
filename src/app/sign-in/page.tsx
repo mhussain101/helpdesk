@@ -22,5 +22,5 @@ async function SignIn({ searchParams }: { searchParams: Search }) {
       : error === "invalid-link"
         ? "That link has expired or is no longer valid."
         : undefined;
-  return <SignInForm email={verified === "1" ? (email ?? "") : ""} notice={notice} />;
+  return <SignInForm email={email ?? ""} notice={notice} />;
 }
