@@ -58,18 +58,20 @@ export async function holdingPageForRequest(emailParam: string | undefined): Pro
 
 /**
  * The person on the holding page who may ask for the email again: signed in but unverified, or the browser that
- * signed up. Null for anyone else, who must sign in first.
+ * signed up (existingAccount when it signed up with an email that already had an account). Null for anyone else,
+ * who must sign in first.
  */
-export async function unverifiedUserId(): Promise<string | null> {
+export async function holdingPagePerson(): Promise<{ userId: string; existingAccount: boolean } | null> {
   await connection();
   const auth = await getAuth();
   const session = await auth.api.getSession({ headers: await headers() });
-  if (session) return session.user.emailVerified ? null : session.user.id;
-  return (await pendingUser(await getDb(), (await cookies()).get(PENDING_COOKIE)?.value))?.id ?? null;
+  if (session) return session.user.emailVerified ? null : { userId: session.user.id, existingAccount: false };
+  const pending = await pendingUser(await getDb(), (await cookies()).get(PENDING_COOKIE)?.value);
+  return pending ? { userId: pending.id, existingAccount: pending.existingAccount } : null;
 }
 
 /** Whether "Send the email again" is available to this request, or null when it isn't offered. */
 export async function resendStatusForRequest(): Promise<ResendStatus | null> {
-  const userId = await unverifiedUserId();
-  return userId ? getResendStatus(await getDb(), userId) : null;
+  const person = await holdingPagePerson();
+  return person ? getResendStatus(await getDb(), person.userId) : null;
 }

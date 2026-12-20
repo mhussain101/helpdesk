@@ -8,25 +8,27 @@ import { createPgliteDb, type Db } from "@/db/client";
 import { invitation, pendingVerification, session, user } from "@/db/schema";
 import { createAuth, type Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
-import { fileMailer } from "@/lib/mailer";
+import { fileMailer, type Mailer } from "@/lib/mailer";
 import { signUpOwner } from "./sign-up";
 import { holdingPageFor, holdingPageView, pendingEmail, verifyLink } from "./verification";
 
 let db: Db;
 let auth: Auth;
 let emailDir: string;
+let mailer: Mailer;
 
 beforeEach(async () => {
   db = await createPgliteDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
-  auth = createAuth(db, { mailer: fileMailer(emailDir), nextjs: false });
+  mailer = fileMailer(emailDir);
+  auth = createAuth(db, { mailer, nextjs: false });
 });
 afterEach(() => vi.useRealTimers());
 
 const input = { email: "priya@example.com", password: "correct-horse-1", workspaceName: "Acme" };
 
 async function signUp(overrides: Partial<typeof input> = {}) {
-  const result = await signUpOwner({ auth, db }, { ...input, ...overrides });
+  const result = await signUpOwner({ auth, db, mailer }, { ...input, ...overrides });
   if (!result.ok) throw new Error("sign-up failed");
   const emails = await readCapturedEmails(emailDir);
   const mail = emails.filter((m) => m.to === result.email).at(-1)!;

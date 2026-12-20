@@ -42,6 +42,11 @@ function secret(): string {
 
 export const VERIFICATION_LINK_SECONDS = 24 * 60 * 60;
 
+/** A full web address of one of our pages, for links in emails. */
+export function appLink(pathAndQuery: string): string {
+  return `${appUrl()}${pathAndQuery}`;
+}
+
 /** Where the emailed link points. Our own route decides whether to sign the browser in. */
 export function verificationLink(token: string): string {
   return `${appUrl()}/verify-email?token=${encodeURIComponent(token)}`;

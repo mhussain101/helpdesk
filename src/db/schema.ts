@@ -119,6 +119,8 @@ export const invitation = pgTable(
 
 // Which browser signed up. The cookie holds a random secret; only its SHA-256 hash is stored here.
 // The verification link signs a browser in only if its cookie matches a row for the user in the link.
+// existingAccount: this browser signed up with an email that already had an account (#6). It sees the same
+// holding page, but its "Send the email again" sends "You already have an account", and no link signs it in.
 export const pendingVerification = pgTable(
   "pending_verification",
   {
@@ -127,6 +129,7 @@ export const pendingVerification = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     secretHash: text("secret_hash").notNull().unique(),
+    existingAccount: boolean("existing_account").notNull().default(false),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

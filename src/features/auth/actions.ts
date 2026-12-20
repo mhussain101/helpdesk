@@ -5,7 +5,9 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
 import { getAuth } from "@/lib/auth";
-import { unverifiedUserId } from "./current-user";
+import { createMailer } from "@/lib/mailer";
+import { holdingPagePerson } from "./current-user";
+import { resendExistingAccountEmail } from "./existing-account";
 import { signUpOwner, type FieldErrors } from "./sign-up";
 import { resendVerificationEmail, type ResendStatus } from "./verification-email";
 import { PENDING_COOKIE } from "./verification";
@@ -18,10 +20,11 @@ export async function signUpAction(_prev: SignUpState, formData: FormData): Prom
     workspaceName: String(formData.get("workspaceName") ?? ""),
   };
   const result = await signUpOwner(
-    { auth: await getAuth(), db: await getDb(), headers: await headers() },
+    { auth: await getAuth(), db: await getDb(), mailer: createMailer(), headers: await headers() },
     { ...values, password: String(formData.get("password") ?? "") },
   );
   if (!result.ok) return { fieldErrors: result.fieldErrors, values };
+  // The same for an email that already had an account (#6): nothing here may tell the two apart.
   // Remember this browser, so the emailed link can sign it straight in. Only a random secret goes in the cookie.
   (await cookies()).set(PENDING_COOKIE, result.pendingSecret, {
     httpOnly: true,
@@ -63,10 +66,14 @@ export async function signOutAction(): Promise<void> {
 export type ResendState = { state: ResendStatus["state"]; until?: string; sent?: boolean };
 
 export async function resendVerificationAction(): Promise<ResendState> {
-  const userId = await unverifiedUserId();
+  const person = await holdingPagePerson();
   // Verified meanwhile, or signed out in another tab: the inbox sends them where they now belong.
-  if (!userId) redirect("/inbox");
-  const result = await resendVerificationEmail({ auth: await getAuth(), db: await getDb() }, userId);
+  if (!person) redirect("/inbox");
+  const db = await getDb();
+  // Signed up with an email that already had an account: that email again, under the same wait and limit (#6).
+  const result = person.existingAccount
+    ? await resendExistingAccountEmail({ db, mailer: createMailer() }, person.userId)
+    : await resendVerificationEmail({ auth: await getAuth(), db }, person.userId);
   switch (result.status) {
     case "verified":
       redirect("/inbox");

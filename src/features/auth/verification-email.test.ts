@@ -9,7 +9,7 @@ import { createPgliteDb, type Db } from "@/db/client";
 import { user, verificationEmail } from "@/db/schema";
 import { createAuth, type Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
-import { fileMailer } from "@/lib/mailer";
+import { fileMailer, type Mailer } from "@/lib/mailer";
 import { getResendStatus, resendVerificationEmail } from "./verification-email";
 import { signUpOwner } from "./sign-up";
 import { verifyLink } from "./verification";
@@ -17,6 +17,7 @@ import { verifyLink } from "./verification";
 let db: Db;
 let auth: Auth;
 let emailDir: string;
+let mailer: Mailer;
 
 const start = new Date("2026-12-20T09:00:00Z");
 const at = (ms: number) => vi.setSystemTime(new Date(start.getTime() + ms));
@@ -28,14 +29,15 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
   db = await createPgliteDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
-  auth = createAuth(db, { mailer: fileMailer(emailDir), nextjs: false });
+  mailer = fileMailer(emailDir);
+  auth = createAuth(db, { mailer, nextjs: false });
 });
 afterEach(() => vi.useRealTimers());
 
 const email = "priya@example.com";
 
 async function signUp() {
-  const result = await signUpOwner({ auth, db }, { email, password: "correct-horse-1", workspaceName: "Acme" });
+  const result = await signUpOwner({ auth, db, mailer }, { email, password: "correct-horse-1", workspaceName: "Acme" });
   if (!result.ok) throw new Error("sign-up failed");
   return result.userId;
 }

@@ -12,13 +12,21 @@ export const PENDING_COOKIE = "helpdesk_pending_verification";
 
 const hash = (secret: string) => createHash("sha256").update(secret).digest("hex");
 
-/** Remember the signing-up browser. Returns the secret for its cookie. */
-export async function startPendingVerification(db: Db, userId: string): Promise<string> {
+/**
+ * Remember the signing-up browser. Returns the secret for its cookie. existingAccount: it signed up with an email
+ * that already had an account, so it gets the holding page but no link ever signs it in.
+ */
+export async function startPendingVerification(
+  db: Db,
+  userId: string,
+  { existingAccount = false }: { existingAccount?: boolean } = {},
+): Promise<string> {
   const secret = randomBytes(32).toString("base64url");
   await db.insert(pendingVerification).values({
     id: randomUUID(),
     userId,
     secretHash: hash(secret),
+    existingAccount,
     expiresAt: new Date(Date.now() + VERIFICATION_LINK_SECONDS * 1000),
   });
   return secret;
@@ -51,18 +59,29 @@ export function holdingPageView(input: {
   return { email, action: "sign-in", signInHref: `/sign-in?email=${encodeURIComponent(email)}` };
 }
 
-/** The unverified person who signed up in this browser, or null. */
-export async function pendingUser(db: Db, secret: string | undefined): Promise<{ id: string; email: string } | null> {
+export type PendingUser = { id: string; email: string; existingAccount: boolean };
+
+/**
+ * Who this browser is waiting on: the unverified person who signed up here, or, when the email already had an
+ * account, that account whether verified or not (so the holding page looks the same either way). Else null.
+ */
+export async function pendingUser(db: Db, secret: string | undefined): Promise<PendingUser | null> {
   if (!secret) return null;
   const [row] = await db
-    .select({ id: user.id, email: user.email, verified: user.emailVerified })
+    .select({
+      id: user.id,
+      email: user.email,
+      verified: user.emailVerified,
+      existingAccount: pendingVerification.existingAccount,
+    })
     .from(pendingVerification)
     .innerJoin(user, eq(user.id, pendingVerification.userId))
     .where(and(eq(pendingVerification.secretHash, hash(secret)), gt(pendingVerification.expiresAt, new Date())));
-  return row && !row.verified ? { id: row.id, email: row.email } : null;
+  if (!row || (row.verified && !row.existingAccount)) return null;
+  return { id: row.id, email: row.email, existingAccount: row.existingAccount };
 }
 
-/** The unverified email this browser signed up with, or null. */
+/** The email this browser is waiting on, or null. */
 export async function pendingEmail(db: Db, secret: string | undefined): Promise<string | null> {
   return (await pendingUser(db, secret))?.email ?? null;
 }
@@ -98,8 +117,11 @@ export async function verifyLink(
     : await deps.db.select().from(user).where(eq(user.email, String(payload.email)));
   if (!owner) return { status: "invalid" };
 
-  const pending = await deps.db.select().from(pendingVerification).where(eq(pendingVerification.userId, owner.id));
-  await deps.db.delete(pendingVerification).where(eq(pendingVerification.userId, owner.id));
+  // Only the owner's own sign-up browsers. A browser that signed up again with this email keeps its holding page
+  // and is never signed in.
+  const ownSignUp = and(eq(pendingVerification.userId, owner.id), eq(pendingVerification.existingAccount, false));
+  const pending = await deps.db.select().from(pendingVerification).where(ownSignUp);
+  await deps.db.delete(pendingVerification).where(ownSignUp);
   const now = new Date();
   const sameBrowser =
     !!input.secret && pending.some((p) => p.secretHash === hash(input.secret!) && p.expiresAt > now);
