@@ -1,7 +1,8 @@
 "use client";
 
 import { startTransition, useActionState, useEffect, useRef, type FormEvent } from "react";
-import { AuthCard, Field, SubmitButton, TextLink } from "@/components/ui";
+import { EmailField } from "@/components/email-field";
+import { AuthCard, SubmitButton, TextLink } from "@/components/ui";
 import { changeEmailAction, type ChangeEmailState } from "@/features/auth/actions";
 import { TooManyTries } from "../check-email/resend-button";
 
@@ -30,7 +31,7 @@ export function ChangeEmailForm({ email }: { email: string }) {
       </p>
       {state.tooManyTries && <TooManyTries />}
       <form ref={form} action={formAction} onSubmit={submit} className="flex flex-col gap-4.5" noValidate>
-        <Field label="Email address" name="email" type="email" autoComplete="email" required defaultValue={state.email} error={state.error} />
+        <EmailField label="Email address" defaultValue={state.email} error={state.error} />
         <SubmitButton pending={pending} busyLabel="Saving and sending email">
           Save and send email
         </SubmitButton>

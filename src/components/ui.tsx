@@ -1,7 +1,7 @@
 // Small shared pieces in ChatNow's look (docs/DESIGN.md): colours come only from the tokens in globals.css.
 // Errors follow D61/D62: a red edge on the field and a message under it, no summary box.
 import Link from "next/link";
-import type { ComponentProps, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+import type { ComponentProps, ReactNode, SelectHTMLAttributes } from "react";
 import { Logo } from "./logo";
 
 const fieldBox = (error: string | undefined) =>
@@ -37,29 +37,49 @@ export function Field({
   error,
   hint,
   suffix,
+  ghost,
   live,
   ...input
 }: {
   label: string;
   name: string;
   error?: string;
-  hint?: string;
+  hint?: ReactNode;
   /** Text after the box, e.g. the domain after a workspace address. */
   suffix?: string;
+  /** Grey text drawn after what is typed, e.g. the rest of "gmail.com" (#46). Hidden from screen readers. */
+  ghost?: string;
   /** The message under the field changes as the person types: screen readers announce it. */
   live?: boolean;
-} & InputHTMLAttributes<HTMLInputElement>) {
+} & ComponentProps<"input">) {
   const errorId = `${name}-error`;
-  const box = (
+  let box = (
     <input
       id={name}
       name={name}
       aria-invalid={error ? true : undefined}
       aria-describedby={error ? errorId : undefined}
-      className={`${fieldBox(error)} ${suffix ? "flex-1" : ""}`}
+      className={`${fieldBox(error)} ${suffix ? "flex-1" : ""} ${ghost !== undefined ? "w-full" : ""}`}
       {...input}
     />
   );
+  if (ghost !== undefined) {
+    // Laid over the box at the same inset, padding and size: what is typed drawn invisibly, then the ghost in grey.
+    box = (
+      <div className="relative flex">
+        {box}
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute flex items-center overflow-hidden px-4 text-base whitespace-pre ${
+            error ? "inset-0.5" : "inset-[1.5px]"
+          }`}
+        >
+          <span className="invisible">{input.value}</span>
+          <span className="text-muted">{ghost}</span>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={name} className={labelClass}>

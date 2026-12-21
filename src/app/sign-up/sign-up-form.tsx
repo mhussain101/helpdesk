@@ -2,6 +2,7 @@
 
 import { startTransition, useActionState, useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import { AuthCard, Field, SelectField, SubmitButton, TextLink } from "@/components/ui";
+import { EmailField } from "@/components/email-field";
 import { PasswordField } from "@/components/password-field";
 import { checkAddressAction, signUpAction, type SignUpState } from "@/features/auth/actions";
 import { isTimezone, preselectTimezone, timezoneGroups } from "@/features/auth/timezone";
@@ -77,7 +78,7 @@ export function SignUpForm({
   return (
     <AuthCard title="Create your helpdesk">
       <form action={formAction} onSubmit={submit} className="flex flex-col gap-4.5" noValidate>
-        <Field label="Work email" name="email" type="email" autoComplete="email" required defaultValue={state.values.email} error={e.email} />
+        <EmailField label="Work email" defaultValue={state.values.email} error={e.email} />
         <PasswordField label="Password" error={e.password} />
         <Field
           label="Workspace name"

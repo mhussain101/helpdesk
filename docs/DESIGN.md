@@ -153,6 +153,11 @@ With reduced motion asked for, the 1 px move and the glow transition are dropped
   is available"). The Available / Taken pill sits on the label row, to the right of "Workspace address".
   When taken, the field also shows the error "That address is taken".
 
+- **Email field help** (#46, owner 21 Dec 2026): the rest of a provider's domain in `muted` grey inside the field,
+  right after what is typed and only while the cursor is at the end; Tab or the right arrow fills it in, Escape hides
+  it; screen readers hear "priya@gmail.com suggested. Press Tab to accept." A typo in a finished domain gets a line
+  under the field in help text: "Did you mean **gmail.com**?", the domain a link-style button that fills it in.
+
 - **Messages at the top of a card** (not tied to one field): a box with 12 px corners and a 1 px outline,
   text in the outline's colour. `success` for a confirmation ("Email address verified", "We sent a new link"),
   `danger` for a refusal (account locked, too many tries), `field-border` edge with `ink` text for plain
