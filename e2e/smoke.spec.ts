@@ -584,13 +584,17 @@ test("the landing page and sign-in show the new look in dark mode, with fonts fr
   await page.getByRole("link", { name: "Sign in" }).click();
 
   await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
+  // The pointer is still where the landing page's "Sign in" link was, which can be over the sign-in button:
+  // move it off every control so the colours read are the resting ones, not the hover ones.
+  await page.mouse.move(0, 0);
   // The dark values from docs/DESIGN.md: page #121019, card #1C1829 with a #2A2440 edge, button #7C3AED, links #C4B5FD.
   expect(await style(page.locator("body"), "backgroundColor")).toBe("rgb(18, 16, 25)");
   const card = page.locator("form").locator("xpath=..");
   expect(await style(card, "backgroundColor")).toBe("rgb(28, 24, 41)");
   expect(await style(card, "borderTopColor")).toBe("rgb(42, 36, 64)");
   expect(await style(card, "boxShadow")).toBe("none");
-  expect(await style(page.getByRole("button", { name: "Sign in" }), "backgroundColor")).toBe("rgb(124, 58, 237)");
+  // toHaveCSS retries, so it waits out the button's background-color transition back from hover.
+  await expect(page.getByRole("button", { name: "Sign in" })).toHaveCSS("background-color", "rgb(124, 58, 237)");
   expect(await style(page.getByRole("link", { name: "Forgot password?" }), "color")).toBe("rgb(196, 181, 253)");
 
   // Space Grotesk for the page title only, Inter for the rest, both served by the app itself.
