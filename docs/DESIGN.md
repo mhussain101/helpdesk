@@ -166,6 +166,10 @@ With reduced motion asked for, the 1 px move and the glow transition are dropped
   "Already with us? Sign in" on one row, the centred title, the panel as a rounded card, then the form.
 - **Sign-in, forgot password, reset password, holding page**: one centred card on `page`, logo above it,
   title centred.
+- **Page banner** (plain information about the whole page, e.g. the sign-up page's "Demo environment, do not enter
+  real customer data"): a full-width strip at the very top, above everything else, in `surface` with a 1 px
+  `field-border` line under it; an info icon and 14 px `ink` text, centred. No violet: it asks nothing of the
+  person. `role="note"`, not a live region (it is there when the page opens). Decided by the owner, 21 Dec 2026.
 - **Landing page** (`/`): the ChatNow logo, the centred title "ChatNow", the sentence "One shared inbox for every
   email, form and chat your customers send.", then "Create your helpdesk" (primary) and "Sign in" (outline).
 - Page titles on the pages outside the app are centred on every screen size.

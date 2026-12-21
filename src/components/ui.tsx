@@ -220,6 +220,21 @@ export function Notice({
   );
 }
 
+/** A strip across the very top of a page, for plain information about the whole page (docs/DESIGN.md, Layout). */
+export function PageBanner({ children }: { children: ReactNode }) {
+  return (
+    <div role="note" className="border-b border-field-border bg-surface px-4 py-2.5 text-sm text-ink">
+      <p className="mx-auto flex max-w-115 items-start justify-center gap-1.5 text-center">
+        <svg aria-hidden="true" viewBox="0 0 16 16" className="mt-0.5 size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8">
+          <circle cx="8" cy="8" r="6.5" />
+          <path d="M8 7.5v4M8 4.8v.1" strokeLinecap="round" />
+        </svg>
+        <span>{children}</span>
+      </p>
+    </div>
+  );
+}
+
 /** The one page title of a screen: Space Grotesk, 30 px on a phone, 44 px from 768 px wide. */
 export function PageTitle({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
