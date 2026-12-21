@@ -212,7 +212,7 @@ the roadmap or baseline already places in that release; whether voice itself com
 | Transcript redaction | Automatic PII/PCI redaction of transcripts needs a privacy add-on; audio can't be redacted. | Owner to decide | [hc/transcription-faq] |
 | Transcripts for QA | Send transcripts and summaries to Zendesk QA. | Not planned | [hc/general-settings], [hc/transcription-faq] |
 | Voice QA | QA flag per number. | Not planned | [api/phone-numbers], [hc/general-settings] |
-| Voice AI agent | An AI agent answers first, resolves or hands to a human with transcript and summary; consumes automated resolutions; per-minute connection fee. | Not planned | [hc/voice-ai], [hc/pricing], [hc/routing-howto] |
+| Voice AI agent | An AI agent answers first, resolves or hands to a human with transcript and summary; consumes automated resolutions; per-minute connection fee. | Owner to decide (a customer-facing AI agent; see ai-agents.md question 1) | [hc/voice-ai], [hc/pricing], [hc/routing-howto] |
 | Call quality insights | Collects latency, jitter, packet loss and silence data (default off). | Not planned | [hc/general-settings], [api/exports] |
 
 ### 2.7 Text (SMS) where Voice provides it
