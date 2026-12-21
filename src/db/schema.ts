@@ -216,3 +216,12 @@ export const signInFailureByIp = pgTable("sign_in_failure_by_ip", {
   failures: integer("failures").notNull(),
   windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
 });
+
+// Holding-page limit per IP (#45, D87): presses that sent an email ("Send the email again", a new address) from one IP
+// address in its current hour, which starts at its first counted press. Kept by features/auth/holding-page-ip-limit;
+// a row is deleted once its hour has passed.
+export const holdingPagePressByIp = pgTable("holding_page_press_by_ip", {
+  ip: text("ip").primaryKey(),
+  presses: integer("presses").notNull(),
+  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
+});

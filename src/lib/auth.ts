@@ -115,6 +115,11 @@ function clientIp(ctx: { request?: Request; headers?: Headers; context: { option
   return getIP(ctx.request ?? ctx.headers ?? new Headers(), ctx.context.options);
 }
 
+/** The client's IP address for a server action's request headers, read as clientIp reads it. Null if unknown. */
+export function requestIp(auth: Auth, headers: Headers): string | null {
+  return getIP(headers, auth.options);
+}
+
 /** Where a request came from, for the sign-in audit rows (#43). */
 function requestOrigin(ctx: Parameters<typeof clientIp>[0]): RequestOrigin {
   return { ipAddress: clientIp(ctx), userAgent: (ctx.headers ?? ctx.request?.headers)?.get("user-agent") || null };

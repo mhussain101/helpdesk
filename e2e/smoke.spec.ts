@@ -686,3 +686,72 @@ test("the inbox links to your recent sign-ins, which lists sign-ins, a wrong pas
   await page.getByRole("link", { name: "Back to inbox" }).click();
   await expect(page).toHaveURL(/\/inbox$/);
 });
+
+test("from one IP address, the holding page's 6th email-sending press in an hour is refused, but not elsewhere", { tag: "@TC-45-01" }, async ({
+  browser,
+}: {
+  browser: Browser;
+}) => {
+  // The one-minute wait before "Send the email again" is real, so the test waits it out.
+  test.setTimeout(150_000);
+  // Browsers posing as one fresh IP address (locally the app reads it from x-forwarded-for), and as another.
+  const randomIp = () => `198.18.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}`;
+  const home = randomIp();
+  const fromIp = async (ip: string) => (await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": ip } })).newPage();
+  const stamp = Date.now();
+  const changeTo = async (page: Page, email: string) => {
+    await page.getByRole("link", { name: "Change email address" }).click();
+    await page.getByLabel("Email address").fill(email);
+    await page.getByRole("button", { name: "Save and send email" }).click();
+  };
+
+  // Two sign-ups from the same IP address. Signing up isn't counted.
+  const first = await fromIp(home);
+  await signUp(first, `ip-a-${stamp}@example.com`);
+  const second = await fromIp(home);
+  await signUp(second, `ip-b-${stamp}@example.com`);
+
+  // A refused press isn't counted: an invalid address.
+  await first.getByRole("link", { name: "Change email address" }).click();
+  await first.getByLabel("Email address").fill("not-an-email");
+  await first.getByRole("button", { name: "Save and send email" }).click();
+  await expect(first.getByText("Enter a valid email address")).toBeVisible();
+  await first.getByRole("link", { name: "Back" }).click();
+
+  // Five counted presses: three new addresses in the first browser, two in the second.
+  for (let i = 1; i <= 3; i++) {
+    await changeTo(first, `ip-a${i}-${stamp}@example.com`);
+    await expect(first.getByText(`ip-a${i}-${stamp}@example.com`)).toBeVisible();
+  }
+  for (let i = 1; i <= 2; i++) {
+    await changeTo(second, `ip-b${i}-${stamp}@example.com`);
+    await expect(second.getByText(`ip-b${i}-${stamp}@example.com`)).toBeVisible();
+  }
+  const sent = (await readCapturedEmails()).length;
+
+  // The 6th, a new address, is refused: the page stays, with what was typed, and nothing changes.
+  await changeTo(second, `ip-b3-${stamp}@example.com`);
+  // Found by its text: Next.js adds its own empty role="alert" route announcer.
+  await expect(second.getByRole("alert").filter({ hasText: "too many tries" })).toHaveText(
+    "That's too many tries for now. Try again in an hour.",
+  );
+  await expect(second.getByLabel("Email address")).toHaveValue(`ip-b3-${stamp}@example.com`);
+  await second.getByRole("link", { name: "Back" }).click();
+  await expect(second.getByText(`ip-b2-${stamp}@example.com`)).toBeVisible();
+
+  // "Send the email again" is refused too, once its minute is up.
+  const resend = first.getByRole("button", { name: "Send the email again" });
+  await expect(resend).toBeEnabled({ timeout: 75_000 });
+  await resend.click();
+  await expect(first.getByRole("alert").filter({ hasText: "too many tries" })).toHaveText(
+    "That's too many tries for now. Try again in an hour.",
+  );
+  expect((await readCapturedEmails()).length).toBe(sent);
+
+  // Someone at another address changes theirs as usual.
+  const elsewhere = await fromIp(randomIp());
+  await signUp(elsewhere, `ip-c-${stamp}@example.com`);
+  await changeTo(elsewhere, `ip-c1-${stamp}@example.com`);
+  await expect(elsewhere.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await expect(elsewhere.getByText(`ip-c1-${stamp}@example.com`)).toBeVisible();
+});
