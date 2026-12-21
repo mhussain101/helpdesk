@@ -91,7 +91,8 @@ colours yet: decide them with the ticket that first shows them.
 
 - **Inter** for everything (400, 600, 700). **Space Grotesk 700**, letter spacing -0.02em, only for the
   one page title of each screen (the `h1`: "Let's set up your helpdesk", "Inbox", "Settings", the
-  subject of an open ticket) and the sign-up panel's headline. Never in rows, buttons, badges, labels or messages.
+  subject of an open ticket), the sign-up panel's headline and the "ChatNow" name in the logo (as drawn on the
+  canvas; the logo is one image to screen readers). Never in rows, buttons, badges, labels or messages.
 - Both fonts are bundled with the app through `next/font` and served from our own domain. Never load a
   font from another host at run time.
 - The chat widget uses the system font; emails use system fonts (`-apple-system, "Segoe UI", Roboto, sans-serif`).
@@ -116,6 +117,12 @@ colours yet: decide them with the ticket that first shows them.
 - Says what will happen: a verb, or a verb and a noun ("Create workspace", "Send reply"). Never "Submit",
   "OK" or "Continue".
 - One primary (violet) button per card or area; other actions are outline or text buttons.
+- **Outline button**: the same pill, with a 1.5 px `accent-text` edge and `accent-text` label (hover:
+  `accent-text-hover`). Used for "Sign in" on the landing page and "Change email address" on the holding page.
+- Busy labels in use: "Creating workspace", "Signing in", "Sending link", "Setting new password",
+  "Sending the email again", "Saving and sending email".
+- **Not available yet** (e.g. "Send the email again" during its one-minute wait): the `busy` grey fill and
+  `disabled`, label unchanged, with the reason written under it.
 
 | State | Looks like |
 | --- | --- |
@@ -146,6 +153,11 @@ With reduced motion asked for, the 1 px move and the glow transition are dropped
   is available"). The Available / Taken pill sits on the label row, to the right of "Workspace address".
   When taken, the field also shows the error "That address is taken".
 
+- **Messages at the top of a card** (not tied to one field): a box with 12 px corners and a 1 px outline,
+  text in the outline's colour. `success` for a confirmation ("Email address verified", "We sent a new link"),
+  `danger` for a refusal (account locked, too many tries), `field-border` edge with `ink` text for plain
+  information (the 3-emails limit). Confirmations are `role="status"`, refusals `role="alert"`.
+
 ## Layout
 
 - **Sign-up only**: split page. Desktop: the `accent-deep` panel on the left (480 px) holding the logo
@@ -161,7 +173,8 @@ With reduced motion asked for, the 1 px move and the glow transition are dropped
 
 ## Words
 
-- The product is **ChatNow** in the logo, page titles (`<title>`) and emails, until the real name is chosen.
+- The product is **ChatNow** in the logo, page titles (`<title>`, e.g. "Sign in · ChatNow") and emails, until
+  the real name is chosen.
   "helpdesk" is the ordinary word for what a customer is making ("Let's set up your helpdesk").
 - Sign-up panel: "Every customer conversation in one place", then
   "**Email**, **web form** and **live chat** in one shared inbox",
