@@ -1,0 +1,61 @@
+# When an issue closes, closes its parent issue (a spec like #3) if every sub-issue of the parent is now closed.
+# GitHub doesn't do this itself: a PR's "closes #N" closes only the ticket, never the spec above it.
+# Closing the parent also lets the project board's "Item closed" rule move it to Done.
+# Walks up the tree itself, because a close made with GITHUB_TOKEN doesn't start another workflow run.
+# Uses the gh CLI that's already on the runner: no extra action or secret needed.
+name: Close finished parent issues
+
+on:
+  issues:
+    types: [closed]
+
+concurrency:
+  group: close-finished-parent-issues
+  cancel-in-progress: false
+
+permissions:
+  issues: write
+
+jobs:
+  close-parent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Close the parent issue once all its sub-issues are closed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          number="$ISSUE"
+          while :; do
+            # 404 means the issue has no parent.
+            if ! parent=$(gh api "repos/$REPO/issues/$number/parent" --jq '.number' 2>/dev/null); then
+              echo "#$number has no parent issue."
+              exit 0
+            fi
+
+            if [ "$(gh api "repos/$REPO/issues/$parent" --jq '.state')" != "open" ]; then
+              echo "Parent #$parent is already closed."
+              exit 0
+            fi
+
+            subs=$(gh api --paginate "repos/$REPO/issues/$parent/sub_issues" \
+              --jq '.[] | "\(.number)\t\(.state)\t\(.state_reason // "")\t\(.title)"')
+            still_open=$(printf '%s\n' "$subs" | awk -F'\t' '$2 == "open" { printf "#%s ", $1 }')
+            if [ -n "$still_open" ]; then
+              echo "Parent #$parent still has open sub-issues: $still_open"
+              exit 0
+            fi
+
+            list=$(printf '%s\n' "$subs" | awk -F'\t' '{
+              note = ($3 == "not_planned") ? " (closed as not planned)" : ""
+              printf "- #%s %s%s\n", $1, $4, note
+            }')
+            gh issue close "$parent" --repo "$REPO" --reason completed --comment "All sub-issues are closed, so this closes automatically:
+
+          $list"
+            echo "Closed #$parent."
+            number="$parent"
+          done
