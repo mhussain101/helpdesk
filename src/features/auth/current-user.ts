@@ -83,7 +83,9 @@ export async function holdingPagePerson(): Promise<(HoldingPagePerson & { email:
     return { userId: session.user.id, existingAccount: false, email: await holdingPageEmail(db, session.user.id) };
   }
   const pending = await pendingUser(db, (await cookies()).get(PENDING_COOKIE)?.value);
-  return pending ? { userId: pending.id, existingAccount: pending.existingAccount, email: pending.email } : null;
+  return pending
+    ? { userId: pending.id, existingAccount: pending.existingAccount, keptFormId: pending.keptFormId, email: pending.email }
+    : null;
 }
 
 /** Whether "Send the email again" is available to this request, or null when it isn't offered. */

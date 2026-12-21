@@ -144,6 +144,26 @@ export const pendingVerification = pgTable(
   (t) => [index("pending_verification_user_id_idx").on(t.userId)],
 );
 
+// The form of a browser that signed up with an email that already had an account (#44, amends #6). Its workspace
+// (organization, with no members yet) holds the chosen address from the first submit, as any sign-up does. The
+// password is kept only as a hash. "Change email address" to a new address turns it into an ordinary unfinished
+// sign-up and deletes this row; a change to another account's address sets shownEmail. emailChanges: as for
+// verificationEmail, at most 3. createdAt: the first submit, from which the 7 days before deletion count (D65): the
+// cleanup deletes this row's workspace with it.
+export const keptSignUpForm = pgTable("kept_sign_up_form", {
+  pendingVerificationId: text("pending_verification_id")
+    .primaryKey()
+    .references(() => pendingVerification.id, { onDelete: "cascade" }),
+  organizationId: text("organization_id")
+    .notNull()
+    .unique()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  passwordHash: text("password_hash").notNull(),
+  emailChanges: integer("email_changes").notNull().default(0),
+  shownEmail: text("shown_email"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // The newest verification link of a person, and their unfinished sign-up's address changes (#5, #42). Better Auth's
 // links can't be revoked, so we keep the SHA-256 hash of the newest one and refuse any other (a change sets a value
 // that matches no link). emailChanges: changes made from the holding page, at most 3 for the sign-up's life.

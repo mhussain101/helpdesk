@@ -5,7 +5,7 @@ import { isAPIError } from "better-auth/api";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { pendingVerification, user, verificationEmail } from "@/db/schema";
+import { keptSignUpForm, pendingVerification, user, verificationEmail } from "@/db/schema";
 import { VERIFICATION_LINK_SECONDS, type Auth } from "@/lib/auth";
 
 export const PENDING_COOKIE = "helpdesk_pending_verification";
@@ -13,22 +13,26 @@ export const PENDING_COOKIE = "helpdesk_pending_verification";
 const hash = (secret: string) => createHash("sha256").update(secret).digest("hex");
 
 /**
- * Remember the signing-up browser. Returns the secret for its cookie. existingAccount: it signed up with an email
- * that already had an account, so it gets the holding page but no link ever signs it in.
+ * Remember the signing-up browser. Returns the secret for its cookie. keptForm: it signed up with an email that
+ * already had an account (userId is that account), so it gets the holding page but no link ever signs it in, and its
+ * form is kept for "Change email address" (#44): its held workspace and the password's hash.
  */
 export async function startPendingVerification(
   db: Db,
   userId: string,
-  { existingAccount = false }: { existingAccount?: boolean } = {},
+  { keptForm }: { keptForm?: { organizationId: string; passwordHash: string } } = {},
 ): Promise<string> {
   const secret = randomBytes(32).toString("base64url");
+  const id = randomUUID();
+  const now = new Date();
   await db.insert(pendingVerification).values({
-    id: randomUUID(),
+    id,
     userId,
     secretHash: hash(secret),
-    existingAccount,
-    expiresAt: new Date(Date.now() + VERIFICATION_LINK_SECONDS * 1000),
+    existingAccount: !!keptForm,
+    expiresAt: new Date(now.getTime() + VERIFICATION_LINK_SECONDS * 1000),
   });
+  if (keptForm) await db.insert(keptSignUpForm).values({ pendingVerificationId: id, ...keptForm, createdAt: now });
   return secret;
 }
 
@@ -59,8 +63,11 @@ export function holdingPageView(input: {
   return { email, action: "sign-in", signInHref: `/sign-in?email=${encodeURIComponent(email)}` };
 }
 
-/** email: the address the holding page shows, which a change may have set to another account's address (#42). */
-export type PendingUser = { id: string; email: string; existingAccount: boolean };
+/**
+ * email: the address the holding page shows, which a change may have set to another account's address (#42).
+ * keptFormId: the browser that typed a known email, whose form is kept (#44).
+ */
+export type PendingUser = { id: string; email: string; existingAccount: boolean; keptFormId?: string };
 
 /**
  * Who this browser is waiting on: the unverified person who signed up here, or, when the email already had an
@@ -75,15 +82,21 @@ export async function pendingUser(db: Db, secret: string | undefined): Promise<P
       verified: user.emailVerified,
       existingAccount: pendingVerification.existingAccount,
       shownEmail: verificationEmail.shownEmail,
+      keptFormId: keptSignUpForm.pendingVerificationId,
+      keptFormShownEmail: keptSignUpForm.shownEmail,
     })
     .from(pendingVerification)
     .innerJoin(user, eq(user.id, pendingVerification.userId))
     .leftJoin(verificationEmail, eq(verificationEmail.userId, user.id))
+    .leftJoin(keptSignUpForm, eq(keptSignUpForm.pendingVerificationId, pendingVerification.id))
     .where(and(eq(pendingVerification.secretHash, hash(secret)), gt(pendingVerification.expiresAt, new Date())));
   if (!row || (row.verified && !row.existingAccount)) return null;
-  // A browser that typed a known email shows that email, whatever that account's own sign-up has done since.
-  const email = row.existingAccount ? row.email : (row.shownEmail ?? row.email);
-  return { id: row.id, email, existingAccount: row.existingAccount };
+  // A browser that typed a known email shows that email, or the address its kept form last changed to, whatever
+  // that account's own sign-up has done since.
+  if (row.existingAccount) {
+    return { id: row.id, email: row.keptFormShownEmail ?? row.email, existingAccount: true, keptFormId: row.keptFormId ?? undefined };
+  }
+  return { id: row.id, email: row.shownEmail ?? row.email, existingAccount: false };
 }
 
 /** The email this browser is waiting on, or null. */

@@ -2,10 +2,12 @@
 // that signed up) may change the address of their unfinished sign-up up to 3 times, without their password. The new
 // address gets a verification email, every earlier link stops working, and the workspace is kept. A change to an
 // address that already has an account looks the same on screen, but only emails that address "You already have an
-// account" and leaves the unfinished sign-up as it was (#6).
-import { and, eq, lt, sql } from "drizzle-orm";
+// account" and leaves the unfinished sign-up as it was (#6). A browser that signed up with a known email has a kept
+// form instead of a sign-up (#44): the same changes, words and limits apply, and a change to a new address makes the
+// sign-up from the kept form, as if that address had been typed in the first place.
+import { and, eq, getTableColumns, lt, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { user, verificationEmail } from "@/db/schema";
+import { account, keptSignUpForm, member, pendingVerification, user, verificationEmail } from "@/db/schema";
 import type { Auth } from "@/lib/auth";
 import type { Mailer } from "@/lib/mailer";
 import { isUniqueViolation } from "./address-availability";
@@ -19,8 +21,9 @@ export const SAME_ADDRESS = "This is the address we already have. Change it, or 
 /**
  * Whoever the holding page offers "Send the email again": a signed-in unverified person, or the browser that signed
  * up. existingAccount: that browser typed an email that already had an account (#6), and userId is that account.
+ * keptFormId: that browser's kept sign-up form (#44); none for a browser that signed up so before #44.
  */
-export type HoldingPagePerson = { userId: string; existingAccount: boolean };
+export type HoldingPagePerson = { userId: string; existingAccount: boolean; keptFormId?: string };
 
 type Deps = { auth: Auth; db: Db; mailer: Mailer };
 
@@ -51,14 +54,24 @@ export async function holdingPageEmail(db: Db, userId: string): Promise<string> 
 
 export type ChangeEmailOffer = { state: "offered" } | { state: "used-up" } | null;
 
+async function keptForm(db: Db, person: HoldingPagePerson) {
+  if (!person.existingAccount || !person.keptFormId) return null;
+  const [row] = await db
+    .select({ knownEmail: user.email, ...getTableColumns(keptSignUpForm) })
+    .from(keptSignUpForm)
+    .innerJoin(pendingVerification, eq(pendingVerification.id, keptSignUpForm.pendingVerificationId))
+    .innerJoin(user, eq(user.id, pendingVerification.userId))
+    .where(eq(keptSignUpForm.pendingVerificationId, person.keptFormId));
+  return row ?? null;
+}
+
 /**
  * Whether the holding page shows "Change email address" (offered), the "changed 3 times" line instead (used-up), or
- * neither (null): not the holding page's person, already verified, or a browser that typed a known email, which
- * gets the button only once its kept sign-up form can be moved to a new address (#44).
+ * neither (null): not the holding page's person, or already verified.
  */
 export async function changeEmailOffer(db: Db, person: HoldingPagePerson | null): Promise<ChangeEmailOffer> {
-  if (!person || person.existingAccount) return null;
-  const signUp = await unfinishedSignUp(db, person.userId);
+  if (!person) return null;
+  const signUp = person.existingAccount ? await keptForm(db, person) : await unfinishedSignUp(db, person.userId);
   if (!signUp) return null;
   return signUp.emailChanges >= EMAIL_CHANGES_ALLOWED ? { state: "used-up" } : { state: "offered" };
 }
@@ -77,6 +90,7 @@ export async function changeEmail(deps: Deps, person: HoldingPagePerson, raw: { 
   const parsed = signUpInput.shape.email.safeParse(raw.email);
   if (!parsed.success) return { ok: false, fieldErrors: { email: parsed.error.issues[0].message } };
   const email = parsed.data;
+  if (person.existingAccount) return changeKeptFormEmail(deps, person, email);
 
   const signUp = (await unfinishedSignUp(deps.db, person.userId))!;
   if (email === (signUp.shownEmail ?? signUp.email)) return { ok: false, fieldErrors: { email: SAME_ADDRESS } };
@@ -125,6 +139,62 @@ export async function changeEmail(deps: Deps, person: HoldingPagePerson, raw: { 
 }
 
 /**
+ * The change for a browser that typed a known email (#44). To another address with an account: shown and emailed
+ * "You already have an account", as in changeEmail. To a new address: the sign-up the kept form would have made, with
+ * its workspace, password and changes so far, started at its first submit; the form is then gone and this browser
+ * waits on that sign-up like any other. The known email's own account is never touched.
+ */
+async function changeKeptFormEmail(deps: Deps, person: HoldingPagePerson, email: string): Promise<ChangeEmailResult> {
+  const form = (await keptForm(deps.db, person))!;
+  if (email === (form.shownEmail ?? form.knownEmail)) return { ok: false, fieldErrors: { email: SAME_ADDRESS } };
+
+  // Counted and shown in one statement, so two submits at once can't make a 4th change.
+  const [counted] = await deps.db
+    .update(keptSignUpForm)
+    .set({ emailChanges: sql`${keptSignUpForm.emailChanges} + 1`, shownEmail: email })
+    .where(and(eq(keptSignUpForm.pendingVerificationId, form.pendingVerificationId), lt(keptSignUpForm.emailChanges, EMAIL_CHANGES_ALLOWED)))
+    .returning({ emailChanges: keptSignUpForm.emailChanges });
+  if (!counted) return { ok: false, reason: "used-up" };
+
+  const [holder] = await deps.db.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1);
+  if (holder) {
+    await resendExistingAccountEmail(deps, email);
+    return { ok: true, email };
+  }
+
+  const userId = crypto.randomUUID();
+  try {
+    // The address's claim: the unique email picks one winner if someone signs up with it at the same moment.
+    await deps.db.insert(user).values({ id: userId, email, name: email.split("@")[0], createdAt: form.createdAt, updatedAt: new Date() });
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error;
+    // It has an account after all: the kept form already shows it.
+    await resendExistingAccountEmail(deps, email);
+    return { ok: true, email };
+  }
+  await deps.db.insert(account).values({
+    id: crypto.randomUUID(),
+    accountId: userId,
+    providerId: "credential",
+    userId,
+    password: form.passwordHash,
+  });
+  await deps.db.insert(member).values({ id: crypto.randomUUID(), organizationId: form.organizationId, userId, role: "owner" });
+  // No link yet: the one below is the first. The changes so far carry over.
+  await deps.db.insert(verificationEmail).values({ userId, latestTokenHash: NO_LINK_YET, emailChanges: counted.emailChanges });
+  await deps.db
+    .update(pendingVerification)
+    .set({ userId, existingAccount: false })
+    .where(eq(pendingVerification.id, form.pendingVerificationId));
+  await deps.db.delete(keptSignUpForm).where(eq(keptSignUpForm.pendingVerificationId, form.pendingVerificationId));
+
+  if ((await claimEmailSend(deps.db, email)).status === "sent") {
+    await deps.auth.api.sendVerificationEmail({ body: { email } });
+  }
+  return { ok: true, email };
+}
+
+/**
  * "Send the email again": to the address the holding page shows. A verification email to the person's own address;
  * "You already have an account" when the address has an account, whether typed at sign-up (#6) or changed to (#42).
  */
@@ -135,7 +205,7 @@ export async function resendFromHoldingPage(deps: Deps, person: HoldingPagePerso
     .leftJoin(verificationEmail, eq(verificationEmail.userId, user.id))
     .where(eq(user.id, person.userId));
   if (!row) throw new Error("No such user");
-  if (person.existingAccount) return resendExistingAccountEmail(deps, row.email);
+  if (person.existingAccount) return resendExistingAccountEmail(deps, (await keptForm(deps.db, person))?.shownEmail ?? row.email);
   if (row.verified) return { status: "verified" };
   if (row.shownEmail) return resendExistingAccountEmail(deps, row.shownEmail);
   return resendVerificationEmail(deps, person.userId);

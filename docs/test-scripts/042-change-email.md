@@ -4,7 +4,7 @@ Release: R1b · Requirements: D79, D84, D61, D62
 A new owner who mistyped their email can fix it from the holding page, up to 3 times, without their password. The
 new address gets a link, every earlier link stops working, and the workspace is kept. Each address has its own
 3 emails a day. A change to an address that already has an account looks the same, but that address is only told
-"You already have an account".
+"You already have an account". A browser that signed up with a known email gets the same change (#44, see 044).
 
 ## TC-42-01 — A new owner who mistyped their email can change it on the holding page and verify from the new address
 Type: Playwright

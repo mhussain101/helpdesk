@@ -39,7 +39,7 @@ export type FieldErrors = Partial<Record<keyof SignUpInput, string>>;
 
 /** ok whether or not the email already had an account (#6): the caller must not show any difference. */
 export type SignUpResult =
-  | { ok: true; userId: string; email: string; workspaceSlug?: string; pendingSecret: string }
+  | { ok: true; userId: string; email: string; workspaceSlug: string; pendingSecret: string }
   | { ok: false; fieldErrors: FieldErrors };
 
 export async function signUpOwner(
@@ -64,23 +64,26 @@ export async function signUpOwner(
   // Before the known-email branch, so a taken address reads the same whoever is asking (#6).
   if ((await addressAvailability(deps.db, workspaceAddress)) === "taken") return taken();
 
-  // A known email gets the same answer as a new one (#6): create nothing, and email the address instead.
-  const [existing] = await deps.db.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1);
-  if (existing) {
-    // Hash the password anyway, so this answer takes about as long as a real sign-up.
-    await (await deps.auth.$context).password.hash(password);
-    await resendExistingAccountEmail(deps, email);
-    const pendingSecret = await startPendingVerification(deps.db, existing.id, { existingAccount: true });
-    return { ok: true, userId: existing.id, email, pendingSecret };
-  }
-
-  // Claim the address first: the unique constraint picks one winner of a race, before any account or email exists.
+  // Claim the address first, for a known email too (#44): the unique constraint picks one winner of a race, before
+  // any account or email exists.
   const workspaceId = crypto.randomUUID();
   try {
     await deps.db.insert(organization).values({ id: workspaceId, name: workspaceName, slug: workspaceAddress, timezone });
   } catch (error) {
     if (isUniqueViolation(error)) return taken();
     throw error;
+  }
+
+  // A known email gets the same answer as a new one (#6): no account, and the address is emailed instead. The form
+  // is kept, the password only as a hash, so "Change email address" can make the sign-up a new address needs (#44).
+  const [existing] = await deps.db.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1);
+  if (existing) {
+    const passwordHash = await (await deps.auth.$context).password.hash(password);
+    await resendExistingAccountEmail(deps, email);
+    const pendingSecret = await startPendingVerification(deps.db, existing.id, {
+      keptForm: { organizationId: workspaceId, passwordHash },
+    });
+    return { ok: true, userId: existing.id, email, workspaceSlug: workspaceAddress, pendingSecret };
   }
 
   let userId: string;

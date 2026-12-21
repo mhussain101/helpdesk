@@ -335,6 +335,63 @@ test("signing up again with a known email looks like any sign-up, and that addre
   await expect(owner.getByText("Smoke Test Co")).toBeVisible();
 });
 
+test("signing up with a known email holds the workspace address, and changing to a new address opens that workspace", { tag: "@TC-44-01" }, async ({
+  page,
+  browser,
+}: {
+  page: Page;
+  browser: Browser;
+}) => {
+  const stamp = Date.now();
+  const known = `known-${stamp}@example.com`;
+  const mine = `mine-${stamp}@example.com`;
+  const address = `qa-kept-${stamp}`;
+  const myPassword = "my-own-password-7";
+  await signUp(page, known);
+  await page.goto(await linkFor(known));
+  await expect(page).toHaveURL(/\/inbox$/);
+
+  // Someone else types the known email by mistake, with their own password, workspace and address.
+  const other = await (await browser.newContext()).newPage();
+  await other.goto("/sign-up");
+  await other.getByLabel("Work email").fill(known);
+  await other.getByLabel("Password").fill(myPassword);
+  await other.getByLabel("Workspace name").fill("Kept Form Co");
+  await other.getByLabel("Workspace address").fill(address);
+  await other.getByRole("button", { name: "Create workspace" }).click();
+  await expect(other.getByRole("heading", { name: "Check your email" })).toBeVisible();
+
+  // Its address is held, as for any sign-up.
+  const rival = await (await browser.newContext()).newPage();
+  await rival.goto("/sign-up");
+  await rival.getByLabel("Workspace address").fill(address);
+  await expect(rival.getByText("That address is taken")).toBeVisible();
+
+  // Change email address works as for any sign-up.
+  await other.getByRole("link", { name: "Change email address" }).click();
+  await expect(other.getByLabel("Email address")).toHaveValue(known);
+  await other.getByLabel("Email address").fill(mine);
+  await other.getByRole("button", { name: "Save and send email" }).click();
+  await expect(other.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await expect(other.getByText(mine)).toBeVisible();
+
+  // The new address's link opens the kept workspace, and the kept password signs in.
+  await other.goto(await linkFor(mine));
+  await expect(other).toHaveURL(/\/inbox$/);
+  await expect(other.getByText("Kept Form Co")).toBeVisible();
+  await expect(other.getByRole("banner").getByText(`${address}.localhost`)).toBeVisible();
+  const again = await (await browser.newContext()).newPage();
+  await again.goto("/sign-in");
+  await again.getByLabel("Email").fill(mine);
+  await again.getByLabel("Password").fill(myPassword);
+  await again.getByRole("button", { name: "Sign in" }).click();
+  await expect(again).toHaveURL(/\/inbox$/);
+
+  // The known email's own account is as it was.
+  await page.goto("/inbox");
+  await expect(page.getByText("Smoke Test Co")).toBeVisible();
+});
+
 test("the holding page asks a signed-out visitor to sign in to continue", { tag: "@TC-4-03" }, async ({ page }) => {
   const email = "someone@example.com";
   await page.goto(`/check-email?email=${encodeURIComponent(email)}`);

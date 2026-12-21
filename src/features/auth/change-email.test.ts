@@ -7,11 +7,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
-import { member, organization, user } from "@/db/schema";
+import { keptSignUpForm, member, organization, session, user } from "@/db/schema";
 import { createAuth, type Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
-import { changeEmail, changeEmailOffer, holdingPageEmail, resendFromHoldingPage } from "./change-email";
+import { SAME_ADDRESS, changeEmail, changeEmailOffer, holdingPageEmail, resendFromHoldingPage } from "./change-email";
 import { signUpOwner, type SignUpInput } from "./sign-up";
 import { getResendStatus } from "./verification-email";
 import { pendingUser, verifyLink } from "./verification";
@@ -66,21 +66,10 @@ describe("who is offered Change email address", () => {
     expect(await changeEmailOffer(db, { userId, existingAccount: false })).toEqual({ state: "used-up" });
   });
 
-  it("is nobody else: a signed-out visitor, a verified person, or a browser that signed up with a known email", async () => {
+  it("is nobody else: a signed-out visitor, or a verified person", async () => {
     expect(await changeEmailOffer(db, null)).toBeNull();
 
     const { userId, pendingSecret } = await signUp({ ...owner, email: fixed });
-    // Not yet in this release (#44): the browser that typed an email that already had an account.
-    at(MINUTE);
-    const stranger = await signUp({ ...owner, email: fixed, workspaceAddress: "other" });
-    const known = await pendingUser(db, stranger.pendingSecret);
-    expect(known).toMatchObject({ id: userId, existingAccount: true });
-    expect(await changeEmailOffer(db, { userId: known!.id, existingAccount: true })).toBeNull();
-    expect(await changeEmail(deps(), { userId: known!.id, existingAccount: true }, { email: "new@example.com" })).toEqual({
-      ok: false,
-      reason: "not-offered",
-    });
-
     await verifyLink({ auth, db }, { token: tokenIn((await emailsTo(fixed))[0].text), secret: pendingSecret });
     expect(await changeEmailOffer(db, { userId, existingAccount: false })).toBeNull();
     expect(await change(userId, "new@example.com")).toEqual({ ok: false, reason: "not-offered" });
@@ -283,5 +272,144 @@ describe("changing to an address that already has an account", () => {
     expect((await emailsTo(theirs)).at(-1)!.subject).toBe("You already have an account");
     expect((await person(other.userId)).email).toBe(theirs);
     expect((await person(userId)).email).toBe(typo);
+  });
+});
+
+// The browser that signed up with an email that already had an account (#6) keeps its form and holds its workspace
+// address (#44), so that changing away from that email looks and works exactly like any other change.
+describe("changing away from an address that already has an account (#44)", () => {
+  const theirs = "tom@example.com";
+  const tomsPassword = "toms-password-1";
+  const tom: SignUpInput = { email: theirs, password: tomsPassword, workspaceName: "Tom Co", workspaceAddress: "tom-co", timezone: "Europe/London" };
+  // Priya mistypes nothing: she types Tom's address by mistake, with her own workspace and password.
+  const priya: SignUpInput = { ...owner, email: theirs };
+
+  async function existingAccount() {
+    const signedUp = await signUp(tom);
+    await verifyLink({ auth, db }, { token: await latestTokenTo(theirs) });
+    return signedUp.userId;
+  }
+  /** The browser on the holding page, as the next request sees it. */
+  async function browser(secret: string) {
+    const found = await pendingUser(db, secret);
+    if (!found) throw new Error("no holding page");
+    return { userId: found.id, existingAccount: found.existingAccount, keptFormId: found.keptFormId };
+  }
+  const changeFrom = async (secret: string, email: string) => changeEmail(deps(), await browser(secret), { email });
+
+  it("is offered to that browser, as to any other", async () => {
+    await existingAccount();
+    at(MINUTE);
+    const { pendingSecret } = await signUp(priya);
+    expect(await changeEmailOffer(db, await browser(pendingSecret))).toEqual({ state: "offered" });
+  });
+
+  it("refuses the address it already has and an invalid one, with the same words", async () => {
+    await existingAccount();
+    at(MINUTE);
+    const { pendingSecret } = await signUp(priya);
+    expect(await changeFrom(pendingSecret, "Tom@Example.com")).toEqual({ ok: false, fieldErrors: { email: SAME_ADDRESS } });
+    expect(await changeFrom(pendingSecret, "not-an-email")).toEqual({ ok: false, fieldErrors: { email: "Enter a valid email address" } });
+  });
+
+  it("to a new address: shows it, emails it a link, and verifying opens the kept workspace with the kept password", async () => {
+    const tomId = await existingAccount();
+    at(MINUTE);
+    const { pendingSecret } = await signUp(priya);
+
+    at(2 * MINUTE);
+    expect(await changeFrom(pendingSecret, "Priya@Example.com")).toEqual({ ok: true, email: fixed });
+
+    const now = await pendingUser(db, pendingSecret);
+    expect(now).toMatchObject({ email: fixed, existingAccount: false });
+    expect(now!.id).not.toBe(tomId);
+    expect(await holdingPageEmail(db, now!.id)).toBe(fixed);
+    expect((await emailsTo(fixed)).map((m) => m.subject)).toEqual(["Confirm your email address"]);
+
+    expect(await verifyLink({ auth, db }, { token: await latestTokenTo(fixed), secret: pendingSecret })).toEqual({
+      status: "signed-in",
+      email: fixed,
+    });
+    const [workspace] = await db
+      .select({ name: organization.name, slug: organization.slug, timezone: organization.timezone, role: member.role })
+      .from(member)
+      .innerJoin(organization, eq(member.organizationId, organization.id))
+      .where(eq(member.userId, now!.id));
+    expect(workspace).toEqual({ name: "Acme", slug: "acme", timezone: "Europe/Berlin", role: "owner" });
+    expect((await auth.api.signInEmail({ body: { email: fixed, password } })).user.id).toBe(now!.id);
+    // No kept form is left behind.
+    expect(await db.select().from(keptSignUpForm)).toHaveLength(0);
+  });
+
+  it("never changes the existing account: its email, password, workspace and sessions", async () => {
+    const tomId = await existingAccount();
+    const tomSignIn = await auth.api.signInEmail({ body: { email: theirs, password: tomsPassword } });
+    at(MINUTE);
+    const { pendingSecret } = await signUp(priya);
+    at(2 * MINUTE);
+    await changeFrom(pendingSecret, fixed);
+    await verifyLink({ auth, db }, { token: await latestTokenTo(fixed), secret: pendingSecret });
+
+    expect(await person(tomId)).toMatchObject({ email: theirs, emailVerified: true });
+    expect((await auth.api.signInEmail({ body: { email: theirs, password: tomsPassword } })).user.id).toBe(tomId);
+    await expect(auth.api.signInEmail({ body: { email: theirs, password } })).rejects.toThrow();
+    const toms = await db
+      .select({ slug: organization.slug })
+      .from(member)
+      .innerJoin(organization, eq(member.organizationId, organization.id))
+      .where(eq(member.userId, tomId));
+    expect(toms).toEqual([{ slug: "tom-co" }]);
+    expect((await db.select().from(session).where(eq(session.token, tomSignIn.token))).length).toBe(1);
+  });
+
+  it("counts the 7 days of the new sign-up from the first submit", async () => {
+    await existingAccount();
+    at(MINUTE);
+    const { pendingSecret } = await signUp(priya);
+    at(HOUR);
+    await changeFrom(pendingSecret, fixed);
+    const now = await pendingUser(db, pendingSecret);
+    expect((await person(now!.id)).createdAt).toEqual(new Date(start.getTime() + MINUTE));
+  });
+
+  it("to another address with an account: shows it, emails it 'You already have an account', and creates nothing", async () => {
+    await existingAccount();
+    const sam = await signUp({ email: "sam@example.com", password: "sams-password-1", workspaceName: "Sam", workspaceAddress: "sam", timezone: "Europe/London" });
+    at(MINUTE);
+    const { pendingSecret } = await signUp(priya);
+    at(2 * MINUTE);
+    expect(await changeFrom(pendingSecret, "sam@example.com")).toEqual({ ok: true, email: "sam@example.com" });
+
+    expect(await pendingUser(db, pendingSecret)).toMatchObject({ email: "sam@example.com", existingAccount: true });
+    expect((await emailsTo("sam@example.com")).map((m) => m.subject)).toEqual(["Confirm your email address", "You already have an account"]);
+    expect(await db.select().from(user)).toHaveLength(2);
+    expect((await person(sam.userId)).email).toBe("sam@example.com");
+
+    // Send the email again goes to the address shown, counted against it.
+    at(3 * MINUTE);
+    expect((await resendFromHoldingPage(deps(), await browser(pendingSecret))).status).toBe("sent");
+    expect((await emailsTo("sam@example.com")).at(-1)!.subject).toBe("You already have an account");
+    // And the workspace address stays held.
+    expect((await signUpOwner(deps(), { ...owner, email: "x@example.com" })).ok).toBe(false);
+  });
+
+  it("allows 3 changes in all, whichever they were, the last to a new address working as usual", async () => {
+    await existingAccount();
+    await signUp({ email: "sam@example.com", password: "sams-password-1", workspaceName: "Sam", workspaceAddress: "sam", timezone: "Europe/London" });
+    at(MINUTE);
+    const { pendingSecret } = await signUp(priya);
+    at(2 * MINUTE);
+    await changeFrom(pendingSecret, "sam@example.com");
+    at(3 * MINUTE);
+    expect(await changeFrom(pendingSecret, fixed)).toEqual({ ok: true, email: fixed });
+    at(4 * MINUTE);
+    expect(await changeFrom(pendingSecret, "a@example.com")).toEqual({ ok: true, email: "a@example.com" });
+    expect(await changeEmailOffer(db, await browser(pendingSecret))).toEqual({ state: "used-up" });
+    at(5 * MINUTE);
+    expect(await changeFrom(pendingSecret, "b@example.com")).toEqual({ ok: false, reason: "used-up" });
+    expect(await verifyLink({ auth, db }, { token: await latestTokenTo("a@example.com"), secret: pendingSecret })).toEqual({
+      status: "signed-in",
+      email: "a@example.com",
+    });
   });
 });
