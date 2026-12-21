@@ -108,6 +108,86 @@ Full rules: `docs/DESIGN.md`. Pictures: the sign-up canvas, rows "Combined desig
 - **Not decided yet**: colours for New, On-hold and Closed, the app's own layout (with Release 2), where the dark
   mode switch sits, whether every string must still be externalised (§4, i18n).
 
+## 1d. Release 2 decisions (grilling, 21 Dec 2026)
+
+These replace Slice 2 (§3) and §4 where they differ. Release 2 is specced now and built once the Release 1b PRs are
+merged. A short design session comes before the spec: a canvas of the inbox, ticket page, customer page and
+new-ticket form, with its decisions written into `docs/DESIGN.md`.
+
+**Not in Release 2**
+
+- Lists updating live within 2 s (WS-01) wait for Release 4, when a second person can be looking.
+- Attachments (TKT-04) stay in Release 3. Ticket **type** goes to Release 5 (custom fields), **group** to
+  Release 4 (groups). Organisations in search wait until organisations exist.
+
+**Data separation and region** (ADR-0002, replaces §4's shared database with row-level security)
+
+- Each workspace has its own database, made when its email is verified, in one Neon project per region. A shared
+  accounts database in Frankfurt keeps logins, workspaces, addresses, unfinished sign-ups, sign-in audit rows,
+  rate limits and the map from each workspace to its database.
+- **Data region** is chosen at sign-up: EU (Frankfurt) or UK (London) for now. The field says "Data region", with
+  "Where your customers' conversations are stored. You can't change this later." under it. It is pre-selected
+  from the browser's timezone (Europe/London picks UK, anything else EU) and can be changed before submitting.
+  Workspaces made before it are EU. No change of region on screen; a move is an operator runbook.
+- The promise is exactly what's true: a workspace's customers, tickets, messages and history are **stored** in
+  its region. The sign-up panel line becomes "Your data stored **in the EU or UK**". Before go-live the privacy
+  page and DPA say that logins are stored, and the app runs, in the EU.
+- The region picker ships after the workspace-database ticket and after #50. Before it merges, the owner creates
+  the London Neon project and adds its connection string in Vercel.
+- The other Neon regions (US East in Virginia and Ohio, US West in Oregon, Singapore, Sydney, São Paulo) come in
+  Release 12, firmed up closer to the time. Until then the list shows only EU and UK, with no "coming later" entries.
+
+**Who works tickets**
+
+- Until Release 4 the owner is a workspace's only staff member. The assignee field still exists ("Unassigned" plus
+  the workspace's staff members) and is sortable. Only the owner can delete tickets; the admin rights of TKT-09
+  come with roles in Release 4.
+
+**Customers**
+
+- Email is required and unique within a workspace, ignoring case; name is optional (at most 100 characters) and
+  falls back to the email. The same email in two workspaces is two people.
+- The customer page shows name, email and an optional phone, all editable, then their tickets, newest first.
+  Changing to another customer's email is refused: "Another customer has that email". Merging comes later.
+- A Customers list in the navigation, sorted by name. Customers can't be deleted until Release 10.
+- Custom fields (Release 5, ADM-03) cover customers as well as tickets: admins add fields and choose which forms
+  and screens show each one (new-ticket form, ticket page, customer page; later the web form and portal).
+
+**Tickets**
+
+- Numbers: gapless per workspace, starting at #1, kept in a counter that rises in the same transaction that makes
+  the ticket. A deleted ticket keeps its number; numbers are never reused. No chosen starting number yet.
+- New-ticket form: customer email (a known one picks that customer, a new one makes one, with a name field),
+  subject (1 to 250 characters), the customer's message, priority (default Normal), assignee (default you). The
+  ticket starts as New. Its first message is the customer's, marked "Added by <staff name>".
+- A "New ticket" button sits in the app header at all times and on the empty inbox, under today's empty-inbox line.
+  No sample tickets.
+- Statuses: New, Open, Pending, On-hold, Solved, Closed (TKT-01). A status menu on the ticket page changes it at any
+  time to anything but Closed. The public-reply button carries a status choice defaulting to **Pending**; an
+  internal note leaves the status alone. Replying to a Solved ticket is allowed and sets the chosen status.
+  **On-hold** means waiting on someone other than the customer. **Closed** is never reached in Release 2 (automatic
+  closing comes with rules in Release 7), so it isn't shown.
+- New takes the violet "needs you" meaning that `DESIGN.md` gave to Waiting; **Waiting** stays a chat status
+  (Release 6). The design session picks the exact New and On-hold colours.
+- Priority: Low, Normal, High, Urgent; sorting puts Urgent first.
+- Public reply and internal note are unmistakable (WS-03). Until Release 3 a public reply is labelled "Not emailed";
+  Release 3 never sends earlier replies.
+- Messages are plain text: line breaks kept, web addresses made into links. 1 to 20,000 characters ("Keep it under
+  20,000 characters"). They can't be edited or deleted. Rich text comes with email in Release 3.
+- Subject, customer, status, priority and assignee are editable. Every change, plus creating, deleting and
+  restoring, is a small line in the ticket's timeline between the messages: who, what, before and after, when (TKT-02).
+
+**Inbox, search, deleting**
+
+- Inbox: tickets that are not Solved, Closed or deleted, most recently updated first. A status filter (All, or one
+  status). Sortable by updated, priority, requester, status, assignee and number (WS-01); the sort is in the URL.
+  50 per page with Next and Previous.
+- Search: one box in the app header. Matches ticket number (`12` or `#12`), subject, message text including
+  internal notes, and customer name and email. Results grouped as Tickets and Customers; deleted tickets never
+  appear. Postgres's own search, no new service.
+- Deleted tickets: a list with restore, showing "Deleted for good in N days". After 30 days the daily job (#47)
+  deletes the ticket, its messages and its history for good.
+
 ---
 
 ## 1. The product in one paragraph
@@ -371,7 +451,7 @@ and the chat survives page changes and network drops.*
 
 ## 4. Non-functional requirements that matter to users
 
-- **Tenant isolation.** Shared Postgres, `tenant_id` on every row, row-level security; a record from another
+- **Tenant isolation.** *Replaced by ADR-0002 (a database per workspace) and §1d.* Was: shared Postgres, `tenant_id` on every row, row-level security; a record from another
   workspace answers 404 (an ID of another workspace in a body answers 400); cross-tenant leak tests in CI
   on every merge (PRD goal 5, TEN-02, D2). Same email in two workspaces is two separate people.
 - **Security basics.** Passwords argon2id; TOTP and webhook secrets encrypted (AES-256-GCM or XChaCha20);
