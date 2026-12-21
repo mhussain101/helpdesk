@@ -28,12 +28,14 @@ Next.js 16 App Router (`src/app`), TypeScript, Tailwind 4, Drizzle ORM on Postgr
 
 - `npm run dev`: app on http://localhost:3000, no setup needed
 - `npm run check`: lint + typecheck + unit/integration tests. Run before every commit.
-- `npm run test:e2e`: browser tests (builds the app first)
+- `npm run test:e2e`: browser tests (builds the app first). Before opening a ticket PR, run only the ticket's own:
+  `npm run test:e2e -- --grep "@TC-<issue>-"`. The full suite runs in CI once a day, on the batch PR.
 
 Locally, Claude Code runs commands in a macOS sandbox. Use these forms so nothing fails and has to be run twice:
 
-- New branch: `git switch -c <branch> --no-track origin/main`. Push: `git push origin HEAD`, then
-  `gh pr create --head <branch>`. The sandbox refuses writes to `.git/config`, which `-u` and tracking need.
+- New ticket branch, from today's batch (see "Daily batch"): `git fetch origin <batch>` then
+  `git switch -c <branch> --no-track origin/<batch>`. Push: `git push origin HEAD`, then
+  `gh pr create --base <batch> --head <branch>`. The sandbox refuses writes to `.git/config`, which `-u` and tracking need.
 - `gh` and `npm run test:e2e` can't run in the sandbox (TLS checks; Chromium won't start). The owner's
   `sandbox.excludedCommands` runs them outside it. If they still fail with a TLS or Chromium launch error,
   rerun outside the sandbox rather than debugging.
@@ -45,12 +47,36 @@ Locally, Claude Code runs commands in a macOS sandbox. Use these forms so nothin
 - Each slice adds or extends one Playwright test that clicks through what the user can now do.
 - No new dependency, service, abstraction or infrastructure unless the ticket in hand needs it. Say why in the PR.
 - Product decisions belong to the owner: if a ticket leaves a rule open, ask. Don't invent one.
-- Work on a branch, open a PR, never push to `main`. Never merge: the owner merges after checking the Vercel preview.
+- Work on a branch, open a PR into today's batch, never push to `main` or a batch branch. Never merge a ticket PR:
+  the owner merges after checking the Vercel preview.
 - PR description: what a user can now do, how to check it on the preview, and the requirement IDs covered.
 - Keep sessions short to save tokens. At each natural break (a ticket or PR done, a planning phase done, a switch to
   unrelated work, or a long session), tell the owner unasked: "Good point to start a new session", with a one-line
   prompt to paste into it. Keep everything a new session needs in the repo and GitHub, never only in the chat.
 - After opening a PR, turn on Auto-fix for it (`ccd_pr` `set_monitor`, `auto_fix` and `address_comments` on), without asking.
+
+## Daily batch
+
+Why and the full design: `docs/adr/0003-a-daily-batch-into-main.md`. Owner's view: `docs/HOW-WE-WORK.md`.
+
+- **Today's batch** is the open PR from a `batch/YYYY-MM-DD` branch into `main`
+  (`gh pr list --state open --search "head:batch/"`). If there is none, ask the owner before cutting one.
+- **"Start today's batch"**: first deal with yesterday's batch if it is still open (see "not green by morning").
+  Then `git switch -c batch/<today> --no-track origin/main`, push, and `gh pr create --draft --base main` titled
+  "Batch <today>", with a body holding a "Tickets" list and a "Test cases" list.
+- **Ticket PRs** target the batch branch, and a ticket whose blockers are merged into today's batch can start.
+  At most 3 ticket PRs wait for the owner at once: don't open a 4th. When the batch branch moves, rebase open ticket
+  PRs onto it and resolve conflicts before the owner checks them.
+- **When a ticket PR merges into the batch**, add to the batch PR body its `- closes #<issue>` line and its TC
+  checkboxes (ticked as on the ticket PR, links pointing at `main`). GitHub closes issues only on the batch merge.
+- **"Close today's batch"**: list any ticket PR still open into it and tell the owner they miss tonight's batch. Then
+  `gh pr ready`, bind the PR and turn on Auto-fix (`ccd_pr`), and turn on auto-merge with merge method `merge`
+  (never squash: the test sheet reads each ticket's own squash commit). Overnight fix CI failures and conflicts only;
+  no new behaviour.
+- **Not green by morning**: find the ticket(s) behind each failing test (its `@TC-<issue>-…` tag, or `git log` on
+  the failing file), `git revert` their squash commits on the batch, push, and tell the owner which tickets were
+  pulled. Once the batch has merged, bring each back as a fresh PR into the new day's batch (a branch that reverts
+  the revert), so the owner checks it again.
 
 ## Test scripts
 
