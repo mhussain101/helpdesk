@@ -593,6 +593,7 @@ Listed neutrally; each is a fact about Zendesk next to what §1d already says.
 3. Should a customer reply to a Pending or Solved ticket reopen it automatically (and reassign to the solver)?
    **Owner (21 Dec 2026): yes, it reopens automatically.** Reassigning to the solver is still to confirm.
 4. Merge tickets: in which release, and does TKT-07 "mark as duplicate" mean merge?
+   **Owner (21 Dec 2026): yes, TKT-07 "mark as duplicate" is a Zendesk-style merge, in Release 5.**
 5. Follow-up tickets for replies to Closed tickets: adopt, and in which release?
 6. Ticket tags (manual, on rules, inherited from customers): in, and in which release?
 7. CSAT surveys on tickets: which release, which scale (chat uses 3 faces), and may customers change a rating?
