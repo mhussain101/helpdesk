@@ -49,7 +49,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] #50 The new sign-up page: violet panel, address pill (§1c). *After #49.*
 
 ## Release 2: Tickets (≈ week 2)
-*An agent can run their support from this. Decisions from the Release 2 grilling (21 Dec) are in `docs/requirements/baseline.md` §1d and ADR-0002. Next: a design session for the app's layout (inbox, ticket page, customer page, new-ticket form), then `/to-spec`. Building starts once Release 1b is merged.*
+*An agent can run their support from this. Decisions from the Release 2 grilling (21 Dec) are in `docs/requirements/baseline.md` §1d and ADR-0002. The design session for the app's layout is done (21 Dec): `docs/DESIGN.md` "The app (Release 2)" and the canvas linked there. Next: `/to-spec`. Building starts once Release 1b is merged.*
 
 - [ ] A database for each workspace, made when its email is verified (ADR-0002)
 - [ ] Create a ticket for a customer; gapless per-workspace ticket numbers from #1
@@ -57,7 +57,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] Ticket page: public reply vs internal note, clearly different; "Not emailed" until Release 3 (WS-03)
 - [ ] Statuses New, Open, Pending, On-hold, Solved (Closed comes with rules); priority, assignee
 - [ ] Ticket history in the timeline (who, what, when, before and after) (TKT-02)
-- [ ] Customer page and Customers list (WS-08)
+- [ ] Customer page and Customers list, with a New customer button (WS-08)
 - [ ] Search tickets and customers (TKT-08)
 - [ ] Soft delete + 30-day restore, then deleted for good (TKT-09)
 - [ ] Data region at sign-up: EU or UK. *After the workspace databases and #50. Owner: create the London Neon project and add its connection string in Vercel before merge.*

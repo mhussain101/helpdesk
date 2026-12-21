@@ -2,8 +2,10 @@
 
 How the app looks and behaves on screen. The owner decided all of it on 20 Dec 2026 (baseline §1c);
 the pictures are on the sign-up canvas: https://claude.ai/artifact/KM5etHbxf6jNkRA26qqemA
-(rows "Combined design" and "States"). This file replaces the old 766-line DESIGN.md, which is kept
-only in the archive.
+(rows "Combined design" and "States"). The app's own screens (Release 2) were decided on 21 Dec 2026 and are on
+the "Agreed layout" page of the app-layout canvas: https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. They carry
+over the four-pane layout the owner agreed on 10–11 Dec, in the 20 Dec look. This file replaces the old 766-line
+DESIGN.md, which is kept only in the archive.
 
 If a screen needs something this file doesn't cover, ask the owner and add the answer here. Don't invent a rule.
 
@@ -41,13 +43,21 @@ Every value is a token in `src/app/globals.css` (`@theme`). Components use the t
 | `pill-available-text` | #166534 | #86EFAC | Text, outline and tick of the "Available" pill | 6.5 / 10.9 on its fill |
 | `pill-taken` | #FEE2E2 | #3B1219 | Fill of the "Taken" pill | |
 | `pill-taken-text` | #991B1B | #FCA5A5 | Text, outline and X of the "Taken" pill | 6.8 / 8.6 on its fill |
+| `line` | #E4E1EE | #2A2440 | 1 px borders inside the app: panes, rows, sheet edges, menus | |
+| `message-fill` | #F3F1F9 | #241F33 | A customer's message in a ticket | `ink` 15.6 / 13.5; `muted` 8.2 / 6.7 |
+| `note-fill` | #FFFBEB | #2B2410 | An internal note, and the composer in note mode | `ink` 16.9 / 13.1 |
+| `note-edge` | #FDE68A | #7C5E14 | 1 px solid edge of a note (the lock and the words carry the meaning) | |
+| `note-text` | #92400E | #FCD34D | The lock icon and "Internal note" label | 6.8 / 10.7 on `note-fill` |
+| `scrim` | rgba(28,21,48,0.32) | rgba(0,0,0,0.55) | Behind a side sheet | |
+| `float-shadow` | 0 12px 40px rgba(28,21,48,0.18) | none, a 1 px `line` ring | Side sheets and menus | |
 
 In light mode `accent` and `accent-text` are the same violet. In dark mode they split: a violet dark enough to
 hold white button text is only 3.0:1 as text on a dark card, so links and focus use the lighter `accent-text`.
 In both modes each button step is at least 1.4× darker than the one before (dark: 1.47×, then 1.72×).
 
 **Violet means "needs you".** `accent` and `accent-text` are only for what a person can act on: the main button, links,
-focus, the selected row, and the Waiting badge (a ticket waiting on us). Never use it for decoration.
+focus, the selected row, and the New badge (a ticket nobody has looked at yet). Waiting keeps its colours for
+chat in Release 6. Never use it for decoration.
 
 **Never colour alone.** Every state also has a word or a shape: a tick or an X beside a rule, "Taken"
 in the pill, the message under a field, the 3 px bar on a selected row.
@@ -55,7 +65,8 @@ in the pill, the message under a field, the 3 px bar on a selected row.
 ### Dark mode
 
 - Follows the device's light/dark setting. A System / Light / Dark switch, saved per person, comes later with its
-  own ticket (where it sits is not decided yet); build the tokens so that switch only has to set the mode.
+  own ticket; build the tokens so that switch only has to set the mode. It sits in the avatar menu as
+  "Appearance: System / Light / Dark" (on phones, under More). Pages outside the app always follow the device.
 - A card alone on a page has no shadow in dark mode (it can't be seen); it gets a 1 px `card-edge` border instead.
 - The sign-up panel keeps `accent-deep` in both modes.
 
@@ -68,8 +79,10 @@ outline in its text colour** (so its shape shows even where the pale fill doesn'
 | --- | --- | --- | --- | --- |
 | Available | #DCFCE7 | #166534 | tick | 6.5 |
 | Taken | #FEE2E2 | #991B1B | X | 6.8 |
+| New | #EDE9FE | #5B21B6 | #6D28D9 | 7.6 |
 | Open | #ECFDF5 | #065F46 | #059669 | 7.3 |
 | Pending | #DBEAFE | #1E40AF | #2563EB | 7.2 |
+| On-hold | #CFFAFE | #155E75 | #0891B2 | 6.5 |
 | Waiting | #EDE9FE | #5B21B6 | #6D28D9 | 7.6 |
 | Solved | #F1F5F9 | #475569 | #64748B | 6.9 |
 | Due soon | #FEF3C7 | #92400E | #D76F04 | 6.4 |
@@ -81,15 +94,21 @@ Dark mode: a dark fill with a light text, outline and dot (the dot takes the tex
 | --- | --- | --- | --- |
 | Available | #0F2A1A | #86EFAC | 10.9 |
 | Taken | #3B1219 | #FCA5A5 | 8.6 |
+| New | #2A1F4A | #C4B5FD | 8.2 |
 | Open | #0B2A22 | #6EE7B7 | 10.1 |
 | Pending | #13233F | #93C5FD | 8.7 |
+| On-hold | #0B2A33 | #67E8F9 | 10.4 |
 | Waiting | #2A1F4A | #C4B5FD | 8.2 |
 | Solved | #232736 | #CBD5E1 | 10.0 |
 | Due soon | #33240A | #FCD34D | 10.4 |
 | Overdue | #3B1219 | #FCA5A5 | 8.6 |
 
-The dot is 8 px and `aria-hidden`; the word is what the badge says. New, On-hold and Closed have no
-colours yet: decide them with the ticket that first shows them.
+The dot is 8 px and `aria-hidden`; the word is what the badge says. New uses Waiting's violet (decided 21 Dec):
+Waiting is a chat status and won't share a screen with New until Release 6. On-hold is cyan. Closed isn't shown
+until Release 7 and has no colours yet.
+
+**Priority** is not a badge. A row shows it only for High (a chevron and "High" in `ink`, 13 px semibold) and
+Urgent (a double chevron and "Urgent" in `danger`, 13 px bold); Low and Normal show nothing.
 
 ## Type
 
@@ -100,25 +119,32 @@ colours yet: decide them with the ticket that first shows them.
 - Both fonts are bundled with the app through `next/font` and served from our own domain. Never load a
   font from another host at run time.
 - The chat widget uses the system font; emails use system fonts (`-apple-system, "Segoe UI", Roboto, sans-serif`).
-- Sizes: page title 44 px desktop, 30 px phone; panel headline 38 px desktop, 22 px phone; body and fields
-  16 px (never smaller in a field, or iPhones zoom in); labels 14 px semibold; help text and pills 13 px.
+- Sizes on the pages outside the app: page title 44 px desktop, 30 px phone; panel headline 38 px desktop, 22 px
+  phone; body and fields 16 px (never smaller in a field, or iPhones zoom in); labels 14 px semibold; help text and
+  pills 13 px.
+- Sizes inside the app: page title (the `h1`) 24 px; a pane's title (`h2`, e.g. "Inbox" beside an open ticket)
+  Inter 600 18 px; messages and body 15 px; rows and table cells 14 px; fields still 16 px; labels 14 px semibold;
+  help text, times, pills and history lines 13 px.
 - Sentence case everywhere. Never Title Case or all capitals.
 
 ## Shape and depth
 
-- **Buttons**: fully rounded (pill), 50 px high on sign-up and the other single-card pages. Sizes inside the
-  app are set with the Release 2 tickets.
-- **Fields** (input, select): 12 px radius, 46 px high, 1.5 px `field-border`; 2 px `danger` when in error.
+- **Buttons**: fully rounded (pill), 50 px high on sign-up and the other single-card pages. Inside the app: 40 px,
+  or 36 px for small ones (in list and pane headers, Next and Previous, Edit and Delete); 44 px on phones.
+- **Fields** (input, select): 12 px radius, 1.5 px `field-border`; 2 px `danger` when in error. 46 px high on the
+  pages outside the app; inside the app 40 px (36 px for the Status, Priority and Assignee menus on a ticket),
+  44 px on phones.
+- **Tap targets** on phones are at least 44 × 44 px.
 - **Cards**: 20 px radius on desktop, 16 px on phones.
 - **Shadow** `0 8px 30px rgba(60,30,120,0.10)` only on a card that stands alone on a page (sign-up,
   sign-in, password reset, the holding page, dialogs); in dark mode a 1 px `card-edge` border instead.
-  Cards inside the app are flat with a 1 px border.
+  Cards inside the app are flat with a 1 px border. Side sheets and menus float with `float-shadow`.
 
 ## Buttons
 
 - **Label centred** with flex (`inline-flex items-center justify-center`), a fixed height and `leading-none`,
   so the text can never sit off-centre.
-- Says what will happen: a verb, or a verb and a noun ("Create workspace", "Send reply"). Never "Submit",
+- Says what will happen: a verb, or a verb and a noun ("Create workspace", "Add reply"). Never "Submit",
   "OK" or "Continue".
 - One primary (violet) button per card or area; other actions are outline or text buttons.
 - **Outline button**: the same pill, with a 1.5 px `accent-text` edge and `accent-text` label (hover:
@@ -184,6 +210,134 @@ With reduced motion asked for, the 1 px move and the glow transition are dropped
 - Page titles on the pages outside the app are centred on every screen size.
 - Nothing scrolls sideways at 320 px wide or at 200% zoom. Every tap target is at least 24 × 24 px; aim for 44 px on phones.
 
+## The app (Release 2)
+
+Decided by the owner on 21 Dec 2026 (design consultation, Q1–Q30); the pictures are the "Agreed layout" page of
+https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 px, then the phone version drawn.
+
+### Panes and widths
+
+- **Four panes** on `page`, 16 px apart: the icon **rail** (72 px), the **list** (380 px), the **open item** (at
+  least 460 px, takes the rest) and the **customer panel** (300 px). Each pane is a flat `surface` card with a
+  1 px `line` border and 16 px corners.
+- **1280 px and wider**: all four.
+- **1024–1279 px**: the customer panel becomes a 480 px side sheet, opened by a "Customer" button in the ticket's
+  header.
+- **768–1023 px**: one pane at a time beside the rail; an open ticket has "Back to inbox" at its top.
+- **Under 768 px (phone)**: the same, with no rail; a 64 px bottom bar instead (Inbox, Customers, More). More holds
+  the avatar menu's items.
+
+### Rail and avatar menu
+
+- The ChatNow mark at the top, then **Inbox** and **Customers** as icon links (with their names as labels and a
+  tooltip; the current one has `aria-current="page"`, the `selected-row` fill and `accent-text` icon). Nothing else
+  until those areas exist.
+- Your avatar (initials) at the bottom opens a menu: your name and email, the workspace name and address,
+  "Your recent sign-ins", Appearance (when its ticket ships), then "Sign out".
+
+### The list pane
+
+- Header, top to bottom: the title ("Inbox" or "Customers") with the pane's primary button on its right
+  (**New ticket**, or **New customer**), 36 px; the search box (40 px, a search icon, "Ctrl K" or "⌘K" shown in
+  it, which is the only keyboard shortcut in Release 2); then, in the inbox, the **Status** and **Sort** menus side
+  by side. Search and New ticket are always on screen here; there is no app header (amends §1d's "app header").
+- **Status menu**: All statuses (the default), New, Open, Pending, On-hold, Solved; a separator; **Deleted tickets**.
+  No counts. The button reads "Status: All".
+- **Sort menu**, each with one fixed direction: Updated, newest first (default); Priority, Urgent first;
+  Requester, A to Z; Status, New to Solved; Assignee, A to Z with Unassigned first; Number, newest first.
+  The button reads "Sort: Updated". Status and sort are in the URL.
+- **Ticket rows**, 76 px: line 1 the subject (14 px semibold, cut off with an ellipsis) and the time (13 px
+  `muted`); line 2 "#132 · Priya Shah · Unassigned" in 13 px `muted`, then the priority (High and Urgent only) and
+  the status badge. The selected row has the `selected-row` fill and a 3 px `accent-text` bar on its left. Rows are
+  divided by 1 px `line`.
+- **Footer**: "1–50 of 64" in 13 px `muted`, with Previous and Next as 36 px outline buttons, each shown only when
+  it goes somewhere.
+- **Customers rows**, 64 px: the name (or the email when there is no name) in 14 px semibold, then the email in
+  13 px `muted`. Same header without the Status and Sort menus; same footer.
+
+### The open ticket
+
+- **Header**: a 13 px `muted` line ("#132 · created 21 Dec by Aisha Khan") with **Edit** (a text button, words not
+  an icon; edits the subject in place) and **Delete** (outline, in `danger`) on its right; then the subject as the
+  screen's `h1` (Space Grotesk 700, 24 px); then three 36 px menus in a row: **Status**, **Priority**, **Assignee**.
+  When nothing is open, "Inbox" becomes the `h1`.
+- No tabs for open tickets until Release 6.
+- **Thread** (a list, oldest first), between the header and the composer:
+  - a customer's message on `message-fill`, 12 px corners, the name in 14 px semibold and the time in `muted`;
+    "Added by Aisha Khan" under it when staff typed it in;
+  - a public reply on `surface` with a 1 px `line` border, with "Not emailed" in 13 px `muted` until Release 3;
+  - an internal note on `note-fill` with a 1 px solid `note-edge`, a lock icon and the words "Internal note" in
+    `note-text`;
+  - a **history line**: centred, 13 px `muted`, no icon, the actor and the before and after values in semibold
+    `ink`: "**Aisha Khan** changed status from **New** to **Pending** · 09:31".
+- **Composer**, pinned at the bottom: Reply / Internal note as a segmented control, then the text box (16 px).
+  - Reply: under the box "Then set status to [Pending]" and **Add reply**; "Replies aren't emailed yet." in 13 px
+    `muted`. The button becomes "Send reply" with Release 3.
+  - Internal note: the box turns `note-fill` with a `note-edge` border, no status menu, the button reads **Add note**.
+  - Enter adds a new line; only the button sends.
+
+### Customer panel and customer page
+
+- **Customer panel** (beside an open ticket): the name, email and phone (read-only), then their other tickets
+  (number, subject, status, date), with **Open customer** and **Change customer**.
+- **Customers** in the rail puts the Customers list in the list pane and the customer's page in the main pane:
+  "Customer since 3 Oct" and the name as `h1`; then the details form (Name (optional), Email, Phone (optional),
+  **Save changes**) beside their tickets as a table (#, Subject, Status, Updated), with a **New ticket** outline
+  button that opens the form with their email filled in.
+
+### Side sheets
+
+- **New ticket** and **New customer** open a 480 px side sheet from the right over a `scrim`; full screen on
+  phones. Title (20 px bold) and a Close button at the top, the form, then the primary button and Cancel at the
+  bottom. Escape and Close shut it; nothing is saved.
+- **New ticket**: Customer email (a known one shows "Known customer: **Priya Shah**" in `success` under it; a new
+  one shows "New customer: they're added when you create the ticket." and a Customer name (optional) field), Subject,
+  Customer's message (help: "In their words. It shows as their message, marked "Added by Aisha Khan"."), then
+  Priority and Assignee side by side. The button reads **Create ticket**.
+- **New customer** (from the Customers list header): Email (required), Name (optional, up to 100 characters, help
+  "Shown instead of the email when there is one."), Phone (optional). The button reads **Add customer**. A used
+  email (ignoring case) is refused under the field: "Another customer has that email." with a link to that
+  customer. After adding, the sheet closes, the new customer is selected in the list and their page opens with
+  "No tickets yet" and New ticket.
+
+### Search
+
+- Results replace the list, grouped as **Tickets** then **Customers**, each with a 13 px bold `muted` heading and
+  its count ("Tickets · 3"). A ticket that matched on its text shows the matching words in line 2 with the search
+  word in semibold. The box shows "Clear search".
+- Choosing a customer opens their page in the main pane; the rail stays on Inbox.
+- No match: 'No tickets or customers match "refund".' with **Clear search**.
+
+### Deleting and restoring
+
+- **Delete** has no dialog. The ticket goes at once and an alert bar at the top of the main pane says
+  "Ticket #120 deleted. It's deleted for good in 30 days." with **Undo** (`role="status"`). Under it,
+  "No ticket open."
+- **Deleted tickets** (the last Status choice) lists them with line 2 "#120 · Aisha Khan · Deleted for good in
+  30 days" and a 32 px outline **Restore** button; the footer says "Deleted tickets stay 30 days, then they're gone
+  for good."
+
+### Empty states
+
+A line in 16 px semibold, a second in 14 px `muted`, and at most one button, centred in the pane.
+
+- Empty inbox: "No tickets yet." / "When customers get in touch, their requests appear here." with **New ticket**.
+- Nothing open: "No ticket open." / "Choose one from the list."
+- A status with no tickets: "No On-hold tickets." with **Show all statuses** (outline).
+- Empty Customers list: "No customers yet." / "Customers are added when you create a ticket, or here." with
+  **New customer**.
+
+### Phone
+
+- **Inbox**: the list fills the screen under the full header (title and New ticket, search, Status and Sort), all
+  44 px; the bottom bar below.
+- **Ticket**: "Back to inbox" at the top; the meta line with Edit and Delete; the subject; Status, Priority and
+  Assignee as full-width 44 px menus; a full-width **Customer: Priya Shah** button that opens the panel full screen;
+  the thread; the composer pinned above the keyboard.
+- **New ticket** and **New customer**: full screen, Close at the top right, the primary button full width at the
+  bottom with Cancel under it.
+- **Customer page**: "Customers" back link, the details form, then their tickets as a list.
+
 ## Words
 
 - The product is **ChatNow** in the logo, page titles (`<title>`, e.g. "Sign in · ChatNow") and emails, until
@@ -209,9 +363,6 @@ isn't the person's own action is announced politely.
 
 ## Not decided yet
 
-- Where the dark mode switch sits (with Settings, or also on the pages outside the app).
-- Colours for the New and On-hold badges (Release 2 design session). New takes the violet "needs you" meaning
-  from Waiting, which stays a chat status for Release 6; Closed isn't shown until Release 7 (baseline §1d).
-- The app's own layout (navigation, inbox list, open ticket, where its page titles sit, control sizes),
-  designed with the Release 2 tickets.
+- Colours for the Closed badge (not shown until Release 7).
+- A set of keyboard shortcuts beyond Ctrl K / ⌘K (its own ticket later).
 - Whether the "every string externalised" rule (baseline §4, i18n) still stands.
