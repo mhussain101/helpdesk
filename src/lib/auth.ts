@@ -8,6 +8,7 @@ import { isNewestLink, rememberNewestLink } from "@/features/auth/verification-e
 import { IDLE_SIGN_OUT_SECONDS } from "@/features/auth/session-cookie";
 import { clearWrongPasswords, countWrongPassword, isLocked, LOCKED_CODE } from "@/features/auth/lockout";
 import { countFailedSignIn, isIpBlocked, TOO_MANY_TRIES_CODE } from "@/features/auth/ip-limit";
+import { closeExpiredSessions, recordFailedSignIn, recordSessionEnd, recordSignIn, type RequestOrigin } from "@/features/auth/sign-in-audit";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { organization } from "better-auth/plugins/organization";
@@ -114,6 +115,11 @@ function clientIp(ctx: { request?: Request; headers?: Headers; context: { option
   return getIP(ctx.request ?? ctx.headers ?? new Headers(), ctx.context.options);
 }
 
+/** Where a request came from, for the sign-in audit rows (#43). */
+function requestOrigin(ctx: Parameters<typeof clientIp>[0]): RequestOrigin {
+  return { ipAddress: clientIp(ctx), userAgent: (ctx.headers ?? ctx.request?.headers)?.get("user-agent") || null };
+}
+
 async function refuseUnverifiedSession(ctx: Parameters<typeof getSessionFromCtx>[0] & { path: string }) {
   if (OPEN_TO_UNVERIFIED.has(ctx.path)) return;
   const current = await getSessionFromCtx(ctx, { disableRefresh: true });
@@ -142,6 +148,29 @@ export function createAuth(
     // Idle sign-out (#13): each request at least 5 minutes after the last refresh restarts the 12 hours, so a
     // session ends between 11h55m and 12h after its last activity. src/proxy.ts rolls the browser's cookie too.
     session: { expiresIn: IDLE_SIGN_OUT_SECONDS, updateAge: SESSION_REFRESH_SECONDS },
+    // Sign-in audit rows (#43): every session opened, however it was opened, and every session ended.
+    databaseHooks: {
+      session: {
+        create: {
+          // A sign-in first closes the person's sessions that expired unseen (12 hours idle).
+          before: async (session) => {
+            await closeExpiredSessions(db, session.userId);
+          },
+          after: async (session) => {
+            await recordSignIn(db, session);
+          },
+        },
+        // Every session ended: Sign out, a password reset, or an expired one found on its next request.
+        delete: {
+          after: async (session, ctx) => {
+            await recordSessionEnd(db, session, {
+              path: ctx?.path ?? null,
+              request: ctx ? requestOrigin(ctx) : { ipAddress: null, userAgent: null },
+            });
+          },
+        },
+      },
+    },
     // Sign-in works before verification, but opens only a restricted session: requireUser sends such a
     // person to the holding page, and unverifiedSessionGuard closes the rest of /api/auth to them.
     // Sign-up itself opens no session (autoSignIn: false).
@@ -176,6 +205,7 @@ export function createAuth(
         if (ip && (await isIpBlocked(db, ip))) throw tooManyTriesError();
         // Lockout (#11): a locked account is refused before the password is even checked.
         if (typeof ctx.body?.email === "string" && (await isLocked(db, ctx.body.email.toLowerCase()))) {
+          await recordFailedSignIn(db, { email: ctx.body.email.toLowerCase(), event: "locked", ...requestOrigin(ctx) });
           throw lockedError();
         }
       }),
@@ -189,6 +219,7 @@ export function createAuth(
         // A wrong email or password. (Attempts refused by the before hook never get here, so aren't counted.)
         const ip = clientIp(ctx);
         if (ip) await countFailedSignIn(db, ip);
+        await recordFailedSignIn(db, { email, event: "wrong-password", ...requestOrigin(ctx) });
         // The 5th wrong password in a row locks the account, and already says so.
         if (await countWrongPassword({ db, mailer, resetPageLink: appLink("/forgot-password") }, email)) throw lockedError();
       }),

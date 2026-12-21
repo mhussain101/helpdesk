@@ -567,3 +567,49 @@ test("the sign-up page, and no other, warns that this is a demo environment", { 
     await expect(notice).toBeHidden();
   }
 });
+
+test("the inbox links to your recent sign-ins, which lists sign-ins, a wrong password and a sign-out, newest first", { tag: "@TC-43-01" }, async ({
+  browser,
+}: {
+  browser: Browser;
+}) => {
+  // A browser with a known address and user-agent (locally the app reads the address from x-forwarded-for).
+  const ip = `198.18.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}`;
+  const page = await (
+    await browser.newContext({
+      extraHTTPHeaders: { "x-forwarded-for": ip },
+      userAgent:
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    })
+  ).newPage();
+  const email = `audit-${Date.now()}@example.com`;
+  await signUp(page, email);
+  // The verification link signs this browser in.
+  await page.goto(await linkFor(email));
+  await expect(page).toHaveURL(/\/inbox$/);
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill("wrong-horse-9");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByText("Email or password is wrong")).toBeVisible();
+  await signIn(page, email);
+  await expect(page).toHaveURL(/\/inbox$/);
+
+  await page.getByRole("link", { name: "Your recent sign-ins" }).click();
+  await expect(page).toHaveURL(/\/recent-sign-ins$/);
+  await expect(page.getByRole("heading", { name: "Your recent sign-ins" })).toBeVisible();
+  await expect(page.getByText("Times are in Europe/London.")).toBeVisible();
+  const rows = page.getByRole("listitem");
+  await expect(rows).toHaveCount(4);
+  const events = ["Signed in", "Wrong password", "Signed out", "Signed in"];
+  for (const [i, event] of events.entries()) {
+    await expect(rows.nth(i)).toContainText(event);
+    await expect(rows.nth(i)).toContainText(`${ip} · Chrome on macOS`);
+    await expect(rows.nth(i).locator("time")).toHaveText(/^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}$/);
+  }
+
+  await page.getByRole("link", { name: "Back to inbox" }).click();
+  await expect(page).toHaveURL(/\/inbox$/);
+});

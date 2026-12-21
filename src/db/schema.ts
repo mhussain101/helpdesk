@@ -2,7 +2,7 @@
 // workspace tables (organization, member, invitation) follow the layout Better Auth expects.
 // "Organization" is Better Auth's name for what the product calls a workspace.
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
@@ -165,6 +165,29 @@ export const emailsSentToAddress = pgTable("emails_sent_to_address", {
   email: text("email").primaryKey(),
   sentAt: timestamp("sent_at", { withTimezone: true }).array().notNull().default(sql`'{}'`),
 });
+
+// Sign-in audit rows (#43, D8, D9): each sign-in, failed sign-in and sign-out of a staff member. Kept by
+// features/auth/sign-in-audit. They belong to the person, not to a workspace (ADR-0001), and are kept until Release 10
+// sets a retention period. userAgent is kept as the browser sent it; the page names the browser when it reads it.
+// sessionId: the session a sign-in opened or a sign-out ended (none for a failed sign-in). A session ends only once.
+export const signInEvent = pgTable(
+  "sign_in_event",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    event: text("event").notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    sessionId: text("session_id"),
+  },
+  (t) => [
+    index("sign_in_event_user_id_at_idx").on(t.userId, t.at),
+    uniqueIndex("sign_in_event_one_end_per_session").on(t.sessionId).where(sql`event <> 'signed-in'`),
+  ],
+);
 
 // Per-IP sign-in limit (#12): failed sign-ins from one IP address in its current 15-minute window, which starts at
 // its first failure. Kept by features/auth/ip-limit; a row is deleted once its window has passed.

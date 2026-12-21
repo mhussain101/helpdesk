@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { addressDomain } from "@/features/auth/address-availability";
 import { signOutAction } from "@/features/auth/actions";
-import { linkClass, PageTitle } from "@/components/ui";
+import { linkClass, PageTitle, TextLink } from "@/components/ui";
 import { requireUser } from "@/features/auth/current-user";
 
 export const metadata: Metadata = { title: "Inbox · ChatNow" };
@@ -28,8 +28,9 @@ async function Inbox() {
             </span>
           )}
         </div>
-        <div className="flex items-center gap-4 text-sm">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
           <span className="text-muted break-all">{user.email}</span>
+          <TextLink href="/recent-sign-ins">Your recent sign-ins</TextLink>
           <form action={signOutAction}>
             <button type="submit" className={linkClass}>
               Sign out

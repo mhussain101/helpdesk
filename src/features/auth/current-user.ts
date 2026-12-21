@@ -13,7 +13,7 @@ import { PENDING_COOKIE, holdingPageFor, holdingPageView, pendingEmail, pendingU
 export type CurrentUser = {
   id: string;
   email: string;
-  workspace: { id: string; name: string; slug: string; role: string } | null;
+  workspace: { id: string; name: string; slug: string; role: string; timezone: string | null } | null;
 };
 
 /** The signed-in user and their workspace, or a redirect to sign-in. */
@@ -35,7 +35,13 @@ export async function requireUser(): Promise<CurrentUser> {
   if (holdingPage) redirect(holdingPage);
 
   const [workspace] = await db
-    .select({ id: organization.id, name: organization.name, slug: organization.slug, role: member.role })
+    .select({
+      id: organization.id,
+      name: organization.name,
+      slug: organization.slug,
+      role: member.role,
+      timezone: organization.timezone,
+    })
     .from(member)
     .innerJoin(organization, eq(member.organizationId, organization.id))
     .where(eq(member.userId, session.user.id))
