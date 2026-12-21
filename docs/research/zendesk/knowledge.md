@@ -6,8 +6,9 @@ Sources: Zendesk's public help centre (support.zendesk.com) and developer API re
 (developer.zendesk.com, including the Help Center OpenAPI file) only. No login, no trial, no third-party sites.
 Every row cites its page; the links are collected at the end of this file. Everything is written in our own
 words; API field names are listed as facts. A few pages were read only through a search engine's extract of
-them; they are marked † in the Sources list. One page (the new article editor guide) asked for a sign-in and
-was skipped.
+them; they are marked † in the Sources list. One page (the new article editor guide) is limited to Zendesk's
+early access programme: it returns "not authorised" even when signed in, so it was skipped. Its public troubleshooting
+companion ([hc/new-editor-troubleshoot]) was read instead.
 
 **Summary.** Zendesk Knowledge (once called Guide) is a help centre per brand built from **categories**, **sections**
 (nested up to 5 levels on Enterprise) and **articles**, each with one **translation** per enabled language. An
@@ -23,8 +24,8 @@ an optional community forum. Agents use it from a Knowledge section in the ticke
 quote, create, request or flag an article). Much depth is plan-gated or sized for big accounts (300 brands,
 federated search crawlers, 100 page templates, 200 segments). For ChatNow, baseline Slice 8 (KB-01 to KB-08,
 WEB-02) settles the core for Release 8; the request form and portal are Release 3 (WEB-01, WEB-03, WEB-05; see
-[support.md](support.md) for the ticket side). Of the 201 features inventoried below, 49 are placed in a release by
-the roadmap or baseline (37 Release 8, 9 Release 3, 1 each Release 5, 7 and 9), 131 are Owner to decide (grouped
+[support.md](support.md) for the ticket side). Of the 202 features inventoried below, 49 are placed in a release by
+the roadmap or baseline (37 Release 8, 9 Release 3, 1 each Release 5, 7 and 9), 132 are Owner to decide (grouped
 into the 41 questions in section 6) and 21 are Not planned. Nothing is Built.
 
 ChatNow column key: **Built** (done in Release 1/1b), **Release N** (where the roadmap or baseline puts it:
@@ -72,9 +73,10 @@ cite the baseline rule.
 | Code blocks | Pre-formatted code with a language selector. | Owner to decide | [hc/toolbar] |
 | Article components | Callouts (info, warning, error, tip), accordions, tabs, horizontal line, HTML block. | Owner to decide | [hc/toolbar] |
 | Images | Insert from file browser; 20 MB per image; inline images are attachments flagged `inline`. | Owner to decide | [hc/toolbar], [api/attachments] |
-| Embeds | YouTube, Vimeo and other allow-listed iframe domains embed without extra settings; anything else needs "Display unsafe content". | Owner to decide | [hc/videos], [hc/supported-html] |
+| Embeds | YouTube, Vimeo and other allow-listed iframe domains embed without extra settings; anything else needs "Display unsafe content". The new editor accepts iframe embeds only (no script tags, plain links or custom divs) and sizes them to full width by default. | Owner to decide | [hc/videos], [hc/supported-html] |
 | HTML source view | Edit the article's HTML directly. | Owner to decide | [hc/toolbar], [hc/source-code] |
 | Markdown | Markdown formatting accepted in articles and content blocks. | Owner to decide | [hc/create-article], [hc/edit-article] |
+| New article editor (early access) | A replacement for the legacy editor, rolling out through an early access programme. Images get their own toolbar (style, width, a "break text" option), there's an HTML source view, and embeds go through Insert > Embed. Some legacy markup doesn't carry over (table-based image borders); there's no bulk migration tool, so old articles are fixed one by one. | Owner to decide (Release 8 builds one editor; nothing to migrate) | [hc/new-editor-troubleshoot] |
 | HTML sanitising | Unsafe tags (script, form, input, object, embed, style and others) are stripped when rendering; an admin can allow them. | Owner to decide (SEC: strict CSP) | [hc/source-code], [hc/settings] |
 | Attachments | Files listed under the article; 20 MB each, 500 per article; per-account media caps by plan (15,000 to 150,000). | Owner to decide (TKT-04 has 20 MB and a file-type list for tickets) | [api/attachments], [hc/limits] |
 | Content blocks | Reusable fragments (text, tables, code, media) inserted into many articles; editing one updates all; 25 per article, used in up to 500 articles, 5,000 per account; Enterprise. | Not planned | [hc/content-blocks], [hc/limits] |
@@ -661,6 +663,7 @@ Listed neutrally; each is a fact about Zendesk next to what the baseline already
 [hc/create-article]: https://support.zendesk.com/hc/en-us/articles/4408839258778-Creating-articles-in-the-knowledge-base
 [hc/edit-article]: https://support.zendesk.com/hc/en-us/articles/9185667124506-Editing-articles-in-the-knowledge-base
 [hc/toolbar]: https://support.zendesk.com/hc/en-us/articles/4408839186586-Help-center-editor-toolbar-reference
+[hc/new-editor-troubleshoot]: https://support.zendesk.com/hc/en-us/articles/9945319548954-Troubleshooting-issues-with-images-and-videos-in-the-new-article-editor
 [hc/source-code]: https://support.zendesk.com/hc/en-us/articles/4408824584602-Editing-the-source-code-of-help-center-articles †
 [hc/supported-html]: https://support.zendesk.com/hc/en-us/articles/6644509092378-Supported-HTML-for-help-center-articles †
 [hc/videos]: https://support.zendesk.com/hc/en-us/articles/4408829384986-Inserting-videos-and-embedded-files-in-articles-and-content-blocks †
