@@ -50,6 +50,7 @@ Locally, Claude Code runs commands in a macOS sandbox. Use these forms so nothin
 - Keep sessions short to save tokens. At each natural break (a ticket or PR done, a planning phase done, a switch to
   unrelated work, or a long session), tell the owner unasked: "Good point to start a new session", with a one-line
   prompt to paste into it. Keep everything a new session needs in the repo and GitHub, never only in the chat.
+- After opening a PR, turn on Auto-fix for it (`ccd_pr` `set_monitor`, `auto_fix` and `address_comments` on), without asking.
 
 ## Test scripts
 
