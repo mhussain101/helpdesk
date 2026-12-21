@@ -1,9 +1,16 @@
 # Runs on every pull request and every push to main. main only accepts a PR when "checks" passes.
 # No secrets and no database server needed: tests use PGlite (Postgres inside Node).
+#
+# Daily batch (docs/adr/0003-a-daily-batch-into-main.md):
+# - A ticket PR into a batch/* branch runs lint, typecheck, unit tests and only the Playwright tests whose
+#   @TC-… tags its diff adds or changes. The full suite runs once per day, on the batch PR.
+# - The batch PR into main is a draft all day, and drafts skip this job. Marking it ready runs the full suite.
+# - Every other PR, and every push to main, runs the full suite as before.
 name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
 
@@ -16,10 +23,13 @@ permissions:
 
 jobs:
   checks:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # a ticket PR diffs against its batch branch to find its tags
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
@@ -28,8 +38,35 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+
+      - name: Pick the Playwright tests to run
+        id: e2e
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [[ "$BASE_REF" != batch/* ]]; then
+            echo "Full suite."
+            echo "grep=" >> "$GITHUB_OUTPUT"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          tags=$(git diff "origin/$BASE_REF...HEAD" -- e2e | grep -E '^\+' | grep -oE '@TC-[0-9]+-[0-9]+' | sort -u | paste -sd'|' -)
+          if [ -z "$tags" ]; then
+            echo "Ticket PR into $BASE_REF adds or changes no tagged Playwright test: skipping end-to-end tests."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Ticket PR into $BASE_REF: running $tags"
+            echo "grep=$tags" >> "$GITHUB_OUTPUT"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.e2e.outputs.run == 'true'
+        run: npx playwright install --with-deps chromium
+      - if: steps.e2e.outputs.run == 'true'
+        env:
+          GREP: ${{ steps.e2e.outputs.grep }}
+        run: |
+          if [ -n "$GREP" ]; then npm run test:e2e -- --grep "$GREP"; else npm run test:e2e; fi
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

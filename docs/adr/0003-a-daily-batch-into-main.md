@@ -1,0 +1,40 @@
+# A daily batch into main, with the full end-to-end suite once a day
+
+Every ticket used to be its own PR into `main`, and each one ran the full Playwright suite twice: on the owner's Mac
+before the PR was opened, and again in CI. At about 3 tickets an hour that wait became the bottleneck. The owner chose
+a daily batch at a grilling on 21 Dec 2026.
+
+## The decision
+
+- **One batch a day.** Each morning a branch `batch/YYYY-MM-DD` is cut from `main`, with a **draft** PR into `main`.
+- **Ticket PRs go into the batch, not `main`.** Each ticket branches from the batch tip and opens its PR into the
+  batch branch. Locally and in CI it runs `npm run check` plus only the Playwright tests its diff tags
+  (`@TC-<issue>-…`). The owner checks its Vercel preview, ticks its TC boxes and squash-merges it into the batch.
+- **At most 3 ticket PRs wait for the owner at once.** After each merge into the batch, the other open ticket PRs
+  rebase onto the new tip and resolve their own conflicts.
+- **The batch PR's description** collects a `closes #N` line and the ticked TC boxes for every ticket merged into
+  it, because GitHub only closes issues on a merge into `main`.
+- **End of day:** the owner says "close today's batch". Claude checks no ticket PR is still open into it, marks the
+  batch PR ready (the full suite runs) and turns on auto-merge with a **merge commit**. The desktop app's Auto-fix
+  watches it overnight on the owner's Mac (plugged in, keep-awake on).
+- **Overnight fixes are CI fixes only.** The Claude code review skips `batch/*` PRs, so Auto-fix is only woken by
+  failing checks and merge conflicts.
+- **When CI goes green, GitHub merges the batch into `main`** and Vercel deploys it. Issues close and the test sheet
+  syncs then.
+- **If it isn't green by morning,** Claude reverts the squash commits of the ticket(s) behind the failing tests on the
+  batch, so the rest goes green and merges. Those tickets go into the new day's batch as fresh PRs. Every day starts
+  from `main`.
+
+## Consequences
+
+- Production gets one release a day instead of one per ticket. A ticket checked at 10am reaches customers the next
+  morning.
+- Overnight fixes reach production without a human look. The owner accepts this while still testing every ticket by
+  hand on its preview, and will revisit it once confident enough to stop manual testing.
+- `main` keeps one squash commit per ticket under each day's merge commit, so the test sheet's "Added in PR" still
+  names the ticket's own PR.
+- `@claude implement this` on an issue must open its PR into the open batch branch, not `main` (CLAUDE.md says so).
+- Owner setup, once, in GitHub → Settings: allow merge commits; allow auto-merge; and require the `checks` status on
+  `main`. GitHub only offers that last one (branch protection or a ruleset) on a paid plan or a public repository for
+  private repos, and auto-merge only waits for CI when a check is required. Until then, the batch is merged by hand in
+  the morning once CI is green.

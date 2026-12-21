@@ -12,6 +12,9 @@ on:
 
 jobs:
   claude-review:
+    # Skip the daily batch PR into main (docs/adr/0003-a-daily-batch-into-main.md): each ticket PR into the batch was
+    # already reviewed, and Auto-fix wakes on review comments too, so overnight it should only fix CI failures.
+    if: ${{ !startsWith(github.head_ref, 'batch/') }}
     # Optional: Filter by PR author
     # if: |
     #   github.event.pull_request.user.login == 'external-contributor' ||

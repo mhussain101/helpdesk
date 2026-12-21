@@ -3,7 +3,7 @@
 Three rules:
 
 1. **Vertical slices only.** Every piece of work ends with something you can click on a real URL.
-2. **Production from day one.** Every PR gets a Vercel preview link. Merging to `main` deploys.
+2. **Production from day one.** Every PR gets a Vercel preview link. Each day's batch merges to `main` overnight and deploys.
 3. **You decide what, Claude decides how, CI decides whether.** You approve the spec and click through
    the preview. Claude writes the code and tests. GitHub Actions checks it.
 
@@ -15,28 +15,35 @@ Three rules:
 | 2. Spec | `/to-spec` | The conversation becomes a spec, filed as a GitHub issue |
 | 3. Split | `/to-tickets` | Thin tracer-bullet tickets with blocking links, each at most a day |
 | 4. Triage | `/triage` | Tickets labelled `ready-for-agent` (Claude can build it) or `ready-for-human` (you decide or do it) |
-| 5. Build | `/implement #<issue>`, or comment `@claude implement this` on the issue | Test-first, self-review, then a PR |
+| 5. Build | `/implement #<issue>`, or comment `@claude implement this` on the issue | Test-first, self-review, then a PR into today's batch. Only the ticket's own browser tests run, locally and in CI. |
 | 6. Check | — | CI goes green, Vercel posts a preview link. You click through the acceptance criteria, then each TC case listed in the PR description, ticking its box when it passes. Merging with every box ticked means "passed on preview". |
-| 7. Ship | press **Merge** | Vercel deploys to production |
+| 7. Batch | press **Squash and merge** | The ticket joins today's batch PR, which lists its issue and test cases |
+| 8. Ship | say "close today's batch" | The full browser suite runs on the batch, Auto-fix fixes failures overnight, and it merges itself and deploys once green |
 
 Side tools: `/diagnosing-bugs` for a bug, `/prototype` when unsure what a screen should be, `/ask-matt` when unsure which skill fits.
 Every Friday: `/improve-codebase-architecture`, then `/retro`.
 
 ## Your day
 
+Work ships in one batch a day (why: [ADR 0003](adr/0003-a-daily-batch-into-main.md)).
+
 **Morning, 15 minutes**
 Start on the [board](https://github.com/users/mhussain101/projects/1): the "Needs me" view lists what waits on you
 (`ready-for-human`, `needs-info`, anything with an Owner to-do), and the In review column is what to check on preview.
 
-1. Issues filtered by `ready-for-human`: answer or decide each one.
-2. Open PRs with green CI: open the Vercel preview, click through the acceptance criteria. Merge, or comment with `@claude` saying what's wrong.
+1. Check last night's batch PR merged. If it didn't, tell Claude "start today's batch": it pulls out the ticket(s)
+   behind the failing tests so the rest ships, and tells you which ones come back today.
+   Otherwise "start today's batch" just cuts a new `batch/<date>` from `main` with a draft PR.
+2. Issues filtered by `ready-for-human`: answer or decide each one.
 
-**Build block, 1–3 hours**
-3. Take the top `ready-for-agent` ticket in the current milestone and start it (`/implement #<n>` here, or `@claude` on the issue).
-4. While it runs, grill the next feature in another session. Keep 2–3 tickets ready ahead of Claude.
+**Build blocks, all day**
+3. Start tickets from the current milestone (`/implement #<n>`, one session each), up to 3 waiting for you at once.
+4. Each ticket PR into the batch with green CI: open its Vercel preview, click through its cases, then
+   **Squash and merge**, or comment with `@claude` saying what's wrong.
 
 **End of day, 5 minutes**
-5. Merge what's green and checked. Write one line in the milestone issue: what shipped today.
+5. Tell Claude "close today's batch". Leave the Mac plugged in with the Claude app open overnight.
+   Write one line in the milestone issue: what ships tonight.
 
 ## Release test run
 
@@ -64,12 +71,12 @@ Sheet: [Helpdesk — test scripts & results](https://docs.google.com/spreadsheet
 ## Rules of thumb
 
 - A ticket is at most a day. If it's bigger, run `/to-tickets` on it again.
-- No more than 2 PRs open at once. Finish before starting.
+- No more than 3 ticket PRs waiting for your check at once. Finish before starting.
 - If a day ends with nothing merged, the next morning's first job is to make the ticket smaller, not to add process.
 - New tool, service or abstraction: only when the ticket in hand can't be done without it.
 
 ## The safety system (all of it)
 
 - `main` is protected: changes arrive only by PR, and CI must pass.
-- Only you merge.
+- Only you merge ticket PRs. The batch merges itself overnight only because you said "close today's batch".
 - Claude never sees your passwords or API keys. Keys live in Vercel and GitHub settings.
