@@ -548,3 +548,22 @@ test("the landing page and sign-in show the new look in dark mode, with fonts fr
   expect(loaded.join()).toMatch(/Inter/);
   expect([...hosts]).toEqual(["localhost:3000"]);
 });
+
+test("the sign-up page, and no other, warns that this is a demo environment", { tag: "@TC-40-01" }, async ({ page }) => {
+  const notice = page.getByRole("note").filter({ hasText: "Demo environment, do not enter real customer data" });
+
+  await page.goto("/");
+  await expect(notice).toBeHidden();
+  await page.getByRole("link", { name: "Create your helpdesk" }).click();
+  await expect(page.getByLabel("Work email")).toBeVisible();
+  // A strip across the very top of the page, above the logo.
+  await expect(notice).toBeVisible();
+  expect((await notice.boundingBox())!.y).toBe(0);
+
+  // Hidden, not just absent: Next keeps the sign-up page mounted, hidden, after leaving it.
+  for (const path of ["/sign-in", "/forgot-password"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(notice).toBeHidden();
+  }
+});
