@@ -759,3 +759,53 @@ test("from one IP address, the holding page's 6th email-sending press in an hour
   await expect(elsewhere.getByRole("heading", { name: "Check your email" })).toBeVisible();
   await expect(elsewhere.getByText(`ip-c1-${stamp}@example.com`)).toBeVisible();
 });
+
+test("the email field finishes a provider's domain and offers to fix a typo, on sign-up and change email, without blocking", { tag: "@TC-46-01" }, async ({
+  page,
+}) => {
+  const name = `priya-${Date.now()}`;
+  const typo = `${name}@gmial.com`;
+  const fixed = `${name}@gmail.com`;
+
+  await page.goto("/sign-up");
+  const field = page.getByLabel("Work email");
+  // From the third letter after the @, the rest of the provider shows in grey; Tab fills it in.
+  await field.fill(`${name}@gm`);
+  await expect(page.getByText("il.com", { exact: true })).toHaveCount(0);
+  await field.pressSequentially("a");
+  await expect(page.getByText("il.com", { exact: true })).toBeVisible();
+  await field.press("Tab");
+  await expect(field).toHaveValue(fixed);
+  await expect(field).toBeFocused();
+  // hotmail ends in .com or .co.uk: only "mail" is offered, and the right arrow takes it too.
+  await field.fill(`${name}@hot`);
+  await expect(page.getByText("mail", { exact: true })).toBeVisible();
+  await field.press("ArrowRight");
+  await expect(field).toHaveValue(`${name}@hotmail`);
+
+  // A finished domain with a typo gets "Did you mean gmail.com?"; clicking it fixes only the part after the @.
+  await field.fill(typo);
+  await expect(page.getByText("Did you mean gmail.com?")).toBeVisible();
+  await page.getByRole("button", { name: "gmail.com" }).click();
+  await expect(field).toHaveValue(fixed);
+  await expect(page.getByText("Did you mean")).toHaveCount(0);
+
+  // Ignored, it never blocks: the sign-up goes through with the typo.
+  await field.fill(typo);
+  await page.getByLabel("Password").fill(password);
+  await page.getByLabel("Workspace name").fill("Smoke Test Co");
+  await page.getByLabel("Workspace address").fill(`smoke-${Math.random().toString(36).slice(2, 10)}`);
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await expect(page.getByText(typo)).toBeVisible();
+
+  // Change email offers the same fix for the address it opens with.
+  await page.getByRole("link", { name: "Change email address" }).click();
+  const changeField = page.getByLabel("Email address");
+  await expect(changeField).toHaveValue(typo);
+  await page.getByRole("button", { name: "gmail.com" }).click();
+  await expect(changeField).toHaveValue(fixed);
+  await page.getByRole("button", { name: "Save and send email" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await expect(page.getByText(fixed)).toBeVisible();
+});
