@@ -1,8 +1,9 @@
 # #6 Don't reveal existing accounts at sign-up
 Release: R1 · Requirements: Baseline §1a (never reveal who has an account), ADR-0001
 
-Signing up with an email that already has an account looks exactly like any sign-up. No workspace is created,
-and the address gets "You already have an account" instead of a verification email.
+Signing up with an email that already has an account looks exactly like any sign-up. No account is created, and the
+address gets "You already have an account" instead of a verification email. Since #44 the form is kept and its
+workspace address held, as for any sign-up, so "Change email address" works the same (see 044).
 
 ## TC-6-01 — Signing up again with a known email looks like any sign-up, and that address is told it has an account
 Type: Playwright

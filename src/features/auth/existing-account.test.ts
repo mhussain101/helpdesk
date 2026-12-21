@@ -1,5 +1,5 @@
-// Signing up with an email that already has an account (#6): the screen says nothing different, nothing is
-// created, and the address is told "You already have an account". Real Postgres (PGlite, in memory), the
+// Signing up with an email that already has an account (#6): the screen says nothing different, no account is
+// created (the form is kept and its workspace address held, #44), and the address is told "You already have an account". Real Postgres (PGlite, in memory), the
 // file-capturing mailer and a fake clock.
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -7,10 +7,11 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createPgliteDb, type Db } from "@/db/client";
-import { organization, user } from "@/db/schema";
+import { keptSignUpForm, member, organization, user } from "@/db/schema";
 import { createAuth, type Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
+import { addressAvailability } from "./address-availability";
 import { resendExistingAccountEmail } from "./existing-account";
 import { signUpOwner, type SignUpInput } from "./sign-up";
 import { getResendStatus } from "./verification-email";
@@ -61,22 +62,36 @@ describe("signing up with an email that already has an account", () => {
     expect(again).toEqual({ ok: false, fieldErrors: { workspaceAddress: "That address is taken" } });
   });
 
-  it("answers like a new sign-up, creates nothing, and leaves the workspace address free", async () => {
+  it("answers like a new sign-up, creates no account, and holds the workspace address it chose (#44)", async () => {
     const first = await verifiedOwner();
     at(2 * MINUTE);
     const again = await signUpOwner({ auth, db, mailer }, stranger);
 
-    expect(again).toEqual({ ok: true, email, userId: first.userId, pendingSecret: expect.any(String) });
+    expect(again).toEqual({ ok: true, email, userId: first.userId, workspaceSlug: "taken-name", pendingSecret: expect.any(String) });
     expect(await db.select().from(user)).toHaveLength(1);
-    expect(await db.select().from(organization)).toHaveLength(1);
 
-    // The address the stranger typed is still free for anyone else.
-    const other = await signUp({ email: "tom@example.com", password: "correct-horse-2", workspaceName: "Taken Name", workspaceAddress: "taken-name", timezone: "Europe/London" });
-    expect(other.workspaceSlug).toBe("taken-name");
+    // The address the stranger typed is held, as for any sign-up: the live check and others see it taken.
+    expect(await addressAvailability(db, "taken-name")).toBe("taken");
+    const other = await signUpOwner({ auth, db, mailer }, { email: "tom@example.com", password: "correct-horse-2", workspaceName: "Taken Name", workspaceAddress: "taken-name", timezone: "Europe/London" });
+    expect(other).toEqual({ ok: false, fieldErrors: { workspaceAddress: "That address is taken" } });
 
-    // The existing password is unchanged.
+    // The existing account is unchanged: its password, its one workspace and nobody added to the held one.
     await expect(auth.api.signInEmail({ body: { email, password: stranger.password } })).rejects.toThrow();
     expect((await auth.api.signInEmail({ body: { email, password: owner.password } })).user.email).toBe(email);
+    expect(await db.select({ slug: organization.slug }).from(member).innerJoin(organization, eq(member.organizationId, organization.id))).toEqual([{ slug: "acme" }]);
+  });
+
+  it("keeps the form, with the password only as a hash (#44)", async () => {
+    await verifiedOwner();
+    at(2 * MINUTE);
+    await signUp(stranger);
+
+    const [form] = await db.select().from(keptSignUpForm);
+    expect(form.passwordHash).not.toContain(stranger.password);
+    expect(await (await auth.$context).password.verify({ hash: form.passwordHash, password: stranger.password })).toBe(true);
+    const [held] = await db.select().from(organization).where(eq(organization.id, form.organizationId));
+    expect(held).toMatchObject({ name: "Taken Name", slug: "taken-name", timezone: "Europe/London" });
+    expect(JSON.stringify(await db.select().from(keptSignUpForm))).not.toContain(stranger.password);
   });
 
   it("emails 'You already have an account' with sign-in and reset links, and no verification link", async () => {
@@ -100,7 +115,7 @@ describe("signing up with an email that already has an account", () => {
     const { pendingSecret } = await signUp(stranger);
 
     const person = await pendingUser(db, pendingSecret);
-    expect(person).toEqual({ id: userId, email, existingAccount: true });
+    expect(person).toMatchObject({ id: userId, email, existingAccount: true });
     expect(holdingPageView({ user: null, pendingEmail: person!.email })).toEqual({ email, action: "sign-out" });
     expect(await getResendStatus(db, email)).toEqual({ state: "wait", until: new Date(start.getTime() + 3 * MINUTE) });
   });
@@ -127,15 +142,17 @@ describe("signing up with an email that already has an account", () => {
 
   it("sends nothing more from the sign-up form once the daily limit is reached, and still shows the holding page", async () => {
     await verifiedOwner();
+    // Each with its own workspace address: the one before holds its own (#44).
+    const again = (n: number) => signUpOwner({ auth, db, mailer }, { ...stranger, workspaceAddress: `taken-name-${n}` });
     at(MINUTE);
-    expect((await signUpOwner({ auth, db, mailer }, stranger)).ok).toBe(true);
+    expect((await again(1)).ok).toBe(true);
     at(2 * MINUTE);
-    expect((await signUpOwner({ auth, db, mailer }, stranger)).ok).toBe(true);
+    expect((await again(2)).ok).toBe(true);
     at(3 * MINUTE);
-    expect((await signUpOwner({ auth, db, mailer }, stranger)).ok).toBe(true);
+    expect((await again(3)).ok).toBe(true);
     // Within a minute of the last email: nothing goes either.
     at(3 * MINUTE + 10 * SECOND);
-    expect((await signUpOwner({ auth, db, mailer }, stranger)).ok).toBe(true);
+    expect((await again(4)).ok).toBe(true);
     expect(await emailsTo(email)).toHaveLength(3);
   });
 });
@@ -148,11 +165,11 @@ describe("an account that has not verified its email yet", () => {
     const { pendingSecret } = await signUp(stranger);
 
     expect((await emailsTo(email)).map((m) => m.subject)).toEqual(["Confirm your email address", "You already have an account"]);
-    expect(await pendingUser(db, pendingSecret)).toEqual({ id: first.userId, email, existingAccount: true });
+    expect(await pendingUser(db, pendingSecret)).toMatchObject({ id: first.userId, email, existingAccount: true });
 
     // The stranger's browser is never signed in by the owner's link, and keeps its holding page.
     expect(await verifyLink({ auth, db }, { token, secret: pendingSecret })).toEqual({ status: "verified", email });
-    expect(await pendingUser(db, pendingSecret)).toEqual({ id: first.userId, email, existingAccount: true });
+    expect(await pendingUser(db, pendingSecret)).toMatchObject({ id: first.userId, email, existingAccount: true });
     const [row] = await db.select().from(user).where(eq(user.id, first.userId));
     expect(row.emailVerified).toBe(true);
   });
