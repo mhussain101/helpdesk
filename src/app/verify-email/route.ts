@@ -7,7 +7,7 @@ import { getAuth } from "@/lib/auth";
 export async function GET(request: NextRequest) {
   const token = request.nextUrl.searchParams.get("token") ?? "";
   const result = await verifyLink(
-    { auth: await getAuth(), db: await getDb() },
+    { auth: await getAuth(), db: await getDb(), headers: request.headers },
     { token, secret: request.cookies.get(PENDING_COOKIE)?.value },
   );
   const target =
