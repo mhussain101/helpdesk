@@ -1,7 +1,7 @@
 // Sign-in audit rows (#43, D8, D9, baseline §1b): every sign-in, failed sign-in and sign-out of a staff member, with its
 // time, IP address and browser. The auth factory's hooks write them, so Better Auth's own /api/auth paths can't skip
 // them. "Your recent sign-ins" shows a person their own last 10.
-import { and, desc, eq, lte } from "drizzle-orm";
+import { and, desc, eq, lte, type SQL } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { session as sessionTable, signInEvent, user } from "@/db/schema";
 import { browserLabel } from "./browser-label";
@@ -43,11 +43,24 @@ export async function recordSignIn(db: Db, session: AuditedSession): Promise<voi
  * idle" row timed at its expiry. Deleting first means two sign-ins at once can't both write one session's row.
  */
 export async function closeExpiredSessions(db: Db, userId: string): Promise<void> {
+  await closeExpired(db, eq(sessionTable.userId, userId));
+}
+
+/**
+ * The daily cleanup (#47): everyone's expired sessions, closed the same way. Whichever of this and the person's next
+ * sign-in comes first writes the row; the other finds the session gone. Returns how many it closed.
+ */
+export async function closeEveryExpiredSession(db: Db): Promise<number> {
+  return closeExpired(db);
+}
+
+async function closeExpired(db: Db, whose?: SQL): Promise<number> {
   const expired = await db
     .delete(sessionTable)
-    .where(and(eq(sessionTable.userId, userId), lte(sessionTable.expiresAt, new Date())))
+    .where(and(whose, lte(sessionTable.expiresAt, new Date())))
     .returning();
   for (const ended of expired) await recordSessionEnd(db, ended, { path: null, request: { ipAddress: null, userAgent: null } });
+  return expired.length;
 }
 
 /** Where a request came from: its IP address and user-agent, when known. */

@@ -62,8 +62,9 @@ Why and the full design: `docs/adr/0003-a-daily-batch-into-main.md`. Owner's vie
 - **Today's batch** is the open PR from a `batch/YYYY-MM-DD` branch into `main`
   (`gh pr list --state open --search "head:batch/"`). If there is none, ask the owner before cutting one.
 - **"Start today's batch"**: first deal with yesterday's batch if it is still open (see "not green by morning").
-  Then `git switch -c batch/<today> --no-track origin/main`, push, and `gh pr create --draft --base main` titled
-  "Batch <today>", with a body holding a "Tickets" list and a "Test cases" list.
+  Then `git switch -c batch/<today> --no-track origin/main`, add an empty commit (`git commit --allow-empty -m
+  "Start batch <today>"`: GitHub won't open a PR with no commits), push, and `gh pr create --draft --base main`
+  titled "Batch <today>", with a body holding a "Tickets" list and a "Test cases" list.
 - **Ticket PRs** target the batch branch, and a ticket whose blockers are merged into today's batch can start.
   At most 3 ticket PRs wait for the owner at once: don't open a 4th. When the batch branch moves, rebase open ticket
   PRs onto it and resolve conflicts before the owner checks them.

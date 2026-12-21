@@ -44,7 +44,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [x] #44 Sign-up with a known email keeps its form, so changing away looks the same (amends #6, ADR-0001). *After #42.*
 - [x] #45 At most 5 holding-page presses an hour per IP (D87). *After #42.*
 - [x] #46 Email suggestion on sign-up and change email: provider predicted as you type, typos corrected (D67, amended 21 Dec). *After #42.*
-- [ ] #47 Daily cleanup: unfinished sign-ups deleted after 7 days, idle sign-outs recorded (D65). *After #43, #44. Owner: add `CRON_SECRET` in Vercel before merge.*
+- [x] #47 Daily cleanup: unfinished sign-ups deleted after 7 days, idle sign-outs recorded (D65). *After #43, #44. Owner: add `CRON_SECRET` in Vercel before merge.*
 - [x] #49 The new look on every screen, light and dark, following the device (§1c, DESIGN.md)
 - [ ] #50 The new sign-up page: violet panel, address pill (§1c). *After #49.*
 

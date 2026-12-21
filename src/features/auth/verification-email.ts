@@ -99,6 +99,14 @@ async function recordEmailSend(db: Db, address: string): Promise<void> {
     });
 }
 
+/**
+ * The daily cleanup (#47): forgets every address with no email in the last 24 hours, since its record no longer
+ * limits anything. That takes away the addresses a deleted sign-up used, including ones it changed away from.
+ */
+export async function forgetQuietAddresses(db: Db): Promise<void> {
+  await db.delete(emailsSentToAddress).where(sql`not (${DAY_AGO(new Date())} < any(${SENT_AT}))`);
+}
+
 /** Called once a verification email has gone: its link becomes the only one that verifies. */
 export async function rememberNewestLink(db: Db, person: { id: string; email: string }, token: string): Promise<void> {
   const latestTokenHash = hashToken(token);

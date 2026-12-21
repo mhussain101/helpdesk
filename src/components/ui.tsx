@@ -4,10 +4,12 @@ import Link from "next/link";
 import type { ComponentProps, ReactNode, SelectHTMLAttributes } from "react";
 import { Logo } from "./logo";
 
+const fieldEdge = (error: string | undefined) => (error ? "border-2 border-danger" : "border-[1.5px] border-field-border");
+
 const fieldBox = (error: string | undefined) =>
-  `h-11.5 min-w-0 rounded-field bg-surface px-4 text-base text-ink outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text ${
-    error ? "border-2 border-danger" : "border-[1.5px] border-field-border"
-  }`;
+  `h-11.5 min-w-0 rounded-field bg-surface px-4 text-base text-ink outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text ${fieldEdge(
+    error,
+  )}`;
 
 const labelClass = "text-sm font-semibold text-ink";
 
@@ -39,14 +41,20 @@ export function Field({
   suffix,
   ghost,
   live,
+  badge,
   ...input
 }: {
   label: string;
   name: string;
   error?: string;
   hint?: ReactNode;
-  /** Text after the box, e.g. the domain after a workspace address. */
+  /**
+   * Text at the end of the box, e.g. ".chatnow.help" after a workspace address (#50): what is typed is semibold
+   * and cut off before it, never under it.
+   */
   suffix?: string;
+  /** Shown at the right of the label row, e.g. the "Available" pill. */
+  badge?: ReactNode;
   /** Grey text drawn after what is typed, e.g. the rest of "gmail.com" (#46). Hidden from screen readers. */
   ghost?: string;
   /** The message under the field changes as the person types: screen readers announce it. */
@@ -59,10 +67,27 @@ export function Field({
       name={name}
       aria-invalid={error ? true : undefined}
       aria-describedby={error ? errorId : undefined}
-      className={`${fieldBox(error)} ${suffix ? "flex-1" : ""} ${ghost !== undefined ? "w-full" : ""}`}
+      className={
+        suffix
+          ? "h-full min-w-0 flex-1 bg-transparent text-base font-semibold text-ink outline-none"
+          : `${fieldBox(error)} ${ghost !== undefined ? "w-full" : ""}`
+      }
       {...input}
     />
   );
+  if (suffix) {
+    // The edge and focus ring sit on the box around both, so the suffix reads as part of the field.
+    box = (
+      <div
+        className={`flex h-11.5 items-center gap-0.5 rounded-field bg-surface px-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-text ${fieldEdge(
+          error,
+        )}`}
+      >
+        {box}
+        <span className="shrink-0 text-base text-muted">{suffix}</span>
+      </div>
+    );
+  }
   if (ghost !== undefined) {
     // Laid over the box at the same inset, padding and size: what is typed drawn invisibly, then the ghost in grey.
     box = (
@@ -82,17 +107,19 @@ export function Field({
   }
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={name} className={labelClass}>
-        {label}
-      </label>
-      {suffix ? (
-        <div className="flex items-center gap-1.5">
-          {box}
-          <span className="text-muted">{suffix}</span>
+      {badge ? (
+        <div className="flex min-h-6 items-center justify-between gap-2">
+          <label htmlFor={name} className={labelClass}>
+            {label}
+          </label>
+          {badge}
         </div>
       ) : (
-        box
+        <label htmlFor={name} className={labelClass}>
+          {label}
+        </label>
       )}
+      {box}
       <div aria-live={live ? "polite" : undefined}>
         {hint && !error && <p className="text-[13px] text-muted [overflow-wrap:anywhere]">{hint}</p>}
         {error && <FieldError id={errorId}>{error}</FieldError>}
@@ -240,6 +267,25 @@ export function Notice({
   );
 }
 
+/**
+ * A pill (docs/DESIGN.md, Pills): fully rounded, 24 px high, 13 px semibold, an icon then a word, with a 1 px
+ * outline in its text colour. "available" has a tick, "taken" an X; the word is what it says.
+ */
+export function Pill({ tone, children }: { tone: "available" | "taken"; children: ReactNode }) {
+  const colours = {
+    available: "border-pill-available-text bg-pill-available text-pill-available-text",
+    taken: "border-pill-taken-text bg-pill-taken text-pill-taken-text",
+  };
+  return (
+    <span className={`inline-flex h-6 items-center gap-1 rounded-full border px-2.5 text-[13px] leading-none font-semibold ${colours[tone]}`}>
+      <svg aria-hidden="true" viewBox="0 0 20 20" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        {tone === "available" ? <path d="M4 10.5l4 4 8-9" /> : <path d="M5.5 5.5l9 9M14.5 5.5l-9 9" />}
+      </svg>
+      {children}
+    </span>
+  );
+}
+
 /** A strip across the very top of a page, for plain information about the whole page (docs/DESIGN.md, Layout). */
 export function PageBanner({ children }: { children: ReactNode }) {
   return (
@@ -270,9 +316,18 @@ export function AuthCard({ title, children }: { title: string; children: ReactNo
     <main className="flex flex-1 flex-col items-center px-4 py-8 md:py-14">
       <Logo />
       <PageTitle className="mt-8 mb-6 text-center md:mb-7">{title}</PageTitle>
-      <div className="w-full max-w-115 rounded-card-phone border border-card-edge bg-surface p-5 text-ink shadow-(--card-shadow) md:rounded-card md:p-8">
-        {children}
-      </div>
+      <Card>{children}</Card>
     </main>
+  );
+}
+
+/** A card alone on a page (460 px): a soft shadow in light mode, a 1 px card-edge border in dark. */
+export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return (
+    <div
+      className={`w-full max-w-115 rounded-card-phone border border-card-edge bg-surface p-5 text-ink shadow-(--card-shadow) md:rounded-card md:p-8 ${className}`}
+    >
+      {children}
+    </div>
   );
 }
