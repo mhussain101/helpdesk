@@ -37,6 +37,10 @@ Every value is a token in `src/app/globals.css` (`@theme`). Components use the t
 | `danger` | #B91C1C | #FCA5A5 | Field errors, the error border, an unmet rule's X | 6.5 / 9.1 on `surface` |
 | `success` | #166534 | #86EFAC | A met rule's tick, "Available" | 7.1 / 12.3 on `surface` |
 | `selected-row` | #F1F5F9 | #2A2440 | Background of the selected row (with a 3 px `accent-text` bar) | bar 6.5 / 8.0 on it |
+| `pill-available` | #DCFCE7 | #0F2A1A | Fill of the "Available" pill (Pills, below) | |
+| `pill-available-text` | #166534 | #86EFAC | Text, outline and tick of the "Available" pill | 6.5 / 10.9 on its fill |
+| `pill-taken` | #FEE2E2 | #3B1219 | Fill of the "Taken" pill | |
+| `pill-taken-text` | #991B1B | #FCA5A5 | Text, outline and X of the "Taken" pill | 6.8 / 8.6 on its fill |
 
 In light mode `accent` and `accent-text` are the same violet. In dark mode they split: a violet dark enough to
 hold white button text is only 3.0:1 as text on a dark card, so links and focus use the lighter `accent-text`.
