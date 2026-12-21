@@ -4,7 +4,10 @@ import { useActionState, useEffect, useState } from "react";
 import { Notice, SubmitButton } from "@/components/ui";
 import { resendVerificationAction, type ResendState } from "@/features/auth/actions";
 
-/** "Send the email again" (D82): disabled until a minute after the last email; stops after 3 emails a day. */
+/**
+ * "Send the email again" (D82): disabled until a minute after the last email; stops after 3 emails a day. Refused,
+ * with the button left as it was, after 5 presses an hour from one IP address (#45).
+ */
 export function ResendButton({ initial }: { initial: ResendState }) {
   const [state, formAction, pending] = useActionState(resendVerificationAction, initial);
   const until = state.state === "wait" && state.until ? new Date(state.until).getTime() : null;
@@ -34,6 +37,7 @@ export function ResendButton({ initial }: { initial: ResendState }) {
   const waiting = until !== null && (now === null || secondsLeft! > 0);
   return (
     <form action={formAction} className="mb-6">
+      {state.tooManyTries && <TooManyTries />}
       {state.sent && (
         <Notice tone="success" role="status">
           We sent a new link. Links in earlier emails no longer work.
@@ -48,5 +52,14 @@ export function ResendButton({ initial }: { initial: ResendState }) {
         </p>
       )}
     </form>
+  );
+}
+
+/** The holding page's per-IP limit (#45, D87), on this button and on the change-email page. */
+export function TooManyTries() {
+  return (
+    <Notice tone="danger" role="alert">
+      That&apos;s too many tries for now. Try again in an hour.
+    </Notice>
   );
 }

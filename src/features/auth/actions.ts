@@ -3,7 +3,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
-import { getAuth } from "@/lib/auth";
+import { getAuth, requestIp } from "@/lib/auth";
 import { requestPasswordReset, resetPassword } from "./password-reset";
 import { createMailer } from "@/lib/mailer";
 import { holdingPagePerson } from "./current-user";
@@ -76,8 +76,17 @@ export async function signOutAction(): Promise<void> {
   redirect("/sign-in");
 }
 
-/** What the holding page's "Send the email again" shows. until is an ISO time: when the button enables again. */
-export type ResendState = { state: ResendStatus["state"]; until?: string; sent?: boolean };
+/**
+ * What the holding page's "Send the email again" shows. until is an ISO time: when the button enables again.
+ * tooManyTries: refused by the per-IP limit (#45).
+ */
+export type ResendState = { state: ResendStatus["state"]; until?: string; sent?: boolean; tooManyTries?: boolean };
+
+/** The holding page's dependencies, with the client's IP address for the per-IP limit (#45). */
+async function holdingPageDeps() {
+  const auth = await getAuth();
+  return { auth, db: await getDb(), mailer: createMailer(), ip: requestIp(auth, await headers()) };
+}
 
 export async function resendVerificationAction(): Promise<ResendState> {
   const person = await holdingPagePerson();
@@ -85,7 +94,7 @@ export async function resendVerificationAction(): Promise<ResendState> {
   if (!person) redirect("/inbox");
   // To the address the page shows, under that address's wait and limit: "You already have an account" when it has
   // one (#6, #42).
-  const result = await resendFromHoldingPage({ auth: await getAuth(), db: await getDb(), mailer: createMailer() }, person);
+  const result = await resendFromHoldingPage(await holdingPageDeps(), person);
   switch (result.status) {
     case "verified":
       redirect("/inbox");
@@ -95,10 +104,12 @@ export async function resendVerificationAction(): Promise<ResendState> {
       return { state: "wait", until: result.until.toISOString() };
     case "limit":
       return { state: "limit" };
+    case "too-many":
+      return { state: "ready", tooManyTries: true };
   }
 }
 
-export type ChangeEmailState = { email: string; error?: string };
+export type ChangeEmailState = { email: string; error?: string; tooManyTries?: boolean };
 
 /** The change-email page (#42). On success, back to the holding page, which shows the new address. */
 export async function changeEmailAction(_prev: ChangeEmailState, formData: FormData): Promise<ChangeEmailState> {
@@ -106,8 +117,10 @@ export async function changeEmailAction(_prev: ChangeEmailState, formData: FormD
   const person = await holdingPagePerson();
   // Signed out meanwhile: the holding page sends them to sign in. Verified: on to the inbox.
   if (!person) redirect("/check-email");
-  const result = await changeEmail({ auth: await getAuth(), db: await getDb(), mailer: createMailer() }, person, { email });
+  const result = await changeEmail(await holdingPageDeps(), person, { email });
   if (result.ok) redirect(`/check-email?email=${encodeURIComponent(result.email)}`);
+  // Too many presses from this IP (#45): the form says so and keeps what was typed.
+  if ("reason" in result && result.reason === "too-many") return { email, tooManyTries: true };
   // Out of changes (another tab used the last), or not offered: the holding page says what's left.
   if ("reason" in result) redirect("/check-email");
   return { email, error: result.fieldErrors.email };

@@ -3,6 +3,7 @@
 import { startTransition, useActionState, useEffect, useRef, type FormEvent } from "react";
 import { AuthCard, Field, SubmitButton, TextLink } from "@/components/ui";
 import { changeEmailAction, type ChangeEmailState } from "@/features/auth/actions";
+import { TooManyTries } from "../check-email/resend-button";
 
 /** One email field, filled with the current address so a typo can be fixed in place; no password (D84). */
 export function ChangeEmailForm({ email }: { email: string }) {
@@ -27,6 +28,7 @@ export function ChangeEmailForm({ email }: { email: string }) {
       <p className="mb-5 text-muted">
         We&apos;ll send a new link to this address. Links in earlier emails will stop working.
       </p>
+      {state.tooManyTries && <TooManyTries />}
       <form ref={form} action={formAction} onSubmit={submit} className="flex flex-col gap-4.5" noValidate>
         <Field label="Email address" name="email" type="email" autoComplete="email" required defaultValue={state.email} error={state.error} />
         <SubmitButton pending={pending} busyLabel="Saving and sending email">

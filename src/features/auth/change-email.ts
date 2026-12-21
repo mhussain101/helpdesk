@@ -5,6 +5,7 @@
 // account" and leaves the unfinished sign-up as it was (#6). A browser that signed up with a known email has a kept
 // form instead of a sign-up (#44): the same changes, words and limits apply, and a change to a new address makes the
 // sign-up from the kept form, as if that address had been typed in the first place.
+// Both of the holding page's email-sending presses fall under the per-IP limit of 5 an hour (#45, D87).
 import { and, eq, getTableColumns, lt, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { account, keptSignUpForm, member, pendingVerification, user, verificationEmail } from "@/db/schema";
@@ -13,6 +14,7 @@ import type { Mailer } from "@/lib/mailer";
 import { isUniqueViolation } from "./address-availability";
 import { resendExistingAccountEmail } from "./existing-account";
 import { signUpInput } from "./sign-up";
+import { countHoldingPagePress, isHoldingPageIpBlocked } from "./holding-page-ip-limit";
 import { NO_LINK_YET, claimEmailSend, resendVerificationEmail, type ResendResult } from "./verification-email";
 
 export const EMAIL_CHANGES_ALLOWED = 3;
@@ -25,7 +27,13 @@ export const SAME_ADDRESS = "This is the address we already have. Change it, or 
  */
 export type HoldingPagePerson = { userId: string; existingAccount: boolean; keptFormId?: string };
 
-type Deps = { auth: Auth; db: Db; mailer: Mailer };
+/** ip: the client's IP address, for the per-IP limit (#45). Null if unknown: then the limit doesn't apply. */
+type Deps = { auth: Auth; db: Db; mailer: Mailer; ip?: string | null };
+
+const ipBlocked = (deps: Deps) => (deps.ip ? isHoldingPageIpBlocked(deps.db, deps.ip) : Promise.resolve(false));
+const countPress = async (deps: Deps) => {
+  if (deps.ip) await countHoldingPagePress(deps.db, deps.ip);
+};
 
 async function unfinishedSignUp(db: Db, userId: string) {
   const [row] = await db
@@ -79,7 +87,7 @@ export async function changeEmailOffer(db: Db, person: HoldingPagePerson | null)
 export type ChangeEmailResult =
   | { ok: true; email: string }
   | { ok: false; fieldErrors: { email: string } }
-  | { ok: false; reason: "not-offered" | "used-up" };
+  | { ok: false; reason: "not-offered" | "used-up" | "too-many" };
 
 export async function changeEmail(deps: Deps, person: HoldingPagePerson, raw: { email: string }): Promise<ChangeEmailResult> {
   const offer = await changeEmailOffer(deps.db, person);
@@ -90,8 +98,14 @@ export async function changeEmail(deps: Deps, person: HoldingPagePerson, raw: { 
   const parsed = signUpInput.shape.email.safeParse(raw.email);
   if (!parsed.success) return { ok: false, fieldErrors: { email: parsed.error.issues[0].message } };
   const email = parsed.data;
-  if (person.existingAccount) return changeKeptFormEmail(deps, person, email);
+  // Too many presses from this IP (#45): refused before anything changes. A refused change isn't counted.
+  if (await ipBlocked(deps)) return { ok: false, reason: "too-many" };
+  const result = person.existingAccount ? await changeKeptFormEmail(deps, person, email) : await changeOwnEmail(deps, person, email);
+  if (result.ok) await countPress(deps);
+  return result;
+}
 
+async function changeOwnEmail(deps: Deps, person: HoldingPagePerson, email: string): Promise<ChangeEmailResult> {
   const signUp = (await unfinishedSignUp(deps.db, person.userId))!;
   if (email === (signUp.shownEmail ?? signUp.email)) return { ok: false, fieldErrors: { email: SAME_ADDRESS } };
 
@@ -198,7 +212,17 @@ async function changeKeptFormEmail(deps: Deps, person: HoldingPagePerson, email:
  * "Send the email again": to the address the holding page shows. A verification email to the person's own address;
  * "You already have an account" when the address has an account, whether typed at sign-up (#6) or changed to (#42).
  */
-export async function resendFromHoldingPage(deps: Deps, person: HoldingPagePerson): Promise<ResendResult> {
+export async function resendFromHoldingPage(deps: Deps, person: HoldingPagePerson): Promise<HoldingPageResendResult> {
+  // Too many presses from this IP (#45). Only a press that sends an email is counted.
+  if (await ipBlocked(deps)) return { status: "too-many" };
+  const result = await resendTo(deps, person);
+  if (result.status === "sent") await countPress(deps);
+  return result;
+}
+
+export type HoldingPageResendResult = ResendResult | { status: "too-many" };
+
+async function resendTo(deps: Deps, person: HoldingPagePerson): Promise<ResendResult> {
   const [row] = await deps.db
     .select({ email: user.email, verified: user.emailVerified, shownEmail: verificationEmail.shownEmail })
     .from(user)
