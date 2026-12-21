@@ -1,0 +1,59 @@
+# #47 Daily cleanup
+Release: R1b · Requirements: D65, D8, D9, baseline §1b (deleting unfinished sign-ups, sign-in audit rows)
+
+Once a day, at 03:00 UTC, Vercel Cron calls `/api/cron/daily-cleanup` with the `CRON_SECRET` setting; any other
+request gets 401 and changes nothing. The job deletes every unfinished sign-up first submitted 7 or more days ago,
+whatever resends or address changes happened since: the person, the workspace and its membership, the waiting rows,
+a kept sign-up form (a sign-up with a known email, #44) and the person's sign-in audit rows. The workspace address is
+free again. No email is sent, and verified accounts are never touched. It also closes every expired session with its
+"Signed out after 12 hours idle" row, timed when the session expired: once per session, whether the job or the
+person's next sign-in gets there first.
+
+No Playwright test: Playwright drives a running app on the real clock, where 7 days or 12 hours can't pass, and Vercel
+Cron runs only on production. The integration tests cover it with a fake clock at the feature functions (deleted just
+after 7 days, kept just before, counted from the first submit through changes and resends, kept forms, verified
+accounts untouched, one idle row per session either way round) and call the route's handler directly (401 without the
+right secret, or with none set; with it, the job runs). The cases below check it on the real deployment.
+
+## TC-47-01 — The cleanup address refuses anyone without the secret
+Type: Manual only
+
+Preconditions: None.
+
+Steps:
+1. In a browser, open the app's /api/cron/daily-cleanup page.
+
+Expected: The page says only "Unauthorized" (status 401).
+
+## TC-47-02 — The cleanup is scheduled daily and runs
+Type: Manual only
+
+Preconditions: Owner only, with access to the Vercel project. Production has this release (Vercel Cron runs only on
+production), and `CRON_SECRET` is set in Vercel for Production.
+
+Steps:
+1. In Vercel, open the project's Settings → Cron Jobs.
+2. Next to /api/cron/daily-cleanup, press "Run".
+3. Open the job's logs.
+
+Expected: Step 1 lists /api/cron/daily-cleanup with the schedule `0 3 * * *` (every day at 03:00 UTC). Step 3 shows
+the run with status 200 and a reply like `{"deletedSignUps":0,"idleSignOuts":2}`.
+
+## TC-47-03 — An unfinished sign-up is deleted after 7 days and its workspace address is free again
+Type: Manual only
+
+Preconditions: Production. A fresh address qa+r{N}-tc4703@<test mailbox>. This case takes 8 days: note the date of
+step 1.
+
+Steps:
+1. Sign up with qa+r{N}-tc4703@<test mailbox>, workspace name qa-r{N}-tc4703 and workspace address qa-r{N}-tc4703.
+   Don't open the verification email.
+2. In a private window, start another sign-up with qa+r{N}-tc4703b@<test mailbox> and workspace address
+   qa-r{N}-tc4703.
+3. 8 days after step 1, in a new private window, sign in with qa+r{N}-tc4703@<test mailbox> and the password from
+   step 1.
+4. In a new private window, sign up with qa+r{N}-tc4703b@<test mailbox>, workspace name qa-r{N}-tc4703b and workspace
+   address qa-r{N}-tc4703.
+
+Expected: Step 2 says "That address is taken". Step 3 says "Email or password is wrong". Step 4 reaches "Check your
+email". No email about the deletion arrives at qa+r{N}-tc4703@<test mailbox>.
