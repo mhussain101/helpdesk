@@ -13,6 +13,52 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
+## Relationships: write them in the body
+
+Every ticket body has these two sections, and the "Link issue relationships" GitHub Action turns them into GitHub's
+own sub-issue and "blocked by" links when the issue is opened or edited:
+
+```markdown
+## Parent
+
+#39
+
+## Blocked by
+
+- #43
+- #44
+```
+
+Write `None (can start immediately)` under "Blocked by" when nothing blocks it. One-line forms also work:
+`Part of #39`, `Blocked by: #43, #44`. The Action only adds links; to remove one, use the issue page's sidebar.
+When a parent's last sub-issue closes, "Close finished parent issues" closes the parent.
+
+## Project board
+
+Board: [Helpdesk](https://github.com/users/mhussain101/projects/1) (user project 1, owner `mhussain101`).
+New issues in this repo are added to it automatically. After creating a ticket, fill in its fields:
+
+| Field | Values |
+| --- | --- |
+| Status | Backlog (blocked, or not ready) · Ready (nothing blocking) · In progress · In review (PR open) · Done |
+| Kind | Feature · Bug · Chore · Spec |
+| Size | S (an hour or two) · M (half a day) · L (a day; bigger means split it) |
+| Requirement IDs | The baseline IDs the ticket covers, e.g. `D82, PRIV-03` |
+| Owner to-do | Anything only the owner can do before merge, e.g. "Add `CRON_SECRET` in Vercel". Empty when none. |
+
+Release is the issue's milestone; Parent issue and Sub-issues progress are GitHub's own fields.
+
+```bash
+item=$(gh project item-add 1 --owner mhussain101 --url <issue-url> --format json --jq .id)   # safe if already there
+gh project field-list 1 --owner mhussain101 --format json   # field ids and option ids
+gh project item-edit --project-id <project-id> --id "$item" --field-id <field-id> --single-select-option-id <option-id>
+gh project item-edit --project-id <project-id> --id "$item" --field-id <field-id> --text "D82, PRIV-03"
+```
+
+Move Status to In progress when starting a ticket. The board moves an issue to In review when a PR is linked to it,
+and to Done when it closes. When a blocker closes, move the tickets it blocked from Backlog to Ready.
+`gh project` needs the `project` scope (`gh auth refresh -s project`).
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_

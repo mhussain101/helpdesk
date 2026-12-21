@@ -25,6 +25,9 @@ Every Friday: `/improve-codebase-architecture`, then `/retro`.
 ## Your day
 
 **Morning, 15 minutes**
+Start on the [board](https://github.com/users/mhussain101/projects/1): the "Needs me" view lists what waits on you
+(`ready-for-human`, `needs-info`, anything with an Owner to-do), and the In review column is what to check on preview.
+
 1. Issues filtered by `ready-for-human`: answer or decide each one.
 2. Open PRs with green CI: open the Vercel preview, click through the acceptance criteria. Merge, or comment with `@claude` saying what's wrong.
 

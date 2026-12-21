@@ -1,0 +1,33 @@
+# When an issue is opened or edited, turns its "## Parent" and "## Blocked by" sections into GitHub's own
+# sub-issue and "blocked by" links, so the issue page, the project board and the frontier query all see them.
+# Tickets from /to-tickets already carry those sections; nobody has to link anything by hand.
+# Only adds links, never removes them. Uses the gh CLI on the runner: no extra action or secret needed.
+name: Link issue relationships
+
+on:
+  issues:
+    types: [opened, edited, reopened]
+
+concurrency:
+  group: link-issue-relationships-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  link:
+    if: ${{ !github.event.issue.pull_request }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - name: Link parent and blockers from the issue body
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: bash .github/scripts/link-issue-relationships.sh
