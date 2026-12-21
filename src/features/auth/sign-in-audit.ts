@@ -1,0 +1,138 @@
+// Sign-in audit rows (#43, D8, D9, baseline §1b): every sign-in, failed sign-in and sign-out of a staff member, with its
+// time, IP address and browser. The auth factory's hooks write them, so Better Auth's own /api/auth paths can't skip
+// them. "Your recent sign-ins" shows a person their own last 10.
+import { and, desc, eq, lte } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { session as sessionTable, signInEvent, user } from "@/db/schema";
+import { browserLabel } from "./browser-label";
+
+const EVENTS = {
+  "signed-in": "Signed in",
+  "wrong-password": "Wrong password",
+  locked: "Sign-in refused: account locked",
+  "signed-out": "Signed out",
+  idle: "Signed out after 12 hours idle",
+  "password-reset": "Signed out: password reset",
+} as const;
+
+export type SignInEventKind = keyof typeof EVENTS;
+
+type AuditedSession = {
+  id: string;
+  userId: string;
+  createdAt: Date;
+  expiresAt: Date;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+};
+
+/** A session was opened: by the password, the verification link, or the sign-in after a password reset. */
+export async function recordSignIn(db: Db, session: AuditedSession): Promise<void> {
+  await db.insert(signInEvent).values({
+    userId: session.userId,
+    event: "signed-in",
+    at: session.createdAt,
+    ipAddress: session.ipAddress || null,
+    userAgent: session.userAgent || null,
+    sessionId: session.id,
+  });
+}
+
+/**
+ * Before a sign-in: the person's sessions that expired unseen are closed, each with its "Signed out after 12 hours
+ * idle" row timed at its expiry. Deleting first means two sign-ins at once can't both write one session's row.
+ */
+export async function closeExpiredSessions(db: Db, userId: string): Promise<void> {
+  const expired = await db
+    .delete(sessionTable)
+    .where(and(eq(sessionTable.userId, userId), lte(sessionTable.expiresAt, new Date())))
+    .returning();
+  for (const ended of expired) await recordSessionEnd(db, ended, { path: null, request: { ipAddress: null, userAgent: null } });
+}
+
+/** Where a request came from: its IP address and user-agent, when known. */
+export type RequestOrigin = { ipAddress: string | null; userAgent: string | null };
+
+/**
+ * A wrong password, or a sign-in refused because the account is locked. Nothing for an email with no account: the
+ * per-IP limit covers those (#12).
+ */
+export async function recordFailedSignIn(
+  db: Db,
+  input: { email: string; event: "wrong-password" | "locked" } & RequestOrigin,
+): Promise<void> {
+  const [person] = await db.select({ id: user.id }).from(user).where(eq(user.email, input.email));
+  if (!person) return;
+  await db.insert(signInEvent).values({
+    userId: person.id,
+    event: input.event,
+    at: new Date(),
+    ipAddress: input.ipAddress,
+    userAgent: input.userAgent,
+  });
+}
+
+/**
+ * A session ended, so there are never two sign-ins without a sign-out between them. One row per session, however
+ * it ended (a second is ignored):
+ * - already expired: "Signed out after 12 hours idle", timed when it expired, from where it last was;
+ * - by a password reset: "Signed out: password reset", from where that session was;
+ * - otherwise by the person (Sign out): "Signed out", from where they pressed it.
+ * path: the auth endpoint that ended it; request: where that request came from.
+ */
+export async function recordSessionEnd(
+  db: Db,
+  session: AuditedSession,
+  ending: { path: string | null; request: RequestOrigin },
+): Promise<void> {
+  const now = new Date();
+  const fromSession = { ipAddress: session.ipAddress || null, userAgent: session.userAgent || null };
+  const row =
+    session.expiresAt <= now
+      ? { event: "idle" as const, at: session.expiresAt, ...fromSession }
+      : ending.path === "/reset-password"
+        ? { event: "password-reset" as const, at: now, ...fromSession }
+        : {
+            event: "signed-out" as const,
+            at: now,
+            ipAddress: ending.request.ipAddress ?? fromSession.ipAddress,
+            userAgent: ending.request.userAgent ?? fromSession.userAgent,
+          };
+  await db
+    .insert(signInEvent)
+    .values({ userId: session.userId, sessionId: session.id, ...row })
+    .onConflictDoNothing();
+}
+
+export const RECENT_SIGN_INS = 10;
+
+export type RecentSignIn = { at: Date; event: string; ipAddress: string | null; browser: string };
+
+/** The person's own last 10 events, newest first. */
+export async function recentSignIns(db: Db, userId: string): Promise<RecentSignIn[]> {
+  const rows = await db
+    .select()
+    .from(signInEvent)
+    .where(eq(signInEvent.userId, userId))
+    .orderBy(desc(signInEvent.at), desc(signInEvent.id))
+    .limit(RECENT_SIGN_INS);
+  return rows.map((row) => ({
+    at: row.at,
+    event: EVENTS[row.event as SignInEventKind] ?? row.event,
+    ipAddress: row.ipAddress,
+    browser: browserLabel(row.userAgent),
+  }));
+}
+
+/** When an event happened, in the workspace's timezone: "20 Dec 2026, 09:05". */
+export function signInTime(at: Date, timezone: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: timezone,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(at);
+}

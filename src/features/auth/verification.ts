@@ -96,8 +96,23 @@ export type VerifyResult =
   | { status: "verified"; email: string }
   | { status: "signed-in"; email: string };
 
+/**
+ * Only where the browser is and what it is, for the sign-in audit row (#43). Not its cookies: a session it already has
+ * (even someone else's, unverified) must not decide whether the link signs it in.
+ */
+function originOnly(headers: Headers | undefined): Headers | undefined {
+  if (!headers) return undefined;
+  const origin = new Headers();
+  for (const name of ["x-forwarded-for", "user-agent"]) {
+    const value = headers.get(name);
+    if (value) origin.set(name, value);
+  }
+  return origin;
+}
+
+/** headers: the browser's request, so the session it opens notes where it signed in (#43). */
 export async function verifyLink(
-  deps: { auth: Auth; db: Db },
+  deps: { auth: Auth; db: Db; headers?: Headers },
   input: { token: string; secret?: string },
 ): Promise<VerifyResult> {
   try {
@@ -132,6 +147,6 @@ export async function verifyLink(
     !!input.secret && pending.some((p) => p.secretHash === hash(input.secret!) && p.expiresAt > now);
   if (!sameBrowser) return { status: "verified", email: owner.email };
 
-  await deps.auth.api.openSession({ body: { userId: owner.id } });
+  await deps.auth.api.openSession({ body: { userId: owner.id }, headers: originOnly(deps.headers) });
   return { status: "signed-in", email: owner.email };
 }
