@@ -451,6 +451,8 @@ test("the owner chooses their workspace address and sees it in the inbox", { tag
 
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByText("That address is taken")).toBeVisible();
+  // The red "Taken" pill on the label row too (#50).
+  await expect(page.getByText("Taken", { exact: true })).toBeVisible();
   await expect(field).toBeFocused();
   await expect(page.getByLabel("Work email")).toHaveValue(email);
   await expect(page.getByLabel("Password")).toHaveValue(password);
@@ -808,4 +810,68 @@ test("the email field finishes a provider's domain and offers to fix a typo, on 
   await page.getByRole("button", { name: "Save and send email" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
   await expect(page.getByText(fixed)).toBeVisible();
+});
+
+test("the sign-up page shows the violet panel beside the form on a desktop and above it on a phone, with an Available pill", { tag: "@TC-50-01" }, async ({
+  browser,
+}: {
+  browser: Browser;
+}) => {
+  const box = async (element: Locator) => (await element.boundingBox())!;
+  const lines = [
+    "Email, web form and live chat in one shared inbox",
+    "Connects to your own product with webhooks",
+    "Your data hosted in the EU",
+  ];
+
+  // Desktop, 1280 px: the deep violet panel on the left, the form on the right, the words of baseline §1c.
+  const desktop = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+  await desktop.goto("/sign-up");
+  const panel = desktop.getByRole("complementary", { name: "Every customer conversation in one place" });
+  await expect(desktop.getByRole("heading", { level: 1, name: "Let's set up your helpdesk" })).toBeVisible();
+  await expect(panel.getByRole("listitem")).toHaveText(lines);
+  await expect(panel.getByRole("img", { name: "ChatNow" })).toBeVisible();
+  expect(await style(panel, "backgroundColor")).toBe("rgb(46, 16, 101)");
+  expect((await box(panel)).x).toBe(0);
+  expect((await box(panel)).width).toBe(480);
+  expect((await box(desktop.locator("form"))).x).toBeGreaterThan(480);
+  await expect(desktop.getByText("Already with us? Sign in")).toBeVisible();
+  await expect(desktop.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
+
+  // A free address gets the outlined "Available" pill on the label row, and the full address under the field.
+  const address = `qa-50-${Date.now()}`;
+  await desktop.getByLabel("Workspace address").fill(address);
+  const pill = desktop.getByText("Available", { exact: true });
+  await expect(pill).toBeVisible();
+  await expect(desktop.getByText(`${address}.localhost is available`)).toBeVisible();
+  expect(await style(pill, "color")).toBe("rgb(22, 101, 52)");
+  expect(await style(pill, "borderTopColor")).toBe("rgb(22, 101, 52)");
+  expect(Math.abs((await box(pill)).y - (await box(desktop.getByText("Workspace address", { exact: true }))).y)).toBeLessThan(6);
+
+  // Phone, 375 px, dark: title, then the panel as a card, then the form; the panel stays deep violet.
+  const phone = await (await browser.newContext({ viewport: { width: 375, height: 812 }, colorScheme: "dark" })).newPage();
+  await phone.goto("/sign-up");
+  const title = phone.getByRole("heading", { level: 1, name: "Let's set up your helpdesk" });
+  const phonePanel = phone.getByRole("complementary", { name: "Every customer conversation in one place" });
+  await expect(phonePanel.getByRole("listitem")).toHaveText(lines);
+  expect(await style(phonePanel, "backgroundColor")).toBe("rgb(46, 16, 101)");
+  const titleBottom = (await box(title)).y + (await box(title)).height;
+  expect((await box(phonePanel)).y).toBeGreaterThan(titleBottom);
+  expect((await box(phone.locator("form"))).y).toBeGreaterThan((await box(phonePanel)).y + (await box(phonePanel)).height);
+  expect((await box(phone.getByRole("img", { name: "ChatNow" }))).y).toBeLessThan((await box(title)).y);
+
+  // A 29-character address is cut off before ".localhost", never under it, and written out in full below.
+  const long = `qa-50-${Date.now()}-abcdefghijklmnop`.slice(0, 29);
+  const field = phone.getByLabel("Workspace address");
+  await field.fill(long);
+  await expect(phone.getByText(`${long}.localhost is available`)).toBeVisible();
+  const suffix = phone.getByText(".localhost", { exact: true });
+  expect((await box(field)).x + (await box(field)).width).toBeLessThanOrEqual((await box(suffix)).x);
+  expect((await box(suffix)).y).toBeLessThan((await box(field)).y + (await box(field)).height);
+
+  // The pill's dark colours from docs/DESIGN.md: #86EFAC on #0F2A1A.
+  const darkPill = phone.getByText("Available", { exact: true });
+  await expect(darkPill).toBeVisible();
+  expect(await style(darkPill, "color")).toBe("rgb(134, 239, 172)");
+  expect(await style(darkPill, "backgroundColor")).toBe("rgb(15, 42, 26)");
 });

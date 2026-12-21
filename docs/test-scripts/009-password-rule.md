@@ -54,6 +54,7 @@ Steps:
 2. On the Mac with VoiceOver on, open sign-up, move to the password box and type 10 characters.
 3. Open a password reset link and type a new password.
 
-Expected: Step 1 shows the red X turn into a green tick at the 10th character, and the list is readable without zooming.
+Expected: Step 1 shows the red X turn into a green tick at the 10th character, and the list is readable without zooming;
+on the new sign-up page (#50) the list sits under the password box inside the form's card, below the violet panel.
 Step 2: VoiceOver reads "At least 10 characters, not yet" on reaching the box, and "done" once 10 are typed.
 Step 3 shows the same list and tick.
