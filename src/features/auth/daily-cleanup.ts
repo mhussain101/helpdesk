@@ -1,0 +1,84 @@
+// Daily cleanup (#47, D65, baseline §1b), run once a day by Vercel Cron through /api/cron/daily-cleanup.
+// - An unfinished sign-up is deleted 7 days after it was first submitted, whatever resends or changes happened since:
+//   the person, their workspace and membership, their waiting rows, a kept sign-up form (#44) and their audit rows.
+//   Its workspace address is freed. No email is sent. Verified accounts are never touched.
+// - Every expired session gets its "Signed out after 12 hours idle" row and is closed (#43).
+import { timingSafeEqual } from "node:crypto";
+import { and, eq, inArray, lte, notExists } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { emailsSentToAddress, keptSignUpForm, member, organization, pendingVerification, user } from "@/db/schema";
+import { closeEveryExpiredSession } from "./sign-in-audit";
+import { forgetQuietAddresses } from "./verification-email";
+
+export const UNFINISHED_SIGN_UP_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Deletes every unfinished sign-up first submitted 7 or more days ago, and returns how many. A person's createdAt is
+ * their first submit, even for a sign-up made by changing away from a known email (#44), which starts at its form's.
+ * A kept form is the sign-up of a browser that typed a known email: only the form, its waiting row and its held
+ * workspace go, never the account it pointed at.
+ */
+export async function deleteUnfinishedSignUps(db: Db): Promise<number> {
+  const cutoff = new Date(Date.now() - UNFINISHED_SIGN_UP_DAYS * DAY_MS);
+  const deleted = await db.transaction(async (tx) => {
+    // Locked, so a verification at this moment waits for the cleanup and then finds the sign-up gone, rather than
+    // verifying a person whose workspace is being deleted.
+    const people = await tx
+      .select({ id: user.id, email: user.email })
+      .from(user)
+      .where(and(eq(user.emailVerified, false), lte(user.createdAt, cutoff)))
+      .for("update");
+    const forms = await tx
+      .select({ id: keptSignUpForm.pendingVerificationId, organizationId: keptSignUpForm.organizationId })
+      .from(keptSignUpForm)
+      .where(lte(keptSignUpForm.createdAt, cutoff))
+      .for("update");
+
+    const userIds = people.map((p) => p.id);
+    const workspaceIds = forms.map((f) => f.organizationId);
+    if (userIds.length > 0) {
+      const memberships = await tx.select({ organizationId: member.organizationId }).from(member).where(inArray(member.userId, userIds));
+      workspaceIds.push(...memberships.map((m) => m.organizationId));
+      // The rest goes with the person: sessions, password, membership, waiting rows, link record and audit rows.
+      await tx.delete(user).where(and(inArray(user.id, userIds), eq(user.emailVerified, false)));
+      // The record of emails to their own address goes too, even from the last 24 hours.
+      await tx.delete(emailsSentToAddress).where(inArray(emailsSentToAddress.email, people.map((p) => p.email)));
+    }
+    // The kept form goes with its waiting row.
+    if (forms.length > 0) await tx.delete(pendingVerification).where(inArray(pendingVerification.id, forms.map((f) => f.id)));
+    // A workspace goes once it has no one left in it, which frees its address.
+    if (workspaceIds.length > 0) {
+      await tx
+        .delete(organization)
+        .where(
+          and(
+            inArray(organization.id, workspaceIds),
+            notExists(tx.select({ id: member.id }).from(member).where(eq(member.organizationId, organization.id))),
+          ),
+        );
+    }
+    return people.length + forms.length;
+  });
+  await forgetQuietAddresses(db);
+  return deleted;
+}
+
+export type DailyCleanupResult = { deletedSignUps: number; idleSignOuts: number };
+
+export async function runDailyCleanup(db: Db): Promise<DailyCleanupResult> {
+  const deletedSignUps = await deleteUnfinishedSignUps(db);
+  const idleSignOuts = await closeEveryExpiredSession(db);
+  return { deletedSignUps, idleSignOuts };
+}
+
+/**
+ * Whether a request comes from Vercel Cron: it carries `Authorization: Bearer <CRON_SECRET>`. With no secret set,
+ * nothing is let through.
+ */
+export function isCronRequest(request: Request, secret: string | undefined): boolean {
+  if (!secret) return false;
+  const given = Buffer.from(request.headers.get("authorization") ?? "");
+  const expected = Buffer.from(`Bearer ${secret}`);
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}

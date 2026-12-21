@@ -1,0 +1,263 @@
+// Daily cleanup (#47, D65, baseline §1b): unfinished sign-ups are deleted 7 days after their first submit, and every
+// expired session gets its idle sign-out row. Real Postgres (PGlite, in memory), the file-capturing mailer and a fake
+// clock, through the real sign-up, change-email and sign-in paths.
+import { eq } from "drizzle-orm";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createPgliteDb, type Db } from "@/db/client";
+import {
+  account,
+  emailsSentToAddress,
+  keptSignUpForm,
+  member,
+  organization,
+  pendingVerification,
+  session,
+  signInEvent,
+  user,
+  verificationEmail,
+} from "@/db/schema";
+import { createAuth, type Auth } from "@/lib/auth";
+import { fileMailer, type Mailer } from "@/lib/mailer";
+import { changeEmail, resendFromHoldingPage } from "./change-email";
+import { deleteUnfinishedSignUps, runDailyCleanup } from "./daily-cleanup";
+import { closeEveryExpiredSession } from "./sign-in-audit";
+import { signIn } from "./sign-in";
+import { signUpOwner } from "./sign-up";
+import { pendingUser } from "./verification";
+
+let db: Db;
+let auth: Auth;
+let mailer: Mailer;
+
+const start = new Date("2026-12-20T09:00:00Z");
+const at = (ms: number) => vi.setSystemTime(new Date(start.getTime() + ms));
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: start });
+  db = await createPgliteDb("memory://");
+  mailer = fileMailer(await mkdtemp(path.join(tmpdir(), "mail-")));
+  auth = createAuth(db, { mailer, nextjs: false });
+});
+afterEach(() => vi.useRealTimers());
+
+const password = "correct-horse-1";
+const deps = () => ({ auth, db, mailer });
+
+async function signUp(email: string, workspaceAddress: string) {
+  const result = await signUpOwner(deps(), { email, password, workspaceName: "Acme", workspaceAddress, timezone: "Europe/London" });
+  if (!result.ok) throw new Error(`sign-up failed: ${JSON.stringify(result.fieldErrors)}`);
+  return result;
+}
+
+async function verifiedOwner(email: string, workspaceAddress: string): Promise<string> {
+  const { userId } = await signUp(email, workspaceAddress);
+  await db.update(user).set({ emailVerified: true }).where(eq(user.id, userId));
+  return userId;
+}
+
+/** Whether a new sign-up can take this workspace address. */
+async function addressIsFree(workspaceAddress: string): Promise<boolean> {
+  const result = await signUpOwner(deps(), {
+    email: `new-${workspaceAddress}@example.com`,
+    password,
+    workspaceName: "New",
+    workspaceAddress,
+    timezone: "Europe/London",
+  });
+  return result.ok;
+}
+
+/** Every row the cleanup should leave behind for this person and workspace address: none, once deleted. */
+async function rowsOf(userId: string, email: string, workspaceAddress: string) {
+  const [people, accounts, memberships, pending, links, sent, audit, workspaces] = await Promise.all([
+    db.select().from(user).where(eq(user.id, userId)),
+    db.select().from(account).where(eq(account.userId, userId)),
+    db.select().from(member).where(eq(member.userId, userId)),
+    db.select().from(pendingVerification).where(eq(pendingVerification.userId, userId)),
+    db.select().from(verificationEmail).where(eq(verificationEmail.userId, userId)),
+    db.select().from(emailsSentToAddress).where(eq(emailsSentToAddress.email, email)),
+    db.select().from(signInEvent).where(eq(signInEvent.userId, userId)),
+    db.select().from(organization).where(eq(organization.slug, workspaceAddress)),
+  ]);
+  return {
+    people: people.length,
+    accounts: accounts.length,
+    memberships: memberships.length,
+    pending: pending.length,
+    links: links.length,
+    sent: sent.length,
+    audit: audit.length,
+    workspaces: workspaces.length,
+  };
+}
+
+const none = { people: 0, accounts: 0, memberships: 0, pending: 0, links: 0, sent: 0, audit: 0, workspaces: 0 };
+
+describe("an unfinished sign-up", () => {
+  it("is deleted 7 days after it was first submitted, with everything it left, and its address is freed", async () => {
+    const email = "priya@example.com";
+    const { userId } = await signUp(email, "acme");
+    at(2 * MINUTE);
+    await resendFromHoldingPage(deps(), { userId, existingAccount: false });
+    // A wrong password writes an audit row even before verifying (#43).
+    await signIn({ auth }, { email, password: "wrong-horse-9" });
+    expect(await rowsOf(userId, email, "acme")).toMatchObject({ people: 1, workspaces: 1, sent: 1, audit: 1, pending: 1 });
+
+    at(7 * DAY + MINUTE);
+    expect(await deleteUnfinishedSignUps(db)).toBe(1);
+
+    expect(await rowsOf(userId, email, "acme")).toEqual(none);
+    expect(await addressIsFree("acme")).toBe(true);
+  });
+
+  it("survives until 7 days have passed, even if its address was changed and the email resent since", async () => {
+    const { userId } = await signUp("priya@exmaple.com", "acme");
+    at(6 * DAY);
+    await changeEmail(deps(), { userId, existingAccount: false }, { email: "priya@example.com" });
+    at(6 * DAY + 2 * MINUTE);
+    await resendFromHoldingPage(deps(), { userId, existingAccount: false });
+
+    at(7 * DAY - MINUTE);
+    expect(await deleteUnfinishedSignUps(db)).toBe(0);
+    expect(await rowsOf(userId, "priya@example.com", "acme")).toMatchObject({ people: 1, workspaces: 1, memberships: 1 });
+
+    at(7 * DAY + MINUTE);
+    expect(await deleteUnfinishedSignUps(db)).toBe(1);
+    expect(await rowsOf(userId, "priya@example.com", "acme")).toEqual(none);
+    // The address it changed away from has no record of its emails left either.
+    expect(await db.select().from(emailsSentToAddress)).toEqual([]);
+  });
+
+  it("is never deleted once verified, nor is its workspace", async () => {
+    const userId = await verifiedOwner("priya@example.com", "acme");
+    at(30 * DAY);
+    expect(await deleteUnfinishedSignUps(db)).toBe(0);
+    expect(await rowsOf(userId, "priya@example.com", "acme")).toMatchObject({ people: 1, memberships: 1, workspaces: 1 });
+  });
+
+  it("leaves other people's sign-ups alone", async () => {
+    const { userId: early } = await signUp("early@example.com", "early");
+    at(3 * DAY);
+    const { userId: late } = await signUp("late@example.com", "late");
+
+    at(7 * DAY + MINUTE);
+    expect(await deleteUnfinishedSignUps(db)).toBe(1);
+    expect((await rowsOf(early, "early@example.com", "early")).people).toBe(0);
+    expect(await rowsOf(late, "late@example.com", "late")).toMatchObject({ people: 1, memberships: 1, workspaces: 1 });
+  });
+});
+
+describe("a sign-up with an email that already had an account (#44)", () => {
+  const known = "priya@example.com";
+
+  async function keptForm() {
+    const ownerId = await verifiedOwner(known, "priya-co");
+    at(HOUR);
+    const { pendingSecret } = await signUp(known, "acme");
+    const person = await pendingUser(db, pendingSecret);
+    if (!person?.keptFormId) throw new Error("no kept form");
+    return { ownerId, person: { userId: person.id, existingAccount: true, keptFormId: person.keptFormId } };
+  }
+
+  it("has its kept form and held address deleted 7 days after it was submitted, never the existing account", async () => {
+    const { ownerId, person } = await keptForm();
+
+    at(HOUR + 7 * DAY - MINUTE);
+    expect(await deleteUnfinishedSignUps(db)).toBe(0);
+    expect(await db.select().from(keptSignUpForm)).toHaveLength(1);
+
+    at(HOUR + 7 * DAY + MINUTE);
+    expect(await deleteUnfinishedSignUps(db)).toBe(1);
+    expect(await db.select().from(keptSignUpForm)).toEqual([]);
+    expect(await db.select().from(pendingVerification).where(eq(pendingVerification.id, person.keptFormId))).toEqual([]);
+    expect(await addressIsFree("acme")).toBe(true);
+    // The account the form pointed at, and its own workspace, stay as they were.
+    expect(await rowsOf(ownerId, known, "priya-co")).toMatchObject({ people: 1, accounts: 1, memberships: 1, workspaces: 1 });
+    const [owner] = await db.select().from(user).where(eq(user.id, ownerId));
+    expect(owner.emailVerified).toBe(true);
+  });
+
+  it("changed to a new address, still counts its 7 days from the first submit", async () => {
+    const { ownerId, person } = await keptForm();
+    at(5 * DAY);
+    expect(await changeEmail(deps(), person, { email: "priya@newco.example" })).toEqual({ ok: true, email: "priya@newco.example" });
+    const [made] = await db.select().from(user).where(eq(user.email, "priya@newco.example"));
+
+    at(HOUR + 7 * DAY - MINUTE);
+    expect(await deleteUnfinishedSignUps(db)).toBe(0);
+
+    at(HOUR + 7 * DAY + MINUTE);
+    expect(await deleteUnfinishedSignUps(db)).toBe(1);
+    expect(await rowsOf(made.id, "priya@newco.example", "acme")).toEqual(none);
+    expect(await rowsOf(ownerId, known, "priya-co")).toMatchObject({ people: 1, accounts: 1, memberships: 1, workspaces: 1 });
+  });
+});
+
+describe("expired sessions", () => {
+  const email = "priya@example.com";
+  const CHROME_MAC =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+  const browser = new Headers({ "x-forwarded-for": "203.0.113.7", "user-agent": CHROME_MAC });
+
+  const idleRows = (userId: string) =>
+    db.select().from(signInEvent).where(eq(signInEvent.userId, userId)).then((rows) => rows.filter((r) => r.event === "idle"));
+
+  it("each get one idle sign-out row, timed when they expired, and are closed", async () => {
+    const userId = await verifiedOwner(email, "acme");
+    await signIn({ auth, headers: browser }, { email, password });
+    const [opened] = await db.select().from(session).where(eq(session.userId, userId));
+
+    at(13 * HOUR);
+    expect(await closeEveryExpiredSession(db)).toBe(1);
+    expect(await closeEveryExpiredSession(db)).toBe(0);
+
+    expect(await db.select().from(session)).toEqual([]);
+    const rows = await idleRows(userId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ at: opened.expiresAt, sessionId: opened.id, ipAddress: "203.0.113.7", userAgent: CHROME_MAC });
+  });
+
+  it("leave sessions that haven't expired alone", async () => {
+    const userId = await verifiedOwner(email, "acme");
+    await signIn({ auth, headers: browser }, { email, password });
+    at(11 * HOUR);
+    expect(await closeEveryExpiredSession(db)).toBe(0);
+    expect(await db.select().from(session).where(eq(session.userId, userId))).toHaveLength(1);
+    expect(await idleRows(userId)).toEqual([]);
+  });
+
+  it("get only one row when the next sign-in reaches them first", async () => {
+    const userId = await verifiedOwner(email, "acme");
+    await signIn({ auth, headers: browser }, { email, password });
+    at(13 * HOUR);
+    await signIn({ auth, headers: browser }, { email, password });
+    expect(await closeEveryExpiredSession(db)).toBe(0);
+    expect(await idleRows(userId)).toHaveLength(1);
+  });
+
+  it("get only one row when the job reaches them before the next sign-in", async () => {
+    const userId = await verifiedOwner(email, "acme");
+    await signIn({ auth, headers: browser }, { email, password });
+    at(13 * HOUR);
+    await closeEveryExpiredSession(db);
+    await signIn({ auth, headers: browser }, { email, password });
+    expect(await idleRows(userId)).toHaveLength(1);
+  });
+});
+
+describe("the daily cleanup", () => {
+  it("does both, and says how many of each", async () => {
+    await signUp("unfinished@example.com", "unfinished");
+    await verifiedOwner("priya@example.com", "acme");
+    await signIn({ auth }, { email: "priya@example.com", password });
+
+    at(7 * DAY + MINUTE);
+    expect(await runDailyCleanup(db)).toEqual({ deletedSignUps: 1, idleSignOuts: 1 });
+  });
+});
