@@ -568,6 +568,22 @@ test("the sign-up page, and no other, warns that this is a demo environment", { 
   }
 });
 
+test("the holding page offers a support email to the person who signed up and to a signed-out visitor", { tag: "@TC-41-01" }, async ({ page }) => {
+  const email = `support-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
+  const support = () => page.getByRole("link", { name: "support@chatnow.help" });
+
+  await signUp(page, email);
+  await expect(page.getByText("Need help? Email support@chatnow.help")).toBeVisible();
+  await expect(support()).toHaveAttribute("href", "mailto:support@chatnow.help");
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await page.goto(`/check-email?email=${encodeURIComponent(email)}`);
+  await expect(page.getByRole("link", { name: "Sign in to continue" })).toBeVisible();
+  await expect(page.getByText("Need help? Email support@chatnow.help")).toBeVisible();
+  await expect(support()).toHaveAttribute("href", "mailto:support@chatnow.help");
+});
+
 test("the inbox links to your recent sign-ins, which lists sign-ins, a wrong password and a sign-out, newest first", { tag: "@TC-43-01" }, async ({
   browser,
 }: {
