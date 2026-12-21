@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { AuthCard, Field, SubmitButton } from "@/components/ui";
+import { AuthCard, Field, Notice, SubmitButton, TextLink } from "@/components/ui";
 import { signInAction, type SignInState } from "@/features/auth/actions";
 
 export function SignInForm({ email = "", notice }: { email?: string; notice?: string }) {
@@ -10,39 +10,36 @@ export function SignInForm({ email = "", notice }: { email?: string; notice?: st
   return (
     <AuthCard title="Sign in">
       {notice && (
-        <p role="status" className="mb-4 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100">
+        <Notice tone="success" role="status">
           {notice}
-        </p>
+        </Notice>
       )}
       {state.locked && (
-        <div role="alert" className="mb-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100">
+        <Notice tone="danger" role="alert">
           This account is locked for 15 minutes after too many wrong passwords.{" "}
-          <Link href="/forgot-password" className="font-medium underline">
+          <Link href="/forgot-password" className="font-semibold underline underline-offset-2">
             Reset your password
           </Link>{" "}
           to sign in now.
-        </div>
+        </Notice>
       )}
       {state.tooManyTries && (
-        <div role="alert" className="mb-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100">
+        <Notice tone="danger" role="alert">
           That&apos;s too many tries for now. Try again in 15 minutes.
-        </div>
+        </Notice>
       )}
-      <form action={formAction} className="flex flex-col gap-4" noValidate>
+      <form action={formAction} className="flex flex-col gap-4.5" noValidate>
         <Field label="Email" name="email" type="email" autoComplete="email" required defaultValue={state.email} />
         <Field label="Password" name="password" type="password" autoComplete="current-password" required error={state.error ?? undefined} />
-        <SubmitButton pending={pending}>Sign in</SubmitButton>
+        <SubmitButton pending={pending} busyLabel="Signing in">
+          Sign in
+        </SubmitButton>
       </form>
-      <p className="mt-4 text-sm">
-        <Link href="/forgot-password" className="font-medium text-emerald-700 underline">
-          Forgot password?
-        </Link>
+      <p className="mt-5 text-sm">
+        <TextLink href="/forgot-password">Forgot password?</TextLink>
       </p>
-      <p className="mt-6 text-sm text-zinc-600 dark:text-zinc-400">
-        New here?{" "}
-        <Link href="/sign-up" className="font-medium text-emerald-700 underline">
-          Create a helpdesk
-        </Link>
+      <p className="mt-4 text-sm text-muted">
+        New here? <TextLink href="/sign-up">Create a helpdesk</TextLink>
       </p>
     </AuthCard>
   );

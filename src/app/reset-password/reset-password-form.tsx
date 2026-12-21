@@ -9,10 +9,12 @@ export function ResetPasswordForm({ token }: { token: string }) {
   const [state, formAction, pending] = useActionState(resetPasswordAction, {} satisfies ResetPasswordState);
   return (
     <AuthCard title="Choose a new password">
-      <form action={formAction} className="flex flex-col gap-4" noValidate>
+      <form action={formAction} className="flex flex-col gap-4.5" noValidate>
         <input type="hidden" name="token" value={token} />
         <PasswordField label="New password" error={state.error} />
-        <SubmitButton pending={pending}>Set new password</SubmitButton>
+        <SubmitButton pending={pending} busyLabel="Setting new password">
+          Set new password
+        </SubmitButton>
       </form>
     </AuthCard>
   );

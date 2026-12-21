@@ -1,25 +1,74 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #18181b;
+/*
+ * ChatNow's look (docs/DESIGN.md). Every colour is a token with a light value here and a dark value below.
+ * Components use the tokens (bg-surface, text-accent-text, …), never a hex and never a `dark:` class.
+ * The dark values apply when the device asks for dark; a later System / Light / Dark switch only has to
+ * apply the same block under its own selector.
+ */
+@theme {
+  --color-accent: #6d28d9;
+  --color-accent-hover: #4c1d95;
+  --color-accent-pressed: #2e1065;
+  --color-accent-text: #6d28d9;
+  --color-accent-text-hover: #4c1d95;
+  --color-accent-deep: #2e1065;
+  --color-panel-text: #ede9fe;
+  --color-panel-tick: #c4b5fd;
+  --color-ink: #1c1530;
+  --color-muted: #4b4363;
+  --color-page: #f6f5fb;
+  --color-surface: #ffffff;
+  --color-card-edge: transparent;
+  --color-field-border: #8b84a3;
+  --color-busy: #6b7280;
+  --color-danger: #b91c1c;
+  --color-success: #166534;
+  --color-selected-row: #f1f5f9;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-space-grotesk), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --radius-field: 12px;
+  --radius-card: 20px;
+  --radius-card-phone: 16px;
+
+  --shadow-glow: 0 6px 16px rgba(76, 29, 149, 0.35);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+/* Tailwind writes theme shadows into its utilities, so the card's shadow (light only) is a plain variable. */
+:root {
+  --card-shadow: 0 8px 30px rgba(60, 30, 120, 0.1);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #09090b;
-    --foreground: #f4f4f5;
+    --color-accent: #7c3aed;
+    --color-accent-hover: #6a26d3;
+    --color-accent-pressed: #521fa0;
+    --color-accent-text: #c4b5fd;
+    --color-accent-text-hover: #ddd6fe;
+    --color-accent-deep: #2e1065;
+    --color-panel-text: #ede9fe;
+    --color-panel-tick: #c4b5fd;
+    --color-ink: #eeebf5;
+    --color-muted: #aba4c2;
+    --color-page: #121019;
+    --color-surface: #1c1829;
+    --color-card-edge: #2a2440;
+    --color-field-border: #77708f;
+    --color-busy: #6b7280;
+    --color-danger: #fca5a5;
+    --color-success: #86efac;
+    --color-selected-row: #2a2440;
+
+    /* A card alone on a page can't show a shadow on a dark page: it gets the card-edge border instead. */
+    --card-shadow: none;
+    color-scheme: dark;
   }
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans);
+  background: var(--color-page);
+  color: var(--color-ink);
 }

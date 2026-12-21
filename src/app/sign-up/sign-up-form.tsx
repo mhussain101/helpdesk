@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { startTransition, useActionState, useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
-import { AuthCard, Field, SelectField, SubmitButton } from "@/components/ui";
+import { AuthCard, Field, SelectField, SubmitButton, TextLink } from "@/components/ui";
 import { PasswordField } from "@/components/password-field";
 import { checkAddressAction, signUpAction, type SignUpState } from "@/features/auth/actions";
 import { isTimezone, preselectTimezone, timezoneGroups } from "@/features/auth/timezone";
@@ -77,7 +76,7 @@ export function SignUpForm({
 
   return (
     <AuthCard title="Create your helpdesk">
-      <form action={formAction} onSubmit={submit} className="flex flex-col gap-4" noValidate>
+      <form action={formAction} onSubmit={submit} className="flex flex-col gap-4.5" noValidate>
         <Field label="Work email" name="email" type="email" autoComplete="email" required defaultValue={state.values.email} error={e.email} />
         <PasswordField label="Password" error={e.password} />
         <Field
@@ -121,13 +120,12 @@ export function SignUpForm({
           placeholder="Choose a timezone"
           error={timezone === state.values.timezone ? e.timezone : undefined}
         />
-        <SubmitButton pending={pending}>Create workspace</SubmitButton>
+        <SubmitButton pending={pending} busyLabel="Creating workspace">
+          Create workspace
+        </SubmitButton>
       </form>
-      <p className="mt-6 text-sm text-zinc-600 dark:text-zinc-400">
-        Already have an account?{" "}
-        <Link href="/sign-in" className="font-medium text-emerald-700 underline">
-          Sign in
-        </Link>
+      <p className="mt-5 text-sm text-muted">
+        Already have an account? <TextLink href="/sign-in">Sign in</TextLink>
       </p>
     </AuthCard>
   );

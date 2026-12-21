@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ForgotPasswordForm } from "./forgot-password-form";
 
-export const metadata: Metadata = { title: "Forgot password · Helpdesk" };
+export const metadata: Metadata = { title: "Forgot password · ChatNow" };
 
 type Search = Promise<{ email?: string }>;
 

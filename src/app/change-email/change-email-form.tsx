@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { startTransition, useActionState, useEffect, useRef, type FormEvent } from "react";
-import { AuthCard, Field, SubmitButton } from "@/components/ui";
+import { AuthCard, Field, SubmitButton, TextLink } from "@/components/ui";
 import { changeEmailAction, type ChangeEmailState } from "@/features/auth/actions";
 
 /** One email field, filled with the current address so a typo can be fixed in place; no password (D84). */
@@ -25,17 +24,17 @@ export function ChangeEmailForm({ email }: { email: string }) {
 
   return (
     <AuthCard title="Change email address">
-      <p className="mb-4 text-zinc-600 dark:text-zinc-400">
+      <p className="mb-5 text-muted">
         We&apos;ll send a new link to this address. Links in earlier emails will stop working.
       </p>
-      <form ref={form} action={formAction} onSubmit={submit} className="flex flex-col gap-4" noValidate>
+      <form ref={form} action={formAction} onSubmit={submit} className="flex flex-col gap-4.5" noValidate>
         <Field label="Email address" name="email" type="email" autoComplete="email" required defaultValue={state.email} error={state.error} />
-        <SubmitButton pending={pending}>Save and send email</SubmitButton>
+        <SubmitButton pending={pending} busyLabel="Saving and sending email">
+          Save and send email
+        </SubmitButton>
       </form>
-      <p className="mt-6 text-sm">
-        <Link href="/check-email" className="font-medium text-emerald-700 underline">
-          Back
-        </Link>
+      <p className="mt-5 text-sm">
+        <TextLink href="/check-email">Back</TextLink>
       </p>
     </AuthCard>
   );
