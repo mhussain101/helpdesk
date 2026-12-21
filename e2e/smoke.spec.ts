@@ -1,7 +1,7 @@
 // The sign-up promise, clicked through in a real browser:
 // sign up → check your email (send it again if needed) → verify → inbox → sign out → sign in → inbox again.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 
 const password = "correct-horse-1";
@@ -24,6 +24,10 @@ async function linkFor(email: string): Promise<string> {
   const mail = (await readCapturedEmails()).filter((m) => m.to === email).at(-1)!;
   return mail.text.match(/https?:\/\/\S+/)![0];
 }
+
+/** A computed style of the element, e.g. "rgb(18, 16, 25)" for a colour. */
+const style = (element: Locator, property: "color" | "backgroundColor" | "borderTopColor" | "boxShadow" | "fontFamily") =>
+  element.evaluate((e, p) => getComputedStyle(e)[p], property);
 
 async function signIn(page: Page, email: string) {
   await page.getByLabel("Email").fill(email);
@@ -461,11 +465,14 @@ test("sign-up lists the password rule, ticks it once met, and refuses a short or
   const rule = page.getByRole("list", { name: "Must have" }).getByRole("listitem");
   await expect(rule).toHaveText("At least 10 characters (not yet)");
 
+  // From the first key: red (danger) until met, then green (success), with the words for screen readers (#49).
   const passwordBox = page.getByLabel("Password");
   await passwordBox.fill("nine-char");
   await expect(rule).toHaveText("At least 10 characters (not yet)");
+  expect(await style(rule, "color")).toBe("rgb(185, 28, 28)");
   await passwordBox.fill("ten-chars!");
   await expect(rule).toHaveText("At least 10 characters (done)");
+  expect(await style(rule, "color")).toBe("rgb(22, 101, 52)");
 
   await page.getByLabel("Work email").fill(`rule-${Date.now()}@example.com`);
   await page.getByLabel("Workspace name").fill("Password Rule Co");
@@ -503,4 +510,41 @@ test("staff stay signed in after closing the browser", { tag: "@TC-13-01" }, asy
   await restarted.goto("/inbox");
   await expect(restarted).toHaveURL(/\/inbox$/);
   await expect(restarted.getByText("Smoke Test Co")).toBeVisible();
+});
+
+test("the landing page and sign-in show the new look in dark mode, with fonts from our own domain", { tag: "@TC-49-01" }, async ({
+  browser,
+}: {
+  browser: Browser;
+}) => {
+  const page = await (await browser.newContext({ colorScheme: "dark" })).newPage();
+  const hosts = new Set<string>();
+  page.on("request", (request) => hosts.add(new URL(request.url()).host));
+
+  await page.goto("/");
+  await expect(page.getByRole("img", { name: "ChatNow" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "ChatNow" })).toBeVisible();
+  await page.getByRole("link", { name: "Sign in" }).click();
+
+  await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
+  // The dark values from docs/DESIGN.md: page #121019, card #1C1829 with a #2A2440 edge, button #7C3AED, links #C4B5FD.
+  expect(await style(page.locator("body"), "backgroundColor")).toBe("rgb(18, 16, 25)");
+  const card = page.locator("form").locator("xpath=..");
+  expect(await style(card, "backgroundColor")).toBe("rgb(28, 24, 41)");
+  expect(await style(card, "borderTopColor")).toBe("rgb(42, 36, 64)");
+  expect(await style(card, "boxShadow")).toBe("none");
+  expect(await style(page.getByRole("button", { name: "Sign in" }), "backgroundColor")).toBe("rgb(124, 58, 237)");
+  expect(await style(page.getByRole("link", { name: "Forgot password?" }), "color")).toBe("rgb(196, 181, 253)");
+
+  // Space Grotesk for the page title only, Inter for the rest, both served by the app itself.
+  // (next/font may name the families with a hash, e.g. "__Space_Grotesk_1a2b3c".)
+  expect(await style(page.getByRole("heading", { level: 1 }), "fontFamily")).toMatch(/^['"]?_*Space[ _]Grotesk/);
+  expect(await style(page.getByLabel("Email"), "fontFamily")).toMatch(/^['"]?_*Inter/);
+  const loaded = await page.evaluate(async () => {
+    await document.fonts.ready;
+    return [...document.fonts].filter((font) => font.status === "loaded").map((font) => font.family);
+  });
+  expect(loaded.join()).toMatch(/Space[ _]Grotesk/);
+  expect(loaded.join()).toMatch(/Inter/);
+  expect([...hosts]).toEqual(["localhost:3000"]);
 });

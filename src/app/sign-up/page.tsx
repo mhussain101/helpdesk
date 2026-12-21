@@ -5,7 +5,7 @@ import { addressDomain } from "@/features/auth/address-availability";
 import { timezoneList } from "@/features/auth/timezone";
 import { SignUpForm } from "./sign-up-form";
 
-export const metadata: Metadata = { title: "Sign up · Helpdesk" };
+export const metadata: Metadata = { title: "Sign up · ChatNow" };
 
 export default function SignUpPage() {
   return (

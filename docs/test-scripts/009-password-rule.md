@@ -2,7 +2,7 @@
 Release: R1 · Requirements: Baseline §1a (password, replaces D73)
 
 A new password, on sign-up and on password reset, needs at least 10 characters, with no rules about capitals,
-numbers or symbols. The rule is listed under the password box and ticked as soon as it is met. A password found in
+numbers or symbols. The rule is listed under the password box: from the first key a red X until it is met, then a green tick. A password found in
 a data breach is refused with "This password has appeared in a data breach. Choose a different password", whether
 or not the email already has an account (so the answer never reveals who has one). That check is not listed as a
 rule: it is extra protection. On Vercel it asks Have I Been Pwned, sending only the first 5 characters of the
@@ -23,8 +23,8 @@ Steps:
 4. Change the password to `password1234` and click "Create workspace".
 5. Change the password to one of your own of 10 or more characters and click "Create workspace".
 
-Expected: Step 1 shows "At least 10 characters" under the password box with an empty circle. Step 2 shows the
-circle until the 10th character, then a green tick. Step 3 says "Use at least 10 characters" under the password
+Expected: Step 1 shows "At least 10 characters" under the password box in grey with an empty circle. Step 2 shows
+a red X and red text from the first key until the 10th character, then a green tick and green text (#49). Step 3 says "Use at least 10 characters" under the password
 box. Step 4 says "This password has appeared in a data breach. Choose a different password". Step 5 shows the
 holding page.
 
@@ -54,6 +54,6 @@ Steps:
 2. On the Mac with VoiceOver on, open sign-up, move to the password box and type 10 characters.
 3. Open a password reset link and type a new password.
 
-Expected: Step 1 shows the tick turn green at the 10th character, and the list is readable without zooming.
+Expected: Step 1 shows the red X turn into a green tick at the 10th character, and the list is readable without zooming.
 Step 2: VoiceOver reads "At least 10 characters, not yet" on reaching the box, and "done" once 10 are typed.
 Step 3 shows the same list and tick.

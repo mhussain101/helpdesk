@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { changeEmailOfferForRequest, holdingPagePerson } from "@/features/auth/current-user";
 import { ChangeEmailForm } from "./change-email-form";
 
-export const metadata: Metadata = { title: "Change email address · Helpdesk" };
+export const metadata: Metadata = { title: "Change email address · ChatNow" };
 
 export default function ChangeEmailPage() {
   return (
