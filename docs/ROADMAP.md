@@ -38,14 +38,14 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 *Can start at once: #40, #41, #42, #43. "3 sign-ups per email per day" (D65) needs no ticket: emails are capped at 3 a day per address.*
 
 - [ ] #40 "Demo environment" notice on sign-up, off at go-live via `DEMO_NOTICE` (PRIV-03)
-- [ ] #41 Support email line on the holding page, from `SUPPORT_EMAIL` (D82). *Owner: set up the mailbox before merge.*
-- [ ] #42 Change email address on the holding page: 3 changes max, 3 emails a day per address (D79, D84)
+- [ ] #41 Support email line on the holding page, from `SUPPORT_EMAIL` (D82). *Mailbox set up (21 Dec).*
+- [x] #42 Change email address on the holding page: 3 changes max, 3 emails a day per address (D79, D84)
 - [ ] #43 Your recent sign-ins: audit rows for sign-in, failed sign-in and sign-out (D8, D9)
 - [ ] #44 Sign-up with a known email keeps its form, so changing away looks the same (amends #6, ADR-0001). *After #42.*
 - [ ] #45 At most 5 holding-page presses an hour per IP (D87). *After #42.*
 - [ ] #46 Email typo suggestion on sign-up and change email (D67). *After #42.*
 - [ ] #47 Daily cleanup: unfinished sign-ups deleted after 7 days, idle sign-outs recorded (D65). *After #43, #44. Owner: add `CRON_SECRET` in Vercel before merge.*
-- [ ] #49 The new look on every screen, light and dark, following the device (§1c, DESIGN.md)
+- [x] #49 The new look on every screen, light and dark, following the device (§1c, DESIGN.md)
 - [ ] #50 The new sign-up page: violet panel, address pill (§1c). *After #49.*
 
 ## Release 2: Tickets (≈ week 2)
