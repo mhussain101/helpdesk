@@ -1,5 +1,8 @@
 # A daily batch into main, with the full end-to-end suite once a day
 
+*Amended by [ADR 0004](0004-several-batches-a-day.md) (21 Dec 2026): several batches a day, each closed when the
+owner says, merged by the owner once green, the next one cut from `main` after it merges.*
+
 Every ticket used to be its own PR into `main`, and each one ran the full Playwright suite twice: on the owner's Mac
 before the PR was opened, and again in CI. At about 3 tickets an hour that wait became the bottleneck. The owner chose
 a daily batch at a grilling on 21 Dec 2026.
