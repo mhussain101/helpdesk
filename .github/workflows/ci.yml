@@ -1,10 +1,10 @@
 # Runs on every pull request and every push to main. main only accepts a PR when "checks" passes.
 # No secrets and no database server needed: tests use PGlite (Postgres inside Node).
 #
-# Daily batch (docs/adr/0003-a-daily-batch-into-main.md):
+# Batches (docs/adr/0003-a-daily-batch-into-main.md, amended by 0004-several-batches-a-day.md):
 # - A ticket PR into a batch/* branch runs lint, typecheck, unit tests and only the Playwright tests whose
-#   @TC-… tags its diff adds or changes. The full suite runs once per day, on the batch PR.
-# - The batch PR into main is a draft all day, and drafts skip this job. Marking it ready runs the full suite.
+#   @TC-… tags its diff adds or changes. The full suite runs once per batch, on the batch PR.
+# - The batch PR into main is a draft until it is closed, and drafts skip this job. Marking it ready runs the full suite.
 # - Every other PR, and every push to main, runs the full suite as before.
 name: CI
 

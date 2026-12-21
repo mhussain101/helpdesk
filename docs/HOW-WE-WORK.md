@@ -3,7 +3,7 @@
 Three rules:
 
 1. **Vertical slices only.** Every piece of work ends with something you can click on a real URL.
-2. **Production from day one.** Every PR gets a Vercel preview link. Each day's batch merges to `main` overnight and deploys.
+2. **Production from day one.** Every PR gets a Vercel preview link. Each batch of a couple of tickets merges to `main` and deploys, several times a day.
 3. **You decide what, Claude decides how, CI decides whether.** You approve the spec and click through
    the preview. Claude writes the code and tests. GitHub Actions checks it.
 
@@ -15,35 +15,38 @@ Three rules:
 | 2. Spec | `/to-spec` | The conversation becomes a spec, filed as a GitHub issue |
 | 3. Split | `/to-tickets` | Thin tracer-bullet tickets with blocking links, each at most a day |
 | 4. Triage | `/triage` | Tickets labelled `ready-for-agent` (Claude can build it) or `ready-for-human` (you decide or do it) |
-| 5. Build | `/implement #<issue>`, or comment `@claude implement this` on the issue | Test-first, self-review, then a PR into today's batch. Only the ticket's own browser tests run, locally and in CI. |
+| 5. Build | `/implement #<issue>`, or comment `@claude implement this` on the issue | Test-first, self-review, then a PR into the open batch. Only the ticket's own browser tests run, locally and in CI. |
 | 6. Check | — | CI goes green, Vercel posts a preview link. You click through the acceptance criteria, then each TC case listed in the PR description, ticking its box when it passes. Merging with every box ticked means "passed on preview". |
-| 7. Batch | press **Squash and merge** | The ticket joins today's batch PR, which lists its issue and test cases |
-| 8. Ship | say "close today's batch" | The full browser suite runs on the batch, Auto-fix fixes failures overnight, and it merges itself and deploys once green |
+| 7. Batch | press **Squash and merge** | The ticket joins the open batch PR, which lists its issue and test cases |
+| 8. Ship | say "close the batch", then **Merge** the batch PR once green | The full browser suite runs on the batch and Auto-fix fixes failures. Claude tells you when it's green; your merge deploys it |
 
 Side tools: `/diagnosing-bugs` for a bug, `/prototype` when unsure what a screen should be, `/ask-matt` when unsure which skill fits.
 Every Friday: `/improve-codebase-architecture`, then `/retro`.
 
 ## Your day
 
-Work ships in one batch a day (why: [ADR 0003](adr/0003-a-daily-batch-into-main.md)).
+Work ships in batches of a couple of tickets, several a day (why: [ADR 0003](adr/0003-a-daily-batch-into-main.md),
+amended by [ADR 0004](adr/0004-several-batches-a-day.md)).
 
 **Morning, 15 minutes**
 Start on the [board](https://github.com/users/mhussain101/projects/1): the "Needs me" view lists what waits on you
 (`ready-for-human`, `needs-info`, anything with an Owner to-do), and the In review column is what to check on preview.
 
-1. Check last night's batch PR merged. If it didn't, tell Claude "start today's batch": it pulls out the ticket(s)
-   behind the failing tests so the rest ships, and tells you which ones come back today.
-   Otherwise "start today's batch" just cuts a new `batch/<date>` from `main` with a draft PR.
+1. Check no closed batch is left unmerged. Then tell Claude "start a batch": if the last one went red, it first pulls
+   out the ticket(s) behind the failing tests so the rest ships, and tells you which ones come back. Then it cuts a
+   new batch from `main` with a draft PR (`batch/<date>`, or `batch/<date>-2` and so on later in the day).
 2. Issues filtered by `ready-for-human`: answer or decide each one.
 
 **Build blocks, all day**
 3. Start tickets from the current milestone (`/implement #<n>`, one session each), up to 3 waiting for you at once.
 4. Each ticket PR into the batch with green CI: open its Vercel preview, click through its cases, then
    **Squash and merge**, or comment with `@claude` saying what's wrong.
+5. Once a couple of tickets are in (Claude suggests it after 2), tell Claude "close the batch". The full suite runs;
+   when Claude says it's green, press **Merge** on the batch PR (a merge commit). Then "start a batch" again.
+   Write one line in the milestone issue: what shipped.
 
 **End of day, 5 minutes**
-5. Tell Claude "close today's batch". Leave the Mac plugged in with the Claude app open overnight.
-   Write one line in the milestone issue: what ships tonight.
+6. Close and merge the last batch if it has tickets in it, so nothing waits overnight.
 
 ## Release test run
 
@@ -78,5 +81,5 @@ Sheet: [Helpdesk — test scripts & results](https://docs.google.com/spreadsheet
 ## The safety system (all of it)
 
 - `main` is protected: changes arrive only by PR, and CI must pass.
-- Only you merge ticket PRs. The batch merges itself overnight only because you said "close today's batch".
+- Only you merge ticket PRs and batch PRs.
 - Claude never sees your passwords or API keys. Keys live in Vercel and GitHub settings.
