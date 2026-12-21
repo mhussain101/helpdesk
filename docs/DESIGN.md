@@ -242,7 +242,8 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   it, which is the only keyboard shortcut in Release 2); then, in the inbox, the **Status** and **Sort** menus side
   by side. Search and New ticket are always on screen here; there is no app header (amends §1d's "app header").
 - **Status menu**: All statuses (the default), New, Open, Pending, On-hold, Solved; a separator; **Deleted tickets**.
-  No counts. The button reads "Status: All".
+  No counts. The button reads "Status: All". "All statuses" leaves out Solved (owner, 21 Dec): choose Solved to
+  see solved tickets.
 - **Sort menu**, each with one fixed direction: Updated, newest first (default); Priority, Urgent first;
   Requester, A to Z; Status, New to Solved; Assignee, A to Z with Unassigned first; Number, newest first.
   The button reads "Sort: Updated". Status and sort are in the URL.
