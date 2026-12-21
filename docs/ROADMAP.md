@@ -52,6 +52,8 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 *An agent can run their support from this. Decisions from the Release 2 grilling (21 Dec) are in `docs/requirements/baseline.md` §1d and ADR-0002. The design session for the app's layout is done (21 Dec): `docs/DESIGN.md` "The app (Release 2)" and the canvas linked there. Next: `/to-spec`. Building starts once Release 1b is merged.*
 
 - [ ] A database for each workspace, made when its email is verified (ADR-0002)
+- [ ] Onboarding after verification: name, phone (optional), team size (baseline §1e)
+- [ ] Sample ticket #1 and a guided first reply (baseline §1e)
 - [ ] Create a ticket for a customer; gapless per-workspace ticket numbers from #1
 - [ ] Inbox list with status badges, status filter, sortable, 50 per page (WS-01)
 - [ ] Ticket page: public reply vs internal note, clearly different; "Not emailed" until Release 3 (WS-03)
@@ -71,23 +73,26 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] Send from the business's own verified domain (SPF/DKIM)
 - [ ] Attachments (TKT-04)
 - [ ] Customer portal: see my requests and reply (WEB-03, WEB-05)
+- [ ] A customer reply reopens a Pending or Solved ticket; CCs; mark as spam and suspend the customer (baseline §1e)
 
 ## Release 4: A team (≈ week 5)
 - [ ] Invite agents (7-day link), roles (owner, admin, agent), deactivate (IAM-07)
 - [ ] Two-factor (TOTP) for staff, recovery codes (IAM-02, D75)
 - [ ] Groups and per-agent ticket scope (ADM-01, IAM-06)
+- [ ] Collision detection (WS-04) and followers (baseline §1e)
 
 ## Release 5: Work the queue faster (≈ week 6)
 - [ ] Views (starter set + personal/shared) (RUL-01)
 - [ ] Macros (RUL-02)
 - [ ] Custom fields for tickets and customers; admins choose which forms and screens show each one (ADM-03, baseline §1d)
 - [ ] Bulk update (TKT-06)
+- [ ] Merge tickets (TKT-07) and merge customers; organisations; manual tags (baseline §1e)
 
 ## Release 6: Live chat (≈ weeks 7–9)
 Your differentiator ("chat in every plan"). Its own grilling session first: it has the most open questions (baseline §8, items 5–7).
 
 ## Release 7: Rules, business hours, SLAs · Release 8: Knowledge base · Release 9: AI assist · Release 10: Privacy/audit/retention · Release 11: Reports, webhooks, Slack, onboarding
-In that order unless customer conversations say otherwise.
+In that order unless customer conversations say otherwise. Release 7 also brings follow-up tickets and satisfaction surveys, Release 11 external IDs (baseline §1e).
 
 ## Release 12: More data regions
 *Firm up closer to the time (ADR-0002).* The other Neon regions in the sign-up list: US East (N. Virginia, Ohio), US West (Oregon), Asia Pacific (Singapore, Sydney), South America (São Paulo). Each with an app region near it, so pages stay fast.

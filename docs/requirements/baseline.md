@@ -166,9 +166,10 @@ decisions are in `docs/DESIGN.md` ("The app (Release 2)") and change the points 
   subject (1 to 250 characters), the customer's message, priority (default Normal), assignee (default you). The
   ticket starts as New. Its first message is the customer's, marked "Added by <staff name>".
 - A "New ticket" button sits in the list header at all times *(design, 21 Dec: there is no app header)* and on the
-  empty inbox, under today's empty-inbox line. No sample tickets.
+  empty inbox, under today's empty-inbox line. No sample tickets *(amended in §1e: onboarding makes one sample
+  ticket)*.
 - Statuses: New, Open, Pending, On-hold, Solved, Closed (TKT-01). A status menu on the ticket page changes it at any
-  time to anything but Closed. The public-reply button carries a status choice defaulting to **Pending**; an
+  time to anything but Closed *(amended in §1e: never back to New once it has left New)*. The public-reply button carries a status choice defaulting to **Pending**; an
   internal note leaves the status alone. Replying to a Solved ticket is allowed and sets the chosen status.
   **On-hold** means waiting on someone other than the customer. **Closed** is never reached in Release 2 (automatic
   closing comes with rules in Release 7), so it isn't shown.
@@ -195,6 +196,87 @@ decisions are in `docs/DESIGN.md` ("The app (Release 2)") and change the points 
 - Deleted tickets: a list with restore, showing "Deleted for good in N days". Deleting has no confirm dialog:
   an alert bar offers Undo *(design, 21 Dec)*. After 30 days the daily job (#47)
   deletes the ticket, its messages and its history for good.
+
+---
+
+## 1e. Decisions from the Zendesk Support research (grilling, 21 Dec 2026)
+
+Answers to the open questions in `docs/research/zendesk/support.md` §6, and the onboarding steps after email
+verification (from the owner's "Zendesk - First steps" notes). These replace §1d and Slices 3 to 12 where they
+differ. Each later release still has its own grilling; these are the starting points.
+
+**Release 2: ticket rules**
+
+- Statuses stay the fixed six (New, Open, Pending, On-hold, Solved, Closed); no admin-defined statuses.
+- A ticket never goes back to **New** once it has left it. The status menu offers New only while the ticket is New.
+- The customer page also shows **Created** and **Updated** times. Verification, access, notes, language and time
+  zone wait for Release 3 (portal) and Release 5 (custom fields). Customers and staff are kept apart: no "user type".
+- The ticket page keeps the layout agreed on 21 Dec (`docs/DESIGN.md`); no three-column properties layout. Ticket
+  tabs, and recently viewed tickets, come in Release 6. No "+" menu: New ticket, New customer and search are in the
+  list headers.
+
+**Release 2: onboarding after email verification** (replaces the "Staff names" fields on the sign-up form)
+
+- The sign-up form no longer asks for names. After verifying, a staff member goes through onboarding before the
+  app opens: a centred card like sign-in, titled "Set up your helpdesk", with a progress bar, Back (not on the first
+  step) and Next. No trial wording ("14-day trial", "no credit card") and no agreement line until go-live.
+- Steps, in order:
+  1. **"What's your name?"**: First name and Surname, required, trimmed, at most 50 characters each ("Enter your
+     first name", "Enter your surname", "Use 50 characters or fewer").
+  2. **"Thanks, <first name>. What's your phone number?"**: optional, with Skip and Next. Digits, spaces and
+     `+ ( ) -`, 7 to 20 characters; otherwise "Enter a phone number, like +44 20 7946 0000". Kept on the staff
+     member's login.
+  3. **"How many people will answer customers at <workspace name>?"**: one of 1, 2–5, 6–10, 11–25, 26+, as
+     buttons; Next stays disabled until one is chosen. Stored on the workspace in the accounts database, for the
+     operator only: not shown or changeable in the app. The button reads "Go to your inbox".
+- Not asked: company name (the workspace name is asked at sign-up), "customers or employees" (we only do customer
+  support), and a business description for an AI agent (waits for Release 9).
+- Until onboarding is finished the app is closed to that person; their next visit resumes at the first unfinished
+  step. Sign out is reachable from every step. Every login that hasn't finished it goes through it once, including
+  accounts made before Release 2.
+- The avatar menu's "Your name" becomes **"Your details"**: first name, surname and phone, with the same rules.
+- Invited agents (Release 4) get the name and phone steps only; team size and the sample ticket are for the owner
+  who sets up the workspace.
+
+**Release 2: the sample ticket**
+
+- Finishing onboarding makes one sample ticket, a real ticket numbered **#1** (so the first real ticket is #2; a
+  deleted sample keeps #1). Customer "Sample customer", `sample.customer@example.com` (`example.com` never gets mail,
+  so in Release 3 a reply to it stays "Not emailed"). Subject "SAMPLE: Unable to sign in after a password reset",
+  a customer message asking for help, status New, priority Normal, assigned to the owner. Its first message is
+  marked "Added by ChatNow", and its "created" history line names ChatNow, not a staff member.
+- The inbox then opens with a **"Reply to a sample ticket"** side sheet (full screen on phones): "See how answering a
+  customer works before real tickets come in. Write a reply and add it. Everything is saved on the ticket." beside
+  the sample ticket's message and a reply box with "Add reply"; "Close" and "Open ticket" at the foot. Adding a
+  reply is an ordinary public reply (status Pending by default) and opens the ticket; Close changes nothing.
+- No "Your trial is ready" checklist (it lists AI work we don't do).
+
+**Later releases**
+
+- **Release 3**: a customer reply to a Pending or Solved ticket reopens it as **Open**, keeping its assignee
+  (unassigned stays unassigned). CCs. "Mark as spam" deletes the ticket and suspends the customer, alongside the
+  suspended queue; an admin can lift the suspension. The portal shows a customer's own tickets only.
+- **Release 4**: collision detection (WS-04), moved from chat. Followers (internal watchers).
+- **Release 5**: TKT-07 "mark as duplicate" is a Zendesk-style **merge** of tickets. **Merging customers**, which is
+  how a customer gets a second email. **Organisations**: a name and optional email domains; a customer belongs to at
+  most one, joined by email domain; an organisation page lists its customers and tickets; the portal's
+  "my organisation's tickets" comes with it. **Manual tags** on tickets, used by views and macros. **Views**: up to
+  10 columns, no group-by at first, and "after update: stay / next in view" (no play mode). Admins make shared
+  views and macros, agents personal ones. **Custom fields**: "required to solve", yes; conditional fields, later.
+- **Release 6**: automatic routing, for chat only.
+- **Release 7**: follow-up tickets for replies to Closed tickets (a new ticket linked to the closed one). Tags set
+  by rules. **Satisfaction surveys** sent by a rule after Solved, with chat's 3 faces; the customer can change their
+  rating until the ticket closes. **SLAs**: first reply, next reply and resolution only; each policy uses business
+  hours or calendar hours for all its targets.
+- **Release 10**: redaction, with erasure.
+- **Release 11**: external IDs on tickets and customers, with webhooks.
+
+**Out** (revisit only if customers ask)
+
+Custom statuses; making a public reply private; a cap on messages per ticket; search keywords (`status:` and the
+like: one box, and views filter); problem/incident linking and task due dates; side conversations and child
+tickets; light agents; seeing the portal as a customer; several brands per workspace; archiving old tickets;
+several organisations per customer and merging organisations; printing a ticket; automatic routing of tickets.
 
 ---
 
@@ -396,7 +478,7 @@ and the chat survives page changes and network drops.*
   ticks "Email me a copy"; 3 per address per 24 h; never includes internal notes (C8a, CHT-13).
 - SLAs and triggers apply to tickets only, not conversations (C6a, C6b). Macros in chat insert only public
   text (CHT-09). Signed visitor identity from the business's site: HMAC-SHA256, expires within 10 min (IAM-08).
-- Collision detection: "Aisha is viewing / replying" (WS-04). Notifications for assignment, mentions, new
+- Collision detection: "Aisha is viewing / replying" (WS-04) *(moved to Release 4, §1e)*. Notifications for assignment, mentions, new
   chats, SLA breaches within 2 s (WS-06).
 
 ### Slice 8: Knowledge base and help centre

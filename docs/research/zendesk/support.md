@@ -591,38 +591,67 @@ Listed neutrally; each is a fact about Zendesk next to what §1d already says.
 2. Can a ticket go back to New once it has left it (Zendesk: never)?
    **Owner (21 Dec 2026): no.** (Changes §1d, which allows any status but Closed.)
 3. Should a customer reply to a Pending or Solved ticket reopen it automatically (and reassign to the solver)?
-   **Owner (21 Dec 2026): yes, it reopens automatically.** Reassigning to the solver is still to confirm.
+   **Owner (21 Dec 2026): yes, it reopens automatically, as Open, keeping its assignee** (unassigned stays unassigned). From Release 3.
 4. Merge tickets: in which release, and does TKT-07 "mark as duplicate" mean merge?
    **Owner (21 Dec 2026): yes, TKT-07 "mark as duplicate" is a Zendesk-style merge, in Release 5.**
 5. Follow-up tickets for replies to Closed tickets: adopt, and in which release?
+   **Owner (21 Dec 2026): yes, Release 7**, when tickets first reach Closed.
 6. Ticket tags (manual, on rules, inherited from customers): in, and in which release?
+   **Owner (21 Dec 2026): manual tags in Release 5, set by rules in Release 7, none inherited from customers.**
 7. CSAT surveys on tickets: which release, which scale (chat uses 3 faces), and may customers change a rating?
+   **Owner (21 Dec 2026): Release 7, sent by a rule after Solved, 3 faces, changeable until the ticket closes.**
 8. Problem/incident linking and task due dates when type arrives in Release 5: in or out?
+   **Owner (21 Dec 2026): out.**
 9. Side conversations or child tickets: in or out?
+   **Owner (21 Dec 2026): out.**
 10. Followers (internal watchers) as well as CCs: in, and when?
+   **Owner (21 Dec 2026): followers in Release 4; CCs with email in Release 3.**
 11. Customer identities: allow several emails/phones per customer, and merging customers in which release?
+   **Owner (21 Dec 2026): Release 5, with merging tickets; merging customers is how a customer gets a second email.**
 12. Collision detection (WS-04) is listed with chat (Release 6); bring it forward to Release 4, when a second agent arrives?
    **Owner (21 Dec 2026): yes, Release 4.**
 13. Ticket page layout: adopt the three-column (properties / conversation / customer context) layout and ticket tabs for the Release 2 design session?
+   **Owner (21 Dec 2026): no; keep the layout agreed on 21 Dec. Ticket tabs in Release 6.**
 14. Play mode (next ticket in a view) and "after submit: next ticket / stay / close": in?
+   **Owner (21 Dec 2026): "after update: stay / next in view" in Release 5; no play mode.**
 15. Advanced search keywords (`status:`, `assignee:none`, dates) or keep a single box?
+   **Owner (21 Dec 2026): keep the single box; views filter.**
 16. Make a public reply private after sending (Zendesk allows one way): allowed?
+   **Owner (21 Dec 2026): no.**
 17. Comment redaction before Release 10 erasure: needed?
+   **Owner (21 Dec 2026): no; redaction comes in Release 10.**
 18. A per-ticket message cap (Zendesk 5,000)?
+   **Owner (21 Dec 2026): no; email loops are handled by the suspended queue (Release 3).**
 19. SLA metrics: which of Zendesk's seven beyond first reply / next reply / resolution (periodic update, requester wait, agent work, total resolution)?
+   **Owner (21 Dec 2026): none; first reply, next reply and resolution only.**
 20. Business or calendar hours per SLA target, or one rule for all?
+   **Owner (21 Dec 2026): one choice per SLA policy, for all its targets.**
 21. View limits: columns per view (Zendesk 10 to 15), views shown (100 shared / 10 personal), group-by?
+   **Owner (21 Dec 2026): up to 10 columns, no group-by at first.**
 22. Who can create shared macros and views: admins only, or a permission for agents?
+   **Owner (21 Dec 2026): admins make shared ones, agents personal ones.**
 23. Required-to-solve and conditional fields with Release 5 custom fields: in?
+   **Owner (21 Dec 2026): required-to-solve yes; conditional fields later.**
 24. Light agents / notes-only agents: in, and do they take a seat?
+   **Owner (21 Dec 2026): out.**
 25. Mark as spam plus suspend the requester (and an end-user suspend action): in, with Release 3?
+   **Owner (21 Dec 2026): yes, Release 3; an admin can lift the suspension.**
 26. Assume a customer (see the portal as them): in?
+   **Owner (21 Dec 2026): out.**
 27. Multibrand (several brands per workspace): out, given one domain per workspace (EML-03)?
+   **Owner (21 Dec 2026): out.**
 28. Archiving old Closed tickets out of lists: needed at our scale?
+   **Owner (21 Dec 2026): no.**
 29. Multiple organisations per customer (Zendesk up to 300), and organisation merge?
+   **Owner (21 Dec 2026): neither. Organisations arrive in Release 5: one per customer at most, joined by email domain.**
 30. Print a ticket: in?
+   **Owner (21 Dec 2026): out.**
 31. External ID on tickets and customers for integrators: with webhooks in Release 11?
+   **Owner (21 Dec 2026): yes, Release 11.**
 32. Automatic ticket routing (round robin / capacity) for tickets, or chat only?
+   **Owner (21 Dec 2026): chat only (Release 6).**
+
+All answers, and the onboarding steps after email verification, are written into `docs/requirements/baseline.md` §1e.
 
 ---
 
