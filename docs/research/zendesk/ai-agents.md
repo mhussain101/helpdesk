@@ -642,10 +642,12 @@ Descriptions only; no screenshots were taken or copied.
 
 1. Will ChatNow have an AI agent that answers customers on its own (baseline §1 says never; V1 says first)? If
    yes, in which release, and on which channels: chat widget, email, help centre search, web form?
+   **Owner (21 Dec 2026, baseline §1f): yes, in its own release, 9b, straight after Release 9; chat widget first; answers only from published help-centre articles; a person always one tap away. Questions 2 to 35 go to its own grilling.**
 2. If yes to 1: answers from the knowledge base only, or also scripted flows, plain-language procedures and actions
    that call the business's systems (order lookups)?
 3. If yes to 1: does the onboarding "Tell us about your business and FAQs" step come with it, and does it also
    write starter articles, views or fields (Zendesk does all four), or only describe the business to the AI?
+   **Owner (21 Dec 2026, baseline §1f): the "Tell us about your business" step comes with Release 9b, not Release 2; what else it writes is for that grilling.**
 4. If yes to 1: is the AI agent free in every plan, capped, or priced per resolution later?
 5. If yes to 1: handoff rules: always offer "talk to a person"; only when agents are online; collect name, email
    and reason first; which group receives it?

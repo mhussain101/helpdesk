@@ -253,7 +253,7 @@ Not counted in the totals above; listed so the navigation map is complete.
 | --- | --- | --- | --- |
 | End-user settings page | People > Configuration > End users: access, registration, lists, emails, profile switches, phone validation, tags. | Owner to decide (scattered across Releases 3 and 5) | [hc/eu-settings] |
 | Manage end-user settings permission | Custom-role permission for the page. | Not planned (custom roles) | [api/custom-roles] |
-| Tags on users and organisations | Switch on, then tag via profile, import, API or SSO; copied to their new tickets. | Not planned for inheritance (§1e); organisation tags Release 5 (ADM-02) | [hc/user-tags], [hc/eu-settings] |
+| Tags on users and organisations | Switch on, then tag via profile, import, API or SSO; copied to their new tickets. | Release 5: tags on customers and organisations, copied to new tickets, no setting (baseline §1f) | [hc/user-tags], [hc/eu-settings] |
 | Tags page for users and organisations | Lists user/org tags with counts; remove in bulk. | Owner to decide | [hc/tags-page] |
 | Import users / organisations | Bulk CSV import. | Owner to decide | [hc/ac-settings] |
 | Bulk delete end users | Delete many customers at once. | Owner to decide (customer deletion arrives in Release 10, §1d) | [hc/ac-settings] |
@@ -771,7 +771,9 @@ Listed neutrally; each is a fact about Zendesk next to what the baseline already
 4. Workspace address rename: allowed, by the owner only, and does the old address redirect for a while (Zendesk: no redirect)?
 5. Workspace time zone after sign-up: can the owner or admins change it? Personal time zones for staff and customers? A 12/24-hour clock choice?
 6. Transfer of ownership: a screen in Release 4 (Slice 5 needs it before the owner can be demoted), or a runbook until V1 (§8 q9)? To any admin, or must the new owner have 2FA?
+   **Owner (21 Dec 2026, baseline §1f): a screen in Release 4, owner only, to an active admin (who has two-factor); password and code re-entered; old owner becomes an admin.**
 7. Deleting a workspace: a self-serve button for the owner, and with what grace period before data is gone (Zendesk: 90 days, then 40 more)?
+   **Owner (21 Dec 2026, baseline §1f): a Delete workspace button in workspace settings (Release 4), owner only; 30 days to restore, then the database is dropped.**
 8. Verified workspaces nobody uses: delete after a period (Zendesk deletes unconverted trials after 9 months)?
 9. Billing, plans and seats: confirm none until the first real customer, and that the admin area has no billing pages before then?
 10. Trials: will there be a time-limited trial at go-live, and what happens at expiry?
@@ -805,6 +807,7 @@ Listed neutrally; each is a fact about Zendesk next to what the baseline already
 38. Can a customer with open tickets be erased (Zendesk: no)?
 39. Attachment safety: allowed-types list (Zendesk's recommended list), signed-in-only downloads, expiring links or one-time codes for email links, and the malware scanner (§8 q12)?
 40. Customer-facing AI agent: §1 lists it first for V1, but C9 says AI never answers customers on its own. Which holds?
+   **Owner (21 Dec 2026, baseline §1f): a customer-facing AI agent comes in its own release, 9b, after Release 9: help-centre articles only, chat first, a person always one tap away.**
 
 ---
 

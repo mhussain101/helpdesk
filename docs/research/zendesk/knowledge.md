@@ -622,6 +622,7 @@ Listed neutrally; each is a fact about Zendesk next to what the baseline already
 20. Help centre system text: English only at launch, while article content is multilingual?
 21. Visitor language: adopt Zendesk's order (URL, session, profile, browser, default) and a language switcher?
 22. Votes: keep "one per visitor per article per day" (KB-06), or one changeable vote per person? Anonymous voting allowed?
+   **Owner (21 Dec 2026, baseline §1f): one vote per IP address per article per day (the widget keeps no browser identifier).**
 23. Comments: signed-in customers only? Moderation queue, word list, rate limits? Can agents mark an official answer?
 24. Follow articles and sections with email notifications: in?
 25. Related articles and recently viewed sidebars: in?
@@ -635,6 +636,7 @@ Listed neutrally; each is a fact about Zendesk next to what the baseline already
 33. Agent panel beyond inserting links (KB-08): quote article text, automatic suggestions, create article from ticket, request article, flag article (makes a ticket)?
 34. An email after a web form request suggesting up to 3 articles: in?
 35. AI answers to customers on the help centre search, given "AI never answers customers on its own"?
+   **Owner (21 Dec 2026, baseline §1f): the customer-facing AI agent comes in Release 9b, answering only from published articles, on the chat widget first; AI answers in help-centre search are for its grilling.**
 36. AI writing help in the editor (expand, tone, summary) and AI translation: Release 9, later, or never (KB-04 says human)?
 37. Help centre on/off: a "not live yet" mode while content is written, and a switch to turn it off?
 38. Customers marking their own request as solved in the portal: in, with Release 3?

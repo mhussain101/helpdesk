@@ -59,7 +59,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] Ticket page: public reply vs internal note, clearly different; "Not emailed" until Release 3 (WS-03)
 - [ ] Statuses New, Open, Pending, On-hold, Solved (Closed comes with rules); priority, assignee
 - [ ] Ticket history in the timeline (who, what, when, before and after) (TKT-02)
-- [ ] Customer page and Customers list, with a New customer button (WS-08)
+- [ ] Customer page and Customers list, with a New customer button (WS-08); the email's menu has Send email and Copy (baseline §1f)
 - [ ] Search tickets and customers (TKT-08)
 - [ ] Soft delete + 30-day restore, then deleted for good (TKT-09)
 - [ ] Data region at sign-up: EU or UK. *After the workspace databases and #50. Owner: create the London Neon project and add its connection string in Vercel before merge.*
@@ -80,6 +80,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] Two-factor (TOTP) for staff, recovery codes (IAM-02, D75)
 - [ ] Groups and per-agent ticket scope (ADM-01, IAM-06)
 - [ ] Collision detection (WS-04) and followers (baseline §1e)
+- [ ] Transfer ownership, and Delete workspace with 30 days to restore (baseline §1f)
 
 ## Release 5: Work the queue faster (≈ week 6)
 - [ ] Views (starter set + personal/shared) (RUL-01)
@@ -87,12 +88,13 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] Custom fields for tickets and customers; admins choose which forms and screens show each one (ADM-03, baseline §1d)
 - [ ] Bulk update (TKT-06)
 - [ ] Merge tickets (TKT-07) and merge customers; organisations; manual tags (baseline §1e)
+- [ ] Tags on customers and organisations, copied to their new tickets; drop-down choices that add a tag (baseline §1f)
 
 ## Release 6: Live chat (≈ weeks 7–9)
 Your differentiator ("chat in every plan"). Its own grilling session first: it has the most open questions (baseline §8, items 5–7).
 
-## Release 7: Rules, business hours, SLAs · Release 8: Knowledge base · Release 9: AI assist · Release 10: Privacy/audit/retention · Release 11: Reports, webhooks, Slack, onboarding
-In that order unless customer conversations say otherwise. Release 7 also brings follow-up tickets and satisfaction surveys, Release 11 external IDs (baseline §1e).
+## Release 7: Rules, business hours, SLAs · Release 8: Knowledge base · Release 9: AI assist · Release 9b: AI agent for customers · Release 10: Privacy/audit/retention · Release 11: Reports, webhooks, Slack, onboarding
+In that order unless customer conversations say otherwise. Release 7 also brings follow-up tickets and satisfaction surveys, Release 11 external IDs (baseline §1e). Release 7's rules route by tag (set the group); Release 9b answers customers only from published help-centre articles, chat first, with onboarding's "Tell us about your business" step (baseline §1f).
 
 ## Release 12: More data regions
 *Firm up closer to the time (ADR-0002).* The other Neon regions in the sign-up list: US East (N. Virginia, Ohio), US West (Oregon), Asia Pacific (Singapore, Sydney), South America (São Paulo). Each with an app region near it, so pages stay fast.

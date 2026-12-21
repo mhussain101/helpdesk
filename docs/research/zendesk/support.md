@@ -50,7 +50,7 @@ ChatNow column key: **Built** (done in Release 1/1b), **Release N** (where the r
 | Organisation on ticket | Requester's organisation; must be one the requester belongs to. | Release 7 (organisations are in baseline Slice 9, ADM-02) | [api/tickets] |
 | Email CCs | Copy end users or agents on notifications; up to 48 email CCs per ticket. | Release 3 (TKT-05) | [hc/ccs] |
 | Followers | Agents who get updates without being visible to the customer; no limit. | Owner to decide | [hc/ccs] |
-| Tags | Free-form labels set by agents, rules, or copied from user/organisation tags on create. Can be switched off. | Owner to decide (only org tags are in the baseline, ADM-02; chat tags carry over, C1b) | [hc/tags], [hc/tag-inherit] |
+| Tags | Free-form labels set by agents, rules, or copied from user/organisation tags on create. Can be switched off. | Manual Release 5; copied from customer and organisation tags Release 5; by rules Release 7 (baseline §1e, §1f) | [hc/tags], [hc/tag-inherit] |
 | Automatic tagging | Optional: adds up to 3 existing tags found in the description of end-user tickets. | Owner to decide | [hc/tag-settings] |
 | Channel / via | Read-only record of how the ticket was created (`via.channel`: `web_form`, `mail`, `web_service`, `chat`, `closed_ticket`, `merge`, ...). | Release 3 (channels arrive with email/web form; `chat_offline` named in CHT-08) | [api/via] |
 | Brand | Ticket belongs to one brand (multibrand). | Owner to decide (EML-03: one sending domain per workspace) | [api/tickets] |
@@ -598,6 +598,7 @@ Listed neutrally; each is a fact about Zendesk next to what §1d already says.
    **Owner (21 Dec 2026): yes, Release 7**, when tickets first reach Closed.
 6. Ticket tags (manual, on rules, inherited from customers): in, and in which release?
    **Owner (21 Dec 2026): manual tags in Release 5, set by rules in Release 7, none inherited from customers.**
+   **Amended (21 Dec 2026, baseline §1f): tags on customers and organisations are copied to their new tickets (Release 5); rules route by tag in Release 7.**
 7. CSAT surveys on tickets: which release, which scale (chat uses 3 faces), and may customers change a rating?
    **Owner (21 Dec 2026): Release 7, sent by a rule after Solved, 3 faces, changeable until the ticket closes.**
 8. Problem/incident linking and task due dates when type arrives in Release 5: in or out?

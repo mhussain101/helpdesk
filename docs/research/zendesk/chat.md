@@ -919,6 +919,7 @@ Numbered for the Release 6 grilling. The first three are the baseline's own §8 
 6. When the visitor comes back, do they see their earlier conversations (read-only history), or a blank widget (C5b says a new conversation)?
 7. Several conversations at once per visitor, with a conversation list: in or out?
 8. Can the visitor end the chat with a button, as well as by closing the tab?
+   **Partly answered (21 Dec 2026, baseline §1f): closing the tab no longer ends the chat at once: it ends as "visitor left" when no page reconnects within 10 minutes.**
 9. Reminders before auto-ending (Zendesk: up to 3)? And the range for the auto-end time (Zendesk 3 to 15 min)?
 10. Can the agent keep answering by email after the visitor has left (only if the visitor gave an email)? Does that require making a ticket first?
 11. Greeting and follow-up text: editable by the admin? Different text outside hours once business hours exist?
@@ -958,6 +959,7 @@ Numbered for the Release 6 grilling. The first three are the baseline's own §8 
 45. Chat report metrics for Release 11: first reply, requester wait, missed chats, handle time, offers and acceptances, chats per agent (§8 q14)?
 46. WhatsApp and other social channels (§1 V1 list): which release, if any?
 47. Customer-facing bot or AI agent: §1 says AI never answers customers, but the V1 list names a customer-facing AI agent first. Which stands?
+   **Owner (21 Dec 2026, baseline §1f): an AI agent for customers in Release 9b (help-centre articles only, chat first, a person always one tap away); details at its grilling.**
 48. Help centre: embed the widget there automatically (Release 8)?
 49. Widget preview for admins before installing: in?
 50. Visitor-side sound and unread badge on the launcher: in?

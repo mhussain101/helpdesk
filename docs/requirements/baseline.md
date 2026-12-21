@@ -280,6 +280,91 @@ several organisations per customer and merging organisations; printing a ticket;
 
 ---
 
+## 1f. Contradictions settled from the Zendesk research (grilling, 21 Dec 2026)
+
+Answers to the contradictions that §5 of each file in `docs/research/zendesk/` found, and their follow-ups. These
+replace §1e and Slices 1 to 12 where they differ. Each later release still has its own grilling.
+
+**Release 2**
+
+- **Send email**: on the customer page the email address opens a small menu: "Send email" (a `mailto:` link that
+  opens the agent's own mail app) and "Copy email address". Not on the ticket page's customer panel, so replies
+  there go through the ticket once Release 3 emails them. Editing stays in the customer form; "Verify now" and
+  "Resend verification" wait for the portal (Release 3).
+
+**Release 4**
+
+- **Transfer ownership** (replaces §8 q9's "runbook until V1"): a screen for the owner only. The new owner must be
+  an active admin (two-factor is mandatory from Release 4). The owner re-enters their password and a two-factor
+  code; the old owner becomes an admin; both get an email; it is audited. Slice 5's "Ownership must be transferred
+  first" points here.
+- **Delete workspace** (replaces §8 q9's runbook): a **Delete workspace** button in a "Danger zone" at the bottom
+  of workspace settings, owner only (admins don't see it). Confirming takes the workspace address typed in, the
+  password and a two-factor code; it is audited.
+  - At once the workspace closes: staff can't sign in; the web form, portal, widget and inbound email stop.
+  - For **30 days** the owner can sign in and sees only a "Restore workspace" page.
+  - After 30 days the workspace's database is dropped and its workspace address freed.
+  - Every staff member gets an email when it closes; the owner gets another when it is gone for good.
+  - No "export first" step until data export exists (Release 10).
+
+**Release 5**
+
+- **Tags on customers and organisations** (replaces Support q6's "none inherited from customers"): an admin or
+  agent tags a customer or an organisation from its page. Each **new** ticket from that customer, or from anyone
+  in that organisation, gets those tags copied when it is created, shown in the ticket's history. Changing a
+  customer's or organisation's tags later doesn't touch existing tickets, and editing a ticket's tags doesn't
+  change the customer. No setting to switch it off. Example: tag your VIP customers `vip`, and every ticket they
+  send arrives tagged `vip`.
+- **Organisations** (ADM-02 amended; Slice 9's line moves here): a name, optional email domains, and tags. No
+  "tier". Free-mail domains (gmail.com and the like) can't be mapped.
+- **Drop-down custom fields**: each choice can carry a tag, added to the ticket when that choice is picked (for
+  example a web form's "What's it about?" choice "Billing" adds `billing`).
+
+**Release 6 (chat)**
+
+- **When a chat ends** (C5a and CHT-03 reconciled): a page unloading (a page change or a closed tab look the same)
+  does not end the chat. It ends as "visitor left" when no page of the site has reconnected within the visitor's
+  reconnect grace (10 minutes, CHT-10). Visitor silence (default 5 minutes) still ends it first if that comes
+  sooner. Ending by the agent is unchanged.
+- **What the widget stores** (PRV-05 reworded): nothing until the visitor sends their first message; then one chat
+  token for 24 hours, which is strictly necessary for the chat the visitor started, so no consent banner. PRV-05
+  now reads "nothing stored before a visitor starts a chat; no consent banner needed". C2c's "earlier chats from
+  the same browser" reaches only chats within those 24 hours.
+
+**Release 7**
+
+- **Routing by tag**: rules use tags as conditions ("tag is", "tag isn't") and actions ("add tag", "remove tag"),
+  and can set the group. Example: "if tag is `billing`, set group to Finance"; the ticket then shows in Finance's
+  "Unassigned in my group" view and a Finance agent takes it. Nobody is assigned automatically (automatic routing
+  of tickets stays out, §1e). Rules can also test the customer's organisation.
+- **Keyword rules**: a rule can add a tag when the subject or message contains given words.
+
+**Release 8**
+
+- **"Was this helpful?" votes** count once per IP address per article per day, not per visitor (no browser
+  identifier, see Release 6).
+
+**Release 9b: AI agent for customers (new release, straight after Release 9)**
+
+- §1's "never answers customers on its own" and the V1 list's "customer-facing AI agent first" are reconciled:
+  there will be a customer-facing AI agent, in its own release after Release 9's AI assist, reusing its gateway.
+- It answers only from published help-centre articles, on the chat widget first, and a person is always one tap
+  away.
+- The pitch line becomes "AI that drafts for your agents, and answers customers only from your help centre, handing
+  over to a person whenever asked".
+- Onboarding's "Tell us about your business" step (from the owner's "Zendesk - First steps" notes) arrives with
+  this release, not Release 2.
+- Channels, procedures, limits and the rest go to its own grilling, which may still move it (for example behind
+  Release 10's privacy work). Questions waiting on it: `ai-agents.md` §6, `chat.md` q47, `knowledge.md` q35,
+  `admin-center.md` q40.
+
+**Not settled here**
+
+- The other Admin Center questions (`admin-center.md` §6, apart from q6 and q40) wait for the Release 4 and
+  Release 10 grillings. Chat C10a vs WS-09 statuses (§8 q5) waits for Release 6.
+
+---
+
 ## 1. The product in one paragraph
 
 A multi-tenant help desk with live chat for small and medium businesses with 2 to 25 support agents
@@ -288,12 +373,13 @@ gets its own workspace at `name.<product-domain>`, connects its support email, p
 site, and its agents work every email, web form request and chat from one shared inbox. The pitch: Zendesk's
 admin model (groups, custom fields, views, macros, triggers, automations, an SLA policy) with its sharp
 edges removed, live chat included in every plan rather than a paid extra, a versioned multilingual
-knowledge base, and AI that drafts and summarises for agents but never answers customers on its own
-(PRD §1, C9). The old plan's phases: **MVP** = everything tagged MVP in the feature map (about 90 stories
+knowledge base, and ~~AI that drafts and summarises for agents but never answers customers on its own
+(PRD §1, C9)~~ **replaced by §1f**: AI that drafts for your agents, and answers customers only from your help
+centre, handing over to a person whenever asked. The old plan's phases: **MVP** = everything tagged MVP in the feature map (about 90 stories
 in 11 epics, PRD §4), built in phases P0 Foundations, P1 Core ticketing, P2 Real-time chat, P3 Automation
 and SLAs, P4 Knowledge base, P5 AI, P6 Integrations, privacy and reporting, over 8 to 12 weeks. **V1** = the
-2 to 3 months after MVP (customer-facing AI agent first, Google/Apple sign-in, passkeys, WhatsApp, CSAT
-on tickets, merge tickets, agent SSO, public API keys, operator console). **Later / Won't** are listed in FM.
+2 to 3 months after MVP (customer-facing AI agent first *(Release 9b, §1f)*, Google/Apple sign-in, passkeys, WhatsApp, ~~CSAT
+on tickets, merge tickets~~ *(Releases 7 and 5, §1e)*, agent SSO, public API keys, operator console). **Later / Won't** are listed in FM.
 No billing, plans or seat limits in the MVP. Demo data only until a "go to EU cloud" step.
 
 ## 2. Roles and personas (PRD §2, §17)
@@ -326,9 +412,11 @@ in my own (empty) inbox at `acme.<domain>`; I can sign out and back in, and rese
   verified (D74, D30).
 - Workspace address is `WorkspaceName.myDomain.com`, **no `www.`**; the marketing site may be
   `www.myDomain.com` (D81).
-- Subdomain: lowercase letters, numbers and hyphens only; reserved names `admin, api, app, help, mail,
+- ~~Subdomain: lowercase letters, numbers and hyphens only; reserved names `admin, api, app, help, mail,
   status, support, www` and anything under 3 characters; two people racing for the same name: exactly
-  one wins, the other sees "Subdomain unavailable" (PRD TEN-01, accepted with Defaults 1 to 14).
+  one wins, the other sees "Subdomain unavailable" (PRD TEN-01, accepted with Defaults 1 to 14).~~
+  **Replaced by §1a**: "workspace address", at most 30 characters, reserved names add `dev`, `preview` and
+  `staging`, a taken one shows "That address is taken".
 - ~~Password: at least 8 characters with a capital, a number and a symbol, and not on a bundled list of
   the 100,000 most common breached passwords (D73).~~ **Replaced by §1a**: at least 10 characters, no
   character-type rules, leaked passwords refused.
@@ -352,9 +440,10 @@ in my own (empty) inbox at `acme.<domain>`; I can sign out and back in, and rese
 - Before verification the workspace's public surfaces (help centre, web form, widget, inbound email)
   answer "not found", exactly like a workspace that does not exist (D16); only the sign-in related
   operations work (six in D60; the resend button of D79 is in addition).
-- Sign-in: **3 wrong passwords in a row lock the account** until the person resets the password; a
+- ~~Sign-in: 3 wrong passwords in a row lock the account until the person resets the password; a
   success or a reset restarts the count; no time window; an "account locked" email is sent at the third
-  failure; a separate per-IP limit stays (D69, D71).
+  failure; a separate per-IP limit stays (D69, D71).~~ **Replaced by §1a**: 5 wrong passwords lock it for 15
+  minutes; 20 failed sign-ins per IP per 15 minutes.
 - Password reset link: 60 minutes, single use (PRD IAM-01). The audit actor of a reset is the person who
   requested it (D29).
 - Sessions: secure, HttpOnly, SameSite=Lax cookie scoped to the workspace host (PRD IAM-01). Stay signed in
@@ -370,14 +459,14 @@ in my own (empty) inbox at `acme.<domain>`; I can sign out and back in, and rese
 User story: *As Aisha, I create a ticket for a customer, see it in my inbox, reply publicly or add a private
 note, and move it through its statuses.*
 
-- Statuses: New, Open, Pending, On-hold, Solved, Closed (PRD TKT-01). Ticket has priority, type, assignee,
-  group. Ticket numbers are a gapless per-workspace sequence (ADR 0003); rows use UUIDv7.
+- Statuses: New, Open, Pending, On-hold, Solved, Closed (PRD TKT-01). Ticket has priority, ~~type~~, assignee,
+  ~~group~~ *(type in Release 5, group in Release 4, §1d)*. Ticket numbers are a gapless per-workspace sequence (ADR 0003); rows use UUIDv7.
 - Public reply vs internal note must be unmistakable in the composer (WS-03); a public message never
   renders an internal note (PRD §20 audit decisions).
 - Every change is in an append-only history: who or what, when, before and after (TKT-02).
 - Inbox: lists update live within 2 s; sortable by updated, priority, requester, status, assignee, number
   (WS-01). Agents land in the shared inbox after signing in; no home dashboard (C3b).
-- Status badge colours: Open emerald, Pending blue, Waiting violet (the accent, §1c), Solved slate, Due soon
+- Status badge colours: Open emerald, Pending blue, ~~Waiting violet (the accent, §1c)~~ *(New takes the violet, On-hold cyan, §1d)*, Solved slate, Due soon
   amber, Overdue red; soft badge with an outline in its text colour plus 8 px vivid dot; never colour alone
   (C22 to C27 as amended by §1c, NFR A11Y-04). Values in `docs/DESIGN.md`.
 - Soft delete with a 30-day "Deleted tickets" view and restore; hidden from every view, search, report and
@@ -431,7 +520,8 @@ groups; I can deactivate someone who leaves.*
   factor after re-entering their own password (D10). QR code drawn in the browser (D14).
 - Deactivation ends all sessions at once; their tickets keep the assignee but are flagged "Assignee
   deactivated"; demotion ends sessions; the owner cannot be deactivated or demoted until ownership is
-  transferred ("Ownership must be transferred first") (IAM-07).
+  transferred ("Ownership must be transferred first") (IAM-07); the transfer screen and Delete workspace are in
+  §1f.
 - See and end my sessions (IAM-04). Change my own email via a link sent to the new address, audited
   (D76, new scope).
 - Groups: at least one per workspace, names unique; starter groups Support and Escalations (ADM-01, TEN-03).
@@ -445,14 +535,15 @@ groups; I can deactivate someone who leaves.*
   name and ticket link; a missing value renders blank (RUL-02, RUL-06).
 - Custom ticket fields (drop-down, checkbox, text, number...), archive and restore with stable option keys;
   arrange the form; drag also works with Move up / Move down buttons (ADM-03, ADM-04, A11Y-06).
-- Bulk update up to 100 tickets ("Select 50 more matching") (TKT-06). Mark as duplicate (TKT-07).
+- Bulk update up to 100 tickets ("Select 50 more matching") (TKT-06). Mark as duplicate (TKT-07), now a merge (§1e).
 
 ### Slice 7: Live chat
 
 User story: *As Tom, I open the chat on acme's site and type straight away; an agent answers in real time,
 and the chat survives page changes and network drops.*
 
-- Widget: one script tag; launcher visible within 1 s; under 60 KB gzipped; no cookie banner needed; brand
+- Widget: one script tag; launcher visible within 1 s; under 60 KB gzipped; no cookie banner needed
+  (nothing stored before a visitor starts a chat, §1f); brand
   colour on launcher, header, visitor's own messages and main button; text on it white or black,
   whichever contrasts more (CHT-01, PRV-05, C16, C21). Widget uses the system font; the app uses Inter,
   self-hosted, with Space Grotesk for page titles (C15 as amended by §1c).
@@ -461,14 +552,16 @@ and the chat survives page changes and network drops.*
   internal note; files are shared, not copied; tags and converting agent carry over (C1b, C1c).
 - Pre-chat form off by default; admin picks name/email and whether required (C2a, CHT-02). Unnamed visitor
   shows as "Visitor" + short number. A typed email matching an existing customer is suggested to the agent,
-  who confirms; never auto-linked; earlier chats from the same browser linked one by one (C2b, C2c).
+  who confirms; never auto-linked; earlier chats from the same browser linked one by one (C2b, C2c), only
+  within the 24-hour chat token (§1f).
 - Routing: least busy, then longest idle; 30 s offers; capacity 1 to 10 per agent, default 3; Online / Away /
   Offline; Away gets no offers (C4, CHT-04, WS-05). Offline: the form creates a ticket (channel
   `chat_offline`), email required; 5 new chats or offline messages per IP per minute (CHT-08).
 - Real time: agent-to-visitor under 500 ms p95; messages persisted before broadcast; ordered by sequence
   number; never lost or duplicated; reconnect grace 2 min agents, 10 min visitors (CHT-05, CHT-10).
-- Resume after page change (visitor token 24 h) (CHT-03). Ended-by-agent chats do not resume on reload.
-- Ending: by agent, by visitor ("visitor left" when the tab closes), or automatic after visitor silence,
+- Resume after page change (chat token 24 h, stored only from the visitor's first message, §1f) (CHT-03). Ended-by-agent chats do not resume on reload.
+- Ending: by agent, by visitor (~~"visitor left" when the tab closes~~ "visitor left" when no page has
+  reconnected within 10 minutes, §1f), or automatic after visitor silence,
   default 5 minutes, admin-configurable; agent alert when a visitor message has waited 2 minutes (C5a
   revised, CHT-07). A returning visitor always starts a new conversation (C5b).
 - Shared inbox shows chats and tickets in one list, filter All / Chats / Tickets; a chat row shows "Waiting"
@@ -486,7 +579,7 @@ and the chat survives page changes and network drops.*
 - Categories and sections with visibility; draft then publish; revisions with compare and restore;
   human translations per enabled language with statuses missing/draft/published/outdated (KB-01 to KB-04).
 - Public branded help centre, server-rendered, LCP 1.5 s on slow 4G, search 1 to 200 chars, "Was this
-  helpful?" one vote per visitor per article per day, comment up to 1,000 chars (KB-05 to KB-07).
+  helpful?" one vote per ~~visitor~~ IP address *(§1f)* per article per day, comment up to 1,000 chars (KB-05 to KB-07).
 - Web form suggests up to 3 articles after 400 ms pause and at least 3 words (WEB-02). Agents insert article
   links from the composer (KB-08).
 - Cut order if late: KB languages first, then KB versioning (PRD §4).
@@ -505,9 +598,13 @@ and the chat survives page changes and network drops.*
 - One SLA policy: first reply / next reply / resolution: Urgent 1h/2h/8h, High 4h/4h/24h, Normal 8h/8h/48h,
   Low 24h/24h/120h; resolution pauses in Pending and On-hold; "at risk" under 25% left; full clock audit
   trail (SLA-01 to SLA-03).
-- Organisations by email domain with tags and tier; free-mail domains cannot be mapped (ADM-02).
+- ~~Organisations by email domain with tags and tier; free-mail domains cannot be mapped (ADM-02).~~
+  **Moved to Release 5 (§1e, §1f)**: name, optional email domains and tags copied to new tickets; no tier;
+  free-mail domains can't be mapped. Rules use tags as conditions and actions and can set the group (§1f).
 
 ### Slice 10: AI assist (agent-only, human always sends)
+
+*The customer-facing AI agent is its own release, 9b, straight after this one (§1f).*
 
 - One gateway redacts personal data, logs calls (kept 30 days), 20 s timeout, monthly cap 2,000,000 tokens
   per workspace (admins can only lower), kill switch (AI-01).
@@ -647,7 +744,8 @@ Honest summary: **nothing runs as a product.** There is no screen, no API endpoi
    designer recommended option A for both, never decided).
 8. Error-message details still open: screen-reader count, wording of three sign-up sentences, scope of
    "undo where we can" (D62).
-9. Owner transfer and workspace deletion: runbook until V1, but the transfer story was never written (D21).
+9. ~~Owner transfer and workspace deletion: runbook until V1, but the transfer story was never written (D21).~~
+   **Answered in §1f**: both are screens in Release 4.
 10. Operator console scope (D80 "amongst other things") and how it reads across tenants.
 11. Mailbox-verification service for V1: which vendor, what it stores (D67, D68).
 12. Help centre cookies; whether customers see an "AI-assisted" label; seeded AI intents generic or
