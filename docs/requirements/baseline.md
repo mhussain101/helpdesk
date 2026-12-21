@@ -107,14 +107,14 @@ Full rules: `docs/DESIGN.md`. Pictures: the sign-up canvas, rows "Combined desig
   button is `#7C3AED` with white text. Every pair meets the same contrast as light mode. Cards alone on a page get a
   1 px border instead of the shadow. Values in `docs/DESIGN.md`.
 - **Landing page** (`/`): ChatNow logo, title "ChatNow", the same sentence and buttons, in the new look.
-- **Not decided yet**: colours for New, On-hold and Closed, the app's own layout (with Release 2), where the dark
-  mode switch sits, whether every string must still be externalised (§4, i18n).
+- **Not decided yet**: colours for Closed, whether every string must still be externalised (§4, i18n). New and
+  On-hold colours, the app's layout and the dark mode switch's place were settled on 21 Dec (§1d, `docs/DESIGN.md`).
 
 ## 1d. Release 2 decisions (grilling, 21 Dec 2026)
 
 These replace Slice 2 (§3) and §4 where they differ. Release 2 is specced now and built once the Release 1b PRs are
-merged. A short design session comes before the spec: a canvas of the inbox, ticket page, customer page and
-new-ticket form, with its decisions written into `docs/DESIGN.md`.
+merged. The design session (21 Dec) chose the four-pane layout agreed on 10–11 Dec, in the 20 Dec look; its
+decisions are in `docs/DESIGN.md` ("The app (Release 2)") and change the points marked *(design, 21 Dec)* below.
 
 **Not in Release 2**
 
@@ -152,6 +152,9 @@ new-ticket form, with its decisions written into `docs/DESIGN.md`.
 - The customer page shows name, email and an optional phone, all editable, then their tickets, newest first.
   Changing to another customer's email is refused: "Another customer has that email". Merging comes later.
 - A Customers list in the navigation, sorted by name. Customers can't be deleted until Release 10.
+- *(design, 21 Dec)* A **New customer** button in the Customers list header opens a form: email (required, unique
+  as above), name (optional, at most 100 characters) and phone (optional). A used email is refused with "Another
+  customer has that email" and a link to that customer. After adding, their customer page opens.
 - Custom fields (Release 5, ADM-03) cover customers as well as tickets: admins add fields and choose which forms
   and screens show each one (new-ticket form, ticket page, customer page; later the web form and portal).
 
@@ -162,15 +165,15 @@ new-ticket form, with its decisions written into `docs/DESIGN.md`.
 - New-ticket form: customer email (a known one picks that customer, a new one makes one, with a name field),
   subject (1 to 250 characters), the customer's message, priority (default Normal), assignee (default you). The
   ticket starts as New. Its first message is the customer's, marked "Added by <staff name>".
-- A "New ticket" button sits in the app header at all times and on the empty inbox, under today's empty-inbox line.
-  No sample tickets.
+- A "New ticket" button sits in the list header at all times *(design, 21 Dec: there is no app header)* and on the
+  empty inbox, under today's empty-inbox line. No sample tickets.
 - Statuses: New, Open, Pending, On-hold, Solved, Closed (TKT-01). A status menu on the ticket page changes it at any
   time to anything but Closed. The public-reply button carries a status choice defaulting to **Pending**; an
   internal note leaves the status alone. Replying to a Solved ticket is allowed and sets the chosen status.
   **On-hold** means waiting on someone other than the customer. **Closed** is never reached in Release 2 (automatic
   closing comes with rules in Release 7), so it isn't shown.
 - New takes the violet "needs you" meaning that `DESIGN.md` gave to Waiting; **Waiting** stays a chat status
-  (Release 6). The design session picks the exact New and On-hold colours.
+  (Release 6). New uses Waiting's violet and On-hold is cyan (design, 21 Dec; values in `docs/DESIGN.md`).
 - Priority: Low, Normal, High, Urgent; sorting puts Urgent first.
 - Public reply and internal note are unmistakable (WS-03). Until Release 3 a public reply is labelled "Not emailed";
   Release 3 never sends earlier replies.
@@ -183,11 +186,14 @@ new-ticket form, with its decisions written into `docs/DESIGN.md`.
 
 - Inbox: tickets that are not Solved, Closed or deleted, most recently updated first. A status filter (All, or one
   status). Sortable by updated, priority, requester, status, assignee and number (WS-01); the sort is in the URL.
+  *(design, 21 Dec)* The status filter also offers Solved, and Deleted tickets as its last choice. Its default,
+  "All statuses", still leaves out Solved.
   50 per page with Next and Previous.
-- Search: one box in the app header. Matches ticket number (`12` or `#12`), subject, message text including
+- Search: one box in the list header, always on screen *(design, 21 Dec)*. Matches ticket number (`12` or `#12`), subject, message text including
   internal notes, and customer name and email. Results grouped as Tickets and Customers; deleted tickets never
   appear. Postgres's own search, no new service.
-- Deleted tickets: a list with restore, showing "Deleted for good in N days". After 30 days the daily job (#47)
+- Deleted tickets: a list with restore, showing "Deleted for good in N days". Deleting has no confirm dialog:
+  an alert bar offers Undo *(design, 21 Dec)*. After 30 days the daily job (#47)
   deletes the ticket, its messages and its history for good.
 
 ---

@@ -29,6 +29,11 @@
   --color-pill-available-text: #166534;
   --color-pill-taken: #fee2e2;
   --color-pill-taken-text: #991b1b;
+  --color-line: #e4e1ee;
+  --color-message-fill: #f3f1f9;
+  --color-note-fill: #fffbeb;
+  --color-note-edge: #fde68a;
+  --color-note-text: #92400e;
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display: var(--font-space-grotesk), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
@@ -69,6 +74,11 @@
     --color-pill-available-text: #86efac;
     --color-pill-taken: #3b1219;
     --color-pill-taken-text: #fca5a5;
+    --color-line: #2a2440;
+    --color-message-fill: #241f33;
+    --color-note-fill: #2b2410;
+    --color-note-edge: #7c5e14;
+    --color-note-text: #fcd34d;
 
     /* A card alone on a page can't show a shadow on a dark page: it gets the card-edge border instead. */
     --card-shadow: none;
