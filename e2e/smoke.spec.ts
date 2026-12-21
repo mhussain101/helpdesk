@@ -115,6 +115,49 @@ test("the owner can send the email again after a minute, and only the newest lin
   await expect(page.getByText("Smoke Test Co")).toBeVisible();
 });
 
+test("a new owner who mistyped their email can change it on the holding page and verify from the new address", { tag: "@TC-42-01" }, async ({
+  page,
+}) => {
+  const stamp = Date.now();
+  const typo = `owner-${stamp}@exmaple.com`;
+  const fixed = `owner-${stamp}@example.com`;
+  await signUp(page, typo);
+  const firstLink = await linkFor(typo);
+
+  await page.getByRole("link", { name: "Change email address" }).click();
+  await expect(page.getByRole("heading", { name: "Change email address" })).toBeVisible();
+  // One field, filled with the current address; no password asked.
+  const field = page.getByLabel("Email address");
+  await expect(field).toHaveValue(typo);
+  // Visible only: Next keeps the sign-up page mounted, hidden, after leaving it.
+  await expect(page.locator('input[type="password"]:visible')).toHaveCount(0);
+
+  // An invalid address is refused under the field, and what was typed stays.
+  await field.fill("owner-at-example.com");
+  await page.getByRole("button", { name: "Save and send email" }).click();
+  await expect(page.getByText("Enter a valid email address")).toBeVisible();
+  await expect(field).toHaveValue("owner-at-example.com");
+
+  // Back returns to the holding page unchanged.
+  await page.getByRole("link", { name: "Back" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await expect(page.getByText(typo)).toBeVisible();
+
+  await page.getByRole("link", { name: "Change email address" }).click();
+  await page.getByLabel("Email address").fill(fixed);
+  await page.getByRole("button", { name: "Save and send email" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await expect(page.getByText(fixed)).toBeVisible();
+
+  // The mistyped address's link no longer works; the new address's link signs this browser in.
+  const newLink = await linkFor(fixed);
+  await page.goto(firstLink);
+  await expect(page).toHaveURL(/\/sign-in\?error=invalid-link/);
+  await page.goto(newLink);
+  await expect(page).toHaveURL(/\/inbox$/);
+  await expect(page.getByText("Smoke Test Co")).toBeVisible();
+});
+
 test("a forgotten password can be reset by email, which signs out other browsers and opens the inbox", { tag: "@TC-10-01" }, async ({
   page,
   browser,

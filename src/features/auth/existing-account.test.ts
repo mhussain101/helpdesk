@@ -102,15 +102,15 @@ describe("signing up with an email that already has an account", () => {
     const person = await pendingUser(db, pendingSecret);
     expect(person).toEqual({ id: userId, email, existingAccount: true });
     expect(holdingPageView({ user: null, pendingEmail: person!.email })).toEqual({ email, action: "sign-out" });
-    expect(await getResendStatus(db, userId)).toEqual({ state: "wait", until: new Date(start.getTime() + 3 * MINUTE) });
+    expect(await getResendStatus(db, email)).toEqual({ state: "wait", until: new Date(start.getTime() + 3 * MINUTE) });
   });
 
   it("sends the same email again on Send the email again, under the same wait and daily limit", async () => {
-    const { userId } = await verifiedOwner();
+    await verifiedOwner();
     // The sign-up email no longer counts after 24 hours.
     at(24 * HOUR);
     await signUp(stranger);
-    const resend = () => resendExistingAccountEmail({ db, mailer }, userId);
+    const resend = () => resendExistingAccountEmail({ db, mailer }, email);
 
     at(24 * HOUR + 59 * SECOND);
     expect(await resend()).toEqual({ status: "wait", until: new Date(start.getTime() + 24 * HOUR + MINUTE) });

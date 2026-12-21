@@ -204,7 +204,7 @@ export function createAuth(
           text: `Confirm your email address to open your helpdesk:\n\n${verificationLink(token)}\n\nThe link works for 24 hours.`,
           html: `<p>Confirm your email address to open your helpdesk:</p><p><a href="${verificationLink(token)}">Confirm your email address</a></p><p>The link works for 24 hours.</p>`,
         });
-        await rememberNewestLink(db, user.id, token);
+        await rememberNewestLink(db, user, token);
       },
     },
     plugins: [
