@@ -183,7 +183,8 @@ With reduced motion asked for, the 1 px move and the glow transition are dropped
 - Sign-up panel: "Every customer conversation in one place", then
   "**Email**, **web form** and **live chat** in one shared inbox",
   "Connects to your own product with **webhooks**",
-  "Your data hosted **in the EU**". The panel describes the product at version 1, when selling starts.
+  "Your data hosted **in the EU**" (becomes "Your data stored **in the EU or UK**" with the data region ticket,
+  baseline §1d). The panel describes the product at version 1, when selling starts.
 - Bold only the one or two words a reader scans for in a line.
 - Errors say what happened and what to do next, in one or two sentences. Exact sign-up and password wording
   is in the baseline (§1a); use it as written.
@@ -200,7 +201,8 @@ isn't the person's own action is announced politely.
 ## Not decided yet
 
 - Where the dark mode switch sits (with Settings, or also on the pages outside the app).
-- Colours for the New, On-hold and Closed badges.
+- Colours for the New and On-hold badges (Release 2 design session). New takes the violet "needs you" meaning
+  from Waiting, which stays a chat status for Release 6; Closed isn't shown until Release 7 (baseline §1d).
 - The app's own layout (navigation, inbox list, open ticket, where its page titles sit, control sizes),
   designed with the Release 2 tickets.
 - Whether the "every string externalised" rule (baseline §4, i18n) still stands.

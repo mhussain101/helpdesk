@@ -49,16 +49,18 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] #50 The new sign-up page: violet panel, address pill (§1c). *After #49.*
 
 ## Release 2: Tickets (≈ week 2)
-*An agent can run their support from this.*
+*An agent can run their support from this. Decisions from the Release 2 grilling (21 Dec) are in `docs/requirements/baseline.md` §1d and ADR-0002. Next: a design session for the app's layout (inbox, ticket page, customer page, new-ticket form), then `/to-spec`. Building starts once Release 1b is merged.*
 
-- [ ] Create a ticket for a customer; per-workspace ticket numbers
-- [ ] Inbox list with status badges in your design colours (C22–C27), sortable
-- [ ] Ticket page: public reply vs internal note, clearly different (WS-03)
-- [ ] Statuses New → Open → Pending → On-hold → Solved → Closed; priority, assignee
-- [ ] Ticket history (who, what, when, before and after) (TKT-02)
-- [ ] Customer page listing their tickets (WS-08)
+- [ ] A database for each workspace, made when its email is verified (ADR-0002)
+- [ ] Create a ticket for a customer; gapless per-workspace ticket numbers from #1
+- [ ] Inbox list with status badges, status filter, sortable, 50 per page (WS-01)
+- [ ] Ticket page: public reply vs internal note, clearly different; "Not emailed" until Release 3 (WS-03)
+- [ ] Statuses New, Open, Pending, On-hold, Solved (Closed comes with rules); priority, assignee
+- [ ] Ticket history in the timeline (who, what, when, before and after) (TKT-02)
+- [ ] Customer page and Customers list (WS-08)
 - [ ] Search tickets and customers (TKT-08)
-- [ ] Soft delete + 30-day restore (TKT-09)
+- [ ] Soft delete + 30-day restore, then deleted for good (TKT-09)
+- [ ] Data region at sign-up: EU or UK. *After the workspace databases and #50. Owner: create the London Neon project and add its connection string in Vercel before merge.*
 
 ## Release 3: Email in and out (≈ weeks 3–4). **First version a team could use.**
 
@@ -78,7 +80,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 ## Release 5: Work the queue faster (≈ week 6)
 - [ ] Views (starter set + personal/shared) (RUL-01)
 - [ ] Macros (RUL-02)
-- [ ] Custom ticket fields (ADM-03)
+- [ ] Custom fields for tickets and customers; admins choose which forms and screens show each one (ADM-03, baseline §1d)
 - [ ] Bulk update (TKT-06)
 
 ## Release 6: Live chat (≈ weeks 7–9)
@@ -86,6 +88,9 @@ Your differentiator ("chat in every plan"). Its own grilling session first: it h
 
 ## Release 7: Rules, business hours, SLAs · Release 8: Knowledge base · Release 9: AI assist · Release 10: Privacy/audit/retention · Release 11: Reports, webhooks, Slack, onboarding
 In that order unless customer conversations say otherwise.
+
+## Release 12: More data regions
+*Firm up closer to the time (ADR-0002).* The other Neon regions in the sign-up list: US East (N. Virginia, Ohio), US West (Oregon), Asia Pacific (Singapore, Sydney), South America (São Paulo). Each with an app region near it, so pages stay fast.
 
 ---
 
@@ -95,6 +100,6 @@ In that order unless customer conversations say otherwise.
 | --- | --- | --- |
 | Product name and domain | Before Release 3 (workspace addresses start serving pages) | Working name **ChatNow** on test domain `chatnow.help`. Domain and sender are settings, so the swap needs no code change. "Axon" was considered and dropped (trademark risk). |
 | Owner must set up two-factor before first use? | Decided | No. Two-factor arrives for everyone in Release 4. |
-| Hosting region (EU) | Decided | Vercel functions `fra1` + Neon Frankfurt (`eu-central-1`); Resend in Ireland (`eu-west-1`) |
+| Hosting region (EU) | Decided | Vercel functions `fra1` + Neon Frankfurt (`eu-central-1`); Resend in Ireland (`eu-west-1`). Workspace data in EU or UK, chosen at sign-up (ADR-0002) |
 | Pricing | Before the first real customer | Not needed to build |
 | Chat open questions (baseline §8, items 5–7) | Release 6 grilling | |
