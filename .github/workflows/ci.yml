@@ -45,13 +45,26 @@ jobs:
       PR: ${{ github.event.pull_request.number }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
+      # A batch merged in the seconds before this job starts (ADR 0005's gap) can't be held any more: warn, don't
+      # fail. "checks" still runs the full suite on that commit, and the push to main runs it again.
       - name: Keep the batch PR a draft until the full suite passes
         run: |
+          not_open() {
+            state=$(gh pr view "$PR" --json state --jq .state)
+            [ "$state" = OPEN ] && return 1
+            if [ "$state" = MERGED ]; then
+              msg="Batch PR #$PR was merged before its full suite ran. The checks job still runs it on ${HEAD_SHA::7}."
+              echo "::warning title=Batch merged before its suite ran::$msg"
+              echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          }
+          not_open && exit 0
           gh label create batch-closed --force --color 5319E7 \
             --description "Closed batch: CI keeps it a draft until the full suite passes"
           gh api --silent -X POST "repos/$GH_REPO/issues/$PR/labels" -f "labels[]=batch-closed"
           if [ "$(gh pr view "$PR" --json isDraft --jq .isDraft)" = "false" ]; then
-            gh pr ready "$PR" --undo
+            # Merged between the check above and here: same as above.
+            gh pr ready "$PR" --undo || { not_open && exit 0; exit 1; }
           fi
           echo "Batch PR #$PR stays a draft until the full suite passes on ${HEAD_SHA::7}." >> "$GITHUB_STEP_SUMMARY"
 
@@ -121,5 +134,9 @@ jobs:
     steps:
       - name: Mark the batch PR ready to merge
         run: |
+          if [ "$(gh pr view "$PR" --json state --jq .state)" != OPEN ]; then
+            echo "Batch PR #$PR is no longer open: nothing to mark ready." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           gh pr ready "$PR"
           echo "The full suite passed: batch PR #$PR is ready to merge." >> "$GITHUB_STEP_SUMMARY"
