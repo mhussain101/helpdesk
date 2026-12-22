@@ -49,6 +49,23 @@ Start on the [board](https://github.com/users/mhussain101/projects/1): the "Need
 **End of day, 5 minutes**
 6. Close and merge the last batch if it has tickets in it, so nothing waits overnight.
 
+## Which model for what
+
+Pick the model when you start the session. Mistakes in planning spread to every ticket, so planning gets the strongest one.
+
+| Work | Model | Effort |
+| --- | --- | --- |
+| Planning: `/grill-with-docs`, `/to-spec`, `/to-tickets`, `/improve-codebase-architecture` | Fable (enforced) | High |
+| Tickets touching sign-in, workspace separation, database changes or deletion | Opus | High |
+| Ordinary tickets | Opus | Medium |
+| Wording, docs, small styling | Sonnet | Medium |
+| Automatic PR review on GitHub | Set by its plugin | — |
+
+**Enforced** means those four commands refuse to start on any other model and tell you to switch
+(`scripts/claude-hooks/require-fable.mts`, run by `.claude/settings.json`). As a new session's first message the command
+starts, then stops before it can do anything. The check is made once per command, so stay on Fable until the planning
+session is done. The effort level and the other rows are a guide.
+
 ## Release test run
 
 Before each release, a tester runs every case that passed on preview against production (https://chatnow.help),

@@ -28,6 +28,12 @@ export function SubdomainForm({ domain, email, notice }: { domain: string; email
           error={state.error}
           live
         />
+        {/* Under the field (baseline §1g): its reminder page (#79). An email known from a link goes along. */}
+        <p className="-mt-2 text-sm">
+          <TextLink href={email ? `/forgot-subdomain?email=${encodeURIComponent(email)}` : "/forgot-subdomain"}>
+            Forgot your subdomain?
+          </TextLink>
+        </p>
         <SubmitButton pending={pending} busyLabel="Continuing">
           Continue
         </SubmitButton>

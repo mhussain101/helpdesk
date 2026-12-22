@@ -2,12 +2,14 @@
 // - An unfinished sign-up is deleted 7 days after it was first submitted, whatever resends or changes happened since:
 //   the person, their workspace and membership, their waiting rows, a kept sign-up form (#44) and their audit rows.
 //   Its workspace address is freed. No email is sent. Verified accounts are never touched.
+// - Addresses with no email, or no subdomain reminder (#79), in the last 24 hours are forgotten.
 // - Every expired session gets its "Signed out after 12 hours idle" row and is closed (#43).
 import { timingSafeEqual } from "node:crypto";
 import { and, eq, inArray, lte, notExists } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { emailsSentToAddress, keptSignUpForm, member, organization, pendingVerification, user } from "@/db/schema";
 import { closeEveryExpiredSession } from "./sign-in-audit";
+import { forgetQuietReminders } from "./subdomain-reminder";
 import { forgetQuietAddresses } from "./verification-email";
 
 export const UNFINISHED_SIGN_UP_DAYS = 7;
@@ -61,6 +63,7 @@ export async function deleteUnfinishedSignUps(db: Db): Promise<number> {
     return people.length + forms.length;
   });
   await forgetQuietAddresses(db);
+  await forgetQuietReminders(db);
   return deleted;
 }
 

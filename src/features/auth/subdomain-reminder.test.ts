@@ -1,0 +1,216 @@
+// "Forgot your subdomain?" (#79, baseline §1g): a verified staff login is emailed its one subdomain, linking to its
+// sign-in page. Every well-formed email gets the same answer, so nobody learns who has an account. Per address: a
+// one-minute wait and 3 reminders in 24 hours. Per IP: 5 presses an hour with a well-formed email, known or not.
+// Both counts are the reminder's own, apart from the holding page's. Real Postgres (PGlite, in memory), the
+// file-capturing mailer, a real auth instance and a fake clock.
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createPgliteDb, type Db } from "@/db/client";
+import { subdomainReminderPressByIp, subdomainReminderSent } from "@/db/schema";
+import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
+import { createAuth, type Auth } from "@/lib/auth";
+import { readCapturedEmails } from "@/lib/captured-emails";
+import { fileMailer, type Mailer } from "@/lib/mailer";
+import { runDailyCleanup } from "./daily-cleanup";
+import { getResendStatus } from "./verification-email";
+import { signUpOwner } from "./sign-up";
+import { verifyLink } from "./verification";
+import { sendSubdomainReminder } from "./subdomain-reminder";
+
+let db: Db;
+let auth: Auth;
+let workspaces: WorkspaceDirectory;
+let mailer: Mailer;
+let emailDir: string;
+
+const start = new Date("2026-12-22T09:00:00Z");
+const at = (ms: number) => vi.setSystemTime(new Date(start.getTime() + ms));
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: start });
+  vi.stubEnv("BETTER_AUTH_URL", "https://chatnow.help");
+  vi.stubEnv("VERCEL_ENV", "");
+  db = await createPgliteDb("memory://");
+  emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
+  mailer = fileMailer(emailDir);
+  auth = createAuth(db, { mailer, nextjs: false });
+  workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu: memoryServer() } });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
+
+const HOME = "203.0.113.7";
+const OTHER = "198.51.100.20";
+
+const emailsTo = async (to: string) => (await readCapturedEmails(emailDir)).filter((m) => m.to === to);
+const reminderTo = async (to: string) => (await emailsTo(to)).find((m) => m.subject === "Your helpdesk's address")!;
+const emailCount = async () => (await readCapturedEmails(emailDir)).length;
+const tokenIn = (text: string) => new URL(text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
+
+async function signUp(email: string, subdomain: string) {
+  const result = await signUpOwner(
+    { auth, db, mailer },
+    { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: subdomain, timezone: "Europe/London" },
+  );
+  if (!result.ok) throw new Error("sign-up failed");
+  return result;
+}
+
+async function verifiedOwner(email = "priya@example.com", subdomain = "acme") {
+  await signUp(email, subdomain);
+  await verifyLink({ auth, db, workspaces }, { token: tokenIn((await emailsTo(email))[0].text) });
+}
+
+const remind = (email: string, ip: string | null = HOME) => sendSubdomainReminder({ db, mailer, ip }, { email });
+const SENT = { ok: true };
+const TOO_MANY = { ok: false, reason: "too-many" };
+
+describe("a verified staff login", () => {
+  it("is emailed its subdomain, linking to its sign-in page with the email filled in", async () => {
+    await verifiedOwner();
+    at(MINUTE);
+    expect(await remind("priya@example.com")).toEqual(SENT);
+    const reminder = await reminderTo("priya@example.com");
+    expect(reminder.text).toContain("Your subdomain is acme, so your helpdesk is at acme.chatnow.help.");
+    expect(reminder.text).toContain("https://acme.chatnow.help/sign-in?email=priya%40example.com");
+    expect(reminder.html).toContain('href="https://acme.chatnow.help/sign-in?email=priya%40example.com"');
+  });
+
+  it("is found whatever the email's case and spaces", async () => {
+    await verifiedOwner();
+    expect(await remind("  Priya@Example.COM ")).toEqual(SENT);
+    expect(await emailsTo("priya@example.com")).toHaveLength(2);
+  });
+
+  it("on a preview, links to the preview's own sign-in page, which asks for the subdomain", async () => {
+    vi.stubEnv("BETTER_AUTH_URL", "https://helpdesk-git-x.vercel.app");
+    vi.stubEnv("VERCEL_ENV", "preview");
+    await verifiedOwner();
+    await remind("priya@example.com");
+    const reminder = await reminderTo("priya@example.com");
+    expect(reminder.text).toContain("Your subdomain is acme.");
+    expect(reminder.text).not.toContain("acme.helpdesk-git-x");
+    expect(reminder.text).toContain("https://helpdesk-git-x.vercel.app/sign-in?email=priya%40example.com");
+  });
+});
+
+describe("the same answer, and no email,", () => {
+  it("for an email with no account", async () => {
+    expect(await remind("nobody@example.com")).toEqual(SENT);
+    expect(await emailCount()).toBe(0);
+  });
+
+  it("for an unfinished sign-up's email", async () => {
+    await signUp("priya@example.com", "acme");
+    at(MINUTE);
+    expect(await remind("priya@example.com")).toEqual(SENT);
+    expect(await emailsTo("priya@example.com")).toHaveLength(1); // only the sign-up's own email
+  });
+
+  it("for a 2nd reminder within a minute, but a reminder goes once the minute is up", async () => {
+    await verifiedOwner();
+    await remind("priya@example.com");
+    at(59 * SECOND);
+    expect(await remind("priya@example.com")).toEqual(SENT);
+    expect(await emailsTo("priya@example.com")).toHaveLength(2);
+    at(MINUTE);
+    await remind("priya@example.com");
+    expect(await emailsTo("priya@example.com")).toHaveLength(3);
+  });
+
+  it("for a 4th reminder in 24 hours, until the first is a day old", async () => {
+    await verifiedOwner();
+    for (let i = 0; i < 3; i++) {
+      at(i * HOUR);
+      await remind("priya@example.com", `203.0.113.${i + 10}`);
+    }
+    at(3 * HOUR);
+    expect(await remind("priya@example.com")).toEqual(SENT);
+    expect(await emailsTo("priya@example.com")).toHaveLength(4); // the sign-up's email and 3 reminders
+    at(24 * HOUR);
+    await remind("priya@example.com");
+    expect(await emailsTo("priya@example.com")).toHaveLength(5);
+  });
+});
+
+it("refuses a badly formed email, and doesn't count it", async () => {
+  expect(await remind("not-an-email")).toEqual({ ok: false, fieldErrors: { email: "Enter a valid email address" } });
+  expect(await db.select().from(subdomainReminderPressByIp)).toHaveLength(0);
+});
+
+describe("its counts are its own:", () => {
+  it("the holding page's emails don't hold back a reminder", async () => {
+    await verifiedOwner();
+    // The sign-up's email counts against the holding page's wait, not the reminder's.
+    expect((await getResendStatus(db, "priya@example.com")).state).toBe("wait");
+    expect(await remind("priya@example.com")).toEqual(SENT);
+    expect(await emailsTo("priya@example.com")).toHaveLength(2);
+  });
+
+  it("a reminder doesn't hold back the holding page", async () => {
+    await verifiedOwner();
+    at(MINUTE);
+    await remind("priya@example.com");
+    expect((await getResendStatus(db, "priya@example.com")).state).toBe("ready");
+  });
+});
+
+describe("from one IP address", () => {
+  it("the 6th press in an hour is refused, for known and unknown emails alike, and sends nothing", async () => {
+    await verifiedOwner();
+    for (let i = 1; i <= 5; i++) expect(await remind(`nobody-${i}@example.com`)).toEqual(SENT);
+    at(MINUTE);
+    expect(await remind("priya@example.com")).toEqual(TOO_MANY);
+    expect(await remind("nobody-6@example.com")).toEqual(TOO_MANY);
+    expect(await emailsTo("priya@example.com")).toHaveLength(1);
+  });
+
+  it("counts presses that sent nothing because of the address's wait", async () => {
+    await verifiedOwner();
+    for (let i = 1; i <= 5; i++) await remind("priya@example.com");
+    expect(await remind("nobody@example.com")).toEqual(TOO_MANY);
+  });
+
+  it("other IP addresses are unaffected", async () => {
+    await verifiedOwner();
+    for (let i = 1; i <= 5; i++) await remind(`nobody-${i}@example.com`);
+    expect(await remind("priya@example.com", OTHER)).toEqual(SENT);
+    expect(await emailsTo("priya@example.com")).toHaveLength(2);
+  });
+
+  it("a new hour starts once the first press's hour has passed, and no row outlives its hour", async () => {
+    await verifiedOwner();
+    for (let i = 1; i <= 5; i++) await remind(`nobody-${i}@example.com`);
+    at(HOUR - SECOND);
+    expect(await remind("priya@example.com")).toEqual(TOO_MANY);
+    at(HOUR);
+    expect(await remind("priya@example.com")).toEqual(SENT);
+    expect(await emailsTo("priya@example.com")).toHaveLength(2);
+    await remind("nobody@example.com", OTHER);
+    at(2 * HOUR + MINUTE);
+    await remind("nobody@example.com", "192.0.2.1");
+    expect((await db.select().from(subdomainReminderPressByIp)).map((r) => r.ip)).toEqual(["192.0.2.1"]);
+  });
+
+  it("with no known IP address, the limit doesn't apply", async () => {
+    for (let i = 1; i <= 6; i++) expect(await remind(`nobody-${i}@example.com`, null)).toEqual(SENT);
+  });
+});
+
+it("the daily cleanup forgets addresses with no reminder in the last 24 hours", async () => {
+  await verifiedOwner("priya@example.com", "acme");
+  await verifiedOwner("sam@example.com", "beta");
+  await remind("priya@example.com");
+  at(12 * HOUR);
+  await remind("sam@example.com");
+  at(25 * HOUR);
+  await runDailyCleanup(db);
+  expect((await db.select().from(subdomainReminderSent)).map((r) => r.email)).toEqual(["sam@example.com"]);
+});

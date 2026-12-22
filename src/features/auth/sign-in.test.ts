@@ -147,6 +147,17 @@ describe("at a workspace's subdomain (#78)", () => {
     expect(await at("acme")).toEqual({ ok: false, error: "too-many" });
   });
 
+  it("checks someone from another workspace's password against a dummy hash, so the answer takes as long as a wrong password (#104)", async () => {
+    await verifiedOwner();
+    await signUpOwner({ auth, db, mailer }, { email: "tom@example.com", password, workspaceName: "Beta", workspaceAddress: "beta", timezone: "Europe/London" });
+    const verify = vi.spyOn((await auth.$context).password, "verify");
+    expect(await at("beta")).toEqual({ ok: false, error: "wrong" });
+    expect(verify).toHaveBeenCalledTimes(1);
+    expect(verify).toHaveBeenCalledWith(expect.objectContaining({ password }));
+    // A real scrypt hash Better Auth can check, and one the right password doesn't match.
+    await expect(verify.mock.results[0].value).resolves.toBe(false);
+  });
+
   it("gives the same answer for an address with no account, and at a subdomain whose sign-up isn't finished", async () => {
     await verifiedOwner();
     expect(await at("acme", password, "nobody@example.com")).toEqual({ ok: false, error: "wrong" });
