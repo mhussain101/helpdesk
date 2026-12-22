@@ -613,7 +613,75 @@ test("each workspace works at its own subdomain, and sign-in on the main site as
   await expect(visitor.getByRole("heading", { name: "There's no helpdesk at this address" })).toBeVisible();
 });
 
-test("the owner chooses their subdomain and sees it in the inbox", { tag: ["@TC-7-01", "@TC-76-01"] }, async ({
+test("a forgotten subdomain is emailed to its staff, with one answer for every email and 5 tries an hour", { tag: "@TC-79-01" }, async ({
+  page,
+  browser,
+}: {
+  page: Page;
+  browser: Browser;
+}) => {
+  const stamp = Date.now();
+  const email = `remind-${stamp}@example.com`;
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email));
+
+  // A visitor at one fresh IP address (locally the app reads it from x-forwarded-for).
+  const ip = `198.18.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}`;
+  const visitor = await (await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": ip } })).newPage();
+  await visitor.goto("/sign-in");
+  await visitor.getByRole("link", { name: "Forgot your subdomain?" }).click();
+  await expect(visitor.getByRole("heading", { name: "Send reminder" })).toBeVisible();
+  const field = visitor.getByLabel("Work email");
+  const answer = visitor.getByRole("status").filter({ hasText: "we've sent a reminder" });
+  const remind = async (address: string) => {
+    await field.fill(address);
+    // The answer may already show from the last press: wait for this one's.
+    await Promise.all([
+      visitor.waitForResponse((r) => r.request().method() === "POST"),
+      visitor.getByRole("button", { name: "Remind me" }).click(),
+    ]);
+  };
+  const remindersTo = async (to: string) =>
+    (await readCapturedEmails()).filter((m) => m.to === to && m.subject === "Your helpdesk's address");
+
+  // A badly formed email is refused, and isn't counted.
+  await remind("not-an-email");
+  await expect(visitor.getByText("Enter a valid email address")).toBeVisible();
+
+  // 1: the owner's email is sent its subdomain.
+  await remind(email);
+  await expect(answer).toHaveText("If that email has a workspace, we've sent a reminder");
+  await expect.poll(async () => (await remindersTo(email)).length).toBe(1);
+  const [reminder] = await remindersTo(email);
+  expect(reminder.text).toContain(`Your subdomain is ${subdomain}`);
+
+  // 2: again within the minute, and 3: an email with no account. The same answer, and nothing is sent.
+  const sent = (await readCapturedEmails()).length;
+  await remind(email);
+  await expect(answer).toBeVisible();
+  await remind(`nobody-${stamp}@example.com`);
+  await expect(answer).toBeVisible();
+
+  // 4 and 5, then the 6th press from this IP address is refused, known email or not.
+  await remind(`nobody-${stamp}-4@example.com`);
+  await remind(`nobody-${stamp}-5@example.com`);
+  await remind(email);
+  await expect(visitor.getByRole("alert").filter({ hasText: "too many tries" })).toHaveText(
+    "That's too many tries for now. Try again in an hour.",
+  );
+  expect((await readCapturedEmails()).length).toBe(sent);
+
+  // The reminder's link opens the subdomain's sign-in page with the email filled in.
+  const reader = await (await browser.newContext()).newPage();
+  await reader.goto(reminder.text.match(/https?:\/\/\S+/)![0]);
+  await expect(reader).toHaveURL(new RegExp(`^${site(subdomain)}/sign-in`));
+  await expect(reader.getByLabel("Email")).toHaveValue(email);
+  await reader.getByLabel("Password").fill(password);
+  await reader.getByRole("button", { name: "Sign in" }).click();
+  await expect(reader).toHaveURL(`${site(subdomain)}/inbox`);
+});
+
+test("the owner chooses their subdomain and sees it in the inbox",{ tag: ["@TC-7-01", "@TC-76-01"] }, async ({
   page,
   browser,
 }: {

@@ -254,6 +254,22 @@ export const holdingPagePressByIp = pgTable("holding_page_press_by_ip", {
   windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
 });
 
+// "Forgot your subdomain?" (#79, baseline §1g): its own counts, apart from the holding page's. Kept by
+// features/auth/subdomain-reminder. subdomainReminderSent: when reminders went to a staff login's address in the last
+// 24 hours; the daily cleanup forgets an address with none. subdomainReminderPressByIp: presses with a well-formed
+// email from one IP address in its current hour, which starts at its first press; a row is deleted once its hour has
+// passed.
+export const subdomainReminderSent = pgTable("subdomain_reminder_sent", {
+  email: text("email").primaryKey(),
+  sentAt: timestamp("sent_at", { withTimezone: true }).array().notNull().default(sql`'{}'`),
+});
+
+export const subdomainReminderPressByIp = pgTable("subdomain_reminder_press_by_ip", {
+  ip: text("ip").primaryKey(),
+  presses: integer("presses").notNull(),
+  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
+});
+
 // The hand-over after email verification (#78): the browser that signed up verifies on the root site, and its sign-in
 // moves to the workspace's subdomain through a one-time link. Only the SHA-256 hash of the link's token is kept. It
 // works once, for 60 seconds, in the browser it was made for (the same user agent), at that person's own subdomain.
