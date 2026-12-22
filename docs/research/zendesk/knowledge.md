@@ -602,6 +602,7 @@ Listed neutrally; each is a fact about Zendesk next to what the baseline already
 
 1. Visibility: keep it on categories and sections (KB-01), or move it to each article like Zendesk (sections hide when nothing in them is visible)?
 2. Visibility options: everyone, signed-in customers, staff only; and custom segments (by organisation, tag, group, named people): in, and when?
+   **Partly answered (21 Dec 2026, baseline §1g): the help centre opens without signing in, and signing in shows a customer the articles their login gives them access to. Which options exist, and when, is still open.**
 3. A "require sign-in" switch for the whole help centre: in?
 4. Who may write and publish by default: admins only (Zendesk default) or all agents (§8 q12)? One "can publish" right, or separate edit and publish rights?
 5. Review and approval (awaiting review, ready to publish, assign to a reviewer): in or out?

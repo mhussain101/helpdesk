@@ -732,7 +732,8 @@ Account > Tools > Reports, Export tab (the Admin Center index calls it Tools > D
 
 ## 5. Differences from our current baseline
 
-Listed neutrally; each is a fact about Zendesk next to what the baseline already says.
+Listed neutrally; each is a fact about Zendesk next to what the baseline said when this was written. The owner's
+answers (section 6, baseline §1g) have since changed several rows.
 
 | Area | Zendesk | ChatNow baseline |
 | --- | --- | --- |
@@ -766,48 +767,87 @@ Listed neutrally; each is a fact about Zendesk next to what the baseline already
 ## 6. Open questions for the owner
 
 1. Settings home: one admin area separate from the inbox (Zendesk Admin Center), or settings pages inside the app's navigation? Who sees it: owner and admins only?
+   **Owner (21 Dec 2026): settings pages inside the app, on their own full page at `<subdomain>.chatnow.help/settings` with their own menu, opened from a Settings icon and left with "Back to inbox". Owner and admins only; agents don't see the icon. From Release 3.**
 2. Admin home page: show anything (workspace address, data region, usage, unused rules), or open straight on the settings list?
+   **Owner (21 Dec 2026): no home page. Settings opens on its first page, "Workspace": name, subdomain, time zone and data region (read-only).**
 3. Settings search across admin pages: in?
+   **Owner (21 Dec 2026): no, until the menu is too long to scan.**
 4. Workspace address rename: allowed, by the owner only, and does the old address redirect for a while (Zendesk: no redirect)?
+   **Owner (21 Dec 2026): yes, the owner only, from Release 3. The old subdomain redirects everyone (customers, agents and admins) for 90 days and stays reserved for that time.**
 5. Workspace time zone after sign-up: can the owner or admins change it? Personal time zones for staff and customers? A 12/24-hour clock choice?
+   **Owner (21 Dec 2026): only the owner changes the workspace's time zone. Agents, admins and customers can each choose a personal time zone in their own profile (22 Dec). 24-hour clock for everyone, no choice.**
 6. Transfer of ownership: a screen in Release 4 (Slice 5 needs it before the owner can be demoted), or a runbook until V1 (§8 q9)? To any admin, or must the new owner have 2FA?
    **Owner (21 Dec 2026, baseline §1f): a screen in Release 4, owner only, to an active admin (who has two-factor); password and code re-entered; old owner becomes an admin.**
 7. Deleting a workspace: a self-serve button for the owner, and with what grace period before data is gone (Zendesk: 90 days, then 40 more)?
    **Owner (21 Dec 2026, baseline §1f): a Delete workspace button in workspace settings (Release 4), owner only; 30 days to restore, then the database is dropped.**
 8. Verified workspaces nobody uses: delete after a period (Zendesk deletes unconverted trials after 9 months)?
+   **Owner (21 Dec 2026): after go-live, a workspace that never pays is deleted 30 days after sign-up, with a warning email 7 days before. Workspaces made before go-live are test data: deleted at go-live, each owner emailed 30 days before.**
 9. Billing, plans and seats: confirm none until the first real customer, and that the admin area has no billing pages before then?
+   **Owner (21 Dec 2026): no billing pages before a new Go-live release, after Release 11, which brings plans and payment. Billing is the owner's only.**
 10. Trials: will there be a time-limited trial at go-live, and what happens at expiry?
+   **Owner (21 Dec 2026): no trial. A business pays from day one. The owner may revisit this before go-live.**
 11. Storage or usage limits per workspace: any, and shown where?
+   **Owner (21 Dec 2026): none for now; decided with prices in the Go-live release.**
 12. Two-step email code on new devices before Release 4's 2FA (Zendesk: always on): in, or wait for TOTP?
+   **Owner (21 Dec 2026): wait for Release 4's two-factor.**
 13. Staff sessions: keep 12 hours idle, or add Zendesk-style hard cap (12 hours from sign-in) and a shorter idle default? Expiry warning banner?
+   **Owner (21 Dec 2026): keep 12 hours idle, with no hard cap and no warning banner.**
 14. Customer sessions: keep 30 days idle (Zendesk default 8 hours)?
+   **Owner (21 Dec 2026): yes, keep 30 days idle.**
 15. Session lengths: fixed by us, or an admin setting?
+   **Owner (21 Dec 2026): fixed by us.**
 16. Admins ending another staff member's sessions (beyond deactivation): in, with Release 4?
+   **Owner (21 Dec 2026): yes, Release 4: admins can sign out agents, the owner anyone.**
 17. A devices list with "remove", and a new-device sign-in email for staff: in?
+   **Owner (21 Dec 2026): both, for agents, admins and owners, in Release 4.**
 18. Admin-triggered password reset email for a staff member: in? Admins setting passwords directly: never?
+   **Owner (21 Dec 2026): both. An admin can send an agent a reset email, or set a password that the agent must change at their next sign-in. When one is set, the agent is emailed and signed out everywhere, and it is recorded. Release 4.**
 19. Customer (portal) password rule: same as staff (§1a), or different? Customer 2FA: optional, offered, or none?
+   **Owner (21 Dec 2026): the same password rule as agents; no two-factor for customers.**
 20. SSO (SAML, OIDC), Google and Microsoft sign-in: confirm V1 only, and staff only or customers too?
+   **Owner (21 Dec 2026): after go-live, for agents and admins only.**
 21. IP allow-lists for staff: confirm out?
+   **Owner (21 Dec 2026): out.**
 22. Support access to a workspace: should the owner grant time-limited access (1 day to indefinite) before our operator can look inside, and is every such access audited?
+   **Owner (21 Dec 2026): yes: only when the owner grants it, for a limited time (such as 1 day or 1 week), with everything recorded. Go-live release.**
 23. Audit log: who may view it (owner only, or admins)? Which filters (date, person, action, item)? CSV export? Include customer-side events?
+   **Owner (21 Dec 2026): the owner and admins; filters by date, person and action; CSV download. It records changes made by agents, admins and the owner. Release 10.**
 24. Audit retention: keep 400 days (PRV-04), or indefinitely like Zendesk?
+   **Owner (21 Dec 2026): keep 400 days.**
 25. An access log (who opened which ticket or customer) on top of the change log: in, and when?
+   **Owner (21 Dec 2026): not by default. After go-live, as a paid extra.**
 26. Removing a staff member for good (delete, not deactivate): in, and what happens to their tickets?
+   **Owner (21 Dec 2026): no, deactivate only. Deleting a person's data belongs to Release 10.**
 27. Solved tickets of a deactivated agent: keep the assignee (IAM-07), or reassign by a rule?
+   **Owner (21 Dec 2026): solved tickets keep the agent's name. Unfinished tickets become unassigned in the same group (replaces IAM-07's "Assignee deactivated" flag).**
 28. Agents inviting agents: allowed, or admins only?
+   **Owner (21 Dec 2026): no. Admins invite agents; only the owner adds or removes admins.**
 29. Agent aliases (a different name shown to customers): in?
+   **Owner (21 Dec 2026): no. Customers see the agent's first name only.**
 30. Bulk CSV import of customers and organisations: which release?
+   **Owner (21 Dec 2026): Release 5, with organisations and tags.**
 31. Customer tags (on the customer record, not inherited by tickets): in?
+   **Owner (21 Dec 2026): already settled in baseline §1f: tags on customers and organisations are copied to their new tickets (Release 5).**
 32. Email set-up extras: several support addresses per workspace, Gmail connector, wildcard addresses, agent name as sender, editable email templates, a reply-above-this-line delimiter: which, and when?
+   **Owner (21 Dec 2026): several addresses can forward in, but all replies come from one address (Release 3). The sender is "Acme Support", with the agent's first name in the footer. Wording of automatic emails is fixed in Release 3 and editable in Release 7. No Gmail connector.**
 33. Anonymous web-form requests: require email verification before a ticket is active (Zendesk default since 2026)?
+   **Owner (21 Dec 2026): yes, the email must be confirmed first. The page says "Check your email to send your request"; until then admins can see the request in the suspended queue and let it through. Deleted after 7 days. Signed-in customers skip it.**
 34. Public API and OAuth clients: confirm V1; no API tokens at all, since Zendesk is retiring them?
+   **Owner (21 Dec 2026): after go-live. How developers sign in to it is decided then.**
 35. Webhook extras: auth header options, custom headers, an activity log (how many days), a "send test" button?
+   **Owner (21 Dec 2026): a "Send test" button and a 30-day delivery log; no custom headers or other sign-in options. Release 11.**
 36. Account export of a whole workspace (JSON/CSV) by the owner: in, and in which release?
+   **Owner (21 Dec 2026): yes, the owner only, in Release 10; from then it is offered before deleting a workspace.**
 37. Customer deletion schedules (inactive customers deleted after N months) and attachment-only deletion schedules: with Release 10?
+   **Owner (21 Dec 2026): no separate schedules; ticket retention covers attachments.**
 38. Can a customer with open tickets be erased (Zendesk: no)?
+   **Owner (22 Dec 2026): no. Their tickets must be solved first, within the request's one-month deadline. The owner and admins are reminded 14, 7 and 1 days before; on the due date ChatNow solves any still open and erases the customer. The emptied tickets stay for reports as "Erased user".**
 39. Attachment safety: allowed-types list (Zendesk's recommended list), signed-in-only downloads, expiring links or one-time codes for email links, and the malware scanner (§8 q12)?
+   **Owner (21 Dec 2026): allowed file types only, private links that expire after 5 minutes, and a virus scanner in the Go-live release.**
 40. Customer-facing AI agent: §1 lists it first for V1, but C9 says AI never answers customers on its own. Which holds?
    **Owner (21 Dec 2026, baseline §1f): a customer-facing AI agent comes in its own release, 9b, after Release 9: help-centre articles only, chat first, a person always one tap away.**
+
+All 40 are answered. The decisions are written into `docs/requirements/baseline.md` §1f (q6, q7, q31, q40) and §1g (the rest).
 
 ---
 

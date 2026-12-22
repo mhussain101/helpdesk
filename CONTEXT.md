@@ -11,19 +11,27 @@ One business's own space in the product: its staff, settings and customer conver
 _Avoid_: Organization (Better Auth's name for it, which code may use but product talk should not), tenant, account
 
 **Owner**:
-The person who signed the workspace up; the only role that can delete the workspace or hand it to someone else.
-_Avoid_: Admin (a different, lesser role), account holder
+The person who signed the workspace up, one per workspace: an admin who alone controls the workspace itself (its name, time zone, subdomain, data retention, billing and admins) and can delete it or hand it to someone else.
+_Avoid_: Account holder
 
-**Workspace address**:
-The short name the owner picks at sign-up that identifies their workspace on the web (the `acme` in `acme.<domain>`); unique across the product, never reused while held.
-_Avoid_: Subdomain (on screen), slug (in product talk), URL
+**Admin**:
+A person who runs the support team: everything an agent does, plus Settings (agents, groups, fields, rules).
+_Avoid_: Owner (has more rights), administrator
+
+**Agent**:
+A person who manages tickets.
+_Avoid_: Staff (on screen), user
+
+**Subdomain**:
+The short name the owner picks at sign-up that identifies their workspace on the web (the `acme` in `acme.<domain>`), where its agents work and its customers get help; unique across the product, never reused while held.
+_Avoid_: Workspace address (its name until 21 Dec 2026, still in older text and code), slug (in product talk), URL
 
 **Unfinished sign-up**:
-A sign-up whose email address has not been verified yet: the person, their workspace (holding its workspace address) and their owner membership, waiting on the emailed link.
+A sign-up whose email address has not been verified yet: the person, their workspace (holding its subdomain) and their owner membership, waiting on the emailed link.
 _Avoid_: Pending account, unverified user (in product talk)
 
 **Staff member**:
-A person who works in one or more workspaces (owner, admin or agent), with one login and one password across all of them.
+Any owner, admin or agent, when all three are meant. Each has one login, belonging to one workspace.
 _Avoid_: User (too broad: customers are users too), agent (a specific role)
 
 **Organisation**:

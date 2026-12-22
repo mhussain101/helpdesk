@@ -52,6 +52,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 *An agent can run their support from this. Decisions from the Release 2 grilling (21 Dec) are in `docs/requirements/baseline.md` §1d and ADR-0002. The design session for the app's layout is done (21 Dec): `docs/DESIGN.md` "The app (Release 2)" and the canvas linked there. Next: `/to-spec`. Building starts once Release 1b is merged.*
 
 - [ ] A database for each workspace, made when its email is verified (ADR-0002)
+- [ ] Agents work at their own subdomain; sign in from `chatnow.help` by subdomain, with a "Forgot your subdomain?" reminder; "subdomain" on the sign-up page (baseline §1g). *Owner: add the wildcard domain `*.chatnow.help` in Vercel before merge.*
 - [ ] Onboarding after verification: name, phone (optional), team size (baseline §1e)
 - [ ] Sample ticket #1 and a guided first reply (baseline §1e)
 - [ ] Create a ticket for a customer; gapless per-workspace ticket numbers from #1
@@ -66,19 +67,23 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 
 ## Release 3: Email in and out (≈ weeks 3–4). **First version a team could use.**
 
-- [ ] Public web form creates a ticket; bot check; rate limit (WEB-01)
+- [ ] Settings page for the owner and admins; the owner can change the name, time zone and subdomain (90-day redirect) (baseline §1g)
+- [ ] The subdomain's customer page: "Contact us" and "Sign in", with separate customer and agent sign-in pages (baseline §1g)
+- [ ] Public web form creates a ticket once the sender confirms their email; bot check; rate limit (WEB-01, baseline §1g)
 - [ ] Requester gets an email with `[#101]`; agent replies are emailed (EML-03)
 - [ ] Inbound address per workspace: forwarded emails become tickets, replies thread onto them (EML-01, EML-02)
 - [ ] Spam and auto-reply "suspended" queue (EML-04)
 - [ ] Send from the business's own verified domain (SPF/DKIM)
 - [ ] Attachments (TKT-04)
-- [ ] Customer portal: see my requests and reply (WEB-03, WEB-05)
+- [ ] Customer portal: see my requests and reply, and choose a personal time zone (WEB-03, WEB-05, baseline §1g)
 - [ ] A customer reply reopens a Pending or Solved ticket; CCs; mark as spam and suspend the customer (baseline §1e)
 
 ## Release 4: A team (≈ week 5)
 - [ ] Invite agents (7-day link), roles (owner, admin, agent), deactivate (IAM-07)
 - [ ] Two-factor (TOTP) for staff, recovery codes (IAM-02, D75)
 - [ ] Groups and per-agent ticket scope (ADM-01, IAM-06)
+- [ ] Your devices, new-device emails, signing others out, and admins resetting or setting an agent's password (baseline §1g)
+- [ ] A personal time zone in "Your details" (baseline §1g)
 - [ ] Collision detection (WS-04) and followers (baseline §1e)
 - [ ] Transfer ownership, and Delete workspace with 30 days to restore (baseline §1f)
 
@@ -88,6 +93,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] Custom fields for tickets and customers; admins choose which forms and screens show each one (ADM-03, baseline §1d)
 - [ ] Bulk update (TKT-06)
 - [ ] Merge tickets (TKT-07) and merge customers; organisations; manual tags (baseline §1e)
+- [ ] Import customers, organisations and tags from a spreadsheet (baseline §1g)
 - [ ] Tags on customers and organisations, copied to their new tickets; drop-down choices that add a tag (baseline §1f)
 
 ## Release 6: Live chat (≈ weeks 7–9)
@@ -95,6 +101,17 @@ Your differentiator ("chat in every plan"). Its own grilling session first: it h
 
 ## Release 7: Rules, business hours, SLAs · Release 8: Knowledge base · Release 9: AI assist · Release 9b: AI agent for customers · Release 10: Privacy/audit/retention · Release 11: Reports, webhooks, Slack, onboarding
 In that order unless customer conversations say otherwise. Release 7 also brings follow-up tickets and satisfaction surveys, Release 11 external IDs (baseline §1e). Release 7's rules route by tag (set the group); Release 9b answers customers only from published help-centre articles, chat first, with onboarding's "Tell us about your business" step (baseline §1f).
+
+## Go-live (after Release 11). **Selling starts here.**
+*Its own grilling first. "Version 1" means this release (baseline §1g).*
+
+- [ ] Plans and payment, owner only; no trial, a business pays from day one; prices and any limits; legal pages
+- [ ] Test workspaces deleted (30 days' notice); unpaid workspaces deleted 30 days after sign-up
+- [ ] Operator dashboard on `chatnow.help`: counts only
+- [ ] Operator access to a workspace, granted by its owner for a limited time
+- [ ] Virus scanner for attachments
+
+After go-live: Google, Microsoft and single sign-on for agents and admins; a public API; a record of who viewed what, as a paid extra.
 
 ## Release 12: More data regions
 *Firm up closer to the time (ADR-0002).* The other Neon regions in the sign-up list: US East (N. Virginia, Ohio), US West (Oregon), Asia Pacific (Singapore, Sydney), South America (São Paulo). Each with an app region near it, so pages stay fast.
@@ -105,8 +122,8 @@ In that order unless customer conversations say otherwise. Release 7 also brings
 
 | Decision | Needed by | Default if you don't decide |
 | --- | --- | --- |
-| Product name and domain | Before Release 3 (workspace addresses start serving pages) | Working name **ChatNow** on test domain `chatnow.help`. Domain and sender are settings, so the swap needs no code change. "Axon" was considered and dropped (trademark risk). |
+| Product name and domain | Before Release 3 (customers start using the subdomains; agents use them from Release 2) | Working name **ChatNow** on test domain `chatnow.help`. Domain and sender are settings, so the swap needs no code change. "Axon" was considered and dropped (trademark risk). |
 | Owner must set up two-factor before first use? | Decided | No. Two-factor arrives for everyone in Release 4. |
 | Hosting region (EU) | Decided | Vercel functions `fra1` + Neon Frankfurt (`eu-central-1`); Resend in Ireland (`eu-west-1`). Workspace data in EU or UK, chosen at sign-up (ADR-0002) |
-| Pricing | Before the first real customer | Not needed to build |
+| Pricing | Go-live release grilling | Not needed before it |
 | Chat open questions (baseline §8, items 5–7) | Release 6 grilling | |

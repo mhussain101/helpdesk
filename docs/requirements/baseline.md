@@ -23,7 +23,7 @@ These replace the older rules where they differ. Spec: GitHub issue #3.
 - **Password** (replaces D73): at least 10 characters, no character-type rules, refused if in Have I Been Pwned's leaked-password list ("This password has appeared in a data breach. Choose a different password"), checked before anything reveals whether the email has an account. Only a 5-character hash prefix leaves the server. The sign-up and reset pages list the length rule and tick it as it is met; the breach check is not listed as a rule (owner, 20 Dec).
 - **Lockout** (replaces D71): 5 wrong passwords in a row lock the account for **15 minutes**; an email is sent at each lock; a success or a reset restarts the count, a reset ends the lock. Per-IP limit: **20 failed sign-ins per 15 minutes**.
 - **Never reveal who has an account**: sign-up with a known email shows the normal holding page and emails "You already have an account"; password reset always says "If an account exists for that email, we've sent a link". Amends ADR-0001.
-- **Workspace address**: TEN-01 rules plus a **maximum of 30 characters**; pre-filled from the workspace name, editable, live availability check. On screen it's "workspace address", never "subdomain"; a taken one shows "That address is taken". Reserved names add `dev`, `preview` and `staging` to TEN-01's list, kept for our own test sites: `admin, api, app, dev, help, mail, preview, staging, status, support, www`. Reserved and displayed in Release 1, serving pages from Release 3.
+- **Workspace address**: TEN-01 rules plus a **maximum of 30 characters**; pre-filled from the workspace name, editable, live availability check. ~~On screen it's "workspace address", never "subdomain"~~ *("subdomain" on screen, §1g)*; a taken one shows "That address is taken". Reserved names add `dev`, `preview` and `staging` to TEN-01's list, kept for our own test sites: `admin, api, app, dev, help, mail, preview, staging, status, support, www`. Reserved and displayed in Release 1, serving pages from ~~Release 3~~ *Release 2 (§1g)*.
 - **Timezone** asked on sign-up (D74), browser's timezone pre-selected.
 - **Sessions**: staff stay signed in across browser restarts, signed out after 12 hours idle (D65 kept).
 - **Two-factor**: not before Release 4 (answers open question 2).
@@ -210,7 +210,7 @@ differ. Each later release still has its own grilling; these are the starting po
 - Statuses stay the fixed six (New, Open, Pending, On-hold, Solved, Closed); no admin-defined statuses.
 - A ticket never goes back to **New** once it has left it. The status menu offers New only while the ticket is New.
 - The customer page also shows **Created** and **Updated** times. Verification, access, notes, language and time
-  zone wait for Release 3 (portal) and Release 5 (custom fields). Customers and staff are kept apart: no "user type".
+  zone wait for Release 3 (portal, and the customer's own time zone, §1g) and Release 5 (custom fields). Customers and staff are kept apart: no "user type".
 - The ticket page keeps the layout agreed on 21 Dec (`docs/DESIGN.md`); no three-column properties layout. Ticket
   tabs, and recently viewed tickets, come in Release 6. No "+" menu: New ticket, New customer and search are in the
   list headers.
@@ -360,8 +360,114 @@ replace §1e and Slices 1 to 12 where they differ. Each later release still has 
 
 **Not settled here**
 
-- The other Admin Center questions (`admin-center.md` §6, apart from q6 and q40) wait for the Release 4 and
-  Release 10 grillings. Chat C10a vs WS-09 statuses (§8 q5) waits for Release 6.
+- ~~The other Admin Center questions wait for the Release 4 and Release 10 grillings.~~ **Answered in §1g.** Chat C10a vs WS-09 statuses (§8 q5) waits for Release 6.
+
+---
+
+## 1g. Decisions from the Zendesk Admin Center research (grilling, 21 and 22 Dec 2026)
+
+Answers to `docs/research/zendesk/admin-center.md` §6, and the last contradictions this round touched. These replace
+§1a to §1f and Slices 1 to 12 where they differ. Each later release still has its own grilling.
+
+**Who is who**
+
+- **Agent**: manages tickets. **Admin**: an agent who also has Settings (agents, groups, fields, rules, shared views
+  and macros). **Owner**: one per workspace, an admin who alone changes the workspace's name, time zone and subdomain,
+  sets how long data is kept, handles billing, adds or removes admins, transfers ownership, deletes the workspace,
+  downloads all its data and grants the operator access. Admins see the owner's settings read-only, except Delete
+  workspace, which they don't see (§1f).
+- **One email belongs to one workspace**, whether owner, admin or agent (amends ADR-0001). An admin who invites an
+  email already used in another workspace isn't told; that person is emailed that they need a different address.
+
+**Subdomain** (replaces "workspace address", §1a and §1c)
+
+- On screen it is "subdomain". The sign-up page, built with "Workspace address", changes its label and messages.
+- Agents, admins and the owner work at `<subdomain>.chatnow.help`, from Release 2. The landing page, sign-up and,
+  later, the operator dashboard are on `chatnow.help`.
+- From Release 3 the owner can change it. The old one redirects everyone for 90 days and stays reserved meanwhile.
+
+**Release 2: signing in**
+
+- "Sign in" on `chatnow.help` asks for the subdomain: a field with a read-only ".chatnow.help" after it, then the
+  agent sign-in page of that subdomain. Under the field, **"Forgot your subdomain?"** opens a page titled "Send
+  reminder": "Fill in your email below and we'll send you a quick reminder of the unique web address you chose when
+  setting up your account.", a work email field and a "Remind me" button. The email names their subdomain.
+- The reminder page always answers "If that email has a workspace, we've sent a reminder" (never reveal who has an
+  account, §1a). It covers agents, admins and owners, not customers.
+- Until Release 3 a subdomain opens the agent sign-in page, or the inbox for someone already signed in.
+- No Settings page, no trial wording and no emailed sign-in codes in Release 2.
+
+**Release 3**
+
+- **Settings**: a full page at `<subdomain>.chatnow.help/settings` with its own menu and no tickets on screen, opened
+  from a Settings icon, left with "Back to inbox". Owner and admins only. Opens on "Workspace" (name, subdomain, time
+  zone, data region read-only). No home page and no settings search. Personal things stay in the avatar menu.
+- **What a subdomain opens**: a simple page with "Contact us" (the web form) and "Sign in" at the top right, until the
+  help centre replaces it in Release 8. The help centre needs no sign-in; signing in shows a customer the articles
+  their login gives them access to. An agent already signed in goes straight to the inbox until Release 8, then sees
+  the help centre with "Open inbox" in place of "Sign in".
+- **Separate sign-in pages** for customers and for agents, as Zendesk has; the customer page links to the other with
+  "Agent? Sign in here". The same email can be an agent's login and a customer's.
+- **Customer logins**: the same password rule as agents, no two-factor, signed out after 30 days idle.
+- **Personal time zone for customers**, chosen in their profile; the workspace's time zone until they choose.
+- **Email**: several addresses can forward in; all replies come from one address, sender "Acme Support", with the
+  agent's first name in the footer. Automatic emails have fixed wording. No Gmail connector.
+- **Web form**: the sender confirms their email before the request becomes a ticket. "Check your email to send your
+  request"; until then it waits in the suspended queue, where an admin can let it through; deleted after 7 days.
+  Signed-in customers skip this.
+- **Too-large email** (replaces Slice 4's "suspended: Too large"): the ticket is always made, files that are too big
+  are left out, and the ticket says so.
+
+**Release 4**
+
+- Admins invite agents; only the owner adds or removes admins. Nobody is deleted, only deactivated.
+- A deactivated agent's **unfinished** tickets become unassigned in the same group (replaces "Assignee deactivated",
+  IAM-07). Solved and closed ones keep their name.
+- Admins can sign an agent out of every device, and the owner anyone. Everyone sees their own devices, and is emailed
+  when a new one signs in.
+- An admin can send an agent a password reset email, or set a password, which the agent must change at their next
+  sign-in. Setting one emails the agent, signs them out everywhere and is recorded.
+- **Personal time zone for agents, admins and the owner** in "Your details"; the workspace's time zone until they
+  choose. It changes only how times are shown to them: business hours, SLAs and rules use the workspace's. One
+  24-hour clock for everyone.
+- Agents and admins stay signed out after 12 hours idle: fixed, no hard cap, no warning (answers §8 q13).
+- No agent aliases: customers see the first name only.
+
+**Releases 5 to 11**
+
+- **Release 5**: customers, organisations and their tags imported from a spreadsheet (CSV).
+- **Release 7**: the wording of automatic emails becomes editable.
+- **Release 10, audit log**: the owner and admins see it, filter by date, person and action, and download it as CSV.
+  Kept 400 days. It records changes, not views.
+- **Release 10, download everything**: the owner only; from then on it is offered before Delete workspace.
+- **Release 10, erasing a customer** (amends PRV-02): their tickets must be solved first. The request shows its due
+  date, one month from the request; the owner and admins are reminded 14, 7 and 1 days before. On the due date ChatNow
+  solves any ticket still open and erases the customer. The emptied tickets stay for reports as "Erased user".
+- No separate deletion settings for inactive customers or attachments: ticket retention covers attachments.
+- **Release 11**: webhooks get a "Send test" button and a 30-day delivery log; no custom headers.
+
+**Go-live (new release, after Release 11)**
+
+- "Version 1" (§1c) means this release; selling starts with it. What older text calls "V1" comes after go-live.
+- **Billing**: plans and payment, the owner only. No trial and no free plan: a business pays from day one (the owner
+  may revisit this). Prices and any storage or usage limits are decided here, with the legal pages.
+- **Deleting workspaces**: those made before go-live are test data and are deleted, each owner emailed 30 days before.
+  After go-live, one that never pays is deleted 30 days after sign-up, warned by email 7 days before.
+- **Operator dashboard** on `chatnow.help` (replaces D83's "after the first real customer"): number of workspaces, and
+  for each its owner's name and email, its numbers of agents and customers, tickets raised and solved per month, and
+  features in use (such as AI assist; voice only if it is ever built). Counts only, never customers' names or
+  messages. Only the operator's own login, with two-factor.
+- **Operator access to a workspace**: only when its owner grants it, for a limited time, with everything recorded.
+- A **virus scanner** for attachments, beside the allowed file types and 5-minute private links.
+
+**After go-live**
+
+- Google, Microsoft and company single sign-on, for agents and admins only. The public API. A record of who viewed
+  which ticket or customer, as a paid extra.
+
+**Out**
+
+- IP address allow-lists; agent aliases; a choice of 12 or 24-hour clock.
 
 ---
 
@@ -380,18 +486,18 @@ in 11 epics, PRD §4), built in phases P0 Foundations, P1 Core ticketing, P2 Rea
 and SLAs, P4 Knowledge base, P5 AI, P6 Integrations, privacy and reporting, over 8 to 12 weeks. **V1** = the
 2 to 3 months after MVP (customer-facing AI agent first *(Release 9b, §1f)*, Google/Apple sign-in, passkeys, WhatsApp, ~~CSAT
 on tickets, merge tickets~~ *(Releases 7 and 5, §1e)*, agent SSO, public API keys, operator console). **Later / Won't** are listed in FM.
-No billing, plans or seat limits in the MVP. Demo data only until a "go to EU cloud" step.
+No billing, plans or seat limits in the MVP *(they come in the Go-live release, §1g)*. Demo data only until a "go to EU cloud" step.
 
 ## 2. Roles and personas (PRD §2, §17)
 
 | Persona | Role in product | What they need |
 | --- | --- | --- |
-| Priya | **Owner** of a workspace (founder / head of ops, 12-person ecommerce brand) | Set up in an afternoon; trust data is safe; see whether support improves. Only role that can change retention, transfer ownership, delete the workspace. |
+| Priya | **Owner** of a workspace (founder / head of ops, 12-person ecommerce brand) | Set up in an afternoon; trust data is safe; see whether support improves. Only role that can change retention, transfer ownership, delete the workspace, and the rest of §1g's list. |
 | Marco | **Admin** (support lead, 8 agents) | Build predictable rules, test them before saving; manage agents, groups, fields; privacy requests. |
 | Aisha | **Agent** (40 to 80 tickets a day, email and chat at once) | One queue, fast replies, customer context, no collisions with colleagues, chats that never drop. |
 | Tom | **End user / customer** of the business | Quick answer (ideally self-service), no repeating himself, chat that survives reloads, one place to see his requests. |
 | Developer at the business | Integrator | One script tag for the widget, signed visitor identity, signed webhooks. |
-| Mohsin | **Platform operator** | A list of workspaces and their user counts (D80). Deferred to after the first real customer (D83); until then support tasks run from written runbooks (D68, D86). |
+| Mohsin | **Platform operator** | A list of workspaces and their user counts (D80). ~~Deferred to after the first real customer (D83)~~ In the Go-live release (§1g); until then support tasks run from written runbooks (D68, D86). |
 
 Roles are bundles of capabilities (PRD §17 matrix). Agent ticket scope is one of: all tickets, my groups'
 tickets, tickets assigned to me (IAM-06). Admins cannot change retention or delete the workspace (security
@@ -410,7 +516,7 @@ in my own (empty) inbox at `acme.<domain>`; I can sign out and back in, and rese
 - Sign-up page asks for email and password on the same page, plus workspace name, subdomain and
   timezone (D74, PRD TEN-01). After submitting, the person sees only a **holding page** until the email is
   verified (D74, D30).
-- Workspace address is `WorkspaceName.myDomain.com`, **no `www.`**; the marketing site may be
+- Workspace address *("subdomain", §1g)* is `WorkspaceName.myDomain.com`, **no `www.`**; the marketing site may be
   `www.myDomain.com` (D81).
 - ~~Subdomain: lowercase letters, numbers and hyphens only; reserved names `admin, api, app, help, mail,
   status, support, www` and anything under 3 characters; two people racing for the same name: exactly
@@ -482,7 +588,7 @@ User story: *As Tom, I fill in the help form on acme's site, get an email with m
 agent's reply reaches my inbox from acme's own support address.*
 
 - Web form with attachments, bot check (Cloudflare Turnstile, server-verified), 10 submissions per IP per
-  minute (WEB-01).
+  minute (WEB-01); the sender confirms their email first (§1g).
 - Outgoing email from the business's own address after SPF/DKIM verification of its domain; one domain per
   workspace; subject carries `[#101]`; 5 send attempts at 1, 5, 15, 30 minutes (EML-03, PRD §20).
 - Requester-facing notifications on receipt, public reply and solve (starter triggers, TEN-03).
@@ -502,7 +608,7 @@ a ticket; replies land on the same ticket.*
 - Threading by headers, then `[#101]` in the subject only from the requester or a CC; never across
   workspaces; quoted text stripped (EML-02). CCs stay copied (TKT-05).
 - Spam, auto-replies and mail loops held in a "suspended" queue admins can recover (EML-04); allow/block
-  lists of domains or addresses (EML-05). Over 25 MB: suspended "Too large".
+  lists of domains or addresses (EML-05). ~~Over 25 MB: suspended "Too large".~~ Files that are too big are left out and noted on the ticket (§1g).
 - Access mode: Open, Restricted (allow-listed only) or Closed (known customers only); applies to email,
   web form and portal sign-up, never to live chat, and the admin screen says so (TEN-05).
 - Provider: Postmark first, behind one adapter so it can be swapped (ADR 0001, INT-02).
@@ -518,8 +624,8 @@ groups; I can deactivate someone who leaves.*
 - Two-factor is mandatory for owner, admins and agents (IAM-02, D75): TOTP, 30 s step, one step of drift;
   10 recovery codes shown once; 15-minute lock after 5 wrong codes; an admin resets an agent's lost
   factor after re-entering their own password (D10). QR code drawn in the browser (D14).
-- Deactivation ends all sessions at once; their tickets keep the assignee but are flagged "Assignee
-  deactivated"; demotion ends sessions; the owner cannot be deactivated or demoted until ownership is
+- Deactivation ends all sessions at once; ~~their tickets keep the assignee but are flagged "Assignee
+  deactivated"~~ their unfinished tickets become unassigned in the same group (§1g); demotion ends sessions; the owner cannot be deactivated or demoted until ownership is
   transferred ("Ownership must be transferred first") (IAM-07); the transfer screen and Delete workspace are in
   §1f.
 - See and end my sessions (IAM-04). Change my own email via a link sent to the new address, audited
@@ -616,7 +722,7 @@ and the chat survives page changes and network drops.*
 ### Slice 11: Privacy, audit, retention
 
 - Export everything about a person (JSON, ready in 5 min, link 24 h) (PRV-01). Erase a person: name, email,
-  messages, attachments, AI logs redacted everywhere; tickets stay for reports as "Erased user"; also
+  messages, attachments, AI logs redacted everywhere; tickets stay for reports as "Erased user" and must be solved first, within a month (§1g); also
   deletes never-accepted invitations (PRV-02, D17, J5).
 - Ticket retention off or 6 to 120 months (PRV-03). Conversation retention 1 to 120 months, default 12,
   cannot be off; never-linked anonymous conversations deleted after 90 days fixed (PRV-06, C8c).
@@ -746,13 +852,15 @@ Honest summary: **nothing runs as a product.** There is no screen, no API endpoi
    "undo where we can" (D62).
 9. ~~Owner transfer and workspace deletion: runbook until V1, but the transfer story was never written (D21).~~
    **Answered in §1f**: both are screens in Release 4.
-10. Operator console scope (D80 "amongst other things") and how it reads across tenants.
+10. ~~Operator console scope (D80 "amongst other things")~~ **answered in §1g** (counts only, Go-live release); how it
+    reads across workspace databases is still open.
 11. Mailbox-verification service for V1: which vendor, what it stores (D67, D68).
 12. Help centre cookies; whether customers see an "AI-assisted" label; seeded AI intents generic or
     tailored; whether agents may edit the KB by default; malware scanner choice (PRD §20).
-13. Session lengths (12 h staff / 30 days customers) to be "looked at again" before real customers (D65).
+13. ~~Session lengths (12 h staff / 30 days customers) to be "looked at again" before real customers (D65).~~
+    **Answered in §1g**: both kept, fixed.
 14. Which extra report metrics join the dashboard (RPT-01, "#110 question 3").
-15. Pricing: chat included in every plan, but prices not set (C9).
+15. Pricing: chat included in every plan, but prices not set (C9). Decided in the Go-live release (§1g).
 
 ---
 
