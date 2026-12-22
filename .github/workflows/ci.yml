@@ -33,9 +33,12 @@ jobs:
       (!github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'batch-closed')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # No checkout and no PR code in these two jobs. GitHub refuses the token's draft and ready changes without
+    # contents: write, and the label needs issues: write.
     permissions:
+      contents: write
       pull-requests: write
-      issues: write # to create the label the first time
+      issues: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -109,6 +112,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: write
       pull-requests: write
     env:
       GH_TOKEN: ${{ github.token }}
