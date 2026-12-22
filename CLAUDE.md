@@ -79,8 +79,8 @@ Why and the full design: `docs/adr/0003-a-daily-batch-into-main.md`, amended by
 - **Ticket PRs** target the open batch, and a ticket whose blockers are merged into `main` or the open batch can
   start. At most 3 ticket PRs wait for the owner at once: don't open a 4th. When the batch branch moves, rebase open
   ticket PRs onto it and resolve conflicts before the owner checks them.
-- **When a ticket PR merges into the batch**, add to the batch PR body its `- closes #<issue>` line and its TC
-  checkboxes (ticked as on the ticket PR, links pointing at `main`). GitHub closes issues only on the batch merge.
+- **When a ticket PR merges into the batch**, add to the batch PR body its `- closes #<issue>` line and its test
+  cases with their steps (`npm run -s test-scripts:pr -- <cases> --ref main`, ticked as on the ticket PR). GitHub closes issues only on the batch merge.
   Once 2 tickets have merged into it, suggest to the owner that they close the batch.
 - **"Close the batch"**: list any ticket PR still open into it and tell the owner they miss this batch. Then
   `gh pr ready`, bind the PR and turn on Auto-fix (`ccd_pr`). Fix CI failures and conflicts only; no new behaviour.
@@ -100,9 +100,11 @@ Every shipped ticket has a manual test script in `docs/test-scripts/`; layout an
 - Every new Playwright test gets its case's tag: `test("…", { tag: "@TC-<issue>-<nn>" }, …)`. `npm test` fails
   until tags and scripts match.
 - Any PR that changes a covered behaviour updates that script in the same PR.
-- The PR description lists the PR's new or changed cases as checkboxes, each with its title and a full link to the
-  script on the PR's branch:
-  `- [ ] [TC-10-01](https://github.com/mhussain101/helpdesk/blob/<branch>/docs/test-scripts/010-forgot-password.md) A forgotten password can be reset by email`.
+- Every PR description has a "Test cases" section with the steps written out, so the owner can follow and tick each
+  case without opening another page. Never write it by hand or list titles only: paste the output of
+  `npm run -s test-scripts:pr -- TC-<issue> TC-<other>-<nn>`, naming every new or changed case. If a case's steps
+  aren't clear enough to follow, fix the script, not the PR text. If the PR's cases change later, update the section
+  and keep the ticks of the cases that didn't change. A PR with no cases says "No test cases" and why.
 
 ## Agent skills
 

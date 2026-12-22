@@ -263,3 +263,47 @@ export function toSheetRows(scriptFiles: SourceFile[], addedIn: Record<string, s
   });
   return [sheetColumns, ...rows];
 }
+
+/**
+ * A PR description's "Test cases" list: a checkbox per case with its steps written out, so whoever checks the
+ * preview can follow them there. `wanted` holds case IDs ("TC-10-01") or whole issues ("TC-10"); `ref` is the
+ * branch the links point at. Throws if a wanted case doesn't exist or a script breaks the layout.
+ */
+export function toPrChecklist(scriptFiles: SourceFile[], wanted: string[], ref: string): string {
+  const scripts = scriptFiles.map(({ file, text }) => parseScript(file, text));
+  const problems = scripts.flatMap((s) => s.problems);
+  if (problems.length > 0) throw new Error(`Fix the test scripts first:\n${problems.join("\n")}`);
+
+  const matches = (id: string, want: string) => id === want || id.startsWith(`${want}-`);
+  const cases = scripts.flatMap((script) => script.cases.map((testCase) => ({ file: script.file, ...testCase })));
+  const missing = wanted.filter((want) => !cases.some((c) => matches(c.id, want)));
+  if (missing.length > 0) throw new Error(`No case ${missing.join(", ")} in docs/test-scripts/`);
+
+  return cases
+    .filter((c) => wanted.some((want) => matches(c.id, want)))
+    .map((c) => {
+      const link = `https://github.com/mhussain101/helpdesk/blob/${ref}/docs/test-scripts/${c.file}`;
+      const blocks = [
+        `**[${c.id}](${link}) ${forGitHub(c.title)}**`,
+        `**Before you start:** ${forGitHub(c.preconditions)}`,
+        "**Steps:**",
+        forGitHub(c.steps),
+        `**Expected:** ${forGitHub(c.expected)}`,
+      ];
+      // Indented under the checkbox, so GitHub shows each case as one list item.
+      return `- [ ] ${blocks.join("\n\n").replace(/\n(?=[^\n])/g, "\n  ")}\n`;
+    })
+    .join("\n");
+}
+
+/**
+ * GitHub shows every line break in a description and hides <words> as HTML: join wrapped lines (a list item still
+ * starts its own) and escape "<" outside `code`.
+ */
+function forGitHub(text: string): string {
+  return text
+    .replace(/\n+\s*(?!\s|\d+\. |- )/g, " ")
+    .split(/(`[^`]*`)/)
+    .map((part, i) => (i % 2 ? part : part.replace(/</g, "\\<")))
+    .join("");
+}
