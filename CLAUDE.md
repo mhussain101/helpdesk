@@ -55,6 +55,10 @@ Locally, Claude Code runs commands in a macOS sandbox. Use these forms so nothin
 - Product decisions belong to the owner: if a ticket leaves a rule open, ask. Don't invent one.
 - Work on a branch, open a PR into the open batch, never push to `main` or a batch branch. Never merge a ticket PR:
   the owner merges after checking the Vercel preview.
+- Whenever a PR's checks are green and it waits for the owner to merge, give them its merge command in its own `bash`
+  block, so they don't pick the method on GitHub: `gh pr merge <n> --repo mhussain101/helpdesk --squash` for a PR into
+  a batch, `--merge` for a batch PR into `main`. It merges at once, even with failing checks, so never give it
+  earlier, and never run it yourself.
 - PR description: what a user can now do, how to check it on the preview, and the requirement IDs covered.
 - Keep sessions short to save tokens. At each natural break (a ticket or PR done, a planning phase done, a switch to
   unrelated work, or a long session), tell the owner unasked: "Good point to start a new session", with a one-line
