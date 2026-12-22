@@ -1,6 +1,6 @@
 // Manual test scripts (docs/test-scripts/*.md): parsing, the tag/script check and the sheet export.
 import { describe, expect, it } from "vitest";
-import { checkTestScripts, parseScript, toSheetRows } from "./test-scripts.mts";
+import { checkTestScripts, parseScript, toPrChecklist, toSheetRows } from "./test-scripts.mts";
 
 const forgotPassword = `# #10 Forgot password
 Release: R1 · Requirements: IAM-01, D65
@@ -226,5 +226,40 @@ describe("toSheetRows", () => {
   it("refuses to export a script that breaks the layout", () => {
     const broken = { file: "010-forgot-password.md", text: forgotPassword.replace("Type: Manual only", "Type: Manual") };
     expect(() => toSheetRows([broken], {})).toThrow('TC-10-02: Type must be "Playwright" or "Manual only"');
+  });
+});
+
+describe("toPrChecklist", () => {
+  const files = [{ file: "010-forgot-password.md", text: forgotPassword }];
+
+  it("gives each case a checkbox with what to have ready, its steps and what should happen", () => {
+    expect(toPrChecklist(files, ["TC-10-01"], "feat/10")).toBe(`- [ ] **[TC-10-01](https://github.com/mhussain101/helpdesk/blob/feat/10/docs/test-scripts/010-forgot-password.md) A forgotten password can be reset by email**
+
+  **Before you start:** Fresh address qa+r{N}-tc1001@example.com, already verified.
+
+  **Steps:**
+
+  1. Open /forgot-password.
+  2. Enter the address and press "Send link".
+
+  **Expected:** "If an account exists for that email, we've sent a link" shows. The email arrives within a minute.
+`);
+  });
+
+  it("takes a whole issue's cases, in order and once each", () => {
+    const ids = toPrChecklist(files, ["TC-10", "TC-10-02"], "main").match(/\[TC-[\d-]+\]/g);
+    expect(ids).toEqual(["[TC-10-01]", "[TC-10-02]"]);
+  });
+
+  it("joins wrapped lines, and keeps <placeholders> visible on GitHub, but leaves code as it is", () => {
+    const text = forgotPassword
+      .replace("1. Open /forgot-password.", "1. Open the page at\n   <the preview> and run `select '<slug>'`.");
+    expect(toPrChecklist([{ file: "010-forgot-password.md", text }], ["TC-10-01"], "main")).toContain(
+      "  1. Open the page at \\<the preview> and run `select '<slug>'`.\n  2. Enter",
+    );
+  });
+
+  it("refuses a case that no script has", () => {
+    expect(() => toPrChecklist(files, ["TC-10-09"], "main")).toThrow("No case TC-10-09 in docs/test-scripts/");
   });
 });

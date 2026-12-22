@@ -10,6 +10,7 @@ Each case has an ID `TC-<issue>-<nn>`. Release 0 had no issue, so its cases are 
 `npm test` (so `npm run check` and CI too) fails when a Playwright test has no `@TC-…` tag, a tag has no case,
 a Playwright case has no test or names another title, or two cases share an ID.
 `npm run test-scripts:export` prints every case as rows for the Google Sheet's Scripts tab.
+`npm run -s test-scripts:pr -- TC-10` prints an issue's cases as a PR description's "Test cases" list, steps included.
 
 ## The Google Sheet
 
@@ -56,6 +57,6 @@ Expected: …
 - **Email addresses**: in a release run use `qa+r{N}-tc<case>@<test mailbox>`, where `{N}` is the release
   number and `<case>` is the TC ID without dashes (TC-4-01 → `tc401`). A fresh address for each case keeps the
   per-email sign-up and per-IP sign-in limits from blocking the run. On a preview, any fresh address you can read works.
-- **Workspace names and addresses** start with `qa-`, e.g. `qa-r{N}-tc401`.
+- **Workspace names and subdomains** start with `qa-`, e.g. `qa-r{N}-tc401`.
 - **Password**: any password of 10 or more characters that you note for the case.
 - **"A private window"** means a new private or incognito window, which shares no sign-in with your other windows.

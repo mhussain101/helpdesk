@@ -6,6 +6,8 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { keptSignUpForm, pendingVerification, user, verificationEmail } from "@/db/schema";
+import type { WorkspaceDirectory } from "@/db/workspaces";
+import { provisionAtVerification } from "@/features/workspaces/workspaces";
 import { VERIFICATION_LINK_SECONDS, type Auth } from "@/lib/auth";
 
 export const PENDING_COOKIE = "helpdesk_pending_verification";
@@ -123,9 +125,12 @@ function originOnly(headers: Headers | undefined): Headers | undefined {
   return origin;
 }
 
-/** headers: the browser's request, so the session it opens notes where it signed in (#43). */
+/**
+ * headers: the browser's request, so the session it opens notes where it signed in (#43).
+ * workspaces: verifying makes the workspace's own database (#75).
+ */
 export async function verifyLink(
-  deps: { auth: Auth; db: Db; headers?: Headers },
+  deps: { auth: Auth; db: Db; workspaces: WorkspaceDirectory; headers?: Headers },
   input: { token: string; secret?: string },
 ): Promise<VerifyResult> {
   try {
@@ -149,6 +154,7 @@ export async function verifyLink(
     ? await deps.db.select().from(user).where(eq(user.id, payload.userId))
     : await deps.db.select().from(user).where(eq(user.email, String(payload.email)));
   if (!owner) return { status: "invalid" };
+  await provisionAtVerification(deps, owner.id);
 
   // Only the owner's own sign-up browsers. A browser that signed up again with this email keeps its holding page
   // and is never signed in.

@@ -178,10 +178,10 @@ With reduced motion asked for, the 1 px move and the glow transition are dropped
   first key: a red X and red text until met, then a green tick and green text. Screen readers hear
   "(done)" / "(not yet)" through a polite live region. The data-breach check is not in the list; it shows
   only as an error after submit.
-- **Subdomain** (labelled "Workspace address" until its Release 2 ticket ships, baseline §1g): the name in 16 px
+- **Subdomain** (baseline §1g): the name in 16 px
   semibold, then ".chatnow.help" in `muted`. A long name is cut off before the suffix, never under it; the full address is written out below ("northwind-….chatnow.help
   is available"). The Available / Taken pill sits on the label row, to the right of the label.
-  When taken, the field also shows the error "That address is taken".
+  When taken, the field also shows the error "That subdomain is taken".
 
 - **Email field help** (#46, owner 21 Dec 2026): the rest of a provider's domain in `muted` grey inside the field,
   right after what is typed and only while the cursor is at the end; Tab or the right arrow fills it in, Escape hides

@@ -8,6 +8,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
 import { signInEvent, user } from "@/db/schema";
+import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { createAuth, type Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
@@ -19,6 +20,7 @@ import { verifyLink } from "./verification";
 
 let db: Db;
 let auth: Auth;
+let workspaces: WorkspaceDirectory;
 let mailer: Mailer;
 let emailDir: string;
 
@@ -33,6 +35,7 @@ beforeEach(async () => {
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
   auth = createAuth(db, { mailer, nextjs: false });
+  workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu: memoryServer() } });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -190,7 +193,7 @@ describe("the verification link", () => {
     const token = new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
     at(3 * MINUTE);
     const verified = await verifyLink(
-      { auth, db, headers: browserAt("203.0.113.7") },
+      { auth, db, workspaces, headers: browserAt("203.0.113.7") },
       { token, secret: result.pendingSecret },
     );
     expect(verified.status).toBe("signed-in");

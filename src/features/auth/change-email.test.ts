@@ -8,6 +8,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
 import { keptSignUpForm, member, organization, session, user } from "@/db/schema";
+import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { createAuth, type Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
@@ -18,6 +19,7 @@ import { pendingUser, verifyLink } from "./verification";
 
 let db: Db;
 let auth: Auth;
+let workspaces: WorkspaceDirectory;
 let mailer: Mailer;
 let emailDir: string;
 
@@ -33,6 +35,7 @@ beforeEach(async () => {
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
   auth = createAuth(db, { mailer, nextjs: false });
+  workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu: memoryServer() } });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -70,7 +73,7 @@ describe("who is offered Change email address", () => {
     expect(await changeEmailOffer(db, null)).toBeNull();
 
     const { userId, pendingSecret } = await signUp({ ...owner, email: fixed });
-    await verifyLink({ auth, db }, { token: tokenIn((await emailsTo(fixed))[0].text), secret: pendingSecret });
+    await verifyLink({ auth, db, workspaces }, { token: tokenIn((await emailsTo(fixed))[0].text), secret: pendingSecret });
     expect(await changeEmailOffer(db, { userId, existingAccount: false })).toBeNull();
     expect(await change(userId, "new@example.com")).toEqual({ ok: false, reason: "not-offered" });
   });
@@ -109,7 +112,7 @@ describe("changing the address", () => {
     expect(await pendingUser(db, pendingSecret)).toEqual({ id: userId, email: fixed, existingAccount: false });
     const mails = await emailsTo(fixed);
     expect(mails.map((m) => m.subject)).toEqual(["Confirm your email address"]);
-    expect(await verifyLink({ auth, db }, { token: firstLink, secret: pendingSecret })).toEqual({ status: "invalid" });
+    expect(await verifyLink({ auth, db, workspaces }, { token: firstLink, secret: pendingSecret })).toEqual({ status: "invalid" });
     expect((await person(userId)).emailVerified).toBe(false);
   });
 
@@ -118,7 +121,7 @@ describe("changing the address", () => {
     at(MINUTE);
     await change(userId, fixed);
 
-    expect(await verifyLink({ auth, db }, { token: await latestTokenTo(fixed), secret: pendingSecret })).toEqual({
+    expect(await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(fixed), secret: pendingSecret })).toEqual({
       status: "signed-in",
       email: fixed,
     });
@@ -178,7 +181,7 @@ describe("3 emails a day, counted per address", () => {
     expect(await resend(userId)).toEqual({ status: "limit" });
     expect(await getResendStatus(db, typo)).toEqual({ state: "limit" });
     // The newest link, sent on changing back, is the one that works.
-    expect(await verifyLink({ auth, db }, { token: await latestTokenTo(typo) })).toEqual({ status: "verified", email: typo });
+    expect(await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(typo) })).toEqual({ status: "verified", email: typo });
   });
 
   it("applies the one-minute wait to an address emailed less than a minute ago: the change goes, the email waits", async () => {
@@ -193,11 +196,11 @@ describe("3 emails a day, counted per address", () => {
     expect(await emailsTo(typo)).toHaveLength(1);
     expect(await getResendStatus(db, typo)).toEqual({ state: "wait", until: new Date(start.getTime() + MINUTE) });
     // The link sent before the changes stays dead, even though the address is the same again.
-    expect(await verifyLink({ auth, db }, { token: firstLink, secret: pendingSecret })).toEqual({ status: "invalid" });
+    expect(await verifyLink({ auth, db, workspaces }, { token: firstLink, secret: pendingSecret })).toEqual({ status: "invalid" });
 
     at(MINUTE);
     expect((await resend(userId)).status).toBe("sent");
-    expect(await verifyLink({ auth, db }, { token: await latestTokenTo(typo), secret: pendingSecret })).toEqual({
+    expect(await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(typo), secret: pendingSecret })).toEqual({
       status: "signed-in",
       email: typo,
     });
@@ -209,7 +212,7 @@ describe("changing to an address that already has an account", () => {
 
   async function existingAccount() {
     const tom = await signUp({ email: theirs, password: "toms-password-1", workspaceName: "Tom Co", workspaceAddress: "tom-co", timezone: "Europe/London" });
-    await verifyLink({ auth, db }, { token: await latestTokenTo(theirs) });
+    await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(theirs) });
     return tom.userId;
   }
 
@@ -230,7 +233,7 @@ describe("changing to an address that already has an account", () => {
     expect(await person(tomId)).toMatchObject({ email: theirs, emailVerified: true });
     expect((await auth.api.signInEmail({ body: { email: theirs, password: "toms-password-1" } })).user.id).toBe(tomId);
     // Earlier links stop working, as after any change.
-    expect(await verifyLink({ auth, db }, { token: firstLink, secret: pendingSecret })).toEqual({ status: "invalid" });
+    expect(await verifyLink({ auth, db, workspaces }, { token: firstLink, secret: pendingSecret })).toEqual({ status: "invalid" });
   });
 
   it("sends that address 'You already have an account' again, counted against that address", async () => {
@@ -258,7 +261,7 @@ describe("changing to an address that already has an account", () => {
     at(2 * MINUTE);
     expect(await change(userId, fixed)).toEqual({ ok: true, email: fixed });
     expect(await holdingPageEmail(db, userId)).toBe(fixed);
-    expect(await verifyLink({ auth, db }, { token: await latestTokenTo(fixed), secret: pendingSecret })).toEqual({
+    expect(await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(fixed), secret: pendingSecret })).toEqual({
       status: "signed-in",
       email: fixed,
     });
@@ -286,7 +289,7 @@ describe("changing away from an address that already has an account (#44)", () =
 
   async function existingAccount() {
     const signedUp = await signUp(tom);
-    await verifyLink({ auth, db }, { token: await latestTokenTo(theirs) });
+    await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(theirs) });
     return signedUp.userId;
   }
   /** The browser on the holding page, as the next request sees it. */
@@ -326,7 +329,7 @@ describe("changing away from an address that already has an account (#44)", () =
     expect(await holdingPageEmail(db, now!.id)).toBe(fixed);
     expect((await emailsTo(fixed)).map((m) => m.subject)).toEqual(["Confirm your email address"]);
 
-    expect(await verifyLink({ auth, db }, { token: await latestTokenTo(fixed), secret: pendingSecret })).toEqual({
+    expect(await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(fixed), secret: pendingSecret })).toEqual({
       status: "signed-in",
       email: fixed,
     });
@@ -348,7 +351,7 @@ describe("changing away from an address that already has an account (#44)", () =
     const { pendingSecret } = await signUp(priya);
     at(2 * MINUTE);
     await changeFrom(pendingSecret, fixed);
-    await verifyLink({ auth, db }, { token: await latestTokenTo(fixed), secret: pendingSecret });
+    await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(fixed), secret: pendingSecret });
 
     expect(await person(tomId)).toMatchObject({ email: theirs, emailVerified: true });
     expect((await auth.api.signInEmail({ body: { email: theirs, password: tomsPassword } })).user.id).toBe(tomId);
@@ -407,7 +410,7 @@ describe("changing away from an address that already has an account (#44)", () =
     expect(await changeEmailOffer(db, await browser(pendingSecret))).toEqual({ state: "used-up" });
     at(5 * MINUTE);
     expect(await changeFrom(pendingSecret, "b@example.com")).toEqual({ ok: false, reason: "used-up" });
-    expect(await verifyLink({ auth, db }, { token: await latestTokenTo("a@example.com"), secret: pendingSecret })).toEqual({
+    expect(await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo("a@example.com"), secret: pendingSecret })).toEqual({
       status: "signed-in",
       email: "a@example.com",
     });

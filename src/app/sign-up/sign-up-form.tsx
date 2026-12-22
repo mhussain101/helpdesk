@@ -11,7 +11,7 @@ import { checkAddress, suggestAddress, TAKEN } from "@/features/auth/workspace-a
 const initial: SignUpState = { fieldErrors: {}, values: { email: "", workspaceName: "", workspaceAddress: "", timezone: "" } };
 
 /**
- * domain: what workspace addresses sit under, e.g. chatnow.help. timezones: the IANA names to offer.
+ * domain: what subdomains sit under, e.g. chatnow.help. timezones: the IANA names to offer.
  * addressTimezone: the timezone guessed from the visitor's internet address, if any.
  */
 export function SignUpForm({
@@ -103,7 +103,7 @@ export function SignUpForm({
           error={e.workspaceName}
         />
         <Field
-          label="Workspace address"
+          label="Subdomain"
           name="workspaceAddress"
           autoComplete="off"
           autoCapitalize="none"

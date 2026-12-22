@@ -16,12 +16,12 @@ Preconditions: A fresh address qa+r{N}-tc801@<test mailbox>.
 Steps:
 1. Open sign-up.
 2. Open Timezone and pick "New York" under America, fill in the email, a password and the workspace name, type
-   "support" as the workspace address, and click "Create workspace".
-3. Change the address to qa-r{N}-tc801 and click "Create workspace".
+   "support" as the subdomain, and click "Create workspace".
+3. Change the subdomain to qa-r{N}-tc801 and click "Create workspace".
 
 Expected: Step 1 shows Timezone set to your computer's own timezone, e.g. "London (UTC+00:00)" in winter or
 "London (UTC+01:00)" in summer. The list is grouped under region headings, A to Z, with no UTC, names written with
-spaces, not underscores. Step 2 shows "That address is reserved", and Timezone still says "New York (UTC-05:00)" (UTC-04:00
+spaces, not underscores. Step 2 shows "That subdomain is reserved", and Timezone still says "New York (UTC-05:00)" (UTC-04:00
 in summer). Step 3 shows the holding page.
 
 ## TC-8-02 — A phone and Safari pre-select their own timezone

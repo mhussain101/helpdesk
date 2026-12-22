@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createPgliteDb, type Db } from "@/db/client";
 import { keptSignUpForm, member, organization, user } from "@/db/schema";
+import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { createAuth, type Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
@@ -19,6 +20,7 @@ import { holdingPageView, pendingUser, verifyLink } from "./verification";
 
 let db: Db;
 let auth: Auth;
+let workspaces: WorkspaceDirectory;
 let mailer: Mailer;
 let emailDir: string;
 
@@ -34,6 +36,7 @@ beforeEach(async () => {
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
   auth = createAuth(db, { mailer, nextjs: false });
+  workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu: memoryServer() } });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -51,18 +54,18 @@ const tokenIn = (text: string) => new URL(text.match(/https?:\/\/\S+/)![0]).sear
 
 async function verifiedOwner() {
   const result = await signUp(owner);
-  await verifyLink({ auth, db }, { token: tokenIn((await emailsTo(email))[0].text) });
+  await verifyLink({ auth, db, workspaces }, { token: tokenIn((await emailsTo(email))[0].text) });
   return result;
 }
 
 describe("signing up with an email that already has an account", () => {
-  it("is told a taken address is taken, like anyone else", async () => {
+  it("is told a taken subdomain is taken, like anyone else", async () => {
     await verifiedOwner();
     const again = await signUpOwner({ auth, db, mailer }, { ...stranger, workspaceAddress: "acme", timezone: "Europe/London" });
-    expect(again).toEqual({ ok: false, fieldErrors: { workspaceAddress: "That address is taken" } });
+    expect(again).toEqual({ ok: false, fieldErrors: { workspaceAddress: "That subdomain is taken" } });
   });
 
-  it("answers like a new sign-up, creates no account, and holds the workspace address it chose (#44)", async () => {
+  it("answers like a new sign-up, creates no account, and holds the subdomain it chose (#44)", async () => {
     const first = await verifiedOwner();
     at(2 * MINUTE);
     const again = await signUpOwner({ auth, db, mailer }, stranger);
@@ -73,7 +76,7 @@ describe("signing up with an email that already has an account", () => {
     // The address the stranger typed is held, as for any sign-up: the live check and others see it taken.
     expect(await addressAvailability(db, "taken-name")).toBe("taken");
     const other = await signUpOwner({ auth, db, mailer }, { email: "tom@example.com", password: "correct-horse-2", workspaceName: "Taken Name", workspaceAddress: "taken-name", timezone: "Europe/London" });
-    expect(other).toEqual({ ok: false, fieldErrors: { workspaceAddress: "That address is taken" } });
+    expect(other).toEqual({ ok: false, fieldErrors: { workspaceAddress: "That subdomain is taken" } });
 
     // The existing account is unchanged: its password, its one workspace and nobody added to the held one.
     await expect(auth.api.signInEmail({ body: { email, password: stranger.password } })).rejects.toThrow();
@@ -168,7 +171,7 @@ describe("an account that has not verified its email yet", () => {
     expect(await pendingUser(db, pendingSecret)).toMatchObject({ id: first.userId, email, existingAccount: true });
 
     // The stranger's browser is never signed in by the owner's link, and keeps its holding page.
-    expect(await verifyLink({ auth, db }, { token, secret: pendingSecret })).toEqual({ status: "verified", email });
+    expect(await verifyLink({ auth, db, workspaces }, { token, secret: pendingSecret })).toEqual({ status: "verified", email });
     expect(await pendingUser(db, pendingSecret)).toMatchObject({ id: first.userId, email, existingAccount: true });
     const [row] = await db.select().from(user).where(eq(user.id, first.userId));
     expect(row.emailVerified).toBe(true);
@@ -179,6 +182,6 @@ describe("an account that has not verified its email yet", () => {
     const token = tokenIn((await emailsTo(email))[0].text);
     at(2 * MINUTE);
     await signUp(stranger);
-    expect(await verifyLink({ auth, db }, { token, secret: first.pendingSecret })).toEqual({ status: "signed-in", email });
+    expect(await verifyLink({ auth, db, workspaces }, { token, secret: first.pendingSecret })).toEqual({ status: "signed-in", email });
   });
 });
