@@ -69,7 +69,7 @@ describe("signUpOwner", () => {
   it("refuses an address another workspace has, and creates no account", async () => {
     await signUpOwner({ auth, db, mailer }, valid);
     const second = await signUpOwner({ auth, db, mailer }, { ...valid, email: "tom@example.com" });
-    expect(second).toEqual({ ok: false, fieldErrors: { workspaceAddress: "That address is taken" } });
+    expect(second).toEqual({ ok: false, fieldErrors: { workspaceAddress: "That subdomain is taken" } });
     expect(await db.select().from(user).where(eq(user.email, "tom@example.com"))).toHaveLength(0);
   });
 
@@ -79,14 +79,14 @@ describe("signUpOwner", () => {
       signUpOwner({ auth, db, mailer }, { ...valid, email: "ana@example.com" }),
     ]);
     expect(results.filter((r) => r.ok)).toHaveLength(1);
-    expect(results.filter((r) => !r.ok)).toEqual([{ ok: false, fieldErrors: { workspaceAddress: "That address is taken" } }]);
+    expect(results.filter((r) => !r.ok)).toEqual([{ ok: false, fieldErrors: { workspaceAddress: "That subdomain is taken" } }]);
     expect(await db.select().from(user)).toHaveLength(1);
     expect(await db.select().from(organization)).toHaveLength(1);
   });
 
   it("refuses an address that breaks the rules", async () => {
     const result = await signUpOwner({ auth, db, mailer }, { ...valid, workspaceAddress: "support" });
-    expect(result).toEqual({ ok: false, fieldErrors: { workspaceAddress: "That address is reserved" } });
+    expect(result).toEqual({ ok: false, fieldErrors: { workspaceAddress: "That subdomain is reserved" } });
   });
 
   it("refuses a 9-character password, and creates nothing", async () => {

@@ -56,13 +56,13 @@ async function verifiedOwner() {
 }
 
 describe("signing up with an email that already has an account", () => {
-  it("is told a taken address is taken, like anyone else", async () => {
+  it("is told a taken subdomain is taken, like anyone else", async () => {
     await verifiedOwner();
     const again = await signUpOwner({ auth, db, mailer }, { ...stranger, workspaceAddress: "acme", timezone: "Europe/London" });
-    expect(again).toEqual({ ok: false, fieldErrors: { workspaceAddress: "That address is taken" } });
+    expect(again).toEqual({ ok: false, fieldErrors: { workspaceAddress: "That subdomain is taken" } });
   });
 
-  it("answers like a new sign-up, creates no account, and holds the workspace address it chose (#44)", async () => {
+  it("answers like a new sign-up, creates no account, and holds the subdomain it chose (#44)", async () => {
     const first = await verifiedOwner();
     at(2 * MINUTE);
     const again = await signUpOwner({ auth, db, mailer }, stranger);
@@ -73,7 +73,7 @@ describe("signing up with an email that already has an account", () => {
     // The address the stranger typed is held, as for any sign-up: the live check and others see it taken.
     expect(await addressAvailability(db, "taken-name")).toBe("taken");
     const other = await signUpOwner({ auth, db, mailer }, { email: "tom@example.com", password: "correct-horse-2", workspaceName: "Taken Name", workspaceAddress: "taken-name", timezone: "Europe/London" });
-    expect(other).toEqual({ ok: false, fieldErrors: { workspaceAddress: "That address is taken" } });
+    expect(other).toEqual({ ok: false, fieldErrors: { workspaceAddress: "That subdomain is taken" } });
 
     // The existing account is unchanged: its password, its one workspace and nobody added to the held one.
     await expect(auth.api.signInEmail({ body: { email, password: stranger.password } })).rejects.toThrow();

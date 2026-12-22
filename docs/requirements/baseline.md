@@ -23,7 +23,7 @@ These replace the older rules where they differ. Spec: GitHub issue #3.
 - **Password** (replaces D73): at least 10 characters, no character-type rules, refused if in Have I Been Pwned's leaked-password list ("This password has appeared in a data breach. Choose a different password"), checked before anything reveals whether the email has an account. Only a 5-character hash prefix leaves the server. The sign-up and reset pages list the length rule and tick it as it is met; the breach check is not listed as a rule (owner, 20 Dec).
 - **Lockout** (replaces D71): 5 wrong passwords in a row lock the account for **15 minutes**; an email is sent at each lock; a success or a reset restarts the count, a reset ends the lock. Per-IP limit: **20 failed sign-ins per 15 minutes**.
 - **Never reveal who has an account**: sign-up with a known email shows the normal holding page and emails "You already have an account"; password reset always says "If an account exists for that email, we've sent a link". Amends ADR-0001.
-- **Workspace address**: TEN-01 rules plus a **maximum of 30 characters**; pre-filled from the workspace name, editable, live availability check. ~~On screen it's "workspace address", never "subdomain"~~ *("subdomain" on screen, §1g)*; a taken one shows "That address is taken". Reserved names add `dev`, `preview` and `staging` to TEN-01's list, kept for our own test sites: `admin, api, app, dev, help, mail, preview, staging, status, support, www`. Reserved and displayed in Release 1, serving pages from ~~Release 3~~ *Release 2 (§1g)*.
+- **Workspace address**: TEN-01 rules plus a **maximum of 30 characters**; pre-filled from the workspace name, editable, live availability check. ~~On screen it's "workspace address", never "subdomain"~~ *("subdomain" on screen, §1g)*; a taken one shows ~~"That address is taken"~~ *"That subdomain is taken" (§1g)*. Reserved names add `dev`, `preview` and `staging` to TEN-01's list, kept for our own test sites: `admin, api, app, dev, help, mail, preview, staging, status, support, www`. Reserved and displayed in Release 1, serving pages from ~~Release 3~~ *Release 2 (§1g)*.
 - **Timezone** asked on sign-up (D74), browser's timezone pre-selected.
 - **Sessions**: staff stay signed in across browser restarts, signed out after 12 hours idle (D65 kept).
 - **Two-factor**: not before Release 4 (answers open question 2).
@@ -97,7 +97,7 @@ Full rules: `docs/DESIGN.md`. Pictures: the sign-up canvas, rows "Combined desig
   **webhooks**", "Your data hosted **in the EU**". Link "Already with us? Sign in". Button "Create workspace".
 - **Workspace address**: a long address is cut off before ".chatnow.help", never under it, and written out in full
   below the field. An "Available" (green) or "Taken" (red) pill sits on the label row; when taken, the field error
-  "That address is taken" shows too. Every pill and badge has a 1 px outline in its text colour.
+  ~~"That address is taken"~~ *"That subdomain is taken" (§1g)* shows too. Every pill and badge has a 1 px outline in its text colour.
 - **Password rule list** (amends §1a): from the first key, a red X and red text until met, then a green tick. This
   list is live guidance, not a field error, so the "errors appear on submit" rule (D61, D62) doesn't apply to it.
 - **Buttons**: label always centred; hover `#4C1D95` with a soft glow; pressed `#2E1065`, 1 px lower; busy is grey
@@ -770,7 +770,7 @@ in my own (empty) inbox at `acme.<domain>`; I can sign out and back in, and rese
   status, support, www` and anything under 3 characters; two people racing for the same name: exactly
   one wins, the other sees "Subdomain unavailable" (PRD TEN-01, accepted with Defaults 1 to 14).~~
   **Replaced by §1a**: "workspace address", at most 30 characters, reserved names add `dev`, `preview` and
-  `staging`, a taken one shows "That address is taken".
+  `staging`, a taken one shows ~~"That address is taken"~~ *"That subdomain is taken" (§1g)*.
 - ~~Password: at least 8 characters with a capital, a number and a symbol, and not on a bundled list of
   the 100,000 most common breached passwords (D73).~~ **Replaced by §1a**: at least 10 characters, no
   character-type rules, leaked passwords refused.

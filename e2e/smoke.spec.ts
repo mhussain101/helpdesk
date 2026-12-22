@@ -13,7 +13,7 @@ async function signUp(page: Page, email: string) {
   await page.getByLabel("Password").fill(password);
   await page.getByLabel("Workspace name").fill("Smoke Test Co");
   // A fresh address each time: the app and its database outlive a single run.
-  await page.getByLabel("Workspace address").fill(`smoke-${Math.random().toString(36).slice(2, 10)}`);
+  await page.getByLabel("Subdomain").fill(`smoke-${Math.random().toString(36).slice(2, 10)}`);
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
 }
@@ -335,7 +335,7 @@ test("signing up again with a known email looks like any sign-up, and that addre
   await expect(owner.getByText("Smoke Test Co")).toBeVisible();
 });
 
-test("signing up with a known email holds the workspace address, and changing to a new address opens that workspace", { tag: "@TC-44-01" }, async ({
+test("signing up with a known email holds the subdomain, and changing to a new address opens that workspace", { tag: ["@TC-44-01", "@TC-76-02"] }, async ({
   page,
   browser,
 }: {
@@ -357,15 +357,16 @@ test("signing up with a known email holds the workspace address, and changing to
   await other.getByLabel("Work email").fill(known);
   await other.getByLabel("Password").fill(myPassword);
   await other.getByLabel("Workspace name").fill("Kept Form Co");
-  await other.getByLabel("Workspace address").fill(address);
+  await other.getByLabel("Subdomain").fill(address);
   await other.getByRole("button", { name: "Create workspace" }).click();
   await expect(other.getByRole("heading", { name: "Check your email" })).toBeVisible();
 
   // Its address is held, as for any sign-up.
   const rival = await (await browser.newContext()).newPage();
   await rival.goto("/sign-up");
-  await rival.getByLabel("Workspace address").fill(address);
-  await expect(rival.getByText("That address is taken")).toBeVisible();
+  await rival.getByLabel("Subdomain").fill(address);
+  await expect(rival.getByText("That subdomain is taken")).toBeVisible();
+  await expect(rival.getByText("Taken", { exact: true })).toBeVisible();
 
   // Change email address works as for any sign-up.
   await other.getByRole("link", { name: "Change email address" }).click();
@@ -412,7 +413,7 @@ test("the inbox sends signed-out visitors to sign in", { tag: "@TC-0-02" }, asyn
   await expect(page).toHaveURL(/\/sign-in$/);
 });
 
-test("the owner chooses their workspace address and sees it in the inbox", { tag: "@TC-7-01" }, async ({
+test("the owner chooses their subdomain and sees it in the inbox", { tag: ["@TC-7-01", "@TC-76-01"] }, async ({
   page,
   browser,
 }: {
@@ -426,18 +427,18 @@ test("the owner chooses their workspace address and sees it in the inbox", { tag
   await page.getByLabel("Password").fill(password);
 
   // The address follows the workspace name until the owner edits it.
-  const field = page.getByLabel("Workspace address");
+  const field = page.getByLabel("Subdomain");
   await page.getByLabel("Workspace name").fill("Northwind Help Team");
   await expect(field).toHaveValue("northwind-help-team");
   await field.fill("Support");
   await expect(page.getByText("Use only lowercase letters, numbers and hyphens")).toBeVisible();
   await field.fill("support");
-  await expect(page.getByText("That address is reserved")).toBeVisible();
+  await expect(page.getByText("That subdomain is reserved")).toBeVisible();
   await field.fill(address);
   await expect(page.getByText(`${address}.localhost is available`)).toBeVisible();
   await page.getByLabel("Workspace name").fill("Northwind Help");
   await expect(field).toHaveValue(address);
-  await expect(page.getByText(/subdomain/i)).toHaveCount(0);
+  await expect(page.getByText(/workspace address/i)).toHaveCount(0);
 
   // Someone else takes the address between the check and submit: told so, with everything typed kept.
   const rival = await (await browser.newContext()).newPage();
@@ -445,12 +446,12 @@ test("the owner chooses their workspace address and sees it in the inbox", { tag
   await rival.getByLabel("Work email").fill(`rival-${email}`);
   await rival.getByLabel("Password").fill(password);
   await rival.getByLabel("Workspace name").fill("Rival");
-  await rival.getByLabel("Workspace address").fill(address);
+  await rival.getByLabel("Subdomain").fill(address);
   await rival.getByRole("button", { name: "Create workspace" }).click();
   await expect(rival.getByRole("heading", { name: "Check your email" })).toBeVisible();
 
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await expect(page.getByText("That address is taken")).toBeVisible();
+  await expect(page.getByText("That subdomain is taken")).toBeVisible();
   // The red "Taken" pill on the label row too (#50).
   await expect(page.getByText("Taken", { exact: true })).toBeVisible();
   await expect(field).toBeFocused();
@@ -483,12 +484,12 @@ test("sign-up pre-selects the browser's timezone and the owner can pick another"
   await page.getByLabel("Password").fill(password);
   await page.getByLabel("Workspace name").fill("Time Zone Co");
   // A refused submit keeps the timezone the owner picked.
-  await page.getByLabel("Workspace address").fill("support");
+  await page.getByLabel("Subdomain").fill("support");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await expect(page.getByText("That address is reserved")).toBeVisible();
+  await expect(page.getByText("That subdomain is reserved")).toBeVisible();
   await expect(timezone).toHaveValue("America/New_York");
 
-  await page.getByLabel("Workspace address").fill(`qa-tz-${Date.now()}`);
+  await page.getByLabel("Subdomain").fill(`qa-tz-${Date.now()}`);
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
 });
@@ -510,7 +511,7 @@ test("when the browser says only UTC, sign-up pre-selects the internet address's
   await page.getByLabel("Work email").fill(`blank-tz-${Date.now()}@example.com`);
   await page.getByLabel("Password").fill(password);
   await page.getByLabel("Workspace name").fill("Blank Time Co");
-  await page.getByLabel("Workspace address").fill(`qa-blank-tz-${Date.now()}`);
+  await page.getByLabel("Subdomain").fill(`qa-blank-tz-${Date.now()}`);
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByText("Choose a timezone from the list")).toBeVisible();
 
@@ -535,7 +536,7 @@ test("sign-up lists the password rule, ticks it once met, and refuses a short or
 
   await page.getByLabel("Work email").fill(`rule-${Date.now()}@example.com`);
   await page.getByLabel("Workspace name").fill("Password Rule Co");
-  await page.getByLabel("Workspace address").fill(`qa-pw-${Date.now()}`);
+  await page.getByLabel("Subdomain").fill(`qa-pw-${Date.now()}`);
   await passwordBox.fill("nine-char");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByText("Use at least 10 characters")).toBeVisible();
@@ -796,7 +797,7 @@ test("the email field finishes a provider's domain and offers to fix a typo, on 
   await field.fill(typo);
   await page.getByLabel("Password").fill(password);
   await page.getByLabel("Workspace name").fill("Smoke Test Co");
-  await page.getByLabel("Workspace address").fill(`smoke-${Math.random().toString(36).slice(2, 10)}`);
+  await page.getByLabel("Subdomain").fill(`smoke-${Math.random().toString(36).slice(2, 10)}`);
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
   await expect(page.getByText(typo)).toBeVisible();
@@ -840,13 +841,13 @@ test("the sign-up page shows the violet panel beside the form on a desktop and a
 
   // A free address gets the outlined "Available" pill on the label row, and the full address under the field.
   const address = `qa-50-${Date.now()}`;
-  await desktop.getByLabel("Workspace address").fill(address);
+  await desktop.getByLabel("Subdomain").fill(address);
   const pill = desktop.getByText("Available", { exact: true });
   await expect(pill).toBeVisible();
   await expect(desktop.getByText(`${address}.localhost is available`)).toBeVisible();
   expect(await style(pill, "color")).toBe("rgb(22, 101, 52)");
   expect(await style(pill, "borderTopColor")).toBe("rgb(22, 101, 52)");
-  expect(Math.abs((await box(pill)).y - (await box(desktop.getByText("Workspace address", { exact: true }))).y)).toBeLessThan(6);
+  expect(Math.abs((await box(pill)).y - (await box(desktop.getByText("Subdomain", { exact: true }))).y)).toBeLessThan(6);
 
   // Phone, 375 px, dark: title, then the panel as a card, then the form; the panel stays deep violet.
   const phone = await (await browser.newContext({ viewport: { width: 375, height: 812 }, colorScheme: "dark" })).newPage();
@@ -862,7 +863,7 @@ test("the sign-up page shows the violet panel beside the form on a desktop and a
 
   // A 29-character address is cut off before ".localhost", never under it, and written out in full below.
   const long = `qa-50-${Date.now()}-abcdefghijklmnop`.slice(0, 29);
-  const field = phone.getByLabel("Workspace address");
+  const field = phone.getByLabel("Subdomain");
   await field.fill(long);
   await expect(phone.getByText(`${long}.localhost is available`)).toBeVisible();
   const suffix = phone.getByText(".localhost", { exact: true });

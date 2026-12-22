@@ -4,7 +4,7 @@ Release: R1b · Requirements: D65, D8, D9, baseline §1b (deleting unfinished si
 Once a day, at 03:00 UTC, Vercel Cron calls `/api/cron/daily-cleanup` with the `CRON_SECRET` setting; any other
 request gets 401 and changes nothing. The job deletes every unfinished sign-up first submitted 7 or more days ago,
 whatever resends or address changes happened since: the person, the workspace and its membership, the waiting rows,
-a kept sign-up form (a sign-up with a known email, #44) and the person's sign-in audit rows. The workspace address is
+a kept sign-up form (a sign-up with a known email, #44) and the person's sign-in audit rows. The subdomain is
 free again. No email is sent, and verified accounts are never touched. It also closes every expired session with its
 "Signed out after 12 hours idle" row, timed when the session expired: once per session, whether the job or the
 person's next sign-in gets there first.
@@ -39,21 +39,21 @@ Steps:
 Expected: Step 1 lists /api/cron/daily-cleanup with the schedule `0 3 * * *` (every day at 03:00 UTC). Step 3 shows
 the run with status 200 and a reply like `{"deletedSignUps":0,"idleSignOuts":2}`.
 
-## TC-47-03 — An unfinished sign-up is deleted after 7 days and its workspace address is free again
+## TC-47-03 — An unfinished sign-up is deleted after 7 days and its subdomain is free again
 Type: Manual only
 
 Preconditions: Production. A fresh address qa+r{N}-tc4703@<test mailbox>. This case takes 8 days: note the date of
 step 1.
 
 Steps:
-1. Sign up with qa+r{N}-tc4703@<test mailbox>, workspace name qa-r{N}-tc4703 and workspace address qa-r{N}-tc4703.
+1. Sign up with qa+r{N}-tc4703@<test mailbox>, workspace name qa-r{N}-tc4703 and subdomain qa-r{N}-tc4703.
    Don't open the verification email.
-2. In a private window, start another sign-up with qa+r{N}-tc4703b@<test mailbox> and workspace address
+2. In a private window, start another sign-up with qa+r{N}-tc4703b@<test mailbox> and subdomain
    qa-r{N}-tc4703.
 3. 8 days after step 1, in a new private window, sign in with qa+r{N}-tc4703@<test mailbox> and the password from
    step 1.
-4. In a new private window, sign up with qa+r{N}-tc4703b@<test mailbox>, workspace name qa-r{N}-tc4703b and workspace
-   address qa-r{N}-tc4703.
+4. In a new private window, sign up with qa+r{N}-tc4703b@<test mailbox>, workspace name qa-r{N}-tc4703b and
+   subdomain qa-r{N}-tc4703.
 
-Expected: Step 2 says "That address is taken". Step 3 says "Email or password is wrong". Step 4 reaches "Check your
+Expected: Step 2 says "That subdomain is taken". Step 3 says "Email or password is wrong". Step 4 reaches "Check your
 email". No email about the deletion arrives at qa+r{N}-tc4703@<test mailbox>.

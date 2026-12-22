@@ -31,7 +31,7 @@ describe("checkAddress", () => {
 
   it("refuses the reserved addresses", () => {
     const reserved = ["admin", "api", "app", "dev", "help", "mail", "preview", "staging", "status", "support", "www"];
-    for (const address of reserved) expect(checkAddress(address)).toBe("That address is reserved");
+    for (const address of reserved) expect(checkAddress(address)).toBe("That subdomain is reserved");
   });
 });
 
