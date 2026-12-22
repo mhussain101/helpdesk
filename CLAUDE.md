@@ -68,7 +68,7 @@ Locally, Claude Code runs commands in a macOS sandbox. Use these forms so nothin
 ## Batches
 
 Why and the full design: `docs/adr/0003-a-daily-batch-into-main.md`, amended by
-`docs/adr/0004-several-batches-a-day.md`. Owner's view: `docs/HOW-WE-WORK.md`.
+`docs/adr/0004-several-batches-a-day.md` and `docs/adr/0005-a-batch-stays-a-draft-until-green.md`. Owner's view: `docs/HOW-WE-WORK.md`.
 
 - **The open batch** is the open draft PR from a `batch/*` branch into `main`
   (`gh pr list --state open --search "head:batch/"`). Only one batch is open at a time. If there is none, ask the
@@ -87,9 +87,11 @@ Why and the full design: `docs/adr/0003-a-daily-batch-into-main.md`, amended by
   cases with their steps (`npm run -s test-scripts:pr -- <cases> --ref main`, ticked as on the ticket PR). GitHub closes issues only on the batch merge.
   Once 2 tickets have merged into it, suggest to the owner that they close the batch.
 - **"Close the batch"**: list any ticket PR still open into it and tell the owner they miss this batch. Then
-  `gh pr ready`, bind the PR and turn on Auto-fix (`ccd_pr`). Fix CI failures and conflicts only; no new behaviour.
-  When it is green, tell the owner it is ready to merge (merge commit, never squash: the test sheet reads each
-  ticket's own squash commit). Auto-merge isn't allowed on this repository: never merge the batch yourself.
+  `gh pr ready`, bind the PR and turn on Auto-fix (`ccd_pr`). CI then labels it `batch-closed` and keeps it a draft
+  until the full suite passes on its newest commit, then marks it ready (ADR 0005): never mark it ready again by hand.
+  Fix CI failures and conflicts only; no new behaviour. Once CI has marked it ready, tell the owner it is ready to
+  merge (merge commit, never squash: the test sheet reads each ticket's own squash commit). Auto-merge isn't allowed
+  on this repository: never merge the batch yourself.
 - **Not green**: find the ticket(s) behind each failing test (its `@TC-<issue>-…` tag, or `git log` on the failing
   file), `git revert` their squash commits on the batch, push, and tell the owner which tickets were pulled. Once the
   batch has merged, bring each back as a fresh PR into the next batch (a branch that reverts the revert), so the

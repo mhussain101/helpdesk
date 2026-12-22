@@ -1,10 +1,15 @@
-# Runs on every pull request and every push to main. main only accepts a PR when "checks" passes.
+# Runs on every pull request and every push to main.
 # No secrets and no database server needed: tests use PGlite (Postgres inside Node).
 #
-# Batches (docs/adr/0003-a-daily-batch-into-main.md, amended by 0004-several-batches-a-day.md):
+# Batches (docs/adr/0003-a-daily-batch-into-main.md, amended by 0004 and 0005):
 # - A ticket PR into a batch/* branch runs lint, typecheck, unit tests and only the Playwright tests whose
 #   @TC-… tags its diff adds or changes. The full suite runs once per batch, on the batch PR.
-# - The batch PR into main is a draft until it is closed, and drafts skip this job. Marking it ready runs the full suite.
+# - The batch PR into main is a draft until it is closed, and drafts skip this job. Marking it ready closes it and
+#   runs the full suite.
+# - A closed batch PR can't be merged until that suite passes (ADR 0005). GitHub won't require a check on a private
+#   repository on the free plan, so "hold" turns it back into a draft (GitHub never merges a draft) and labels it
+#   batch-closed, so later pushes to it still run the suite. "release" marks it ready again once "checks" passes on
+#   its newest commit. Ready and draft changes made with the job's token start no new run.
 # - Every other PR, and every push to main, runs the full suite as before.
 name: CI
 
@@ -22,8 +27,36 @@ permissions:
   contents: read
 
 jobs:
+  hold:
+    if: >-
+      ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'batch/') &&
+      (!github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'batch-closed')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # No checkout and no PR code in these two jobs. GitHub refuses the token's draft and ready changes without
+    # contents: write, and the label needs issues: write.
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Keep the batch PR a draft until the full suite passes
+        run: |
+          gh label create batch-closed --force --color 5319E7 \
+            --description "Closed batch: CI keeps it a draft until the full suite passes"
+          gh api --silent -X POST "repos/$GH_REPO/issues/$PR/labels" -f "labels[]=batch-closed"
+          if [ "$(gh pr view "$PR" --json isDraft --jq .isDraft)" = "false" ]; then
+            gh pr ready "$PR" --undo
+          fi
+          echo "Batch PR #$PR stays a draft until the full suite passes on ${HEAD_SHA::7}." >> "$GITHUB_STEP_SUMMARY"
+
   checks:
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ !github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'batch-closed') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -73,3 +106,20 @@ jobs:
           name: playwright-traces
           path: test-results/
           retention-days: 7
+
+  release:
+    needs: [hold, checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Mark the batch PR ready to merge
+        run: |
+          gh pr ready "$PR"
+          echo "The full suite passed: batch PR #$PR is ready to merge." >> "$GITHUB_STEP_SUMMARY"
