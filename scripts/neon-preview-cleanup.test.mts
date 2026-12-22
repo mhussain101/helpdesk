@@ -37,6 +37,7 @@ fi
   );
   chmodSync(path.join(dir, "curl"), 0o755);
   const env = {
+    ...process.env,
     PATH: `${dir}:${process.env.PATH}`,
     NEON_API_KEY: "test-key",
     NEON_PROJECT_IDS: Object.keys(projects).join(" "),
