@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
 import { invitation, pendingVerification, session, user } from "@/db/schema";
+import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { createAuth, type Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
@@ -14,6 +15,7 @@ import { holdingPageFor, holdingPageView, pendingEmail, verifyLink } from "./ver
 
 let db: Db;
 let auth: Auth;
+let workspaces: WorkspaceDirectory;
 let emailDir: string;
 let mailer: Mailer;
 
@@ -22,6 +24,7 @@ beforeEach(async () => {
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
   auth = createAuth(db, { mailer, nextjs: false });
+  workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu: memoryServer() } });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -58,7 +61,7 @@ describe("sign-up", () => {
     // A protected page sends this person to the holding page, not to sign-in.
     expect(holdingPageFor(early.user)).toBe(`/check-email?email=${encodeURIComponent(input.email)}`);
 
-    await verifyLink({ auth, db }, { token });
+    await verifyLink({ auth, db, workspaces }, { token });
     const later = await auth.api.signInEmail({ body: { email: input.email, password: input.password } });
     expect(holdingPageFor(later.user)).toBeNull();
   });
@@ -79,7 +82,7 @@ describe("sign-up", () => {
 
   it("gives openSession no web address and opens no session through the handler", async () => {
     const { userId, token } = await signUp();
-    await verifyLink({ auth, db }, { token });
+    await verifyLink({ auth, db, workspaces }, { token });
     for (const p of ["open-session", "openSession", "open_session", ""]) {
       for (const method of ["GET", "POST"]) {
         const response = await auth.handler(
@@ -144,7 +147,7 @@ describe("an unverified session", () => {
 
   it("reaches them again once the email is verified", async () => {
     const { token } = await signUp();
-    await verifyLink({ auth, db }, { token });
+    await verifyLink({ auth, db, workspaces }, { token });
     const call = await signedInCaller();
     for (const [p, body] of changes) expect((await call(p, body)).status, p).toBe(200);
   });
@@ -186,7 +189,7 @@ describe("verifyLink", () => {
   it("signs in the browser that signed up", async () => {
     const { userId, token, pendingSecret } = await signUp();
     expect(await pendingEmail(db, pendingSecret)).toBe(input.email);
-    const result = await verifyLink({ auth, db }, { token, secret: pendingSecret });
+    const result = await verifyLink({ auth, db, workspaces }, { token, secret: pendingSecret });
     expect(result).toEqual({ status: "signed-in", email: input.email });
     expect(await sessionsFor(userId)).toHaveLength(1);
     expect(await pendingEmail(db, pendingSecret)).toBeNull();
@@ -194,7 +197,7 @@ describe("verifyLink", () => {
 
   it("only verifies in another browser, and the password is still needed", async () => {
     const { userId, token } = await signUp();
-    expect(await verifyLink({ auth, db }, { token })).toEqual({ status: "verified", email: input.email });
+    expect(await verifyLink({ auth, db, workspaces }, { token })).toEqual({ status: "verified", email: input.email });
     expect(await sessionsFor(userId)).toHaveLength(0);
     await expect(auth.api.signInEmail({ body: { email: input.email, password: "wrong-password" } })).rejects.toThrow();
     const ok = await auth.api.signInEmail({ body: { email: input.email, password: input.password } });
@@ -207,7 +210,7 @@ describe("verifyLink", () => {
     for (const secret of ["", "guess", mine.userId, other.pendingSecret]) {
       const name = `x${Math.random().toString(36).slice(2)}`;
       const fresh = await signUp({ email: `${name}@example.com`, workspaceName: "Xtra", workspaceAddress: name });
-      const result = await verifyLink({ auth, db }, { token: fresh.token, secret });
+      const result = await verifyLink({ auth, db, workspaces }, { token: fresh.token, secret });
       expect(result.status).toBe("verified");
       expect(await sessionsFor(fresh.userId)).toHaveLength(0);
     }
@@ -215,8 +218,8 @@ describe("verifyLink", () => {
 
   it("uses up the secret: the same link a second time signs nobody in", async () => {
     const { userId, token, pendingSecret } = await signUp();
-    await verifyLink({ auth, db }, { token, secret: pendingSecret });
-    const again = await verifyLink({ auth, db }, { token, secret: pendingSecret });
+    await verifyLink({ auth, db, workspaces }, { token, secret: pendingSecret });
+    const again = await verifyLink({ auth, db, workspaces }, { token, secret: pendingSecret });
     expect(again.status).toBe("verified");
     expect(await sessionsFor(userId)).toHaveLength(1);
     expect(await db.select().from(pendingVerification).where(eq(pendingVerification.userId, userId))).toHaveLength(0);
@@ -227,17 +230,17 @@ describe("verifyLink", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: start });
     const early = await signUp();
     vi.setSystemTime(new Date(start.getTime() + 24 * 3600_000 - 60_000));
-    expect((await verifyLink({ auth, db }, { token: early.token, secret: early.pendingSecret })).status).toBe("signed-in");
+    expect((await verifyLink({ auth, db, workspaces }, { token: early.token, secret: early.pendingSecret })).status).toBe("signed-in");
 
     vi.setSystemTime(start);
     const late = await signUp({ email: "late@example.com", workspaceName: "Late", workspaceAddress: "late", timezone: "Europe/London" });
     vi.setSystemTime(new Date(start.getTime() + 24 * 3600_000 + 60_000));
-    expect(await verifyLink({ auth, db }, { token: late.token, secret: late.pendingSecret })).toEqual({ status: "invalid" });
+    expect(await verifyLink({ auth, db, workspaces }, { token: late.token, secret: late.pendingSecret })).toEqual({ status: "invalid" });
     expect(await sessionsFor(late.userId)).toHaveLength(0);
   });
 
   it("rejects a garbage link", async () => {
-    expect(await verifyLink({ auth, db }, { token: "nonsense" })).toEqual({ status: "invalid" });
+    expect(await verifyLink({ auth, db, workspaces }, { token: "nonsense" })).toEqual({ status: "invalid" });
   });
 });
 

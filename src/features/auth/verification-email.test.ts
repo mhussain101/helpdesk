@@ -7,6 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
 import { emailsSentToAddress, user, verificationEmail } from "@/db/schema";
+import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { createAuth, type Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
@@ -16,6 +17,7 @@ import { verifyLink } from "./verification";
 
 let db: Db;
 let auth: Auth;
+let workspaces: WorkspaceDirectory;
 let emailDir: string;
 let mailer: Mailer;
 
@@ -31,6 +33,7 @@ beforeEach(async () => {
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
   auth = createAuth(db, { mailer, nextjs: false });
+  workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu: memoryServer() } });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -117,7 +120,7 @@ describe("only the newest link works", () => {
     expect(new Set([first, second, third]).size).toBe(3);
 
     for (const old of [first, second]) {
-      expect(await verifyLink({ auth, db }, { token: old })).toEqual({ status: "invalid" });
+      expect(await verifyLink({ auth, db, workspaces }, { token: old })).toEqual({ status: "invalid" });
       const response = await auth.handler(
         new Request(`http://localhost:3000/api/auth/verify-email?token=${encodeURIComponent(old)}`),
       );
@@ -125,7 +128,7 @@ describe("only the newest link works", () => {
     }
     expect(await isVerified(userId)).toBe(false);
 
-    expect(await verifyLink({ auth, db }, { token: third })).toEqual({ status: "verified", email });
+    expect(await verifyLink({ auth, db, workspaces }, { token: third })).toEqual({ status: "verified", email });
     expect(await isVerified(userId)).toBe(true);
   });
 });
@@ -133,7 +136,7 @@ describe("only the newest link works", () => {
 describe("after verifying", () => {
   it("sends nothing more", async () => {
     const userId = await signUp();
-    await verifyLink({ auth, db }, { token: await latestToken() });
+    await verifyLink({ auth, db, workspaces }, { token: await latestToken() });
     at(MINUTE);
     expect(await resend(userId)).toEqual({ status: "verified" });
     expect(await emailsTo(email)).toHaveLength(1);
@@ -151,7 +154,7 @@ describe("an account that signed up before this change", () => {
     // A few seconds on: links issued in the same second for the same person are identical.
     at(5 * SECOND);
     expect((await resend(userId)).status).toBe("sent");
-    expect(await verifyLink({ auth, db }, { token: old })).toEqual({ status: "invalid" });
-    expect(await verifyLink({ auth, db }, { token: await latestToken() })).toEqual({ status: "verified", email });
+    expect(await verifyLink({ auth, db, workspaces }, { token: old })).toEqual({ status: "invalid" });
+    expect(await verifyLink({ auth, db, workspaces }, { token: await latestToken() })).toEqual({ status: "verified", email });
   });
 });

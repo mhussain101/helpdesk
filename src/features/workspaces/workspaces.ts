@@ -1,0 +1,56 @@
+// Workspace routing (#75, ADR-0002): the one place that turns a signed-in person into "this staff member, in this
+// workspace's database". Pages and actions call requireWorkspace() (require-workspace.ts), which uses this.
+import { eq } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { member, organization } from "@/db/schema";
+import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
+
+export type UserWorkspace = { id: string; name: string; slug: string; role: string; timezone: string | null };
+
+/** The workspace a person belongs to (one per login, ADR-0001 amended), with their role in it. Null if none. */
+export async function userWorkspace(db: Db, userId: string): Promise<UserWorkspace | null> {
+  const [workspace] = await db
+    .select({
+      id: organization.id,
+      name: organization.name,
+      slug: organization.slug,
+      role: member.role,
+      timezone: organization.timezone,
+    })
+    .from(member)
+    .innerJoin(organization, eq(member.organizationId, organization.id))
+    .where(eq(member.userId, userId))
+    .limit(1);
+  return workspace ?? null;
+}
+
+export type StaffInWorkspace = {
+  staff: { id: string; email: string; role: string };
+  workspace: Omit<UserWorkspace, "role">;
+  /** This workspace's own database, and no other. */
+  db: WorkspaceDb;
+};
+
+/** A signed-in, verified person in their own workspace's database (made now if the workspace has none yet). */
+export async function openStaffWorkspace(
+  workspaces: WorkspaceDirectory,
+  user: { id: string; email: string; workspace: UserWorkspace | null },
+): Promise<StaffInWorkspace> {
+  if (!user.workspace) throw new Error(`Signed-in person ${user.id} has no workspace.`);
+  const { role, ...workspace } = user.workspace;
+  return { staff: { id: user.id, email: user.email, role }, workspace, db: await workspaces.open(workspace.id) };
+}
+
+/**
+ * At email verification: make the person's workspace database. A failure is logged, not thrown, so the email still
+ * counts as verified; the workspace's first use tries again.
+ */
+export async function provisionAtVerification(deps: { db: Db; workspaces: WorkspaceDirectory }, userId: string) {
+  const workspace = await userWorkspace(deps.db, userId);
+  if (!workspace) return;
+  try {
+    await deps.workspaces.provision(workspace.id);
+  } catch (error) {
+    console.error("Workspace database not made at verification; its first use tries again:", workspace.id, String(error));
+  }
+}

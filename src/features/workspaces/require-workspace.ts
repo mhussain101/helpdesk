@@ -1,0 +1,13 @@
+import "server-only";
+import { requireUser } from "@/features/auth/current-user";
+import { getWorkspaceDirectory } from "./directory";
+import { openStaffWorkspace, type StaffInWorkspace } from "./workspaces";
+
+/**
+ * The signed-in staff member, in their own workspace's database. The only way a page or action reaches a workspace
+ * database. Redirects as requireUser does: to sign-in, or to the holding page until the email is verified.
+ */
+export async function requireWorkspace(): Promise<StaffInWorkspace> {
+  const user = await requireUser();
+  return openStaffWorkspace(await getWorkspaceDirectory(), user);
+}

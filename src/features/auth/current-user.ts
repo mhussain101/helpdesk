@@ -1,10 +1,9 @@
 import "server-only";
-import { eq } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { getDb } from "@/db/client";
-import { member, organization } from "@/db/schema";
+import { userWorkspace, type UserWorkspace } from "@/features/workspaces/workspaces";
 import { getAuth } from "@/lib/auth";
 import { changeEmailOffer, holdingPageEmail, type ChangeEmailOffer, type HoldingPagePerson } from "./change-email";
 import { getResendStatus, type ResendStatus } from "./verification-email";
@@ -13,7 +12,7 @@ import { PENDING_COOKIE, holdingPageFor, holdingPageView, pendingEmail, pendingU
 export type CurrentUser = {
   id: string;
   email: string;
-  workspace: { id: string; name: string; slug: string; role: string; timezone: string | null } | null;
+  workspace: UserWorkspace | null;
 };
 
 /** The signed-in user and their workspace, or a redirect to sign-in. */
@@ -34,20 +33,7 @@ export async function requireUser(): Promise<CurrentUser> {
   const holdingPage = holdingPageFor(session.user);
   if (holdingPage) redirect(holdingPage);
 
-  const [workspace] = await db
-    .select({
-      id: organization.id,
-      name: organization.name,
-      slug: organization.slug,
-      role: member.role,
-      timezone: organization.timezone,
-    })
-    .from(member)
-    .innerJoin(organization, eq(member.organizationId, organization.id))
-    .where(eq(member.userId, session.user.id))
-    .limit(1);
-
-  return { id: session.user.id, email: session.user.email, workspace: workspace ?? null };
+  return { id: session.user.id, email: session.user.email, workspace: await userWorkspace(db, session.user.id) };
 }
 
 /** What the "Check your email" page shows for this request. */
