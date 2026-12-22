@@ -1,14 +1,14 @@
 // Sign-up with an email that already has an account (#6). Nothing on screen differs from a new sign-up; the
 // address is emailed "You already have an account" instead, under the holding page's wait and daily limit.
 import type { Db } from "@/db/client";
-import { appLink } from "@/lib/auth";
+import { staffLink } from "@/features/tenancy/links";
 import type { Mail, Mailer } from "@/lib/mailer";
 import { claimEmailSend, type ClaimResult } from "./verification-email";
 
-export function existingAccountEmail(to: string): Mail {
-  const signIn = appLink(`/sign-in?email=${encodeURIComponent(to)}`);
-  // The reset page arrives with #10.
-  const reset = appLink("/forgot-password");
+/** Its links open the account's own subdomain (#78). */
+export async function existingAccountEmail(db: Db, to: string): Promise<Mail> {
+  const signIn = await staffLink(db, { email: to }, `/sign-in?email=${encodeURIComponent(to)}`);
+  const reset = await staffLink(db, { email: to }, "/forgot-password");
   return {
     to,
     subject: "You already have an account",
@@ -28,6 +28,6 @@ export function existingAccountEmail(to: string): Mail {
 /** Sends "You already have an account" to this address if its wait and daily limit allow it. */
 export async function resendExistingAccountEmail(deps: { db: Db; mailer: Mailer }, address: string): Promise<ClaimResult> {
   const claim = await claimEmailSend(deps.db, address);
-  if (claim.status === "sent") await deps.mailer.send(existingAccountEmail(address));
+  if (claim.status === "sent") await deps.mailer.send(await existingAccountEmail(deps.db, address));
   return claim;
 }

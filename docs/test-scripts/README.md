@@ -60,3 +60,10 @@ Expected: …
 - **Workspace names and subdomains** start with `qa-`, e.g. `qa-r{N}-tc401`.
 - **Password**: any password of 10 or more characters that you note for the case.
 - **"A private window"** means a new private or incognito window, which shares no sign-in with your other windows.
+- **Signing in** (#78): each workspace has its own address, its subdomain (qa-r{N}-tc401.chatnow.help). "Sign in"
+  on chatnow.help first asks for the subdomain, then opens that workspace's sign-in page. A preview has no
+  subdomains: there "Sign in" asks for the subdomain once and the browser remembers it, so the workspace opens on the
+  preview's own address. To sign in to another workspace in that browser, click "Use another subdomain" on its
+  sign-in page, or use a private window. "Open sign-in" in a case means this, at the case's own workspace.
+- **"A verified account"** in a case's preconditions has also finished "Set up your helpdesk" (#77): after opening
+  its verification link, go through the steps (any first name and surname, Skip, any team size).

@@ -3,7 +3,10 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { getDb } from "@/db/client";
+import { getOnboarding, isOnboarded, onboardingPath } from "@/features/onboarding/onboarding";
 import { userWorkspace, type UserWorkspace } from "@/features/workspaces/workspaces";
+import { currentSite } from "@/features/tenancy/current-site";
+import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import { getAuth } from "@/lib/auth";
 import { changeEmailOffer, holdingPageEmail, type ChangeEmailOffer, type HoldingPagePerson } from "./change-email";
 import { getResendStatus, type ResendStatus } from "./verification-email";
@@ -15,8 +18,26 @@ export type CurrentUser = {
   workspace: UserWorkspace | null;
 };
 
-/** The signed-in user and their workspace, or a redirect to sign-in. */
+/**
+ * The signed-in user and their workspace, or a redirect: to sign-in, to the holding page until the email is verified,
+ * or to their first unfinished onboarding step (#77) until onboarding is finished.
+ */
 export async function requireUser(): Promise<CurrentUser> {
+  const user = await requireVerifiedUser();
+  const db = await getDb();
+  if (!(await isOnboarded(db, user.id))) {
+    const { next } = await getOnboarding(db, user.id);
+    // next is null only if onboarding finished meanwhile, in another tab.
+    if (next) redirect(onboardingPath(next));
+  }
+  return user;
+}
+
+/**
+ * As requireUser, but open to someone still onboarding: for the onboarding pages themselves. Also checks the person
+ * belongs to the workspace at this subdomain (#78).
+ */
+export async function requireVerifiedUser(): Promise<CurrentUser> {
   // Read the request first: that marks the page as per-request, so the build never opens a database.
   await connection();
   const requestHeaders = await headers();
@@ -33,7 +54,15 @@ export async function requireUser(): Promise<CurrentUser> {
   const holdingPage = holdingPageFor(session.user);
   if (holdingPage) redirect(holdingPage);
 
-  return { id: session.user.id, email: session.user.email, workspace: await userWorkspace(db, session.user.id) };
+  // The app is at the person's own subdomain (#78). On the root site, or at another workspace's subdomain, they are
+  // not signed in: the root site sends them to their own subdomain, which asks them to sign in there.
+  const workspace = await userWorkspace(db, session.user.id);
+  const site = await currentSite();
+  // A preview is all one address: there the root site means no remembered workspace, so sign in again.
+  const here = deployment();
+  if (site.kind === "root") redirect(workspace && !here.preview ? `${workspaceOrigin(workspace.slug, here)}/inbox` : "/sign-in");
+  if (workspace?.slug !== site.subdomain) redirect("/sign-in");
+  return { id: session.user.id, email: session.user.email, workspace };
 }
 
 /** What the "Check your email" page shows for this request. */

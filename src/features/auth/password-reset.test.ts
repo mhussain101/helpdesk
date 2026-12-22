@@ -60,7 +60,7 @@ describe("asking for a reset", () => {
 
     const mails = await resetEmails(email);
     expect(mails).toHaveLength(1);
-    expect(mails[0].text).toContain("http://localhost:3000/reset-password?token=");
+    expect(mails[0].text).toContain("http://acme.localhost:3000/reset-password?token=");
     expect(mails[0].text).toContain("The link works for 60 minutes");
     expect(await resetEmails("nobody@example.com")).toHaveLength(0);
   });

@@ -18,7 +18,8 @@ Steps:
 3. Change the workspace name to "Northwind Help".
 4. In the private window, sign up with the second email and subdomain qa-r{N}-tc701.
 5. Back in the first window, click "Create workspace".
-6. Change the subdomain to qa-r{N}-tc701-2, click "Create workspace", and open the verification link.
+6. Change the subdomain to qa-r{N}-tc701-2, click "Create workspace", open the verification link, and go through
+   "Set up your helpdesk" (any first name and surname, Skip, any team size).
 
 Expected: Step 1 fills in the subdomain "northwind-help-team", with the app's domain after it (".chatnow.help" on a
 preview and in production). Step 2 shows "Use only lowercase letters, numbers and hyphens", then "That subdomain is

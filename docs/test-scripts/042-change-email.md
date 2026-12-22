@@ -24,8 +24,8 @@ Steps:
 Expected: Step 2 opens "Change email address" with one field, "Email address", filled with the typo address, no
 password field, and a "Back" link. Step 3 shows "Enter a valid email address" under the field, which keeps what you
 typed. Step 4 returns to "Check your email" with the typo address. Step 5 returns to "Check your email" showing the
-new address in full, and an email "Confirm your email address" arrives there. Step 6 opens the inbox with the
-workspace name.
+new address in full, and an email "Confirm your email address" arrives there. Step 6 opens "Set up your helpdesk" (onboarding, #77), which ends
+in the inbox with the workspace name.
 
 ## TC-42-02 — Signed in before verifying, the owner can change the address too, and the old link stops working
 Type: Manual only
@@ -41,8 +41,8 @@ Steps:
 5. Open the link in B's email in the private window.
 
 Expected: Step 3 shows "Check your email" with B, and B receives "Confirm your email address". Step 4 opens sign-in
-with "That link has expired or is no longer valid.". Step 5 opens the inbox, whose header shows the workspace name
-and address chosen at sign-up. Signing in again later works with B and the same password, not with A.
+with "That link has expired or is no longer valid.". Step 5 opens "Set up your helpdesk" (onboarding, #77), which ends in
+the inbox, whose header shows the workspace name and address chosen at sign-up. Signing in again later works with B and the same password, not with A.
 
 ## TC-42-03 — After 3 changes the button goes and the page says to sign up again
 Type: Manual only

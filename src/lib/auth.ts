@@ -3,6 +3,8 @@ import { APIError, createAuthEndpoint, createAuthMiddleware, getIP, getSessionFr
 import { setSessionCookie } from "better-auth/cookies";
 import * as z from "zod";
 import { createMailer, type Mailer } from "@/lib/mailer";
+import { deployment } from "@/features/tenancy/site";
+import { staffLink } from "@/features/tenancy/links";
 import { createLeakedPasswords, fixedLeakedPasswords, LOCAL_LEAKED_PASSWORDS, type LeakedPasswords } from "@/lib/leaked-passwords";
 import { isNewestLink, rememberNewestLink } from "@/features/auth/verification-email";
 import { IDLE_SIGN_OUT_SECONDS } from "@/features/auth/session-cookie";
@@ -17,14 +19,9 @@ import * as schema from "@/db/schema";
 
 const DEV_SECRET = "dev-only-secret-change-me-in-production-0123456789";
 
-/** Where the app is served. Vercel gives each deployment its own address. */
+/** Where the app is served: its root site (chatnow.help). Vercel gives each deployment its own address. */
 function appUrl(): string {
-  if (process.env.BETTER_AUTH_URL) return process.env.BETTER_AUTH_URL;
-  const host =
-    process.env.VERCEL_ENV === "production"
-      ? process.env.VERCEL_PROJECT_PRODUCTION_URL
-      : (process.env.VERCEL_BRANCH_URL ?? process.env.VERCEL_URL);
-  return host ? `https://${host}` : "http://localhost:3000";
+  return deployment().rootUrl;
 }
 
 function trustedOrigins(): string[] {
@@ -33,7 +30,9 @@ function trustedOrigins(): string[] {
     process.env.VERCEL_BRANCH_URL,
     process.env.VERCEL_PROJECT_PRODUCTION_URL,
   ].filter((h): h is string => Boolean(h));
-  return [appUrl(), ...hosts.map((h) => `https://${h}`)];
+  // Each workspace's subdomain too (#78).
+  const root = new URL(appUrl());
+  return [appUrl(), `${root.protocol}//*.${root.host}`, ...hosts.map((h) => `https://${h}`)];
 }
 
 function secret(): string {
@@ -51,12 +50,7 @@ export const RESET_LINK_SECONDS = 60 * 60;
 
 const SESSION_REFRESH_SECONDS = 5 * 60;
 
-/** Where the password reset email's link points: our own page, which asks for the new password. */
-export function resetLink(token: string): string {
-  return `${appUrl()}/reset-password?token=${encodeURIComponent(token)}`;
-}
-
-/** A full web address of one of our pages, for links in emails. */
+/** A full web address of one of our pages on the root site, for links in emails. */
 export function appLink(pathAndQuery: string): string {
   return `${appUrl()}${pathAndQuery}`;
 }
@@ -186,11 +180,13 @@ export function createAuth(
       resetPasswordTokenExpiresIn: RESET_LINK_SECONDS,
       revokeSessionsOnPasswordReset: true,
       async sendResetPassword({ user, token }) {
+        // At the person's own subdomain (#78).
+        const link = await staffLink(db, { userId: user.id }, `/reset-password?token=${encodeURIComponent(token)}`);
         await mailer.send({
           to: user.email,
           subject: "Reset your password",
-          text: `Choose a new password with this link:\n\n${resetLink(token)}\n\nThe link works for 60 minutes, once. If you didn't ask for this, you can ignore this email: your password stays the same.`,
-          html: `<p>Choose a new password with this link:</p><p><a href="${resetLink(token)}">Reset your password</a></p><p>The link works for 60 minutes, once. If you didn't ask for this, you can ignore this email: your password stays the same.</p>`,
+          text: `Choose a new password with this link:\n\n${link}\n\nThe link works for 60 minutes, once. If you didn't ask for this, you can ignore this email: your password stays the same.`,
+          html: `<p>Choose a new password with this link:</p><p><a href="${link}">Reset your password</a></p><p>The link works for 60 minutes, once. If you didn't ask for this, you can ignore this email: your password stays the same.</p>`,
         });
       },
     },
@@ -226,7 +222,7 @@ export function createAuth(
         if (ip) await countFailedSignIn(db, ip);
         await recordFailedSignIn(db, { email, event: "wrong-password", ...requestOrigin(ctx) });
         // The 5th wrong password in a row locks the account, and already says so.
-        if (await countWrongPassword({ db, mailer, resetPageLink: appLink("/forgot-password") }, email)) throw lockedError();
+        if (await countWrongPassword({ db, mailer, resetPageLink: await staffLink(db, { email }, "/forgot-password") }, email)) throw lockedError();
       }),
     },
     emailVerification: {

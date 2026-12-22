@@ -1,6 +1,13 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
+import { getDb } from "@/db/client";
+import { addressDomain } from "@/features/auth/address-availability";
+import { currentSite, helpdeskExists } from "@/features/tenancy/current-site";
+import { deployment } from "@/features/tenancy/site";
 import { SignInForm } from "./sign-in-form";
+import { SubdomainForm } from "./subdomain-form";
 
 export const metadata: Metadata = { title: "Sign in · ChatNow" };
 
@@ -14,7 +21,10 @@ export default function SignInPage({ searchParams }: { searchParams: Search }) {
   );
 }
 
+// On the root site, "Sign in" asks for the subdomain first; at a subdomain it is that workspace's sign-in (#78).
 async function SignIn({ searchParams }: { searchParams: Search }) {
+  // Which site depends on the request: render it per request, never at build time.
+  await connection();
   const { verified, email, error } = await searchParams;
   const notice =
     verified === "1"
@@ -22,5 +32,8 @@ async function SignIn({ searchParams }: { searchParams: Search }) {
       : error === "invalid-link"
         ? "That link has expired or is no longer valid."
         : undefined;
-  return <SignInForm email={email ?? ""} notice={notice} />;
+  const site = await currentSite();
+  if (site.kind === "root") return <SubdomainForm domain={addressDomain()} email={email ?? ""} notice={notice} />;
+  if (!(await helpdeskExists(await getDb(), site.subdomain))) redirect("/no-helpdesk");
+  return <SignInForm email={email ?? ""} notice={notice} preview={deployment().preview} />;
 }

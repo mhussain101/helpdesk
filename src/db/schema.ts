@@ -13,6 +13,15 @@ export const user = pgTable("user", {
   // Lockout (#11): wrong passwords in a row, and when a lock ends. Kept by features/auth/lockout.
   failedSignIns: integer("failed_sign_ins").notNull().default(0),
   lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  // Onboarding (#77, baseline §1e): asked after verifying, kept by features/onboarding. name above becomes
+  // "<first name> <surname>" once given. phone: one international form, e.g. +442079460000, or none.
+  // phoneAnswered: the phone step was answered or skipped. onboardedAt: the last step was done; until then the
+  // app is closed to this person. Accounts from before #77 have none, so they go through it once.
+  firstName: text("first_name"),
+  surname: text("surname"),
+  phone: text("phone"),
+  phoneAnswered: boolean("phone_answered").notNull().default(false),
+  onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -79,6 +88,11 @@ export const organization = pgTable("organization", {
    * before sign-up asked (#8). Business hours will use it (Release 7).
    */
   timezone: text("timezone"),
+  /**
+   * How many people will answer customers, asked of the owner in onboarding (#77): "1", "2-5", "6-10", "11-25" or
+   * "26+". For the operator only; never shown or changeable in the app.
+   */
+  teamSize: text("team_size"),
   logo: text("logo"),
   metadata: text("metadata"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -238,4 +252,17 @@ export const holdingPagePressByIp = pgTable("holding_page_press_by_ip", {
   ip: text("ip").primaryKey(),
   presses: integer("presses").notNull(),
   windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
+});
+
+// The hand-over after email verification (#78): the browser that signed up verifies on the root site, and its sign-in
+// moves to the workspace's subdomain through a one-time link. Only the SHA-256 hash of the link's token is kept. It
+// works once, for 60 seconds, in the browser it was made for (the same user agent), at that person's own subdomain.
+export const signInHandover = pgTable("sign_in_handover", {
+  tokenHash: text("token_hash").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  userAgent: text("user_agent"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
 });

@@ -18,7 +18,7 @@ Three rules:
 | 5. Build | `/implement #<issue>`, or comment `@claude implement this` on the issue | Test-first, self-review, then a PR into the open batch. Only the ticket's own browser tests run, locally and in CI. |
 | 6. Check | — | CI goes green, Vercel posts a preview link. You click through the acceptance criteria, then follow each TC case in the PR description, which has its steps and expected result written out, ticking its box when it passes. Merging with every box ticked means "passed on preview". |
 | 7. Batch | press **Squash and merge** | The ticket joins the open batch PR, which lists its issue and test cases |
-| 8. Ship | say "close the batch", then **Merge** the batch PR once green | The full browser suite runs on the batch and Auto-fix fixes failures. Claude tells you when it's green; your merge deploys it |
+| 8. Ship | say "close the batch", then **Merge** the batch PR once green | The full browser suite runs on the batch and Auto-fix fixes failures. The batch PR stays a draft, so it can't be merged, until the suite passes. Claude tells you when it's green; your merge deploys it |
 
 Side tools: `/diagnosing-bugs` for a bug, `/prototype` when unsure what a screen should be, `/ask-matt` when unsure which skill fits.
 Every Friday: `/improve-codebase-architecture`, then `/retro`.
@@ -26,7 +26,7 @@ Every Friday: `/improve-codebase-architecture`, then `/retro`.
 ## Your day
 
 Work ships in batches of a couple of tickets, several a day (why: [ADR 0003](adr/0003-a-daily-batch-into-main.md),
-amended by [ADR 0004](adr/0004-several-batches-a-day.md)).
+amended by [ADR 0004](adr/0004-several-batches-a-day.md) and [ADR 0005](adr/0005-a-batch-stays-a-draft-until-green.md)).
 
 **Morning, 15 minutes**
 Start on the [board](https://github.com/users/mhussain101/projects/1): the "Needs me" view lists what waits on you
@@ -41,8 +41,9 @@ Start on the [board](https://github.com/users/mhussain101/projects/1): the "Need
 3. Start tickets from the current milestone (`/implement #<n>`, one session each), up to 3 waiting for you at once.
 4. Each ticket PR into the batch with green CI: open its Vercel preview, click through its cases, then
    **Squash and merge**, or comment with `@claude` saying what's wrong.
-5. Once a couple of tickets are in (Claude suggests it after 2), tell Claude "close the batch". The full suite runs;
-   when Claude says it's green, press **Merge** on the batch PR (a merge commit). Then "start a batch" again.
+5. Once a couple of tickets are in (Claude suggests it after 2), tell Claude "close the batch". The full suite runs,
+   about 15 minutes, and the batch PR shows as a draft until it passes. When Claude says it's green, press **Merge**
+   on the batch PR (a merge commit). Then "start a batch" again.
    Write one line in the milestone issue: what shipped.
 
 **End of day, 5 minutes**
@@ -80,6 +81,7 @@ Sheet: [Helpdesk — test scripts & results](https://docs.google.com/spreadsheet
 
 ## The safety system (all of it)
 
-- `main` is protected: changes arrive only by PR, and CI must pass.
+- Changes reach `main` only by a batch PR. GitHub can't require CI on this private repository on the free plan, so
+  CI keeps a closed batch PR a draft, which GitHub won't merge, until its full suite passes (ADR 0005).
 - Only you merge ticket PRs and batch PRs.
 - Claude never sees your passwords or API keys. Keys live in Vercel and GitHub settings.
