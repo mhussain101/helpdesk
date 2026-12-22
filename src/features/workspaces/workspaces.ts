@@ -25,7 +25,7 @@ export async function userWorkspace(db: Db, userId: string): Promise<UserWorkspa
 }
 
 export type StaffInWorkspace = {
-  staff: { id: string; email: string; role: string };
+  staff: { id: string; email: string; role: string; firstName: string | null; surname: string | null };
   workspace: Omit<UserWorkspace, "role">;
   /** This workspace's own database, and no other. */
   db: WorkspaceDb;
@@ -34,11 +34,12 @@ export type StaffInWorkspace = {
 /** A signed-in, verified person in their own workspace's database (made now if the workspace has none yet). */
 export async function openStaffWorkspace(
   workspaces: WorkspaceDirectory,
-  user: { id: string; email: string; workspace: UserWorkspace | null },
+  user: { id: string; email: string; firstName: string | null; surname: string | null; workspace: UserWorkspace | null },
 ): Promise<StaffInWorkspace> {
   if (!user.workspace) throw new Error(`Signed-in person ${user.id} has no workspace.`);
   const { role, ...workspace } = user.workspace;
-  return { staff: { id: user.id, email: user.email, role }, workspace, db: await workspaces.open(workspace.id) };
+  const staff = { id: user.id, email: user.email, role, firstName: user.firstName, surname: user.surname };
+  return { staff, workspace, db: await workspaces.open(workspace.id) };
 }
 
 /**

@@ -2,7 +2,9 @@ import "server-only";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import { eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
+import { user as userTable } from "@/db/schema";
 import { getOnboarding, isOnboarded, onboardingPath } from "@/features/onboarding/onboarding";
 import { userWorkspace, type UserWorkspace } from "@/features/workspaces/workspaces";
 import { currentSite } from "@/features/tenancy/current-site";
@@ -18,11 +20,14 @@ export type CurrentUser = {
   workspace: UserWorkspace | null;
 };
 
+/** A signed-in person who has finished onboarding, with the name they gave there (#77), for the app frame (#80). */
+export type AppUser = CurrentUser & { firstName: string | null; surname: string | null };
+
 /**
  * The signed-in user and their workspace, or a redirect: to sign-in, to the holding page until the email is verified,
  * or to their first unfinished onboarding step (#77) until onboarding is finished.
  */
-export async function requireUser(): Promise<CurrentUser> {
+export async function requireUser(): Promise<AppUser> {
   const user = await requireVerifiedUser();
   const db = await getDb();
   if (!(await isOnboarded(db, user.id))) {
@@ -30,7 +35,11 @@ export async function requireUser(): Promise<CurrentUser> {
     // next is null only if onboarding finished meanwhile, in another tab.
     if (next) redirect(onboardingPath(next));
   }
-  return user;
+  const [names] = await db
+    .select({ firstName: userTable.firstName, surname: userTable.surname })
+    .from(userTable)
+    .where(eq(userTable.id, user.id));
+  return { ...user, firstName: names?.firstName ?? null, surname: names?.surname ?? null };
 }
 
 /**

@@ -1,0 +1,115 @@
+// The app's frame (#80, docs/DESIGN.md "The app (Release 2)"): the 72 px rail on the left from 768 px, or the 64 px
+// bottom bar on a phone, around the panes. The rail holds the ChatNow mark, one icon link per area that exists, and
+// the avatar menu; on a phone, More holds the avatar menu's items.
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { AccountMenu, type AccountMenuProps } from "./account-menu";
+import { Icon } from "./icon";
+
+const inboxIcon = "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z";
+
+/** The areas of the app. Customers joins with its own ticket (#82). */
+type Area = "inbox";
+
+const areas: { area: Area; label: string; href: string; icon: string }[] = [
+  { area: "inbox", label: "Inbox", href: "/inbox", icon: inboxIcon },
+];
+
+const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
+
+export function AppFrame({ current, account, children }: { current: Area; account: AccountMenuProps; children: ReactNode }) {
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden bg-page md:flex-row">
+      <nav
+        aria-label="Main"
+        className="hidden w-18 shrink-0 flex-col items-center gap-5 border-r border-line bg-surface py-4 md:flex"
+      >
+        <svg role="img" aria-label="ChatNow" viewBox="0 0 32 32" className="size-8">
+          <circle cx="16" cy="16" r="16" className="fill-accent-text" />
+          <path
+            d="M10 13.5c0-2 1.6-3.5 3.6-3.5h4.8c2 0 3.6 1.5 3.6 3.5v3c0 2-1.6 3.5-3.6 3.5H15l-3.5 2.5V19.6c-.9-.6-1.5-1.7-1.5-3.1z"
+            className="fill-surface"
+          />
+        </svg>
+        <ul className="flex flex-col gap-2">
+          {areas.map(({ area, label, href, icon }) => (
+            <li key={area} className="group relative">
+              <Link
+                href={href}
+                aria-label={label}
+                aria-current={area === current ? "page" : undefined}
+                className={`flex size-11 items-center justify-center rounded-xl ${
+                  area === current ? "bg-selected-row text-accent-text shadow-[inset_3px_0_0_var(--color-accent-text)]" : "text-muted hover:text-ink"
+                } ${focusRing}`}
+              >
+                <Icon path={icon} />
+              </Link>
+              {/* The tooltip: shown on hover and on keyboard focus; the link's own label is what screen readers hear. */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-full z-10 ml-3 hidden -translate-y-1/2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[13px] font-semibold whitespace-nowrap text-ink shadow-(--float-shadow) group-hover:block group-has-focus-visible:block"
+              >
+                {label}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <span className="flex-1" />
+        <AccountMenu trigger="avatar" {...account} />
+      </nav>
+      <div className="flex min-h-0 flex-1 md:gap-4 md:p-4">{children}</div>
+      <nav aria-label="Main" className="flex h-16 shrink-0 border-t border-line bg-surface px-2 py-1 md:hidden">
+        {areas.map(({ area, label, href, icon }) => (
+          <Link
+            key={area}
+            href={href}
+            aria-current={area === current ? "page" : undefined}
+            className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-xs ${
+              area === current ? "font-bold text-accent-text" : "font-medium text-muted"
+            } ${focusRing}`}
+          >
+            <span
+              className={`inline-flex h-7 w-12 items-center justify-center rounded-full ${area === current ? "bg-selected-row" : ""}`}
+            >
+              <Icon path={icon} />
+            </span>
+            {label}
+          </Link>
+        ))}
+        <div className="flex-1">
+          <AccountMenu trigger="more" {...account} />
+        </div>
+      </nav>
+    </div>
+  );
+}
+
+/**
+ * One pane: a flat card from 768 px; on a phone it fills the screen. list: the 380 px list pane, alone beside the rail
+ * under 1024 px. main: the open item, shown from 1024 px.
+ */
+export function Pane({ kind, label, children }: { kind: "list" | "main"; label: string; children: ReactNode }) {
+  return (
+    <section
+      aria-label={label}
+      className={`flex min-h-0 flex-col overflow-hidden bg-surface md:rounded-2xl md:border md:border-line ${
+        kind === "list" ? "w-full lg:w-95 lg:shrink-0" : "hidden min-w-115 flex-1 lg:flex"
+      }`}
+    >
+      {children}
+    </section>
+  );
+}
+
+/** An empty pane's message: a line in 16 px semibold, a second in 14 px muted, centred (DESIGN "Empty states"). */
+export function EmptyState({ icon = inboxIcon, title, children }: { icon?: string; title: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-2.5 px-6 py-8 text-center">
+      <span className="inline-flex size-12 items-center justify-center rounded-full bg-pill-new text-pill-new-text">
+        <Icon path={icon} />
+      </span>
+      <p className="text-base font-semibold text-ink">{title}</p>
+      <p className="max-w-70 text-sm text-muted">{children}</p>
+    </div>
+  );
+}

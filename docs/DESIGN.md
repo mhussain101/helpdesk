@@ -48,6 +48,8 @@ Every value is a token in `src/app/globals.css` (`@theme`). Components use the t
 | `note-fill` | #FFFBEB | #2B2410 | An internal note, and the composer in note mode | `ink` 16.9 / 13.1 |
 | `note-edge` | #FDE68A | #7C5E14 | 1 px solid edge of a note (the lock and the words carry the meaning) | |
 | `note-text` | #92400E | #FCD34D | The lock icon and "Internal note" label | 6.8 / 10.7 on `note-fill` |
+| `pill-new` | #EDE9FE | #2A1F4A | The New badge's fill; the avatar and the empty-state icons (as on the "Agreed layout" canvas) | |
+| `pill-new-text` | #5B21B6 | #C4B5FD | The New badge's text and outline; the avatar's letters and the empty-state icons | 7.6 / 8.2 on `pill-new` |
 | `scrim` | rgba(28,21,48,0.32) | rgba(0,0,0,0.55) | Behind a side sheet | |
 | `float-shadow` | 0 12px 40px rgba(28,21,48,0.18) | none, a 1 px `line` ring | Side sheets and menus | |
 
