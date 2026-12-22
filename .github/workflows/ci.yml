@@ -29,7 +29,7 @@ permissions:
 jobs:
   hold:
     if: >-
-      ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'batch/') &&
+      ${{ github.event_name == 'pull_request' && ((github.base_ref == 'main' && startsWith(github.head_ref, 'batch/')) || github.head_ref == 'chore/batch-merge-guard') &&
       (!github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'batch-closed')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
