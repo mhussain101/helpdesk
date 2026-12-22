@@ -75,7 +75,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] Spam and auto-reply "suspended" queue (EML-04)
 - [ ] Send from the business's own verified domain (SPF/DKIM)
 - [ ] Attachments, 50 MB a file (TKT-04 as amended, baseline §1h)
-- [ ] Customer portal: see my requests and reply, and choose a personal time zone (WEB-03, WEB-05, baseline §1g)
+- [ ] Customer portal: see my requests, reply, mark one as solved, and choose a personal time zone (WEB-03, WEB-05, baseline §1g, §1i)
 - [ ] A customer reply reopens a Pending or Solved ticket; CCs; mark as spam and suspend the customer (baseline §1e)
 
 ## Release 4: A team (≈ week 5)
@@ -113,8 +113,28 @@ Your differentiator ("chat in every plan"). The Zendesk chat research questions 
 - [ ] Widget JavaScript API: open, close, show, hide, identify, prefill, setGroup, unread count (baseline §1h)
 - [ ] Block a customer's IP for 30 days; suspended customers flagged; macros with "/" in chat (CHT-09, baseline §1h)
 
-## Release 7: Rules, business hours, SLAs · Release 8: Knowledge base · Release 9: AI assist · Release 9b: AI agent for customers · Release 10: Privacy/audit/retention · Release 11: Reports, webhooks, Slack, onboarding
-In that order unless customer conversations say otherwise. Release 7 also brings follow-up tickets and satisfaction surveys, Release 11 external IDs (baseline §1e). Release 7's rules route by tag (set the group); Release 9b answers customers only from published help-centre articles, chat first, with onboarding's "Tell us about your business" step (baseline §1f). From the chat research (baseline §1h): Release 7 makes the widget offline outside business hours; Release 8 shows chat on the help centre; Release 10 lets an admin delete a single conversation and masks card numbers in tickets; Release 11 brings chat reports and the three conversation webhooks without message text.
+## Release 7: Rules, business hours, SLAs
+Also follow-up tickets and satisfaction surveys (baseline §1e). Its rules route by tag (set the group) (baseline §1f). From the chat research (baseline §1h): the widget goes offline outside business hours.
+
+## Release 8: Knowledge base and help centre
+The Zendesk Knowledge research questions were answered on 22 Dec (baseline §1i, `docs/research/zendesk/knowledge.md` §6); the Release 8 grilling covers what they leave open.
+
+- [ ] Categories and sections (no nesting), each public, signed-in customers or agents only; manual order with drag and Move up/down (KB-01, baseline §1i)
+- [ ] "Can edit the help centre": admins always, agents by a per-agent switch, on by default; only admins change structure and languages (baseline §1i)
+- [ ] Write and publish an article in Markdown with a preview: tables, code, Note and Warning callouts, YouTube (no-cookie) and Vimeo embeds, images and files (50 MB, 20 per article) (KB-02, baseline §1i)
+- [ ] Archive with restore, and delete for good from the Archived list (KB-02, baseline §1i)
+- [ ] Revisions: every save kept, compare, restore as a new draft (KB-03, baseline §1i)
+- [ ] The public help centre: logo and colour, "Popular articles" (up to 6 promoted), other articles in the section, "Powered by ChatNow", sitemap; a "Help centre" switch, off until an admin turns it on (KB-06, baseline §1i)
+- [ ] Search: results with a category filter, and up to 5 titles as you type (KB-05, baseline §1i)
+- [ ] "Was this helpful?" once per IP per day, with a "No" comment only editors see; views, votes and comments in the article list (KB-07, baseline §1f, §1i)
+- [ ] Languages: human translations with statuses, a language menu, URL then profile then browser, "not available in your language" notice, hreflang (KB-04, baseline §1i)
+- [ ] Articles from the reply box: insert a link or the text (KB-08)
+- [ ] Create an article from a ticket; "Article requests" list for requests and flags (baseline §1i)
+- [ ] Web form suggests up to 3 articles (WEB-02)
+- [ ] "Show chat on your help centre", on by default (baseline §1h)
+
+## Release 9: AI assist · Release 9b: AI agent for customers · Release 10: Privacy/audit/retention · Release 11: Reports, webhooks, Slack, onboarding
+In that order unless customer conversations say otherwise. Release 11 also brings external IDs (baseline §1e) and "Searches with no results" in the reports (baseline §1i). Release 9b answers customers only from published help-centre articles, chat first, with onboarding's "Tell us about your business" step (baseline §1f). From the chat research (baseline §1h): Release 10 lets an admin delete a single conversation and masks card numbers in tickets; Release 11 brings chat reports and the three conversation webhooks without message text.
 
 ## Go-live (after Release 11). **Selling starts here.**
 *Its own grilling first. "Version 1" means this release (baseline §1g).*
@@ -125,7 +145,7 @@ In that order unless customer conversations say otherwise. Release 7 also brings
 - [ ] Operator access to a workspace, granted by its owner for a limited time
 - [ ] Virus scanner for attachments
 
-After go-live: Google, Microsoft and single sign-on for agents and admins; a public API, including a conversations API like Zendesk's and webhooks with message text, opt-in (baseline §1h); a record of who viewed what, as a paid extra.
+After go-live: Google, Microsoft and single sign-on for agents and admins; help-centre review and approval, custom domain, machine translation and AI writing help (baseline §1i); a public API, including a conversations API like Zendesk's and webhooks with message text, opt-in (baseline §1h); a record of who viewed what, as a paid extra.
 
 ## Release 12: More data regions
 *Firm up closer to the time (ADR-0002).* The other Neon regions in the sign-up list: US East (N. Virginia, Ohio), US West (Oregon), Asia Pacific (Singapore, Sydney), South America (São Paulo). Each with an app region near it, so pages stay fast.

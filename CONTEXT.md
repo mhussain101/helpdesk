@@ -68,6 +68,16 @@ _Avoid_: Chat session, ticket, "closed" (a ticket status: a conversation is **en
 The append-only record of every change to a ticket (who, what, when, before and after), shown as lines in its timeline.
 _Avoid_: Audit log (the workspace-wide one comes in Release 10), activity
 
+### Help centre
+
+**Help centre**:
+A workspace's public site of articles at its subdomain, which customers read without signing in (signed-in customers may see more), switched on by an admin. Articles sit in sections, inside categories.
+_Avoid_: Guide, help center (US spelling on screen), FAQ
+
+**Article request**:
+An agent's note to the help centre's editors, asking for a new article or flagging one that needs fixing ("Fix"); kept in its own list, never a ticket.
+_Avoid_: Knowledge request, ticket
+
 ## Flagged ambiguities
 
 - "Organization" in code (`organization` table, Better Auth's `organization` plugin) means **Workspace**. In product talk **Organisation** means a customer's company. Never use one for the other.

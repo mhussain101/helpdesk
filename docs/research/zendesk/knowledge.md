@@ -601,49 +601,88 @@ Listed neutrally; each is a fact about Zendesk next to what the baseline already
 ## 6. Open questions for the owner
 
 1. Visibility: keep it on categories and sections (KB-01), or move it to each article like Zendesk (sections hide when nothing in them is visible)?
+   **Owner (22 Dec 2026): visibility stays on sections, as KB-01 already decided: each section is public, for signed-in customers, or for agents only. An agents-only section is "not found" to customers; a signed-in one asks them to sign in. Articles take their section's visibility.**
 2. Visibility options: everyone, signed-in customers, staff only; and custom segments (by organisation, tag, group, named people): in, and when?
    **Partly answered (21 Dec 2026, baseline §1g): the help centre opens without signing in, and signing in shows a customer the articles their login gives them access to. Which options exist, and when, is still open.**
+   **Owner (22 Dec 2026): the three section visibilities only. No custom audiences (organisation, tag, named people) until customers ask.**
 3. A "require sign-in" switch for the whole help centre: in?
+   **Owner (22 Dec 2026): out. An admin who wants it sets every section to signed-in customers.**
 4. Who may write and publish by default: admins only (Zendesk default) or all agents (§8 q12)? One "can publish" right, or separate edit and publish rights?
+   **Owner (22 Dec 2026): one right, "Can edit the help centre", covering writing and publishing. Admins always have it; for agents it is a per-agent switch an admin sets, on by default (settles §8 q12's "agents edit the KB by default"). Only admins change categories, sections and languages (KB-01, KB-04).**
 5. Review and approval (awaiting review, ready to publish, assign to a reviewer): in or out?
+   **Owner (22 Dec 2026): after go-live (the feature map's "Draft, review and approve workflow", V1). Until then publishing is one step for anyone with the right (q4).**
 6. Scheduled publish and unpublish: in?
+   **Owner (22 Dec 2026): out.**
 7. Article owner plus verification reminders and a "needs verification" list: in, and in which release?
+   **Owner (22 Dec 2026): out. Each article shows editors "Updated <date>".**
 8. Removing articles: archive with restore and "delete for good" (Zendesk), a 30-day soft delete like TKT-09, or both? How long are archived articles kept?
+   **Owner (22 Dec 2026): Archive: the article leaves the help centre and search, its address answers 410 Gone (KB-02), and it waits in an Archived list where it can be restored at any time. Delete for good only from the Archived list, with a confirm dialog. Nothing is deleted automatically: no 30-day timer.**
 9. Nested sections: allowed, and how deep?
+   **Owner (22 Dec 2026): no. Category, section, article; nothing deeper.**
 10. One article in several sections: in?
+   **Owner (22 Dec 2026): no. An article has one section; link to it from elsewhere.**
 11. Ordering: manual order with drag-and-drop plus button alternatives, and per-section sort (manual / date / alphabetical)?
+   **Owner (22 Dec 2026): manual order only, by dragging or with Move up and Move down buttons (KB-01, A11Y-06). New articles go to the end of their section. No date or alphabetical sort.**
 12. Promoted articles on the home page: in?
+   **Owner (22 Dec 2026): in. An editor ticks "Promote"; the home page shows up to 6 promoted articles under "Popular articles", in manual order.**
 13. Labels (internal, for search) and/or public content tags: in?
+   **Owner (22 Dec 2026): out. Postgres search over title and body is enough at this size.**
 14. Editor: which of tables, code blocks, callouts, accordions, tabs, HTML source and Markdown?
+   **Owner (22 Dec 2026): Markdown with a preview, no visual editor (feature map). Headings, lists, links, images, tables, code blocks, and one callout syntax (Note and Warning, shown as a tinted box). No accordions, tabs, HTML source or raw HTML.**
 15. Embeds: allow-listed video iframes (YouTube, Vimeo) only, and never an "unsafe HTML" switch?
+   **Owner (22 Dec 2026): YouTube, always served from youtube-nocookie.com, and Vimeo with "do not track" on; script tags and every other iframe are removed (KB-02). Never an "unsafe HTML" switch.**
 16. Reusable content blocks: in or out?
+   **Owner (22 Dec 2026): out.**
 17. Article attachments and images: same rules as TKT-04 (types, 20 MB), and a per-article cap?
+   **Owner (22 Dec 2026): inline images (PNG, JPEG, GIF, WebP) and downloadable files, with the ticket rules: the allowed file types and 50 MB a file (§1h); at most 20 files per article. They go through the attachment checks and aren't served publicly until the article is published (KB-02).**
 18. Revisions: keep every save as a version? Any retention cap? Does restore load into the editor as a draft (Zendesk) or publish at once?
+   **Owner (22 Dec 2026): every save is kept as a revision, with no cap, for as long as the article exists, with side-by-side compare (KB-03). Restoring loads the old version into the editor as a new draft, published like any other draft (amends KB-03's "revision 8 is created"), so a restore never changes the live page unseen.**
 19. Missing translation: show the default-language article, hide it, or show "not available in your language"?
+   **Owner (22 Dec 2026): show the default-language article with a notice that it isn't available in the visitor's language (KB-04b).**
 20. Help centre system text: English only at launch, while article content is multilingual?
+   **Owner (22 Dec 2026): yes: help centre text in English only at launch (KB-04, §4 i18n); article content is multilingual.**
 21. Visitor language: adopt Zendesk's order (URL, session, profile, browser, default) and a language switcher?
+   **Owner (22 Dec 2026): the URL, then the signed-in customer's preference, then the browser, then the workspace default (KB-04b), with hreflang alternates. A language menu in the help centre header, shown only when more than one language is enabled; the choice lives in the URL (/fr/…), not in a cookie.**
 22. Votes: keep "one per visitor per article per day" (KB-06), or one changeable vote per person? Anonymous voting allowed?
    **Owner (21 Dec 2026, baseline §1f): one vote per IP address per article per day (the widget keeps no browser identifier).**
 23. Comments: signed-in customers only? Moderation queue, word list, rate limits? Can agents mark an official answer?
+   **Owner (22 Dec 2026): no public comments. As KB-07 decided, a visitor who votes No can add a plain-text comment of up to 1,000 characters that only editors see. So no moderation queue, word list or official answers.**
 24. Follow articles and sections with email notifications: in?
+   **Owner (22 Dec 2026): out.**
 25. Related articles and recently viewed sidebars: in?
+   **Owner (22 Dec 2026): an article page lists the other articles in its section, up to 10. No "related" guesses and no recently viewed list.**
 26. Community forum (topics, posts, votes, moderation): in or out?
+   **Owner (22 Dec 2026): out for good (feature map: Won't, a different product).**
 27. Branding: which settings (logo, favicon, colours, fonts, hero image)? Any code-level theme editing or custom pages?
+   **Owner (22 Dec 2026): logo and brand colour only (KB-06, feature map). Full theming, code-level editing and custom pages are later at the earliest.**
 28. Custom domain for the help centre with automatic TLS: in, and in which release?
+   **Owner (22 Dec 2026): after go-live (feature map V1: it needs certificate automation).**
 29. A "Powered by ChatNow" footer: shown, and can it be removed?
+   **Owner (22 Dec 2026): yes: "Powered by ChatNow" in the footer, linking to chatnow.help, as on the widget. The Pro plan removes both at go-live.**
 30. Third-party analytics (Google Analytics) and a cookie banner on the help centre (§8 q12): allowed?
+   **Owner (22 Dec 2026): no Google Analytics or any other third-party script, ever; a business can't paste tracking code in. The only cookie is a signed-in customer's session, which is strictly necessary, so there is no cookie banner (settles §8 q12's help centre cookies): votes go by IP address (§1f), the language lives in the URL (q21) and videos use cookie-free embeds (q15).**
 31. Search: instant title search as you type, filters by category, phrase and minus operators: which?
+   **Owner (22 Dec 2026): a results page with full-text search per language, title matches weighted higher (KB-05), and a category filter. As the visitor types, up to 5 article titles after a 400 ms pause and at least 3 characters (the web form's rhythm, WEB-02). No search operators (quoted phrases, minus).**
 32. Knowledge reports (article views, votes, searches with no results): which release?
+   **Owner (22 Dec 2026): Release 8: each article in the editors' list shows its views, its Yes and No votes and its No comments; views count once per IP address per article per day, like votes. Release 11: "Searches with no results" (recorded from Release 8, KB-05) joins the reports dashboard.**
 33. Agent panel beyond inserting links (KB-08): quote article text, automatic suggestions, create article from ticket, request article, flag article (makes a ticket)?
+   **Owner (22 Dec 2026): KB-08 stands (search from the reply box; insert as a link in the customer's language or as editable text; a warning when a public reply links to an agents-only article; drafts never offered; each use recorded). Also in Release 8: (a) Create an article from this ticket, for agents with "Can edit the help centre" only: a new draft with the ticket's subject as title and the agent's latest public reply as body, both editable; a section must be picked before publishing; the draft remembers the ticket it came from (editors only) and the ticket's history gets "Article drafted: <title>". (b) Request an article: a list, not a ticket (our tickets need a customer with an email, §1d, and customers and staff are kept apart, §1e). Any agent raises one from a ticket with a topic (at most 150 characters) and an optional note, linking the ticket; it goes into an "Article requests" list in the help centre's editor screens, with a count beside its name; an editor closes it as Done (linking the article) or Dismissed. No emails. (c) Flag an article: any agent, from the article panel or the article page, with a required note saying what's wrong; it goes into the same list marked "Fix", linking the article and the ticket, and is closed the same way. Automatic suggestions come only with Release 9's AI drafts (AI-02 grounds them on the top 5 articles).**
 34. An email after a web form request suggesting up to 3 articles: in?
+   **Owner (22 Dec 2026): out. Automatic emails keep fixed wording until Release 7.**
 35. AI answers to customers on the help centre search, given "AI never answers customers on its own"?
    **Owner (21 Dec 2026, baseline §1f): the customer-facing AI agent comes in Release 9b, answering only from published articles, on the chat widget first; AI answers in help-centre search are for its grilling.**
 36. AI writing help in the editor (expand, tone, summary) and AI translation: Release 9, later, or never (KB-04 says human)?
+   **Owner (22 Dec 2026): after go-live, both machine translation (feature map V1) and AI writing help in the editor (expand, tone, summary), through the AI gateway. Until then translations are human (KB-04).**
 37. Help centre on/off: a "not live yet" mode while content is written, and a switch to turn it off?
+   **Owner (22 Dec 2026): a "Help centre" switch in Settings, off for a new workspace. While it is off the subdomain keeps Release 3's simple "Contact us" and "Sign in" page, and editors can preview the help centre while signed in. An admin can turn it off again at any time.**
 38. Customers marking their own request as solved in the portal: in, with Release 3?
+   **Owner (22 Dec 2026): yes, in Release 3: "Mark as solved" on an open request sets it to Solved, with the history line "Solved by customer". A later customer reply reopens it as Open (§1e).**
 39. Erasure and export (PRV-01, PRV-02): include a person's help centre comments, votes and follows?
+   **Owner (22 Dec 2026): nothing on the help centre is tied to a customer: votes, views and No comments store no customer and no login, so erasure and export have nothing to include. The IP address behind a vote or view is kept only as a one-way hash, deleted after that day.**
 40. Limits to adopt: articles per workspace, categories, sections per category, comments per article?
+   **Owner (22 Dec 2026): 5,000 articles per workspace; 50 categories, and 50 sections per category; 10 enabled languages; titles up to 150 characters and bodies up to 100,000. It stays fast with 2,000 published articles (the KB-05 speed test).**
 41. Public customer profiles on the help centre: in or out?
+   **Owner (22 Dec 2026): out.**
 
 ---
 
