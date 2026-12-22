@@ -3,6 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { getDb } from "@/db/client";
+import { getOnboarding, isOnboarded, onboardingPath } from "@/features/onboarding/onboarding";
 import { userWorkspace, type UserWorkspace } from "@/features/workspaces/workspaces";
 import { getAuth } from "@/lib/auth";
 import { changeEmailOffer, holdingPageEmail, type ChangeEmailOffer, type HoldingPagePerson } from "./change-email";
@@ -15,8 +16,23 @@ export type CurrentUser = {
   workspace: UserWorkspace | null;
 };
 
-/** The signed-in user and their workspace, or a redirect to sign-in. */
+/**
+ * The signed-in user and their workspace, or a redirect: to sign-in, to the holding page until the email is verified,
+ * or to their first unfinished onboarding step (#77) until onboarding is finished.
+ */
 export async function requireUser(): Promise<CurrentUser> {
+  const user = await requireVerifiedUser();
+  const db = await getDb();
+  if (!(await isOnboarded(db, user.id))) {
+    const { next } = await getOnboarding(db, user.id);
+    // next is null only if onboarding finished meanwhile, in another tab.
+    if (next) redirect(onboardingPath(next));
+  }
+  return user;
+}
+
+/** As requireUser, but open to someone still onboarding: for the onboarding pages themselves. */
+export async function requireVerifiedUser(): Promise<CurrentUser> {
   // Read the request first: that marks the page as per-request, so the build never opens a database.
   await connection();
   const requestHeaders = await headers();

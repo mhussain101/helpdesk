@@ -18,7 +18,7 @@ Steps:
 4. Enter the password and click "Sign in".
 
 Expected: Step 2 opens the sign-in page with "Email address verified" and the address already filled in.
-Step 3 goes to the sign-in page, not the inbox. Step 4 opens the inbox.
+Step 3 goes to the sign-in page, not the inbox. Step 4 opens "Set up your helpdesk" (onboarding, #77).
 
 ## TC-4-02 — Signing in before verifying shows the holding page
 Type: Playwright
@@ -35,7 +35,7 @@ Steps:
 5. In the private window, go to /inbox again.
 
 Expected: Step 2 shows "Check your email", not the inbox. Step 3 stays on "Check your email", showing the address.
-Step 5 opens the inbox.
+Step 5 opens "Set up your helpdesk" (onboarding, #77).
 
 ## TC-4-03 — The holding page asks a signed-out visitor to sign in to continue
 Type: Playwright
@@ -65,4 +65,4 @@ Steps:
 
 Expected: The email arrives within a few minutes, in the inbox rather than spam, from the app's sender address.
 It reads well, and the link is clickable. Step 3 shows "Email address verified" with the address filled in.
-Step 4 opens the inbox with the workspace name.
+Step 4 opens "Set up your helpdesk" (onboarding, #77).

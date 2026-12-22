@@ -6,12 +6,12 @@ import { Logo } from "./logo";
 
 const fieldEdge = (error: string | undefined) => (error ? "border-2 border-danger" : "border-[1.5px] border-field-border");
 
-const fieldBox = (error: string | undefined) =>
+export const fieldBox = (error: string | undefined) =>
   `h-11.5 min-w-0 rounded-field bg-surface px-4 text-base text-ink outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text ${fieldEdge(
     error,
   )}`;
 
-const labelClass = "text-sm font-semibold text-ink";
+export const labelClass = "text-sm font-semibold text-ink";
 
 /** Links (and buttons that look like links, such as "Sign out"). */
 export const linkClass =
@@ -21,7 +21,7 @@ export function TextLink(props: ComponentProps<typeof Link>) {
   return <Link {...props} className={linkClass} />;
 }
 
-function FieldError({ id, children }: { id: string; children: ReactNode }) {
+export function FieldError({ id, children }: { id: string; children: ReactNode }) {
   return (
     <p id={id} className="flex items-start gap-1.5 text-sm text-danger">
       <svg aria-hidden="true" viewBox="0 0 16 16" className="mt-0.5 size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8">
@@ -206,7 +206,7 @@ export function SelectField({
 const pill = "inline-flex h-12.5 items-center justify-center rounded-full px-6 text-base leading-none font-semibold whitespace-nowrap";
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-accent-text";
 const primary = `${pill} ${focusRing} bg-accent text-white transition-[background-color,box-shadow] hover:bg-accent-hover hover:shadow-glow active:translate-y-px active:bg-accent-pressed active:shadow-none motion-reduce:transition-none motion-reduce:hover:shadow-none motion-reduce:active:translate-y-0`;
-const outline = `${pill} ${focusRing} border-[1.5px] border-accent-text text-accent-text hover:border-accent-text-hover hover:text-accent-text-hover`;
+export const outlineButtonClass = `${pill} ${focusRing} border-[1.5px] border-accent-text text-accent-text hover:border-accent-text-hover hover:text-accent-text-hover`;
 const busy = `${pill} ${focusRing} cursor-default bg-busy text-white`;
 
 /**
@@ -246,7 +246,7 @@ export function ButtonLink({
   className = "",
   ...link
 }: { variant: "primary" | "outline"; className?: string } & ComponentProps<typeof Link>) {
-  return <Link {...link} className={`${variant === "primary" ? primary : outline} ${className}`} />;
+  return <Link {...link} className={`${variant === "primary" ? primary : outlineButtonClass} ${className}`} />;
 }
 
 /** A message at the top of a card: a confirmation (success), a refusal (danger), or plain information. */

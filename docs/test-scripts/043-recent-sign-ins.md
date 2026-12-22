@@ -16,7 +16,7 @@ Preconditions: A fresh sign-up with qa+r{N}-tc4301@<test mailbox> and workspace 
 a Mac. Note the workspace timezone you pick.
 
 Steps:
-1. Open the verification link in the same browser, so it opens the inbox.
+1. Open the verification link in the same browser, and go through "Set up your helpdesk" to the inbox.
 2. Click "Sign out".
 3. Enter the address and a wrong password, and click "Sign in".
 4. Enter the right password and click "Sign in".

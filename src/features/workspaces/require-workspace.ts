@@ -5,7 +5,8 @@ import { openStaffWorkspace, type StaffInWorkspace } from "./workspaces";
 
 /**
  * The signed-in staff member, in their own workspace's database. The only way a page or action reaches a workspace
- * database. Redirects as requireUser does: to sign-in, or to the holding page until the email is verified.
+ * database. Redirects as requireUser does: to sign-in, to the holding page until the email is verified, or to
+ * onboarding until it is finished.
  */
 export async function requireWorkspace(): Promise<StaffInWorkspace> {
   const user = await requireUser();

@@ -32,7 +32,7 @@ Steps:
 1. Note the folders in `.data/workspaces` (there may be none yet).
 2. Sign up with the address. Don't open the link yet.
 3. Check `.data/workspaces`.
-4. Open the link from `.data/emails`. The inbox opens.
+4. Open the link from `.data/emails`, and go through "Set up your helpdesk" to the inbox.
 5. Check `.data/workspaces`.
 6. Sign out, sign in again and open the inbox. Check `.data/workspaces`.
 
@@ -69,10 +69,10 @@ owner whose workspace was verified before this PR (the preview's branch holds a 
 Steps:
 1. In Neon, on the preview's branch, on `neondb`, run
    `select o.slug, d.* from organization o left join workspace_database d on d.workspace_id = o.id where o.slug = '<their workspace address>';`
-2. On the preview, sign in as that owner. The inbox opens.
+2. On the preview, sign in as that owner, and go through "Set up your helpdesk" (#77) to the inbox.
 3. Run the query from step 1 again.
 
-Expected: Step 1 shows an empty `region` and `database_name`. Step 2 shows the inbox as before. Step 3 shows `region`
+Expected: Step 1 shows an empty `region` and `database_name`. Step 2 ends in the inbox as before. Step 3 shows `region`
 `eu` and a `database_name` starting `ws_`.
 
 ## TC-75-04 — Each deployment migrates every workspace database

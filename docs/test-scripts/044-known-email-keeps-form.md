@@ -22,8 +22,8 @@ Steps:
 
 Expected: Step 1 shows "Check your email" with K, as for any sign-up; K receives "You already have an account".
 Step 2 says "That subdomain is taken". Step 3 opens "Change email address" with K filled in, then returns to "Check your
-email" showing M, and M receives "Confirm your email address". Step 4 opens the inbox of qa-r{N}-tc4401. Step 5 opens
-the same inbox. Step 6 opens K's own workspace as before, with nothing changed.
+email" showing M, and M receives "Confirm your email address". Step 4 opens "Set up your helpdesk" (onboarding, #77), which ends in the inbox
+of qa-r{N}-tc4401. Step 5 opens the same inbox. Step 6 opens K's own workspace as before, with nothing changed.
 
 ## TC-44-02 — From a known email, a change to another account's address looks the same and counts towards the 3
 Type: Manual only
@@ -41,4 +41,5 @@ Steps:
 Expected: Each step shows "Check your email" with the new address, exactly as for any change. E receives "You already
 have an account" and no link that opens a workspace. P and Q each receive "Confirm your email address". After step 4
 the "Change email address" button is gone and the page says "You've changed the address 3 times. To use another
-address, sign up again.". Q's link opens the inbox of qa-r{N}-tc4402; P's link no longer works.
+address, sign up again.". Q's link opens "Set up your helpdesk" (onboarding, #77) for qa-r{N}-tc4402;
+P's link no longer works.
