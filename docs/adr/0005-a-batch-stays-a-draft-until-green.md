@@ -23,7 +23,9 @@ after. Both suites then passed on `main`, so nothing broke, but nothing checked 
 - Between "close the batch" and green, the batch PR shows as a draft. That is expected, not a step to undo.
 - Pressing "Ready for review" by hand runs `hold` again, so it can't skip the suite.
 - There is still a gap of up to about a minute, while `hold` starts, in which the PR is ready (45 seconds when it
-  was tested on PR #102). Merging inside it would need someone to merge straight after closing.
+  was tested on PR #102). Merging inside it would need someone to merge straight after closing. Batch #99 was
+  merged 10 seconds after it was marked ready. When that happens `hold` passes with a warning ("merged before its
+  suite ran") rather than failing, and `checks` still runs the full suite on the merged commit.
 - `hold` and `release` need `contents: write` as well as `pull-requests: write`: without it GitHub refuses the job's
   token the draft and ready changes. Neither job checks out or runs code from the PR.
 - Drop the jobs once `main` can require `checks` (GitHub Pro, or a public repository): the setting then does the same.
