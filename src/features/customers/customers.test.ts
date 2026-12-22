@@ -1,0 +1,161 @@
+// Customers (#82, baseline §1d, §1j) against real Postgres: PGlite in memory for the accounts database and for each
+// workspace's own database, as the app makes them (ADR-0002). No mocks.
+import { beforeEach, describe, expect, it } from "vitest";
+import { createPgliteDb, type Db } from "@/db/client";
+import { organization } from "@/db/schema";
+import { customer } from "@/db/workspace-schema";
+import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
+import { addCustomer, customerList, customerName, customerSince, getCustomer, PAGE_SIZE } from "./customers";
+
+let accounts: Db;
+let acme: WorkspaceDb;
+let bolt: WorkspaceDb;
+
+beforeEach(async () => {
+  accounts = await createPgliteDb("memory://");
+  await accounts.insert(organization).values([
+    { id: "w-acme", name: "Acme", slug: "acme" },
+    { id: "w-bolt", name: "Bolt", slug: "bolt" },
+  ]);
+  const workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
+  acme = await workspaces.open("w-acme");
+  bolt = await workspaces.open("w-bolt");
+});
+
+const blank = { email: "", name: "", country: "GB", number: "" };
+
+/** Adds a customer that must be accepted, and returns its id. */
+async function add(db: WorkspaceDb, values: Partial<typeof blank>) {
+  const result = await addCustomer(db, { ...blank, ...values });
+  if (!result.ok) throw new Error(`refused: ${JSON.stringify(result.fieldErrors)}`);
+  return result.id;
+}
+
+const count = async (db: WorkspaceDb) => (await db.select().from(customer)).length;
+
+describe("adding a customer", () => {
+  it("saves the trimmed email in lower case, the trimmed name and the phone in international form", async () => {
+    const id = await add(acme, { email: "  Priya@Example.com ", name: "  Priya Shah ", number: "020 7946 0000" });
+    expect(await getCustomer(acme, id)).toMatchObject({
+      id,
+      email: "priya@example.com",
+      name: "Priya Shah",
+      phone: "+442079460000",
+    });
+  });
+
+  it("needs only the email: an empty name and number are saved as none", async () => {
+    const id = await add(acme, { email: "sam@example.com", name: "   " });
+    expect(await getCustomer(acme, id)).toMatchObject({ email: "sam@example.com", name: null, phone: null });
+  });
+
+  it("refuses an email another customer has, ignoring case, and says which customer has it", async () => {
+    const priya = await add(acme, { email: "priya@example.com" });
+    expect(await addCustomer(acme, { ...blank, email: "Priya@example.com", name: "Someone else" })).toEqual({
+      ok: false,
+      fieldErrors: { email: "Another customer has that email." },
+      sameEmail: priya,
+    });
+    expect(await count(acme)).toBe(1);
+  });
+
+  it("lets only one of two requests racing with the same email add it, and the database refuses it too", async () => {
+    const results = await Promise.all([
+      addCustomer(acme, { ...blank, email: "priya@example.com" }),
+      addCustomer(acme, { ...blank, email: "PRIYA@example.com" }),
+    ]);
+    const added = results.filter((r) => r.ok);
+    expect(added).toHaveLength(1);
+    expect(results.find((r) => !r.ok)).toMatchObject({ sameEmail: added[0].ok && added[0].id });
+    // Even written past the feature's own check, a second email differing only in case is refused.
+    await expect(acme.insert(customer).values({ email: "Priya@Example.com" })).rejects.toThrow();
+    expect(await count(acme)).toBe(1);
+  });
+
+  it("keeps the same email in two workspaces as two separate customers", async () => {
+    const inAcme = await add(acme, { email: "priya@example.com", name: "Priya at Acme" });
+    const inBolt = await add(bolt, { email: "priya@example.com", name: "Priya at Bolt" });
+    expect(inAcme).not.toBe(inBolt);
+    expect(await getCustomer(acme, inAcme)).toMatchObject({ name: "Priya at Acme" });
+    expect(await getCustomer(bolt, inBolt)).toMatchObject({ name: "Priya at Bolt" });
+  });
+
+  it("refuses an empty or badly formed email, a name over 100 characters and a bad phone, each under its field", async () => {
+    expect(await addCustomer(acme, { email: "  ", name: "a".repeat(101), country: "GB", number: "030 1234567" })).toEqual({
+      ok: false,
+      fieldErrors: {
+        email: "Enter a valid email address",
+        name: "Use 100 characters or fewer",
+        number: "Enter a valid phone number",
+      },
+    });
+    expect(await addCustomer(acme, { ...blank, email: "priya-at-example.com" })).toEqual({
+      ok: false,
+      fieldErrors: { email: "Enter a valid email address" },
+    });
+    expect(await count(acme)).toBe(0);
+    // 100 characters is allowed, and a number is checked against the country chosen with it.
+    await add(acme, { email: "priya@example.com", name: "a".repeat(100), country: "DE", number: "030 1234567" });
+  });
+});
+
+describe("the customers list", () => {
+  it("is sorted by name, ignoring case, with the email standing in when there's no name", async () => {
+    await add(acme, { email: "zoe@example.com", name: "zoe Adams" });
+    await add(acme, { email: "bob@example.com" });
+    await add(acme, { email: "amir@example.com", name: "Amir Khan" });
+    await add(acme, { email: "carla@example.com", name: "Carla Diaz" });
+    const list = await customerList(acme, {});
+    expect(list.rows.map((row) => [customerName(row), row.email])).toEqual([
+      ["Amir Khan", "amir@example.com"],
+      ["bob@example.com", "bob@example.com"],
+      ["Carla Diaz", "carla@example.com"],
+      ["zoe Adams", "zoe@example.com"],
+    ]);
+    expect(list).toMatchObject({ page: 1, from: 1, to: 4, total: 4, previous: null, next: null });
+  });
+
+  it("has 50 a page: page 2 of 51 customers shows one row, Previous and no Next", async () => {
+    for (let i = 1; i <= 51; i++) await add(acme, { email: `c${String(i).padStart(2, "0")}@example.com` });
+    const first = await customerList(acme, { page: "1" });
+    expect(PAGE_SIZE).toBe(50);
+    expect(first).toMatchObject({ page: 1, from: 1, to: 50, total: 51, previous: null, next: 2 });
+    expect(first.rows).toHaveLength(50);
+    const second = await customerList(acme, { page: "2" });
+    expect(second).toMatchObject({ page: 2, from: 51, to: 51, total: 51, previous: 1, next: null });
+    expect(second.rows.map((row) => row.email)).toEqual(["c51@example.com"]);
+    // A page past the end shows the last one; nonsense shows the first.
+    expect(await customerList(acme, { page: "9" })).toMatchObject({ page: 2 });
+    expect(await customerList(acme, { page: "x" })).toMatchObject({ page: 1 });
+  });
+
+  it("opens on the page of the selected customer when no page is asked for", async () => {
+    for (let i = 1; i <= 51; i++) await add(acme, { email: `c${String(i).padStart(2, "0")}@example.com` });
+    const last = await add(acme, { email: "zz@example.com" });
+    expect(await customerList(acme, { selected: last })).toMatchObject({ page: 2, from: 51, to: 52 });
+    expect(await customerList(acme, { selected: last, page: "1" })).toMatchObject({ page: 1 });
+  });
+
+  it("is empty for a workspace with no customers", async () => {
+    await add(bolt, { email: "priya@example.com" });
+    expect(await customerList(acme, {})).toEqual({ rows: [], page: 1, from: 0, to: 0, total: 0, previous: null, next: null });
+  });
+});
+
+describe("a customer's page", () => {
+  it("is found only in the customer's own workspace", async () => {
+    const priya = await add(acme, { email: "priya@example.com" });
+    expect(await getCustomer(acme, priya)).not.toBeNull();
+    expect(await getCustomer(bolt, priya)).toBeNull();
+    expect(await getCustomer(acme, "00000000-0000-4000-8000-000000000000")).toBeNull();
+    expect(await getCustomer(acme, "not-an-id")).toBeNull();
+  });
+
+  it("says since when, in the workspace's time zone, with the year only when it isn't this year", () => {
+    const now = new Date("2026-12-22T12:00:00Z");
+    expect(customerSince(new Date("2026-12-21T10:00:00Z"), "Europe/London", now)).toBe("Customer since 21 Dec");
+    // 23:30 in London is already the next day in Tokyo.
+    expect(customerSince(new Date("2026-10-02T23:30:00Z"), "Asia/Tokyo", now)).toBe("Customer since 3 Oct");
+    expect(customerSince(new Date("2025-10-03T10:00:00Z"), "Europe/London", now)).toBe("Customer since 3 Oct 2025");
+  });
+});

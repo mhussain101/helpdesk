@@ -4,9 +4,9 @@ import Link from "next/link";
 import type { ComponentProps, ReactNode, SelectHTMLAttributes } from "react";
 import { Logo } from "./logo";
 
-const fieldEdge = (error: string | undefined) => (error ? "border-2 border-danger" : "border-[1.5px] border-field-border");
+const fieldEdge = (error: ReactNode) => (error ? "border-2 border-danger" : "border-[1.5px] border-field-border");
 
-export const fieldBox = (error: string | undefined) =>
+export const fieldBox = (error: ReactNode) =>
   `h-11.5 min-w-0 rounded-field bg-surface px-4 text-base text-ink outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text ${fieldEdge(
     error,
   )}`;
@@ -46,7 +46,8 @@ export function Field({
 }: {
   label: string;
   name: string;
-  error?: string;
+  /** Usually words; may hold a link too, e.g. "Another customer has that email." with the way to that customer. */
+  error?: ReactNode;
   hint?: ReactNode;
   /**
    * Text at the end of the box, e.g. ".chatnow.help" after a workspace address (#50): what is typed is semibold
@@ -203,10 +204,18 @@ export function SelectField({
 
 // The pill button. Label centred with flex at a fixed height; hover, pressed and keyboard focus as on the
 // canvas "Button states" artboard. With reduced motion the 1 px move and the glow transition are dropped.
-const pill = "inline-flex h-12.5 items-center justify-center rounded-full px-6 text-base leading-none font-semibold whitespace-nowrap";
+const pillShape = "inline-flex items-center justify-center rounded-full leading-none font-semibold whitespace-nowrap";
+const pill = `${pillShape} h-12.5 px-6 text-base`;
+/** The small app button (DESIGN "Shape and depth"): 36 px, in list and pane headers and for Previous and Next; 44 px on a phone. */
+const smallPill = `${pillShape} h-9 px-4 text-sm max-md:h-11`;
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-accent-text";
-const primary = `${pill} ${focusRing} bg-accent text-white transition-[background-color,box-shadow] hover:bg-accent-hover hover:shadow-glow active:translate-y-px active:bg-accent-pressed active:shadow-none motion-reduce:transition-none motion-reduce:hover:shadow-none motion-reduce:active:translate-y-0`;
-export const outlineButtonClass = `${pill} ${focusRing} border-[1.5px] border-accent-text text-accent-text hover:border-accent-text-hover hover:text-accent-text-hover`;
+const primaryLook = `${focusRing} bg-accent text-white transition-[background-color,box-shadow] hover:bg-accent-hover hover:shadow-glow active:translate-y-px active:bg-accent-pressed active:shadow-none motion-reduce:transition-none motion-reduce:hover:shadow-none motion-reduce:active:translate-y-0`;
+const outlineLook = `${focusRing} border-[1.5px] border-accent-text text-accent-text hover:border-accent-text-hover hover:text-accent-text-hover`;
+const primary = `${pill} ${primaryLook}`;
+export const outlineButtonClass = `${pill} ${outlineLook}`;
+
+/** A small button's classes, for a <button> or a link: the primary pill or the outline one. */
+export const smallButtonClass = (variant: "primary" | "outline") => `${smallPill} ${variant === "primary" ? primaryLook : outlineLook}`;
 const busy = `${pill} ${focusRing} cursor-default bg-busy text-white`;
 
 /**

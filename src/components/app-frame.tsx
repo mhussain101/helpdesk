@@ -10,12 +10,15 @@ import { Icon } from "./icon";
 import { YourDetails } from "./your-details";
 
 const inboxIcon = "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z";
+export const customersIcon =
+  "M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.15a3.5 3.5 0 0 1 0 6.7";
 
-/** The areas of the app. Customers joins with its own ticket (#82). */
-type Area = "inbox";
+/** The areas of the app (DESIGN "Rail and avatar menu"): only those that exist. */
+type Area = "inbox" | "customers";
 
 const areas: { area: Area; label: string; href: string; icon: string }[] = [
   { area: "inbox", label: "Inbox", href: "/inbox", icon: inboxIcon },
+  { area: "customers", label: "Customers", href: "/customers", icon: customersIcon },
 ];
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
@@ -109,24 +112,54 @@ function Frame({ current, account, children }: { current: Area; account: Account
 }
 
 /**
- * One pane: a flat card from 768 px; on a phone it fills the screen. list: the 380 px list pane, alone beside the rail
- * under 1024 px. main: the open item, shown from 1024 px.
+ * One pane: a flat card from 768 px; on a phone it fills the screen. list: the 380 px list pane. main: the open item.
+ * From 1024 px both show. Under 1024 px one shows at a time beside the rail: the list, or the main pane once an item
+ * is open (itemOpen, e.g. a customer's page).
  */
-export function Pane({ kind, label, children }: { kind: "list" | "main"; label: string; children: ReactNode }) {
+export function Pane({
+  kind,
+  label,
+  itemOpen = false,
+  children,
+}: {
+  kind: "list" | "main";
+  label: string;
+  itemOpen?: boolean;
+  children: ReactNode;
+}) {
+  const widths =
+    kind === "list"
+      ? itemOpen
+        ? "hidden lg:flex lg:w-95 lg:shrink-0"
+        : "w-full lg:w-95 lg:shrink-0"
+      : itemOpen
+        ? "min-w-0 flex-1 lg:min-w-115"
+        : "hidden min-w-115 flex-1 lg:flex";
   return (
     <section
       aria-label={label}
-      className={`flex min-h-0 flex-col overflow-hidden bg-surface md:rounded-2xl md:border md:border-line ${
-        kind === "list" ? "w-full lg:w-95 lg:shrink-0" : "hidden min-w-115 flex-1 lg:flex"
-      }`}
+      className={`flex min-h-0 flex-col overflow-hidden bg-surface md:rounded-2xl md:border md:border-line ${widths}`}
     >
       {children}
     </section>
   );
 }
 
-/** An empty pane's message: a line in 16 px semibold, a second in 14 px muted, centred (DESIGN "Empty states"). */
-export function EmptyState({ icon = inboxIcon, title, children }: { icon?: string; title: string; children: ReactNode }) {
+/**
+ * An empty pane's message: a line in 16 px semibold, a second in 14 px muted, and at most one button, centred
+ * (DESIGN "Empty states").
+ */
+export function EmptyState({
+  icon = inboxIcon,
+  title,
+  action,
+  children,
+}: {
+  icon?: string;
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-2.5 px-6 py-8 text-center">
       <span className="inline-flex size-12 items-center justify-center rounded-full bg-pill-new text-pill-new-text">
@@ -134,6 +167,7 @@ export function EmptyState({ icon = inboxIcon, title, children }: { icon?: strin
       </span>
       <p className="text-base font-semibold text-ink">{title}</p>
       <p className="max-w-70 text-sm text-muted">{children}</p>
+      {action && <div className="mt-2">{action}</div>}
     </div>
   );
 }
