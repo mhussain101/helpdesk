@@ -236,7 +236,10 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   until those areas exist. From Release 3 the owner and admins also get a **Settings** icon, which opens a full page
   with its own menu, no tickets on screen and "Back to inbox" (baseline §1g).
 - Your avatar (initials) at the bottom opens a menu: your name and email, the workspace name and subdomain,
-  "Your recent sign-ins", Appearance (when its ticket ships), then "Sign out".
+  "Your details", "Your recent sign-ins", Appearance (when its ticket ships), then "Sign out".
+- **Your details** (#81) opens a side sheet (below): First name, Surname and Phone number (Optional), the same
+  fields as onboarding, with **Save changes** and Cancel. No email or team size. Saving shuts it; the avatar and
+  the menu show the new name at once.
 
 ### The list pane
 
@@ -291,9 +294,9 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
 
 ### Side sheets
 
-- **New ticket** and **New customer** open a 480 px side sheet from the right over a `scrim`; full screen on
-  phones. Title (20 px bold) and a Close button at the top, the form, then the primary button and Cancel at the
-  bottom. Escape and Close shut it; nothing is saved.
+- **New ticket**, **New customer** and **Your details** open a 480 px side sheet from the right over a `scrim`;
+  full screen on phones. Title (20 px bold) and a Close button at the top, the form, then the primary button and
+  Cancel at the bottom. Escape and Close shut it; nothing is saved.
 - **New ticket**: Customer email (a known one shows "Known customer: **Priya Shah**" in `success` under it; a new
   one shows "New customer: they're added when you create the ticket." and a Customer name (optional) field), Subject,
   Customer's message (help: "In their words. It shows as their message, marked "Added by Aisha Khan"."), then

@@ -90,18 +90,25 @@ const nameInput = z.object({ firstName: nameField("Enter your first name"), surn
 
 export type NameErrors = Partial<Record<"firstName" | "surname", string>>;
 
+/** The name rules, shared with "Your details" (#81): both required, trimmed, at most 50 characters each. */
+export function parseNames(
+  raw: { firstName: string; surname: string },
+): { ok: true; firstName: string; surname: string } | { ok: false; fieldErrors: NameErrors } {
+  const parsed = nameInput.safeParse(raw);
+  if (parsed.success) return { ok: true, ...parsed.data };
+  const fieldErrors: NameErrors = {};
+  for (const issue of parsed.error.issues) fieldErrors[issue.path[0] as keyof NameErrors] ??= issue.message;
+  return { ok: false, fieldErrors };
+}
+
 export async function saveName(
   db: Db,
   userId: string,
   raw: { firstName: string; surname: string },
 ): Promise<{ ok: true } | { ok: false; fieldErrors: NameErrors }> {
-  const parsed = nameInput.safeParse(raw);
-  if (!parsed.success) {
-    const fieldErrors: NameErrors = {};
-    for (const issue of parsed.error.issues) fieldErrors[issue.path[0] as keyof NameErrors] ??= issue.message;
-    return { ok: false, fieldErrors };
-  }
-  const { firstName, surname } = parsed.data;
+  const parsed = parseNames(raw);
+  if (!parsed.ok) return parsed;
+  const { firstName, surname } = parsed;
   await db
     .update(user)
     .set({ firstName, surname, name: `${firstName} ${surname}`, updatedAt: new Date() })

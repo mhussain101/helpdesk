@@ -1,10 +1,13 @@
 // The app's frame (#80, docs/DESIGN.md "The app (Release 2)"): the 72 px rail on the left from 768 px, or the 64 px
 // bottom bar on a phone, around the panes. The rail holds the ChatNow mark, one icon link per area that exists, and
-// the avatar menu; on a phone, More holds the avatar menu's items.
+// the avatar menu; on a phone, More holds the avatar menu's items. "Your details" (#81) opens from that menu.
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AccountMenu, type AccountMenuProps } from "./account-menu";
+import type { DetailsValues } from "@/features/your-details/actions";
+import { phoneCountries } from "@/lib/phone";
 import { Icon } from "./icon";
+import { YourDetails } from "./your-details";
 
 const inboxIcon = "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z";
 
@@ -17,7 +20,28 @@ const areas: { area: Area; label: string; href: string; icon: string }[] = [
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
 
-export function AppFrame({ current, account, children }: { current: Area; account: AccountMenuProps; children: ReactNode }) {
+export function AppFrame({
+  current,
+  account,
+  details,
+  children,
+}: {
+  current: Area;
+  account: AccountMenuProps;
+  /** What "Your details" opens with (src/features/app-frame/frame-account.ts). */
+  details: DetailsValues;
+  children: ReactNode;
+}) {
+  return (
+    <YourDetails details={details} countries={phoneCountries()}>
+      <Frame current={current} account={account}>
+        {children}
+      </Frame>
+    </YourDetails>
+  );
+}
+
+function Frame({ current, account, children }: { current: Area; account: AccountMenuProps; children: ReactNode }) {
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-page md:flex-row">
       <nav

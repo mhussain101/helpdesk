@@ -46,7 +46,7 @@ function workspaceDatabases(): string[] {
 const style = (element: Locator, property: "color" | "backgroundColor" | "borderTopColor" | "boxShadow" | "fontFamily") =>
   element.evaluate((e, p) => getComputedStyle(e)[p], property);
 
-/** Opens the avatar menu (#80), where the workspace, "Your recent sign-ins" and "Sign out" are: More on a phone. */
+/** Opens the avatar menu (#80), where the workspace, "Your details", "Your recent sign-ins" and "Sign out" are: More on a phone. */
 async function openAccountMenu(page: Page) {
   // Only one of the two is on screen at a time; the other is hidden from the page.
   await page.getByRole("button", { name: /^Your account: / }).or(page.getByRole("button", { name: "More" })).click();
@@ -1204,18 +1204,17 @@ test("the inbox is the app's frame: a rail and avatar menu on a computer, a bott
   await avatar.focus();
   await page.keyboard.press("Enter");
   const menu = page.getByRole("menu", { name: "Your account" });
+  const details = menu.getByRole("menuitem", { name: "Your details" });
   const recent = menu.getByRole("menuitem", { name: "Your recent sign-ins" });
   const signOut = menu.getByRole("menuitem", { name: "Sign out" });
-  await expect(recent).toBeFocused();
+  await expect(details).toBeFocused();
   for (const text of ["Priya Shah", email, "Smoke Test Co", `${subdomain}.localhost`]) {
     await expect(page.getByText(text, { exact: true })).toBeVisible();
   }
-  await page.keyboard.press("ArrowDown");
-  await expect(signOut).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  await expect(recent).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(signOut).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(details).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
   await expect(avatar).toBeFocused();
@@ -1223,6 +1222,7 @@ test("the inbox is the app's frame: a rail and avatar menu on a computer, a bott
   await expect(avatar).toHaveCSS("outline-width", "2px");
 
   // Your recent sign-ins opens from the menu.
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await expect(recent).toBeFocused();
   await page.keyboard.press("Enter");
@@ -1252,7 +1252,111 @@ test("the inbox is the app's frame: a rail and avatar menu on a computer, a bott
   for (const text of ["Priya Shah", email, "Smoke Test Co", `${subdomain}.localhost`]) {
     await expect(page.getByText(text, { exact: true })).toBeVisible();
   }
+  await expect(menu.getByRole("menuitem", { name: "Your details" })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Your recent sign-ins" })).toBeVisible();
   await menu.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
+});
+
+test("a staff member changes their name and phone in Your details, and the avatar shows them at once", { tag: "@TC-81-01" }, async ({
+  page,
+}) => {
+  const email = `details-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await signUp(page, email);
+  // Onboarding names the owner Priya Shah and skips the phone.
+  await verify(page, await linkFor(email));
+
+  // The sheet opens from the avatar menu with the names, no phone, and no email or team size to change.
+  const avatar = page.getByRole("button", { name: "Your account: Priya Shah" });
+  await avatar.click();
+  await page.getByRole("menuitem", { name: "Your details" }).click();
+  const sheet = page.getByRole("dialog", { name: "Your details" });
+  await expect(sheet).toBeVisible();
+  expect((await sheet.boundingBox())!.width).toBe(480);
+  const firstName = sheet.getByLabel("First name");
+  const surname = sheet.getByLabel("Surname");
+  const country = sheet.getByLabel("Country");
+  const number = sheet.getByLabel("Number");
+  await expect(firstName).toBeFocused();
+  await expect(firstName).toHaveValue("Priya");
+  await expect(surname).toHaveValue("Shah");
+  await expect(country).toHaveValue("GB");
+  await expect(number).toHaveValue("");
+  await expect(sheet.getByRole("textbox")).toHaveCount(3);
+  await expect(sheet.getByText(email)).toHaveCount(0);
+  await expect(sheet.getByText(/team/i)).toHaveCount(0);
+
+  // Onboarding's rules and words: every bad field is refused, nothing typed is lost, focus goes to the first.
+  await firstName.fill("  ");
+  await number.fill("030 1234567");
+  await sheet.getByRole("button", { name: "Save changes" }).click();
+  await expect(sheet.getByText("Enter your first name")).toBeVisible();
+  await expect(sheet.getByText("Enter a valid phone number")).toBeVisible();
+  await expect(firstName).toBeFocused();
+  await expect(number).toHaveValue("030 1234567");
+  await firstName.fill("a".repeat(51));
+  await sheet.getByRole("button", { name: "Save changes" }).click();
+  await expect(sheet.getByText("Use 50 characters or fewer")).toBeVisible();
+
+  // A good save shuts the sheet, and the avatar and its menu show the new name at once.
+  await firstName.fill("Aisha");
+  await surname.fill("Khan");
+  await number.fill("020 7946 0000");
+  await sheet.getByRole("button", { name: "Save changes" }).click();
+  await expect(sheet).toHaveCount(0);
+  const renamed = page.getByRole("button", { name: "Your account: Aisha Khan" });
+  await expect(renamed).toHaveText("AK");
+  await expect(renamed).toBeFocused();
+  await renamed.click();
+  await expect(page.getByRole("menu", { name: "Your account" })).toBeVisible();
+  await expect(page.getByText("Aisha Khan", { exact: true })).toBeVisible();
+
+  // The saved phone opens with its own country; another country's number is saved for that country.
+  await page.getByRole("menuitem", { name: "Your details" }).click();
+  await expect(number).toHaveValue("+44 20 7946 0000");
+  await expect(country).toHaveValue("GB");
+  await country.selectOption("DE");
+  await number.fill("030 1234567");
+  await sheet.getByRole("button", { name: "Save changes" }).click();
+  await expect(sheet).toHaveCount(0);
+  await renamed.click();
+  await page.getByRole("menuitem", { name: "Your details" }).click();
+  await expect(country).toHaveValue("DE");
+  await expect(number).toHaveValue("+49 30 1234567");
+
+  // Cancel and Escape change nothing.
+  await surname.fill("Changed");
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(renamed).toBeFocused();
+  await renamed.click();
+  await page.getByRole("menuitem", { name: "Your details" }).click();
+  await expect(surname).toHaveValue("Khan");
+  await surname.fill("Changed");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(renamed).toHaveText("AK");
+
+  // Clearing the phone removes it; it stays gone after a reload.
+  await renamed.click();
+  await page.getByRole("menuitem", { name: "Your details" }).click();
+  await number.fill("");
+  await sheet.getByRole("button", { name: "Save changes" }).click();
+  await expect(sheet).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("button", { name: "Your account: Aisha Khan" }).click();
+  await page.getByRole("menuitem", { name: "Your details" }).click();
+  await expect(number).toHaveValue("");
+  await sheet.getByRole("button", { name: "Close" }).click();
+
+  // On a phone it opens from More, full screen.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Your details" }).click();
+  await expect(sheet).toBeVisible();
+  expect((await sheet.boundingBox())!.width).toBe(375);
+  await expect(firstName).toHaveValue("Aisha");
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("button", { name: "More" })).toBeFocused();
 });

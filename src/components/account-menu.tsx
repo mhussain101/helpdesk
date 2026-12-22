@@ -1,12 +1,13 @@
 "use client";
-// The avatar menu (#80, docs/DESIGN.md "Rail and avatar menu"): who you are, your workspace, "Your recent sign-ins"
-// and "Sign out". On a phone the same menu opens from More in the bottom bar. A WAI-ARIA menu button: Enter, Space or
+// The avatar menu (#80, docs/DESIGN.md "Rail and avatar menu"): who you are, your workspace, "Your details" (#81),
+// "Your recent sign-ins" and "Sign out". On a phone the same menu opens from More in the bottom bar. A WAI-ARIA menu button: Enter, Space or
 // the arrows open it on an item, the arrows, Home and End move, Escape and Tab close it, and focus returns to the
 // button that opened it.
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { signOutAction } from "@/features/auth/actions";
 import { Icon } from "./icon";
+import { useOpenDetails } from "./your-details";
 
 export type AccountMenuProps = {
   initials: string;
@@ -33,6 +34,7 @@ export function AccountMenu({ trigger, ...person }: AccountMenuProps & { trigger
   const menu = useRef<HTMLUListElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const menuId = useId();
+  const openDetails = useOpenDetails();
 
   const close = (refocus: boolean) => {
     setOpen(false);
@@ -131,6 +133,20 @@ export function AccountMenu({ trigger, ...person }: AccountMenuProps & { trigger
             onKeyDown={onMenuKey}
             className="flex flex-col gap-0.5 border-t border-line pt-2"
           >
+            <MenuItem>
+              <button
+                type="button"
+                role="menuitem"
+                tabIndex={-1}
+                className={itemClass}
+                onClick={() => {
+                  setOpen(false);
+                  openDetails(button.current);
+                }}
+              >
+                Your details
+              </button>
+            </MenuItem>
             <MenuItem>
               <Link href="/recent-sign-ins" role="menuitem" tabIndex={-1} className={itemClass} onClick={() => setOpen(false)}>
                 Your recent sign-ins
