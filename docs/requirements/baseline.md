@@ -374,8 +374,8 @@ Answers to `docs/research/zendesk/admin-center.md` §6, and the last contradicti
 - **Agent**: manages tickets. **Admin**: an agent who also has Settings (agents, groups, fields, rules, shared views
   and macros). **Owner**: one per workspace, an admin who alone changes the workspace's name, time zone and subdomain,
   sets how long data is kept, handles billing, adds or removes admins, transfers ownership, deletes the workspace,
-  downloads all its data and grants the operator access. Admins see the owner's settings read-only, except Delete
-  workspace, which they don't see (§1f).
+  downloads all its data and grants the operator access. Admins see the owner's settings read-only, except the
+  workspace's time zone and Delete workspace (§1f), which they don't see.
 - **One email belongs to one workspace**, whether owner, admin or agent (amends ADR-0001). An admin who invites an
   email already used in another workspace isn't told; that person is emailed that they need a different address.
 
@@ -400,8 +400,8 @@ Answers to `docs/research/zendesk/admin-center.md` §6, and the last contradicti
 **Release 3**
 
 - **Settings**: a full page at `<subdomain>.chatnow.help/settings` with its own menu and no tickets on screen, opened
-  from a Settings icon, left with "Back to inbox". Owner and admins only. Opens on "Workspace" (name, subdomain, time
-  zone, data region read-only). No home page and no settings search. Personal things stay in the avatar menu.
+  from a Settings icon, left with "Back to inbox". Owner and admins only. Opens on "Workspace" (name, subdomain, data
+  region read-only, and the time zone, shown to the owner only). No home page and no settings search. Personal things stay in the avatar menu.
 - **What a subdomain opens**: a simple page with "Contact us" (the web form) and "Sign in" at the top right, until the
   help centre replaces it in Release 8. The help centre needs no sign-in; signing in shows a customer the articles
   their login gives them access to. An agent already signed in goes straight to the inbox until Release 8, then sees
@@ -409,7 +409,9 @@ Answers to `docs/research/zendesk/admin-center.md` §6, and the last contradicti
 - **Separate sign-in pages** for customers and for agents, as Zendesk has; the customer page links to the other with
   "Agent? Sign in here". The same email can be an agent's login and a customer's.
 - **Customer logins**: the same password rule as agents, no two-factor, signed out after 30 days idle.
-- **Personal time zone for customers**, chosen in their profile; the workspace's time zone until they choose.
+- **The workspace's time zone** is still asked at sign-up (D74). Only the owner sees or changes it. It is for business
+  hours, SLAs and rules (Release 7), never for showing times to other people.
+- **Personal time zone for customers**, chosen in their profile; their browser's time zone until they choose.
 - **Email**: several addresses can forward in; all replies come from one address, sender "Acme Support", with the
   agent's first name in the footer. Automatic emails have fixed wording. No Gmail connector.
 - **Web form**: the sender confirms their email before the request becomes a ticket. "Check your email to send your
@@ -427,9 +429,9 @@ Answers to `docs/research/zendesk/admin-center.md` §6, and the last contradicti
   when a new one signs in.
 - An admin can send an agent a password reset email, or set a password, which the agent must change at their next
   sign-in. Setting one emails the agent, signs them out everywhere and is recorded.
-- **Personal time zone for agents, admins and the owner** in "Your details"; the workspace's time zone until they
-  choose. It changes only how times are shown to them: business hours, SLAs and rules use the workspace's. One
-  24-hour clock for everyone.
+- **Personal time zone for agents, admins and the owner** in "Your details"; their browser's time zone until they
+  choose. It changes only how times are shown to them ("Your recent sign-ins" included, amending §1b): business
+  hours, SLAs and rules use the workspace's. One 24-hour clock for everyone.
 - Agents and admins stay signed out after 12 hours idle: fixed, no hard cap, no warning (answers §8 q13).
 - No agent aliases: customers see the first name only.
 

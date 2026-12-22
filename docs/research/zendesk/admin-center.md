@@ -769,13 +769,13 @@ answers (section 6, baseline §1g) have since changed several rows.
 1. Settings home: one admin area separate from the inbox (Zendesk Admin Center), or settings pages inside the app's navigation? Who sees it: owner and admins only?
    **Owner (21 Dec 2026): settings pages inside the app, on their own full page at `<subdomain>.chatnow.help/settings` with their own menu, opened from a Settings icon and left with "Back to inbox". Owner and admins only; agents don't see the icon. From Release 3.**
 2. Admin home page: show anything (workspace address, data region, usage, unused rules), or open straight on the settings list?
-   **Owner (21 Dec 2026): no home page. Settings opens on its first page, "Workspace": name, subdomain, time zone and data region (read-only).**
+   **Owner (21 Dec 2026): no home page. Settings opens on its first page, "Workspace": name, subdomain, data region (read-only) and, for the owner only, time zone.**
 3. Settings search across admin pages: in?
    **Owner (21 Dec 2026): no, until the menu is too long to scan.**
 4. Workspace address rename: allowed, by the owner only, and does the old address redirect for a while (Zendesk: no redirect)?
    **Owner (21 Dec 2026): yes, the owner only, from Release 3. The old subdomain redirects everyone (customers, agents and admins) for 90 days and stays reserved for that time.**
 5. Workspace time zone after sign-up: can the owner or admins change it? Personal time zones for staff and customers? A 12/24-hour clock choice?
-   **Owner (21 Dec 2026): only the owner changes the workspace's time zone. Agents, admins and customers can each choose a personal time zone in their own profile (22 Dec). 24-hour clock for everyone, no choice.**
+   **Owner (21 Dec 2026): only the owner sees and changes the workspace's time zone, which is for business hours, SLAs and rules (Release 7). Agents, admins and customers see times in their own time zone: their browser's, until they choose one in their profile (22 Dec). 24-hour clock for everyone, no choice.**
 6. Transfer of ownership: a screen in Release 4 (Slice 5 needs it before the owner can be demoted), or a runbook until V1 (§8 q9)? To any admin, or must the new owner have 2FA?
    **Owner (21 Dec 2026, baseline §1f): a screen in Release 4, owner only, to an active admin (who has two-factor); password and code re-entered; old owner becomes an admin.**
 7. Deleting a workspace: a self-serve button for the owner, and with what grace period before data is gone (Zendesk: 90 days, then 40 more)?
