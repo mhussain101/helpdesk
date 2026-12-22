@@ -49,45 +49,111 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] #50 The new sign-up page: violet panel, address pill (§1c). *After #49.*
 
 ## Release 2: Tickets (≈ week 2)
-*An agent can run their support from this. Decisions from the Release 2 grilling (21 Dec) are in `docs/requirements/baseline.md` §1d and ADR-0002. The design session for the app's layout is done (21 Dec): `docs/DESIGN.md` "The app (Release 2)" and the canvas linked there. Next: `/to-spec`. Building starts once Release 1b is merged.*
+*An agent can run their support from this. Spec: issue #73. Tickets #75–#94. Decisions are in `docs/requirements/baseline.md` §1d to §1g and §1j, and ADR-0002; the layout is in `docs/DESIGN.md` "The app (Release 2)".*
+*Can start at once: #75, #76, #77.*
 
-- [ ] A database for each workspace, made when its email is verified (ADR-0002)
-- [ ] Create a ticket for a customer; gapless per-workspace ticket numbers from #1
-- [ ] Inbox list with status badges, status filter, sortable, 50 per page (WS-01)
-- [ ] Ticket page: public reply vs internal note, clearly different; "Not emailed" until Release 3 (WS-03)
-- [ ] Statuses New, Open, Pending, On-hold, Solved (Closed comes with rules); priority, assignee
-- [ ] Ticket history in the timeline (who, what, when, before and after) (TKT-02)
-- [ ] Customer page and Customers list, with a New customer button (WS-08)
-- [ ] Search tickets and customers (TKT-08)
-- [ ] Soft delete + 30-day restore, then deleted for good (TKT-09)
-- [ ] Data region at sign-up: EU or UK. *After the workspace databases and #50. Owner: create the London Neon project and add its connection string in Vercel before merge.*
+- [ ] #75 Each workspace gets its own database (TEN-02, ADR-0002, §1d).
+- [ ] #76 Sign-up says "Subdomain" (TEN-01, §1g).
+- [ ] #77 Onboarding: name, phone and team size (§1e).
+- [ ] #78 Work and sign in at your own subdomain (§1g, IAM-01, D16, D81). *After #75.* *Owner: add the wildcard domain `*.chatnow.help` in Vercel before merge.*
+- [ ] #79 "Forgot your subdomain?" sends a reminder (§1g). *After #78.*
+- [ ] #80 The app frame: rail, avatar menu and phone bar (§1d, WS-01). *After #77.*
+- [ ] #81 "Your details" in the avatar menu (§1e). *After #80.*
+- [ ] #82 Customers list and New customer (WS-08, §1d, §1e). *After #75, #80.*
+- [ ] #83 Edit a customer (WS-08, §1e, §1f). *After #82.*
+- [ ] #84 Create a ticket and open it (TKT-01, TKT-02, WS-01, §1d). *After #82.*
+- [ ] #85 A customer's tickets on their page (WS-08, §1d). *After #84.*
+- [ ] #86 Change a ticket's status, priority, assignee and subject (TKT-01, TKT-02, §1d, §1e). *After #84.*
+- [ ] #87 Reply to a ticket or add an internal note (WS-03, TKT-01, TKT-02, §1d). *After #86.*
+- [ ] #88 Customer panel and Change customer (WS-08, TKT-02, §1d). *After #86.*
+- [ ] #89 Inbox status filter, sorting and pages (WS-01, §1d). *After #86.*
+- [ ] #90 Sample ticket and guided first reply (§1e). *After #77, #87.*
+- [ ] #91 Search tickets and customers (TKT-08, §1d). *After #84.*
+- [ ] #92 Delete a ticket, undo and restore (TKT-09, TKT-02, §1d). *After #89.*
+- [ ] #93 Deleted tickets are gone for good after 30 days (TKT-09, §1d). *After #92.*
+- [ ] #94 Choose your data region at sign-up (§1d, ADR-0002). *After #75.* *Owner: create the London Neon project and add its connection string in Vercel before merge.*
 
 ## Release 3: Email in and out (≈ weeks 3–4). **First version a team could use.**
 
-- [ ] Public web form creates a ticket; bot check; rate limit (WEB-01)
+- [ ] Settings page for the owner and admins; the owner can change the name, time zone and subdomain (90-day redirect) (baseline §1g)
+- [ ] The subdomain's customer page: "Contact us" and "Sign in", with separate customer and agent sign-in pages (baseline §1g)
+- [ ] Public web form creates a ticket once the sender confirms their email; bot check; rate limit (WEB-01, baseline §1g)
 - [ ] Requester gets an email with `[#101]`; agent replies are emailed (EML-03)
 - [ ] Inbound address per workspace: forwarded emails become tickets, replies thread onto them (EML-01, EML-02)
 - [ ] Spam and auto-reply "suspended" queue (EML-04)
 - [ ] Send from the business's own verified domain (SPF/DKIM)
-- [ ] Attachments (TKT-04)
-- [ ] Customer portal: see my requests and reply (WEB-03, WEB-05)
+- [ ] Attachments, 50 MB a file (TKT-04 as amended, baseline §1h)
+- [ ] Customer portal: see my requests, reply, mark one as solved, and choose a personal time zone (WEB-03, WEB-05, baseline §1g, §1i)
+- [ ] A customer reply reopens a Pending or Solved ticket; CCs; mark as spam and suspend the customer (baseline §1e)
 
 ## Release 4: A team (≈ week 5)
 - [ ] Invite agents (7-day link), roles (owner, admin, agent), deactivate (IAM-07)
 - [ ] Two-factor (TOTP) for staff, recovery codes (IAM-02, D75)
 - [ ] Groups and per-agent ticket scope (ADM-01, IAM-06)
+- [ ] Your devices, new-device emails, signing others out, and admins resetting or setting an agent's password (baseline §1g)
+- [ ] A personal time zone in "Your details" (baseline §1g)
+- [ ] Collision detection (WS-04) and followers (baseline §1e)
+- [ ] Transfer ownership, and Delete workspace with 30 days to restore (baseline §1f)
 
 ## Release 5: Work the queue faster (≈ week 6)
 - [ ] Views (starter set + personal/shared) (RUL-01)
 - [ ] Macros (RUL-02)
 - [ ] Custom fields for tickets and customers; admins choose which forms and screens show each one (ADM-03, baseline §1d)
 - [ ] Bulk update (TKT-06)
+- [ ] Merge tickets (TKT-07) and merge customers; organisations; manual tags (baseline §1e)
+- [ ] Import customers, organisations and tags from a spreadsheet (baseline §1g)
+- [ ] Tags on customers and organisations, copied to their new tickets; drop-down choices that add a tag (baseline §1f)
 
 ## Release 6: Live chat (≈ weeks 7–9)
-Your differentiator ("chat in every plan"). Its own grilling session first: it has the most open questions (baseline §8, items 5–7).
+Your differentiator ("chat in every plan"). The Zendesk chat research questions were answered on 22 Dec (baseline §1h, `docs/research/zendesk/chat.md` §6); the Release 6 grilling covers what they leave open, then a design session for the widget and the chat tabs.
 
-## Release 7: Rules, business hours, SLAs · Release 8: Knowledge base · Release 9: AI assist · Release 10: Privacy/audit/retention · Release 11: Reports, webhooks, Slack, onboarding
-In that order unless customer conversations say otherwise.
+- [ ] Widget: one script tag, brand colour, title, logo, launcher left or right, hide-launcher setting, domain allowlist, live preview, "This chat is recorded", "Powered by ChatNow" (CHT-01, baseline §1h)
+- [ ] Customers chat in real time: plain text up to 4,000 characters, typing indicators, attachments (50 MB), card numbers masked (CHT-05, baseline §1h)
+- [ ] Chats and tickets in one inbox: "Waiting" or the agent's name, an Ended filter, no conversation statuses (WS-09, baseline §1h)
+- [ ] Agent statuses Online, Transfer only, Away, Offline; offers with Accept or Pass; Take chat; new-chat sound and notification (CHT-04, baseline §1h)
+- [ ] Open chats as tabs across the top of the open item, with ticket tabs (baseline §1e, §1h)
+- [ ] Pre-chat form: name, email and up to 3 custom fields; a drop-down choice can pick the group (C2a, baseline §1h)
+- [ ] Offline form: name, email, message and up to 3 custom fields, confirmed by email, becomes a ticket (CHT-08, baseline §1h)
+- [ ] Ending: by the agent, "End chat" in the widget, silence (3 to 15 minutes), visitor left after 10 minutes; rating (C5a, CHT-12, baseline §1f, §1h)
+- [ ] Turn a chat into one or more tickets, each with the whole transcript; "Ask for email" (C1a–C1c, CHT-11, baseline §1h)
+- [ ] Transfers to an agent or a group, with a note; chat routed to a group (baseline §1h)
+- [ ] Customer panel: pages viewed during the chat, browser, device, country; signed identity links the customer (IAM-08, baseline §1h)
+- [ ] Widget JavaScript API: open, close, show, hide, identify, prefill, setGroup, unread count (baseline §1h)
+- [ ] Block a customer's IP for 30 days; suspended customers flagged; macros with "/" in chat (CHT-09, baseline §1h)
+
+## Release 7: Rules, business hours, SLAs
+Also follow-up tickets and satisfaction surveys (baseline §1e). Its rules route by tag (set the group) (baseline §1f). From the chat research (baseline §1h): the widget goes offline outside business hours.
+
+## Release 8: Knowledge base and help centre
+The Zendesk Knowledge research questions were answered on 22 Dec (baseline §1i, `docs/research/zendesk/knowledge.md` §6); the Release 8 grilling covers what they leave open.
+
+- [ ] Categories and sections (no nesting), each public, signed-in customers or agents only; manual order with drag and Move up/down (KB-01, baseline §1i)
+- [ ] "Can edit the help centre": admins always, agents by a per-agent switch, on by default; only admins change structure and languages (baseline §1i)
+- [ ] Write and publish an article in Markdown with a preview: tables, code, Note and Warning callouts, YouTube (no-cookie) and Vimeo embeds, images and files (50 MB, 20 per article) (KB-02, baseline §1i)
+- [ ] Archive with restore, and delete for good from the Archived list (KB-02, baseline §1i)
+- [ ] Revisions: every save kept, compare, restore as a new draft (KB-03, baseline §1i)
+- [ ] The public help centre: logo and colour, "Popular articles" (up to 6 promoted), other articles in the section, "Powered by ChatNow", sitemap; a "Help centre" switch, off until an admin turns it on (KB-06, baseline §1i)
+- [ ] Search: results with a category filter, and up to 5 titles as you type (KB-05, baseline §1i)
+- [ ] "Was this helpful?" once per IP per day, with a "No" comment only editors see; views, votes and comments in the article list (KB-07, baseline §1f, §1i)
+- [ ] Languages: human translations with statuses, a language menu, URL then profile then browser, "not available in your language" notice, hreflang (KB-04, baseline §1i)
+- [ ] Articles from the reply box: insert a link or the text (KB-08)
+- [ ] Create an article from a ticket; "Article requests" list for requests and flags (baseline §1i)
+- [ ] Web form suggests up to 3 articles (WEB-02)
+- [ ] "Show chat on your help centre", on by default (baseline §1h)
+
+## Release 9: AI assist · Release 9b: AI agent for customers · Release 10: Privacy/audit/retention · Release 11: Reports, webhooks, Slack, onboarding
+In that order unless customer conversations say otherwise. Release 11 also brings external IDs (baseline §1e) and "Searches with no results" in the reports (baseline §1i). Release 9b answers customers only from published help-centre articles, chat first, with onboarding's "Tell us about your business" step (baseline §1f). From the chat research (baseline §1h): Release 10 lets an admin delete a single conversation and masks card numbers in tickets; Release 11 brings chat reports and the three conversation webhooks without message text.
+
+## Go-live (after Release 11). **Selling starts here.**
+*Its own grilling first. "Version 1" means this release (baseline §1g).*
+
+- [ ] Plans and payment, owner only; no trial, a business pays from day one; prices and any limits; legal pages. The Pro plan can remove "Powered by ChatNow" from the widget (baseline §1h)
+- [ ] Test workspaces deleted (30 days' notice); unpaid workspaces deleted 30 days after sign-up
+- [ ] Operator dashboard on `chatnow.help`: counts only
+- [ ] Operator access to a workspace, granted by its owner for a limited time
+- [ ] Virus scanner for attachments
+
+After go-live: Google, Microsoft and single sign-on for agents and admins; help-centre review and approval, custom domain, machine translation and AI writing help (baseline §1i); a public API, including a conversations API like Zendesk's and webhooks with message text, opt-in (baseline §1h); a record of who viewed what, as a paid extra.
 
 ## Release 12: More data regions
 *Firm up closer to the time (ADR-0002).* The other Neon regions in the sign-up list: US East (N. Virginia, Ohio), US West (Oregon), Asia Pacific (Singapore, Sydney), South America (São Paulo). Each with an app region near it, so pages stay fast.
@@ -98,8 +164,8 @@ In that order unless customer conversations say otherwise.
 
 | Decision | Needed by | Default if you don't decide |
 | --- | --- | --- |
-| Product name and domain | Before Release 3 (workspace addresses start serving pages) | Working name **ChatNow** on test domain `chatnow.help`. Domain and sender are settings, so the swap needs no code change. "Axon" was considered and dropped (trademark risk). |
+| Product name and domain | Before Release 3 (customers start using the subdomains; agents use them from Release 2) | Working name **ChatNow** on test domain `chatnow.help`. Domain and sender are settings, so the swap needs no code change. "Axon" was considered and dropped (trademark risk). |
 | Owner must set up two-factor before first use? | Decided | No. Two-factor arrives for everyone in Release 4. |
 | Hosting region (EU) | Decided | Vercel functions `fra1` + Neon Frankfurt (`eu-central-1`); Resend in Ireland (`eu-west-1`). Workspace data in EU or UK, chosen at sign-up (ADR-0002) |
-| Pricing | Before the first real customer | Not needed to build |
-| Chat open questions (baseline §8, items 5–7) | Release 6 grilling | |
+| Pricing | Go-live release grilling | Not needed before it |
+| Chat open questions (baseline §8, items 5–7) | Decided (22 Dec, baseline §1h) | |

@@ -178,9 +178,9 @@ With reduced motion asked for, the 1 px move and the glow transition are dropped
   first key: a red X and red text until met, then a green tick and green text. Screen readers hear
   "(done)" / "(not yet)" through a polite live region. The data-breach check is not in the list; it shows
   only as an error after submit.
-- **Workspace address**: the name in 16 px semibold, then ".chatnow.help" in `muted`. A long name is cut
-  off before the suffix, never under it; the full address is written out below ("northwind-….chatnow.help
-  is available"). The Available / Taken pill sits on the label row, to the right of "Workspace address".
+- **Subdomain** (labelled "Workspace address" until its Release 2 ticket ships, baseline §1g): the name in 16 px
+  semibold, then ".chatnow.help" in `muted`. A long name is cut off before the suffix, never under it; the full address is written out below ("northwind-….chatnow.help
+  is available"). The Available / Taken pill sits on the label row, to the right of the label.
   When taken, the field also shows the error "That address is taken".
 
 - **Email field help** (#46, owner 21 Dec 2026): the rest of a provider's domain in `muted` grey inside the field,
@@ -231,8 +231,9 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
 
 - The ChatNow mark at the top, then **Inbox** and **Customers** as icon links (with their names as labels and a
   tooltip; the current one has `aria-current="page"`, the `selected-row` fill and `accent-text` icon). Nothing else
-  until those areas exist.
-- Your avatar (initials) at the bottom opens a menu: your name and email, the workspace name and address,
+  until those areas exist. From Release 3 the owner and admins also get a **Settings** icon, which opens a full page
+  with its own menu, no tickets on screen and "Back to inbox" (baseline §1g).
+- Your avatar (initials) at the bottom opens a menu: your name and email, the workspace name and subdomain,
   "Your recent sign-ins", Appearance (when its ticket ships), then "Sign out".
 
 ### The list pane
