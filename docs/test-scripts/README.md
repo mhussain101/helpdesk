@@ -60,3 +60,5 @@ Expected: …
 - **Workspace names and subdomains** start with `qa-`, e.g. `qa-r{N}-tc401`.
 - **Password**: any password of 10 or more characters that you note for the case.
 - **"A private window"** means a new private or incognito window, which shares no sign-in with your other windows.
+- **"A verified account"** in a case's preconditions has also finished "Set up your helpdesk" (#77): after opening
+  its verification link, go through the steps (any first name and surname, Skip, any team size).

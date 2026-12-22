@@ -43,6 +43,24 @@ async function signIn(page: Page, email: string) {
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
+/** Onboarding (#77): the steps a newly verified owner goes through, from the first one, to the inbox. */
+async function onboard(page: Page) {
+  await expect(page).toHaveURL(/\/onboarding\/name$/);
+  await page.getByLabel("First name").fill("Priya");
+  await page.getByLabel("Surname").fill("Shah");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("radio", { name: "2–5" }).check();
+  await page.getByRole("button", { name: "Go to your inbox" }).click();
+  await expect(page).toHaveURL(/\/inbox$/);
+}
+
+/** Opens the verification link in the browser that signed up, which signs it in, then onboards to the inbox. */
+async function verify(page: Page, link: string) {
+  await page.goto(link);
+  await onboard(page);
+}
+
 test("a new owner can sign up, verify, sign out and sign back in", { tag: ["@TC-0-01", "@TC-75-01"] }, async ({ page }) => {
   const email = `owner-${Date.now()}@example.com`;
   const databasesBefore = workspaceDatabases();
@@ -55,9 +73,8 @@ test("a new owner can sign up, verify, sign out and sign back in", { tag: ["@TC-
   await expect(page).toHaveURL(/\/check-email/);
   expect(workspaceDatabases()).toEqual(databasesBefore);
 
-  await page.goto(await linkFor(email));
-  await expect(page).toHaveURL(/\/inbox$/);
-  await expect(page.getByText("Smoke Test Co")).toBeVisible();
+  await verify(page, await linkFor(email));
+  await expect(page.getByText("Smoke Test Co", { exact: true })).toBeVisible();
   await expect(page.getByText("No tickets yet.")).toBeVisible();
   // Verifying made exactly one workspace database (TC-75-01).
   const databasesAfter = workspaceDatabases();
@@ -67,9 +84,99 @@ test("a new owner can sign up, verify, sign out and sign back in", { tag: ["@TC-
   await expect(page).toHaveURL(/\/sign-in$/);
   await signIn(page, email);
   await expect(page).toHaveURL(/\/inbox$/);
-  await expect(page.getByText("Smoke Test Co")).toBeVisible();
+  await expect(page.getByText("Smoke Test Co", { exact: true })).toBeVisible();
   // Signing in again and opening the inbox uses the same one.
   expect(workspaceDatabases()).toEqual(databasesAfter);
+});
+
+test("a new owner sets up their helpdesk in three steps before the inbox opens", { tag: "@TC-77-01" }, async ({
+  page,
+  browser,
+}: {
+  page: Page;
+  browser: Browser;
+}) => {
+  const email = `onboard-${Date.now()}@example.com`;
+  await signUp(page, email);
+  await page.goto(await linkFor(email));
+  const next = (on: Page) => on.getByRole("button", { name: "Next", exact: true });
+
+  // Step 1, and the app stays closed until all three steps are done.
+  await expect(page).toHaveURL(/\/onboarding\/name$/);
+  await expect(page.getByRole("heading", { name: "Set up your helpdesk" })).toBeVisible();
+  await expect(page.getByText("Step 1 of 3")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  for (const closed of ["/inbox", "/recent-sign-ins", "/onboarding/team-size"]) {
+    await page.goto(closed);
+    await expect(page).toHaveURL(/\/onboarding\/name$/);
+  }
+
+  // Each name rule has its own message, and the names are trimmed.
+  await next(page).click();
+  await expect(page.getByText("Enter your first name")).toBeVisible();
+  await expect(page.getByText("Enter your surname")).toBeVisible();
+  await page.getByLabel("First name").fill("x".repeat(51));
+  await page.getByLabel("Surname").fill("  Shah  ");
+  await next(page).click();
+  await expect(page.getByText("Use 50 characters or fewer")).toBeVisible();
+  await page.getByLabel("First name").fill("  Priya ");
+  await next(page).click();
+
+  // Step 2. On another device, from a French IP address, signing in resumes here, with France pre-selected.
+  await expect(page).toHaveURL(/\/onboarding\/phone$/);
+  const elsewhere = await (await browser.newContext({ extraHTTPHeaders: { "x-vercel-ip-country": "FR" } })).newPage();
+  await elsewhere.goto("/sign-in");
+  await signIn(elsewhere, email);
+  await expect(elsewhere).toHaveURL(/\/onboarding\/phone$/);
+  await expect(elsewhere.getByRole("combobox", { name: "Country" })).toHaveValue("FR");
+
+  // Here the visitor's country isn't known: the United Kingdom.
+  await expect(page.getByRole("heading", { name: "Thanks, Priya. What's your phone number?" })).toBeVisible();
+  await expect(page.getByText("Step 2 of 3")).toBeVisible();
+  await expect(page.getByText("Optional")).toBeVisible();
+  const country = page.getByRole("combobox", { name: "Country" });
+  const number = page.getByRole("textbox", { name: "Number" });
+  await expect(country).toHaveValue("GB");
+  await number.fill("12345");
+  await number.press("Enter");
+  await expect(page.getByText("Enter a valid phone number")).toBeVisible();
+  // A number valid only in Germany is refused for the United Kingdom and accepted for Germany.
+  await number.fill("030 1234567");
+  // The message is already showing, so wait for this answer before changing the country.
+  await Promise.all([page.waitForResponse((r) => r.request().method() === "POST"), next(page).click()]);
+  await expect(page.getByText("Enter a valid phone number")).toBeVisible();
+  await country.selectOption("DE");
+  await next(page).click();
+
+  // Step 3: Go to your inbox waits for a team size.
+  await expect(page).toHaveURL(/\/onboarding\/team-size$/);
+  await expect(page.getByRole("heading", { name: "How many people will answer customers at Smoke Test Co?" })).toBeVisible();
+  const go = page.getByRole("button", { name: "Go to your inbox" });
+  await expect(go).toBeDisabled();
+
+  // Back shows the earlier answers: the number in its own country, then the names.
+  await page.getByRole("link", { name: "Back" }).click();
+  await expect(page).toHaveURL(/\/onboarding\/phone$/);
+  await expect(country).toHaveValue("DE");
+  await expect(number).toHaveValue("+49 30 1234567");
+  await page.getByRole("link", { name: "Back" }).click();
+  await expect(page.getByLabel("First name")).toHaveValue("Priya");
+  await expect(page.getByLabel("Surname")).toHaveValue("Shah");
+  await next(page).click();
+  await next(page).click();
+
+  await page.getByRole("radio", { name: "6–10" }).check();
+  await expect(go).toBeEnabled();
+  await go.click();
+  await expect(page).toHaveURL(/\/inbox$/);
+  await expect(page.getByText("Smoke Test Co", { exact: true })).toBeVisible();
+
+  // Done once, and never again, on either device.
+  await page.goto("/onboarding/name");
+  await expect(page).toHaveURL(/\/inbox$/);
+  await elsewhere.goto("/inbox");
+  await expect(elsewhere).toHaveURL(/\/inbox$/);
 });
 
 test("the link opened in another browser verifies but still needs the password", { tag: "@TC-4-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
@@ -86,7 +193,7 @@ test("the link opened in another browser verifies but still needs the password",
   await expect(other).toHaveURL(/\/sign-in$/);
   await other.goBack();
   await signIn(other, email);
-  await expect(other).toHaveURL(/\/inbox$/);
+  await onboard(other);
 });
 
 test("signing in before verifying shows the holding page", { tag: "@TC-4-02" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
@@ -102,10 +209,10 @@ test("signing in before verifying shows the holding page", { tag: "@TC-4-02" }, 
   await expect(other.getByRole("heading", { name: "Check your email" })).toBeVisible();
   await expect(other.getByText(email)).toBeVisible();
 
-  // Verifying (here in the sign-up browser) opens the inbox for the signed-in second browser too.
+  // Verifying (here in the sign-up browser) opens the app for the signed-in second browser too, at onboarding.
   await page.goto(await linkFor(email));
   await other.goto("/inbox");
-  await expect(other).toHaveURL(/\/inbox$/);
+  await onboard(other);
 });
 
 test("the owner can send the email again after a minute, and only the newest link works", { tag: "@TC-5-01" }, async ({ page }) => {
@@ -129,9 +236,8 @@ test("the owner can send the email again after a minute, and only the newest lin
   // The first email's link is refused; the newest one signs this browser straight in.
   await page.goto(firstLink);
   await expect(page).toHaveURL(/\/sign-in\?error=invalid-link/);
-  await page.goto(newestLink);
-  await expect(page).toHaveURL(/\/inbox$/);
-  await expect(page.getByText("Smoke Test Co")).toBeVisible();
+  await verify(page, newestLink);
+  await expect(page.getByText("Smoke Test Co", { exact: true })).toBeVisible();
 });
 
 test("a new owner who mistyped their email can change it on the holding page and verify from the new address", { tag: "@TC-42-01" }, async ({
@@ -172,9 +278,8 @@ test("a new owner who mistyped their email can change it on the holding page and
   const newLink = await linkFor(fixed);
   await page.goto(firstLink);
   await expect(page).toHaveURL(/\/sign-in\?error=invalid-link/);
-  await page.goto(newLink);
-  await expect(page).toHaveURL(/\/inbox$/);
-  await expect(page.getByText("Smoke Test Co")).toBeVisible();
+  await verify(page, newLink);
+  await expect(page.getByText("Smoke Test Co", { exact: true })).toBeVisible();
 });
 
 test("a forgotten password can be reset by email, which signs out other browsers and opens the inbox", { tag: "@TC-10-01" }, async ({
@@ -186,8 +291,7 @@ test("a forgotten password can be reset by email, which signs out other browsers
 }) => {
   const email = `reset-${Date.now()}@example.com`;
   await signUp(page, email);
-  await page.goto(await linkFor(email));
-  await expect(page).toHaveURL(/\/inbox$/);
+  await verify(page, await linkFor(email));
 
   // Signed out on this computer, they forgot the password.
   const other = await (await browser.newContext()).newPage();
@@ -209,7 +313,7 @@ test("a forgotten password can be reset by email, which signs out other browsers
   await other.getByLabel("New password").fill("brand-new-horse-2");
   await other.getByRole("button", { name: "Set new password" }).click();
   await expect(other).toHaveURL(/\/inbox$/);
-  await expect(other.getByText("Smoke Test Co")).toBeVisible();
+  await expect(other.getByText("Smoke Test Co", { exact: true })).toBeVisible();
 
   // The browser that was signed in before the reset is signed out.
   await page.goto("/inbox");
@@ -230,8 +334,7 @@ test("five wrong passwords lock the account, even against the right password, an
 }) => {
   const email = `locked-${Date.now()}@example.com`;
   await signUp(page, email);
-  await page.goto(await linkFor(email));
-  await expect(page).toHaveURL(/\/inbox$/);
+  await verify(page, await linkFor(email));
 
   const other = await (await browser.newContext()).newPage();
   await other.goto("/sign-in");
@@ -270,8 +373,7 @@ test("twenty failed sign-ins from one IP address refuse the next, but not other 
   test.setTimeout(90_000);
   const email = `ip-limit-${Date.now()}@example.com`;
   await signUp(page, email);
-  await page.goto(await linkFor(email));
-  await expect(page).toHaveURL(/\/inbox$/);
+  await verify(page, await linkFor(email));
 
   // Locally the app reads the client's address from x-forwarded-for, so each browser can pose as its own IP.
   // A fresh one each run (in the 198.18.0.0/15 benchmarking range), so earlier runs don't count.
@@ -315,8 +417,7 @@ test("signing up again with a known email looks like any sign-up, and that addre
   test.setTimeout(150_000);
   const email = `known-${Date.now()}@example.com`;
   await signUp(page, email);
-  await page.goto(await linkFor(email));
-  await expect(page).toHaveURL(/\/inbox$/);
+  await verify(page, await linkFor(email));
 
   // Someone else signs up with the same email: the very same holding page.
   const other = await (await browser.newContext()).newPage();
@@ -347,7 +448,7 @@ test("signing up again with a known email looks like any sign-up, and that addre
   await owner.getByLabel("Password").fill(password);
   await owner.getByRole("button", { name: "Sign in" }).click();
   await expect(owner).toHaveURL(/\/inbox$/);
-  await expect(owner.getByText("Smoke Test Co")).toBeVisible();
+  await expect(owner.getByText("Smoke Test Co", { exact: true })).toBeVisible();
 });
 
 test("signing up with a known email holds the subdomain, and changing to a new address opens that workspace", { tag: ["@TC-44-01", "@TC-76-02"] }, async ({
@@ -363,8 +464,7 @@ test("signing up with a known email holds the subdomain, and changing to a new a
   const address = `qa-kept-${stamp}`;
   const myPassword = "my-own-password-7";
   await signUp(page, known);
-  await page.goto(await linkFor(known));
-  await expect(page).toHaveURL(/\/inbox$/);
+  await verify(page, await linkFor(known));
 
   // Someone else types the known email by mistake, with their own password, workspace and address.
   const other = await (await browser.newContext()).newPage();
@@ -392,9 +492,8 @@ test("signing up with a known email holds the subdomain, and changing to a new a
   await expect(other.getByText(mine)).toBeVisible();
 
   // The new address's link opens the kept workspace, and the kept password signs in.
-  await other.goto(await linkFor(mine));
-  await expect(other).toHaveURL(/\/inbox$/);
-  await expect(other.getByText("Kept Form Co")).toBeVisible();
+  await verify(other, await linkFor(mine));
+  await expect(other.getByText("Kept Form Co", { exact: true })).toBeVisible();
   await expect(other.getByRole("banner").getByText(`${address}.localhost`)).toBeVisible();
   const again = await (await browser.newContext()).newPage();
   await again.goto("/sign-in");
@@ -405,7 +504,7 @@ test("signing up with a known email holds the subdomain, and changing to a new a
 
   // The known email's own account is as it was.
   await page.goto("/inbox");
-  await expect(page.getByText("Smoke Test Co")).toBeVisible();
+  await expect(page.getByText("Smoke Test Co", { exact: true })).toBeVisible();
 });
 
 test("the holding page asks a signed-out visitor to sign in to continue", { tag: "@TC-4-03" }, async ({ page }) => {
@@ -479,8 +578,7 @@ test("the owner chooses their subdomain and sees it in the inbox", { tag: ["@TC-
   await expect(page.getByText(`${mine}.localhost is available`)).toBeVisible();
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
-  await page.goto(await linkFor(email));
-  await expect(page).toHaveURL(/\/inbox$/);
+  await verify(page, await linkFor(email));
   await expect(page.getByRole("banner").getByText(`${mine}.localhost`)).toBeVisible();
 });
 
@@ -569,8 +667,7 @@ test("sign-up lists the password rule, ticks it once met, and refuses a short or
 test("staff stay signed in after closing the browser", { tag: "@TC-13-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   const email = `restart-${Date.now()}@example.com`;
   await signUp(page, email);
-  await page.goto(await linkFor(email));
-  await expect(page).toHaveURL(/\/inbox$/);
+  await verify(page, await linkFor(email));
 
   // A cookie that only lasts the browser session would have no expiry (-1). This one lasts 12 hours (#13).
   const state = await page.context().storageState();
@@ -584,7 +681,7 @@ test("staff stay signed in after closing the browser", { tag: "@TC-13-01" }, asy
   const restarted = await (await browser.newContext({ storageState: state })).newPage();
   await restarted.goto("/inbox");
   await expect(restarted).toHaveURL(/\/inbox$/);
-  await expect(restarted.getByText("Smoke Test Co")).toBeVisible();
+  await expect(restarted.getByText("Smoke Test Co", { exact: true })).toBeVisible();
 });
 
 test("the landing page and sign-in show the new look in dark mode, with fonts from our own domain", { tag: "@TC-49-01" }, async ({
@@ -680,8 +777,7 @@ test("the inbox links to your recent sign-ins, which lists sign-ins, a wrong pas
   const email = `audit-${Date.now()}@example.com`;
   await signUp(page, email);
   // The verification link signs this browser in.
-  await page.goto(await linkFor(email));
-  await expect(page).toHaveURL(/\/inbox$/);
+  await verify(page, await linkFor(email));
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
