@@ -1,0 +1,308 @@
+// The workspace directory (ADR-0002, #75): every workspace's customers, tickets, messages and history live in a
+// Postgres database of its own. The accounts database's workspace_database table maps each workspace to its region
+// and database name; this module makes those databases, migrates them and opens them.
+//
+// Nothing but src/features/workspaces may import this module (eslint.config.mjs): pages and actions reach a
+// workspace database only through requireWorkspace(), which opens the signed-in person's own.
+//
+// Where the databases are, per environment (serversFromEnv):
+// - Vercel, production and previews: on the region's Postgres, made with CREATE DATABASE. EU is the Neon project
+//   DATABASE_URL already points at, so a preview, whose DATABASE_URL is its own Neon branch, only ever reaches that
+//   branch's databases. No connection string is stored in the map.
+// - A laptop or CI: one PGlite folder per workspace in .data/workspaces.
+// - Tests: memoryServer(), PGlite in memory.
+//
+// scripts/migrate.mts loads this file with plain Node, so imports carry their .ts extension.
+import { PGlite } from "@electric-sql/pglite";
+import { eq, sql } from "drizzle-orm";
+import { readMigrationFiles } from "drizzle-orm/migrator";
+import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
+import { migrate as migratePg } from "drizzle-orm/node-postgres/migrator";
+import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import { drizzle as drizzlePglite, type PgliteDatabase } from "drizzle-orm/pglite";
+import { migrate as migratePglite } from "drizzle-orm/pglite/migrator";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync } from "node:fs";
+import path from "node:path";
+import pg from "pg";
+import type { Db } from "./client.ts";
+import { workspaceDatabase } from "./schema.ts";
+import * as workspaceSchema from "./workspace-schema.ts";
+import { workspaceIdentity } from "./workspace-schema.ts";
+
+export type WorkspaceDb = PgDatabase<PgQueryResultHKT, typeof workspaceSchema>;
+
+export type WorkspaceRecord = typeof workspaceDatabase.$inferSelect;
+
+/** Where new workspaces' databases go until sign-up asks for a region. */
+export const DEFAULT_REGION = "eu";
+
+export const WORKSPACE_MIGRATIONS = path.join(process.cwd(), "drizzle-workspace");
+
+/** One region's Postgres, which holds one database per workspace. */
+export type DatabaseServer = {
+  /** Makes the database unless it exists. Safe to call again, or twice at once. */
+  createDatabase(name: string): Promise<void>;
+  /** A connection to a database made with createDatabase. */
+  open(name: string): Promise<WorkspaceDb>;
+  /** Applies the migrations in the folder that the database hasn't had yet, all of them or none. */
+  migrate(name: string, migrationsFolder: string): Promise<void>;
+};
+
+/** The database name for a workspace: the same every time, so a retry or a race can only ever make one. */
+export function databaseNameFor(workspaceId: string): string {
+  return `ws_${createHash("sha256").update(workspaceId).digest("hex").slice(0, 32)}`;
+}
+
+function assertSafeName(name: string) {
+  if (!/^[a-z0-9_]{1,63}$/.test(name)) throw new Error(`Not a workspace database name: ${name}`);
+}
+
+/** The region's connection string, pointed at one workspace's database on the same server. */
+export function workspaceDatabaseUrl(regionUrl: string, databaseName: string): string {
+  const url = new URL(regionUrl);
+  url.pathname = `/${databaseName}`;
+  return url.toString();
+}
+
+const sameServer = (a: string, b: string) => new URL(a).hostname.replace("-pooler", "") === new URL(b).hostname.replace("-pooler", "");
+
+/**
+ * A region's Postgres. url: its connection for queries (Neon's pooled one). adminUrl: for CREATE DATABASE and
+ * migrations (Neon's unpooled one), which must be the same server.
+ */
+export function postgresServer({ url, adminUrl = url }: { url: string; adminUrl?: string }): DatabaseServer {
+  if (!sameServer(url, adminUrl)) throw new Error("The unpooled connection must be to the same server as the pooled one.");
+  const pools = new Map<string, WorkspaceDb>();
+  return {
+    async createDatabase(name) {
+      assertSafeName(name);
+      const client = new pg.Client({ connectionString: adminUrl });
+      await client.connect();
+      try {
+        // CREATE DATABASE can't run inside a transaction, so it runs on its own.
+        await client.query(`CREATE DATABASE "${name}"`);
+      } catch (error) {
+        // 42P04: it exists already. 23505: another request made it at the same moment.
+        const code = (error as { code?: string }).code;
+        if (code !== "42P04" && code !== "23505") throw error;
+      } finally {
+        await client.end();
+      }
+    },
+    async open(name) {
+      let db = pools.get(name);
+      if (!db) {
+        const pool = new pg.Pool({ connectionString: workspaceDatabaseUrl(url, name), max: 3, idleTimeoutMillis: 10_000 });
+        db = drizzlePg({ client: pool, schema: workspaceSchema }) as unknown as WorkspaceDb;
+        pools.set(name, db);
+      }
+      return db;
+    },
+    async migrate(name, migrationsFolder) {
+      const pool = new pg.Pool({ connectionString: workspaceDatabaseUrl(adminUrl, name), max: 1 });
+      try {
+        await migratePg(drizzlePg({ client: pool }), { migrationsFolder });
+      } finally {
+        await pool.end();
+      }
+    },
+  };
+}
+
+const pgliteDb = (client: PGlite) => drizzlePglite({ client, schema: workspaceSchema });
+const asWorkspaceDb = (db: PgliteDatabase<typeof workspaceSchema>) => db as unknown as WorkspaceDb;
+
+// Kept across Next.js dev reloads: a PGlite folder must be opened only once per process.
+const openFolders = ((globalThis as unknown as { helpdeskWorkspaceFolders?: Map<string, PgliteDatabase<typeof workspaceSchema>> })
+  .helpdeskWorkspaceFolders ??= new Map());
+
+/** A laptop's or CI's workspace databases: one PGlite folder each, under dir. */
+export function pgliteFolderServer(dir: string): DatabaseServer {
+  const openFolder = (name: string) => {
+    assertSafeName(name);
+    const folder = path.join(dir, name);
+    let db = openFolders.get(folder);
+    if (!db) {
+      if (!existsSync(folder)) throw new Error(`No workspace database ${name} in ${dir}`);
+      db = pgliteDb(new PGlite(folder));
+      openFolders.set(folder, db);
+    }
+    return db;
+  };
+  return {
+    async createDatabase(name) {
+      assertSafeName(name);
+      mkdirSync(path.join(dir, name), { recursive: true });
+    },
+    async open(name) {
+      return asWorkspaceDb(openFolder(name));
+    },
+    async migrate(name, migrationsFolder) {
+      await migratePglite(openFolder(name), { migrationsFolder });
+    },
+  };
+}
+
+/** Workspace databases in memory, for tests. databaseNames and created tell what was made. */
+export function memoryServer() {
+  const databases = new Map<string, PgliteDatabase<typeof workspaceSchema>>();
+  let created = 0;
+  const get = (name: string) => {
+    const db = databases.get(name);
+    if (!db) throw new Error(`No workspace database ${name}`);
+    return db;
+  };
+  return {
+    get created() {
+      return created;
+    },
+    databaseNames: () => [...databases.keys()],
+    async createDatabase(name: string) {
+      if (databases.has(name)) return;
+      created += 1;
+      databases.set(name, pgliteDb(new PGlite("memory://")));
+    },
+    async open(name: string) {
+      return asWorkspaceDb(get(name));
+    },
+    async migrate(name: string, migrationsFolder: string) {
+      await migratePglite(get(name), { migrationsFolder });
+    },
+  } satisfies DatabaseServer & Record<string, unknown>;
+}
+
+/** Each region's database server in this environment. Only EU for now (the region picker adds UK). */
+export function serversFromEnv(env: Record<string, string | undefined>, cwd = process.cwd()): Record<string, DatabaseServer> {
+  const url = env.DATABASE_URL;
+  if (url) return { eu: postgresServer({ url, adminUrl: env.DATABASE_URL_UNPOOLED || url }) };
+  if (env.VERCEL) throw new Error("DATABASE_URL is not set. Connect Neon to this Vercel project.");
+  return { eu: pgliteFolderServer(path.join(cwd, ".data", "workspaces")) };
+}
+
+export type WorkspaceDirectory = ReturnType<typeof createWorkspaceDirectory>;
+
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+const errorText = (error: unknown) => {
+  const e = error as { message?: string; cause?: { message?: string } };
+  return [e.message, e.cause?.message].filter(Boolean).join(": ") || String(error);
+};
+
+export function createWorkspaceDirectory({
+  accounts,
+  servers,
+  migrationsFolder = WORKSPACE_MIGRATIONS,
+}: {
+  accounts: Db;
+  servers: Record<string, DatabaseServer>;
+  migrationsFolder?: string;
+}) {
+  // Databases checked since this process started (so since the last deploy), by workspace, region and name.
+  const ready = new Map<string, Promise<WorkspaceDb>>();
+  let latestMigration: number | undefined;
+
+  const serverFor = (region: string) => {
+    const server = servers[region];
+    if (!server) throw new Error(`No database server for region "${region}" in this environment.`);
+    return server;
+  };
+
+  /** Runs fn while holding this workspace's lock, so only one request at a time makes or migrates its database. */
+  const locked = <T>(workspaceId: string, fn: (tx: Tx) => Promise<T>) =>
+    accounts.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`workspace-database:${workspaceId}`}, 0))`);
+      return fn(tx);
+    });
+
+  const find = async (reader: Pick<Tx, "select"> | Db, workspaceId: string): Promise<WorkspaceRecord | null> => {
+    const [row] = await reader.select().from(workspaceDatabase).where(eq(workspaceDatabase.workspaceId, workspaceId));
+    return row ?? null;
+  };
+
+  async function checkIdentity(db: WorkspaceDb, workspaceId: string, databaseName: string) {
+    const [row] = await db.select({ workspaceId: workspaceIdentity.workspaceId }).from(workspaceIdentity);
+    if (row?.workspaceId === workspaceId) return;
+    throw new Error(
+      row
+        ? `Database ${databaseName} belongs to another workspace, not ${workspaceId}.`
+        : `Database ${databaseName} names no workspace.`,
+    );
+  }
+
+  async function isUpToDate(db: WorkspaceDb): Promise<boolean> {
+    latestMigration ??= readMigrationFiles({ migrationsFolder }).at(-1)?.folderMillis ?? 0;
+    try {
+      const result = await db.execute(sql`select max(created_at) as at from drizzle.__drizzle_migrations`);
+      const at = (result as unknown as { rows: { at: string | number | null }[] }).rows[0]?.at;
+      return at != null && Number(at) >= latestMigration;
+    } catch {
+      return false; // never migrated
+    }
+  }
+
+  /** Make, migrate and record the workspace's database, unless it has one. Returns its map row. */
+  async function provision(workspaceId: string): Promise<WorkspaceRecord> {
+    return (
+      (await find(accounts, workspaceId)) ??
+      locked(workspaceId, async (tx) => {
+        const existing = await find(tx, workspaceId);
+        if (existing) return existing;
+        const region = DEFAULT_REGION;
+        const databaseName = databaseNameFor(workspaceId);
+        const server = serverFor(region);
+        await server.createDatabase(databaseName);
+        await server.migrate(databaseName, migrationsFolder);
+        const db = await server.open(databaseName);
+        await db.insert(workspaceIdentity).values({ workspaceId }).onConflictDoNothing();
+        await checkIdentity(db, workspaceId, databaseName);
+        const [record] = await tx.insert(workspaceDatabase).values({ workspaceId, region, databaseName }).returning();
+        return record;
+      })
+    );
+  }
+
+  async function prepare(record: WorkspaceRecord): Promise<WorkspaceDb> {
+    const server = serverFor(record.region);
+    const db = await server.open(record.databaseName);
+    // A deploy migrates every database; one that missed it (or failed) is migrated now, or refused if it still fails.
+    if (!(await isUpToDate(db))) await locked(record.workspaceId, () => server.migrate(record.databaseName, migrationsFolder));
+    await checkIdentity(db, record.workspaceId, record.databaseName);
+    return db;
+  }
+
+  /** The workspace's own database, ready and migrated. A workspace with none is provisioned first. */
+  async function open(workspaceId: string): Promise<WorkspaceDb> {
+    const record = (await find(accounts, workspaceId)) ?? (await provision(workspaceId));
+    const key = `${record.workspaceId}/${record.region}/${record.databaseName}`;
+    let opening = ready.get(key);
+    if (!opening) {
+      opening = prepare(record);
+      ready.set(key, opening);
+      opening.catch(() => ready.delete(key));
+    }
+    return opening;
+  }
+
+  /** Every workspace that has a database, oldest first. */
+  async function all(): Promise<WorkspaceRecord[]> {
+    return accounts.select().from(workspaceDatabase).orderBy(workspaceDatabase.createdAt);
+  }
+
+  /** At deploy: migrate every workspace database. Returns which were migrated and which failed, and why. */
+  async function migrateAll() {
+    const migrated: string[] = [];
+    const failed: { workspaceId: string; databaseName: string; error: string }[] = [];
+    for (const record of await all()) {
+      try {
+        await locked(record.workspaceId, () => serverFor(record.region).migrate(record.databaseName, migrationsFolder));
+        migrated.push(record.workspaceId);
+      } catch (error) {
+        failed.push({ workspaceId: record.workspaceId, databaseName: record.databaseName, error: errorText(error) });
+      }
+    }
+    return { migrated, failed };
+  }
+
+  return { provision, open, all, migrateAll };
+}

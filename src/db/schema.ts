@@ -125,6 +125,20 @@ export const invitation = pgTable(
   ],
 );
 
+// The workspace directory (ADR-0002, #75): where each workspace's own database is. One row per workspace, written
+// once its database is made and migrated (at email verification, or on first use for older workspaces). Unfinished
+// sign-ups have none. region: "eu" for now. databaseName: its name on that region's Postgres; the connection itself
+// comes from the environment (DATABASE_URL for EU), never from this row, so a preview can't reach production.
+// No cascade: deleting a workspace that has a database must not leave that database behind unnoticed.
+export const workspaceDatabase = pgTable("workspace_database", {
+  workspaceId: text("workspace_id")
+    .primaryKey()
+    .references(() => organization.id),
+  region: text("region").notNull(),
+  databaseName: text("database_name").notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // Which browser signed up. The cookie holds a random secret; only its SHA-256 hash is stored here.
 // The verification link signs a browser in only if its cookie matches a row for the user in the link.
 // existingAccount: this browser signed up with an email that already had an account (#6). It sees the same

@@ -18,8 +18,14 @@ Built by one founder, shipped one vertical slice at a time.
 Next.js 16 App Router (`src/app`), TypeScript, Tailwind 4, Drizzle ORM on Postgres, Better Auth
 (email + password, its `organization` plugin = our "workspace"), Vitest, Playwright. Hosted on Vercel with Neon.
 
-- `src/db/schema.ts`: all tables. After changing it run `npm run db:generate` and commit the new file in `drizzle/`.
-- `src/db/client.ts`: `getDb()`. Uses `DATABASE_URL` if set, else PGlite (local Postgres in `.data/pglite`).
+- Two schemas (ADR-0002). `src/db/schema.ts`: the shared **accounts database** (logins, workspaces, the workspace
+  directory). After changing it run `npm run db:generate` and commit the new file in `drizzle/`.
+  `src/db/workspace-schema.ts`: each **workspace database** (customers, tickets, messages, history). After changing it
+  run `npm run db:generate:workspace` and commit the new file in `drizzle-workspace/`.
+- `src/db/client.ts`: `getDb()`, the accounts database. Uses `DATABASE_URL` if set, else PGlite (local Postgres in `.data/pglite`).
+- `src/db/workspaces.ts`: the workspace directory (provision, open, migrate). Pages and actions never import it: they
+  call `requireWorkspace()` (`src/features/workspaces/require-workspace.ts`), which gives the signed-in staff member
+  and their own workspace's database. Tests use `createWorkspaceDirectory` with `memoryServer()`.
 - `src/lib/auth.ts`: `getAuth()` / `createAuth(db)`.
 - `src/features/<area>/`: the logic for a feature, its server actions and its tests, kept together.
   Pages in `src/app` stay thin and call into `src/features`.

@@ -2,6 +2,8 @@
 // sign up → check your email (send it again if needed) → verify → inbox → sign out → sign in → inbox again.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
+import { existsSync, readdirSync } from "node:fs";
+import path from "node:path";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 
 const password = "correct-horse-1";
@@ -25,6 +27,12 @@ async function linkFor(email: string): Promise<string> {
   return mail.text.match(/https?:\/\/\S+/)![0];
 }
 
+/** The app's workspace databases: locally each is a PGlite folder in .data/workspaces (#75). */
+function workspaceDatabases(): string[] {
+  const dir = path.join(process.cwd(), ".data", "workspaces");
+  return existsSync(dir) ? readdirSync(dir).sort() : [];
+}
+
 /** A computed style of the element, e.g. "rgb(18, 16, 25)" for a colour. */
 const style = (element: Locator, property: "color" | "backgroundColor" | "borderTopColor" | "boxShadow" | "fontFamily") =>
   element.evaluate((e, p) => getComputedStyle(e)[p], property);
@@ -35,26 +43,33 @@ async function signIn(page: Page, email: string) {
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-test("a new owner can sign up, verify, sign out and sign back in", { tag: "@TC-0-01" }, async ({ page }) => {
+test("a new owner can sign up, verify, sign out and sign back in", { tag: ["@TC-0-01", "@TC-75-01"] }, async ({ page }) => {
   const email = `owner-${Date.now()}@example.com`;
+  const databasesBefore = workspaceDatabases();
   await signUp(page, email);
   await expect(page.getByText(email)).toBeVisible();
   await expect(page.getByText("The link works for 24 hours.")).toBeVisible();
 
-  // The inbox is closed until verified.
+  // The inbox is closed until verified, and an unfinished sign-up has no workspace database.
   await page.goto("/inbox");
   await expect(page).toHaveURL(/\/check-email/);
+  expect(workspaceDatabases()).toEqual(databasesBefore);
 
   await page.goto(await linkFor(email));
   await expect(page).toHaveURL(/\/inbox$/);
   await expect(page.getByText("Smoke Test Co")).toBeVisible();
   await expect(page.getByText("No tickets yet.")).toBeVisible();
+  // Verifying made exactly one workspace database (TC-75-01).
+  const databasesAfter = workspaceDatabases();
+  expect(databasesAfter.filter((name) => !databasesBefore.includes(name))).toHaveLength(1);
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
   await signIn(page, email);
   await expect(page).toHaveURL(/\/inbox$/);
   await expect(page.getByText("Smoke Test Co")).toBeVisible();
+  // Signing in again and opening the inbox uses the same one.
+  expect(workspaceDatabases()).toEqual(databasesAfter);
 });
 
 test("the link opened in another browser verifies but still needs the password", { tag: "@TC-4-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {

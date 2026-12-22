@@ -1,0 +1,140 @@
+// Workspace databases through the real sign-up, verification and sign-in (#75): PGlite in memory for the accounts
+// database and for each workspace database, and the file-capturing mailer.
+import { eq } from "drizzle-orm";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createPgliteDb, type Db } from "@/db/client";
+import { organization, user, workspaceDatabase } from "@/db/schema";
+import { workspaceIdentity } from "@/db/workspace-schema";
+import { createWorkspaceDirectory, memoryServer, type DatabaseServer, type WorkspaceDirectory } from "@/db/workspaces";
+import { deleteUnfinishedSignUps } from "@/features/auth/daily-cleanup";
+import { signUpOwner } from "@/features/auth/sign-up";
+import { verifyLink } from "@/features/auth/verification";
+import { createAuth, type Auth } from "@/lib/auth";
+import { readCapturedEmails } from "@/lib/captured-emails";
+import { fileMailer, type Mailer } from "@/lib/mailer";
+import { openStaffWorkspace, userWorkspace } from "./workspaces";
+
+let db: Db;
+let auth: Auth;
+let mailer: Mailer;
+let emailDir: string;
+let eu: ReturnType<typeof memoryServer>;
+let workspaces: WorkspaceDirectory;
+
+const start = new Date("2026-12-22T09:00:00Z");
+const DAY = 24 * 60 * 60 * 1000;
+const password = "correct-horse-1";
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: start });
+  db = await createPgliteDb("memory://");
+  emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
+  mailer = fileMailer(emailDir);
+  auth = createAuth(db, { mailer, nextjs: false });
+  eu = memoryServer();
+  workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu } });
+});
+afterEach(() => vi.useRealTimers());
+
+async function signUp(email: string, workspaceAddress: string) {
+  const result = await signUpOwner(
+    { auth, db, mailer },
+    { email, password, workspaceName: workspaceAddress, workspaceAddress, timezone: "Europe/London" },
+  );
+  if (!result.ok) throw new Error("sign-up failed");
+  const mail = (await readCapturedEmails(emailDir)).filter((m) => m.to === email).at(-1)!;
+  const token = new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
+  const [membership] = await db.select({ id: organization.id }).from(organization).where(eq(organization.slug, workspaceAddress));
+  return { ...result, token, workspaceId: membership.id };
+}
+
+/** The signed-in person a page would see: their session's user and workspace. */
+async function signedIn(email: string) {
+  const { headers } = await auth.api.signInEmail({ body: { email, password }, returnHeaders: true });
+  const token = headers.getSetCookie().find((c) => c.includes("session_token="))!;
+  const session = (await auth.api.getSession({ headers: new Headers({ cookie: token.split(";")[0] }) }))!;
+  return { id: session.user.id, email: session.user.email, workspace: await userWorkspace(db, session.user.id) };
+}
+
+const mapRows = () => db.select().from(workspaceDatabase);
+
+async function identityOf(staff: Awaited<ReturnType<typeof openStaffWorkspace>>) {
+  const [row] = await staff.db.select().from(workspaceIdentity);
+  return row.workspaceId;
+}
+
+describe("verifying the email", () => {
+  it("makes exactly one workspace database, in EU, and verifying again changes nothing", async () => {
+    const owner = await signUp("priya@example.com", "acme");
+    expect(await verifyLink({ auth, db, workspaces }, { token: owner.token, secret: owner.pendingSecret })).toMatchObject({
+      status: "signed-in",
+    });
+
+    const rows = await mapRows();
+    expect(rows).toMatchObject([{ workspaceId: owner.workspaceId, region: "eu" }]);
+    expect(eu.databaseNames()).toEqual([rows[0].databaseName]);
+
+    await verifyLink({ auth, db, workspaces }, { token: owner.token });
+    await Promise.all([verifyLink({ auth, db, workspaces }, { token: owner.token }), verifyLink({ auth, db, workspaces }, { token: owner.token })]);
+    expect(await mapRows()).toEqual(rows);
+    expect(eu.created).toBe(1);
+  });
+
+  it("still counts when the database can't be made, and the first use makes it", async () => {
+    const owner = await signUp("priya@example.com", "acme");
+    const down: DatabaseServer = { ...eu, createDatabase: () => Promise.reject(new Error("Neon is down")) };
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const result = await verifyLink(
+      { auth, db, workspaces: createWorkspaceDirectory({ accounts: db, servers: { eu: down } }) },
+      { token: owner.token, secret: owner.pendingSecret },
+    );
+
+    expect(result.status).toBe("signed-in");
+    const [row] = await db.select().from(user).where(eq(user.id, owner.userId));
+    expect(row.emailVerified).toBe(true);
+    expect(await mapRows()).toEqual([]);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("first use"), owner.workspaceId, expect.stringContaining("Neon is down"));
+
+    const staff = await openStaffWorkspace(workspaces, await signedIn("priya@example.com"));
+    expect(await identityOf(staff)).toBe(owner.workspaceId);
+    expect(await mapRows()).toMatchObject([{ workspaceId: owner.workspaceId, region: "eu" }]);
+  });
+});
+
+describe("an unfinished sign-up", () => {
+  it("has no workspace database, and the daily cleanup still deletes it after 7 days", async () => {
+    const pending = await signUp("priya@example.com", "acme");
+    expect(await mapRows()).toEqual([]);
+    expect(eu.databaseNames()).toEqual([]);
+
+    vi.setSystemTime(new Date(start.getTime() + 7 * DAY + 1));
+    expect(await deleteUnfinishedSignUps(db)).toBe(1);
+    expect(await db.select().from(organization).where(eq(organization.id, pending.workspaceId))).toEqual([]);
+    expect(eu.databaseNames()).toEqual([]);
+  });
+});
+
+describe("workspace routing", () => {
+  it("takes each signed-in person only to their own workspace's database", async () => {
+    const a = await signUp("priya@example.com", "acme");
+    const b = await signUp("sam@example.com", "bolt");
+    await verifyLink({ auth, db, workspaces }, { token: a.token });
+    await verifyLink({ auth, db, workspaces }, { token: b.token });
+
+    const priya = await openStaffWorkspace(workspaces, await signedIn("priya@example.com"));
+    const sam = await openStaffWorkspace(workspaces, await signedIn("sam@example.com"));
+
+    expect(priya).toMatchObject({ staff: { email: "priya@example.com", role: "owner" }, workspace: { id: a.workspaceId, slug: "acme" } });
+    expect(await identityOf(priya)).toBe(a.workspaceId);
+    expect(sam).toMatchObject({ staff: { email: "sam@example.com", role: "owner" }, workspace: { id: b.workspaceId, slug: "bolt" } });
+    expect(await identityOf(sam)).toBe(b.workspaceId);
+    expect(priya.db).not.toBe(sam.db);
+  });
+
+  it("refuses a signed-in person with no workspace", async () => {
+    await expect(openStaffWorkspace(workspaces, { id: "x", email: "x@example.com", workspace: null })).rejects.toThrow(/no workspace/);
+  });
+});
