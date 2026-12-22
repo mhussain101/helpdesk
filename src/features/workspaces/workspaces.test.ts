@@ -56,7 +56,13 @@ async function signedIn(email: string) {
   const { headers } = await auth.api.signInEmail({ body: { email, password }, returnHeaders: true });
   const token = headers.getSetCookie().find((c) => c.includes("session_token="))!;
   const session = (await auth.api.getSession({ headers: new Headers({ cookie: token.split(";")[0] }) }))!;
-  return { id: session.user.id, email: session.user.email, workspace: await userWorkspace(db, session.user.id) };
+  return {
+    id: session.user.id,
+    email: session.user.email,
+    firstName: null,
+    surname: null,
+    workspace: await userWorkspace(db, session.user.id),
+  };
 }
 
 const mapRows = () => db.select().from(workspaceDatabase);
@@ -135,6 +141,7 @@ describe("workspace routing", () => {
   });
 
   it("refuses a signed-in person with no workspace", async () => {
-    await expect(openStaffWorkspace(workspaces, { id: "x", email: "x@example.com", workspace: null })).rejects.toThrow(/no workspace/);
+    await expect(openStaffWorkspace(workspaces, { id: "x", email: "x@example.com", firstName: null, surname: null, workspace: null }),
+    ).rejects.toThrow(/no workspace/);
   });
 });

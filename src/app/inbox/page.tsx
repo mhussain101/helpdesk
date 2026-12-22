@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { AppFrame, EmptyState, Pane } from "@/components/app-frame";
 import { addressDomain } from "@/features/auth/address-availability";
-import { signOutAction } from "@/features/auth/actions";
-import { linkClass, PageTitle, TextLink } from "@/components/ui";
+import { initials, staffName } from "@/features/app-frame/staff-name";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 
 export const metadata: Metadata = { title: "Inbox · ChatNow" };
@@ -18,29 +18,25 @@ export default function InboxPage() {
 async function Inbox() {
   // Opening the workspace makes its database if it has none yet (a workspace from before #75).
   const { staff, workspace } = await requireWorkspace();
+  const account = {
+    initials: initials(staff),
+    name: staffName(staff),
+    email: staff.email,
+    workspaceName: workspace.name,
+    address: `${workspace.slug}.${addressDomain()}`,
+  };
   return (
-    <div className="flex flex-1 flex-col">
-      <header className="flex items-center justify-between flex-wrap gap-x-6 gap-y-2 border-b border-card-edge bg-surface px-6 py-3">
-        <div className="flex items-baseline gap-3">
-          <span className="font-semibold">{workspace.name}</span>
-          <span className="text-sm text-muted">
-            {workspace.slug}.{addressDomain()}
-          </span>
+    <AppFrame current="inbox" account={account}>
+      <Pane kind="list" label="Inbox">
+        <div className="flex min-h-16 items-center border-b border-line px-4 py-4">
+          {/* With nothing open, "Inbox" is the screen's h1 (DESIGN "The open ticket"). */}
+          <h1 className="font-display text-2xl leading-tight font-bold tracking-[-0.02em] text-ink">Inbox</h1>
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-          <span className="text-muted break-all">{staff.email}</span>
-          <TextLink href="/recent-sign-ins">Your recent sign-ins</TextLink>
-          <form action={signOutAction}>
-            <button type="submit" className={linkClass}>
-              Sign out
-            </button>
-          </form>
-        </div>
-      </header>
-      <main className="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-16 text-center">
-        <PageTitle>Inbox</PageTitle>
-        <p className="text-muted">No tickets yet. When customers get in touch, their requests will appear here.</p>
-      </main>
-    </div>
+        <EmptyState title="No tickets yet.">When customers get in touch, their requests appear here.</EmptyState>
+      </Pane>
+      <Pane kind="main" label="No ticket open">
+        <EmptyState title="No ticket open.">Choose one from the list.</EmptyState>
+      </Pane>
+    </AppFrame>
   );
 }

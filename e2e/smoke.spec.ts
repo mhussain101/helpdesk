@@ -46,6 +46,27 @@ function workspaceDatabases(): string[] {
 const style = (element: Locator, property: "color" | "backgroundColor" | "borderTopColor" | "boxShadow" | "fontFamily") =>
   element.evaluate((e, p) => getComputedStyle(e)[p], property);
 
+/** Opens the avatar menu (#80), where the workspace, "Your recent sign-ins" and "Sign out" are: More on a phone. */
+async function openAccountMenu(page: Page) {
+  // Only one of the two is on screen at a time; the other is hidden from the page.
+  await page.getByRole("button", { name: /^Your account: / }).or(page.getByRole("button", { name: "More" })).click();
+  await expect(page.getByRole("menu", { name: "Your account" })).toBeVisible();
+}
+
+/** Signs out from the inbox, through the avatar menu. */
+async function signOutFromInbox(page: Page) {
+  await openAccountMenu(page);
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+}
+
+/** The inbox is open, in this workspace: its name is in the avatar menu. */
+async function expectInboxOf(page: Page, workspace: string) {
+  await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
+  await openAccountMenu(page);
+  await expect(page.getByText(workspace, { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+}
+
 async function signIn(page: Page, email: string) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
@@ -83,17 +104,17 @@ test("a new owner can sign up, verify, sign out and sign back in", { tag: ["@TC-
   expect(workspaceDatabases()).toEqual(databasesBefore);
 
   await verify(page, await linkFor(email));
-  await expect(page.getByText("Smoke Test Co", { exact: true })).toBeVisible();
+  await expectInboxOf(page, "Smoke Test Co");
   await expect(page.getByText("No tickets yet.")).toBeVisible();
   // Verifying made exactly one workspace database (TC-75-01).
   const databasesAfter = workspaceDatabases();
   expect(databasesAfter.filter((name) => !databasesBefore.includes(name))).toHaveLength(1);
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOutFromInbox(page);
   await expect(page).toHaveURL(/\/sign-in$/);
   await signIn(page, email);
   await expect(page).toHaveURL(/\/inbox$/);
-  await expect(page.getByText("Smoke Test Co", { exact: true })).toBeVisible();
+  await expectInboxOf(page, "Smoke Test Co");
   // Signing in again and opening the inbox uses the same one.
   expect(workspaceDatabases()).toEqual(databasesAfter);
 });
@@ -179,7 +200,7 @@ test("a new owner sets up their helpdesk in three steps before the inbox opens",
   await expect(go).toBeEnabled();
   await go.click();
   await expect(page).toHaveURL(/\/inbox$/);
-  await expect(page.getByText("Smoke Test Co", { exact: true })).toBeVisible();
+  await expectInboxOf(page, "Smoke Test Co");
 
   // Done once, and never again, on either device.
   await openHere(page, "/onboarding/name");
@@ -247,7 +268,7 @@ test("the owner can send the email again after a minute, and only the newest lin
   await page.goto(firstLink);
   await expect(page).toHaveURL(/\/sign-in\?error=invalid-link/);
   await verify(page, newestLink);
-  await expect(page.getByText("Smoke Test Co", { exact: true })).toBeVisible();
+  await expectInboxOf(page, "Smoke Test Co");
 });
 
 test("a new owner who mistyped their email can change it on the holding page and verify from the new address", { tag: "@TC-42-01" }, async ({
@@ -289,7 +310,7 @@ test("a new owner who mistyped their email can change it on the holding page and
   await page.goto(firstLink);
   await expect(page).toHaveURL(/\/sign-in\?error=invalid-link/);
   await verify(page, newLink);
-  await expect(page.getByText("Smoke Test Co", { exact: true })).toBeVisible();
+  await expectInboxOf(page, "Smoke Test Co");
 });
 
 test("a forgotten password can be reset by email, which signs out other browsers and opens the inbox", { tag: "@TC-10-01" }, async ({
@@ -325,7 +346,7 @@ test("a forgotten password can be reset by email, which signs out other browsers
   await other.getByLabel("New password").fill("brand-new-horse-2");
   await other.getByRole("button", { name: "Set new password" }).click();
   await expect(other).toHaveURL(/\/inbox$/);
-  await expect(other.getByText("Smoke Test Co", { exact: true })).toBeVisible();
+  await expectInboxOf(other, "Smoke Test Co");
 
   // The browser that was signed in before the reset is signed out.
   await openHere(page, "/inbox");
@@ -462,7 +483,7 @@ test("signing up again with a known email looks like any sign-up, and that addre
   await owner.getByLabel("Password").fill(password);
   await owner.getByRole("button", { name: "Sign in" }).click();
   await expect(owner).toHaveURL(/\/inbox$/);
-  await expect(owner.getByText("Smoke Test Co", { exact: true })).toBeVisible();
+  await expectInboxOf(owner, "Smoke Test Co");
 });
 
 test("signing up with a known email holds the subdomain, and changing to a new address opens that workspace", { tag: ["@TC-44-01", "@TC-76-02"] }, async ({
@@ -507,8 +528,10 @@ test("signing up with a known email holds the subdomain, and changing to a new a
 
   // The new address's link opens the kept workspace, and the kept password signs in.
   await verify(other, await linkFor(mine));
+  await openAccountMenu(other);
   await expect(other.getByText("Kept Form Co", { exact: true })).toBeVisible();
-  await expect(other.getByRole("banner").getByText(`${address}.localhost`)).toBeVisible();
+  await expect(other.getByText(`${address}.localhost`, { exact: true })).toBeVisible();
+  await other.keyboard.press("Escape");
   const again = await (await browser.newContext()).newPage();
   await again.goto(`${site(address)}/sign-in`);
   await again.getByLabel("Email").fill(mine);
@@ -518,7 +541,7 @@ test("signing up with a known email holds the subdomain, and changing to a new a
 
   // The known email's own account is as it was.
   await openHere(page, "/inbox");
-  await expect(page.getByText("Smoke Test Co", { exact: true })).toBeVisible();
+  await expectInboxOf(page, "Smoke Test Co");
 });
 
 test("the holding page asks a signed-out visitor to sign in to continue", { tag: "@TC-4-03" }, async ({ page }) => {
@@ -733,7 +756,8 @@ test("the owner chooses their subdomain and sees it in the inbox",{ tag: ["@TC-7
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
   await verify(page, await linkFor(email));
-  await expect(page.getByRole("banner").getByText(`${mine}.localhost`)).toBeVisible();
+  await openAccountMenu(page);
+  await expect(page.getByText(`${mine}.localhost`, { exact: true })).toBeVisible();
 });
 
 test("sign-up pre-selects the browser's timezone and the owner can pick another", { tag: "@TC-8-01" }, async ({ browser }: { browser: Browser }) => {
@@ -836,7 +860,7 @@ test("staff stay signed in after closing the browser", { tag: "@TC-13-01" }, asy
   const restarted = await (await browser.newContext({ storageState: state })).newPage();
   await restarted.goto(inbox);
   await expect(restarted).toHaveURL(/\/inbox$/);
-  await expect(restarted.getByText("Smoke Test Co", { exact: true })).toBeVisible();
+  await expectInboxOf(restarted, "Smoke Test Co");
 });
 
 test("the landing page and sign-in show the new look in dark mode, with fonts from our own domain", { tag: "@TC-49-01" }, async ({
@@ -916,7 +940,7 @@ test("the holding page offers a support email to the person who signed up and to
   await expect(support()).toHaveAttribute("href", "mailto:support@chatnow.help");
 });
 
-test("the inbox links to your recent sign-ins, which lists sign-ins, a wrong password and a sign-out, newest first", { tag: "@TC-43-01" }, async ({
+test("the avatar menu links to your recent sign-ins, which lists sign-ins, a wrong password and a sign-out, newest first", { tag: "@TC-43-01" }, async ({
   browser,
 }: {
   browser: Browser;
@@ -935,7 +959,7 @@ test("the inbox links to your recent sign-ins, which lists sign-ins, a wrong pas
   // The verification link signs this browser in.
   await verify(page, await linkFor(email));
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOutFromInbox(page);
   await expect(page).toHaveURL(/\/sign-in$/);
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill("wrong-horse-9");
@@ -944,7 +968,8 @@ test("the inbox links to your recent sign-ins, which lists sign-ins, a wrong pas
   await signIn(page, email);
   await expect(page).toHaveURL(/\/inbox$/);
 
-  await page.getByRole("link", { name: "Your recent sign-ins" }).click();
+  await openAccountMenu(page);
+  await page.getByRole("menuitem", { name: "Your recent sign-ins" }).click();
   await expect(page).toHaveURL(/\/recent-sign-ins$/);
   await expect(page.getByRole("heading", { name: "Your recent sign-ins" })).toBeVisible();
   await expect(page.getByText("Times are in Europe/London.")).toBeVisible();
@@ -1142,4 +1167,92 @@ test("the sign-up page shows the violet panel beside the form on a desktop and a
   await expect(darkPill).toBeVisible();
   expect(await style(darkPill, "color")).toBe("rgb(134, 239, 172)");
   expect(await style(darkPill, "backgroundColor")).toBe("rgb(15, 42, 26)");
+});
+
+test("the inbox is the app's frame: a rail and avatar menu on a computer, a bottom bar with More on a phone", { tag: "@TC-80-01" }, async ({
+  page,
+}) => {
+  const email = `frame-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 860 });
+  const subdomain = await signUp(page, email);
+  // Onboarding names the owner Priya Shah.
+  await verify(page, await linkFor(email));
+
+  // 1280 px: the rail, then the list pane and the main pane side by side.
+  const rail = page.getByRole("navigation", { name: "Main" });
+  await expect(rail.getByRole("img", { name: "ChatNow" })).toBeVisible();
+  await expect(rail.getByRole("link")).toHaveCount(1);
+  const inboxLink = rail.getByRole("link", { name: "Inbox" });
+  await expect(inboxLink).toHaveAttribute("aria-current", "page");
+  await inboxLink.hover();
+  await expect(rail.locator("span", { hasText: /^Inbox$/ })).toBeVisible();
+  const list = page.getByRole("region", { name: "Inbox" });
+  const main = page.getByRole("region", { name: "No ticket open" });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(list.getByRole("heading", { level: 1 })).toHaveText("Inbox");
+  await expect(list.getByText("No tickets yet.")).toBeVisible();
+  await expect(list.getByText("When customers get in touch, their requests appear here.")).toBeVisible();
+  await expect(main.getByText("No ticket open.")).toBeVisible();
+  await expect(main.getByText("Choose one from the list.")).toBeVisible();
+  expect((await rail.boundingBox())!.width).toBe(72);
+  expect((await list.boundingBox())!.width).toBe(380);
+  expect((await main.boundingBox())!.width).toBeGreaterThanOrEqual(460);
+
+  // The avatar shows the initials; its menu opens, moves and closes by keyboard, and focus returns to it.
+  const avatar = page.getByRole("button", { name: "Your account: Priya Shah" });
+  await expect(avatar).toHaveText("PS");
+  await avatar.focus();
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("menu", { name: "Your account" });
+  const recent = menu.getByRole("menuitem", { name: "Your recent sign-ins" });
+  const signOut = menu.getByRole("menuitem", { name: "Sign out" });
+  await expect(recent).toBeFocused();
+  for (const text of ["Priya Shah", email, "Smoke Test Co", `${subdomain}.localhost`]) {
+    await expect(page.getByText(text, { exact: true })).toBeVisible();
+  }
+  await page.keyboard.press("ArrowDown");
+  await expect(signOut).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(recent).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(signOut).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(avatar).toBeFocused();
+  await expect(avatar).toHaveCSS("outline-style", "solid");
+  await expect(avatar).toHaveCSS("outline-width", "2px");
+
+  // Your recent sign-ins opens from the menu.
+  await page.keyboard.press("ArrowDown");
+  await expect(recent).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/recent-sign-ins$/);
+  await page.getByRole("link", { name: "Back to inbox" }).click();
+  await expect(page).toHaveURL(/\/inbox$/);
+
+  // Dark mode comes from the tokens: the panes take the dark surface.
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(list).toHaveCSS("background-color", "rgb(28, 24, 41)");
+  await page.emulateMedia({ colorScheme: "light" });
+
+  // 800 px: one pane beside the rail.
+  await page.setViewportSize({ width: 800, height: 900 });
+  await expect(rail).toBeVisible();
+  await expect(list).toBeVisible();
+  await expect(main).toBeHidden();
+
+  // 375 px: no rail, a 64 px bottom bar with Inbox and More, and More holds the avatar menu's items.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(avatar).toBeHidden();
+  const bar = page.getByRole("navigation", { name: "Main" });
+  expect((await bar.boundingBox())!.height).toBe(64);
+  await expect(bar.getByRole("link", { name: "Inbox" })).toHaveAttribute("aria-current", "page");
+  await expect(list.getByText("No tickets yet.")).toBeVisible();
+  await bar.getByRole("button", { name: "More" }).click();
+  for (const text of ["Priya Shah", email, "Smoke Test Co", `${subdomain}.localhost`]) {
+    await expect(page.getByText(text, { exact: true })).toBeVisible();
+  }
+  await expect(menu.getByRole("menuitem", { name: "Your recent sign-ins" })).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
 });

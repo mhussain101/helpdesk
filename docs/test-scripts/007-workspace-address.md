@@ -26,7 +26,7 @@ preview and in production). Step 2 shows "Use only lowercase letters, numbers an
 reserved", then "qa-r{N}-tc701.chatnow.help is available" with a green "Available" pill beside the label. Step 3
 leaves the subdomain as typed. Step 5 shows "That subdomain is taken" under the field and a red "Taken" pill beside the label, with the
 cursor in the field, and the email, password and workspace name still filled
-in. Step 6 shows "… is available", then the holding page, and the inbox header shows qa-r{N}-tc701-2.chatnow.help.
+in. Step 6 shows "… is available", then the holding page, and the inbox's avatar menu shows qa-r{N}-tc701-2.chatnow.help.
 Nowhere does the page say "workspace address".
 
 ## TC-7-02 — Every rule has its own message
