@@ -1,0 +1,27 @@
+# A closed batch stays a draft until its full suite passes
+
+Amends [ADR 0003](0003-a-daily-batch-into-main.md) and [ADR 0004](0004-several-batches-a-day.md). Decided by the
+owner on 22 Dec 2026, after finding that two batches had been merged into `main` before their full suite ran:
+batch #70 four minutes after it was marked ready, with its suite cancelled by the merge, and batch #95 three seconds
+after. Both suites then passed on `main`, so nothing broke, but nothing checked them before they shipped.
+
+## The decision
+
+- **GitHub can't require the check here.** On a private repository on the free plan, `main` can't require the
+  `checks` status (branch protection and rulesets need GitHub Pro or a public repository), so the merge button is
+  always open.
+- **So CI keeps a closed batch PR a draft.** GitHub never merges a draft, from the button or from `gh pr merge`.
+  When a batch PR into `main` is marked ready, CI's `hold` job labels it `batch-closed` and turns it back into a draft
+  within a few seconds. The `checks` job runs the full suite. When it passes, the `release` job marks the PR ready.
+- **A ready batch PR means a green one.** Any later push to it (a revert, a conflict fix) runs `hold` again, because
+  the label stays, so it is only ready while its newest commit has passed.
+- **Closing a batch doesn't change.** Claude, or the owner, marks the batch PR ready as before. Claude tells the owner
+  it is ready to merge once CI has marked it ready.
+
+## Consequences
+
+- Between "close the batch" and green, the batch PR shows as a draft. That is expected, not a step to undo.
+- Pressing "Ready for review" by hand runs `hold` again, so it can't skip the suite.
+- There is still a gap of a few seconds, while `hold` starts, in which the PR is ready. Merging inside it would need
+  someone to merge within moments of closing.
+- Drop the jobs once `main` can require `checks` (GitHub Pro, or a public repository): the setting then does the same.

@@ -1,5 +1,7 @@
 # Several batches a day, each closed when the owner says
 
+*Amended by [ADR 0005](0005-a-batch-stays-a-draft-until-green.md) (22 Dec 2026): CI keeps a closed batch PR a draft until its full suite passes.*
+
 Amends [ADR 0003](0003-a-daily-batch-into-main.md). Decided by the owner on 21 Dec 2026, after the first day of
 batches: only a couple of ticket PRs fit in a batch, so one batch a day held finished tickets back for too long.
 
