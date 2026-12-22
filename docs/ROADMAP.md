@@ -74,7 +74,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] Inbound address per workspace: forwarded emails become tickets, replies thread onto them (EML-01, EML-02)
 - [ ] Spam and auto-reply "suspended" queue (EML-04)
 - [ ] Send from the business's own verified domain (SPF/DKIM)
-- [ ] Attachments (TKT-04)
+- [ ] Attachments, 50 MB a file (TKT-04 as amended, baseline §1h)
 - [ ] Customer portal: see my requests and reply, and choose a personal time zone (WEB-03, WEB-05, baseline §1g)
 - [ ] A customer reply reopens a Pending or Solved ticket; CCs; mark as spam and suspend the customer (baseline §1e)
 
@@ -97,21 +97,35 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] Tags on customers and organisations, copied to their new tickets; drop-down choices that add a tag (baseline §1f)
 
 ## Release 6: Live chat (≈ weeks 7–9)
-Your differentiator ("chat in every plan"). Its own grilling session first: it has the most open questions (baseline §8, items 5–7).
+Your differentiator ("chat in every plan"). The Zendesk chat research questions were answered on 22 Dec (baseline §1h, `docs/research/zendesk/chat.md` §6); the Release 6 grilling covers what they leave open, then a design session for the widget and the chat tabs.
+
+- [ ] Widget: one script tag, brand colour, title, logo, launcher left or right, hide-launcher setting, domain allowlist, live preview, "This chat is recorded", "Powered by ChatNow" (CHT-01, baseline §1h)
+- [ ] Customers chat in real time: plain text up to 4,000 characters, typing indicators, attachments (50 MB), card numbers masked (CHT-05, baseline §1h)
+- [ ] Chats and tickets in one inbox: "Waiting" or the agent's name, an Ended filter, no conversation statuses (WS-09, baseline §1h)
+- [ ] Agent statuses Online, Transfer only, Away, Offline; offers with Accept or Pass; Take chat; new-chat sound and notification (CHT-04, baseline §1h)
+- [ ] Open chats as tabs across the top of the open item, with ticket tabs (baseline §1e, §1h)
+- [ ] Pre-chat form: name, email and up to 3 custom fields; a drop-down choice can pick the group (C2a, baseline §1h)
+- [ ] Offline form: name, email, message and up to 3 custom fields, confirmed by email, becomes a ticket (CHT-08, baseline §1h)
+- [ ] Ending: by the agent, "End chat" in the widget, silence (3 to 15 minutes), visitor left after 10 minutes; rating (C5a, CHT-12, baseline §1f, §1h)
+- [ ] Turn a chat into one or more tickets, each with the whole transcript; "Ask for email" (C1a–C1c, CHT-11, baseline §1h)
+- [ ] Transfers to an agent or a group, with a note; chat routed to a group (baseline §1h)
+- [ ] Customer panel: pages viewed during the chat, browser, device, country; signed identity links the customer (IAM-08, baseline §1h)
+- [ ] Widget JavaScript API: open, close, show, hide, identify, prefill, setGroup, unread count (baseline §1h)
+- [ ] Block a customer's IP for 30 days; suspended customers flagged; macros with "/" in chat (CHT-09, baseline §1h)
 
 ## Release 7: Rules, business hours, SLAs · Release 8: Knowledge base · Release 9: AI assist · Release 9b: AI agent for customers · Release 10: Privacy/audit/retention · Release 11: Reports, webhooks, Slack, onboarding
-In that order unless customer conversations say otherwise. Release 7 also brings follow-up tickets and satisfaction surveys, Release 11 external IDs (baseline §1e). Release 7's rules route by tag (set the group); Release 9b answers customers only from published help-centre articles, chat first, with onboarding's "Tell us about your business" step (baseline §1f).
+In that order unless customer conversations say otherwise. Release 7 also brings follow-up tickets and satisfaction surveys, Release 11 external IDs (baseline §1e). Release 7's rules route by tag (set the group); Release 9b answers customers only from published help-centre articles, chat first, with onboarding's "Tell us about your business" step (baseline §1f). From the chat research (baseline §1h): Release 7 makes the widget offline outside business hours; Release 8 shows chat on the help centre; Release 10 lets an admin delete a single conversation and masks card numbers in tickets; Release 11 brings chat reports and the three conversation webhooks without message text.
 
 ## Go-live (after Release 11). **Selling starts here.**
 *Its own grilling first. "Version 1" means this release (baseline §1g).*
 
-- [ ] Plans and payment, owner only; no trial, a business pays from day one; prices and any limits; legal pages
+- [ ] Plans and payment, owner only; no trial, a business pays from day one; prices and any limits; legal pages. The Pro plan can remove "Powered by ChatNow" from the widget (baseline §1h)
 - [ ] Test workspaces deleted (30 days' notice); unpaid workspaces deleted 30 days after sign-up
 - [ ] Operator dashboard on `chatnow.help`: counts only
 - [ ] Operator access to a workspace, granted by its owner for a limited time
 - [ ] Virus scanner for attachments
 
-After go-live: Google, Microsoft and single sign-on for agents and admins; a public API; a record of who viewed what, as a paid extra.
+After go-live: Google, Microsoft and single sign-on for agents and admins; a public API, including a conversations API like Zendesk's and webhooks with message text, opt-in (baseline §1h); a record of who viewed what, as a paid extra.
 
 ## Release 12: More data regions
 *Firm up closer to the time (ADR-0002).* The other Neon regions in the sign-up list: US East (N. Virginia, Ohio), US West (Oregon), Asia Pacific (Singapore, Sydney), South America (São Paulo). Each with an app region near it, so pages stay fast.
@@ -126,4 +140,4 @@ After go-live: Google, Microsoft and single sign-on for agents and admins; a pub
 | Owner must set up two-factor before first use? | Decided | No. Two-factor arrives for everyone in Release 4. |
 | Hosting region (EU) | Decided | Vercel functions `fra1` + Neon Frankfurt (`eu-central-1`); Resend in Ireland (`eu-west-1`). Workspace data in EU or UK, chosen at sign-up (ADR-0002) |
 | Pricing | Go-live release grilling | Not needed before it |
-| Chat open questions (baseline §8, items 5–7) | Release 6 grilling | |
+| Chat open questions (baseline §8, items 5–7) | Decided (22 Dec, baseline §1h) | |

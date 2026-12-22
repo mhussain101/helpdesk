@@ -60,6 +60,10 @@ _Avoid_: Response, comment
 A message on a ticket only staff can ever see.
 _Avoid_: Private comment, private reply
 
+**Conversation**:
+One live chat between a customer and a workspace's agents, kept apart from tickets. It is open (shown as "Waiting" or with the name of the agent who has it) until it is ended; an agent can turn it into one or more tickets.
+_Avoid_: Chat session, ticket, "closed" (a ticket status: a conversation is **ended**)
+
 **Ticket history**:
 The append-only record of every change to a ticket (who, what, when, before and after), shown as lines in its timeline.
 _Avoid_: Audit log (the workspace-wide one comes in Release 10), activity

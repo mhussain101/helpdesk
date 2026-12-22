@@ -912,60 +912,112 @@ session [hc/oversee], [hc/end-session].
 Numbered for the Release 6 grilling. The first three are the baseline's own §8 items.
 
 1. Conversation statuses: C10a's Waiting / Active / On hold / Closed, or WS-09's "Waiting" or the agent's name, with no On hold (§8 q5)?
+   **Owner (22 Dec 2026): WS-09 stands, as decided on 10 Dec ("10a (decided)" in the old decisions log; the baseline had quoted the paused version). No formal statuses and no On hold: an open chat shows Waiting (violet, with its wait time, and its queue once groups route chat) or the name of the agent who has it. Ended chats leave the open list and are found with an Ended filter ("Ended", never "Closed", which is a ticket status). Any agent can open a colleague's chat read-only and add an internal note. A chat that must wait on someone becomes a ticket set to On-hold.**
 2. When one chat makes several tickets, does each get the whole transcript or a selected part (§8 q6)?
+   **Owner (22 Dec 2026): the whole transcript, every time.**
 3. New-chat alert: sound twice at 0 and 15 s? Where do open chat tabs sit at 1,280 px (§8 q7)?
+   **Owner (22 Dec 2026): a sound when an offer arrives and again at 15 s if it isn't accepted, plus a browser notification when the ChatNow tab isn't in front; an "Alert sound" on/off switch per person in "Your details", on by default. Open chats sit in a strip of tabs across the top of the open-item pane, chats and tickets mixed, each with the customer's name and an unread pill; the exact look is for the Release 6 design session.**
 4. When is the widget "offline": no agent Online, outside business hours (Release 7), or either? Before Release 7, is it agent status only?
+   **Owner (22 Dec 2026): before Release 7, offline when no agent is Online (Away and Transfer only don't count). From Release 7, also outside business hours: offline when either is true.**
 5. Offline form: what does it ask (name, email, message, anything else) and what does the visitor see after sending?
+   **Owner (22 Dec 2026): name (optional, at most 100 characters), email (required), message (required, at most 4,000 characters), then up to 3 of the Release 5 custom fields (text or drop-down) that the admin picks. Each field gets a "Customers can see and fill this in" switch; a field required on the form is required on the ticket; a drop-down choice sets the field and its tag (§1f), so Release 7 rules can route by tag. After sending, the customer sees "Check your email to send your message": like the web form (§1g) the message waits in the suspended queue until the email is confirmed, and is deleted after 7 days if it never is; a signed-in customer or one with a signed identity (q22) skips this. It then becomes a ticket with channel `chat_offline`. (Research, 22 Dec: Zendesk's contact form and Messaging "Ask for details", Help Scout Beacon and Salesforce all reuse the ticket's own custom fields; Zendesk's legacy Chat offline form could not add fields.)**
 6. When the visitor comes back, do they see their earlier conversations (read-only history), or a blank widget (C5b says a new conversation)?
+   **Owner (22 Dec 2026): only the current chat, never earlier ones (10 Dec decision 8b). History for customers whose identity is proven (q22) is a later story.**
 7. Several conversations at once per visitor, with a conversation list: in or out?
+   **Owner (22 Dec 2026): out: one conversation at a time per browser.**
 8. Can the visitor end the chat with a button, as well as by closing the tab?
    **Partly answered (21 Dec 2026, baseline §1f): closing the tab no longer ends the chat at once: it ends as "visitor left" when no page reconnects within 10 minutes.**
+   **Owner (22 Dec 2026): yes: "End chat" in the widget's menu, which asks "End this chat?". The agent sees "Ended by customer" and the rating is offered.**
 9. Reminders before auto-ending (Zendesk: up to 3)? And the range for the auto-end time (Zendesk 3 to 15 min)?
+   **Owner (22 Dec 2026): no reminders. The admin picks 3 to 15 whole minutes, default 5. The widget then says "This chat ended because we didn't hear from you. Write again to start a new one."**
 10. Can the agent keep answering by email after the visitor has left (only if the visitor gave an email)? Does that require making a ticket first?
+   **Owner (22 Dec 2026): not from the chat: once a chat has ended nobody can write in it. To carry on, the agent turns it into a ticket (which needs the customer's email, q53) and answers there; its public replies are emailed. A customer's email reply to a transcript email becomes a new ticket linked to the conversation (10 Dec decision 5c).**
 11. Greeting and follow-up text: editable by the admin? Different text outside hours once business hours exist?
+   **Owner (22 Dec 2026): from Release 6 the admin edits two texts, each at most 300 characters: the greeting (default "Hi! How can we help?") and the offline line above the offline form (default "We're away right now. Leave a message and we'll reply by email."). Outside business hours (Release 7) shows the offline line too. Every other automatic line has fixed wording (q38).**
 12. Start-up questions beyond name and email (custom text or drop-down fields from Release 5): in, and when?
+   **Owner (22 Dec 2026): yes, in Release 6: up to 3 customer-visible custom fields (text or drop-down) on the pre-chat form, picked separately from the offline form's (q5). Answers are saved on the conversation and copied to any ticket it becomes. On a drop-down shown on the pre-chat form, each choice can name a group for chat routing (rules never run on chats, C6b); a chat with no choice, or a choice with no group, goes to the chat group (q31).**
 13. Show the visitor an estimated wait or queue position?
+   **Owner (22 Dec 2026): no. The widget says "An agent will be with you shortly"; the agent-side alert at 2 minutes covers the business's side.**
 14. Typing indicators both ways, and read receipts (Sent / Read) both ways?
+   **Owner (22 Dec 2026): typing indicators both ways ("Aisha is typing…", "Customer is typing…"); no read receipts either way.**
 15. Emoji picker in the widget and in the agent composer?
+   **Owner (22 Dec 2026): no picker in either; emoji typed from the keyboard work and display normally.**
 16. Attachments in chat: both directions? Same rules as tickets (types, 20 MB, 10 per message), or different?
+   **Owner (22 Dec 2026): both directions, with the ticket rules: the allowed file types, 50 MB a file and 10 per message. 50 MB applies to every attachment (chat, web form, portal, ticket replies), amending TKT-04's 20 MB; large files in agents' emailed replies go as private links (§1g). A file is shared with any ticket the chat becomes, not copied (C1b). The virus scanner comes at Go-live for both.**
 17. Message length cap for chat messages (Zendesk 4,096; tickets 20,000)?
+   **Owner (22 Dec 2026): 4,000 characters both directions ("Keep it under 4,000 characters"). The transcript note copied into a ticket is not capped by it.**
 18. Plain text only in chat, or bold, lists and links?
+   **Owner (22 Dec 2026): plain text, as tickets in Release 2: line breaks kept, web addresses made into links.**
 19. Widget look: which settings beyond brand colour (logo, title, description, corner radius, launcher position, shape, text)?
+   **Owner (22 Dec 2026): brand colour; a title, defaulting to the workspace name, at most 40 characters; an optional square logo in the header; the launcher bottom right (default) or bottom left. Nothing else.**
 20. Custom launcher and embedded mode (widget inside a page element): in?
+   **Owner (22 Dec 2026): embedded mode is out. A custom launcher works through the JavaScript API's `open` command, with a setting to hide the default launcher.**
 21. Widget JavaScript API: which commands (open, close, show, hide, set language, identify visitor, set fields or tags, unread count)? And a public REST API for conversations (public API keys are on the §1 V1 list)?
+   **Owner (22 Dec 2026): the widget API has `open`, `close`, `show`, `hide`, `identify(token)` (q22), `prefill({ name, email })` and `setGroup(name)` (q31), and one event, `onUnreadChange(count)`. A conversations REST API like Zendesk's comes after go-live with the public API and API keys (§1g): customers, conversations, participants, messages (list, send as an agent or as the business, delete one), attachments and webhook management, with the widget's limits; no switchboards or channel integrations. Webhooks carrying message text (message, typing, read) come with it, which the admin turns on per webhook. This replaces 10 Dec decision 1d (read-only) and keeps C11's "message text only as an opt-in with API keys". Release 11 keeps the three conversation webhooks (started, ended, turned into a ticket) without message text.**
 22. Signed identity: which claims (external ID, email, name, email verified)? Does an identified visitor see history across devices and get linked to the customer automatically?
+   **Owner (22 Dec 2026): claims `external_id` (required), `email` and `name` (optional), HMAC-SHA256, expiring within 10 minutes (IAM-08). A signed email links the chat automatically to the customer with that email, or makes one: the one exception to "suggest, never auto-link" (C2b). History across devices stays the later story of q6.**
 23. Domain allowlist for the widget: in, and is the default "any site"?
+   **Owner (22 Dec 2026): in, optional, empty by default (any site). When the admin lists domains, the widget loads only on them and their subdomains.**
 24. Widget languages at launch: English only, or which list? Follow the browser, with an override?
+   **Owner (22 Dec 2026): English only in Release 6, with every widget string in one file so translations can follow without code changes.**
 25. Privacy line in the widget ("this chat is recorded", link to the business's notice): in, and on by default?
+   **Owner (22 Dec 2026): always shown: "This chat is recorded." The admin can add a link to their own privacy notice, shown as "Privacy notice". It can't be switched off.**
 26. Remove "Powered by ChatNow" from the widget: allowed, and on which plan?
+   **Owner (22 Dec 2026): shown in the widget's footer, linking to `chatnow.help`. The Pro plan can remove it (Go-live release).**
 27. Proactive messages (greet visitors by page, time on page, new or returning): in, and in which release?
+   **Owner (22 Dec 2026): out of Release 6; revisit after go-live if customers ask ("returning" needs tracking, PRV-05).**
 28. Statuses: add "Transfer only"? Automatic Away or Offline after idle time or missed offers?
+   **Owner (22 Dec 2026): keep Transfer only: no new chats from routing, only offers for chats transferred to them by name or to a group they're in ("Transfer only: you only get chats passed to you"). Anyone can choose it (agent, admin or owner); it suits team leads who take chats colleagues can't handle. A transfer to a group goes to its Online and Transfer-only members; a new chat to Online members only. Two automatic changes: an agent who misses 2 offers in a row is set to Away ("You missed 2 chats, so we set you to Away"); one whose ChatNow tabs have all been closed for longer than the 2-minute agent reconnect grace becomes Offline. No Away after idle time.**
 29. Offers: must the agent press Accept within 30 s, or do chats open automatically? Can an agent decline? After the 30 s, next agent or back to queue, and how many rounds?
+   **Owner (22 Dec 2026): the agent presses Accept within 30 s, or Pass. A pass or a timeout offers it to the next eligible agent (least busy, then longest idle); nobody gets the same chat again until every other eligible agent has had it; this repeats until someone accepts or the chat ends. Meanwhile it stays Waiting and the 2-minute alert still applies.**
 30. May an agent take a chat themselves above their capacity?
+   **Owner (22 Dec 2026): yes: Take chat on a waiting chat in the list, even at capacity. Routing itself never goes over capacity.**
 31. Do chats route to a group (picked by the visitor or by the page) once groups exist in Release 4?
+   **Owner (22 Dec 2026): yes, from Release 6: an admin picks which group answers chat (default all agents); the page can send a chat to another group with `setGroup` (q21); a pre-chat drop-down choice can name a group (q12).**
 32. Transfers: to another agent, to a group, with a note? Is the receiving side alerted?
+   **Owner (22 Dec 2026): to an agent or a group, with an optional internal note. The receiver gets an ordinary offer (Accept or Pass) showing the note; the customer sees "You're being connected to another agent". If nobody accepts, the chat goes back to Waiting in that group.**
 33. Several agents in one chat (invite a colleague): in?
+   **Owner (22 Dec 2026): out. Any agent can open a colleague's chat read-only and add an internal note (q1).**
 34. Supervisor tools: live list of all chats for admins; join or whisper: in or out?
+   **Owner (22 Dec 2026): no separate supervisor screen and no join or whisper: the inbox's Chats filter is the live list, and an internal note does what a whisper would.**
 35. Visitor details for the agent: current page, pages viewed (how many), browser, OS, device, location from IP? Shown by default?
+   **Owner (22 Dec 2026): shown by default in the customer panel: the current page (title and link) and the pages viewed during this chat (nothing is recorded before the first message, PRV-05), browser, operating system, device type and country from the IP address. The IP address itself isn't shown, and nothing finer than the country.**
 36. A "visitors on the site now" list (Zendesk's legacy visitor list): out, given no trackers?
+   **Owner (22 Dec 2026): out (needs tracking before a chat starts, PRV-05).**
 37. Canned replies in chat: macros only (CHT-09), or also "/" search in the composer?
+   **Owner (22 Dec 2026): macros only (CHT-09), plus typing "/" in the chat reply box to search macros by name and insert their public text.**
 38. Automatic messages ("thanks, please wait", "we're offline"): fixed settings, given there are no conversation triggers (C6b)?
+   **Owner (22 Dec 2026): fixed wording, except the greeting and the offline line (q11). No conversation triggers (C6b).**
 39. Suspension and blocking for chat: does a suspended customer (Release 3) also lose chat? An IP block list for the widget?
+   **Owner (22 Dec 2026): offline-form messages from a suspended customer's email go to the suspended queue; a live chat linked to one shows the agent a "Suspended customer" label. Agents get a Block button on a chat: it ends the chat and stops that IP address using the widget for 30 days; admins see the list in Settings and can lift a block.**
 40. Spam protection on the widget beyond 5 per IP per minute: a bot check before the first message?
+   **Owner (22 Dec 2026): the web form's invisible bot check (Release 3) on the offline form only, never before a live chat's first message; plus a cap of 100 new chats a minute per workspace.**
 41. Mask card numbers typed into chats?
+   **Owner (22 Dec 2026): yes, always on, both directions: anything that looks like a card number is replaced by its last 4 digits before it is stored ("•••• •••• •••• 4242"). Ticket messages get the same in Release 10.**
 42. Rating: may the visitor change their rating afterwards? Asked only at the end, or also on request by the agent?
+   **Owner (22 Dec 2026): the customer can change their rating while the ended chat is still in their widget (the 24-hour token). The agent can't ask for a rating mid-chat.**
 43. Transcript download in the widget, as well as the emailed copy (CHT-13)?
+   **Owner (22 Dec 2026): out; the emailed copy (CHT-13) covers it.**
 44. Delete a single conversation (admin) before Release 10: allowed?
+   **Owner (22 Dec 2026): yes, an admin can permanently delete a single conversation (10 Dec decision 8d), in Release 10 with erasure and the audit log; not before.**
 45. Chat report metrics for Release 11: first reply, requester wait, missed chats, handle time, offers and acceptances, chats per agent (§8 q14)?
+   **Owner (22 Dec 2026): 10 Dec decision 7a's core set in Release 11: conversations, missed, wait before an agent joins, first reply time, duration, per agent, ended by silence, turned into tickets (count and %). Kept apart from ticket figures, never summed (7b).**
 46. WhatsApp and other social channels (§1 V1 list): which release, if any?
+   **Owner (22 Dec 2026): in no release yet; revisit after go-live if paying customers ask.**
 47. Customer-facing bot or AI agent: §1 says AI never answers customers, but the V1 list names a customer-facing AI agent first. Which stands?
    **Owner (21 Dec 2026, baseline §1f): an AI agent for customers in Release 9b (help-centre articles only, chat first, a person always one tap away); details at its grilling.**
 48. Help centre: embed the widget there automatically (Release 8)?
+   **Owner (22 Dec 2026): yes, in Release 8: a help centre setting "Show chat on your help centre", on by default.**
 49. Widget preview for admins before installing: in?
+   **Owner (22 Dec 2026): yes: a live preview beside the widget settings that changes as the admin edits; it can't start a real chat.**
 50. Visitor-side sound and unread badge on the launcher: in?
+   **Owner (22 Dec 2026): an unread count on the launcher while the widget is closed, and a soft sound for a new agent message only when the widget is closed or the page is in the background. Neither can be turned off.**
 51. Several widgets per workspace (one per website, each with its own name and look), or one widget per workspace?
+   **Owner (22 Dec 2026): one widget per workspace; the same script can go on several sites (q23). Several brands stay out (§1e).**
 52. Agent name and photo on each message in the widget, or the business's name only?
+   **Owner (22 Dec 2026): the agent's first name on their messages (§1g), with an initial in a circle; photos when profile photos exist.**
 53. Small forms inside the chat (the agent or the offline flow asks for an email or order number): in?
+   **Owner (22 Dec 2026): one built-in "Ask for email" form only: the agent sends it and the customer types their email into the chat, so the chat can become a ticket (q10). No other forms.**
 
 ---
 

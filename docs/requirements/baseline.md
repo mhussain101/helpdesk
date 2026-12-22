@@ -360,7 +360,7 @@ replace §1e and Slices 1 to 12 where they differ. Each later release still has 
 
 **Not settled here**
 
-- ~~The other Admin Center questions wait for the Release 4 and Release 10 grillings.~~ **Answered in §1g.** Chat C10a vs WS-09 statuses (§8 q5) waits for Release 6.
+- ~~The other Admin Center questions wait for the Release 4 and Release 10 grillings.~~ **Answered in §1g.** ~~Chat C10a vs WS-09 statuses (§8 q5) waits for Release 6.~~ **Answered in §1h.**
 
 ---
 
@@ -473,6 +473,126 @@ Answers to `docs/research/zendesk/admin-center.md` §6, and the last contradicti
 
 ---
 
+## 1h. Decisions from the Zendesk chat research (grilling, 22 Dec 2026)
+
+Answers to `docs/research/zendesk/chat.md` §6 (each answer sits under its question there). These replace §1a to §1g
+and Slices 1 to 12 where they differ, and settle §8 q5 to q7. Release 6 still has its own grilling for anything
+these leave open. The 10 Dec decisions cited as C## are in the old `docs/planning/chat-redesign-decisions.md`.
+
+**Conversations** (§8 q5, q6)
+
+- **No conversation statuses** (C10a as finally decided on 10 Dec, which the baseline had quoted in its paused
+  four-status form): an open chat shows **Waiting** (violet, wait time, its queue once groups route chat) or the name
+  of the agent who has it. Ended chats leave the open list and are found with an **Ended** filter; "Ended", never
+  "Closed". No On hold: a chat that must wait on someone becomes a ticket set to On-hold. Any agent can open a
+  colleague's chat read-only and add an internal note.
+- One chat, several tickets: each gets the **whole transcript** as its internal note.
+- The customer sees only the current chat in the widget (C8b), one conversation at a time per browser. A returning
+  customer starts a new one (C5b).
+- **Ending**: an **"End chat"** in the widget's menu ("End this chat?"; the agent sees "Ended by customer"; the
+  rating is offered). Silence end: no reminders; the admin picks 3 to 15 whole minutes, default 5; the widget says
+  "This chat ended because we didn't hear from you. Write again to start a new one."
+- Nobody writes in an ended chat. To carry on, the agent turns it into a ticket and answers there. An email reply to
+  a transcript becomes a new ticket linked to the conversation (C5c).
+
+**Messages**
+
+- Plain text (line breaks kept, links made clickable), **4,000 characters** both ways ("Keep it under 4,000
+  characters"); the transcript note in a ticket isn't capped by it.
+- Typing indicators both ways; no read receipts; no emoji picker (keyboard emoji work).
+- **Attachments** both ways, with the ticket rules. **50 MB a file** for every attachment (chat, web form, portal,
+  ticket replies), amending TKT-04's 20 MB (Slice 2); still 10 per message. Shared with tickets, not copied (C1b).
+- **Card numbers** are masked to their last 4 digits before they are stored, always, both ways ("•••• •••• •••• 4242").
+- Macros insert public text only (CHT-09); typing "/" in the chat reply box searches them by name.
+- One built-in **"Ask for email"** form the agent can send into a chat. No other in-chat forms.
+
+**Offline form and pre-chat questions**
+
+- The widget is **offline** when no agent is Online (Away and Transfer only don't count); from Release 7, also
+  outside business hours.
+- **Offline form**: name (optional, at most 100 characters), email (required), message (required, 4,000), then
+  **up to 3 custom fields** (Release 5; text or drop-down) the admin picks. Each custom field gets a "Customers can
+  see and fill this in" switch; required on the form means required on the ticket; a drop-down choice sets the field
+  and its tag (§1f), so Release 7 rules route by tag. Like the web form (§1g): "Check your email to send your
+  message", waiting in the suspended queue until confirmed, deleted after 7 days; signed-in or signed-identity
+  customers skip it. It becomes a ticket with channel `chat_offline`. (Research, 22 Dec: Zendesk, Help Scout and
+  Salesforce reuse the ticket's own custom fields on such forms.)
+- **Pre-chat form** (C2a): name and/or email as now, plus up to 3 customer-visible custom fields, picked separately.
+  Answers are saved on the conversation and copied to its tickets. A pre-chat drop-down choice can name a **group**
+  for chat routing.
+- Editable texts, at most 300 characters each: the **greeting** ("Hi! How can we help?") and the **offline line**
+  ("We're away right now. Leave a message and we'll reply by email."). Every other automatic line has fixed wording.
+- No estimated wait or queue position: "An agent will be with you shortly".
+
+**Widget**
+
+- Look: brand colour; a **title** (default the workspace name, at most 40 characters); an optional square **logo**;
+  the launcher bottom right (default) or bottom left. A setting hides the default launcher. No embedded mode. A live
+  **preview** beside the settings.
+- **Domain allowlist**: optional, empty means any site; listed domains include their subdomains.
+- English only in Release 6, every widget string in one file.
+- Always shows "This chat is recorded.", with "Privacy notice" linking to the business's notice if the admin adds one.
+- "Powered by ChatNow" in the footer, linking to `chatnow.help`; the **Pro plan** can remove it (Go-live).
+- An unread count on the closed launcher; a soft sound for an agent message only when the widget is closed or the
+  page is in the background. Neither can be turned off.
+- One widget per workspace (the same script on several sites). Agents' messages show their first name and an
+  initial; photos when profile photos exist.
+- **JavaScript API**: `open`, `close`, `show`, `hide`, `identify(token)`, `prefill({ name, email })`,
+  `setGroup(name)`, and the event `onUnreadChange(count)`.
+- **Signed identity** (IAM-08): `external_id` (required), `email`, `name`. A signed email links the chat to that
+  customer automatically, or makes one: the one exception to C2b's "never auto-link".
+
+**Agents: status, offers, routing** (§8 q7)
+
+- Statuses **Online / Transfer only / Away / Offline**. **Transfer only** gets no new chats from routing, only chats
+  transferred to them by name or to their group; anyone can choose it (meant for team leads). Missing 2 offers in a
+  row sets Away ("You missed 2 chats, so we set you to Away"); all ChatNow tabs closed beyond the 2-minute grace sets
+  Offline. No idle Away.
+- **Offers**: Accept within 30 s, or Pass; then the next eligible agent (least busy, then longest idle); nobody gets
+  it again until every other eligible agent has had it; repeated until accepted or ended.
+- **Take chat** on a waiting chat works above capacity; routing never goes over it.
+- **New-chat alert**: a sound at the offer and again at 15 s if not accepted; a browser notification when the tab
+  isn't in front; "Alert sound" on/off in "Your details", on by default.
+- Open chats are **tabs across the top of the open-item pane** at 1,280 px, mixed with ticket tabs, each with the
+  customer's name and an unread pill (look for the Release 6 design session).
+- **Groups**: the admin picks the group that answers chat (default all agents); `setGroup` or a pre-chat choice can
+  pick another. **Transfers** to an agent or a group with an optional note; the receiver gets an offer; the customer
+  sees "You're being connected to another agent"; unaccepted, it goes back to Waiting in that group. A group transfer
+  goes to its Online and Transfer-only members.
+- No inviting a colleague into a chat, no join or whisper, no supervisor screen: the Chats filter is the live list.
+- Customer panel: current page and pages viewed **during this chat**, browser, operating system, device type and
+  country from the IP (the IP isn't shown). No "on the site now" list, no proactive messages.
+
+**Abuse**
+
+- Suspended customers (Release 3): offline messages from their email go to the suspended queue; a linked chat shows
+  "Suspended customer". A **Block** button ends a chat and blocks that IP from the widget for 30 days; admins see and
+  lift blocks in Settings.
+- The invisible bot check on the offline form only, and at most 100 new chats a minute per workspace.
+
+**Rating**: changeable while the ended chat is still in the widget (24-hour token); agents can't ask for it mid-chat.
+
+**Later releases**
+
+- **Release 7**: "offline" also outside business hours, with the offline line.
+- **Release 8**: "Show chat on your help centre", on by default.
+- **Release 10**: an admin can permanently delete a single conversation (C8d); card numbers masked in ticket messages.
+- **Release 11**: chat reports with C7a's core set, apart from ticket figures (C7b); the three conversation webhooks
+  without message text.
+- **Go-live**: the Pro plan removes "Powered by ChatNow".
+- **After go-live**: a **conversations API** like Zendesk's, with the public API: customers, conversations,
+  participants, messages (list, send, delete one), attachments, webhook management; no switchboards or channel
+  integrations. Webhooks with message text (message, typing, read) come with it, opt-in per webhook. This replaces
+  C1d's read-only API and keeps C11's opt-in.
+
+**Out** (revisit only if customers ask)
+
+Embedded widget; transcript download in the widget; several widgets per workspace; a "customers on the site now"
+list; proactive messages; WhatsApp and other social channels (after go-live at the earliest); estimated waits;
+read receipts; an emoji picker; inviting a colleague into a chat; join or whisper.
+
+---
+
 ## 1. The product in one paragraph
 
 A multi-tenant help desk with live chat for small and medium businesses with 2 to 25 support agents
@@ -579,8 +699,8 @@ note, and move it through its statuses.*
   (C22 to C27 as amended by §1c, NFR A11Y-04). Values in `docs/DESIGN.md`.
 - Soft delete with a 30-day "Deleted tickets" view and restore; hidden from every view, search, report and
   rule; admins and owner can delete, admins can grant it to agents (TKT-09).
-- Attachments: checked by file signature (PNG, JPEG, GIF, WebP, HEIC, PDF, text, CSV, DOCX, XLSX, PPTX), 20 MB
-  per file, 10 per comment, signed download links valid 5 minutes, one upload per file (TKT-04, D31).
+- Attachments: checked by file signature (PNG, JPEG, GIF, WebP, HEIC, PDF, text, CSV, DOCX, XLSX, PPTX), ~~20 MB~~
+  **50 MB** *(§1h)* per file, 10 per comment, signed download links valid 5 minutes, one upload per file (TKT-04, D31).
 - Customer record page with all their tickets and chats; editable details (WS-08).
 - Search across tickets, customers and organisations, results grouped by type (TKT-08).
 
@@ -650,6 +770,10 @@ groups; I can deactivate someone who leaves.*
 User story: *As Tom, I open the chat on acme's site and type straight away; an agent answers in real time,
 and the chat survives page changes and network drops.*
 
+*§1h (22 Dec 2026) settles this slice's open details and replaces the lines below where they differ: no
+conversation statuses (an Ended filter), Transfer only, Accept or Pass offers, the offline form's fields and email
+check, 4,000-character messages, 50 MB attachments, the widget's settings and JavaScript API.*
+
 - Widget: one script tag; launcher visible within 1 s; under 60 KB gzipped; no cookie banner needed
   (nothing stored before a visitor starts a chat, §1f); brand
   colour on launcher, header, visitor's own messages and main button; text on it white or black,
@@ -663,14 +787,14 @@ and the chat survives page changes and network drops.*
   who confirms; never auto-linked; earlier chats from the same browser linked one by one (C2b, C2c), only
   within the 24-hour chat token (§1f).
 - Routing: least busy, then longest idle; 30 s offers; capacity 1 to 10 per agent, default 3; Online / Away /
-  Offline; Away gets no offers (C4, CHT-04, WS-05). Offline: the form creates a ticket (channel
+  Offline *(plus Transfer only, §1h)*; Away gets no offers (C4, CHT-04, WS-05). Offline: the form creates a ticket (channel
   `chat_offline`), email required; 5 new chats or offline messages per IP per minute (CHT-08).
 - Real time: agent-to-visitor under 500 ms p95; messages persisted before broadcast; ordered by sequence
   number; never lost or duplicated; reconnect grace 2 min agents, 10 min visitors (CHT-05, CHT-10).
 - Resume after page change (chat token 24 h, stored only from the visitor's first message, §1f) (CHT-03). Ended-by-agent chats do not resume on reload.
 - Ending: by agent, by visitor (~~"visitor left" when the tab closes~~ "visitor left" when no page has
   reconnected within 10 minutes, §1f), or automatic after visitor silence,
-  default 5 minutes, admin-configurable; agent alert when a visitor message has waited 2 minutes (C5a
+  default 5 minutes, admin-configurable *(3 to 15 minutes, §1h)*; agent alert when a visitor message has waited 2 minutes (C5a
   revised, CHT-07). A returning visitor always starts a new conversation (C5b).
 - Shared inbox shows chats and tickets in one list, filter All / Chats / Tickets; a chat row shows "Waiting"
   with queue and wait time, or the agent who has it; unread count is a **pill** (WS-09, C3a, D90).
@@ -845,11 +969,13 @@ Honest summary: **nothing runs as a product.** There is no screen, no API endpoi
    (PRD J1.3 says forced before first ticket access.)
 3. Where to host after the Mac mini plan (old open item: Render, Fly.io or AWS) and which EU region.
 4. Ticket numbers: must they be gapless, and can a workspace choose a starting number? (ADR 0003 questions 1, 3)
-5. Conversation statuses: C10a lists Waiting / Active / On hold / Closed, but WS-09 says only "Waiting" or
-   the agent's name, no On hold. Which stands?
-6. When one chat makes several tickets, does each copy the whole transcript or only a selected part? (C1c)
-7. New-chat alert (sound twice at 0 and 15 s?) and where open chat tabs sit at 1,280 px (ARCH-03 D4, D7;
-   designer recommended option A for both, never decided).
+5. ~~Conversation statuses: C10a lists Waiting / Active / On hold / Closed, but WS-09 says only "Waiting" or
+   the agent's name, no On hold. Which stands?~~ **Answered in §1h**: WS-09 (C10a as finally decided on 10 Dec).
+6. ~~When one chat makes several tickets, does each copy the whole transcript or only a selected part? (C1c)~~
+   **Answered in §1h**: the whole transcript.
+7. ~~New-chat alert (sound twice at 0 and 15 s?) and where open chat tabs sit at 1,280 px (ARCH-03 D4, D7;
+   designer recommended option A for both, never decided).~~ **Answered in §1h**: sound at 0 and 15 s; tabs across
+   the top of the open-item pane.
 8. Error-message details still open: screen-reader count, wording of three sign-up sentences, scope of
    "undo where we can" (D62).
 9. ~~Owner transfer and workspace deletion: runbook until V1, but the transfer story was never written (D21).~~
