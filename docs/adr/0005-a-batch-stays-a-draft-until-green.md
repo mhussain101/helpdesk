@@ -12,7 +12,7 @@ after. Both suites then passed on `main`, so nothing broke, but nothing checked 
   always open.
 - **So CI keeps a closed batch PR a draft.** GitHub never merges a draft, from the button or from `gh pr merge`.
   When a batch PR into `main` is marked ready, CI's `hold` job labels it `batch-closed` and turns it back into a draft
-  within a few seconds. The `checks` job runs the full suite. When it passes, the `release` job marks the PR ready.
+  within about a minute. The `checks` job runs the full suite. When it passes, the `release` job marks the PR ready.
 - **A ready batch PR means a green one.** Any later push to it (a revert, a conflict fix) runs `hold` again, because
   the label stays, so it is only ready while its newest commit has passed.
 - **Closing a batch doesn't change.** Claude, or the owner, marks the batch PR ready as before. Claude tells the owner
@@ -22,6 +22,8 @@ after. Both suites then passed on `main`, so nothing broke, but nothing checked 
 
 - Between "close the batch" and green, the batch PR shows as a draft. That is expected, not a step to undo.
 - Pressing "Ready for review" by hand runs `hold` again, so it can't skip the suite.
-- There is still a gap of a few seconds, while `hold` starts, in which the PR is ready. Merging inside it would need
-  someone to merge within moments of closing.
+- There is still a gap of up to about a minute, while `hold` starts, in which the PR is ready (45 seconds when it
+  was tested on PR #102). Merging inside it would need someone to merge straight after closing.
+- `hold` and `release` need `contents: write` as well as `pull-requests: write`: without it GitHub refuses the job's
+  token the draft and ready changes. Neither job checks out or runs code from the PR.
 - Drop the jobs once `main` can require `checks` (GitHub Pro, or a public repository): the setting then does the same.
