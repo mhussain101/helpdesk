@@ -70,7 +70,7 @@ describe("verifying the email", () => {
   it("makes exactly one workspace database, in EU, and verifying again changes nothing", async () => {
     const owner = await signUp("priya@example.com", "acme");
     expect(await verifyLink({ auth, db, workspaces }, { token: owner.token, secret: owner.pendingSecret })).toMatchObject({
-      status: "signed-in",
+      status: "hand-over",
     });
 
     const rows = await mapRows();
@@ -92,7 +92,7 @@ describe("verifying the email", () => {
       { token: owner.token, secret: owner.pendingSecret },
     );
 
-    expect(result.status).toBe("signed-in");
+    expect(result.status).toBe("hand-over");
     const [row] = await db.select().from(user).where(eq(user.id, owner.userId));
     expect(row.emailVerified).toBe(true);
     expect(await mapRows()).toEqual([]);

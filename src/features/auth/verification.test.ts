@@ -11,6 +11,7 @@ import { createAuth, type Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
 import { signUpOwner } from "./sign-up";
+import { takeHandover } from "./handover";
 import { holdingPageFor, holdingPageView, pendingEmail, verifyLink } from "./verification";
 
 let db: Db;
@@ -186,18 +187,23 @@ describe("the holding page", () => {
 });
 
 describe("verifyLink", () => {
-  it("signs in the browser that signed up", async () => {
+  it("hands the browser that signed up over to its subdomain, which signs it in there", async () => {
     const { userId, token, pendingSecret } = await signUp();
     expect(await pendingEmail(db, pendingSecret)).toBe(input.email);
-    const result = await verifyLink({ auth, db, workspaces }, { token, secret: pendingSecret });
-    expect(result).toEqual({ status: "signed-in", email: input.email });
-    expect(await sessionsFor(userId)).toHaveLength(1);
+    const headers = new Headers({ "user-agent": "Chrome" });
+    const result = await verifyLink({ auth, db, workspaces, headers }, { token, secret: pendingSecret });
+    expect(result).toMatchObject({ status: "hand-over", email: input.email, subdomain: "acme" });
+    // No session on the root site: the subdomain opens it.
+    expect(await sessionsFor(userId)).toHaveLength(0);
     expect(await pendingEmail(db, pendingSecret)).toBeNull();
+    const handover = result.status === "hand-over" ? result.handover : "";
+    expect(await takeHandover({ auth, db, headers }, { token: handover, subdomain: "acme" })).toBe(true);
+    expect(await sessionsFor(userId)).toHaveLength(1);
   });
 
   it("only verifies in another browser, and the password is still needed", async () => {
     const { userId, token } = await signUp();
-    expect(await verifyLink({ auth, db, workspaces }, { token })).toEqual({ status: "verified", email: input.email });
+    expect(await verifyLink({ auth, db, workspaces }, { token })).toMatchObject({ status: "verified", email: input.email, subdomain: "acme" });
     expect(await sessionsFor(userId)).toHaveLength(0);
     await expect(auth.api.signInEmail({ body: { email: input.email, password: "wrong-password" } })).rejects.toThrow();
     const ok = await auth.api.signInEmail({ body: { email: input.email, password: input.password } });
@@ -221,7 +227,6 @@ describe("verifyLink", () => {
     await verifyLink({ auth, db, workspaces }, { token, secret: pendingSecret });
     const again = await verifyLink({ auth, db, workspaces }, { token, secret: pendingSecret });
     expect(again.status).toBe("verified");
-    expect(await sessionsFor(userId)).toHaveLength(1);
     expect(await db.select().from(pendingVerification).where(eq(pendingVerification.userId, userId))).toHaveLength(0);
   });
 
@@ -230,7 +235,7 @@ describe("verifyLink", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: start });
     const early = await signUp();
     vi.setSystemTime(new Date(start.getTime() + 24 * 3600_000 - 60_000));
-    expect((await verifyLink({ auth, db, workspaces }, { token: early.token, secret: early.pendingSecret })).status).toBe("signed-in");
+    expect((await verifyLink({ auth, db, workspaces }, { token: early.token, secret: early.pendingSecret })).status).toBe("hand-over");
 
     vi.setSystemTime(start);
     const late = await signUp({ email: "late@example.com", workspaceName: "Late", workspaceAddress: "late", timezone: "Europe/London" });

@@ -14,6 +14,8 @@ import { signUpOwner, type FieldErrors } from "./sign-up";
 import { TAKEN, checkAddress } from "./workspace-address";
 import type { ResendStatus } from "./verification-email";
 import { PENDING_COOKIE } from "./verification";
+import { currentSite, helpdeskExists, NO_HELPDESK } from "@/features/tenancy/current-site";
+import { deployment, PREVIEW_WORKSPACE_COOKIE, workspaceOrigin } from "@/features/tenancy/site";
 
 export type SignUpState = {
   fieldErrors: FieldErrors;
@@ -57,7 +59,10 @@ export async function signInAction(_prev: SignInState, formData: FormData): Prom
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
   if (!email || !password) return { error: "Enter your email and password", email };
-  const result = await signIn({ auth: await getAuth(), headers: await headers() }, { email, password });
+  // Only this workspace's own staff, at its subdomain (#78).
+  const site = await currentSite();
+  if (site.kind !== "workspace") redirect("/sign-in");
+  const result = await signIn({ auth: await getAuth(), headers: await headers(), db: await getDb(), subdomain: site.subdomain }, { email, password });
   if (!result.ok) {
     // Locked (#11): the form says so and offers a password reset.
     if (result.error === "locked") return { error: null, locked: true, email };
@@ -67,6 +72,30 @@ export async function signInAction(_prev: SignInState, formData: FormData): Prom
   }
   // The password was right, so a session is open. Until verified it reaches only the holding page.
   redirect(result.verified ? "/inbox" : `/check-email?email=${encodeURIComponent(email)}`);
+}
+
+export type ChooseSubdomainState = { subdomain: string; error?: string };
+
+/** "Sign in" on the root site (#78): on to the subdomain's sign-in page, with an email known from a link kept. */
+export async function chooseSubdomainAction(_prev: ChooseSubdomainState, formData: FormData): Promise<ChooseSubdomainState> {
+  const subdomain = String(formData.get("subdomain") ?? "").trim().toLowerCase();
+  const email = String(formData.get("email") ?? "").trim();
+  if (!(await helpdeskExists(await getDb(), subdomain))) return { subdomain, error: NO_HELPDESK };
+  const signInPath = `/sign-in${email ? `?email=${encodeURIComponent(email)}` : ""}`;
+  const here = deployment();
+  // A preview has no subdomains: it remembers the choice, and the workspace opens on the preview's own address.
+  if (here.preview) {
+    (await cookies()).set(PREVIEW_WORKSPACE_COOKIE, subdomain, { httpOnly: true, sameSite: "lax", secure: true, path: "/" });
+    redirect(signInPath);
+  }
+  redirect(`${workspaceOrigin(subdomain, here)}${signInPath}`);
+}
+
+/** On a preview: forget the remembered workspace, to choose another. Signs out of it too. */
+export async function forgetPreviewWorkspaceAction(): Promise<void> {
+  await (await getAuth()).api.signOut({ headers: await headers() }).catch(() => undefined);
+  (await cookies()).delete(PREVIEW_WORKSPACE_COOKIE);
+  redirect("/sign-in");
 }
 
 export async function signOutAction(): Promise<void> {

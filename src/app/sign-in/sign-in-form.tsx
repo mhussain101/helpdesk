@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { AuthCard, Field, Notice, SubmitButton, TextLink } from "@/components/ui";
-import { signInAction, type SignInState } from "@/features/auth/actions";
+import { AuthCard, Field, linkClass, Notice, SubmitButton, TextLink } from "@/components/ui";
+import { forgetPreviewWorkspaceAction, signInAction, type SignInState } from "@/features/auth/actions";
 
-export function SignInForm({ email = "", notice }: { email?: string; notice?: string }) {
+export function SignInForm({ email = "", notice, preview = false }: { email?: string; notice?: string; preview?: boolean }) {
   const [state, formAction, pending] = useActionState(signInAction, { error: null, email } satisfies SignInState);
   return (
     <AuthCard title="Sign in">
@@ -38,6 +38,14 @@ export function SignInForm({ email = "", notice }: { email?: string; notice?: st
       <p className="mt-5 text-sm">
         <TextLink href="/forgot-password">Forgot password?</TextLink>
       </p>
+      {preview && (
+        // Previews remember one workspace (#78); this goes back to choosing another.
+        <form action={forgetPreviewWorkspaceAction} className="mt-4 text-sm">
+          <button type="submit" className={linkClass}>
+            Use another subdomain
+          </button>
+        </form>
+      )}
       <p className="mt-4 text-sm text-muted">
         New here? <TextLink href="/sign-up">Create a helpdesk</TextLink>
       </p>

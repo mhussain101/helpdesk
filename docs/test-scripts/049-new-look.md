@@ -21,8 +21,8 @@ Steps:
 
 Expected: Step 1 shows the ChatNow logo above the title "ChatNow", the sentence and the two buttons, on a near-black
 page. Step 2 shows the logo, the centred title "Sign in" in Space Grotesk, and one dark card (#1C1829) with a thin
-border on a darker page (#121019); the "Sign in" button is violet (#7C3AED) and "Forgot password?" a light violet
-(#C4B5FD). Step 3 lists font files from the preview's own address only, none from fonts.googleapis.com or
+border on a darker page (#121019), asking for the Subdomain (#78); the "Continue" button is violet (#7C3AED) and
+"Create a helpdesk" a light violet (#C4B5FD). Step 3 lists font files from the preview's own address only, none from fonts.googleapis.com or
 fonts.gstatic.com.
 
 ## TC-49-02 — Every screen matches the canvas, light and dark, on a phone and a desktop

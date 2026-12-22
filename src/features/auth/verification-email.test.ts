@@ -128,7 +128,7 @@ describe("only the newest link works", () => {
     }
     expect(await isVerified(userId)).toBe(false);
 
-    expect(await verifyLink({ auth, db, workspaces }, { token: third })).toEqual({ status: "verified", email });
+    expect(await verifyLink({ auth, db, workspaces }, { token: third })).toMatchObject({ status: "verified", email });
     expect(await isVerified(userId)).toBe(true);
   });
 });
@@ -138,7 +138,7 @@ describe("after verifying", () => {
     const userId = await signUp();
     await verifyLink({ auth, db, workspaces }, { token: await latestToken() });
     at(MINUTE);
-    expect(await resend(userId)).toEqual({ status: "verified" });
+    expect(await resend(userId)).toMatchObject({ status: "verified" });
     expect(await emailsTo(email)).toHaveLength(1);
   });
 });
@@ -155,6 +155,6 @@ describe("an account that signed up before this change", () => {
     at(5 * SECOND);
     expect((await resend(userId)).status).toBe("sent");
     expect(await verifyLink({ auth, db, workspaces }, { token: old })).toEqual({ status: "invalid" });
-    expect(await verifyLink({ auth, db, workspaces }, { token: await latestToken() })).toEqual({ status: "verified", email });
+    expect(await verifyLink({ auth, db, workspaces }, { token: await latestToken() })).toMatchObject({ status: "verified", email });
   });
 });

@@ -22,7 +22,8 @@ Steps:
 8. Sign in with the same email and password.
 
 Expected: Step 3 shows "Check your email", the address in full and "The link works for 24 hours.".
-Step 4 stays on "Check your email". Step 5 opens "Set up your helpdesk" (onboarding, #77), not the inbox. Step 6 opens
+Step 4 stays on "Check your email". Step 5 opens "Set up your helpdesk" (onboarding, #77), not the inbox, at the
+workspace's own address (#78: qa-r{N}-tc001.chatnow.help; on a preview, the preview's address). Step 6 opens
 the inbox, showing the workspace name and "No tickets yet.". Step 7 opens the sign-in page. Step 8 opens the inbox
 with the workspace name again, without onboarding.
 

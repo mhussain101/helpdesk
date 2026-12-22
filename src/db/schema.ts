@@ -253,3 +253,16 @@ export const holdingPagePressByIp = pgTable("holding_page_press_by_ip", {
   presses: integer("presses").notNull(),
   windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
 });
+
+// The hand-over after email verification (#78): the browser that signed up verifies on the root site, and its sign-in
+// moves to the workspace's subdomain through a one-time link. Only the SHA-256 hash of the link's token is kept. It
+// works once, for 60 seconds, in the browser it was made for (the same user agent), at that person's own subdomain.
+export const signInHandover = pgTable("sign_in_handover", {
+  tokenHash: text("token_hash").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  userAgent: text("user_agent"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+});
