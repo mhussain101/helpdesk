@@ -223,9 +223,9 @@ differ. Each later release still has its own grilling; these are the starting po
 - Steps, in order:
   1. **"What's your name?"**: First name and Surname, required, trimmed, at most 50 characters each ("Enter your
      first name", "Enter your surname", "Use 50 characters or fewer").
-  2. **"Thanks, <first name>. What's your phone number?"**: optional, with Skip and Next. Digits, spaces and
-     `+ ( ) -`, 7 to 20 characters; otherwise "Enter a phone number, like +44 20 7946 0000". Kept on the staff
-     member's login.
+  2. **"Thanks, <first name>. What's your phone number?"**: optional, with Skip and Next. ~~Digits, spaces and
+     `+ ( ) -`, 7 to 20 characters; otherwise "Enter a phone number, like +44 20 7946 0000".~~ *(A country and a
+     number checked for it, §1j.)* Kept on the staff member's login.
   3. **"How many people will answer customers at <workspace name>?"**: one of 1, 2–5, 6–10, 11–25, 26+, as
      buttons; Next stays disabled until one is chosen. Stored on the workspace in the accounts database, for the
      operator only: not shown or changeable in the app. The button reads "Go to your inbox".
@@ -697,6 +697,25 @@ Article-level visibility and custom audiences; a "require sign-in" switch; neste
 sections; date or alphabetical sorting; labels and content tags; accordions, tabs and raw HTML; reusable content
 blocks; scheduled publishing; article owners and verification; follows; related-article guesses and recently viewed;
 public comments; public profiles; third-party analytics; an article-suggestion email. Never: a community forum.
+
+---
+
+## 1j. Release 2 ticket decisions (owner, 22 Dec 2026)
+
+Settled while writing the Release 2 tickets (#75 to #94). These replace §1a, §1e and the Release 2 spec (#73) where
+they differ.
+
+- **Phone numbers**, for staff and customers alike: a country dropdown on the left, the number on the right, checked
+  against that country's format. Error: "Enter a valid phone number". The country pre-selected is the one the
+  visitor's IP address comes from, or United Kingdom when unknown.
+- **A subdomain that doesn't exist**: "There's no helpdesk at this address", as the field's error and as the page.
+- **An unfinished sign-up's subdomain**: sign-in works there and leads to the holding page (D16 kept; the spec's
+  "unverified answers not found" doesn't apply to signing in).
+- **Vercel previews** have no subdomain per workspace: there only, the "enter your subdomain" page remembers the
+  choice in a cookie.
+- **Subdomain reminder limits**: per address a one-minute wait and 3 in 24 hours, past which the page gives its usual
+  answer; per IP 5 presses an hour, then "That's too many tries for now. Try again in an hour."
+- **Times on tickets** are in the workspace's time zone until personal time zones (Release 4).
 
 ---
 

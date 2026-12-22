@@ -49,21 +49,29 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] #50 The new sign-up page: violet panel, address pill (§1c). *After #49.*
 
 ## Release 2: Tickets (≈ week 2)
-*An agent can run their support from this. Decisions from the Release 2 grilling (21 Dec) are in `docs/requirements/baseline.md` §1d and ADR-0002. The design session for the app's layout is done (21 Dec): `docs/DESIGN.md` "The app (Release 2)" and the canvas linked there. Next: `/to-spec`. Building starts once Release 1b is merged.*
+*An agent can run their support from this. Spec: issue #73. Tickets #75–#94. Decisions are in `docs/requirements/baseline.md` §1d to §1g and §1j, and ADR-0002; the layout is in `docs/DESIGN.md` "The app (Release 2)".*
+*Can start at once: #75, #76, #77.*
 
-- [ ] A database for each workspace, made when its email is verified (ADR-0002)
-- [ ] Agents work at their own subdomain; sign in from `chatnow.help` by subdomain, with a "Forgot your subdomain?" reminder; "subdomain" on the sign-up page (baseline §1g). *Owner: add the wildcard domain `*.chatnow.help` in Vercel before merge.*
-- [ ] Onboarding after verification: name, phone (optional), team size (baseline §1e)
-- [ ] Sample ticket #1 and a guided first reply (baseline §1e)
-- [ ] Create a ticket for a customer; gapless per-workspace ticket numbers from #1
-- [ ] Inbox list with status badges, status filter, sortable, 50 per page (WS-01)
-- [ ] Ticket page: public reply vs internal note, clearly different; "Not emailed" until Release 3 (WS-03)
-- [ ] Statuses New, Open, Pending, On-hold, Solved (Closed comes with rules); priority, assignee
-- [ ] Ticket history in the timeline (who, what, when, before and after) (TKT-02)
-- [ ] Customer page and Customers list, with a New customer button (WS-08); the email's menu has Send email and Copy (baseline §1f)
-- [ ] Search tickets and customers (TKT-08)
-- [ ] Soft delete + 30-day restore, then deleted for good (TKT-09)
-- [ ] Data region at sign-up: EU or UK. *After the workspace databases and #50. Owner: create the London Neon project and add its connection string in Vercel before merge.*
+- [ ] #75 Each workspace gets its own database (TEN-02, ADR-0002, §1d).
+- [ ] #76 Sign-up says "Subdomain" (TEN-01, §1g).
+- [ ] #77 Onboarding: name, phone and team size (§1e).
+- [ ] #78 Work and sign in at your own subdomain (§1g, IAM-01, D16, D81). *After #75.* *Owner: add the wildcard domain `*.chatnow.help` in Vercel before merge.*
+- [ ] #79 "Forgot your subdomain?" sends a reminder (§1g). *After #78.*
+- [ ] #80 The app frame: rail, avatar menu and phone bar (§1d, WS-01). *After #77.*
+- [ ] #81 "Your details" in the avatar menu (§1e). *After #80.*
+- [ ] #82 Customers list and New customer (WS-08, §1d, §1e). *After #75, #80.*
+- [ ] #83 Edit a customer (WS-08, §1e, §1f). *After #82.*
+- [ ] #84 Create a ticket and open it (TKT-01, TKT-02, WS-01, §1d). *After #82.*
+- [ ] #85 A customer's tickets on their page (WS-08, §1d). *After #84.*
+- [ ] #86 Change a ticket's status, priority, assignee and subject (TKT-01, TKT-02, §1d, §1e). *After #84.*
+- [ ] #87 Reply to a ticket or add an internal note (WS-03, TKT-01, TKT-02, §1d). *After #86.*
+- [ ] #88 Customer panel and Change customer (WS-08, TKT-02, §1d). *After #86.*
+- [ ] #89 Inbox status filter, sorting and pages (WS-01, §1d). *After #86.*
+- [ ] #90 Sample ticket and guided first reply (§1e). *After #77, #87.*
+- [ ] #91 Search tickets and customers (TKT-08, §1d). *After #84.*
+- [ ] #92 Delete a ticket, undo and restore (TKT-09, TKT-02, §1d). *After #89.*
+- [ ] #93 Deleted tickets are gone for good after 30 days (TKT-09, §1d). *After #92.*
+- [ ] #94 Choose your data region at sign-up (§1d, ADR-0002). *After #75.* *Owner: create the London Neon project and add its connection string in Vercel before merge.*
 
 ## Release 3: Email in and out (≈ weeks 3–4). **First version a team could use.**
 
