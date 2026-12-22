@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AppFrame, EmptyState, Pane } from "@/components/app-frame";
-import { addressDomain } from "@/features/auth/address-availability";
-import { initials, staffName } from "@/features/app-frame/staff-name";
+import { frameAccount } from "@/features/app-frame/frame-account";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 
 export const metadata: Metadata = { title: "Inbox · ChatNow" };
@@ -17,16 +16,9 @@ export default function InboxPage() {
 
 async function Inbox() {
   // Opening the workspace makes its database if it has none yet (a workspace from before #75).
-  const { staff, workspace } = await requireWorkspace();
-  const account = {
-    initials: initials(staff),
-    name: staffName(staff),
-    email: staff.email,
-    workspaceName: workspace.name,
-    address: `${workspace.slug}.${addressDomain()}`,
-  };
+  const { account, details } = await frameAccount(await requireWorkspace());
   return (
-    <AppFrame current="inbox" account={account}>
+    <AppFrame current="inbox" account={account} details={details}>
       <Pane kind="list" label="Inbox">
         <div className="flex min-h-16 items-center border-b border-line px-4 py-4">
           {/* With nothing open, "Inbox" is the screen's h1 (DESIGN "The open ticket"). */}

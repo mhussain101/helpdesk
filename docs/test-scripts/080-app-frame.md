@@ -5,7 +5,7 @@ The inbox becomes the app's frame (docs/DESIGN.md "The app (Release 2)"). On a c
 (the ChatNow mark, Inbox, and your avatar at the bottom), the list pane titled "Inbox" and the main pane. From 768 px
 to 1023 px only the list pane shows beside the rail; under 768 px there is no rail but a 64 px bottom bar with Inbox
 and More. The avatar shows your initials and opens a menu with your name and email, the workspace name and subdomain,
-"Your recent sign-ins" and "Sign out"; on a phone, More opens the same menu. It replaces the old inbox header.
+"Your details" (#81), "Your recent sign-ins" and "Sign out"; on a phone, More opens the same menu. It replaces the old inbox header.
 
 The unit tests cover the initials (capitals, accented letters, letters outside the basic alphabet).
 
@@ -21,8 +21,8 @@ Steps:
 1. Open sign-in, sign in, and look at the inbox with the window about 1280 px wide.
 2. Point at the Inbox icon in the rail.
 3. Click in the page, then press Tab until the avatar (PS) has a focus ring. Press Enter.
-4. Press the down arrow twice, then the up arrow, then Escape.
-5. Press the down arrow, then Enter. On "Your recent sign-ins", click "Back to inbox".
+4. Press the up arrow, then the down arrow, then Escape.
+5. Press the down arrow twice, then Enter. On "Your recent sign-ins", click "Back to inbox".
 6. Make the window about 800 px wide.
 7. Make it about 375 px wide (a phone). Click "More", then "Sign out".
 
@@ -30,8 +30,8 @@ Expected: Step 1 shows the rail with the ChatNow mark, the Inbox icon highlighte
 pane titled "Inbox" with "No tickets yet." and "When customers get in touch, their requests appear here."; and the
 main pane with "No ticket open." and "Choose one from the list." There is no header across the top. Step 2 shows the
 tooltip "Inbox". Step 3 opens a menu showing Priya Shah, the email, qa-r{N}-tc8001 and qa-r{N}-tc8001.chatnow.help,
-with "Your recent sign-ins" focused. Step 4 moves focus to "Sign out", round to "Your recent sign-ins", back to
-"Sign out", then closes the menu with the focus ring back on the avatar. Step 5 opens "Your recent sign-ins", then the
+with "Your details" focused. Step 4 moves focus round to "Sign out", then round again to "Your details", then closes
+the menu with the focus ring back on the avatar. Step 5 opens "Your recent sign-ins", then the
 inbox again. Step 6 shows only the list pane beside the rail. Step 7 shows no rail but a bottom bar with Inbox
 (highlighted) and More; More opens the same items, and Sign out opens the sign-in page.
 
@@ -49,7 +49,7 @@ Steps:
 
 Expected: Step 1 shows the "Inbox" title and "No tickets yet." filling the screen, and the bottom bar with Inbox and
 More above the phone's home bar, nothing cut off or scrolling sideways. Step 2 opens the menu above the bar with your
-name, email, workspace name and subdomain, "Your recent sign-ins" and "Sign out", each easy to tap; tapping outside
+name, email, workspace name and subdomain, "Your details", "Your recent sign-ins" and "Sign out", each easy to tap; tapping outside
 closes it. Step 3 opens your recent sign-ins, then the inbox. Step 4: sideways (wider than 768 px) the rail replaces
 the bottom bar; back upright, the bottom bar returns.
 
