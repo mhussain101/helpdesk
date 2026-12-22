@@ -106,10 +106,10 @@ describe("signing up with an email that already has an account", () => {
     expect(mails).toHaveLength(2);
     const mail = mails[1];
     expect(mail.subject).toBe("You already have an account");
-    expect(mail.text).toContain("http://localhost:3000/sign-in?email=priya%40example.com");
-    expect(mail.text).toContain("http://localhost:3000/forgot-password");
+    expect(mail.text).toContain("http://acme.localhost:3000/sign-in?email=priya%40example.com");
+    expect(mail.text).toContain("http://acme.localhost:3000/forgot-password");
     expect(mail.text).not.toContain("verify-email");
-    expect(mail.html).toContain('href="http://localhost:3000/sign-in?email=priya%40example.com"');
+    expect(mail.html).toContain('href="http://acme.localhost:3000/sign-in?email=priya%40example.com"');
   });
 
   it("keeps that browser on the holding page with Send the email again and Sign out, as for a new sign-up", async () => {
@@ -171,7 +171,7 @@ describe("an account that has not verified its email yet", () => {
     expect(await pendingUser(db, pendingSecret)).toMatchObject({ id: first.userId, email, existingAccount: true });
 
     // The stranger's browser is never signed in by the owner's link, and keeps its holding page.
-    expect(await verifyLink({ auth, db, workspaces }, { token, secret: pendingSecret })).toEqual({ status: "verified", email });
+    expect(await verifyLink({ auth, db, workspaces }, { token, secret: pendingSecret })).toMatchObject({ status: "verified", email });
     expect(await pendingUser(db, pendingSecret)).toMatchObject({ id: first.userId, email, existingAccount: true });
     const [row] = await db.select().from(user).where(eq(user.id, first.userId));
     expect(row.emailVerified).toBe(true);
@@ -182,6 +182,6 @@ describe("an account that has not verified its email yet", () => {
     const token = tokenIn((await emailsTo(email))[0].text);
     at(2 * MINUTE);
     await signUp(stranger);
-    expect(await verifyLink({ auth, db, workspaces }, { token, secret: first.pendingSecret })).toEqual({ status: "signed-in", email });
+    expect(await verifyLink({ auth, db, workspaces }, { token, secret: first.pendingSecret })).toMatchObject({ status: "hand-over", email });
   });
 });

@@ -121,8 +121,8 @@ describe("changing the address", () => {
     at(MINUTE);
     await change(userId, fixed);
 
-    expect(await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(fixed), secret: pendingSecret })).toEqual({
-      status: "signed-in",
+    expect(await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(fixed), secret: pendingSecret })).toMatchObject({
+      status: "hand-over",
       email: fixed,
     });
     const [workspace] = await db
@@ -181,7 +181,7 @@ describe("3 emails a day, counted per address", () => {
     expect(await resend(userId)).toEqual({ status: "limit" });
     expect(await getResendStatus(db, typo)).toEqual({ state: "limit" });
     // The newest link, sent on changing back, is the one that works.
-    expect(await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(typo) })).toEqual({ status: "verified", email: typo });
+    expect(await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(typo) })).toMatchObject({ status: "verified", email: typo });
   });
 
   it("applies the one-minute wait to an address emailed less than a minute ago: the change goes, the email waits", async () => {
@@ -200,8 +200,8 @@ describe("3 emails a day, counted per address", () => {
 
     at(MINUTE);
     expect((await resend(userId)).status).toBe("sent");
-    expect(await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(typo), secret: pendingSecret })).toEqual({
-      status: "signed-in",
+    expect(await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(typo), secret: pendingSecret })).toMatchObject({
+      status: "hand-over",
       email: typo,
     });
   });
@@ -261,8 +261,8 @@ describe("changing to an address that already has an account", () => {
     at(2 * MINUTE);
     expect(await change(userId, fixed)).toEqual({ ok: true, email: fixed });
     expect(await holdingPageEmail(db, userId)).toBe(fixed);
-    expect(await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(fixed), secret: pendingSecret })).toEqual({
-      status: "signed-in",
+    expect(await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(fixed), secret: pendingSecret })).toMatchObject({
+      status: "hand-over",
       email: fixed,
     });
   });
@@ -329,8 +329,8 @@ describe("changing away from an address that already has an account (#44)", () =
     expect(await holdingPageEmail(db, now!.id)).toBe(fixed);
     expect((await emailsTo(fixed)).map((m) => m.subject)).toEqual(["Confirm your email address"]);
 
-    expect(await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(fixed), secret: pendingSecret })).toEqual({
-      status: "signed-in",
+    expect(await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(fixed), secret: pendingSecret })).toMatchObject({
+      status: "hand-over",
       email: fixed,
     });
     const [workspace] = await db
@@ -410,8 +410,8 @@ describe("changing away from an address that already has an account (#44)", () =
     expect(await changeEmailOffer(db, await browser(pendingSecret))).toEqual({ state: "used-up" });
     at(5 * MINUTE);
     expect(await changeFrom(pendingSecret, "b@example.com")).toEqual({ ok: false, reason: "used-up" });
-    expect(await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo("a@example.com"), secret: pendingSecret })).toEqual({
-      status: "signed-in",
+    expect(await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo("a@example.com"), secret: pendingSecret })).toMatchObject({
+      status: "hand-over",
       email: "a@example.com",
     });
   });

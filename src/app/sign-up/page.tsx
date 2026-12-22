@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { currentSite } from "@/features/tenancy/current-site";
+import { deployment } from "@/features/tenancy/site";
 import { Logo } from "@/components/logo";
 import { PageBanner, PageTitle, TextLink } from "@/components/ui";
 import { addressDomain } from "@/features/auth/address-availability";
@@ -19,6 +22,11 @@ export default function SignUpPage() {
 }
 
 async function SignUp() {
+  // Sign-up belongs to the root site (#78): its pending-verification cookie must be there for the emailed link,
+  // which opens on the root site, to sign this browser in. A preview is all one address, so it can stay.
+  const site = await currentSite();
+  const here = deployment();
+  if (site.kind === "workspace" && !here.preview) redirect(`${new URL(here.rootUrl).origin}/sign-up`);
   // Vercel's guess at the visitor's timezone from their internet address; absent locally.
   const addressTimezone = (await headers()).get("x-vercel-ip-timezone");
   // Read per request (after headers()), so turning DEMO_NOTICE off in Vercel needs no new build.

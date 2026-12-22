@@ -16,6 +16,7 @@ import { requestPasswordReset, resetPassword } from "./password-reset";
 import { signIn } from "./sign-in";
 import { recentSignIns, signInTime } from "./sign-in-audit";
 import { signUpOwner } from "./sign-up";
+import { takeHandover } from "./handover";
 import { verifyLink } from "./verification";
 
 let db: Db;
@@ -196,7 +197,10 @@ describe("the verification link", () => {
       { auth, db, workspaces, headers: browserAt("203.0.113.7") },
       { token, secret: result.pendingSecret },
     );
-    expect(verified.status).toBe("signed-in");
+    expect(verified.status).toBe("hand-over");
+    // The session opens at the subdomain, through the hand-over (#78).
+    const handover = verified.status === "hand-over" ? verified.handover : "";
+    expect(await takeHandover({ auth, db, headers: browserAt("203.0.113.7") }, { token: handover, subdomain: "acme" })).toBe(true);
 
     expect(await recentSignIns(db, result.userId)).toEqual([
       { at: new Date(start.getTime() + 3 * MINUTE), event: "Signed in", ipAddress: "203.0.113.7", browser: "Chrome on macOS" },

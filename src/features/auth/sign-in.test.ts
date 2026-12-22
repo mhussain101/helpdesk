@@ -66,7 +66,7 @@ describe("a lock", () => {
     const mails = await lockEmails();
     expect(mails).toHaveLength(1);
     expect(mails[0].text).toContain("locked it for 15 minutes");
-    expect(mails[0].text).toContain("http://localhost:3000/forgot-password");
+    expect(mails[0].text).toContain("http://acme.localhost:3000/forgot-password");
   });
 
   it("is not changed by more attempts: no new email, and it still ends 15 minutes after it began", async () => {
@@ -123,5 +123,32 @@ describe("an unknown email", () => {
   it("gets the same answer as a wrong password, however many tries", async () => {
     await verifiedOwner();
     for (let i = 0; i < 6; i++) expect(await attempt(wrong, "nobody@example.com")).toEqual({ ok: false, error: "wrong" });
+  });
+});
+
+describe("at a workspace's subdomain (#78)", () => {
+  const at = (subdomain: string, pw = password, who = email, ip = "198.18.0.1") =>
+    signIn({ auth, db, subdomain, headers: new Headers({ "x-forwarded-for": ip }) }, { email: who, password: pw });
+
+  it("signs in someone who belongs to that workspace", async () => {
+    await verifiedOwner();
+    expect(await at("acme")).toEqual({ ok: true, verified: true });
+  });
+
+  it("gives someone from another workspace the wrong-password answer, even with their right password, and counts it", async () => {
+    await verifiedOwner();
+    await signUpOwner({ auth, db, mailer }, { email: "tom@example.com", password, workspaceName: "Beta", workspaceAddress: "beta", timezone: "Europe/London" });
+    expect(await at("beta")).toEqual({ ok: false, error: "wrong" });
+    const { recentSignIns } = await import("./sign-in-audit");
+    const [ownerRow] = await db.select({ id: user.id }).from(user).where(eq(user.email, email));
+    expect((await recentSignIns(db, ownerRow.id)).map((e) => e.event)).toEqual(["Wrong password"]);
+    // It counts towards the IP address's limit: 20 such failures, and the 21st is refused as too many.
+    for (let i = 0; i < 19; i++) await at("beta");
+    expect(await at("acme")).toEqual({ ok: false, error: "too-many" });
+  });
+
+  it("gives the same answer for an address with no account, and at a subdomain whose sign-up isn't finished", async () => {
+    await verifiedOwner();
+    expect(await at("acme", password, "nobody@example.com")).toEqual({ ok: false, error: "wrong" });
   });
 });
