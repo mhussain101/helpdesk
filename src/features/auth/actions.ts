@@ -11,6 +11,7 @@ import { signIn } from "./sign-in";
 import { changeEmail, resendFromHoldingPage } from "./change-email";
 import { addressAvailability } from "./address-availability";
 import { signUpOwner, type FieldErrors } from "./sign-up";
+import { sendSubdomainReminder } from "./subdomain-reminder";
 import { TAKEN, checkAddress } from "./workspace-address";
 import type { ResendStatus } from "./verification-email";
 import { PENDING_COOKIE } from "./verification";
@@ -162,6 +163,21 @@ export async function forgotPasswordAction(_prev: ForgotPasswordState, formData:
   const result = await requestPasswordReset({ auth: await getAuth() }, { email });
   if (!result.ok) return { sent: false, email, error: result.fieldErrors.email };
   return { sent: true, email };
+}
+
+/** "Forgot your subdomain?" (#79). answered: the page's one answer, whoever the email belongs to. */
+export type SubdomainReminderState = { email: string; answered?: boolean; error?: string; tooManyTries?: boolean };
+
+export async function subdomainReminderAction(_prev: SubdomainReminderState, formData: FormData): Promise<SubdomainReminderState> {
+  const email = String(formData.get("email") ?? "");
+  const auth = await getAuth();
+  const result = await sendSubdomainReminder(
+    { db: await getDb(), mailer: createMailer(), ip: requestIp(auth, await headers()) },
+    { email },
+  );
+  if (result.ok) return { email, answered: true };
+  if ("reason" in result) return { email, tooManyTries: true };
+  return { email, error: result.fieldErrors.email };
 }
 
 export type ResetPasswordState = { error?: string };
