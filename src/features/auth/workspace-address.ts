@@ -1,5 +1,5 @@
-// The workspace address: the `acme` in acme.<domain>, chosen by the owner at sign-up (#7, TEN-01, D81).
-// On screen it's "workspace address", never "subdomain". Pure rules: the sign-up form uses them in the browser too.
+// The subdomain: the `acme` in acme.<domain>, chosen by the owner at sign-up (#7, TEN-01, D81).
+// On screen it's "subdomain" (#76); in the code, still "workspace address". Pure rules: the sign-up form uses them in the browser too.
 
 // dev, preview and staging are kept for our own test sites (baseline §1a).
 const RESERVED = new Set(["admin", "api", "app", "dev", "help", "mail", "preview", "staging", "status", "support", "www"]);
@@ -10,7 +10,7 @@ export function checkAddress(address: string): string | null {
   if (address.length > 30) return "Use 30 characters or fewer";
   if (!/^[a-z0-9-]+$/.test(address)) return "Use only lowercase letters, numbers and hyphens";
   if (address.startsWith("-") || address.endsWith("-")) return "Don't start or end with a hyphen";
-  if (RESERVED.has(address)) return "That address is reserved";
+  if (RESERVED.has(address)) return "That subdomain is reserved";
   return null;
 }
 
@@ -26,5 +26,5 @@ export function suggestAddress(workspaceName: string): string {
     .replace(/-+$/g, "");
 }
 
-export const TAKEN = "That address is taken";
+export const TAKEN = "That subdomain is taken";
 

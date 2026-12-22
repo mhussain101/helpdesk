@@ -18,7 +18,7 @@ Preconditions: A fresh address qa+r{N}-tc901@<test mailbox>.
 Steps:
 1. Open sign-up.
 2. Type `nine-char` as the password, then add `!` so it reads `nine-char!`.
-3. Fill in the email, workspace name qa-r{N}-tc901 and address qa-r{N}-tc901. Change the password to `nine-char`
+3. Fill in the email, workspace name qa-r{N}-tc901 and subdomain qa-r{N}-tc901. Change the password to `nine-char`
    and click "Create workspace".
 4. Change the password to `password1234` and click "Create workspace".
 5. Change the password to one of your own of 10 or more characters and click "Create workspace".
