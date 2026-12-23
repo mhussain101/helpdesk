@@ -32,7 +32,7 @@ Steps:
 
 Expected: Step 1: "Reply" is chosen, "Then set status to" shows Pending and offers New, Open, Pending, On-hold and
 Solved, and "Replies aren't emailed yet." is under the button. Step 2 shows "Enter a reply" and adds nothing. Step 3:
-as a note the box turns yellow, the status menu and "Replies aren't emailed yet." go, and the button reads "Add note";
+as a note the box turns yellow, with a violet ring when you click in it, the status menu and "Replies aren't emailed yet." go, and the button reads "Add note";
 the text is still there both times. Step 4: Enter only starts a new line; the double click adds one reply, not two: a
 plain card with your name, the time, the two lines and "Not emailed", then "<you> changed status from New to Pending ·
 <date and time>". The box is empty again, and the Status menu and the list row say Pending. Step 5 shows the same four
