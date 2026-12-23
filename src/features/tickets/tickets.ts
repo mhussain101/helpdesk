@@ -5,12 +5,24 @@ import { asc, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { member, user } from "@/db/schema";
-import { customer, message, ticket, ticketCounter, ticketEvent, TICKET_PRIORITIES } from "@/db/workspace-schema";
+import {
+  customer,
+  message,
+  ticket,
+  ticketCounter,
+  ticketEvent,
+  TICKET_PRIORITIES,
+  TICKET_STATUSES,
+  type TICKET_FIELDS,
+} from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { staffName } from "@/features/app-frame/staff-name";
 import { signInTime } from "@/features/auth/sign-in-audit";
 import { customerName } from "@/features/customers/customers";
-import type { TicketPriority, TicketStatus } from "./labels";
+import { statusChoices, type TicketPriority, type TicketStatus } from "./labels";
+
+/** What the ticket's header changes (#86). */
+export type TicketField = (typeof TICKET_FIELDS)[number];
 
 /** A staff member as a ticket names them: the assignee menu, "created by", "Added by". */
 export type StaffMember = { id: string; name: string };
@@ -118,6 +130,83 @@ export async function createTicket(
   });
 }
 
+/** A change from the ticket's header (#86): a status, a priority, an assignee's ID ("" for Unassigned) or a subject. */
+export type TicketChange = { field: TicketField; value: string };
+
+export type ChangeResult =
+  /** changed: false when it already had that value, so nothing was written. */
+  | { ok: true; changed: boolean }
+  /** A subject refused in place. */
+  | { ok: false; error: string }
+  /** 400: something the header never sends (New again, Closed, an assignee from another workspace). 404: no such ticket here. */
+  | { ok: false; status: 400 | 404 };
+
+/**
+ * Changes one of a ticket's status, priority, assignee or subject as the staff member `by.staffId` (TKT-02). A real
+ * change moves the ticket's updated time and writes one history line with the value before and after, together;
+ * choosing the value it already has writes nothing. The ticket's row is locked while it is read, so two changes at
+ * once each see the other's result as their "before".
+ */
+export async function changeTicket(
+  db: WorkspaceDb,
+  by: { staffId: string; staff: StaffMember[] },
+  id: string,
+  change: TicketChange,
+): Promise<ChangeResult> {
+  let value: string | null;
+  switch (change.field) {
+    case "status":
+    case "priority": {
+      const known = change.field === "status" ? TICKET_STATUSES : TICKET_PRIORITIES;
+      const found = known.find((v) => v === change.value);
+      if (!found) return { ok: false, status: 400 };
+      value = found;
+      break;
+    }
+    case "assignee": {
+      const found = change.value === "" ? null : by.staff.find((s) => s.id === change.value)?.id;
+      if (found === undefined) return { ok: false, status: 400 };
+      value = found;
+      break;
+    }
+    case "subject": {
+      const subject = subjectInput.safeParse(change.value.trim());
+      if (!subject.success) return { ok: false, error: subject.error.issues[0].message };
+      value = subject.data;
+      break;
+    }
+    default:
+      return { ok: false, status: 400 };
+  }
+  if (!isId(id)) return { ok: false, status: 404 };
+  const property = ({ status: "status", priority: "priority", assignee: "assigneeId", subject: "subject" } as const)[change.field];
+  const column = ticket[property];
+
+  return db.transaction(async (tx) => {
+    const [current] = await tx.select({ status: ticket.status, value: column }).from(ticket).where(eq(ticket.id, id)).for("update");
+    if (!current) return { ok: false as const, status: 404 as const };
+    if (current.value === value) return { ok: true as const, changed: false };
+    if (change.field === "status" && !(statusChoices(current.status) as string[]).includes(value!)) return { ok: false as const, status: 400 as const };
+
+    // The clock now, after the lock, not when the transaction began: a change that waited comes after the one it waited for.
+    await tx
+      .update(ticket)
+      .set({ [property]: value, updatedAt: sql`clock_timestamp()` })
+      .where(eq(ticket.id, id));
+    await tx.insert(ticketEvent).values({
+      ticketId: id,
+      actorId: by.staffId,
+      kind: "changed",
+      field: change.field,
+      fromValue: current.value,
+      toValue: value,
+      // Exactly the ticket's new updated time.
+      createdAt: sql`(select ${ticket.updatedAt} from ${ticket} where ${ticket.id} = ${id})`,
+    });
+    return { ok: true as const, changed: true };
+  });
+}
+
 export type InboxRow = {
   id: string;
   number: number;
@@ -150,7 +239,9 @@ export async function inboxTickets(db: WorkspaceDb): Promise<InboxRow[]> {
 /** One entry in a ticket's thread, oldest first: a message, or a history line. */
 export type ThreadEntry =
   | { kind: "message"; id: string; body: string; addedBy: string; at: Date }
-  | { kind: "created"; id: string; actorId: string; at: Date };
+  | { kind: "created"; id: string; actorId: string; at: Date }
+  /** from and to as stored: an assignee is a user ID, null for Unassigned. */
+  | { kind: "changed"; id: string; actorId: string; field: TicketField; from: string | null; to: string | null; at: Date };
 
 export type OpenTicket = typeof ticket.$inferSelect & {
   customer: { id: string; name: string | null; email: string };
@@ -170,12 +261,16 @@ export async function getTicket(db: WorkspaceDb, id: string): Promise<OpenTicket
   if (!found) return null;
   const [messages, events] = await Promise.all([
     db.select().from(message).where(eq(message.ticketId, id)).orderBy(asc(message.createdAt), asc(message.id)),
-    db.select().from(ticketEvent).where(eq(ticketEvent.ticketId, id)).orderBy(asc(ticketEvent.createdAt), asc(ticketEvent.id)),
+    db.select().from(ticketEvent).where(eq(ticketEvent.ticketId, id)).orderBy(asc(ticketEvent.createdAt), asc(ticketEvent.seq)),
   ]);
   // Oldest first; at the same moment a message comes before the history line it goes with.
   const thread: ThreadEntry[] = [
     ...messages.map((m) => ({ kind: "message" as const, id: m.id, body: m.body, addedBy: m.addedBy, at: m.createdAt })),
-    ...events.map((e) => ({ kind: e.kind, id: e.id, actorId: e.actorId, at: e.createdAt })),
+    ...events.map((e): ThreadEntry =>
+      e.kind === "changed"
+        ? { kind: "changed", id: e.id, actorId: e.actorId, field: e.field!, from: e.fromValue, to: e.toValue, at: e.createdAt }
+        : { kind: "created", id: e.id, actorId: e.actorId, at: e.createdAt },
+    ),
   ].sort((a, b) => a.at.getTime() - b.at.getTime() || (a.kind === "message" ? 0 : 1) - (b.kind === "message" ? 0 : 1));
   return { ...found.ticket, customer: found.customer, thread };
 }

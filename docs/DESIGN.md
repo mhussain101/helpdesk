@@ -268,6 +268,9 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   an icon; edits the subject in place) and **Delete** (outline, in `danger`) on its right; then the subject as the
   screen's `h1` (Space Grotesk 700, 24 px); then three 36 px menus in a row: **Status**, **Priority**, **Assignee**.
   When nothing is open, "Inbox" becomes the `h1`.
+- **Edit** (owner, 23 Dec 2026) turns the subject into a field labelled "Subject", with **Save subject** (small
+  primary) and **Cancel** (text button) under it. Enter saves, Escape cancels; the cursor goes back to Edit. Its
+  errors are New ticket's: "Enter a subject", "Use 250 characters or fewer".
 - No tabs for open tickets until Release 6.
 - **Thread** (a list, oldest first), between the header and the composer:
   - a customer's message on `message-fill`, 12 px corners, the name in 14 px semibold and the time in `muted`;
@@ -276,7 +279,9 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   - an internal note on `note-fill` with a 1 px solid `note-edge`, a lock icon and the words "Internal note" in
     `note-text`;
   - a **history line**: centred, 13 px `muted`, no icon, the actor and the before and after values in semibold
-    `ink`: "**Aisha Khan** changed status from **New** to **Pending** · 09:31".
+    `ink`: "**Aisha Khan** changed status from **New** to **Pending** · 09:31". The same for the others
+    (owner, 23 Dec 2026): "changed priority from **Normal** to **High**", "changed assignee from **Unassigned** to
+    **Ben Ode**", "changed subject from **…** to **…**". The time is written as on messages: "23 Dec 2026, 09:31".
 - **Composer**, pinned at the bottom: Reply / Internal note as a segmented control, then the text box (16 px).
   - Reply: under the box "Then set status to [Pending]" and **Add reply**; "Replies aren't emailed yet." in 13 px
     `muted`. The button becomes "Send reply" with Release 3.

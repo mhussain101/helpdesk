@@ -7,7 +7,9 @@ import { member, organization, user } from "@/db/schema";
 import { customer, message, ticket, ticketCounter, ticketEvent } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
 import {
+  changeTicket,
   createTicket,
+  type TicketChange,
   getTicket,
   inboxTickets,
   knownCustomer,
@@ -17,6 +19,7 @@ import {
   type NewTicketInput,
   type StaffMember,
 } from "./tickets";
+import { statusChoices } from "./labels";
 
 let accounts: Db;
 let acme: WorkspaceDb;
@@ -199,6 +202,127 @@ describe("a known customer", () => {
     expect(await knownCustomer(acme, "sam@example.com")).toBeNull();
     expect(await knownCustomer(bolt, "priya@example.com")).toBeNull();
     expect(await knownCustomer(acme, "priya")).toBeNull();
+  });
+});
+
+describe("changing a ticket (#86)", () => {
+  /** Changes a ticket as Aisha (or `as`). */
+  const change = (db: WorkspaceDb, id: string, field: TicketChange["field"], value: string, as = "u-aisha") =>
+    changeTicket(db, { staffId: as, staff }, id, { field, value });
+
+  const changes = async (id: string) => (await getTicket(acme, id))!.thread.filter((entry) => entry.kind === "changed");
+  const updatedAt = async (id: string) => (await getTicket(acme, id))!.updatedAt;
+
+  /** Moves a ticket's updated time an hour back, so a change that moves it shows. */
+  const backdate = (id: string) =>
+    acme.update(ticket).set({ updatedAt: new Date(Date.now() - 3_600_000) }).where(sql`${ticket.id} = ${id}`);
+
+  it("saves each of status, priority, assignee and subject with one history line of who, before and after", async () => {
+    const { id } = await create(acme, { assignee: "" });
+    expect(await change(acme, id, "status", "pending")).toEqual({ ok: true, changed: true });
+    expect(await change(acme, id, "priority", "urgent", "u-ben")).toEqual({ ok: true, changed: true });
+    expect(await change(acme, id, "assignee", "u-ben")).toEqual({ ok: true, changed: true });
+    expect(await change(acme, id, "subject", "  Can't sign in after a reset  ")).toEqual({ ok: true, changed: true });
+    expect(await change(acme, id, "assignee", "")).toEqual({ ok: true, changed: true });
+
+    expect(await getTicket(acme, id)).toMatchObject({ status: "pending", priority: "urgent", assigneeId: null, subject: "Can't sign in after a reset" });
+    expect((await changes(id)).map(({ actorId, field, from, to }) => ({ actorId, field, from, to }))).toEqual([
+      { actorId: "u-aisha", field: "status", from: "new", to: "pending" },
+      { actorId: "u-ben", field: "priority", from: "normal", to: "urgent" },
+      { actorId: "u-aisha", field: "assignee", from: null, to: "u-ben" },
+      { actorId: "u-aisha", field: "subject", from: "Can't sign in", to: "Can't sign in after a reset" },
+      { actorId: "u-aisha", field: "assignee", from: "u-ben", to: null },
+    ]);
+    // The thread keeps the message and the "created" line first, oldest first.
+    expect((await getTicket(acme, id))!.thread.map((entry) => entry.kind)).toEqual(["message", "created", "changed", "changed", "changed", "changed", "changed"]);
+  });
+
+  it("moves the ticket's updated time, so it rises in the inbox, and the line has that time", async () => {
+    const one = await create(acme, { subject: "First" });
+    const two = await create(acme, { subject: "Second" });
+    await backdate(one.id);
+    await backdate(two.id);
+    await change(acme, one.id, "priority", "high");
+    expect((await inboxTickets(acme)).map((row) => row.subject)).toEqual(["First", "Second"]);
+    const [line] = await changes(one.id);
+    expect(line.at).toEqual(await updatedAt(one.id));
+    expect(Date.now() - line.at.getTime()).toBeLessThan(60_000);
+  });
+
+  it("to the value it already has writes nothing and leaves the updated time alone", async () => {
+    const { id } = await create(acme, { priority: "high", assignee: "u-ben" });
+    await backdate(id);
+    const before = await updatedAt(id);
+    expect(await change(acme, id, "status", "new")).toEqual({ ok: true, changed: false });
+    expect(await change(acme, id, "priority", "high")).toEqual({ ok: true, changed: false });
+    expect(await change(acme, id, "assignee", "u-ben")).toEqual({ ok: true, changed: false });
+    expect(await change(acme, id, "subject", " Can't sign in ")).toEqual({ ok: true, changed: false });
+    expect(await changes(id)).toEqual([]);
+    expect(await updatedAt(id)).toEqual(before);
+  });
+
+  it("can set Open, Pending, On-hold or Solved at any time, but never New again once it has left New, nor Closed", async () => {
+    const { id } = await create(acme);
+    expect(await change(acme, id, "status", "closed")).toEqual({ ok: false, status: 400 });
+    for (const status of ["solved", "on_hold", "open", "pending", "solved"]) {
+      expect(await change(acme, id, "status", status)).toEqual({ ok: true, changed: true });
+    }
+    expect(await change(acme, id, "status", "new")).toEqual({ ok: false, status: 400 });
+    expect(await change(acme, id, "status", "closed")).toEqual({ ok: false, status: 400 });
+    expect(await change(acme, id, "status", "waiting")).toEqual({ ok: false, status: 400 });
+    expect(await getTicket(acme, id)).toMatchObject({ status: "solved" });
+    expect(await changes(id)).toHaveLength(5);
+  });
+
+  it("offers New in the status menu only while the ticket is New, and never Closed", () => {
+    expect(statusChoices("new")).toEqual(["new", "open", "pending", "on_hold", "solved"]);
+    expect(statusChoices("open")).toEqual(["open", "pending", "on_hold", "solved"]);
+    expect(statusChoices("solved")).toEqual(["open", "pending", "on_hold", "solved"]);
+  });
+
+  it("refuses a subject that is empty or over 250 characters in place, and saves nothing", async () => {
+    const { id } = await create(acme);
+    expect(await change(acme, id, "subject", "   ")).toEqual({ ok: false, error: "Enter a subject" });
+    expect(await change(acme, id, "subject", "s".repeat(251))).toEqual({ ok: false, error: "Use 250 characters or fewer" });
+    expect(await change(acme, id, "subject", "s".repeat(250))).toEqual({ ok: true, changed: true });
+    expect(await changes(id)).toHaveLength(1);
+  });
+
+  it("refuses as a bad request a priority that doesn't exist or an assignee from outside the workspace", async () => {
+    const { id } = await create(acme);
+    expect(await change(acme, id, "priority", "critical")).toEqual({ ok: false, status: 400 });
+    expect(await change(acme, id, "assignee", "u-bolt")).toEqual({ ok: false, status: 400 });
+    expect(await changeTicket(acme, { staffId: "u-aisha", staff }, id, { field: "customer" as "status", value: "x" })).toEqual({ ok: false, status: 400 });
+    expect(await changes(id)).toEqual([]);
+  });
+
+  it("doesn't find another workspace's ticket, or something that isn't an ID", async () => {
+    const { id } = await create(acme);
+    expect(await change(bolt, id, "status", "open")).toEqual({ ok: false, status: 404 });
+    expect(await change(acme, "00000000-0000-4000-8000-000000000000", "status", "open")).toEqual({ ok: false, status: 404 });
+    expect(await change(acme, "1", "status", "open")).toEqual({ ok: false, status: 404 });
+    expect(await getTicket(acme, id)).toMatchObject({ status: "new" });
+  });
+
+  it("gives two changes made at the same moment each its own true before and after", async () => {
+    const { id } = await create(acme);
+    await Promise.all([change(acme, id, "priority", "high"), change(acme, id, "priority", "urgent", "u-ben")]);
+    const lines = await changes(id);
+    expect(lines).toHaveLength(2);
+    expect(lines[0].from).toBe("normal");
+    expect(lines[1].from).toBe(lines[0].to);
+    expect((await getTicket(acme, id))!.priority).toBe(lines[1].to);
+  });
+
+  it("never changes an earlier history line", async () => {
+    const { id } = await create(acme);
+    await change(acme, id, "status", "open");
+    const first = await acme.select().from(ticketEvent);
+    await change(acme, id, "status", "pending");
+    await change(acme, id, "subject", "Another subject");
+    const after = await acme.select().from(ticketEvent);
+    expect(after).toHaveLength(4);
+    expect(after).toEqual(expect.arrayContaining(first));
   });
 });
 

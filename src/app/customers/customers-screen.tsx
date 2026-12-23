@@ -8,7 +8,7 @@ import { AppFrame, customersIcon, EmptyState, Pane } from "@/components/app-fram
 import { CustomerDetailsForm, EmailMenu } from "@/components/customer-details";
 import { Icon } from "@/components/icon";
 import { NewCustomer } from "@/components/new-customer";
-import { linkClass, smallButtonClass } from "@/components/ui";
+import { linkClass, pageTitleClass, smallButtonClass } from "@/components/ui";
 import { frameAccount } from "@/features/app-frame/frame-account";
 import {
   customerForm,
@@ -23,7 +23,7 @@ import {
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import { countryFromHeaders, phoneCountries, type CountryOption } from "@/lib/phone";
 
-const title = "font-display text-2xl leading-tight font-bold tracking-[-0.02em] text-ink";
+const title = pageTitleClass;
 
 /** id: the open customer, if any. page: the list's page, from the URL. */
 export async function CustomersScreen({ id, page }: { id?: string; page?: string }) {
