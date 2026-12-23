@@ -3,7 +3,7 @@
 Three rules:
 
 1. **Vertical slices only.** Every piece of work ends with something you can click on a real URL.
-2. **Production from day one.** Every PR gets a Vercel preview link. Each batch of a couple of tickets merges to `main` and deploys, several times a day.
+2. **Production from day one.** Every PR gets a Vercel preview link. Each batch of up to 12 tickets merges to `main` and deploys, several times a day.
 3. **You decide what, Claude decides how, CI decides whether.** You approve the spec and click through
    the preview. Claude writes the code and tests. GitHub Actions checks it.
 
@@ -25,8 +25,9 @@ Every Friday: `/improve-codebase-architecture`, then `/retro`.
 
 ## Your day
 
-Work ships in batches of a couple of tickets, several a day (why: [ADR 0003](adr/0003-a-daily-batch-into-main.md),
-amended by [ADR 0004](adr/0004-several-batches-a-day.md) and [ADR 0005](adr/0005-a-batch-stays-a-draft-until-green.md)).
+Work ships in batches of up to 12 tickets, several a day (why: [ADR 0003](adr/0003-a-daily-batch-into-main.md),
+amended by [ADR 0004](adr/0004-several-batches-a-day.md), [ADR 0005](adr/0005-a-batch-stays-a-draft-until-green.md)
+and [ADR 0006](adr/0006-batches-of-up-to-12-tickets.md)).
 
 **Morning, 15 minutes**
 Start on the [board](https://github.com/users/mhussain101/projects/1): the "Needs me" view lists what waits on you
@@ -38,10 +39,10 @@ Start on the [board](https://github.com/users/mhussain101/projects/1): the "Need
 2. Issues filtered by `ready-for-human`: answer or decide each one.
 
 **Build blocks, all day**
-3. Start tickets from the current milestone (`/implement #<n>`, one session each), up to 3 waiting for you at once.
+3. Start tickets from the current milestone (`/implement #<n>`, one session each), up to 12 waiting for you at once.
 4. Each ticket PR into the batch with green CI: open its Vercel preview, click through its cases, then
    **Squash and merge**, or comment with `@claude` saying what's wrong.
-5. Once a couple of tickets are in (Claude suggests it after 2), tell Claude "close the batch". The full suite runs,
+5. Once enough tickets are in (Claude suggests it after 12), tell Claude "close the batch". The full suite runs,
    about 15 minutes, and the batch PR shows as a draft until it passes. When Claude says it's green, press **Merge**
    on the batch PR (a merge commit). Then "start a batch" again.
    Write one line in the milestone issue: what shipped.
@@ -92,7 +93,7 @@ Sheet: [Helpdesk — test scripts & results](https://docs.google.com/spreadsheet
 ## Rules of thumb
 
 - A ticket is at most a day. If it's bigger, run `/to-tickets` on it again.
-- No more than 3 ticket PRs waiting for your check at once. Finish before starting.
+- No more than 12 ticket PRs waiting for your check at once. Finish before starting.
 - If a day ends with nothing merged, the next morning's first job is to make the ticket smaller, not to add process.
 - New tool, service or abstraction: only when the ticket in hand can't be done without it.
 
