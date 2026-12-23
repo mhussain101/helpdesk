@@ -53,6 +53,10 @@ Locally, Claude Code runs commands in a macOS sandbox. Use these forms so nothin
 - Each slice adds or extends one Playwright test that clicks through what the user can now do.
 - No new dependency, service, abstraction or infrastructure unless the ticket in hand needs it. Say why in the PR.
 - Product decisions belong to the owner: if a ticket leaves a rule open, ask. Don't invent one.
+- Wording is a product decision too. Before building, list every piece of text the screen will show (errors, labels,
+  help, history lines, date and time formats) that the ticket, `docs/requirements/baseline.md` or `docs/DESIGN.md`
+  doesn't give word for word, and ask the owner about all of it at once (AskUserQuestion, your recommendation first).
+  Build with their answers. Never open a PR with wording left "to confirm".
 - Work on a branch, open a PR into the open batch, never push to `main` or a batch branch. Never merge a ticket PR:
   the owner merges after checking the Vercel preview.
 - Whenever a PR's checks are green and it waits for the owner to merge, give them its merge command in its own `bash`
