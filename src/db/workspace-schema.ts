@@ -3,7 +3,7 @@
 // `npm run db:generate:workspace` and commit the new file in drizzle-workspace/.
 // Imports here carry their .ts extension: scripts/migrate.mts loads this file with plain Node.
 import { sql } from "drizzle-orm";
-import { boolean, check, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 // Which workspace this database belongs to: exactly one row, written when the database is made. Opening a workspace
 // checks it, so a map row pointing at the wrong database is refused instead of showing one business another's data.
@@ -34,4 +34,87 @@ export const customer = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("customer_email_unique").on(sql`lower(${t.email})`)],
+);
+
+// Ticket numbers (#84, baseline §1d): gapless per workspace from #1. One row holding the last number given; making a
+// ticket raises it in the same transaction, so two tickets made at once wait for each other and get consecutive
+// numbers, and a create that fails gives its number back. Numbers are never reused.
+export const ticketCounter = pgTable(
+  "ticket_counter",
+  {
+    one: boolean("one").primaryKey().default(true),
+    lastNumber: integer("last_number").notNull(),
+  },
+  (t) => [check("ticket_counter_one_row", sql`${t.one}`)],
+);
+
+/** The fixed statuses (TKT-01, baseline §1e), in the order the menu and the sort use. */
+export const TICKET_STATUSES = ["new", "open", "pending", "on_hold", "solved", "closed"] as const;
+export const TICKET_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
+
+const oneOf = (column: unknown, values: readonly string[]) =>
+  sql`${column} in (${sql.raw(values.map((value) => `'${value}'`).join(", "))})`;
+
+// A customer's request (#84, baseline §1d). Staff are logins in the accounts database, so the assignee and the staff
+// member who made it are user IDs from there, with no foreign key across databases; the app checks they belong to
+// this workspace.
+export const ticket = pgTable(
+  "ticket",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    number: integer("number").notNull().unique(),
+    subject: text("subject").notNull(),
+    status: text("status", { enum: TICKET_STATUSES }).notNull().default("new"),
+    priority: text("priority", { enum: TICKET_PRIORITIES }).notNull().default("normal"),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customer.id),
+    /** A staff member's user ID, or none: Unassigned. */
+    assigneeId: text("assignee_id"),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("ticket_status", oneOf(t.status, TICKET_STATUSES)),
+    check("ticket_priority", oneOf(t.priority, TICKET_PRIORITIES)),
+    index("ticket_updated_at_idx").on(t.updatedAt),
+    index("ticket_customer_id_idx").on(t.customerId),
+  ],
+);
+
+// A ticket's messages (#84): plain text, never edited or deleted. So far only the customer's own, typed in by a
+// staff member (addedBy) when they make the ticket.
+export const message = pgTable(
+  "message",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ticketId: uuid("ticket_id")
+      .notNull()
+      .references(() => ticket.id, { onDelete: "cascade" }),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customer.id),
+    /** The staff member who typed it in for the customer. */
+    addedBy: text("added_by").notNull(),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("message_ticket_id_idx").on(t.ticketId)],
+);
+
+// A ticket's history (TKT-02): who did what, and when. Insert-only: nothing in the app changes or deletes a line.
+export const ticketEvent = pgTable(
+  "ticket_event",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ticketId: uuid("ticket_id")
+      .notNull()
+      .references(() => ticket.id, { onDelete: "cascade" }),
+    /** The staff member's user ID. */
+    actorId: text("actor_id").notNull(),
+    kind: text("kind", { enum: ["created"] }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("ticket_event_ticket_id_idx").on(t.ticketId)],
 );

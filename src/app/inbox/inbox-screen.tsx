@@ -1,0 +1,189 @@
+// The inbox (#84, docs/DESIGN.md "The list pane", "The open ticket"): the tickets in the list pane, most recently
+// updated first, and the open ticket in the main pane. Under 1024 px one shows at a time: the list, or the ticket with
+// "Back to inbox". Status, priority and assignee are read-only until #86; replies and notes come with #87.
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
+import { AppFrame, EmptyState, Pane } from "@/components/app-frame";
+import { Icon } from "@/components/icon";
+import { NewTicket } from "@/components/new-ticket";
+import { PriorityMark, StatusBadge } from "@/components/ticket-marks";
+import { linkClass } from "@/components/ui";
+import { getDb } from "@/db/client";
+import { frameAccount } from "@/features/app-frame/frame-account";
+import { customerName } from "@/features/customers/customers";
+import { PRIORITY_LABELS } from "@/features/tickets/labels";
+import { messageParts } from "@/features/tickets/message-text";
+import {
+  getTicket,
+  inboxTickets,
+  ticketDate,
+  ticketTime,
+  workspaceStaff,
+  type InboxRow,
+  type OpenTicket,
+} from "@/features/tickets/tickets";
+import { requireWorkspace } from "@/features/workspaces/require-workspace";
+
+const title = "font-display text-2xl leading-tight font-bold tracking-[-0.02em] text-ink";
+
+/** A staff member's name, from their user ID. */
+type Names = (id: string | null) => string;
+
+/** id: the open ticket, if any. */
+export async function InboxScreen({ id }: { id?: string }) {
+  // Opening the workspace makes its database if it has none yet (a workspace from before #75).
+  const inWorkspace = await requireWorkspace();
+  const { db, staff: you, workspace } = inWorkspace;
+  // Another workspace's ticket isn't in this database, so it isn't found either.
+  const open = id === undefined ? null : await getTicket(db, id);
+  if (id !== undefined && !open) notFound();
+  const [{ account, details }, rows, staff] = await Promise.all([
+    frameAccount(inWorkspace),
+    inboxTickets(db),
+    workspaceStaff(await getDb(), workspace.id),
+  ]);
+  const names: Names = (staffId) => (staffId === null ? "Unassigned" : (staff.find((s) => s.id === staffId)?.name ?? "A former staff member"));
+  const timezone = workspace.timezone || "UTC";
+  const newTicket = <NewTicket staff={staff} you={{ id: you.id, name: names(you.id) }} />;
+
+  return (
+    <AppFrame current="inbox" account={account} details={details}>
+      <Pane kind="list" label="Inbox" itemOpen={Boolean(open)}>
+        <div className="flex min-h-16 items-center justify-between gap-3 border-b border-line px-4 py-4">
+          {/* With nothing open, "Inbox" is the screen's h1; beside an open ticket it is the pane's h2. */}
+          {open ? <h2 className="text-lg leading-tight font-semibold text-ink">Inbox</h2> : <h1 className={title}>Inbox</h1>}
+          {newTicket}
+        </div>
+        {rows.length === 0 ? (
+          <EmptyState title="No tickets yet." action={newTicket}>
+            When customers get in touch, their requests appear here.
+          </EmptyState>
+        ) : (
+          <TicketRows rows={rows} selected={open?.id} names={names} timezone={timezone} />
+        )}
+      </Pane>
+      <Pane kind="main" label={open ? open.subject : "No ticket open"} itemOpen={Boolean(open)}>
+        {open ? (
+          <TicketPage ticket={open} names={names} timezone={timezone} />
+        ) : (
+          <EmptyState title="No ticket open.">Choose one from the list.</EmptyState>
+        )}
+      </Pane>
+    </AppFrame>
+  );
+}
+
+/** The rows, 76 px each: the subject and time, then "#132 · Priya Shah · Unassigned", the priority and the status. */
+function TicketRows({ rows, selected, names, timezone }: { rows: InboxRow[]; selected?: string; names: Names; timezone: string }) {
+  return (
+    <ul className="flex-1 divide-y divide-line overflow-y-auto">
+      {rows.map((row) => {
+        const isSelected = row.id === selected;
+        return (
+          <li key={row.id}>
+            <Link
+              href={`/inbox/${row.id}`}
+              aria-current={isSelected ? "page" : undefined}
+              className={`flex min-h-19 flex-col justify-center gap-1 px-4 py-2.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text ${
+                isSelected ? "bg-selected-row shadow-[inset_3px_0_0_var(--color-accent-text)]" : "hover:bg-selected-row"
+              }`}
+            >
+              <span className="flex items-baseline justify-between gap-3">
+                <span className="truncate text-sm font-semibold text-ink">{row.subject}</span>
+                <time dateTime={row.updatedAt.toISOString()} className="shrink-0 text-[13px] text-muted">
+                  {ticketTime(row.updatedAt, timezone)}
+                </time>
+              </span>
+              <span className="flex items-center justify-between gap-3">
+                <span className="truncate text-[13px] text-muted">
+                  #{row.number} · {customerName(row.customer)} · {names(row.assigneeId)}
+                </span>
+                <span className="flex shrink-0 items-center gap-2">
+                  <PriorityMark priority={row.priority} />
+                  <StatusBadge status={row.status} />
+                </span>
+              </span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** The open ticket: "#132 · created 21 Dec by Aisha Khan", the subject as the h1, its properties, then the thread. */
+function TicketPage({ ticket, names, timezone }: { ticket: OpenTicket; names: Names; timezone: string }) {
+  return (
+    <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 py-4 md:px-6 md:py-5">
+      <p className="text-sm lg:hidden">
+        <Link href="/inbox" className={`inline-flex min-h-11 items-center gap-1 ${linkClass}`}>
+          <Icon path="M15 6l-6 6 6 6" className="size-4.5" />
+          Back to inbox
+        </Link>
+      </p>
+      <div className="flex flex-col gap-1.5">
+        <p className="text-[13px] text-muted">
+          #{ticket.number} · created{" "}
+          <time dateTime={ticket.createdAt.toISOString()}>{ticketDate(ticket.createdAt, timezone)}</time> by {names(ticket.createdBy)}
+        </p>
+        <h1 className={`${title} [overflow-wrap:anywhere]`}>{ticket.subject}</h1>
+      </div>
+      <dl className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+        <Property label="Status">
+          <StatusBadge status={ticket.status} />
+        </Property>
+        <Property label="Priority">{PRIORITY_LABELS[ticket.priority]}</Property>
+        <Property label="Assignee">{names(ticket.assigneeId)}</Property>
+      </dl>
+      <ol aria-label="Conversation" className="flex flex-col gap-4 border-t border-line pt-5">
+        {ticket.thread.map((entry) =>
+          entry.kind === "message" ? (
+            <li key={entry.id} className="flex flex-col gap-1.5 rounded-xl bg-message-fill px-4 py-3">
+              <p className="flex flex-wrap items-baseline gap-x-2">
+                <span className="text-sm font-semibold text-ink">{customerName(ticket.customer)}</span>
+                <time dateTime={entry.at.toISOString()} className="text-[13px] text-muted">
+                  {ticketTime(entry.at, timezone)}
+                </time>
+              </p>
+              <MessageBody text={entry.body} />
+              <p className="text-[13px] text-muted">Added by {names(entry.addedBy)}</p>
+            </li>
+          ) : (
+            <li key={entry.id} className="text-center text-[13px] text-muted">
+              <span className="font-semibold text-ink">{names(entry.actorId)}</span> created the ticket ·{" "}
+              <time dateTime={entry.at.toISOString()}>{ticketTime(entry.at, timezone)}</time>
+            </li>
+          ),
+        )}
+      </ol>
+    </div>
+  );
+}
+
+function Property({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center gap-2">
+      <dt className="text-muted">{label}</dt>
+      <dd className="font-semibold text-ink">{children}</dd>
+    </div>
+  );
+}
+
+/** Plain text with its line breaks; web addresses are links that open in a new tab and tell that page nothing. */
+function MessageBody({ text }: { text: string }) {
+  return (
+    <p className="text-[15px] whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
+      {messageParts(text).map((part, i) =>
+        part.href ? (
+          <a key={i} href={part.href} target="_blank" rel="noopener noreferrer nofollow" className={linkClass}>
+            {part.text}
+          </a>
+        ) : (
+          part.text
+        ),
+      )}
+    </p>
+  );
+}
+
