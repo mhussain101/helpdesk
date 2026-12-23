@@ -5,8 +5,8 @@ Release: R2 · Requirements: WS-08, baseline §1d, §1e, §1j
 email stands in when there's no name), 50 to a page with "1–50 of 64" and Previous / Next where they go somewhere.
 **New customer** in its header (and on the empty list) opens a 480 px side sheet, full screen on a phone: Email,
 Name (optional) and Phone (optional), with **Add customer** and Cancel. After adding, the sheet shuts, the customer is
-selected in the list and their page opens: "Customer since …", their name (or email) as the title, their email and
-phone, and "No tickets yet". There's no search box until search ships.
+selected in the list and their page opens: "Customer since …", their name (or email) as the title, their email, their
+phone in the Details form (#83), and "No tickets yet". There's no search box until search ships.
 
 The integration tests cover the rules: an email used by another customer, ignoring case, is refused, also by the
 database when two requests race; the same email in two workspaces is two customers; the 100-character name and the
@@ -43,13 +43,13 @@ United Kingdom chosen; Cancel and Escape each shut it and the list is still empt
 address" under Email, "Use 100 characters or fewer" under Name and "Enter a valid phone number" under the number,
 keeps what you typed, and puts the cursor in Email. Step 4 shows only "Enter a valid email address", under Email. Step 5 shuts
 the sheet and opens Priya Shah's page: "Customer since" and today's date, "Priya Shah" as the title,
-priya@example.com, +44 20 7946 0000 and "No tickets yet"; in the list, Priya Shah is highlighted and the footer says
-"1–1 of 1", with no Previous or Next. Step 6 opens aaron@example.com's page with the email as the title, and the list
-shows aaron@example.com above Priya Shah, "1–2 of 2". Step 7 shows "Another customer has that email." with an "Open
-customer" link, keeping what you typed; the link shuts the sheet and opens Priya Shah's page. Step 8: at 375 px the
-bottom bar shows Inbox, Customers (highlighted) and More, and Priya's page fills the screen with a "Customers" link
-at its top; that link shows the list filling the screen; Priya Shah opens her page again; New customer opens the
-sheet full screen, and Close shuts it.
+priya@example.com under it, Phone with United Kingdom chosen and "+44 20 7946 0000" as the number, and "No tickets
+yet"; in the list, Priya Shah is highlighted and the footer says "1–1 of 1", with no Previous or Next. Step 6 opens
+aaron@example.com's page with the email as the title, and the list shows aaron@example.com above Priya Shah,
+"1–2 of 2". Step 7 shows "Another customer has that email." with an "Open customer" link, keeping what you typed; the
+link shuts the sheet and opens Priya Shah's page. Step 8: at 375 px the bottom bar shows Inbox, Customers
+(highlighted) and More, and Priya's page fills the screen with a "Customers" link at its top; that link shows the list
+filling the screen; Priya Shah opens her page again; New customer opens the sheet full screen, and Close shuts it.
 
 ## TC-82-02 — Pages of 50, and another workspace's customer
 Type: Manual only

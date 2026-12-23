@@ -1435,7 +1435,8 @@ test("an owner adds a customer, finds them in the list and opens their page", { 
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(priya.getByText(/^Customer since \d{1,2} [A-Z][a-z]{2,3}$/)).toBeVisible();
   await expect(priya.getByText("priya@example.com")).toBeVisible();
-  await expect(priya.getByText("+44 20 7946 0000")).toBeVisible();
+  await expect(priya.getByLabel("Country")).toHaveValue("GB");
+  await expect(priya.getByLabel("Number")).toHaveValue("+44 20 7946 0000");
   await expect(priya.getByText("No tickets yet")).toBeVisible();
   await expect(list.getByRole("link", { name: /^Priya Shah/ })).toHaveAttribute("aria-current", "page");
   await expect(list.getByText("1–1 of 1")).toBeVisible();
