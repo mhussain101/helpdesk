@@ -20,6 +20,10 @@ export const pageTitleClass = "font-display text-2xl leading-tight font-bold tra
 export const linkClass =
   "font-semibold text-accent-text underline underline-offset-2 hover:text-accent-text-hover focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
 
+/** A small text button inside the app, such as Edit or Cancel: 36 px high, 44 px on a phone. */
+export const textButtonClass =
+  "inline-flex h-9 items-center rounded-full px-2 text-sm leading-none font-semibold text-accent-text hover:text-accent-text-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text max-md:h-11";
+
 export function TextLink(props: ComponentProps<typeof Link>) {
   return <Link {...props} className={linkClass} />;
 }

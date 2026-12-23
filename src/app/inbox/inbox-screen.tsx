@@ -1,11 +1,13 @@
 // The inbox (#84, docs/DESIGN.md "The list pane", "The open ticket"): the tickets in the list pane, most recently
 // updated first, and the open ticket in the main pane. Under 1024 px one shows at a time: the list, or the ticket with
 // "Back to inbox". The header changes the status, priority, assignee and subject (#86), each a line in the thread;
-// the composer under the thread adds replies and internal notes (#87).
+// the composer under the thread adds replies and internal notes (#87). The customer panel (#88) is a pane beside the
+// ticket from 1280 px, and a side sheet opened from the header under that.
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AppFrame, EmptyState, Pane } from "@/components/app-frame";
 import { Composer } from "@/components/composer";
+import { CustomerButton, CustomerPanel, type CustomerPanelProps } from "@/components/customer-panel";
 import { Icon, lockIcon } from "@/components/icon";
 import { NewTicket } from "@/components/new-ticket";
 import { TicketHeader } from "@/components/ticket-header";
@@ -19,6 +21,7 @@ import { messageParts } from "@/features/tickets/message-text";
 import {
   getTicket,
   inboxTickets,
+  otherTickets,
   ticketDate,
   ticketTime,
   workspaceStaff,
@@ -28,6 +31,7 @@ import {
   type ThreadEntry,
 } from "@/features/tickets/tickets";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
+import { shownPhone } from "@/lib/phone";
 
 const title = pageTitleClass;
 
@@ -42,13 +46,27 @@ export async function InboxScreen({ id }: { id?: string }) {
   // Another workspace's ticket isn't in this database, so it isn't found either.
   const open = id === undefined ? null : await getTicket(db, id);
   if (id !== undefined && !open) notFound();
-  const [{ account, details }, rows, staff] = await Promise.all([
+  const [{ account, details }, rows, staff, others] = await Promise.all([
     frameAccount(inWorkspace),
     inboxTickets(db),
     workspaceStaff(await getDb(), workspace.id),
+    open ? otherTickets(db, open) : [],
   ]);
   const names: Names = (staffId) => (staffId === null ? "Unassigned" : (staff.find((s) => s.id === staffId)?.name ?? "A former staff member"));
   const timezone = workspace.timezone || "UTC";
+  const panel: CustomerPanelProps | null = open && {
+    ticketId: open.id,
+    customer: {
+      id: open.customer.id,
+      name: customerName(open.customer),
+      email: open.customer.email,
+      phone: open.customer.phone && shownPhone(open.customer.phone).number,
+    },
+    others: others.map(({ updatedAt, ...other }) => ({
+      ...other,
+      updated: { text: ticketTime(updatedAt, timezone), iso: updatedAt.toISOString() },
+    })),
+  };
   const newTicket = <NewTicket staff={staff} you={{ id: you.id, name: names(you.id) }} />;
 
   return (
@@ -68,12 +86,20 @@ export async function InboxScreen({ id }: { id?: string }) {
         )}
       </Pane>
       <Pane kind="main" label={open ? open.subject : "No ticket open"} itemOpen={Boolean(open)}>
-        {open ? (
-          <TicketPage ticket={open} staff={staff} names={names} timezone={timezone} />
+        {open && panel ? (
+          <TicketPage ticket={open} panel={panel} staff={staff} names={names} timezone={timezone} />
         ) : (
           <EmptyState title="No ticket open.">Choose one from the list.</EmptyState>
         )}
       </Pane>
+      {panel && (
+        <Pane kind="panel" label="Customer">
+          <div className="flex min-h-[69px] items-center border-b border-line px-4 py-4">
+            <h2 className="text-lg leading-tight font-semibold text-ink">Customer</h2>
+          </div>
+          <CustomerPanel key={panel.ticketId} {...panel} />
+        </Pane>
+      )}
     </AppFrame>
   );
 }
@@ -117,7 +143,19 @@ function TicketRows({ rows, selected, names, timezone }: { rows: InboxRow[]; sel
 }
 
 /** The open ticket: its header (with the menus and Edit) and the thread, which scroll, then the composer, which stays. */
-function TicketPage({ ticket, staff, names, timezone }: { ticket: OpenTicket; staff: StaffMember[]; names: Names; timezone: string }) {
+function TicketPage({
+  ticket,
+  panel,
+  staff,
+  names,
+  timezone,
+}: {
+  ticket: OpenTicket;
+  panel: CustomerPanelProps;
+  staff: StaffMember[];
+  names: Names;
+  timezone: string;
+}) {
   // A former staff member still assigned stays in the menu, so it shows who has the ticket.
   const assignees =
     ticket.assigneeId === null || staff.some((s) => s.id === ticket.assigneeId)
@@ -141,7 +179,9 @@ function TicketPage({ ticket, staff, names, timezone }: { ticket: OpenTicket; st
           priority={ticket.priority}
           assigneeId={ticket.assigneeId}
           assignees={assignees}
-        />
+        >
+          <CustomerButton key={ticket.id} {...panel} />
+        </TicketHeader>
         <ol id="conversation" aria-label="Conversation" className="flex flex-col gap-4 border-t border-line pt-5">
           {ticket.thread.map((entry) =>
             entry.kind === "message" ? (
@@ -203,7 +243,7 @@ function Message({
 
 /**
  * A history line's words (TKT-02, owner 23 Dec 2026): "**Aisha Khan** created the ticket", or "**Aisha Khan** changed
- * status from **New** to **Pending**", and the same for priority, assignee and subject.
+ * status from **New** to **Pending**", and the same for priority, assignee, subject and customer.
  */
 function HistoryLine({ entry, names }: { entry: Exclude<ThreadEntry, { kind: "message" }>; names: Names }) {
   const actor = <span className="font-semibold text-ink">{names(entry.actorId)}</span>;
@@ -217,6 +257,7 @@ function HistoryLine({ entry, names }: { entry: Exclude<ThreadEntry, { kind: "me
       case "assignee":
         return names(value);
       case "subject":
+      case "customer":
         return value;
     }
   };

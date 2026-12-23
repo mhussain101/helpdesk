@@ -1,7 +1,7 @@
 // Tickets (#84, baseline §1d, TKT-01, TKT-02): making one for a customer, the inbox's list and the open ticket. Every
 // function takes the signed-in staff member's own workspace database (requireWorkspace), so another workspace's
 // tickets can't be reached: an ID from there simply isn't found.
-import { asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { member, user } from "@/db/schema";
@@ -22,8 +22,11 @@ import { signInTime } from "@/features/auth/sign-in-audit";
 import { customerName } from "@/features/customers/customers";
 import { statusChoices, type TicketPriority, type TicketStatus } from "./labels";
 
-/** What the ticket's header changes (#86). */
+/** What a history line can be about. */
 export type TicketField = (typeof TICKET_FIELDS)[number];
+
+/** What the ticket's header changes (#86); the customer is changed from the customer panel (changeCustomer). */
+export type HeaderField = Exclude<TicketField, "customer">;
 
 /** The customer's own message, a public reply, or an internal note (#87). */
 export type MessageKind = (typeof MESSAGE_KINDS)[number];
@@ -47,6 +50,9 @@ export async function workspaceStaff(accounts: Db, workspaceId: string): Promise
 export type NewTicketInput = { email: string; name: string; subject: string; message: string; priority: string; assignee: string };
 
 export type TicketErrors = Partial<Record<"email" | "name" | "subject" | "message", string>>;
+
+/** Change customer's fields (#88). */
+export type CustomerErrors = Pick<TicketErrors, "email" | "name">;
 
 export type CreateResult =
   | { ok: true; id: string; number: number }
@@ -72,12 +78,25 @@ async function customerWithEmail(db: Pick<WorkspaceDb, "select">, email: string)
   return found ?? null;
 }
 
+/** A customer already in the workspace, as a form that asks for an email names them. */
+export type KnownCustomer = { id: string; name: string };
+
 /** "Known customer: Priya Shah" as the email is typed: the customer this email belongs to, or null for a new one. */
-export async function knownCustomer(db: WorkspaceDb, raw: string): Promise<{ name: string } | null> {
+export async function knownCustomer(db: WorkspaceDb, raw: string): Promise<KnownCustomer | null> {
   const email = emailInput.safeParse(emailOf(raw));
   if (!email.success) return null;
   const found = await customerWithEmail(db, email.data);
-  return found ? { name: customerName(found) } : null;
+  return found ? { id: found.id, name: customerName(found) } : null;
+}
+
+/** The ID of the customer with this email: a new one, unless one has it; if another request adds them first, theirs. */
+async function customerFor(tx: Pick<WorkspaceDb, "select" | "insert">, email: string, name: string): Promise<string> {
+  const [added] = await tx
+    .insert(customer)
+    .values({ email, name: name || null })
+    .onConflictDoNothing()
+    .returning({ id: customer.id });
+  return added?.id ?? (await customerWithEmail(tx, email))!.id;
 }
 
 /**
@@ -107,13 +126,7 @@ export async function createTicket(
   if (!email.success || !name.success || !subject.success || !body.success) return { ok: false, fieldErrors };
 
   return db.transaction(async (tx) => {
-    // A new customer, unless one has the email; if another request adds them first, theirs is used.
-    const [added] = await tx
-      .insert(customer)
-      .values({ email: email.data, name: name.data || null })
-      .onConflictDoNothing()
-      .returning({ id: customer.id });
-    const customerId = added?.id ?? (await customerWithEmail(tx, email.data))!.id;
+    const customerId = await customerFor(tx, email.data, name.data);
 
     // The next number: the counter's row stays locked until this transaction ends, so numbers are gapless.
     const [{ number }] = await tx
@@ -133,7 +146,7 @@ export async function createTicket(
 }
 
 /** A change from the ticket's header (#86): a status, a priority, an assignee's ID ("" for Unassigned) or a subject. */
-export type TicketChange = { field: TicketField; value: string };
+export type TicketChange = { field: HeaderField; value: string };
 
 export type ChangeResult =
   /** changed: false when it already had that value, so nothing was written. */
@@ -203,6 +216,68 @@ export async function changeTicket(
       fromValue: current.value,
       toValue: value,
       // Exactly the ticket's new updated time.
+      createdAt: sql`(select ${ticket.updatedAt} from ${ticket} where ${ticket.id} = ${id})`,
+    });
+    return { ok: true as const, changed: true };
+  });
+}
+
+/** Who Change customer moves a ticket to (#88): the known customer the form found, or an email with a new one's optional name. */
+export type ChosenCustomer = { customerId: string } | { email: string; name: string };
+
+export type ChangeCustomerResult =
+  /** changed: false when it is already their ticket, so nothing was written. */
+  | { ok: true; changed: boolean }
+  | { ok: false; fieldErrors: CustomerErrors }
+  /** 400: a customer this workspace hasn't got. 404: no such ticket here. */
+  | { ok: false; status: 400 | 404 };
+
+/**
+ * Moves a ticket that was logged under the wrong person to another customer, as the staff member `by.staffId` (#88):
+ * a known one, by ID or by email ignoring case, or a new one made from the email and optional name. The customer's
+ * messages on it become the new customer's too (owner, 23 Dec 2026). The move, any new customer, the ticket's updated
+ * time and one history line are saved together. Its own customer again writes nothing.
+ */
+export async function changeCustomer(db: WorkspaceDb, by: { staffId: string }, id: string, to: ChosenCustomer): Promise<ChangeCustomerResult> {
+  let find: (tx: Pick<WorkspaceDb, "select" | "insert">) => Promise<string | undefined>;
+  if ("customerId" in to) {
+    const { customerId } = to;
+    if (!isId(customerId)) return { ok: false, status: 400 };
+    find = async (tx) => (await tx.select({ id: customer.id }).from(customer).where(eq(customer.id, customerId)))[0]?.id;
+  } else {
+    const email = emailInput.safeParse(emailOf(to.email));
+    const name = nameInput.safeParse(to.name.trim());
+    const fieldErrors: CustomerErrors = {};
+    if (!email.success) fieldErrors.email = email.error.issues[0].message;
+    if (!name.success) fieldErrors.name = name.error.issues[0].message;
+    if (!email.success || !name.success) return { ok: false, fieldErrors };
+    find = (tx) => customerFor(tx, email.data, name.data);
+  }
+  if (!isId(id)) return { ok: false, status: 404 };
+
+  return db.transaction(async (tx) => {
+    const [current] = await tx.select({ customerId: ticket.customerId }).from(ticket).where(eq(ticket.id, id)).for("update");
+    if (!current) return { ok: false as const, status: 404 as const };
+    const customerId = await find(tx);
+    if (!customerId) return { ok: false as const, status: 400 as const };
+    if (customerId === current.customerId) return { ok: true as const, changed: false };
+
+    // As in changeTicket: the clock now, after the lock, and the same time on the line.
+    await tx
+      .update(ticket)
+      .set({ customerId, updatedAt: sql`clock_timestamp()` })
+      .where(eq(ticket.id, id));
+    await tx
+      .update(message)
+      .set({ customerId })
+      .where(and(eq(message.ticketId, id), eq(message.kind, "customer")));
+    await tx.insert(ticketEvent).values({
+      ticketId: id,
+      actorId: by.staffId,
+      kind: "changed",
+      field: "customer",
+      fromValue: current.customerId,
+      toValue: customerId,
       createdAt: sql`(select ${ticket.updatedAt} from ${ticket} where ${ticket.id} = ${id})`,
     });
     return { ok: true as const, changed: true };
@@ -291,11 +366,11 @@ export async function inboxTickets(db: WorkspaceDb): Promise<InboxRow[]> {
 export type ThreadEntry =
   | { kind: "message"; type: MessageKind; id: string; body: string; addedBy: string; at: Date }
   | { kind: "created"; id: string; actorId: string; at: Date }
-  /** from and to as stored: an assignee is a user ID, null for Unassigned. */
+  /** from and to as stored: an assignee is a user ID, null for Unassigned. A customer is what they are called now. */
   | { kind: "changed"; id: string; actorId: string; field: TicketField; from: string | null; to: string | null; at: Date };
 
 export type OpenTicket = typeof ticket.$inferSelect & {
-  customer: { id: string; name: string | null; email: string };
+  customer: { id: string; name: string | null; email: string; phone: string | null };
   thread: ThreadEntry[];
 };
 
@@ -305,7 +380,7 @@ const isId = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[
 export async function getTicket(db: WorkspaceDb, id: string): Promise<OpenTicket | null> {
   if (!isId(id)) return null;
   const [found] = await db
-    .select({ ticket, customer: { id: customer.id, name: customer.name, email: customer.email } })
+    .select({ ticket, customer: { id: customer.id, name: customer.name, email: customer.email, phone: customer.phone } })
     .from(ticket)
     .innerJoin(customer, eq(ticket.customerId, customer.id))
     .where(eq(ticket.id, id));
@@ -314,16 +389,32 @@ export async function getTicket(db: WorkspaceDb, id: string): Promise<OpenTicket
     db.select().from(message).where(eq(message.ticketId, id)).orderBy(asc(message.createdAt), asc(message.id)),
     db.select().from(ticketEvent).where(eq(ticketEvent.ticketId, id)).orderBy(asc(ticketEvent.createdAt), asc(ticketEvent.seq)),
   ]);
+  // A "changed customer" line stores the two customers' IDs.
+  const ids = events.flatMap((e) => (e.field === "customer" ? [e.fromValue!, e.toValue!] : []));
+  const named = ids.length ? await db.select().from(customer).where(inArray(customer.id, ids)) : [];
+  const called = new Map(named.map((c) => [c.id, customerName(c)]));
+  const shown = (field: TicketField, value: string | null) => (field === "customer" ? called.get(value!)! : value);
   // Oldest first; at the same moment a message comes before the history line it goes with.
   const thread: ThreadEntry[] = [
     ...messages.map((m) => ({ kind: "message" as const, type: m.kind, id: m.id, body: m.body, addedBy: m.addedBy, at: m.createdAt })),
     ...events.map((e): ThreadEntry =>
       e.kind === "changed"
-        ? { kind: "changed", id: e.id, actorId: e.actorId, field: e.field!, from: e.fromValue, to: e.toValue, at: e.createdAt }
+        ? { kind: "changed", id: e.id, actorId: e.actorId, field: e.field!, from: shown(e.field!, e.fromValue), to: shown(e.field!, e.toValue), at: e.createdAt }
         : { kind: "created", id: e.id, actorId: e.actorId, at: e.createdAt },
     ),
   ].sort((a, b) => a.at.getTime() - b.at.getTime() || (a.kind === "message" ? 0 : 1) - (b.kind === "message" ? 0 : 1));
   return { ...found.ticket, customer: found.customer, thread };
+}
+
+export type OtherTicket = Pick<InboxRow, "id" | "number" | "subject" | "status" | "updatedAt">;
+
+/** The open ticket's customer's other tickets, whatever their status, most recently updated first (#88). */
+export async function otherTickets(db: WorkspaceDb, open: Pick<OpenTicket, "id" | "customerId">): Promise<OtherTicket[]> {
+  return db
+    .select({ id: ticket.id, number: ticket.number, subject: ticket.subject, status: ticket.status, updatedAt: ticket.updatedAt })
+    .from(ticket)
+    .where(and(eq(ticket.customerId, open.customerId), ne(ticket.id, open.id)))
+    .orderBy(desc(ticket.updatedAt), desc(ticket.number));
 }
 
 // Times on tickets are in the workspace's time zone until personal time zones in Release 4 (baseline §1j).

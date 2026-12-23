@@ -114,6 +114,7 @@ function Frame({ current, account, children }: { current: Area; account: Account
 
 /**
  * One pane: a flat card from 768 px; on a phone it fills the screen. list: the 380 px list pane. main: the open item.
+ * panel: the 300 px customer panel, only from 1280 px (#88).
  * From 1024 px both show. Under 1024 px one shows at a time beside the rail: the list, or the main pane once an item
  * is open (itemOpen, e.g. a customer's page).
  */
@@ -123,13 +124,15 @@ export function Pane({
   itemOpen = false,
   children,
 }: {
-  kind: "list" | "main";
+  kind: "list" | "main" | "panel";
   label: string;
   itemOpen?: boolean;
   children: ReactNode;
 }) {
   const widths =
-    kind === "list"
+    kind === "panel"
+      ? "hidden xl:flex xl:w-75 xl:shrink-0"
+      : kind === "list"
       ? itemOpen
         ? "hidden lg:flex lg:w-95 lg:shrink-0"
         : "w-full lg:w-95 lg:shrink-0"
