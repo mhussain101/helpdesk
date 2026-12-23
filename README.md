@@ -24,3 +24,4 @@ npm run test:e2e   # real browser: sign up, sign out, sign in
 - [Roadmap](docs/ROADMAP.md): what's shipped and what's next
 - [Requirements baseline](docs/requirements/baseline.md): the product rules
 - [How we work](docs/HOW-WE-WORK.md): the daily flow with Claude
+- [Playbook](docs/PLAYBOOK.md): the whole setup, to copy into a new repo
