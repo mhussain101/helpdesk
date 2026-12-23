@@ -52,7 +52,7 @@ subdomain qa-tc7802, and a second verified account with qa-tc7802b. A private wi
 Steps:
 1. In the private window, open the preview and click "Sign in".
 2. Enter qa-tc7802 as Subdomain and click "Continue".
-3. Sign in with the first account. Then click "Sign out".
+3. Sign in with the first account. Then open the avatar menu and click "Sign out".
 4. Close the private window, open a new one, and go to the preview's /sign-in. Then click "Use another subdomain".
 5. Enter qa-tc7802b, click "Continue", and sign in with the first account's address and password.
 6. Sign in with the second account.

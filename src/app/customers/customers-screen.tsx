@@ -1,0 +1,135 @@
+// The Customers area (#82, docs/DESIGN.md "The list pane", "Customer panel and customer page"): the Customers list in
+// the list pane, and the open customer's page in the main pane. Under 1024 px one shows at a time: the list, or the
+// customer's page with a "Customers" back link.
+import Link from "next/link";
+import { headers } from "next/headers";
+import { notFound } from "next/navigation";
+import { AppFrame, customersIcon, EmptyState, Pane } from "@/components/app-frame";
+import { Icon } from "@/components/icon";
+import { NewCustomer } from "@/components/new-customer";
+import { linkClass, smallButtonClass } from "@/components/ui";
+import { frameAccount } from "@/features/app-frame/frame-account";
+import { customerList, customerName, customerSince, getCustomer, type Customer, type CustomerList } from "@/features/customers/customers";
+import { requireWorkspace } from "@/features/workspaces/require-workspace";
+import { countryFromHeaders, phoneCountries, shownPhone } from "@/lib/phone";
+
+const title = "font-display text-2xl leading-tight font-bold tracking-[-0.02em] text-ink";
+
+/** id: the open customer, if any. page: the list's page, from the URL. */
+export async function CustomersScreen({ id, page }: { id?: string; page?: string }) {
+  const inWorkspace = await requireWorkspace();
+  const { db, workspace } = inWorkspace;
+  // Another workspace's customer isn't in this database, so it isn't found either.
+  const open = id === undefined ? null : await getCustomer(db, id);
+  if (id !== undefined && !open) notFound();
+  const [{ account, details }, list] = await Promise.all([frameAccount(inWorkspace), customerList(db, { page, selected: open?.id })]);
+  const newCustomer = <NewCustomer countries={phoneCountries()} country={countryFromHeaders(await headers())} />;
+
+  return (
+    <AppFrame current="customers" account={account} details={details}>
+      <Pane kind="list" label="Customers" itemOpen={Boolean(open)}>
+        <div className="flex min-h-16 items-center justify-between gap-3 border-b border-line px-4 py-4">
+          {/* With no customer open, "Customers" is the screen's h1; beside an open one it is the pane's h2. */}
+          {open ? (
+            <h2 className="text-lg leading-tight font-semibold text-ink">Customers</h2>
+          ) : (
+            <h1 className={title}>Customers</h1>
+          )}
+          {newCustomer}
+        </div>
+        {list.total === 0 ? (
+          <EmptyState icon={customersIcon} title="No customers yet." action={newCustomer}>
+            Customers are added when you create a ticket, or here.
+          </EmptyState>
+        ) : (
+          <CustomerRows list={list} selected={open?.id} />
+        )}
+      </Pane>
+      <Pane kind="main" label={open ? customerName(open) : "No customer open"} itemOpen={Boolean(open)}>
+        {open ? (
+          <CustomerPage customer={open} timezone={workspace.timezone || "UTC"} listPage={list.page} />
+        ) : (
+          <EmptyState icon={customersIcon} title="No customer open.">
+            Choose one from the list.
+          </EmptyState>
+        )}
+      </Pane>
+    </AppFrame>
+  );
+}
+
+/** The rows, 64 px each, then "1–50 of 64" with Previous and Next where they go somewhere. */
+function CustomerRows({ list, selected }: { list: CustomerList; selected?: string }) {
+  const here = selected ? `/customers/${selected}` : "/customers";
+  return (
+    <>
+      <ul className="flex-1 divide-y divide-line overflow-y-auto">
+        {list.rows.map((row) => {
+          const isSelected = row.id === selected;
+          return (
+            <li key={row.id}>
+              <Link
+                href={`/customers/${row.id}`}
+                aria-current={isSelected ? "page" : undefined}
+                className={`flex min-h-16 flex-col justify-center gap-0.5 px-4 py-2.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text ${
+                  isSelected ? "bg-selected-row shadow-[inset_3px_0_0_var(--color-accent-text)]" : "hover:bg-selected-row"
+                }`}
+              >
+                <span className="truncate text-sm font-semibold text-ink">{customerName(row)}</span>
+                <span className="truncate text-[13px] text-muted">{row.email}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-t border-line px-4 py-2.5">
+        <p className="text-[13px] text-muted">
+          {list.from}–{list.to} of {list.total}
+        </p>
+        <div className="flex gap-2">
+          {list.previous && (
+            <Link href={`${here}?page=${list.previous}`} className={smallButtonClass("outline")}>
+              Previous
+            </Link>
+          )}
+          {list.next && (
+            <Link href={`${here}?page=${list.next}`} className={smallButtonClass("outline")}>
+              Next
+            </Link>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** "Customer since 21 Dec", their name (or email) as the h1, their email and phone, and their tickets: none yet. */
+function CustomerPage({ customer, timezone, listPage }: { customer: Customer; timezone: string; listPage: number }) {
+  return (
+    <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-4 py-4 md:px-6 md:py-5">
+      <p className="text-sm lg:hidden">
+        <Link href={listPage > 1 ? `/customers?page=${listPage}` : "/customers"} className={`inline-flex min-h-11 items-center gap-1 ${linkClass}`}>
+          <Icon path="M15 6l-6 6 6 6" className="size-4.5" />
+          Customers
+        </Link>
+      </p>
+      <div className="flex flex-col gap-1.5">
+        <p className="text-[13px] text-muted">
+          <time dateTime={customer.createdAt.toISOString()}>{customerSince(customer.createdAt, timezone)}</time>
+        </p>
+        <h1 className={`${title} [overflow-wrap:anywhere]`}>{customerName(customer)}</h1>
+      </div>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-[15px]">
+        <dt className="font-semibold text-ink">Email</dt>
+        <dd className="text-ink [overflow-wrap:anywhere]">{customer.email}</dd>
+        {customer.phone && (
+          <>
+            <dt className="font-semibold text-ink">Phone</dt>
+            <dd className="text-ink">{shownPhone(customer.phone).number}</dd>
+          </>
+        )}
+      </dl>
+      <p className="rounded-xl border border-line px-4 py-6 text-center text-[15px] text-muted">No tickets yet</p>
+    </div>
+  );
+}

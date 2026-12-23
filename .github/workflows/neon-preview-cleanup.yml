@@ -1,0 +1,30 @@
+# When a pull request closes, merged or not, delete the Neon branches Vercel's Neon integration made for its
+# previews, in both Neon projects (scripts/neon-preview-cleanup.sh says why).
+# Needs the NEON_API_KEY secret (a Neon API key) and the NEON_PROJECT_IDS variable (the project IDs, separated by
+# spaces). A closed PR's preview stops working, as its database is gone.
+name: Neon preview cleanup
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: read
+
+jobs:
+  delete-preview-branches:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The branch the PR targets: a closed PR's own merge ref may already be gone.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          sparse-checkout: scripts/neon-preview-cleanup.sh
+          sparse-checkout-cone-mode: false
+      - run: bash scripts/neon-preview-cleanup.sh
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_IDS: ${{ vars.NEON_PROJECT_IDS }}
+          # From the event, through the environment, never pasted into the script.
+          GIT_BRANCH: ${{ github.head_ref }}
