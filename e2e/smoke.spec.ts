@@ -1644,7 +1644,7 @@ test("an owner creates tickets for a new and a known customer, and opens them fr
   await expect(ticket.getByRole("heading", { level: 1 })).toHaveText("<script>alert(1)</script> Can't sign in");
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(ticket.getByText(/^#1 · created \d{1,2} [A-Z][a-z]{2,3} by Priya Shah$/)).toBeVisible();
-  await expect(ticket.getByLabel("Status")).toHaveValue("new");
+  await expect(ticket.getByLabel("Status", { exact: true })).toHaveValue("new");
   await expect(ticket.getByLabel("Priority")).toHaveValue("high");
   await expect(ticket.getByLabel("Assignee").locator("option:checked")).toHaveText("Priya Shah");
   const thread = ticket.getByRole("list", { name: "Conversation" });
@@ -1720,7 +1720,7 @@ test("an owner changes a ticket's status, priority, assignee and subject, each a
   await newTicket("Can't sign in");
 
   const ticket = page.getByRole("region", { name: "Can't sign in" });
-  const status = ticket.getByLabel("Status");
+  const status = ticket.getByLabel("Status", { exact: true });
   const priority = ticket.getByLabel("Priority");
   const assignee = ticket.getByLabel("Assignee");
   const thread = ticket.getByRole("list", { name: "Conversation" });
@@ -1788,7 +1788,7 @@ test("an owner changes a ticket's status, priority, assignee and subject, each a
   // Every change moves the ticket's updated time: the older ticket rises to the top of the inbox.
   await row("Refund for order 1042").click();
   await expect(list.getByRole("listitem").first()).toContainText("Can't sign in after a reset");
-  await page.getByRole("region", { name: "Refund for order 1042" }).getByLabel("Status").selectOption("Solved");
+  await page.getByRole("region", { name: "Refund for order 1042" }).getByLabel("Status", { exact: true }).selectOption("Solved");
   await expect(list.getByRole("listitem").first()).toContainText("Refund for order 1042");
   await expect(list.getByRole("listitem").first()).toContainText("Solved");
 
@@ -1796,8 +1796,92 @@ test("an owner changes a ticket's status, priority, assignee and subject, each a
   await page.setViewportSize({ width: 375, height: 812 });
   const solved = page.getByRole("region", { name: "Refund for order 1042" });
   for (const label of ["Status", "Priority", "Assignee"]) {
-    const box = (await solved.getByLabel(label).boundingBox())!;
+    const box = (await solved.getByLabel(label, { exact: true }).boundingBox())!;
     expect(box.height).toBe(44);
     expect(box.width).toBe(375 - 32);
   }
+});
+
+test("an owner replies to a ticket and adds an internal note, and the two can't be confused", { tag: "@TC-87-01" }, async ({ page }) => {
+  const email = `replies-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signUp(page, email);
+  await verify(page, await linkFor(email)); // the owner is Priya Shah
+
+  const list = page.getByRole("region", { name: "Inbox", exact: true });
+  const sheet = page.getByRole("dialog", { name: "New ticket" });
+  await list.getByRole("button", { name: "New ticket" }).first().click();
+  await sheet.getByLabel("Customer email").fill("sam@example.com");
+  await sheet.getByLabel("Subject").fill("Can't sign in");
+  await sheet.getByLabel("Customer's message").fill("I reset my password and now I can't sign in.");
+  await sheet.getByRole("button", { name: "Create ticket" }).click();
+  await expect(sheet).toHaveCount(0);
+
+  const ticket = page.getByRole("region", { name: "Can't sign in" });
+  const lines = ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem");
+  const composer = ticket.getByRole("form", { name: "Add to this ticket" });
+  const asReply = composer.getByRole("radio", { name: "Reply" });
+  const asNote = composer.getByRole("radio", { name: "Internal note" });
+  const reply = composer.getByLabel("Your reply");
+  const note = composer.getByLabel("Your internal note");
+  const setTo = composer.getByLabel("Then set status to");
+  const status = ticket.getByLabel("Status", { exact: true });
+  const time = String.raw`\d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d`;
+
+  // It starts as a reply, with Pending chosen; an empty one is refused.
+  await expect(asReply).toBeChecked();
+  await expect(setTo.locator("option:checked")).toHaveText("Pending");
+  await expect(setTo.locator("option")).toHaveText(["New", "Open", "Pending", "On-hold", "Solved"]);
+  await expect(composer.getByText("Replies aren't emailed yet.")).toBeVisible();
+  await composer.getByRole("button", { name: "Add reply" }).click();
+  await expect(composer.getByText("Enter a reply")).toBeVisible();
+  await expect(reply).toBeFocused();
+
+  // Switching keeps the text; a note has its own colour, words and button, and no status menu.
+  await reply.fill("Try the newest link.");
+  const replyColour = await reply.evaluate((box) => getComputedStyle(box).backgroundColor);
+  await asNote.check();
+  await expect(note).toHaveValue("Try the newest link.");
+  expect(await note.evaluate((box) => getComputedStyle(box).backgroundColor)).not.toBe(replyColour);
+  await expect(setTo).toHaveCount(0);
+  await expect(composer.getByText("Replies aren't emailed yet.")).toHaveCount(0);
+  await expect(composer.getByRole("button", { name: "Add note" })).toBeVisible();
+  await asReply.check();
+  await expect(reply).toHaveValue("Try the newest link.");
+
+  // Enter adds a line; pressing the button twice adds one reply, with its status line.
+  await reply.press("End");
+  await reply.press("Enter");
+  await reply.pressSequentially("It lasts an hour.");
+  await expect(lines).toHaveCount(2);
+  await composer.getByRole("button", { name: "Add reply" }).dblclick();
+  await expect(lines.nth(3)).toHaveText(new RegExp(`^Priya Shah changed status from New to Pending · ${time}$`));
+  await expect(lines.nth(2)).toHaveText(new RegExp(`^Priya Shah\\s*${time}\\s*Try the newest link\\.\\s*It lasts an hour\\.\\s*Not emailed$`));
+  await expect(reply).toHaveValue("");
+  await expect(status).toHaveValue("pending");
+  await expect(list.getByRole("link", { name: /Can't sign in/ })).toContainText("Pending");
+  await page.reload();
+  await expect(lines).toHaveCount(4);
+
+  // A note says so and leaves the status alone; too long a text is refused and kept.
+  await asNote.check();
+  await note.fill("n".repeat(20_001));
+  await composer.getByRole("button", { name: "Add note" }).click();
+  await expect(composer.getByText("Keep it under 20,000 characters")).toBeVisible();
+  await expect(note).toHaveValue("n".repeat(20_001));
+  await note.fill("Known bug, fix on Friday.");
+  await composer.getByRole("button", { name: "Add note" }).click();
+  await expect(lines).toHaveCount(5);
+  await expect(lines.nth(4)).toHaveText(new RegExp(`^Internal note\\s*Priya Shah\\s*${time}\\s*Known bug, fix on Friday\\.$`));
+  await expect(lines.nth(4)).toBeInViewport();
+  await expect(status).toHaveValue("pending");
+
+  // On a phone the composer stays at the bottom, above the bottom bar, while the thread scrolls.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(composer.getByRole("button", { name: "Add note" })).toBeInViewport({ ratio: 1 });
+  const box = (await composer.boundingBox())!;
+  expect(box.width).toBe(375);
+  expect(Math.round(box.y + box.height)).toBe(812 - 64);
+  await asReply.check();
+  await expect(composer.getByRole("button", { name: "Add reply" })).toBeInViewport({ ratio: 1 });
 });
