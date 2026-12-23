@@ -6,7 +6,7 @@ Customer email, Subject, Customer's message, Priority (Normal by default) and As
 **Create ticket** and Cancel. A known email shows "Known customer: …"; a new one shows "New customer: they're added
 when you create the ticket." and a Customer name (optional) field. After creating, the sheet shuts and the ticket
 opens at its own address: "#1 · created … by …", the subject as the title, its status, priority and assignee
-(read-only for now), and the thread: the customer's message, marked "Added by …", and the "created" line. The inbox
+(changed from there since #86), and the thread: the customer's message, marked "Added by …", and the "created" line. The inbox
 lists the tickets, most recently updated first. Times show as "23 Dec 2026, 09:31", in the workspace's time zone, as
 "Your recent sign-ins" shows them.
 

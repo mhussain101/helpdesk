@@ -13,6 +13,9 @@ export const fieldBox = (error: ReactNode) =>
 
 export const labelClass = "text-sm font-semibold text-ink";
 
+/** A screen's one h1 inside the app (DESIGN "Type"): "Inbox", a customer's name, an open ticket's subject. */
+export const pageTitleClass = "font-display text-2xl leading-tight font-bold tracking-[-0.02em] text-ink";
+
 /** Links (and buttons that look like links, such as "Sign out"). */
 export const linkClass =
   "font-semibold text-accent-text underline underline-offset-2 hover:text-accent-text-hover focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";

@@ -36,6 +36,19 @@
   --color-note-text: #92400e;
   --color-pill-new: #ede9fe;
   --color-pill-new-text: #5b21b6;
+  /* The other status badges (#86, DESIGN "Pills and status badges"): fill, text and outline, dot. */
+  --color-pill-open: #ecfdf5;
+  --color-pill-open-text: #065f46;
+  --color-pill-open-dot: #059669;
+  --color-pill-pending: #dbeafe;
+  --color-pill-pending-text: #1e40af;
+  --color-pill-pending-dot: #2563eb;
+  --color-pill-on-hold: #cffafe;
+  --color-pill-on-hold-text: #155e75;
+  --color-pill-on-hold-dot: #0891b2;
+  --color-pill-solved: #f1f5f9;
+  --color-pill-solved-text: #475569;
+  --color-pill-solved-dot: #64748b;
   --color-scrim: rgba(28, 21, 48, 0.32);
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -86,6 +99,19 @@
     --color-note-text: #fcd34d;
     --color-pill-new: #2a1f4a;
     --color-pill-new-text: #c4b5fd;
+    /* In dark mode a badge's dot takes its text colour. */
+    --color-pill-open: #0b2a22;
+    --color-pill-open-text: #6ee7b7;
+    --color-pill-open-dot: #6ee7b7;
+    --color-pill-pending: #13233f;
+    --color-pill-pending-text: #93c5fd;
+    --color-pill-pending-dot: #93c5fd;
+    --color-pill-on-hold: #0b2a33;
+    --color-pill-on-hold-text: #67e8f9;
+    --color-pill-on-hold-dot: #67e8f9;
+    --color-pill-solved: #232736;
+    --color-pill-solved-text: #cbd5e1;
+    --color-pill-solved-dot: #cbd5e1;
     --color-scrim: rgba(0, 0, 0, 0.55);
 
     /* A card alone on a page can't show a shadow on a dark page: it gets the card-edge border instead. */

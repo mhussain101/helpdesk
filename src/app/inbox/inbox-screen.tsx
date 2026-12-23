@@ -1,18 +1,19 @@
 // The inbox (#84, docs/DESIGN.md "The list pane", "The open ticket"): the tickets in the list pane, most recently
 // updated first, and the open ticket in the main pane. Under 1024 px one shows at a time: the list, or the ticket with
-// "Back to inbox". Status, priority and assignee are read-only until #86; replies and notes come with #87.
+// "Back to inbox". The header changes the status, priority, assignee and subject (#86), each a line in the thread;
+// replies and notes come with #87.
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import type { ReactNode } from "react";
 import { AppFrame, EmptyState, Pane } from "@/components/app-frame";
 import { Icon } from "@/components/icon";
 import { NewTicket } from "@/components/new-ticket";
+import { TicketHeader } from "@/components/ticket-header";
 import { PriorityMark, StatusBadge } from "@/components/ticket-marks";
-import { linkClass } from "@/components/ui";
+import { linkClass, pageTitleClass } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { frameAccount } from "@/features/app-frame/frame-account";
 import { customerName } from "@/features/customers/customers";
-import { PRIORITY_LABELS } from "@/features/tickets/labels";
+import { PRIORITY_LABELS, STATUS_LABELS } from "@/features/tickets/labels";
 import { messageParts } from "@/features/tickets/message-text";
 import {
   getTicket,
@@ -22,10 +23,12 @@ import {
   workspaceStaff,
   type InboxRow,
   type OpenTicket,
+  type StaffMember,
+  type ThreadEntry,
 } from "@/features/tickets/tickets";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 
-const title = "font-display text-2xl leading-tight font-bold tracking-[-0.02em] text-ink";
+const title = pageTitleClass;
 
 /** A staff member's name, from their user ID. */
 type Names = (id: string | null) => string;
@@ -65,7 +68,7 @@ export async function InboxScreen({ id }: { id?: string }) {
       </Pane>
       <Pane kind="main" label={open ? open.subject : "No ticket open"} itemOpen={Boolean(open)}>
         {open ? (
-          <TicketPage ticket={open} names={names} timezone={timezone} />
+          <TicketPage ticket={open} staff={staff} names={names} timezone={timezone} />
         ) : (
           <EmptyState title="No ticket open.">Choose one from the list.</EmptyState>
         )}
@@ -112,8 +115,13 @@ function TicketRows({ rows, selected, names, timezone }: { rows: InboxRow[]; sel
   );
 }
 
-/** The open ticket: "#132 · created 21 Dec by Aisha Khan", the subject as the h1, its properties, then the thread. */
-function TicketPage({ ticket, names, timezone }: { ticket: OpenTicket; names: Names; timezone: string }) {
+/** The open ticket: its header (with the menus and Edit), then the thread. */
+function TicketPage({ ticket, staff, names, timezone }: { ticket: OpenTicket; staff: StaffMember[]; names: Names; timezone: string }) {
+  // A former staff member still assigned stays in the menu, so it shows who has the ticket.
+  const assignees =
+    ticket.assigneeId === null || staff.some((s) => s.id === ticket.assigneeId)
+      ? staff
+      : [...staff, { id: ticket.assigneeId, name: names(ticket.assigneeId) }];
   return (
     <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 py-4 md:px-6 md:py-5">
       <p className="text-sm lg:hidden">
@@ -122,20 +130,16 @@ function TicketPage({ ticket, names, timezone }: { ticket: OpenTicket; names: Na
           Back to inbox
         </Link>
       </p>
-      <div className="flex flex-col gap-1.5">
-        <p className="text-[13px] text-muted">
-          #{ticket.number} · created{" "}
-          <time dateTime={ticket.createdAt.toISOString()}>{ticketDate(ticket.createdAt, timezone)}</time> by {names(ticket.createdBy)}
-        </p>
-        <h1 className={`${title} [overflow-wrap:anywhere]`}>{ticket.subject}</h1>
-      </div>
-      <dl className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-        <Property label="Status">
-          <StatusBadge status={ticket.status} />
-        </Property>
-        <Property label="Priority">{PRIORITY_LABELS[ticket.priority]}</Property>
-        <Property label="Assignee">{names(ticket.assigneeId)}</Property>
-      </dl>
+      <TicketHeader
+        id={ticket.id}
+        number={ticket.number}
+        created={{ date: ticketDate(ticket.createdAt, timezone), iso: ticket.createdAt.toISOString(), by: names(ticket.createdBy) }}
+        subject={ticket.subject}
+        status={ticket.status}
+        priority={ticket.priority}
+        assigneeId={ticket.assigneeId}
+        assignees={assignees}
+      />
       <ol aria-label="Conversation" className="flex flex-col gap-4 border-t border-line pt-5">
         {ticket.thread.map((entry) =>
           entry.kind === "message" ? (
@@ -150,9 +154,8 @@ function TicketPage({ ticket, names, timezone }: { ticket: OpenTicket; names: Na
               <p className="text-[13px] text-muted">Added by {names(entry.addedBy)}</p>
             </li>
           ) : (
-            <li key={entry.id} className="text-center text-[13px] text-muted">
-              <span className="font-semibold text-ink">{names(entry.actorId)}</span> created the ticket ·{" "}
-              <time dateTime={entry.at.toISOString()}>{ticketTime(entry.at, timezone)}</time>
+            <li key={entry.id} className="text-center text-[13px] text-muted [overflow-wrap:anywhere]">
+              <HistoryLine entry={entry} names={names} /> · <time dateTime={entry.at.toISOString()}>{ticketTime(entry.at, timezone)}</time>
             </li>
           ),
         )}
@@ -161,12 +164,30 @@ function TicketPage({ ticket, names, timezone }: { ticket: OpenTicket; names: Na
   );
 }
 
-function Property({ label, children }: { label: string; children: ReactNode }) {
+/**
+ * A history line's words (TKT-02, owner 23 Dec 2026): "**Aisha Khan** created the ticket", or "**Aisha Khan** changed
+ * status from **New** to **Pending**", and the same for priority, assignee and subject.
+ */
+function HistoryLine({ entry, names }: { entry: Exclude<ThreadEntry, { kind: "message" }>; names: Names }) {
+  const actor = <span className="font-semibold text-ink">{names(entry.actorId)}</span>;
+  if (entry.kind === "created") return <>{actor} created the ticket</>;
+  const word = (value: string | null) => {
+    switch (entry.field) {
+      case "status":
+        return STATUS_LABELS[value as keyof typeof STATUS_LABELS];
+      case "priority":
+        return PRIORITY_LABELS[value as keyof typeof PRIORITY_LABELS];
+      case "assignee":
+        return names(value);
+      case "subject":
+        return value;
+    }
+  };
   return (
-    <div className="flex items-center gap-2">
-      <dt className="text-muted">{label}</dt>
-      <dd className="font-semibold text-ink">{children}</dd>
-    </div>
+    <>
+      {actor} changed {entry.field} from <span className="font-semibold text-ink">{word(entry.from)}</span> to{" "}
+      <span className="font-semibold text-ink">{word(entry.to)}</span>
+    </>
   );
 }
 

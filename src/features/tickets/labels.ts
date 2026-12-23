@@ -16,3 +16,11 @@ export type TicketStatus = keyof typeof STATUS_LABELS;
 export const PRIORITY_LABELS = { low: "Low", normal: "Normal", high: "High", urgent: "Urgent" } as const;
 
 export type TicketPriority = keyof typeof PRIORITY_LABELS;
+
+/**
+ * The status menu's choices for a ticket now in `status` (baseline §1d, §1e): Open, Pending, On-hold and Solved at any
+ * time; New only while it is still New, since it never goes back; Closed never in Release 2.
+ */
+export function statusChoices(status: TicketStatus): TicketStatus[] {
+  return [...(status === "new" ? (["new"] as const) : []), "open", "pending", "on_hold", "solved"];
+}

@@ -103,6 +103,9 @@ export const message = pgTable(
   (t) => [index("message_ticket_id_idx").on(t.ticketId)],
 );
 
+/** What a "changed" history line can be about (#86). */
+export const TICKET_FIELDS = ["status", "priority", "assignee", "subject"] as const;
+
 // A ticket's history (TKT-02): who did what, and when. Insert-only: nothing in the app changes or deletes a line.
 export const ticketEvent = pgTable(
   "ticket_event",
@@ -113,7 +116,13 @@ export const ticketEvent = pgTable(
       .references(() => ticket.id, { onDelete: "cascade" }),
     /** The staff member's user ID. */
     actorId: text("actor_id").notNull(),
-    kind: text("kind", { enum: ["created"] }).notNull(),
+    /** The order lines were written in: two changes in the same instant (a clock that ticks in milliseconds) keep their order. */
+    seq: integer("seq").generatedAlwaysAsIdentity().notNull(),
+    kind: text("kind", { enum: ["created", "changed"] }).notNull(),
+    /** A "changed" line's field, and its value before and after as stored on the ticket: an assignee is a user ID, none is Unassigned. */
+    field: text("field", { enum: TICKET_FIELDS }),
+    fromValue: text("from_value"),
+    toValue: text("to_value"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("ticket_event_ticket_id_idx").on(t.ticketId)],

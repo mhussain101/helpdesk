@@ -4,13 +4,18 @@
 import { PRIORITY_LABELS, STATUS_LABELS, type TicketPriority, type TicketStatus } from "@/features/tickets/labels";
 import { Icon } from "./icon";
 
-// New is the only status a ticket can have until statuses change (#86), which brings the other badges' colours.
-const badgeColours: Partial<Record<TicketStatus, { pill: string; dot: string }>> = {
+// Closed isn't shown until Release 7 and has no colours yet: it borrows Solved's.
+const badgeColours: Record<TicketStatus, { pill: string; dot: string }> = {
   new: { pill: "border-pill-new-text bg-pill-new text-pill-new-text", dot: "bg-accent-text" },
+  open: { pill: "border-pill-open-text bg-pill-open text-pill-open-text", dot: "bg-pill-open-dot" },
+  pending: { pill: "border-pill-pending-text bg-pill-pending text-pill-pending-text", dot: "bg-pill-pending-dot" },
+  on_hold: { pill: "border-pill-on-hold-text bg-pill-on-hold text-pill-on-hold-text", dot: "bg-pill-on-hold-dot" },
+  solved: { pill: "border-pill-solved-text bg-pill-solved text-pill-solved-text", dot: "bg-pill-solved-dot" },
+  closed: { pill: "border-pill-solved-text bg-pill-solved text-pill-solved-text", dot: "bg-pill-solved-dot" },
 };
 
 export function StatusBadge({ status }: { status: TicketStatus }) {
-  const colours = badgeColours[status] ?? badgeColours.new!;
+  const colours = badgeColours[status];
   return (
     <span
       className={`inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[13px] leading-none font-semibold ${colours.pill}`}

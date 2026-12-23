@@ -1644,8 +1644,9 @@ test("an owner creates tickets for a new and a known customer, and opens them fr
   await expect(ticket.getByRole("heading", { level: 1 })).toHaveText("<script>alert(1)</script> Can't sign in");
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(ticket.getByText(/^#1 · created \d{1,2} [A-Z][a-z]{2,3} by Priya Shah$/)).toBeVisible();
-  await expect(ticket.getByText("New", { exact: true })).toBeVisible();
-  await expect(ticket.getByText("High", { exact: true })).toBeVisible();
+  await expect(ticket.getByLabel("Status")).toHaveValue("new");
+  await expect(ticket.getByLabel("Priority")).toHaveValue("high");
+  await expect(ticket.getByLabel("Assignee").locator("option:checked")).toHaveText("Priya Shah");
   const thread = ticket.getByRole("list", { name: "Conversation" });
   await expect(thread.getByRole("listitem")).toHaveText([/^Sam Lee[\s\S]*Hello,\s*The reset link on[\s\S]*Added by Priya Shah$/, /^Priya Shah created the ticket · \d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d$/]);
   const link = thread.getByRole("link", { name: "https://example.com/help" });
@@ -1693,4 +1694,110 @@ test("an owner creates tickets for a new and a known customer, and opens them fr
   expect((await sheet.boundingBox())!.width).toBe(375);
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toHaveCount(0);
+});
+
+test("an owner changes a ticket's status, priority, assignee and subject, each a line in its history", { tag: "@TC-86-01" }, async ({ page }) => {
+  const email = `ticket-changes-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signUp(page, email);
+  await verify(page, await linkFor(email)); // the owner is Priya Shah
+
+  /** Makes a ticket for Sam Lee from the New ticket sheet. */
+  const list = page.getByRole("region", { name: "Inbox", exact: true });
+  const sheet = page.getByRole("dialog", { name: "New ticket" });
+  const newTicket = async (subject: string) => {
+    await list.getByRole("button", { name: "New ticket" }).first().click();
+    await sheet.getByLabel("Customer email").fill("sam@example.com");
+    await expect(sheet.getByText(/^(New customer|Known customer)/)).toBeVisible();
+    if (await sheet.getByLabel("Customer name").count()) await sheet.getByLabel("Customer name").fill("Sam Lee");
+    await sheet.getByLabel("Subject").fill(subject);
+    await sheet.getByLabel("Customer's message").fill("I reset my password and now I can't sign in.");
+    await sheet.getByRole("button", { name: "Create ticket" }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(subject);
+  };
+  await newTicket("Refund for order 1042");
+  await newTicket("Can't sign in");
+
+  const ticket = page.getByRole("region", { name: "Can't sign in" });
+  const status = ticket.getByLabel("Status");
+  const priority = ticket.getByLabel("Priority");
+  const assignee = ticket.getByLabel("Assignee");
+  const thread = ticket.getByRole("list", { name: "Conversation" });
+  const lines = thread.getByRole("listitem");
+  const at = String.raw` · \d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d$`;
+  const row = (subject: string) => list.getByRole("link", { name: new RegExp(subject) });
+
+  // The menus show the ticket as it is; New is offered while it is New, Closed never.
+  await expect(status).toHaveValue("new");
+  await expect(status.locator("option")).toHaveText(["New", "Open", "Pending", "On-hold", "Solved"]);
+  await expect(priority.locator("option")).toHaveText(["Low", "Normal", "High", "Urgent"]);
+  await expect(priority).toHaveValue("normal");
+  await expect(assignee.locator("option")).toHaveText(["Unassigned", "Priya Shah"]);
+  await expect(assignee.locator("option:checked")).toHaveText("Priya Shah");
+  await expect(lines).toHaveCount(2);
+  for (const menu of [status, priority, assignee]) expect((await menu.boundingBox())!.height).toBe(36);
+
+  // Each change saves at once, shows in the inbox row and adds one line with before and after.
+  await status.selectOption("Pending");
+  await expect(lines.nth(2)).toHaveText(new RegExp(`^Priya Shah changed status from New to Pending${at}`));
+  await expect(row("Can't sign in")).toContainText("Pending");
+  await expect(status.locator("option")).toHaveText(["Open", "Pending", "On-hold", "Solved"]);
+  await priority.selectOption("Urgent");
+  await expect(lines.nth(3)).toHaveText(new RegExp(`^Priya Shah changed priority from Normal to Urgent${at}`));
+  await expect(row("Can't sign in")).toContainText("Urgent");
+  await assignee.selectOption("Unassigned");
+  await expect(lines.nth(4)).toHaveText(new RegExp(`^Priya Shah changed assignee from Priya Shah to Unassigned${at}`));
+  await expect(row("Can't sign in")).toContainText("#2 · Sam Lee · Unassigned");
+
+  // Choosing the value it already has adds nothing.
+  await priority.selectOption("Urgent");
+  await page.reload();
+  await expect(lines).toHaveCount(5);
+  await expect(status).toHaveValue("pending");
+
+  // Edit: the subject becomes a field. Empty or over 250 is refused in place; Escape leaves it as it was.
+  const edit = ticket.getByRole("button", { name: "Edit" });
+  await edit.click();
+  const subject = ticket.getByLabel("Subject");
+  await expect(subject).toBeFocused();
+  await expect(subject).toHaveValue("Can't sign in");
+  await subject.fill("");
+  await ticket.getByRole("button", { name: "Save subject" }).click();
+  await expect(ticket.getByText("Enter a subject")).toBeVisible();
+  await expect(subject).toHaveAttribute("aria-invalid", "true");
+  await subject.fill("s".repeat(251));
+  await subject.press("Enter");
+  await expect(ticket.getByText("Use 250 characters or fewer")).toBeVisible();
+  await expect(subject).toBeFocused();
+  await subject.press("Escape");
+  await expect(subject).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Can't sign in");
+  await expect(edit).toBeFocused();
+  await expect(lines).toHaveCount(5);
+  await edit.click();
+  await subject.fill("Can't sign in after a reset");
+  await subject.press("Enter");
+  const renamed = page.getByRole("region", { name: "Can't sign in after a reset" });
+  await expect(renamed.getByRole("heading", { level: 1 })).toHaveText("Can't sign in after a reset");
+  await expect(renamed.getByRole("listitem").nth(5)).toHaveText(
+    new RegExp(`^Priya Shah changed subject from Can't sign in to Can't sign in after a reset${at}`),
+  );
+  await expect(row("Can't sign in after a reset")).toBeVisible();
+
+  // Every change moves the ticket's updated time: the older ticket rises to the top of the inbox.
+  await row("Refund for order 1042").click();
+  await expect(list.getByRole("listitem").first()).toContainText("Can't sign in after a reset");
+  await page.getByRole("region", { name: "Refund for order 1042" }).getByLabel("Status").selectOption("Solved");
+  await expect(list.getByRole("listitem").first()).toContainText("Refund for order 1042");
+  await expect(list.getByRole("listitem").first()).toContainText("Solved");
+
+  // On a phone the menus are full width and 44 px high.
+  await page.setViewportSize({ width: 375, height: 812 });
+  const solved = page.getByRole("region", { name: "Refund for order 1042" });
+  for (const label of ["Status", "Priority", "Assignee"]) {
+    const box = (await solved.getByLabel(label).boundingBox())!;
+    expect(box.height).toBe(44);
+    expect(box.width).toBe(375 - 32);
+  }
 });
