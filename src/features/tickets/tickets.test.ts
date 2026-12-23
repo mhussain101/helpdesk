@@ -11,9 +11,8 @@ import {
   getTicket,
   inboxTickets,
   knownCustomer,
-  rowTime,
-  threadTime,
   ticketDate,
+  ticketTime,
   workspaceStaff,
   type NewTicketInput,
   type StaffMember,
@@ -228,17 +227,10 @@ describe("the inbox", () => {
 describe("times on a ticket, in the workspace's time zone", () => {
   const now = new Date("2026-12-23T15:00:00Z");
 
-  it("show only the time in a row for today, else the day and month, and the year when it isn't this one", () => {
-    expect(rowTime(new Date("2026-12-23T09:31:00Z"), "Europe/London", now)).toBe("09:31");
-    expect(rowTime(new Date("2026-12-23T09:31:00Z"), "Asia/Kolkata", now)).toBe("15:01");
-    expect(rowTime(new Date("2026-12-21T09:31:00Z"), "Europe/London", now)).toBe("21 Dec");
-    expect(rowTime(new Date("2025-12-21T09:31:00Z"), "Europe/London", now)).toBe("21 Dec 2025");
-  });
-
-  it("show the time in the thread, with the day when it isn't today", () => {
-    expect(threadTime(new Date("2026-12-23T09:31:00Z"), "Europe/London", now)).toBe("09:31");
-    expect(threadTime(new Date("2026-12-21T09:31:00Z"), "Europe/London", now)).toBe("21 Dec, 09:31");
-    expect(threadTime(new Date("2025-12-21T09:31:00Z"), "Europe/London", now)).toBe("21 Dec 2025, 09:31");
+  it("in a row and in the thread show the day, month, year and time, as Your recent sign-ins does", () => {
+    expect(ticketTime(new Date("2026-12-23T09:31:00Z"), "Europe/London")).toBe("23 Dec 2026, 09:31");
+    expect(ticketTime(new Date("2026-12-23T09:31:00Z"), "Asia/Kolkata")).toBe("23 Dec 2026, 15:01");
+    expect(ticketTime(new Date("2025-06-21T09:31:00Z"), "Europe/London")).toBe("21 Jun 2025, 10:31");
   });
 
   it("give the day a ticket was created in its header", () => {

@@ -8,6 +8,7 @@ import { member, user } from "@/db/schema";
 import { customer, message, ticket, ticketCounter, ticketEvent, TICKET_PRIORITIES } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { staffName } from "@/features/app-frame/staff-name";
+import { signInTime } from "@/features/auth/sign-in-audit";
 import { customerName } from "@/features/customers/customers";
 import type { TicketPriority, TicketStatus } from "./labels";
 
@@ -180,30 +181,15 @@ export async function getTicket(db: WorkspaceDb, id: string): Promise<OpenTicket
 }
 
 // Times on tickets are in the workspace's time zone until personal time zones in Release 4 (baseline §1j).
-const parts = (at: Date, timezone: string) => {
-  const get = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone: timezone, ...options }).format(at);
-  return {
-    day: get({ year: "numeric", month: "2-digit", day: "2-digit" }),
-    year: get({ year: "numeric" }),
-    date: get({ day: "numeric", month: "short" }),
-    clock: get({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }),
-  };
-};
+const formatted = (at: Date, timezone: string, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("en-GB", { timeZone: timezone, ...options }).format(at);
 
 /** "21 Dec", with the year when it isn't this year: the header's "created 21 Dec". */
 export function ticketDate(at: Date, timezone: string, now = new Date()): string {
-  const when = parts(at, timezone);
-  return when.year === parts(now, timezone).year ? when.date : `${when.date} ${when.year}`;
+  const date = formatted(at, timezone, { day: "numeric", month: "short" });
+  const year = formatted(at, timezone, { year: "numeric" });
+  return year === formatted(now, timezone, { year: "numeric" }) ? date : `${date} ${year}`;
 }
 
-/** An inbox row's time: "09:31" today, else the date. */
-export function rowTime(at: Date, timezone: string, now = new Date()): string {
-  const when = parts(at, timezone);
-  return when.day === parts(now, timezone).day ? when.clock : ticketDate(at, timezone, now);
-}
-
-/** A message's or history line's time: "09:31" today, else "21 Dec, 09:31". */
-export function threadTime(at: Date, timezone: string, now = new Date()): string {
-  const when = parts(at, timezone);
-  return when.day === parts(now, timezone).day ? when.clock : `${ticketDate(at, timezone, now)}, ${when.clock}`;
-}
+/** An inbox row's, a message's or a history line's time: "21 Dec 2026, 09:31", as "Your recent sign-ins" shows it (owner, 23 Dec 2026). */
+export const ticketTime = signInTime;

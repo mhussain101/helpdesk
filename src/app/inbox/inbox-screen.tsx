@@ -17,9 +17,8 @@ import { messageParts } from "@/features/tickets/message-text";
 import {
   getTicket,
   inboxTickets,
-  rowTime,
-  threadTime,
   ticketDate,
+  ticketTime,
   workspaceStaff,
   type InboxRow,
   type OpenTicket,
@@ -93,7 +92,7 @@ function TicketRows({ rows, selected, names, timezone }: { rows: InboxRow[]; sel
               <span className="flex items-baseline justify-between gap-3">
                 <span className="truncate text-sm font-semibold text-ink">{row.subject}</span>
                 <time dateTime={row.updatedAt.toISOString()} className="shrink-0 text-[13px] text-muted">
-                  {rowTime(row.updatedAt, timezone)}
+                  {ticketTime(row.updatedAt, timezone)}
                 </time>
               </span>
               <span className="flex items-center justify-between gap-3">
@@ -144,7 +143,7 @@ function TicketPage({ ticket, names, timezone }: { ticket: OpenTicket; names: Na
               <p className="flex flex-wrap items-baseline gap-x-2">
                 <span className="text-sm font-semibold text-ink">{customerName(ticket.customer)}</span>
                 <time dateTime={entry.at.toISOString()} className="text-[13px] text-muted">
-                  {threadTime(entry.at, timezone)}
+                  {ticketTime(entry.at, timezone)}
                 </time>
               </p>
               <MessageBody text={entry.body} />
@@ -153,7 +152,7 @@ function TicketPage({ ticket, names, timezone }: { ticket: OpenTicket; names: Na
           ) : (
             <li key={entry.id} className="text-center text-[13px] text-muted">
               <span className="font-semibold text-ink">{names(entry.actorId)}</span> created the ticket ·{" "}
-              <time dateTime={entry.at.toISOString()}>{threadTime(entry.at, timezone)}</time>
+              <time dateTime={entry.at.toISOString()}>{ticketTime(entry.at, timezone)}</time>
             </li>
           ),
         )}

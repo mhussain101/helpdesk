@@ -1647,7 +1647,7 @@ test("an owner creates tickets for a new and a known customer, and opens them fr
   await expect(ticket.getByText("New", { exact: true })).toBeVisible();
   await expect(ticket.getByText("High", { exact: true })).toBeVisible();
   const thread = ticket.getByRole("list", { name: "Conversation" });
-  await expect(thread.getByRole("listitem")).toHaveText([/^Sam Lee[\s\S]*Hello,\s*The reset link on[\s\S]*Added by Priya Shah$/, /^Priya Shah created the ticket · \d\d:\d\d$/]);
+  await expect(thread.getByRole("listitem")).toHaveText([/^Sam Lee[\s\S]*Hello,\s*The reset link on[\s\S]*Added by Priya Shah$/, /^Priya Shah created the ticket · \d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d$/]);
   const link = thread.getByRole("link", { name: "https://example.com/help" });
   await expect(link).toHaveAttribute("href", "https://example.com/help");
   await expect(link).toHaveAttribute("target", "_blank");
@@ -1655,6 +1655,7 @@ test("an owner creates tickets for a new and a known customer, and opens them fr
   const firstRow = list.getByRole("link", { name: /Can't sign in/ });
   await expect(firstRow).toHaveAttribute("aria-current", "page");
   await expect(firstRow).toContainText("#1 · Sam Lee · Priya Shah");
+  await expect(firstRow.locator("time")).toHaveText(/^\d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d$/);
   await expect(firstRow).toContainText("High");
   await expect(firstRow).toContainText("New");
 

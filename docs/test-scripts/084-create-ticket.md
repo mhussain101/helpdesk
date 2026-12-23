@@ -7,7 +7,8 @@ Customer email, Subject, Customer's message, Priority (Normal by default) and As
 when you create the ticket." and a Customer name (optional) field. After creating, the sheet shuts and the ticket
 opens at its own address: "#1 · created … by …", the subject as the title, its status, priority and assignee
 (read-only for now), and the thread: the customer's message, marked "Added by …", and the "created" line. The inbox
-lists the tickets, most recently updated first. Times are in the workspace's time zone.
+lists the tickets, most recently updated first. Times show as "23 Dec 2026, 09:31", in the workspace's time zone, as
+"Your recent sign-ins" shows them.
 
 The integration tests cover the rules: numbers are gapless per workspace from #1, two tickets made at once get two
 consecutive numbers, and a create that fails part way uses up no number and leaves no customer behind; a known email
@@ -49,8 +50,9 @@ field once the email is typed; after Create ticket, "Use 250 characters or fewer
 20,000 characters" under the message, with everything typed kept and the cursor in Subject. Step 5 shuts the sheet
 and opens the ticket: "#1 · created <today's date> by <you>", the title `<script>alert(1)</script> Can't sign in`
 written out as text (no alert box), Status New, Priority High, Assignee you; then Sam Lee's message on a tinted box
-with its time, its two lines kept and "Added by <you>" under it, then "<you> created the ticket · <time>". In the list
-the ticket is highlighted, with its time, "#1 · Sam Lee · <you>", "High" and a New badge. Step 6 opens
+with its time, its two lines kept and "Added by <you>" under it, then "<you> created the ticket · <date and time>",
+written like "23 Dec 2026, 09:31" as the message's time is. In the list
+the ticket is highlighted, with its date and time (like "23 Dec 2026, 09:31"), "#1 · Sam Lee · <you>", "High" and a New badge. Step 6 opens
 https://example.com/help (without the full stop) in a new tab. Step 7 shows "Known customer: **Sam Lee**" in green and
 no Customer name field; after Create ticket, ticket #2 opens, and the list shows it first ("#2 · Sam Lee ·
 Unassigned", no priority shown, New), then #1. Step 8 opens #1 again; Customers lists only Sam Lee ("1–1 of 1"). Step
