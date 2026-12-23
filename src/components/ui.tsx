@@ -129,6 +129,39 @@ export function Field({
   );
 }
 
+/** A box for longer text, such as a customer's message, with the same label, edge, help and message as Field. */
+export function TextAreaField({
+  label,
+  name,
+  error,
+  hint,
+  ...textarea
+}: { label: string; name: string; error?: ReactNode; hint?: ReactNode } & ComponentProps<"textarea">) {
+  const errorId = `${name}-error`;
+  const hintId = `${name}-hint`;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={name} className={labelClass}>
+        {label}
+      </label>
+      <textarea
+        id={name}
+        name={name}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : hint ? hintId : undefined}
+        className={`${fieldBox(error)} h-auto min-h-36 resize-y py-2.5 leading-normal`}
+        {...textarea}
+      />
+      {hint && !error && (
+        <p id={hintId} className="text-[13px] text-muted">
+          {hint}
+        </p>
+      )}
+      {error && <FieldError id={errorId}>{error}</FieldError>}
+    </div>
+  );
+}
+
 type SelectOption = { value: string; label: string };
 
 /**
