@@ -30,13 +30,13 @@ Steps:
 8. Make the window about 375 px wide (a phone). Click "More", then "Your details". Click "Close".
 
 Expected: Step 1 opens a 480 px sheet from the right titled "Your details", over a dimmed page, with the cursor in
-First name: First name Priya, Surname Shah, and Phone number (Optional) with the country United Kingdom and no
-number. There is no email field and nothing about team size. Step 2 shows "Enter your first name" under First name
-and "Enter a valid phone number" under the number, keeps what you typed, and puts the cursor in First name. Step 3
-shows "Use 50 characters or fewer". Step 4 shuts the sheet; the avatar now shows AK, and its menu shows Aisha Khan.
-Step 5 opens with +44 20 7946 0000 and United Kingdom chosen; after saving, it opens with Germany chosen and
-+49 30 1234567. Step 6 shuts the sheet each time and the surname stays Khan. Step 7: after the reload the number is
-empty. Step 8 opens the same sheet full screen, with Aisha as First name; Close shuts it.
+First name: First name Priya, Surname Shah, and Phone number (Optional) with the British flag and "+44", and no
+number. There is no email field and nothing about team size. Step 2 shows "Enter your first name" under First name and
+"Enter a valid phone number" under the number, keeps what you typed, and puts the cursor in First name. Step 3 shows
+"Use 50 characters or fewer". Step 4 shuts the sheet; the avatar now shows AK, and its menu shows Aisha Khan. Step 5
+opens with the British flag, +44 and 020 7946 0000; after saving, it opens with the German flag, +49 and 030 1234567.
+Step 6 shuts the sheet each time and the surname stays Khan. Step 7: after the reload the number is empty. Step 8
+opens the same sheet full screen, with Aisha as First name; Close shuts it.
 
 ## TC-81-02 — Your details on a real phone, and in dark mode
 Type: Manual only

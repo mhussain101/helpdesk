@@ -40,7 +40,7 @@ describe("opening Your details", () => {
     expect(await getDetails(db, me)).toEqual({
       firstName: "Priya",
       surname: "Shah",
-      phone: { country: "DE", number: "+49 30 1234567" },
+      phone: { country: "DE", number: "030 1234567" },
     });
   });
 

@@ -31,15 +31,15 @@ Steps:
 7. Click the email address under the title, then "Send email".
 8. Click the email address again, then "Copy email address", and paste into any text box.
 
-Expected: Step 2 shows Name "Priya Shah", Email "priya@example.com", Phone with United Kingdom chosen and
-"+44 20 7946 0000", and Created and Updated as today's date and time, e.g. "23 Dec 2026, 09:05". Step 3 shows
-"Another customer has that email." under Email with an "Open customer" link, and the cursor in Email. Step 4 shows
-"Changes saved", the title "Priya Patel" and Email "priya@example.com" in lower case; in the list Priya Patel is
-highlighted; Updated shows the time of the save. Step 5 shows Germany chosen and "+49 30 1234567". Step 6 shows "Enter
-a name" under Name, with the cursor there and the title still "Priya Patel"; then "Changes saved", and after the reload
-the number is empty and the list shows Priya Patel above Sam Lee. Step 7
-opens a small menu with "Send email" and "Copy email address"; Send email opens your mail app with a new message to
-priya@example.com. Step 8 shows "Email address copied" under the address, and the paste gives priya@example.com.
+Expected: Step 2 shows Name "Priya Shah", Email "priya@example.com", Phone with the British flag, "+44" and "020 7946
+0000", and Created and Updated as today's date and time, e.g. "23 Dec 2026, 09:05". Step 3 shows "Another customer has
+that email." under Email with an "Open customer" link, and the cursor in Email. Step 4 shows "Changes saved", the
+title "Priya Patel" and Email "priya@example.com" in lower case; in the list Priya Patel is highlighted; Updated shows
+the time of the save. Step 5 shows the German flag, "+49" and "030 1234567". Step 6 shows "Enter a name" under Name,
+with the cursor there and the title still "Priya Patel"; then "Changes saved", and after the reload the number is
+empty and the list shows Priya Patel above Sam Lee. Step 7 opens a small menu with "Send email" and "Copy email
+address"; Send email opens your mail app with a new message to priya@example.com. Step 8 shows "Email address copied"
+under the address, and the paste gives priya@example.com.
 
 ## TC-83-02 — The email menu with a keyboard and a screen reader
 Type: Manual only

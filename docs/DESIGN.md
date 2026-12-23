@@ -240,6 +240,9 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
 - **Your details** (#81) opens a side sheet (below): First name, Surname and Phone number (Optional), the same
   fields as onboarding, with **Save changes** and Cancel. No email or team size. Saving shuts it; the avatar and
   the menu show the new name at once.
+- **Phone fields**, everywhere (owner, 23 Dec 2026): a 124 px dropdown with the country's flag (24 × 16 px, from
+  `public/flags`, with a `line` edge) and code, "+44", never its name; the list it opens names them, "United Kingdom
+  (+44)". The number beside it leaves the code out: "020 7946 0000".
 
 ### The list pane
 
