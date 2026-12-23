@@ -303,8 +303,11 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
     customer from **Sam Lee** to **Priya Shah**".
 - **Customers** in the rail puts the Customers list in the list pane and the customer's page in the main pane:
   "Customer since 3 Oct" and the name as `h1`; then the details form (Name (optional), Email, Phone (optional),
-  **Save changes**) beside their tickets as a table (#, Subject, Status, Updated), with a **New ticket** outline
-  button that opens the form with their email filled in.
+  **Save changes**), then **Tickets**: a table (#, Subject, Status, Updated), with a **New ticket** outline button that
+  opens the form with their email filled in.
+  - (owner, 23 Dec 2026) The newest ticket comes first, by number, Solved ones too. Updated is written in full, "23 Dec
+    2026, 09:31". So the table is under the form at 1280 px, and beside it once the pane has 1064 px for both. With
+    under 600 px (a phone) it is a list, as in the customer panel. None: "No tickets yet". A new ticket opens once made.
 
 ### Side sheets
 

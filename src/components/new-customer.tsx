@@ -5,7 +5,7 @@
 // selected in the list.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { addCustomerAction, type NewCustomerState } from "@/features/customers/actions";
 import { PhoneField, type PhoneCountry } from "./phone-field";
 import { closeSheetOf, SideSheet } from "./side-sheet";
@@ -35,6 +35,8 @@ export function NewCustomer({ countries, country }: { countries: PhoneCountry[];
 }
 
 function NewCustomerForm({ countries, country }: { countries: PhoneCountry[]; country: string }) {
+  // The page behind has fields of these names too: these need IDs of their own.
+  const formId = useId();
   const [state, formAction, pending] = useActionState(addCustomerAction, {
     values: { email: "", name: "", country, number: "" },
     fieldErrors: {},
@@ -68,6 +70,7 @@ function NewCustomerForm({ countries, country }: { countries: PhoneCountry[]; co
       <div className="flex flex-1 flex-col gap-4.5 overflow-y-auto px-6 py-5">
         <Field
           label="Email"
+          id={`${formId}-email`}
           name="email"
           type="email"
           inputMode="email"
@@ -78,6 +81,7 @@ function NewCustomerForm({ countries, country }: { countries: PhoneCountry[]; co
         />
         <Field
           label="Name"
+          id={`${formId}-name`}
           name="name"
           autoComplete="off"
           badge={<span className="text-[13px] text-muted">Optional</span>}

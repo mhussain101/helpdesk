@@ -11,6 +11,7 @@ import {
   changeCustomer,
   changeTicket,
   createTicket,
+  customerTickets,
   type TicketChange,
   getTicket,
   inboxList,
@@ -521,6 +522,34 @@ describe("the customer panel (#88)", () => {
     expect((await getTicket(acme, id))!.customer.phone).toBeNull();
     await acme.update(customer).set({ phone: "+442079460000" });
     expect((await getTicket(acme, id))!.customer.phone).toBe("+442079460000");
+  });
+});
+
+describe("a customer's tickets", () => {
+  it("are all theirs and no one else's, whatever their status, the newest first", async () => {
+    const one = await create(acme, { subject: "First", name: "Priya Shah" });
+    await create(acme, { subject: "Someone else's", email: "sam@example.com" });
+    const three = await create(acme, { subject: "Third", email: "PRIYA@example.com" });
+    const four = await create(acme, { subject: "Fourth" });
+    // The oldest one changes last: it still comes last.
+    await changeTicket(acme, { staffId: "u-aisha", staff }, one.id, { field: "status", value: "solved" });
+
+    const { customerId } = (await getTicket(acme, one.id))!;
+    expect(await customerTickets(acme, customerId)).toEqual([
+      { id: four.id, number: 4, subject: "Fourth", status: "new", updatedAt: expect.any(Date) },
+      { id: three.id, number: 3, subject: "Third", status: "new", updatedAt: expect.any(Date) },
+      { id: one.id, number: 1, subject: "First", status: "solved", updatedAt: expect.any(Date) },
+    ]);
+    // Another workspace's database hasn't got them.
+    expect(await customerTickets(bolt, customerId)).toEqual([]);
+  });
+
+  it("follow a ticket that is moved to another customer", async () => {
+    const { id } = await create(acme);
+    const { customerId } = (await getTicket(acme, id))!;
+    await changeCustomer(acme, { staffId: "u-aisha" }, id, { email: "sam@example.com", name: "Sam Lee" });
+    expect(await customerTickets(acme, customerId)).toEqual([]);
+    expect(await customerTickets(acme, (await getTicket(acme, id))!.customerId)).toHaveLength(1);
   });
 });
 

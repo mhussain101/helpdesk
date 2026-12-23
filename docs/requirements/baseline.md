@@ -149,7 +149,8 @@ decisions are in `docs/DESIGN.md` ("The app (Release 2)") and change the points 
 
 - Email is required and unique within a workspace, ignoring case; name is optional (at most 100 characters) and
   falls back to the email. The same email in two workspaces is two people.
-- The customer page shows name, email and an optional phone, all editable, then their tickets, newest first.
+- The customer page shows name, email and an optional phone, all editable, then their tickets, newest first: by when
+  they were created, Solved ones too *(owner, 23 Dec)*.
   Changing to another customer's email is refused: "Another customer has that email". Merging comes later.
 - A Customers list in the navigation, sorted by name. Customers can't be deleted until Release 10.
 - *(design, 21 Dec)* A **New customer** button in the Customers list header opens a form: email (required, unique
@@ -434,6 +435,9 @@ Answers to `docs/research/zendesk/admin-center.md` §6, and the last contradicti
 - **Personal time zone for agents, admins and the owner** in "Your details"; their browser's time zone until they
   choose. It changes only how times are shown to them ("Your recent sign-ins" included, amending §1b): business
   hours, SLAs and rules use the workspace's. One 24-hour clock for everyone.
+- *(owner, 23 Dec)* **Personal date format** beside it in "Your details": the owner, admins and agents each choose how
+  dates are written for them, such as UK or US order. Until then everyone sees "23 Dec 2026, 09:31". The list of
+  formats is settled in the Release 4 grilling.
 - Agents and admins stay signed out after 12 hours idle: fixed, no hard cap, no warning (answers §8 q13).
 - No agent aliases: customers see the first name only.
 

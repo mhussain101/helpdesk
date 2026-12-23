@@ -3,7 +3,7 @@
 // opens a small menu, Send email and Copy email address, and the details form changes who the customer is with New
 // customer's fields and rules. The menu is only here, not on a ticket's customer panel.
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { saveCustomerAction, type CustomerDetailsState, type NewCustomerValues } from "@/features/customers/actions";
 import { Icon } from "./icon";
 import { useMenu } from "./menu";
@@ -61,6 +61,8 @@ export function EmailMenu({ email }: { email: string }) {
 
 /** Name (optional), Email and Phone (optional) with Save changes. Saving redraws the page and the list. */
 export function CustomerDetailsForm({ id, values, countries }: { id: string; values: NewCustomerValues; countries: PhoneCountry[] }) {
+  // The page behind has fields of these names too: these need IDs of their own.
+  const formId = useId();
   const [state, formAction, pending] = useActionState(saveCustomerAction.bind(null, id), {
     values,
     fieldErrors: {},
@@ -91,6 +93,7 @@ export function CustomerDetailsForm({ id, values, countries }: { id: string; val
       <div key={JSON.stringify(state.values)} className="flex flex-col gap-4.5">
         <Field
           label="Name"
+          id={`${formId}-name`}
           name="name"
           autoComplete="off"
           badge={<span className="text-[13px] text-muted">Optional</span>}
@@ -100,6 +103,7 @@ export function CustomerDetailsForm({ id, values, countries }: { id: string; val
         />
         <Field
           label="Email"
+          id={`${formId}-email`}
           name="email"
           type="email"
           inputMode="email"
