@@ -1,6 +1,9 @@
 // The phone field's rules (#77, baseline §1j): a country and a number checked against that country's format.
+import { existsSync } from "node:fs";
+import { getCountries, getExampleNumber } from "libphonenumber-js/max";
+import examples from "libphonenumber-js/mobile/examples";
 import { describe, expect, it } from "vitest";
-import { INVALID_PHONE, countryFromHeaders, parsePhone, phoneCountries, shownPhone } from "./phone";
+import { INVALID_PHONE, countryFromHeaders, fullPhone, parsePhone, phoneCountries, shownPhone } from "./phone";
 
 describe("parsePhone", () => {
   it("accepts a UK number typed with or without the country code, as the same number", () => {
@@ -41,19 +44,41 @@ describe("parsePhone", () => {
 });
 
 describe("shownPhone", () => {
-  it("shows a saved number in readable international form, with its country", () => {
-    expect(shownPhone("+442079460000")).toEqual({ country: "GB", number: "+44 20 7946 0000" });
-    expect(shownPhone("+49301234567")).toEqual({ country: "DE", number: "+49 30 1234567" });
+  it("shows a saved number as it is written in its own country, with that country", () => {
+    expect(shownPhone("+442079460000")).toEqual({ country: "GB", number: "020 7946 0000" });
+    expect(shownPhone("+49301234567")).toEqual({ country: "DE", number: "030 1234567" });
+  });
+
+  it("shows a number that saves again unchanged, in every country", () => {
+    const changed = getCountries().flatMap((country) => {
+      const phone = getExampleNumber(country, examples)?.number;
+      if (!phone) return [];
+      const shown = shownPhone(phone);
+      const saved = parsePhone(shown.country, shown.number);
+      return saved.ok && saved.phone === phone ? [] : [{ country, phone, shown, saved }];
+    });
+    expect(changed).toEqual([]);
+  });
+});
+
+describe("fullPhone", () => {
+  it("shows a saved number with its country code, for where no country is beside it", () => {
+    expect(fullPhone("+442079460000")).toBe("+44 20 7946 0000");
+    expect(fullPhone("+49301234567")).toBe("+49 30 1234567");
   });
 });
 
 describe("phoneCountries", () => {
   it("names each country with its calling code, in alphabetical order", () => {
     const countries = phoneCountries();
-    expect(countries).toContainEqual({ value: "GB", label: "United Kingdom (+44)" });
-    expect(countries).toContainEqual({ value: "DE", label: "Germany (+49)" });
+    expect(countries).toContainEqual({ value: "GB", label: "United Kingdom (+44)", code: "+44" });
+    expect(countries).toContainEqual({ value: "DE", label: "Germany (+49)", code: "+49" });
     const labels = countries.map((c) => c.label);
     expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b, "en-GB")));
+  });
+
+  it("has a flag for every country", () => {
+    expect(phoneCountries().filter(({ value }) => !existsSync(`public/flags/${value}.svg`))).toEqual([]);
   });
 });
 

@@ -35,21 +35,21 @@ Steps:
 8. Make the window about 375 px wide (a phone). Click "Customers" at the top of Priya's page, then Priya Shah in the
    list, then "Customers" again, then "New customer". Click "Close".
 
-Expected: Step 1 opens Customers, its icon highlighted, with the title "Customers", "No customers yet." and
-"Customers are added when you create a ticket, or here." with a New customer button; the main pane says "No customer
-open."; there's no search box. Step 2 opens a 480 px sheet from the right titled "New customer", over a dimmed page,
-with the cursor in Email, Name with the help "Shown instead of the email when there is one.", and Phone with
-United Kingdom chosen; Cancel and Escape each shut it and the list is still empty. Step 3 shows "Enter a valid email
-address" under Email, "Use 100 characters or fewer" under Name and "Enter a valid phone number" under the number,
-keeps what you typed, and puts the cursor in Email. Step 4 shows only "Enter a valid email address", under Email. Step 5 shuts
-the sheet and opens Priya Shah's page: "Customer since" and today's date, "Priya Shah" as the title,
-priya@example.com under it, Phone with United Kingdom chosen and "+44 20 7946 0000" as the number, and "No tickets
-yet"; in the list, Priya Shah is highlighted and the footer says "1–1 of 1", with no Previous or Next. Step 6 opens
-aaron@example.com's page with the email as the title, and the list shows aaron@example.com above Priya Shah,
-"1–2 of 2". Step 7 shows "Another customer has that email." with an "Open customer" link, keeping what you typed; the
-link shuts the sheet and opens Priya Shah's page. Step 8: at 375 px the bottom bar shows Inbox, Customers
-(highlighted) and More, and Priya's page fills the screen with a "Customers" link at its top; that link shows the list
-filling the screen; Priya Shah opens her page again; New customer opens the sheet full screen, and Close shuts it.
+Expected: Step 1 opens Customers, its icon highlighted, with the title "Customers", "No customers yet." and "Customers
+are added when you create a ticket, or here." with a New customer button; the main pane says "No customer open.";
+there's no search box. Step 2 opens a 480 px sheet from the right titled "New customer", over a dimmed page, with the
+cursor in Email, Name with the help "Shown instead of the email when there is one.", and Phone with the British flag
+and "+44"; Cancel and Escape each shut it and the list is still empty. Step 3 shows "Enter a valid email address"
+under Email, "Use 100 characters or fewer" under Name and "Enter a valid phone number" under the number, keeps what
+you typed, and puts the cursor in Email. Step 4 shows only "Enter a valid email address", under Email. Step 5 shuts
+the sheet and opens Priya Shah's page: "Customer since" and today's date, "Priya Shah" as the title, priya@example.com
+under it, Phone with the British flag, "+44" and "020 7946 0000" as the number, and "No tickets yet"; in the list,
+Priya Shah is highlighted and the footer says "1–1 of 1", with no Previous or Next. Step 6 opens aaron@example.com's
+page with the email as the title, and the list shows aaron@example.com above Priya Shah, "1–2 of 2". Step 7 shows
+"Another customer has that email." with an "Open customer" link, keeping what you typed; the link shuts the sheet and
+opens Priya Shah's page. Step 8: at 375 px the bottom bar shows Inbox, Customers (highlighted) and More, and Priya's
+page fills the screen with a "Customers" link at its top; that link shows the list filling the screen; Priya Shah
+opens her page again; New customer opens the sheet full screen, and Close shuts it.
 
 ## TC-82-02 — Pages of 50, and another workspace's customer
 Type: Manual only

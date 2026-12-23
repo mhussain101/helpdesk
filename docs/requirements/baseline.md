@@ -714,6 +714,9 @@ they differ.
 - **Phone numbers**, for staff and customers alike: a country dropdown on the left, the number on the right, checked
   against that country's format. Error: "Enter a valid phone number". The country pre-selected is the one the
   visitor's IP address comes from, or United Kingdom when unknown.
+  *(owner, 23 Dec)* The dropdown shows the country's flag and code (🇬🇧 +44), never its name; the list it opens names
+  them, "United Kingdom (+44)". A saved number shows beside it without the code, "020 7946 0000"; where no dropdown is
+  beside it, as in a ticket's customer panel, it keeps it: "+44 20 7946 0000".
 - **A subdomain that doesn't exist**: "There's no helpdesk at this address", as the field's error and as the page.
 - **An unfinished sign-up's subdomain**: sign-in works there and leads to the holding page (D16 kept; the spec's
   "unverified answers not found" doesn't apply to signing in).

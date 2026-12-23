@@ -220,7 +220,7 @@ describe("editing a customer", () => {
       email: "anna@example.com",
       name: "Anna",
       country: "DE",
-      number: "+49 30 1234567",
+      number: "030 1234567",
     });
     // With no phone, the visitor's country is chosen.
     const sam = await add(acme, { email: "sam@example.com" });
