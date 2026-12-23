@@ -5,13 +5,23 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { AppFrame, customersIcon, EmptyState, Pane } from "@/components/app-frame";
+import { CustomerDetailsForm, EmailMenu } from "@/components/customer-details";
 import { Icon } from "@/components/icon";
 import { NewCustomer } from "@/components/new-customer";
 import { linkClass, smallButtonClass } from "@/components/ui";
 import { frameAccount } from "@/features/app-frame/frame-account";
-import { customerList, customerName, customerSince, getCustomer, type Customer, type CustomerList } from "@/features/customers/customers";
+import {
+  customerForm,
+  customerList,
+  customerName,
+  customerSince,
+  customerTime,
+  getCustomer,
+  type Customer,
+  type CustomerList,
+} from "@/features/customers/customers";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
-import { countryFromHeaders, phoneCountries, shownPhone } from "@/lib/phone";
+import { countryFromHeaders, phoneCountries, type CountryOption } from "@/lib/phone";
 
 const title = "font-display text-2xl leading-tight font-bold tracking-[-0.02em] text-ink";
 
@@ -23,7 +33,9 @@ export async function CustomersScreen({ id, page }: { id?: string; page?: string
   const open = id === undefined ? null : await getCustomer(db, id);
   if (id !== undefined && !open) notFound();
   const [{ account, details }, list] = await Promise.all([frameAccount(inWorkspace), customerList(db, { page, selected: open?.id })]);
-  const newCustomer = <NewCustomer countries={phoneCountries()} country={countryFromHeaders(await headers())} />;
+  const countries = phoneCountries();
+  const country = countryFromHeaders(await headers());
+  const newCustomer = <NewCustomer countries={countries} country={country} />;
 
   return (
     <AppFrame current="customers" account={account} details={details}>
@@ -47,7 +59,13 @@ export async function CustomersScreen({ id, page }: { id?: string; page?: string
       </Pane>
       <Pane kind="main" label={open ? customerName(open) : "No customer open"} itemOpen={Boolean(open)}>
         {open ? (
-          <CustomerPage customer={open} timezone={workspace.timezone || "UTC"} listPage={list.page} />
+          <CustomerPage
+            customer={open}
+            timezone={workspace.timezone || "UTC"}
+            listPage={list.page}
+            countries={countries}
+            country={country}
+          />
         ) : (
           <EmptyState icon={customersIcon} title="No customer open.">
             Choose one from the list.
@@ -103,8 +121,24 @@ function CustomerRows({ list, selected }: { list: CustomerList; selected?: strin
   );
 }
 
-/** "Customer since 21 Dec", their name (or email) as the h1, their email and phone, and their tickets: none yet. */
-function CustomerPage({ customer, timezone, listPage }: { customer: Customer; timezone: string; listPage: number }) {
+/**
+ * "Customer since 21 Dec", their name (or email) as the h1 with the email's menu under it; then the details form with
+ * Created and Updated, beside their tickets: none yet.
+ */
+function CustomerPage({
+  customer,
+  timezone,
+  listPage,
+  countries,
+  country,
+}: {
+  customer: Customer;
+  timezone: string;
+  listPage: number;
+  countries: CountryOption[];
+  /** The visitor's country, chosen for the phone when none is saved. */
+  country: string;
+}) {
   return (
     <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-4 py-4 md:px-6 md:py-5">
       <p className="text-sm lg:hidden">
@@ -118,18 +152,27 @@ function CustomerPage({ customer, timezone, listPage }: { customer: Customer; ti
           <time dateTime={customer.createdAt.toISOString()}>{customerSince(customer.createdAt, timezone)}</time>
         </p>
         <h1 className={`${title} [overflow-wrap:anywhere]`}>{customerName(customer)}</h1>
+        <EmailMenu email={customer.email} />
       </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-[15px]">
-        <dt className="font-semibold text-ink">Email</dt>
-        <dd className="text-ink [overflow-wrap:anywhere]">{customer.email}</dd>
-        {customer.phone && (
-          <>
-            <dt className="font-semibold text-ink">Phone</dt>
-            <dd className="text-ink">{shownPhone(customer.phone).number}</dd>
-          </>
-        )}
-      </dl>
-      <p className="rounded-xl border border-line px-4 py-6 text-center text-[15px] text-muted">No tickets yet</p>
+      <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
+        <section aria-labelledby="customer-details" className="flex flex-col gap-4 xl:w-md xl:shrink-0">
+          <h2 id="customer-details" className="text-lg leading-tight font-semibold text-ink">
+            Details
+          </h2>
+          <CustomerDetailsForm key={customer.id} id={customer.id} values={customerForm(customer, country)} countries={countries} />
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px] text-muted">
+            <dt>Created</dt>
+            <dd>
+              <time dateTime={customer.createdAt.toISOString()}>{customerTime(customer.createdAt, timezone)}</time>
+            </dd>
+            <dt>Updated</dt>
+            <dd>
+              <time dateTime={customer.updatedAt.toISOString()}>{customerTime(customer.updatedAt, timezone)}</time>
+            </dd>
+          </dl>
+        </section>
+        <p className="flex-1 rounded-xl border border-line px-4 py-6 text-center text-[15px] text-muted">No tickets yet</p>
+      </div>
     </div>
   );
 }

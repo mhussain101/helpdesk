@@ -1493,3 +1493,89 @@ test("an owner adds a customer, finds them in the list and opens their page", { 
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toHaveCount(0);
 });
+
+test("an owner edits a customer, then emails or copies their address", { tag: "@TC-83-01" }, async ({ page, context }) => {
+  const email = `edit-customer-${Date.now()}@example.com`;
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signUp(page, email);
+  await verify(page, await linkFor(email));
+
+  // Two customers: Sam, then Priya, whose page stays open.
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Customers" }).click();
+  const list = page.getByRole("region", { name: "Customers", exact: true });
+  const sheet = page.getByRole("dialog", { name: "New customer" });
+  for (const [address, name, number] of [
+    ["sam@example.com", "", ""],
+    ["priya@example.com", "Priya Shah", "020 7946 0000"],
+  ]) {
+    await list.getByRole("button", { name: "New customer" }).first().click();
+    await sheet.getByLabel("Email").fill(address);
+    await sheet.getByLabel("Name").fill(name);
+    await sheet.getByLabel("Number").fill(number);
+    await sheet.getByRole("button", { name: "Add customer" }).click();
+    await expect(sheet).toHaveCount(0);
+  }
+  const priyaUrl = page.url();
+
+  // The form opens with what was saved; a saved phone with its own country. Created and Updated are shown.
+  const main = page.getByRole("region", { name: "Priya Shah" });
+  const details = main.getByRole("region", { name: "Details" });
+  await expect(details.getByLabel("Name")).toHaveValue("Priya Shah");
+  await expect(details.getByLabel("Email")).toHaveValue("priya@example.com");
+  await expect(details.getByLabel("Country")).toHaveValue("GB");
+  await expect(details.getByLabel("Number")).toHaveValue("+44 20 7946 0000");
+  await expect(details.getByText("Created")).toBeVisible();
+  const updated = details.locator("dd time").last();
+  await expect(updated).toHaveText(/^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}$/);
+  const updatedBefore = await updated.getAttribute("datetime");
+
+  // Another customer's email, in any case, is refused with a link to them.
+  await details.getByLabel("Email").fill("SAM@example.com");
+  await details.getByRole("button", { name: "Save changes" }).click();
+  await expect(details.getByText("Another customer has that email.")).toBeVisible();
+  await expect(details.getByLabel("Email")).toBeFocused();
+  await expect(details.getByRole("link", { name: "Open customer" })).toHaveAttribute("href", /\/customers\/[0-9a-f-]{36}$/);
+
+  // Their own email in another case is fine. A new name and phone update the page and the list, and move Updated.
+  await details.getByLabel("Email").fill("Priya@EXAMPLE.com");
+  await details.getByLabel("Name").fill("Priya Patel");
+  await details.getByLabel("Country").selectOption("DE");
+  await details.getByLabel("Number").fill("030 1234567");
+  await details.getByRole("button", { name: "Save changes" }).click();
+  const patel = page.getByRole("region", { name: "Priya Patel" });
+  await expect(patel.getByRole("heading", { level: 1 })).toHaveText("Priya Patel");
+  await expect(patel.getByRole("status").filter({ hasText: "Changes saved" })).toBeVisible();
+  await expect(patel.getByLabel("Email")).toHaveValue("priya@example.com");
+  await expect(list.getByRole("link", { name: /^Priya Patel/ })).toHaveAttribute("aria-current", "page");
+  await expect(patel.locator("dd time").last()).not.toHaveAttribute("datetime", updatedBefore!);
+
+  // Opened again, the phone has its own country.
+  await page.goto(priyaUrl);
+  await expect(patel.getByLabel("Country")).toHaveValue("DE");
+  await expect(patel.getByLabel("Number")).toHaveValue("+49 30 1234567");
+
+  // Clearing the name lets the email stand in everywhere; clearing the phone removes it.
+  await patel.getByLabel("Name").fill("");
+  await patel.getByLabel("Number").fill("");
+  await patel.getByRole("button", { name: "Save changes" }).click();
+  const byEmail = page.getByRole("region", { name: "priya@example.com" });
+  await expect(byEmail.getByRole("heading", { level: 1 })).toHaveText("priya@example.com");
+  await expect(list.getByRole("listitem")).toHaveText([/^priya@example\.com/, /^sam@example\.com/]);
+  await expect(byEmail.getByLabel("Number")).toHaveValue("");
+
+  // The email under the name: Send email is a mailto: link, Copy puts the address on the clipboard and says so.
+  const emailButton = byEmail.getByRole("button", { name: "priya@example.com" });
+  await emailButton.click();
+  const menu = byEmail.getByRole("menu", { name: "priya@example.com" });
+  await expect(menu.getByRole("menuitem", { name: "Send email" })).toHaveAttribute("href", "mailto:priya@example.com");
+  await expect(menu.getByRole("menuitem", { name: "Send email" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(emailButton).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(menu.getByRole("menuitem", { name: "Copy email address" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(byEmail.getByRole("status").filter({ hasText: "Email address copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("priya@example.com");
+});
