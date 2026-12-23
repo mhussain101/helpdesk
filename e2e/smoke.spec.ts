@@ -1712,6 +1712,92 @@ test("an owner creates tickets for a new and a known customer, and opens them fr
   await expect(sheet).toHaveCount(0);
 });
 
+test("an owner sees a customer's tickets on their page and creates one for them there", { tag: "@TC-85-01" }, async ({ page }) => {
+  const email = `customer-tickets-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signUp(page, email);
+  await verify(page, await linkFor(email)); // the owner is Priya Shah
+
+  // Someone else's ticket, #1, which must never show on Sam's page.
+  const sheet = page.getByRole("dialog", { name: "New ticket" });
+  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("button", { name: "New ticket" }).first().click();
+  await sheet.getByLabel("Customer email").fill("alex@example.com");
+  await sheet.getByLabel("Customer name").fill("Alex Kim");
+  await sheet.getByLabel("Subject").fill("Alex's question");
+  await sheet.getByLabel("Customer's message").fill("Hello.");
+  await sheet.getByRole("button", { name: "Create ticket" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Alex's question");
+
+  // A new customer has no tickets.
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Customers" }).click();
+  await page.getByRole("button", { name: "New customer" }).first().click();
+  const newCustomer = page.getByRole("dialog", { name: "New customer" });
+  await newCustomer.getByLabel("Email").fill("sam@example.com");
+  await newCustomer.getByLabel("Name").fill("Sam Lee");
+  await newCustomer.getByRole("button", { name: "Add customer" }).click();
+  const sam = page.getByRole("region", { name: "Sam Lee" });
+  const tickets = sam.getByRole("region", { name: "Tickets" });
+  await expect(tickets.getByText("No tickets yet")).toBeVisible();
+  await expect(tickets.getByRole("table")).toHaveCount(0);
+  const samUrl = page.url();
+
+  // New ticket there knows who it is for. Each ticket opens once made, and Back shows it on their page.
+  for (const subject of ["Where is my order?", "Change my address", "Refund for order 1042"]) {
+    await tickets.getByRole("button", { name: "New ticket" }).click();
+    await expect(sheet.getByLabel("Customer email")).toHaveValue("sam@example.com");
+    await expect(sheet.getByText("Known customer: Sam Lee")).toBeVisible();
+    await expect(sheet.getByLabel("Customer name")).toHaveCount(0);
+    await sheet.getByLabel("Subject").fill(subject);
+    await sheet.getByLabel("Customer's message").fill("Please help.");
+    await sheet.getByRole("button", { name: "Create ticket" }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page).toHaveURL(/\/inbox\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(subject);
+    await page.goBack();
+    await expect(page).toHaveURL(samUrl);
+    await expect(tickets.getByRole("link", { name: subject })).toBeVisible();
+  }
+
+  // Newest first, with each one's number, status and time; none of Alex's.
+  const table = tickets.getByRole("table", { name: "Tickets" });
+  const time = String.raw`\d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d`;
+  await expect(table.getByRole("columnheader")).toHaveText(["#", "Subject", "Status", "Updated"]);
+  await expect(table.getByRole("row")).toHaveText([
+    /^#SubjectStatusUpdated$/,
+    new RegExp(`^#4Refund for order 1042New${time}$`),
+    new RegExp(`^#3Change my addressNew${time}$`),
+    new RegExp(`^#2Where is my order\\?New${time}$`),
+  ]);
+  await expect(sam.getByText("Alex's question")).toHaveCount(0);
+
+  // The table is under the form here, and beside it on a wide screen.
+  const form = sam.getByRole("region", { name: "Details" });
+  const under = async () => (await tickets.boundingBox())!.y >= (await form.boundingBox())!.y + (await form.boundingBox())!.height;
+  expect(await under()).toBe(true);
+  await page.setViewportSize({ width: 1760, height: 900 });
+  expect(await under()).toBe(false);
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  // Choosing one opens it. Solving the oldest changes its status there, not its place.
+  await table.getByRole("link", { name: "Where is my order?" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Where is my order?");
+  await page.getByRole("region", { name: "Where is my order?" }).getByLabel("Status", { exact: true }).selectOption("solved");
+  await expect(page.getByRole("list", { name: "Conversation" }).getByText(/changed status from New to Solved/)).toBeVisible();
+  await page.getByRole("region", { name: "Customer", exact: true }).getByRole("link", { name: "Open customer" }).click();
+  await expect(page).toHaveURL(samUrl);
+  await expect(table.getByRole("row").last()).toHaveText(new RegExp(`^#2Where is my order\\?Solved${time}$`));
+
+  // On a phone they are a list, in the same order.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(table).toBeHidden();
+  await expect(tickets.getByRole("listitem")).toHaveText([/^Refund for order 1042#4 · .*New$/, /^Change my address#3 · .*New$/, /^Where is my order\?#2 · .*Solved$/]);
+  await tickets.getByRole("button", { name: "New ticket" }).click();
+  await expect(sheet.getByText("Known customer: Sam Lee")).toBeVisible();
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await tickets.getByRole("link", { name: "Change my address" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Change my address");
+});
+
 test("an owner changes a ticket's status, priority, assignee and subject, each a line in its history", { tag: "@TC-86-01" }, async ({ page }) => {
   const email = `ticket-changes-${Date.now()}@example.com`;
   await page.setViewportSize({ width: 1280, height: 900 });

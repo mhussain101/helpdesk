@@ -6,19 +6,17 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type KeyboardEvent } from "react";
 import { changeCustomerAction } from "@/features/tickets/actions";
-import type { TicketStatus } from "@/features/tickets/labels";
 import type { CustomerErrors } from "@/features/tickets/tickets";
+import { TicketList, type ShownTicket } from "./customer-tickets";
 import { knownCustomerLine, useKnownCustomer } from "./known-customer";
 import { SideSheet } from "./side-sheet";
-import { StatusBadge } from "./ticket-marks";
 import { Field, smallButtonClass, textButtonClass } from "./ui";
 
 export type CustomerPanelProps = {
   ticketId: string;
   /** name: what they are called, their email when they have no name. phone: as it is read, or none. */
   customer: { id: string; name: string; email: string; phone: string | null };
-  /** updated: as the inbox writes it, and for <time>. */
-  others: { id: string; number: number; subject: string; status: TicketStatus; updated: { text: string; iso: string } }[];
+  others: ShownTicket[];
 };
 
 /** "Customer" in the ticket's header under 1280 px ("Customer: Priya Shah", full width, on a phone), and its sheet. */
@@ -106,24 +104,7 @@ function OtherTickets({ others }: Pick<CustomerPanelProps, "others">) {
       {others.length === 0 ? (
         <p className="text-sm text-muted">No other tickets</p>
       ) : (
-        <ul className="divide-y divide-line">
-          {others.map((other) => (
-            <li key={other.id}>
-              <Link
-                href={`/inbox/${other.id}`}
-                className="flex min-h-11 flex-col gap-1 rounded-sm py-2.5 hover:bg-selected-row focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text"
-              >
-                <span className="truncate text-sm font-semibold text-ink">{other.subject}</span>
-                <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                  <span className="text-[13px] text-muted">
-                    #{other.number} · <time dateTime={other.updated.iso}>{other.updated.text}</time>
-                  </span>
-                  <StatusBadge status={other.status} />
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <TicketList tickets={others} />
       )}
     </section>
   );

@@ -28,7 +28,8 @@ export type NewTicketState = {
 
 /**
  * Makes a ticket in the signed-in staff member's own workspace, as them. An assignee from outside the workspace, or a
- * priority that doesn't exist, is a bad request: it is refused and nothing is saved.
+ * priority that doesn't exist, is a bad request: it is refused and nothing is saved. The browser's saved copies of
+ * pages are dropped, so Back to a customer's page (#85) or the inbox lists the new ticket.
  */
 export async function createTicketAction(_prev: NewTicketState, formData: FormData): Promise<NewTicketState> {
   const { db, staff, workspace } = await requireWorkspace();
@@ -45,6 +46,7 @@ export async function createTicketAction(_prev: NewTicketState, formData: FormDa
     if ("status" in result) throw new Error(`Bad request (${result.status}): an assignee or priority this workspace hasn't got.`);
     return { values, fieldErrors: result.fieldErrors };
   }
+  refresh();
   return { values, fieldErrors: {}, created: result.id };
 }
 

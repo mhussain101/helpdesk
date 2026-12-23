@@ -43,6 +43,7 @@ export function FieldError({ id, children }: { id: string; children: ReactNode }
 export function Field({
   label,
   name,
+  id = name,
   error,
   hint,
   suffix,
@@ -53,6 +54,8 @@ export function Field({
 }: {
   label: string;
   name: string;
+  /** Its own ID, for a form that can share the page with another one that has a field of this name; else its name. */
+  id?: string;
   /** Usually words; may hold a link too, e.g. "Another customer has that email." with the way to that customer. */
   error?: ReactNode;
   hint?: ReactNode;
@@ -68,10 +71,10 @@ export function Field({
   /** The message under the field changes as the person types: screen readers announce it. */
   live?: boolean;
 } & ComponentProps<"input">) {
-  const errorId = `${name}-error`;
+  const errorId = `${id}-error`;
   let box = (
     <input
-      id={name}
+      id={id}
       name={name}
       aria-invalid={error ? true : undefined}
       aria-describedby={error ? errorId : undefined}
@@ -117,13 +120,13 @@ export function Field({
     <div className="flex flex-col gap-1.5">
       {badge ? (
         <div className="flex min-h-6 items-center justify-between gap-2">
-          <label htmlFor={name} className={labelClass}>
+          <label htmlFor={id} className={labelClass}>
             {label}
           </label>
           {badge}
         </div>
       ) : (
-        <label htmlFor={name} className={labelClass}>
+        <label htmlFor={id} className={labelClass}>
           {label}
         </label>
       )}
@@ -140,19 +143,20 @@ export function Field({
 export function TextAreaField({
   label,
   name,
+  id = name,
   error,
   hint,
   ...textarea
 }: { label: string; name: string; error?: ReactNode; hint?: ReactNode } & ComponentProps<"textarea">) {
-  const errorId = `${name}-error`;
-  const hintId = `${name}-hint`;
+  const errorId = `${id}-error`;
+  const hintId = `${id}-hint`;
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={name} className={labelClass}>
+      <label htmlFor={id} className={labelClass}>
         {label}
       </label>
       <textarea
-        id={name}
+        id={id}
         name={name}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : hint ? hintId : undefined}
@@ -179,6 +183,7 @@ type SelectOption = { value: string; label: string };
 export function SelectField({
   label,
   name,
+  id = name,
   error,
   options,
   placeholder,
@@ -190,15 +195,15 @@ export function SelectField({
   placeholder?: string;
   options: (SelectOption | { label: string; options: SelectOption[] })[];
 } & SelectHTMLAttributes<HTMLSelectElement>) {
-  const errorId = `${name}-error`;
+  const errorId = `${id}-error`;
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={name} className={labelClass}>
+      <label htmlFor={id} className={labelClass}>
         {label}
       </label>
       <div className="relative">
         <select
-          id={name}
+          id={id}
           name={name}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
