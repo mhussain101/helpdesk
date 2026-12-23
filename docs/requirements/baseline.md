@@ -187,6 +187,8 @@ decisions are in `docs/DESIGN.md` ("The app (Release 2)") and change the points 
 
 - Inbox: tickets that are not Solved, Closed or deleted, most recently updated first. A status filter (All, or one
   status). Sortable by updated, priority, requester, status, assignee and number (WS-01); the sort is in the URL.
+  *(owner, 23 Dec)* Each sort has one direction (`docs/DESIGN.md` "The list pane"), and in every sort the ticket
+  with the higher number comes first in a tie. The status, the page and the open ticket are in the URL too (#89).
   *(design, 21 Dec)* The status filter also offers Solved, and Deleted tickets as its last choice. Its default,
   "All statuses", still leaves out Solved.
   50 per page with Next and Previous.

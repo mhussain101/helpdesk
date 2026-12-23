@@ -7,6 +7,7 @@ import { AccountMenu, type AccountMenuProps } from "./account-menu";
 import type { DetailsValues } from "@/features/your-details/actions";
 import { phoneCountries } from "@/lib/phone";
 import { Icon } from "./icon";
+import { smallButtonClass } from "./ui";
 import { YourDetails } from "./your-details";
 
 const inboxIcon = "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z";
@@ -162,7 +163,7 @@ export function EmptyState({
   icon?: string;
   title: string;
   action?: ReactNode;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-2.5 px-6 py-8 text-center">
@@ -170,8 +171,34 @@ export function EmptyState({
         <Icon path={icon} />
       </span>
       <p className="text-base font-semibold text-ink">{title}</p>
-      <p className="max-w-70 text-sm text-muted">{children}</p>
+      {children && <p className="max-w-70 text-sm text-muted">{children}</p>}
       {action && <div className="mt-2">{action}</div>}
+    </div>
+  );
+}
+
+/**
+ * A list pane's footer (DESIGN "The list pane"): "1–50 of 64", with Previous and Next shown only when they go
+ * somewhere. previous, next: where each goes, or null.
+ */
+export function ListFooter({ from, to, total, previous, next }: { from: number; to: number; total: number; previous: string | null; next: string | null }) {
+  return (
+    <div className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-t border-line px-4 py-2.5">
+      <p className="text-[13px] text-muted">
+        {from}–{to} of {total}
+      </p>
+      <div className="flex gap-2">
+        {previous && (
+          <Link href={previous} className={smallButtonClass("outline")}>
+            Previous
+          </Link>
+        )}
+        {next && (
+          <Link href={next} className={smallButtonClass("outline")}>
+            Next
+          </Link>
+        )}
+      </div>
     </div>
   );
 }

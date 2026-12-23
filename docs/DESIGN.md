@@ -252,7 +252,9 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   see solved tickets.
 - **Sort menu**, each with one fixed direction: Updated, newest first (default); Priority, Urgent first;
   Requester, A to Z; Status, New to Solved; Assignee, A to Z with Unassigned first; Number, newest first.
-  The button reads "Sort: Updated". Status and sort are in the URL.
+  The button reads "Sort: Updated". Status and sort are in the URL. Each item says its direction, as written here
+  ("Priority, Urgent first"; Assignee is just "Assignee, A to Z"), and the chosen one has a tick. In every sort the
+  ticket with the higher number comes first in a tie (owner, 23 Dec).
 - **Ticket rows**, 76 px: line 1 the subject (14 px semibold, cut off with an ellipsis) and the time (13 px
   `muted`); line 2 "#132 · Priya Shah · Unassigned" in 13 px `muted`, then the priority (High and Urgent only) and
   the status badge. The selected row has the `selected-row` fill and a 3 px `accent-text` bar on its left. Rows are
@@ -343,6 +345,8 @@ A line in 16 px semibold, a second in 14 px `muted`, and at most one button, cen
 - Empty inbox: "No tickets yet." / "When customers get in touch, their requests appear here." with **New ticket**.
 - Nothing open: "No ticket open." / "Choose one from the list."
 - A status with no tickets: "No On-hold tickets." with **Show all statuses** (outline).
+- All statuses when every ticket is Solved: "Every ticket is solved." / "Choose Solved in Status to see them." with
+  **New ticket** (owner, 23 Dec).
 - Empty Customers list: "No customers yet." / "Customers are added when you create a ticket, or here." with
   **New customer**.
 

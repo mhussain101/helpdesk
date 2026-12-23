@@ -1,10 +1,12 @@
 "use client";
-// A WAI-ARIA menu button (#80), shared by the avatar menu and a customer's email menu (#83): Enter, Space or the
+// A WAI-ARIA menu button (#80), shared by the avatar menu, a customer's email menu (#83) and the inbox's Status and
+// Sort menus (#89): Enter, Space or the
 // arrows open it on an item, the arrows, Home and End move, Escape and Tab close it with focus back on the button, and
 // a press outside closes it.
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
-const items = (menu: HTMLUListElement | null) => Array.from(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+const items = (menu: HTMLUListElement | null) =>
+  Array.from(menu?.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]') ?? []);
 
 /** Focuses the menu's item at this place, counting round from either end (-1 is the last). */
 function focusItem(menu: HTMLUListElement | null, which: number) {

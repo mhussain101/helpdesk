@@ -1788,15 +1788,15 @@ test("an owner changes a ticket's status, priority, assignee and subject, each a
   // Every change moves the ticket's updated time: the older ticket rises to the top of the inbox.
   await row("Refund for order 1042").click();
   await expect(list.getByRole("listitem").first()).toContainText("Can't sign in after a reset");
-  await page.getByRole("region", { name: "Refund for order 1042" }).getByLabel("Status", { exact: true }).selectOption("Solved");
+  await page.getByRole("region", { name: "Refund for order 1042" }).getByLabel("Status", { exact: true }).selectOption("On-hold");
   await expect(list.getByRole("listitem").first()).toContainText("Refund for order 1042");
-  await expect(list.getByRole("listitem").first()).toContainText("Solved");
+  await expect(list.getByRole("listitem").first()).toContainText("On-hold");
 
   // On a phone the menus are full width and 44 px high.
   await page.setViewportSize({ width: 375, height: 812 });
-  const solved = page.getByRole("region", { name: "Refund for order 1042" });
+  const onHold = page.getByRole("region", { name: "Refund for order 1042" });
   for (const label of ["Status", "Priority", "Assignee"]) {
-    const box = (await solved.getByLabel(label, { exact: true }).boundingBox())!;
+    const box = (await onHold.getByLabel(label, { exact: true }).boundingBox())!;
     expect(box.height).toBe(44);
     expect(box.width).toBe(375 - 32);
   }
@@ -1990,4 +1990,161 @@ test("an owner sees who is asking and their other tickets, and moves a ticket to
   await sheet.getByRole("link", { name: "Open customer" }).click();
   await expect(page).toHaveURL(/\/customers\//);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sam Lee");
+});
+
+test("an owner filters the inbox by status and sorts it, and a reload or a copied link shows the same list", { tag: "@TC-89-01" }, async ({ page }) => {
+  const email = `inbox-list-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signUp(page, email);
+  await verify(page, await linkFor(email)); // the owner is Priya Shah
+
+  const list = page.getByRole("region", { name: "Inbox", exact: true });
+  const statusButton = list.getByRole("button", { name: /^Status: / });
+  const sortButton = list.getByRole("button", { name: /^Sort: / });
+  const statusMenu = page.getByRole("menu", { name: "Status" });
+  const sortMenu = page.getByRole("menu", { name: "Sort" });
+  const rows = list.getByRole("listitem");
+  const title = page.getByRole("heading", { level: 1 });
+  /** The list shows exactly these tickets, in this order. */
+  const shows = (...subjects: string[]) => expect(rows).toHaveText(subjects.map((subject) => new RegExp(`^${subject}`)));
+  const chooseStatus = async (status: string) => {
+    await statusButton.click();
+    await statusMenu.getByRole("menuitemradio", { name: status, exact: true }).click();
+    await expect(statusButton).toHaveText(`Status: ${status === "All statuses" ? "All" : status}`);
+  };
+  const chooseSort = async (item: string) => {
+    await sortButton.click();
+    await sortMenu.getByRole("menuitemradio", { name: item, exact: true }).click();
+    await expect(sortButton).toHaveText(`Sort: ${item.split(",")[0]}`);
+  };
+
+  // An inbox with no tickets at all says so whatever the status, and the menus are 36 px.
+  await expect(statusButton).toHaveText("Status: All");
+  await expect(sortButton).toHaveText("Sort: Updated");
+  for (const button of [statusButton, sortButton]) expect((await button.boundingBox())!.height).toBe(36);
+  await chooseStatus("On-hold");
+  await expect(page).toHaveURL(/\/inbox\?status=on-hold$/);
+  await expect(list.getByText("No tickets yet.")).toBeVisible();
+  await chooseStatus("All statuses");
+  await expect(page).toHaveURL(/\/inbox$/);
+
+  const sheet = page.getByRole("dialog", { name: "New ticket" });
+  const newTicket = async (subject: string, customer: { email: string; name?: string }, priority: string) => {
+    await list.getByRole("button", { name: "New ticket" }).first().click();
+    await sheet.getByLabel("Customer email").fill(customer.email);
+    await expect(sheet.getByText(/^(New customer|Known customer)/)).toBeVisible();
+    if (customer.name) await sheet.getByLabel("Customer name").fill(customer.name);
+    await sheet.getByLabel("Subject").fill(subject);
+    await sheet.getByLabel("Customer's message").fill("Please help.");
+    await sheet.getByLabel("Priority").selectOption(priority);
+    await sheet.getByRole("button", { name: "Create ticket" }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(title).toHaveText(subject);
+  };
+  await newTicket("Refund for order 1042", { email: "sam@example.com", name: "Sam Lee" }, "Normal");
+  await newTicket("Can't sign in", { email: "zoe@example.com", name: "Zoe Adams" }, "Urgent");
+  await newTicket("Where is my parcel", { email: "ana@example.com" }, "High");
+  const parcel = page.getByRole("region", { name: "Where is my parcel" });
+
+  // The default: every status but Solved, most recently updated first, with the count and no Previous or Next.
+  await shows("Where is my parcel", "Can't sign in", "Refund for order 1042");
+  await expect(list.getByText("1–3 of 3")).toBeVisible();
+  await expect(list.getByRole("link", { name: "Previous" })).toHaveCount(0);
+  await expect(list.getByRole("link", { name: "Next" })).toHaveCount(0);
+
+  // The Status menu: the chosen one is ticked, Escape shuts it.
+  await statusButton.click();
+  await expect(statusMenu.getByRole("menuitemradio")).toHaveText(["All statuses", "New", "Open", "Pending", "On-hold", "Solved"]);
+  await expect(statusMenu.getByRole("menuitemradio", { name: "All statuses" })).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
+  await expect(statusMenu).toHaveCount(0);
+  await expect(statusButton).toBeFocused();
+
+  // A status with no tickets says so and offers the way back; the open ticket stays open.
+  await chooseStatus("On-hold");
+  await expect(page).toHaveURL(/\/inbox\/[0-9a-f-]+\?status=on-hold$/);
+  await expect(list.getByText("No On-hold tickets.")).toBeVisible();
+  await expect(rows).toHaveCount(0);
+  await expect(title).toHaveText("Where is my parcel");
+  await list.getByRole("link", { name: "Show all statuses" }).click();
+  await expect(statusButton).toHaveText("Status: All");
+  await shows("Where is my parcel", "Can't sign in", "Refund for order 1042");
+
+  // Each sort has its one direction; the choice is in the URL and on the button.
+  await sortButton.click();
+  await expect(sortMenu.getByRole("menuitemradio")).toHaveText([
+    "Updated, newest first",
+    "Priority, Urgent first",
+    "Requester, A to Z",
+    "Status, New to Solved",
+    "Assignee, A to Z",
+    "Number, newest first",
+  ]);
+  await expect(sortMenu.getByRole("menuitemradio", { name: "Updated, newest first" })).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
+  await chooseSort("Priority, Urgent first");
+  await expect(page).toHaveURL(/\?sort=priority$/);
+  await shows("Can't sign in", "Where is my parcel", "Refund for order 1042");
+  // ana@example.com has no name, so her email stands in for it.
+  await chooseSort("Requester, A to Z");
+  await shows("Where is my parcel", "Refund for order 1042", "Can't sign in");
+  await parcel.getByLabel("Assignee").selectOption("Unassigned");
+  await parcel.getByLabel("Status", { exact: true }).selectOption("Pending");
+  await chooseSort("Status, New to Solved");
+  await shows("Can't sign in", "Refund for order 1042", "Where is my parcel");
+  await chooseSort("Assignee, A to Z");
+  await shows("Where is my parcel", "Can't sign in", "Refund for order 1042");
+  await chooseSort("Number, newest first");
+  await shows("Where is my parcel", "Can't sign in", "Refund for order 1042");
+
+  // Opening another ticket keeps the status and sort, and a reload (or the copied link) shows the same list and ticket.
+  await chooseSort("Priority, Urgent first");
+  await chooseStatus("New");
+  await shows("Can't sign in", "Refund for order 1042");
+  await rows.nth(1).getByRole("link").click();
+  await expect(title).toHaveText("Refund for order 1042");
+  await expect(page).toHaveURL(/\/inbox\/[0-9a-f-]+\?status=new&sort=priority$/);
+  await page.reload();
+  await expect(statusButton).toHaveText("Status: New");
+  await expect(sortButton).toHaveText("Sort: Priority");
+  await shows("Can't sign in", "Refund for order 1042");
+  await expect(title).toHaveText("Refund for order 1042");
+  await expect(rows.nth(1).getByRole("link")).toHaveAttribute("aria-current", "page");
+
+  // A status, sort or page the inbox hasn't got is the default, not an error.
+  // The workspace's own address, wherever the test's sign-in left the browser.
+  const at = (address: string) => new URL(address, page.url()).href;
+  await page.goto(at("/inbox?status=closed&sort=subject&page=two"));
+  await expect(statusButton).toHaveText("Status: All");
+  await expect(sortButton).toHaveText("Sort: Updated");
+  await shows("Where is my parcel", "Can't sign in", "Refund for order 1042");
+  await page.goto(at("/inbox?page=9"));
+  await expect(list.getByText("1–3 of 3")).toBeVisible();
+
+  // A Solved ticket leaves "All statuses" and is found under Solved.
+  await rows.first().getByRole("link").click();
+  await parcel.getByLabel("Status", { exact: true }).selectOption("Solved");
+  await shows("Can't sign in", "Refund for order 1042");
+  await expect(list.getByText("1–2 of 2")).toBeVisible();
+  await expect(title).toHaveText("Where is my parcel");
+  await chooseStatus("Solved");
+  await shows("Where is my parcel");
+  await expect(list.getByText("1–1 of 1")).toBeVisible();
+
+  // With every ticket solved, "All statuses" says so.
+  for (const subject of ["Can't sign in", "Refund for order 1042"]) {
+    await chooseStatus("All statuses");
+    await list.getByRole("link", { name: new RegExp(`^${subject}`) }).click();
+    await page.getByRole("region", { name: subject }).getByLabel("Status", { exact: true }).selectOption("Solved");
+    await expect(list.getByRole("link", { name: new RegExp(`^${subject}`) })).toHaveCount(0);
+  }
+  await expect(list.getByText("Every ticket is solved.")).toBeVisible();
+  await expect(list.getByText("Choose Solved in Status to see them.")).toBeVisible();
+  await chooseStatus("Solved");
+  await expect(rows).toHaveCount(3);
+
+  // On a phone the list fills the screen and its menus are 44 px.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(at("/inbox?status=solved"));
+  for (const button of [statusButton, sortButton]) expect((await button.boundingBox())!.height).toBe(44);
 });

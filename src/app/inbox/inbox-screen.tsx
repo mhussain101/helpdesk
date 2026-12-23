@@ -1,31 +1,34 @@
 // The inbox (#84, docs/DESIGN.md "The list pane", "The open ticket"): the tickets in the list pane, most recently
-// updated first, and the open ticket in the main pane. Under 1024 px one shows at a time: the list, or the ticket with
+// updated first, and the open ticket in the main pane. The Status and Sort menus choose which tickets the list shows
+// and in what order, 50 to a page (#89); the choice is in the URL and stays as tickets are opened. Under 1024 px one shows at a time: the list, or the ticket with
 // "Back to inbox". The header changes the status, priority, assignee and subject (#86), each a line in the thread;
 // the composer under the thread adds replies and internal notes (#87). The customer panel (#88) is a pane beside the
 // ticket from 1280 px, and a side sheet opened from the header under that.
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AppFrame, EmptyState, Pane } from "@/components/app-frame";
+import { AppFrame, EmptyState, ListFooter, Pane } from "@/components/app-frame";
 import { Composer } from "@/components/composer";
 import { CustomerButton, CustomerPanel, type CustomerPanelProps } from "@/components/customer-panel";
 import { Icon, lockIcon } from "@/components/icon";
+import { ListMenu } from "@/components/list-menu";
 import { NewTicket } from "@/components/new-ticket";
 import { TicketHeader } from "@/components/ticket-header";
 import { PriorityMark, StatusBadge } from "@/components/ticket-marks";
-import { linkClass, pageTitleClass } from "@/components/ui";
+import { linkClass, pageTitleClass, smallButtonClass } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { frameAccount } from "@/features/app-frame/frame-account";
 import { customerName } from "@/features/customers/customers";
+import { INBOX_SORTS, INBOX_STATUSES, inboxHref, statusName, type InboxSort, type InboxView } from "@/features/tickets/inbox-view";
 import { PRIORITY_LABELS, STATUS_LABELS } from "@/features/tickets/labels";
 import { messageParts } from "@/features/tickets/message-text";
 import {
   getTicket,
-  inboxTickets,
+  inboxList,
   otherTickets,
   ticketDate,
   ticketTime,
   workspaceStaff,
-  type InboxRow,
+  type InboxList,
   type OpenTicket,
   type StaffMember,
   type ThreadEntry,
@@ -38,20 +41,36 @@ const title = pageTitleClass;
 /** A staff member's name, from their user ID. */
 type Names = (id: string | null) => string;
 
-/** id: the open ticket, if any. */
-export async function InboxScreen({ id }: { id?: string }) {
+/** What the URL asks the list for (#89): its status, sort and page, as written there. */
+export type InboxSearch = { status?: string; sort?: string; page?: string };
+
+/** A page's query string, as Next gives it. */
+export type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+/** The list's status, sort and page as the URL writes them; one given twice counts as not given. */
+export function inboxSearch(params: Awaited<SearchParams>): InboxSearch {
+  const one = (value: string | string[] | undefined) => (typeof value === "string" ? value : undefined);
+  return { status: one(params.status), sort: one(params.sort), page: one(params.page) };
+}
+
+/** id: the open ticket, if any. search: the list's status, sort and page, from the URL. */
+export async function InboxScreen({ id, search = {} }: { id?: string; search?: InboxSearch }) {
   // Opening the workspace makes its database if it has none yet (a workspace from before #75).
   const inWorkspace = await requireWorkspace();
   const { db, staff: you, workspace } = inWorkspace;
   // Another workspace's ticket isn't in this database, so it isn't found either.
   const open = id === undefined ? null : await getTicket(db, id);
   if (id !== undefined && !open) notFound();
-  const [{ account, details }, rows, staff, others] = await Promise.all([
+  const staffByName = workspaceStaff(await getDb(), workspace.id);
+  const [{ account, details }, staff, list, others] = await Promise.all([
     frameAccount(inWorkspace),
-    inboxTickets(db),
-    workspaceStaff(await getDb(), workspace.id),
+    staffByName,
+    staffByName.then((all) => inboxList(db, all, search)),
     open ? otherTickets(db, open) : [],
   ]);
+  // The list as it is now, with another ticket open, or with a change to its status, sort or page.
+  const view = { status: list.status, sort: list.sort, page: list.page };
+  const listHref = (change: Partial<InboxView & { page: number }> = {}, ticketId = open?.id) => inboxHref({ ...view, ...change }, ticketId);
   const names: Names = (staffId) => (staffId === null ? "Unassigned" : (staff.find((s) => s.id === staffId)?.name ?? "A former staff member"));
   const timezone = workspace.timezone || "UTC";
   const panel: CustomerPanelProps | null = open && {
@@ -72,22 +91,60 @@ export async function InboxScreen({ id }: { id?: string }) {
   return (
     <AppFrame current="inbox" account={account} details={details}>
       <Pane kind="list" label="Inbox" itemOpen={Boolean(open)}>
-        <div className="flex min-h-16 items-center justify-between gap-3 border-b border-line px-4 py-4">
-          {/* With nothing open, "Inbox" is the screen's h1; beside an open ticket it is the pane's h2. */}
-          {open ? <h2 className="text-lg leading-tight font-semibold text-ink">Inbox</h2> : <h1 className={title}>Inbox</h1>}
-          {newTicket}
+        <div className="flex flex-col gap-3 border-b border-line px-4 py-4">
+          <div className="flex min-h-9 items-center justify-between gap-3">
+            {/* With nothing open, "Inbox" is the screen's h1; beside an open ticket it is the pane's h2. */}
+            {open ? <h2 className="text-lg leading-tight font-semibold text-ink">Inbox</h2> : <h1 className={title}>Inbox</h1>}
+            {newTicket}
+          </div>
+          {/* Choosing a status or a sort goes back to the first page. */}
+          <div className="flex gap-2">
+            <ListMenu
+              label="Status"
+              current={statusName(list.status)}
+              items={[null, ...INBOX_STATUSES].map((status) => ({
+                label: status ? STATUS_LABELS[status] : "All statuses",
+                href: listHref({ status, page: 1 }),
+                chosen: status === list.status,
+              }))}
+            />
+            <ListMenu
+              label="Sort"
+              current={INBOX_SORTS[list.sort].name}
+              align="right"
+              items={(Object.keys(INBOX_SORTS) as InboxSort[]).map((sort) => ({
+                label: INBOX_SORTS[sort].item,
+                href: listHref({ sort, page: 1 }),
+                chosen: sort === list.sort,
+              }))}
+            />
+          </div>
         </div>
-        {rows.length === 0 ? (
+        {!list.anyTickets ? (
           <EmptyState title="No tickets yet." action={newTicket}>
             When customers get in touch, their requests appear here.
           </EmptyState>
+        ) : list.total > 0 ? (
+          <TicketRows list={list} selected={open?.id} href={listHref} names={names} timezone={timezone} />
+        ) : list.status ? (
+          <EmptyState
+            title={`No ${STATUS_LABELS[list.status]} tickets.`}
+            action={
+              <Link href={listHref({ status: null, page: 1 })} className={smallButtonClass("outline")}>
+                Show all statuses
+              </Link>
+            }
+          />
         ) : (
-          <TicketRows rows={rows} selected={open?.id} names={names} timezone={timezone} />
+          // Tickets, but none to work on: "All statuses" leaves out Solved (owner, 23 Dec 2026).
+          <EmptyState title="Every ticket is solved." action={newTicket}>
+            Choose Solved in Status to see them.
+          </EmptyState>
         )}
       </Pane>
       <Pane kind="main" label={open ? open.subject : "No ticket open"} itemOpen={Boolean(open)}>
         {open && panel ? (
-          <TicketPage ticket={open} panel={panel} staff={staff} names={names} timezone={timezone} />
+          <TicketPage ticket={open} panel={panel} staff={staff} names={names} timezone={timezone} inbox={inboxHref(view)} />
         ) : (
           <EmptyState title="No ticket open.">Choose one from the list.</EmptyState>
         )}
@@ -104,41 +161,65 @@ export async function InboxScreen({ id }: { id?: string }) {
   );
 }
 
-/** The rows, 76 px each: the subject and time, then "#132 · Priya Shah · Unassigned", the priority and the status. */
-function TicketRows({ rows, selected, names, timezone }: { rows: InboxRow[]; selected?: string; names: Names; timezone: string }) {
+/**
+ * The rows, 76 px each: the subject and time, then "#132 · Priya Shah · Unassigned", the priority and the status. Then
+ * "1–50 of 64" with Previous and Next where they go somewhere. href: the list as it is, with a ticket open or on a page.
+ */
+function TicketRows({
+  list,
+  selected,
+  href,
+  names,
+  timezone,
+}: {
+  list: InboxList;
+  selected?: string;
+  href: (change: { page?: number }, ticketId?: string) => string;
+  names: Names;
+  timezone: string;
+}) {
   return (
-    <ul className="flex-1 divide-y divide-line overflow-y-auto">
-      {rows.map((row) => {
-        const isSelected = row.id === selected;
-        return (
-          <li key={row.id}>
-            <Link
-              href={`/inbox/${row.id}`}
-              aria-current={isSelected ? "page" : undefined}
-              className={`flex min-h-19 flex-col justify-center gap-1 px-4 py-2.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text ${
-                isSelected ? "bg-selected-row shadow-[inset_3px_0_0_var(--color-accent-text)]" : "hover:bg-selected-row"
-              }`}
-            >
-              <span className="flex items-baseline justify-between gap-3">
-                <span className="truncate text-sm font-semibold text-ink">{row.subject}</span>
-                <time dateTime={row.updatedAt.toISOString()} className="shrink-0 text-[13px] text-muted">
-                  {ticketTime(row.updatedAt, timezone)}
-                </time>
-              </span>
-              <span className="flex items-center justify-between gap-3">
-                <span className="truncate text-[13px] text-muted">
-                  #{row.number} · {customerName(row.customer)} · {names(row.assigneeId)}
+    <>
+      <ul className="flex-1 divide-y divide-line overflow-y-auto">
+        {list.rows.map((row) => {
+          const isSelected = row.id === selected;
+          return (
+            <li key={row.id}>
+              <Link
+                href={href({}, row.id)}
+                aria-current={isSelected ? "page" : undefined}
+                className={`flex min-h-19 flex-col justify-center gap-1 px-4 py-2.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text ${
+                  isSelected ? "bg-selected-row shadow-[inset_3px_0_0_var(--color-accent-text)]" : "hover:bg-selected-row"
+                }`}
+              >
+                <span className="flex items-baseline justify-between gap-3">
+                  <span className="truncate text-sm font-semibold text-ink">{row.subject}</span>
+                  <time dateTime={row.updatedAt.toISOString()} className="shrink-0 text-[13px] text-muted">
+                    {ticketTime(row.updatedAt, timezone)}
+                  </time>
                 </span>
-                <span className="flex shrink-0 items-center gap-2">
-                  <PriorityMark priority={row.priority} />
-                  <StatusBadge status={row.status} />
+                <span className="flex items-center justify-between gap-3">
+                  <span className="truncate text-[13px] text-muted">
+                    #{row.number} · {customerName(row.customer)} · {names(row.assigneeId)}
+                  </span>
+                  <span className="flex shrink-0 items-center gap-2">
+                    <PriorityMark priority={row.priority} />
+                    <StatusBadge status={row.status} />
+                  </span>
                 </span>
-              </span>
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      <ListFooter
+        from={list.from}
+        to={list.to}
+        total={list.total}
+        previous={list.previous ? href({ page: list.previous }) : null}
+        next={list.next ? href({ page: list.next }) : null}
+      />
+    </>
   );
 }
 
@@ -149,12 +230,15 @@ function TicketPage({
   staff,
   names,
   timezone,
+  inbox,
 }: {
   ticket: OpenTicket;
   panel: CustomerPanelProps;
   staff: StaffMember[];
   names: Names;
   timezone: string;
+  /** The list as it was, with no ticket open: where "Back to inbox" goes. */
+  inbox: string;
 }) {
   // A former staff member still assigned stays in the menu, so it shows who has the ticket.
   const assignees =
@@ -165,7 +249,7 @@ function TicketPage({
     <>
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-4 md:px-6 md:py-5">
         <p className="text-sm lg:hidden">
-          <Link href="/inbox" className={`inline-flex min-h-11 items-center gap-1 ${linkClass}`}>
+          <Link href={inbox} className={`inline-flex min-h-11 items-center gap-1 ${linkClass}`}>
             <Icon path="M15 6l-6 6 6 6" className="size-4.5" />
             Back to inbox
           </Link>
