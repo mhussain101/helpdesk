@@ -1,11 +1,12 @@
 // The inbox (#84, docs/DESIGN.md "The list pane", "The open ticket"): the tickets in the list pane, most recently
 // updated first, and the open ticket in the main pane. Under 1024 px one shows at a time: the list, or the ticket with
 // "Back to inbox". The header changes the status, priority, assignee and subject (#86), each a line in the thread;
-// replies and notes come with #87.
+// the composer under the thread adds replies and internal notes (#87).
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AppFrame, EmptyState, Pane } from "@/components/app-frame";
-import { Icon } from "@/components/icon";
+import { Composer } from "@/components/composer";
+import { Icon, lockIcon } from "@/components/icon";
 import { NewTicket } from "@/components/new-ticket";
 import { TicketHeader } from "@/components/ticket-header";
 import { PriorityMark, StatusBadge } from "@/components/ticket-marks";
@@ -115,7 +116,7 @@ function TicketRows({ rows, selected, names, timezone }: { rows: InboxRow[]; sel
   );
 }
 
-/** The open ticket: its header (with the menus and Edit), then the thread. */
+/** The open ticket: its header (with the menus and Edit) and the thread, which scroll, then the composer, which stays. */
 function TicketPage({ ticket, staff, names, timezone }: { ticket: OpenTicket; staff: StaffMember[]; names: Names; timezone: string }) {
   // A former staff member still assigned stays in the menu, so it shows who has the ticket.
   const assignees =
@@ -123,44 +124,80 @@ function TicketPage({ ticket, staff, names, timezone }: { ticket: OpenTicket; st
       ? staff
       : [...staff, { id: ticket.assigneeId, name: names(ticket.assigneeId) }];
   return (
-    <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 py-4 md:px-6 md:py-5">
-      <p className="text-sm lg:hidden">
-        <Link href="/inbox" className={`inline-flex min-h-11 items-center gap-1 ${linkClass}`}>
-          <Icon path="M15 6l-6 6 6 6" className="size-4.5" />
-          Back to inbox
-        </Link>
+    <>
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-4 md:px-6 md:py-5">
+        <p className="text-sm lg:hidden">
+          <Link href="/inbox" className={`inline-flex min-h-11 items-center gap-1 ${linkClass}`}>
+            <Icon path="M15 6l-6 6 6 6" className="size-4.5" />
+            Back to inbox
+          </Link>
+        </p>
+        <TicketHeader
+          id={ticket.id}
+          number={ticket.number}
+          created={{ date: ticketDate(ticket.createdAt, timezone), iso: ticket.createdAt.toISOString(), by: names(ticket.createdBy) }}
+          subject={ticket.subject}
+          status={ticket.status}
+          priority={ticket.priority}
+          assigneeId={ticket.assigneeId}
+          assignees={assignees}
+        />
+        <ol id="conversation" aria-label="Conversation" className="flex flex-col gap-4 border-t border-line pt-5">
+          {ticket.thread.map((entry) =>
+            entry.kind === "message" ? (
+              <Message key={entry.id} entry={entry} customer={customerName(ticket.customer)} names={names} timezone={timezone} />
+            ) : (
+              <li key={entry.id} className="text-center text-[13px] text-muted [overflow-wrap:anywhere]">
+                <HistoryLine entry={entry} names={names} /> · <time dateTime={entry.at.toISOString()}>{ticketTime(entry.at, timezone)}</time>
+              </li>
+            ),
+          )}
+        </ol>
+      </div>
+      <Composer key={ticket.id} id={ticket.id} status={ticket.status} threadId="conversation" latest={ticket.thread.at(-1)!.id} />
+    </>
+  );
+}
+
+const messageLook = {
+  customer: "bg-message-fill",
+  reply: "border border-line bg-surface",
+  note: "border border-note-edge bg-note-fill",
+};
+
+/**
+ * A message in the thread. The customer's own says who typed it in; a public reply says "Not emailed" (until Release
+ * 3); an internal note has a lock and the words "Internal note", so the two never differ by colour alone (WS-03).
+ */
+function Message({
+  entry,
+  customer,
+  names,
+  timezone,
+}: {
+  entry: Extract<ThreadEntry, { kind: "message" }>;
+  customer: string;
+  names: Names;
+  timezone: string;
+}) {
+  return (
+    <li className={`flex flex-col gap-1.5 rounded-xl px-4 py-3 ${messageLook[entry.type]}`}>
+      {entry.type === "note" && (
+        <p className="flex items-center gap-1.5 text-[13px] font-semibold text-note-text">
+          <Icon path={lockIcon} className="size-4" />
+          Internal note
+        </p>
+      )}
+      <p className="flex flex-wrap items-baseline gap-x-2">
+        <span className="text-sm font-semibold text-ink">{entry.type === "customer" ? customer : names(entry.addedBy)}</span>
+        <time dateTime={entry.at.toISOString()} className="text-[13px] text-muted">
+          {ticketTime(entry.at, timezone)}
+        </time>
       </p>
-      <TicketHeader
-        id={ticket.id}
-        number={ticket.number}
-        created={{ date: ticketDate(ticket.createdAt, timezone), iso: ticket.createdAt.toISOString(), by: names(ticket.createdBy) }}
-        subject={ticket.subject}
-        status={ticket.status}
-        priority={ticket.priority}
-        assigneeId={ticket.assigneeId}
-        assignees={assignees}
-      />
-      <ol aria-label="Conversation" className="flex flex-col gap-4 border-t border-line pt-5">
-        {ticket.thread.map((entry) =>
-          entry.kind === "message" ? (
-            <li key={entry.id} className="flex flex-col gap-1.5 rounded-xl bg-message-fill px-4 py-3">
-              <p className="flex flex-wrap items-baseline gap-x-2">
-                <span className="text-sm font-semibold text-ink">{customerName(ticket.customer)}</span>
-                <time dateTime={entry.at.toISOString()} className="text-[13px] text-muted">
-                  {ticketTime(entry.at, timezone)}
-                </time>
-              </p>
-              <MessageBody text={entry.body} />
-              <p className="text-[13px] text-muted">Added by {names(entry.addedBy)}</p>
-            </li>
-          ) : (
-            <li key={entry.id} className="text-center text-[13px] text-muted [overflow-wrap:anywhere]">
-              <HistoryLine entry={entry} names={names} /> · <time dateTime={entry.at.toISOString()}>{ticketTime(entry.at, timezone)}</time>
-            </li>
-          ),
-        )}
-      </ol>
-    </div>
+      <MessageBody text={entry.body} />
+      {entry.type === "customer" && <p className="text-[13px] text-muted">Added by {names(entry.addedBy)}</p>}
+      {entry.type === "reply" && <p className="text-[13px] text-muted">Not emailed</p>}
+    </li>
   );
 }
 

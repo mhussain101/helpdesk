@@ -83,8 +83,11 @@ export const ticket = pgTable(
   ],
 );
 
-// A ticket's messages (#84): plain text, never edited or deleted. So far only the customer's own, typed in by a
-// staff member (addedBy) when they make the ticket.
+/** Who a message is from and for (#87): the customer's own, a public reply to them, or an internal note only staff see. */
+export const MESSAGE_KINDS = ["customer", "reply", "note"] as const;
+
+// A ticket's messages (#84, #87): plain text, never edited or deleted. The customer's own are typed in by a staff
+// member (addedBy) when they make the ticket; a reply or a note is by the staff member who added it.
 export const message = pgTable(
   "message",
   {
@@ -92,15 +95,19 @@ export const message = pgTable(
     ticketId: uuid("ticket_id")
       .notNull()
       .references(() => ticket.id, { onDelete: "cascade" }),
-    customerId: uuid("customer_id")
-      .notNull()
-      .references(() => customer.id),
-    /** The staff member who typed it in for the customer. */
+    kind: text("kind", { enum: MESSAGE_KINDS }).notNull().default("customer"),
+    /** The customer who wrote it: only on their own messages. */
+    customerId: uuid("customer_id").references(() => customer.id),
+    /** The staff member who wrote it, or who typed it in for the customer. */
     addedBy: text("added_by").notNull(),
     body: text("body").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("message_ticket_id_idx").on(t.ticketId)],
+  (t) => [
+    check("message_kind", oneOf(t.kind, MESSAGE_KINDS)),
+    check("message_customer", sql`(${t.kind} = 'customer') = (${t.customerId} is not null)`),
+    index("message_ticket_id_idx").on(t.ticketId),
+  ],
 );
 
 /** What a "changed" history line can be about (#86). */

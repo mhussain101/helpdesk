@@ -7,6 +7,7 @@ import { member, organization, user } from "@/db/schema";
 import { customer, message, ticket, ticketCounter, ticketEvent } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
 import {
+  addMessage,
   changeTicket,
   createTicket,
   type TicketChange,
@@ -16,6 +17,7 @@ import {
   ticketDate,
   ticketTime,
   workspaceStaff,
+  type NewMessage,
   type NewTicketInput,
   type StaffMember,
 } from "./tickets";
@@ -323,6 +325,95 @@ describe("changing a ticket (#86)", () => {
     const after = await acme.select().from(ticketEvent);
     expect(after).toHaveLength(4);
     expect(after).toEqual(expect.arrayContaining(first));
+  });
+});
+
+describe("replying to a ticket or adding a note (#87)", () => {
+  const reply = (id: string, body: string, status = "pending", as = "u-aisha", db = acme) =>
+    addMessage(db, { staffId: as }, id, { kind: "reply", body, status });
+  const note = (id: string, body: string, as = "u-aisha", db = acme) => addMessage(db, { staffId: as }, id, { kind: "note", body });
+
+  /** The thread after the customer's message and the "created" line. */
+  const added = async (id: string) => (await getTicket(acme, id))!.thread.slice(2);
+  const backdate = (id: string) =>
+    acme.update(ticket).set({ updatedAt: new Date(Date.now() - 3_600_000) }).where(sql`${ticket.id} = ${id}`);
+
+  it("a reply joins the thread, sets the chosen status and writes its history line, all at one time", async () => {
+    const { id } = await create(acme);
+    await backdate(id);
+    expect(await reply(id, "  Try this link.\n\nIt lasts an hour. ", "pending", "u-ben")).toEqual({ ok: true });
+    const open = (await getTicket(acme, id))!;
+    expect(open.status).toBe("pending");
+    expect(open.thread[0]).toMatchObject({ kind: "message", type: "customer" });
+    expect(await added(id)).toEqual([
+      expect.objectContaining({ kind: "message", type: "reply", body: "Try this link.\n\nIt lasts an hour.", addedBy: "u-ben", at: open.updatedAt }),
+      expect.objectContaining({ kind: "changed", field: "status", from: "new", to: "pending", actorId: "u-ben", at: open.updatedAt }),
+    ]);
+    expect(Date.now() - open.updatedAt.getTime()).toBeLessThan(60_000);
+  });
+
+  it("a reply that leaves the status as it was adds no history line", async () => {
+    const { id } = await create(acme);
+    await reply(id, "First", "new");
+    expect(await getTicket(acme, id)).toMatchObject({ status: "new" });
+    expect((await added(id)).map((entry) => entry.kind)).toEqual(["message"]);
+  });
+
+  it("a note joins the thread as a note, leaves the status alone and moves the updated time", async () => {
+    const { id } = await create(acme);
+    await backdate(id);
+    // Even a request that carries a status, which the composer never sends for a note.
+    expect(await addMessage(acme, { staffId: "u-ben" }, id, { kind: "note", body: "Known bug", status: "solved" } as NewMessage)).toEqual({ ok: true });
+    const open = (await getTicket(acme, id))!;
+    expect(open.status).toBe("new");
+    expect(await added(id)).toEqual([
+      expect.objectContaining({ kind: "message", type: "note", body: "Known bug", addedBy: "u-ben", at: open.updatedAt }),
+    ]);
+    expect(Date.now() - open.updatedAt.getTime()).toBeLessThan(60_000);
+  });
+
+  it("a reply to a Solved ticket sets the status chosen", async () => {
+    const { id } = await create(acme);
+    await reply(id, "Done", "solved");
+    expect(await reply(id, "One more thing", "open")).toEqual({ ok: true });
+    expect(await getTicket(acme, id)).toMatchObject({ status: "open" });
+    expect((await added(id)).at(-1)).toMatchObject({ kind: "changed", from: "solved", to: "open" });
+  });
+
+  it("refuses an empty message or one over 20,000 characters in place, and saves nothing", async () => {
+    const { id } = await create(acme);
+    expect(await reply(id, " \n ")).toEqual({ ok: false, error: "Enter a reply" });
+    expect(await note(id, "")).toEqual({ ok: false, error: "Enter a note" });
+    expect(await reply(id, "m".repeat(20_001))).toEqual({ ok: false, error: "Keep it under 20,000 characters" });
+    expect(await added(id)).toEqual([]);
+    expect(await getTicket(acme, id)).toMatchObject({ status: "new" });
+    expect(await note(id, "m".repeat(20_000))).toEqual({ ok: true });
+  });
+
+  it("refuses as a bad request a status the menu doesn't offer, or a message that is neither, and saves nothing", async () => {
+    const { id } = await create(acme);
+    expect(await reply(id, "Bye", "closed")).toEqual({ ok: false, status: 400 });
+    expect(await addMessage(acme, { staffId: "u-aisha" }, id, { kind: "customer" as "note", body: "Hi" })).toEqual({ ok: false, status: 400 });
+    expect(await added(id)).toEqual([]);
+    await reply(id, "Hello", "open");
+    expect(await reply(id, "Again", "new")).toEqual({ ok: false, status: 400 });
+    expect(await added(id)).toHaveLength(2);
+  });
+
+  it("doesn't find another workspace's ticket, or something that isn't an ID", async () => {
+    const { id } = await create(acme);
+    expect(await reply(id, "Hi", "open", "u-bolt", bolt)).toEqual({ ok: false, status: 404 });
+    expect(await note("1", "Hi")).toEqual({ ok: false, status: 404 });
+    expect(await added(id)).toEqual([]);
+  });
+
+  it("that fails part way saves neither the reply nor its status", async () => {
+    const { id } = await create(acme);
+    await acme.execute(sql`create function refuse() returns trigger language plpgsql as $$ begin raise exception 'refused'; end $$`);
+    await acme.execute(sql`create trigger refuse_events before insert on ticket_event for each row execute function refuse()`);
+    await expect(reply(id, "Hi")).rejects.toThrow();
+    expect(await added(id)).toEqual([]);
+    expect(await getTicket(acme, id)).toMatchObject({ status: "new" });
   });
 });
 

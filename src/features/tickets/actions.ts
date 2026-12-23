@@ -4,10 +4,12 @@ import { refresh } from "next/cache";
 import { getDb } from "@/db/client";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import {
+  addMessage,
   changeTicket,
   createTicket,
   knownCustomer,
   workspaceStaff,
+  type NewMessage,
   type NewTicketInput,
   type TicketChange,
   type TicketErrors,
@@ -65,5 +67,22 @@ export async function changeTicketAction(id: string, change: TicketChange): Prom
     return { error: result.error };
   }
   if (result.changed) refresh();
+  return {};
+}
+
+/**
+ * Adds a public reply (with the status to set) or an internal note to a ticket in the signed-in staff member's own
+ * workspace, as them (#87), then redraws the screen. A text refused in place comes back as its error. A status the
+ * composer doesn't offer, or another workspace's ticket, is a bad request: it is refused and nothing is saved.
+ */
+export async function addMessageAction(id: string, input: NewMessage): Promise<{ error?: string }> {
+  const { db, staff } = await requireWorkspace();
+  const body = String(input.body);
+  const result = await addMessage(db, { staffId: staff.id }, id, input.kind === "reply" ? { kind: "reply", body, status: input.status } : { kind: input.kind, body });
+  if (!result.ok) {
+    if ("status" in result) throw new Error(`Bad request (${result.status}): that message can't be added to ticket ${id}.`);
+    return { error: result.error };
+  }
+  refresh();
   return {};
 }

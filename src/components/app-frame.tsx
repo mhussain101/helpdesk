@@ -45,8 +45,9 @@ export function AppFrame({
 }
 
 function Frame({ current, account, children }: { current: Area; account: AccountMenuProps; children: ReactNode }) {
+  // --app-height: the height left above a phone's keyboard while the composer is typed in (composer.tsx).
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-page md:flex-row">
+    <div className="flex h-(--app-height,100dvh) flex-col overflow-hidden bg-page md:flex-row">
       <nav
         aria-label="Main"
         className="hidden w-18 shrink-0 flex-col items-center gap-5 border-r border-line bg-surface py-4 md:flex"

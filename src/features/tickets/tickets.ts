@@ -13,6 +13,7 @@ import {
   ticketEvent,
   TICKET_PRIORITIES,
   TICKET_STATUSES,
+  type MESSAGE_KINDS,
   type TICKET_FIELDS,
 } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
@@ -23,6 +24,9 @@ import { statusChoices, type TicketPriority, type TicketStatus } from "./labels"
 
 /** What the ticket's header changes (#86). */
 export type TicketField = (typeof TICKET_FIELDS)[number];
+
+/** The customer's own message, a public reply, or an internal note (#87). */
+export type MessageKind = (typeof MESSAGE_KINDS)[number];
 
 /** A staff member as a ticket names them: the assignee menu, "created by", "Added by". */
 export type StaffMember = { id: string; name: string };
@@ -53,10 +57,8 @@ export type CreateResult =
 const emailInput = z.email({ error: "Enter a valid email address" });
 const nameInput = z.string().max(100, { error: "Use 100 characters or fewer" });
 const subjectInput = z.string().min(1, { error: "Enter a subject" }).max(250, { error: "Use 250 characters or fewer" });
-const messageInput = z
-  .string()
-  .min(1, { error: "Enter the customer's message" })
-  .max(20_000, { error: "Keep it under 20,000 characters" });
+/** Any message's text; `empty` is what an empty one is told. */
+const messageInput = (empty: string) => z.string().min(1, { error: empty }).max(20_000, { error: "Keep it under 20,000 characters" });
 
 const emailOf = (raw: string) => raw.trim().toLowerCase();
 
@@ -96,7 +98,7 @@ export async function createTicket(
   const email = emailInput.safeParse(emailOf(raw.email));
   const name = nameInput.safeParse(raw.name.trim());
   const subject = subjectInput.safeParse(raw.subject.trim());
-  const body = messageInput.safeParse(raw.message.trim());
+  const body = messageInput("Enter the customer's message").safeParse(raw.message.trim());
   const fieldErrors: TicketErrors = {};
   if (!email.success) fieldErrors.email = email.error.issues[0].message;
   if (!name.success) fieldErrors.name = name.error.issues[0].message;
@@ -207,6 +209,55 @@ export async function changeTicket(
   });
 }
 
+/** What the composer sends (#87): a public reply with the status to set, or an internal note, which has none. */
+export type NewMessage = { kind: "reply"; body: string; status: string } | { kind: "note"; body: string };
+
+export type AddMessageResult =
+  | { ok: true }
+  /** The text refused in place. */
+  | { ok: false; error: string }
+  /** 400: a kind or status the composer never sends. 404: no such ticket here. */
+  | { ok: false; status: 400 | 404 };
+
+/**
+ * Adds a public reply or an internal note to a ticket as the staff member `by.staffId` (WS-03): 1 to 20,000
+ * characters. A reply also sets the chosen status, with a history line when that changes it; a note never touches the
+ * status. The message, the status, its line and the ticket's updated time are saved together, all at the same time.
+ */
+export async function addMessage(db: WorkspaceDb, by: { staffId: string }, id: string, input: NewMessage): Promise<AddMessageResult> {
+  if (input.kind !== "reply" && input.kind !== "note") return { ok: false, status: 400 };
+  const body = messageInput(input.kind === "reply" ? "Enter a reply" : "Enter a note").safeParse(input.body.trim());
+  if (!body.success) return { ok: false, error: body.error.issues[0].message };
+  if (!isId(id)) return { ok: false, status: 404 };
+
+  return db.transaction(async (tx) => {
+    const [current] = await tx.select({ status: ticket.status }).from(ticket).where(eq(ticket.id, id)).for("update");
+    if (!current) return { ok: false as const, status: 404 as const };
+    const status = input.kind === "reply" ? statusChoices(current.status).find((choice) => choice === input.status) : current.status;
+    if (!status) return { ok: false as const, status: 400 as const };
+
+    // As in changeTicket: the clock now, after the lock, and the same time on everything written.
+    await tx
+      .update(ticket)
+      .set({ status, updatedAt: sql`clock_timestamp()` })
+      .where(eq(ticket.id, id));
+    const createdAt = sql`(select ${ticket.updatedAt} from ${ticket} where ${ticket.id} = ${id})`;
+    await tx.insert(message).values({ ticketId: id, kind: input.kind, addedBy: by.staffId, body: body.data, createdAt });
+    if (status !== current.status) {
+      await tx.insert(ticketEvent).values({
+        ticketId: id,
+        actorId: by.staffId,
+        kind: "changed",
+        field: "status",
+        fromValue: current.status,
+        toValue: status,
+        createdAt,
+      });
+    }
+    return { ok: true as const };
+  });
+}
+
 export type InboxRow = {
   id: string;
   number: number;
@@ -238,7 +289,7 @@ export async function inboxTickets(db: WorkspaceDb): Promise<InboxRow[]> {
 
 /** One entry in a ticket's thread, oldest first: a message, or a history line. */
 export type ThreadEntry =
-  | { kind: "message"; id: string; body: string; addedBy: string; at: Date }
+  | { kind: "message"; type: MessageKind; id: string; body: string; addedBy: string; at: Date }
   | { kind: "created"; id: string; actorId: string; at: Date }
   /** from and to as stored: an assignee is a user ID, null for Unassigned. */
   | { kind: "changed"; id: string; actorId: string; field: TicketField; from: string | null; to: string | null; at: Date };
@@ -265,7 +316,7 @@ export async function getTicket(db: WorkspaceDb, id: string): Promise<OpenTicket
   ]);
   // Oldest first; at the same moment a message comes before the history line it goes with.
   const thread: ThreadEntry[] = [
-    ...messages.map((m) => ({ kind: "message" as const, id: m.id, body: m.body, addedBy: m.addedBy, at: m.createdAt })),
+    ...messages.map((m) => ({ kind: "message" as const, type: m.kind, id: m.id, body: m.body, addedBy: m.addedBy, at: m.createdAt })),
     ...events.map((e): ThreadEntry =>
       e.kind === "changed"
         ? { kind: "changed", id: e.id, actorId: e.actorId, field: e.field!, from: e.fromValue, to: e.toValue, at: e.createdAt }
