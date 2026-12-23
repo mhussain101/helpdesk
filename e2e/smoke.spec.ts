@@ -46,6 +46,27 @@ function workspaceDatabases(): string[] {
 const style = (element: Locator, property: "color" | "backgroundColor" | "borderTopColor" | "boxShadow" | "fontFamily") =>
   element.evaluate((e, p) => getComputedStyle(e)[p], property);
 
+/** Opens the avatar menu (#80), where the workspace, "Your details", "Your recent sign-ins" and "Sign out" are: More on a phone. */
+async function openAccountMenu(page: Page) {
+  // Only one of the two is on screen at a time; the other is hidden from the page.
+  await page.getByRole("button", { name: /^Your account: / }).or(page.getByRole("button", { name: "More" })).click();
+  await expect(page.getByRole("menu", { name: "Your account" })).toBeVisible();
+}
+
+/** Signs out from the inbox, through the avatar menu. */
+async function signOutFromInbox(page: Page) {
+  await openAccountMenu(page);
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+}
+
+/** The inbox is open, in this workspace: its name is in the avatar menu. */
+async function expectInboxOf(page: Page, workspace: string) {
+  await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
+  await openAccountMenu(page);
+  await expect(page.getByText(workspace, { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+}
+
 async function signIn(page: Page, email: string) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
@@ -83,17 +104,17 @@ test("a new owner can sign up, verify, sign out and sign back in", { tag: ["@TC-
   expect(workspaceDatabases()).toEqual(databasesBefore);
 
   await verify(page, await linkFor(email));
-  await expect(page.getByText("Smoke Test Co", { exact: true })).toBeVisible();
+  await expectInboxOf(page, "Smoke Test Co");
   await expect(page.getByText("No tickets yet.")).toBeVisible();
   // Verifying made exactly one workspace database (TC-75-01).
   const databasesAfter = workspaceDatabases();
   expect(databasesAfter.filter((name) => !databasesBefore.includes(name))).toHaveLength(1);
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOutFromInbox(page);
   await expect(page).toHaveURL(/\/sign-in$/);
   await signIn(page, email);
   await expect(page).toHaveURL(/\/inbox$/);
-  await expect(page.getByText("Smoke Test Co", { exact: true })).toBeVisible();
+  await expectInboxOf(page, "Smoke Test Co");
   // Signing in again and opening the inbox uses the same one.
   expect(workspaceDatabases()).toEqual(databasesAfter);
 });
@@ -179,7 +200,7 @@ test("a new owner sets up their helpdesk in three steps before the inbox opens",
   await expect(go).toBeEnabled();
   await go.click();
   await expect(page).toHaveURL(/\/inbox$/);
-  await expect(page.getByText("Smoke Test Co", { exact: true })).toBeVisible();
+  await expectInboxOf(page, "Smoke Test Co");
 
   // Done once, and never again, on either device.
   await openHere(page, "/onboarding/name");
@@ -247,7 +268,7 @@ test("the owner can send the email again after a minute, and only the newest lin
   await page.goto(firstLink);
   await expect(page).toHaveURL(/\/sign-in\?error=invalid-link/);
   await verify(page, newestLink);
-  await expect(page.getByText("Smoke Test Co", { exact: true })).toBeVisible();
+  await expectInboxOf(page, "Smoke Test Co");
 });
 
 test("a new owner who mistyped their email can change it on the holding page and verify from the new address", { tag: "@TC-42-01" }, async ({
@@ -289,7 +310,7 @@ test("a new owner who mistyped their email can change it on the holding page and
   await page.goto(firstLink);
   await expect(page).toHaveURL(/\/sign-in\?error=invalid-link/);
   await verify(page, newLink);
-  await expect(page.getByText("Smoke Test Co", { exact: true })).toBeVisible();
+  await expectInboxOf(page, "Smoke Test Co");
 });
 
 test("a forgotten password can be reset by email, which signs out other browsers and opens the inbox", { tag: "@TC-10-01" }, async ({
@@ -325,7 +346,7 @@ test("a forgotten password can be reset by email, which signs out other browsers
   await other.getByLabel("New password").fill("brand-new-horse-2");
   await other.getByRole("button", { name: "Set new password" }).click();
   await expect(other).toHaveURL(/\/inbox$/);
-  await expect(other.getByText("Smoke Test Co", { exact: true })).toBeVisible();
+  await expectInboxOf(other, "Smoke Test Co");
 
   // The browser that was signed in before the reset is signed out.
   await openHere(page, "/inbox");
@@ -462,7 +483,7 @@ test("signing up again with a known email looks like any sign-up, and that addre
   await owner.getByLabel("Password").fill(password);
   await owner.getByRole("button", { name: "Sign in" }).click();
   await expect(owner).toHaveURL(/\/inbox$/);
-  await expect(owner.getByText("Smoke Test Co", { exact: true })).toBeVisible();
+  await expectInboxOf(owner, "Smoke Test Co");
 });
 
 test("signing up with a known email holds the subdomain, and changing to a new address opens that workspace", { tag: ["@TC-44-01", "@TC-76-02"] }, async ({
@@ -507,8 +528,10 @@ test("signing up with a known email holds the subdomain, and changing to a new a
 
   // The new address's link opens the kept workspace, and the kept password signs in.
   await verify(other, await linkFor(mine));
+  await openAccountMenu(other);
   await expect(other.getByText("Kept Form Co", { exact: true })).toBeVisible();
-  await expect(other.getByRole("banner").getByText(`${address}.localhost`)).toBeVisible();
+  await expect(other.getByText(`${address}.localhost`, { exact: true })).toBeVisible();
+  await other.keyboard.press("Escape");
   const again = await (await browser.newContext()).newPage();
   await again.goto(`${site(address)}/sign-in`);
   await again.getByLabel("Email").fill(mine);
@@ -518,7 +541,7 @@ test("signing up with a known email holds the subdomain, and changing to a new a
 
   // The known email's own account is as it was.
   await openHere(page, "/inbox");
-  await expect(page.getByText("Smoke Test Co", { exact: true })).toBeVisible();
+  await expectInboxOf(page, "Smoke Test Co");
 });
 
 test("the holding page asks a signed-out visitor to sign in to continue", { tag: "@TC-4-03" }, async ({ page }) => {
@@ -733,7 +756,8 @@ test("the owner chooses their subdomain and sees it in the inbox",{ tag: ["@TC-7
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
   await verify(page, await linkFor(email));
-  await expect(page.getByRole("banner").getByText(`${mine}.localhost`)).toBeVisible();
+  await openAccountMenu(page);
+  await expect(page.getByText(`${mine}.localhost`, { exact: true })).toBeVisible();
 });
 
 test("sign-up pre-selects the browser's timezone and the owner can pick another", { tag: "@TC-8-01" }, async ({ browser }: { browser: Browser }) => {
@@ -836,7 +860,7 @@ test("staff stay signed in after closing the browser", { tag: "@TC-13-01" }, asy
   const restarted = await (await browser.newContext({ storageState: state })).newPage();
   await restarted.goto(inbox);
   await expect(restarted).toHaveURL(/\/inbox$/);
-  await expect(restarted.getByText("Smoke Test Co", { exact: true })).toBeVisible();
+  await expectInboxOf(restarted, "Smoke Test Co");
 });
 
 test("the landing page and sign-in show the new look in dark mode, with fonts from our own domain", { tag: "@TC-49-01" }, async ({
@@ -916,7 +940,7 @@ test("the holding page offers a support email to the person who signed up and to
   await expect(support()).toHaveAttribute("href", "mailto:support@chatnow.help");
 });
 
-test("the inbox links to your recent sign-ins, which lists sign-ins, a wrong password and a sign-out, newest first", { tag: "@TC-43-01" }, async ({
+test("the avatar menu links to your recent sign-ins, which lists sign-ins, a wrong password and a sign-out, newest first", { tag: "@TC-43-01" }, async ({
   browser,
 }: {
   browser: Browser;
@@ -935,7 +959,7 @@ test("the inbox links to your recent sign-ins, which lists sign-ins, a wrong pas
   // The verification link signs this browser in.
   await verify(page, await linkFor(email));
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOutFromInbox(page);
   await expect(page).toHaveURL(/\/sign-in$/);
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill("wrong-horse-9");
@@ -944,7 +968,8 @@ test("the inbox links to your recent sign-ins, which lists sign-ins, a wrong pas
   await signIn(page, email);
   await expect(page).toHaveURL(/\/inbox$/);
 
-  await page.getByRole("link", { name: "Your recent sign-ins" }).click();
+  await openAccountMenu(page);
+  await page.getByRole("menuitem", { name: "Your recent sign-ins" }).click();
   await expect(page).toHaveURL(/\/recent-sign-ins$/);
   await expect(page.getByRole("heading", { name: "Your recent sign-ins" })).toBeVisible();
   await expect(page.getByText("Times are in Europe/London.")).toBeVisible();
@@ -1142,4 +1167,329 @@ test("the sign-up page shows the violet panel beside the form on a desktop and a
   await expect(darkPill).toBeVisible();
   expect(await style(darkPill, "color")).toBe("rgb(134, 239, 172)");
   expect(await style(darkPill, "backgroundColor")).toBe("rgb(15, 42, 26)");
+});
+
+test("the inbox is the app's frame: a rail and avatar menu on a computer, a bottom bar with More on a phone", { tag: "@TC-80-01" }, async ({
+  page,
+}) => {
+  const email = `frame-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 860 });
+  const subdomain = await signUp(page, email);
+  // Onboarding names the owner Priya Shah.
+  await verify(page, await linkFor(email));
+
+  // 1280 px: the rail, then the list pane and the main pane side by side.
+  const rail = page.getByRole("navigation", { name: "Main" });
+  await expect(rail.getByRole("img", { name: "ChatNow" })).toBeVisible();
+  await expect(rail.getByRole("link")).toHaveCount(2);
+  await expect(rail.getByRole("link", { name: "Customers" })).not.toHaveAttribute("aria-current");
+  const inboxLink = rail.getByRole("link", { name: "Inbox" });
+  await expect(inboxLink).toHaveAttribute("aria-current", "page");
+  await inboxLink.hover();
+  await expect(rail.locator("span", { hasText: /^Inbox$/ })).toBeVisible();
+  const list = page.getByRole("region", { name: "Inbox" });
+  const main = page.getByRole("region", { name: "No ticket open" });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(list.getByRole("heading", { level: 1 })).toHaveText("Inbox");
+  await expect(list.getByText("No tickets yet.")).toBeVisible();
+  await expect(list.getByText("When customers get in touch, their requests appear here.")).toBeVisible();
+  await expect(main.getByText("No ticket open.")).toBeVisible();
+  await expect(main.getByText("Choose one from the list.")).toBeVisible();
+  expect((await rail.boundingBox())!.width).toBe(72);
+  expect((await list.boundingBox())!.width).toBe(380);
+  expect((await main.boundingBox())!.width).toBeGreaterThanOrEqual(460);
+
+  // The avatar shows the initials; its menu opens, moves and closes by keyboard, and focus returns to it.
+  const avatar = page.getByRole("button", { name: "Your account: Priya Shah" });
+  await expect(avatar).toHaveText("PS");
+  await avatar.focus();
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("menu", { name: "Your account" });
+  const details = menu.getByRole("menuitem", { name: "Your details" });
+  const recent = menu.getByRole("menuitem", { name: "Your recent sign-ins" });
+  const signOut = menu.getByRole("menuitem", { name: "Sign out" });
+  await expect(details).toBeFocused();
+  for (const text of ["Priya Shah", email, "Smoke Test Co", `${subdomain}.localhost`]) {
+    await expect(page.getByText(text, { exact: true })).toBeVisible();
+  }
+  await page.keyboard.press("ArrowUp");
+  await expect(signOut).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(details).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(avatar).toBeFocused();
+  await expect(avatar).toHaveCSS("outline-style", "solid");
+  await expect(avatar).toHaveCSS("outline-width", "2px");
+
+  // Your recent sign-ins opens from the menu.
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(recent).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/recent-sign-ins$/);
+  await page.getByRole("link", { name: "Back to inbox" }).click();
+  await expect(page).toHaveURL(/\/inbox$/);
+
+  // Dark mode comes from the tokens: the panes take the dark surface.
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(list).toHaveCSS("background-color", "rgb(28, 24, 41)");
+  await page.emulateMedia({ colorScheme: "light" });
+
+  // 800 px: one pane beside the rail.
+  await page.setViewportSize({ width: 800, height: 900 });
+  await expect(rail).toBeVisible();
+  await expect(list).toBeVisible();
+  await expect(main).toBeHidden();
+
+  // 375 px: no rail, a 64 px bottom bar with Inbox, Customers and More, and More holds the avatar menu's items.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(avatar).toBeHidden();
+  const bar = page.getByRole("navigation", { name: "Main" });
+  expect((await bar.boundingBox())!.height).toBe(64);
+  await expect(bar.getByRole("link", { name: "Inbox" })).toHaveAttribute("aria-current", "page");
+  await expect(bar.getByRole("link", { name: "Customers" })).toBeVisible();
+  await expect(list.getByText("No tickets yet.")).toBeVisible();
+  await bar.getByRole("button", { name: "More" }).click();
+  for (const text of ["Priya Shah", email, "Smoke Test Co", `${subdomain}.localhost`]) {
+    await expect(page.getByText(text, { exact: true })).toBeVisible();
+  }
+  await expect(menu.getByRole("menuitem", { name: "Your details" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Your recent sign-ins" })).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
+});
+
+test("a staff member changes their name and phone in Your details, and the avatar shows them at once", { tag: "@TC-81-01" }, async ({
+  page,
+}) => {
+  const email = `details-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await signUp(page, email);
+  // Onboarding names the owner Priya Shah and skips the phone.
+  await verify(page, await linkFor(email));
+
+  // The sheet opens from the avatar menu with the names, no phone, and no email or team size to change.
+  const avatar = page.getByRole("button", { name: "Your account: Priya Shah" });
+  await avatar.click();
+  await page.getByRole("menuitem", { name: "Your details" }).click();
+  const sheet = page.getByRole("dialog", { name: "Your details" });
+  await expect(sheet).toBeVisible();
+  expect((await sheet.boundingBox())!.width).toBe(480);
+  const firstName = sheet.getByLabel("First name");
+  const surname = sheet.getByLabel("Surname");
+  const country = sheet.getByLabel("Country");
+  const number = sheet.getByLabel("Number");
+  await expect(firstName).toBeFocused();
+  await expect(firstName).toHaveValue("Priya");
+  await expect(surname).toHaveValue("Shah");
+  await expect(country).toHaveValue("GB");
+  await expect(number).toHaveValue("");
+  await expect(sheet.getByRole("textbox")).toHaveCount(3);
+  await expect(sheet.getByText(email)).toHaveCount(0);
+  await expect(sheet.getByText(/team/i)).toHaveCount(0);
+
+  // Onboarding's rules and words: every bad field is refused, nothing typed is lost, focus goes to the first.
+  await firstName.fill("  ");
+  await number.fill("030 1234567");
+  await sheet.getByRole("button", { name: "Save changes" }).click();
+  await expect(sheet.getByText("Enter your first name")).toBeVisible();
+  await expect(sheet.getByText("Enter a valid phone number")).toBeVisible();
+  await expect(firstName).toBeFocused();
+  await expect(number).toHaveValue("030 1234567");
+  await firstName.fill("a".repeat(51));
+  await sheet.getByRole("button", { name: "Save changes" }).click();
+  await expect(sheet.getByText("Use 50 characters or fewer")).toBeVisible();
+
+  // A good save shuts the sheet, and the avatar and its menu show the new name at once.
+  await firstName.fill("Aisha");
+  await surname.fill("Khan");
+  await number.fill("020 7946 0000");
+  await sheet.getByRole("button", { name: "Save changes" }).click();
+  await expect(sheet).toHaveCount(0);
+  const renamed = page.getByRole("button", { name: "Your account: Aisha Khan" });
+  await expect(renamed).toHaveText("AK");
+  await expect(renamed).toBeFocused();
+  await renamed.click();
+  await expect(page.getByRole("menu", { name: "Your account" })).toBeVisible();
+  await expect(page.getByText("Aisha Khan", { exact: true })).toBeVisible();
+
+  // The saved phone opens with its own country; another country's number is saved for that country.
+  await page.getByRole("menuitem", { name: "Your details" }).click();
+  await expect(number).toHaveValue("+44 20 7946 0000");
+  await expect(country).toHaveValue("GB");
+  await country.selectOption("DE");
+  await number.fill("030 1234567");
+  await sheet.getByRole("button", { name: "Save changes" }).click();
+  await expect(sheet).toHaveCount(0);
+  await renamed.click();
+  await page.getByRole("menuitem", { name: "Your details" }).click();
+  await expect(country).toHaveValue("DE");
+  await expect(number).toHaveValue("+49 30 1234567");
+
+  // Cancel and Escape change nothing.
+  await surname.fill("Changed");
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(renamed).toBeFocused();
+  await renamed.click();
+  await page.getByRole("menuitem", { name: "Your details" }).click();
+  await expect(surname).toHaveValue("Khan");
+  await surname.fill("Changed");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(renamed).toHaveText("AK");
+
+  // Clearing the phone removes it; it stays gone after a reload.
+  await renamed.click();
+  await page.getByRole("menuitem", { name: "Your details" }).click();
+  await number.fill("");
+  await sheet.getByRole("button", { name: "Save changes" }).click();
+  await expect(sheet).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("button", { name: "Your account: Aisha Khan" }).click();
+  await page.getByRole("menuitem", { name: "Your details" }).click();
+  await expect(number).toHaveValue("");
+  await sheet.getByRole("button", { name: "Close" }).click();
+
+  // On a phone it opens from More, full screen.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Your details" }).click();
+  await expect(sheet).toBeVisible();
+  expect((await sheet.boundingBox())!.width).toBe(375);
+  await expect(firstName).toHaveValue("Aisha");
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("button", { name: "More" })).toBeFocused();
+});
+
+test("an owner adds a customer, finds them in the list and opens their page", { tag: "@TC-82-01" }, async ({ page }) => {
+  const email = `customers-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await signUp(page, email);
+  await verify(page, await linkFor(email));
+
+  // Customers joins the rail; the empty list says how customers arrive, and there's no search box yet.
+  const rail = page.getByRole("navigation", { name: "Main" });
+  await rail.getByRole("link", { name: "Customers" }).click();
+  await expect(page).toHaveURL(/\/customers$/);
+  await expect(rail.getByRole("link", { name: "Customers" })).toHaveAttribute("aria-current", "page");
+  const list = page.getByRole("region", { name: "Customers", exact: true });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Customers");
+  await expect(list.getByText("No customers yet.")).toBeVisible();
+  await expect(list.getByText("Customers are added when you create a ticket, or here.")).toBeVisible();
+  await expect(page.getByRole("searchbox")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "No customer open" }).getByText("No customer open.")).toBeVisible();
+
+  // The sheet: 480 px from the right, Email first, the phone on United Kingdom here. Cancel and Escape save nothing.
+  const newCustomer = list.getByRole("button", { name: "New customer" });
+  await expect(newCustomer).toHaveCount(2); // in the header and on the empty list
+  await newCustomer.first().click();
+  const sheet = page.getByRole("dialog", { name: "New customer" });
+  await expect(sheet).toBeVisible();
+  expect((await sheet.boundingBox())!.width).toBe(480);
+  const emailField = sheet.getByLabel("Email");
+  const nameField = sheet.getByLabel("Name");
+  const country = sheet.getByLabel("Country");
+  const number = sheet.getByLabel("Number");
+  await expect(emailField).toBeFocused();
+  await expect(country).toHaveValue("GB");
+  await expect(sheet.getByText("Shown instead of the email when there is one.")).toBeVisible();
+  await emailField.fill("nobody@example.com");
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await expect(sheet).toHaveCount(0);
+  await newCustomer.first().click();
+  await expect(emailField).toHaveValue("");
+  await emailField.fill("nobody@example.com");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(list.getByText("No customers yet.")).toBeVisible();
+
+  // Each bad field is refused under itself, nothing typed is lost, and focus goes to the first.
+  await newCustomer.first().click();
+  await nameField.fill("a".repeat(101));
+  await number.fill("030 1234567");
+  await sheet.getByRole("button", { name: "Add customer" }).click();
+  await expect(sheet.getByText("Enter a valid email address")).toBeVisible();
+  await expect(sheet.getByText("Use 100 characters or fewer")).toBeVisible();
+  await expect(sheet.getByText("Enter a valid phone number")).toBeVisible();
+  await expect(emailField).toBeFocused();
+  await expect(nameField).toHaveValue("a".repeat(101));
+  await expect(number).toHaveValue("030 1234567");
+  await emailField.fill("priya-at-example.com");
+  await nameField.fill("Priya Shah");
+  await number.fill("020 7946 0000");
+  await sheet.getByRole("button", { name: "Add customer" }).click();
+  await expect(sheet.getByText("Use 100 characters or fewer")).toHaveCount(0);
+  await expect(sheet.getByText("Enter a valid phone number")).toHaveCount(0);
+  await expect(sheet.getByText("Enter a valid email address")).toBeVisible();
+
+  // Added: the sheet shuts, the customer is selected in the list and their page opens.
+  await emailField.fill("Priya@Example.com");
+  await sheet.getByRole("button", { name: "Add customer" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(/\/customers\/[0-9a-f-]{36}$/);
+  const priyaUrl = page.url();
+  const priya = page.getByRole("region", { name: "Priya Shah" });
+  await expect(priya.getByRole("heading", { level: 1 })).toHaveText("Priya Shah");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(priya.getByText(/^Customer since \d{1,2} [A-Z][a-z]{2,3}$/)).toBeVisible();
+  await expect(priya.getByText("priya@example.com")).toBeVisible();
+  await expect(priya.getByText("+44 20 7946 0000")).toBeVisible();
+  await expect(priya.getByText("No tickets yet")).toBeVisible();
+  await expect(list.getByRole("link", { name: /^Priya Shah/ })).toHaveAttribute("aria-current", "page");
+  await expect(list.getByText("1–1 of 1")).toBeVisible();
+  await expect(list.getByRole("link", { name: "Next" })).toHaveCount(0);
+  await expect(list.getByRole("link", { name: "Previous" })).toHaveCount(0);
+
+  // With no name, the email stands in; the list is sorted by name.
+  await list.getByRole("button", { name: "New customer" }).click();
+  await emailField.fill("aaron@example.com");
+  await sheet.getByRole("button", { name: "Add customer" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("aaron@example.com");
+  await expect(list.getByRole("listitem")).toHaveText([/^aaron@example\.com/, /^Priya Shah/]);
+  await expect(list.getByText("1–2 of 2")).toBeVisible();
+
+  // A used email, in any case, is refused with a link that opens that customer.
+  await list.getByRole("button", { name: "New customer" }).click();
+  await emailField.fill("PRIYA@example.com");
+  await sheet.getByRole("button", { name: "Add customer" }).click();
+  await expect(sheet.getByText("Another customer has that email.")).toBeVisible();
+  await expect(emailField).toHaveValue("PRIYA@example.com");
+  await sheet.getByRole("link", { name: "Open customer" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(priyaUrl);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Priya Shah");
+
+  // A customer this workspace hasn't got isn't found.
+  await openHere(page, "/customers/00000000-0000-4000-8000-000000000000");
+  await expect(page.getByText("This page could not be found.")).toBeVisible();
+  await expect(page.getByText("Priya Shah")).toHaveCount(0);
+
+  // The phone's country starts on the visitor's, from their IP address.
+  await page.setExtraHTTPHeaders({ "x-vercel-ip-country": "FR" });
+  await page.goto(priyaUrl);
+  await list.getByRole("button", { name: "New customer" }).click();
+  await expect(country).toHaveValue("FR");
+  await sheet.getByRole("button", { name: "Close" }).click();
+
+  // On a phone the customer's page fills the screen with a "Customers" back link, then the list does; the sheet
+  // is full screen.
+  await page.setViewportSize({ width: 375, height: 812 });
+  const bar = page.getByRole("navigation", { name: "Main" });
+  await expect(bar.getByRole("link", { name: "Customers" })).toHaveAttribute("aria-current", "page");
+  await expect(list).toBeHidden();
+  expect((await priya.boundingBox())!.width).toBe(375);
+  await priya.getByRole("link", { name: "Customers" }).click();
+  await expect(page).toHaveURL(/\/customers$/);
+  await expect(list).toBeVisible();
+  expect((await list.boundingBox())!.width).toBe(375);
+  await list.getByRole("link", { name: /^Priya Shah/ }).click();
+  await expect(priya.getByRole("heading", { level: 1 })).toHaveText("Priya Shah");
+  await priya.getByRole("link", { name: "Customers" }).click();
+  await list.getByRole("button", { name: "New customer" }).click();
+  expect((await sheet.boundingBox())!.width).toBe(375);
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(sheet).toHaveCount(0);
 });

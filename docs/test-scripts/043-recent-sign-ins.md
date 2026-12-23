@@ -4,23 +4,23 @@ Release: R1b · Requirements: D8, D9, baseline §1b (sign-in audit rows)
 Every sign-in, failed sign-in and sign-out is recorded with its time, IP address and browser: "Signed in" (password,
 the verification link, or the sign-in after a password reset), "Wrong password", "Sign-in refused: account locked",
 "Signed out", "Signed out after 12 hours idle" and "Signed out: password reset". A wrong password for an email with no
-account writes nothing. "Your recent sign-ins", linked from the inbox header, shows the signed-in person's own last 10,
+account writes nothing. "Your recent sign-ins", in the avatar menu (#80), shows the signed-in person's own last 10,
 newest first, with times in the workspace timezone. The integration tests cover every event through the real paths,
 the 12 hours idle with a fake clock, the reset, the limit of 10 and that no one sees another person's events.
 
-## TC-43-01 — The inbox links to your recent sign-ins, which lists sign-ins, a wrong password and a sign-out, newest first
+## TC-43-01 — The avatar menu links to your recent sign-ins, which lists sign-ins, a wrong password and a sign-out, newest first
 Type: Playwright
-Playwright: the inbox links to your recent sign-ins, which lists sign-ins, a wrong password and a sign-out, newest first
+Playwright: the avatar menu links to your recent sign-ins, which lists sign-ins, a wrong password and a sign-out, newest first
 
 Preconditions: A fresh sign-up with qa+r{N}-tc4301@<test mailbox> and workspace name qa-r{N}-tc4301, in Chrome on
 a Mac. Note the workspace timezone you pick.
 
 Steps:
 1. Open the verification link in the same browser, and go through "Set up your helpdesk" to the inbox.
-2. Click "Sign out".
+2. Open the avatar menu and click "Sign out".
 3. Enter the address and a wrong password, and click "Sign in".
 4. Enter the right password and click "Sign in".
-5. In the inbox header, click "Your recent sign-ins".
+5. Open the avatar menu and click "Your recent sign-ins".
 
 Expected: The page "Your recent sign-ins" says the times are in the workspace timezone and lists, newest first:
 "Signed in", "Wrong password", "Signed out", "Signed in". Each row shows today's date and the time you did that step
@@ -35,7 +35,7 @@ computer. A phone, signed out.
 Steps:
 1. On the phone, sign in to the same account and see the inbox.
 2. On the computer, sign out, click "Forgot your password?", and reset the password with the emailed link.
-3. On the computer, in the inbox header, click "Your recent sign-ins".
+3. On the computer, open the avatar menu and click "Your recent sign-ins".
 
 Expected: Newest first: "Signed in" (the computer, after the reset), "Signed out: password reset" with the phone's
 browser (e.g. "Safari on iOS") and IP address, then "Signed out" (the computer, step 2), then "Signed in" (the

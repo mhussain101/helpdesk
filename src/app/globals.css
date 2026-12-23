@@ -34,6 +34,9 @@
   --color-note-fill: #fffbeb;
   --color-note-edge: #fde68a;
   --color-note-text: #92400e;
+  --color-pill-new: #ede9fe;
+  --color-pill-new-text: #5b21b6;
+  --color-scrim: rgba(28, 21, 48, 0.32);
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display: var(--font-space-grotesk), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
@@ -48,6 +51,8 @@
 /* Tailwind writes theme shadows into its utilities, so the card's shadow (light only) is a plain variable. */
 :root {
   --card-shadow: 0 8px 30px rgba(60, 30, 120, 0.1);
+  /* Menus and side sheets inside the app; in dark mode their 1 px line border is the ring. */
+  --float-shadow: 0 12px 40px rgba(28, 21, 48, 0.18);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -79,9 +84,13 @@
     --color-note-fill: #2b2410;
     --color-note-edge: #7c5e14;
     --color-note-text: #fcd34d;
+    --color-pill-new: #2a1f4a;
+    --color-pill-new-text: #c4b5fd;
+    --color-scrim: rgba(0, 0, 0, 0.55);
 
     /* A card alone on a page can't show a shadow on a dark page: it gets the card-edge border instead. */
     --card-shadow: none;
+    --float-shadow: none;
     color-scheme: dark;
   }
 }
