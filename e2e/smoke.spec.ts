@@ -91,6 +91,14 @@ async function verify(page: Page, link: string) {
   await onboard(page);
 }
 
+/** The phone field shows the country as its flag, really drawn, and its code. */
+async function expectCountryShown(on: Page | Locator, country: string, code: string) {
+  await expect(on.getByText(code, { exact: true })).toBeVisible();
+  const flag = on.locator(`img[src="/flags/${country}.svg"]`);
+  await expect(flag).toBeVisible();
+  await expect.poll(() => flag.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+}
+
 test("a new owner can sign up, verify, sign out and sign back in", { tag: ["@TC-0-01", "@TC-75-01"] }, async ({ page }) => {
   const email = `owner-${Date.now()}@example.com`;
   const databasesBefore = workspaceDatabases();
@@ -168,6 +176,12 @@ test("a new owner sets up their helpdesk in three steps before the inbox opens",
   const country = page.getByRole("combobox", { name: "Country" });
   const number = page.getByRole("textbox", { name: "Number" });
   await expect(country).toHaveValue("GB");
+  await expectCountryShown(page, "GB", "+44");
+  // By keyboard, the focus ring shows round the flag and code: the list over them is invisible.
+  await number.focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(country).toBeFocused();
+  await expect(country.locator("+ div")).toHaveCSS("outline-style", "solid");
   await number.fill("12345");
   await number.press("Enter");
   await expect(page.getByText("Enter a valid phone number")).toBeVisible();
@@ -177,6 +191,7 @@ test("a new owner sets up their helpdesk in three steps before the inbox opens",
   await Promise.all([page.waitForResponse((r) => r.request().method() === "POST"), next(page).click()]);
   await expect(page.getByText("Enter a valid phone number")).toBeVisible();
   await country.selectOption("DE");
+  await expectCountryShown(page, "DE", "+49");
   await next(page).click();
 
   // Step 3: Go to your inbox waits for a team size.
@@ -189,7 +204,7 @@ test("a new owner sets up their helpdesk in three steps before the inbox opens",
   await page.getByRole("link", { name: "Back" }).click();
   await expect(page).toHaveURL(/\/onboarding\/phone$/);
   await expect(country).toHaveValue("DE");
-  await expect(number).toHaveValue("+49 30 1234567");
+  await expect(number).toHaveValue("030 1234567");
   await page.getByRole("link", { name: "Back" }).click();
   await expect(page.getByLabel("First name")).toHaveValue("Priya");
   await expect(page.getByLabel("Surname")).toHaveValue("Shah");
@@ -1316,7 +1331,7 @@ test("a staff member changes their name and phone in Your details, and the avata
 
   // The saved phone opens with its own country; another country's number is saved for that country.
   await page.getByRole("menuitem", { name: "Your details" }).click();
-  await expect(number).toHaveValue("+44 20 7946 0000");
+  await expect(number).toHaveValue("020 7946 0000");
   await expect(country).toHaveValue("GB");
   await country.selectOption("DE");
   await number.fill("030 1234567");
@@ -1325,7 +1340,8 @@ test("a staff member changes their name and phone in Your details, and the avata
   await renamed.click();
   await page.getByRole("menuitem", { name: "Your details" }).click();
   await expect(country).toHaveValue("DE");
-  await expect(number).toHaveValue("+49 30 1234567");
+  await expect(number).toHaveValue("030 1234567");
+  await expectCountryShown(sheet, "DE", "+49");
 
   // Cancel and Escape change nothing.
   await surname.fill("Changed");
@@ -1436,7 +1452,7 @@ test("an owner adds a customer, finds them in the list and opens their page", { 
   await expect(priya.getByText(/^Customer since \d{1,2} [A-Z][a-z]{2,3}$/)).toBeVisible();
   await expect(priya.getByText("priya@example.com")).toBeVisible();
   await expect(priya.getByLabel("Country")).toHaveValue("GB");
-  await expect(priya.getByLabel("Number")).toHaveValue("+44 20 7946 0000");
+  await expect(priya.getByLabel("Number")).toHaveValue("020 7946 0000");
   await expect(priya.getByText("No tickets yet")).toBeVisible();
   await expect(list.getByRole("link", { name: /^Priya Shah/ })).toHaveAttribute("aria-current", "page");
   await expect(list.getByText("1–1 of 1")).toBeVisible();
@@ -1525,7 +1541,8 @@ test("an owner edits a customer, then emails or copies their address", { tag: "@
   await expect(details.getByLabel("Name")).toHaveValue("Priya Shah");
   await expect(details.getByLabel("Email")).toHaveValue("priya@example.com");
   await expect(details.getByLabel("Country")).toHaveValue("GB");
-  await expect(details.getByLabel("Number")).toHaveValue("+44 20 7946 0000");
+  await expect(details.getByLabel("Number")).toHaveValue("020 7946 0000");
+  await expectCountryShown(details, "GB", "+44");
   await expect(details.getByText("Created")).toBeVisible();
   const updated = details.locator("dd time").last();
   await expect(updated).toHaveText(/^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}$/);
@@ -1554,7 +1571,8 @@ test("an owner edits a customer, then emails or copies their address", { tag: "@
   // Opened again, the phone has its own country.
   await page.goto(priyaUrl);
   await expect(patel.getByLabel("Country")).toHaveValue("DE");
-  await expect(patel.getByLabel("Number")).toHaveValue("+49 30 1234567");
+  await expect(patel.getByLabel("Number")).toHaveValue("030 1234567");
+  await expectCountryShown(patel, "DE", "+49");
 
   // Clearing the name lets the email stand in everywhere; clearing the phone removes it.
   await patel.getByLabel("Name").fill("");

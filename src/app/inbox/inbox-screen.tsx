@@ -34,7 +34,7 @@ import {
   type ThreadEntry,
 } from "@/features/tickets/tickets";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
-import { shownPhone } from "@/lib/phone";
+import { fullPhone } from "@/lib/phone";
 
 const title = pageTitleClass;
 
@@ -79,7 +79,7 @@ export async function InboxScreen({ id, search = {} }: { id?: string; search?: I
       id: open.customer.id,
       name: customerName(open.customer),
       email: open.customer.email,
-      phone: open.customer.phone && shownPhone(open.customer.phone).number,
+      phone: open.customer.phone && fullPhone(open.customer.phone),
     },
     others: others.map(({ updatedAt, ...other }) => ({
       ...other,

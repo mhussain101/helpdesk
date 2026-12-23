@@ -1,9 +1,15 @@
-// The phone field (#77, baseline §1j), shared by onboarding, "Your details" and customers: a country on the left and
-// the number on the right. The check is src/lib/phone.ts, on the server; this only draws the two parts. Countries
+"use client";
+
+// The phone field (#77, baseline §1j), shared by onboarding, "Your details" and customers: the country on the left, as
+// its flag and code ("+44"), and the number on the right. The list it opens names the countries. Flags are ours to
+// serve (public/flags), since Windows has no flag emoji. The check is src/lib/phone.ts, on the server; this only draws the two parts. Countries
 // come as props from server code, so the phone-number library never reaches the browser.
+import Image from "next/image";
+import { useState } from "react";
 import { FieldError, fieldBox, labelClass } from "./ui";
 
-export type PhoneCountry = { value: string; label: string };
+/** label: as the list names it, "United Kingdom (+44)". code: "+44". */
+export type PhoneCountry = { value: string; label: string; code: string };
 
 export function PhoneField({
   label = "Phone number",
@@ -26,6 +32,7 @@ export function PhoneField({
   countryName?: string;
   numberName?: string;
 }) {
+  const [chosen, setChosen] = useState(country);
   const errorId = `${numberName}-error`;
   return (
     <fieldset className="flex min-w-0 flex-col gap-1.5">
@@ -34,13 +41,19 @@ export function PhoneField({
         {optional && <span className="text-[13px] text-muted">Optional</span>}
       </legend>
       <div className="flex gap-2">
-        <div className="relative w-[44%] shrink-0">
+        {/* The list itself is invisible, over the flag and code: closed, it could only show a country's name. */}
+        <div className="relative w-31 shrink-0">
           <select
+            ref={(list) => {
+              // The browser can change it without telling React: a form starting afresh, or a reload keeping a choice.
+              if (list && list.value !== chosen) setChosen(list.value);
+            }}
             name={countryName}
             aria-label="Country"
             defaultValue={country}
+            onChange={(event) => setChosen(event.currentTarget.value)}
             autoComplete="tel-country-code"
-            className={`${fieldBox(undefined)} w-full appearance-none truncate pr-10`}
+            className="peer absolute inset-0 z-10 w-full cursor-pointer appearance-none text-base opacity-0"
           >
             {countries.map((option) => (
               <option key={option.value} value={option.value}>
@@ -48,16 +61,22 @@ export function PhoneField({
               </option>
             ))}
           </select>
-          <svg
+          <div
             aria-hidden="true"
-            viewBox="0 0 16 16"
-            className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-ink"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
+            className={`${fieldBox(undefined)} flex items-center gap-2 px-3.5 peer-focus-visible:outline-2 peer-focus-visible:outline-solid peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent-text`}
           >
-            <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+            <Image src={`/flags/${chosen}.svg`} alt="" width={24} height={16} unoptimized className="shrink-0 rounded-[2px] ring-1 ring-line" />
+            <span>{countries.find((option) => option.value === chosen)?.code}</span>
+            <svg
+              viewBox="0 0 16 16"
+              className="ml-auto size-4 shrink-0"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+            >
+              <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </div>
         </div>
         <input
           name={numberName}
