@@ -481,12 +481,19 @@ export async function getTicket(db: WorkspaceDb, id: string): Promise<OpenTicket
   return { ...found.ticket, customer: found.customer, thread };
 }
 
-export type OtherTicket = Pick<InboxRow, "id" | "number" | "subject" | "status" | "updatedAt">;
+export type CustomerTicket = Pick<InboxRow, "id" | "number" | "subject" | "status" | "updatedAt">;
+
+const customerTicketColumns = { id: ticket.id, number: ticket.number, subject: ticket.subject, status: ticket.status, updatedAt: ticket.updatedAt };
+
+/** All of a customer's tickets, whatever their status, for their page (#85): the newest first, by number (owner, 23 Dec 2026). */
+export async function customerTickets(db: WorkspaceDb, customerId: string): Promise<CustomerTicket[]> {
+  return db.select(customerTicketColumns).from(ticket).where(eq(ticket.customerId, customerId)).orderBy(desc(ticket.number));
+}
 
 /** The open ticket's customer's other tickets, whatever their status, most recently updated first (#88). */
-export async function otherTickets(db: WorkspaceDb, open: Pick<OpenTicket, "id" | "customerId">): Promise<OtherTicket[]> {
+export async function otherTickets(db: WorkspaceDb, open: Pick<OpenTicket, "id" | "customerId">): Promise<CustomerTicket[]> {
   return db
-    .select({ id: ticket.id, number: ticket.number, subject: ticket.subject, status: ticket.status, updatedAt: ticket.updatedAt })
+    .select(customerTicketColumns)
     .from(ticket)
     .where(and(eq(ticket.customerId, open.customerId), ne(ticket.id, open.id)))
     .orderBy(desc(ticket.updatedAt), desc(ticket.number));

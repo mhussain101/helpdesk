@@ -7,9 +7,14 @@ import type { KnownCustomer } from "@/features/tickets/tickets";
 
 const looksLikeEmail = (text: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text.trim());
 
-/** The customer with this email as it's typed: undefined until it looks like an email, null for a new customer. */
-export function useKnownCustomer(email: string) {
-  const [known, setKnown] = useState<{ email: string; customer: KnownCustomer | null }>();
+/**
+ * The customer with this email as it's typed: undefined until it looks like an email, null for a new customer.
+ * already: whose email the field opens with, if the page knows, so they are recognised at once.
+ */
+export function useKnownCustomer(email: string, already?: KnownCustomer & { email: string }) {
+  const [known, setKnown] = useState<{ email: string; customer: KnownCustomer | null } | undefined>(
+    already && { email: already.email, customer: already },
+  );
   useEffect(() => {
     if (!looksLikeEmail(email)) return;
     let current = true;

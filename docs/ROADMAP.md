@@ -91,7 +91,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] Two-factor (TOTP) for staff, recovery codes (IAM-02, D75)
 - [ ] Groups and per-agent ticket scope (ADM-01, IAM-06)
 - [ ] Your devices, new-device emails, signing others out, and admins resetting or setting an agent's password (baseline §1g)
-- [ ] A personal time zone in "Your details" (baseline §1g)
+- [ ] A personal time zone and date format in "Your details" (baseline §1g)
 - [ ] Collision detection (WS-04) and followers (baseline §1e)
 - [ ] Transfer ownership, and Delete workspace with 30 days to restore (baseline §1f)
 
