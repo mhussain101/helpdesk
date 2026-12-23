@@ -5,10 +5,14 @@ import { getDb } from "@/db/client";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import {
   addMessage,
+  changeCustomer,
   changeTicket,
   createTicket,
   knownCustomer,
   workspaceStaff,
+  type ChosenCustomer,
+  type CustomerErrors,
+  type KnownCustomer,
   type NewMessage,
   type NewTicketInput,
   type TicketChange,
@@ -45,7 +49,7 @@ export async function createTicketAction(_prev: NewTicketState, formData: FormDa
 }
 
 /** "Known customer: Priya Shah" under the email as it is typed, from the signed-in staff member's own workspace. */
-export async function knownCustomerAction(email: string): Promise<{ name: string } | null> {
+export async function knownCustomerAction(email: string): Promise<KnownCustomer | null> {
   const { db } = await requireWorkspace();
   return knownCustomer(db, email);
 }
@@ -65,6 +69,23 @@ export async function changeTicketAction(id: string, change: TicketChange): Prom
   if (!result.ok) {
     if ("status" in result) throw new Error(`Bad request (${result.status}): that change can't be made to ticket ${id}.`);
     return { error: result.error };
+  }
+  if (result.changed) refresh();
+  return {};
+}
+
+/**
+ * Moves a ticket in the signed-in staff member's own workspace to another customer, as them (#88), then redraws the
+ * screen so the panel, the thread and the inbox row show it. A bad email or name comes back as its field's error.
+ * Another workspace's customer or ticket is a bad request: it is refused and nothing changes.
+ */
+export async function changeCustomerAction(id: string, to: ChosenCustomer): Promise<{ fieldErrors?: CustomerErrors }> {
+  const { db, staff } = await requireWorkspace();
+  const chosen = "customerId" in to ? { customerId: String(to.customerId) } : { email: String(to.email), name: String(to.name) };
+  const result = await changeCustomer(db, { staffId: staff.id }, id, chosen);
+  if (!result.ok) {
+    if ("status" in result) throw new Error(`Bad request (${result.status}): ticket ${id} can't be moved to that customer.`);
+    return { fieldErrors: result.fieldErrors };
   }
   if (result.changed) refresh();
   return {};

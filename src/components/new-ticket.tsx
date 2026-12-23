@@ -5,8 +5,9 @@
 // shut it and save nothing. After creating, the sheet shuts and the ticket opens.
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState } from "react";
-import { createTicketAction, knownCustomerAction, type NewTicketState } from "@/features/tickets/actions";
+import { createTicketAction, type NewTicketState } from "@/features/tickets/actions";
 import { PRIORITY_LABELS } from "@/features/tickets/labels";
+import { knownCustomerLine, useKnownCustomer } from "./known-customer";
 import { closeSheetOf, SideSheet } from "./side-sheet";
 import { Field, outlineButtonClass, SelectField, smallButtonClass, SubmitButton, TextAreaField } from "./ui";
 
@@ -40,27 +41,6 @@ export function NewTicket(props: NewTicketProps) {
   );
 }
 
-const looksLikeEmail = (text: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text.trim());
-
-/** Whose email this is as it's typed: undefined until it looks like an email, null for a new customer. */
-function useKnownCustomer(email: string) {
-  const [known, setKnown] = useState<{ email: string; customer: { name: string } | null }>();
-  useEffect(() => {
-    if (!looksLikeEmail(email)) return;
-    let current = true;
-    const timer = setTimeout(async () => {
-      const customer = await knownCustomerAction(email);
-      if (current) setKnown({ email, customer });
-    }, 250);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [email]);
-  // An answer for an email no longer in the field counts for nothing.
-  return known && known.email === email ? known.customer : undefined;
-}
-
 function NewTicketForm({ staff, you }: NewTicketProps) {
   const [state, formAction, pending] = useActionState(createTicketAction, {
     values: { email: "", name: "", subject: "", message: "", priority: "normal", assignee: you.id },
@@ -80,15 +60,6 @@ function NewTicketForm({ staff, you }: NewTicketProps) {
     } else form.current.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [state, router]);
 
-  const customerLine =
-    known === undefined ? undefined : known ? (
-      <span className="text-success">
-        Known customer: <strong className="font-semibold">{known.name}</strong>
-      </span>
-    ) : (
-      "New customer: they're added when you create the ticket."
-    );
-
   return (
     <form ref={form} action={formAction} noValidate className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-1 flex-col gap-4.5 overflow-y-auto px-6 py-5">
@@ -101,7 +72,7 @@ function NewTicketForm({ staff, you }: NewTicketProps) {
           required
           defaultValue={state.values.email}
           onChange={(event) => setEmail(event.currentTarget.value)}
-          hint={customerLine}
+          hint={knownCustomerLine(known, "New customer: they're added when you create the ticket.")}
           live
           // Once the email typed since is looked up, its answer replaces an earlier refusal.
           error={known === undefined ? state.fieldErrors.email : undefined}

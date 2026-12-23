@@ -292,6 +292,13 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
 
 - **Customer panel** (beside an open ticket): the name, email and phone (read-only), then their other tickets
   (number, subject, status, date), with **Open customer** and **Change customer**.
+  - Words (owner, 23 Dec 2026): titled "Customer"; "Other tickets", most recently updated first with the time written
+    as in the inbox, Solved ones too, or "No other tickets". No phone: no line. No name: the email is the title, once.
+  - **Change customer** (owner, 23 Dec 2026) puts a form in place of their details: Customer email, as in New ticket
+    ("New customer: they're added when you change the customer."), then **Change customer** and **Cancel**. Escape
+    cancels; the cursor goes back to Change customer. The same customer changes nothing.
+  - The customer's messages on the ticket then carry the new customer's name, and the history line reads "changed
+    customer from **Sam Lee** to **Priya Shah**".
 - **Customers** in the rail puts the Customers list in the list pane and the customer's page in the main pane:
   "Customer since 3 Oct" and the name as `h1`; then the details form (Name (optional), Email, Phone (optional),
   **Save changes**) beside their tickets as a table (#, Subject, Status, Updated), with a **New ticket** outline

@@ -3,11 +3,11 @@
 // the subject as the screen's h1, then the Status, Priority and Assignee menus, 36 px in a row (full width and 44 px
 // on a phone). Each menu saves as soon as a value is chosen; Edit turns the subject into a field in place, where Enter
 // or Save subject saves it and Escape or Cancel leaves it as it was. The server writes the history line.
-import { useEffect, useOptimistic, useRef, useState, useTransition, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { changeTicketAction } from "@/features/tickets/actions";
 import { PRIORITY_LABELS, STATUS_LABELS, statusChoices, type TicketPriority, type TicketStatus } from "@/features/tickets/labels";
-import type { TicketField } from "@/features/tickets/tickets";
-import { FieldError, fieldBox, labelClass, pageTitleClass, smallButtonClass } from "./ui";
+import type { HeaderField } from "@/features/tickets/tickets";
+import { FieldError, fieldBox, labelClass, pageTitleClass, smallButtonClass, textButtonClass } from "./ui";
 
 export type TicketHeaderProps = {
   id: string;
@@ -20,10 +20,11 @@ export type TicketHeaderProps = {
   assigneeId: string | null;
   /** The Assignee menu after "Unassigned": the workspace's staff (and a former one still assigned). */
   assignees: { id: string; name: string }[];
+  /** After the menus: the button that opens the customer panel under 1280 px (#88). */
+  children?: ReactNode;
 };
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
-const textButton = `inline-flex h-9 items-center rounded-full px-2 text-sm leading-none font-semibold text-accent-text hover:text-accent-text-hover max-md:h-11 ${focusRing}`;
 
 export function TicketHeader(props: TicketHeaderProps) {
   const { id, number, created, subject } = props;
@@ -51,7 +52,7 @@ export function TicketHeader(props: TicketHeaderProps) {
             #{number} · created <time dateTime={created.iso}>{created.date}</time> by {created.by}
           </p>
           {!editing && (
-            <button ref={editButton} type="button" onClick={() => setEditing(true)} className={textButton}>
+            <button ref={editButton} type="button" onClick={() => setEditing(true)} className={textButtonClass}>
               Edit
             </button>
           )}
@@ -88,6 +89,7 @@ export function TicketHeader(props: TicketHeaderProps) {
           current={props.assigneeId ?? ""}
           options={[{ value: "", label: "Unassigned" }, ...props.assignees.map((s) => ({ value: s.id, label: s.name }))]}
         />
+        {props.children}
       </div>
     </>
   );
@@ -102,7 +104,7 @@ function Menu({
   options,
 }: {
   id: string;
-  field: Exclude<TicketField, "subject">;
+  field: Exclude<HeaderField, "subject">;
   label: string;
   current: string;
   options: { value: string; label: string }[];
@@ -199,7 +201,7 @@ function SubjectForm({ id, subject, onDone }: { id: string; subject: string; onD
         <button type="submit" aria-disabled={saving || undefined} className={smallButtonClass("primary")}>
           <span aria-live="polite">{saving ? "Saving subject" : "Save subject"}</span>
         </button>
-        <button type="button" onClick={onDone} className={textButton}>
+        <button type="button" onClick={onDone} className={textButtonClass}>
           Cancel
         </button>
       </div>
