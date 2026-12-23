@@ -1,0 +1,132 @@
+"use client";
+// A customer's page (#83, docs/DESIGN.md "Customer panel and customer page", baseline §1f): the email under the name
+// opens a small menu, Send email and Copy email address, and the details form changes who the customer is with New
+// customer's fields and rules. The menu is only here, not on a ticket's customer panel.
+import Link from "next/link";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { saveCustomerAction, type CustomerDetailsState, type NewCustomerValues } from "@/features/customers/actions";
+import { Icon } from "./icon";
+import { useMenu } from "./menu";
+import { PhoneField, type PhoneCountry } from "./phone-field";
+import { Field, linkClass, SubmitButton } from "./ui";
+
+const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
+const itemClass = `flex h-10 w-full items-center rounded-lg px-3 text-left text-sm font-semibold text-ink hover:bg-selected-row focus-visible:bg-selected-row ${focusRing} max-md:h-11`;
+
+/** The email as a menu button: Send email (a mailto: link to the agent's own mail app) and Copy email address. */
+export function EmailMenu({ email }: { email: string }) {
+  const { open, close, box, buttonProps, menuProps } = useMenu();
+  const [copied, setCopied] = useState(false);
+
+  const copy = async () => {
+    close(true);
+    await navigator.clipboard.writeText(email);
+    setCopied(true);
+  };
+
+  return (
+    <div ref={box} className="relative self-start">
+      <button
+        {...buttonProps}
+        className={`inline-flex min-h-11 items-center gap-1 rounded-sm text-[15px] text-ink [overflow-wrap:anywhere] hover:text-accent-text ${focusRing}`}
+      >
+        {email}
+        <Icon path="M6 9l6 6 6-6" className="size-4 shrink-0 text-muted" />
+      </button>
+      {open && (
+        <ul
+          {...menuProps}
+          aria-label={email}
+          className="absolute top-full left-0 z-20 flex w-60 flex-col gap-0.5 rounded-xl border border-line bg-surface p-2 shadow-(--float-shadow)"
+        >
+          <li role="none">
+            <a href={`mailto:${email}`} role="menuitem" tabIndex={-1} className={itemClass} onClick={() => close(false)}>
+              Send email
+            </a>
+          </li>
+          <li role="none">
+            <button type="button" role="menuitem" tabIndex={-1} className={itemClass} onClick={copy}>
+              Copy email address
+            </button>
+          </li>
+        </ul>
+      )}
+      {/* Said to a screen reader, and shown, once the address is copied. */}
+      <p role="status" className="text-[13px] text-muted">
+        {copied ? "Email address copied" : ""}
+      </p>
+    </div>
+  );
+}
+
+/** Name (optional), Email and Phone (optional) with Save changes. Saving redraws the page and the list. */
+export function CustomerDetailsForm({ id, values, countries }: { id: string; values: NewCustomerValues; countries: PhoneCountry[] }) {
+  const [state, formAction, pending] = useActionState(saveCustomerAction.bind(null, id), {
+    values,
+    fieldErrors: {},
+    saved: false,
+  } satisfies CustomerDetailsState);
+  const form = useRef<HTMLFormElement>(null);
+
+  // A refused save puts focus on the first bad field.
+  useEffect(() => {
+    if (!state.saved) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [state]);
+
+  const emailError =
+    state.sameEmail && state.fieldErrors.email ? (
+      <>
+        {state.fieldErrors.email}{" "}
+        <Link href={`/customers/${state.sameEmail}`} className={linkClass}>
+          Open customer
+        </Link>
+      </>
+    ) : (
+      state.fieldErrors.email
+    );
+
+  return (
+    // Keyed on what was saved, so the fields show it again (the email in lower case, the phone in its own form).
+    <form ref={form} action={formAction} noValidate className="flex max-w-md flex-col gap-4.5">
+      <div key={JSON.stringify(state.values)} className="flex flex-col gap-4.5">
+        <Field
+          label="Name"
+          name="name"
+          autoComplete="off"
+          badge={<span className="text-[13px] text-muted">Optional</span>}
+          defaultValue={state.values.name}
+          hint="Shown instead of the email when there is one."
+          error={state.fieldErrors.name}
+        />
+        <Field
+          label="Email"
+          name="email"
+          type="email"
+          inputMode="email"
+          autoComplete="off"
+          required
+          defaultValue={state.values.email}
+          error={emailError}
+        />
+        <PhoneField
+          label="Phone"
+          optional
+          countries={countries}
+          country={state.values.country}
+          number={state.values.number}
+          error={state.fieldErrors.number}
+        />
+      </div>
+      <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-4">
+        <div className="md:w-44">
+          <SubmitButton pending={pending} busyLabel="Saving">
+            Save changes
+          </SubmitButton>
+        </div>
+        <p role="status" className="text-[13px] text-muted">
+          {state.saved && !pending ? "Changes saved" : ""}
+        </p>
+      </div>
+    </form>
+  );
+}

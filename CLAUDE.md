@@ -68,7 +68,8 @@ Locally, Claude Code runs commands in a macOS sandbox. Use these forms so nothin
 ## Batches
 
 Why and the full design: `docs/adr/0003-a-daily-batch-into-main.md`, amended by
-`docs/adr/0004-several-batches-a-day.md` and `docs/adr/0005-a-batch-stays-a-draft-until-green.md`. Owner's view: `docs/HOW-WE-WORK.md`.
+`docs/adr/0004-several-batches-a-day.md`, `docs/adr/0005-a-batch-stays-a-draft-until-green.md` and
+`docs/adr/0006-batches-of-up-to-12-tickets.md`. Owner's view: `docs/HOW-WE-WORK.md`.
 
 - **The open batch** is the open draft PR from a `batch/*` branch into `main`
   (`gh pr list --state open --search "head:batch/"`). Only one batch is open at a time. If there is none, ask the
@@ -81,11 +82,11 @@ Why and the full design: `docs/adr/0003-a-daily-batch-into-main.md`, amended by
   list and a "Test cases" list. Then rebase any ticket PR that missed the last batch onto it and retarget it
   (`gh pr edit --base <batch>`).
 - **Ticket PRs** target the open batch, and a ticket whose blockers are merged into `main` or the open batch can
-  start. At most 3 ticket PRs wait for the owner at once: don't open a 4th. When the batch branch moves, rebase open
+  start. At most 12 ticket PRs wait for the owner at once: don't open a 13th. When the batch branch moves, rebase open
   ticket PRs onto it and resolve conflicts before the owner checks them.
 - **When a ticket PR merges into the batch**, add to the batch PR body its `- closes #<issue>` line and its test
   cases with their steps (`npm run -s test-scripts:pr -- <cases> --ref main`, ticked as on the ticket PR). GitHub closes issues only on the batch merge.
-  Once 2 tickets have merged into it, suggest to the owner that they close the batch.
+  Once 12 tickets have merged into it, suggest to the owner that they close the batch.
 - **"Close the batch"**: list any ticket PR still open into it and tell the owner they miss this batch. Then
   `gh pr ready`, bind the PR and turn on Auto-fix (`ccd_pr`). CI then labels it `batch-closed` and keeps it a draft
   until the full suite passes on its newest commit, then marks it ready (ADR 0005): never mark it ready again by hand.

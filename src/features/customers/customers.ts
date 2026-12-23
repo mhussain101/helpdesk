@@ -6,7 +6,7 @@ import { z } from "zod";
 import { customer } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isUniqueViolation } from "@/features/auth/address-availability";
-import { parsePhone } from "@/lib/phone";
+import { parsePhone, shownPhone } from "@/lib/phone";
 
 export const PAGE_SIZE = 50;
 
@@ -39,34 +39,72 @@ async function withEmail(db: WorkspaceDb, email: string) {
   return found?.id;
 }
 
+export type CustomerInput = { email: string; name: string; country: string; number: string };
+
 /**
- * Adds a customer: email required, name optional (at most 100 characters), phone optional and checked for its
- * country. Every bad field gets its message and nothing is saved. A used email is refused by the database's unique
- * index, so two requests racing with the same email can't both add it.
+ * A customer's fields, checked: email required, name optional (at most 100 characters), phone optional and checked
+ * for its country. Every bad field gets its message.
  */
-export async function addCustomer(
-  db: WorkspaceDb,
-  raw: { email: string; name: string; country: string; number: string },
-): Promise<AddResult> {
+function parseCustomer(raw: CustomerInput) {
   const email = emailInput.safeParse(raw.email.trim().toLowerCase());
   const name = nameInput.safeParse(raw.name.trim());
   const phone = parsePhone(raw.country, raw.number);
+  if (email.success && name.success && phone.ok) {
+    return { ok: true as const, values: { email: email.data, name: name.data || null, phone: phone.phone } };
+  }
   const fieldErrors: CustomerErrors = {};
   if (!email.success) fieldErrors.email = email.error.issues[0].message;
   if (!name.success) fieldErrors.name = name.error.issues[0].message;
   if (!phone.ok) fieldErrors.number = phone.error;
-  if (!email.success || !name.success || !phone.ok) return { ok: false, fieldErrors };
+  return { ok: false as const, fieldErrors };
+}
 
+/** A used email, refused by the database's unique index: the error, with the customer who has it for its link. */
+async function sameEmailRefusal(db: WorkspaceDb, email: string) {
+  const sameEmail = await withEmail(db, email);
+  return { ok: false as const, fieldErrors: { email: SAME_EMAIL }, ...(sameEmail ? { sameEmail } : {}) };
+}
+
+/**
+ * Adds a customer, with parseCustomer's rules; nothing is saved when a field is bad. A used email is refused by the
+ * database's unique index, so two requests racing with the same email can't both add it.
+ */
+export async function addCustomer(db: WorkspaceDb, raw: CustomerInput): Promise<AddResult> {
+  const parsed = parseCustomer(raw);
+  if (!parsed.ok) return parsed;
   try {
-    const [added] = await db
-      .insert(customer)
-      .values({ email: email.data, name: name.data || null, phone: phone.phone })
-      .returning({ id: customer.id });
+    const [added] = await db.insert(customer).values(parsed.values).returning({ id: customer.id });
     return { ok: true, id: added.id };
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;
-    const sameEmail = await withEmail(db, email.data);
-    return { ok: false, fieldErrors: { email: SAME_EMAIL }, ...(sameEmail ? { sameEmail } : {}) };
+    return sameEmailRefusal(db, parsed.values.email);
+  }
+}
+
+export type SaveResult =
+  | { ok: true }
+  | { ok: false; fieldErrors: CustomerErrors; sameEmail?: string }
+  /** An ID this workspace hasn't got: a bad request, since the page only offers its own customers. */
+  | { ok: false; status: 400 };
+
+/**
+ * Saves a customer's details (#83) with New customer's rules, and moves Updated. An empty name or number removes it.
+ * Another customer's email is refused, ignoring case; their own, in any case, is kept.
+ */
+export async function saveCustomer(db: WorkspaceDb, id: string, raw: CustomerInput): Promise<SaveResult> {
+  if (!isId(id)) return { ok: false, status: 400 };
+  const parsed = parseCustomer(raw);
+  if (!parsed.ok) return parsed;
+  try {
+    const saved = await db
+      .update(customer)
+      .set({ ...parsed.values, updatedAt: new Date() })
+      .where(eq(customer.id, id))
+      .returning({ id: customer.id });
+    return saved.length ? { ok: true } : { ok: false, status: 400 };
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error;
+    return sameEmailRefusal(db, parsed.values.email);
   }
 }
 
@@ -150,4 +188,23 @@ export function customerSince(createdAt: Date, timezone: string, now = new Date(
     ...(year(createdAt) === year(now) ? {} : { year: "numeric" }),
   }).format(createdAt);
   return `Customer since ${date}`;
+}
+
+/** What the details form opens with: the saved values, a saved phone with its own country, else `country`. */
+export function customerForm(saved: Customer, country: string): CustomerInput {
+  const phone = saved.phone ? shownPhone(saved.phone) : null;
+  return { email: saved.email, name: saved.name ?? "", country: phone?.country ?? country, number: phone?.number ?? "" };
+}
+
+/** Created and Updated: "22 Dec 2026, 09:05", in the workspace's time zone. */
+export function customerTime(at: Date, timezone: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: timezone,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(at);
 }
