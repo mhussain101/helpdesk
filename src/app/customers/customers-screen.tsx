@@ -4,11 +4,11 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { AppFrame, customersIcon, EmptyState, Pane } from "@/components/app-frame";
+import { AppFrame, customersIcon, EmptyState, ListFooter, Pane } from "@/components/app-frame";
 import { CustomerDetailsForm, EmailMenu } from "@/components/customer-details";
 import { Icon } from "@/components/icon";
 import { NewCustomer } from "@/components/new-customer";
-import { linkClass, pageTitleClass, smallButtonClass } from "@/components/ui";
+import { linkClass, pageTitleClass } from "@/components/ui";
 import { frameAccount } from "@/features/app-frame/frame-account";
 import {
   customerForm,
@@ -100,23 +100,13 @@ function CustomerRows({ list, selected }: { list: CustomerList; selected?: strin
           );
         })}
       </ul>
-      <div className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-t border-line px-4 py-2.5">
-        <p className="text-[13px] text-muted">
-          {list.from}–{list.to} of {list.total}
-        </p>
-        <div className="flex gap-2">
-          {list.previous && (
-            <Link href={`${here}?page=${list.previous}`} className={smallButtonClass("outline")}>
-              Previous
-            </Link>
-          )}
-          {list.next && (
-            <Link href={`${here}?page=${list.next}`} className={smallButtonClass("outline")}>
-              Next
-            </Link>
-          )}
-        </div>
-      </div>
+      <ListFooter
+        from={list.from}
+        to={list.to}
+        total={list.total}
+        previous={list.previous ? `${here}?page=${list.previous}` : null}
+        next={list.next ? `${here}?page=${list.next}` : null}
+      />
     </>
   );
 }

@@ -33,7 +33,7 @@ Steps:
 5. Choose Urgent as Priority again (it already is). Reload the page.
 6. Click "Edit". Clear the field and click "Save subject". Then type 251 letters and press Enter. Then press Escape.
 7. Click "Edit", type `Can't sign in after a reset` and press Enter.
-8. Click the "Refund for order 1042" ticket in the list and choose Solved as its Status.
+8. Click the "Refund for order 1042" ticket in the list and choose On-hold as its Status.
 9. Make the window about 375 px wide (a phone).
 
 Expected: Step 2: Status shows New and offers New, Open, Pending, On-hold and Solved (no Closed); Priority shows
@@ -48,7 +48,7 @@ with the cursor in it, and "Save subject" and "Cancel" under it; "Enter a subjec
 "Use 250 characters or fewer" with the 251 letters kept and the cursor still in the field; Escape puts the title back
 as "Can't sign in", the cursor on Edit, and adds no line. Step 7 shows the new title and adds "<you> changed subject
 from Can't sign in to Can't sign in after a reset · …"; the list row shows the new subject. Step 8: the Refund ticket
-was second in the list; after Solved it moves to the top with a Solved badge. Step 9: the ticket fills the screen and
+was second in the list; after On-hold it moves to the top with an On-hold badge. Step 9: the ticket fills the screen and
 Status, Priority and Assignee are each full width, one under another, and 44 px high.
 
 ## TC-86-02 — The menus and Edit by keyboard alone
