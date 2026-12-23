@@ -179,12 +179,12 @@ function ChangeCustomerForm({ ticketId, onDone }: { ticketId: string; onDone: ()
         // Once the email typed since is looked up, its answer replaces an earlier refusal.
         error={known === undefined ? errors.email : undefined}
       />
-      {(known === null || errors.name) && (
+      {(known === null || (known === undefined && errors.name)) && (
         <Field
           label="Customer name"
           name={fields.name}
           autoComplete="off"
-          badge={<span className="text-[13px] text-muted">Optional</span>}
+          required
           error={errors.name}
         />
       )}

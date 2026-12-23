@@ -80,9 +80,8 @@ function NewCustomerForm({ countries, country }: { countries: PhoneCountry[]; co
           label="Name"
           name="name"
           autoComplete="off"
-          badge={<span className="text-[13px] text-muted">Optional</span>}
+          required
           defaultValue={state.values.name}
-          hint="Shown instead of the email when there is one."
           error={state.fieldErrors.name}
         />
         <PhoneField

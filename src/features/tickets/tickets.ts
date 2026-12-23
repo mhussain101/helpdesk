@@ -63,6 +63,7 @@ export type CreateResult =
 
 const emailInput = z.email({ error: "Enter a valid email address" });
 const nameInput = z.string().max(100, { error: "Use 100 characters or fewer" });
+const NAME_MISSING = "Enter the customer's name";
 const subjectInput = z.string().min(1, { error: "Enter a subject" }).max(250, { error: "Use 250 characters or fewer" });
 /** Any message's text; `empty` is what an empty one is told. */
 const messageInput = (empty: string) => z.string().min(1, { error: empty }).max(20_000, { error: "Keep it under 20,000 characters" });
@@ -90,6 +91,11 @@ export async function knownCustomer(db: WorkspaceDb, raw: string): Promise<Known
   return found ? { id: found.id, name: customerName(found) } : null;
 }
 
+/** A new customer needs a name (owner, 23 Dec 2026). A known one doesn't: the form doesn't ask for it. */
+async function missingName(db: WorkspaceDb, email: string, name: string): Promise<boolean> {
+  return !name && !(await customerWithEmail(db, email));
+}
+
 /** The ID of the customer with this email: a new one, unless one has it; if another request adds them first, theirs. */
 async function customerFor(tx: Pick<WorkspaceDb, "select" | "insert">, email: string, name: string): Promise<string> {
   const [added] = await tx
@@ -102,7 +108,7 @@ async function customerFor(tx: Pick<WorkspaceDb, "select" | "insert">, email: st
 
 /**
  * Makes a ticket as the staff member `by.staffId`: the customer by their email (a known one, ignoring case, or a new
- * one with the optional name), the subject (1 to 250 characters), the customer's message (1 to 20,000), the priority
+ * one with their name), the subject (1 to 250 characters), the customer's message (1 to 20,000), the priority
  * and the assignee (one of `by.staff`, or none). It starts as New. The customer, the ticket, its number, its first
  * message and its "created" line are saved together or not at all.
  */
@@ -122,9 +128,10 @@ export async function createTicket(
   const fieldErrors: TicketErrors = {};
   if (!email.success) fieldErrors.email = email.error.issues[0].message;
   if (!name.success) fieldErrors.name = name.error.issues[0].message;
+  if (email.success && name.success && (await missingName(db, email.data, name.data))) fieldErrors.name = NAME_MISSING;
   if (!subject.success) fieldErrors.subject = subject.error.issues[0].message;
   if (!body.success) fieldErrors.message = body.error.issues[0].message;
-  if (!email.success || !name.success || !subject.success || !body.success) return { ok: false, fieldErrors };
+  if (!email.success || !name.success || !subject.success || !body.success || fieldErrors.name) return { ok: false, fieldErrors };
 
   return db.transaction(async (tx) => {
     const customerId = await customerFor(tx, email.data, name.data);
@@ -223,7 +230,7 @@ export async function changeTicket(
   });
 }
 
-/** Who Change customer moves a ticket to (#88): the known customer the form found, or an email with a new one's optional name. */
+/** Who Change customer moves a ticket to (#88): the known customer the form found, or an email with a new one's name. */
 export type ChosenCustomer = { customerId: string } | { email: string; name: string };
 
 export type ChangeCustomerResult =
@@ -235,7 +242,7 @@ export type ChangeCustomerResult =
 
 /**
  * Moves a ticket that was logged under the wrong person to another customer, as the staff member `by.staffId` (#88):
- * a known one, by ID or by email ignoring case, or a new one made from the email and optional name. The customer's
+ * a known one, by ID or by email ignoring case, or a new one made from the email and name. The customer's
  * messages on it become the new customer's too (owner, 23 Dec 2026). The move, any new customer, the ticket's updated
  * time and one history line are saved together. Its own customer again writes nothing.
  */
@@ -251,7 +258,8 @@ export async function changeCustomer(db: WorkspaceDb, by: { staffId: string }, i
     const fieldErrors: CustomerErrors = {};
     if (!email.success) fieldErrors.email = email.error.issues[0].message;
     if (!name.success) fieldErrors.name = name.error.issues[0].message;
-    if (!email.success || !name.success) return { ok: false, fieldErrors };
+    if (email.success && name.success && (await missingName(db, email.data, name.data))) fieldErrors.name = NAME_MISSING;
+    if (!email.success || !name.success || fieldErrors.name) return { ok: false, fieldErrors };
     find = (tx) => customerFor(tx, email.data, name.data);
   }
   if (!isId(id)) return { ok: false, status: 404 };

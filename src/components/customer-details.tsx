@@ -59,7 +59,7 @@ export function EmailMenu({ email }: { email: string }) {
   );
 }
 
-/** Name (optional), Email and Phone (optional) with Save changes. Saving redraws the page and the list. */
+/** Name, Email and Phone (optional) with Save changes. Saving redraws the page and the list. */
 export function CustomerDetailsForm({ id, values, countries }: { id: string; values: NewCustomerValues; countries: PhoneCountry[] }) {
   const [state, formAction, pending] = useActionState(saveCustomerAction.bind(null, id), {
     values,
@@ -93,9 +93,8 @@ export function CustomerDetailsForm({ id, values, countries }: { id: string; val
           label="Name"
           name="name"
           autoComplete="off"
-          badge={<span className="text-[13px] text-muted">Optional</span>}
+          required
           defaultValue={state.values.name}
-          hint="Shown instead of the email when there is one."
           error={state.fieldErrors.name}
         />
         <Field

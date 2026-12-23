@@ -20,8 +20,8 @@ Preconditions: A verified account at qa+r{N}-tc8701@<test mailbox> with workspac
 whose name (from "Set up your helpdesk") is shown below as "you". A computer browser about 1280 px wide.
 
 Steps:
-1. Sign in. Create a ticket for `sam@example.com` with Subject `Can't sign in` and any message. Look at the bottom of
-   the open ticket.
+1. Sign in. Create a ticket for `sam@example.com` (Customer name Sam Lee) with Subject `Can't sign in` and any message.
+   Look at the bottom of the open ticket.
 2. Click "Add reply" with the box empty.
 3. Type `Try the newest link.` in the box. Click "Internal note", look, then click "Reply".
 4. At the end of the text press Enter and type `It lasts an hour.` Then double-click "Add reply".

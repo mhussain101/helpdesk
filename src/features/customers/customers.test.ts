@@ -22,13 +22,19 @@ beforeEach(async () => {
   bolt = await workspaces.open("w-bolt");
 });
 
-const blank = { email: "", name: "", country: "GB", number: "" };
+const blank = { email: "", name: "Priya Shah", country: "GB", number: "" };
 
 /** Adds a customer that must be accepted, and returns its id. */
 async function add(db: WorkspaceDb, values: Partial<typeof blank>) {
   const result = await addCustomer(db, { ...blank, ...values });
   if (!result.ok) throw new Error(`refused: ${JSON.stringify(result.fieldErrors)}`);
   return result.id;
+}
+
+/** A customer from before names were required (#82), when one could be saved with only an email. */
+async function addNameless(db: WorkspaceDb, email: string) {
+  const [added] = await db.insert(customer).values({ email }).returning({ id: customer.id });
+  return added.id;
 }
 
 const count = async (db: WorkspaceDb) => (await db.select().from(customer)).length;
@@ -44,9 +50,14 @@ describe("adding a customer", () => {
     });
   });
 
-  it("needs only the email: an empty name and number are saved as none", async () => {
-    const id = await add(acme, { email: "sam@example.com", name: "   " });
-    expect(await getCustomer(acme, id)).toMatchObject({ email: "sam@example.com", name: null, phone: null });
+  it("needs an email and a name: an empty number is saved as none, an empty name is refused", async () => {
+    const id = await add(acme, { email: "sam@example.com", name: "Sam Lee" });
+    expect(await getCustomer(acme, id)).toMatchObject({ email: "sam@example.com", name: "Sam Lee", phone: null });
+    expect(await addCustomer(acme, { ...blank, email: "priya@example.com", name: "   " })).toEqual({
+      ok: false,
+      fieldErrors: { name: "Enter a name" },
+    });
+    expect(await count(acme)).toBe(1);
   });
 
   it("refuses an email another customer has, ignoring case, and says which customer has it", async () => {
@@ -102,7 +113,7 @@ describe("adding a customer", () => {
 describe("the customers list", () => {
   it("is sorted by name, ignoring case, with the email standing in when there's no name", async () => {
     await add(acme, { email: "zoe@example.com", name: "zoe Adams" });
-    await add(acme, { email: "bob@example.com" });
+    await addNameless(acme, "bob@example.com");
     await add(acme, { email: "amir@example.com", name: "Amir Khan" });
     await add(acme, { email: "carla@example.com", name: "Carla Diaz" });
     const list = await customerList(acme, {});
@@ -184,12 +195,24 @@ describe("editing a customer", () => {
     expect(await getCustomer(acme, priya)).toMatchObject({ email: "priya@example.com" });
   });
 
-  it("removes a cleared name, so the email stands in, and a cleared phone", async () => {
+  it("removes a cleared phone, but refuses a cleared name and saves nothing", async () => {
     const id = await add(acme, { email: "priya@example.com", name: "Priya Shah", number: "020 7946 0000" });
-    expect(await saveCustomer(acme, id, { ...blank, email: "priya@example.com", name: "  " })).toEqual({ ok: true });
-    const saved = (await getCustomer(acme, id))!;
-    expect(saved).toMatchObject({ name: null, phone: null });
-    expect(customerName(saved)).toBe("priya@example.com");
+    expect(await saveCustomer(acme, id, { ...blank, email: "priya@example.com", name: "  " })).toEqual({
+      ok: false,
+      fieldErrors: { name: "Enter a name" },
+    });
+    expect(await getCustomer(acme, id)).toMatchObject({ name: "Priya Shah", phone: "+442079460000" });
+    expect(await saveCustomer(acme, id, { ...blank, email: "priya@example.com" })).toEqual({ ok: true });
+    expect(await getCustomer(acme, id)).toMatchObject({ name: "Priya Shah", phone: null });
+  });
+
+  it("asks for the name of a customer saved before names were required, who shows by email until then", async () => {
+    const id = await addNameless(acme, "ana@example.com");
+    expect(customerName((await getCustomer(acme, id))!)).toBe("ana@example.com");
+    const phone = { ...blank, email: "ana@example.com", number: "020 7946 0000" };
+    expect(await saveCustomer(acme, id, { ...phone, name: "" })).toEqual({ ok: false, fieldErrors: { name: "Enter a name" } });
+    expect(await saveCustomer(acme, id, { ...phone, name: "Ana Diaz" })).toEqual({ ok: true });
+    expect(await getCustomer(acme, id)).toMatchObject({ name: "Ana Diaz", phone: "+442079460000" });
   });
 
   it("refuses bad fields under each one and saves nothing", async () => {
@@ -223,7 +246,7 @@ describe("editing a customer", () => {
       number: "+49 30 1234567",
     });
     // With no phone, the visitor's country is chosen.
-    const sam = await add(acme, { email: "sam@example.com" });
+    const sam = await addNameless(acme, "sam@example.com");
     expect(customerForm((await getCustomer(acme, sam))!, "FR")).toEqual({ email: "sam@example.com", name: "", country: "FR", number: "" });
   });
 

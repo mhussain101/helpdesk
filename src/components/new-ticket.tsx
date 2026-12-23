@@ -77,12 +77,12 @@ function NewTicketForm({ staff, you }: NewTicketProps) {
           // Once the email typed since is looked up, its answer replaces an earlier refusal.
           error={known === undefined ? state.fieldErrors.email : undefined}
         />
-        {(known === null || state.fieldErrors.name) && (
+        {(known === null || (known === undefined && state.fieldErrors.name)) && (
           <Field
             label="Customer name"
             name="name"
             autoComplete="off"
-            badge={<span className="text-[13px] text-muted">Optional</span>}
+            required
             defaultValue={state.values.name}
             error={state.fieldErrors.name}
           />
