@@ -31,7 +31,7 @@ Steps:
 3. Type `Never added` in the box and click "Close" at the foot of the sheet. Look at the inbox list.
 4. Reload the page. Then sign out and sign in again.
 5. Open the sample ticket from the list.
-6. Click "New ticket" and create a ticket for `sam@example.com` with Subject `Refund for order 1042` and any message.
+6. Click "New ticket" and create a ticket for `sam@example.com` (Customer name Sam Lee) with Subject `Refund for order 1042` and any message.
 7. As the second owner, finish "Set up your helpdesk", then click "Open ticket" at the foot of the sheet. Then press
    the browser's Back button.
 8. As the third owner, in the phone-sized window, finish "Set up your helpdesk". Look at the sheet.

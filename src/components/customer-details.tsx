@@ -59,7 +59,7 @@ export function EmailMenu({ email }: { email: string }) {
   );
 }
 
-/** Name (optional), Email and Phone (optional) with Save changes. Saving redraws the page and the list. */
+/** Name, Email and Phone (optional) with Save changes. Saving redraws the page and the list. */
 export function CustomerDetailsForm({ id, values, countries }: { id: string; values: NewCustomerValues; countries: PhoneCountry[] }) {
   // The page behind has fields of these names too: these need IDs of their own.
   const formId = useId();
@@ -96,9 +96,8 @@ export function CustomerDetailsForm({ id, values, countries }: { id: string; val
           id={`${formId}-name`}
           name="name"
           autoComplete="off"
-          badge={<span className="text-[13px] text-muted">Optional</span>}
+          required
           defaultValue={state.values.name}
-          hint="Shown instead of the email when there is one."
           error={state.fieldErrors.name}
         />
         <Field

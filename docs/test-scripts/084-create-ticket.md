@@ -4,7 +4,7 @@ Release: R2 · Requirements: TKT-01, TKT-02, WS-01, baseline §1d, §1j
 **New ticket** in the inbox list header (and on the empty inbox) opens a 480 px side sheet, full screen on a phone:
 Customer email, Subject, Customer's message, Priority (Normal by default) and Assignee (you by default), with
 **Create ticket** and Cancel. A known email shows "Known customer: …"; a new one shows "New customer: they're added
-when you create the ticket." and a Customer name (optional) field. After creating, the sheet shuts and the ticket
+when you create the ticket." and a Customer name field. After creating, the sheet shuts and the ticket
 opens at its own address: "#2 · created … by …" (the sample ticket is #1, #90), the subject as the title, its status, priority and assignee
 (changed from there since #86), and the thread: the customer's message, marked "Added by …", and the "created" line. The inbox
 lists the tickets, most recently updated first. Times show as "23 Dec 2026, 09:31", in the workspace's time zone, as
@@ -28,7 +28,7 @@ Steps:
 1. Sign in. Look at the inbox.
 2. Click "New ticket". Type anything as Subject and click "Cancel". Click "New ticket" again and press Escape.
 3. Click "New ticket" and click "Create ticket" with every field empty.
-4. Type `Sam@Example.com` as Customer email and wait a moment. Type Sam Lee as Customer name, then 251 letters as
+4. Type `Sam@Example.com` as Customer email, wait a moment and click "Create ticket". Type Sam Lee as Customer name, then 251 letters as
    Subject and 20,001 letters as the message (paste them), and click "Create ticket".
 5. Type `<script>alert(1)</script> Can't sign in` as Subject. As the message type `Hello,`, press Enter, then
    `The reset link on https://example.com/help. doesn't work.` Choose High as Priority and click "Create ticket".
@@ -45,20 +45,19 @@ Expected: Step 1 shows one ticket in the list, the sample ticket ("SAMPLE: Unabl
 their words. It shows as their message, marked "Added by <you>"." under the message, Priority on Normal and Assignee
 on you; Cancel and Escape each shut it, the Subject typed is gone and the list still has only the sample ticket. Step 3 shows "Enter a
 valid email address", "Enter a subject" and "Enter the customer's message", each under its field, with the cursor in
-Customer email. Step 4 shows "New customer: they're added when you create the ticket." and a Customer name (Optional)
-field once the email is typed; after Create ticket, "Use 250 characters or fewer" under Subject and "Keep it under
-20,000 characters" under the message, with everything typed kept and the cursor in Subject. Step 5 shuts the sheet
-and opens the ticket: "#2 · created <today's date> by <you>", the title `<script>alert(1)</script> Can't sign in`
-written out as text (no alert box), Status New, Priority High, Assignee you; then Sam Lee's message on a tinted box
-with its time, its two lines kept and "Added by <you>" under it, then "<you> created the ticket · <date and time>",
-written like "23 Dec 2026, 09:31" as the message's time is. In the list
-the ticket is highlighted, with its date and time (like "23 Dec 2026, 09:31"), "#2 · Sam Lee · <you>", "High" and a New badge. Step 6 opens
-https://example.com/help (without the full stop) in a new tab. Step 7 shows "Known customer: **Sam Lee**" in green and
-no Customer name field; after Create ticket, ticket #3 opens, and the list shows it first ("#3 · Sam Lee ·
-Unassigned", no priority shown, New), then #2, then the sample ticket. Step 8 opens #2 again; Customers lists Sam Lee
-once, beside Sample customer ("1–2 of 2"). Step
-9: at 375 px the ticket fills the screen with "Back to inbox" at its top; that shows the list filling the screen; New
-ticket opens the sheet full screen, and Close shuts it.
+Customer email. Step 4 shows "New customer: they're added when you create the ticket." and a Customer name field once
+the email is typed; Create ticket shows "Enter the customer's name" under it, with the cursor there. After the second
+Create ticket, "Use 250 characters or fewer" under Subject and "Keep it under 20,000 characters" under the message,
+with everything typed kept and the cursor in Subject. Step 5 shuts the sheet and opens the ticket: "#2 · created
+<today's date> by <you>", the title `<script>alert(1)</script> Can't sign in` written out as text (no alert box),
+Status New, Priority High, Assignee you; then Sam Lee's message on a tinted box with its time, its two lines kept and
+"Added by <you>" under it, then "<you> created the ticket · <date and time>", written like "23 Dec 2026, 09:31" as the
+message's time is. In the list the ticket is highlighted, with its date and time (like "23 Dec 2026, 09:31"), "#2 ·
+Sam Lee · <you>", "High" and a New badge. Step 6 opens https://example.com/help (without the full stop) in a new tab.
+Step 7 shows "Known customer: **Sam Lee**" in green and no Customer name field; after Create ticket, ticket #3 opens,
+and the list shows it first ("#3 · Sam Lee · Unassigned", no priority shown, New), then #2, then the sample ticket.
+Step 8 opens #2 again; Customers lists Sam Lee once, beside Sample customer ("1–2 of 2"). Step 9: at 375 px the ticket fills the screen with "Back to inbox" at its
+top; that shows the list filling the screen; New ticket opens the sheet full screen, and Close shuts it.
 
 ## TC-84-02 — Another workspace's ticket isn't found
 Type: Manual only

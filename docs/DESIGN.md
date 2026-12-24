@@ -298,14 +298,15 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
 - **Customer panel** (beside an open ticket): the name, email and phone (read-only), then their other tickets
   (number, subject, status, date), with **Open customer** and **Change customer**.
   - Words (owner, 23 Dec 2026): titled "Customer"; "Other tickets", most recently updated first with the time written
-    as in the inbox, Solved ones too, or "No other tickets". No phone: no line. No name: the email is the title, once.
+    as in the inbox, Solved ones too, or "No other tickets". No phone: no line. Saved without a name: the email is the title,
+    once.
   - **Change customer** (owner, 23 Dec 2026) puts a form in place of their details: Customer email, as in New ticket
     ("New customer: they're added when you change the customer."), then **Change customer** and **Cancel**. Escape
     cancels; the cursor goes back to Change customer. The same customer changes nothing.
   - The customer's messages on the ticket then carry the new customer's name, and the history line reads "changed
     customer from **Sam Lee** to **Priya Shah**".
 - **Customers** in the rail puts the Customers list in the list pane and the customer's page in the main pane:
-  "Customer since 3 Oct" and the name as `h1`; then the details form (Name (optional), Email, Phone (optional),
+  "Customer since 3 Oct" and the name as `h1`; then the details form (Name, Email, Phone (optional),
   **Save changes**), then **Tickets**: a table (#, Subject, Status, Updated), with a **New ticket** outline button that
   opens the form with their email filled in.
   - (owner, 23 Dec 2026) The newest ticket comes first, by number, Solved ones too. Updated is written in full, "23 Dec
@@ -318,11 +319,12 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   full screen on phones. Title (20 px bold) and a Close button at the top, the form, then the primary button and
   Cancel at the bottom. Escape and Close shut it; nothing is saved.
 - **New ticket**: Customer email (a known one shows "Known customer: **Priya Shah**" in `success` under it; a new
-  one shows "New customer: they're added when you create the ticket." and a Customer name (optional) field), Subject,
+  one shows "New customer: they're added when you create the ticket." and a required Customer name
+  field; empty: "Enter the customer's name"), Subject,
   Customer's message (help: "In their words. It shows as their message, marked "Added by Aisha Khan"."), then
   Priority and Assignee side by side. The button reads **Create ticket**.
-- **New customer** (from the Customers list header): Email (required), Name (optional, up to 100 characters, help
-  "Shown instead of the email when there is one."), Phone (optional). The button reads **Add customer**. A used
+- **New customer** (from the Customers list header): Email (required), Name (required, up to 100 characters;
+  empty: "Enter a name"), Phone (optional). The button reads **Add customer**. A used
   email (ignoring case) is refused under the field: "Another customer has that email." with a link to that
   customer. After adding, the sheet closes, the new customer is selected in the list and their page opens with
   "No tickets yet" and New ticket.

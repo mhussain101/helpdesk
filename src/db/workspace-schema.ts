@@ -26,7 +26,7 @@ export const customer = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     email: text("email").notNull(),
-    /** Optional, at most 100 characters; the email stands in for it when there is none. */
+    /** At most 100 characters. The forms need one; the email stands in for customers saved before they did. */
     name: text("name"),
     /** International form (E.164, src/lib/phone.ts), or none. */
     phone: text("phone"),

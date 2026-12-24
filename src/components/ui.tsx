@@ -7,7 +7,7 @@ import { Logo } from "./logo";
 const fieldEdge = (error: ReactNode) => (error ? "border-2 border-danger" : "border-[1.5px] border-field-border");
 
 export const fieldBox = (error: ReactNode) =>
-  `h-11.5 min-w-0 rounded-field bg-surface px-4 text-base text-ink outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text ${fieldEdge(
+  `h-11.5 min-w-0 rounded-field bg-surface px-4 text-base text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text ${fieldEdge(
     error,
   )}`;
 

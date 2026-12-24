@@ -2,9 +2,9 @@
 Release: R2 · Requirements: WS-08, baseline §1d, §1e, §1j
 
 **Customers** joins the rail and the phone's bottom bar. The list pane lists the workspace's customers by name (the
-email stands in when there's no name), 50 to a page with "1–50 of 64" and Previous / Next where they go somewhere.
+email stands in for one saved without a name), 50 to a page with "1–50 of 64" and Previous / Next where they go somewhere.
 **New customer** in its header (and on the empty list) opens a 480 px side sheet, full screen on a phone: Email,
-Name (optional) and Phone (optional), with **Add customer** and Cancel. After adding, the sheet shuts, the customer is
+Name and Phone (optional), with **Add customer** and Cancel. After adding, the sheet shuts, the customer is
 selected in the list and their page opens: "Customer since …", their name (or email) as the title, their email, their
 phone in the Details form (#83), and "No tickets yet". There's no search box until search ships.
 
@@ -25,12 +25,12 @@ Steps:
 1. Sign in, and click the Customers icon in the rail (under Inbox).
 2. Click "New customer". Type anything as Email, click "Cancel". Click "New customer" again, type anything as Email,
    and press Escape.
-3. Click "New customer". Leave Email empty, type 101 letters as Name and `030 1234567` as the number, and click
+3. Click "New customer", then "Add customer". Leave Email empty, type 101 letters as Name and `030 1234567` as the number, and click
    "Add customer".
 4. Type `priya-at-example.com` as Email, Priya Shah as Name and `020 7946 0000` as the number. Click "Add customer".
 5. Type `Priya@Example.com` as Email and click "Add customer".
-6. Click "New customer", type `aaron@example.com` as Email only, and click "Add customer".
-7. Click "New customer", type `PRIYA@example.com` as Email, click "Add customer", then click "Open customer" under
+6. Click "New customer", type `zed@example.com` as Email and Aaron Cole as Name, and click "Add customer".
+7. Click "New customer", type `PRIYA@example.com` as Email and any Name, click "Add customer", then click "Open customer" under
    the field.
 8. Make the window about 375 px wide (a phone). Click "Customers" at the top of Priya's page, then Priya Shah in the
    list, then "Customers" again, then "New customer". Click "Close".
@@ -39,18 +39,18 @@ Expected: Step 1 opens Customers, its icon highlighted, with the title "Customer
 and one customer in the list, "Sample customer" with sample.customer@example.com under the name; the main pane says
 "No customer open.";
 there's no search box. Step 2 opens a 480 px sheet from the right titled "New customer", over a dimmed page, with the
-cursor in Email, Name with the help "Shown instead of the email when there is one.", and Phone with the British flag
-and "+44"; Cancel and Escape each shut it and the list still has only Sample customer. Step 3 shows "Enter a valid email address"
-under Email, "Use 100 characters or fewer" under Name and "Enter a valid phone number" under the number, keeps what
-you typed, and puts the cursor in Email. Step 4 shows only "Enter a valid email address", under Email. Step 5 shuts
-the sheet and opens Priya Shah's page: "Customer since" and today's date, "Priya Shah" as the title, priya@example.com
-under it, Phone with the British flag, "+44" and "020 7946 0000" as the number, and "No tickets yet"; in the list,
-Priya Shah is highlighted and the footer says "1–2 of 2", with no Previous or Next. Step 6 opens aaron@example.com's
-page with the email as the title, and the list shows aaron@example.com above Priya Shah, then Sample customer, "1–3 of 3". Step 7 shows
-"Another customer has that email." with an "Open customer" link, keeping what you typed; the link shuts the sheet and
-opens Priya Shah's page. Step 8: at 375 px the bottom bar shows Inbox, Customers (highlighted) and More, and Priya's
-page fills the screen with a "Customers" link at its top; that link shows the list filling the screen; Priya Shah
-opens her page again; New customer opens the sheet full screen, and Close shuts it.
+cursor in Email, Name, and Phone (Optional) with the British flag and "+44"; Cancel and Escape each shut it and the
+list still has only Sample customer. Step 3 shows "Enter a valid email address" under Email and "Enter a name" under Name; then "Enter
+a valid email address" again, "Use 100 characters or fewer" under Name and "Enter a valid phone number" under the
+number, keeps what you typed, and puts the cursor in Email. Step 4 shows only "Enter a valid email address", under
+Email. Step 5 shuts the sheet and opens Priya Shah's page: "Customer since" and today's date, "Priya Shah" as the
+title, priya@example.com under it, Phone with the British flag, "+44" and "020 7946 0000" as the number, and "No
+tickets yet"; in the list, Priya Shah is highlighted and the footer says "1–2 of 2", with no Previous or Next. Step 6
+opens Aaron Cole's page, and the list shows Aaron Cole above Priya Shah, then Sample customer, "1–3 of 3". Step 7 shows "Another customer
+has that email." with an "Open customer" link, keeping what you typed; the link shuts the sheet and opens Priya Shah's
+page. Step 8: at 375 px the bottom bar shows Inbox, Customers (highlighted) and More, and Priya's page fills the
+screen with a "Customers" link at its top; that link shows the list filling the screen; Priya Shah opens her page
+again; New customer opens the sheet full screen, and Close shuts it.
 
 ## TC-82-02 — Pages of 50, and another workspace's customer
 Type: Manual only
