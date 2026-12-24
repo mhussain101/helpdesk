@@ -74,6 +74,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [x] #94 Choose your data region at sign-up (§1d, ADR-0002). *After #75.* *Owner: create the London Neon project and add its connection string in Vercel before merge.*
 
 ## Release 3: Email in and out (≈ weeks 3–4). **First version a team could use.**
+*Decisions from the Release 3 grilling (24 Dec) are in `docs/requirements/baseline.md` §1k. It is built as three parts, each with its own spec and tickets: 3a email out and web form, 3b email in, 3c customer portal.*
 
 - [ ] Settings page for the owner and admins; the owner can change the name, time zone and subdomain (90-day redirect) (baseline §1g)
 - [ ] The subdomain's customer page: "Contact us" and "Sign in", with separate customer and agent sign-in pages (baseline §1g)
@@ -103,6 +104,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] Merge tickets (TKT-07) and merge customers; organisations; manual tags (baseline §1e)
 - [ ] Import customers, organisations and tags from a spreadsheet (baseline §1g)
 - [ ] Tags on customers and organisations, copied to their new tickets; drop-down choices that add a tag (baseline §1f)
+- [ ] Formatting in the reply box, and incoming emails shown with their own formatting (baseline §1k)
 
 ## Release 6: Live chat (≈ weeks 7–9)
 Your differentiator ("chat in every plan"). The Zendesk chat research questions were answered on 22 Dec (baseline §1h, `docs/research/zendesk/chat.md` §6); the Release 6 grilling covers what they leave open, then a design session for the widget and the chat tabs.
@@ -122,7 +124,7 @@ Your differentiator ("chat in every plan"). The Zendesk chat research questions 
 - [ ] Block a customer's IP for 30 days; suspended customers flagged; macros with "/" in chat (CHT-09, baseline §1h)
 
 ## Release 7: Rules, business hours, SLAs
-Also follow-up tickets and satisfaction surveys (baseline §1e). Its rules route by tag (set the group) (baseline §1f). From the chat research (baseline §1h): the widget goes offline outside business hours.
+Also follow-up tickets and satisfaction surveys (baseline §1e). Its rules route by tag (set the group) (baseline §1f). From the chat research (baseline §1h): the widget goes offline outside business hours. From the Release 3 grilling (baseline §1k): access modes, allow and block lists, and editable signatures.
 
 ## Release 8: Knowledge base and help centre
 The Zendesk Knowledge research questions were answered on 22 Dec (baseline §1i, `docs/research/zendesk/knowledge.md` §6); the Release 8 grilling covers what they leave open.
@@ -152,6 +154,7 @@ In that order unless customer conversations say otherwise. Release 11 also bring
 - [ ] Operator dashboard on `chatnow.help`: counts only
 - [ ] Operator access to a workspace, granted by its owner for a limited time
 - [ ] Virus scanner for attachments
+- [ ] Vercel moves from Hobby to Pro (commercial use; jobs that run every minute, so failed emails are retried on a schedule); which Resend plan, or the move to Amazon SES (baseline §1k)
 
 After go-live: Google, Microsoft and single sign-on for agents and admins; help-centre review and approval, custom domain, machine translation and AI writing help (baseline §1i); a public API, including a conversations API like Zendesk's and webhooks with message text, opt-in (baseline §1h); a record of who viewed what, as a paid extra.
 
@@ -164,7 +167,7 @@ After go-live: Google, Microsoft and single sign-on for agents and admins; help-
 
 | Decision | Needed by | Default if you don't decide |
 | --- | --- | --- |
-| Product name and domain | Before Release 3 (customers start using the subdomains; agents use them from Release 2) | Working name **ChatNow** on test domain `chatnow.help`. Domain and sender are settings, so the swap needs no code change. "Axon" was considered and dropped (trademark risk). |
+| Product name and domain | Decided (24 Dec, baseline §1k) | **ChatNow** on `chatnow.help`. "Axon" was considered and dropped (trademark risk). |
 | Owner must set up two-factor before first use? | Decided | No. Two-factor arrives for everyone in Release 4. |
 | Hosting region (EU) | Decided | Vercel functions `fra1` + Neon Frankfurt (`eu-central-1`); Resend in Ireland (`eu-west-1`). Workspace data in EU or UK, chosen at sign-up (ADR-0002) |
 | Pricing | Go-live release grilling | Not needed before it |

@@ -27,8 +27,8 @@ These replace the older rules where they differ. Spec: GitHub issue #3.
 - **Timezone** asked on sign-up (D74), browser's timezone pre-selected.
 - **Sessions**: staff stay signed in across browser restarts, signed out after 12 hours idle (D65 kept).
 - **Two-factor**: not before Release 4 (answers open question 2).
-- **Email**: Resend, sender from the `EMAIL_FROM` setting (`ChatNow <accounts@chatnow.help>`); Postmark only reconsidered for inbound mail in Release 3.
-- **Name and domain**: working name ChatNow on test domain `chatnow.help`; choose the real ones before Release 3 (answers open question 1 for now).
+- **Email**: Resend, sender from the `EMAIL_FROM` setting (`ChatNow <accounts@chatnow.help>`); ~~Postmark only reconsidered for inbound mail in Release 3~~ *(Resend receives too, §1k)*.
+- **Name and domain**: ~~working name ChatNow on test domain `chatnow.help`; choose the real ones before Release 3 (answers open question 1 for now)~~ *ChatNow on `chatnow.help`, for good (§1k)*.
 - **Release 0 accounts** are marked verified when verification ships.
 - **Moved to Release 1b**: change email address (D79), 5 presses an hour per IP (D87), deleting unfinished sign-ups after 7 days (D65), sign-in audit rows (D8, D9).
 
@@ -186,7 +186,8 @@ decisions are in `docs/DESIGN.md` ("The app (Release 2)") and change the points 
 - Public reply and internal note are unmistakable (WS-03). Until Release 3 a public reply is labelled "Not emailed";
   Release 3 never sends earlier replies.
 - Messages are plain text: line breaks kept, web addresses made into links. 1 to 20,000 characters ("Keep it under
-  20,000 characters"). They can't be edited or deleted. Rich text comes with email in Release 3.
+  20,000 characters"). They can't be edited or deleted. ~~Rich text comes with email in Release 3.~~ *(Rich text waits
+  for Release 5, §1k.)*
 - Subject, customer, status, priority and assignee are editable. Every change, plus creating, deleting and
   restoring, is a small line in the ticket's timeline between the messages: who, what, before and after, when (TKT-02).
 
@@ -750,6 +751,71 @@ they differ.
 
 ---
 
+## 1k. Release 3 decisions (grilling, 24 Dec 2026)
+
+These replace §1a to §1j and Slices 3 and 4 where they differ. The grilling is in rounds; a line marked **open** is
+still being settled.
+
+**Name and domain** (answers §8 q1)
+
+- The product is **ChatNow** and its domain is `chatnow.help`, for good: no longer a working name or a test domain.
+
+**Three parts, each with its own spec and tickets, built in this order**
+
+- **3a, Email out and web form**: the Settings page, what a subdomain opens, the web form with email confirmation,
+  the receipt and reply emails, emails to staff.
+- **3b, Email in**: emails become tickets, threading, reopening, CCs, the suspended queue, spam, a business's own
+  sending domain, attachments.
+- **3c, Customer portal**: customer logins, my requests, reply, mark as solved, personal time zone.
+
+**Services**
+
+- **Email: Resend both ways**, kept behind one adapter. It receives any address at a domain pointed at it and hands
+  each email to us by webhook. Postmark is dropped. Two things follow:
+  - Email for a UK-region workspace passes through Resend in Ireland and is kept there for 30 days. The privacy page
+    and DPA say so before go-live (§1d's promise covers what is **stored** in the workspace's database).
+  - Resend's Pro plan allows 10 sending domains. **Once more than 10 businesses send from their own domain we move
+    to Amazon SES**, which is much cheaper; nothing may depend on a feature only Resend has.
+- **Attachments: Vercel Blob**, two private stores, Frankfurt and London, picked by the workspace's data region.
+  The owner creates both stores before the first attachments ticket merges.
+- **Vercel stays on the Hobby plan until go-live.** Its scheduled jobs run once a day at most, so nothing in
+  Release 3 may need a job that runs more often. Moving to Pro is a Go-live question (`docs/ROADMAP.md`).
+
+**Addresses**
+
+- Every workspace has a **built-in address**, `<subdomain>@mail.chatnow.help` (Acme's is `acme@mail.chatnow.help`),
+  from the moment it is verified. Email sent to it becomes a ticket. It follows a change of subdomain, and the old
+  address keeps receiving for the same 90 days as the old subdomain redirects (§1g).
+- **Open**: whether a business must verify its own domain before any email goes to its customers, or whether replies
+  can go from the built-in address until then.
+
+**Messages**
+
+- **Plain text stays** (amends §1d's "rich text comes with email"). Agents write plain text, sent as a simple, tidy
+  email. An incoming email is shown as its text, with quoted history removed and inline pictures kept as
+  attachments. Formatting in the reply box, and showing an email's own formatting, wait for Release 5.
+- **No editable signatures** (amends WS-07, Slice 3): a reply ends with the agent's first name and the sender name
+  (§1g). Company and personal signatures arrive with editable email wording in Release 7.
+
+**Emails that go out by themselves**
+
+- To customers: a **receipt** ("we've got your request", with `[#101]`) for a ticket that came from the web form or
+  by email, and **every public reply**. No receipt for a ticket a staff member types in, and no separate "solved"
+  email (amends Slice 3's "on receipt, public reply and solve").
+- To staff: a new ticket and each customer reply email the assignee, or every staff member when the ticket is
+  unassigned. Each person can turn this off in "Your details"; it is on by default.
+
+**Who may write in**
+
+- Anyone can email or use the web form, and an unknown sender becomes a new customer. Suspending a customer (§1e)
+  is the only block. Access modes (TEN-05) and allow and block lists (EML-05) wait for Release 7.
+
+**A customer's reply and the ticket's status** (extends §1e)
+
+- Pending, Solved and **On-hold** become Open, keeping the assignee. **New stays New.**
+
+---
+
 ## 1. The product in one paragraph
 
 A multi-tenant help desk with live chat for small and medium businesses with 2 to 25 support agents
@@ -872,7 +938,8 @@ agent's reply reaches my inbox from acme's own support address.*
   workspace; subject carries `[#101]`; 5 send attempts at 1, 5, 15, 30 minutes (EML-03, PRD §20).
 - Requester-facing notifications on receipt, public reply and solve (starter triggers, TEN-03).
 - An unverified workspace sends no invitation or reply email (D18, D30).
-- Company signature plus personal agent signature on replies (WS-07).
+- ~~Company signature plus personal agent signature on replies (WS-07).~~ *(Editable signatures wait for Release 7; until
+  then a reply ends with the agent's first name and the sender name, §1k.)*
 - Customer portal: create an account, see all my requests, reply online; customer-facing statuses: New/Open/
   On-hold show "Open", Pending shows "Awaiting your reply", Solved/Closed show "Solved" (WEB-03, WEB-05).
   Portal accounts are per workspace: same email in two workspaces is two people (PRD §20).
@@ -889,8 +956,9 @@ a ticket; replies land on the same ticket.*
 - Spam, auto-replies and mail loops held in a "suspended" queue admins can recover (EML-04); allow/block
   lists of domains or addresses (EML-05). ~~Over 25 MB: suspended "Too large".~~ Files that are too big are left out and noted on the ticket (§1g).
 - Access mode: Open, Restricted (allow-listed only) or Closed (known customers only); applies to email,
-  web form and portal sign-up, never to live chat, and the admin screen says so (TEN-05).
-- Provider: Postmark first, behind one adapter so it can be swapped (ADR 0001, INT-02).
+  web form and portal sign-up, never to live chat, and the admin screen says so (TEN-05). *(Release 7, with the
+  allow and block lists; Release 3 is Open only, §1k.)*
+- Provider: ~~Postmark first~~ *Resend (§1k)*, behind one adapter so it can be swapped (ADR 0001, INT-02).
 
 ### Slice 5: A team: invite agents, two-factor, roles, groups
 
@@ -1120,8 +1188,8 @@ Honest summary: **nothing runs as a product.** There is no screen, no API endpoi
 
 ## 8. Open product questions the old docs left unresolved
 
-1. **Product name and domain.** Still open (PRD §20). Blocks the workspace address, sender domain, inbound
-   address domain and support email shown on the holding page (D82).
+1. ~~**Product name and domain.** Still open (PRD §20). Blocks the workspace address, sender domain, inbound
+   address domain and support email shown on the holding page (D82).~~ **Answered in §1k**: ChatNow, `chatnow.help`.
 2. Does the owner need two-factor before the first slice ships, or only once a second person is invited?
    (PRD J1.3 says forced before first ticket access.)
 3. Where to host after the Mac mini plan (old open item: Render, Fly.io or AWS) and which EU region.

@@ -68,6 +68,12 @@ _Avoid_: Chat session, ticket, "closed" (a ticket status: a conversation is **en
 The append-only record of every change to a ticket (who, what, when, before and after), shown as lines in its timeline.
 _Avoid_: Audit log (the workspace-wide one comes in Release 10), activity
 
+### Email
+
+**Built-in address**:
+The email address every workspace has from the start, its subdomain at ChatNow's mail domain (`acme@mail.chatnow.help`). Email sent to it becomes a ticket.
+_Avoid_: Inbound address, forwarding address, system address
+
 ### Help centre
 
 **Help centre**:
