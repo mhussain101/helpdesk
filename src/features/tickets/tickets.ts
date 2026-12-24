@@ -1,7 +1,7 @@
 // Tickets (#84, baseline §1d, TKT-01, TKT-02): making one for a customer, the inbox's list and the open ticket. Every
 // function takes the signed-in staff member's own workspace database (requireWorkspace), so another workspace's
 // tickets can't be reached: an ID from there simply isn't found.
-import { and, asc, count, desc, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { member, user } from "@/db/schema";
@@ -199,13 +199,13 @@ export type ChangeResult =
   | { ok: true; changed: boolean }
   /** A subject refused in place. */
   | { ok: false; error: string }
-  /** 400: something the header never sends (New again, Closed, an assignee from another workspace). 404: no such ticket here. */
-  | { ok: false; status: 400 | 404 };
+  /** 400: something the header never sends (New again, Closed, an assignee from another workspace). 404: no such ticket here. 410: it is deleted. */
+  | { ok: false; status: 400 | 404 | 410 };
 
 /**
  * Changes one of a ticket's status, priority, assignee or subject as the staff member `by.staffId` (TKT-02). A real
  * change moves the ticket's updated time and writes one history line with the value before and after, together;
- * choosing the value it already has writes nothing. The ticket's row is locked while it is read, so two changes at
+ * choosing the value it already has writes nothing. A deleted ticket can't be changed (#92). The ticket's row is locked while it is read, so two changes at
  * once each see the other's result as their "before".
  */
 export async function changeTicket(
@@ -244,8 +244,9 @@ export async function changeTicket(
   const column = ticket[property];
 
   return db.transaction(async (tx) => {
-    const [current] = await tx.select({ status: ticket.status, value: column }).from(ticket).where(eq(ticket.id, id)).for("update");
+    const [current] = await tx.select({ status: ticket.status, deletedAt: ticket.deletedAt, value: column }).from(ticket).where(eq(ticket.id, id)).for("update");
     if (!current) return { ok: false as const, status: 404 as const };
+    if (current.deletedAt) return { ok: false as const, status: 410 as const };
     if (current.value === value) return { ok: true as const, changed: false };
     if (change.field === "status" && !(statusChoices(current.status) as string[]).includes(value!)) return { ok: false as const, status: 400 as const };
 
@@ -275,14 +276,15 @@ export type ChangeCustomerResult =
   /** changed: false when it is already their ticket, so nothing was written. */
   | { ok: true; changed: boolean }
   | { ok: false; fieldErrors: CustomerErrors }
-  /** 400: a customer this workspace hasn't got. 404: no such ticket here. */
-  | { ok: false; status: 400 | 404 };
+  /** 400: a customer this workspace hasn't got. 404: no such ticket here. 410: it is deleted. */
+  | { ok: false; status: 400 | 404 | 410 };
 
 /**
  * Moves a ticket that was logged under the wrong person to another customer, as the staff member `by.staffId` (#88):
  * a known one, by ID or by email ignoring case, or a new one made from the email and name. The customer's
  * messages on it become the new customer's too (owner, 23 Dec 2026). The move, any new customer, the ticket's updated
- * time and one history line are saved together. Its own customer again writes nothing.
+ * time and one history line are saved together. Its own customer again writes nothing. A deleted ticket can't be moved
+ * (#92).
  */
 export async function changeCustomer(db: WorkspaceDb, by: { staffId: string }, id: string, to: ChosenCustomer): Promise<ChangeCustomerResult> {
   let find: (tx: Pick<WorkspaceDb, "select" | "insert">) => Promise<string | undefined>;
@@ -303,8 +305,9 @@ export async function changeCustomer(db: WorkspaceDb, by: { staffId: string }, i
   if (!isId(id)) return { ok: false, status: 404 };
 
   return db.transaction(async (tx) => {
-    const [current] = await tx.select({ customerId: ticket.customerId }).from(ticket).where(eq(ticket.id, id)).for("update");
+    const [current] = await tx.select({ customerId: ticket.customerId, deletedAt: ticket.deletedAt }).from(ticket).where(eq(ticket.id, id)).for("update");
     if (!current) return { ok: false as const, status: 404 as const };
+    if (current.deletedAt) return { ok: false as const, status: 410 as const };
     const customerId = await find(tx);
     if (!customerId) return { ok: false as const, status: 400 as const };
     if (customerId === current.customerId) return { ok: true as const, changed: false };
@@ -336,10 +339,13 @@ export type NewMessage = { kind: "reply"; body: string; status: string } | { kin
 
 export type AddMessageResult =
   | { ok: true }
-  /** The text refused in place. */
+  /** Refused in place: the text, or because the ticket was deleted meanwhile, so what was typed is kept. */
   | { ok: false; error: string }
   /** 400: a kind or status the composer never sends. 404: no such ticket here. */
   | { ok: false; status: 400 | 404 };
+
+/** Under the reply box, when the ticket was deleted while it was being typed (owner, 24 Dec 2026). */
+const TICKET_DELETED = "This ticket was deleted. Restore it to add this.";
 
 /**
  * Adds a public reply or an internal note to a ticket as the staff member `by.staffId` (WS-03): 1 to 20,000
@@ -353,8 +359,9 @@ export async function addMessage(db: WorkspaceDb, by: { staffId: string }, id: s
   if (!isId(id)) return { ok: false, status: 404 };
 
   return db.transaction(async (tx) => {
-    const [current] = await tx.select({ status: ticket.status }).from(ticket).where(eq(ticket.id, id)).for("update");
+    const [current] = await tx.select({ status: ticket.status, deletedAt: ticket.deletedAt }).from(ticket).where(eq(ticket.id, id)).for("update");
     if (!current) return { ok: false as const, status: 404 as const };
+    if (current.deletedAt) return { ok: false as const, error: TICKET_DELETED };
     const status = input.kind === "reply" ? statusChoices(current.status).find((choice) => choice === input.status) : current.status;
     if (!status) return { ok: false as const, status: 400 as const };
 
@@ -380,6 +387,57 @@ export async function addMessage(db: WorkspaceDb, by: { staffId: string }, id: s
   });
 }
 
+/** How many days a deleted ticket can be restored for, before it is deleted for good (baseline §1d). */
+const DELETED_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The days a ticket deleted at `deletedAt` has left: 30 on the day it is deleted, 1 on the last, 0 once they are up. */
+const daysLeft = (deletedAt: Date, now: Date) =>
+  Math.min(DELETED_DAYS, Math.max(0, Math.ceil(DELETED_DAYS - (now.getTime() - deletedAt.getTime()) / DAY_MS)));
+
+/** 403: only the workspace's owner deletes and restores (until roles, Release 4). 404: no such ticket here. */
+export type DeleteResult = { ok: true } | { ok: false; status: 403 | 404 };
+
+/**
+ * Deletes a ticket as the staff member `by.staffId` (#92, TKT-09): it goes from every list and from search, and can't
+ * be changed, until it is restored. It keeps its number, and everything on it stays as it was, its updated time too;
+ * its history gets a "deleted" line. One that is already deleted stays as it is.
+ */
+export const deleteTicket = (db: WorkspaceDb, by: { staffId: string; role: string }, id: string) => setDeleted(db, by, id, true);
+
+/** Undo and Restore: puts a deleted ticket back as it was, with a "restored" line. One that isn't deleted stays as it is. */
+export const restoreTicket = (db: WorkspaceDb, by: { staffId: string; role: string }, id: string) => setDeleted(db, by, id, false);
+
+async function setDeleted(db: WorkspaceDb, by: { staffId: string; role: string }, id: string, deleted: boolean): Promise<DeleteResult> {
+  if (by.role !== "owner") return { ok: false, status: 403 };
+  if (!isId(id)) return { ok: false, status: 404 };
+  return db.transaction(async (tx) => {
+    const [current] = await tx.select({ deletedAt: ticket.deletedAt }).from(ticket).where(eq(ticket.id, id)).for("update");
+    if (!current) return { ok: false as const, status: 404 as const };
+    if (Boolean(current.deletedAt) === deleted) return { ok: true as const };
+    // As in changeTicket: the clock now, after the lock.
+    const [line] = await tx
+      .insert(ticketEvent)
+      .values({ ticketId: id, actorId: by.staffId, kind: deleted ? "deleted" : "restored", createdAt: sql`clock_timestamp()` })
+      .returning({ at: ticketEvent.createdAt });
+    await tx
+      .update(ticket)
+      .set({ deletedAt: deleted ? line.at : null })
+      .where(eq(ticket.id, id));
+    return { ok: true as const };
+  });
+}
+
+/** A deleted ticket, as the alert bar names it. */
+export type DeletedTicket = { id: string; number: number; daysLeft: number };
+
+/** The deleted ticket with this ID, for the bar with Undo at its address; null for one that isn't deleted, or isn't here. */
+export async function deletedTicket(db: WorkspaceDb, id: string, now = new Date()): Promise<DeletedTicket | null> {
+  if (!isId(id)) return null;
+  const [found] = await db.select({ number: ticket.number, deletedAt: ticket.deletedAt }).from(ticket).where(eq(ticket.id, id));
+  return found?.deletedAt ? { id, number: found.number, daysLeft: daysLeft(found.deletedAt, now) } : null;
+}
+
 export type InboxRow = {
   id: string;
   number: number;
@@ -393,7 +451,8 @@ export type InboxRow = {
 
 /** A page of the inbox, as the list pane shows it. */
 export type InboxList = InboxView & {
-  rows: InboxRow[];
+  /** daysLeft: until a deleted ticket is deleted for good; null for one that isn't deleted. */
+  rows: (InboxRow & { daysLeft: number | null })[];
   page: number;
   /** "1–50 of 64": the first and last row's place on this page, and how many the status has. 0 when there are none. */
   from: number;
@@ -402,7 +461,7 @@ export type InboxList = InboxView & {
   /** The page Previous and Next go to, or null when there's none. */
   previous: number | null;
   next: number | null;
-  /** False only when the workspace has no tickets at all, in any status. */
+  /** False only when the workspace has no tickets at all, in any status, leaving out deleted ones. */
   anyTickets: boolean;
 };
 
@@ -439,19 +498,25 @@ function inboxOrder(sort: InboxSort, staff: StaffMember[]) {
  * A page of the inbox, 50 to a page (#89, baseline §1d). `asked` is the URL's status, sort and page: "All statuses"
  * leaves out Solved (and Closed), a status shows only its own, and each sort has one direction. A status or sort the
  * inbox hasn't got is the default; a page past the end shows the last one, and anything that isn't a page number the
- * first, as the Customers list does. `staff`: the workspace's, by name, for the assignee sort.
+ * first, as the Customers list does. Deleted tickets (#92) show only when asked for, the last deleted first whatever
+ * the sort (owner, 24 Dec 2026), which is kept for the other lists. `staff`: the workspace's, by name, for the assignee sort.
  */
 export async function inboxList(
   db: WorkspaceDb,
   staff: StaffMember[],
   asked: { status?: string; sort?: string; page?: string } = {},
+  now = new Date(),
 ): Promise<InboxList> {
   const view = inboxView(asked);
-  const shown = view.status ? eq(ticket.status, view.status) : notInArray(ticket.status, ["solved", "closed"]);
+  const kept = isNull(ticket.deletedAt);
+  const shown =
+    view.status === "deleted"
+      ? isNotNull(ticket.deletedAt)
+      : and(kept, view.status ? eq(ticket.status, view.status) : notInArray(ticket.status, ["solved", "closed"]));
   const [{ total }] = await db.select({ total: count() }).from(ticket).where(shown);
   const pages = Math.max(1, Math.ceil(total / INBOX_PAGE_SIZE));
   const current = Math.min(askedPage(asked.page), pages);
-  const rows = await db
+  const found = await db
     .select({
       id: ticket.id,
       number: ticket.number,
@@ -460,14 +525,16 @@ export async function inboxList(
       priority: ticket.priority,
       assigneeId: ticket.assigneeId,
       updatedAt: ticket.updatedAt,
+      deletedAt: ticket.deletedAt,
       customer: { name: customer.name, email: customer.email },
     })
     .from(ticket)
     .innerJoin(customer, eq(ticket.customerId, customer.id))
     .where(shown)
-    .orderBy(inboxOrder(view.sort, staff), desc(ticket.number))
+    .orderBy(view.status === "deleted" ? desc(ticket.deletedAt) : inboxOrder(view.sort, staff), desc(ticket.number))
     .limit(INBOX_PAGE_SIZE)
     .offset((current - 1) * INBOX_PAGE_SIZE);
+  const rows = found.map(({ deletedAt, ...row }) => ({ ...row, daysLeft: deletedAt && daysLeft(deletedAt, now) }));
   const from = total === 0 ? 0 : (current - 1) * INBOX_PAGE_SIZE + 1;
   return {
     ...view,
@@ -478,7 +545,7 @@ export async function inboxList(
     total,
     previous: current > 1 ? current - 1 : null,
     next: current < pages ? current + 1 : null,
-    anyTickets: total > 0 || (await db.select({ id: ticket.id }).from(ticket).limit(1)).length > 0,
+    anyTickets: (view.status !== "deleted" && total > 0) || (await db.select({ id: ticket.id }).from(ticket).where(kept).limit(1)).length > 0,
   };
 }
 
@@ -486,7 +553,7 @@ export async function inboxList(
 export type ThreadEntry =
   /** addedBy, actorId: a staff member's user ID, or null for ChatNow itself (the sample ticket, #90). */
   | { kind: "message"; type: MessageKind; id: string; body: string; addedBy: string | null; at: Date }
-  | { kind: "created"; id: string; actorId: string | null; at: Date }
+  | { kind: "created" | "deleted" | "restored"; id: string; actorId: string | null; at: Date }
   /** from and to as stored: an assignee is a user ID, null for Unassigned. A customer is what they are called now. */
   | { kind: "changed"; id: string; actorId: string | null; field: TicketField; from: string | null; to: string | null; at: Date };
 
@@ -497,14 +564,14 @@ export type OpenTicket = typeof ticket.$inferSelect & {
 
 const isId = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 
-/** A ticket of this workspace with its customer and thread, or null: an unknown ID, or one that isn't an ID at all. */
+/** A ticket of this workspace with its customer and thread, or null: an unknown ID, one that isn't an ID at all, or a deleted ticket. */
 export async function getTicket(db: WorkspaceDb, id: string): Promise<OpenTicket | null> {
   if (!isId(id)) return null;
   const [found] = await db
     .select({ ticket, customer: { id: customer.id, name: customer.name, email: customer.email, phone: customer.phone } })
     .from(ticket)
     .innerJoin(customer, eq(ticket.customerId, customer.id))
-    .where(eq(ticket.id, id));
+    .where(and(eq(ticket.id, id), isNull(ticket.deletedAt)));
   if (!found) return null;
   const [messages, events] = await Promise.all([
     db.select().from(message).where(eq(message.ticketId, id)).orderBy(asc(message.createdAt), asc(message.id)),
@@ -521,7 +588,7 @@ export async function getTicket(db: WorkspaceDb, id: string): Promise<OpenTicket
     ...events.map((e): ThreadEntry =>
       e.kind === "changed"
         ? { kind: "changed", id: e.id, actorId: e.actorId, field: e.field!, from: shown(e.field!, e.fromValue), to: shown(e.field!, e.toValue), at: e.createdAt }
-        : { kind: "created", id: e.id, actorId: e.actorId, at: e.createdAt },
+        : { kind: e.kind, id: e.id, actorId: e.actorId, at: e.createdAt },
     ),
   ].sort((a, b) => a.at.getTime() - b.at.getTime() || (a.kind === "message" ? 0 : 1) - (b.kind === "message" ? 0 : 1));
   return { ...found.ticket, customer: found.customer, thread };
@@ -559,17 +626,17 @@ export type CustomerTicket = Pick<InboxRow, "id" | "number" | "subject" | "statu
 
 const customerTicketColumns = { id: ticket.id, number: ticket.number, subject: ticket.subject, status: ticket.status, updatedAt: ticket.updatedAt };
 
-/** All of a customer's tickets, whatever their status, for their page (#85): the newest first, by number (owner, 23 Dec 2026). */
+/** All of a customer's tickets but deleted ones, whatever their status, for their page (#85): the newest first, by number (owner, 23 Dec 2026). */
 export async function customerTickets(db: WorkspaceDb, customerId: string): Promise<CustomerTicket[]> {
-  return db.select(customerTicketColumns).from(ticket).where(eq(ticket.customerId, customerId)).orderBy(desc(ticket.number));
+  return db.select(customerTicketColumns).from(ticket).where(and(eq(ticket.customerId, customerId), isNull(ticket.deletedAt))).orderBy(desc(ticket.number));
 }
 
-/** The open ticket's customer's other tickets, whatever their status, most recently updated first (#88). */
+/** The open ticket's customer's other tickets but deleted ones, whatever their status, most recently updated first (#88). */
 export async function otherTickets(db: WorkspaceDb, open: Pick<OpenTicket, "id" | "customerId">): Promise<CustomerTicket[]> {
   return db
     .select(customerTicketColumns)
     .from(ticket)
-    .where(and(eq(ticket.customerId, open.customerId), ne(ticket.id, open.id)))
+    .where(and(eq(ticket.customerId, open.customerId), ne(ticket.id, open.id), isNull(ticket.deletedAt)))
     .orderBy(desc(ticket.updatedAt), desc(ticket.number));
 }
 

@@ -261,6 +261,10 @@ export const outlineButtonClass = `${pill} ${outlineLook}`;
 
 /** A small button's classes, for a <button> or a link: the primary pill or the outline one. */
 export const smallButtonClass = (variant: "primary" | "outline") => `${smallPill} ${variant === "primary" ? primaryLook : outlineLook}`;
+/** Delete's outline (DESIGN "The open ticket"): the small button in `danger`; the red pill's colours under the pointer. */
+export const dangerButtonClass = `${smallPill} ${focusRing} border-[1.5px] border-danger text-danger hover:border-pill-taken-text hover:bg-pill-taken hover:text-pill-taken-text`;
+/** A list row's outline button, such as Restore: 32 px, 44 px on a phone. */
+export const rowButtonClass = `${pillShape} h-8 px-3.5 text-sm max-md:h-11 ${outlineLook}`;
 const busy = `${pill} ${focusRing} cursor-default bg-busy text-white`;
 
 /**

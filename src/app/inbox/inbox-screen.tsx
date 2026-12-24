@@ -5,16 +5,19 @@
 // the composer under the thread adds replies and internal notes (#87). The customer panel (#88) is a pane beside the
 // ticket from 1280 px, and a side sheet opened from the header under that. Straight after onboarding the inbox opens
 // with "Reply to a sample ticket" over it (#90). A search (#91) shows its results in place of the list and its menus;
-// a customer it finds opens here, in the main pane.
+// a customer it finds opens here, in the main pane. A deleted ticket's address shows a bar with Undo in place of the
+// ticket, and Deleted tickets, the last choice in Status, lists them all with Restore (#92).
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
 import { AppFrame, EmptyState, ListFooter, Pane } from "@/components/app-frame";
 import { Composer } from "@/components/composer";
 import { CustomerButton, CustomerPanel, type CustomerPanelProps } from "@/components/customer-panel";
+import { DeletedBar } from "@/components/deleted-ticket";
 import { Icon, lockIcon } from "@/components/icon";
 import { ListMenu } from "@/components/list-menu";
-import { TicketRow } from "@/components/list-rows";
+import { DeletedRow, TicketRow } from "@/components/list-rows";
 import { NewTicket } from "@/components/new-ticket";
 import { SampleReply } from "@/components/sample-reply";
 import { SearchBox } from "@/components/search-box";
@@ -31,6 +34,7 @@ import { PRIORITY_LABELS, STATUS_LABELS } from "@/features/tickets/labels";
 import { messageParts } from "@/features/tickets/message-text";
 import { SAMPLE_SHEET_COOKIE } from "@/features/tickets/sample-sheet";
 import {
+  deletedTicket,
   getTicket,
   inboxList,
   otherTickets,
@@ -73,12 +77,13 @@ export async function InboxScreen({ id, customerId, asked = {} }: { id?: string;
   const { db, staff: you, workspace } = inWorkspace;
   // Another workspace's ticket isn't in this database, so it isn't found either.
   const open = id === undefined ? null : await getTicket(db, id);
+  const deleted = id === undefined || open ? null : await deletedTicket(db, id);
   const openCustomer = customerId === undefined ? null : await getCustomer(db, customerId);
-  if ((id !== undefined && !open) || (customerId !== undefined && !openCustomer)) notFound();
+  if ((id !== undefined && !open && !deleted) || (customerId !== undefined && !openCustomer)) notFound();
   const query = searchText(asked.q ?? "");
   const staffByName = workspaceStaff(await getDb(), workspace.id);
   // Straight after onboarding a cookie names the sample ticket to reply to (#90); the sheet takes it as it opens.
-  const sampleAsked = open || openCustomer ? undefined : (await cookies()).get(SAMPLE_SHEET_COOKIE)?.value;
+  const sampleAsked = id !== undefined || openCustomer ? undefined : (await cookies()).get(SAMPLE_SHEET_COOKIE)?.value;
   const [{ account, details }, staff, list, results, others, sample] = await Promise.all([
     frameAccount(inWorkspace),
     staffByName,
@@ -109,11 +114,12 @@ export async function InboxScreen({ id, customerId, asked = {} }: { id?: string;
       updated: { text: ticketTime(updatedAt, timezone), iso: updatedAt.toISOString() },
     })),
   };
+  const backToInbox = <BackToInbox href={inboxHref(view)} />;
   const newTicket = <NewTicket staff={staff} you={{ id: you.id, name: names(you.id) }} />;
 
   return (
     <AppFrame current="inbox" account={account} details={details}>
-      <Pane kind="list" label="Inbox" itemOpen={Boolean(nowOpen)}>
+      <Pane kind="list" label="Inbox" itemOpen={Boolean(nowOpen || deleted)}>
         <div className="flex flex-col gap-3 border-b border-line px-4 py-4">
           <div className="flex min-h-9 items-center justify-between gap-3">
             {/* With nothing open, "Inbox" is the screen's h1; beside an open ticket or customer it is the pane's h2. */}
@@ -128,22 +134,26 @@ export async function InboxScreen({ id, customerId, asked = {} }: { id?: string;
               <ListMenu
                 label="Status"
                 current={statusName(list.status)}
-                items={[null, ...INBOX_STATUSES].map((status) => ({
-                  label: status ? STATUS_LABELS[status] : "All statuses",
+                items={[null, ...INBOX_STATUSES, "deleted" as const].map((status) => ({
+                  label: status === "deleted" ? "Deleted tickets" : status ? STATUS_LABELS[status] : "All statuses",
                   href: listHref({ status, page: 1 }),
                   chosen: status === list.status,
+                  apart: status === "deleted",
                 }))}
               />
-              <ListMenu
-                label="Sort"
-                current={INBOX_SORTS[list.sort].name}
-                align="right"
-                items={(Object.keys(INBOX_SORTS) as InboxSort[]).map((sort) => ({
-                  label: INBOX_SORTS[sort].item,
-                  href: listHref({ sort, page: 1 }),
-                  chosen: sort === list.sort,
-                }))}
-              />
+              {/* Deleted tickets has one order, the last deleted first; the sort chosen stays in the URL (owner, 24 Dec 2026). */}
+              {list.status !== "deleted" && (
+                <ListMenu
+                  label="Sort"
+                  current={INBOX_SORTS[list.sort].name}
+                  align="right"
+                  items={(Object.keys(INBOX_SORTS) as InboxSort[]).map((sort) => ({
+                    label: INBOX_SORTS[sort].item,
+                    href: listHref({ sort, page: 1 }),
+                    chosen: sort === list.sort,
+                  }))}
+                />
+              )}
             </div>
           )}
         </div>
@@ -159,7 +169,7 @@ export async function InboxScreen({ id, customerId, asked = {} }: { id?: string;
             names={names}
             timezone={timezone}
           />
-        ) : !list.anyTickets ? (
+        ) : !list.anyTickets && list.status !== "deleted" ? (
           <EmptyState title="No tickets yet." action={newTicket}>
             When customers get in touch, their requests appear here.
           </EmptyState>
@@ -167,7 +177,7 @@ export async function InboxScreen({ id, customerId, asked = {} }: { id?: string;
           <TicketRows list={list} selected={open?.id} href={listHref} names={names} timezone={timezone} />
         ) : list.status ? (
           <EmptyState
-            title={`No ${STATUS_LABELS[list.status]} tickets.`}
+            title={list.status === "deleted" ? "No deleted tickets." : `No ${STATUS_LABELS[list.status]} tickets.`}
             action={
               <Link href={listHref({ status: null, page: 1 })} className={smallButtonClass("outline")}>
                 Show all statuses
@@ -181,11 +191,19 @@ export async function InboxScreen({ id, customerId, asked = {} }: { id?: string;
           </EmptyState>
         )}
       </Pane>
-      <Pane kind="main" label={openCustomer ? customerName(openCustomer) : open ? open.subject : "No ticket open"} itemOpen={Boolean(nowOpen)}>
+      <Pane kind="main" label={openCustomer ? customerName(openCustomer) : open ? open.subject : "No ticket open"} itemOpen={Boolean(nowOpen || deleted)}>
+        {deleted && (
+          // Under 1024 px the list, with its h1, is hidden.
+          <div className="px-4 pt-4 md:px-6 md:pt-5 lg:hidden">
+            <h1 className="sr-only">No ticket open</h1>
+            {backToInbox}
+          </div>
+        )}
+        <DeletedBar id={id} deleted={deleted} />
         {openCustomer ? (
           <CustomerPage customer={openCustomer} inWorkspace={inWorkspace} staff={staff} back={{ label: "Back to inbox", href: inboxHref(view) }} />
         ) : open && panel ? (
-          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} inbox={inboxHref(view)} />
+          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} back={backToInbox} />
         ) : (
           <EmptyState title="No ticket open.">Choose one from the list.</EmptyState>
         )}
@@ -224,11 +242,15 @@ function TicketRows({
   return (
     <>
       <ul className="flex-1 divide-y divide-line overflow-y-auto">
-        {list.rows.map((row) => (
-          <TicketRow key={row.id} row={row} href={href({}, row.id)} selected={row.id === selected} timezone={timezone}>
-            {customerName(row.customer)} · {names(row.assigneeId)}
-          </TicketRow>
-        ))}
+        {list.rows.map((row) =>
+          row.daysLeft === null ? (
+            <TicketRow key={row.id} row={row} href={href({}, row.id)} selected={row.id === selected} timezone={timezone}>
+              {customerName(row.customer)} · {names(row.assigneeId)}
+            </TicketRow>
+          ) : (
+            <DeletedRow key={row.id} row={row} daysLeft={row.daysLeft} href={href({}, row.id)} />
+          ),
+        )}
       </ul>
       <ListFooter
         from={list.from}
@@ -236,8 +258,22 @@ function TicketRows({
         total={list.total}
         previous={list.previous ? href({ page: list.previous }) : null}
         next={list.next ? href({ page: list.next }) : null}
-      />
+      >
+        {list.status === "deleted" ? "Deleted tickets stay 30 days, then they're gone for good." : undefined}
+      </ListFooter>
     </>
+  );
+}
+
+/** Under 1024 px, the way back to the list as it was, with nothing open. */
+function BackToInbox({ href }: { href: string }) {
+  return (
+    <p className="text-sm lg:hidden">
+      <Link href={href} className={`inline-flex min-h-11 items-center gap-1 ${linkClass}`}>
+        <Icon path="M15 6l-6 6 6 6" className="size-4.5" />
+        Back to inbox
+      </Link>
+    </p>
   );
 }
 
@@ -249,7 +285,7 @@ function TicketPage({
   names,
   authors,
   timezone,
-  inbox,
+  back,
 }: {
   ticket: OpenTicket;
   panel: CustomerPanelProps;
@@ -259,8 +295,8 @@ function TicketPage({
   /** Who did something: none is "ChatNow". */
   authors: Names;
   timezone: string;
-  /** The list as it was, with no ticket open: where "Back to inbox" goes. */
-  inbox: string;
+  /** "Back to inbox". */
+  back: ReactNode;
 }) {
   // A former staff member still assigned stays in the menu, so it shows who has the ticket.
   const assignees =
@@ -270,12 +306,7 @@ function TicketPage({
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-4 md:px-6 md:py-5">
-        <p className="text-sm lg:hidden">
-          <Link href={inbox} className={`inline-flex min-h-11 items-center gap-1 ${linkClass}`}>
-            <Icon path="M15 6l-6 6 6 6" className="size-4.5" />
-            Back to inbox
-          </Link>
-        </p>
+        {back}
         <TicketHeader
           id={ticket.id}
           number={ticket.number}
@@ -351,12 +382,18 @@ function Message({
 }
 
 /**
- * A history line's words (TKT-02, owner 23 Dec 2026): "**Aisha Khan** created the ticket", or "**Aisha Khan** changed
+ * A history line's words (TKT-02, owner 23 Dec 2026): "**Aisha Khan** created the ticket" (or deleted, or restored), or "**Aisha Khan** changed
  * status from **New** to **Pending**", and the same for priority, assignee, subject and customer.
  */
 function HistoryLine({ entry, names, authors }: { entry: Exclude<ThreadEntry, { kind: "message" }>; names: Names; authors: Names }) {
   const actor = <span className="font-semibold text-ink">{authors(entry.actorId)}</span>;
-  if (entry.kind === "created") return <>{actor} created the ticket</>;
+  if (entry.kind !== "changed") {
+    return (
+      <>
+        {actor} {entry.kind} the ticket
+      </>
+    );
+  }
   const word = (value: string | null) => {
     switch (entry.field) {
       case "status":

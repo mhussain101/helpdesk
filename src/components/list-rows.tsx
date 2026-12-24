@@ -1,9 +1,11 @@
 // The rows of the list pane (docs/DESIGN.md "The list pane"), as the inbox, the Customers list and search results
 // (#91) show them.
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { customerName, type CustomerRow as Customer } from "@/features/customers/customers";
+import { goneIn } from "@/features/tickets/labels";
 import { ticketTime, type InboxRow } from "@/features/tickets/tickets";
+import { RestoreButton } from "./deleted-ticket";
 import { PriorityMark, StatusBadge } from "./ticket-marks";
 
 function RowLink({ href, selected, className, children }: { href: string; selected: boolean; className: string; children: ReactNode }) {
@@ -42,6 +44,27 @@ export function TicketRow({ row, href, selected, timezone, children }: { row: In
         </span>
       </span>
     </RowLink>
+  );
+}
+
+/**
+ * A deleted ticket (#92), 76 px: the subject, then "#120 · Priya Shah · Deleted for good in 30 days", and Restore. It
+ * can't be opened until it is restored. href: where it opens once it is.
+ */
+export function DeletedRow({ row, daysLeft, href }: { row: InboxRow; daysLeft: number; href: string }) {
+  const subjectId = useId();
+  return (
+    <li className="flex min-h-19 items-center justify-between gap-3 px-4 py-2.5">
+      <span className="flex min-w-0 flex-col gap-1">
+        <span id={subjectId} className="truncate text-sm font-semibold text-ink">
+          {row.subject}
+        </span>
+        <span className="text-[13px] text-muted [overflow-wrap:anywhere]">
+          #{row.number} · {customerName(row.customer)} · <span className="whitespace-nowrap">Deleted for good {goneIn(daysLeft)}</span>
+        </span>
+      </span>
+      <RestoreButton id={row.id} href={href} describedBy={subjectId} />
+    </li>
   );
 }
 

@@ -357,6 +357,15 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
 - **Deleted tickets** (the last Status choice) lists them with line 2 "#120 · Aisha Khan · Deleted for good in
   30 days" and a 32 px outline **Restore** button; the footer says "Deleted tickets stay 30 days, then they're gone
   for good."
+- (owner, 24 Dec 2026) The name in the row is the customer's; no time, priority or status. The last deleted comes first
+  and the Sort menu is hidden, as it was again in the other lists. The button reads "Status: Deleted". None: "No deleted
+  tickets." with **Show all statuses**. On the last day "in 1 day", then "today" until the daily job runs.
+- Undo and Restore open the ticket. Busy labels: "Deleting", "Restoring" (Undo's too). History lines: "**Aisha Khan**
+  deleted the ticket", "**Aisha Khan** restored the ticket".
+- The bar is what a deleted ticket's address shows, with the days left, so it survives a reload; under 1024 px it has
+  "Back to inbox" above it. A deleted ticket can't be opened until it is restored.
+- A reply or note to a ticket deleted meanwhile in another tab keeps its text, with "This ticket was deleted. Restore it
+  to add this." under the box. A refused status, priority, assignee, subject or customer change shows the bar.
 
 ### Empty states
 

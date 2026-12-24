@@ -6,7 +6,8 @@ import { STATUS_LABELS } from "./labels";
 /** The Status menu's choices after "All statuses". Closed is never reached in Release 2, so it isn't offered. */
 export const INBOX_STATUSES = ["new", "open", "pending", "on_hold", "solved"] as const;
 
-export type InboxStatus = (typeof INBOX_STATUSES)[number];
+/** What the Status menu can show: a status, or, as its last choice, Deleted tickets (#92). */
+export type InboxStatus = (typeof INBOX_STATUSES)[number] | "deleted";
 
 /** The Sort menu, in its order. name: on the button ("Sort: Updated"). item: in the menu (owner, 23 Dec 2026). */
 export const INBOX_SORTS = {
@@ -31,7 +32,7 @@ const inUrl = (status: InboxStatus) => status.replace("_", "-");
 /** The status and sort a URL asks for. One the inbox hasn't got is the default, never an error. */
 export function inboxView(asked: { status?: string; sort?: string }): InboxView {
   return {
-    status: INBOX_STATUSES.find((status) => inUrl(status) === asked.status) ?? DEFAULT_VIEW.status,
+    status: [...INBOX_STATUSES, "deleted" as const].find((status) => inUrl(status) === asked.status) ?? DEFAULT_VIEW.status,
     sort: (Object.keys(INBOX_SORTS) as InboxSort[]).find((sort) => sort === asked.sort) ?? DEFAULT_VIEW.sort,
   };
 }
@@ -57,5 +58,5 @@ export function inboxHref(view: InboxView & { page?: number; q?: string }, open?
   return query.size ? `${path}?${query}` : path;
 }
 
-/** The Status button's word: "All", or the status ("Status: On-hold"). */
-export const statusName = (status: InboxStatus | null) => (status ? STATUS_LABELS[status] : "All");
+/** The Status button's word: "All", "Deleted", or the status ("Status: On-hold"). */
+export const statusName = (status: InboxStatus | null) => (status === "deleted" ? "Deleted" : status ? STATUS_LABELS[status] : "All");

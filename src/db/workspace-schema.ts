@@ -91,6 +91,8 @@ export const ticket = pgTable(
     createdBy: text("created_by"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    /** When it was deleted (#92), or none. A deleted ticket shows only in Deleted tickets, for DELETED_DAYS (tickets.ts). */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (t) => [
     check("ticket_status", oneOf(t.status, TICKET_STATUSES)),
@@ -144,7 +146,7 @@ export const ticketEvent = pgTable(
     actorId: text("actor_id"),
     /** The order lines were written in: two changes in the same instant (a clock that ticks in milliseconds) keep their order. */
     seq: integer("seq").generatedAlwaysAsIdentity().notNull(),
-    kind: text("kind", { enum: ["created", "changed"] }).notNull(),
+    kind: text("kind", { enum: ["created", "changed", "deleted", "restored"] }).notNull(),
     /** A "changed" line's field, and its value before and after as stored on the ticket: an assignee is a user ID, none is Unassigned; a customer is their ID. */
     field: text("field", { enum: TICKET_FIELDS }),
     fromValue: text("from_value"),
