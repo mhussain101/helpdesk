@@ -36,17 +36,18 @@ Next.js 16 App Router (`src/app`), TypeScript, Tailwind 4, Drizzle ORM on Postgr
 
 - `npm run dev`: app on http://localhost:3000, no setup needed
 - `npm run check`: lint + typecheck + unit/integration tests. Run before every commit.
-- `npm run test:e2e`: browser tests (builds the app first). Before opening a ticket PR, run only the ticket's own:
-  `npm run test:e2e -- --grep "@TC-<issue>-"`. The full suite runs in CI on each batch PR when it is closed.
+- `npm run test:e2e`: browser tests. **Never run them on the owner's Mac** (they slow it down) unless the owner asks.
+  CI runs them once the PR is open: a ticket PR runs the tests whose `@TC-…` tag line its diff adds or changes, and
+  each batch PR runs the full suite when it is closed. If one fails, work from the CI log and its `playwright-traces`
+  artifact, push the fix and let CI rerun it. Don't call a ticket PR done until its CI is green.
 
 Locally, Claude Code runs commands in a macOS sandbox. Use these forms so nothing fails and has to be run twice:
 
 - New ticket branch, from the open batch (see "Batches"): `git fetch origin <batch>` then
   `git switch -c <branch> --no-track origin/<batch>`. Push: `git push origin HEAD`, then
   `gh pr create --base <batch> --head <branch>`. The sandbox refuses writes to `.git/config`, which `-u` and tracking need.
-- `gh` and `npm run test:e2e` can't run in the sandbox (TLS checks; Chromium won't start). The owner's
-  `sandbox.excludedCommands` runs them outside it. If they still fail with a TLS or Chromium launch error,
-  rerun outside the sandbox rather than debugging.
+- `gh` can't run in the sandbox (TLS checks). The owner's `sandbox.excludedCommands` runs it outside. If it still
+  fails with a TLS error, rerun outside the sandbox rather than debugging.
 
 ## Rules
 

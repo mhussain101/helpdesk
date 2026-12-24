@@ -15,7 +15,7 @@ Three rules:
 | 2. Spec | `/to-spec` | The conversation becomes a spec, filed as a GitHub issue |
 | 3. Split | `/to-tickets` | Thin tracer-bullet tickets with blocking links, each at most a day |
 | 4. Triage | `/triage` | Tickets labelled `ready-for-agent` (Claude can build it) or `ready-for-human` (you decide or do it) |
-| 5. Build | `/implement #<issue>`, or comment `@claude implement this` on the issue | Test-first, self-review, then a PR into the open batch. Only the ticket's own browser tests run, locally and in CI. |
+| 5. Build | `/implement #<issue>`, or comment `@claude implement this` on the issue | Test-first, self-review, then a PR into the open batch. The ticket's own browser tests run in CI once the PR is open, never on your Mac. |
 | 6. Check | — | CI goes green, Vercel posts a preview link. You click through the acceptance criteria, then follow each TC case in the PR description, which has its steps and expected result written out, ticking its box when it passes. Merging with every box ticked means "passed on preview". |
 | 7. Batch | press **Squash and merge** | The ticket joins the open batch PR, which lists its issue and test cases |
 | 8. Ship | say "close the batch", then **Merge** the batch PR once green | The full browser suite runs on the batch and Auto-fix fixes failures. The batch PR stays a draft, so it can't be merged, until the suite passes. Claude tells you when it's green; your merge deploys it |
