@@ -52,6 +52,18 @@ _Avoid_: Requester (except as the ticket's column name), contact, end user, user
 One customer request and everything said and done about it, numbered #1, #2, … within its workspace without gaps.
 _Avoid_: Case, issue, conversation (kept for chat)
 
+**Request**:
+The customer's word for a ticket. Customers "send a request" and see "My requests"; staff see the same thing as a ticket.
+_Avoid_: Ticket (on anything a customer reads), enquiry, case
+
+**Customer portal**:
+The signed-in part of a workspace's subdomain where a customer sees their own requests, replies to them and marks them as solved.
+_Avoid_: Customer area, account, help centre (the articles, a different thing)
+
+**Customer login**:
+A customer's email and password for one workspace's portal, kept in that workspace's database. The same email in two workspaces is two logins, and neither is a staff login.
+_Avoid_: Account, user, portal account
+
 **Public reply**:
 A message on a ticket meant for the customer. Emailed from Release 3; before that it is labelled "Not emailed".
 _Avoid_: Response, comment
@@ -68,6 +80,24 @@ _Avoid_: Chat session, ticket, "closed" (a ticket status: a conversation is **en
 The append-only record of every change to a ticket (who, what, when, before and after), shown as lines in its timeline.
 _Avoid_: Audit log (the workspace-wide one comes in Release 10), activity
 
+**Notification**:
+A line in a staff member's own list in the product, opened from the bell, telling them something happened on a ticket assigned to them (or on an unassigned one). Never an email.
+_Avoid_: Alert, email notification (say "email to staff")
+
+### Email
+
+**Built-in address**:
+The email address every workspace has from the start, its subdomain at ChatNow's mail domain (`acme@mail.chatnow.help`). Email sent to it becomes a ticket.
+_Avoid_: Inbound address, forwarding address, system address
+
+**Held message**:
+An incoming email or web form request that has not become a ticket, kept in the Held list until a staff member lets it through or it is deleted: a form request not yet confirmed, an automatic reply, a mail loop, spam, or mail from a suspended customer.
+_Avoid_: Suspended ticket, suspended queue (Zendesk's names, still in older text), quarantine
+
+**Suspended customer**:
+A customer a staff member has blocked: whatever they send is held, never made into a ticket, until an admin lifts the suspension.
+_Avoid_: Blocked customer (a block is chat's 30-day IP block), banned
+
 ### Help centre
 
 **Help centre**:
@@ -82,4 +112,6 @@ _Avoid_: Knowledge request, ticket
 
 - "Organization" in code (`organization` table, Better Auth's `organization` plugin) means **Workspace**. In product talk **Organisation** means a customer's company. Never use one for the other.
 - "Waiting" is a chat status (Release 6). A ticket that needs staff is **New**; don't call a ticket "waiting".
+- "Dashboard" is not a screen staff have: every staff member lands in the inbox, which shows each ticket with its assignee. The word is kept for the reports dashboard (Release 11) and the operator dashboard on the product's own site.
+- "Suspended" describes a **customer**, never a message. A message that is waiting is **held**. Older text says "suspended queue" for the Held list.
 - "Database" alone is ambiguous: say **accounts database** (shared: logins, workspaces, addresses) or **workspace database** (one per workspace, ADR-0002).

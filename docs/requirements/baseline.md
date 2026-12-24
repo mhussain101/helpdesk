@@ -27,8 +27,8 @@ These replace the older rules where they differ. Spec: GitHub issue #3.
 - **Timezone** asked on sign-up (D74), browser's timezone pre-selected.
 - **Sessions**: staff stay signed in across browser restarts, signed out after 12 hours idle (D65 kept).
 - **Two-factor**: not before Release 4 (answers open question 2).
-- **Email**: Resend, sender from the `EMAIL_FROM` setting (`ChatNow <accounts@chatnow.help>`); Postmark only reconsidered for inbound mail in Release 3.
-- **Name and domain**: working name ChatNow on test domain `chatnow.help`; choose the real ones before Release 3 (answers open question 1 for now).
+- **Email**: Resend, sender from the `EMAIL_FROM` setting (`ChatNow <accounts@chatnow.help>`); ~~Postmark only reconsidered for inbound mail in Release 3~~ *(Resend receives too, §1k)*.
+- **Name and domain**: ~~working name ChatNow on test domain `chatnow.help`; choose the real ones before Release 3 (answers open question 1 for now)~~ *ChatNow on `chatnow.help`, for good (§1k)*.
 - **Release 0 accounts** are marked verified when verification ships.
 - **Moved to Release 1b**: change email address (D79), 5 presses an hour per IP (D87), deleting unfinished sign-ups after 7 days (D65), sign-in audit rows (D8, D9).
 
@@ -186,7 +186,8 @@ decisions are in `docs/DESIGN.md` ("The app (Release 2)") and change the points 
 - Public reply and internal note are unmistakable (WS-03). Until Release 3 a public reply is labelled "Not emailed";
   Release 3 never sends earlier replies.
 - Messages are plain text: line breaks kept, web addresses made into links. 1 to 20,000 characters ("Keep it under
-  20,000 characters"). They can't be edited or deleted. Rich text comes with email in Release 3.
+  20,000 characters"). They can't be edited or deleted. ~~Rich text comes with email in Release 3.~~ *(Rich text waits
+  for Release 5, §1k.)*
 - Subject, customer, status, priority and assignee are editable. Every change, plus creating, deleting and
   restoring, is a small line in the ticket's timeline between the messages: who, what, before and after, when (TKT-02).
 
@@ -750,6 +751,329 @@ they differ.
 
 ---
 
+## 1k. Release 3 decisions (grilling, 24 Dec 2026)
+
+These replace §1a to §1j and Slices 3 and 4 where they differ. The grilling is in rounds; a line marked **open** is
+still being settled.
+
+**Name and domain** (answers §8 q1)
+
+- The product is **ChatNow** and its domain is `chatnow.help`, for good: no longer a working name or a test domain.
+
+**Three parts, each with its own spec and tickets, built in this order**
+
+- **3a, Email both ways on the built-in address, and the web form**: the Settings page, what a subdomain opens, the
+  web form with email confirmation and a bot check, the receipt and reply emails, emails to staff, and the basics of
+  receiving: an email to the built-in address becomes a ticket, a reply threads onto its ticket and reopens it, and
+  automatic replies and loops are held. So a customer who answers a reply email always reaches the ticket.
+- **3b, Make it yours**: a business's own sending domain, forwarding from its own support address, CCs, marking
+  as spam and suspending customers, attachments, asking a customer for their details.
+- **3c, Customer portal**: customer logins, my requests, reply, mark as solved, personal time zone.
+
+**Services**
+
+- **Email: Resend both ways**, kept behind one adapter. It receives any address at a domain pointed at it and hands
+  each email to us by webhook. Postmark is dropped. Two things follow:
+  - Email for a UK-region workspace passes through Resend in Ireland and is kept there for 30 days. The privacy page
+    and DPA say so before go-live (§1d's promise covers what is **stored** in the workspace's database).
+  - Resend's Pro plan allows 10 sending domains. **Once more than 10 businesses send from their own domain we move
+    to Amazon SES**, which is much cheaper; nothing may depend on a feature only Resend has.
+- **Attachments: Vercel Blob**, two private stores, Frankfurt and London, picked by the workspace's data region.
+  The owner creates both stores before the first attachments ticket merges.
+- **Vercel stays on the Hobby plan until go-live.** Its scheduled jobs run once a day at most, so nothing in
+  Release 3 may need a job that runs more often. Moving to Pro is a Go-live question (`docs/ROADMAP.md`).
+
+**Addresses**
+
+- Every workspace has a **built-in address**, `<subdomain>@mail.chatnow.help` (Acme's is `acme@mail.chatnow.help`),
+  from the moment it is verified. Email sent to it becomes a ticket. It follows a change of subdomain, and the old
+  address keeps receiving for the same 90 days as the old subdomain redirects (§1g).
+- **Own domain is optional.** A new workspace's emails to customers go from its built-in address at once:
+  "Acme Support <acme@mail.chatnow.help>". Until the business verifies its own domain, a workspace can send at most
+  **100 customer emails a day**, which protects the shared domain from someone who signs up to send spam.
+- **What counts** *(round 8)*: the 100 counts only emails an agent causes: public replies and, from 3b, "ask for
+  details". The automatic ones, the confirm email and the receipt, have their own limit of **200 a day** per
+  workspace, so nobody can use up a business's replies by filling in its form. Past the 200, a form request is held
+  with no confirm email, and an emailed ticket is still made but gets no receipt. Both counts start again at
+  midnight in the workspace's time zone. "37 used today" in Settings counts the replies.
+- **Send from your own domain** (3b): a section of Settings, Email, where the owner or an admin enters the domain,
+  sees the DNS records to add, and presses "Check now"; ChatNow does the checking and shows what is still missing.
+  One domain per workspace. Once it passes, emails go from the business's own address and the daily limit goes.
+  Whether a paying business must do this is a Go-live question.
+- **Sender name**: its own field in Settings, Email, pre-filled with "<workspace name> Support", at most 60
+  characters.
+
+**Messages**
+
+- **Plain text stays** (amends §1d's "rich text comes with email"). Agents write plain text, sent as a simple, tidy
+  email. An incoming email is shown as its text, with quoted history removed and inline pictures kept as
+  attachments. Formatting in the reply box, and showing an email's own formatting, wait for Release 5.
+- **No editable signatures** (amends WS-07, Slice 3): a reply ends with the agent's first name and the sender name
+  (§1g). Company and personal signatures arrive with editable email wording in Release 7.
+
+**Emails that go out by themselves**
+
+- To customers: a **receipt** ("we've got your request", with `[#101]`) for a ticket that came from the web form or
+  by email, and **every public reply**. No receipt for a ticket a staff member types in, and no separate "solved"
+  email (amends Slice 3's "on receipt, public reply and solve").
+- To staff: a new ticket and each customer reply email the assignee, or every staff member when the ticket is
+  unassigned, but only those who switched it on in "Your details". **The switch is off by default** *(owner, round
+  6)*: ChatNow itself is where staff learn about tickets. One switch covers all three emails (new ticket, customer
+  reply, bounce). Until the bell exists, the owner can switch the emails on.
+- **The bell** *(owner, round 7)* arrives in **Release 4**, with the team (it moves the ticket notifications of
+  WS-06 forward from Release 6). It lists, for the assignee: a new ticket, a customer reply, and a reply that
+  couldn't be delivered. An unassigned ticket notifies every staff member. It refreshes when a page opens and about
+  once a minute; instant arrives with chat (Release 6). It is personal: an owner or admin is not notified about a
+  ticket assigned to someone else. They see every assignee's tickets in the inbox, as now; there is still no home
+  dashboard (C3b). The bell's details are for the Release 4 grilling.
+
+**Sending** (amends EML-03's five attempts)
+
+- **A reply email** holds only the new reply: no earlier messages, since the customer's mail app threads them.
+  Subject "Re: <ticket subject> [#101]". It ends with the agent's first name and the sender name. From 3c it also
+  links to the request in the portal.
+- **When an email can't be handed to Resend**, we try three times within a few seconds. If all three fail, the reply
+  shows that it wasn't sent, with a "Send again" button. Retries on a schedule (1, 5, 15, 30 minutes) come back at
+  go-live, with Vercel Pro.
+- **A bounce** (the address doesn't exist, or the mailbox refuses it): the reply shows that it couldn't be delivered,
+  the ticket goes back to Open, and the assignee is emailed as for a customer reply.
+- **Emails to staff** carry the customer's message in full and an "Open ticket" button, and come from ChatNow
+  itself. Replying to one does nothing in Release 3, and the email says so. Nobody is emailed about something they
+  did themselves.
+
+**Web form** (WEB-01, extends §1g)
+
+- Fields: first name and surname (both required, at most 50 characters each as for staff, saved as the customer's
+  one name, "Tom Baker": customers keep a single Name field, whose limit grows from §1d's 100 characters to 101 so
+  the longest pair fits), email, subject (1 to 250) and message (1 to 20,000), the limits of New ticket.
+  Attachments join in 3b, custom fields in Release 5.
+- **Nothing typed is lost**: the form keeps what was typed through any error or reload. It is kept in that browser
+  tab only and cleared once the request is sent. A failed bot check is tried again in place, with no reload.
+- **Confirming**: the emailed link works once, for the 7 days the request is kept. Opening it creates the ticket,
+  shows the reference and sends the receipt. One click does it: a company mail scanner that opens links may send
+  the request before the person clicks, which is accepted, since they asked to send it.
+- **One more thing** *(owner, round 6)*: the page the link opens also asks for a phone number, optional, with the
+  country dropdown of §1j, whenever the customer has none saved, new customer or not. It shows on any opening of the
+  link, for the 7 days, until a number is saved. It never shows details already saved. The form's name fills an
+  empty customer name but never replaces one a staff member saved. The page is the same for every business, with no
+  off switch; choosing what it asks arrives with custom fields (Release 5).
+- **Limits**: 10 submissions per IP per minute; at most 3 confirmation emails per address per 24 hours, past which
+  the page looks the same and the request is held with no email sent. A hidden trap field catches simple bots.
+- **A bot check on the form page** *(owner, 24 Dec)*: **Cloudflare Turnstile** (WEB-01), checked on the server.
+  Chosen over Google reCAPTCHA because it is free, usually shows no puzzle, and its terms use visitor data only to
+  detect bots; reCAPTCHA sets a Google cookie, against "no third-party trackers" (§4) and "no cookie banner" (§1i).
+  The owner creates a free Cloudflare account and adds its two keys in Vercel before the ticket merges; the privacy
+  page names Cloudflare before go-live. Its box sits above the "Send request" button: it ticks itself for most
+  people and asks for a click when it isn't sure *(confirmed over Google's again, round 6)*.
+
+**What a subdomain opens** (extends §1g)
+
+- For a signed-out visitor: the workspace name as the title, a "Contact us" button leading to the form on its own
+  page, "Sign in" at the top right (the agent sign-in until 3c adds the customer one), and "Powered by ChatNow" in
+  the footer. No logo or brand colour until Release 8.
+
+**Settings in 3a** (extends §1g)
+
+- Two pages: **Workspace** (name, subdomain, data region read-only, time zone) and **Email** (built-in address,
+  sender name; own domain from 3b). Built for the owner, the only staff member until Release 4; the read-only view
+  for admins arrives with roles.
+- **Changing the subdomain**: the owner re-enters their password; the naming rules and availability check of
+  sign-up apply. It takes effect at once: everyone is signed out and signs in at the new address, and every staff
+  member is emailed. The built-in address changes with it, for sending and receiving, at once; the old address keeps
+  receiving, and the old subdomain keeps redirecting and stays reserved, for 90 days. The owner can switch back to
+  it. At most 2 changes in any 30 days.
+
+**Receiving** (EML-01, EML-02; 3a)
+
+- **Which ticket an email joins**: first by the email's own reply headers, then by `[#101]` in the subject, and
+  only when the sender is that ticket's customer (or, from 3b, one of its CCs). A reply from anyone else, such as a
+  colleague the customer forwarded it to, becomes a new ticket from that person, with a history line naming the
+  ticket it answered. A reply to a deleted ticket becomes a new ticket.
+- **An email to an address no workspace owns** (a mistyped built-in address, or an old one after its 90 days) is
+  dropped with no answer *(round 8)*: answering strangers would let spammers use ChatNow to send mail to forged
+  senders.
+- **An email with gaps still becomes a ticket** (every field stays required on the web form, where we can ask): a
+  missing sender name becomes the part of the address before the @, a missing subject "(No subject)", an empty
+  message "(No message)". The customer's name is otherwise the sender's display name. An email longer than 100,000
+  characters is cut there, with a note saying so.
+- **Held automatically**: automatic replies (out-of-office), delivery-failure notices, anything from the workspace's
+  own addresses, email from a staff member's address (reason "From a staff member": creating tickets by forwarding
+  waits until customers ask), and a sender past 20 emails in an hour (a loop). No receipt is ever sent in answer to
+  held or automatic mail.
+- **No automatic spam filter in Release 3.** Resend gives no spam score, and mail forwarded from Gmail or
+  Microsoft 365 is already filtered; "Mark as spam" is the tool. A filter is a Go-live question (Amazon SES has one).
+
+**Held messages** (renames the "suspended queue" of EML-04, §1e and §1g)
+
+- The queue of messages waiting is called **Held**: a web form request not yet confirmed, an automatic reply, a
+  mail loop, and from 3b spam and mail from a suspended customer. **Suspended** is kept for customers only.
+- **The Held list**: seen by the owner, and admins from Release 4; never agents. Each row shows the sender, subject,
+  reason and time, with "Make a ticket" and "Delete". Unconfirmed form requests are kept 7 days (§1g), everything
+  else 14, then deleted for good by the daily job. Letting a form request through sends its receipt. Where the list
+  sits in the inbox is for the design session.
+
+**The business's own address and domain** (3b)
+
+- In Settings, Email, the owner or an admin adds a support address (`support@acme.com`) and is told to forward its
+  mail to the built-in address. "Send test email" reports whether the forward arrived. Up to 5 addresses can
+  forward in.
+- The one address replies come from must be on the verified domain **and** have passed the forwarding test, or
+  customers' answers would vanish into the old mailbox.
+- **When a verified domain breaks** (its DNS records are removed), sending falls back to the built-in address with
+  its daily limit, the owner is emailed, and Settings shows which record is missing. The owner or an admin can also
+  remove the domain on purpose, with the same result.
+
+**CCs** (TKT-05; 3b)
+
+- People a customer copies in on an email become CCs on the ticket, each a customer record, created if new. Agents
+  add and remove CCs from the reply box. At most 10 per ticket.
+- CCs are copied on every public reply, not on the receipt. A CC's reply joins the ticket and reopens it. CCs never
+  see the ticket in the portal (§1e).
+
+**Mark as spam and suspending** (extends §1e; 3b)
+
+- Whoever may delete tickets can mark one as spam: the ticket is deleted and its customer suspended. An Undo bar,
+  as for deleting; Undo restores the ticket and lifts the suspension.
+- The customer's page shows "Suspended" with "Lift suspension", and a "Suspend customer" button suspends without a
+  spam ticket. Their other tickets stay as they are. Anything new from them is held, and they are sent nothing.
+
+**Attachments** (TKT-04 as amended by §1h; 3b, the portal in 3c)
+
+- On agent replies and internal notes, incoming emails and the web form. The types, 50 MB a file, 10 per message
+  and 5-minute private links are as decided.
+- **Outgoing**: files travel as real email attachments, up to 20 MB in total for one reply; over that the agent is
+  told before sending. Once the portal exists, bigger files become a link to the request.
+- **Incoming**: a file that is too big or of a type we don't allow is left out, and the message lists what was left
+  out and why (§1g). Pasted pictures are kept as attachments; inline images under 5 KB (signature logos) are dropped.
+- Pictures show as thumbnails, other files as a name and size. An attachment can't be deleted until Release 10.
+
+**Customer portal** (WEB-03, WEB-05, extends §1e, §1g and §1i; 3c)
+
+- **Words**: customers see "requests"; staff see "tickets".
+- **Getting a login**: "Sign up" on the customer sign-in page asks for name, email and password, then sends a link
+  that works for 24 hours, as for staff. Anyone may sign up; a customer record is made on confirming if none exists,
+  and someone who already wrote in then sees their earlier requests. Every receipt and reply email carries a "View
+  your request" link, which leads to sign-in or sign-up with the email filled in. Forgot password as for staff
+  (60-minute link). Unfinished sign-ups are deleted after 7 days. Nothing ever reveals whether an email has a login.
+- **Sign-in protection** is the staff rule (§1a): 5 wrong passwords lock the login for 15 minutes, with an email at
+  each lock; 20 failed sign-ins per IP per 15 minutes.
+- **Customer logins are stored in the workspace's own database**, in its data region, apart from staff logins
+  (ADR-0007).
+- **My requests**: the subject, reference, status ("Open", "Awaiting your reply", "Solved": Slice 3) and last
+  update, most recently updated first. Tickets a staff member created for the customer are included; CC'd and
+  deleted ones are not.
+- **A request page**: the public messages only, oldest first, with a reply box. Never internal notes or history
+  lines.
+- **New request**: a button opens the form with their name and email filled in. No confirmation email and no bot
+  check, since they are signed in.
+- **A reply in the portal** behaves exactly like a reply by email: it joins the ticket, reopens it by the rule
+  below, and emails staff. The customer gets no copy by email. Replying to a Solved request is allowed.
+- **Mark as solved** (§1i): a button on any request not yet solved, with no confirm dialog. The request then shows
+  as solved, with a line saying a reply reopens it. Staff are not emailed.
+- **Profile**: name, time zone and password. Not their email (a second email arrives with merging customers,
+  Release 5), and no "delete my account" until Release 10.
+- **What staff see**: the customer page gets one line, whether the customer has a login and since when. "Verify
+  now" and "Resend verification" (§1f) are dropped: a customer can send themselves a new link.
+- **A suspended customer** can still sign in and sees their old requests. Anything new they send is held and looks
+  sent to them, so nothing tells them they are blocked.
+
+**Who may write in**
+
+- Anyone can email or use the web form, and an unknown sender becomes a new customer. Suspending a customer (§1e)
+  is the only block. Access modes (TEN-05) and allow and block lists (EML-05) wait for Release 7.
+
+**A customer's reply and the ticket's status** (extends §1e)
+
+- Pending, Solved and **On-hold** become Open, keeping the assignee. **New stays New.**
+
+**Wording for part 3a** (round 5; 3b's and 3c's wording is settled when each is specced)
+
+Examples use the workspace Acme, the sender name "Acme Support", the customer Tom Baker (`tom@example.com`), the
+agent Aisha and ticket #101, "Where is my parcel". The layout of 3a's new screens (Settings, the subdomain page, the
+web form, the Held list, the delivery line on a reply) is for a short design session before 3a's spec; the words
+below stay.
+
+- **Confirm email**: subject "Confirm your request to Acme Support". Body: `You wrote to Acme Support about "Where
+  is my parcel". Confirm your email address to send your request:`, a button "Send my request", then "The link works
+  for 7 days, once. If this wasn't you, ignore this email and nothing is sent."
+- **Receipt**: subject "Where is my parcel [#101]", with "Re: " in front when the ticket came by email. Body: "We've
+  got your request and we'll reply by email." then "Your reference is #101. To add anything, reply to this email."
+  Signed "Acme Support".
+- **Reply email**: subject "Re: Where is my parcel [#101]". Body: the reply, then "Aisha" and "Acme Support" on two
+  lines.
+- **"Powered by ChatNow" on emails** *(owner, round 6)*: a small last line on the confirm, receipt and reply
+  emails, linking to `chatnow.help`. A switch in Settings, Email turns it off: `Show "Powered by ChatNow" on
+  emails`, on by default. The subdomain's page and the web form always show it. Whether switching it off needs the
+  Pro plan is a Go-live question, as for the chat widget (§1h).
+- **Subdomain changed**, to every staff member: subject "Acme's helpdesk has a new address". Body: "<Owner's name>
+  changed the subdomain from acme to acme-help." then "Sign in at acme-help.chatnow.help. The old address takes you
+  there for 90 days." then "Your helpdesk's email address is now acme-help@mail.chatnow.help. The old one keeps
+  receiving for 90 days."
+- **Web form**: title "Contact Acme"; fields "First name", "Surname", "Email", "Subject", "Message"; button "Send
+  request", "Sending request" while busy. Errors: "Enter your first name", "Enter your surname", "Use 50 characters
+  or fewer", "Enter a valid email address", "Enter a subject", "Use 250 characters or fewer", "Enter a message",
+  "Keep it under 20,000 characters".
+  The bot check box not ticked: "Tick the box to show you're not a robot". Past the limit of 10 sends a minute from
+  one internet address *(owner's words, round 6)*: "There are too many people trying to send us a message from your
+  location. Try again in a minute." The bot check can't be reached: "We couldn't check you're not a robot. Try
+  again in a moment."
+- **After sending the form**: title "Check your email to send your request"; "We sent a link to tom@example.com.
+  Your request is sent when you open it. The link works for 7 days."
+- **The link, opened**: title "Request sent"; "Your reference is #101. We'll reply by email to tom@example.com."
+  When the customer has no phone number saved, then: heading "One more thing"; field "Phone number (optional)"
+  with the help "In case our emails don't reach you, we'll call or message you instead."; buttons "Save number" and
+  "No thanks"; after saving, "Thanks, we've saved your number."; error "Enter a valid phone number" (§1j).
+- **The link, opened again**: title "Request sent"; "This request was already sent. Its reference is #101.", with
+  "One more thing" below it while no number is saved.
+  **An old or unknown link**: title "This link no longer works"; "Send your request again." with a "Contact us"
+  button.
+- **The subdomain's page**: title "Acme", the line "How can we help?", a "Contact us" button, "Sign in" at the top
+  right, "Powered by ChatNow" in the footer.
+- **On the ticket**, under each public reply, one of: "Sending"; "Emailed to tom@example.com"; "Not sent" with
+  "Send again"; "Not sent: today's limit of 100 emails is used up" with "Send again"; "Couldn't be delivered to
+  tom@example.com"; "Not emailed" (replies from before Release 3, and the sample customer). Under the reply box:
+  "Emailed to tom@example.com". The first message is labelled "By email" or "From the web form". History lines:
+  "Tom Baker replied, so status changed from Pending to Open" and "A reply couldn't be delivered, so status changed
+  from Pending to Open".
+- **The Held list**: title "Held"; buttons "Make a ticket" and "Delete"; each row ends "Deleted for good in N
+  days"; empty, "Nothing is held." Reasons: "Waiting for the sender to confirm", "Automatic reply", "Delivery
+  failure notice", "From one of your own addresses", "From a staff member", "Too many emails from this sender".
+- **Settings, Workspace**: title "Settings"; menu "Workspace" and "Email"; "Back to inbox". Fields "Workspace
+  name", "Subdomain" with "Change subdomain", "Data region" with "Can't be changed", "Time zone"; "Save changes",
+  then "Changes saved".
+- **The Change subdomain dialog**: "Your helpdesk moves to the new address straight away. Everyone is signed out
+  and signs in there. The old address takes people to the new one for 90 days, and your helpdesk's email address
+  changes with it." Fields "New subdomain" and "Your password"; button "Change subdomain", "Changing subdomain"
+  while busy. Errors: "That subdomain is taken", "That password is wrong", "You've changed the subdomain twice in
+  30 days. You can change it again on 23 Jan 2027."
+- **Settings, Email**: "Your helpdesk's email address", `acme@mail.chatnow.help`, with "Copy" and the help "Email
+  sent to this address becomes a ticket, and your replies come from it." "Sender name", with the help "The name
+  customers see on your emails." The limit: "You can email customers 100 times a day. 37 used today."
+- **The switch in "Your details"**, off by default: "Email me about new tickets and customer replies". It covers
+  the bounce email too.
+- **Emails to staff about tickets**. New ticket: subject "New ticket #101: Where is my parcel"; body "Tom Baker
+  (tom@example.com) wrote:" then the message. Customer reply: subject "Tom Baker replied on #101: Where is my
+  parcel"; the same body. Bounce: subject "Your reply on #101 couldn't be delivered"; body `Your reply on #101,
+  "Where is my parcel", couldn't be delivered to tom@example.com. Check the address is right. The ticket is Open
+  again.` Each has an "Open ticket" button and ends "You can't answer by replying to this email. To stop these
+  emails, open Your details."
+
+**Asking a customer for their details** *(owner, rounds 6 and 7; 3b)*
+
+- Customers who write in by email never see "One more thing". Until 3b an agent asks for the number in a reply and
+  types it in.
+- **The button** is on the customer's page, for any agent, when no phone number is saved and the address is known
+  to be theirs: they have opened a web form link, or we have received an email from it, or (from 3c) they have a
+  login. A customer a staff member typed in, who has never written, gets no button.
+- **What it sends**: an email from the business with one button. The link works for 7 days, once. The form asks
+  only for what is missing: the phone number, plus the name when the saved one is just the start of their email
+  address. It never shows saved details.
+- **Limits**: one ask per customer every 7 days, and the customer's page shows "Asked for details on 24 Dec 2026".
+  It counts towards the 100 emails a day and is never sent to a suspended customer. Its wording is settled when 3b
+  is specced.
+
+---
+
 ## 1. The product in one paragraph
 
 A multi-tenant help desk with live chat for small and medium businesses with 2 to 25 support agents
@@ -872,7 +1196,8 @@ agent's reply reaches my inbox from acme's own support address.*
   workspace; subject carries `[#101]`; 5 send attempts at 1, 5, 15, 30 minutes (EML-03, PRD §20).
 - Requester-facing notifications on receipt, public reply and solve (starter triggers, TEN-03).
 - An unverified workspace sends no invitation or reply email (D18, D30).
-- Company signature plus personal agent signature on replies (WS-07).
+- ~~Company signature plus personal agent signature on replies (WS-07).~~ *(Editable signatures wait for Release 7; until
+  then a reply ends with the agent's first name and the sender name, §1k.)*
 - Customer portal: create an account, see all my requests, reply online; customer-facing statuses: New/Open/
   On-hold show "Open", Pending shows "Awaiting your reply", Solved/Closed show "Solved" (WEB-03, WEB-05).
   Portal accounts are per workspace: same email in two workspaces is two people (PRD §20).
@@ -889,8 +1214,9 @@ a ticket; replies land on the same ticket.*
 - Spam, auto-replies and mail loops held in a "suspended" queue admins can recover (EML-04); allow/block
   lists of domains or addresses (EML-05). ~~Over 25 MB: suspended "Too large".~~ Files that are too big are left out and noted on the ticket (§1g).
 - Access mode: Open, Restricted (allow-listed only) or Closed (known customers only); applies to email,
-  web form and portal sign-up, never to live chat, and the admin screen says so (TEN-05).
-- Provider: Postmark first, behind one adapter so it can be swapped (ADR 0001, INT-02).
+  web form and portal sign-up, never to live chat, and the admin screen says so (TEN-05). *(Release 7, with the
+  allow and block lists; Release 3 is Open only, §1k.)*
+- Provider: ~~Postmark first~~ *Resend (§1k)*, behind one adapter so it can be swapped (ADR 0001, INT-02).
 
 ### Slice 5: A team: invite agents, two-factor, roles, groups
 
@@ -1120,8 +1446,8 @@ Honest summary: **nothing runs as a product.** There is no screen, no API endpoi
 
 ## 8. Open product questions the old docs left unresolved
 
-1. **Product name and domain.** Still open (PRD §20). Blocks the workspace address, sender domain, inbound
-   address domain and support email shown on the holding page (D82).
+1. ~~**Product name and domain.** Still open (PRD §20). Blocks the workspace address, sender domain, inbound
+   address domain and support email shown on the holding page (D82).~~ **Answered in §1k**: ChatNow, `chatnow.help`.
 2. Does the owner need two-factor before the first slice ships, or only once a second person is invited?
    (PRD J1.3 says forced before first ticket access.)
 3. Where to host after the Mac mini plan (old open item: Render, Fly.io or AWS) and which EU region.

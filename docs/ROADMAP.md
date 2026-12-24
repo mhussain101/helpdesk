@@ -74,17 +74,27 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [x] #94 Choose your data region at sign-up (§1d, ADR-0002). *After #75.* *Owner: create the London Neon project and add its connection string in Vercel before merge.*
 
 ## Release 3: Email in and out (≈ weeks 3–4). **First version a team could use.**
+*Decisions from the Release 3 grilling (24 Dec) are in `docs/requirements/baseline.md` §1k. It is built as three parts, in this order, each with its own spec and tickets. 3a's new screens get a short design session before its spec.*
 
-- [ ] Settings page for the owner and admins; the owner can change the name, time zone and subdomain (90-day redirect) (baseline §1g)
-- [ ] The subdomain's customer page: "Contact us" and "Sign in", with separate customer and agent sign-in pages (baseline §1g)
-- [ ] Public web form creates a ticket once the sender confirms their email; bot check; rate limit (WEB-01, baseline §1g)
-- [ ] Requester gets an email with `[#101]`; agent replies are emailed (EML-03)
-- [ ] Inbound address per workspace: forwarded emails become tickets, replies thread onto them (EML-01, EML-02)
-- [ ] Spam and auto-reply "suspended" queue (EML-04)
-- [ ] Send from the business's own verified domain (SPF/DKIM)
-- [ ] Attachments, 50 MB a file (TKT-04 as amended, baseline §1h)
-- [ ] Customer portal: see my requests, reply, mark one as solved, and choose a personal time zone (WEB-03, WEB-05, baseline §1g, §1i)
-- [ ] A customer reply reopens a Pending or Solved ticket; CCs; mark as spam and suspend the customer (baseline §1e)
+**3a: Email both ways on the built-in address, and the web form**
+- [ ] Settings for the owner: Workspace (name, time zone, subdomain with a 90-day redirect) and Email (built-in address, sender name) (baseline §1g, §1k)
+- [ ] What a subdomain opens: the workspace name, "Contact us" and "Sign in" (baseline §1g, §1k)
+- [ ] Public web form creates a ticket once the sender confirms their email, then asks for a phone number; bot check (Cloudflare Turnstile); rate limits (WEB-01, baseline §1k). *Owner: create a free Cloudflare account and add its two keys in Vercel before merge.*
+- [ ] The customer gets a receipt with `[#101]`; public replies are emailed from the built-in address, at most 100 a day; a reply shows whether it was sent, failed or bounced (EML-03, baseline §1k)
+- [ ] An email to the built-in address becomes a ticket; replies thread onto it; a customer reply reopens a Pending, Solved or On-hold ticket (EML-01, EML-02, baseline §1e, §1k)
+- [ ] The Held list: form requests not yet confirmed, automatic replies and mail loops (EML-04, baseline §1k)
+- [ ] Emails to staff about a new ticket, a customer reply and a reply that couldn't be delivered, off until switched on in "Your details" (baseline §1k)
+
+**3b: Make it yours**
+- [ ] Send from the business's own verified domain, set up in Settings, Email; forward in from its own support address (baseline §1k)
+- [ ] CCs (TKT-05, baseline §1k)
+- [ ] Mark as spam and suspend the customer (baseline §1e, §1k)
+- [ ] Attachments, 50 MB a file (TKT-04 as amended, baseline §1h, §1k). *Owner: create the two Vercel Blob stores (Frankfurt, London) before merge.*
+- [ ] "Ask for details": an agent emails a customer a link to a form for their own missing details (baseline §1k)
+
+**3c: Customer portal**
+- [ ] Customer logins: sign up, sign in, forgot password, with separate customer and agent sign-in pages (baseline §1g, §1k, ADR-0007)
+- [ ] My requests, reply, new request, mark one as solved, and a profile with a personal time zone (WEB-03, WEB-05, baseline §1g, §1i, §1k)
 
 ## Release 4: A team (≈ week 5)
 - [ ] Invite agents (7-day link), roles (owner, admin, agent), deactivate (IAM-07)
@@ -93,16 +103,18 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] Your devices, new-device emails, signing others out, and admins resetting or setting an agent's password (baseline §1g)
 - [ ] A personal time zone and date format in "Your details" (baseline §1g)
 - [ ] Collision detection (WS-04) and followers (baseline §1e)
+- [ ] The bell: the assignee is notified in ChatNow of a new ticket, a customer reply and a reply that couldn't be delivered (baseline §1k)
 - [ ] Transfer ownership, and Delete workspace with 30 days to restore (baseline §1f)
 
 ## Release 5: Work the queue faster (≈ week 6)
 - [ ] Views (starter set + personal/shared) (RUL-01)
 - [ ] Macros (RUL-02)
-- [ ] Custom fields for tickets and customers; admins choose which forms and screens show each one (ADM-03, baseline §1d)
+- [ ] Custom fields for tickets and customers; admins choose which forms and screens show each one, including what the web form's "One more thing" page asks (ADM-03, baseline §1d, §1k)
 - [ ] Bulk update (TKT-06)
 - [ ] Merge tickets (TKT-07) and merge customers; organisations; manual tags (baseline §1e)
 - [ ] Import customers, organisations and tags from a spreadsheet (baseline §1g)
 - [ ] Tags on customers and organisations, copied to their new tickets; drop-down choices that add a tag (baseline §1f)
+- [ ] Formatting in the reply box, and incoming emails shown with their own formatting (baseline §1k)
 
 ## Release 6: Live chat (≈ weeks 7–9)
 Your differentiator ("chat in every plan"). The Zendesk chat research questions were answered on 22 Dec (baseline §1h, `docs/research/zendesk/chat.md` §6); the Release 6 grilling covers what they leave open, then a design session for the widget and the chat tabs.
@@ -122,7 +134,7 @@ Your differentiator ("chat in every plan"). The Zendesk chat research questions 
 - [ ] Block a customer's IP for 30 days; suspended customers flagged; macros with "/" in chat (CHT-09, baseline §1h)
 
 ## Release 7: Rules, business hours, SLAs
-Also follow-up tickets and satisfaction surveys (baseline §1e). Its rules route by tag (set the group) (baseline §1f). From the chat research (baseline §1h): the widget goes offline outside business hours.
+Also follow-up tickets and satisfaction surveys (baseline §1e). Its rules route by tag (set the group) (baseline §1f). From the chat research (baseline §1h): the widget goes offline outside business hours. From the Release 3 grilling (baseline §1k): access modes, allow and block lists, and editable signatures.
 
 ## Release 8: Knowledge base and help centre
 The Zendesk Knowledge research questions were answered on 22 Dec (baseline §1i, `docs/research/zendesk/knowledge.md` §6); the Release 8 grilling covers what they leave open.
@@ -152,6 +164,10 @@ In that order unless customer conversations say otherwise. Release 11 also bring
 - [ ] Operator dashboard on `chatnow.help`: counts only
 - [ ] Operator access to a workspace, granted by its owner for a limited time
 - [ ] Virus scanner for attachments
+- [ ] Vercel moves from Hobby to Pro (commercial use; jobs that run every minute, so failed emails are retried on a schedule); which Resend plan, or the move to Amazon SES (baseline §1k)
+- [ ] An automatic spam filter for incoming email (none in Release 3, baseline §1k)
+- [ ] Must a paying business verify its own email domain before emailing customers? (optional until then, baseline §1k)
+- [ ] Does switching off "Powered by ChatNow" on emails need the Pro plan? (a free switch until then, baseline §1k)
 
 After go-live: Google, Microsoft and single sign-on for agents and admins; help-centre review and approval, custom domain, machine translation and AI writing help (baseline §1i); a public API, including a conversations API like Zendesk's and webhooks with message text, opt-in (baseline §1h); a record of who viewed what, as a paid extra.
 
@@ -164,7 +180,7 @@ After go-live: Google, Microsoft and single sign-on for agents and admins; help-
 
 | Decision | Needed by | Default if you don't decide |
 | --- | --- | --- |
-| Product name and domain | Before Release 3 (customers start using the subdomains; agents use them from Release 2) | Working name **ChatNow** on test domain `chatnow.help`. Domain and sender are settings, so the swap needs no code change. "Axon" was considered and dropped (trademark risk). |
+| Product name and domain | Decided (24 Dec, baseline §1k) | **ChatNow** on `chatnow.help`. "Axon" was considered and dropped (trademark risk). |
 | Owner must set up two-factor before first use? | Decided | No. Two-factor arrives for everyone in Release 4. |
 | Hosting region (EU) | Decided | Vercel functions `fra1` + Neon Frankfurt (`eu-central-1`); Resend in Ireland (`eu-west-1`). Workspace data in EU or UK, chosen at sign-up (ADR-0002) |
 | Pricing | Go-live release grilling | Not needed before it |
