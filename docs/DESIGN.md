@@ -185,6 +185,10 @@ With reduced motion asked for, the 1 px move and the glow transition are dropped
   is available"). The Available / Taken pill sits on the label row, to the right of the label.
   When taken, the field also shows the error "That subdomain is taken".
 
+- **Data region** (#94, baseline §1d; place decided by the owner, 24 Dec 2026): a menu like Timezone and the last field
+  on sign-up, right after it, listing only "EU (Frankfurt)" and "UK (London)". Help text under it: "Where your
+  customers' conversations are stored. You can't change this later."
+
 - **Email field help** (#46, owner 21 Dec 2026): the rest of a provider's domain in `muted` grey inside the field,
   right after what is typed and only while the cursor is at the end; Tab or the right arrow fills it in, Escape hides
   it; screen readers hear "priya@gmail.com suggested. Press Tab to accept." A typo in a finished domain gets a line
@@ -340,16 +344,35 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   its count ("Tickets · 3"). A ticket that matched on its text shows the matching words in line 2 with the search
   word in semibold. The box shows "Clear search".
 - Choosing a customer opens their page in the main pane; the rail stays on Inbox.
+- Words (owner, 24 Dec 2026): the empty box says "Search tickets and customers". Line 2 keeps the ticket's number:
+  "#9 · …asked for a **refund** last…", starting just before the first match. A ticket found by its subject or number
+  has its usual line 2. A group with no results is left out. Over 50 in a group: the true count in the heading, the
+  first 50, then "Showing the first 50. Add a word to narrow it down." in 13 px `muted`. A screen reader hears
+  "2 tickets and 1 customer found", or "No tickets or customers found".
+- The results show as you type. The Status and Sort menus are hidden while they do, and are as they were after Clear
+  search. The key hint isn't shown on a phone; the box is 44 px there.
 - No match: 'No tickets or customers match "refund".' with **Clear search**.
 
 ### Deleting and restoring
 
 - **Delete** has no dialog. The ticket goes at once and an alert bar at the top of the main pane says
-  "Ticket #120 deleted. It's deleted for good in 30 days." with **Undo** (`role="status"`). Under it,
-  "No ticket open."
-- **Deleted tickets** (the last Status choice) lists them with line 2 "#120 · Aisha Khan · Deleted for good in
-  30 days" and a 32 px outline **Restore** button; the footer says "Deleted tickets stay 30 days, then they're gone
+  "Ticket #120 deleted. It's deleted for good in 30 days, on 23 Jan 2027, 14:05." with **Undo** (`role="status"`).
+  Under it, "No ticket open."
+- **Deleted tickets** (the last Status choice) lists them with line 2 "#120 · Aisha Khan", line 3 "Deleted for
+  good on 23 Jan 2027, 14:05" and a 32 px outline **Restore** button; the footer says "Deleted tickets stay 30 days, then they're gone
   for good."
+- (owner, 24 Dec 2026) The name in the row is the customer's; no time, priority or status. The last deleted comes first
+  and the Sort menu is hidden, as it was again in the other lists. The button reads "Status: Deleted". None: "No deleted
+  tickets." with **Show all statuses**. On the last day the bar says "in 1 day".
+- (owner, 24 Dec 2026, #93) The date and time are the exact moment, 30 full days after deleting, in the workspace's
+  time zone. From then on the ticket is in no list, and its address, Undo and Restore show "404 This page could not be
+  found."; the next daily job erases it.
+- Undo and Restore open the ticket. Busy labels: "Deleting", "Restoring" (Undo's too). History lines: "**Aisha Khan**
+  deleted the ticket", "**Aisha Khan** restored the ticket".
+- The bar is what a deleted ticket's address shows, with the days and time left, so it survives a reload; under 1024 px it has
+  "Back to inbox" above it. A deleted ticket can't be opened until it is restored.
+- A reply or note to a ticket deleted meanwhile in another tab keeps its text, with "This ticket was deleted. Restore it
+  to add this." under the box. A refused status, priority, assignee, subject or customer change shows the bar.
 
 ### Empty states
 
@@ -382,8 +405,7 @@ A line in 16 px semibold, a second in 14 px `muted`, and at most one button, cen
 - Sign-up panel: "Every customer conversation in one place", then
   "**Email**, **web form** and **live chat** in one shared inbox",
   "Connects to your own product with **webhooks**",
-  "Your data hosted **in the EU**" (becomes "Your data stored **in the EU or UK**" with the data region ticket,
-  baseline §1d). The panel describes the product at version 1, when selling starts.
+  "Your data stored **in the EU or UK**" (baseline §1d). The panel describes the product at version 1, when selling starts.
 - Bold only the one or two words a reader scans for in a line.
 - Errors say what happened and what to do next, in one or two sentences. Exact sign-up and password wording
   is in the baseline (§1a); use it as written.

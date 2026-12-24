@@ -17,6 +17,9 @@ export const PRIORITY_LABELS = { low: "Low", normal: "Normal", high: "High", urg
 
 export type TicketPriority = keyof typeof PRIORITY_LABELS;
 
+/** How long a deleted ticket has left (#92): "in 29 days", or "in 1 day" on its last. */
+export const goneIn = (daysLeft: number) => `in ${daysLeft} ${daysLeft === 1 ? "day" : "days"}`;
+
 /**
  * The status menu's choices for a ticket now in `status` (baseline §1d, §1e): Open, Pending, On-hold and Solved at any
  * time; New only while it is still New, since it never goes back; Closed never in Release 2.

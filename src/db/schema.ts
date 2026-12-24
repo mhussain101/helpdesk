@@ -89,6 +89,12 @@ export const organization = pgTable("organization", {
    */
   timezone: text("timezone"),
   /**
+   * Where the workspace's own database is made when its email is verified (ADR-0002, #94), chosen at sign-up; no
+   * screen changes it. Workspaces from before sign-up asked are EU. Where a database actually is, is
+   * workspaceDatabase.region.
+   */
+  dataRegion: text("data_region", { enum: ["eu", "uk"] }).notNull().default("eu"),
+  /**
    * How many people will answer customers, asked of the owner in onboarding (#77): "1", "2-5", "6-10", "11-25" or
    * "26+". For the operator only; never shown or changeable in the app.
    */

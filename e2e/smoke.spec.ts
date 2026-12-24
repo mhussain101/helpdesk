@@ -36,11 +36,14 @@ async function linkFor(email: string): Promise<string> {
   return mail.text.match(/https?:\/\/\S+/)![0];
 }
 
-/** The app's workspace databases: locally each is a PGlite folder in .data/workspaces (#75). */
-function workspaceDatabases(): string[] {
-  const dir = path.join(process.cwd(), ".data", "workspaces");
+/** One region's workspace databases: locally each is a PGlite folder in .data/workspaces (#75), UK's in workspaces-uk (#94). */
+function databasesIn(region: "eu" | "uk"): string[] {
+  const dir = path.join(process.cwd(), ".data", region === "uk" ? "workspaces-uk" : "workspaces");
   return existsSync(dir) ? readdirSync(dir).sort() : [];
 }
+
+/** Every region's workspace databases. */
+const workspaceDatabases = () => [...databasesIn("eu"), ...databasesIn("uk")];
 
 /** A computed style of the element, e.g. "rgb(18, 16, 25)" for a colour. */
 const style = (element: Locator, property: "color" | "backgroundColor" | "borderTopColor" | "boxShadow" | "fontFamily") =>
@@ -945,7 +948,7 @@ test("each field on sign-up shows the violet focus ring when reached with Tab, l
     await page.emulateMedia({ colorScheme });
     await page.goto("/sign-up");
     await page.getByRole("heading", { level: 1 }).click();
-    for (const name of ["Work email", "Password", "Workspace name", "Subdomain", "Timezone"]) {
+    for (const name of ["Work email", "Password", "Workspace name", "Subdomain", "Timezone", "Data region"]) {
       const field = page.getByLabel(name, { exact: true });
       // Links and buttons, such as Show password, can come between two fields.
       await expect(async () => {
@@ -1170,7 +1173,7 @@ test("the sign-up page shows the violet panel beside the form on a desktop and a
   const lines = [
     "Email, web form and live chat in one shared inbox",
     "Connects to your own product with webhooks",
-    "Your data hosted in the EU",
+    "Your data stored in the EU or UK",
   ];
 
   // Desktop, 1280 px: the deep violet panel on the left, the form on the right, the words of baseline §1c.
@@ -1426,7 +1429,7 @@ test("an owner adds a customer, finds them in the list and opens their page", { 
   await signUp(page, email);
   await verify(page, await linkFor(email));
 
-  // Customers joins the rail; the list starts with the sample ticket's customer (#90), and there's no search box yet.
+  // Customers joins the rail; the list starts with the sample ticket's customer (#90).
   const rail = page.getByRole("navigation", { name: "Main" });
   await rail.getByRole("link", { name: "Customers" }).click();
   await expect(page).toHaveURL(/\/customers$/);
@@ -1434,7 +1437,6 @@ test("an owner adds a customer, finds them in the list and opens their page", { 
   const list = page.getByRole("region", { name: "Customers", exact: true });
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Customers");
   await expect(list.getByRole("listitem")).toHaveText([/^Sample customer\s*sample\.customer@example\.com$/]);
-  await expect(page.getByRole("searchbox")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "No customer open" }).getByText("No customer open.")).toBeVisible();
 
   // The sheet: 480 px from the right, Email first, the phone on United Kingdom here. Cancel and Escape save nothing.
@@ -2226,7 +2228,7 @@ test("an owner filters the inbox by status and sorts it, and a reload or a copie
 
   // The Status menu: the chosen one is ticked, Escape shuts it.
   await statusButton.click();
-  await expect(statusMenu.getByRole("menuitemradio")).toHaveText(["All statuses", "New", "Open", "Pending", "On-hold", "Solved"]);
+  await expect(statusMenu.getByRole("menuitemradio")).toHaveText(["All statuses", "New", "Open", "Pending", "On-hold", "Solved", "Deleted tickets"]);
   await expect(statusMenu.getByRole("menuitemradio", { name: "All statuses" })).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
   await expect(statusMenu).toHaveCount(0);
@@ -2429,4 +2431,298 @@ test("a new owner's inbox opens once with a sample ticket to reply to, and their
     new RegExp(`^Priya Shah\\s*${time}\\s*Thanks for getting in touch\\.\\s*Try the newest reset link\\.\\s*Not emailed$`),
     new RegExp(`^Priya Shah changed status from New to Pending · ${time}$`),
   ]);
+});
+
+test("an owner finds tickets and customers from the search box, and gets the list back as it was", { tag: "@TC-91-01" }, async ({ page }) => {
+  const email = `search-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signUp(page, email);
+  await verify(page, await linkFor(email)); // the owner is Priya Shah
+
+  const inbox = page.getByRole("region", { name: "Inbox", exact: true });
+  const customers = page.getByRole("region", { name: "Customers", exact: true });
+  const sheet = page.getByRole("dialog", { name: "New ticket" });
+  const newTicket = async (subject: string, message: string, customer: { email: string; name: string }) => {
+    await inbox.getByRole("button", { name: "New ticket" }).first().click();
+    await sheet.getByLabel("Customer email").fill(customer.email);
+    await expect(sheet.getByText(/^(New customer|Known customer)/)).toBeVisible();
+    await sheet.getByLabel("Customer name").fill(customer.name);
+    await sheet.getByLabel("Subject").fill(subject);
+    await sheet.getByLabel("Customer's message").fill(message);
+    await sheet.getByRole("button", { name: "Create ticket" }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(subject);
+  };
+  await newTicket("Broken lamp", "It arrived in pieces and I would like a refund.", { email: "sam@example.com", name: "Sam Lee" });
+  await newTicket("Where is my parcel", "It never came.", { email: "ana@refunds.example", name: "Ana Diaz" });
+  const parcel = page.getByRole("region", { name: "Where is my parcel" });
+  await parcel.getByText("Internal note", { exact: true }).click();
+  await parcel.getByLabel("Your internal note").fill("Check the lighthouse depot");
+  await parcel.getByRole("button", { name: "Add note" }).click();
+  await expect(parcel.getByText("Check the lighthouse depot")).toBeVisible();
+
+  // The list as it will be put back: New tickets by number, with nothing open.
+  await openHere(page, "/inbox?status=new&sort=number");
+  const box = inbox.getByRole("searchbox", { name: "Search tickets and customers" });
+  const statusButton = inbox.getByRole("button", { name: /^Status: / });
+  const tickets = inbox.getByRole("region", { name: /^Tickets · / });
+  const people = inbox.getByRole("region", { name: /^Customers · / });
+  await expect(statusButton).toHaveText("Status: New");
+  expect((await box.locator("..").boundingBox())!.height).toBe(40);
+  await expect(inbox.getByText("Ctrl K").or(inbox.getByText("⌘K"))).toBeVisible();
+
+  // Ctrl K goes to the box. Typed a letter at a time, the results take the list's place and the box keeps what is
+  // typed and the cursor.
+  await page.keyboard.press("Control+k");
+  await expect(box).toBeFocused();
+  await box.pressSequentially("refund", { delay: 120 });
+  await expect(inbox.getByRole("heading", { name: "Tickets · 1" })).toBeVisible();
+  await expect(tickets.getByRole("listitem")).toHaveText([/^Broken lamp.*#2 · …would like a refund\.New$/]);
+  await expect(tickets.locator("strong")).toHaveText("refund");
+  await expect(people.getByRole("listitem")).toHaveText(["Ana Diazana@refunds.example"]);
+  await expect(inbox.getByRole("status")).toHaveText("1 ticket and 1 customer found");
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue("refund");
+  await expect(page).toHaveURL(/\/inbox\?status=new&sort=number&q=refund$/);
+  await expect(statusButton).toHaveCount(0);
+
+  // A ticket opens beside the results; so does a customer, on their page, with the rail still on Inbox.
+  await tickets.getByRole("link").click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Broken lamp");
+  await expect(tickets.getByRole("link")).toHaveAttribute("aria-current", "page");
+  await people.getByRole("link").click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ana Diaz");
+  await expect(page).toHaveURL(/\/inbox\/customers\/[0-9a-f-]{36}\?status=new&sort=number&q=refund$/);
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Inbox" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("region", { name: "Ana Diaz" }).getByRole("link", { name: "Where is my parcel" }).first()).toBeVisible();
+  // The results are in the address, so a reload or a copied link shows them.
+  await page.reload();
+  await expect(box).toHaveValue("refund");
+  await expect(tickets.getByRole("listitem")).toHaveCount(1);
+
+  // An internal note is searched too; a number finds its ticket, with or without #; symbols are only text.
+  const searchFor = async (query: string, heard: string) => {
+    await box.fill(query);
+    await box.press("Enter");
+    await expect(inbox.getByRole("status")).toHaveText(heard);
+  };
+  await searchFor("light depot", "1 ticket found");
+  await expect(tickets.getByRole("listitem")).toHaveText([/^Where is my parcel.*#3 · Check the lighthouse depotNew$/]);
+  for (const query of ["2", "#2"]) {
+    await searchFor(query, "1 ticket found");
+    await expect(tickets.getByRole("listitem")).toHaveText([/^Broken lamp.*#2 · Sam Lee · Priya ShahNew$/]);
+    await searchFor("lee", "1 customer found");
+  }
+  await searchFor(`100% "off" _'\\`, "No tickets or customers found");
+  await expect(inbox.getByText(`No tickets or customers match "100% "off" _'\\".`)).toBeVisible();
+
+  // Clear search, in the box, brings back the list as it was, with the cursor in the box.
+  await inbox.getByRole("search").getByRole("button", { name: "Clear search" }).click();
+  await expect(statusButton).toHaveText("Status: New");
+  await expect(inbox.getByRole("button", { name: /^Sort: / })).toHaveText("Sort: Number");
+  await expect(inbox.getByRole("listitem")).toHaveText([/^Where is my parcel/, /^Broken lamp/, new RegExp(`^${sampleSubject}`)]);
+  await expect(box).toHaveValue("");
+  await expect(box).toBeFocused();
+  await expect(page).toHaveURL(/\/inbox\/customers\/[0-9a-f-]{36}\?status=new&sort=number$/);
+
+  // Back shows the search again, in the box too; and so does the button under "No tickets or customers match".
+  await page.goBack();
+  await expect(box).toHaveValue(`100% "off" _'\\`);
+  await inbox.getByRole("link", { name: "Clear search" }).click();
+  await expect(box).toHaveValue("");
+  await expect(statusButton).toHaveText("Status: New");
+
+  // The same box on Customers: a customer opens there; a ticket opens in the inbox, with the results.
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Customers" }).click();
+  await customers.getByRole("searchbox", { name: "Search tickets and customers" }).fill("LAMP");
+  await expect(customers.getByRole("status")).toHaveText("1 ticket found");
+  await customers.getByRole("searchbox").fill("sam@example");
+  await expect(customers.getByRole("status")).toHaveText("1 customer found");
+  await customers.getByRole("link", { name: /^Sam Lee/ }).click();
+  await expect(page).toHaveURL(/\/customers\/[0-9a-f-]{36}\?q=sam%40example$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sam Lee");
+  await customers.getByRole("searchbox").fill("lamp");
+  await customers.getByRole("link", { name: /^Broken lamp/ }).click();
+  await expect(page).toHaveURL(/\/inbox\/[0-9a-f-]{36}\?q=lamp$/);
+  await expect(box).toHaveValue("lamp");
+
+  // On a phone the box is 44 px, and "Back to inbox" goes back to the results.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.getByRole("link", { name: "Back to inbox" }).click();
+  await expect(tickets.getByRole("listitem")).toHaveCount(1);
+  expect((await box.locator("..").boundingBox())!.height).toBe(44);
+});
+
+test("an owner deletes a ticket, undoes it, and restores one from Deleted tickets", { tag: "@TC-92-01" }, async ({ page, context }) => {
+  const email = `delete-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signUp(page, email);
+  await verify(page, await linkFor(email)); // the owner is Priya Shah
+
+  const inbox = page.getByRole("region", { name: "Inbox", exact: true });
+  const statusButton = inbox.getByRole("button", { name: /^Status: / });
+  const rows = inbox.getByRole("listitem");
+  const title = page.getByRole("heading", { level: 1 });
+  const sheet = page.getByRole("dialog", { name: "New ticket" });
+  const newTicket = async (subject: string) => {
+    await inbox.getByRole("button", { name: "New ticket" }).first().click();
+    await sheet.getByLabel("Customer email").fill("sam@example.com");
+    await expect(sheet.getByText(/^(New customer|Known customer)/)).toBeVisible();
+    if (await sheet.getByLabel("Customer name").isVisible()) await sheet.getByLabel("Customer name").fill("Sam Lee");
+    await sheet.getByLabel("Subject").fill(subject);
+    await sheet.getByLabel("Customer's message").fill(`About: ${subject}`);
+    await sheet.getByRole("button", { name: "Create ticket" }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(title).toHaveText(subject);
+  };
+  await newTicket("Broken lamp");
+  await newTicket("Where is my parcel");
+  await rows.filter({ hasText: "Broken lamp" }).getByRole("link").click();
+  await expect(title).toHaveText("Broken lamp");
+  const lampAddress = page.url();
+  const lamp = page.getByRole("region", { name: "Broken lamp" });
+  await lamp.getByLabel("Priority").selectOption("High");
+  await expect(lamp.getByText(/changed priority from Normal to High/)).toBeVisible();
+
+  // The same ticket in another tab, with a reply being written.
+  const otherTab = await context.newPage();
+  await otherTab.goto(lampAddress);
+  await otherTab.getByLabel("Your reply").fill("A new lamp is on its way.");
+
+  // Delete has no dialog: the ticket goes at once, the bar says so, and the list and the customer panel lose it.
+  const nothingOpen = page.getByRole("region", { name: "No ticket open" });
+  const bar = nothingOpen.getByRole("status");
+  await lamp.getByRole("button", { name: "Delete" }).click();
+  await expect(bar).toContainText(/Ticket #2 deleted\. It's deleted for good in 30 days, on \d{1,2} [A-Z][a-z]+ \d{4}, \d{2}:\d{2}\./);
+  await expect(nothingOpen.getByText("No ticket open.")).toBeVisible();
+  await expect(title).toHaveText("Inbox");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(rows).toHaveText([/^Where is my parcel/, new RegExp(`^${sampleSubject}`)]);
+
+  // The other tab's reply is refused, and stays typed.
+  await otherTab.getByRole("button", { name: "Add reply" }).click();
+  await expect(otherTab.getByText("This ticket was deleted. Restore it to add this.")).toBeVisible();
+  await expect(otherTab.getByLabel("Your reply")).toHaveValue("A new lamp is on its way.");
+
+  // Undo is one Tab away, and puts the ticket back as it was, with both lines.
+  await expect(bar).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(bar.getByRole("button", { name: "Undo" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(title).toHaveText("Broken lamp");
+  await expect(lamp.getByRole("button", { name: "Delete" })).toBeFocused();
+  await expect(lamp.getByLabel("Priority")).toHaveValue("high");
+  await expect(lamp.getByRole("list", { name: "Conversation" }).getByRole("listitem")).toHaveText([
+    /About: Broken lamp/,
+    /^Priya Shah created the ticket · /,
+    /^Priya Shah changed priority from Normal to High · /,
+    /^Priya Shah deleted the ticket · \d{1,2} [A-Z][a-z]+ \d{4}, \d{2}:\d{2}$/,
+    /^Priya Shah restored the ticket · \d{1,2} [A-Z][a-z]+ \d{4}, \d{2}:\d{2}$/,
+  ]);
+  await expect(rows).toHaveCount(3);
+  // Now the other tab's reply is taken.
+  await otherTab.getByRole("button", { name: "Add reply" }).click();
+  await expect(otherTab.getByRole("list", { name: "Conversation" }).getByText("A new lamp is on its way.")).toBeVisible();
+  await otherTab.close();
+
+  // Deleted again: its address still says so after a reload, and neither search, the other ticket's customer panel nor
+  // the customer's page has it.
+  await page.reload();
+  await lamp.getByRole("button", { name: "Delete" }).click();
+  await expect(bar).toContainText("Ticket #2 deleted.");
+  await page.reload();
+  await expect(bar).toContainText(/Ticket #2 deleted\. It's deleted for good in 30 days, on \d{1,2} [A-Z][a-z]+ \d{4}, \d{2}:\d{2}\./);
+  const box = inbox.getByRole("searchbox", { name: "Search tickets and customers" });
+  for (const query of ["lamp", "#2"]) {
+    await box.fill(query);
+    await box.press("Enter");
+    await expect(inbox.getByText(`No tickets or customers match "${query}".`)).toBeVisible();
+  }
+  await inbox.getByRole("search").getByRole("button", { name: "Clear search" }).click();
+  await rows.filter({ hasText: "Where is my parcel" }).getByRole("link").click();
+  await expect(title).toHaveText("Where is my parcel");
+  await expect(page.getByRole("region", { name: "Customer", exact: true }).getByText("No other tickets")).toBeVisible();
+  await page.getByRole("link", { name: "Open customer" }).click();
+  await expect(title).toHaveText("Sam Lee");
+  await expect(page.getByRole("table", { name: "Tickets" }).getByRole("row")).toHaveCount(2);
+
+  // Deleted tickets is the last choice in Status, after a separator. It has no Sort, and Restore opens the ticket.
+  await openHere(page, "/inbox?sort=number");
+  await statusButton.click();
+  const menu = page.getByRole("menu", { name: "Status" });
+  await expect(menu.getByRole("menuitemradio")).toHaveText(["All statuses", "New", "Open", "Pending", "On-hold", "Solved", "Deleted tickets"]);
+  await expect(menu.getByRole("separator")).toHaveCount(1);
+  await menu.getByRole("menuitemradio", { name: "Deleted tickets" }).click();
+  await expect(statusButton).toHaveText("Status: Deleted");
+  await expect(page).toHaveURL(/\/inbox\?status=deleted&sort=number$/);
+  await expect(inbox.getByRole("button", { name: /^Sort: / })).toHaveCount(0);
+  await expect(rows).toHaveText([/^Broken lamp#2 · Sam LeeDeleted for good on \d{1,2} [A-Z][a-z]+ \d{4}, \d{2}:\d{2}Restore$/]);
+  // The date and time are on a line of their own, under the number and the name.
+  const [who, when] = [rows.getByText("#2 · Sam Lee"), rows.getByText(/^Deleted for good on/)];
+  expect((await when.boundingBox())!.y).toBeGreaterThan((await who.boundingBox())!.y);
+  expect((await when.boundingBox())!.height).toBeLessThan(24);
+  await expect(inbox.getByText("Deleted tickets stay 30 days, then they're gone for good.")).toBeVisible();
+  const restore = rows.getByRole("button", { name: "Restore" });
+  expect((await restore.boundingBox())!.height).toBe(32);
+  await restore.click();
+  await expect(title).toHaveText("Broken lamp");
+  await expect(lamp.getByText(/restored the ticket/)).toHaveCount(2);
+  await expect(inbox.getByText("No deleted tickets.")).toBeVisible();
+  await inbox.getByRole("link", { name: "Show all statuses" }).click();
+  await expect(inbox.getByRole("button", { name: /^Sort: / })).toHaveText("Sort: Number");
+  await expect(rows).toHaveCount(3);
+
+  // On a phone the bar fills the screen, with the way back to the list.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await lamp.getByRole("button", { name: "Delete" }).click();
+  await expect(bar).toContainText("Ticket #2 deleted.");
+  expect((await bar.getByRole("button", { name: "Undo" }).boundingBox())!.height).toBe(44);
+  await page.getByRole("link", { name: "Back to inbox" }).click();
+  await expect(rows).toHaveText([/^Where is my parcel/, new RegExp(`^${sampleSubject}`)]);
+});
+
+test("sign-up pre-selects the data region from the browser's timezone, and the one chosen is where the workspace's database is made", { tag: "@TC-94-01" }, async ({
+  browser,
+}: {
+  browser: Browser;
+}) => {
+  const stamp = Date.now();
+  const british = await (await browser.newContext({ timezoneId: "Europe/London" })).newPage();
+  await british.goto("/sign-up");
+  await expect(british.getByLabel("Data region")).toHaveValue("uk");
+  // Another timezone picked on the form changes nothing: only the browser's own counts.
+  await british.getByLabel("Timezone").selectOption("Europe/Paris");
+  await expect(british.getByLabel("Data region")).toHaveValue("uk");
+
+  const page = await (await browser.newContext({ timezoneId: "Europe/Berlin" })).newPage();
+  await page.goto("/sign-up");
+  const region = page.getByLabel("Data region");
+  await expect(region).toHaveValue("eu");
+  await expect(region.getByRole("option")).toHaveText(["EU (Frankfurt)", "UK (London)"]);
+  await expect(region).toHaveAccessibleDescription("Where your customers' conversations are stored. You can't change this later.");
+
+  // A refused submit keeps the region the owner picked.
+  await region.selectOption("UK (London)");
+  await page.getByLabel("Work email").fill(`regoin-${stamp}@example.com`);
+  await page.getByLabel("Password").fill(password);
+  await page.getByLabel("Workspace name").fill("Region Co");
+  await page.getByLabel("Subdomain").fill("support");
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByText("That subdomain is reserved")).toBeVisible();
+  await expect(region).toHaveValue("uk");
+  await page.getByLabel("Subdomain").fill(`qa-region-${stamp}`);
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+
+  // So does changing the email address. Verifying it makes one database in UK and none in EU.
+  const email = `region-${stamp}@example.com`;
+  await page.getByRole("link", { name: "Change email address" }).click();
+  await page.getByLabel("Email address").fill(email);
+  await page.getByRole("button", { name: "Save and send email" }).click();
+  await expect(page.getByText(email)).toBeVisible();
+  const before = { eu: databasesIn("eu"), uk: databasesIn("uk") };
+  await verify(page, await linkFor(email));
+  await expectInboxOf(page, "Region Co");
+  expect(databasesIn("uk").filter((name) => !before.uk.includes(name))).toHaveLength(1);
+  expect(databasesIn("eu")).toEqual(before.eu);
 });

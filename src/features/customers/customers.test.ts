@@ -5,7 +5,7 @@ import { createPgliteDb, type Db } from "@/db/client";
 import { organization } from "@/db/schema";
 import { customer } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
-import { addCustomer, customerList, customerName, customerSince, getCustomer, customerForm, customerTime, PAGE_SIZE, saveCustomer } from "./customers";
+import { addCustomer, customerList, customerName, customerSince, customersHref, getCustomer, customerForm, customerTime, PAGE_SIZE, saveCustomer } from "./customers";
 
 let accounts: Db;
 let acme: WorkspaceDb;
@@ -253,5 +253,13 @@ describe("editing a customer", () => {
   it("shows Created and Updated times in the workspace's time zone", () => {
     expect(customerTime(new Date("2026-12-22T09:05:00Z"), "Europe/London")).toBe("22 Dec 2026, 09:05");
     expect(customerTime(new Date("2026-12-22T23:30:00Z"), "Asia/Tokyo")).toBe("23 Dec 2026, 08:30");
+  });
+});
+
+describe("a Customers link", () => {
+  it("carries the open customer, and a search beside the page it goes back to (#91)", () => {
+    expect(customersHref({})).toBe("/customers");
+    expect(customersHref({ page: "2", q: "a&b" }, "c-1")).toBe("/customers/c-1?page=2&q=a%26b");
+    expect(customersHref({ q: "" }, "c-1")).toBe("/customers/c-1");
   });
 });

@@ -55,7 +55,7 @@ const allRows = () => db.select().from(signInEvent);
 async function verifiedOwner(who = email): Promise<string> {
   const result = await signUpOwner(
     { auth, db, mailer },
-    { email: who, password, workspaceName: "Acme", workspaceAddress: who.split("@")[0], timezone: "Europe/London" },
+    { email: who, password, workspaceName: "Acme", workspaceAddress: who.split("@")[0], timezone: "Europe/London", dataRegion: "eu" },
   );
   if (!result.ok) throw new Error("sign-up failed");
   await db.update(user).set({ emailVerified: true }).where(eq(user.id, result.userId));
@@ -187,7 +187,7 @@ describe("the verification link", () => {
   it("writes Signed in when it signs in the browser that signed up, with that browser's IP address", async () => {
     const result = await signUpOwner(
       { auth, db, mailer },
-      { email, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London" },
+      { email, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" },
     );
     if (!result.ok) throw new Error("sign-up failed");
     const mail = (await readCapturedEmails(emailDir)).at(-1)!;

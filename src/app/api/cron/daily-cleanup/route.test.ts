@@ -1,17 +1,27 @@
-// The daily cleanup's route (#47): only Vercel Cron, with the secret, may run it. The handler is called directly with
-// a Request, on a real Postgres (PGlite, in memory) and a fake clock.
+// The daily cleanup's route (#47, #93): only Vercel Cron, with the secret, may run it. The handler is called directly
+// with a Request, on a real Postgres (PGlite, in memory, for the accounts and each workspace) and a fake clock.
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
-import { user } from "@/db/schema";
+import { organization, user } from "@/db/schema";
+import { ticket } from "@/db/workspace-schema";
+import { createWorkspaceDirectory, memoryServer, type DatabaseServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { signUpOwner } from "@/features/auth/sign-up";
+import { createTicket, deleteTicket } from "@/features/tickets/tickets";
 import { createAuth } from "@/lib/auth";
 import { fileMailer } from "@/lib/mailer";
 import { GET } from "./route";
 
+// The package that keeps server code out of the browser refuses to load outside Next.js.
+vi.mock("server-only", () => ({}));
+
+const app = globalThis as unknown as { helpdeskDb?: Promise<Db>; helpdeskWorkspaces?: Promise<WorkspaceDirectory> };
+
 let db: Db;
+let eu: ReturnType<typeof memoryServer>;
+let bolt: WorkspaceDb;
 const start = new Date("2026-12-20T09:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
 const SECRET = "test-cron-secret-0123456789";
@@ -19,24 +29,40 @@ const SECRET = "test-cron-secret-0123456789";
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
   db = await createPgliteDb("memory://");
-  // The app's shared database (getDb) is this one.
-  (globalThis as unknown as { helpdeskDb?: Promise<Db> }).helpdeskDb = Promise.resolve(db);
+  // The app's shared database (getDb) and workspace databases (getWorkspaceDirectory) are these.
+  app.helpdeskDb = Promise.resolve(db);
+  eu = memoryServer();
+  const workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu } });
+  app.helpdeskWorkspaces = Promise.resolve(workspaces);
   vi.stubEnv("CRON_SECRET", SECRET);
 
-  // An unfinished sign-up, 8 days old by the time the job is called.
+  // A ticket, deleted 31 days before the job is called.
+  await db.insert(organization).values({ id: "w-bolt", name: "Bolt", slug: "bolt" });
+  bolt = await workspaces.open("w-bolt");
+  const made = await createTicket(
+    bolt,
+    { staffId: "u-bo", staff: [] },
+    { email: "sam@example.com", name: "Sam Lee", subject: "Old", message: "Hello", priority: "normal", assignee: "" },
+  );
+  if (!made.ok) throw new Error("ticket refused");
+  await deleteTicket(bolt, { staffId: "u-bo", role: "owner" }, made.id);
+  vi.setSystemTime(new Date(start.getTime() + 23 * DAY));
+
+  // An unfinished sign-up, 8 days old by then.
   const mailer = fileMailer(await mkdtemp(path.join(tmpdir(), "mail-")));
   const auth = createAuth(db, { mailer, nextjs: false });
   const signedUp = await signUpOwner(
     { auth, db, mailer },
-    { email: "priya@example.com", password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London" },
+    { email: "priya@example.com", password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" },
   );
   if (!signedUp.ok) throw new Error("sign-up failed");
-  vi.setSystemTime(new Date(start.getTime() + 8 * DAY));
+  vi.setSystemTime(new Date(start.getTime() + 31 * DAY));
 });
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
-  delete (globalThis as unknown as { helpdeskDb?: Promise<Db> }).helpdeskDb;
+  delete app.helpdeskDb;
+  delete app.helpdeskWorkspaces;
 });
 
 const call = (authorization?: string) =>
@@ -51,6 +77,7 @@ describe("the daily cleanup route", () => {
     const response = await call(authorization);
     expect(response.status).toBe(401);
     expect(await db.select().from(user)).toHaveLength(1);
+    expect(await bolt.select().from(ticket)).toHaveLength(1);
   });
 
   it("refuses every request when CRON_SECRET isn't set", async () => {
@@ -63,7 +90,19 @@ describe("the daily cleanup route", () => {
   it("runs the cleanup with the secret, and says what it did", async () => {
     const response = await call(`Bearer ${SECRET}`);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ deletedSignUps: 1, idleSignOuts: 0 });
+    expect(await response.json()).toEqual({ deletedSignUps: 1, idleSignOuts: 0, erasedTickets: 1, failedWorkspaces: 0 });
+    expect(await db.select().from(user)).toEqual([]);
+    expect(await bolt.select().from(ticket)).toEqual([]);
+  });
+
+  it("answers 500 when a workspace's database failed, with the rest of the work done", async () => {
+    const down: DatabaseServer = { ...eu, open: () => Promise.reject(new Error("Neon is down")) };
+    app.helpdeskWorkspaces = Promise.resolve(createWorkspaceDirectory({ accounts: db, servers: { eu: down } }));
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const response = await call(`Bearer ${SECRET}`);
+    error.mockRestore();
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ deletedSignUps: 1, idleSignOuts: 0, erasedTickets: 0, failedWorkspaces: 1 });
     expect(await db.select().from(user)).toEqual([]);
   });
 });

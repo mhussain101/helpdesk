@@ -94,7 +94,7 @@ Full rules: `docs/DESIGN.md`. Pictures: the sign-up canvas, rows "Combined desig
 - **Name**: ChatNow in the logo (the working name of §1a).
 - **Sign-up words**: title "Let's set up your helpdesk", no line under it. Panel: "Every customer conversation in
   one place" with "**Email**, **web form** and **live chat** in one shared inbox", "Connects to your own product with
-  **webhooks**", "Your data hosted **in the EU**". Link "Already with us? Sign in". Button "Create workspace".
+  **webhooks**", ~~"Your data hosted **in the EU**"~~ *"Your data stored **in the EU or UK**" (§1d)*. Link "Already with us? Sign in". Button "Create workspace".
 - **Workspace address**: a long address is cut off before ".chatnow.help", never under it, and written out in full
   below the field. An "Available" (green) or "Taken" (red) pill sits on the label row; when taken, the field error
   ~~"That address is taken"~~ *"That subdomain is taken" (§1g)* shows too. Every pill and badge has a 1 px outline in its text colour.
@@ -131,6 +131,8 @@ decisions are in `docs/DESIGN.md` ("The app (Release 2)") and change the points 
   "Where your customers' conversations are stored. You can't change this later." under it. It is pre-selected
   from the browser's timezone (Europe/London picks UK, anything else EU) and can be changed before submitting.
   Workspaces made before it are EU. No change of region on screen; a move is an operator runbook.
+  *(owner, 24 Dec)* It is the last field, after Timezone. A region that isn't on the list: "Choose a data region
+  from the list".
 - The promise is exactly what's true: a workspace's customers, tickets, messages and history are **stored** in
   its region. The sign-up panel line becomes "Your data stored **in the EU or UK**". Before go-live the privacy
   page and DPA say that logins are stored, and the app runs, in the EU.
@@ -200,9 +202,18 @@ decisions are in `docs/DESIGN.md` ("The app (Release 2)") and change the points 
 - Search: one box in the list header, always on screen *(design, 21 Dec)*. Matches ticket number (`12` or `#12`), subject, message text including
   internal notes, and customer name and email. Results grouped as Tickets and Customers; deleted tickets never
   appear. Postgres's own search, no new service.
+  *(owner, 24 Dec)* Results show as you type, after a short pause; Enter searches at once. A ticket matches when every
+  word is somewhere in its subject and messages, in any order, ignoring case; the start of a word is enough ("refu"
+  finds "refunds", "fund" doesn't). A customer matches on any part of their name or email. Tickets come most recently
+  updated first, with an exact ticket number on top, Solved ones too; customers A to Z. Each group shows its first 50.
 - Deleted tickets: a list with restore, showing "Deleted for good in N days". Deleting has no confirm dialog:
   an alert bar offers Undo *(design, 21 Dec)*. After 30 days the daily job (#47)
   deletes the ticket, its messages and its history for good.
+  *(owner, 24 Dec)* The last deleted comes first, with no Sort menu. A day is a full 24 hours since the ticket was
+  deleted. Undo and Restore open the ticket as it was; deleting and restoring don't move its Updated time.
+  *(owner, 24 Dec, #93)* The alert bar gives the days left and the date and time it is gone for good; each row in the
+  list gives the date and time, on a line of its own, in place of "in N days". At that moment the ticket leaves the
+  list and can't be restored; the next daily job, at 03:00 UTC, erases it.
 
 ---
 

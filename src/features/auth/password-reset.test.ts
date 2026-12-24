@@ -38,7 +38,7 @@ const oldPassword = "correct-horse-1";
 const newPassword = "brand-new-horse-2";
 
 async function verifiedOwner() {
-  const result = await signUpOwner({ auth, db, mailer }, { email, password: oldPassword, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London" });
+  const result = await signUpOwner({ auth, db, mailer }, { email, password: oldPassword, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" });
   if (!result.ok) throw new Error("sign-up failed");
   await db.update(user).set({ emailVerified: true }).where(eq(user.id, result.userId));
   return result.userId;
@@ -176,7 +176,7 @@ describe("a successful reset", () => {
   });
 
   it("says when the email is not verified yet, so the person lands on the holding page", async () => {
-    const result = await signUpOwner({ auth, db, mailer }, { email, password: oldPassword, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London" });
+    const result = await signUpOwner({ auth, db, mailer }, { email, password: oldPassword, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" });
     if (!result.ok) throw new Error("sign-up failed");
     await requestPasswordReset({ auth }, { email });
     expect(await resetPassword({ auth, db }, { token: await resetToken(), password: newPassword })).toEqual({

@@ -20,7 +20,7 @@ import { deployment, PREVIEW_WORKSPACE_COOKIE, workspaceOrigin } from "@/feature
 
 export type SignUpState = {
   fieldErrors: FieldErrors;
-  values: { email: string; workspaceName: string; workspaceAddress: string; timezone: string };
+  values: { email: string; workspaceName: string; workspaceAddress: string; timezone: string; dataRegion: string };
 };
 
 export async function signUpAction(_prev: SignUpState, formData: FormData): Promise<SignUpState> {
@@ -29,6 +29,7 @@ export async function signUpAction(_prev: SignUpState, formData: FormData): Prom
     workspaceName: String(formData.get("workspaceName") ?? ""),
     workspaceAddress: String(formData.get("workspaceAddress") ?? ""),
     timezone: String(formData.get("timezone") ?? ""),
+    dataRegion: String(formData.get("dataRegion") ?? ""),
   };
   const result = await signUpOwner(
     { auth: await getAuth(), db: await getDb(), mailer: createMailer(), headers: await headers() },

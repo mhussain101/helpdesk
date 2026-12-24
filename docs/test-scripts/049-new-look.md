@@ -82,6 +82,6 @@ Steps:
 2. Click in a text field with the mouse.
 3. Set the device to dark mode and repeat step 1.
 
-Expected: Step 1: each field you reach (Work email, Password, Workspace name, Subdomain and Timezone) gets a violet ring
-with a small gap round it, and only one field has it at a time. Subdomain's ring goes round ".chatnow.help" too. Step 2:
+Expected: Step 1: each field you reach (Work email, Password, Workspace name, Subdomain, Timezone and Data region) gets
+a violet ring with a small gap round it, and only one field has it at a time. Subdomain's ring goes round ".chatnow.help" too. Step 2:
 a text field shows the ring when clicked as well, since you can type in it. Step 3: the same ring in a light violet.

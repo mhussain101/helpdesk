@@ -7,7 +7,7 @@ whatever resends or address changes happened since: the person, the workspace an
 a kept sign-up form (a sign-up with a known email, #44) and the person's sign-in audit rows. The subdomain is
 free again. No email is sent, and verified accounts are never touched. It also closes every expired session with its
 "Signed out after 12 hours idle" row, timed when the session expired: once per session, whether the job or the
-person's next sign-in gets there first.
+person's next sign-in gets there first. Then it erases tickets deleted 30 days ago, in every workspace (#93).
 
 No Playwright test: Playwright drives a running app on the real clock, where 7 days or 12 hours can't pass, and Vercel
 Cron runs only on production. The integration tests cover it with a fake clock at the feature functions (deleted just
@@ -37,7 +37,7 @@ Steps:
 3. Open the job's logs.
 
 Expected: Step 1 lists /api/cron/daily-cleanup with the schedule `0 3 * * *` (every day at 03:00 UTC). Step 3 shows
-the run with status 200 and a reply like `{"deletedSignUps":0,"idleSignOuts":2}`.
+the run with status 200, and no line that starts "Daily cleanup: deleted tickets not erased".
 
 ## TC-47-03 — An unfinished sign-up is deleted after 7 days and its subdomain is free again
 Type: Manual only

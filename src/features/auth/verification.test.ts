@@ -29,7 +29,7 @@ beforeEach(async () => {
 });
 afterEach(() => vi.useRealTimers());
 
-const input = { email: "priya@example.com", password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London" };
+const input = { email: "priya@example.com", password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" };
 
 async function signUp(overrides: Partial<typeof input> = {}) {
   const result = await signUpOwner({ auth, db, mailer }, { ...input, ...overrides });
@@ -212,7 +212,7 @@ describe("verifyLink", () => {
 
   it("does not sign in a browser with an empty, made-up, or someone else's secret", async () => {
     const mine = await signUp();
-    const other = await signUp({ email: "tom@example.com", workspaceName: "Other", workspaceAddress: "other", timezone: "Europe/London" });
+    const other = await signUp({ email: "tom@example.com", workspaceName: "Other", workspaceAddress: "other", timezone: "Europe/London", dataRegion: "eu" });
     for (const secret of ["", "guess", mine.userId, other.pendingSecret]) {
       const name = `x${Math.random().toString(36).slice(2)}`;
       const fresh = await signUp({ email: `${name}@example.com`, workspaceName: "Xtra", workspaceAddress: name });
@@ -238,7 +238,7 @@ describe("verifyLink", () => {
     expect((await verifyLink({ auth, db, workspaces }, { token: early.token, secret: early.pendingSecret })).status).toBe("hand-over");
 
     vi.setSystemTime(start);
-    const late = await signUp({ email: "late@example.com", workspaceName: "Late", workspaceAddress: "late", timezone: "Europe/London" });
+    const late = await signUp({ email: "late@example.com", workspaceName: "Late", workspaceAddress: "late", timezone: "Europe/London", dataRegion: "eu" });
     vi.setSystemTime(new Date(start.getTime() + 24 * 3600_000 + 60_000));
     expect(await verifyLink({ auth, db, workspaces }, { token: late.token, secret: late.pendingSecret })).toEqual({ status: "invalid" });
     expect(await sessionsFor(late.userId)).toHaveLength(0);

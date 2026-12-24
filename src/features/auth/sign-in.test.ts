@@ -37,7 +37,7 @@ const password = "correct-horse-1";
 const wrong = "wrong-horse-9";
 
 async function verifiedOwner() {
-  const result = await signUpOwner({ auth, db, mailer }, { email, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London" });
+  const result = await signUpOwner({ auth, db, mailer }, { email, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" });
   if (!result.ok) throw new Error("sign-up failed");
   await db.update(user).set({ emailVerified: true }).where(eq(user.id, result.userId));
   return result.userId;
@@ -137,7 +137,7 @@ describe("at a workspace's subdomain (#78)", () => {
 
   it("gives someone from another workspace the wrong-password answer, even with their right password, and counts it", async () => {
     await verifiedOwner();
-    await signUpOwner({ auth, db, mailer }, { email: "tom@example.com", password, workspaceName: "Beta", workspaceAddress: "beta", timezone: "Europe/London" });
+    await signUpOwner({ auth, db, mailer }, { email: "tom@example.com", password, workspaceName: "Beta", workspaceAddress: "beta", timezone: "Europe/London", dataRegion: "eu" });
     expect(await at("beta")).toEqual({ ok: false, error: "wrong" });
     const { recentSignIns } = await import("./sign-in-audit");
     const [ownerRow] = await db.select({ id: user.id }).from(user).where(eq(user.email, email));
@@ -149,7 +149,7 @@ describe("at a workspace's subdomain (#78)", () => {
 
   it("checks someone from another workspace's password against a dummy hash, so the answer takes as long as a wrong password (#104)", async () => {
     await verifiedOwner();
-    await signUpOwner({ auth, db, mailer }, { email: "tom@example.com", password, workspaceName: "Beta", workspaceAddress: "beta", timezone: "Europe/London" });
+    await signUpOwner({ auth, db, mailer }, { email: "tom@example.com", password, workspaceName: "Beta", workspaceAddress: "beta", timezone: "Europe/London", dataRegion: "eu" });
     const verify = vi.spyOn((await auth.$context).password, "verify");
     expect(await at("beta")).toEqual({ ok: false, error: "wrong" });
     expect(verify).toHaveBeenCalledTimes(1);

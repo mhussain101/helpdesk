@@ -8,10 +8,13 @@ import {
   changeCustomer,
   changeTicket,
   createTicket,
+  deleteTicket,
   knownCustomer,
+  restoreTicket,
   workspaceStaff,
   type ChosenCustomer,
   type CustomerErrors,
+  type DeleteResult,
   type KnownCustomer,
   type NewMessage,
   type NewTicketInput,
@@ -60,7 +63,8 @@ export async function knownCustomerAction(email: string): Promise<KnownCustomer 
  * Changes the status, priority, assignee or subject of a ticket in the signed-in staff member's own workspace, as them
  * (#86), then redraws the screen so the header, the thread and the inbox row show it. A subject refused in place comes
  * back as its error. Something the header never sends (New once the ticket has left it, Closed, an assignee from
- * another workspace) or another workspace's ticket is a bad request: it is refused and nothing changes.
+ * another workspace) or another workspace's ticket is a bad request: it is refused and nothing changes. So is a change
+ * to a ticket deleted meanwhile, in another tab (#92): the screen redraws, which shows that with Undo.
  */
 export async function changeTicketAction(id: string, change: TicketChange): Promise<{ error?: string }> {
   const { db, staff, workspace } = await requireWorkspace();
@@ -69,6 +73,10 @@ export async function changeTicketAction(id: string, change: TicketChange): Prom
     value: String(change.value),
   });
   if (!result.ok) {
+    if ("status" in result && result.status === 410) {
+      refresh();
+      return {};
+    }
     if ("status" in result) throw new Error(`Bad request (${result.status}): that change can't be made to ticket ${id}.`);
     return { error: result.error };
   }
@@ -79,13 +87,18 @@ export async function changeTicketAction(id: string, change: TicketChange): Prom
 /**
  * Moves a ticket in the signed-in staff member's own workspace to another customer, as them (#88), then redraws the
  * screen so the panel, the thread and the inbox row show it. A bad email or name comes back as its field's error.
- * Another workspace's customer or ticket is a bad request: it is refused and nothing changes.
+ * Another workspace's customer or ticket is a bad request: it is refused and nothing changes. A ticket deleted
+ * meanwhile is refused as in changeTicketAction.
  */
 export async function changeCustomerAction(id: string, to: ChosenCustomer): Promise<{ fieldErrors?: CustomerErrors }> {
   const { db, staff } = await requireWorkspace();
   const chosen = "customerId" in to ? { customerId: String(to.customerId) } : { email: String(to.email), name: String(to.name) };
   const result = await changeCustomer(db, { staffId: staff.id }, id, chosen);
   if (!result.ok) {
+    if ("status" in result && result.status === 410) {
+      refresh();
+      return {};
+    }
     if ("status" in result) throw new Error(`Bad request (${result.status}): ticket ${id} can't be moved to that customer.`);
     return { fieldErrors: result.fieldErrors };
   }
@@ -108,4 +121,27 @@ export async function addMessageAction(id: string, input: NewMessage): Promise<{
   }
   refresh();
   return {};
+}
+
+/**
+ * Deletes a ticket in the signed-in staff member's own workspace, as them (#92), then redraws the screen: the ticket's
+ * address now says so, with Undo. Anyone but the owner, or another workspace's ticket, is refused and nothing changes.
+ */
+export async function deleteTicketAction(id: string): Promise<void> {
+  await deleteOrRestore(id, deleteTicket);
+}
+
+/**
+ * Undo and Restore: puts a deleted ticket back, refused as deleteTicketAction is, then redraws the screen. One that is
+ * gone for good by now (#93) isn't an error: redrawn, its address is "not found" (owner, 24 Dec 2026).
+ */
+export async function restoreTicketAction(id: string): Promise<void> {
+  await deleteOrRestore(id, restoreTicket);
+}
+
+async function deleteOrRestore(id: string, act: typeof deleteTicket): Promise<void> {
+  const { db, staff } = await requireWorkspace();
+  const result: DeleteResult = await act(db, { staffId: staff.id, role: staff.role }, String(id));
+  if (!result.ok && result.status !== 404) throw new Error(`Refused (${result.status}): ticket ${id} can't be deleted or restored by ${staff.id}.`);
+  refresh();
 }
