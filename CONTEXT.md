@@ -74,6 +74,14 @@ _Avoid_: Audit log (the workspace-wide one comes in Release 10), activity
 The email address every workspace has from the start, its subdomain at ChatNow's mail domain (`acme@mail.chatnow.help`). Email sent to it becomes a ticket.
 _Avoid_: Inbound address, forwarding address, system address
 
+**Held message**:
+An incoming email or web form request that has not become a ticket, kept in the Held list until a staff member lets it through or it is deleted: a form request not yet confirmed, an automatic reply, a mail loop, spam, or mail from a suspended customer.
+_Avoid_: Suspended ticket, suspended queue (Zendesk's names, still in older text), quarantine
+
+**Suspended customer**:
+A customer a staff member has blocked: whatever they send is held, never made into a ticket, until an admin lifts the suspension.
+_Avoid_: Blocked customer (a block is chat's 30-day IP block), banned
+
 ### Help centre
 
 **Help centre**:
@@ -88,4 +96,5 @@ _Avoid_: Knowledge request, ticket
 
 - "Organization" in code (`organization` table, Better Auth's `organization` plugin) means **Workspace**. In product talk **Organisation** means a customer's company. Never use one for the other.
 - "Waiting" is a chat status (Release 6). A ticket that needs staff is **New**; don't call a ticket "waiting".
+- "Suspended" describes a **customer**, never a message. A message that is waiting is **held**. Older text says "suspended queue" for the Held list.
 - "Database" alone is ambiguous: say **accounts database** (shared: logins, workspaces, addresses) or **workspace database** (one per workspace, ADR-0002).

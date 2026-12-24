@@ -155,6 +155,7 @@ In that order unless customer conversations say otherwise. Release 11 also bring
 - [ ] Operator access to a workspace, granted by its owner for a limited time
 - [ ] Virus scanner for attachments
 - [ ] Vercel moves from Hobby to Pro (commercial use; jobs that run every minute, so failed emails are retried on a schedule); which Resend plan, or the move to Amazon SES (baseline §1k)
+- [ ] Must a paying business verify its own email domain before emailing customers? (optional until then, baseline §1k)
 
 After go-live: Google, Microsoft and single sign-on for agents and admins; help-centre review and approval, custom domain, machine translation and AI writing help (baseline §1i); a public API, including a conversations API like Zendesk's and webhooks with message text, opt-in (baseline §1h); a record of who viewed what, as a paid extra.
 

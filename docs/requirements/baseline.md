@@ -762,10 +762,12 @@ still being settled.
 
 **Three parts, each with its own spec and tickets, built in this order**
 
-- **3a, Email out and web form**: the Settings page, what a subdomain opens, the web form with email confirmation,
-  the receipt and reply emails, emails to staff.
-- **3b, Email in**: emails become tickets, threading, reopening, CCs, the suspended queue, spam, a business's own
-  sending domain, attachments.
+- **3a, Email both ways on the built-in address, and the web form**: the Settings page, what a subdomain opens, the
+  web form with email confirmation and a bot check, the receipt and reply emails, emails to staff, and the basics of
+  receiving: an email to the built-in address becomes a ticket, a reply threads onto its ticket and reopens it, and
+  automatic replies and loops are held. So a customer who answers a reply email always reaches the ticket.
+- **3b, Make it yours**: a business's own sending domain, forwarding from its own support address, CCs, marking
+  as spam and suspending customers, attachments.
 - **3c, Customer portal**: customer logins, my requests, reply, mark as solved, personal time zone.
 
 **Services**
@@ -786,8 +788,15 @@ still being settled.
 - Every workspace has a **built-in address**, `<subdomain>@mail.chatnow.help` (Acme's is `acme@mail.chatnow.help`),
   from the moment it is verified. Email sent to it becomes a ticket. It follows a change of subdomain, and the old
   address keeps receiving for the same 90 days as the old subdomain redirects (§1g).
-- **Open**: whether a business must verify its own domain before any email goes to its customers, or whether replies
-  can go from the built-in address until then.
+- **Own domain is optional.** A new workspace's emails to customers go from its built-in address at once:
+  "Acme Support <acme@mail.chatnow.help>". Until the business verifies its own domain, a workspace can send at most
+  **100 customer emails a day**, which protects the shared domain from someone who signs up to send spam.
+- **Send from your own domain** (3b): a section of Settings, Email, where the owner or an admin enters the domain,
+  sees the DNS records to add, and presses "Check now"; ChatNow does the checking and shows what is still missing.
+  One domain per workspace. Once it passes, emails go from the business's own address and the daily limit goes.
+  Whether a paying business must do this is a Go-live question.
+- **Sender name**: its own field in Settings, Email, pre-filled with "<workspace name> Support", at most 60
+  characters.
 
 **Messages**
 
@@ -804,6 +813,52 @@ still being settled.
   email (amends Slice 3's "on receipt, public reply and solve").
 - To staff: a new ticket and each customer reply email the assignee, or every staff member when the ticket is
   unassigned. Each person can turn this off in "Your details"; it is on by default.
+
+**Sending** (amends EML-03's five attempts)
+
+- **A reply email** holds only the new reply: no earlier messages, since the customer's mail app threads them.
+  Subject "Re: <ticket subject> [#101]". It ends with the agent's first name and the sender name. From 3c it also
+  links to the request in the portal.
+- **When an email can't be handed to Resend**, we try three times within a few seconds. If all three fail, the reply
+  shows that it wasn't sent, with a "Send again" button. Retries on a schedule (1, 5, 15, 30 minutes) come back at
+  go-live, with Vercel Pro.
+- **A bounce** (the address doesn't exist, or the mailbox refuses it): the reply shows that it couldn't be delivered,
+  the ticket goes back to Open, and the assignee is emailed as for a customer reply.
+- **Emails to staff** carry the customer's message in full and an "Open ticket" button, and come from ChatNow
+  itself. Replying to one does nothing in Release 3, and the email says so. Nobody is emailed about something they
+  did themselves.
+
+**Web form** (WEB-01, extends §1g)
+
+- Fields: name (required, at most 100 characters), email, subject (1 to 250) and message (1 to 20,000), the limits
+  of New ticket. Attachments join in 3b, custom fields in Release 5.
+- **Confirming**: the emailed link works once, for the 7 days the request is kept. Opening it creates the ticket,
+  shows the reference and sends the receipt.
+- **Limits**: 10 submissions per IP per minute; at most 3 confirmation emails per address per 24 hours, past which
+  the page looks the same and the request is held with no email sent. A hidden trap field catches simple bots.
+- **A bot check on the form page** *(owner, 24 Dec)*. **Open**: which service.
+
+**What a subdomain opens** (extends §1g)
+
+- For a signed-out visitor: the workspace name as the title, a "Contact us" button leading to the form on its own
+  page, "Sign in" at the top right (the agent sign-in until 3c adds the customer one), and "Powered by ChatNow" in
+  the footer. No logo or brand colour until Release 8.
+
+**Settings in 3a** (extends §1g)
+
+- Two pages: **Workspace** (name, subdomain, data region read-only, time zone) and **Email** (built-in address,
+  sender name; own domain from 3b). Built for the owner, the only staff member until Release 4; the read-only view
+  for admins arrives with roles.
+- **Changing the subdomain**: the owner re-enters their password; the naming rules and availability check of
+  sign-up apply. It takes effect at once: everyone is signed out and signs in at the new address, and every staff
+  member is emailed. The built-in address changes with it, for sending and receiving, at once; the old address keeps
+  receiving, and the old subdomain keeps redirecting and stays reserved, for 90 days. The owner can switch back to
+  it. At most 2 changes in any 30 days.
+
+**Held messages** (renames the "suspended queue" of EML-04, §1e and §1g)
+
+- The queue of messages waiting is called **Held**: a web form request not yet confirmed, an automatic reply, a
+  mail loop, and from 3b spam and mail from a suspended customer. **Suspended** is kept for customers only.
 
 **Who may write in**
 
