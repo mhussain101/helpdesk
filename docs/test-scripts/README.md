@@ -70,3 +70,6 @@ Expected: …
   "Sign out". "Click "Sign out"" or "Click "Your recent sign-ins"" in the app means open it there first.
 - **"A verified account"** in a case's preconditions has also finished "Set up your helpdesk" (#77): after opening
   its verification link, go through the steps (any first name and surname, Skip, any team size).
+- **The sample ticket** (#90): a new owner's inbox opens with "Reply to a sample ticket". Click "Close" at its foot
+  unless the case says otherwise. Their workspace starts with that ticket, #1 ("SAMPLE: Unable to sign in after a
+  password reset"), and its "Sample customer", so the first ticket a case creates there is #2.

@@ -1,0 +1,111 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { getDb } from "@/db/client";
+import { requireWorkspace } from "@/features/workspaces/require-workspace";
+import {
+  addMessage,
+  changeCustomer,
+  changeTicket,
+  createTicket,
+  knownCustomer,
+  workspaceStaff,
+  type ChosenCustomer,
+  type CustomerErrors,
+  type KnownCustomer,
+  type NewMessage,
+  type NewTicketInput,
+  type TicketChange,
+  type TicketErrors,
+} from "./tickets";
+
+export type NewTicketState = {
+  values: NewTicketInput;
+  fieldErrors: TicketErrors;
+  /** The ticket just made: the sheet shuts and it opens. */
+  created?: string;
+};
+
+/**
+ * Makes a ticket in the signed-in staff member's own workspace, as them. An assignee from outside the workspace, or a
+ * priority that doesn't exist, is a bad request: it is refused and nothing is saved. The browser's saved copies of
+ * pages are dropped, so Back to a customer's page (#85) or the inbox lists the new ticket.
+ */
+export async function createTicketAction(_prev: NewTicketState, formData: FormData): Promise<NewTicketState> {
+  const { db, staff, workspace } = await requireWorkspace();
+  const values: NewTicketInput = {
+    email: String(formData.get("email") ?? ""),
+    name: String(formData.get("name") ?? ""),
+    subject: String(formData.get("subject") ?? ""),
+    message: String(formData.get("message") ?? ""),
+    priority: String(formData.get("priority") ?? ""),
+    assignee: String(formData.get("assignee") ?? ""),
+  };
+  const result = await createTicket(db, { staffId: staff.id, staff: await workspaceStaff(await getDb(), workspace.id) }, values);
+  if (!result.ok) {
+    if ("status" in result) throw new Error(`Bad request (${result.status}): an assignee or priority this workspace hasn't got.`);
+    return { values, fieldErrors: result.fieldErrors };
+  }
+  refresh();
+  return { values, fieldErrors: {}, created: result.id };
+}
+
+/** "Known customer: Priya Shah" under the email as it is typed, from the signed-in staff member's own workspace. */
+export async function knownCustomerAction(email: string): Promise<KnownCustomer | null> {
+  const { db } = await requireWorkspace();
+  return knownCustomer(db, email);
+}
+
+/**
+ * Changes the status, priority, assignee or subject of a ticket in the signed-in staff member's own workspace, as them
+ * (#86), then redraws the screen so the header, the thread and the inbox row show it. A subject refused in place comes
+ * back as its error. Something the header never sends (New once the ticket has left it, Closed, an assignee from
+ * another workspace) or another workspace's ticket is a bad request: it is refused and nothing changes.
+ */
+export async function changeTicketAction(id: string, change: TicketChange): Promise<{ error?: string }> {
+  const { db, staff, workspace } = await requireWorkspace();
+  const result = await changeTicket(db, { staffId: staff.id, staff: await workspaceStaff(await getDb(), workspace.id) }, id, {
+    field: change.field,
+    value: String(change.value),
+  });
+  if (!result.ok) {
+    if ("status" in result) throw new Error(`Bad request (${result.status}): that change can't be made to ticket ${id}.`);
+    return { error: result.error };
+  }
+  if (result.changed) refresh();
+  return {};
+}
+
+/**
+ * Moves a ticket in the signed-in staff member's own workspace to another customer, as them (#88), then redraws the
+ * screen so the panel, the thread and the inbox row show it. A bad email or name comes back as its field's error.
+ * Another workspace's customer or ticket is a bad request: it is refused and nothing changes.
+ */
+export async function changeCustomerAction(id: string, to: ChosenCustomer): Promise<{ fieldErrors?: CustomerErrors }> {
+  const { db, staff } = await requireWorkspace();
+  const chosen = "customerId" in to ? { customerId: String(to.customerId) } : { email: String(to.email), name: String(to.name) };
+  const result = await changeCustomer(db, { staffId: staff.id }, id, chosen);
+  if (!result.ok) {
+    if ("status" in result) throw new Error(`Bad request (${result.status}): ticket ${id} can't be moved to that customer.`);
+    return { fieldErrors: result.fieldErrors };
+  }
+  if (result.changed) refresh();
+  return {};
+}
+
+/**
+ * Adds a public reply (with the status to set) or an internal note to a ticket in the signed-in staff member's own
+ * workspace, as them (#87), then redraws the screen. A text refused in place comes back as its error. A status the
+ * composer doesn't offer, or another workspace's ticket, is a bad request: it is refused and nothing is saved.
+ */
+export async function addMessageAction(id: string, input: NewMessage): Promise<{ error?: string }> {
+  const { db, staff } = await requireWorkspace();
+  const body = String(input.body);
+  const result = await addMessage(db, { staffId: staff.id }, id, input.kind === "reply" ? { kind: "reply", body, status: input.status } : { kind: input.kind, body });
+  if (!result.ok) {
+    if ("status" in result) throw new Error(`Bad request (${result.status}): that message can't be added to ticket ${id}.`);
+    return { error: result.error };
+  }
+  refresh();
+  return {};
+}

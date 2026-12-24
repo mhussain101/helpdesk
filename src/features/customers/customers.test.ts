@@ -5,7 +5,7 @@ import { createPgliteDb, type Db } from "@/db/client";
 import { organization } from "@/db/schema";
 import { customer } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
-import { addCustomer, customerList, customerName, customerSince, getCustomer, PAGE_SIZE } from "./customers";
+import { addCustomer, customerList, customerName, customerSince, getCustomer, customerForm, customerTime, PAGE_SIZE, saveCustomer } from "./customers";
 
 let accounts: Db;
 let acme: WorkspaceDb;
@@ -22,13 +22,19 @@ beforeEach(async () => {
   bolt = await workspaces.open("w-bolt");
 });
 
-const blank = { email: "", name: "", country: "GB", number: "" };
+const blank = { email: "", name: "Priya Shah", country: "GB", number: "" };
 
 /** Adds a customer that must be accepted, and returns its id. */
 async function add(db: WorkspaceDb, values: Partial<typeof blank>) {
   const result = await addCustomer(db, { ...blank, ...values });
   if (!result.ok) throw new Error(`refused: ${JSON.stringify(result.fieldErrors)}`);
   return result.id;
+}
+
+/** A customer from before names were required (#82), when one could be saved with only an email. */
+async function addNameless(db: WorkspaceDb, email: string) {
+  const [added] = await db.insert(customer).values({ email }).returning({ id: customer.id });
+  return added.id;
 }
 
 const count = async (db: WorkspaceDb) => (await db.select().from(customer)).length;
@@ -44,9 +50,14 @@ describe("adding a customer", () => {
     });
   });
 
-  it("needs only the email: an empty name and number are saved as none", async () => {
-    const id = await add(acme, { email: "sam@example.com", name: "   " });
-    expect(await getCustomer(acme, id)).toMatchObject({ email: "sam@example.com", name: null, phone: null });
+  it("needs an email and a name: an empty number is saved as none, an empty name is refused", async () => {
+    const id = await add(acme, { email: "sam@example.com", name: "Sam Lee" });
+    expect(await getCustomer(acme, id)).toMatchObject({ email: "sam@example.com", name: "Sam Lee", phone: null });
+    expect(await addCustomer(acme, { ...blank, email: "priya@example.com", name: "   " })).toEqual({
+      ok: false,
+      fieldErrors: { name: "Enter a name" },
+    });
+    expect(await count(acme)).toBe(1);
   });
 
   it("refuses an email another customer has, ignoring case, and says which customer has it", async () => {
@@ -102,7 +113,7 @@ describe("adding a customer", () => {
 describe("the customers list", () => {
   it("is sorted by name, ignoring case, with the email standing in when there's no name", async () => {
     await add(acme, { email: "zoe@example.com", name: "zoe Adams" });
-    await add(acme, { email: "bob@example.com" });
+    await addNameless(acme, "bob@example.com");
     await add(acme, { email: "amir@example.com", name: "Amir Khan" });
     await add(acme, { email: "carla@example.com", name: "Carla Diaz" });
     const list = await customerList(acme, {});
@@ -157,5 +168,90 @@ describe("a customer's page", () => {
     // 23:30 in London is already the next day in Tokyo.
     expect(customerSince(new Date("2026-10-02T23:30:00Z"), "Asia/Tokyo", now)).toBe("Customer since 3 Oct");
     expect(customerSince(new Date("2025-10-03T10:00:00Z"), "Europe/London", now)).toBe("Customer since 3 Oct 2025");
+  });
+});
+
+describe("editing a customer", () => {
+  it("saves a new name, email and phone with New customer's rules, and moves Updated", async () => {
+    const id = await add(acme, { email: "priya@example.com", name: "Priya" });
+    const before = (await getCustomer(acme, id))!;
+    expect(await saveCustomer(acme, id, { email: " Priya.Shah@Example.com ", name: " Priya Shah ", country: "GB", number: "020 7946 0000" })).toEqual({ ok: true });
+    const after = (await getCustomer(acme, id))!;
+    expect(after).toMatchObject({ email: "priya.shah@example.com", name: "Priya Shah", phone: "+442079460000", createdAt: before.createdAt });
+    expect(after.updatedAt.getTime()).toBeGreaterThan(before.updatedAt.getTime());
+    expect((await customerList(acme, {})).rows).toEqual([{ id, name: "Priya Shah", email: "priya.shah@example.com" }]);
+  });
+
+  it("refuses another customer's email, ignoring case, and accepts the customer's own in another case", async () => {
+    const priya = await add(acme, { email: "priya@example.com", name: "Priya Shah" });
+    const sam = await add(acme, { email: "sam@example.com" });
+    expect(await saveCustomer(acme, sam, { ...blank, email: "PRIYA@example.com" })).toEqual({
+      ok: false,
+      fieldErrors: { email: "Another customer has that email." },
+      sameEmail: priya,
+    });
+    expect(await getCustomer(acme, sam)).toMatchObject({ email: "sam@example.com" });
+    expect(await saveCustomer(acme, priya, { ...blank, email: "Priya@EXAMPLE.com", name: "Priya Shah" })).toEqual({ ok: true });
+    expect(await getCustomer(acme, priya)).toMatchObject({ email: "priya@example.com" });
+  });
+
+  it("removes a cleared phone, but refuses a cleared name and saves nothing", async () => {
+    const id = await add(acme, { email: "priya@example.com", name: "Priya Shah", number: "020 7946 0000" });
+    expect(await saveCustomer(acme, id, { ...blank, email: "priya@example.com", name: "  " })).toEqual({
+      ok: false,
+      fieldErrors: { name: "Enter a name" },
+    });
+    expect(await getCustomer(acme, id)).toMatchObject({ name: "Priya Shah", phone: "+442079460000" });
+    expect(await saveCustomer(acme, id, { ...blank, email: "priya@example.com" })).toEqual({ ok: true });
+    expect(await getCustomer(acme, id)).toMatchObject({ name: "Priya Shah", phone: null });
+  });
+
+  it("asks for the name of a customer saved before names were required, who shows by email until then", async () => {
+    const id = await addNameless(acme, "ana@example.com");
+    expect(customerName((await getCustomer(acme, id))!)).toBe("ana@example.com");
+    const phone = { ...blank, email: "ana@example.com", number: "020 7946 0000" };
+    expect(await saveCustomer(acme, id, { ...phone, name: "" })).toEqual({ ok: false, fieldErrors: { name: "Enter a name" } });
+    expect(await saveCustomer(acme, id, { ...phone, name: "Ana Diaz" })).toEqual({ ok: true });
+    expect(await getCustomer(acme, id)).toMatchObject({ name: "Ana Diaz", phone: "+442079460000" });
+  });
+
+  it("refuses bad fields under each one and saves nothing", async () => {
+    const id = await add(acme, { email: "priya@example.com", name: "Priya Shah" });
+    expect(await saveCustomer(acme, id, { email: "priya-at-example.com", name: "a".repeat(101), country: "GB", number: "030 1234567" })).toEqual({
+      ok: false,
+      fieldErrors: {
+        email: "Enter a valid email address",
+        name: "Use 100 characters or fewer",
+        number: "Enter a valid phone number",
+      },
+    });
+    expect(await getCustomer(acme, id)).toMatchObject({ email: "priya@example.com", name: "Priya Shah" });
+  });
+
+  it("refuses another workspace's customer, or anything that isn't an ID, as a bad request (400)", async () => {
+    const inBolt = await add(bolt, { email: "priya@example.com", name: "Priya at Bolt" });
+    const values = { ...blank, email: "taken@example.com", name: "Taken" };
+    expect(await saveCustomer(acme, inBolt, values)).toEqual({ ok: false, status: 400 });
+    expect(await saveCustomer(acme, "not-an-id", values)).toEqual({ ok: false, status: 400 });
+    expect(await getCustomer(bolt, inBolt)).toMatchObject({ email: "priya@example.com", name: "Priya at Bolt" });
+    expect(await count(acme)).toBe(0);
+  });
+
+  it("opens the form with the saved values, a saved phone with its own country", async () => {
+    const id = await add(acme, { email: "anna@example.com", name: "Anna", country: "DE", number: "030 1234567" });
+    expect(customerForm((await getCustomer(acme, id))!, "GB")).toEqual({
+      email: "anna@example.com",
+      name: "Anna",
+      country: "DE",
+      number: "030 1234567",
+    });
+    // With no phone, the visitor's country is chosen.
+    const sam = await addNameless(acme, "sam@example.com");
+    expect(customerForm((await getCustomer(acme, sam))!, "FR")).toEqual({ email: "sam@example.com", name: "", country: "FR", number: "" });
+  });
+
+  it("shows Created and Updated times in the workspace's time zone", () => {
+    expect(customerTime(new Date("2026-12-22T09:05:00Z"), "Europe/London")).toBe("22 Dec 2026, 09:05");
+    expect(customerTime(new Date("2026-12-22T23:30:00Z"), "Asia/Tokyo")).toBe("23 Dec 2026, 08:30");
   });
 });

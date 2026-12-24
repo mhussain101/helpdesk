@@ -240,6 +240,9 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
 - **Your details** (#81) opens a side sheet (below): First name, Surname and Phone number (Optional), the same
   fields as onboarding, with **Save changes** and Cancel. No email or team size. Saving shuts it; the avatar and
   the menu show the new name at once.
+- **Phone fields**, everywhere (owner, 23 Dec 2026): a 124 px dropdown with the country's flag (24 × 16 px, from
+  `public/flags`, with a `line` edge) and code, "+44", never its name; the list it opens names them, "United Kingdom
+  (+44)". The number beside it leaves the code out: "020 7946 0000".
 
 ### The list pane
 
@@ -252,7 +255,9 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   see solved tickets.
 - **Sort menu**, each with one fixed direction: Updated, newest first (default); Priority, Urgent first;
   Requester, A to Z; Status, New to Solved; Assignee, A to Z with Unassigned first; Number, newest first.
-  The button reads "Sort: Updated". Status and sort are in the URL.
+  The button reads "Sort: Updated". Status and sort are in the URL. Each item says its direction, as written here
+  ("Priority, Urgent first"; Assignee is just "Assignee, A to Z"), and the chosen one has a tick. In every sort the
+  ticket with the higher number comes first in a tie (owner, 23 Dec).
 - **Ticket rows**, 76 px: line 1 the subject (14 px semibold, cut off with an ellipsis) and the time (13 px
   `muted`); line 2 "#132 · Priya Shah · Unassigned" in 13 px `muted`, then the priority (High and Urgent only) and
   the status badge. The selected row has the `selected-row` fill and a 3 px `accent-text` bar on its left. Rows are
@@ -268,6 +273,9 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   an icon; edits the subject in place) and **Delete** (outline, in `danger`) on its right; then the subject as the
   screen's `h1` (Space Grotesk 700, 24 px); then three 36 px menus in a row: **Status**, **Priority**, **Assignee**.
   When nothing is open, "Inbox" becomes the `h1`.
+- **Edit** (owner, 23 Dec 2026) turns the subject into a field labelled "Subject", with **Save subject** (small
+  primary) and **Cancel** (text button) under it. Enter saves, Escape cancels; the cursor goes back to Edit. Its
+  errors are New ticket's: "Enter a subject", "Use 250 characters or fewer".
 - No tabs for open tickets until Release 6.
 - **Thread** (a list, oldest first), between the header and the composer:
   - a customer's message on `message-fill`, 12 px corners, the name in 14 px semibold and the time in `muted`;
@@ -276,7 +284,9 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   - an internal note on `note-fill` with a 1 px solid `note-edge`, a lock icon and the words "Internal note" in
     `note-text`;
   - a **history line**: centred, 13 px `muted`, no icon, the actor and the before and after values in semibold
-    `ink`: "**Aisha Khan** changed status from **New** to **Pending** · 09:31".
+    `ink`: "**Aisha Khan** changed status from **New** to **Pending** · 09:31". The same for the others
+    (owner, 23 Dec 2026): "changed priority from **Normal** to **High**", "changed assignee from **Unassigned** to
+    **Ben Ode**", "changed subject from **…** to **…**". The time is written as on messages: "23 Dec 2026, 09:31".
 - **Composer**, pinned at the bottom: Reply / Internal note as a segmented control, then the text box (16 px).
   - Reply: under the box "Then set status to [Pending]" and **Add reply**; "Replies aren't emailed yet." in 13 px
     `muted`. The button becomes "Send reply" with Release 3.
@@ -287,10 +297,21 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
 
 - **Customer panel** (beside an open ticket): the name, email and phone (read-only), then their other tickets
   (number, subject, status, date), with **Open customer** and **Change customer**.
+  - Words (owner, 23 Dec 2026): titled "Customer"; "Other tickets", most recently updated first with the time written
+    as in the inbox, Solved ones too, or "No other tickets". No phone: no line. Saved without a name: the email is the title,
+    once.
+  - **Change customer** (owner, 23 Dec 2026) puts a form in place of their details: Customer email, as in New ticket
+    ("New customer: they're added when you change the customer."), then **Change customer** and **Cancel**. Escape
+    cancels; the cursor goes back to Change customer. The same customer changes nothing.
+  - The customer's messages on the ticket then carry the new customer's name, and the history line reads "changed
+    customer from **Sam Lee** to **Priya Shah**".
 - **Customers** in the rail puts the Customers list in the list pane and the customer's page in the main pane:
-  "Customer since 3 Oct" and the name as `h1`; then the details form (Name (optional), Email, Phone (optional),
-  **Save changes**) beside their tickets as a table (#, Subject, Status, Updated), with a **New ticket** outline
-  button that opens the form with their email filled in.
+  "Customer since 3 Oct" and the name as `h1`; then the details form (Name, Email, Phone (optional),
+  **Save changes**), then **Tickets**: a table (#, Subject, Status, Updated), with a **New ticket** outline button that
+  opens the form with their email filled in.
+  - (owner, 23 Dec 2026) The newest ticket comes first, by number, Solved ones too. Updated is written in full, "23 Dec
+    2026, 09:31". So the table is under the form at 1280 px, and beside it once the pane has 1064 px for both. With
+    under 600 px (a phone) it is a list, as in the customer panel. None: "No tickets yet". A new ticket opens once made.
 
 ### Side sheets
 
@@ -298,14 +319,20 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   full screen on phones. Title (20 px bold) and a Close button at the top, the form, then the primary button and
   Cancel at the bottom. Escape and Close shut it; nothing is saved.
 - **New ticket**: Customer email (a known one shows "Known customer: **Priya Shah**" in `success` under it; a new
-  one shows "New customer: they're added when you create the ticket." and a Customer name (optional) field), Subject,
+  one shows "New customer: they're added when you create the ticket." and a required Customer name
+  field; empty: "Enter the customer's name"), Subject,
   Customer's message (help: "In their words. It shows as their message, marked "Added by Aisha Khan"."), then
   Priority and Assignee side by side. The button reads **Create ticket**.
-- **New customer** (from the Customers list header): Email (required), Name (optional, up to 100 characters, help
-  "Shown instead of the email when there is one."), Phone (optional). The button reads **Add customer**. A used
+- **New customer** (from the Customers list header): Email (required), Name (required, up to 100 characters;
+  empty: "Enter a name"), Phone (optional). The button reads **Add customer**. A used
   email (ignoring case) is refused under the field: "Another customer has that email." with a link to that
   customer. After adding, the sheet closes, the new customer is selected in the list and their page opens with
   "No tickets yet" and New ticket.
+- **Reply to a sample ticket** (#90, baseline §1e) opens by itself over the inbox, once, straight after the owner's
+  onboarding: the sentence "See how answering a customer works before real tickets come in. Write a reply and add it.
+  Everything is saved on the ticket.", the sample message as the thread shows it ("Added by ChatNow"), a **Reply** box
+  and **Add reply** (the sheet's primary button, under the box, with no status menu and no "Replies aren't emailed
+  yet."), then **Open ticket** and **Close** at the bottom, both outline. Add reply opens the ticket.
 
 ### Search
 
@@ -331,6 +358,8 @@ A line in 16 px semibold, a second in 14 px `muted`, and at most one button, cen
 - Empty inbox: "No tickets yet." / "When customers get in touch, their requests appear here." with **New ticket**.
 - Nothing open: "No ticket open." / "Choose one from the list."
 - A status with no tickets: "No On-hold tickets." with **Show all statuses** (outline).
+- All statuses when every ticket is Solved: "Every ticket is solved." / "Choose Solved in Status to see them." with
+  **New ticket** (owner, 23 Dec).
 - Empty Customers list: "No customers yet." / "Customers are added when you create a ticket, or here." with
   **New customer**.
 

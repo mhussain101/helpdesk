@@ -37,19 +37,32 @@ export function parsePhone(country: string, number: string): PhoneResult {
   return { ok: true, phone: parsed.number };
 }
 
-/** A saved number as the field shows it again: its country, and the number in readable international form. */
+/**
+ * A saved number as the field shows it again: its country, whose flag and code sit beside the number, and the number
+ * as that country writes it, "020 7946 0000". One of no single country keeps its code.
+ */
 export function shownPhone(phone: string): { country: CountryCode; number: string } {
   const parsed = parsePhoneNumberFromString(phone);
-  return { country: parsed?.country ?? DEFAULT_COUNTRY, number: parsed?.formatInternational() ?? phone };
+  if (!parsed?.country) return { country: DEFAULT_COUNTRY, number: fullPhone(phone) };
+  return { country: parsed.country, number: parsed.formatNational() };
 }
 
-export type CountryOption = { value: string; label: string };
+/** A saved number with its code, "+44 20 7946 0000", for where no country is beside it. */
+export function fullPhone(phone: string): string {
+  return parsePhoneNumberFromString(phone)?.formatInternational() ?? phone;
+}
 
-/** Every country, named with its calling code, e.g. "United Kingdom (+44)", in alphabetical order. */
+/** code: the calling code, "+44". A country's flag is public/flags/<value>.svg. */
+export type CountryOption = { value: string; label: string; code: string };
+
+/** Every country with its calling code, named with it too, e.g. "United Kingdom (+44)", in alphabetical order. */
 export function phoneCountries(): CountryOption[] {
   const names = new Intl.DisplayNames(["en-GB"], { type: "region" });
   return getCountries()
-    .map((code) => ({ value: code, label: `${names.of(code) ?? code} (+${getCountryCallingCode(code)})` }))
+    .map((country) => {
+      const code = `+${getCountryCallingCode(country)}`;
+      return { value: country, label: `${names.of(country) ?? country} (${code})`, code };
+    })
     .sort((a, b) => a.label.localeCompare(b.label, "en-GB"));
 }
 

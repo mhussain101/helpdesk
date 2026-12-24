@@ -7,15 +7,22 @@ import { Logo } from "./logo";
 const fieldEdge = (error: ReactNode) => (error ? "border-2 border-danger" : "border-[1.5px] border-field-border");
 
 export const fieldBox = (error: ReactNode) =>
-  `h-11.5 min-w-0 rounded-field bg-surface px-4 text-base text-ink outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text ${fieldEdge(
+  `h-11.5 min-w-0 rounded-field bg-surface px-4 text-base text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text ${fieldEdge(
     error,
   )}`;
 
 export const labelClass = "text-sm font-semibold text-ink";
 
+/** A screen's one h1 inside the app (DESIGN "Type"): "Inbox", a customer's name, an open ticket's subject. */
+export const pageTitleClass = "font-display text-2xl leading-tight font-bold tracking-[-0.02em] text-ink";
+
 /** Links (and buttons that look like links, such as "Sign out"). */
 export const linkClass =
   "font-semibold text-accent-text underline underline-offset-2 hover:text-accent-text-hover focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
+
+/** A small text button inside the app, such as Edit or Cancel: 36 px high, 44 px on a phone. */
+export const textButtonClass =
+  "inline-flex h-9 items-center rounded-full px-2 text-sm leading-none font-semibold text-accent-text hover:text-accent-text-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text max-md:h-11";
 
 export function TextLink(props: ComponentProps<typeof Link>) {
   return <Link {...props} className={linkClass} />;
@@ -36,6 +43,7 @@ export function FieldError({ id, children }: { id: string; children: ReactNode }
 export function Field({
   label,
   name,
+  id = name,
   error,
   hint,
   suffix,
@@ -46,6 +54,8 @@ export function Field({
 }: {
   label: string;
   name: string;
+  /** Its own ID, for a form that can share the page with another one that has a field of this name; else its name. */
+  id?: string;
   /** Usually words; may hold a link too, e.g. "Another customer has that email." with the way to that customer. */
   error?: ReactNode;
   hint?: ReactNode;
@@ -61,10 +71,10 @@ export function Field({
   /** The message under the field changes as the person types: screen readers announce it. */
   live?: boolean;
 } & ComponentProps<"input">) {
-  const errorId = `${name}-error`;
+  const errorId = `${id}-error`;
   let box = (
     <input
-      id={name}
+      id={id}
       name={name}
       aria-invalid={error ? true : undefined}
       aria-describedby={error ? errorId : undefined}
@@ -110,13 +120,13 @@ export function Field({
     <div className="flex flex-col gap-1.5">
       {badge ? (
         <div className="flex min-h-6 items-center justify-between gap-2">
-          <label htmlFor={name} className={labelClass}>
+          <label htmlFor={id} className={labelClass}>
             {label}
           </label>
           {badge}
         </div>
       ) : (
-        <label htmlFor={name} className={labelClass}>
+        <label htmlFor={id} className={labelClass}>
           {label}
         </label>
       )}
@@ -125,6 +135,40 @@ export function Field({
         {hint && !error && <p className="text-[13px] text-muted [overflow-wrap:anywhere]">{hint}</p>}
         {error && <FieldError id={errorId}>{error}</FieldError>}
       </div>
+    </div>
+  );
+}
+
+/** A box for longer text, such as a customer's message, with the same label, edge, help and message as Field. */
+export function TextAreaField({
+  label,
+  name,
+  id = name,
+  error,
+  hint,
+  ...textarea
+}: { label: string; name: string; error?: ReactNode; hint?: ReactNode } & ComponentProps<"textarea">) {
+  const errorId = `${id}-error`;
+  const hintId = `${id}-hint`;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className={labelClass}>
+        {label}
+      </label>
+      <textarea
+        id={id}
+        name={name}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : hint ? hintId : undefined}
+        className={`${fieldBox(error)} h-auto min-h-36 resize-y py-2.5 leading-normal`}
+        {...textarea}
+      />
+      {hint && !error && (
+        <p id={hintId} className="text-[13px] text-muted">
+          {hint}
+        </p>
+      )}
+      {error && <FieldError id={errorId}>{error}</FieldError>}
     </div>
   );
 }
@@ -139,6 +183,7 @@ type SelectOption = { value: string; label: string };
 export function SelectField({
   label,
   name,
+  id = name,
   error,
   options,
   placeholder,
@@ -150,15 +195,15 @@ export function SelectField({
   placeholder?: string;
   options: (SelectOption | { label: string; options: SelectOption[] })[];
 } & SelectHTMLAttributes<HTMLSelectElement>) {
-  const errorId = `${name}-error`;
+  const errorId = `${id}-error`;
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={name} className={labelClass}>
+      <label htmlFor={id} className={labelClass}>
         {label}
       </label>
       <div className="relative">
         <select
-          id={name}
+          id={id}
           name={name}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}

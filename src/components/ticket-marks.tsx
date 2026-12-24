@@ -1,0 +1,39 @@
+// How a ticket's status and priority look (docs/DESIGN.md "Pills and status badges"): the status as a pill with an
+// 8 px dot and its word, which is what a screen reader hears; the priority only for High and Urgent, as a chevron and
+// its word. Never colour alone.
+import { PRIORITY_LABELS, STATUS_LABELS, type TicketPriority, type TicketStatus } from "@/features/tickets/labels";
+import { Icon } from "./icon";
+
+// Closed isn't shown until Release 7 and has no colours yet: it borrows Solved's.
+const badgeColours: Record<TicketStatus, { pill: string; dot: string }> = {
+  new: { pill: "border-pill-new-text bg-pill-new text-pill-new-text", dot: "bg-accent-text" },
+  open: { pill: "border-pill-open-text bg-pill-open text-pill-open-text", dot: "bg-pill-open-dot" },
+  pending: { pill: "border-pill-pending-text bg-pill-pending text-pill-pending-text", dot: "bg-pill-pending-dot" },
+  on_hold: { pill: "border-pill-on-hold-text bg-pill-on-hold text-pill-on-hold-text", dot: "bg-pill-on-hold-dot" },
+  solved: { pill: "border-pill-solved-text bg-pill-solved text-pill-solved-text", dot: "bg-pill-solved-dot" },
+  closed: { pill: "border-pill-solved-text bg-pill-solved text-pill-solved-text", dot: "bg-pill-solved-dot" },
+};
+
+export function StatusBadge({ status }: { status: TicketStatus }) {
+  const colours = badgeColours[status];
+  return (
+    <span
+      className={`inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[13px] leading-none font-semibold ${colours.pill}`}
+    >
+      <span aria-hidden="true" className={`size-2 rounded-full ${colours.dot}`} />
+      {STATUS_LABELS[status]}
+    </span>
+  );
+}
+
+/** High: a chevron and "High"; Urgent: a double chevron and "Urgent" in danger. Low and Normal show nothing. */
+export function PriorityMark({ priority }: { priority: TicketPriority }) {
+  if (priority !== "high" && priority !== "urgent") return null;
+  const urgent = priority === "urgent";
+  return (
+    <span className={`inline-flex shrink-0 items-center gap-0.5 text-[13px] ${urgent ? "font-bold text-danger" : "font-semibold text-ink"}`}>
+      <Icon path={urgent ? "M7 13l5-5 5 5M7 18l5-5 5 5" : "M7 15l5-5 5 5"} className="size-4" />
+      {PRIORITY_LABELS[priority]}
+    </span>
+  );
+}

@@ -31,13 +31,14 @@ Steps:
 
 Expected: Step 1 opens "Set up your helpdesk" with "Step 1 of 3", "What's your name?", First name and Surname, "Next",
 "Sign out" and no "Back". Step 2 returns to step 1 each time. Step 3 shows "Enter your first name" and "Enter your
-surname", then "Use 50 characters or fewer" under First name. Step 4 shows "Step 2 of 3", "Thanks, Priya. What's
-your phone number?", "Optional", a country dropdown on "United Kingdom (+44)", the number field, "Back", "Skip" and
-"Next". Step 5 opens the same phone step there, with the dropdown on "France (+33)". Step 6 shows "Enter a valid phone
-number" and stays on the step. Step 7 shows the same message for the United Kingdom, then opens "Step 3 of 3", "How
-many people will answer customers at qa-r{N}-tc7701?" with 1, 2–5, 6–10, 11–25 and 26+. Step 8: "Go to your inbox"
-is greyed out until a size is chosen; Back shows Germany and "+49 30 1234567", then "Priya" and "Shah". Step 9 opens
-the inbox. Step 10 opens the inbox in both browsers.
+surname", then "Use 50 characters or fewer" under First name. Step 4 shows "Step 2 of 3", "Thanks, Priya. What's your
+phone number?", "Optional", a country dropdown showing the British flag and "+44", with no country name, the number
+field, "Back", "Skip" and "Next". Step 5 opens the same phone step there, with the French flag and "+33". Step 6 shows
+"Enter a valid phone number" and stays on the step. Step 7 shows the same message for the United Kingdom, then opens
+"Step 3 of 3", "How many people will answer customers at qa-r{N}-tc7701?" with 1, 2–5, 6–10, 11–25 and 26+. Step 8:
+"Go to your inbox" is greyed out until a size is chosen; Back shows the German flag, "+49" and "030 1234567", then
+"Priya" and "Shah". Step 9 opens the inbox, with "Reply to a sample ticket" over it (#90): click "Close". Step 10
+opens the inbox in both browsers.
 
 ## TC-77-02 — The phone field works on a real phone, and Skip saves no number
 Type: Manual only
@@ -54,9 +55,10 @@ Steps:
 6. Choose a team size and tap "Go to your inbox".
 
 Expected: Every step fits the screen without sideways scrolling, and every button can be tapped. Step 3 opens the
-phone's own list of countries, each with its calling code, and starts on the country you are in. Step 4 brings up the
-phone keypad and goes on to the team size step. Step 5 shows your number in international form (with +), then goes on
-to the team size step. Step 6 opens the inbox.
+phone's own list of countries, each named with its calling code, and starts on the country you are in; closed, the
+field shows only that country's flag and code. Step 4 brings up the phone keypad and goes on to the team size step.
+Step 5 shows your number as you would write it at home, without the country code, then goes on to the team size step.
+Step 6 opens the inbox.
 
 ## TC-77-03 — The phone field and team size buttons work by keyboard and with a screen reader
 Type: Manual only
@@ -71,9 +73,9 @@ Steps:
 4. On the team size step, press Tab to reach the sizes, use the arrow keys to choose one, then Tab to "Go to your inbox"
    and press Enter.
 
-Expected: Step 1 reads "Country" with the chosen country, then "Number", each inside "Phone number". Step 2 reads out
-"Enter a valid phone number". Step 3 goes on to the team size step. Step 4 reads each size as a choice, and opens the
-inbox.
+Expected: Step 1 reads "Country" with the chosen country by name, and shows a violet ring round the flag and code;
+then "Number", each inside "Phone number". Step 2 reads out "Enter a valid phone number". Step 3 goes on to the team
+size step. Step 4 reads each size as a choice, and opens the inbox.
 
 ## TC-77-04 — An account from before this release goes through onboarding once, and never again
 Type: Manual only
@@ -87,4 +89,4 @@ Steps:
 3. Sign out and sign in again.
 
 Expected: Step 1 opens "Set up your helpdesk" at "Step 1 of 3", not the inbox. Step 2 ends in the inbox with the
-workspace as before. Step 3 opens the inbox straight away.
+workspace as before and, if it had no tickets yet, "Reply to a sample ticket" over it (#90). Step 3 opens the inbox straight away.

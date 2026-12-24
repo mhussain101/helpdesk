@@ -28,7 +28,7 @@ Steps:
 
 Expected: Step 1 shows the rail with the ChatNow mark, the Inbox icon highlighted, the Customers icon under it and "PS" at
 the bottom; the list
-pane titled "Inbox" with "No tickets yet." and "When customers get in touch, their requests appear here."; and the
+pane titled "Inbox" with the sample ticket ("SAMPLE: Unable to sign in after a password reset", #90) in it; and the
 main pane with "No ticket open." and "Choose one from the list." There is no header across the top. Step 2 shows the
 tooltip "Inbox". Step 3 opens a menu showing Priya Shah, the email, qa-r{N}-tc8001 and qa-r{N}-tc8001.chatnow.help,
 with "Your details" focused. Step 4 moves focus round to "Sign out", then round again to "Your details", then closes
@@ -48,7 +48,7 @@ Steps:
 3. Tap "More", then "Your recent sign-ins". Tap "Back to inbox".
 4. Turn the phone sideways, then back.
 
-Expected: Step 1 shows the "Inbox" title and "No tickets yet." filling the screen, and the bottom bar with Inbox,
+Expected: Step 1 shows the "Inbox" title and the list of tickets filling the screen, and the bottom bar with Inbox,
 Customers and More above the phone's home bar, nothing cut off or scrolling sideways. Step 2 opens the menu above the bar with your
 name, email, workspace name and subdomain, "Your details", "Your recent sign-ins" and "Sign out", each easy to tap; tapping outside
 closes it. Step 3 opens your recent sign-ins, then the inbox. Step 4: sideways (wider than 768 px) the rail replaces

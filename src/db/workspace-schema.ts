@@ -3,7 +3,7 @@
 // `npm run db:generate:workspace` and commit the new file in drizzle-workspace/.
 // Imports here carry their .ts extension: scripts/migrate.mts loads this file with plain Node.
 import { sql } from "drizzle-orm";
-import { boolean, check, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 // Which workspace this database belongs to: exactly one row, written when the database is made. Opening a workspace
 // checks it, so a map row pointing at the wrong database is refused instead of showing one business another's data.
@@ -26,7 +26,7 @@ export const customer = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     email: text("email").notNull(),
-    /** Optional, at most 100 characters; the email stands in for it when there is none. */
+    /** At most 100 characters. The forms need one; the email stands in for customers saved before they did. */
     name: text("name"),
     /** International form (E.164, src/lib/phone.ts), or none. */
     phone: text("phone"),
@@ -34,4 +34,105 @@ export const customer = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("customer_email_unique").on(sql`lower(${t.email})`)],
+);
+
+// Ticket numbers (#84, baseline §1d): gapless per workspace from #1. One row holding the last number given; making a
+// ticket raises it in the same transaction, so two tickets made at once wait for each other and get consecutive
+// numbers, and a create that fails gives its number back. Numbers are never reused.
+export const ticketCounter = pgTable(
+  "ticket_counter",
+  {
+    one: boolean("one").primaryKey().default(true),
+    lastNumber: integer("last_number").notNull(),
+  },
+  (t) => [check("ticket_counter_one_row", sql`${t.one}`)],
+);
+
+/** The fixed statuses (TKT-01, baseline §1e), in the order the menu and the sort use. */
+export const TICKET_STATUSES = ["new", "open", "pending", "on_hold", "solved", "closed"] as const;
+export const TICKET_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
+
+const oneOf = (column: unknown, values: readonly string[]) =>
+  sql`${column} in (${sql.raw(values.map((value) => `'${value}'`).join(", "))})`;
+
+// A customer's request (#84, baseline §1d). Staff are logins in the accounts database, so the assignee and the staff
+// member who made it are user IDs from there, with no foreign key across databases; the app checks they belong to
+// this workspace. Where a staff member's ID says who did something (created by, added by, a history line's actor),
+// none means ChatNow itself: the sample ticket (#90).
+export const ticket = pgTable(
+  "ticket",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    number: integer("number").notNull().unique(),
+    subject: text("subject").notNull(),
+    status: text("status", { enum: TICKET_STATUSES }).notNull().default("new"),
+    priority: text("priority", { enum: TICKET_PRIORITIES }).notNull().default("normal"),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customer.id),
+    /** A staff member's user ID, or none: Unassigned. */
+    assigneeId: text("assignee_id"),
+    /** The staff member who made it; none for the sample ticket, which ChatNow made. */
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("ticket_status", oneOf(t.status, TICKET_STATUSES)),
+    check("ticket_priority", oneOf(t.priority, TICKET_PRIORITIES)),
+    index("ticket_updated_at_idx").on(t.updatedAt),
+    index("ticket_customer_id_idx").on(t.customerId),
+  ],
+);
+
+/** Who a message is from and for (#87): the customer's own, a public reply to them, or an internal note only staff see. */
+export const MESSAGE_KINDS = ["customer", "reply", "note"] as const;
+
+// A ticket's messages (#84, #87): plain text, never edited or deleted. The customer's own are typed in by a staff
+// member (addedBy) when they make the ticket; a reply or a note is by the staff member who added it.
+export const message = pgTable(
+  "message",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ticketId: uuid("ticket_id")
+      .notNull()
+      .references(() => ticket.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: MESSAGE_KINDS }).notNull().default("customer"),
+    /** The customer who wrote it: only on their own messages. */
+    customerId: uuid("customer_id").references(() => customer.id),
+    /** The staff member who wrote it, or who typed it in for the customer; none for the sample ticket's, added by ChatNow. */
+    addedBy: text("added_by"),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("message_kind", oneOf(t.kind, MESSAGE_KINDS)),
+    check("message_customer", sql`(${t.kind} = 'customer') = (${t.customerId} is not null)`),
+    index("message_ticket_id_idx").on(t.ticketId),
+  ],
+);
+
+/** What a "changed" history line can be about (#86, #88). */
+export const TICKET_FIELDS = ["status", "priority", "assignee", "subject", "customer"] as const;
+
+// A ticket's history (TKT-02): who did what, and when. Insert-only: nothing in the app changes or deletes a line.
+export const ticketEvent = pgTable(
+  "ticket_event",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ticketId: uuid("ticket_id")
+      .notNull()
+      .references(() => ticket.id, { onDelete: "cascade" }),
+    /** The staff member's user ID; none for the sample ticket's "created" line, which names ChatNow. */
+    actorId: text("actor_id"),
+    /** The order lines were written in: two changes in the same instant (a clock that ticks in milliseconds) keep their order. */
+    seq: integer("seq").generatedAlwaysAsIdentity().notNull(),
+    kind: text("kind", { enum: ["created", "changed"] }).notNull(),
+    /** A "changed" line's field, and its value before and after as stored on the ticket: an assignee is a user ID, none is Unassigned; a customer is their ID. */
+    field: text("field", { enum: TICKET_FIELDS }),
+    fromValue: text("from_value"),
+    toValue: text("to_value"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("ticket_event_ticket_id_idx").on(t.ticketId)],
 );

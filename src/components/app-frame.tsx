@@ -7,6 +7,7 @@ import { AccountMenu, type AccountMenuProps } from "./account-menu";
 import type { DetailsValues } from "@/features/your-details/actions";
 import { phoneCountries } from "@/lib/phone";
 import { Icon } from "./icon";
+import { smallButtonClass } from "./ui";
 import { YourDetails } from "./your-details";
 
 const inboxIcon = "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z";
@@ -45,8 +46,9 @@ export function AppFrame({
 }
 
 function Frame({ current, account, children }: { current: Area; account: AccountMenuProps; children: ReactNode }) {
+  // --app-height: the height left above a phone's keyboard while the composer is typed in (composer.tsx).
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-page md:flex-row">
+    <div className="flex h-(--app-height,100dvh) flex-col overflow-hidden bg-page md:flex-row">
       <nav
         aria-label="Main"
         className="hidden w-18 shrink-0 flex-col items-center gap-5 border-r border-line bg-surface py-4 md:flex"
@@ -113,6 +115,7 @@ function Frame({ current, account, children }: { current: Area; account: Account
 
 /**
  * One pane: a flat card from 768 px; on a phone it fills the screen. list: the 380 px list pane. main: the open item.
+ * panel: the 300 px customer panel, only from 1280 px (#88).
  * From 1024 px both show. Under 1024 px one shows at a time beside the rail: the list, or the main pane once an item
  * is open (itemOpen, e.g. a customer's page).
  */
@@ -122,13 +125,15 @@ export function Pane({
   itemOpen = false,
   children,
 }: {
-  kind: "list" | "main";
+  kind: "list" | "main" | "panel";
   label: string;
   itemOpen?: boolean;
   children: ReactNode;
 }) {
   const widths =
-    kind === "list"
+    kind === "panel"
+      ? "hidden xl:flex xl:w-75 xl:shrink-0"
+      : kind === "list"
       ? itemOpen
         ? "hidden lg:flex lg:w-95 lg:shrink-0"
         : "w-full lg:w-95 lg:shrink-0"
@@ -158,7 +163,7 @@ export function EmptyState({
   icon?: string;
   title: string;
   action?: ReactNode;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-2.5 px-6 py-8 text-center">
@@ -166,8 +171,34 @@ export function EmptyState({
         <Icon path={icon} />
       </span>
       <p className="text-base font-semibold text-ink">{title}</p>
-      <p className="max-w-70 text-sm text-muted">{children}</p>
+      {children && <p className="max-w-70 text-sm text-muted">{children}</p>}
       {action && <div className="mt-2">{action}</div>}
+    </div>
+  );
+}
+
+/**
+ * A list pane's footer (DESIGN "The list pane"): "1–50 of 64", with Previous and Next shown only when they go
+ * somewhere. previous, next: where each goes, or null.
+ */
+export function ListFooter({ from, to, total, previous, next }: { from: number; to: number; total: number; previous: string | null; next: string | null }) {
+  return (
+    <div className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-t border-line px-4 py-2.5">
+      <p className="text-[13px] text-muted">
+        {from}–{to} of {total}
+      </p>
+      <div className="flex gap-2">
+        {previous && (
+          <Link href={previous} className={smallButtonClass("outline")}>
+            Previous
+          </Link>
+        )}
+        {next && (
+          <Link href={next} className={smallButtonClass("outline")}>
+            Next
+          </Link>
+        )}
+      </div>
     </div>
   );
 }

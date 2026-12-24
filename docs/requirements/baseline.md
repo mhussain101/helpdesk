@@ -147,13 +147,18 @@ decisions are in `docs/DESIGN.md` ("The app (Release 2)") and change the points 
 
 **Customers**
 
-- Email is required and unique within a workspace, ignoring case; name is optional (at most 100 characters) and
-  falls back to the email. The same email in two workspaces is two people.
-- The customer page shows name, email and an optional phone, all editable, then their tickets, newest first.
+- Email is required and unique within a workspace, ignoring case; name is required too, at most 100 characters
+  *(owner, 23 Dec: it was optional)*. The same email in two workspaces is two people.
+- *(owner, 23 Dec)* A business has records of whoever writes in, so staff always give a customer's name: in New
+  customer, on the customer's page, and for a new customer in New ticket and Change customer. Empty: "Enter a name"
+  in the first two, "Enter the customer's name" in the others. Customers saved before then without one show by email,
+  and need a name the next time their page is saved.
+- The customer page shows name, email and an optional phone, all editable, then their tickets, newest first: by when
+  they were created, Solved ones too *(owner, 23 Dec)*.
   Changing to another customer's email is refused: "Another customer has that email". Merging comes later.
 - A Customers list in the navigation, sorted by name. Customers can't be deleted until Release 10.
 - *(design, 21 Dec)* A **New customer** button in the Customers list header opens a form: email (required, unique
-  as above), name (optional, at most 100 characters) and phone (optional). A used email is refused with "Another
+  as above), name (required, at most 100 characters) and phone (optional). A used email is refused with "Another
   customer has that email" and a link to that customer. After adding, their customer page opens.
 - Custom fields (Release 5, ADM-03) cover customers as well as tickets: admins add fields and choose which forms
   and screens show each one (new-ticket form, ticket page, customer page; later the web form and portal).
@@ -162,7 +167,7 @@ decisions are in `docs/DESIGN.md` ("The app (Release 2)") and change the points 
 
 - Numbers: gapless per workspace, starting at #1, kept in a counter that rises in the same transaction that makes
   the ticket. A deleted ticket keeps its number; numbers are never reused. No chosen starting number yet.
-- New-ticket form: customer email (a known one picks that customer, a new one makes one, with a name field),
+- New-ticket form: customer email (a known one picks that customer, a new one makes one, with a required name field),
   subject (1 to 250 characters), the customer's message, priority (default Normal), assignee (default you). The
   ticket starts as New. Its first message is the customer's, marked "Added by <staff name>".
 - A "New ticket" button sits in the list header at all times *(design, 21 Dec: there is no app header)* and on the
@@ -187,6 +192,8 @@ decisions are in `docs/DESIGN.md` ("The app (Release 2)") and change the points 
 
 - Inbox: tickets that are not Solved, Closed or deleted, most recently updated first. A status filter (All, or one
   status). Sortable by updated, priority, requester, status, assignee and number (WS-01); the sort is in the URL.
+  *(owner, 23 Dec)* Each sort has one direction (`docs/DESIGN.md` "The list pane"), and in every sort the ticket
+  with the higher number comes first in a tie. The status, the page and the open ticket are in the URL too (#89).
   *(design, 21 Dec)* The status filter also offers Solved, and Deleted tickets as its last choice. Its default,
   "All statuses", still leaves out Solved.
   50 per page with Next and Previous.
@@ -249,6 +256,13 @@ differ. Each later release still has its own grilling; these are the starting po
   customer works before real tickets come in. Write a reply and add it. Everything is saved on the ticket." beside
   the sample ticket's message and a reply box with "Add reply"; "Close" and "Open ticket" at the foot. Adding a
   reply is an ordinary public reply (status Pending by default) and opens the ticket; Close changes nothing.
+- *(owner, 23 Dec, #90)* The sample message, four paragraphs: "Hi, this is a sample message so you can try replying." /
+  "I reset my password this morning, but the new one doesn't work: the sign-in page says my email or password is
+  wrong. I've tried three times." / "Can you help me get back into my account?" / "Thanks". In the sheet the reply box
+  is labelled "Reply" and has only "Add reply" with it: no status menu (the reply sets Pending) and no "Replies aren't
+  emailed yet.". The sheet opens once; a refresh or a later sign-in doesn't open it again. The sample ticket is only
+  ever a workspace's first ticket, made by the request that finishes the owner's onboarding; if it can't be made the
+  owner still reaches their inbox, without it.
 - No "Your trial is ready" checklist (it lists AI work we don't do).
 
 **Later releases**
@@ -432,6 +446,9 @@ Answers to `docs/research/zendesk/admin-center.md` §6, and the last contradicti
 - **Personal time zone for agents, admins and the owner** in "Your details"; their browser's time zone until they
   choose. It changes only how times are shown to them ("Your recent sign-ins" included, amending §1b): business
   hours, SLAs and rules use the workspace's. One 24-hour clock for everyone.
+- *(owner, 23 Dec)* **Personal date format** beside it in "Your details": the owner, admins and agents each choose how
+  dates are written for them, such as UK or US order. Until then everyone sees "23 Dec 2026, 09:31". The list of
+  formats is settled in the Release 4 grilling.
 - Agents and admins stay signed out after 12 hours idle: fixed, no hard cap, no warning (answers §8 q13).
 - No agent aliases: customers see the first name only.
 
@@ -708,6 +725,9 @@ they differ.
 - **Phone numbers**, for staff and customers alike: a country dropdown on the left, the number on the right, checked
   against that country's format. Error: "Enter a valid phone number". The country pre-selected is the one the
   visitor's IP address comes from, or United Kingdom when unknown.
+  *(owner, 23 Dec)* The dropdown shows the country's flag and code (🇬🇧 +44), never its name; the list it opens names
+  them, "United Kingdom (+44)". A saved number shows beside it without the code, "020 7946 0000"; where no dropdown is
+  beside it, as in a ticket's customer panel, it keeps it: "+44 20 7946 0000".
 - **A subdomain that doesn't exist**: "There's no helpdesk at this address", as the field's error and as the page.
 - **An unfinished sign-up's subdomain**: sign-in works there and leads to the holding page (D16 kept; the spec's
   "unverified answers not found" doesn't apply to signing in).
