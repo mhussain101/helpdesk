@@ -4,8 +4,8 @@ Release: R2 · Requirements: WS-01, baseline §1d
 The inbox is a queue to work from. Under "Inbox" and "New ticket" sit two menus side by side, 36 px (44 px on a
 phone). **Status** reads "Status: All" and offers All statuses, New, Open, Pending, On-hold and Solved; "All
 statuses", the default, leaves out Solved. **Sort** reads "Sort: Updated" and offers, each in one fixed direction:
-"Updated, newest first" (the default), "Priority, Urgent first", "Requester, A to Z" (the email when the customer has
-no name), "Status, New to Solved", "Assignee, A to Z" (Unassigned first) and "Number, newest first". In every sort
+"Updated, newest first" (the default), "Priority, Urgent first", "Requester, A to Z" (the email for a customer saved
+without a name), "Status, New to Solved", "Assignee, A to Z" (Unassigned first) and "Number, newest first". In every sort
 the ticket with the higher number comes first when two tie. The list shows 50 tickets to a page, with "1–50 of 64"
 under it and Previous and Next only when they go somewhere. The status, sort, page and open ticket are in the
 address, so a reload or a copied link shows the same list; choosing a status or a sort goes back to the first page.
@@ -29,7 +29,7 @@ Steps:
 1. Sign in. In the inbox, click "Status: All" and choose On-hold. Then choose All statuses again.
 2. Create three tickets, in this order: for `sam@example.com` (Customer name Sam Lee), Subject `Refund for order
    1042`, Priority Normal; for `zoe@example.com` (Customer name Zoe Adams), Subject `Can't sign in`, Priority Urgent;
-   for `ana@example.com` (no name), Subject `Where is my parcel`, Priority High. Any message.
+   for `ana@example.com` (Customer name Ana Diaz), Subject `Where is my parcel`, Priority High. Any message.
 3. Click "Status: All" and look at the menu. Press Escape.
 4. Choose On-hold as Status. Then click "Show all statuses".
 5. Click "Sort: Updated" and look at the menu. Choose "Priority, Urgent first". Then choose "Requester, A to Z".

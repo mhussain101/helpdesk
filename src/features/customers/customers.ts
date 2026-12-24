@@ -14,13 +14,13 @@ export const SAME_EMAIL = "Another customer has that email.";
 
 export type Customer = typeof customer.$inferSelect;
 
-/** What a customer is called on screen: their name, or their email when they have none. */
+/** What a customer is called on screen: their name, or their email when they were saved without one. */
 export function customerName({ name, email }: { name: string | null; email: string }): string {
   return name ?? email;
 }
 
 const emailInput = z.email({ error: "Enter a valid email address" });
-const nameInput = z.string().max(100, { error: "Use 100 characters or fewer" });
+const nameInput = z.string().min(1, { error: "Enter a name" }).max(100, { error: "Use 100 characters or fewer" });
 
 export type CustomerErrors = Partial<Record<"email" | "name" | "number", string>>;
 
@@ -42,7 +42,7 @@ async function withEmail(db: WorkspaceDb, email: string) {
 export type CustomerInput = { email: string; name: string; country: string; number: string };
 
 /**
- * A customer's fields, checked: email required, name optional (at most 100 characters), phone optional and checked
+ * A customer's fields, checked: email required, name required (at most 100 characters), phone optional and checked
  * for its country. Every bad field gets its message.
  */
 function parseCustomer(raw: CustomerInput) {
@@ -50,7 +50,7 @@ function parseCustomer(raw: CustomerInput) {
   const name = nameInput.safeParse(raw.name.trim());
   const phone = parsePhone(raw.country, raw.number);
   if (email.success && name.success && phone.ok) {
-    return { ok: true as const, values: { email: email.data, name: name.data || null, phone: phone.phone } };
+    return { ok: true as const, values: { email: email.data, name: name.data, phone: phone.phone } };
   }
   const fieldErrors: CustomerErrors = {};
   if (!email.success) fieldErrors.email = email.error.issues[0].message;
@@ -88,7 +88,7 @@ export type SaveResult =
   | { ok: false; status: 400 };
 
 /**
- * Saves a customer's details (#83) with New customer's rules, and moves Updated. An empty name or number removes it.
+ * Saves a customer's details (#83) with New customer's rules, and moves Updated. An empty number removes it.
  * Another customer's email is refused, ignoring case; their own, in any case, is kept.
  */
 export async function saveCustomer(db: WorkspaceDb, id: string, raw: CustomerInput): Promise<SaveResult> {

@@ -147,14 +147,18 @@ decisions are in `docs/DESIGN.md` ("The app (Release 2)") and change the points 
 
 **Customers**
 
-- Email is required and unique within a workspace, ignoring case; name is optional (at most 100 characters) and
-  falls back to the email. The same email in two workspaces is two people.
+- Email is required and unique within a workspace, ignoring case; name is required too, at most 100 characters
+  *(owner, 23 Dec: it was optional)*. The same email in two workspaces is two people.
+- *(owner, 23 Dec)* A business has records of whoever writes in, so staff always give a customer's name: in New
+  customer, on the customer's page, and for a new customer in New ticket and Change customer. Empty: "Enter a name"
+  in the first two, "Enter the customer's name" in the others. Customers saved before then without one show by email,
+  and need a name the next time their page is saved.
 - The customer page shows name, email and an optional phone, all editable, then their tickets, newest first: by when
   they were created, Solved ones too *(owner, 23 Dec)*.
   Changing to another customer's email is refused: "Another customer has that email". Merging comes later.
 - A Customers list in the navigation, sorted by name. Customers can't be deleted until Release 10.
 - *(design, 21 Dec)* A **New customer** button in the Customers list header opens a form: email (required, unique
-  as above), name (optional, at most 100 characters) and phone (optional). A used email is refused with "Another
+  as above), name (required, at most 100 characters) and phone (optional). A used email is refused with "Another
   customer has that email" and a link to that customer. After adding, their customer page opens.
 - Custom fields (Release 5, ADM-03) cover customers as well as tickets: admins add fields and choose which forms
   and screens show each one (new-ticket form, ticket page, customer page; later the web form and portal).
@@ -163,7 +167,7 @@ decisions are in `docs/DESIGN.md` ("The app (Release 2)") and change the points 
 
 - Numbers: gapless per workspace, starting at #1, kept in a counter that rises in the same transaction that makes
   the ticket. A deleted ticket keeps its number; numbers are never reused. No chosen starting number yet.
-- New-ticket form: customer email (a known one picks that customer, a new one makes one, with a name field),
+- New-ticket form: customer email (a known one picks that customer, a new one makes one, with a required name field),
   subject (1 to 250 characters), the customer's message, priority (default Normal), assignee (default you). The
   ticket starts as New. Its first message is the customer's, marked "Added by <staff name>".
 - A "New ticket" button sits in the list header at all times *(design, 21 Dec: there is no app header)* and on the

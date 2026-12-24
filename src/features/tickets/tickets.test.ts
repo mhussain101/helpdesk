@@ -57,7 +57,7 @@ beforeEach(async () => {
 
 const blank: NewTicketInput = {
   email: "priya@example.com",
-  name: "",
+  name: "Priya Shah",
   subject: "Can't sign in",
   message: "I reset my password and now I can't sign in.",
   priority: "normal",
@@ -70,6 +70,9 @@ async function create(db: WorkspaceDb, values: Partial<NewTicketInput> = {}) {
   if (!result.ok) throw new Error(`refused: ${JSON.stringify(result)}`);
   return result;
 }
+
+/** A customer from before names were required (#82), saved with only an email. */
+const addNameless = (db: WorkspaceDb, email: string) => db.insert(customer).values({ email });
 
 const rows = async (db: WorkspaceDb) => ({
   tickets: (await db.select().from(ticket)).length,
@@ -173,6 +176,19 @@ describe("creating a ticket", () => {
     expect(await rows(acme)).toEqual({ tickets: 0, customers: 0, messages: 0, events: 0 });
   });
 
+  it("needs a new customer's name, but not a known one's, nor one for an email that isn't one", async () => {
+    const as = { staffId: "u-aisha", staff };
+    expect(await createTicket(acme, as, { ...blank, name: "  " })).toEqual({ ok: false, fieldErrors: { name: "Enter the customer's name" } });
+    expect(await createTicket(acme, as, { ...blank, email: "priya", name: "" })).toEqual({
+      ok: false,
+      fieldErrors: { email: "Enter a valid email address" },
+    });
+    expect(await rows(acme)).toEqual({ tickets: 0, customers: 0, messages: 0, events: 0 });
+    await create(acme);
+    await create(acme, { email: "PRIYA@example.com", name: "" });
+    expect(await rows(acme)).toMatchObject({ tickets: 2, customers: 1 });
+  });
+
   it("takes a subject of 250 characters and a message of 20,000", async () => {
     const { id } = await create(acme, { subject: "s".repeat(250), message: "m".repeat(20_000) });
     expect((await getTicket(acme, id))!.subject).toHaveLength(250);
@@ -188,7 +204,7 @@ describe("creating a ticket", () => {
     const bolts = { staffId: "u-bolt", staff: [{ id: "u-bolt", name: "Bo Lt" }] };
     await createTicket(bolt, bolts, { ...blank, name: "Bolt's Priya", assignee: "u-bolt" });
     const { id } = await create(acme);
-    expect((await getTicket(acme, id))!.customer.name).toBeNull();
+    expect((await getTicket(acme, id))!.customer.name).toBe("Priya Shah");
     expect(await rows(acme)).toMatchObject({ customers: 1 });
   });
 });
@@ -200,6 +216,7 @@ describe("a known customer", () => {
   });
 
   it("with no name shows their email", async () => {
+    await addNameless(acme, "priya@example.com");
     await create(acme);
     expect(await knownCustomer(acme, "priya@example.com")).toMatchObject({ name: "priya@example.com" });
   });
@@ -454,6 +471,7 @@ describe("changing a ticket's customer (#88)", () => {
   });
 
   it("to a new email adds that customer with their name; a customer with no name is their email in the line", async () => {
+    await addNameless(acme, "priya@example.com");
     const { id } = await create(acme);
     expect(await move(acme, id, { email: "Sam@Example.com", name: " Sam Lee " })).toEqual({ ok: true, changed: true });
     expect((await getTicket(acme, id))!.customer).toMatchObject({ name: "Sam Lee", email: "sam@example.com" });
@@ -468,10 +486,14 @@ describe("changing a ticket's customer (#88)", () => {
     expect(await getTicket(acme, id)).toEqual(before);
   });
 
-  it("refuses an email that isn't one or a name over 100 characters under its field, and saves nothing", async () => {
+  it("refuses an email that isn't one, or a new customer's name that is empty or over 100 characters, and saves nothing", async () => {
     const { id } = await create(acme);
     const before = await rows(acme);
     expect(await move(acme, id, { email: "sam", name: "" })).toEqual({ ok: false, fieldErrors: { email: "Enter a valid email address" } });
+    expect(await move(acme, id, { email: "sam@example.com", name: " " })).toEqual({
+      ok: false,
+      fieldErrors: { name: "Enter the customer's name" },
+    });
     expect(await move(acme, id, { email: "sam@example.com", name: "n".repeat(101) })).toEqual({
       ok: false,
       fieldErrors: { name: "Use 100 characters or fewer" },
@@ -491,8 +513,8 @@ describe("changing a ticket's customer (#88)", () => {
 
   it("doesn't find another workspace's ticket, and adds no customer for it", async () => {
     const { id } = await create(acme);
-    expect(await move(bolt, id, { email: "sam@example.com", name: "" })).toEqual({ ok: false, status: 404 });
-    expect(await move(acme, "1", { email: "sam@example.com", name: "" })).toEqual({ ok: false, status: 404 });
+    expect(await move(bolt, id, { email: "sam@example.com", name: "Sam Lee" })).toEqual({ ok: false, status: 404 });
+    expect(await move(acme, "1", { email: "sam@example.com", name: "Sam Lee" })).toEqual({ ok: false, status: 404 });
     expect((await rows(bolt)).customers).toBe(0);
   });
 });
@@ -570,6 +592,7 @@ describe("the inbox", () => {
   const numbers = async (asked: Parameters<typeof inboxList>[2] = {}) => (await inboxList(acme, staff, asked)).rows.map((row) => row.number);
 
   it("lists the workspace's tickets, most recently updated first, with their customer", async () => {
+    await addNameless(acme, "sam@example.com");
     const one = await create(acme, { subject: "First", name: "Priya Shah" });
     const two = await create(acme, { subject: "Second", email: "sam@example.com" });
     await acme.update(ticket).set({ updatedAt: new Date(Date.now() + 60_000) }).where(sql`${ticket.id} = ${one.id}`);
@@ -609,6 +632,7 @@ describe("the inbox", () => {
     beforeEach(async () => {
       const at = (minutes: number) => new Date(Date.UTC(2026, 11, 23, 9, minutes));
       await create(acme, { email: "zoe@example.com", name: "Zoe Adams" });
+      await addNameless(acme, "adam@example.com");
       await create(acme, { email: "adam@example.com", name: "" });
       await create(acme, { email: "ben@example.com", name: "ben carter" });
       await create(acme, { email: "zoe@example.com" });

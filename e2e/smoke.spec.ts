@@ -1410,7 +1410,7 @@ test("an owner adds a customer, finds them in the list and opens their page", { 
   const number = sheet.getByLabel("Number");
   await expect(emailField).toBeFocused();
   await expect(country).toHaveValue("GB");
-  await expect(sheet.getByText("Shown instead of the email when there is one.")).toBeVisible();
+  await expect(sheet.getByText("Optional")).toHaveCount(1); // only the phone
   await emailField.fill("nobody@example.com");
   await sheet.getByRole("button", { name: "Cancel" }).click();
   await expect(sheet).toHaveCount(0);
@@ -1423,6 +1423,9 @@ test("an owner adds a customer, finds them in the list and opens their page", { 
 
   // Each bad field is refused under itself, nothing typed is lost, and focus goes to the first.
   await newCustomer.first().click();
+  await sheet.getByRole("button", { name: "Add customer" }).click();
+  await expect(sheet.getByText("Enter a valid email address")).toBeVisible();
+  await expect(sheet.getByText("Enter a name")).toBeVisible();
   await nameField.fill("a".repeat(101));
   await number.fill("030 1234567");
   await sheet.getByRole("button", { name: "Add customer" }).click();
@@ -1459,18 +1462,20 @@ test("an owner adds a customer, finds them in the list and opens their page", { 
   await expect(list.getByRole("link", { name: "Next" })).toHaveCount(0);
   await expect(list.getByRole("link", { name: "Previous" })).toHaveCount(0);
 
-  // With no name, the email stands in; the list is sorted by name.
+  // The list is sorted by name.
   await list.getByRole("button", { name: "New customer" }).click();
-  await emailField.fill("aaron@example.com");
+  await emailField.fill("zed@example.com");
+  await nameField.fill("Aaron Cole");
   await sheet.getByRole("button", { name: "Add customer" }).click();
   await expect(sheet).toHaveCount(0);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("aaron@example.com");
-  await expect(list.getByRole("listitem")).toHaveText([/^aaron@example\.com/, /^Priya Shah/]);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Aaron Cole");
+  await expect(list.getByRole("listitem")).toHaveText([/^Aaron Cole/, /^Priya Shah/]);
   await expect(list.getByText("1–2 of 2")).toBeVisible();
 
   // A used email, in any case, is refused with a link that opens that customer.
   await list.getByRole("button", { name: "New customer" }).click();
   await emailField.fill("PRIYA@example.com");
+  await nameField.fill("Priya Shah");
   await sheet.getByRole("button", { name: "Add customer" }).click();
   await expect(sheet.getByText("Another customer has that email.")).toBeVisible();
   await expect(emailField).toHaveValue("PRIYA@example.com");
@@ -1523,7 +1528,7 @@ test("an owner edits a customer, then emails or copies their address", { tag: "@
   const list = page.getByRole("region", { name: "Customers", exact: true });
   const sheet = page.getByRole("dialog", { name: "New customer" });
   for (const [address, name, number] of [
-    ["sam@example.com", "", ""],
+    ["sam@example.com", "Sam Lee", ""],
     ["priya@example.com", "Priya Shah", "020 7946 0000"],
   ]) {
     await list.getByRole("button", { name: "New customer" }).first().click();
@@ -1532,6 +1537,8 @@ test("an owner edits a customer, then emails or copies their address", { tag: "@
     await sheet.getByLabel("Number").fill(number);
     await sheet.getByRole("button", { name: "Add customer" }).click();
     await expect(sheet).toHaveCount(0);
+    // Their page is open: before that, the next click could find the button on the page being left.
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
   }
   const priyaUrl = page.url();
 
@@ -1574,19 +1581,24 @@ test("an owner edits a customer, then emails or copies their address", { tag: "@
   await expect(patel.getByLabel("Number")).toHaveValue("030 1234567");
   await expectCountryShown(patel, "DE", "+49");
 
-  // Clearing the name lets the email stand in everywhere; clearing the phone removes it.
+  // A cleared name is refused and nothing is saved; a cleared phone is removed.
   await patel.getByLabel("Name").fill("");
   await patel.getByLabel("Number").fill("");
   await patel.getByRole("button", { name: "Save changes" }).click();
-  const byEmail = page.getByRole("region", { name: "priya@example.com" });
-  await expect(byEmail.getByRole("heading", { level: 1 })).toHaveText("priya@example.com");
-  await expect(list.getByRole("listitem")).toHaveText([/^priya@example\.com/, /^sam@example\.com/]);
-  await expect(byEmail.getByLabel("Number")).toHaveValue("");
+  await expect(patel.getByText("Enter a name")).toBeVisible();
+  await expect(patel.getByLabel("Name")).toBeFocused();
+  await expect(patel.getByRole("heading", { level: 1 })).toHaveText("Priya Patel");
+  await patel.getByLabel("Name").fill("Priya Patel");
+  await patel.getByRole("button", { name: "Save changes" }).click();
+  await expect(patel.getByRole("status").filter({ hasText: "Changes saved" })).toBeVisible();
+  await page.reload();
+  await expect(patel.getByLabel("Number")).toHaveValue("");
+  await expect(list.getByRole("listitem")).toHaveText([/^Priya Patel/, /^Sam Lee/]);
 
   // The email under the name: Send email is a mailto: link, Copy puts the address on the clipboard and says so.
-  const emailButton = byEmail.getByRole("button", { name: "priya@example.com" });
+  const emailButton = patel.getByRole("button", { name: "priya@example.com" });
   await emailButton.click();
-  const menu = byEmail.getByRole("menu", { name: "priya@example.com" });
+  const menu = patel.getByRole("menu", { name: "priya@example.com" });
   await expect(menu.getByRole("menuitem", { name: "Send email" })).toHaveAttribute("href", "mailto:priya@example.com");
   await expect(menu.getByRole("menuitem", { name: "Send email" })).toBeFocused();
   await page.keyboard.press("Escape");
@@ -1595,7 +1607,7 @@ test("an owner edits a customer, then emails or copies their address", { tag: "@
   await page.keyboard.press("ArrowUp");
   await expect(menu.getByRole("menuitem", { name: "Copy email address" })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(byEmail.getByRole("status").filter({ hasText: "Email address copied" })).toBeVisible();
+  await expect(patel.getByRole("status").filter({ hasText: "Email address copied" })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("priya@example.com");
 });
 
@@ -1641,6 +1653,9 @@ test("an owner creates tickets for a new and a known customer, and opens them fr
   await expect(emailField).toBeFocused();
   await emailField.fill("Sam@Example.com");
   await expect(sheet.getByText("New customer: they're added when you create the ticket.")).toBeVisible();
+  await sheet.getByRole("button", { name: "Create ticket" }).click();
+  await expect(sheet.getByText("Enter the customer's name")).toBeVisible();
+  await expect(sheet.getByLabel("Customer name")).toBeFocused();
   await sheet.getByLabel("Customer name").fill("Sam Lee");
   await subject.fill("s".repeat(251));
   await body.fill("m".repeat(20_001));
@@ -1917,6 +1932,7 @@ test("an owner replies to a ticket and adds an internal note, and the two can't 
   const sheet = page.getByRole("dialog", { name: "New ticket" });
   await list.getByRole("button", { name: "New ticket" }).first().click();
   await sheet.getByLabel("Customer email").fill("sam@example.com");
+  await sheet.getByLabel("Customer name").fill("Sam Lee");
   await sheet.getByLabel("Subject").fill("Can't sign in");
   await sheet.getByLabel("Customer's message").fill("I reset my password and now I can't sign in.");
   await sheet.getByRole("button", { name: "Create ticket" }).click();
@@ -2046,6 +2062,8 @@ test("an owner sees who is asking and their other tickets, and moves a ticket to
   await change.click();
   await customerEmail.fill("alex@example.com");
   await expect(pane.getByText("New customer: they're added when you change the customer.")).toBeVisible();
+  await change.click();
+  await expect(pane.getByText("Enter the customer's name")).toBeVisible();
   await pane.getByLabel("Customer name").fill("Alex Kim");
   await change.click();
   await expect(pane.getByRole("heading", { name: "Alex Kim" })).toBeVisible();
@@ -2134,11 +2152,11 @@ test("an owner filters the inbox by status and sorts it, and a reload or a copie
   await expect(page).toHaveURL(/\/inbox$/);
 
   const sheet = page.getByRole("dialog", { name: "New ticket" });
-  const newTicket = async (subject: string, customer: { email: string; name?: string }, priority: string) => {
+  const newTicket = async (subject: string, customer: { email: string; name: string }, priority: string) => {
     await list.getByRole("button", { name: "New ticket" }).first().click();
     await sheet.getByLabel("Customer email").fill(customer.email);
     await expect(sheet.getByText(/^(New customer|Known customer)/)).toBeVisible();
-    if (customer.name) await sheet.getByLabel("Customer name").fill(customer.name);
+    await sheet.getByLabel("Customer name").fill(customer.name);
     await sheet.getByLabel("Subject").fill(subject);
     await sheet.getByLabel("Customer's message").fill("Please help.");
     await sheet.getByLabel("Priority").selectOption(priority);
@@ -2148,7 +2166,7 @@ test("an owner filters the inbox by status and sorts it, and a reload or a copie
   };
   await newTicket("Refund for order 1042", { email: "sam@example.com", name: "Sam Lee" }, "Normal");
   await newTicket("Can't sign in", { email: "zoe@example.com", name: "Zoe Adams" }, "Urgent");
-  await newTicket("Where is my parcel", { email: "ana@example.com" }, "High");
+  await newTicket("Where is my parcel", { email: "ana@example.com", name: "Ana Diaz" }, "High");
   const parcel = page.getByRole("region", { name: "Where is my parcel" });
 
   // The default: every status but Solved, most recently updated first, with the count and no Previous or Next.
@@ -2190,7 +2208,6 @@ test("an owner filters the inbox by status and sorts it, and a reload or a copie
   await chooseSort("Priority, Urgent first");
   await expect(page).toHaveURL(/\?sort=priority$/);
   await shows("Can't sign in", "Where is my parcel", "Refund for order 1042");
-  // ana@example.com has no name, so her email stands in for it.
   await chooseSort("Requester, A to Z");
   await shows("Where is my parcel", "Refund for order 1042", "Can't sign in");
   await parcel.getByLabel("Assignee").selectOption("Unassigned");
