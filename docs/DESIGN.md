@@ -340,6 +340,13 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   its count ("Tickets · 3"). A ticket that matched on its text shows the matching words in line 2 with the search
   word in semibold. The box shows "Clear search".
 - Choosing a customer opens their page in the main pane; the rail stays on Inbox.
+- Words (owner, 24 Dec 2026): the empty box says "Search tickets and customers". Line 2 keeps the ticket's number:
+  "#9 · …asked for a **refund** last…", starting just before the first match. A ticket found by its subject or number
+  has its usual line 2. A group with no results is left out. Over 50 in a group: the true count in the heading, the
+  first 50, then "Showing the first 50. Add a word to narrow it down." in 13 px `muted`. A screen reader hears
+  "2 tickets and 1 customer found", or "No tickets or customers found".
+- The results show as you type. The Status and Sort menus are hidden while they do, and are as they were after Clear
+  search. The key hint isn't shown on a phone; the box is 44 px there.
 - No match: 'No tickets or customers match "refund".' with **Clear search**.
 
 ### Deleting and restoring

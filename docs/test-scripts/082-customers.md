@@ -6,7 +6,7 @@ email stands in for one saved without a name), 50 to a page with "1–50 of 64" 
 **New customer** in its header (and on the empty list) opens a 480 px side sheet, full screen on a phone: Email,
 Name and Phone (optional), with **Add customer** and Cancel. After adding, the sheet shuts, the customer is
 selected in the list and their page opens: "Customer since …", their name (or email) as the title, their email, their
-phone in the Details form (#83), and "No tickets yet". There's no search box until search ships.
+phone in the Details form (#83), and "No tickets yet". The search box above the list is #91.
 
 The integration tests cover the rules: an email used by another customer, ignoring case, is refused, also by the
 database when two requests race; the same email in two workspaces is two customers; the 100-character name and the
@@ -37,8 +37,7 @@ Steps:
 
 Expected: Step 1 opens Customers, its icon highlighted, with the title "Customers", a New customer button beside it
 and one customer in the list, "Sample customer" with sample.customer@example.com under the name; the main pane says
-"No customer open.";
-there's no search box. Step 2 opens a 480 px sheet from the right titled "New customer", over a dimmed page, with the
+"No customer open." Step 2 opens a 480 px sheet from the right titled "New customer", over a dimmed page, with the
 cursor in Email, Name, and Phone (Optional) with the British flag and "+44"; Cancel and Escape each shut it and the
 list still has only Sample customer. Step 3 shows "Enter a valid email address" under Email and "Enter a name" under Name; then "Enter
 a valid email address" again, "Use 100 characters or fewer" under Name and "Enter a valid phone number" under the

@@ -111,7 +111,7 @@ export async function saveCustomer(db: WorkspaceDb, id: string, raw: CustomerInp
 // The list's order: by name, ignoring case, the email standing in for a missing name; then by email and ID, so the
 // order (and so each page) is the same every time.
 const sortKey = sql`lower(coalesce(${customer.name}, ${customer.email}))`;
-const order = [asc(sortKey), asc(customer.email), asc(customer.id)];
+export const customerOrder = [asc(sortKey), asc(customer.email), asc(customer.id)];
 
 const isId = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 
@@ -156,7 +156,7 @@ export async function customerList(db: WorkspaceDb, { page, selected }: { page?:
   const rows = await db
     .select({ id: customer.id, name: customer.name, email: customer.email })
     .from(customer)
-    .orderBy(...order)
+    .orderBy(...customerOrder)
     .limit(PAGE_SIZE)
     .offset((current - 1) * PAGE_SIZE);
   const from = total === 0 ? 0 : (current - 1) * PAGE_SIZE + 1;
@@ -169,6 +169,18 @@ export async function customerList(db: WorkspaceDb, { page, selected }: { page?:
     previous: current > 1 ? current - 1 : null,
     next: current < pages ? current + 1 : null,
   };
+}
+
+/**
+ * The Customers list, with this customer open. q: the search shown in place of the list (#91); the page stays beside
+ * it, for Clear search to go back to. No page: the first, or the open customer's.
+ */
+export function customersHref({ page, q }: { page?: string; q?: string }, id?: string): string {
+  const query = new URLSearchParams();
+  if (page) query.set("page", page);
+  if (q) query.set("q", q);
+  const path = id ? `/customers/${id}` : "/customers";
+  return query.size ? `${path}?${query}` : path;
 }
 
 /** A customer of this workspace, or null: an unknown ID, or one that isn't an ID at all, is simply not found. */

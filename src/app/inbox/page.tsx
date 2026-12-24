@@ -14,5 +14,5 @@ export default function InboxPage({ searchParams }: { searchParams: SearchParams
 }
 
 async function Inbox({ searchParams }: { searchParams: SearchParams }) {
-  return <InboxScreen search={inboxSearch(await searchParams)} />;
+  return <InboxScreen asked={inboxSearch(await searchParams)} />;
 }

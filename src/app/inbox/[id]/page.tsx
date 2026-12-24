@@ -18,5 +18,5 @@ export default function TicketPage({ params, searchParams }: { params: Params; s
 
 async function Ticket({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   const [{ id }, search] = await Promise.all([params, searchParams]);
-  return <InboxScreen id={id} search={inboxSearch(search)} />;
+  return <InboxScreen id={id} asked={inboxSearch(search)} />;
 }

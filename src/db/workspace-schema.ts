@@ -2,7 +2,7 @@
 // messages and history. The accounts database's tables are in schema.ts. After changing this file run
 // `npm run db:generate:workspace` and commit the new file in drizzle-workspace/.
 // Imports here carry their .ts extension: scripts/migrate.mts loads this file with plain Node.
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { boolean, check, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 // Which workspace this database belongs to: exactly one row, written when the database is made. Opening a workspace
@@ -55,6 +55,21 @@ export const TICKET_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 const oneOf = (column: unknown, values: readonly string[]) =>
   sql`${column} in (${sql.raw(values.map((value) => `'${value}'`).join(", "))})`;
 
+// Punctuation and symbols (ASCII's, then curly quotes and dashes, currency, arrows and the like, and emoji), as a
+// Postgres regular expression. In a search (#91) they only separate words: left alone, Postgres reads "order-1042" as
+// ending in the number -1042 and may keep a curly quote or a € on its word, so searching 1042 would miss it.
+const SYMBOLS =
+  "[\\u0021-\\u002F\\u003A-\\u0040\\u005B-\\u0060\\u007B-\\u007E\\u00A0-\\u00A9\\u00AB-\\u00B1\\u00B4\\u00B6-\\u00B8\\u00BB\\u00BF" +
+  "\\u2000-\\u206F\\u20A0-\\u20CF\\u2190-\\u2BFF\\u3000-\\u3004\\u3008-\\u3020\\U0001F000-\\U0001FAFF]+";
+
+/**
+ * A text's words, for Postgres's full-text search (#91). "simple": no language's word forms or common words are
+ * treated specially. The indexes on a ticket's subject and a message's body are on exactly this, so a search is fast
+ * only when it asks through here.
+ */
+export const wordsOf = (column: unknown): SQL =>
+  sql`to_tsvector('simple', regexp_replace(${column}, ${sql.raw(`'${SYMBOLS}'`)}, ' ', 'g'))`;
+
 // A customer's request (#84, baseline §1d). Staff are logins in the accounts database, so the assignee and the staff
 // member who made it are user IDs from there, with no foreign key across databases; the app checks they belong to
 // this workspace. Where a staff member's ID says who did something (created by, added by, a history line's actor),
@@ -82,6 +97,7 @@ export const ticket = pgTable(
     check("ticket_priority", oneOf(t.priority, TICKET_PRIORITIES)),
     index("ticket_updated_at_idx").on(t.updatedAt),
     index("ticket_customer_id_idx").on(t.customerId),
+    index("ticket_subject_words_idx").using("gin", wordsOf(t.subject)),
   ],
 );
 
@@ -109,6 +125,7 @@ export const message = pgTable(
     check("message_kind", oneOf(t.kind, MESSAGE_KINDS)),
     check("message_customer", sql`(${t.kind} = 'customer') = (${t.customerId} is not null)`),
     index("message_ticket_id_idx").on(t.ticketId),
+    index("message_body_words_idx").using("gin", wordsOf(t.body)),
   ],
 );
 

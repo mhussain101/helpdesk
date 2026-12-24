@@ -16,6 +16,6 @@ export default function CustomersPage({ searchParams }: { searchParams: Search }
 }
 
 async function Customers({ searchParams }: { searchParams: Search }) {
-  const { page } = await searchParams;
-  return <CustomersScreen page={typeof page === "string" ? page : undefined} />;
+  const { page, q } = await searchParams;
+  return <CustomersScreen page={typeof page === "string" ? page : undefined} q={typeof q === "string" ? q : undefined} />;
 }

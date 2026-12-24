@@ -20,7 +20,7 @@ import type { WorkspaceDb } from "@/db/workspaces";
 import { staffName } from "@/features/app-frame/staff-name";
 import { signInTime } from "@/features/auth/sign-in-audit";
 import { customerName } from "@/features/customers/customers";
-import { inboxView, type InboxSort, type InboxView } from "./inbox-view";
+import { askedPage, inboxView, type InboxSort, type InboxView } from "./inbox-view";
 import { statusChoices, type TicketPriority, type TicketStatus } from "./labels";
 
 /** What a history line can be about. */
@@ -46,6 +46,10 @@ export async function workspaceStaff(accounts: Db, workspaceId: string): Promise
     .map((row) => ({ id: row.id, name: staffName(row) }))
     .sort((a, b) => a.name.localeCompare(b.name, "en-GB", { sensitivity: "base" }) || a.id.localeCompare(b.id));
 }
+
+/** An assignee's name from their user ID, given the workspace's staff: none is "Unassigned". */
+export const staffNames = (staff: StaffMember[]) => (id: string | null) =>
+  id === null ? "Unassigned" : (staff.find((s) => s.id === id)?.name ?? "A former staff member");
 
 /** What the New ticket form sends. assignee: a staff member's ID, or "" for Unassigned. */
 export type NewTicketInput = { email: string; name: string; subject: string; message: string; priority: string; assignee: string };
@@ -446,8 +450,7 @@ export async function inboxList(
   const shown = view.status ? eq(ticket.status, view.status) : notInArray(ticket.status, ["solved", "closed"]);
   const [{ total }] = await db.select({ total: count() }).from(ticket).where(shown);
   const pages = Math.max(1, Math.ceil(total / INBOX_PAGE_SIZE));
-  const page = asked.page === undefined ? 1 : Number(asked.page);
-  const current = Number.isInteger(page) && page >= 1 ? Math.min(page, pages) : 1;
+  const current = Math.min(askedPage(asked.page), pages);
   const rows = await db
     .select({
       id: ticket.id,

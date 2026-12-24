@@ -846,6 +846,12 @@ describe("an inbox link", () => {
     expect(inboxHref({ status: "solved", sort: "updated" })).toBe("/inbox?status=solved");
   });
 
+  it("carries a search beside the status, sort and page it goes back to, and a customer found by one (#91)", () => {
+    expect(inboxHref({ status: "open", sort: "number", page: 2, q: "50% off & more" }, "t-1")).toBe("/inbox/t-1?status=open&sort=number&page=2&q=50%25+off+%26+more");
+    expect(inboxHref({ status: null, sort: "updated", q: "refund" }, { customer: "c-1" })).toBe("/inbox/customers/c-1?q=refund");
+    expect(inboxHref({ status: null, sort: "updated", q: "" })).toBe("/inbox");
+  });
+
   it("is read back as the same status and sort", () => {
     expect(inboxView({ status: "on-hold", sort: "priority" })).toEqual({ status: "on_hold", sort: "priority" });
     expect(inboxView({})).toEqual({ status: null, sort: "updated" });
