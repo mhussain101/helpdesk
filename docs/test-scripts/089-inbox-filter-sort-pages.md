@@ -23,7 +23,8 @@ Type: Playwright
 Playwright: an owner filters the inbox by status and sorts it, and a reload or a copied link shows the same list
 
 Preconditions: A verified account at qa+r{N}-tc8901@<test mailbox> with workspace name and subdomain qa-r{N}-tc8901,
-with no tickets yet. A computer browser about 1280 px wide.
+with no tickets but the sample ticket (#90), shown below as "the sample": #1, Normal, New, from Sample customer and
+assigned to you. A computer browser about 1280 px wide.
 
 Steps:
 1. Sign in. In the inbox, click "Status: All" and choose On-hold. Then choose All statuses again.
@@ -40,29 +41,30 @@ Steps:
 8. In the address bar, replace everything after `/inbox` with `?status=closed&sort=subject&page=two` and press Enter.
    Then try `/inbox?page=9`.
 9. Open "Where is my parcel" and choose Solved as its Status. Then choose Solved in the list's Status menu.
-10. Choose All statuses, then open each of the other two tickets and set it to Solved. Then choose Solved in the
+10. Choose All statuses, then open each of the other three tickets (the sample too) and set it to Solved. Then choose Solved in the
     list's Status menu.
 11. Make the window about 375 px wide (a phone) and open the inbox.
 
 Expected: Step 1: the buttons read "Status: All" and "Sort: Updated" and are 36 px high; with On-hold chosen the
-button reads "Status: On-hold", the address ends `/inbox?status=on-hold`, and the list still says "No tickets yet.";
-All statuses puts the address back to `/inbox`. Step 2: the list shows Where is my parcel, Can't sign in, Refund for
-order 1042, with "1–3 of 3" under it and no Previous or Next. Step 3: the menu offers All statuses, New, Open,
+button reads "Status: On-hold", the address ends `/inbox?status=on-hold`, and the list says "No On-hold tickets.";
+All statuses puts the address back to `/inbox` and shows the sample. Step 2: the list shows Where is my parcel, Can't
+sign in, Refund for order 1042, the sample, with "1–4 of 4" under it and no Previous or Next. Step 3: the menu offers All statuses, New, Open,
 Pending, On-hold and Solved, with a tick on All statuses; Escape shuts it and the focus is back on the button. Step
 4: the list says "No On-hold tickets." with a "Show all statuses" button, the address ends `?status=on-hold`, and
-"Where is my parcel" is still open beside it; the button brings back all three tickets and "Status: All". Step 5: the
+"Where is my parcel" is still open beside it; the button brings back all four tickets and "Status: All". Step 5: the
 menu offers "Updated, newest first" (ticked), "Priority, Urgent first", "Requester, A to Z", "Status, New to Solved",
 "Assignee, A to Z" and "Number, newest first". By priority the button reads "Sort: Priority", the address ends
-`?sort=priority`, and the order is Can't sign in, Where is my parcel, Refund for order 1042. By requester: Where is
-my parcel (ana@example.com), Refund for order 1042 (Sam Lee), Can't sign in (Zoe Adams). Step 6: by status: Can't
-sign in, Refund for order 1042, Where is my parcel. By assignee: Where is my parcel (Unassigned), Can't sign in,
-Refund for order 1042. By number: Where is my parcel, Can't sign in, Refund for order 1042. Step 7: the list shows
-Can't sign in, then Refund for order 1042; opening Refund leaves the address ending `?status=new&sort=priority`;
-after the reload the buttons read "Status: New" and "Sort: Priority", the same two tickets are listed and Refund for
+`?sort=priority`, and the order is Can't sign in, Where is my parcel, Refund for order 1042, the sample. By requester: Where is
+my parcel (ana@example.com), Refund for order 1042 (Sam Lee), the sample (Sample customer), Can't sign in (Zoe Adams).
+Step 6: by status: Can't sign in, Refund for order 1042, the sample, Where is my parcel. By assignee: Where is my
+parcel (Unassigned), Can't sign in, Refund for order 1042, the sample. By number: Where is my parcel, Can't sign in,
+Refund for order 1042, the sample. Step 7: the list shows
+Can't sign in, then Refund for order 1042, then the sample; opening Refund leaves the address ending `?status=new&sort=priority`;
+after the reload the buttons read "Status: New" and "Sort: Priority", the same three tickets are listed and Refund for
 order 1042 is still open and highlighted. Step 8: no error either time: the buttons read "Status: All" and "Sort:
-Updated" and all three tickets are listed, with "1–3 of 3". Step 9: once solved, "Where is my parcel" leaves the list
-("1–2 of 2") but stays open; under Solved it is the only ticket listed ("1–1 of 1"). Step 10: with all three solved,
-All statuses says "Every ticket is solved." and "Choose Solved in Status to see them."; Solved lists all three. Step
+Updated" and all four tickets are listed, with "1–4 of 4". Step 9: once solved, "Where is my parcel" leaves the list
+("1–3 of 3") but stays open; under Solved it is the only ticket listed ("1–1 of 1"). Step 10: with all four solved,
+All statuses says "Every ticket is solved." and "Choose Solved in Status to see them."; Solved lists all four. Step
 11: the list fills the screen and both menus are 44 px high.
 
 ## TC-89-02 — Pages of 50, in the sort's order

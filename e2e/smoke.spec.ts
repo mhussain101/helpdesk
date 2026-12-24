@@ -73,8 +73,23 @@ async function signIn(page: Page, email: string) {
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-/** Onboarding (#77): the steps a newly verified owner goes through, from the first one, to the inbox. */
-async function onboard(page: Page) {
+/** The sample ticket every new workspace starts with (#90): #1, from "Sample customer". */
+const sampleSubject = "SAMPLE: Unable to sign in after a password reset";
+
+/** "Reply to a sample ticket" (#90): the sheet the inbox opens once, straight after the owner's onboarding. */
+const sampleSheet = (page: Page) => page.getByRole("dialog", { name: "Reply to a sample ticket" });
+
+/** Shuts that sheet with Close at its foot, which changes nothing. */
+async function closeSampleSheet(page: Page) {
+  await sampleSheet(page).getByRole("button", { name: "Close" }).last().click();
+  await expect(sampleSheet(page)).toHaveCount(0);
+}
+
+/**
+ * Onboarding (#77): the steps a newly verified owner goes through, from the first one, to the inbox. It opens with
+ * "Reply to a sample ticket" (#90), which is shut here unless `sample` is "open".
+ */
+async function onboard(page: Page, sample: "close" | "open" = "close") {
   await expect(page).toHaveURL(/\/onboarding\/name$/);
   await page.getByLabel("First name").fill("Priya");
   await page.getByLabel("Surname").fill("Shah");
@@ -83,12 +98,14 @@ async function onboard(page: Page) {
   await page.getByRole("radio", { name: "2–5" }).check();
   await page.getByRole("button", { name: "Go to your inbox" }).click();
   await expect(page).toHaveURL(/\/inbox$/);
+  await expect(sampleSheet(page)).toBeVisible();
+  if (sample === "close") await closeSampleSheet(page);
 }
 
 /** Opens the verification link in the browser that signed up, which signs it in at its subdomain, then onboards. */
-async function verify(page: Page, link: string) {
+async function verify(page: Page, link: string, sample: "close" | "open" = "close") {
   await page.goto(link);
-  await onboard(page);
+  await onboard(page, sample);
 }
 
 /** The phone field shows the country as its flag, really drawn, and its code. */
@@ -113,7 +130,8 @@ test("a new owner can sign up, verify, sign out and sign back in", { tag: ["@TC-
 
   await verify(page, await linkFor(email));
   await expectInboxOf(page, "Smoke Test Co");
-  await expect(page.getByText("No tickets yet.")).toBeVisible();
+  // The inbox starts with the sample ticket (#90).
+  await expect(page.getByRole("link", { name: new RegExp(`^${sampleSubject}`) })).toBeVisible();
   // Verifying made exactly one workspace database (TC-75-01).
   const databasesAfter = workspaceDatabases();
   expect(databasesAfter.filter((name) => !databasesBefore.includes(name))).toHaveLength(1);
@@ -215,6 +233,7 @@ test("a new owner sets up their helpdesk in three steps before the inbox opens",
   await expect(go).toBeEnabled();
   await go.click();
   await expect(page).toHaveURL(/\/inbox$/);
+  await closeSampleSheet(page);
   await expectInboxOf(page, "Smoke Test Co");
 
   // Done once, and never again, on either device.
@@ -1206,8 +1225,8 @@ test("the inbox is the app's frame: a rail and avatar menu on a computer, a bott
   const main = page.getByRole("region", { name: "No ticket open" });
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(list.getByRole("heading", { level: 1 })).toHaveText("Inbox");
-  await expect(list.getByText("No tickets yet.")).toBeVisible();
-  await expect(list.getByText("When customers get in touch, their requests appear here.")).toBeVisible();
+  // The list has the sample ticket (#90), and nothing is open.
+  await expect(list.getByRole("link", { name: new RegExp(`^${sampleSubject}`) })).toBeVisible();
   await expect(main.getByText("No ticket open.")).toBeVisible();
   await expect(main.getByText("Choose one from the list.")).toBeVisible();
   expect((await rail.boundingBox())!.width).toBe(72);
@@ -1264,7 +1283,7 @@ test("the inbox is the app's frame: a rail and avatar menu on a computer, a bott
   expect((await bar.boundingBox())!.height).toBe(64);
   await expect(bar.getByRole("link", { name: "Inbox" })).toHaveAttribute("aria-current", "page");
   await expect(bar.getByRole("link", { name: "Customers" })).toBeVisible();
-  await expect(list.getByText("No tickets yet.")).toBeVisible();
+  await expect(list.getByRole("link", { name: new RegExp(`^${sampleSubject}`) })).toBeVisible();
   await bar.getByRole("button", { name: "More" }).click();
   for (const text of ["Priya Shah", email, "Smoke Test Co", `${subdomain}.localhost`]) {
     await expect(page.getByText(text, { exact: true })).toBeVisible();
@@ -1385,21 +1404,19 @@ test("an owner adds a customer, finds them in the list and opens their page", { 
   await signUp(page, email);
   await verify(page, await linkFor(email));
 
-  // Customers joins the rail; the empty list says how customers arrive, and there's no search box yet.
+  // Customers joins the rail; the list starts with the sample ticket's customer (#90), and there's no search box yet.
   const rail = page.getByRole("navigation", { name: "Main" });
   await rail.getByRole("link", { name: "Customers" }).click();
   await expect(page).toHaveURL(/\/customers$/);
   await expect(rail.getByRole("link", { name: "Customers" })).toHaveAttribute("aria-current", "page");
   const list = page.getByRole("region", { name: "Customers", exact: true });
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Customers");
-  await expect(list.getByText("No customers yet.")).toBeVisible();
-  await expect(list.getByText("Customers are added when you create a ticket, or here.")).toBeVisible();
+  await expect(list.getByRole("listitem")).toHaveText([/^Sample customer\s*sample\.customer@example\.com$/]);
   await expect(page.getByRole("searchbox")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "No customer open" }).getByText("No customer open.")).toBeVisible();
 
   // The sheet: 480 px from the right, Email first, the phone on United Kingdom here. Cancel and Escape save nothing.
   const newCustomer = list.getByRole("button", { name: "New customer" });
-  await expect(newCustomer).toHaveCount(2); // in the header and on the empty list
   await newCustomer.first().click();
   const sheet = page.getByRole("dialog", { name: "New customer" });
   await expect(sheet).toBeVisible();
@@ -1419,7 +1436,7 @@ test("an owner adds a customer, finds them in the list and opens their page", { 
   await emailField.fill("nobody@example.com");
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
-  await expect(list.getByText("No customers yet.")).toBeVisible();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
 
   // Each bad field is refused under itself, nothing typed is lost, and focus goes to the first.
   await newCustomer.first().click();
@@ -1455,7 +1472,7 @@ test("an owner adds a customer, finds them in the list and opens their page", { 
   await expect(priya.getByLabel("Number")).toHaveValue("020 7946 0000");
   await expect(priya.getByText("No tickets yet")).toBeVisible();
   await expect(list.getByRole("link", { name: /^Priya Shah/ })).toHaveAttribute("aria-current", "page");
-  await expect(list.getByText("1–1 of 1")).toBeVisible();
+  await expect(list.getByText("1–2 of 2")).toBeVisible();
   await expect(list.getByRole("link", { name: "Next" })).toHaveCount(0);
   await expect(list.getByRole("link", { name: "Previous" })).toHaveCount(0);
 
@@ -1465,8 +1482,8 @@ test("an owner adds a customer, finds them in the list and opens their page", { 
   await sheet.getByRole("button", { name: "Add customer" }).click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("aaron@example.com");
-  await expect(list.getByRole("listitem")).toHaveText([/^aaron@example\.com/, /^Priya Shah/]);
-  await expect(list.getByText("1–2 of 2")).toBeVisible();
+  await expect(list.getByRole("listitem")).toHaveText([/^aaron@example\.com/, /^Priya Shah/, /^Sample customer/]);
+  await expect(list.getByText("1–3 of 3")).toBeVisible();
 
   // A used email, in any case, is refused with a link that opens that customer.
   await list.getByRole("button", { name: "New customer" }).click();
@@ -1580,7 +1597,7 @@ test("an owner edits a customer, then emails or copies their address", { tag: "@
   await patel.getByRole("button", { name: "Save changes" }).click();
   const byEmail = page.getByRole("region", { name: "priya@example.com" });
   await expect(byEmail.getByRole("heading", { level: 1 })).toHaveText("priya@example.com");
-  await expect(list.getByRole("listitem")).toHaveText([/^priya@example\.com/, /^sam@example\.com/]);
+  await expect(list.getByRole("listitem")).toHaveText([/^priya@example\.com/, /^sam@example\.com/, /^Sample customer/]);
   await expect(byEmail.getByLabel("Number")).toHaveValue("");
 
   // The email under the name: Send email is a mailto: link, Copy puts the address on the clipboard and says so.
@@ -1605,11 +1622,11 @@ test("an owner creates tickets for a new and a known customer, and opens them fr
   await signUp(page, email);
   await verify(page, await linkFor(email)); // the owner is Priya Shah
 
-  // The empty inbox offers New ticket in its header and under its message.
+  // The inbox starts with the sample ticket, #1 (#90), and offers New ticket in its header.
   const list = page.getByRole("region", { name: "Inbox", exact: true });
-  await expect(list.getByText("No tickets yet.")).toBeVisible();
+  const sampleRow = new RegExp(`^${sampleSubject}[\\s\\S]*#1 · Sample customer · Priya Shah[\\s\\S]*New$`);
+  await expect(list.getByRole("listitem")).toHaveText([sampleRow]);
   const newTicket = list.getByRole("button", { name: "New ticket" });
-  await expect(newTicket).toHaveCount(2);
   await expect(page.getByRole("region", { name: "No ticket open" }).getByText("No ticket open.")).toBeVisible();
 
   // The sheet: 480 px, Customer email first, Normal and you by default. Cancel and Escape save nothing.
@@ -1630,7 +1647,7 @@ test("an owner creates tickets for a new and a known customer, and opens them fr
   await expect(subject).toHaveValue("");
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
-  await expect(list.getByText("No tickets yet.")).toBeVisible();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
 
   // Each rule's error under its field; nothing typed is lost; focus goes to the first bad field.
   await newTicket.first().click();
@@ -1662,7 +1679,8 @@ test("an owner creates tickets for a new and a known customer, and opens them fr
   const ticket = page.getByRole("region", { name: "<script>alert(1)</script> Can't sign in" });
   await expect(ticket.getByRole("heading", { level: 1 })).toHaveText("<script>alert(1)</script> Can't sign in");
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-  await expect(ticket.getByText(/^#1 · created \d{1,2} [A-Z][a-z]{2,3} by Priya Shah$/)).toBeVisible();
+  // The sample ticket is #1, so the owner's first is #2.
+  await expect(ticket.getByText(/^#2 · created \d{1,2} [A-Z][a-z]{2,3} by Priya Shah$/)).toBeVisible();
   await expect(ticket.getByLabel("Status", { exact: true })).toHaveValue("new");
   await expect(ticket.getByLabel("Priority")).toHaveValue("high");
   await expect(ticket.getByLabel("Assignee").locator("option:checked")).toHaveText("Priya Shah");
@@ -1674,7 +1692,7 @@ test("an owner creates tickets for a new and a known customer, and opens them fr
   await expect(link).toHaveAttribute("rel", /noopener/);
   const firstRow = list.getByRole("link", { name: /Can't sign in/ });
   await expect(firstRow).toHaveAttribute("aria-current", "page");
-  await expect(firstRow).toContainText("#1 · Sam Lee · Priya Shah");
+  await expect(firstRow).toContainText("#2 · Sam Lee · Priya Shah");
   await expect(firstRow.locator("time")).toHaveText(/^\d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d$/);
   await expect(firstRow).toContainText("High");
   await expect(firstRow).toContainText("New");
@@ -1690,14 +1708,18 @@ test("an owner creates tickets for a new and a known customer, and opens them fr
   await sheet.getByRole("button", { name: "Create ticket" }).click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Refund for order 1042");
-  await expect(page.getByText(/^#2 · created/)).toBeVisible();
-  await expect(list.getByRole("listitem")).toHaveText([/^Refund for order 1042[\s\S]*#2 · Sam Lee · Unassigned[\s\S]*New$/, /Can't sign in[\s\S]*#1 · Sam Lee · Priya Shah/]);
+  await expect(page.getByText(/^#3 · created/)).toBeVisible();
+  await expect(list.getByRole("listitem")).toHaveText([
+    /^Refund for order 1042[\s\S]*#3 · Sam Lee · Unassigned[\s\S]*New$/,
+    /Can't sign in[\s\S]*#2 · Sam Lee · Priya Shah/,
+    sampleRow,
+  ]);
   await list.getByRole("link", { name: /Can't sign in/ }).click();
   await expect(page).toHaveURL(firstUrl);
 
-  // One customer, not two; and a ticket this workspace hasn't got isn't found.
+  // Sam is one customer, not two, beside the sample ticket's; and a ticket this workspace hasn't got isn't found.
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Customers" }).click();
-  await expect(page.getByRole("region", { name: "Customers", exact: true }).getByText("1–1 of 1")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Customers", exact: true }).getByText("1–2 of 2")).toBeVisible();
   await openHere(page, "/inbox/00000000-0000-4000-8000-000000000000");
   await expect(page.getByText("This page could not be found.")).toBeVisible();
 
@@ -1721,7 +1743,7 @@ test("an owner sees a customer's tickets on their page and creates one for them 
   await signUp(page, email);
   await verify(page, await linkFor(email)); // the owner is Priya Shah
 
-  // Someone else's ticket, #1, which must never show on Sam's page.
+  // Someone else's ticket, #2 (the sample ticket is #1), which must never show on Sam's page.
   const sheet = page.getByRole("dialog", { name: "New ticket" });
   await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("button", { name: "New ticket" }).first().click();
   await sheet.getByLabel("Customer email").fill("alex@example.com");
@@ -1767,9 +1789,9 @@ test("an owner sees a customer's tickets on their page and creates one for them 
   await expect(table.getByRole("columnheader")).toHaveText(["#", "Subject", "Status", "Updated"]);
   await expect(table.getByRole("row")).toHaveText([
     /^#SubjectStatusUpdated$/,
-    new RegExp(`^#4Refund for order 1042New${time}$`),
-    new RegExp(`^#3Change my addressNew${time}$`),
-    new RegExp(`^#2Where is my order\\?New${time}$`),
+    new RegExp(`^#5Refund for order 1042New${time}$`),
+    new RegExp(`^#4Change my addressNew${time}$`),
+    new RegExp(`^#3Where is my order\\?New${time}$`),
   ]);
   await expect(sam.getByText("Alex's question")).toHaveCount(0);
 
@@ -1788,12 +1810,12 @@ test("an owner sees a customer's tickets on their page and creates one for them 
   await expect(page.getByRole("list", { name: "Conversation" }).getByText(/changed status from New to Solved/)).toBeVisible();
   await page.getByRole("region", { name: "Customer", exact: true }).getByRole("link", { name: "Open customer" }).click();
   await expect(page).toHaveURL(samUrl);
-  await expect(table.getByRole("row").last()).toHaveText(new RegExp(`^#2Where is my order\\?Solved${time}$`));
+  await expect(table.getByRole("row").last()).toHaveText(new RegExp(`^#3Where is my order\\?Solved${time}$`));
 
   // On a phone they are a list, in the same order.
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(table).toBeHidden();
-  await expect(tickets.getByRole("listitem")).toHaveText([/^Refund for order 1042#4 · .*New$/, /^Change my address#3 · .*New$/, /^Where is my order\?#2 · .*Solved$/]);
+  await expect(tickets.getByRole("listitem")).toHaveText([/^Refund for order 1042#5 · .*New$/, /^Change my address#4 · .*New$/, /^Where is my order\?#3 · .*Solved$/]);
   await tickets.getByRole("button", { name: "New ticket" }).click();
   await expect(sheet.getByText("Known customer: Sam Lee")).toBeVisible();
   await sheet.getByRole("button", { name: "Close" }).click();
@@ -1853,7 +1875,7 @@ test("an owner changes a ticket's status, priority, assignee and subject, each a
   await expect(row("Can't sign in")).toContainText("Urgent");
   await assignee.selectOption("Unassigned");
   await expect(lines.nth(4)).toHaveText(new RegExp(`^Priya Shah changed assignee from Priya Shah to Unassigned${at}`));
-  await expect(row("Can't sign in")).toContainText("#2 · Sam Lee · Unassigned");
+  await expect(row("Can't sign in")).toContainText("#3 · Sam Lee · Unassigned");
 
   // Choosing the value it already has adds nothing.
   await priority.selectOption("Urgent");
@@ -2025,7 +2047,7 @@ test("an owner sees who is asking and their other tickets, and moves a ticket to
   expect((await pane.boundingBox())!.width).toBe(300);
   await expect(pane.getByRole("heading", { name: "Sam Lee" })).toBeVisible();
   await expect(pane.getByText("sam@example.com", { exact: true })).toBeVisible();
-  await expect(pane.getByRole("listitem")).toHaveText([new RegExp(`^Refund for order 1042\\s*#1 · ${time}\\s*New$`)]);
+  await expect(pane.getByRole("listitem")).toHaveText([new RegExp(`^Refund for order 1042\\s*#2 · ${time}\\s*New$`)]);
 
   // Change customer: a bad email is refused in place; the same customer changes nothing.
   const change = pane.getByRole("button", { name: "Change customer" });
@@ -2053,7 +2075,7 @@ test("an owner sees who is asking and their other tickets, and moves a ticket to
   await expect(lines).toHaveCount(3);
   await expect(lines.nth(0)).toContainText("Alex Kim");
   await expect(lines.nth(2)).toHaveText(new RegExp(`^Priya Shah changed customer from Sam Lee to Alex Kim · ${time}$`));
-  await expect(row).toContainText("#2 · Alex Kim · Priya Shah");
+  await expect(row).toContainText("#3 · Alex Kim · Priya Shah");
 
   // At 1024 px and 768 px it is a side sheet; Escape leaves the form first, then shuts the sheet, back on its button.
   const sheet = page.getByRole("dialog", { name: "Customer", exact: true });
@@ -2123,13 +2145,15 @@ test("an owner filters the inbox by status and sorts it, and a reload or a copie
     await expect(sortButton).toHaveText(`Sort: ${item.split(",")[0]}`);
   };
 
-  // An inbox with no tickets at all says so whatever the status, and the menus are 36 px.
+  // The inbox starts with the sample ticket (#90): the oldest, #1, Normal, New and the owner's, so it is last in
+  // every list here but Requester's. The menus are 36 px, and the status is in the URL.
   await expect(statusButton).toHaveText("Status: All");
   await expect(sortButton).toHaveText("Sort: Updated");
   for (const button of [statusButton, sortButton]) expect((await button.boundingBox())!.height).toBe(36);
+  await shows(sampleSubject);
   await chooseStatus("On-hold");
   await expect(page).toHaveURL(/\/inbox\?status=on-hold$/);
-  await expect(list.getByText("No tickets yet.")).toBeVisible();
+  await expect(list.getByText("No On-hold tickets.")).toBeVisible();
   await chooseStatus("All statuses");
   await expect(page).toHaveURL(/\/inbox$/);
 
@@ -2152,8 +2176,8 @@ test("an owner filters the inbox by status and sorts it, and a reload or a copie
   const parcel = page.getByRole("region", { name: "Where is my parcel" });
 
   // The default: every status but Solved, most recently updated first, with the count and no Previous or Next.
-  await shows("Where is my parcel", "Can't sign in", "Refund for order 1042");
-  await expect(list.getByText("1–3 of 3")).toBeVisible();
+  await shows("Where is my parcel", "Can't sign in", "Refund for order 1042", sampleSubject);
+  await expect(list.getByText("1–4 of 4")).toBeVisible();
   await expect(list.getByRole("link", { name: "Previous" })).toHaveCount(0);
   await expect(list.getByRole("link", { name: "Next" })).toHaveCount(0);
 
@@ -2173,7 +2197,7 @@ test("an owner filters the inbox by status and sorts it, and a reload or a copie
   await expect(title).toHaveText("Where is my parcel");
   await list.getByRole("link", { name: "Show all statuses" }).click();
   await expect(statusButton).toHaveText("Status: All");
-  await shows("Where is my parcel", "Can't sign in", "Refund for order 1042");
+  await shows("Where is my parcel", "Can't sign in", "Refund for order 1042", sampleSubject);
 
   // Each sort has its one direction; the choice is in the URL and on the button.
   await sortButton.click();
@@ -2189,30 +2213,30 @@ test("an owner filters the inbox by status and sorts it, and a reload or a copie
   await page.keyboard.press("Escape");
   await chooseSort("Priority, Urgent first");
   await expect(page).toHaveURL(/\?sort=priority$/);
-  await shows("Can't sign in", "Where is my parcel", "Refund for order 1042");
+  await shows("Can't sign in", "Where is my parcel", "Refund for order 1042", sampleSubject);
   // ana@example.com has no name, so her email stands in for it.
   await chooseSort("Requester, A to Z");
-  await shows("Where is my parcel", "Refund for order 1042", "Can't sign in");
+  await shows("Where is my parcel", "Refund for order 1042", sampleSubject, "Can't sign in");
   await parcel.getByLabel("Assignee").selectOption("Unassigned");
   await parcel.getByLabel("Status", { exact: true }).selectOption("Pending");
   await chooseSort("Status, New to Solved");
-  await shows("Can't sign in", "Refund for order 1042", "Where is my parcel");
+  await shows("Can't sign in", "Refund for order 1042", sampleSubject, "Where is my parcel");
   await chooseSort("Assignee, A to Z");
-  await shows("Where is my parcel", "Can't sign in", "Refund for order 1042");
+  await shows("Where is my parcel", "Can't sign in", "Refund for order 1042", sampleSubject);
   await chooseSort("Number, newest first");
-  await shows("Where is my parcel", "Can't sign in", "Refund for order 1042");
+  await shows("Where is my parcel", "Can't sign in", "Refund for order 1042", sampleSubject);
 
   // Opening another ticket keeps the status and sort, and a reload (or the copied link) shows the same list and ticket.
   await chooseSort("Priority, Urgent first");
   await chooseStatus("New");
-  await shows("Can't sign in", "Refund for order 1042");
+  await shows("Can't sign in", "Refund for order 1042", sampleSubject);
   await rows.nth(1).getByRole("link").click();
   await expect(title).toHaveText("Refund for order 1042");
   await expect(page).toHaveURL(/\/inbox\/[0-9a-f-]+\?status=new&sort=priority$/);
   await page.reload();
   await expect(statusButton).toHaveText("Status: New");
   await expect(sortButton).toHaveText("Sort: Priority");
-  await shows("Can't sign in", "Refund for order 1042");
+  await shows("Can't sign in", "Refund for order 1042", sampleSubject);
   await expect(title).toHaveText("Refund for order 1042");
   await expect(rows.nth(1).getByRole("link")).toHaveAttribute("aria-current", "page");
 
@@ -2222,22 +2246,22 @@ test("an owner filters the inbox by status and sorts it, and a reload or a copie
   await page.goto(at("/inbox?status=closed&sort=subject&page=two"));
   await expect(statusButton).toHaveText("Status: All");
   await expect(sortButton).toHaveText("Sort: Updated");
-  await shows("Where is my parcel", "Can't sign in", "Refund for order 1042");
+  await shows("Where is my parcel", "Can't sign in", "Refund for order 1042", sampleSubject);
   await page.goto(at("/inbox?page=9"));
-  await expect(list.getByText("1–3 of 3")).toBeVisible();
+  await expect(list.getByText("1–4 of 4")).toBeVisible();
 
   // A Solved ticket leaves "All statuses" and is found under Solved.
   await rows.first().getByRole("link").click();
   await parcel.getByLabel("Status", { exact: true }).selectOption("Solved");
-  await shows("Can't sign in", "Refund for order 1042");
-  await expect(list.getByText("1–2 of 2")).toBeVisible();
+  await shows("Can't sign in", "Refund for order 1042", sampleSubject);
+  await expect(list.getByText("1–3 of 3")).toBeVisible();
   await expect(title).toHaveText("Where is my parcel");
   await chooseStatus("Solved");
   await shows("Where is my parcel");
   await expect(list.getByText("1–1 of 1")).toBeVisible();
 
   // With every ticket solved, "All statuses" says so.
-  for (const subject of ["Can't sign in", "Refund for order 1042"]) {
+  for (const subject of ["Can't sign in", "Refund for order 1042", sampleSubject]) {
     await chooseStatus("All statuses");
     await list.getByRole("link", { name: new RegExp(`^${subject}`) }).click();
     await page.getByRole("region", { name: subject }).getByLabel("Status", { exact: true }).selectOption("Solved");
@@ -2246,10 +2270,120 @@ test("an owner filters the inbox by status and sorts it, and a reload or a copie
   await expect(list.getByText("Every ticket is solved.")).toBeVisible();
   await expect(list.getByText("Choose Solved in Status to see them.")).toBeVisible();
   await chooseStatus("Solved");
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(4);
 
   // On a phone the list fills the screen and its menus are 44 px.
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto(at("/inbox?status=solved"));
   for (const button of [statusButton, sortButton]) expect((await button.boundingBox())!.height).toBe(44);
+});
+
+test("a new owner's inbox opens once with a sample ticket to reply to, and their own first ticket is #2", { tag: "@TC-90-01" }, async ({
+  page,
+  browser,
+}: {
+  page: Page;
+  browser: Browser;
+}) => {
+  const email = `sample-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signUp(page, email);
+  await verify(page, await linkFor(email), "open"); // the owner is Priya Shah
+
+  // Finishing onboarding opens the inbox with the sheet over it: 480 px, the sample message and a reply box, and
+  // none of the ticket page's extras.
+  const sheet = sampleSheet(page);
+  const reply = sheet.getByLabel("Reply");
+  expect((await sheet.boundingBox())!.width).toBe(480);
+  await expect(
+    sheet.getByText("See how answering a customer works before real tickets come in. Write a reply and add it. Everything is saved on the ticket."),
+  ).toBeVisible();
+  await expect(sheet.getByText("Sample customer")).toBeVisible();
+  await expect(sheet.getByText(/^Hi, this is a sample message so you can try replying\.\s*I reset my password this morning/)).toBeVisible();
+  await expect(sheet.getByText("Added by ChatNow")).toBeVisible();
+  await expect(reply).toBeFocused();
+  await expect(sheet.getByRole("combobox")).toHaveCount(0);
+  await expect(sheet.getByText("Replies aren't emailed yet.")).toHaveCount(0);
+  await expect(sheet.getByRole("link", { name: "Open ticket" })).toBeVisible();
+
+  // An empty reply is refused in place. Close adds nothing: the ticket is #1, still New, and the owner's.
+  await sheet.getByRole("button", { name: "Add reply" }).click();
+  await expect(sheet.getByText("Enter a reply")).toBeVisible();
+  await expect(reply).toBeFocused();
+  await reply.fill("Never added");
+  await closeSampleSheet(page);
+  const list = page.getByRole("region", { name: "Inbox", exact: true });
+  await expect(list.getByRole("listitem")).toHaveText([new RegExp(`^${sampleSubject}[\\s\\S]*#1 · Sample customer · Priya Shah[\\s\\S]*New$`)]);
+
+  // The sheet appears once: not after a refresh, nor after signing in again.
+  await page.reload();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(sheet).toHaveCount(0);
+  await signOutFromInbox(page);
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await signIn(page, email);
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(sheet).toHaveCount(0);
+
+  // It is a real ticket, made and added by ChatNow, with nothing from the closed sheet on it.
+  const time = String.raw`\d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d`;
+  await list.getByRole("link", { name: new RegExp(`^${sampleSubject}`) }).click();
+  const ticket = page.getByRole("region", { name: sampleSubject });
+  await expect(ticket.getByText(/^#1 · created \d{1,2} [A-Z][a-z]{2,3} by ChatNow$/)).toBeVisible();
+  await expect(ticket.getByLabel("Status", { exact: true })).toHaveValue("new");
+  await expect(ticket.getByLabel("Priority")).toHaveValue("normal");
+  await expect(ticket.getByLabel("Assignee").locator("option:checked")).toHaveText("Priya Shah");
+  await expect(ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem")).toHaveText([
+    /^Sample customer[\s\S]*Hi, this is a sample message so you can try replying\.[\s\S]*Thanks\s*Added by ChatNow$/,
+    new RegExp(`^ChatNow created the ticket · ${time}$`),
+  ]);
+  const customer = page.getByRole("region", { name: "Customer", exact: true });
+  await expect(customer.getByRole("heading", { name: "Sample customer" })).toBeVisible();
+  await expect(customer.getByText("sample.customer@example.com", { exact: true })).toBeVisible();
+
+  // The owner's own first ticket is #2.
+  const newTicket = page.getByRole("dialog", { name: "New ticket" });
+  await list.getByRole("button", { name: "New ticket" }).click();
+  await newTicket.getByLabel("Customer email").fill("sam@example.com");
+  await newTicket.getByLabel("Subject").fill("Refund for order 1042");
+  await newTicket.getByLabel("Customer's message").fill("Please refund my order.");
+  await newTicket.getByRole("button", { name: "Create ticket" }).click();
+  await expect(page.getByText(/^#2 · created \d{1,2} [A-Z][a-z]{2,3} by Priya Shah$/)).toBeVisible();
+
+  // Another new owner chooses Open ticket: the ticket opens as it was, with no reply.
+  const second = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+  const secondEmail = `sample-open-${Date.now()}@example.com`;
+  await signUp(second, secondEmail);
+  await verify(second, await linkFor(secondEmail), "open");
+  await sampleSheet(second).getByRole("link", { name: "Open ticket" }).click();
+  await expect(second).toHaveURL(/\/inbox\/[0-9a-f-]{36}$/);
+  await expect(sampleSheet(second)).toHaveCount(0);
+  const opened = second.getByRole("region", { name: sampleSubject });
+  await expect(opened.getByLabel("Status", { exact: true })).toHaveValue("new");
+  await expect(opened.getByRole("list", { name: "Conversation" }).getByRole("listitem")).toHaveCount(2);
+  await second.goBack();
+  await expect(second).toHaveURL(/\/inbox$/);
+  await expect(second.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
+  await expect(sampleSheet(second)).toHaveCount(0);
+
+  // A third, on a phone: the sheet fills the screen. Add reply, pressed twice, adds one ordinary public reply, sets
+  // the ticket Pending and opens it.
+  const phone = await (await browser.newContext({ viewport: { width: 375, height: 812 } })).newPage();
+  const phoneEmail = `sample-phone-${Date.now()}@example.com`;
+  await signUp(phone, phoneEmail);
+  await verify(phone, await linkFor(phoneEmail), "open");
+  const phoneSheet = sampleSheet(phone);
+  expect(await phoneSheet.boundingBox()).toEqual({ x: 0, y: 0, width: 375, height: 812 });
+  await phoneSheet.getByLabel("Reply").fill("Thanks for getting in touch.\nTry the newest reset link.");
+  await phoneSheet.getByRole("button", { name: "Add reply" }).dblclick();
+  await expect(phone).toHaveURL(/\/inbox\/[0-9a-f-]{36}$/);
+  await expect(phoneSheet).toHaveCount(0);
+  const replied = phone.getByRole("region", { name: sampleSubject });
+  await expect(replied.getByLabel("Status", { exact: true })).toHaveValue("pending");
+  await expect(replied.getByRole("list", { name: "Conversation" }).getByRole("listitem")).toHaveText([
+    /^Sample customer[\s\S]*Added by ChatNow$/,
+    /^ChatNow created the ticket/,
+    new RegExp(`^Priya Shah\\s*${time}\\s*Thanks for getting in touch\\.\\s*Try the newest reset link\\.\\s*Not emailed$`),
+    new RegExp(`^Priya Shah changed status from New to Pending · ${time}$`),
+  ]);
 });

@@ -35,12 +35,12 @@ describe("a new owner", () => {
 
   it("goes through name, phone and team size, then is onboarded", async () => {
     const owner = await person("u1");
-    expect(await saveName(db, owner, { firstName: "Priya", surname: "Shah" })).toEqual({ ok: true });
+    expect(await saveName(db, owner, { firstName: "Priya", surname: "Shah" })).toEqual({ ok: true, finished: false });
     expect((await getOnboarding(db, owner)).next).toBe("phone");
-    expect(await savePhone(db, owner, { country: "GB", number: "020 7946 0000" })).toEqual({ ok: true });
+    expect(await savePhone(db, owner, { country: "GB", number: "020 7946 0000" })).toEqual({ ok: true, finished: false });
     expect((await getOnboarding(db, owner)).next).toBe("team-size");
     expect(await isOnboarded(db, owner)).toBe(false);
-    expect(await saveTeamSize(db, owner, "2-5")).toEqual({ ok: true });
+    expect(await saveTeamSize(db, owner, "2-5")).toEqual({ ok: true, finished: true });
 
     expect(await isOnboarded(db, owner)).toBe(true);
     expect(await getOnboarding(db, owner)).toMatchObject({
@@ -72,7 +72,7 @@ describe("the name step", () => {
       ok: false,
       fieldErrors: { firstName: "Use 50 characters or fewer", surname: "Use 50 characters or fewer" },
     });
-    expect(await saveName(db, owner, { firstName: "a".repeat(50), surname: "b".repeat(50) })).toEqual({ ok: true });
+    expect(await saveName(db, owner, { firstName: "a".repeat(50), surname: "b".repeat(50) })).toEqual({ ok: true, finished: false });
   });
 });
 
@@ -80,7 +80,7 @@ describe("the phone step", () => {
   it("is skipped by an empty number, which saves no phone", async () => {
     const owner = await person("u1");
     await saveName(db, owner, { firstName: "Priya", surname: "Shah" });
-    expect(await savePhone(db, owner, { country: "GB", number: "" })).toEqual({ ok: true });
+    expect(await savePhone(db, owner, { country: "GB", number: "" })).toEqual({ ok: true, finished: false });
     expect((await row(owner)).phone).toBeNull();
     expect((await getOnboarding(db, owner)).next).toBe("team-size");
   });
@@ -91,7 +91,7 @@ describe("the phone step", () => {
     expect(await savePhone(db, owner, { country: "GB", number: "12345" })).toEqual({ ok: false, error: "Enter a valid phone number" });
     expect(await savePhone(db, owner, { country: "GB", number: "030 1234567" })).toEqual({ ok: false, error: "Enter a valid phone number" });
     expect((await getOnboarding(db, owner)).next).toBe("phone");
-    expect(await savePhone(db, owner, { country: "DE", number: "030 1234567" })).toEqual({ ok: true });
+    expect(await savePhone(db, owner, { country: "DE", number: "030 1234567" })).toEqual({ ok: true, finished: false });
     expect((await row(owner)).phone).toBe("+49301234567");
   });
 
@@ -106,7 +106,7 @@ describe("the phone step", () => {
 describe("the team size step", () => {
   it.each(["1", "2-5", "6-10", "11-25", "26+"])("saves %s on the workspace", async (size) => {
     const owner = await person("u1");
-    expect(await saveTeamSize(db, owner, size)).toEqual({ ok: true });
+    expect(await saveTeamSize(db, owner, size)).toEqual({ ok: true, finished: false });
     const [workspace] = await db.select({ teamSize: organization.teamSize }).from(organization);
     expect(workspace.teamSize).toBe(size);
   });
@@ -126,6 +126,24 @@ describe("the team size step", () => {
     await saveName(db, agent, { firstName: "Sam", surname: "Lee" });
     await savePhone(db, agent, { country: "GB", number: "" });
     expect(await isOnboarded(db, agent)).toBe(true);
+  });
+});
+
+describe("the step that finishes onboarding (#90)", () => {
+  it("says so once, even when it is sent twice at the same moment", async () => {
+    const owner = await person("u1");
+    await saveName(db, owner, { firstName: "Priya", surname: "Shah" });
+    await savePhone(db, owner, { country: "GB", number: "" });
+    const sent = await Promise.all([saveTeamSize(db, owner, "2-5"), saveTeamSize(db, owner, "2-5")]);
+    expect(sent.filter((result) => result.ok && result.finished)).toHaveLength(1);
+    expect(await saveTeamSize(db, owner, "2-5")).toEqual({ ok: false });
+  });
+
+  it("is the phone step for a staff member who isn't the owner", async () => {
+    await person("u1");
+    const agent = await person("u2", "member");
+    expect(await saveName(db, agent, { firstName: "Sam", surname: "Lee" })).toEqual({ ok: true, finished: false });
+    expect(await savePhone(db, agent, { country: "GB", number: "" })).toEqual({ ok: true, finished: true });
   });
 });
 

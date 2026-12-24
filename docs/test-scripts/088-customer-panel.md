@@ -38,12 +38,12 @@ Steps:
 8. Click "Customer: Sam Lee", then "Open customer".
 
 Expected: Step 1 shows a pane titled "Customer" with Sam Lee, sam@example.com, "Open customer" and "Change customer",
-then under "Other tickets" only "Refund for order 1042" with "#1 · <date and time>" and a New badge. Step 2 puts the
+then under "Other tickets" only "Refund for order 1042" with "#2 · <date and time>" and a New badge. Step 2 puts the
 form in place of Sam's details with the cursor in Customer email, then shows "Enter a valid email address" under it.
 Step 3 shows "Known customer: **Sam Lee**" in green, then shuts the form; nothing else changes and the thread has no new
 line. Step 4 shows "New customer: they're added when you change the customer." and a Customer name (Optional) field;
 then the pane shows Alex Kim, alex@example.com and "No other tickets", the customer's message is under Alex Kim's name,
-the thread ends with "<you> changed customer from Sam Lee to Alex Kim · <date and time>", and the list row says "#2 ·
+the thread ends with "<you> changed customer from Sam Lee to Alex Kim · <date and time>", and the list row says "#3 ·
 Alex Kim · <you>". Step 5: the pane is gone; "Customer" opens the same panel in a sheet from the right; the first
 Escape shuts only the form, the second shuts the sheet, with the focus back on "Customer". Step 6: the button is full
 width; the panel fills the screen and, after the change, shows Sam Lee with the Refund ticket under Other tickets.

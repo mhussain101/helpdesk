@@ -3,7 +3,9 @@
 // and in what order, 50 to a page (#89); the choice is in the URL and stays as tickets are opened. Under 1024 px one shows at a time: the list, or the ticket with
 // "Back to inbox". The header changes the status, priority, assignee and subject (#86), each a line in the thread;
 // the composer under the thread adds replies and internal notes (#87). The customer panel (#88) is a pane beside the
-// ticket from 1280 px, and a side sheet opened from the header under that.
+// ticket from 1280 px, and a side sheet opened from the header under that. Straight after onboarding the inbox opens
+// with "Reply to a sample ticket" over it (#90).
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AppFrame, EmptyState, ListFooter, Pane } from "@/components/app-frame";
@@ -12,6 +14,7 @@ import { CustomerButton, CustomerPanel, type CustomerPanelProps } from "@/compon
 import { Icon, lockIcon } from "@/components/icon";
 import { ListMenu } from "@/components/list-menu";
 import { NewTicket } from "@/components/new-ticket";
+import { SampleReply } from "@/components/sample-reply";
 import { TicketHeader } from "@/components/ticket-header";
 import { PriorityMark, StatusBadge } from "@/components/ticket-marks";
 import { linkClass, pageTitleClass, smallButtonClass } from "@/components/ui";
@@ -21,10 +24,12 @@ import { customerName } from "@/features/customers/customers";
 import { INBOX_SORTS, INBOX_STATUSES, inboxHref, statusName, type InboxSort, type InboxView } from "@/features/tickets/inbox-view";
 import { PRIORITY_LABELS, STATUS_LABELS } from "@/features/tickets/labels";
 import { messageParts } from "@/features/tickets/message-text";
+import { SAMPLE_SHEET_COOKIE } from "@/features/tickets/sample-sheet";
 import {
   getTicket,
   inboxList,
   otherTickets,
+  sampleToReply,
   ticketDate,
   ticketTime,
   workspaceStaff,
@@ -32,6 +37,7 @@ import {
   type OpenTicket,
   type StaffMember,
   type ThreadEntry,
+  type ThreadMessage,
 } from "@/features/tickets/tickets";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import { fullPhone } from "@/lib/phone";
@@ -62,16 +68,21 @@ export async function InboxScreen({ id, search = {} }: { id?: string; search?: I
   const open = id === undefined ? null : await getTicket(db, id);
   if (id !== undefined && !open) notFound();
   const staffByName = workspaceStaff(await getDb(), workspace.id);
-  const [{ account, details }, staff, list, others] = await Promise.all([
+  // Straight after onboarding a cookie names the sample ticket to reply to (#90); the sheet takes it as it opens.
+  const asked = open ? undefined : (await cookies()).get(SAMPLE_SHEET_COOKIE)?.value;
+  const [{ account, details }, staff, list, others, sample] = await Promise.all([
     frameAccount(inWorkspace),
     staffByName,
     staffByName.then((all) => inboxList(db, all, search)),
     open ? otherTickets(db, open) : [],
+    asked ? sampleToReply(db, asked) : null,
   ]);
   // The list as it is now, with another ticket open, or with a change to its status, sort or page.
   const view = { status: list.status, sort: list.sort, page: list.page };
   const listHref = (change: Partial<InboxView & { page: number }> = {}, ticketId = open?.id) => inboxHref({ ...view, ...change }, ticketId);
   const names: Names = (staffId) => (staffId === null ? "Unassigned" : (staff.find((s) => s.id === staffId)?.name ?? "A former staff member"));
+  // Who made a ticket, added a message or made a change: no staff member means ChatNow itself (the sample ticket, #90).
+  const authors: Names = (staffId) => (staffId === null ? "ChatNow" : names(staffId));
   const timezone = workspace.timezone || "UTC";
   const panel: CustomerPanelProps | null = open && {
     ticketId: open.id,
@@ -144,7 +155,7 @@ export async function InboxScreen({ id, search = {} }: { id?: string; search?: I
       </Pane>
       <Pane kind="main" label={open ? open.subject : "No ticket open"} itemOpen={Boolean(open)}>
         {open && panel ? (
-          <TicketPage ticket={open} panel={panel} staff={staff} names={names} timezone={timezone} inbox={inboxHref(view)} />
+          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} inbox={inboxHref(view)} />
         ) : (
           <EmptyState title="No ticket open.">Choose one from the list.</EmptyState>
         )}
@@ -156,6 +167,11 @@ export async function InboxScreen({ id, search = {} }: { id?: string; search?: I
           </div>
           <CustomerPanel key={panel.ticketId} {...panel} />
         </Pane>
+      )}
+      {sample && (
+        <SampleReply id={sample.id}>
+          <Message as="div" entry={sample.message} customer={sample.customer} authors={authors} timezone={timezone} />
+        </SampleReply>
       )}
     </AppFrame>
   );
@@ -229,13 +245,17 @@ function TicketPage({
   panel,
   staff,
   names,
+  authors,
   timezone,
   inbox,
 }: {
   ticket: OpenTicket;
   panel: CustomerPanelProps;
   staff: StaffMember[];
+  /** An assignee's name: none is "Unassigned". */
   names: Names;
+  /** Who did something: none is "ChatNow". */
+  authors: Names;
   timezone: string;
   /** The list as it was, with no ticket open: where "Back to inbox" goes. */
   inbox: string;
@@ -257,7 +277,7 @@ function TicketPage({
         <TicketHeader
           id={ticket.id}
           number={ticket.number}
-          created={{ date: ticketDate(ticket.createdAt, timezone), iso: ticket.createdAt.toISOString(), by: names(ticket.createdBy) }}
+          created={{ date: ticketDate(ticket.createdAt, timezone), iso: ticket.createdAt.toISOString(), by: authors(ticket.createdBy) }}
           subject={ticket.subject}
           status={ticket.status}
           priority={ticket.priority}
@@ -269,10 +289,10 @@ function TicketPage({
         <ol id="conversation" aria-label="Conversation" className="flex flex-col gap-4 border-t border-line pt-5">
           {ticket.thread.map((entry) =>
             entry.kind === "message" ? (
-              <Message key={entry.id} entry={entry} customer={customerName(ticket.customer)} names={names} timezone={timezone} />
+              <Message key={entry.id} entry={entry} customer={customerName(ticket.customer)} authors={authors} timezone={timezone} />
             ) : (
               <li key={entry.id} className="text-center text-[13px] text-muted [overflow-wrap:anywhere]">
-                <HistoryLine entry={entry} names={names} /> · <time dateTime={entry.at.toISOString()}>{ticketTime(entry.at, timezone)}</time>
+                <HistoryLine entry={entry} names={names} authors={authors} /> · <time dateTime={entry.at.toISOString()}>{ticketTime(entry.at, timezone)}</time>
               </li>
             ),
           )}
@@ -292,20 +312,23 @@ const messageLook = {
 /**
  * A message in the thread. The customer's own says who typed it in; a public reply says "Not emailed" (until Release
  * 3); an internal note has a lock and the words "Internal note", so the two never differ by colour alone (WS-03).
+ * as: "div" for a message shown on its own, outside the thread's list (the sample ticket's sheet, #90).
  */
 function Message({
+  as: Tag = "li",
   entry,
   customer,
-  names,
+  authors,
   timezone,
 }: {
-  entry: Extract<ThreadEntry, { kind: "message" }>;
+  as?: "li" | "div";
+  entry: ThreadMessage;
   customer: string;
-  names: Names;
+  authors: Names;
   timezone: string;
 }) {
   return (
-    <li className={`flex flex-col gap-1.5 rounded-xl px-4 py-3 ${messageLook[entry.type]}`}>
+    <Tag className={`flex flex-col gap-1.5 rounded-xl px-4 py-3 ${messageLook[entry.type]}`}>
       {entry.type === "note" && (
         <p className="flex items-center gap-1.5 text-[13px] font-semibold text-note-text">
           <Icon path={lockIcon} className="size-4" />
@@ -313,15 +336,15 @@ function Message({
         </p>
       )}
       <p className="flex flex-wrap items-baseline gap-x-2">
-        <span className="text-sm font-semibold text-ink">{entry.type === "customer" ? customer : names(entry.addedBy)}</span>
+        <span className="text-sm font-semibold text-ink">{entry.type === "customer" ? customer : authors(entry.addedBy)}</span>
         <time dateTime={entry.at.toISOString()} className="text-[13px] text-muted">
           {ticketTime(entry.at, timezone)}
         </time>
       </p>
       <MessageBody text={entry.body} />
-      {entry.type === "customer" && <p className="text-[13px] text-muted">Added by {names(entry.addedBy)}</p>}
+      {entry.type === "customer" && <p className="text-[13px] text-muted">Added by {authors(entry.addedBy)}</p>}
       {entry.type === "reply" && <p className="text-[13px] text-muted">Not emailed</p>}
-    </li>
+    </Tag>
   );
 }
 
@@ -329,8 +352,8 @@ function Message({
  * A history line's words (TKT-02, owner 23 Dec 2026): "**Aisha Khan** created the ticket", or "**Aisha Khan** changed
  * status from **New** to **Pending**", and the same for priority, assignee, subject and customer.
  */
-function HistoryLine({ entry, names }: { entry: Exclude<ThreadEntry, { kind: "message" }>; names: Names }) {
-  const actor = <span className="font-semibold text-ink">{names(entry.actorId)}</span>;
+function HistoryLine({ entry, names, authors }: { entry: Exclude<ThreadEntry, { kind: "message" }>; names: Names; authors: Names }) {
+  const actor = <span className="font-semibold text-ink">{authors(entry.actorId)}</span>;
   if (entry.kind === "created") return <>{actor} created the ticket</>;
   const word = (value: string | null) => {
     switch (entry.field) {

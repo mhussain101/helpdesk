@@ -77,11 +77,22 @@ export async function isOnboarded(db: Db, userId: string): Promise<boolean> {
   return Boolean(found?.onboardedAt);
 }
 
-/** Marks onboarding finished once no step is left. Only ever set once. */
-async function finishIfDone(db: Db, userId: string) {
-  if ((await getOnboarding(db, userId)).next) return;
-  await db.update(user).set({ onboardedAt: new Date() }).where(and(eq(user.id, userId), isNull(user.onboardedAt)));
+/**
+ * Marks onboarding finished once no step is left. Only ever set once, and true only for the request that set it: what
+ * happens once on finishing (the owner's sample ticket, #90) goes by this.
+ */
+async function finishIfDone(db: Db, userId: string): Promise<boolean> {
+  if ((await getOnboarding(db, userId)).next) return false;
+  const set = await db
+    .update(user)
+    .set({ onboardedAt: new Date() })
+    .where(and(eq(user.id, userId), isNull(user.onboardedAt)))
+    .returning({ id: user.id });
+  return set.length > 0;
 }
+
+/** A step saved. finished: this request finished the person's onboarding. */
+export type Saved = { ok: true; finished: boolean };
 
 const nameField = (missing: string) =>
   z.string().trim().min(1, { error: missing }).max(50, { error: "Use 50 characters or fewer" });
@@ -105,7 +116,7 @@ export async function saveName(
   db: Db,
   userId: string,
   raw: { firstName: string; surname: string },
-): Promise<{ ok: true } | { ok: false; fieldErrors: NameErrors }> {
+): Promise<Saved | { ok: false; fieldErrors: NameErrors }> {
   const parsed = parseNames(raw);
   if (!parsed.ok) return parsed;
   const { firstName, surname } = parsed;
@@ -113,8 +124,7 @@ export async function saveName(
     .update(user)
     .set({ firstName, surname, name: `${firstName} ${surname}`, updatedAt: new Date() })
     .where(eq(user.id, userId));
-  await finishIfDone(db, userId);
-  return { ok: true };
+  return { ok: true, finished: await finishIfDone(db, userId) };
 }
 
 /** An empty number (Skip, or Next with nothing typed) answers the step and saves no phone. */
@@ -122,23 +132,21 @@ export async function savePhone(
   db: Db,
   userId: string,
   raw: { country: string; number: string },
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<Saved | { ok: false; error: string }> {
   const result = parsePhone(raw.country, raw.number);
   if (!result.ok) return result;
   await db.update(user).set({ phone: result.phone, phoneAnswered: true, updatedAt: new Date() }).where(eq(user.id, userId));
-  await finishIfDone(db, userId);
-  return { ok: true };
+  return { ok: true, finished: await finishIfDone(db, userId) };
 }
 
 /**
  * The owner's answer, kept on the workspace for the operator. Refused for anyone else, for any other value, and once
  * onboarding is finished: it is never changeable in the app.
  */
-export async function saveTeamSize(db: Db, userId: string, teamSize: string): Promise<{ ok: boolean }> {
+export async function saveTeamSize(db: Db, userId: string, teamSize: string): Promise<Saved | { ok: false }> {
   if (!TEAM_SIZES.some((size) => size.value === teamSize)) return { ok: false };
   const found = await load(db, userId);
   if (found.role !== "owner" || !found.workspaceId || found.onboardedAt) return { ok: false };
   await db.update(organization).set({ teamSize }).where(eq(organization.id, found.workspaceId));
-  await finishIfDone(db, userId);
-  return { ok: true };
+  return { ok: true, finished: await finishIfDone(db, userId) };
 }
