@@ -7,8 +7,7 @@ import { getDb } from "@/db/client";
 import { addressDomain } from "@/features/auth/address-availability";
 import type { DetailsValues } from "@/features/your-details/actions";
 import { getDetails } from "@/features/your-details/your-details";
-import { isOwner } from "@/features/settings/workspace-settings";
-import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
+import { isOwner, type StaffInWorkspace } from "@/features/workspaces/workspaces";
 import { countryFromHeaders } from "@/lib/phone";
 import { initials, staffName } from "./staff-name";
 

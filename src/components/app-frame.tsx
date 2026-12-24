@@ -73,7 +73,7 @@ function Frame({ current, account, children }: { current: Area; account: Account
         </ul>
         <span className="flex-1" />
         {account.hasSettings && <RailLink label="Settings" href="/settings" icon={settingsIcon} current={current === "settings"} />}
-        <AccountMenu trigger="avatar" inSettings={current === "settings"} {...account} />
+        <AccountMenu trigger="avatar" {...account} />
       </nav>
       <div className="flex min-h-0 flex-1 md:gap-4 md:p-4">{children}</div>
       <nav aria-label="Main" className="flex h-16 shrink-0 border-t border-line bg-surface px-2 py-1 md:hidden">

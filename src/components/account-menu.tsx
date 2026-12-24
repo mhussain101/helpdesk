@@ -24,8 +24,8 @@ export type AccountMenuProps = {
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
 
-/** inSettings: a Settings page is open. */
-export function AccountMenu({ trigger, inSettings, ...person }: AccountMenuProps & { trigger: "avatar" | "more"; inSettings: boolean }) {
+/** inSettings: a Settings page is open; only More, which holds Settings, needs it. */
+export function AccountMenu({ trigger, inSettings = false, ...person }: AccountMenuProps & { trigger: "avatar" | "more"; inSettings?: boolean }) {
   const { open, close, box, buttonProps, menuProps } = useMenu();
   const openDetails = useOpenDetails();
 

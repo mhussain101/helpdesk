@@ -11,6 +11,9 @@ export const fieldBox = (error: ReactNode) =>
     error,
   )}`;
 
+/** On a form inside the app: its fields are 40 px high, 44 px on a phone (DESIGN "Shape and depth"). */
+export const inAppFieldsClass = "[&_input]:h-10 max-md:[&_input]:h-11 [&_select]:h-10 max-md:[&_select]:h-11";
+
 export const labelClass = "text-sm font-semibold text-ink";
 
 /** A screen's one h1 inside the app (DESIGN "Type"): "Inbox", a customer's name, an open ticket's subject. */

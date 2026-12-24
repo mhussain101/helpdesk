@@ -5,13 +5,15 @@ import { useSyncExternalStore } from "react";
 import { isTimezone, timezoneGroups } from "@/features/auth/timezone";
 import { SelectField } from "./ui";
 
-/** timezones: the IANA names to offer (timezoneList()). value: the one chosen, or "" for none yet. */
+/** id: its own ID, else its name. timezones: the IANA names to offer (timezoneList()). value: the one chosen, or "" for none yet. */
 export function TimezoneField({
+  id,
   timezones,
   value,
   onChange,
   error,
 }: {
+  id?: string;
   timezones: string[];
   value: string;
   onChange: (timezone: string) => void;
@@ -25,6 +27,7 @@ export function TimezoneField({
     <SelectField
       label="Timezone"
       name="timezone"
+      id={id}
       required
       value={value}
       onChange={(event) => onChange(event.target.value)}

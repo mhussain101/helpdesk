@@ -2762,8 +2762,9 @@ test("the owner changes the workspace's name and timezone in Settings, and the a
   expect((await menuPane.boundingBox())!.width).toBe(260);
 
   // The subdomain and the data region are shown, never fields.
-  const name = page.getByLabel("Workspace name");
-  const timezone = page.getByLabel("Timezone");
+  // By role, which passes over the copy of the form Next keeps hidden.
+  const name = page.getByRole("textbox", { name: "Workspace name" });
+  const timezone = page.getByRole("combobox", { name: "Timezone" });
   await expect(name).toHaveValue("Smoke Test Co");
   await expect(page.getByRole("group", { name: "Subdomain" })).toContainText(`${subdomain}.localhost`);
   await expect(page.getByRole("group", { name: "Data region" })).toHaveText(/(EU \(Frankfurt\)|UK \(London\))Can't be changed$/);
@@ -2790,9 +2791,25 @@ test("the owner changes the workspace's name and timezone in Settings, and the a
   await page.keyboard.press("Enter");
   await expect(page.getByRole("status").getByText("Changes saved")).toBeVisible();
   await expect(name).toHaveValue("Acme Help");
+  await expect(name).toBeFocused();
   await avatar.click();
   await expect(page.getByText("Acme Help", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
+
+  // The page kept from the first visit comes back with what is stored now, never the old name, and no old message.
+  await menu.getByRole("link", { name: "Workspace" }).click();
+  await expect(page).toHaveURL(/\/settings\/workspace$/);
+  await expect(name).toHaveValue("Acme Help");
+  await name.fill("Acme Support");
+  await save.click();
+  await expect(page.getByRole("status").getByText("Changes saved")).toBeVisible();
+  await cog.click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(name).toHaveValue("Acme Support");
+  await expect(page.getByRole("status").getByText("Changes saved")).toHaveCount(0);
+  await name.fill("Acme Help");
+  await save.click();
+  await expect(page.getByRole("status").getByText("Changes saved")).toBeVisible();
   await page.reload();
   await expect(name).toHaveValue("Acme Help");
   await expect(timezone).toHaveValue("Asia/Tokyo");

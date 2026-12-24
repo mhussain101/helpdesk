@@ -6,13 +6,10 @@ import type { Db } from "@/db/client";
 import { organization } from "@/db/schema";
 import type { DataRegion } from "@/features/auth/data-region";
 import { signUpInput } from "@/features/auth/sign-up";
-import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
+import { isOwner, type StaffInWorkspace } from "@/features/workspaces/workspaces";
 
 /** Who is asking, and in which workspace: what these functions need of a StaffInWorkspace. */
 type Asking = { staff: Pick<StaffInWorkspace["staff"], "role">; workspace: Pick<StaffInWorkspace["workspace"], "id"> };
-
-/** Whether this staff member is their workspace's owner, the only one who has Settings until roles arrive (Release 4). */
-export const isOwner = (staff: Asking["staff"]) => staff.role === "owner";
 
 export type WorkspaceSettings = {
   name: string;
