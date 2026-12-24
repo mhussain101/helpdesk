@@ -19,7 +19,9 @@ import {
 import type { WorkspaceDb } from "@/db/workspaces";
 import { staffName } from "@/features/app-frame/staff-name";
 import { signInTime } from "@/features/auth/sign-in-audit";
-import { customerName } from "@/features/customers/customers";
+import { customerName, isId } from "@/features/customers/customers";
+import { SAMPLE_CUSTOMER_EMAIL } from "@/features/customers/sample-customer";
+import { recordReplyEmail, replyDeliveries, type Delivery, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
 import { askedPage, inboxView, type InboxSort, type InboxView } from "./inbox-view";
 import { statusChoices, type TicketPriority, type TicketStatus } from "./labels";
 
@@ -159,7 +161,7 @@ export async function createTicket(
 
 /** The sample ticket (#90, baseline §1e), word for word. Its message: owner, 23 Dec 2026. */
 const SAMPLE = {
-  email: "sample.customer@example.com",
+  email: SAMPLE_CUSTOMER_EMAIL,
   name: "Sample customer",
   subject: "SAMPLE: Unable to sign in after a password reset",
   message: [
@@ -338,7 +340,8 @@ export async function changeCustomer(db: WorkspaceDb, by: { staffId: string }, i
 export type NewMessage = { kind: "reply"; body: string; status: string } | { kind: "note"; body: string };
 
 export type AddMessageResult =
-  | { ok: true }
+  /** email: a public reply's, saved with it and now to be sent (sendReply). None for a note, or the sample customer. */
+  | { ok: true; email?: EmailToSend }
   /** Refused in place: the text, or because the ticket was deleted meanwhile, so what was typed is kept. */
   | { ok: false; error: string }
   /** 400: a kind or status the composer never sends. 404: no such ticket here. */
@@ -350,7 +353,8 @@ const TICKET_DELETED = "This ticket was deleted. Restore it to add this.";
 /**
  * Adds a public reply or an internal note to a ticket as the staff member `by.staffId` (WS-03): 1 to 20,000
  * characters. A reply also sets the chosen status, with a history line when that changes it; a note never touches the
- * status. The message, the status, its line and the ticket's updated time are saved together, all at the same time.
+ * status. The message, the status, its line and the ticket's updated time are saved together, all at the same time, and
+ * with them a reply's email to the customer (#142), which the caller then sends: whatever becomes of it, the reply is saved.
  */
 export async function addMessage(db: WorkspaceDb, by: { staffId: string }, id: string, input: NewMessage): Promise<AddMessageResult> {
   if (input.kind !== "reply" && input.kind !== "note") return { ok: false, status: 400 };
@@ -359,7 +363,11 @@ export async function addMessage(db: WorkspaceDb, by: { staffId: string }, id: s
   if (!isId(id)) return { ok: false, status: 404 };
 
   return db.transaction(async (tx) => {
-    const [current] = await tx.select({ status: ticket.status, deletedAt: ticket.deletedAt }).from(ticket).where(eq(ticket.id, id)).for("update");
+    const [current] = await tx
+      .select({ status: ticket.status, deletedAt: ticket.deletedAt, customerId: ticket.customerId })
+      .from(ticket)
+      .where(eq(ticket.id, id))
+      .for("update");
     if (!current) return { ok: false as const, status: 404 as const };
     if (current.deletedAt) return { ok: false as const, error: TICKET_DELETED };
     const status = input.kind === "reply" ? statusChoices(current.status).find((choice) => choice === input.status) : current.status;
@@ -371,7 +379,16 @@ export async function addMessage(db: WorkspaceDb, by: { staffId: string }, id: s
       .set({ status, updatedAt: sql`clock_timestamp()` })
       .where(eq(ticket.id, id));
     const createdAt = sql`(select ${ticket.updatedAt} from ${ticket} where ${ticket.id} = ${id})`;
-    await tx.insert(message).values({ ticketId: id, kind: input.kind, addedBy: by.staffId, body: body.data, createdAt });
+    const [added] = await tx
+      .insert(message)
+      .values({ ticketId: id, kind: input.kind, addedBy: by.staffId, body: body.data, createdAt })
+      .returning({ id: message.id });
+    let email: EmailToSend | null = null;
+    if (input.kind === "reply") {
+      // Read after the lock, not joined to it: a join finds nothing if the ticket's customer changed while this waited.
+      const [{ to }] = await tx.select({ to: customer.email }).from(customer).where(eq(customer.id, current.customerId));
+      email = await recordReplyEmail(tx, { ticketId: id, messageId: added.id, to });
+    }
     if (status !== current.status) {
       await tx.insert(ticketEvent).values({
         ticketId: id,
@@ -383,7 +400,7 @@ export async function addMessage(db: WorkspaceDb, by: { staffId: string }, id: s
         createdAt,
       });
     }
-    return { ok: true as const };
+    return email ? { ok: true as const, email } : { ok: true as const };
   });
 }
 
@@ -586,7 +603,8 @@ export async function inboxList(
 /** One entry in a ticket's thread, oldest first: a message, or a history line. */
 export type ThreadEntry =
   /** addedBy, actorId: a staff member's user ID, or null for ChatNow itself (the sample ticket, #90). */
-  | { kind: "message"; type: MessageKind; id: string; body: string; addedBy: string | null; at: Date }
+  /** delivery: what became of a public reply's email (#142); null for one that is never emailed, and for other messages. */
+  | { kind: "message"; type: MessageKind; id: string; body: string; addedBy: string | null; at: Date; delivery: Delivery | null }
   | { kind: "created" | "deleted" | "restored"; id: string; actorId: string | null; at: Date }
   /** from and to as stored: an assignee is a user ID, null for Unassigned. A customer is what they are called now. */
   | { kind: "changed"; id: string; actorId: string | null; field: TicketField; from: string | null; to: string | null; at: Date };
@@ -596,10 +614,8 @@ export type OpenTicket = typeof ticket.$inferSelect & {
   thread: ThreadEntry[];
 };
 
-const isId = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-
 /** A ticket of this workspace with its customer and thread, or null: an unknown ID, one that isn't an ID at all, or a deleted ticket. */
-export async function getTicket(db: WorkspaceDb, id: string): Promise<OpenTicket | null> {
+export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): Promise<OpenTicket | null> {
   if (!isId(id)) return null;
   const [found] = await db
     .select({ ticket, customer: { id: customer.id, name: customer.name, email: customer.email, phone: customer.phone } })
@@ -607,9 +623,10 @@ export async function getTicket(db: WorkspaceDb, id: string): Promise<OpenTicket
     .innerJoin(customer, eq(ticket.customerId, customer.id))
     .where(and(eq(ticket.id, id), isNull(ticket.deletedAt)));
   if (!found) return null;
-  const [messages, events] = await Promise.all([
+  const [messages, events, deliveries] = await Promise.all([
     db.select().from(message).where(eq(message.ticketId, id)).orderBy(asc(message.createdAt), asc(message.id)),
     db.select().from(ticketEvent).where(eq(ticketEvent.ticketId, id)).orderBy(asc(ticketEvent.createdAt), asc(ticketEvent.seq)),
+    replyDeliveries(db, { ticketId: id, customerEmail: found.customer.email }, now),
   ]);
   // A "changed customer" line stores the two customers' IDs.
   const ids = events.flatMap((e) => (e.field === "customer" ? [e.fromValue!, e.toValue!] : []));
@@ -618,7 +635,15 @@ export async function getTicket(db: WorkspaceDb, id: string): Promise<OpenTicket
   const shown = (field: TicketField, value: string | null) => (field === "customer" ? called.get(value!)! : value);
   // Oldest first; at the same moment a message comes before the history line it goes with.
   const thread: ThreadEntry[] = [
-    ...messages.map((m) => ({ kind: "message" as const, type: m.kind, id: m.id, body: m.body, addedBy: m.addedBy, at: m.createdAt })),
+    ...messages.map((m) => ({
+      kind: "message" as const,
+      type: m.kind,
+      id: m.id,
+      body: m.body,
+      addedBy: m.addedBy,
+      at: m.createdAt,
+      delivery: deliveries.get(m.id) ?? null,
+    })),
     ...events.map((e): ThreadEntry =>
       e.kind === "changed"
         ? { kind: "changed", id: e.id, actorId: e.actorId, field: e.field!, from: shown(e.field!, e.fromValue), to: shown(e.field!, e.toValue), at: e.createdAt }

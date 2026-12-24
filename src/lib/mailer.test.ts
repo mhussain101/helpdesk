@@ -33,6 +33,30 @@ describe("resendMailer", () => {
     });
   });
 
+  it("sends an email from its own sender, with its reply address, headers and key, and returns Resend's ID", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ id: "49a3999c" }), { status: 200 }));
+    const sent = await resendMailer({ apiKey: "re_key", from: "Help <help@x.com>", fetch: fetchMock }).send({
+      ...mail,
+      from: "Acme Support <acme@mail.chatnow.help>",
+      replyTo: "acme@mail.chatnow.help",
+      headers: { "Message-ID": "<1@mail.chatnow.help>" },
+      idempotencyKey: "reply/1/1",
+    });
+    expect(sent).toEqual({ id: "49a3999c" });
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init.headers["Idempotency-Key"]).toBe("reply/1/1");
+    expect(JSON.parse(init.body)).toMatchObject({
+      from: "Acme Support <acme@mail.chatnow.help>",
+      reply_to: "acme@mail.chatnow.help",
+      headers: { "Message-ID": "<1@mail.chatnow.help>" },
+    });
+  });
+
+  it("counts an email Resend took as sent even when its answer can't be read", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("not json", { status: 200 }));
+    expect(await resendMailer({ apiKey: "k", from: "f", fetch: fetchMock }).send(mail)).toEqual({ id: null });
+  });
+
   it("fails loudly when Resend refuses", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response("no", { status: 403 }));
     await expect(resendMailer({ apiKey: "k", from: "f", fetch: fetchMock }).send(mail)).rejects.toThrow(/403/);

@@ -25,7 +25,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  for (const db of [acme, bolt]) await db.execute(sql`truncate customer, ticket, ticket_counter, message, ticket_event`);
+  for (const db of [acme, bolt]) await db.execute(sql`truncate customer, ticket, ticket_counter, message, ticket_event, outgoing_email`);
 });
 
 const by = { staffId: "u-aisha", staff: [{ id: "u-aisha", name: "Aisha Khan" }] };

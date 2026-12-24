@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { addMessageAction } from "@/features/tickets/actions";
 import { STATUS_LABELS, statusChoices, type TicketStatus } from "@/features/tickets/labels";
-import { Icon, lockIcon } from "./icon";
+import { envelopeIcon, Icon, lockIcon } from "./icon";
 import { FieldError, fieldBox, smallButtonClass } from "./ui";
 
 const replyIcon = "M9 7l-5 5 5 5M4 12h10a6 6 0 0 1 6 6v1";
@@ -16,9 +16,21 @@ const kinds = [
 ] as const;
 
 /**
- * threadId: the thread's element; after adding, its newest entry (latest) is scrolled into view. Give each ticket its own composer (key), so no draft moves to another ticket.
+ * threadId: the thread's element; after adding, its newest entry (latest) is scrolled into view. emailTo: the address a reply is emailed to (#142), or null for the sample customer, who is never emailed. Give each ticket its own composer (key), so no draft moves to another ticket.
  */
-export function Composer({ id, status, threadId, latest }: { id: string; status: TicketStatus; threadId: string; latest: string }) {
+export function Composer({
+  id,
+  status,
+  emailTo,
+  threadId,
+  latest,
+}: {
+  id: string;
+  status: TicketStatus;
+  emailTo: string | null;
+  threadId: string;
+  latest: string;
+}) {
   const [kind, setKind] = useState<"reply" | "note">("reply");
   const [text, setText] = useState("");
   const [chosen, setChosen] = useState<TicketStatus>("pending");
@@ -132,10 +144,21 @@ export function Composer({ id, status, threadId, latest }: { id: string; status:
           </div>
         )}
         <button type="submit" aria-disabled={saving || undefined} className={`${smallButtonClass("primary")} max-md:w-full`}>
-          <span aria-live="polite">{note ? (saving ? "Adding note" : "Add note") : saving ? "Adding reply" : "Add reply"}</span>
+          <span aria-live="polite">{note ? (saving ? "Adding note" : "Add note") : saving ? "Sending reply" : "Send reply"}</span>
         </button>
       </div>
-      {!note && <p className="text-right text-[13px] text-muted max-md:text-center">Replies aren&apos;t emailed yet.</p>}
+      {!note && (
+        <p className="flex items-center justify-end gap-1.5 text-[13px] text-muted max-md:justify-center">
+          {emailTo === null ? (
+            "Replies to the sample customer aren't emailed."
+          ) : (
+            <>
+              <Icon path={envelopeIcon} className="size-3.5 shrink-0" />
+              <span className="min-w-0 [overflow-wrap:anywhere]">Emailed to {emailTo}</span>
+            </>
+          )}
+        </p>
+      )}
     </form>
   );
 }

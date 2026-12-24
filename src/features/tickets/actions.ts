@@ -1,8 +1,12 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { after } from "next/server";
 import { getDb } from "@/db/client";
+import { claimReplyAgain, sendReply, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
+import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
+import { createMailer } from "@/lib/mailer";
 import {
   addMessage,
   changeCustomer,
@@ -108,19 +112,39 @@ export async function changeCustomerAction(id: string, to: ChosenCustomer): Prom
 
 /**
  * Adds a public reply (with the status to set) or an internal note to a ticket in the signed-in staff member's own
- * workspace, as them (#87), then redraws the screen. A text refused in place comes back as its error. A status the
+ * workspace, as them (#87), then redraws the screen. A reply is emailed once that is done (#142), so nobody waits for
+ * the mail service; its delivery line shows what became of it. A text refused in place comes back as its error. A status the
  * composer doesn't offer, or another workspace's ticket, is a bad request: it is refused and nothing is saved.
  */
 export async function addMessageAction(id: string, input: NewMessage): Promise<{ error?: string }> {
-  const { db, staff } = await requireWorkspace();
+  const inWorkspace = await requireWorkspace();
+  const { db, staff } = inWorkspace;
   const body = String(input.body);
   const result = await addMessage(db, { staffId: staff.id }, id, input.kind === "reply" ? { kind: "reply", body, status: input.status } : { kind: input.kind, body });
   if (!result.ok) {
     if ("status" in result) throw new Error(`Bad request (${result.status}): that message can't be added to ticket ${id}.`);
     return { error: result.error };
   }
+  if (result.email) sendAfterwards(inWorkspace, result.email);
   refresh();
   return {};
+}
+
+/**
+ * "Send again" on a public reply in the signed-in staff member's own workspace (#142): the same reply, once more, then
+ * redraws the screen. When there is nothing to send again (it went from another tab, or the ticket was deleted), it
+ * only redraws, which shows that.
+ */
+export async function sendReplyAgainAction(messageId: string): Promise<void> {
+  const inWorkspace = await requireWorkspace();
+  const email = await claimReplyAgain(inWorkspace.db, String(messageId));
+  if (email) sendAfterwards(inWorkspace, email);
+  refresh();
+}
+
+/** Sends a reply's email once the response has gone. If this never finishes, the line says "Not sent" within a minute. */
+function sendAfterwards({ db, workspace }: StaffInWorkspace, email: EmailToSend) {
+  after(async () => sendReply({ accounts: await getDb(), db, workspace, mailer: createMailer() }, email));
 }
 
 /**

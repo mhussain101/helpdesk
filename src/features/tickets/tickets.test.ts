@@ -477,7 +477,7 @@ describe("replying to a ticket or adding a note (#87)", () => {
   it("a reply joins the thread, sets the chosen status and writes its history line, all at one time", async () => {
     const { id } = await create(acme);
     await backdate(id);
-    expect(await reply(id, "  Try this link.\n\nIt lasts an hour. ", "pending", "u-ben")).toEqual({ ok: true });
+    expect(await reply(id, "  Try this link.\n\nIt lasts an hour. ", "pending", "u-ben")).toMatchObject({ ok: true });
     const open = (await getTicket(acme, id))!;
     expect(open.status).toBe("pending");
     expect(open.thread[0]).toMatchObject({ kind: "message", type: "customer" });
@@ -511,7 +511,7 @@ describe("replying to a ticket or adding a note (#87)", () => {
   it("a reply to a Solved ticket sets the status chosen", async () => {
     const { id } = await create(acme);
     await reply(id, "Done", "solved");
-    expect(await reply(id, "One more thing", "open")).toEqual({ ok: true });
+    expect(await reply(id, "One more thing", "open")).toMatchObject({ ok: true });
     expect(await getTicket(acme, id)).toMatchObject({ status: "open" });
     expect((await added(id)).at(-1)).toMatchObject({ kind: "changed", from: "solved", to: "open" });
   });

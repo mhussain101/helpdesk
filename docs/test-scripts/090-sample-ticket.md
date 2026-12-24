@@ -41,7 +41,7 @@ Expected: Step 1 opens the inbox with a sheet on the right, 480 px wide, titled 
 sentence "See how answering a customer works before real tickets come in. Write a reply and add it. Everything is
 saved on the ticket.", then a message from "Sample customer" that starts "Hi, this is a sample message so you can try
 replying." and ends "Added by ChatNow", then a "Reply" box with the cursor in it and "Add reply", and "Close" and
-"Open ticket" at the foot. There is no status menu and no "Replies aren't emailed yet.". Step 2 shows "Enter a reply"
+"Open ticket" at the foot. There is no status menu. Step 2 shows "Enter a reply"
 and adds nothing. Step 3 shuts the sheet; the list has one ticket, "SAMPLE: Unable to sign in after a password reset",
 "#1 · Sample customer · <you>", with a New badge. Step 4: the sheet doesn't open again either time. Step 5 shows
 "#1 · created <today's date> by ChatNow", Status New, Priority Normal, Assignee you; the thread has only the sample
