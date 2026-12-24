@@ -4,8 +4,8 @@ import { getWorkspaceDirectory } from "./directory";
 import { openStaffWorkspace, type StaffInWorkspace } from "./workspaces";
 
 /**
- * The signed-in staff member, in their own workspace's database. The only way a page or action reaches a workspace
- * database. Redirects as requireUser does: to sign-in, to the holding page until the email is verified, or to
+ * The signed-in staff member, in their own workspace's database. The only way a staff page or action reaches a
+ * workspace database (a customer's uses requirePublicWorkspace()). Redirects as requireUser does: to sign-in, to the holding page until the email is verified, or to
  * onboarding until it is finished.
  */
 export async function requireWorkspace(): Promise<StaffInWorkspace> {

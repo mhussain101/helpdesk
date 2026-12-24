@@ -74,6 +74,15 @@ export async function requireVerifiedUser(): Promise<CurrentUser> {
   return { id: session.user.id, email: session.user.email, workspace };
 }
 
+/** Whether this request is from a signed-in, verified staff member of the workspace at this subdomain (#141). */
+export async function isStaffHere(): Promise<boolean> {
+  await connection();
+  const session = await (await getAuth()).api.getSession({ headers: await headers() });
+  if (!session?.user.emailVerified) return false;
+  const [site, workspace] = await Promise.all([currentSite(), userWorkspace(await getDb(), session.user.id)]);
+  return site.kind === "workspace" && workspace?.slug === site.subdomain;
+}
+
 /** What the "Check your email" page shows for this request. */
 export async function holdingPageForRequest(emailParam: string | undefined): Promise<HoldingPageView> {
   await connection();

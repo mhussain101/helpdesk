@@ -3,7 +3,8 @@
 // and database name; this module makes those databases, migrates them and opens them.
 //
 // Nothing but src/features/workspaces may import this module (eslint.config.mjs): pages and actions reach a
-// workspace database only through requireWorkspace(), which opens the signed-in person's own.
+// workspace database only through requireWorkspace(), which opens the signed-in person's own, or on a customer's page
+// requirePublicWorkspace(), which gives the subdomain's (#141).
 //
 // Where the databases are, per environment (serversFromEnv):
 // - Vercel, production and previews: on the region's Postgres, made with CREATE DATABASE. EU is the Neon project

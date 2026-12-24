@@ -273,6 +273,8 @@ export const smallButtonClass = (variant: "primary" | "outline") => `${smallPill
 export const dangerButtonClass = `${smallPill} ${focusRing} border-[1.5px] border-danger text-danger hover:border-pill-taken-text hover:bg-pill-taken hover:text-pill-taken-text`;
 /** A list row's outline button, such as Restore: 32 px, 44 px on a phone. */
 export const rowButtonClass = `${pillShape} h-8 px-3.5 text-sm max-md:h-11 ${outlineLook}`;
+/** Sign in in a customer page's top bar (DESIGN "What customers see"): outline, 40 px, 44 px on a phone. */
+export const barButtonClass = `${pillShape} h-10 px-5 text-sm max-md:h-11 ${outlineLook}`;
 const busy = `${pill} ${focusRing} cursor-default bg-busy text-white`;
 
 /**

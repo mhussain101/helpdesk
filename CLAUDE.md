@@ -25,7 +25,9 @@ Next.js 16 App Router (`src/app`), TypeScript, Tailwind 4, Drizzle ORM on Postgr
 - `src/db/client.ts`: `getDb()`, the accounts database. Uses `DATABASE_URL` if set, else PGlite (local Postgres in `.data/pglite`).
 - `src/db/workspaces.ts`: the workspace directory (provision, open, migrate). Pages and actions never import it: they
   call `requireWorkspace()` (`src/features/workspaces/require-workspace.ts`), which gives the signed-in staff member
-  and their own workspace's database. Tests use `createWorkspaceDirectory` with `memoryServer()`.
+  and their own workspace's database. A customer's page or action calls `requirePublicWorkspace()`
+  (`public-workspace.ts` there), which gives the subdomain's workspace with no staff session. Tests use
+  `createWorkspaceDirectory` with `memoryServer()`.
 - `src/lib/auth.ts`: `getAuth()` / `createAuth(db)`.
 - `src/features/<area>/`: the logic for a feature, its server actions and its tests, kept together.
   Pages in `src/app` stay thin and call into `src/features`.

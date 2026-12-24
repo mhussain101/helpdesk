@@ -15,7 +15,7 @@ import { verifyLink } from "@/features/auth/verification";
 import { createAuth, type Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
-import { openStaffWorkspace, userWorkspace } from "./workspaces";
+import { findPublicWorkspace, openStaffWorkspace, userWorkspace } from "./workspaces";
 
 let db: Db;
 let auth: Auth;
@@ -156,5 +156,37 @@ describe("workspace routing", () => {
   it("refuses a signed-in person with no workspace", async () => {
     await expect(openStaffWorkspace(workspaces, { id: "x", email: "x@example.com", firstName: null, surname: null, workspace: null }),
     ).rejects.toThrow(/no workspace/);
+  });
+});
+
+describe("the public way in, for a visitor with no staff session (#141)", () => {
+  it("gives only the subdomain's own workspace: its name, and its database when asked", async () => {
+    const a = await signUp("priya@example.com", "acme");
+    const b = await signUp("sam@example.com", "bolt");
+    await verifyLink({ auth, db, workspaces }, { token: a.token });
+    await verifyLink({ auth, db, workspaces }, { token: b.token });
+
+    const acme = (await findPublicWorkspace({ db, workspaces }, "acme"))!;
+    const bolt = (await findPublicWorkspace({ db, workspaces }, "bolt"))!;
+
+    expect(acme.workspace).toEqual({ id: a.workspaceId, name: "acme", slug: "acme" });
+    expect(bolt.workspace).toEqual({ id: b.workspaceId, name: "bolt", slug: "bolt" });
+    const identity = async (found: typeof acme) => (await (await found.openDb()).select().from(workspaceIdentity)).map((r) => r.workspaceId);
+    expect(await identity(acme)).toEqual([a.workspaceId]);
+    expect(await identity(bolt)).toEqual([b.workspaceId]);
+  });
+
+  it("finds nothing at an unknown or reserved subdomain", async () => {
+    expect(await findPublicWorkspace({ db, workspaces }, "nobody")).toBeNull();
+    expect(await findPublicWorkspace({ db, workspaces }, "admin")).toBeNull();
+  });
+
+  it("finds nothing at an unfinished sign-up's subdomain until its email is verified, and makes it no database", async () => {
+    const owner = await signUp("priya@example.com", "acme");
+    expect(await findPublicWorkspace({ db, workspaces }, "acme")).toBeNull();
+    expect(eu.databaseNames()).toEqual([]);
+
+    await verifyLink({ auth, db, workspaces }, { token: owner.token });
+    expect(await findPublicWorkspace({ db, workspaces }, "acme")).toMatchObject({ workspace: { id: owner.workspaceId } });
   });
 });

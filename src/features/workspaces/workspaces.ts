@@ -1,8 +1,9 @@
 // Workspace routing (#75, ADR-0002): the one place that turns a signed-in person into "this staff member, in this
-// workspace's database". Pages and actions call requireWorkspace() (require-workspace.ts), which uses this.
-import { eq } from "drizzle-orm";
+// workspace's database". Pages and actions call requireWorkspace() (require-workspace.ts), which uses this. A public
+// page's visitor has no staff session: they get the subdomain's workspace, through public-workspace.ts (#141).
+import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { member, organization } from "@/db/schema";
+import { member, organization, user } from "@/db/schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 
 export type UserWorkspace = { id: string; name: string; slug: string; role: string; timezone: string | null };
@@ -40,6 +41,30 @@ export async function openStaffWorkspace(
   const { role, ...workspace } = user.workspace;
   const staff = { id: user.id, email: user.email, role, firstName: user.firstName, surname: user.surname };
   return { staff, workspace, db: await workspaces.open(workspace.id) };
+}
+
+export type PublicWorkspace = {
+  workspace: { id: string; name: string; slug: string };
+  /** Opens this workspace's own database, and no other. Not opened until asked: most visits only need the name. */
+  openDb: () => Promise<WorkspaceDb>;
+};
+
+/**
+ * The workspace a subdomain belongs to, for a visitor with no staff session (#141). Null when no workspace has it, and
+ * for an unfinished sign-up's, which nobody has verified (nor has one held by a sign-up with a known email, #44).
+ */
+export async function findPublicWorkspace(
+  deps: { db: Db; workspaces: WorkspaceDirectory },
+  subdomain: string,
+): Promise<PublicWorkspace | null> {
+  const [workspace] = await deps.db
+    .select({ id: organization.id, name: organization.name, slug: organization.slug })
+    .from(organization)
+    .innerJoin(member, eq(member.organizationId, organization.id))
+    .innerJoin(user, eq(user.id, member.userId))
+    .where(and(eq(organization.slug, subdomain), eq(user.emailVerified, true)))
+    .limit(1);
+  return workspace ? { workspace, openDb: () => deps.workspaces.open(workspace.id) } : null;
 }
 
 /**
