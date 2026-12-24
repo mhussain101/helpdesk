@@ -5,7 +5,8 @@
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { addMessageAction } from "@/features/tickets/actions";
 import { STATUS_LABELS, statusChoices, type TicketStatus } from "@/features/tickets/labels";
-import { envelopeIcon, Icon, lockIcon } from "./icon";
+import { DAILY_EMAIL_LIMIT } from "@/features/workspace-mail/daily-limit";
+import { alertIcon, envelopeIcon, Icon, lockIcon } from "./icon";
 import { FieldError, fieldBox, smallButtonClass } from "./ui";
 
 const replyIcon = "M9 7l-5 5 5 5M4 12h10a6 6 0 0 1 6 6v1";
@@ -16,18 +17,20 @@ const kinds = [
 ] as const;
 
 /**
- * threadId: the thread's element; after adding, its newest entry (latest) is scrolled into view. emailTo: the address a reply is emailed to (#142), or null for the sample customer, who is never emailed. Give each ticket its own composer (key), so no draft moves to another ticket.
+ * threadId: the thread's element; after adding, its newest entry (latest) is scrolled into view. emailTo: the address a reply is emailed to (#142), or null for the sample customer, who is never emailed. limitUsed: today's emails are used up (#143), so a reply is saved but not sent. Give each ticket its own composer (key), so no draft moves to another ticket.
  */
 export function Composer({
   id,
   status,
   emailTo,
+  limitUsed,
   threadId,
   latest,
 }: {
   id: string;
   status: TicketStatus;
   emailTo: string | null;
+  limitUsed: boolean;
   threadId: string;
   latest: string;
 }) {
@@ -49,6 +52,7 @@ export function Composer({
   }, [latest, threadId]);
 
   const note = kind === "note";
+  const warn = limitUsed && emailTo !== null;
   const choices = statusChoices(status);
   // New chosen here, then the ticket left New: back to the default.
   const setTo = choices.includes(chosen) ? chosen : "pending";
@@ -148,9 +152,16 @@ export function Composer({
         </button>
       </div>
       {!note && (
-        <p className="flex items-center justify-end gap-1.5 text-[13px] text-muted max-md:justify-center">
+        <p className={`flex items-center justify-end gap-1.5 text-[13px] max-md:justify-center ${warn ? "font-semibold text-danger" : "text-muted"}`}>
           {emailTo === null ? (
             "Replies to the sample customer aren't emailed."
+          ) : warn ? (
+            <>
+              <Icon path={alertIcon} className="size-3.5 shrink-0" />
+              <span className="min-w-0">
+                Today&apos;s limit of {DAILY_EMAIL_LIMIT} emails is used up. Your reply is saved, and you can send it again tomorrow.
+              </span>
+            </>
           ) : (
             <>
               <Icon path={envelopeIcon} className="size-3.5 shrink-0" />

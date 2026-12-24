@@ -6,6 +6,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useTransition } from "react";
 import { sendReplyAgainAction } from "@/features/tickets/actions";
+import { DAILY_EMAIL_LIMIT } from "@/features/workspace-mail/daily-limit";
 import type { Delivery } from "@/features/workspace-mail/workspace-mail";
 import { alertIcon, circledTickIcon, clockIcon, crossedEnvelopeIcon, Icon } from "./icon";
 import { linkClass } from "./ui";
@@ -23,6 +24,8 @@ function lineFor(delivery: Delivery | null): { icon: string; look?: string; word
       return { icon: circledTickIcon, look: "size-4 text-success", words: `Emailed to ${delivery!.to}` };
     case "failed":
       return { icon: alertIcon, words: "Not sent" };
+    case "limit":
+      return { icon: alertIcon, words: `Not sent: today's limit of ${DAILY_EMAIL_LIMIT} emails is used up` };
   }
 }
 
@@ -56,7 +59,7 @@ export function DeliveryLine({ messageId, delivery }: { messageId: string; deliv
   };
 
   const { icon, look = "size-3.5", words } = lineFor(pressed && delivery ? { ...delivery, state: "sending" } : delivery);
-  const failed = delivery?.state === "failed" && !pressed;
+  const failed = (delivery?.state === "failed" || delivery?.state === "limit") && !pressed;
   return (
     <p
       ref={line}

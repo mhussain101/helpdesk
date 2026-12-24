@@ -2987,3 +2987,69 @@ test("a public reply is emailed to the customer, and its line says so, or offers
   await expect(sample.getByRole("list", { name: "Conversation" }).getByRole("listitem").nth(2)).toContainText("Not emailed");
   expect((await readCapturedEmails()).filter((m) => m.to === "sample.customer@example.com")).toEqual([]);
 });
+
+test("the 100th reply of a day is emailed, and the next is saved but not sent, with a warning under the box", { tag: "@TC-143-01" }, async ({ page }) => {
+  // It really sends 100 replies, one after another.
+  test.setTimeout(240_000);
+  const email = `limit-${Date.now()}@example.com`;
+  const customer = `tom-limit-${Date.now()}@example.com`;
+  const emailsToCustomer = async () => (await readCapturedEmails()).filter((m) => m.to === customer);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signUp(page, email);
+  await verify(page, await linkFor(email));
+
+  const list = page.getByRole("region", { name: "Inbox", exact: true });
+  const sheet = page.getByRole("dialog", { name: "New ticket" });
+  await list.getByRole("button", { name: "New ticket" }).first().click();
+  await sheet.getByLabel("Customer email").fill(customer);
+  await sheet.getByLabel("Customer name").fill("Tom Baker");
+  await sheet.getByLabel("Subject").fill("Where is my parcel");
+  await sheet.getByLabel("Customer's message").fill("It was due on Monday.");
+  await sheet.getByRole("button", { name: "Create ticket" }).click();
+  await expect(sheet).toHaveCount(0);
+
+  const ticket = page.getByRole("region", { name: "Where is my parcel" });
+  const lines = ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem");
+  const composer = ticket.getByRole("form", { name: "Add to this ticket" });
+  const box = composer.getByLabel("Your reply");
+  const warning = composer.getByText("Today's limit of 100 emails is used up. Your reply is saved, and you can send it again tomorrow.");
+  const send = async (text: string) => {
+    await box.fill(text);
+    await composer.getByRole("button", { name: "Send reply" }).click();
+    await expect(box).toHaveValue("");
+  };
+
+  // The first 99 leave no warning; the 100th is emailed too, and the warning takes the place of "Emailed to …".
+  for (let n = 1; n <= 99; n++) await send(`Reply ${n}`);
+  await expect(composer.getByText(`Emailed to ${customer}`)).toBeVisible();
+  await expect(warning).toHaveCount(0);
+  await send("Reply 100");
+  await expect(lines.last()).toContainText("Reply 100");
+  await expect(lines.last()).toContainText(`Emailed to ${customer}`);
+  await expect(warning).toBeVisible();
+  await expect(composer.getByText(`Emailed to ${customer}`)).toHaveCount(0);
+  await expect.poll(async () => (await emailsToCustomer()).length).toBe(100);
+
+  // The 101st is saved, not sent, and Send again says the same until tomorrow.
+  const limitLine = "Not sent: today's limit of 100 emails is used up";
+  await send("Reply 101");
+  await expect(lines.last()).toContainText("Reply 101");
+  await expect(lines.last()).toContainText(limitLine);
+  const answered = page.waitForResponse((response) => response.request().method() === "POST");
+  await lines.last().getByRole("button", { name: "Send again" }).click();
+  await answered;
+  await expect(lines.last()).toContainText(limitLine);
+  await expect(lines.last().getByRole("button", { name: "Send again" })).toBeVisible();
+  await page.reload();
+  await expect(lines.last()).toContainText(limitLine);
+  await expect(warning).toBeVisible();
+  expect(await emailsToCustomer()).toHaveLength(100);
+
+  // An internal note isn't emailed, so it has no warning; nor has the sample ticket, which says why.
+  await composer.getByRole("radio", { name: "Internal note" }).check();
+  await expect(warning).toHaveCount(0);
+  await list.getByRole("link", { name: new RegExp(`^${sampleSubject}`) }).click();
+  const sample = page.getByRole("region", { name: sampleSubject });
+  await expect(sample.getByText("Replies to the sample customer aren't emailed.")).toBeVisible();
+  await expect(sample.getByText(/Today's limit/)).toHaveCount(0);
+});
