@@ -812,8 +812,9 @@ still being settled.
   by email, and **every public reply**. No receipt for a ticket a staff member types in, and no separate "solved"
   email (amends Slice 3's "on receipt, public reply and solve").
 - To staff: a new ticket and each customer reply email the assignee, or every staff member when the ticket is
-  unassigned. Each person can turn this off in "Your details"; it is on by default. *(**Open** again, round 6: the
-  owner questions emailing agents about tickets at all.)*
+  unassigned, but only those who switched it on in "Your details". **The switch is off by default** *(owner, round
+  6)*: ChatNow itself is where staff learn about tickets, through a bell with a list of notifications (**open**,
+  round 7: which release brings the bell).
 
 **Sending** (amends EML-03's five attempts)
 
@@ -831,17 +832,25 @@ still being settled.
 
 **Web form** (WEB-01, extends §1g)
 
-- Fields: name (required, at most 100 characters), email, subject (1 to 250) and message (1 to 20,000), the limits
-  of New ticket. Attachments join in 3b, custom fields in Release 5.
+- Fields: first name and surname (both required, saved as the customer's one name, "Tom Baker": customers keep a
+  single Name field), email, subject (1 to 250) and message (1 to 20,000), the limits of New ticket. Attachments
+  join in 3b, custom fields in Release 5.
 - **Confirming**: the emailed link works once, for the 7 days the request is kept. Opening it creates the ticket,
-  shows the reference and sends the receipt.
+  shows the reference and sends the receipt. One click does it: a company mail scanner that opens links may send
+  the request before the person clicks, which is accepted, since they asked to send it.
+- **One more thing** *(owner, round 6)*: the page the link opens also asks for a phone number, optional, with the
+  country dropdown of §1j, whenever the customer has none saved, new customer or not. It shows on any opening of the
+  link, for the 7 days, until a number is saved. It never shows details already saved. The form's name fills an
+  empty customer name but never replaces one a staff member saved. The page is the same for every business, with no
+  off switch; choosing what it asks arrives with custom fields (Release 5).
 - **Limits**: 10 submissions per IP per minute; at most 3 confirmation emails per address per 24 hours, past which
   the page looks the same and the request is held with no email sent. A hidden trap field catches simple bots.
 - **A bot check on the form page** *(owner, 24 Dec)*: **Cloudflare Turnstile** (WEB-01), checked on the server.
   Chosen over Google reCAPTCHA because it is free, usually shows no puzzle, and its terms use visitor data only to
   detect bots; reCAPTCHA sets a Google cookie, against "no third-party trackers" (§4) and "no cookie banner" (§1i).
   The owner creates a free Cloudflare account and adds its two keys in Vercel before the ticket merges; the privacy
-  page names Cloudflare before go-live.
+  page names Cloudflare before go-live. Its box sits above the "Send request" button: it ticks itself for most
+  people and asks for a click when it isn't sure *(confirmed over Google's again, round 6)*.
 
 **What a subdomain opens** (extends §1g)
 
@@ -969,26 +978,36 @@ below stay.
 
 - **Confirm email**: subject "Confirm your request to Acme Support". Body: `You wrote to Acme Support about "Where
   is my parcel". Confirm your email address to send your request:`, a button "Send my request", then "The link works
-  for 7 days, once. If this wasn't you, ignore this email and nothing is sent." **Open** (round 6): the page the
-  link opens, which the owner wants to ask for the customer's details.
+  for 7 days, once. If this wasn't you, ignore this email and nothing is sent."
 - **Receipt**: subject "Where is my parcel [#101]", with "Re: " in front when the ticket came by email. Body: "We've
   got your request and we'll reply by email." then "Your reference is #101. To add anything, reply to this email."
   Signed "Acme Support".
 - **Reply email**: subject "Re: Where is my parcel [#101]". Body: the reply, then "Aisha" and "Acme Support" on two
-  lines. **Open** (round 6): a "Powered by ChatNow" line that a switch in Settings turns on or off.
+  lines.
+- **"Powered by ChatNow" on emails** *(owner, round 6)*: a small last line on the confirm, receipt and reply
+  emails, linking to `chatnow.help`. A switch in Settings, Email turns it off: `Show "Powered by ChatNow" on
+  emails`, on by default. The subdomain's page and the web form always show it. Whether switching it off needs the
+  Pro plan is a Go-live question, as for the chat widget (§1h).
 - **Subdomain changed**, to every staff member: subject "Acme's helpdesk has a new address". Body: "<Owner's name>
   changed the subdomain from acme to acme-help." then "Sign in at acme-help.chatnow.help. The old address takes you
   there for 90 days." then "Your helpdesk's email address is now acme-help@mail.chatnow.help. The old one keeps
   receiving for 90 days."
-- **Web form**: title "Contact Acme"; fields "Your name", "Email", "Subject", "Message"; button "Send request",
-  "Sending request" while busy. Errors: "Enter your name", "Use 100 characters or fewer", "Enter a valid email
+- **Web form**: title "Contact Acme"; fields for the name (two, **open**, round 7: their labels and limits),
+  "Email", "Subject", "Message"; button "Send request", "Sending request" while busy. Errors: "Enter a valid email
   address", "Enter a subject", "Use 250 characters or fewer", "Enter a message", "Keep it under 20,000 characters".
-  **Open** (round 6): which form asks for the name, and the messages for a failed bot check and for too many tries.
+  The bot check box not ticked: "Tick the box to show you're not a robot". Past the limit of 10 sends a minute from
+  one internet address *(owner's words, round 6)*: "There are too many people trying to send us a message from your
+  location. Try again in a minute." **Open** (round 7): the message when the bot check can't be reached.
 - **After sending the form**: title "Check your email to send your request"; "We sent a link to tom@example.com.
   Your request is sent when you open it. The link works for 7 days."
-- **The link, opened again**: title "Request sent"; "This request was already sent. Its reference is #101."
+- **The link, opened**: title "Request sent"; "Your reference is #101. We'll reply by email to tom@example.com."
+  When the customer has no phone number saved, then: heading "One more thing"; field "Phone number (optional)"
+  with the help "In case our emails don't reach you, we'll call or message you instead."; buttons "Save number" and
+  "No thanks"; after saving, "Thanks, we've saved your number."; error "Enter a valid phone number" (§1j).
+- **The link, opened again**: title "Request sent"; "This request was already sent. Its reference is #101.", with
+  "One more thing" below it while no number is saved.
   **An old or unknown link**: title "This link no longer works"; "Send your request again." with a "Contact us"
-  button. The page for the first opening is **open** (round 6).
+  button.
 - **The subdomain's page**: title "Acme", the line "How can we help?", a "Contact us" button, "Sign in" at the top
   right, "Powered by ChatNow" in the footer.
 - **On the ticket**, under each public reply, one of: "Sending"; "Emailed to tom@example.com"; "Not sent" with
@@ -1011,8 +1030,14 @@ below stay.
 - **Settings, Email**: "Your helpdesk's email address", `acme@mail.chatnow.help`, with "Copy" and the help "Email
   sent to this address becomes a ticket, and your replies come from it." "Sender name", with the help "The name
   customers see on your emails." The limit: "You can email customers 100 times a day. 37 used today."
-- **Emails to staff about tickets** (new ticket, customer reply, bounce) and their switch in "Your details":
-  **open** (round 6). The owner's view is that agents are not emailed about tickets: everything is in ChatNow.
+- **Emails to staff about tickets** (new ticket, customer reply, bounce): kept, off by default (above). Their
+  wording and the switch's label are **open** (round 7).
+
+**Asking a customer for their details** *(owner, round 6; **open**, round 7: which part builds it, and its rules)*
+
+- Customers who write in by email never see "One more thing". A button on the customer's page lets an agent email
+  them a link to a form where they fill in their own missing details, when their email address is known to be
+  theirs.
 
 ---
 

@@ -79,7 +79,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 **3a: Email both ways on the built-in address, and the web form**
 - [ ] Settings for the owner: Workspace (name, time zone, subdomain with a 90-day redirect) and Email (built-in address, sender name) (baseline §1g, §1k)
 - [ ] What a subdomain opens: the workspace name, "Contact us" and "Sign in" (baseline §1g, §1k)
-- [ ] Public web form creates a ticket once the sender confirms their email; bot check (Cloudflare Turnstile); rate limits (WEB-01, baseline §1k). *Owner: create a free Cloudflare account and add its two keys in Vercel before merge.*
+- [ ] Public web form creates a ticket once the sender confirms their email, then asks for a phone number; bot check (Cloudflare Turnstile); rate limits (WEB-01, baseline §1k). *Owner: create a free Cloudflare account and add its two keys in Vercel before merge.*
 - [ ] The customer gets a receipt with `[#101]`; public replies are emailed from the built-in address, at most 100 a day; a reply shows whether it was sent, failed or bounced (EML-03, baseline §1k)
 - [ ] An email to the built-in address becomes a ticket; replies thread onto it; a customer reply reopens a Pending, Solved or On-hold ticket (EML-01, EML-02, baseline §1e, §1k)
 - [ ] The Held list: form requests not yet confirmed, automatic replies and mail loops (EML-04, baseline §1k)
@@ -106,7 +106,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 ## Release 5: Work the queue faster (≈ week 6)
 - [ ] Views (starter set + personal/shared) (RUL-01)
 - [ ] Macros (RUL-02)
-- [ ] Custom fields for tickets and customers; admins choose which forms and screens show each one (ADM-03, baseline §1d)
+- [ ] Custom fields for tickets and customers; admins choose which forms and screens show each one, including what the web form's "One more thing" page asks (ADM-03, baseline §1d, §1k)
 - [ ] Bulk update (TKT-06)
 - [ ] Merge tickets (TKT-07) and merge customers; organisations; manual tags (baseline §1e)
 - [ ] Import customers, organisations and tags from a spreadsheet (baseline §1g)
@@ -164,6 +164,7 @@ In that order unless customer conversations say otherwise. Release 11 also bring
 - [ ] Vercel moves from Hobby to Pro (commercial use; jobs that run every minute, so failed emails are retried on a schedule); which Resend plan, or the move to Amazon SES (baseline §1k)
 - [ ] An automatic spam filter for incoming email (none in Release 3, baseline §1k)
 - [ ] Must a paying business verify its own email domain before emailing customers? (optional until then, baseline §1k)
+- [ ] Does switching off "Powered by ChatNow" on emails need the Pro plan? (a free switch until then, baseline §1k)
 
 After go-live: Google, Microsoft and single sign-on for agents and admins; help-centre review and approval, custom domain, machine translation and AI writing help (baseline §1i); a public API, including a conversations API like Zendesk's and webhooks with message text, opt-in (baseline §1h); a record of who viewed what, as a paid extra.
 
