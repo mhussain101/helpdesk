@@ -865,7 +865,10 @@ still being settled.
   only when the sender is that ticket's customer (or, from 3b, one of its CCs). A reply from anyone else, such as a
   colleague the customer forwarded it to, becomes a new ticket from that person, with a history line naming the
   ticket it answered. A reply to a deleted ticket becomes a new ticket.
-- **Open**: what happens to an email that arrives with no sender name, no subject or no message.
+- **An email with gaps still becomes a ticket** (every field stays required on the web form, where we can ask): a
+  missing sender name becomes the part of the address before the @, a missing subject "(No subject)", an empty
+  message "(No message)". The customer's name is otherwise the sender's display name. An email longer than 100,000
+  characters is cut there, with a note saying so.
 - **Held automatically**: automatic replies (out-of-office), delivery-failure notices, anything from the workspace's
   own addresses, email from a staff member's address (reason "From a staff member": creating tickets by forwarding
   waits until customers ask), and a sender past 20 emails in an hour (a loop). No receipt is ever sent in answer to
@@ -916,6 +919,36 @@ still being settled.
 - **Incoming**: a file that is too big or of a type we don't allow is left out, and the message lists what was left
   out and why (§1g). Pasted pictures are kept as attachments; inline images under 5 KB (signature logos) are dropped.
 - Pictures show as thumbnails, other files as a name and size. An attachment can't be deleted until Release 10.
+
+**Customer portal** (WEB-03, WEB-05, extends §1e, §1g and §1i; 3c)
+
+- **Words**: customers see "requests"; staff see "tickets".
+- **Getting a login**: "Sign up" on the customer sign-in page asks for name, email and password, then sends a link
+  that works for 24 hours, as for staff. Anyone may sign up; a customer record is made on confirming if none exists,
+  and someone who already wrote in then sees their earlier requests. Every receipt and reply email carries a "View
+  your request" link, which leads to sign-in or sign-up with the email filled in. Forgot password as for staff
+  (60-minute link). Unfinished sign-ups are deleted after 7 days. Nothing ever reveals whether an email has a login.
+- **Sign-in protection** is the staff rule (§1a): 5 wrong passwords lock the login for 15 minutes, with an email at
+  each lock; 20 failed sign-ins per IP per 15 minutes.
+- **Customer logins are stored in the workspace's own database**, in its data region, apart from staff logins
+  (ADR-0007).
+- **My requests**: the subject, reference, status ("Open", "Awaiting your reply", "Solved": Slice 3) and last
+  update, most recently updated first. Tickets a staff member created for the customer are included; CC'd and
+  deleted ones are not.
+- **A request page**: the public messages only, oldest first, with a reply box. Never internal notes or history
+  lines.
+- **New request**: a button opens the form with their name and email filled in. No confirmation email and no bot
+  check, since they are signed in.
+- **A reply in the portal** behaves exactly like a reply by email: it joins the ticket, reopens it by the rule
+  below, and emails staff. The customer gets no copy by email. Replying to a Solved request is allowed.
+- **Mark as solved** (§1i): a button on any request not yet solved, with no confirm dialog. The request then shows
+  as solved, with a line saying a reply reopens it. Staff are not emailed.
+- **Profile**: name, time zone and password. Not their email (a second email arrives with merging customers,
+  Release 5), and no "delete my account" until Release 10.
+- **What staff see**: the customer page gets one line, whether the customer has a login and since when. "Verify
+  now" and "Resend verification" (§1f) are dropped: a customer can send themselves a new link.
+- **A suspended customer** can still sign in and sees their old requests. Anything new they send is held and looks
+  sent to them, so nothing tells them they are blocked.
 
 **Who may write in**
 

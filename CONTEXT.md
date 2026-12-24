@@ -52,6 +52,18 @@ _Avoid_: Requester (except as the ticket's column name), contact, end user, user
 One customer request and everything said and done about it, numbered #1, #2, … within its workspace without gaps.
 _Avoid_: Case, issue, conversation (kept for chat)
 
+**Request**:
+The customer's word for a ticket. Customers "send a request" and see "My requests"; staff see the same thing as a ticket.
+_Avoid_: Ticket (on anything a customer reads), enquiry, case
+
+**Customer portal**:
+The signed-in part of a workspace's subdomain where a customer sees their own requests, replies to them and marks them as solved.
+_Avoid_: Customer area, account, help centre (the articles, a different thing)
+
+**Customer login**:
+A customer's email and password for one workspace's portal, kept in that workspace's database. The same email in two workspaces is two logins, and neither is a staff login.
+_Avoid_: Account, user, portal account
+
 **Public reply**:
 A message on a ticket meant for the customer. Emailed from Release 3; before that it is labelled "Not emailed".
 _Avoid_: Response, comment

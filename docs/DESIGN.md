@@ -499,8 +499,8 @@ A line in 16 px semibold, a second in 14 px `muted`, and at most one button, cen
 
 ## Words
 
-- The product is **ChatNow** in the logo, page titles (`<title>`, e.g. "Sign in · ChatNow") and emails, until
-  the real name is chosen.
+- The product is **ChatNow** in the logo, page titles (`<title>`, e.g. "Sign in · ChatNow") and emails
+  (decided, baseline §1k).
   "helpdesk" is the ordinary word for what a customer is making ("Let's set up your helpdesk").
 - Sign-up panel: "Every customer conversation in one place", then
   "**Email**, **web form** and **live chat** in one shared inbox",
