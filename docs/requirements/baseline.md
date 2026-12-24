@@ -836,7 +836,11 @@ still being settled.
   shows the reference and sends the receipt.
 - **Limits**: 10 submissions per IP per minute; at most 3 confirmation emails per address per 24 hours, past which
   the page looks the same and the request is held with no email sent. A hidden trap field catches simple bots.
-- **A bot check on the form page** *(owner, 24 Dec)*. **Open**: which service.
+- **A bot check on the form page** *(owner, 24 Dec)*: **Cloudflare Turnstile** (WEB-01), checked on the server.
+  Chosen over Google reCAPTCHA because it is free, usually shows no puzzle, and its terms use visitor data only to
+  detect bots; reCAPTCHA sets a Google cookie, against "no third-party trackers" (§4) and "no cookie banner" (§1i).
+  The owner creates a free Cloudflare account and adds its two keys in Vercel before the ticket merges; the privacy
+  page names Cloudflare before go-live.
 
 **What a subdomain opens** (extends §1g)
 
@@ -855,10 +859,63 @@ still being settled.
   receiving, and the old subdomain keeps redirecting and stays reserved, for 90 days. The owner can switch back to
   it. At most 2 changes in any 30 days.
 
+**Receiving** (EML-01, EML-02; 3a)
+
+- **Which ticket an email joins**: first by the email's own reply headers, then by `[#101]` in the subject, and
+  only when the sender is that ticket's customer (or, from 3b, one of its CCs). A reply from anyone else, such as a
+  colleague the customer forwarded it to, becomes a new ticket from that person, with a history line naming the
+  ticket it answered. A reply to a deleted ticket becomes a new ticket.
+- **Open**: what happens to an email that arrives with no sender name, no subject or no message.
+- **Held automatically**: automatic replies (out-of-office), delivery-failure notices, anything from the workspace's
+  own addresses, email from a staff member's address (reason "From a staff member": creating tickets by forwarding
+  waits until customers ask), and a sender past 20 emails in an hour (a loop). No receipt is ever sent in answer to
+  held or automatic mail.
+- **No automatic spam filter in Release 3.** Resend gives no spam score, and mail forwarded from Gmail or
+  Microsoft 365 is already filtered; "Mark as spam" is the tool. A filter is a Go-live question (Amazon SES has one).
+
 **Held messages** (renames the "suspended queue" of EML-04, §1e and §1g)
 
 - The queue of messages waiting is called **Held**: a web form request not yet confirmed, an automatic reply, a
   mail loop, and from 3b spam and mail from a suspended customer. **Suspended** is kept for customers only.
+- **The Held list**: seen by the owner, and admins from Release 4; never agents. Each row shows the sender, subject,
+  reason and time, with "Make a ticket" and "Delete". Unconfirmed form requests are kept 7 days (§1g), everything
+  else 14, then deleted for good by the daily job. Letting a form request through sends its receipt. Where the list
+  sits in the inbox is for the design session.
+
+**The business's own address and domain** (3b)
+
+- In Settings, Email, the owner or an admin adds a support address (`support@acme.com`) and is told to forward its
+  mail to the built-in address. "Send test email" reports whether the forward arrived. Up to 5 addresses can
+  forward in.
+- The one address replies come from must be on the verified domain **and** have passed the forwarding test, or
+  customers' answers would vanish into the old mailbox.
+- **When a verified domain breaks** (its DNS records are removed), sending falls back to the built-in address with
+  its daily limit, the owner is emailed, and Settings shows which record is missing. The owner or an admin can also
+  remove the domain on purpose, with the same result.
+
+**CCs** (TKT-05; 3b)
+
+- People a customer copies in on an email become CCs on the ticket, each a customer record, created if new. Agents
+  add and remove CCs from the reply box. At most 10 per ticket.
+- CCs are copied on every public reply, not on the receipt. A CC's reply joins the ticket and reopens it. CCs never
+  see the ticket in the portal (§1e).
+
+**Mark as spam and suspending** (extends §1e; 3b)
+
+- Whoever may delete tickets can mark one as spam: the ticket is deleted and its customer suspended. An Undo bar,
+  as for deleting; Undo restores the ticket and lifts the suspension.
+- The customer's page shows "Suspended" with "Lift suspension", and a "Suspend customer" button suspends without a
+  spam ticket. Their other tickets stay as they are. Anything new from them is held, and they are sent nothing.
+
+**Attachments** (TKT-04 as amended by §1h; 3b, the portal in 3c)
+
+- On agent replies and internal notes, incoming emails and the web form. The types, 50 MB a file, 10 per message
+  and 5-minute private links are as decided.
+- **Outgoing**: files travel as real email attachments, up to 20 MB in total for one reply; over that the agent is
+  told before sending. Once the portal exists, bigger files become a link to the request.
+- **Incoming**: a file that is too big or of a type we don't allow is left out, and the message lists what was left
+  out and why (§1g). Pasted pictures are kept as attachments; inline images under 5 KB (signature logos) are dropped.
+- Pictures show as thumbnails, other files as a name and size. An attachment can't be deleted until Release 10.
 
 **Who may write in**
 
