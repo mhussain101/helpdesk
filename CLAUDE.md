@@ -37,9 +37,10 @@ Next.js 16 App Router (`src/app`), TypeScript, Tailwind 4, Drizzle ORM on Postgr
 - `npm run dev`: app on http://localhost:3000, no setup needed
 - `npm run check`: lint + typecheck + unit/integration tests. Run before every commit.
 - `npm run test:e2e`: browser tests. **Never run them on the owner's Mac** (they slow it down) unless the owner asks.
-  CI runs them once the PR is open: a ticket PR runs the tests whose `@TC-…` tag line its diff adds or changes, and
-  each batch PR runs the full suite when it is closed. If one fails, work from the CI log and its `playwright-traces`
-  artifact, push the fix and let CI rerun it. Don't call a ticket PR done until its CI is green.
+  CI runs them once the PR is open: a ticket PR runs the tests its diff adds or changes (not those that only use a
+  shared helper it changed), and each batch PR runs the full suite when it is closed. If one fails, work from the CI
+  log and its `playwright-traces` artifact, push the fix and let CI rerun it. Don't call a ticket PR done until its CI
+  is green.
 
 Locally, Claude Code runs commands in a macOS sandbox. Use these forms so nothing fails and has to be run twice:
 

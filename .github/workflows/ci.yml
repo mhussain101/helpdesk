@@ -2,8 +2,9 @@
 # No secrets and no database server needed: tests use PGlite (Postgres inside Node).
 #
 # Batches (docs/adr/0003-a-daily-batch-into-main.md, amended by 0004 and 0005):
-# - A ticket PR into a batch/* branch runs lint, typecheck, unit tests and only the Playwright tests whose
-#   @TC-… tags its diff adds or changes. The full suite runs once per batch, on the batch PR.
+# - A ticket PR into a batch/* branch runs lint, typecheck, unit tests and only the Playwright tests its
+#   diff adds or changes, picked by their @TC-… tags (scripts/test-scripts/changed-tags.mts). A change to a shared
+#   helper alone picks none. The full suite runs once per batch, on the batch PR.
 # - The batch PR into main is a draft until it is closed, and drafts skip this job. Marking it ready closes it and
 #   runs the full suite.
 # - A closed batch PR can't be merged until that suite passes (ADR 0005). GitHub won't require a check on a private
@@ -96,7 +97,7 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          tags=$(git diff "origin/$BASE_REF...HEAD" -- e2e | grep -E '^\+' | grep -oE '@TC-[0-9]+-[0-9]+' | sort -u | paste -sd'|' -)
+          tags=$(node scripts/test-scripts/changed-tags.mts "origin/$BASE_REF")
           if [ -z "$tags" ]; then
             echo "Ticket PR into $BASE_REF adds or changes no tagged Playwright test: skipping end-to-end tests."
             echo "run=false" >> "$GITHUB_OUTPUT"
