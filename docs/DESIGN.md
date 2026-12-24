@@ -253,7 +253,7 @@ Urgent (a double chevron and "Urgent" in `danger`, 13 px bold); Low and Normal s
 - **Outline button**: the same pill, with a 1.5 px `accent-text` edge and `accent-text` label (hover:
   `accent-text-hover`). Used for "Sign in" on the landing page and "Change email address" on the holding page.
 - Busy labels in use: "Creating workspace", "Signing in", "Sending link", "Setting new password",
-  "Sending the email again", "Saving and sending email".
+  "Sending the email again", "Saving and sending email", "Sending reply" (owner, 24 Dec 2026, #142).
 - **Not available yet** (e.g. "Send the email again" during its one-minute wait): the `busy` grey fill and
   `disabled`, label unchanged, with the reason written under it.
 

@@ -15,6 +15,7 @@ import { AppFrame, EmptyState, ListFooter, Pane } from "@/components/app-frame";
 import { Composer } from "@/components/composer";
 import { CustomerButton, CustomerPanel, type CustomerPanelProps } from "@/components/customer-panel";
 import { DeletedBar } from "@/components/deleted-ticket";
+import { DeliveryLine } from "@/components/delivery-line";
 import { Icon, lockIcon } from "@/components/icon";
 import { ListMenu } from "@/components/list-menu";
 import { DeletedRow, TicketRow } from "@/components/list-rows";
@@ -27,6 +28,7 @@ import { linkClass, pageTitleClass, smallButtonClass } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { frameAccount } from "@/features/app-frame/frame-account";
 import { customerName, getCustomer } from "@/features/customers/customers";
+import { isSampleCustomer } from "@/features/customers/sample-customer";
 import { search } from "@/features/search/search";
 import { searchText } from "@/features/search/search-text";
 import { INBOX_SORTS, INBOX_STATUSES, inboxHref, statusName, type InboxSort, type InboxView } from "@/features/tickets/inbox-view";
@@ -331,7 +333,14 @@ function TicketPage({
           )}
         </ol>
       </div>
-      <Composer key={ticket.id} id={ticket.id} status={ticket.status} threadId="conversation" latest={ticket.thread.at(-1)!.id} />
+      <Composer
+        key={ticket.id}
+        id={ticket.id}
+        status={ticket.status}
+        emailTo={isSampleCustomer(ticket.customer.email) ? null : ticket.customer.email}
+        threadId="conversation"
+        latest={ticket.thread.at(-1)!.id}
+      />
     </>
   );
 }
@@ -343,8 +352,8 @@ const messageLook = {
 };
 
 /**
- * A message in the thread. The customer's own says who typed it in; a public reply says "Not emailed" (until Release
- * 3); an internal note has a lock and the words "Internal note", so the two never differ by colour alone (WS-03).
+ * A message in the thread. The customer's own says who typed it in; a public reply ends with what became of its
+ * email (#142); an internal note has a lock and the words "Internal note", so the two never differ by colour alone (WS-03).
  * as: "div" for a message shown on its own, outside the thread's list (the sample ticket's sheet, #90).
  */
 function Message({
@@ -376,7 +385,7 @@ function Message({
       </p>
       <MessageBody text={entry.body} />
       {entry.type === "customer" && <p className="text-[13px] text-muted">Added by {authors(entry.addedBy)}</p>}
-      {entry.type === "reply" && <p className="text-[13px] text-muted">Not emailed</p>}
+      {entry.type === "reply" && <DeliveryLine messageId={entry.id} delivery={entry.delivery} />}
     </Tag>
   );
 }

@@ -29,9 +29,9 @@ Steps:
    is my parcel`, each with any message. Open Broken lamp and set its Priority to High.
 2. Open the same ticket in a second tab and type `A new lamp is on its way.` as a reply, without adding it.
 3. In the first tab, click "Delete".
-4. In the second tab, click "Add reply".
+4. In the second tab, click "Send reply".
 5. In the first tab, press Tab once, then Enter.
-6. In the second tab, click "Add reply" again, then close that tab.
+6. In the second tab, click "Send reply" again, then close that tab.
 7. In the first tab, reload the page, click "Delete", and reload the page again.
 8. Search for `lamp`, then for `#2`. Click "Clear search" in the search box.
 9. Open Where is my parcel and look at "Other tickets" on the right. Then click "Open customer".

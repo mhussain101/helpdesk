@@ -834,7 +834,8 @@ still being settled.
   links to the request in the portal.
 - **When an email can't be handed to Resend**, we try three times within a few seconds. If all three fail, the reply
   shows that it wasn't sent, with a "Send again" button. Retries on a schedule (1, 5, 15, 30 minutes) come back at
-  go-live, with Vercel Pro.
+  go-live, with Vercel Pro. "Send again" goes to the address the ticket's customer has now, so a corrected address
+  works and a ticket moved off the wrong person never emails them *(owner, 24 Dec, #142)*.
 - **A bounce** (the address doesn't exist, or the mailbox refuses it): the reply shows that it couldn't be delivered,
   the ticket goes back to Open, and the assignee is emailed as for a customer reply.
 - **Emails to staff** carry the customer's message in full and an "Open ticket" button, and come from ChatNow
@@ -1002,7 +1003,8 @@ below stay. *(Held on 24 Dec: `docs/DESIGN.md` "Release 3a screens", and the blo
 - **Reply email**: subject "Re: Where is my parcel [#101]". Body: the reply, then "Aisha" and "Acme Support" on two
   lines.
 - **"Powered by ChatNow" on emails** *(owner, round 6)*: a small last line on the confirm, receipt and reply
-  emails, linking to `chatnow.help`. A switch in Settings, Email turns it off: `Show "Powered by ChatNow" on
+  emails, linking to `chatnow.help`: only the word "ChatNow" is the link, and an email's plain-text version writes it
+  on one line, "Powered by ChatNow: https://chatnow.help" *(owner, 24 Dec, #142)*. A switch in Settings, Email turns it off: `Show "Powered by ChatNow" on
   emails`, on by default. The subdomain's page and the web form always show it. Whether switching it off needs the
   Pro plan is a Go-live question, as for the chat widget (§1h).
 - **Subdomain changed**, to every staff member: subject "Acme's helpdesk has a new address". Body: "<Owner's name>
