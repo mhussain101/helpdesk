@@ -1,6 +1,7 @@
 "use client";
 // The avatar menu (#80, docs/DESIGN.md "Rail and avatar menu"): who you are, your workspace, "Your details" (#81),
-// "Your recent sign-ins" and "Sign out". On a phone the same menu opens from More in the bottom bar. A WAI-ARIA menu button: Enter, Space or
+// "Your recent sign-ins" and "Sign out". On a phone the same menu opens from More in the bottom bar, with Settings
+// (#140) first for the owner, as there is no rail to hold its cog. A WAI-ARIA menu button: Enter, Space or
 // the arrows open it on an item, the arrows, Home and End move, Escape and Tab close it, and focus returns to the
 // button that opened it (./menu.ts).
 import Link from "next/link";
@@ -17,11 +18,14 @@ export type AccountMenuProps = {
   workspaceName: string;
   /** The workspace's address, e.g. acme.chatnow.help. */
   address: string;
+  /** Whether they have Settings (#140): the owner only, until roles arrive. */
+  hasSettings: boolean;
 };
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
 
-export function AccountMenu({ trigger, ...person }: AccountMenuProps & { trigger: "avatar" | "more" }) {
+/** inSettings: a Settings page is open. */
+export function AccountMenu({ trigger, inSettings, ...person }: AccountMenuProps & { trigger: "avatar" | "more"; inSettings: boolean }) {
   const { open, close, box, buttonProps, menuProps } = useMenu();
   const openDetails = useOpenDetails();
 
@@ -68,6 +72,20 @@ export function AccountMenu({ trigger, ...person }: AccountMenuProps & { trigger
             aria-label="Your account"
             className="flex flex-col gap-0.5 border-t border-line pt-2"
           >
+            {trigger === "more" && person.hasSettings && (
+              <MenuItem>
+                <Link
+                  href="/settings"
+                  role="menuitem"
+                  tabIndex={-1}
+                  aria-current={inSettings ? "page" : undefined}
+                  className={`${itemClass} ${inSettings ? "bg-selected-row shadow-[inset_3px_0_0_var(--color-accent-text)]" : ""}`}
+                  onClick={() => close(false)}
+                >
+                  Settings
+                </Link>
+              </MenuItem>
+            )}
             <MenuItem>
               <button
                 type="button"

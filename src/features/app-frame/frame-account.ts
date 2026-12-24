@@ -7,6 +7,7 @@ import { getDb } from "@/db/client";
 import { addressDomain } from "@/features/auth/address-availability";
 import type { DetailsValues } from "@/features/your-details/actions";
 import { getDetails } from "@/features/your-details/your-details";
+import { isOwner } from "@/features/settings/workspace-settings";
 import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
 import { countryFromHeaders } from "@/lib/phone";
 import { initials, staffName } from "./staff-name";
@@ -21,6 +22,7 @@ export async function frameAccount({ staff, workspace }: StaffInWorkspace): Prom
       email: staff.email,
       workspaceName: workspace.name,
       address: `${workspace.slug}.${addressDomain()}`,
+      hasSettings: isOwner(staff),
     },
     // With no phone saved, the country the visitor is in, as onboarding chooses it.
     details: { firstName, surname, country: phone?.country ?? countryFromHeaders(await headers()), number: phone?.number ?? "" },
