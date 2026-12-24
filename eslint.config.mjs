@@ -6,7 +6,8 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   // Workspace routing (#75): only src/features/workspaces opens a workspace database. Pages and actions call
-  // requireWorkspace(), which opens the signed-in person's own. Elsewhere (tests aside) only types may be imported.
+  // requireWorkspace(), which opens the signed-in person's own, and customers' pages requirePublicWorkspace(), which
+  // gives the subdomain's (#141). Elsewhere (tests aside) only types may be imported.
   {
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/db/**", "src/features/workspaces/**", "src/**/*.test.ts"],
@@ -18,7 +19,7 @@ const eslintConfig = defineConfig([
             {
               group: ["@/db/workspaces", "**/db/workspaces", "@/db/workspaces.ts", "**/db/workspaces.ts"],
               allowTypeImports: true,
-              message: "Reach a workspace database through requireWorkspace() in @/features/workspaces/require-workspace.",
+              message: "Reach a workspace database through requireWorkspace() in @/features/workspaces/require-workspace, or on a customer's page requirePublicWorkspace() in @/features/workspaces/public-workspace.",
             },
           ],
         },

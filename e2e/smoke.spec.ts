@@ -2853,6 +2853,61 @@ test("the owner changes the workspace's name and timezone in Settings, and the a
   await expect(menuPane).toBeVisible();
 });
 
+test("a subdomain opens the business's own page for a visitor, and the inbox for its signed-in staff", { tag: "@TC-141-01" }, async ({
+  page,
+  browser,
+}: {
+  page: Page;
+  browser: Browser;
+}) => {
+  const email = `page-${Date.now()}@example.com`;
+  const subdomain = await signUp(page, email);
+  const visitor = await (await browser.newContext({ colorScheme: "dark" })).newPage();
+  const noHelpdesk = visitor.getByRole("heading", { level: 1, name: "There's no helpdesk at this address" });
+
+  // Until the sign-up is verified there is nothing at its subdomain, as at one nobody has.
+  for (const name of [subdomain, `nobody-${Date.now()}`]) {
+    await visitor.goto(site(name));
+    await expect(noHelpdesk).toBeVisible();
+  }
+
+  // Its signed-in owner still gets the inbox.
+  await verify(page, await linkFor(email));
+  await page.goto(site(subdomain));
+  await expect(page).toHaveURL(`${site(subdomain)}/inbox`);
+
+  // A signed-out visitor gets the business's page, with the business and not ChatNow in the browser tab.
+  await visitor.goto(site(subdomain));
+  await expect(visitor.getByRole("heading", { level: 1 })).toHaveText("Smoke Test Co");
+  await expect(visitor).toHaveTitle("Smoke Test Co");
+  await expect(visitor.getByText("How can we help?", { exact: true })).toBeVisible();
+  const contact = visitor.getByRole("link", { name: "Contact us" });
+  await expect(contact).toHaveAttribute("href", "/contact");
+  await expect(visitor.getByRole("contentinfo")).toHaveText("Powered by ChatNow");
+  await expect(visitor.getByRole("contentinfo").getByRole("link", { name: "ChatNow" })).toHaveAttribute("href", "http://localhost:3000");
+
+  // Dark mode, and 320 px wide (what 200% zoom leaves of a 640 px window): everything fits, nothing scrolls sideways.
+  await expect(visitor.locator("body")).toHaveCSS("background-color", "rgb(18, 16, 25)");
+  await visitor.setViewportSize({ width: 320, height: 640 });
+  const signInLink = visitor.getByRole("link", { name: "Sign in" });
+  for (const control of [signInLink, contact]) await expect(control).toBeInViewport({ ratio: 1 });
+  expect((await signInLink.boundingBox())!.height).toBe(44);
+  const chatNow = visitor.getByRole("contentinfo").getByRole("link", { name: "ChatNow" });
+  expect((await chatNow.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await visitor.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+  // "Sign in" is the staff sign-in page, which leads to the inbox.
+  await signInLink.click();
+  await expect(visitor).toHaveURL(`${site(subdomain)}/sign-in`);
+  await signIn(visitor, email);
+  await expect(visitor).toHaveURL(`${site(subdomain)}/inbox`);
+
+  // ChatNow's own address still opens its landing page.
+  await visitor.goto("/");
+  await expect(visitor.getByRole("link", { name: "Create your helpdesk" })).toBeVisible();
+  await expect(visitor).toHaveTitle("ChatNow");
+});
+
 test("a public reply is emailed to the customer, and its line says so, or offers Send again when it couldn't be sent", { tag: "@TC-142-01" }, async ({ page }) => {
   const email = `emailed-${Date.now()}@example.com`;
   const customer = `tom-${Date.now()}@example.com`;
