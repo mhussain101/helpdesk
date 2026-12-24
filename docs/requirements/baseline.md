@@ -910,7 +910,7 @@ still being settled.
 - **The Held list**: seen by the owner, and admins from Release 4; never agents. Each row shows the sender, subject,
   reason and time, with "Make a ticket" and "Delete". Unconfirmed form requests are kept 7 days (§1g), everything
   else 14, then deleted for good by the daily job. Letting a form request through sends its receipt. Where the list
-  sits in the inbox is for the design session.
+  sits in the inbox is for the design session. *(Decided: the Status menu. See "Design session for 3a's screens" below.)*
 
 **The business's own address and domain** (3b)
 
@@ -991,7 +991,7 @@ still being settled.
 Examples use the workspace Acme, the sender name "Acme Support", the customer Tom Baker (`tom@example.com`), the
 agent Aisha and ticket #101, "Where is my parcel". The layout of 3a's new screens (Settings, the subdomain page, the
 web form, the Held list, the delivery line on a reply) is for a short design session before 3a's spec; the words
-below stay.
+below stay. *(Held on 24 Dec: `docs/DESIGN.md` "Release 3a screens", and the block after this one.)*
 
 - **Confirm email**: subject "Confirm your request to Acme Support". Body: `You wrote to Acme Support about "Where
   is my parcel". Confirm your email address to send your request:`, a button "Send my request", then "The link works
@@ -1057,6 +1057,38 @@ below stay.
   "Where is my parcel", couldn't be delivered to tom@example.com. Check the address is right. The ticket is Open
   again.` Each has an "Open ticket" button and ends "You can't answer by replying to this email. To stop these
   emails, open Your details."
+
+**Design session for 3a's screens** *(owner, 24 Dec; where things sit is in `docs/DESIGN.md` "Release 3a screens")*
+
+- **Where Held sits**: the last choice in the inbox's Status menu, under Deleted tickets, for the owner only (and
+  admins from Release 4). Choosing a row opens the whole message, so it can be read before deciding; "Make a
+  ticket" and "Delete" are on the row and above the open message.
+- **Delete on a held message** deletes it for good at once: no dialog and no Undo. A customer whose form request
+  was deleted sees "This link no longer works" when they open their link.
+- **Make a ticket** handles the message as if it had never been held. An email that answers a ticket, from that
+  ticket's customer, joins it and reopens it by the usual rule; anything else becomes a new ticket, whose history
+  says "Priya Shah made the ticket from a held message". Either way that ticket opens. A form request let through
+  still sends its receipt; a held email never gets one. Busy labels: "Making ticket", "Deleting". With no message
+  chosen: "No message open." / "Choose one from the list."
+- **The Settings icon** is at the bottom of the rail, above the avatar; on a phone, under More.
+- **Switching back to the old subdomain counts** as one of the 2 changes in any 30 days. It is done in the same
+  dialog, by typing the old subdomain, which only its own workspace can take while it is reserved.
+- **The Change subdomain dialog** is titled "Change subdomain" and has a "Cancel" button. At the limit it shows
+  only the limit sentence and "Close". After a change the owner lands on the new address's sign-in page with "Your
+  subdomain is now acme-help. Sign in to carry on."
+- **A ticket a customer started** says how it came: the header reads "#101 · created 24 Dec from the web form" or
+  "#101 · created 24 Dec by email", and its first history line "Tom Baker created the ticket from the web form" or
+  "Tom Baker created the ticket by email".
+- **A reply from someone who isn't the ticket's customer** becomes a new ticket with the history line "Sam Lee sent
+  this in reply to ticket #101", the number a link to that ticket.
+- **Under the reply box**: "Emailed to tom@example.com", as above. When today's 100 are used up, in its place:
+  "Today's limit of 100 emails is used up. Your reply is saved, and you can send it again tomorrow." On the sample
+  ticket: "Replies to the sample customer aren't emailed."
+- **Small wording**: Sender name errors "Enter a sender name" and "Use 60 characters or fewer". After "Copy" the
+  button reads "Copied" for 2 seconds. An email cut at 100,000 characters ends "This email was cut at 100,000
+  characters." Sign-up's label "Timezone" becomes "Time zone", as in Settings.
+- **Browser tab titles**: a customer's pages end with the business, not ChatNow: "Acme", "Contact Acme", "Check
+  your email · Acme", "Request sent · Acme", "This link no longer works · Acme". Settings is "Settings · ChatNow".
 
 **Asking a customer for their details** *(owner, rounds 6 and 7; 3b)*
 
