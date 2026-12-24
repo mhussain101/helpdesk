@@ -1,6 +1,7 @@
 // The app's frame (#80, docs/DESIGN.md "The app (Release 2)"): the 72 px rail on the left from 768 px, or the 64 px
 // bottom bar on a phone, around the panes. The rail holds the ChatNow mark, one icon link per area that exists, and
-// the avatar menu; on a phone, More holds the avatar menu's items. "Your details" (#81) opens from that menu.
+// the owner's Settings cog (#140) above the avatar menu; on a phone, More holds the cog and the avatar menu's items.
+// "Your details" (#81) opens from that menu.
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AccountMenu, type AccountMenuProps } from "./account-menu";
@@ -14,8 +15,11 @@ const inboxIcon = "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z";
 export const customersIcon =
   "M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.15a3.5 3.5 0 0 1 0 6.7";
 
-/** The areas of the app (DESIGN "Rail and avatar menu"): only those that exist. */
-type Area = "inbox" | "customers";
+const settingsIcon =
+  "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-2.88 1.2V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-2.91-1.21l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0-1.2-2.88H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.3 7.08l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 2.88 1.2l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0 1.2 2.88H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z";
+
+/** The areas of the app (DESIGN "Rail and avatar menu"): only those that exist. Settings (#140) sits apart from them. */
+type Area = "inbox" | "customers" | "settings";
 
 const areas: { area: Area; label: string; href: string; icon: string }[] = [
   { area: "inbox", label: "Inbox", href: "/inbox", icon: inboxIcon },
@@ -62,28 +66,13 @@ function Frame({ current, account, children }: { current: Area; account: Account
         </svg>
         <ul className="flex flex-col gap-2">
           {areas.map(({ area, label, href, icon }) => (
-            <li key={area} className="group relative">
-              <Link
-                href={href}
-                aria-label={label}
-                aria-current={area === current ? "page" : undefined}
-                className={`flex size-11 items-center justify-center rounded-xl ${
-                  area === current ? "bg-selected-row text-accent-text shadow-[inset_3px_0_0_var(--color-accent-text)]" : "text-muted hover:text-ink"
-                } ${focusRing}`}
-              >
-                <Icon path={icon} />
-              </Link>
-              {/* The tooltip: shown on hover and on keyboard focus; the link's own label is what screen readers hear. */}
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 left-full z-10 ml-3 hidden -translate-y-1/2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[13px] font-semibold whitespace-nowrap text-ink shadow-(--float-shadow) group-hover:block group-has-focus-visible:block"
-              >
-                {label}
-              </span>
+            <li key={area}>
+              <RailLink label={label} href={href} icon={icon} current={area === current} />
             </li>
           ))}
         </ul>
         <span className="flex-1" />
+        {account.hasSettings && <RailLink label="Settings" href="/settings" icon={settingsIcon} current={current === "settings"} />}
         <AccountMenu trigger="avatar" {...account} />
       </nav>
       <div className="flex min-h-0 flex-1 md:gap-4 md:p-4">{children}</div>
@@ -106,16 +95,41 @@ function Frame({ current, account, children }: { current: Area; account: Account
           </Link>
         ))}
         <div className="flex-1">
-          <AccountMenu trigger="more" {...account} />
+          <AccountMenu trigger="more" inSettings={current === "settings"} {...account} />
         </div>
       </nav>
     </div>
   );
 }
 
+/** One icon link in the rail, with its tooltip. */
+function RailLink({ label, href, icon, current }: { label: string; href: string; icon: string; current: boolean }) {
+  return (
+    <div className="group relative">
+      <Link
+        href={href}
+        aria-label={label}
+        aria-current={current ? "page" : undefined}
+        className={`flex size-11 items-center justify-center rounded-xl ${
+          current ? "bg-selected-row text-accent-text shadow-[inset_3px_0_0_var(--color-accent-text)]" : "text-muted hover:text-ink"
+        } ${focusRing}`}
+      >
+        <Icon path={icon} />
+      </Link>
+      {/* The tooltip: shown on hover and on keyboard focus; the link's own label is what screen readers hear. */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 left-full z-10 ml-3 hidden -translate-y-1/2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[13px] font-semibold whitespace-nowrap text-ink shadow-(--float-shadow) group-hover:block group-has-focus-visible:block"
+      >
+        {label}
+      </span>
+    </div>
+  );
+}
+
 /**
  * One pane: a flat card from 768 px; on a phone it fills the screen. list: the 380 px list pane. main: the open item.
- * panel: the 300 px customer panel, only from 1280 px (#88).
+ * panel: the 300 px customer panel, only from 1280 px (#88). menu: Settings' 260 px menu, in the list's place (#140).
  * From 1024 px both show. Under 1024 px one shows at a time beside the rail: the list, or the main pane once an item
  * is open (itemOpen, e.g. a customer's page).
  */
@@ -125,7 +139,7 @@ export function Pane({
   itemOpen = false,
   children,
 }: {
-  kind: "list" | "main" | "panel";
+  kind: "list" | "main" | "panel" | "menu";
   label: string;
   itemOpen?: boolean;
   children: ReactNode;
@@ -133,10 +147,8 @@ export function Pane({
   const widths =
     kind === "panel"
       ? "hidden xl:flex xl:w-75 xl:shrink-0"
-      : kind === "list"
-      ? itemOpen
-        ? "hidden lg:flex lg:w-95 lg:shrink-0"
-        : "w-full lg:w-95 lg:shrink-0"
+      : kind === "list" || kind === "menu"
+      ? `${itemOpen ? "hidden lg:flex" : "w-full"} lg:shrink-0 ${kind === "menu" ? "lg:w-65" : "lg:w-95"}`
       : itemOpen
         ? "min-w-0 flex-1 lg:min-w-115"
         : "hidden min-w-115 flex-1 lg:flex";

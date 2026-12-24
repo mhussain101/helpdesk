@@ -11,6 +11,9 @@ export const fieldBox = (error: ReactNode) =>
     error,
   )}`;
 
+/** On a form inside the app: its fields are 40 px high, 44 px on a phone (DESIGN "Shape and depth"). */
+export const inAppFieldsClass = "[&_input]:h-10 max-md:[&_input]:h-11 [&_select]:h-10 max-md:[&_select]:h-11";
+
 export const labelClass = "text-sm font-semibold text-ink";
 
 /** A screen's one h1 inside the app (DESIGN "Type"): "Inbox", a customer's name, an open ticket's subject. */
@@ -261,6 +264,8 @@ const pillShape = "inline-flex items-center justify-center rounded-full leading-
 const pill = `${pillShape} h-12.5 px-6 text-base`;
 /** The small app button (DESIGN "Shape and depth"): 36 px, in list and pane headers and for Previous and Next; 44 px on a phone. */
 const smallPill = `${pillShape} h-9 px-4 text-sm max-md:h-11`;
+/** The app's main button (DESIGN "Shape and depth"): 40 px, 44 px on a phone. */
+const appPill = `${pillShape} h-10 px-5 text-sm max-md:h-11`;
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-accent-text";
 const primaryLook = `${focusRing} bg-accent text-white transition-[background-color,box-shadow] hover:bg-accent-hover hover:shadow-glow active:translate-y-px active:bg-accent-pressed active:shadow-none motion-reduce:transition-none motion-reduce:hover:shadow-none motion-reduce:active:translate-y-0`;
 const outlineLook = `${focusRing} border-[1.5px] border-accent-text text-accent-text hover:border-accent-text-hover hover:text-accent-text-hover`;
@@ -273,21 +278,24 @@ export const smallButtonClass = (variant: "primary" | "outline") => `${smallPill
 export const dangerButtonClass = `${smallPill} ${focusRing} border-[1.5px] border-danger text-danger hover:border-pill-taken-text hover:bg-pill-taken hover:text-pill-taken-text`;
 /** A list row's outline button, such as Restore: 32 px, 44 px on a phone. */
 export const rowButtonClass = `${pillShape} h-8 px-3.5 text-sm max-md:h-11 ${outlineLook}`;
-const busy = `${pill} ${focusRing} cursor-default bg-busy text-white`;
+const busyLook = `${focusRing} cursor-default bg-busy text-white`;
 
 /**
  * The form's one primary button. While its action runs (pending) it turns grey and says busyLabel
  * ("Creating workspace": the -ing form, no dots or spinner); a second press, or Enter in a field, does nothing.
+ * inApp: 40 px and as wide as its words, as inside the app; on a phone 44 px and full width.
  * waiting: not available yet (e.g. "Send the email again" during its minute): grey and disabled, label unchanged.
  */
 export function SubmitButton({
   pending,
   busyLabel,
   waiting = false,
+  inApp = false,
   children,
 }: {
   pending: boolean;
   busyLabel: string;
+  inApp?: boolean;
   waiting?: boolean;
   children: ReactNode;
 }) {
@@ -299,7 +307,7 @@ export function SubmitButton({
       onClick={(event) => {
         if (pending) event.preventDefault();
       }}
-      className={`w-full ${pending || waiting ? busy : primary}`}
+      className={`${inApp ? `${appPill} w-full md:w-auto` : `${pill} w-full`} ${pending || waiting ? busyLook : primaryLook}`}
     >
       <span aria-live="polite">{pending ? busyLabel : children}</span>
     </button>
@@ -315,14 +323,17 @@ export function ButtonLink({
   return <Link {...link} className={`${variant === "primary" ? primary : outlineButtonClass} ${className}`} />;
 }
 
-/** A message at the top of a card: a confirmation (success), a refusal (danger), or plain information. */
+/**
+ * A message at the top of a card: a confirmation (success), a refusal (danger), or plain information.
+ * role: left out when it is drawn inside a live region that is always on the page.
+ */
 export function Notice({
   tone,
   role,
   children,
 }: {
   tone: "success" | "danger" | "info";
-  role: "status" | "alert";
+  role?: "status" | "alert";
   children: ReactNode;
 }) {
   const colours = { success: "border-success text-success", danger: "border-danger text-danger", info: "border-field-border text-ink" };
