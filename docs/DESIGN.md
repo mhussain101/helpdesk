@@ -13,6 +13,106 @@ If a screen needs something this file doesn't cover, ask the owner and add the a
 
 Friendly and rounded, with one violet accent that means "needs you".
 
+## Who we design for
+
+Four people. Every screen has one **main person**; when needs conflict on that screen, theirs win. Taken from the
+archived PRD (§2 personas, §3 journeys and their user stories) and updated where a later decision in
+`docs/requirements/baseline.md` changed it. The baseline wins if the two disagree. "R5" means Release 5: these lines
+explain who a screen is for and never bring a feature forward.
+
+| Person | Role | Main person on | Good feels like |
+| --- | --- | --- | --- |
+| **Aisha** | Agent | Inbox, ticket, customer panel and page, search, live chat | "I never hunt for anything" |
+| **Priya** | Owner | Sign-up, onboarding, workspace settings, reports, billing | "I set this up in an afternoon and I trust it" |
+| **Marco** | Admin | Agents, groups, fields, views, macros, rules, SLAs, audit log | "I can test a rule before it goes live" |
+| **Tom** | Customer | Web form, chat widget, help centre, customer portal, emails | "Quick answer, and I didn't repeat myself" |
+
+The examples in this file also use a customer called "Priya Shah". She is sample data, not Priya the owner.
+
+### Aisha, agent
+
+- **Who**: a full-time agent who handles 40 to 80 tickets a day, with email and chat at once (up to 3 chats by default).
+- **Needs**: one queue, fast replies, context on the customer, AI drafts she can trust, chats that never drop.
+- **Frustrated by**: switching tabs between tools; colliding with a colleague on the same ticket; retyping the same
+  answers.
+- **Her day**: signs in and goes Online; opens "Unassigned in my group" and picks a ticket; sees if a colleague is
+  already on it; reads the summary; asks for a draft and edits it; previews a macro, then sends; takes a chat,
+  replies, and transfers it with a note; sets another ticket to Pending so the reminder is automatic.
+- **What she wants from each area**:
+  - *Queue*: always know what needs doing, who has it and what to do next. Lists that update themselves, so she
+    never picks up a ticket someone just took (R4). Saved views (R5). Time left on each SLA, most urgent first (R7).
+  - *Ticket*: the conversation, its properties and the customer's recent history side by side, without hunting.
+  - *Reply box*: unmistakable whether she is writing to the customer or her team, so an internal note never leaks.
+    One-click macros for repeat answers (R5). Help articles inserted from the box (R8).
+  - *Search*: find past conversations while a customer is waiting.
+  - *Mistakes*: delete a ticket and get it back. Clear a spam wave or reassign a queue in one go (R5).
+  - *Chat*: chats and tickets in one list; only as many chats as she can handle well; messages that arrive at once and
+    in order; several chats open, each with its customer's history; reconnects by itself (R6).
+  - *Alerts*: assignments, mentions, new chats and SLA breaches reach her when the tab is in the background.
+  - *AI*: drafts, summaries and suggestions that make her faster while she decides what is sent (R9).
+
+### Priya, owner
+
+- **Who**: founder or head of ops at a 12-person ecommerce brand in Manchester. She signs the business up, pays, and
+  is responsible for compliance.
+- **Needs**: set up in an afternoon; know the data is safe; see whether support is getting better.
+- **Frustrated by**: Zendesk setup that takes weeks; an unclear GDPR position; reports she can't trust.
+- **Her journeys**:
+  - *Setting up*: signs up, verifies her email, names the workspace, connects her support address, puts the widget on
+    her site, invites two agents, then sends a test email and a test chat and sees both arrive. Target: sign-up to a
+    working helpdesk in under 15 minutes.
+  - *A data request*: a customer asks to be erased. She finds them, exports their record, erases them, and can prove
+    it was done (R10).
+- **What she wants from each area**:
+  - *Sign-up and onboarding*: finish in one sitting, so her team can answer customers the same day.
+  - *Trust*: no other business can ever see her customers' data. Nobody can change settings or see data their role
+    doesn't allow. A stolen password isn't enough to get in (R4).
+  - *Email*: customers keep using the address they know, and replies come from it and look professional (R3).
+  - *Keeping promises*: urgent customers answered first, on her business hours (R7).
+  - *Data*: old tickets and chats deleted after a period she chooses; every sensitive action recorded (R10).
+  - *Reports*: volumes, response times and SLA results that show if the team is keeping up and where to act (R11).
+
+### Marco, admin
+
+- **Who**: support lead at a SaaS company in Lisbon with 8 agents. He builds the rules.
+- **Needs**: triggers, automations and views that behave predictably; a way to test them; starter rules that just work.
+- **Frustrated by**: rules that loop, overwrite each other or silently skip tickets; no dry run; macro sprawl.
+- **His journey**: adds a "Product area" drop-down and a "VIP" checkbox; builds a rule that raises priority and tells
+  the Escalations group; previews which open tickets it would hit before saving; clones a view, edits its columns and
+  shares it with one group; checks who changed the SLA policy.
+- **What he wants from each area**:
+  - *Starting out*: sensible groups, views, notifications and automations already there, so the first ticket works.
+  - *Team*: agents have access exactly while they work there (R4). Tickets and chats reach the group that can solve
+    them.
+  - *Fields and forms*: capture what routing and reports need, on a form that stays short (R5).
+  - *Rules*: see the count and the matching tickets while editing, with nothing changed until he saves. Copy a rule
+    that works and never break the original (R7).
+  - *Proof*: explain any outcome. Who or what changed a ticket, a rule or an SLA clock, and when.
+  - *Chat widget*: put a branded widget on the site by copying one snippet, without a developer (R6).
+  - *Help centre*: categories customers can browse easily, with internal guides kept internal (R8).
+
+### Tom, customer
+
+- **Who**: buys from Priya's store and contacts support **from his phone**.
+- **Needs**: a quick answer, ideally from an article. If not, a person who already has the context, with his earlier
+  emails and chats in one place.
+- **Frustrated by**: repeating himself; chat that vanishes on reload; no reply for days with no explanation.
+- **His journey**: searches the help centre for "return label" and the article doesn't help; starts the web form and is
+  offered articles as he types; sends it and gets a confirmation with a reference; later opens chat and types straight
+  away; sends a photo; the page reloads and the chat carries on; the agent turns it into a ticket; he follows both in
+  the portal.
+- **What he wants from each area**:
+  - *Web form and email*: a short form with photos attached (R3), and replies that land in the same ticket.
+  - *Portal*: all his requests in one place, and replying there instead of digging through email (R3).
+  - *Chat*: type first, give details only if asked. Keep his place across pages and reloads. Leave a message when
+    nobody is online. No queue position or estimated wait is shown (baseline §1h) (R6).
+  - *Help centre*: fast on a slow phone connection, in the store's branding, in his language, easy to search (R8).
+  - *Honesty*: know when AI helped write a reply, and who handles his data (R9; whether he sees a label is still open,
+    baseline §8).
+
+Two more people use the product but have few screens: the **developer** who adds the widget and webhooks to a
+business's site, and the **platform operator** (baseline §2).
+
 ## Colour
 
 Every value is a token in `src/app/globals.css` (`@theme`). Components use the token, never a hex, and never a
