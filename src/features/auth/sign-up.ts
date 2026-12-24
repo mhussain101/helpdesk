@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Db } from "@/db/client";
 import { member, organization, user } from "@/db/schema";
 import type { Auth } from "@/lib/auth";
+import { DATA_REGION_INVALID, isDataRegion, type DataRegion } from "./data-region";
 import { leakedPasswordError, newPassword } from "./password-rule";
 import type { Mailer } from "@/lib/mailer";
 import { resendExistingAccountEmail } from "./existing-account";
@@ -32,6 +33,10 @@ export const signUpInput = z.object({
     .refine(isTimezone, { error: TIMEZONE_INVALID })
     // Stored as Intl spells it, e.g. europe/berlin as Europe/Berlin. Never UTC: see placeTimezone.
     .transform((tz) => placeTimezone(tz)!),
+  dataRegion: z
+    .string({ error: DATA_REGION_INVALID })
+    .refine(isDataRegion, { error: DATA_REGION_INVALID })
+    .transform((region) => region as DataRegion),
 });
 
 export type SignUpInput = z.input<typeof signUpInput>;
@@ -55,7 +60,7 @@ export async function signUpOwner(
     }
     return { ok: false, fieldErrors };
   }
-  const { email, password, workspaceName, workspaceAddress, timezone } = parsed.data;
+  const { email, password, workspaceName, workspaceAddress, timezone, dataRegion } = parsed.data;
 
   // Before the known-email branch, so a leaked password is refused the same whoever's email it is (#6, #9).
   const leaked = await leakedPasswordError(deps.auth, password);
@@ -65,10 +70,10 @@ export async function signUpOwner(
   if ((await addressAvailability(deps.db, workspaceAddress)) === "taken") return taken();
 
   // Claim the address first, for a known email too (#44): the unique constraint picks one winner of a race, before
-  // any account or email exists.
+  // any account or email exists. It holds the data region too, so a change of email keeps it (#94).
   const workspaceId = crypto.randomUUID();
   try {
-    await deps.db.insert(organization).values({ id: workspaceId, name: workspaceName, slug: workspaceAddress, timezone });
+    await deps.db.insert(organization).values({ id: workspaceId, name: workspaceName, slug: workspaceAddress, timezone, dataRegion });
   } catch (error) {
     if (isUniqueViolation(error)) return taken();
     throw error;

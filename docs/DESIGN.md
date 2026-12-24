@@ -185,6 +185,10 @@ With reduced motion asked for, the 1 px move and the glow transition are dropped
   is available"). The Available / Taken pill sits on the label row, to the right of the label.
   When taken, the field also shows the error "That subdomain is taken".
 
+- **Data region** (#94, baseline §1d; place decided by the owner, 24 Dec 2026): a menu like Timezone and the last field
+  on sign-up, right after it, listing only "EU (Frankfurt)" and "UK (London)". Help text under it: "Where your
+  customers' conversations are stored. You can't change this later."
+
 - **Email field help** (#46, owner 21 Dec 2026): the rest of a provider's domain in `muted` grey inside the field,
   right after what is typed and only while the cursor is at the end; Tab or the right arrow fills it in, Escape hides
   it; screen readers hear "priya@gmail.com suggested. Press Tab to accept." A typo in a finished domain gets a line
@@ -398,8 +402,7 @@ A line in 16 px semibold, a second in 14 px `muted`, and at most one button, cen
 - Sign-up panel: "Every customer conversation in one place", then
   "**Email**, **web form** and **live chat** in one shared inbox",
   "Connects to your own product with **webhooks**",
-  "Your data hosted **in the EU**" (becomes "Your data stored **in the EU or UK**" with the data region ticket,
-  baseline §1d). The panel describes the product at version 1, when selling starts.
+  "Your data stored **in the EU or UK**" (baseline §1d). The panel describes the product at version 1, when selling starts.
 - Bold only the one or two words a reader scans for in a line.
 - Errors say what happened and what to do next, in one or two sentences. Exact sign-up and password wording
   is in the baseline (§1a); use it as written.

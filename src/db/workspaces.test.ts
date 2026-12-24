@@ -1,7 +1,7 @@
 // The workspace directory (#75, ADR-0002) against real Postgres: PGlite in memory for the accounts database and
 // for each workspace database, plus a PGlite folder as on a laptop.
 import { eq, sql } from "drizzle-orm";
-import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -22,17 +22,19 @@ import {
 
 let accounts: Db;
 let eu: ReturnType<typeof memoryServer>;
+let uk: ReturnType<typeof memoryServer>;
 
 beforeEach(async () => {
   accounts = await createPgliteDb("memory://");
   eu = memoryServer();
+  uk = memoryServer();
 });
 
 let workspaceCount = 0;
-async function aWorkspace(): Promise<string> {
+async function aWorkspace(dataRegion?: "eu" | "uk"): Promise<string> {
   const id = crypto.randomUUID();
   workspaceCount += 1;
-  await accounts.insert(organization).values({ id, name: `Acme ${workspaceCount}`, slug: `acme-${id.slice(0, 8)}` });
+  await accounts.insert(organization).values({ id, name: `Acme ${workspaceCount}`, slug: `acme-${id.slice(0, 8)}`, dataRegion });
   return id;
 }
 
@@ -55,6 +57,28 @@ describe("provisioning a workspace", () => {
     expect(await mapRows()).toEqual([record]);
     expect(eu.databaseNames()).toEqual([databaseNameFor(id)]);
     expect(await identityOf(await eu.open(record.databaseName))).toBe(id);
+  });
+
+  it("makes it on the UK connection for a UK workspace, and on the EU one for an EU workspace (#94)", async () => {
+    const [british, european] = [await aWorkspace("uk"), await aWorkspace("eu")];
+    const workspaces = directory({ eu, uk });
+
+    expect(await workspaces.provision(british)).toMatchObject({ workspaceId: british, region: "uk" });
+    expect(uk.databaseNames()).toEqual([databaseNameFor(british)]);
+    expect(eu.databaseNames()).toEqual([]);
+    expect(await identityOf(await workspaces.open(british))).toBe(british);
+
+    expect(await workspaces.provision(european)).toMatchObject({ workspaceId: european, region: "eu" });
+    expect(eu.databaseNames()).toEqual([databaseNameFor(european)]);
+    expect(uk.databaseNames()).toEqual([databaseNameFor(british)]);
+  });
+
+  it("fails for a UK workspace where there is no UK connection, and makes nothing in EU instead (#94)", async () => {
+    const id = await aWorkspace("uk");
+    await expect(directory({ eu }).provision(id)).rejects.toThrow('No database server for region "uk"');
+    await expect(directory({ eu }).open(id)).rejects.toThrow('No database server for region "uk"');
+    expect(eu.databaseNames()).toEqual([]);
+    expect(await mapRows()).toEqual([]);
   });
 
   it("changes nothing when done again, or twice at once", async () => {
@@ -239,9 +263,34 @@ describe("where workspace databases are", () => {
     ).not.toThrow();
   });
 
-  it("takes EU's server from this environment's DATABASE_URL only", () => {
-    expect(Object.keys(serversFromEnv({ DATABASE_URL: "postgresql://a@ep-x.neon.tech/neondb" }))).toEqual(["eu"]);
-    expect(Object.keys(serversFromEnv({}))).toEqual(["eu"]);
-    expect(() => serversFromEnv({ VERCEL: "1" })).toThrow(/DATABASE_URL/);
+  const euUrl = "postgresql://app:secret@ep-frankfurt-pooler.eu-central-1.aws.neon.tech/neondb";
+  const ukUrl = "postgresql://app:secret@ep-london-pooler.eu-west-2.aws.neon.tech/neondb";
+
+  it("takes EU's server from DATABASE_URL and UK's from UK_DATABASE_URL (#94)", () => {
+    expect(Object.keys(serversFromEnv({ VERCEL: "1", DATABASE_URL: euUrl, UK_DATABASE_URL: ukUrl })).sort()).toEqual(["eu", "uk"]);
+  });
+
+  it("refuses to start when a region's connection isn't set, so a deploy fails, naming the setting", () => {
+    expect(() => serversFromEnv({ VERCEL: "1" })).toThrow(/DATABASE_URL is not set/);
+    expect(() => serversFromEnv({ VERCEL: "1", UK_DATABASE_URL: ukUrl })).toThrow(/^DATABASE_URL is not set/);
+    expect(() => serversFromEnv({ VERCEL: "1", DATABASE_URL: euUrl })).toThrow(/^UK_DATABASE_URL is not set/);
+    expect(() => serversFromEnv({ DATABASE_URL: euUrl })).toThrow(/^UK_DATABASE_URL is not set/);
+  });
+
+  it("refuses a UK connection that is the EU server, or an unpooled one to another server", () => {
+    expect(() => serversFromEnv({ DATABASE_URL: euUrl, UK_DATABASE_URL: euUrl.replace("-pooler", "") })).toThrow(/UK_DATABASE_URL.*EU/);
+    expect(() =>
+      serversFromEnv({ DATABASE_URL: euUrl, UK_DATABASE_URL: ukUrl, UK_DATABASE_URL_UNPOOLED: ukUrl.replace("ep-london-pooler", "ep-production") }),
+    ).toThrow(/same server/);
+  });
+
+  it("on a laptop, keeps both regions in folders of their own and never uses a UK connection", async () => {
+    const cwd = mkdtempSync(path.join(tmpdir(), "laptop-"));
+    const servers = serversFromEnv({ UK_DATABASE_URL: ukUrl }, cwd);
+    const [european, british] = [await aWorkspace("eu"), await aWorkspace("uk")];
+    await directory(servers).provision(european);
+    await directory(servers).provision(british);
+    expect(readdirSync(path.join(cwd, ".data", "workspaces"))).toEqual([databaseNameFor(european)]);
+    expect(readdirSync(path.join(cwd, ".data", "workspaces-uk"))).toEqual([databaseNameFor(british)]);
   });
 });

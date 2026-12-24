@@ -5,10 +5,11 @@ import { Card, Field, Pill, SelectField, SubmitButton } from "@/components/ui";
 import { EmailField } from "@/components/email-field";
 import { PasswordField } from "@/components/password-field";
 import { checkAddressAction, signUpAction, type SignUpState } from "@/features/auth/actions";
+import { DATA_REGIONS, preselectDataRegion } from "@/features/auth/data-region";
 import { isTimezone, preselectTimezone, timezoneGroups } from "@/features/auth/timezone";
 import { checkAddress, suggestAddress, TAKEN } from "@/features/auth/workspace-address";
 
-const initial: SignUpState = { fieldErrors: {}, values: { email: "", workspaceName: "", workspaceAddress: "", timezone: "" } };
+const initial: SignUpState = { fieldErrors: {}, values: { email: "", workspaceName: "", workspaceAddress: "", timezone: "", dataRegion: "" } };
 
 /**
  * domain: what subdomains sit under, e.g. chatnow.help. timezones: the IANA names to offer.
@@ -72,6 +73,10 @@ export function SignUpForm({
   const offered = !isTimezone(timezone) || timezones.includes(timezone) ? timezones : [timezone, ...timezones];
   const timezoneOptions = timezoneGroups(offered, now);
 
+  // Pre-selected from the browser's own timezone only, never the address's guess, until the owner picks (#94).
+  const [chosenRegion, setDataRegion] = useState(state.values.dataRegion || null);
+  const dataRegion = chosenRegion ?? preselectDataRegion(browserTimezone);
+
   // Taken on submit (someone else got it first): send the owner straight to the field.
   useEffect(() => {
     if (state.fieldErrors.workspaceAddress) document.getElementById("workspaceAddress")?.focus();
@@ -130,6 +135,16 @@ export function SignUpForm({
           options={timezoneOptions}
           placeholder="Choose a timezone"
           error={timezone === state.values.timezone ? e.timezone : undefined}
+        />
+        <SelectField
+          label="Data region"
+          name="dataRegion"
+          required
+          value={dataRegion}
+          onChange={(event) => setDataRegion(event.target.value)}
+          options={DATA_REGIONS}
+          hint="Where your customers' conversations are stored. You can't change this later."
+          error={e.dataRegion}
         />
         <SubmitButton pending={pending} busyLabel="Creating workspace">
           Create workspace

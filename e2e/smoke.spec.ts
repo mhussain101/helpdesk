@@ -36,11 +36,14 @@ async function linkFor(email: string): Promise<string> {
   return mail.text.match(/https?:\/\/\S+/)![0];
 }
 
-/** The app's workspace databases: locally each is a PGlite folder in .data/workspaces (#75). */
-function workspaceDatabases(): string[] {
-  const dir = path.join(process.cwd(), ".data", "workspaces");
+/** One region's workspace databases: locally each is a PGlite folder in .data/workspaces (#75), UK's in workspaces-uk (#94). */
+function databasesIn(region: "eu" | "uk"): string[] {
+  const dir = path.join(process.cwd(), ".data", region === "uk" ? "workspaces-uk" : "workspaces");
   return existsSync(dir) ? readdirSync(dir).sort() : [];
 }
+
+/** Every region's workspace databases. */
+const workspaceDatabases = () => [...databasesIn("eu"), ...databasesIn("uk")];
 
 /** A computed style of the element, e.g. "rgb(18, 16, 25)" for a colour. */
 const style = (element: Locator, property: "color" | "backgroundColor" | "borderTopColor" | "boxShadow" | "fontFamily") =>
@@ -945,7 +948,7 @@ test("each field on sign-up shows the violet focus ring when reached with Tab, l
     await page.emulateMedia({ colorScheme });
     await page.goto("/sign-up");
     await page.getByRole("heading", { level: 1 }).click();
-    for (const name of ["Work email", "Password", "Workspace name", "Subdomain", "Timezone"]) {
+    for (const name of ["Work email", "Password", "Workspace name", "Subdomain", "Timezone", "Data region"]) {
       const field = page.getByLabel(name, { exact: true });
       // Links and buttons, such as Show password, can come between two fields.
       await expect(async () => {
@@ -1170,7 +1173,7 @@ test("the sign-up page shows the violet panel beside the form on a desktop and a
   const lines = [
     "Email, web form and live chat in one shared inbox",
     "Connects to your own product with webhooks",
-    "Your data hosted in the EU",
+    "Your data stored in the EU or UK",
   ];
 
   // Desktop, 1280 px: the deep violet panel on the left, the form on the right, the words of baseline §1c.
@@ -2672,4 +2675,50 @@ test("an owner deletes a ticket, undoes it, and restores one from Deleted ticket
   expect((await bar.getByRole("button", { name: "Undo" }).boundingBox())!.height).toBe(44);
   await page.getByRole("link", { name: "Back to inbox" }).click();
   await expect(rows).toHaveText([/^Where is my parcel/, new RegExp(`^${sampleSubject}`)]);
+});
+
+test("sign-up pre-selects the data region from the browser's timezone, and the one chosen is where the workspace's database is made", { tag: "@TC-94-01" }, async ({
+  browser,
+}: {
+  browser: Browser;
+}) => {
+  const stamp = Date.now();
+  const british = await (await browser.newContext({ timezoneId: "Europe/London" })).newPage();
+  await british.goto("/sign-up");
+  await expect(british.getByLabel("Data region")).toHaveValue("uk");
+  // Another timezone picked on the form changes nothing: only the browser's own counts.
+  await british.getByLabel("Timezone").selectOption("Europe/Paris");
+  await expect(british.getByLabel("Data region")).toHaveValue("uk");
+
+  const page = await (await browser.newContext({ timezoneId: "Europe/Berlin" })).newPage();
+  await page.goto("/sign-up");
+  const region = page.getByLabel("Data region");
+  await expect(region).toHaveValue("eu");
+  await expect(region.getByRole("option")).toHaveText(["EU (Frankfurt)", "UK (London)"]);
+  await expect(region).toHaveAccessibleDescription("Where your customers' conversations are stored. You can't change this later.");
+
+  // A refused submit keeps the region the owner picked.
+  await region.selectOption("UK (London)");
+  await page.getByLabel("Work email").fill(`regoin-${stamp}@example.com`);
+  await page.getByLabel("Password").fill(password);
+  await page.getByLabel("Workspace name").fill("Region Co");
+  await page.getByLabel("Subdomain").fill("support");
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByText("That subdomain is reserved")).toBeVisible();
+  await expect(region).toHaveValue("uk");
+  await page.getByLabel("Subdomain").fill(`qa-region-${stamp}`);
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+
+  // So does changing the email address. Verifying it makes one database in UK and none in EU.
+  const email = `region-${stamp}@example.com`;
+  await page.getByRole("link", { name: "Change email address" }).click();
+  await page.getByLabel("Email address").fill(email);
+  await page.getByRole("button", { name: "Save and send email" }).click();
+  await expect(page.getByText(email)).toBeVisible();
+  const before = { eu: databasesIn("eu"), uk: databasesIn("uk") };
+  await verify(page, await linkFor(email));
+  await expectInboxOf(page, "Region Co");
+  expect(databasesIn("uk").filter((name) => !before.uk.includes(name))).toHaveLength(1);
+  expect(databasesIn("eu")).toEqual(before.eu);
 });

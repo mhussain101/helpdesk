@@ -37,7 +37,7 @@ const HOME = "203.0.113.7";
 const OTHER = "198.51.100.20";
 
 async function verifiedOwner() {
-  const result = await signUpOwner({ auth, db, mailer }, { email, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London" });
+  const result = await signUpOwner({ auth, db, mailer }, { email, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" });
   if (!result.ok) throw new Error("sign-up failed");
   await db.update(user).set({ emailVerified: true }).where(eq(user.id, result.userId));
 }

@@ -23,7 +23,7 @@ beforeEach(async () => {
   auth = createAuth(db, { mailer, nextjs: false });
 });
 
-const valid = { email: "Priya@Example.com", password: "correct-horse-1", workspaceName: "Acme Support", workspaceAddress: "acme", timezone: "Europe/Berlin" };
+const valid = { email: "Priya@Example.com", password: "correct-horse-1", workspaceName: "Acme Support", workspaceAddress: "acme", timezone: "Europe/Berlin", dataRegion: "eu" };
 
 describe("signUpOwner", () => {
   it("creates the owner, their workspace, and makes them its owner", async () => {
@@ -57,6 +57,25 @@ describe("signUpOwner", () => {
     const result = await signUpOwner({ auth, db, mailer }, { ...valid, timezone });
     expect(result).toEqual({ ok: false, fieldErrors: { timezone: "Choose a timezone from the list" } });
     expect(await db.select().from(organization)).toHaveLength(0);
+  });
+
+  it.each(["eu", "uk"])("saves the chosen data region %j on the workspace (#94)", async (dataRegion) => {
+    await signUpOwner({ auth, db, mailer }, { ...valid, dataRegion });
+    const [workspace] = await db.select({ dataRegion: organization.dataRegion }).from(organization).where(eq(organization.slug, "acme"));
+    expect(workspace).toEqual({ dataRegion });
+  });
+
+  it.each(["us", "UK", "London", "eu ", ""])("refuses %j as a data region, and creates nothing (#94)", async (dataRegion) => {
+    const result = await signUpOwner({ auth, db, mailer }, { ...valid, dataRegion });
+    expect(result).toEqual({ ok: false, fieldErrors: { dataRegion: "Choose a data region from the list" } });
+    expect(await db.select().from(organization)).toHaveLength(0);
+    expect(await db.select().from(user)).toHaveLength(0);
+  });
+
+  it("has a workspace made before sign-up asked in EU (#94)", async () => {
+    await db.insert(organization).values({ id: "older", name: "Older", slug: "older" });
+    const [workspace] = await db.select({ dataRegion: organization.dataRegion }).from(organization);
+    expect(workspace).toEqual({ dataRegion: "eu" });
   });
 
   it("lets the new owner sign in with the same password once verified", async () => {
@@ -122,7 +141,7 @@ describe("signUpOwner", () => {
   });
 
   it("explains each bad field and creates nothing", async () => {
-    const result = await signUpOwner({ auth, db, mailer }, { email: "not-an-email", password: "short", workspaceName: " ", workspaceAddress: "a", timezone: "" });
+    const result = await signUpOwner({ auth, db, mailer }, { email: "not-an-email", password: "short", workspaceName: " ", workspaceAddress: "a", timezone: "", dataRegion: "" });
     expect(result).toEqual({
       ok: false,
       fieldErrors: {
@@ -131,6 +150,7 @@ describe("signUpOwner", () => {
         workspaceName: "Enter your workspace name",
         workspaceAddress: "Use at least 3 characters",
         timezone: "Choose a timezone from the list",
+        dataRegion: "Choose a data region from the list",
       },
     });
     expect(await db.select().from(user)).toHaveLength(0);

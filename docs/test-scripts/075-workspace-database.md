@@ -2,7 +2,8 @@
 Release: R2 · Requirements: TEN-02, ADR-0002, baseline §1d (data separation and region)
 
 Every workspace's customers, tickets, messages and history will live in a Postgres database of its own. Nothing
-changes on screen. Verifying the email makes the workspace's database, in EU, and records it in the accounts
+changes on screen. Verifying the email makes the workspace's database, in the data region chosen on
+sign-up (#94), and records it in the accounts
 database's `workspace_database` table (the workspace directory). A workspace from before this ticket gets its database
 the first time its owner opens the inbox. An unfinished sign-up never has one. If the database can't be made at
 verification, the email still counts as verified and opening the inbox tries again.
@@ -11,7 +12,7 @@ On Vercel the databases sit beside the app's own database in the Neon project, m
 `ws_` and 32 letters and digits. A preview's are on that preview's own Neon branch, never production's. Each holds
 one row in `workspace_identity` naming its workspace, and the app refuses a database that names another. Every
 deployment migrates every workspace database before it goes live, and a failure stops the deployment. Locally each
-workspace database is a folder in `.data/workspaces`.
+workspace database is a folder in `.data/workspaces`, or in `.data/workspaces-uk` for a UK workspace.
 
 The integration tests cover the rest: verifying twice or twice at once, a failed provision followed by first use, two
 workspaces reaching only their own database, a database that missed a deploy being migrated on first use (or refused
@@ -26,17 +27,18 @@ Type: Playwright
 Playwright: a new owner can sign up, verify, sign out and sign back in
 
 Preconditions: Running the app locally (`npm run dev`), signed out. Any fresh address. (The Playwright test is
-TC-0-01's, which also checks the `.data/workspaces` folders as below.)
+TC-0-01's, which also checks the folders as below.)
 
 Steps:
-1. Note the folders in `.data/workspaces` (there may be none yet).
+1. Note the folders in `.data/workspaces` and `.data/workspaces-uk` (there may be none yet).
 2. Sign up with the address. Don't open the link yet.
-3. Check `.data/workspaces`.
+3. Check both folders.
 4. Open the link from `.data/emails`, and go through "Set up your helpdesk" to the inbox.
-5. Check `.data/workspaces`.
-6. Sign out, sign in again and open the inbox. Check `.data/workspaces`.
+5. Check both folders.
+6. Sign out, sign in again and open the inbox. Check both folders.
 
-Expected: Step 3 shows the same folders as step 1. Step 5 shows one new folder, named `ws_…`. Step 6 shows the same
+Expected: Step 3 shows the same folders as step 1. Step 5 shows one new folder, named `ws_…`, in
+`.data/workspaces-uk` if Data region was UK (London), else in `.data/workspaces`. Step 6 shows the same
 folders as step 5.
 
 ## TC-75-02 — Verifying the email makes one database, on the preview's own Neon branch
@@ -46,7 +48,7 @@ Preconditions: Owner only, with access to the Neon project. The PR's Vercel prev
 e.g. qa+r{N}-tc7502@<test mailbox>. Workspace name and address qa-r{N}-tc7502.
 
 Steps:
-1. On the preview, sign up with the address. Don't open the email yet.
+1. On the preview, sign up with the address, with "EU (Frankfurt)" as the data region. Don't open the email yet.
 2. In Neon, open the preview's branch. In its SQL Editor, on `neondb`, run
    `select o.slug, d.* from organization o left join workspace_database d on d.workspace_id = o.id where o.slug = 'qa-r{N}-tc7502';`
 3. Open the "Confirm your email address" email and click its link.

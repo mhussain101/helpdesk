@@ -34,7 +34,7 @@ const password = "correct-horse-1";
 
 /** A verified owner, signed in: the Cookie header their browser now sends. */
 async function signedIn(): Promise<Headers> {
-  const result = await signUpOwner({ auth, db, mailer }, { email, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London" });
+  const result = await signUpOwner({ auth, db, mailer }, { email, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" });
   if (!result.ok) throw new Error("sign-up failed");
   await db.update(user).set({ emailVerified: true }).where(eq(user.id, result.userId));
   const { headers } = await auth.api.signInEmail({ body: { email, password }, returnHeaders: true });

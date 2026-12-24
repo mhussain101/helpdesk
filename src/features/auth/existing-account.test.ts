@@ -41,8 +41,8 @@ beforeEach(async () => {
 afterEach(() => vi.useRealTimers());
 
 const email = "priya@example.com";
-const owner = { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London" };
-const stranger = { email: "Priya@Example.com", password: "another-password-9", workspaceName: "Taken Name", workspaceAddress: "taken-name", timezone: "Europe/London" };
+const owner = { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" };
+const stranger = { email: "Priya@Example.com", password: "another-password-9", workspaceName: "Taken Name", workspaceAddress: "taken-name", timezone: "Europe/London", dataRegion: "eu" };
 
 async function signUp(input: SignUpInput) {
   const result = await signUpOwner({ auth, db, mailer }, input);
@@ -61,7 +61,7 @@ async function verifiedOwner() {
 describe("signing up with an email that already has an account", () => {
   it("is told a taken subdomain is taken, like anyone else", async () => {
     await verifiedOwner();
-    const again = await signUpOwner({ auth, db, mailer }, { ...stranger, workspaceAddress: "acme", timezone: "Europe/London" });
+    const again = await signUpOwner({ auth, db, mailer }, { ...stranger, workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" });
     expect(again).toEqual({ ok: false, fieldErrors: { workspaceAddress: "That subdomain is taken" } });
   });
 
@@ -75,7 +75,7 @@ describe("signing up with an email that already has an account", () => {
 
     // The address the stranger typed is held, as for any sign-up: the live check and others see it taken.
     expect(await addressAvailability(db, "taken-name")).toBe("taken");
-    const other = await signUpOwner({ auth, db, mailer }, { email: "tom@example.com", password: "correct-horse-2", workspaceName: "Taken Name", workspaceAddress: "taken-name", timezone: "Europe/London" });
+    const other = await signUpOwner({ auth, db, mailer }, { email: "tom@example.com", password: "correct-horse-2", workspaceName: "Taken Name", workspaceAddress: "taken-name", timezone: "Europe/London", dataRegion: "eu" });
     expect(other).toEqual({ ok: false, fieldErrors: { workspaceAddress: "That subdomain is taken" } });
 
     // The existing account is unchanged: its password, its one workspace and nobody added to the held one.

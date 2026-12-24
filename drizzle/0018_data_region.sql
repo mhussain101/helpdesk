@@ -1,0 +1,1 @@
+ALTER TABLE "organization" ADD COLUMN "data_region" text DEFAULT 'eu' NOT NULL;

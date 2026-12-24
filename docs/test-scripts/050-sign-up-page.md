@@ -21,7 +21,7 @@ Steps:
 
 Expected: Step 1 shows the deep violet panel on the left (480 px) with the white ChatNow logo, "Every customer
 conversation in one place" and three ticked lines: "**Email**, **web form** and **live chat** in one shared inbox",
-"Connects to your own product with **webhooks**", "Your data hosted **in the EU**". On the right, "Already with us?
+"Connects to your own product with **webhooks**", "Your data stored **in the EU or UK**". On the right, "Already with us?
 Sign in" at the top right, the centred title "Let's set up your helpdesk" with no line under it, then the form's card.
 Step 2 shows a green outlined "Available" pill with a tick at the right of the "Subdomain" label, and
 "qa-r{N}-tc5001.chatnow.help is available" under the field. Step 3 shows the logo and "Already with us? Sign in" on
