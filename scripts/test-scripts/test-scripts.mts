@@ -122,7 +122,7 @@ function fieldValues(lines: string[]): Record<Field, string> {
 
 export type SourceFile = { file: string; text: string };
 
-type PlaywrightTest = { where: string; title: string; caseIds: string[] };
+type PlaywrightTest = { where: string; firstLine: number; lastLine: number; title: string; caseIds: string[] };
 
 /**
  * What is wrong between the scripts and the Playwright specs, as one line per problem; empty when they agree.
@@ -175,6 +175,22 @@ export function checkTestScripts(scriptFiles: SourceFile[], specFiles: SourceFil
   return problems;
 }
 
+/**
+ * The cases whose Playwright test a diff changes anywhere, from its tag line to its last step. `diff` is the spec's
+ * own `git diff --unified=0`. A change outside every test, such as to a shared helper, names no case.
+ */
+export function changedCaseIds(spec: SourceFile, diff: string): string[] {
+  const hunks = [...diff.matchAll(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm)].map(([, start, count = "1"]) => {
+    const first = Number(start);
+    // Lines only removed: git gives the line before them, so a test holds the gap if it has the lines on both sides.
+    return count === "0" ? { from: first + 1, to: first } : { from: first, to: first + Number(count) - 1 };
+  });
+  const changed = findPlaywrightTests(spec).filter((test) =>
+    hunks.some(({ from, to }) => test.firstLine <= to && from <= test.lastLine),
+  );
+  return [...new Set(changed.flatMap((test) => test.caseIds))].sort();
+}
+
 const testCalls = new Set(["test", "test.only", "test.skip", "test.fixme", "test.fail"]);
 
 /** Every test("title", { tag }, …) call in a spec, with the TC IDs among its tags. */
@@ -185,8 +201,10 @@ function findPlaywrightTests({ file, text }: SourceFile): PlaywrightTest[] {
     if (ts.isCallExpression(node) && testCalls.has(node.expression.getText(source))) {
       const [title, details] = node.arguments;
       if (title && ts.isStringLiteralLike(title)) {
-        const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
-        tests.push({ where: `${file}:${line}`, title: title.text, caseIds: tagsOf(details).flatMap(caseIdOf) });
+        const firstLine = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+        const lastLine = source.getLineAndCharacterOfPosition(node.getEnd()).line + 1;
+        const caseIds = tagsOf(details).flatMap(caseIdOf);
+        tests.push({ where: `${file}:${firstLine}`, firstLine, lastLine, title: title.text, caseIds });
       }
     }
     ts.forEachChild(node, visit);
