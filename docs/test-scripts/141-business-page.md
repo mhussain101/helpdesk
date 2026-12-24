@@ -52,6 +52,21 @@ Expected: Step 1 shows ChatNow's landing page. Step 2 shows the page titled "qa-
 qa-tc14102b. Step 3 opens a "not found" page (the form comes with #144). Step 4 shows the page titled "qa-tc14102b".
 Step 5 opens the inbox of qa-tc14102b.
 
+## TC-141-04 — On a preview, "There's no helpdesk at this address" leads back to choosing a subdomain
+Type: Manual only
+
+Preconditions: The PR's Vercel preview. An account made on it but not verified, with subdomain qa-tc14104. A new
+private window.
+
+Steps:
+1. In the private window, open the preview's /sign-in, enter qa-tc14104 as Subdomain and click "Continue".
+2. Open the preview's address, without anything after it.
+3. Click "Go to" with the preview's address.
+4. Click "Use another subdomain".
+
+Expected: Step 1 opens a sign-in page. Step 2 shows "There's no helpdesk at this address". Step 3 opens the sign-in page
+again. Step 4 asks for the subdomain.
+
 ## TC-141-03 — The page on a phone, at 200% zoom, light and dark
 Type: Manual only
 

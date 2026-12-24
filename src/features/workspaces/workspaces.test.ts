@@ -189,4 +189,11 @@ describe("the public way in, for a visitor with no staff session (#141)", () => 
     await verifyLink({ auth, db, workspaces }, { token: owner.token });
     expect(await findPublicWorkspace({ db, workspaces }, "acme")).toMatchObject({ workspace: { id: owner.workspaceId } });
   });
+
+  it("finds nothing at a subdomain held by a sign-up whose email already has an account (#44)", async () => {
+    const owner = await signUp("priya@example.com", "acme");
+    await verifyLink({ auth, db, workspaces }, { token: owner.token });
+    await signUp("priya@example.com", "bolt");
+    expect(await findPublicWorkspace({ db, workspaces }, "bolt")).toBeNull();
+  });
 });

@@ -16,7 +16,7 @@ function chatNowUrl(): string {
  * business: its name in the top bar, a link to its page; left out on that page itself, where the name is the title.
  * centred: the title and content sit in the middle of the space between the bar and the footer.
  */
-export function CustomerPage({
+export function PublicPage({
   title,
   business,
   centred = false,
@@ -33,7 +33,7 @@ export function CustomerPage({
         {business && (
           <Link
             href="/"
-            className="min-w-0 rounded-sm font-semibold text-ink [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+            className="flex min-h-11 min-w-0 items-center rounded-sm font-semibold text-ink [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
           >
             {business}
           </Link>
@@ -48,7 +48,7 @@ export function CustomerPage({
       </main>
       <footer className="px-4 py-6 text-center text-[13px] text-muted">
         Powered by{" "}
-        <a href={chatNowUrl()} className={linkClass}>
+        <a href={chatNowUrl()} className={`${linkClass} inline-block py-1`}>
           ChatNow
         </a>
       </footer>

@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { CustomerPage } from "@/components/customer-page";
 import { Logo } from "@/components/logo";
+import { PublicPage } from "@/components/public-page";
 import { ButtonLink, PageTitle } from "@/components/ui";
 import { isStaffHere } from "@/features/auth/current-user";
 import { currentSite } from "@/features/tenancy/current-site";
@@ -35,13 +35,13 @@ async function BusinessPage() {
   const { workspace } = await requirePublicWorkspace();
   if (await isStaffHere()) redirect("/inbox");
   return (
-    <CustomerPage title={workspace.name} centred>
+    <PublicPage title={workspace.name} centred>
       <p className="mt-4 text-lg text-muted md:text-xl">How can we help?</p>
       {/* The web form's address: "not found" until the form's own ticket (#144). */}
       <ButtonLink href="/contact" variant="primary" className="mt-8 min-w-50">
         Contact us
       </ButtonLink>
-    </CustomerPage>
+    </PublicPage>
   );
 }
 
