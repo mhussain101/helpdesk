@@ -791,6 +791,11 @@ still being settled.
 - **Own domain is optional.** A new workspace's emails to customers go from its built-in address at once:
   "Acme Support <acme@mail.chatnow.help>". Until the business verifies its own domain, a workspace can send at most
   **100 customer emails a day**, which protects the shared domain from someone who signs up to send spam.
+- **What counts** *(round 8)*: the 100 counts only emails an agent causes: public replies and, from 3b, "ask for
+  details". The automatic ones, the confirm email and the receipt, have their own limit of **200 a day** per
+  workspace, so nobody can use up a business's replies by filling in its form. Past the 200, a form request is held
+  with no confirm email, and an emailed ticket is still made but gets no receipt. Both counts start again at
+  midnight in the workspace's time zone. "37 used today" in Settings counts the replies.
 - **Send from your own domain** (3b): a section of Settings, Email, where the owner or an admin enters the domain,
   sees the DNS records to add, and presses "Check now"; ChatNow does the checking and shows what is still missing.
   One domain per workspace. Once it passes, emails go from the business's own address and the daily limit goes.
@@ -884,6 +889,9 @@ still being settled.
   only when the sender is that ticket's customer (or, from 3b, one of its CCs). A reply from anyone else, such as a
   colleague the customer forwarded it to, becomes a new ticket from that person, with a history line naming the
   ticket it answered. A reply to a deleted ticket becomes a new ticket.
+- **An email to an address no workspace owns** (a mistyped built-in address, or an old one after its 90 days) is
+  dropped with no answer *(round 8)*: answering strangers would let spammers use ChatNow to send mail to forged
+  senders.
 - **An email with gaps still becomes a ticket** (every field stays required on the web form, where we can ask): a
   missing sender name becomes the part of the address before the @, a missing subject "(No subject)", an empty
   message "(No message)". The customer's name is otherwise the sender's display name. An email longer than 100,000
