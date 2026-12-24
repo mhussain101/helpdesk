@@ -170,7 +170,7 @@ export function EmptyState({
       <span className="inline-flex size-12 items-center justify-center rounded-full bg-pill-new text-pill-new-text">
         <Icon path={icon} />
       </span>
-      <p className="text-base font-semibold text-ink">{title}</p>
+      <p className="max-w-full text-base font-semibold text-ink [overflow-wrap:anywhere]">{title}</p>
       {children && <p className="max-w-70 text-sm text-muted">{children}</p>}
       {action && <div className="mt-2">{action}</div>}
     </div>

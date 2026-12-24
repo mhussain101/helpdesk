@@ -17,6 +17,6 @@ export default function CustomerPage({ params, searchParams }: { params: Params;
 }
 
 async function Customer({ params, searchParams }: { params: Params; searchParams: Search }) {
-  const [{ id }, { page }] = await Promise.all([params, searchParams]);
-  return <CustomersScreen id={id} page={typeof page === "string" ? page : undefined} />;
+  const [{ id }, { page, q }] = await Promise.all([params, searchParams]);
+  return <CustomersScreen id={id} page={typeof page === "string" ? page : undefined} q={typeof q === "string" ? q : undefined} />;
 }

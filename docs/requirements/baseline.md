@@ -200,6 +200,10 @@ decisions are in `docs/DESIGN.md` ("The app (Release 2)") and change the points 
 - Search: one box in the list header, always on screen *(design, 21 Dec)*. Matches ticket number (`12` or `#12`), subject, message text including
   internal notes, and customer name and email. Results grouped as Tickets and Customers; deleted tickets never
   appear. Postgres's own search, no new service.
+  *(owner, 24 Dec)* Results show as you type, after a short pause; Enter searches at once. A ticket matches when every
+  word is somewhere in its subject and messages, in any order, ignoring case; the start of a word is enough ("refu"
+  finds "refunds", "fund" doesn't). A customer matches on any part of their name or email. Tickets come most recently
+  updated first, with an exact ticket number on top, Solved ones too; customers A to Z. Each group shows its first 50.
 - Deleted tickets: a list with restore, showing "Deleted for good in N days". Deleting has no confirm dialog:
   an alert bar offers Undo *(design, 21 Dec)*. After 30 days the daily job (#47)
   deletes the ticket, its messages and its history for good.

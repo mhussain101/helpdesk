@@ -1,0 +1,56 @@
+// The rows of the list pane (docs/DESIGN.md "The list pane"), as the inbox, the Customers list and search results
+// (#91) show them.
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { customerName, type CustomerRow as Customer } from "@/features/customers/customers";
+import { ticketTime, type InboxRow } from "@/features/tickets/tickets";
+import { PriorityMark, StatusBadge } from "./ticket-marks";
+
+function RowLink({ href, selected, className, children }: { href: string; selected: boolean; className: string; children: ReactNode }) {
+  return (
+    <li>
+      <Link
+        href={href}
+        aria-current={selected ? "page" : undefined}
+        className={`flex flex-col justify-center px-4 py-2.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text ${
+          selected ? "bg-selected-row shadow-[inset_3px_0_0_var(--color-accent-text)]" : "hover:bg-selected-row"
+        } ${className}`}
+      >
+        {children}
+      </Link>
+    </li>
+  );
+}
+
+/** A ticket, 76 px: the subject and time, then "#132 · " and `children`, the priority and the status. */
+export function TicketRow({ row, href, selected, timezone, children }: { row: InboxRow; href: string; selected: boolean; timezone: string; children: ReactNode }) {
+  return (
+    <RowLink href={href} selected={selected} className="min-h-19 gap-1">
+      <span className="flex items-baseline justify-between gap-3">
+        <span className="truncate text-sm font-semibold text-ink">{row.subject}</span>
+        <time dateTime={row.updatedAt.toISOString()} className="shrink-0 text-[13px] text-muted">
+          {ticketTime(row.updatedAt, timezone)}
+        </time>
+      </span>
+      <span className="flex items-center justify-between gap-3">
+        <span className="truncate text-[13px] text-muted">
+          #{row.number} · {children}
+        </span>
+        <span className="flex shrink-0 items-center gap-2">
+          <PriorityMark priority={row.priority} />
+          <StatusBadge status={row.status} />
+        </span>
+      </span>
+    </RowLink>
+  );
+}
+
+/** A customer, 64 px: their name (or email), then their email. */
+export function CustomerRow({ row, href, selected }: { row: Customer; href: string; selected: boolean }) {
+  return (
+    <RowLink href={href} selected={selected} className="min-h-16 gap-0.5">
+      <span className="truncate text-sm font-semibold text-ink">{customerName(row)}</span>
+      <span className="truncate text-[13px] text-muted">{row.email}</span>
+    </RowLink>
+  );
+}

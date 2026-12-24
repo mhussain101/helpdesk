@@ -36,13 +36,24 @@ export function inboxView(asked: { status?: string; sort?: string }): InboxView 
   };
 }
 
-/** The inbox at this status, sort and page, with this ticket open. Defaults are left out: the plain inbox is "/inbox". */
-export function inboxHref(view: InboxView & { page?: number }, ticketId?: string): string {
+/** The page a URL asks for: 1 for none, or for anything that isn't a page number. */
+export function askedPage(page: string | undefined): number {
+  const number = page === undefined ? 1 : Number(page);
+  return Number.isInteger(number) && number >= 1 ? number : 1;
+}
+
+/**
+ * The inbox at this status, sort and page, with this ticket open, or this customer when a search found them (#91).
+ * q: the search shown in place of the list; the rest stays beside it, for Clear search to go back to. Defaults are
+ * left out: the plain inbox is "/inbox".
+ */
+export function inboxHref(view: InboxView & { page?: number; q?: string }, open?: string | { customer: string }): string {
   const query = new URLSearchParams();
   if (view.status) query.set("status", inUrl(view.status));
   if (view.sort !== DEFAULT_VIEW.sort) query.set("sort", view.sort);
   if (view.page && view.page > 1) query.set("page", String(view.page));
-  const path = ticketId ? `/inbox/${ticketId}` : "/inbox";
+  if (view.q) query.set("q", view.q);
+  const path = !open ? "/inbox" : typeof open === "string" ? `/inbox/${open}` : `/inbox/customers/${open.customer}`;
   return query.size ? `${path}?${query}` : path;
 }
 
