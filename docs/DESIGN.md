@@ -328,6 +328,11 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   email (ignoring case) is refused under the field: "Another customer has that email." with a link to that
   customer. After adding, the sheet closes, the new customer is selected in the list and their page opens with
   "No tickets yet" and New ticket.
+- **Reply to a sample ticket** (#90, baseline §1e) opens by itself over the inbox, once, straight after the owner's
+  onboarding: the sentence "See how answering a customer works before real tickets come in. Write a reply and add it.
+  Everything is saved on the ticket.", the sample message as the thread shows it ("Added by ChatNow"), a **Reply** box
+  and **Add reply** (the sheet's primary button, under the box, with no status menu and no "Replies aren't emailed
+  yet."), then **Open ticket** and **Close** at the bottom, both outline. Add reply opens the ticket.
 
 ### Search
 

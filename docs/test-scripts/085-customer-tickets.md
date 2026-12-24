@@ -33,8 +33,8 @@ Steps:
 
 Expected: Step 2 shows "Tickets" with a New ticket button beside it and "No tickets yet". Step 3 opens the New ticket
 form with `sam@example.com` filled in, "Known customer: **Sam Lee**" in green straight away and no Customer name field;
-the new ticket then opens, and Back shows it in a table on Sam's page. After step 4 the table reads #4 Refund for order
-1042, #3 Change my address, #2 Where is my order?, each with a New badge and a date and time like "23 Dec 2026, 09:31";
+the new ticket then opens, and Back shows it in a table on Sam's page. After step 4 the table reads #5 Refund for order
+1042, #4 Change my address, #3 Where is my order? (the sample ticket is #1 and Alex's is #2), each with a New badge and a date and time like "23 Dec 2026, 09:31";
 Alex's question isn't there. Step 5 puts Tickets beside Details on the wide window, and under it again at 1280 px.
 Step 6 opens the ticket; back on Sam's page it is still last, now with a Solved badge. Step 7 shows the tickets as a
 list in the same order, each with its number, time and badge; the form fills the screen with Sam already recognised;

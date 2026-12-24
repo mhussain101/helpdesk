@@ -37,7 +37,8 @@ field, "Back", "Skip" and "Next". Step 5 opens the same phone step there, with t
 "Enter a valid phone number" and stays on the step. Step 7 shows the same message for the United Kingdom, then opens
 "Step 3 of 3", "How many people will answer customers at qa-r{N}-tc7701?" with 1, 2–5, 6–10, 11–25 and 26+. Step 8:
 "Go to your inbox" is greyed out until a size is chosen; Back shows the German flag, "+49" and "030 1234567", then
-"Priya" and "Shah". Step 9 opens the inbox. Step 10 opens the inbox in both browsers.
+"Priya" and "Shah". Step 9 opens the inbox, with "Reply to a sample ticket" over it (#90): click "Close". Step 10
+opens the inbox in both browsers.
 
 ## TC-77-02 — The phone field works on a real phone, and Skip saves no number
 Type: Manual only
@@ -88,4 +89,4 @@ Steps:
 3. Sign out and sign in again.
 
 Expected: Step 1 opens "Set up your helpdesk" at "Step 1 of 3", not the inbox. Step 2 ends in the inbox with the
-workspace as before. Step 3 opens the inbox straight away.
+workspace as before and, if it had no tickets yet, "Reply to a sample ticket" over it (#90). Step 3 opens the inbox straight away.

@@ -4,7 +4,7 @@ Release: R2 · Requirements: TKT-01, TKT-02, baseline §1d, §1e
 The open ticket's header is editable. Under the subject sit three menus, 36 px in a row (full width and 44 px on a
 phone): **Status** (Open, Pending, On-hold, Solved, with New only while the ticket is still New; never Closed),
 **Priority** (Low, Normal, High, Urgent) and **Assignee** ("Unassigned" and the workspace's staff). Each saves as
-soon as a value is chosen. **Edit**, on the "#1 · created …" line, turns the subject into a field in place: Enter or
+soon as a value is chosen. **Edit**, on the "#2 · created …" line, turns the subject into a field in place: Enter or
 "Save subject" saves it (1 to 250 characters: "Enter a subject", "Use 250 characters or fewer"), Escape or "Cancel"
 leaves it as it was. Each change adds one line to the thread, like "**Priya Shah** changed status from **New** to
 **Pending** · 23 Dec 2026, 09:31" (and "changed priority / assignee / subject from … to …"), and moves the ticket's
@@ -41,7 +41,7 @@ Normal and offers Low, Normal, High and Urgent; Assignee shows you and offers Un
 Lee's message and "<you> created the ticket · …". Step 3 saves at once, with no button to press: the thread ends with
 "**<you>** changed status from **New** to **Pending** · <date and time>" (written like "23 Dec 2026, 09:31"), the
 list row's badge says Pending, and the Status menu no longer offers New. Step 4 adds "<you> changed priority from
-Normal to Urgent · …" and "<you> changed assignee from <you> to Unassigned · …"; the row shows "Urgent" and "#2 · Sam
+Normal to Urgent · …" and "<you> changed assignee from <you> to Unassigned · …"; the row shows "Urgent" and "#3 · Sam
 Lee · Unassigned". Step 5 adds no line: after the reload there are still three "changed" lines, and the menus show
 Pending, Urgent and Unassigned. Step 6: Edit turns the title into a field labelled Subject holding "Can't sign in",
 with the cursor in it, and "Save subject" and "Cancel" under it; "Enter a subject" shows under the empty field, then

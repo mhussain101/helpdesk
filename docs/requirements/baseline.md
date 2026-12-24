@@ -256,6 +256,13 @@ differ. Each later release still has its own grilling; these are the starting po
   customer works before real tickets come in. Write a reply and add it. Everything is saved on the ticket." beside
   the sample ticket's message and a reply box with "Add reply"; "Close" and "Open ticket" at the foot. Adding a
   reply is an ordinary public reply (status Pending by default) and opens the ticket; Close changes nothing.
+- *(owner, 23 Dec, #90)* The sample message, four paragraphs: "Hi, this is a sample message so you can try replying." /
+  "I reset my password this morning, but the new one doesn't work: the sign-in page says my email or password is
+  wrong. I've tried three times." / "Can you help me get back into my account?" / "Thanks". In the sheet the reply box
+  is labelled "Reply" and has only "Add reply" with it: no status menu (the reply sets Pending) and no "Replies aren't
+  emailed yet.". The sheet opens once; a refresh or a later sign-in doesn't open it again. The sample ticket is only
+  ever a workspace's first ticket, made by the request that finishes the owner's onboarding; if it can't be made the
+  owner still reaches their inbox, without it.
 - No "Your trial is ready" checklist (it lists AI work we don't do).
 
 **Later releases**

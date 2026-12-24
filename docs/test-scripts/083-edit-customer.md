@@ -17,7 +17,7 @@ Type: Playwright
 Playwright: an owner edits a customer, then emails or copies their address
 
 Preconditions: A verified account at qa+r{N}-tc8301@<test mailbox> with workspace name and subdomain qa-r{N}-tc8301,
-and no customers yet. A computer browser about 1440 px wide, in the United Kingdom, with a mail app set up.
+and no customers but the sample ticket's "Sample customer" (#90). A computer browser about 1440 px wide, in the United Kingdom, with a mail app set up.
 
 Steps:
 1. Sign in and open Customers. Add `sam@example.com` with Name Sam Lee, then `priya@example.com` with Name Priya Shah
@@ -37,7 +37,7 @@ that email." under Email with an "Open customer" link, and the cursor in Email. 
 title "Priya Patel" and Email "priya@example.com" in lower case; in the list Priya Patel is highlighted; Updated shows
 the time of the save. Step 5 shows the German flag, "+49" and "030 1234567". Step 6 shows "Enter a name" under Name,
 with the cursor there and the title still "Priya Patel"; then "Changes saved", and after the reload the number is
-empty and the list shows Priya Patel above Sam Lee. Step 7 opens a small menu with "Send email" and "Copy email
+empty and the list shows Priya Patel above Sam Lee (then Sample customer). Step 7 opens a small menu with "Send email" and "Copy email
 address"; Send email opens your mail app with a new message to priya@example.com. Step 8 shows "Email address copied"
 under the address, and the paste gives priya@example.com.
 

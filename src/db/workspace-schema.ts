@@ -57,7 +57,8 @@ const oneOf = (column: unknown, values: readonly string[]) =>
 
 // A customer's request (#84, baseline §1d). Staff are logins in the accounts database, so the assignee and the staff
 // member who made it are user IDs from there, with no foreign key across databases; the app checks they belong to
-// this workspace.
+// this workspace. Where a staff member's ID says who did something (created by, added by, a history line's actor),
+// none means ChatNow itself: the sample ticket (#90).
 export const ticket = pgTable(
   "ticket",
   {
@@ -71,7 +72,8 @@ export const ticket = pgTable(
       .references(() => customer.id),
     /** A staff member's user ID, or none: Unassigned. */
     assigneeId: text("assignee_id"),
-    createdBy: text("created_by").notNull(),
+    /** The staff member who made it; none for the sample ticket, which ChatNow made. */
+    createdBy: text("created_by"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -98,8 +100,8 @@ export const message = pgTable(
     kind: text("kind", { enum: MESSAGE_KINDS }).notNull().default("customer"),
     /** The customer who wrote it: only on their own messages. */
     customerId: uuid("customer_id").references(() => customer.id),
-    /** The staff member who wrote it, or who typed it in for the customer. */
-    addedBy: text("added_by").notNull(),
+    /** The staff member who wrote it, or who typed it in for the customer; none for the sample ticket's, added by ChatNow. */
+    addedBy: text("added_by"),
     body: text("body").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -121,8 +123,8 @@ export const ticketEvent = pgTable(
     ticketId: uuid("ticket_id")
       .notNull()
       .references(() => ticket.id, { onDelete: "cascade" }),
-    /** The staff member's user ID. */
-    actorId: text("actor_id").notNull(),
+    /** The staff member's user ID; none for the sample ticket's "created" line, which names ChatNow. */
+    actorId: text("actor_id"),
     /** The order lines were written in: two changes in the same instant (a clock that ticks in milliseconds) keep their order. */
     seq: integer("seq").generatedAlwaysAsIdentity().notNull(),
     kind: text("kind", { enum: ["created", "changed"] }).notNull(),
