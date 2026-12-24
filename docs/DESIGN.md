@@ -606,7 +606,7 @@ Tom is the main person here, and he is on his phone: these pages are drawn at 39
   | Line | Icon | Colour |
   | --- | --- | --- |
   | Sending | clock | `muted` |
-  | Emailed to tom@example.com | tick in a circle, 16 px, `success` (owner, 24 Dec 2026, after the design session) | `muted` |
+  | Emailed to tom@example.com | tick in a circle, 16 px, in `success` (owner, 24 Dec) | `muted` |
   | Not sent · **Send again** | alert | `danger`, semibold |
   | Not sent: today's limit of 100 emails is used up · **Send again** | alert | `danger`, semibold |
   | Couldn't be delivered to tom@example.com | alert | `danger`, semibold |
