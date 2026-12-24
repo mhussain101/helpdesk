@@ -1039,8 +1039,10 @@ below stay. *(Held on 24 Dec: `docs/DESIGN.md` "Release 3a screens", and the blo
   days"; empty, "Nothing is held." Reasons: "Waiting for the sender to confirm", "Automatic reply", "Delivery
   failure notice", "From one of your own addresses", "From a staff member", "Too many emails from this sender".
 - **Settings, Workspace**: title "Settings"; menu "Workspace" and "Email"; "Back to inbox". Fields "Workspace
-  name", "Subdomain" with "Change subdomain", "Data region" with "Can't be changed", "Time zone"; "Save changes",
-  then "Changes saved".
+  name", "Subdomain" with "Change subdomain", "Data region" with "Can't be changed", ~~"Time zone"~~ "Timezone"; "Save
+  changes", then "Changes saved". *(Owner, 24 Dec, #140: the field is "Timezone", one word, here and on sign-up, whose
+  label, "Choose a timezone" and "Choose a timezone from the list" stay as they are. While saving: "Saving". While the
+  page opens: "Loading your settings…".)*
 - **The Change subdomain dialog**: "Your helpdesk moves to the new address straight away. Everyone is signed out
   and signs in there. The old address takes people to the new one for 90 days, and your helpdesk's email address
   changes with it." Fields "New subdomain" and "Your password"; button "Change subdomain", "Changing subdomain"
@@ -1086,7 +1088,8 @@ below stay. *(Held on 24 Dec: `docs/DESIGN.md` "Release 3a screens", and the blo
   ticket: "Replies to the sample customer aren't emailed."
 - **Small wording**: Sender name errors "Enter a sender name" and "Use 60 characters or fewer". After "Copy" the
   button reads "Copied" for 2 seconds. An email cut at 100,000 characters ends "This email was cut at 100,000
-  characters." Sign-up's label "Timezone" becomes "Time zone", as in Settings.
+  characters." ~~Sign-up's label "Timezone" becomes "Time zone", as in Settings.~~ *(Kept as
+  "Timezone", one word, on both: owner, 24 Dec, #140.)*
 - **Browser tab titles**: a customer's pages end with the business, not ChatNow: "Acme", "Contact Acme", "Check
   your email · Acme", "Request sent · Acme", "This link no longer works · Acme". Settings is "Settings · ChatNow".
 

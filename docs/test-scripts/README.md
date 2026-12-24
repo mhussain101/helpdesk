@@ -69,7 +69,7 @@ Expected: …
   landing page.
 - **The avatar menu** (#80): your initials at the bottom of the rail, on the left of the app; on a phone, "More" in
   the bottom bar. It holds your name and email, the workspace name and subdomain, "Your recent sign-ins" and
-  "Sign out". "Click "Sign out"" or "Click "Your recent sign-ins"" in the app means open it there first.
+  "Sign out"; on a phone, "Settings" too, for the owner. "Click "Sign out"" or "Click "Your recent sign-ins"" in the app means open it there first.
 - **"A verified account"** in a case's preconditions has also finished "Set up your helpdesk" (#77): after opening
   its verification link, go through the steps (any first name and surname, Skip, any team size).
 - **The sample ticket** (#90): a new owner's inbox opens with "Reply to a sample ticket". Click "Close" at its foot

@@ -522,7 +522,7 @@ https://claude.ai/artifact/Wom8ubjh2ytdFfTvzYg1mc. The words on these screens ar
   box with the `page` fill and a 1 px `line` edge, 40 px high: never a greyed-out field. Its one action is a 36 px
   outline button to its right ("Change subdomain", "Copy"), which wraps under it when there is no room. "Can't be
   changed" is help text under Data region. Copy reads "Copied", with a tick, for 2 seconds.
-- **Workspace**: Workspace name, Subdomain ("**acme**.chatnow.help", the suffix in `muted`), Data region, Time zone
+- **Workspace**: Workspace name, Subdomain ("**acme**.chatnow.help", the suffix in `muted`), Data region, Timezone
   (sign-up's menu).
 - **Email**: "Your helpdesk's email address" with Copy and its help; Sender name with its help; the "Powered by
   ChatNow" switch; Save changes; then, under a 1 px `line` rule, the daily limit as a plain-information box ("You

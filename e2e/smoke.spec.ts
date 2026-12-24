@@ -1240,7 +1240,8 @@ test("the inbox is the app's frame: a rail and avatar menu on a computer, a bott
   // 1280 px: the rail, then the list pane and the main pane side by side.
   const rail = page.getByRole("navigation", { name: "Main" });
   await expect(rail.getByRole("img", { name: "ChatNow" })).toBeVisible();
-  await expect(rail.getByRole("link")).toHaveCount(2);
+  // Inbox and Customers, then the owner's Settings (#140).
+  await expect(rail.getByRole("link")).toHaveCount(3);
   await expect(rail.getByRole("link", { name: "Customers" })).not.toHaveAttribute("aria-current");
   const inboxLink = rail.getByRole("link", { name: "Inbox" });
   await expect(inboxLink).toHaveAttribute("aria-current", "page");
@@ -2725,6 +2726,130 @@ test("sign-up pre-selects the data region from the browser's timezone, and the o
   await expectInboxOf(page, "Region Co");
   expect(databasesIn("uk").filter((name) => !before.uk.includes(name))).toHaveLength(1);
   expect(databasesIn("eu")).toEqual(before.eu);
+});
+
+test("the owner changes the workspace's name and timezone in Settings, and the avatar menu shows the name at once", { tag: "@TC-140-01" }, async ({
+  page,
+}) => {
+  const email = `settings-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 860 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email));
+
+  // The cog, at the bottom of the rail above the avatar, opens Settings on the Workspace page, with no tickets.
+  const rail = page.getByRole("navigation", { name: "Main" });
+  const cog = rail.getByRole("link", { name: "Settings" });
+  const avatar = page.getByRole("button", { name: "Your account: Priya Shah" });
+  const [cogBox, avatarBox, customersBox] = [
+    (await cog.boundingBox())!,
+    (await avatar.boundingBox())!,
+    (await rail.getByRole("link", { name: "Customers" }).boundingBox())!,
+  ];
+  expect(cogBox.y).toBeGreaterThan(customersBox.y + customersBox.height);
+  expect(cogBox.y + cogBox.height).toBeLessThanOrEqual(avatarBox.y);
+  await cog.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page).toHaveTitle("Settings · ChatNow");
+  await expect(cog).toHaveAttribute("aria-current", "page");
+  const menuPane = page.getByRole("region", { name: "Settings" });
+  const workspacePane = page.getByRole("region", { name: "Workspace" });
+  const menu = page.getByRole("navigation", { name: "Settings" });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Settings"]);
+  await expect(workspacePane.getByRole("heading", { level: 2, name: "Workspace" })).toBeVisible();
+  await expect(menu.getByRole("link")).toHaveCount(1);
+  await expect(menu.getByRole("link", { name: "Workspace" })).toHaveAttribute("aria-current", "page");
+  expect((await menuPane.boundingBox())!.width).toBe(260);
+
+  // The subdomain and the data region are shown, never fields.
+  // By role, which passes over the copy of the form Next keeps hidden.
+  const name = page.getByRole("textbox", { name: "Workspace name" });
+  const timezone = page.getByRole("combobox", { name: "Timezone" });
+  await expect(name).toHaveValue("Smoke Test Co");
+  await expect(page.getByRole("group", { name: "Subdomain" })).toContainText(`${subdomain}.localhost`);
+  await expect(page.getByRole("group", { name: "Data region" })).toHaveText(/(EU \(Frankfurt\)|UK \(London\))Can't be changed$/);
+  await expect(workspacePane.getByRole("textbox")).toHaveCount(1);
+  await expect(workspacePane.getByRole("combobox")).toHaveCount(1);
+  expect((await name.boundingBox())!.height).toBe(40);
+
+  // A bad name is refused under its field, which takes focus, and nothing typed is lost.
+  const save = page.getByRole("button", { name: "Save changes" });
+  await timezone.selectOption("Asia/Tokyo");
+  await name.fill(" x ");
+  await save.click();
+  await expect(page.getByText("Enter your workspace name")).toBeVisible();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue(" x ");
+  await expect(timezone).toHaveValue("Asia/Tokyo");
+  await name.fill("x".repeat(61));
+  await save.click();
+  await expect(page.getByText("Use 60 characters or fewer")).toBeVisible();
+  await expect(name).toHaveValue("x".repeat(61));
+
+  // A good one is saved, and the avatar menu shows it without a reload.
+  await name.fill("  Acme Help ");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status").getByText("Changes saved")).toBeVisible();
+  await expect(name).toHaveValue("Acme Help");
+  await expect(name).toBeFocused();
+  await avatar.click();
+  await expect(page.getByText("Acme Help", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // The page kept from the first visit comes back with what is stored now, never the old name, and no old message.
+  await menu.getByRole("link", { name: "Workspace" }).click();
+  await expect(page).toHaveURL(/\/settings\/workspace$/);
+  await expect(name).toHaveValue("Acme Help");
+  await name.fill("Acme Support");
+  await save.click();
+  await expect(page.getByRole("status").getByText("Changes saved")).toBeVisible();
+  await cog.click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(name).toHaveValue("Acme Support");
+  await expect(page.getByRole("status").getByText("Changes saved")).toHaveCount(0);
+  await name.fill("Acme Help");
+  await save.click();
+  await expect(page.getByRole("status").getByText("Changes saved")).toBeVisible();
+  await page.reload();
+  await expect(name).toHaveValue("Acme Help");
+  await expect(timezone).toHaveValue("Asia/Tokyo");
+  await expect(page.getByText("Changes saved")).toHaveCount(0);
+
+  // Dark mode comes from the tokens.
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(workspacePane).toHaveCSS("background-color", "rgb(28, 24, 41)");
+  await page.emulateMedia({ colorScheme: "light" });
+
+  // Under 1024 px, one pane at a time: the menu, then the page with "Settings" to go back.
+  await page.setViewportSize({ width: 800, height: 900 });
+  await expect(menuPane).toBeVisible();
+  await expect(workspacePane).toBeHidden();
+
+  // A phone: Settings is the first item under More, and nothing scrolls sideways at 320 px.
+  await page.setViewportSize({ width: 320, height: 700 });
+  await menuPane.getByRole("link", { name: "Back to inbox" }).click();
+  await expect(page).toHaveURL(/\/inbox$/);
+  await page.getByRole("button", { name: "More" }).click();
+  const items = page.getByRole("menu", { name: "Your account" }).getByRole("menuitem");
+  await expect(items).toHaveText(["Settings", "Your details", "Your recent sign-ins", "Sign out"]);
+  await expect(items.first()).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Settings"]);
+  await menu.getByRole("link", { name: "Workspace" }).click();
+  await expect(page).toHaveURL(/\/settings\/workspace$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Workspace"]);
+  await expect(menuPane).toBeHidden();
+  const saveBox = (await save.boundingBox())!;
+  expect(saveBox.height).toBe(44);
+  expect(saveBox.width).toBe((await name.boundingBox())!.width);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.getByRole("button", { name: "More" }).click();
+  await expect(items.first()).toHaveAttribute("aria-current", "page");
+  await page.keyboard.press("Escape");
+  await workspacePane.getByRole("link", { name: "Settings" }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(menuPane).toBeVisible();
 });
 
 test("a subdomain opens the business's own page for a visitor, and the inbox for its signed-in staff", { tag: "@TC-141-01" }, async ({
