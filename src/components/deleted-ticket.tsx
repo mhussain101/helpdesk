@@ -38,10 +38,10 @@ export function DeleteButton({ id }: { id: string }) {
 }
 
 /**
- * "Ticket #120 deleted. It's deleted for good in 30 days." with Undo. Always at the top of the main pane, empty unless
- * the ticket at this address (id) is deleted, so a screen reader announces the words as they appear.
+ * "Ticket #120 deleted. It's deleted for good in 30 days, on 23 Jan 2027, 14:05." with Undo. goneAt: that time, written
+ * in the workspace's time zone. Always at the top of the main pane, empty unless the ticket at this address (id) is deleted, so a screen reader announces the words as they appear.
  */
-export function DeletedBar({ id, deleted }: { id?: string; deleted: DeletedTicket | null }) {
+export function DeletedBar({ id, deleted }: { id?: string; deleted: (Omit<DeletedTicket, "goneAt"> & { goneAt: { text: string; iso: string } }) | null }) {
   const bar = useRef<HTMLDivElement>(null);
   const isDeleted = deleted !== null;
   const shown = useRef({ id, isDeleted });
@@ -70,7 +70,8 @@ export function DeletedBar({ id, deleted }: { id?: string; deleted: DeletedTicke
       {deleted && (
         <>
           <p>
-            Ticket #{deleted.number} deleted. It&apos;s deleted for good {goneIn(deleted.daysLeft)}.
+            Ticket #{deleted.number} deleted. It&apos;s deleted for good {goneIn(deleted.daysLeft)}, on{" "}
+            <time dateTime={deleted.goneAt.iso}>{deleted.goneAt.text}</time>.
           </p>
           <UndoButton id={deleted.id} />
         </>

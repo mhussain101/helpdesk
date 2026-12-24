@@ -14,6 +14,7 @@ import {
   customerTickets,
   deletedTicket,
   deleteTicket,
+  eraseDeletedTickets,
   type TicketChange,
   getTicket,
   inboxList,
@@ -748,15 +749,50 @@ describe("deleting and restoring a ticket (#92)", () => {
     expect(await getTicket(bolt, id)).not.toBeNull();
   });
 
-  it("counts the days left: 30 on day 0, 29 on day 1, 1 on day 29, then 0 until the daily job takes it", async () => {
+  it("counts the days left: 30 on day 0, 29 on day 1, 1 on day 29, and says when they are up", async () => {
     const { id, number } = await create(acme);
     expect(await deletedTicket(acme, id)).toBeNull();
     await deleteTicket(acme, owner, id);
-    expect(await deletedTicket(acme, id)).toEqual({ id, number, daysLeft: 30 });
-    for (const [day, daysLeft] of [[0, 30], [1, 29], [29, 1], [30, 0], [31, 0]]) {
-      expect(await deletedTicket(acme, id, days(day)), `day ${day}`).toEqual({ id, number, daysLeft });
-      expect((await inboxList(acme, staff, { status: "deleted" }, days(day))).rows[0].daysLeft, `day ${day}`).toBe(daysLeft);
+    const [{ deletedAt }] = await acme.select({ deletedAt: ticket.deletedAt }).from(ticket);
+    const goneAt = new Date(deletedAt!.getTime() + 30 * 24 * 60 * 60 * 1000);
+    for (const [day, daysLeft] of [[0, 30], [1, 29], [29, 1]]) {
+      expect(await deletedTicket(acme, id, days(day)), `day ${day}`).toEqual({ id, number, daysLeft, goneAt });
+      expect((await inboxList(acme, staff, { status: "deleted" }, days(day))).rows[0].goneAt, `day ${day}`).toEqual(goneAt);
     }
+  });
+
+  it("is over after 30 days: it leaves Deleted tickets and can't be restored, before the daily job erases it (#93)", async () => {
+    const { id } = await create(acme);
+    await deleteTicket(acme, owner, id);
+    expect(await deletedTicket(acme, id, days(30))).toBeNull();
+    expect(await inboxList(acme, staff, { status: "deleted" }, days(30))).toMatchObject({ rows: [], total: 0 });
+    expect(await restoreTicket(acme, owner, id, days(30))).toEqual({ ok: false, status: 404 });
+    expect(await getTicket(acme, id)).toBeNull();
+    expect(await restoreTicket(acme, owner, id, days(29))).toEqual({ ok: true });
+  });
+
+  it("erases for good only what was deleted 30 days ago, with its messages and history; its customer stays (#93)", async () => {
+    const gone = await create(acme, { email: "sam@example.com", name: "Sam Lee" });
+    await addMessage(acme, aisha, gone.id, { kind: "note", body: "Check the depot." });
+    const kept = await create(acme);
+    await deleteTicket(acme, owner, gone.id);
+    expect(await eraseDeletedTickets(acme, days(29))).toBe(0);
+    expect(await eraseDeletedTickets(acme, days(30))).toBe(1);
+    expect(await eraseDeletedTickets(acme, days(30))).toBe(0);
+
+    expect((await acme.select().from(ticket)).map((t) => t.id)).toEqual([kept.id]);
+    expect((await acme.select().from(message)).map((m) => m.ticketId)).toEqual([kept.id]);
+    expect((await acme.select().from(ticketEvent)).map((e) => e.ticketId)).toEqual([kept.id]);
+    expect((await acme.select().from(customer)).map((c) => c.email).sort()).toEqual(["priya@example.com", "sam@example.com"]);
+    expect(await restoreTicket(acme, owner, gone.id)).toEqual({ ok: false, status: 404 });
+  });
+
+  it("never gives an erased ticket's number again, even when it was the highest (#93)", async () => {
+    await create(acme);
+    const { id } = await create(acme);
+    await deleteTicket(acme, owner, id);
+    expect(await eraseDeletedTickets(acme, days(30))).toBe(1);
+    expect((await create(acme)).number).toBe(3);
   });
 
   it("refuses a reply, a note or a change to it until it is restored, and saves nothing", async () => {
@@ -829,7 +865,7 @@ describe("deleting and restoring a ticket (#92)", () => {
       const list = await inboxList(acme, staff, { status: "deleted", sort });
       expect(list.rows.map((row) => row.subject)).toEqual(["One", "Three", "Two"]);
       expect(list).toMatchObject({ status: "deleted", sort: sort ?? "updated", total: 3, previous: null, next: null });
-      expect(list.rows[0]).toMatchObject({ number: 1, customer: { name: "Priya Shah" }, daysLeft: 30 });
+      expect(list.rows[0]).toMatchObject({ number: 1, customer: { name: "Priya Shah" }, goneAt: expect.any(Date) });
     }
     expect((await inboxList(bolt, staff, { status: "deleted" })).rows).toEqual([]);
   });

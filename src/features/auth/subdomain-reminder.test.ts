@@ -211,6 +211,6 @@ it("the daily cleanup forgets addresses with no reminder in the last 24 hours", 
   at(12 * HOUR);
   await remind("sam@example.com");
   at(25 * HOUR);
-  await runDailyCleanup(db);
+  await runDailyCleanup({ db, workspaces });
   expect((await db.select().from(subdomainReminderSent)).map((r) => r.email)).toEqual(["sam@example.com"]);
 });

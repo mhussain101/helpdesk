@@ -2593,7 +2593,7 @@ test("an owner deletes a ticket, undoes it, and restores one from Deleted ticket
   const nothingOpen = page.getByRole("region", { name: "No ticket open" });
   const bar = nothingOpen.getByRole("status");
   await lamp.getByRole("button", { name: "Delete" }).click();
-  await expect(bar).toContainText("Ticket #2 deleted. It's deleted for good in 30 days.");
+  await expect(bar).toContainText(/Ticket #2 deleted\. It's deleted for good in 30 days, on \d{1,2} [A-Z][a-z]+ \d{4}, \d{2}:\d{2}\./);
   await expect(nothingOpen.getByText("No ticket open.")).toBeVisible();
   await expect(title).toHaveText("Inbox");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -2631,7 +2631,7 @@ test("an owner deletes a ticket, undoes it, and restores one from Deleted ticket
   await lamp.getByRole("button", { name: "Delete" }).click();
   await expect(bar).toContainText("Ticket #2 deleted.");
   await page.reload();
-  await expect(bar).toContainText("Ticket #2 deleted. It's deleted for good in 30 days.");
+  await expect(bar).toContainText(/Ticket #2 deleted\. It's deleted for good in 30 days, on \d{1,2} [A-Z][a-z]+ \d{4}, \d{2}:\d{2}\./);
   const box = inbox.getByRole("searchbox", { name: "Search tickets and customers" });
   for (const query of ["lamp", "#2"]) {
     await box.fill(query);
@@ -2656,7 +2656,11 @@ test("an owner deletes a ticket, undoes it, and restores one from Deleted ticket
   await expect(statusButton).toHaveText("Status: Deleted");
   await expect(page).toHaveURL(/\/inbox\?status=deleted&sort=number$/);
   await expect(inbox.getByRole("button", { name: /^Sort: / })).toHaveCount(0);
-  await expect(rows).toHaveText([/^Broken lamp#2 · Sam Lee · Deleted for good in 30 daysRestore$/]);
+  await expect(rows).toHaveText([/^Broken lamp#2 · Sam LeeDeleted for good on \d{1,2} [A-Z][a-z]+ \d{4}, \d{2}:\d{2}Restore$/]);
+  // The date and time are on a line of their own, under the number and the name.
+  const [who, when] = [rows.getByText("#2 · Sam Lee"), rows.getByText(/^Deleted for good on/)];
+  expect((await when.boundingBox())!.y).toBeGreaterThan((await who.boundingBox())!.y);
+  expect((await when.boundingBox())!.height).toBeLessThan(24);
   await expect(inbox.getByText("Deleted tickets stay 30 days, then they're gone for good.")).toBeVisible();
   const restore = rows.getByRole("button", { name: "Restore" });
   expect((await restore.boundingBox())!.height).toBe(32);
