@@ -70,3 +70,18 @@ Steps:
 3. Copy a password from somewhere else and paste it into the password box on each screen.
 
 Expected: Step 1 fills both fields. Step 2 offers a new password and fills it. Step 3 pastes on every screen.
+
+## TC-49-05 — Every field shows the focus ring, light and dark
+Type: Playwright
+Playwright: each field on sign-up shows the violet focus ring when reached with Tab, light and dark
+
+Preconditions: A desktop browser. The device set to light mode.
+
+Steps:
+1. Open sign-up and press Tab again and again, through every field to the last one.
+2. Click in a text field with the mouse.
+3. Set the device to dark mode and repeat step 1.
+
+Expected: Step 1: each field you reach (Work email, Password, Workspace name, Subdomain and Timezone) gets a violet ring
+with a small gap round it, and only one field has it at a time. Subdomain's ring goes round ".chatnow.help" too. Step 2:
+a text field shows the ring when clicked as well, since you can type in it. Step 3: the same ring in a light violet.

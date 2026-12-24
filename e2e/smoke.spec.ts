@@ -920,6 +920,28 @@ test("the landing page and sign-in show the new look in dark mode, with fonts fr
   expect([...hosts]).toEqual(["localhost:3000"]);
 });
 
+test("each field on sign-up shows the violet focus ring when reached with Tab, light and dark", { tag: "@TC-49-05" }, async ({ page }) => {
+  // docs/DESIGN.md: a 2 px accent-text outline, #6D28D9 in light and #C4B5FD in dark.
+  for (const [colorScheme, violet] of [["light", "rgb(109, 40, 217)"], ["dark", "rgb(196, 181, 253)"]] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.goto("/sign-up");
+    await page.getByRole("heading", { level: 1 }).click();
+    for (const name of ["Work email", "Password", "Workspace name", "Subdomain", "Timezone"]) {
+      const field = page.getByLabel(name, { exact: true });
+      // Links and buttons, such as Show password, can come between two fields.
+      await expect(async () => {
+        await page.keyboard.press("Tab");
+        await expect(field).toBeFocused({ timeout: 100 });
+      }).toPass();
+      // Subdomain's ring is on the box round both the field and ".chatnow.help".
+      const ringed = name === "Subdomain" ? field.locator("xpath=..") : field;
+      await expect(ringed).toHaveCSS("outline-style", "solid");
+      await expect(ringed).toHaveCSS("outline-width", "2px");
+      await expect(ringed).toHaveCSS("outline-color", violet);
+    }
+  }
+});
+
 test("the sign-up page, and no other, warns that this is a demo environment", { tag: "@TC-40-01" }, async ({ page }) => {
   const notice = page.getByRole("note").filter({ hasText: "Demo environment, do not enter real customer data" });
 
@@ -1957,12 +1979,15 @@ test("an owner replies to a ticket and adds an internal note, and the two can't 
   await composer.getByRole("button", { name: "Add reply" }).click();
   await expect(composer.getByText("Enter a reply")).toBeVisible();
   await expect(reply).toBeFocused();
+  await expect(reply).toHaveCSS("outline-style", "solid");
 
   // Switching keeps the text; a note has its own colour, words and button, and no status menu.
   await reply.fill("Try the newest link.");
   const replyColour = await reply.evaluate((box) => getComputedStyle(box).backgroundColor);
   await asNote.check();
   await expect(note).toHaveValue("Try the newest link.");
+  await note.focus();
+  await expect(note).toHaveCSS("outline-style", "solid");
   expect(await note.evaluate((box) => getComputedStyle(box).backgroundColor)).not.toBe(replyColour);
   await expect(setTo).toHaveCount(0);
   await expect(composer.getByText("Replies aren't emailed yet.")).toHaveCount(0);

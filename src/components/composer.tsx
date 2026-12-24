@@ -100,7 +100,7 @@ export function Composer({ id, status, threadId, latest }: { id: string; status:
         aria-describedby={error ? "composer-error" : undefined}
         className={
           note
-            ? `h-24 min-w-0 resize-none rounded-field bg-note-fill px-4 py-2.5 text-base leading-normal text-ink outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text ${
+            ? `h-24 min-w-0 resize-none rounded-field bg-note-fill px-4 py-2.5 text-base leading-normal text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text ${
                 error ? "border-2 border-danger" : "border-[1.5px] border-note-edge"
               }`
             : `${fieldBox(error)} h-24 resize-none py-2.5 leading-normal`
