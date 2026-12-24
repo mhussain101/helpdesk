@@ -2766,6 +2766,8 @@ test("a subdomain opens the business's own page for a visitor, and the inbox for
   const signInLink = visitor.getByRole("link", { name: "Sign in" });
   for (const control of [signInLink, contact]) await expect(control).toBeInViewport({ ratio: 1 });
   expect((await signInLink.boundingBox())!.height).toBe(44);
+  const chatNow = visitor.getByRole("contentinfo").getByRole("link", { name: "ChatNow" });
+  expect((await chatNow.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   expect(await visitor.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 
   // "Sign in" is the staff sign-in page, which leads to the inbox.

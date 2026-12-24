@@ -46,9 +46,9 @@ export function PublicPage({
         <PageTitle className="max-w-full text-center [overflow-wrap:anywhere]">{title}</PageTitle>
         {children}
       </main>
-      <footer className="px-4 py-6 text-center text-[13px] text-muted">
+      <footer className="px-4 py-3 md:py-6 text-center text-[13px] text-muted">
         Powered by{" "}
-        <a href={chatNowUrl()} className={`${linkClass} inline-block py-1`}>
+        <a href={chatNowUrl()} className={`${linkClass} inline-block py-3.5 md:py-1`}>
           ChatNow
         </a>
       </footer>
