@@ -13,8 +13,8 @@ with its status, sort and page.
 
 The integration tests cover the rules: numbers with and without #, words in subjects, messages, replies and notes,
 every word needed, starts of words, accents and curly quotes, symbols as plain text, Solved tickets, the first 50 with
-the true count, which message the matching words come from, and nothing from another workspace. Deleting tickets comes
-with #92, which tests that a deleted ticket is never found.
+the true count, which message the matching words come from, and nothing from another workspace or, from #92, a
+deleted ticket.
 
 ## TC-91-01 — An owner finds tickets and customers from the search box, and gets the list back as it was
 Type: Playwright

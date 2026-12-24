@@ -2,8 +2,8 @@
 Release: R2 · Requirements: WS-01, baseline §1d
 
 The inbox is a queue to work from. Under "Inbox" and "New ticket" sit two menus side by side, 36 px (44 px on a
-phone). **Status** reads "Status: All" and offers All statuses, New, Open, Pending, On-hold and Solved; "All
-statuses", the default, leaves out Solved. **Sort** reads "Sort: Updated" and offers, each in one fixed direction:
+phone). **Status** reads "Status: All" and offers All statuses, New, Open, Pending, On-hold and Solved, then,
+after a line, Deleted tickets (#92); "All statuses", the default, leaves out Solved. **Sort** reads "Sort: Updated" and offers, each in one fixed direction:
 "Updated, newest first" (the default), "Priority, Urgent first", "Requester, A to Z" (the email for a customer saved
 without a name), "Status, New to Solved", "Assignee, A to Z" (Unassigned first) and "Number, newest first". In every sort
 the ticket with the higher number comes first when two tie. The list shows 50 tickets to a page, with "1–50 of 64"
@@ -49,7 +49,7 @@ Expected: Step 1: the buttons read "Status: All" and "Sort: Updated" and are 36 
 button reads "Status: On-hold", the address ends `/inbox?status=on-hold`, and the list says "No On-hold tickets.";
 All statuses puts the address back to `/inbox` and shows the sample. Step 2: the list shows Where is my parcel, Can't
 sign in, Refund for order 1042, the sample, with "1–4 of 4" under it and no Previous or Next. Step 3: the menu offers All statuses, New, Open,
-Pending, On-hold and Solved, with a tick on All statuses; Escape shuts it and the focus is back on the button. Step
+Pending, On-hold and Solved, then Deleted tickets after a line, with a tick on All statuses; Escape shuts it and the focus is back on the button. Step
 4: the list says "No On-hold tickets." with a "Show all statuses" button, the address ends `?status=on-hold`, and
 "Where is my parcel" is still open beside it; the button brings back all four tickets and "Status: All". Step 5: the
 menu offers "Updated, newest first" (ticked), "Priority, Urgent first", "Requester, A to Z", "Status, New to Solved",

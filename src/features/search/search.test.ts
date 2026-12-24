@@ -6,7 +6,7 @@ import { createPgliteDb } from "@/db/client";
 import { organization } from "@/db/schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
 import { addCustomer } from "@/features/customers/customers";
-import { addMessage, changeTicket, createTicket } from "@/features/tickets/tickets";
+import { addMessage, changeTicket, createTicket, deleteTicket, restoreTicket } from "@/features/tickets/tickets";
 import { search } from "./search";
 
 let acme: WorkspaceDb;
@@ -132,6 +132,24 @@ describe("what is never found", () => {
       expect(await people(acme, query), query).toEqual([]);
       expect((await search(bolt, query)).tickets.rows.length + (await search(bolt, query)).customers.rows.length, query).toBeGreaterThan(0);
     }
+  });
+
+  it("is a deleted ticket, by its number, subject or messages, until it is restored (#92)", async () => {
+    const owner = { staffId: "u-aisha", role: "owner" };
+    const id = await ticket(acme, "Refund", "Where is my umbrella?");
+    await addMessage(acme, by, id, { kind: "reply", body: "Try the lighthouse.", status: "pending" });
+    await addMessage(acme, by, id, { kind: "note", body: "Suspected fraudster" });
+    const kept = await ticket(acme, "Refund too");
+    const queries = ["1", "#1", "umbrella", "lighthouse", "fraudster", "refund umbrella"];
+    for (const query of queries) expect(await found(acme, query), query).toEqual(["Refund"]);
+    await deleteTicket(acme, owner, id);
+    for (const query of queries) expect((await search(acme, query)).tickets, query).toEqual({ total: 0, rows: [] });
+    const { tickets } = await search(acme, "refund");
+    expect([tickets.total, tickets.rows.map((row) => row.id)]).toEqual([1, [kept]]);
+    // Their customer is still theirs to find.
+    expect(await people(acme, "sam")).toEqual(["Sam Lee"]);
+    await restoreTicket(acme, owner, id);
+    for (const query of queries) expect(await found(acme, query), query).toEqual(["Refund"]);
   });
 
   it("is anything at all for a search with no text", async () => {

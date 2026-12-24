@@ -179,15 +179,33 @@ export function EmptyState({
 
 /**
  * A list pane's footer (DESIGN "The list pane"): "1–50 of 64", with Previous and Next shown only when they go
- * somewhere. previous, next: where each goes, or null.
+ * somewhere. previous, next: where each goes, or null. children: a sentence in place of the count (Deleted tickets).
  */
-export function ListFooter({ from, to, total, previous, next }: { from: number; to: number; total: number; previous: string | null; next: string | null }) {
+export function ListFooter({
+  from,
+  to,
+  total,
+  previous,
+  next,
+  children,
+}: {
+  from: number;
+  to: number;
+  total: number;
+  previous: string | null;
+  next: string | null;
+  children?: ReactNode;
+}) {
   return (
     <div className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-t border-line px-4 py-2.5">
       <p className="text-[13px] text-muted">
-        {from}–{to} of {total}
+        {children ?? (
+          <>
+            {from}–{to} of {total}
+          </>
+        )}
       </p>
-      <div className="flex gap-2">
+      <div className="flex shrink-0 gap-2">
         {previous && (
           <Link href={previous} className={smallButtonClass("outline")}>
             Previous

@@ -207,6 +207,8 @@ decisions are in `docs/DESIGN.md` ("The app (Release 2)") and change the points 
 - Deleted tickets: a list with restore, showing "Deleted for good in N days". Deleting has no confirm dialog:
   an alert bar offers Undo *(design, 21 Dec)*. After 30 days the daily job (#47)
   deletes the ticket, its messages and its history for good.
+  *(owner, 24 Dec)* The last deleted comes first, with no Sort menu. A day is a full 24 hours since the ticket was
+  deleted. Undo and Restore open the ticket as it was; deleting and restoring don't move its Updated time.
 
 ---
 

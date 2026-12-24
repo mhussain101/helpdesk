@@ -1,7 +1,7 @@
 // Search (#91, TKT-08, baseline §1d): one box finds tickets, by number or by the words in their subject and messages,
 // internal notes included, and customers by name or email. Postgres's own full-text search, no other service. It takes
 // the signed-in staff member's own workspace database (requireWorkspace), so nothing from another workspace is found.
-import { and, count, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { customer, message, ticket, wordsOf } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { customerOrder, type CustomerRow } from "@/features/customers/customers";
@@ -55,7 +55,8 @@ function named(part: string): SQL {
 /**
  * What a search finds (rules: owner, 24 Dec 2026). A ticket: its number is the one asked for, or every word is
  * somewhere in its subject and messages, in any order, ignoring case; the start of a word is enough. A customer: every
- * part of the search between spaces is somewhere in their name or email. An empty search finds nothing.
+ * part of the search between spaces is somewhere in their name or email. An empty search finds nothing, and no search
+ * finds a deleted ticket.
  */
 export async function search(db: WorkspaceDb, asked: string): Promise<SearchResults> {
   const text = searchText(asked);
@@ -68,7 +69,8 @@ export async function search(db: WorkspaceDb, asked: string): Promise<SearchResu
 
 async function findTickets(db: WorkspaceDb, words: string[], number: number | null): Promise<SearchResults["tickets"]> {
   const hasNumber = number === null ? undefined : eq(ticket.number, number);
-  const matches = or(hasNumber, and(...words.map((word) => ticketsWith(db, word))));
+  // A deleted ticket is never found, by its number or its words (#92).
+  const matches = and(isNull(ticket.deletedAt), or(hasNumber, and(...words.map((word) => ticketsWith(db, word)))));
   const [[{ total }], rows] = await Promise.all([
     db.select({ total: count() }).from(ticket).where(matches),
     db

@@ -2225,7 +2225,7 @@ test("an owner filters the inbox by status and sorts it, and a reload or a copie
 
   // The Status menu: the chosen one is ticked, Escape shuts it.
   await statusButton.click();
-  await expect(statusMenu.getByRole("menuitemradio")).toHaveText(["All statuses", "New", "Open", "Pending", "On-hold", "Solved"]);
+  await expect(statusMenu.getByRole("menuitemradio")).toHaveText(["All statuses", "New", "Open", "Pending", "On-hold", "Solved", "Deleted tickets"]);
   await expect(statusMenu.getByRole("menuitemradio", { name: "All statuses" })).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
   await expect(statusMenu).toHaveCount(0);
@@ -2548,4 +2548,128 @@ test("an owner finds tickets and customers from the search box, and gets the lis
   await page.getByRole("link", { name: "Back to inbox" }).click();
   await expect(tickets.getByRole("listitem")).toHaveCount(1);
   expect((await box.locator("..").boundingBox())!.height).toBe(44);
+});
+
+test("an owner deletes a ticket, undoes it, and restores one from Deleted tickets", { tag: "@TC-92-01" }, async ({ page, context }) => {
+  const email = `delete-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signUp(page, email);
+  await verify(page, await linkFor(email)); // the owner is Priya Shah
+
+  const inbox = page.getByRole("region", { name: "Inbox", exact: true });
+  const statusButton = inbox.getByRole("button", { name: /^Status: / });
+  const rows = inbox.getByRole("listitem");
+  const title = page.getByRole("heading", { level: 1 });
+  const sheet = page.getByRole("dialog", { name: "New ticket" });
+  const newTicket = async (subject: string) => {
+    await inbox.getByRole("button", { name: "New ticket" }).first().click();
+    await sheet.getByLabel("Customer email").fill("sam@example.com");
+    await expect(sheet.getByText(/^(New customer|Known customer)/)).toBeVisible();
+    if (await sheet.getByLabel("Customer name").isVisible()) await sheet.getByLabel("Customer name").fill("Sam Lee");
+    await sheet.getByLabel("Subject").fill(subject);
+    await sheet.getByLabel("Customer's message").fill(`About: ${subject}`);
+    await sheet.getByRole("button", { name: "Create ticket" }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(title).toHaveText(subject);
+  };
+  await newTicket("Broken lamp");
+  await newTicket("Where is my parcel");
+  await rows.filter({ hasText: "Broken lamp" }).getByRole("link").click();
+  await expect(title).toHaveText("Broken lamp");
+  const lampAddress = page.url();
+  const lamp = page.getByRole("region", { name: "Broken lamp" });
+  await lamp.getByLabel("Priority").selectOption("High");
+  await expect(lamp.getByText(/changed priority from Normal to High/)).toBeVisible();
+
+  // The same ticket in another tab, with a reply being written.
+  const otherTab = await context.newPage();
+  await otherTab.goto(lampAddress);
+  await otherTab.getByLabel("Your reply").fill("A new lamp is on its way.");
+
+  // Delete has no dialog: the ticket goes at once, the bar says so, and the list and the customer panel lose it.
+  const nothingOpen = page.getByRole("region", { name: "No ticket open" });
+  const bar = nothingOpen.getByRole("status");
+  await lamp.getByRole("button", { name: "Delete" }).click();
+  await expect(bar).toContainText("Ticket #2 deleted. It's deleted for good in 30 days.");
+  await expect(nothingOpen.getByText("No ticket open.")).toBeVisible();
+  await expect(title).toHaveText("Inbox");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(rows).toHaveText([/^Where is my parcel/, new RegExp(`^${sampleSubject}`)]);
+
+  // The other tab's reply is refused, and stays typed.
+  await otherTab.getByRole("button", { name: "Add reply" }).click();
+  await expect(otherTab.getByText("This ticket was deleted. Restore it to add this.")).toBeVisible();
+  await expect(otherTab.getByLabel("Your reply")).toHaveValue("A new lamp is on its way.");
+
+  // Undo is one Tab away, and puts the ticket back as it was, with both lines.
+  await expect(bar).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(bar.getByRole("button", { name: "Undo" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(title).toHaveText("Broken lamp");
+  await expect(lamp.getByRole("button", { name: "Delete" })).toBeFocused();
+  await expect(lamp.getByLabel("Priority")).toHaveValue("high");
+  await expect(lamp.getByRole("list", { name: "Conversation" }).getByRole("listitem")).toHaveText([
+    /About: Broken lamp/,
+    /^Priya Shah created the ticket · /,
+    /^Priya Shah changed priority from Normal to High · /,
+    /^Priya Shah deleted the ticket · \d{1,2} [A-Z][a-z]+ \d{4}, \d{2}:\d{2}$/,
+    /^Priya Shah restored the ticket · \d{1,2} [A-Z][a-z]+ \d{4}, \d{2}:\d{2}$/,
+  ]);
+  await expect(rows).toHaveCount(3);
+  // Now the other tab's reply is taken.
+  await otherTab.getByRole("button", { name: "Add reply" }).click();
+  await expect(otherTab.getByRole("list", { name: "Conversation" }).getByText("A new lamp is on its way.")).toBeVisible();
+  await otherTab.close();
+
+  // Deleted again: its address still says so after a reload, and neither search, the other ticket's customer panel nor
+  // the customer's page has it.
+  await page.reload();
+  await lamp.getByRole("button", { name: "Delete" }).click();
+  await expect(bar).toContainText("Ticket #2 deleted.");
+  await page.reload();
+  await expect(bar).toContainText("Ticket #2 deleted. It's deleted for good in 30 days.");
+  const box = inbox.getByRole("searchbox", { name: "Search tickets and customers" });
+  for (const query of ["lamp", "#2"]) {
+    await box.fill(query);
+    await box.press("Enter");
+    await expect(inbox.getByText(`No tickets or customers match "${query}".`)).toBeVisible();
+  }
+  await inbox.getByRole("search").getByRole("button", { name: "Clear search" }).click();
+  await rows.filter({ hasText: "Where is my parcel" }).getByRole("link").click();
+  await expect(title).toHaveText("Where is my parcel");
+  await expect(page.getByRole("region", { name: "Customer", exact: true }).getByText("No other tickets")).toBeVisible();
+  await page.getByRole("link", { name: "Open customer" }).click();
+  await expect(title).toHaveText("Sam Lee");
+  await expect(page.getByRole("table", { name: "Tickets" }).getByRole("row")).toHaveCount(2);
+
+  // Deleted tickets is the last choice in Status, after a separator. It has no Sort, and Restore opens the ticket.
+  await openHere(page, "/inbox?sort=number");
+  await statusButton.click();
+  const menu = page.getByRole("menu", { name: "Status" });
+  await expect(menu.getByRole("menuitemradio")).toHaveText(["All statuses", "New", "Open", "Pending", "On-hold", "Solved", "Deleted tickets"]);
+  await expect(menu.getByRole("separator")).toHaveCount(1);
+  await menu.getByRole("menuitemradio", { name: "Deleted tickets" }).click();
+  await expect(statusButton).toHaveText("Status: Deleted");
+  await expect(page).toHaveURL(/\/inbox\?status=deleted&sort=number$/);
+  await expect(inbox.getByRole("button", { name: /^Sort: / })).toHaveCount(0);
+  await expect(rows).toHaveText([/^Broken lamp#2 · Sam Lee · Deleted for good in 30 daysRestore$/]);
+  await expect(inbox.getByText("Deleted tickets stay 30 days, then they're gone for good.")).toBeVisible();
+  const restore = rows.getByRole("button", { name: "Restore" });
+  expect((await restore.boundingBox())!.height).toBe(32);
+  await restore.click();
+  await expect(title).toHaveText("Broken lamp");
+  await expect(lamp.getByText(/restored the ticket/)).toHaveCount(2);
+  await expect(inbox.getByText("No deleted tickets.")).toBeVisible();
+  await inbox.getByRole("link", { name: "Show all statuses" }).click();
+  await expect(inbox.getByRole("button", { name: /^Sort: / })).toHaveText("Sort: Number");
+  await expect(rows).toHaveCount(3);
+
+  // On a phone the bar fills the screen, with the way back to the list.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await lamp.getByRole("button", { name: "Delete" }).click();
+  await expect(bar).toContainText("Ticket #2 deleted.");
+  expect((await bar.getByRole("button", { name: "Undo" }).boundingBox())!.height).toBe(44);
+  await page.getByRole("link", { name: "Back to inbox" }).click();
+  await expect(rows).toHaveText([/^Where is my parcel/, new RegExp(`^${sampleSubject}`)]);
 });
