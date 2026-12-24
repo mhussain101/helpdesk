@@ -80,6 +80,10 @@ _Avoid_: Chat session, ticket, "closed" (a ticket status: a conversation is **en
 The append-only record of every change to a ticket (who, what, when, before and after), shown as lines in its timeline.
 _Avoid_: Audit log (the workspace-wide one comes in Release 10), activity
 
+**Notification**:
+A line in a staff member's own list in the product, opened from the bell, telling them something happened on a ticket assigned to them (or on an unassigned one). Never an email.
+_Avoid_: Alert, email notification (say "email to staff")
+
 ### Email
 
 **Built-in address**:
@@ -108,5 +112,6 @@ _Avoid_: Knowledge request, ticket
 
 - "Organization" in code (`organization` table, Better Auth's `organization` plugin) means **Workspace**. In product talk **Organisation** means a customer's company. Never use one for the other.
 - "Waiting" is a chat status (Release 6). A ticket that needs staff is **New**; don't call a ticket "waiting".
+- "Dashboard" is not a screen staff have: every staff member lands in the inbox, which shows each ticket with its assignee. The word is kept for the reports dashboard (Release 11) and the operator dashboard on the product's own site.
 - "Suspended" describes a **customer**, never a message. A message that is waiting is **held**. Older text says "suspended queue" for the Held list.
 - "Database" alone is ambiguous: say **accounts database** (shared: logins, workspaces, addresses) or **workspace database** (one per workspace, ADR-0002).

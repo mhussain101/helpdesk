@@ -767,7 +767,7 @@ still being settled.
   receiving: an email to the built-in address becomes a ticket, a reply threads onto its ticket and reopens it, and
   automatic replies and loops are held. So a customer who answers a reply email always reaches the ticket.
 - **3b, Make it yours**: a business's own sending domain, forwarding from its own support address, CCs, marking
-  as spam and suspending customers, attachments.
+  as spam and suspending customers, attachments, asking a customer for their details.
 - **3c, Customer portal**: customer logins, my requests, reply, mark as solved, personal time zone.
 
 **Services**
@@ -813,8 +813,14 @@ still being settled.
   email (amends Slice 3's "on receipt, public reply and solve").
 - To staff: a new ticket and each customer reply email the assignee, or every staff member when the ticket is
   unassigned, but only those who switched it on in "Your details". **The switch is off by default** *(owner, round
-  6)*: ChatNow itself is where staff learn about tickets, through a bell with a list of notifications (**open**,
-  round 7: which release brings the bell).
+  6)*: ChatNow itself is where staff learn about tickets. One switch covers all three emails (new ticket, customer
+  reply, bounce). Until the bell exists, the owner can switch the emails on.
+- **The bell** *(owner, round 7)* arrives in **Release 4**, with the team (it moves the ticket notifications of
+  WS-06 forward from Release 6). It lists, for the assignee: a new ticket, a customer reply, and a reply that
+  couldn't be delivered. An unassigned ticket notifies every staff member. It refreshes when a page opens and about
+  once a minute; instant arrives with chat (Release 6). It is personal: an owner or admin is not notified about a
+  ticket assigned to someone else. They see every assignee's tickets in the inbox, as now; there is still no home
+  dashboard (C3b). The bell's details are for the Release 4 grilling.
 
 **Sending** (amends EML-03's five attempts)
 
@@ -832,9 +838,12 @@ still being settled.
 
 **Web form** (WEB-01, extends §1g)
 
-- Fields: first name and surname (both required, saved as the customer's one name, "Tom Baker": customers keep a
-  single Name field), email, subject (1 to 250) and message (1 to 20,000), the limits of New ticket. Attachments
-  join in 3b, custom fields in Release 5.
+- Fields: first name and surname (both required, at most 50 characters each as for staff, saved as the customer's
+  one name, "Tom Baker": customers keep a single Name field, whose limit grows from §1d's 100 characters to 101 so
+  the longest pair fits), email, subject (1 to 250) and message (1 to 20,000), the limits of New ticket.
+  Attachments join in 3b, custom fields in Release 5.
+- **Nothing typed is lost**: the form keeps what was typed through any error or reload. It is kept in that browser
+  tab only and cleared once the request is sent. A failed bot check is tried again in place, with no reload.
 - **Confirming**: the emailed link works once, for the 7 days the request is kept. Opening it creates the ticket,
   shows the reference and sends the receipt. One click does it: a company mail scanner that opens links may send
   the request before the person clicks, which is accepted, since they asked to send it.
@@ -992,12 +1001,14 @@ below stay.
   changed the subdomain from acme to acme-help." then "Sign in at acme-help.chatnow.help. The old address takes you
   there for 90 days." then "Your helpdesk's email address is now acme-help@mail.chatnow.help. The old one keeps
   receiving for 90 days."
-- **Web form**: title "Contact Acme"; fields for the name (two, **open**, round 7: their labels and limits),
-  "Email", "Subject", "Message"; button "Send request", "Sending request" while busy. Errors: "Enter a valid email
-  address", "Enter a subject", "Use 250 characters or fewer", "Enter a message", "Keep it under 20,000 characters".
+- **Web form**: title "Contact Acme"; fields "First name", "Surname", "Email", "Subject", "Message"; button "Send
+  request", "Sending request" while busy. Errors: "Enter your first name", "Enter your surname", "Use 50 characters
+  or fewer", "Enter a valid email address", "Enter a subject", "Use 250 characters or fewer", "Enter a message",
+  "Keep it under 20,000 characters".
   The bot check box not ticked: "Tick the box to show you're not a robot". Past the limit of 10 sends a minute from
   one internet address *(owner's words, round 6)*: "There are too many people trying to send us a message from your
-  location. Try again in a minute." **Open** (round 7): the message when the bot check can't be reached.
+  location. Try again in a minute." The bot check can't be reached: "We couldn't check you're not a robot. Try
+  again in a moment."
 - **After sending the form**: title "Check your email to send your request"; "We sent a link to tom@example.com.
   Your request is sent when you open it. The link works for 7 days."
 - **The link, opened**: title "Request sent"; "Your reference is #101. We'll reply by email to tom@example.com."
@@ -1030,14 +1041,28 @@ below stay.
 - **Settings, Email**: "Your helpdesk's email address", `acme@mail.chatnow.help`, with "Copy" and the help "Email
   sent to this address becomes a ticket, and your replies come from it." "Sender name", with the help "The name
   customers see on your emails." The limit: "You can email customers 100 times a day. 37 used today."
-- **Emails to staff about tickets** (new ticket, customer reply, bounce): kept, off by default (above). Their
-  wording and the switch's label are **open** (round 7).
+- **The switch in "Your details"**, off by default: "Email me about new tickets and customer replies". It covers
+  the bounce email too.
+- **Emails to staff about tickets**. New ticket: subject "New ticket #101: Where is my parcel"; body "Tom Baker
+  (tom@example.com) wrote:" then the message. Customer reply: subject "Tom Baker replied on #101: Where is my
+  parcel"; the same body. Bounce: subject "Your reply on #101 couldn't be delivered"; body `Your reply on #101,
+  "Where is my parcel", couldn't be delivered to tom@example.com. Check the address is right. The ticket is Open
+  again.` Each has an "Open ticket" button and ends "You can't answer by replying to this email. To stop these
+  emails, open Your details."
 
-**Asking a customer for their details** *(owner, round 6; **open**, round 7: which part builds it, and its rules)*
+**Asking a customer for their details** *(owner, rounds 6 and 7; 3b)*
 
-- Customers who write in by email never see "One more thing". A button on the customer's page lets an agent email
-  them a link to a form where they fill in their own missing details, when their email address is known to be
-  theirs.
+- Customers who write in by email never see "One more thing". Until 3b an agent asks for the number in a reply and
+  types it in.
+- **The button** is on the customer's page, for any agent, when no phone number is saved and the address is known
+  to be theirs: they have opened a web form link, or we have received an email from it, or (from 3c) they have a
+  login. A customer a staff member typed in, who has never written, gets no button.
+- **What it sends**: an email from the business with one button. The link works for 7 days, once. The form asks
+  only for what is missing: the phone number, plus the name when the saved one is just the start of their email
+  address. It never shows saved details.
+- **Limits**: one ask per customer every 7 days, and the customer's page shows "Asked for details on 24 Dec 2026".
+  It counts towards the 100 emails a day and is never sent to a suspended customer. Its wording is settled when 3b
+  is specced.
 
 ---
 

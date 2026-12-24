@@ -83,12 +83,14 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] The customer gets a receipt with `[#101]`; public replies are emailed from the built-in address, at most 100 a day; a reply shows whether it was sent, failed or bounced (EML-03, baseline §1k)
 - [ ] An email to the built-in address becomes a ticket; replies thread onto it; a customer reply reopens a Pending, Solved or On-hold ticket (EML-01, EML-02, baseline §1e, §1k)
 - [ ] The Held list: form requests not yet confirmed, automatic replies and mail loops (EML-04, baseline §1k)
+- [ ] Emails to staff about a new ticket, a customer reply and a reply that couldn't be delivered, off until switched on in "Your details" (baseline §1k)
 
 **3b: Make it yours**
 - [ ] Send from the business's own verified domain, set up in Settings, Email; forward in from its own support address (baseline §1k)
 - [ ] CCs (TKT-05, baseline §1k)
 - [ ] Mark as spam and suspend the customer (baseline §1e, §1k)
 - [ ] Attachments, 50 MB a file (TKT-04 as amended, baseline §1h, §1k). *Owner: create the two Vercel Blob stores (Frankfurt, London) before merge.*
+- [ ] "Ask for details": an agent emails a customer a link to a form for their own missing details (baseline §1k)
 
 **3c: Customer portal**
 - [ ] Customer logins: sign up, sign in, forgot password, with separate customer and agent sign-in pages (baseline §1g, §1k, ADR-0007)
@@ -101,6 +103,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] Your devices, new-device emails, signing others out, and admins resetting or setting an agent's password (baseline §1g)
 - [ ] A personal time zone and date format in "Your details" (baseline §1g)
 - [ ] Collision detection (WS-04) and followers (baseline §1e)
+- [ ] The bell: the assignee is notified in ChatNow of a new ticket, a customer reply and a reply that couldn't be delivered (baseline §1k)
 - [ ] Transfer ownership, and Delete workspace with 30 days to restore (baseline §1f)
 
 ## Release 5: Work the queue faster (≈ week 6)
