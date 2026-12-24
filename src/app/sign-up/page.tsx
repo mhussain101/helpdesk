@@ -64,7 +64,7 @@ const panelLines = [
     Connects to your own product with <b>webhooks</b>
   </>,
   <>
-    Your data hosted <b>in the EU</b>
+    Your data stored <b>in the EU or UK</b>
   </>,
 ];
 

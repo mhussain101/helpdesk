@@ -94,7 +94,7 @@ Full rules: `docs/DESIGN.md`. Pictures: the sign-up canvas, rows "Combined desig
 - **Name**: ChatNow in the logo (the working name of §1a).
 - **Sign-up words**: title "Let's set up your helpdesk", no line under it. Panel: "Every customer conversation in
   one place" with "**Email**, **web form** and **live chat** in one shared inbox", "Connects to your own product with
-  **webhooks**", "Your data hosted **in the EU**". Link "Already with us? Sign in". Button "Create workspace".
+  **webhooks**", ~~"Your data hosted **in the EU**"~~ *"Your data stored **in the EU or UK**" (§1d)*. Link "Already with us? Sign in". Button "Create workspace".
 - **Workspace address**: a long address is cut off before ".chatnow.help", never under it, and written out in full
   below the field. An "Available" (green) or "Taken" (red) pill sits on the label row; when taken, the field error
   ~~"That address is taken"~~ *"That subdomain is taken" (§1g)* shows too. Every pill and badge has a 1 px outline in its text colour.
@@ -131,6 +131,8 @@ decisions are in `docs/DESIGN.md` ("The app (Release 2)") and change the points 
   "Where your customers' conversations are stored. You can't change this later." under it. It is pre-selected
   from the browser's timezone (Europe/London picks UK, anything else EU) and can be changed before submitting.
   Workspaces made before it are EU. No change of region on screen; a move is an operator runbook.
+  *(owner, 24 Dec)* It is the last field, after Timezone. A region that isn't on the list: "Choose a data region
+  from the list".
 - The promise is exactly what's true: a workspace's customers, tickets, messages and history are **stored** in
   its region. The sign-up panel line becomes "Your data stored **in the EU or UK**". Before go-live the privacy
   page and DPA say that logins are stored, and the app runs, in the EU.

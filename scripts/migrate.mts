@@ -1,6 +1,7 @@
 // Applies the SQL files in drizzle/ to the accounts database (DATABASE_URL), then those in drizzle-workspace/ to every
-// workspace database (#75). Vercel runs this before every build (see "vercel-build" in package.json), so each
-// deployment's databases are up to date. A workspace database that can't be migrated fails the build, by name.
+// workspace database (#75), in each data region. Vercel runs this before every build (see "vercel-build" in
+// package.json), so each deployment's databases are up to date. A workspace database that can't be migrated fails the
+// build, by name.
 // Without DATABASE_URL it does nothing: local PGlite databases migrate themselves on first use.
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
@@ -15,6 +16,9 @@ if (!url) {
   process.exit(0);
 }
 
+// Before anything is migrated: throws, and so stops the deploy, when a region's connection is missing (#94).
+const servers = serversFromEnv(process.env);
+
 const pool = new pg.Pool({ connectionString: url });
 let failed = 0;
 try {
@@ -22,7 +26,7 @@ try {
   await migrate(accounts, { migrationsFolder: "drizzle" });
   console.log("Accounts database migrations applied.");
 
-  const workspaces = createWorkspaceDirectory({ accounts: accounts as unknown as Db, servers: serversFromEnv(process.env) });
+  const workspaces = createWorkspaceDirectory({ accounts: accounts as unknown as Db, servers });
   const result = await workspaces.migrateAll();
   console.log(`Workspace database migrations applied to ${result.migrated.length} workspace(s).`);
   for (const f of result.failed) console.error(`Workspace ${f.workspaceId} (database ${f.databaseName}) could not be migrated: ${f.error}`);

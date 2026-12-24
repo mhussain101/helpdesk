@@ -19,6 +19,7 @@ import { pendingUser, verifyLink } from "./verification";
 
 let db: Db;
 let auth: Auth;
+let uk: ReturnType<typeof memoryServer>;
 let workspaces: WorkspaceDirectory;
 let mailer: Mailer;
 let emailDir: string;
@@ -35,14 +36,15 @@ beforeEach(async () => {
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
   auth = createAuth(db, { mailer, nextjs: false });
-  workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu: memoryServer() } });
+  uk = memoryServer();
+  workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu: memoryServer(), uk } });
 });
 afterEach(() => vi.useRealTimers());
 
 const typo = "priya@exmaple.com";
 const fixed = "priya@example.com";
 const password = "correct-horse-1";
-const owner: SignUpInput = { email: typo, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/Berlin" };
+const owner: SignUpInput = { email: typo, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/Berlin", dataRegion: "eu" };
 
 async function signUp(input: SignUpInput = owner) {
   const result = await signUpOwner({ auth, db, mailer }, input);
@@ -136,6 +138,15 @@ describe("changing the address", () => {
     await expect(auth.api.signInEmail({ body: { email: typo, password } })).rejects.toThrow();
   });
 
+  it("keeps the data region: verifying the new address makes the database there (#94)", async () => {
+    const { userId, pendingSecret } = await signUp({ ...owner, dataRegion: "uk" });
+    at(MINUTE);
+    await change(userId, fixed);
+    await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(fixed), secret: pendingSecret });
+    expect(await workspaces.all()).toMatchObject([{ region: "uk" }]);
+    expect(uk.created).toBe(1);
+  });
+
   it("allows 3 changes for the whole sign-up, and refuses a 4th", async () => {
     const { userId } = await signUp();
     for (const [i, email] of ["a@example.com", "b@example.com", "c@example.com"].entries()) {
@@ -211,7 +222,7 @@ describe("changing to an address that already has an account", () => {
   const theirs = "tom@example.com";
 
   async function existingAccount() {
-    const tom = await signUp({ email: theirs, password: "toms-password-1", workspaceName: "Tom Co", workspaceAddress: "tom-co", timezone: "Europe/London" });
+    const tom = await signUp({ email: theirs, password: "toms-password-1", workspaceName: "Tom Co", workspaceAddress: "tom-co", timezone: "Europe/London", dataRegion: "eu" });
     await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(theirs) });
     return tom.userId;
   }
@@ -283,7 +294,7 @@ describe("changing to an address that already has an account", () => {
 describe("changing away from an address that already has an account (#44)", () => {
   const theirs = "tom@example.com";
   const tomsPassword = "toms-password-1";
-  const tom: SignUpInput = { email: theirs, password: tomsPassword, workspaceName: "Tom Co", workspaceAddress: "tom-co", timezone: "Europe/London" };
+  const tom: SignUpInput = { email: theirs, password: tomsPassword, workspaceName: "Tom Co", workspaceAddress: "tom-co", timezone: "Europe/London", dataRegion: "eu" };
   // Priya mistypes nothing: she types Tom's address by mistake, with her own workspace and password.
   const priya: SignUpInput = { ...owner, email: theirs };
 
@@ -344,6 +355,18 @@ describe("changing away from an address that already has an account (#44)", () =
     expect(await db.select().from(keptSignUpForm)).toHaveLength(0);
   });
 
+  it("keeps the data region first chosen: verifying the new address makes the database there (#94)", async () => {
+    await existingAccount(); // Tom's own workspace is in EU
+    at(MINUTE);
+    const { pendingSecret } = await signUp({ ...priya, dataRegion: "uk" });
+    expect(uk.created).toBe(0);
+    at(2 * MINUTE);
+    await changeFrom(pendingSecret, fixed);
+    await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(fixed), secret: pendingSecret });
+    expect((await workspaces.all()).map((w) => w.region).sort()).toEqual(["eu", "uk"]);
+    expect(uk.created).toBe(1);
+  });
+
   it("never changes the existing account: its email, password, workspace and sessions", async () => {
     const tomId = await existingAccount();
     const tomSignIn = await auth.api.signInEmail({ body: { email: theirs, password: tomsPassword } });
@@ -377,7 +400,7 @@ describe("changing away from an address that already has an account (#44)", () =
 
   it("to another address with an account: shows it, emails it 'You already have an account', and creates nothing", async () => {
     await existingAccount();
-    const sam = await signUp({ email: "sam@example.com", password: "sams-password-1", workspaceName: "Sam", workspaceAddress: "sam", timezone: "Europe/London" });
+    const sam = await signUp({ email: "sam@example.com", password: "sams-password-1", workspaceName: "Sam", workspaceAddress: "sam", timezone: "Europe/London", dataRegion: "eu" });
     at(MINUTE);
     const { pendingSecret } = await signUp(priya);
     at(2 * MINUTE);
@@ -398,7 +421,7 @@ describe("changing away from an address that already has an account (#44)", () =
 
   it("allows 3 changes in all, whichever they were, the last to a new address working as usual", async () => {
     await existingAccount();
-    await signUp({ email: "sam@example.com", password: "sams-password-1", workspaceName: "Sam", workspaceAddress: "sam", timezone: "Europe/London" });
+    await signUp({ email: "sam@example.com", password: "sams-password-1", workspaceName: "Sam", workspaceAddress: "sam", timezone: "Europe/London", dataRegion: "eu" });
     at(MINUTE);
     const { pendingSecret } = await signUp(priya);
     at(2 * MINUTE);

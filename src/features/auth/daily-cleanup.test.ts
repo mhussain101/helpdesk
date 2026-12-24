@@ -50,7 +50,7 @@ const password = "correct-horse-1";
 const deps = () => ({ auth, db, mailer });
 
 async function signUp(email: string, workspaceAddress: string) {
-  const result = await signUpOwner(deps(), { email, password, workspaceName: "Acme", workspaceAddress, timezone: "Europe/London" });
+  const result = await signUpOwner(deps(), { email, password, workspaceName: "Acme", workspaceAddress, timezone: "Europe/London", dataRegion: "eu" });
   if (!result.ok) throw new Error(`sign-up failed: ${JSON.stringify(result.fieldErrors)}`);
   return result;
 }
@@ -69,6 +69,7 @@ async function addressIsFree(workspaceAddress: string): Promise<boolean> {
     workspaceName: "New",
     workspaceAddress,
     timezone: "Europe/London",
+    dataRegion: "eu",
   });
   return result.ok;
 }

@@ -23,5 +23,5 @@ Each workspace's customer data (customers, tickets, messages, history, and every
 - Leak tests become routing tests: a session for one workspace must never reach another workspace's database, and an ID from another workspace still answers 404 (400 in a form).
 - Only the workspace's own data is stored in its region. Logins, sign-in audit rows and the workspace map stay in Frankfurt. The app runs in Vercel's `fra1`, and email goes through Resend in Ireland. The privacy page and DPA must say so before go-live.
 - A workspace in a far region pays for the distance on every query: London is about 15 ms from Frankfurt, US East about 90 ms. So Release 12 adds an app region near each new data region.
-- Setting up each region is an owner task: create the Neon project there and add its connection string to Vercel.
-- The sign-up panel line "Your data hosted **in the EU**" becomes "Your data stored **in the EU or UK**" when the region picker ships.
+- Setting up each region is an owner task: create the Neon project there and add its connection string to Vercel. A deploy without every offered region's connection fails, so its data can never go to another region instead.
+- The sign-up panel line "Your data hosted **in the EU**" became "Your data stored **in the EU or UK**" when the region picker shipped (#94).
