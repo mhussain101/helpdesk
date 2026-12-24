@@ -199,7 +199,7 @@ export async function InboxScreen({ id, customerId, asked = {} }: { id?: string;
             {backToInbox}
           </div>
         )}
-        <DeletedBar id={id} deleted={deleted} />
+        <DeletedBar id={id} deleted={deleted && { ...deleted, goneAt: { text: ticketTime(deleted.goneAt, timezone), iso: deleted.goneAt.toISOString() } }} />
         {openCustomer ? (
           <CustomerPage customer={openCustomer} inWorkspace={inWorkspace} staff={staff} back={{ label: "Back to inbox", href: inboxHref(view) }} />
         ) : open && panel ? (
@@ -243,12 +243,12 @@ function TicketRows({
     <>
       <ul className="flex-1 divide-y divide-line overflow-y-auto">
         {list.rows.map((row) =>
-          row.daysLeft === null ? (
+          row.goneAt === null ? (
             <TicketRow key={row.id} row={row} href={href({}, row.id)} selected={row.id === selected} timezone={timezone}>
               {customerName(row.customer)} · {names(row.assigneeId)}
             </TicketRow>
           ) : (
-            <DeletedRow key={row.id} row={row} daysLeft={row.daysLeft} href={href({}, row.id)} />
+            <DeletedRow key={row.id} row={row} goneAt={row.goneAt} timezone={timezone} href={href({}, row.id)} />
           ),
         )}
       </ul>

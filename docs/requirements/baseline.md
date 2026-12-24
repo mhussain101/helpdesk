@@ -209,6 +209,9 @@ decisions are in `docs/DESIGN.md` ("The app (Release 2)") and change the points 
   deletes the ticket, its messages and its history for good.
   *(owner, 24 Dec)* The last deleted comes first, with no Sort menu. A day is a full 24 hours since the ticket was
   deleted. Undo and Restore open the ticket as it was; deleting and restoring don't move its Updated time.
+  *(owner, 24 Dec, #93)* The alert bar gives the days left and the date and time it is gone for good; each row in the
+  list gives the date and time, on a line of its own, in place of "in N days". At that moment the ticket leaves the
+  list and can't be restored; the next daily job, at 03:00 UTC, erases it.
 
 ---
 

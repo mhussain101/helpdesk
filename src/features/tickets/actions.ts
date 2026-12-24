@@ -131,7 +131,10 @@ export async function deleteTicketAction(id: string): Promise<void> {
   await deleteOrRestore(id, deleteTicket);
 }
 
-/** Undo and Restore: puts a deleted ticket back, refused as deleteTicketAction is, then redraws the screen. */
+/**
+ * Undo and Restore: puts a deleted ticket back, refused as deleteTicketAction is, then redraws the screen. One that is
+ * gone for good by now (#93) isn't an error: redrawn, its address is "not found" (owner, 24 Dec 2026).
+ */
 export async function restoreTicketAction(id: string): Promise<void> {
   await deleteOrRestore(id, restoreTicket);
 }
@@ -139,6 +142,6 @@ export async function restoreTicketAction(id: string): Promise<void> {
 async function deleteOrRestore(id: string, act: typeof deleteTicket): Promise<void> {
   const { db, staff } = await requireWorkspace();
   const result: DeleteResult = await act(db, { staffId: staff.id, role: staff.role }, String(id));
-  if (!result.ok) throw new Error(`Refused (${result.status}): ticket ${id} can't be deleted or restored by ${staff.id}.`);
+  if (!result.ok && result.status !== 404) throw new Error(`Refused (${result.status}): ticket ${id} can't be deleted or restored by ${staff.id}.`);
   refresh();
 }

@@ -70,7 +70,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [x] #90 Sample ticket and guided first reply (§1e). *After #77, #87.*
 - [x] #91 Search tickets and customers (TKT-08, §1d). *After #84.*
 - [x] #92 Delete a ticket, undo and restore (TKT-09, TKT-02, §1d). *After #89.*
-- [ ] #93 Deleted tickets are gone for good after 30 days (TKT-09, §1d). *After #92.*
+- [x] #93 Deleted tickets are gone for good after 30 days (TKT-09, §1d). *After #92.*
 - [ ] #94 Choose your data region at sign-up (§1d, ADR-0002). *After #75.* *Owner: create the London Neon project and add its connection string in Vercel before merge.*
 
 ## Release 3: Email in and out (≈ weeks 3–4). **First version a team could use.**

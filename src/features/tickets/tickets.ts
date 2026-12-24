@@ -1,7 +1,7 @@
 // Tickets (#84, baseline §1d, TKT-01, TKT-02): making one for a customer, the inbox's list and the open ticket. Every
 // function takes the signed-in staff member's own workspace database (requireWorkspace), so another workspace's
 // tickets can't be reached: an ID from there simply isn't found.
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNull, lte, ne, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { member, user } from "@/db/schema";
@@ -391,11 +391,19 @@ export async function addMessage(db: WorkspaceDb, by: { staffId: string }, id: s
 const DELETED_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** The days a ticket deleted at `deletedAt` has left: 30 on the day it is deleted, 1 on the last, 0 once they are up. */
-const daysLeft = (deletedAt: Date, now: Date) =>
-  Math.min(DELETED_DAYS, Math.max(0, Math.ceil(DELETED_DAYS - (now.getTime() - deletedAt.getTime()) / DAY_MS)));
+/**
+ * When a ticket deleted at `deletedAt` is gone for good. From that moment it is in no list and can't be restored
+ * (owner, 24 Dec 2026); the next daily job erases it (eraseDeletedTickets).
+ */
+const goneAt = (deletedAt: Date) => new Date(deletedAt.getTime() + DELETED_DAYS * DAY_MS);
 
-/** 403: only the workspace's owner deletes and restores (until roles, Release 4). 404: no such ticket here. */
+/** A ticket deleted at this moment or before is gone for good by `now`; one deleted after it can still be restored. */
+const goneIfDeletedBy = (now: Date) => new Date(now.getTime() - DELETED_DAYS * DAY_MS);
+
+/** The days a ticket deleted at `deletedAt` has left: 30 on the day it is deleted, 1 on the last. */
+const daysLeft = (deletedAt: Date, now: Date) => Math.min(DELETED_DAYS, Math.ceil((goneAt(deletedAt).getTime() - now.getTime()) / DAY_MS));
+
+/** 403: only the workspace's owner deletes and restores (until roles, Release 4). 404: no such ticket here, or it is gone for good. */
 export type DeleteResult = { ok: true } | { ok: false; status: 403 | 404 };
 
 /**
@@ -405,15 +413,25 @@ export type DeleteResult = { ok: true } | { ok: false; status: 403 | 404 };
  */
 export const deleteTicket = (db: WorkspaceDb, by: { staffId: string; role: string }, id: string) => setDeleted(db, by, id, true);
 
-/** Undo and Restore: puts a deleted ticket back as it was, with a "restored" line. One that isn't deleted stays as it is. */
-export const restoreTicket = (db: WorkspaceDb, by: { staffId: string; role: string }, id: string) => setDeleted(db, by, id, false);
+/**
+ * Undo and Restore: puts a deleted ticket back as it was, with a "restored" line. One that isn't deleted stays as it
+ * is; one whose 30 days are up isn't found, whether or not the daily job has erased it yet.
+ */
+export const restoreTicket = (db: WorkspaceDb, by: { staffId: string; role: string }, id: string, now = new Date()) =>
+  setDeleted(db, by, id, false, now);
 
-async function setDeleted(db: WorkspaceDb, by: { staffId: string; role: string }, id: string, deleted: boolean): Promise<DeleteResult> {
+async function setDeleted(
+  db: WorkspaceDb,
+  by: { staffId: string; role: string },
+  id: string,
+  deleted: boolean,
+  now = new Date(),
+): Promise<DeleteResult> {
   if (by.role !== "owner") return { ok: false, status: 403 };
   if (!isId(id)) return { ok: false, status: 404 };
   return db.transaction(async (tx) => {
     const [current] = await tx.select({ deletedAt: ticket.deletedAt }).from(ticket).where(eq(ticket.id, id)).for("update");
-    if (!current) return { ok: false as const, status: 404 as const };
+    if (!current || (current.deletedAt && current.deletedAt <= goneIfDeletedBy(now))) return { ok: false as const, status: 404 as const };
     if (Boolean(current.deletedAt) === deleted) return { ok: true as const };
     // As in changeTicket: the clock now, after the lock.
     const [line] = await tx
@@ -428,14 +446,29 @@ async function setDeleted(db: WorkspaceDb, by: { staffId: string; role: string }
   });
 }
 
-/** A deleted ticket, as the alert bar names it. */
-export type DeletedTicket = { id: string; number: number; daysLeft: number };
+/**
+ * Erases for good every ticket whose 30 days are up, with its messages and history, and returns how many (#93,
+ * TKT-09; the daily job, src/features/auth/daily-cleanup.ts). Their customers stay, and the ticket counter doesn't
+ * move, so their numbers are never given again. A ticket being restored at this moment is waited for, and then kept.
+ */
+export async function eraseDeletedTickets(db: WorkspaceDb, now = new Date()): Promise<number> {
+  // Messages and history lines go with their ticket (on delete cascade).
+  const erased = await db
+    .delete(ticket)
+    .where(lte(ticket.deletedAt, goneIfDeletedBy(now)))
+    .returning({ id: ticket.id });
+  return erased.length;
+}
 
-/** The deleted ticket with this ID, for the bar with Undo at its address; null for one that isn't deleted, or isn't here. */
+/** A deleted ticket, as the alert bar names it. */
+export type DeletedTicket = { id: string; number: number; daysLeft: number; goneAt: Date };
+
+/** The deleted ticket with this ID, for the bar with Undo at its address; null for one that isn't deleted, isn't here or is gone for good. */
 export async function deletedTicket(db: WorkspaceDb, id: string, now = new Date()): Promise<DeletedTicket | null> {
   if (!isId(id)) return null;
   const [found] = await db.select({ number: ticket.number, deletedAt: ticket.deletedAt }).from(ticket).where(eq(ticket.id, id));
-  return found?.deletedAt ? { id, number: found.number, daysLeft: daysLeft(found.deletedAt, now) } : null;
+  if (!found?.deletedAt || found.deletedAt <= goneIfDeletedBy(now)) return null;
+  return { id, number: found.number, daysLeft: daysLeft(found.deletedAt, now), goneAt: goneAt(found.deletedAt) };
 }
 
 export type InboxRow = {
@@ -451,8 +484,8 @@ export type InboxRow = {
 
 /** A page of the inbox, as the list pane shows it. */
 export type InboxList = InboxView & {
-  /** daysLeft: until a deleted ticket is deleted for good; null for one that isn't deleted. */
-  rows: (InboxRow & { daysLeft: number | null })[];
+  /** goneAt: when a deleted ticket is deleted for good; null for one that isn't deleted. */
+  rows: (InboxRow & { goneAt: Date | null })[];
   page: number;
   /** "1–50 of 64": the first and last row's place on this page, and how many the status has. 0 when there are none. */
   from: number;
@@ -498,8 +531,9 @@ function inboxOrder(sort: InboxSort, staff: StaffMember[]) {
  * A page of the inbox, 50 to a page (#89, baseline §1d). `asked` is the URL's status, sort and page: "All statuses"
  * leaves out Solved (and Closed), a status shows only its own, and each sort has one direction. A status or sort the
  * inbox hasn't got is the default; a page past the end shows the last one, and anything that isn't a page number the
- * first, as the Customers list does. Deleted tickets (#92) show only when asked for, the last deleted first whatever
- * the sort (owner, 24 Dec 2026), which is kept for the other lists. `staff`: the workspace's, by name, for the assignee sort.
+ * first, as the Customers list does. Deleted tickets (#92) show only when asked for and until their 30 days are up, the
+ * last deleted first whatever the sort (owner, 24 Dec 2026), which is kept for the other lists. `staff`: the
+ * workspace's, by name, for the assignee sort.
  */
 export async function inboxList(
   db: WorkspaceDb,
@@ -511,7 +545,7 @@ export async function inboxList(
   const kept = isNull(ticket.deletedAt);
   const shown =
     view.status === "deleted"
-      ? isNotNull(ticket.deletedAt)
+      ? gt(ticket.deletedAt, goneIfDeletedBy(now))
       : and(kept, view.status ? eq(ticket.status, view.status) : notInArray(ticket.status, ["solved", "closed"]));
   const [{ total }] = await db.select({ total: count() }).from(ticket).where(shown);
   const pages = Math.max(1, Math.ceil(total / INBOX_PAGE_SIZE));
@@ -534,7 +568,7 @@ export async function inboxList(
     .orderBy(view.status === "deleted" ? desc(ticket.deletedAt) : inboxOrder(view.sort, staff), desc(ticket.number))
     .limit(INBOX_PAGE_SIZE)
     .offset((current - 1) * INBOX_PAGE_SIZE);
-  const rows = found.map(({ deletedAt, ...row }) => ({ ...row, daysLeft: deletedAt && daysLeft(deletedAt, now) }));
+  const rows = found.map(({ deletedAt, ...row }) => ({ ...row, goneAt: deletedAt && goneAt(deletedAt) }));
   const from = total === 0 ? 0 : (current - 1) * INBOX_PAGE_SIZE + 1;
   return {
     ...view,

@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useId, type ReactNode } from "react";
 import { customerName, type CustomerRow as Customer } from "@/features/customers/customers";
-import { goneIn } from "@/features/tickets/labels";
 import { ticketTime, type InboxRow } from "@/features/tickets/tickets";
 import { RestoreButton } from "./deleted-ticket";
 import { PriorityMark, StatusBadge } from "./ticket-marks";
@@ -48,10 +47,10 @@ export function TicketRow({ row, href, selected, timezone, children }: { row: In
 }
 
 /**
- * A deleted ticket (#92), 76 px: the subject, then "#120 · Priya Shah · Deleted for good in 30 days", and Restore. It
- * can't be opened until it is restored. href: where it opens once it is.
+ * A deleted ticket (#92): the subject, then "#120 · Priya Shah", then "Deleted for good on 23 Jan 2027, 14:05" on a line
+ * of its own (owner, 24 Dec 2026), and Restore. It can't be opened until it is restored. href: where it opens once it is.
  */
-export function DeletedRow({ row, daysLeft, href }: { row: InboxRow; daysLeft: number; href: string }) {
+export function DeletedRow({ row, goneAt, timezone, href }: { row: InboxRow; goneAt: Date; timezone: string; href: string }) {
   const subjectId = useId();
   return (
     <li className="flex min-h-19 items-center justify-between gap-3 px-4 py-2.5">
@@ -60,7 +59,10 @@ export function DeletedRow({ row, daysLeft, href }: { row: InboxRow; daysLeft: n
           {row.subject}
         </span>
         <span className="text-[13px] text-muted [overflow-wrap:anywhere]">
-          #{row.number} · {customerName(row.customer)} · <span className="whitespace-nowrap">Deleted for good {goneIn(daysLeft)}</span>
+          #{row.number} · {customerName(row.customer)}
+        </span>
+        <span className="text-[13px] text-muted">
+          Deleted for good on <time dateTime={goneAt.toISOString()}>{ticketTime(goneAt, timezone)}</time>
         </span>
       </span>
       <RestoreButton id={row.id} href={href} describedBy={subjectId} />

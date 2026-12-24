@@ -1,6 +1,7 @@
-// Daily cleanup (#47, D65, baseline §1b): unfinished sign-ups are deleted 7 days after their first submit, and every
-// expired session gets its idle sign-out row. Real Postgres (PGlite, in memory), the file-capturing mailer and a fake
-// clock, through the real sign-up, change-email and sign-in paths.
+// Daily cleanup (#47, D65, baseline §1b): unfinished sign-ups are deleted 7 days after their first submit, every
+// expired session gets its idle sign-out row, and deleted tickets are erased after 30 days (#93). Real Postgres
+// (PGlite, in memory), the file-capturing mailer and a fake clock, through the real sign-up, change-email, sign-in and
+// ticket paths.
 import { eq } from "drizzle-orm";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -19,6 +20,16 @@ import {
   user,
   verificationEmail,
 } from "@/db/schema";
+import { customer, message, ticket, ticketEvent } from "@/db/workspace-schema";
+import {
+  createWorkspaceDirectory,
+  databaseNameFor,
+  memoryServer,
+  type DatabaseServer,
+  type WorkspaceDb,
+  type WorkspaceDirectory,
+} from "@/db/workspaces";
+import { createTicket, deleteTicket, restoreTicket } from "@/features/tickets/tickets";
 import { createAuth, type Auth } from "@/lib/auth";
 import { fileMailer, type Mailer } from "@/lib/mailer";
 import { changeEmail, resendFromHoldingPage } from "./change-email";
@@ -251,13 +262,91 @@ describe("expired sessions", () => {
   });
 });
 
+describe("deleted tickets (#93)", () => {
+  const owner = { staffId: "u-aisha", role: "owner" };
+  let eu: ReturnType<typeof memoryServer>;
+  let workspaces: WorkspaceDirectory;
+
+  beforeEach(async () => {
+    eu = memoryServer();
+    workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu } });
+  });
+
+  /** A new workspace's own database. Each is made a second after the last, so the job visits them in this order. */
+  async function workspace(id: string): Promise<WorkspaceDb> {
+    await db.insert(organization).values({ id, name: id, slug: id });
+    const opened = await workspaces.open(id);
+    vi.setSystemTime(Date.now() + 1000);
+    return opened;
+  }
+
+  async function newTicket(own: WorkspaceDb, subject: string) {
+    const made = await createTicket(
+      own,
+      { staffId: "u-aisha", staff: [{ id: "u-aisha", name: "Aisha Khan" }] },
+      { email: "sam@example.com", name: "Sam Lee", subject, message: "Hello", priority: "normal", assignee: "" },
+    );
+    if (!made.ok) throw new Error("ticket refused");
+    return made;
+  }
+
+  const left = async (own: WorkspaceDb) => ({
+    tickets: (await own.select().from(ticket)).map((t) => t.subject),
+    messages: (await own.select().from(message)).length,
+    events: (await own.select().from(ticketEvent)).length,
+    customers: (await own.select().from(customer)).length,
+  });
+
+  it("are erased in every workspace 30 days after they were deleted; one deleted 29 days ago can still be restored", async () => {
+    const own = [await workspace("w-acme"), await workspace("w-bolt")];
+    const recent: string[] = [];
+    at(0);
+    for (const its of own) await deleteTicket(its, owner, (await newTicket(its, "Old")).id);
+    at(DAY + MINUTE);
+    for (const its of own) {
+      const { id } = await newTicket(its, "Recent");
+      await deleteTicket(its, owner, id);
+      recent.push(id);
+    }
+
+    at(30 * DAY + MINUTE);
+    expect(await runDailyCleanup({ db, workspaces })).toMatchObject({ erasedTickets: 2, failedWorkspaces: 0 });
+    for (const [i, its] of own.entries()) {
+      // Recent's message, and its "created" and "deleted" lines.
+      expect(await left(its)).toEqual({ tickets: ["Recent"], messages: 1, events: 2, customers: 1 });
+      expect(await restoreTicket(its, owner, recent[i])).toEqual({ ok: true });
+    }
+  });
+
+  it("are still erased in the others when one workspace's database fails, and the failure is counted and logged", async () => {
+    const own = [];
+    for (const id of ["w-acme", "w-bolt", "w-cafe"]) own.push(await workspace(id));
+    for (const its of own) await deleteTicket(its, owner, (await newTicket(its, "Old")).id);
+    await signUp("unfinished@example.com", "unfinished");
+
+    at(31 * DAY);
+    const down = databaseNameFor("w-bolt");
+    const server: DatabaseServer = { ...eu, open: (name) => (name === down ? Promise.reject(new Error("Neon is down")) : eu.open(name)) };
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const result = await runDailyCleanup({ db, workspaces: createWorkspaceDirectory({ accounts: db, servers: { eu: server } }) });
+
+    expect(result).toEqual({ deletedSignUps: 1, idleSignOuts: 0, erasedTickets: 2, failedWorkspaces: 1 });
+    expect((await Promise.all(own.map(left))).map((l) => l.tickets)).toEqual([[], ["Old"], []]);
+    expect(error).toHaveBeenCalledExactlyOnceWith(expect.any(String), "w-bolt", expect.stringContaining("Neon is down"));
+    error.mockRestore();
+    // The next day's job gets the one that was missed.
+    expect(await runDailyCleanup({ db, workspaces })).toMatchObject({ erasedTickets: 1, failedWorkspaces: 0 });
+  });
+});
+
 describe("the daily cleanup", () => {
-  it("does both, and says how many of each", async () => {
+  it("deletes sign-ups and closes sessions, and says how many of each", async () => {
     await signUp("unfinished@example.com", "unfinished");
     await verifiedOwner("priya@example.com", "acme");
     await signIn({ auth }, { email: "priya@example.com", password });
 
     at(7 * DAY + MINUTE);
-    expect(await runDailyCleanup(db)).toEqual({ deletedSignUps: 1, idleSignOuts: 1 });
+    const workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu: memoryServer() } });
+    expect(await runDailyCleanup({ db, workspaces })).toEqual({ deletedSignUps: 1, idleSignOuts: 1, erasedTickets: 0, failedWorkspaces: 0 });
   });
 });
