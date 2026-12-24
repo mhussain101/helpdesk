@@ -22,6 +22,7 @@ let auth: Auth;
 let mailer: Mailer;
 let emailDir: string;
 let eu: ReturnType<typeof memoryServer>;
+let uk: ReturnType<typeof memoryServer>;
 let workspaces: WorkspaceDirectory;
 
 const start = new Date("2026-12-22T09:00:00Z");
@@ -35,14 +36,15 @@ beforeEach(async () => {
   mailer = fileMailer(emailDir);
   auth = createAuth(db, { mailer, nextjs: false });
   eu = memoryServer();
-  workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu } });
+  uk = memoryServer();
+  workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu, uk } });
 });
 afterEach(() => vi.useRealTimers());
 
-async function signUp(email: string, workspaceAddress: string) {
+async function signUp(email: string, workspaceAddress: string, dataRegion = "eu") {
   const result = await signUpOwner(
     { auth, db, mailer },
-    { email, password, workspaceName: workspaceAddress, workspaceAddress, timezone: "Europe/London" },
+    { email, password, workspaceName: workspaceAddress, workspaceAddress, timezone: "Europe/London", dataRegion },
   );
   if (!result.ok) throw new Error("sign-up failed");
   const mail = (await readCapturedEmails(emailDir)).filter((m) => m.to === email).at(-1)!;
@@ -87,6 +89,17 @@ describe("verifying the email", () => {
     await Promise.all([verifyLink({ auth, db, workspaces }, { token: owner.token }), verifyLink({ auth, db, workspaces }, { token: owner.token })]);
     expect(await mapRows()).toEqual(rows);
     expect(eu.created).toBe(1);
+  });
+
+  it("makes the database on the UK connection when UK was chosen, with nothing in EU, and opens it there (#94)", async () => {
+    const owner = await signUp("priya@example.com", "acme", "uk");
+    await verifyLink({ auth, db, workspaces }, { token: owner.token, secret: owner.pendingSecret });
+
+    const rows = await mapRows();
+    expect(rows).toMatchObject([{ workspaceId: owner.workspaceId, region: "uk" }]);
+    expect(uk.databaseNames()).toEqual([rows[0].databaseName]);
+    expect(eu.databaseNames()).toEqual([]);
+    expect(await identityOf(await openStaffWorkspace(workspaces, await signedIn("priya@example.com")))).toBe(owner.workspaceId);
   });
 
   it("still counts when the database can't be made, and the first use makes it", async () => {

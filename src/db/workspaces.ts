@@ -7,9 +7,10 @@
 //
 // Where the databases are, per environment (serversFromEnv):
 // - Vercel, production and previews: on the region's Postgres, made with CREATE DATABASE. EU is the Neon project
-//   DATABASE_URL already points at, so a preview, whose DATABASE_URL is its own Neon branch, only ever reaches that
-//   branch's databases. No connection string is stored in the map.
-// - A laptop or CI: one PGlite folder per workspace in .data/workspaces.
+//   DATABASE_URL already points at (Frankfurt), UK the one UK_DATABASE_URL points at (London, #94). A preview's are
+//   its own Neon branch in each, so it only ever reaches those branches' databases. No connection string is stored
+//   in the map. A region without its connection stops the deploy: its data never goes to another region instead.
+// - A laptop or CI: one PGlite folder per workspace, in .data/workspaces (EU) and .data/workspaces-uk.
 // - Tests: memoryServer(), PGlite in memory.
 //
 // scripts/migrate.mts loads this file with plain Node, so imports carry their .ts extension.
@@ -26,16 +27,13 @@ import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import pg from "pg";
 import type { Db } from "./client.ts";
-import { workspaceDatabase } from "./schema.ts";
+import { organization, workspaceDatabase } from "./schema.ts";
 import * as workspaceSchema from "./workspace-schema.ts";
 import { workspaceIdentity } from "./workspace-schema.ts";
 
 export type WorkspaceDb = PgDatabase<PgQueryResultHKT, typeof workspaceSchema>;
 
 export type WorkspaceRecord = typeof workspaceDatabase.$inferSelect;
-
-/** Where new workspaces' databases go until sign-up asks for a region. */
-export const DEFAULT_REGION = "eu";
 
 export const WORKSPACE_MIGRATIONS = path.join(process.cwd(), "drizzle-workspace");
 
@@ -172,12 +170,26 @@ export function memoryServer() {
   } satisfies DatabaseServer & Record<string, unknown>;
 }
 
-/** Each region's database server in this environment. Only EU for now (the region picker adds UK). */
+/**
+ * Each region's database server in this environment. On a real Postgres every region needs its own connection, so a
+ * deploy without one fails (scripts/migrate.mts) rather than a sign-up later.
+ */
 export function serversFromEnv(env: Record<string, string | undefined>, cwd = process.cwd()): Record<string, DatabaseServer> {
   const url = env.DATABASE_URL;
-  if (url) return { eu: postgresServer({ url, adminUrl: env.DATABASE_URL_UNPOOLED || url }) };
-  if (env.VERCEL) throw new Error("DATABASE_URL is not set. Connect Neon to this Vercel project.");
-  return { eu: pgliteFolderServer(path.join(cwd, ".data", "workspaces")) };
+  if (!url) {
+    if (env.VERCEL) throw new Error("DATABASE_URL is not set. Connect Neon to this Vercel project.");
+    return {
+      eu: pgliteFolderServer(path.join(cwd, ".data", "workspaces")),
+      uk: pgliteFolderServer(path.join(cwd, ".data", "workspaces-uk")),
+    };
+  }
+  const ukUrl = env.UK_DATABASE_URL;
+  if (!ukUrl) throw new Error("UK_DATABASE_URL is not set. Connect the London Neon project to this Vercel project.");
+  if (sameServer(url, ukUrl)) throw new Error("UK_DATABASE_URL is the EU server (DATABASE_URL). It must be the London Neon project.");
+  return {
+    eu: postgresServer({ url, adminUrl: env.DATABASE_URL_UNPOOLED || url }),
+    uk: postgresServer({ url: ukUrl, adminUrl: env.UK_DATABASE_URL_UNPOOLED || ukUrl }),
+  };
 }
 
 export type WorkspaceDirectory = ReturnType<typeof createWorkspaceDirectory>;
@@ -241,14 +253,16 @@ export function createWorkspaceDirectory({
     }
   }
 
-  /** Make, migrate and record the workspace's database, unless it has one. Returns its map row. */
+  /** Make, migrate and record the workspace's database in its data region, unless it has one. Returns its map row. */
   async function provision(workspaceId: string): Promise<WorkspaceRecord> {
     return (
       (await find(accounts, workspaceId)) ??
       locked(workspaceId, async (tx) => {
         const existing = await find(tx, workspaceId);
         if (existing) return existing;
-        const region = DEFAULT_REGION;
+        const [workspace] = await tx.select({ region: organization.dataRegion }).from(organization).where(eq(organization.id, workspaceId));
+        if (!workspace) throw new Error(`No workspace ${workspaceId}.`);
+        const { region } = workspace;
         const databaseName = databaseNameFor(workspaceId);
         const server = serverFor(region);
         await server.createDatabase(databaseName);

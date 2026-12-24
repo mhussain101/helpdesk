@@ -57,7 +57,7 @@ const tokenIn = (text: string) => new URL(text.match(/https?:\/\/\S+/)![0]).sear
 async function signUp(email: string, subdomain: string) {
   const result = await signUpOwner(
     { auth, db, mailer },
-    { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: subdomain, timezone: "Europe/London" },
+    { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: subdomain, timezone: "Europe/London", dataRegion: "eu" },
   );
   if (!result.ok) throw new Error("sign-up failed");
   return result;

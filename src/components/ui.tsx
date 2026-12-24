@@ -176,7 +176,7 @@ export function TextAreaField({
 type SelectOption = { value: string; label: string };
 
 /**
- * A list to pick from, with the same label, edge and message as Field.
+ * A list to pick from, with the same label, edge, help and message as Field.
  * options: value and the text shown, or groups of them under a heading ({ label, options }).
  * placeholder: shown while nothing is chosen (value ""); it can't be picked back once something is.
  */
@@ -185,6 +185,7 @@ export function SelectField({
   name,
   id = name,
   error,
+  hint,
   options,
   placeholder,
   ...select
@@ -192,10 +193,12 @@ export function SelectField({
   label: string;
   name: string;
   error?: string;
+  hint?: string;
   placeholder?: string;
   options: (SelectOption | { label: string; options: SelectOption[] })[];
 } & SelectHTMLAttributes<HTMLSelectElement>) {
   const errorId = `${id}-error`;
+  const hintId = `${id}-hint`;
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className={labelClass}>
@@ -206,7 +209,7 @@ export function SelectField({
           id={id}
           name={name}
           aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
+          aria-describedby={error ? errorId : hint ? hintId : undefined}
           className={`${fieldBox(error)} w-full appearance-none pr-11`}
           {...select}
         >
@@ -242,6 +245,11 @@ export function SelectField({
           <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </div>
+      {hint && !error && (
+        <p id={hintId} className="text-[13px] text-muted">
+          {hint}
+        </p>
+      )}
       {error && <FieldError id={errorId}>{error}</FieldError>}
     </div>
   );

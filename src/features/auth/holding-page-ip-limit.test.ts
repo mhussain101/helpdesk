@@ -46,7 +46,7 @@ async function signUp() {
   const email = `owner-${signUps}@example.com`;
   const result = await signUpOwner(
     { auth, db, mailer },
-    { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: `acme-${signUps}`, timezone: "Europe/London" },
+    { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: `acme-${signUps}`, timezone: "Europe/London", dataRegion: "eu" },
   );
   if (!result.ok) throw new Error("sign-up failed");
   return { userId: result.userId, email };
@@ -104,7 +104,7 @@ describe("from one IP address", () => {
     // Someone types the known address at sign-up: their browser waits on "You already have an account" emails.
     const again = await signUpOwner(
       { auth, db, mailer },
-      { email: known.email, password: "another-horse-2", workspaceName: "Other", workspaceAddress: "other", timezone: "Europe/London" },
+      { email: known.email, password: "another-horse-2", workspaceName: "Other", workspaceAddress: "other", timezone: "Europe/London", dataRegion: "eu" },
     );
     if (!again.ok) throw new Error("sign-up failed");
     const kept = { userId: known.userId, existingAccount: true };

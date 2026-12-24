@@ -61,7 +61,7 @@ const password = "correct-horse-1";
 const deps = () => ({ auth, db, mailer });
 
 async function signUp(email: string, workspaceAddress: string) {
-  const result = await signUpOwner(deps(), { email, password, workspaceName: "Acme", workspaceAddress, timezone: "Europe/London" });
+  const result = await signUpOwner(deps(), { email, password, workspaceName: "Acme", workspaceAddress, timezone: "Europe/London", dataRegion: "eu" });
   if (!result.ok) throw new Error(`sign-up failed: ${JSON.stringify(result.fieldErrors)}`);
   return result;
 }
@@ -80,6 +80,7 @@ async function addressIsFree(workspaceAddress: string): Promise<boolean> {
     workspaceName: "New",
     workspaceAddress,
     timezone: "Europe/London",
+    dataRegion: "eu",
   });
   return result.ok;
 }
@@ -269,12 +270,12 @@ describe("deleted tickets (#93)", () => {
 
   beforeEach(async () => {
     eu = memoryServer();
-    workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu } });
+    workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu, uk: memoryServer() } });
   });
 
   /** A new workspace's own database. Each is made a second after the last, so the job visits them in this order. */
-  async function workspace(id: string): Promise<WorkspaceDb> {
-    await db.insert(organization).values({ id, name: id, slug: id });
+  async function workspace(id: string, dataRegion: "eu" | "uk" = "eu"): Promise<WorkspaceDb> {
+    await db.insert(organization).values({ id, name: id, slug: id, dataRegion });
     const opened = await workspaces.open(id);
     vi.setSystemTime(Date.now() + 1000);
     return opened;
@@ -297,8 +298,8 @@ describe("deleted tickets (#93)", () => {
     customers: (await own.select().from(customer)).length,
   });
 
-  it("are erased in every workspace 30 days after they were deleted; one deleted 29 days ago can still be restored", async () => {
-    const own = [await workspace("w-acme"), await workspace("w-bolt")];
+  it("are erased in every workspace, in either data region, 30 days after they were deleted; one deleted 29 days ago can still be restored", async () => {
+    const own = [await workspace("w-acme"), await workspace("w-bolt", "uk")];
     const recent: string[] = [];
     at(0);
     for (const its of own) await deleteTicket(its, owner, (await newTicket(its, "Old")).id);

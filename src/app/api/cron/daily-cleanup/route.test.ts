@@ -53,7 +53,7 @@ beforeEach(async () => {
   const auth = createAuth(db, { mailer, nextjs: false });
   const signedUp = await signUpOwner(
     { auth, db, mailer },
-    { email: "priya@example.com", password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London" },
+    { email: "priya@example.com", password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" },
   );
   if (!signedUp.ok) throw new Error("sign-up failed");
   vi.setSystemTime(new Date(start.getTime() + 31 * DAY));
