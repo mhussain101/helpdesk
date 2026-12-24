@@ -74,16 +74,27 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [x] #94 Choose your data region at sign-up (§1d, ADR-0002). *After #75.* *Owner: create the London Neon project and add its connection string in Vercel before merge.*
 
 ## Release 3: Email in and out (≈ weeks 3–4). **First version a team could use.**
-*Decisions from the Release 3 grilling (24 Dec) are in `docs/requirements/baseline.md` §1k. It is built as three parts, in this order, each with its own spec and tickets. 3a's new screens get a short design session before its spec.*
+*Decisions from the Release 3 grilling (24 Dec) are in `docs/requirements/baseline.md` §1k. It is built as three parts, in this order, each with its own spec and tickets.*
 
 **3a: Email both ways on the built-in address, and the web form**
-- [ ] Settings for the owner: Workspace (name, time zone, subdomain with a 90-day redirect) and Email (built-in address, sender name) (baseline §1g, §1k)
-- [ ] What a subdomain opens: the workspace name, "Contact us" and "Sign in" (baseline §1g, §1k)
-- [ ] Public web form creates a ticket once the sender confirms their email, then asks for a phone number; bot check (Cloudflare Turnstile); rate limits (WEB-01, baseline §1k). *Owner: create a free Cloudflare account and add its two keys in Vercel before merge.*
-- [ ] The customer gets a receipt with `[#101]`; public replies are emailed from the built-in address, at most 100 a day; a reply shows whether it was sent, failed or bounced (EML-03, baseline §1k)
-- [ ] An email to the built-in address becomes a ticket; replies thread onto it; a customer reply reopens a Pending, Solved or On-hold ticket (EML-01, EML-02, baseline §1e, §1k)
-- [ ] The Held list: form requests not yet confirmed, automatic replies and mail loops (EML-04, baseline §1k)
-- [ ] Emails to staff about a new ticket, a customer reply and a reply that couldn't be delivered, off until switched on in "Your details" (baseline §1k)
+*Spec: issue #139. Tickets #140–#154. The screens were decided in a design session on 24 Dec: `docs/DESIGN.md` "Release 3a screens", and baseline §1k "Design session for 3a's screens".*
+*Can start at once: #140, #141, #142.*
+
+- [ ] #140 Settings: the Workspace page (§1g, §1k).
+- [ ] #141 What a subdomain opens: the business's page (§1g, §1k).
+- [ ] #142 Public replies are emailed, with a delivery line (EML-03, §1k). *Owner: in Resend, add the domain `mail.chatnow.help` for sending and add its DNS records before merge.*
+- [ ] #143 At most 100 reply emails a day (§1k). *After #142.*
+- [ ] #144 Web form: send a request, confirm it by email, get a receipt (WEB-01, §1g, §1k). *After #141, #142.*
+- [ ] #145 Bot check and limits on the web form (WEB-01, §1k). *After #144.* *Owner: create a free Cloudflare account and a Turnstile widget for `chatnow.help`, and add its two keys in Vercel before merge.*
+- [ ] #146 "One more thing": a phone number after confirming (§1k, §1j). *After #144.*
+- [ ] #147 The Held list: read a held message, make a ticket of it, or delete it (EML-04, §1k). *After #144.*
+- [ ] #148 An email to the built-in address becomes a ticket (EML-01, §1k). *After #144.* *Owner: in Resend, switch on receiving for `mail.chatnow.help`, create the webhook for received and bounced emails, and add its signing secret in Vercel before merge.*
+- [ ] #149 A reply by email joins its ticket and reopens it (EML-02, §1e, §1k). *After #148.*
+- [ ] #150 Automatic replies, delivery failures, own and staff mail, and loops are held (EML-04, §1k). *After #147, #149.*
+- [ ] #151 A reply that couldn't be delivered reopens the ticket (EML-03, §1k). *After #148.*
+- [ ] #152 Change the subdomain (§1g, §1k). *After #140, #148.*
+- [ ] #153 Settings: the Email page (§1k). *After #140, #143, #144.*
+- [ ] #154 Emails to staff about a new ticket, a customer reply and a bounce (§1k). *After #149, #151.*
 
 **3b: Make it yours**
 - [ ] Send from the business's own verified domain, set up in Settings, Email; forward in from its own support address (baseline §1k)
