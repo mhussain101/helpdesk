@@ -24,6 +24,9 @@ const WAITS_MS = [500, 1500];
 /** Past this, a "sending" email counts as failed: whatever was sending it has stopped. */
 const SENDING_FOR_MS = 60_000;
 
+/** The states "Send again" can start from; a "sending" one left too long shows as failed. */
+const UNSENT: Delivery["state"][] = ["failed", "limit"];
+
 /** An email to send now. attempt: which press of Send reply or Send again it is for; only the latest one sends. */
 export type EmailToSend = { id: string; attempt: number };
 
@@ -59,10 +62,10 @@ export async function emailsUsedToday(db: Pick<WorkspaceDb, "select">, timezone:
 }
 
 /**
- * Whether one more reply can be emailed today. Held until the transaction ends, so replies sent at the same moment are
- * counted one after another and can't pass the limit together.
+ * Whether one more reply can be emailed today. Locks the workspace's one identity row, used here only as a lock, until
+ * the transaction ends: replies sent at the same moment are counted one after another and can't pass the limit together.
  */
-async function roomToday(tx: Pick<WorkspaceDb, "select">, timezone: string | null, now: Date): Promise<boolean> {
+async function lockAndCheckRoom(tx: Pick<WorkspaceDb, "select">, timezone: string | null, now: Date): Promise<boolean> {
   await tx.select().from(workspaceIdentity).for("update");
   return (await emailsUsedToday(tx, timezone, now)) < DAILY_EMAIL_LIMIT;
 }
@@ -76,10 +79,10 @@ export async function recordReplyEmail(
   tx: Pick<WorkspaceDb, "insert" | "select">,
   reply: { ticketId: string; messageId: string; to: string },
   timezone: string | null,
-  now = new Date(),
+  now: Date,
 ): Promise<EmailToSend | null> {
   if (isSampleCustomer(reply.to)) return null;
-  const state = (await roomToday(tx, timezone, now)) ? "sending" : "limit";
+  const state = (await lockAndCheckRoom(tx, timezone, now)) ? "sending" : "limit";
   const [email] = await tx
     .insert(outgoingEmail)
     .values({ ...reply, state, mailMessageId: `<${randomUUID()}@${MAIL_DOMAIN}>`, attemptedAt: now, updatedAt: now })
@@ -108,7 +111,7 @@ export async function claimReplyAgain(
       .innerJoin(customer, eq(ticket.customerId, customer.id))
       .where(and(eq(outgoingEmail.messageId, messageId), isNull(ticket.deletedAt)));
     if (!reply || isSampleCustomer(reply.to)) return null;
-    const state = (await roomToday(tx, timezone, now)) ? "sending" : "limit";
+    const state = (await lockAndCheckRoom(tx, timezone, now)) ? "sending" : "limit";
     const [email] = await tx
       .update(outgoingEmail)
       .set({ state, to: reply.to, attempt: sql`${outgoingEmail.attempt} + 1`, attemptedAt: now, updatedAt: now })
@@ -116,7 +119,7 @@ export async function claimReplyAgain(
         and(
           eq(outgoingEmail.id, reply.emailId),
           or(
-            inArray(outgoingEmail.state, ["failed", "limit"]),
+            inArray(outgoingEmail.state, UNSENT),
             and(eq(outgoingEmail.state, "sending"), lt(outgoingEmail.updatedAt, sendingSince(now))),
           ),
         ),
@@ -138,7 +141,7 @@ export async function replyDeliveries(
     const lost = email.state === "sending" && email.updatedAt < sendingSince(now);
     const state = lost ? "failed" : email.state;
     // Moved to the sample customer since: it can't be sent again.
-    if ((state === "failed" || state === "limit") && isSampleCustomer(of.customerEmail)) continue;
+    if (UNSENT.includes(state) && isSampleCustomer(of.customerEmail)) continue;
     found.set(email.messageId, { state, to: email.to });
   }
   return found;

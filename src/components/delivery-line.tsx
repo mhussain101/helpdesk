@@ -59,12 +59,12 @@ export function DeliveryLine({ messageId, delivery }: { messageId: string; deliv
   };
 
   const { icon, look = "size-3.5", words } = lineFor(pressed && delivery ? { ...delivery, state: "sending" } : delivery);
-  const failed = (delivery?.state === "failed" || delivery?.state === "limit") && !pressed;
+  const canSendAgain = (delivery?.state === "failed" || delivery?.state === "limit") && !pressed;
   return (
     <p
       ref={line}
       tabIndex={-1}
-      className={`flex flex-wrap items-center gap-x-1.5 text-[13px] focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text ${failed ? "font-semibold text-danger" : "text-muted"}`}
+      className={`flex flex-wrap items-center gap-x-1.5 text-[13px] focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text ${canSendAgain ? "font-semibold text-danger" : "text-muted"}`}
     >
       <span className="flex min-w-0 items-center gap-1.5">
         <Icon path={icon} className={`shrink-0 ${look}`} />
@@ -72,7 +72,7 @@ export function DeliveryLine({ messageId, delivery }: { messageId: string; deliv
           {words}
         </span>
       </span>
-      {failed && (
+      {canSendAgain && (
         <>
           <span aria-hidden="true">·</span>
           <button type="button" onClick={sendAgain} className={`${linkClass} cursor-pointer max-md:min-h-11`}>
