@@ -812,7 +812,8 @@ still being settled.
   by email, and **every public reply**. No receipt for a ticket a staff member types in, and no separate "solved"
   email (amends Slice 3's "on receipt, public reply and solve").
 - To staff: a new ticket and each customer reply email the assignee, or every staff member when the ticket is
-  unassigned. Each person can turn this off in "Your details"; it is on by default.
+  unassigned. Each person can turn this off in "Your details"; it is on by default. *(**Open** again, round 6: the
+  owner questions emailing agents about tickets at all.)*
 
 **Sending** (amends EML-03's five attempts)
 
@@ -958,6 +959,60 @@ still being settled.
 **A customer's reply and the ticket's status** (extends §1e)
 
 - Pending, Solved and **On-hold** become Open, keeping the assignee. **New stays New.**
+
+**Wording for part 3a** (round 5; 3b's and 3c's wording is settled when each is specced)
+
+Examples use the workspace Acme, the sender name "Acme Support", the customer Tom Baker (`tom@example.com`), the
+agent Aisha and ticket #101, "Where is my parcel". The layout of 3a's new screens (Settings, the subdomain page, the
+web form, the Held list, the delivery line on a reply) is for a short design session before 3a's spec; the words
+below stay.
+
+- **Confirm email**: subject "Confirm your request to Acme Support". Body: `You wrote to Acme Support about "Where
+  is my parcel". Confirm your email address to send your request:`, a button "Send my request", then "The link works
+  for 7 days, once. If this wasn't you, ignore this email and nothing is sent." **Open** (round 6): the page the
+  link opens, which the owner wants to ask for the customer's details.
+- **Receipt**: subject "Where is my parcel [#101]", with "Re: " in front when the ticket came by email. Body: "We've
+  got your request and we'll reply by email." then "Your reference is #101. To add anything, reply to this email."
+  Signed "Acme Support".
+- **Reply email**: subject "Re: Where is my parcel [#101]". Body: the reply, then "Aisha" and "Acme Support" on two
+  lines. **Open** (round 6): a "Powered by ChatNow" line that a switch in Settings turns on or off.
+- **Subdomain changed**, to every staff member: subject "Acme's helpdesk has a new address". Body: "<Owner's name>
+  changed the subdomain from acme to acme-help." then "Sign in at acme-help.chatnow.help. The old address takes you
+  there for 90 days." then "Your helpdesk's email address is now acme-help@mail.chatnow.help. The old one keeps
+  receiving for 90 days."
+- **Web form**: title "Contact Acme"; fields "Your name", "Email", "Subject", "Message"; button "Send request",
+  "Sending request" while busy. Errors: "Enter your name", "Use 100 characters or fewer", "Enter a valid email
+  address", "Enter a subject", "Use 250 characters or fewer", "Enter a message", "Keep it under 20,000 characters".
+  **Open** (round 6): which form asks for the name, and the messages for a failed bot check and for too many tries.
+- **After sending the form**: title "Check your email to send your request"; "We sent a link to tom@example.com.
+  Your request is sent when you open it. The link works for 7 days."
+- **The link, opened again**: title "Request sent"; "This request was already sent. Its reference is #101."
+  **An old or unknown link**: title "This link no longer works"; "Send your request again." with a "Contact us"
+  button. The page for the first opening is **open** (round 6).
+- **The subdomain's page**: title "Acme", the line "How can we help?", a "Contact us" button, "Sign in" at the top
+  right, "Powered by ChatNow" in the footer.
+- **On the ticket**, under each public reply, one of: "Sending"; "Emailed to tom@example.com"; "Not sent" with
+  "Send again"; "Not sent: today's limit of 100 emails is used up" with "Send again"; "Couldn't be delivered to
+  tom@example.com"; "Not emailed" (replies from before Release 3, and the sample customer). Under the reply box:
+  "Emailed to tom@example.com". The first message is labelled "By email" or "From the web form". History lines:
+  "Tom Baker replied, so status changed from Pending to Open" and "A reply couldn't be delivered, so status changed
+  from Pending to Open".
+- **The Held list**: title "Held"; buttons "Make a ticket" and "Delete"; each row ends "Deleted for good in N
+  days"; empty, "Nothing is held." Reasons: "Waiting for the sender to confirm", "Automatic reply", "Delivery
+  failure notice", "From one of your own addresses", "From a staff member", "Too many emails from this sender".
+- **Settings, Workspace**: title "Settings"; menu "Workspace" and "Email"; "Back to inbox". Fields "Workspace
+  name", "Subdomain" with "Change subdomain", "Data region" with "Can't be changed", "Time zone"; "Save changes",
+  then "Changes saved".
+- **The Change subdomain dialog**: "Your helpdesk moves to the new address straight away. Everyone is signed out
+  and signs in there. The old address takes people to the new one for 90 days, and your helpdesk's email address
+  changes with it." Fields "New subdomain" and "Your password"; button "Change subdomain", "Changing subdomain"
+  while busy. Errors: "That subdomain is taken", "That password is wrong", "You've changed the subdomain twice in
+  30 days. You can change it again on 23 Jan 2027."
+- **Settings, Email**: "Your helpdesk's email address", `acme@mail.chatnow.help`, with "Copy" and the help "Email
+  sent to this address becomes a ticket, and your replies come from it." "Sender name", with the help "The name
+  customers see on your emails." The limit: "You can email customers 100 times a day. 37 used today."
+- **Emails to staff about tickets** (new ticket, customer reply, bounce) and their switch in "Your details":
+  **open** (round 6). The owner's view is that agents are not emailed about tickets: everything is in ChatNow.
 
 ---
 

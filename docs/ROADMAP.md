@@ -74,18 +74,25 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [x] #94 Choose your data region at sign-up (§1d, ADR-0002). *After #75.* *Owner: create the London Neon project and add its connection string in Vercel before merge.*
 
 ## Release 3: Email in and out (≈ weeks 3–4). **First version a team could use.**
-*Decisions from the Release 3 grilling (24 Dec) are in `docs/requirements/baseline.md` §1k. It is built as three parts, each with its own spec and tickets: 3a email out and web form, 3b email in, 3c customer portal.*
+*Decisions from the Release 3 grilling (24 Dec) are in `docs/requirements/baseline.md` §1k. It is built as three parts, in this order, each with its own spec and tickets. 3a's new screens get a short design session before its spec.*
 
-- [ ] Settings page for the owner and admins; the owner can change the name, time zone and subdomain (90-day redirect) (baseline §1g)
-- [ ] The subdomain's customer page: "Contact us" and "Sign in", with separate customer and agent sign-in pages (baseline §1g)
-- [ ] Public web form creates a ticket once the sender confirms their email; bot check; rate limit (WEB-01, baseline §1g)
-- [ ] Requester gets an email with `[#101]`; agent replies are emailed (EML-03)
-- [ ] Inbound address per workspace: forwarded emails become tickets, replies thread onto them (EML-01, EML-02)
-- [ ] Spam and auto-reply "suspended" queue (EML-04)
-- [ ] Send from the business's own verified domain (SPF/DKIM)
-- [ ] Attachments, 50 MB a file (TKT-04 as amended, baseline §1h)
-- [ ] Customer portal: see my requests, reply, mark one as solved, and choose a personal time zone (WEB-03, WEB-05, baseline §1g, §1i)
-- [ ] A customer reply reopens a Pending or Solved ticket; CCs; mark as spam and suspend the customer (baseline §1e)
+**3a: Email both ways on the built-in address, and the web form**
+- [ ] Settings for the owner: Workspace (name, time zone, subdomain with a 90-day redirect) and Email (built-in address, sender name) (baseline §1g, §1k)
+- [ ] What a subdomain opens: the workspace name, "Contact us" and "Sign in" (baseline §1g, §1k)
+- [ ] Public web form creates a ticket once the sender confirms their email; bot check (Cloudflare Turnstile); rate limits (WEB-01, baseline §1k). *Owner: create a free Cloudflare account and add its two keys in Vercel before merge.*
+- [ ] The customer gets a receipt with `[#101]`; public replies are emailed from the built-in address, at most 100 a day; a reply shows whether it was sent, failed or bounced (EML-03, baseline §1k)
+- [ ] An email to the built-in address becomes a ticket; replies thread onto it; a customer reply reopens a Pending, Solved or On-hold ticket (EML-01, EML-02, baseline §1e, §1k)
+- [ ] The Held list: form requests not yet confirmed, automatic replies and mail loops (EML-04, baseline §1k)
+
+**3b: Make it yours**
+- [ ] Send from the business's own verified domain, set up in Settings, Email; forward in from its own support address (baseline §1k)
+- [ ] CCs (TKT-05, baseline §1k)
+- [ ] Mark as spam and suspend the customer (baseline §1e, §1k)
+- [ ] Attachments, 50 MB a file (TKT-04 as amended, baseline §1h, §1k). *Owner: create the two Vercel Blob stores (Frankfurt, London) before merge.*
+
+**3c: Customer portal**
+- [ ] Customer logins: sign up, sign in, forgot password, with separate customer and agent sign-in pages (baseline §1g, §1k, ADR-0007)
+- [ ] My requests, reply, new request, mark one as solved, and a profile with a personal time zone (WEB-03, WEB-05, baseline §1g, §1i, §1k)
 
 ## Release 4: A team (≈ week 5)
 - [ ] Invite agents (7-day link), roles (owner, admin, agent), deactivate (IAM-07)
