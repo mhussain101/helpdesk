@@ -3,7 +3,7 @@
 // their address is already a customer's. Every function takes the workspace of the subdomain the page is at
 // (requirePublicWorkspace), so a link works only there.
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, inArray, isNull } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { organization } from "@/db/schema";
 import { heldMessage, ticket } from "@/db/workspace-schema";
@@ -82,12 +82,13 @@ export type ConfirmResult =
 
 /** Opening the emailed link: the first time makes the ticket, and its receipt; after that it only says which ticket. */
 export async function confirmRequest(db: WorkspaceDb, token: string, now = new Date()): Promise<ConfirmResult> {
+  const hash = hashOf(token);
   return db.transaction(async (tx) => {
     // Locked, so of two openings at once the second waits and finds the ticket made.
     const [held] = await tx
       .select()
       .from(heldMessage)
-      .where(and(eq(heldMessage.tokenHash, hashOf(token)), gt(heldMessage.expiresAt, now)))
+      .where(and(or(eq(heldMessage.tokenHash, hash), eq(heldMessage.lateTokenHash, hash)), gt(heldMessage.expiresAt, now)))
       .for("update");
     if (!held) return { state: "gone" as const };
     if (held.ticketId) {
@@ -131,13 +132,17 @@ export async function sendLateConfirmEmails(
     try {
       const db = await deps.workspaces.open(workspaceId);
       for (const late of await unsentConfirmEmails(db, now)) {
-        if (performance.now() >= until) return sent;
+        if (performance.now() >= until) {
+          console.error("Late confirm emails: out of time; tomorrow's job sends the rest. Sent:", sent);
+          return sent;
+        }
         const token = newToken();
         const waiting = and(eq(heldMessage.id, late.heldMessageId), isNull(heldMessage.ticketId));
         const email = await db.transaction(async (tx) => {
           const claimed = await claimConfirmEmail(tx, late.id, now);
-          if (claimed) await tx.update(heldMessage).set({ tokenHash: hashOf(token) }).where(waiting);
-          return claimed;
+          const kept = await tx.update(heldMessage).set({ lateTokenHash: hashOf(token) }).where(waiting).returning({ id: heldMessage.id });
+          // None: its sender has just opened a first link that did arrive.
+          return kept.length > 0 ? claimed : null;
         });
         if (!email || !(await sendConfirmEmail({ ...deps, db, workspace }, email, confirmLink(workspace.slug, token)))) continue;
         await db.update(heldMessage).set({ expiresAt: new Date(now.getTime() + REQUEST_FOR_MS) }).where(waiting);

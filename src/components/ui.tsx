@@ -400,6 +400,11 @@ export function AuthCard({ title, children }: { title: string; children: ReactNo
   );
 }
 
+/** The one thing to notice in a sentence, such as an address or a reference, in semibold; a long one wraps anywhere. */
+export function Strong({ children }: { children: ReactNode }) {
+  return <span className="font-semibold [overflow-wrap:anywhere]">{children}</span>;
+}
+
 /** A card alone on a page (460 px): a soft shadow in light mode, a 1 px card-edge border in dark. */
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (

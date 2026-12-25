@@ -1,11 +1,11 @@
 "use client";
 import { useEffect } from "react";
-import { clearDraft } from "../contact-draft";
+import { clearSentDraft } from "../contact-draft";
 
-/** The request went: what was typed is no longer kept in this tab. */
-export function ForgetDraft({ business, requestId }: { business: string; requestId: string }) {
+/** The request went: what this tab sent is no longer kept in it. */
+export function ForgetDraft({ subdomain }: { subdomain: string }) {
   useEffect(() => {
-    clearDraft(business, requestId);
-  }, [business, requestId]);
+    clearSentDraft(subdomain);
+  }, [subdomain]);
   return null;
 }

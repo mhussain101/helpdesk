@@ -4,8 +4,7 @@ import { z } from "zod";
 
 export const REQUEST_COOKIE = "request-sent";
 
-/** id: one per send, so the form's saved draft is cleared once for each (contact-draft.ts). */
-const sentRequest = z.object({ id: z.string(), email: z.string(), delayed: z.boolean() });
+const sentRequest = z.object({ email: z.string(), delayed: z.boolean() });
 export type SentRequest = z.infer<typeof sentRequest>;
 
 /** The request just sent, or null when the cookie isn't there or isn't one of ours. */

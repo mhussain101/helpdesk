@@ -254,12 +254,12 @@ describe("the ticket", () => {
   it("can be replied to, and neither the confirm email nor the receipt counts towards the 100 replies", async () => {
     await open(await send());
     const now = new Date();
-    expect(await emailsUsedToday(acme, "Europe/London", now)).toBe(0);
-    expect(await emailsUsedToday(acme, "Europe/London", after(MINUTE))).toBe(0);
+    expect(await emailsUsedToday(acme, now)).toBe(0);
+    expect(await emailsUsedToday(acme, after(MINUTE))).toBe(0);
     const [{ id }] = await tickets();
-    const added = await addMessage(acme, { staffId: "u-aisha", timezone: "Europe/London" }, id, { kind: "reply", body: "On its way", status: "open" }, now);
+    const added = await addMessage(acme, { staffId: "u-aisha" }, id, { kind: "reply", body: "On its way", status: "open" }, now);
     expect(added).toMatchObject({ ok: true, email: { attempt: 1 } });
-    expect(await emailsUsedToday(acme, "Europe/London", now)).toBe(1);
+    expect(await emailsUsedToday(acme, now)).toBe(1);
   });
 });
 
@@ -278,6 +278,16 @@ describe("when the mail service can't be reached", () => {
     expect(await late(after(2 * DAY))).toBe(0);
 
     expect(await open(tokenIn(mails[0]), after(8 * DAY - 1))).toMatchObject({ state: "sent", number: 1 });
+  });
+
+  it("a first link that arrived after all keeps working beside the late one", async () => {
+    const first = await send();
+    await acme.update(outgoingEmail).set({ state: "failed" });
+    expect(await late(after(DAY))).toBe(1);
+    const second = tokenIn(mails.at(-1)!);
+    expect(second).not.toBe(first);
+    expect(await open(first, after(2 * DAY))).toMatchObject({ state: "sent", number: 1 });
+    expect(await open(second, after(2 * DAY))).toEqual({ state: "already", number: 1 });
   });
 
   it("the daily job gives up 7 days after sending, and leaves requests whose link has gone alone", async () => {

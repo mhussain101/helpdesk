@@ -140,7 +140,7 @@ export const message = pgTable(
 export const HELD_REASONS = ["unconfirmed"] as const;
 
 // Messages that haven't become a ticket (#144, "Held message" in CONTEXT.md): for now, web form requests. A confirmed
-// one keeps its row, naming its ticket, until its 7 days end, so its link can still say what became of it.
+// one keeps its row, naming its ticket, so its link can still say what became of it. Deleting them once expired is #147's.
 export const heldMessage = pgTable(
   "held_message",
   {
@@ -153,10 +153,12 @@ export const heldMessage = pgTable(
     body: text("body").notNull(),
     /** SHA-256 of the token in the emailed link; the token itself is only in the email. */
     tokenHash: text("token_hash").notNull().unique(),
+    /** The same for the link the daily job sent, when the first couldn't go. Both work: the first may have arrived after all. */
+    lateTokenHash: text("late_token_hash").unique(),
     /** The ticket it became, or none while it waits. */
     ticketId: uuid("ticket_id").references(() => ticket.id, { onDelete: "cascade" }),
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
-    /** When its link stops working and it is deleted for good. */
+    /** When its link stops working. */
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   },
   (t) => [check("held_message_reason", oneOf(t.reason, HELD_REASONS)), index("held_message_ticket_id_idx").on(t.ticketId)],

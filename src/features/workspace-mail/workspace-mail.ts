@@ -138,10 +138,13 @@ export async function replyDeliveries(
   return found;
 }
 
+/** The workspace an email comes from. */
+type MailingWorkspace = { name: string; slug: string };
+
 export type MailDeps = {
   /** The workspace's own database, and its name and subdomain. */
   db: WorkspaceDb;
-  workspace: { name: string; slug: string };
+  workspace: MailingWorkspace;
   mailer: Mailer;
   /** Waits between tries; tests don't. */
   pause?: (ms: number) => Promise<void>;
@@ -283,7 +286,7 @@ const senderNameOf = (workspace: { name: string }) => oneLine(`${workspace.name}
 
 /** Every email to a customer (baseline §1k "Wording for part 3a"): from the built-in address, its parts, then "Powered by ChatNow". */
 function customerEmail(
-  workspace: { name: string; slug: string },
+  workspace: MailingWorkspace,
   email: { to: string; mailMessageId: string; subject: string; parts: Part[] },
 ): Mail {
   const address = `${workspace.slug}@${MAIL_DOMAIN}`;
@@ -309,7 +312,7 @@ function customerEmail(
 
 /** The reply email: only the new reply, then who it is from. */
 function replyEmail(
-  workspace: { name: string; slug: string },
+  workspace: MailingWorkspace,
   reply: { to: string; mailMessageId: string; body: string; number: number; subject: string; firstName: string | null },
 ): Mail {
   return customerEmail(workspace, {
@@ -320,7 +323,7 @@ function replyEmail(
 }
 
 function confirmEmail(
-  workspace: { name: string; slug: string },
+  workspace: MailingWorkspace,
   request: { to: string; mailMessageId: string; subject: string },
   link: string,
 ): Mail {
@@ -337,7 +340,7 @@ function confirmEmail(
 }
 
 function receiptEmail(
-  workspace: { name: string; slug: string },
+  workspace: MailingWorkspace,
   about: { to: string; mailMessageId: string; number: number; subject: string },
 ): Mail {
   return customerEmail(workspace, {

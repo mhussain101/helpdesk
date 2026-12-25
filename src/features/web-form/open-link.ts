@@ -1,0 +1,19 @@
+import "server-only";
+import { after } from "next/server";
+import { cache } from "react";
+import { sendReceipt } from "@/features/workspace-mail/workspace-mail";
+import { requirePublicWorkspace } from "@/features/workspaces/public-workspace";
+import { createMailer } from "@/lib/mailer";
+import { confirmRequest } from "./requests";
+
+/**
+ * Opens a confirm email's link at this subdomain's workspace (#144): once per page load, for the tab's title and the
+ * page alike. A first opening's receipt is sent after the page.
+ */
+export const openLink = cache(async (token: string) => {
+  const { workspace, openDb } = await requirePublicWorkspace();
+  const db = await openDb();
+  const result = await confirmRequest(db, token);
+  if (result.state === "sent") after(() => sendReceipt({ db, workspace, mailer: createMailer() }, result.receipt));
+  return result;
+});

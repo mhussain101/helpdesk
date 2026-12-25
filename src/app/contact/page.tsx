@@ -22,7 +22,7 @@ async function Contact() {
   const { workspace } = await requirePublicWorkspace();
   return (
     <PublicPage title={`Contact ${workspace.name}`} business={workspace.name}>
-      <ContactForm business={workspace.slug} />
+      <ContactForm subdomain={workspace.slug} />
     </PublicPage>
   );
 }

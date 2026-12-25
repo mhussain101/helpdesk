@@ -5,15 +5,15 @@ import { startTransition, useActionState, useEffect, useRef, type FormEvent } fr
 import { Card, Field, SubmitButton, TextAreaField } from "@/components/ui";
 import { sendRequestAction, type RequestState } from "@/features/web-form/actions";
 import type { RequestInput } from "@/features/web-form/requests";
-import { readDraft, saveDraft } from "./contact-draft";
+import { markSending, readDraft, saveDraft } from "./contact-draft";
 
 const blank: RequestInput = { firstName: "", surname: "", email: "", subject: "", message: "" };
 const names = Object.keys(blank) as (keyof RequestInput)[];
 
 const fieldOf = (form: HTMLFormElement, name: keyof RequestInput) => form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement;
 
-/** business: the workspace's subdomain, which the draft is kept under. */
-export function ContactForm({ business }: { business: string }) {
+/** subdomain: the workspace's, which the draft is kept under. */
+export function ContactForm({ subdomain }: { subdomain: string }) {
   const [state, formAction, pending] = useActionState(sendRequestAction, { values: blank, fieldErrors: {} } satisfies RequestState);
   const form = useRef<HTMLFormElement>(null);
   const typed = useRef(false);
@@ -21,25 +21,28 @@ export function ContactForm({ business }: { business: string }) {
 
   // On opening, and on coming back: Next keeps the page behind as it was, so once its request is sent it is emptied here.
   useEffect(() => {
-    const draft = readDraft(business);
+    const draft = readDraft(subdomain);
     if (!draft && !typed.current) return;
     for (const name of names) fieldOf(form.current!, name).value = draft?.[name] ?? "";
     typed.current = draft !== null;
-  }, [business]);
+  }, [subdomain]);
 
   useEffect(() => {
+    if (Object.keys(state.fieldErrors).length === 0) return;
+    markSending(subdomain, false);
     form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-  }, [state]);
+  }, [state, subdomain]);
 
   function save() {
     typed.current = true;
-    saveDraft(business, Object.fromEntries(names.map((name) => [name, fieldOf(form.current!, name).value])) as RequestInput);
+    saveDraft(subdomain, Object.fromEntries(names.map((name) => [name, fieldOf(form.current!, name).value])) as RequestInput);
   }
 
   // Submitting through startTransition, not the form's own action, so nothing typed is cleared on a refusal.
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     save();
+    markSending(subdomain, true);
     const data = new FormData(event.currentTarget);
     startTransition(() => formAction(data));
   }

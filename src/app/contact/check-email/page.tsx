@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { PublicPage } from "@/components/public-page";
-import { Card } from "@/components/ui";
+import { Card, Strong } from "@/components/ui";
 import { readRequestCookie, REQUEST_COOKIE } from "@/features/web-form/request-cookie";
 import { publicWorkspace, requirePublicWorkspace } from "@/features/workspaces/public-workspace";
 import { ForgetDraft } from "./forget-draft";
@@ -26,7 +26,7 @@ async function CheckRequestEmail() {
   const { workspace } = await requirePublicWorkspace();
   const sent = readRequestCookie((await cookies()).get(REQUEST_COOKIE)?.value);
   if (!sent) redirect("/contact");
-  const email = <span className="font-semibold [overflow-wrap:anywhere]">{sent.email}</span>;
+  const email = <Strong>{sent.email}</Strong>;
   return (
     <PublicPage title="Check your email to send your request" business={workspace.name}>
       <Card className="mt-6 md:mt-7">
@@ -41,7 +41,7 @@ async function CheckRequestEmail() {
           </p>
         )}
       </Card>
-      <ForgetDraft business={workspace.slug} requestId={sent.id} />
+      <ForgetDraft subdomain={workspace.slug} />
     </PublicPage>
   );
 }

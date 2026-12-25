@@ -3061,6 +3061,7 @@ test("a customer sends a request on the web form, confirms it by email, and it a
   page: Page;
   browser: Browser;
 }) => {
+  test.setTimeout(90_000);
   const email = `form-${Date.now()}@example.com`;
   const tom = `tom-${Date.now()}@example.com`;
   const emailsToTom = async () => (await readCapturedEmails()).filter((m) => m.to === tom);
@@ -3117,7 +3118,7 @@ test("a customer sends a request on the web form, confirms it by email, and it a
   await expect(customer.getByText(`We sent a link to ${tom}. Your request is sent when you open it. The link works for 7 days.`)).toBeVisible();
   await fits();
   expect((await emailsToTom()).map((m) => m.subject)).toEqual(["Confirm your request to Smoke Test Co Support"]);
-  await customer.goto(`${site(subdomain)}/contact`);
+  await customer.goBack();
   await expect(send).toBeVisible();
   await expect(field("First name")).toHaveValue("");
   const list = page.getByRole("region", { name: "Inbox", exact: true });
@@ -3158,16 +3159,26 @@ test("a customer sends a request on the web form, confirms it by email, and it a
   await expect(lines.nth(0)).toContainText("Tom Baker");
   await expect(lines.nth(0)).toContainText("From the web form");
   await expect(lines.nth(1)).toContainText("Tom Baker created the ticket from the web form");
+  await context.close();
+});
 
-  // The mail service is down: here, the folder that takes the emails is locked. The request is kept, and Tom is told.
-  await field("First name").fill("Tom");
-  await field("Surname").fill("Baker");
-  await field("Email").fill(tom);
-  await field("Subject").fill("A second question");
-  await field("Message").fill("Can I collect it?");
+test("a web form request made while email is down is kept, and its sender is told the link comes later", { tag: "@TC-144-04" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  const email = `form-down-${Date.now()}@example.com`;
+  const tom = `tom-down-${Date.now()}@example.com`;
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email));
+  const context = await browser.newContext();
+  const customer = await context.newPage();
+  await customer.goto(`${site(subdomain)}/contact`);
+  await customer.getByLabel("First name").fill("Tom");
+  await customer.getByLabel("Surname").fill("Baker");
+  await customer.getByLabel("Email").fill(tom);
+  await customer.getByLabel("Subject").fill("Where is my parcel");
+  await customer.getByLabel("Message").fill("It was due on Monday.");
+  // Here, the mail service is the folder that takes the emails: locked, it is down.
   chmodSync(EMAIL_DIR, 0o555);
   try {
-    await send.click();
+    await customer.getByRole("button", { name: "Send request" }).click();
     await expect(
       customer.getByText(
         `Our email isn't working right now, so your link to ${tom} may take a day or so to arrive. We've kept your request: you don't need to send it again.`,
@@ -3176,6 +3187,7 @@ test("a customer sends a request on the web form, confirms it by email, and it a
   } finally {
     chmodSync(EMAIL_DIR, 0o755);
   }
-  expect(await emailsToTom()).toHaveLength(2);
+  await expect(customer.getByRole("heading", { level: 1 })).toHaveText("Check your email to send your request");
+  expect((await readCapturedEmails()).filter((m) => m.to === tom)).toEqual([]);
   await context.close();
 });

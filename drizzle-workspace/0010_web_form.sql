@@ -6,10 +6,12 @@ CREATE TABLE "held_message" (
 	"subject" text NOT NULL,
 	"body" text NOT NULL,
 	"token_hash" text NOT NULL,
+	"late_token_hash" text,
 	"ticket_id" uuid,
 	"received_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"expires_at" timestamp with time zone NOT NULL,
 	CONSTRAINT "held_message_token_hash_unique" UNIQUE("token_hash"),
+	CONSTRAINT "held_message_late_token_hash_unique" UNIQUE("late_token_hash"),
 	CONSTRAINT "held_message_reason" CHECK ("held_message"."reason" in ('unconfirmed'))
 );
 --> statement-breakpoint

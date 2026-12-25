@@ -1,23 +1,11 @@
 import type { Metadata } from "next";
-import { after } from "next/server";
-import { cache, Suspense } from "react";
+import { Suspense } from "react";
 import { PublicPage } from "@/components/public-page";
-import { ButtonLink, Card } from "@/components/ui";
-import { confirmRequest } from "@/features/web-form/requests";
-import { sendReceipt } from "@/features/workspace-mail/workspace-mail";
+import { ButtonLink, Card, Strong } from "@/components/ui";
+import { openLink } from "@/features/web-form/open-link";
 import { publicWorkspace, requirePublicWorkspace } from "@/features/workspaces/public-workspace";
-import { createMailer } from "@/lib/mailer";
 
 type Props = { searchParams: Promise<{ token?: string | string[] }> };
-
-/** Opens the link once per request, for the tab's title and the page alike; a first opening's receipt goes after the page. */
-const openLink = cache(async (token: string) => {
-  const { workspace, openDb } = await requirePublicWorkspace();
-  const db = await openDb();
-  const result = await confirmRequest(db, token);
-  if (result.state === "sent") after(() => sendReceipt({ db, workspace, mailer: createMailer() }, result.receipt));
-  return result;
-});
 
 const tokenOf = async (searchParams: Props["searchParams"]) => String((await searchParams).token ?? "");
 
@@ -67,8 +55,4 @@ async function Confirm({ searchParams }: Props) {
       </Card>
     </PublicPage>
   );
-}
-
-function Strong({ children }: { children: React.ReactNode }) {
-  return <span className="font-semibold [overflow-wrap:anywhere]">{children}</span>;
 }

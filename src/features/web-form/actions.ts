@@ -1,6 +1,5 @@
 "use server";
 
-import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { deployment } from "@/features/tenancy/site";
@@ -27,7 +26,7 @@ export async function sendRequestAction(_prev: RequestState, formData: FormData)
   };
   const result = await sendRequest({ db: await openDb(), workspace, mailer: createMailer() }, values);
   if (!result.ok) return { values, fieldErrors: result.fieldErrors };
-  const sent: SentRequest = { id: randomUUID(), email: result.email, delayed: result.delayed };
+  const sent: SentRequest = { email: result.email, delayed: result.delayed };
   (await cookies()).set(REQUEST_COOKIE, JSON.stringify(sent), {
     httpOnly: true,
     sameSite: "lax",

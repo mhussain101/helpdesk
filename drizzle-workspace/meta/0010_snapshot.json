@@ -1,5 +1,5 @@
 {
-  "id": "765d28aa-827a-429a-a0a2-5cda4d723044",
+  "id": "7c946c33-1262-4e2a-a29b-2bdf1c236bb8",
   "prevId": "8e93dd57-f835-42cc-9b5f-0b50821ba9ca",
   "version": "7",
   "dialect": "postgresql",
@@ -119,6 +119,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "late_token_hash": {
+          "name": "late_token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "ticket_id": {
           "name": "ticket_id",
           "type": "uuid",
@@ -178,6 +184,13 @@
           "nullsNotDistinct": false,
           "columns": [
             "token_hash"
+          ]
+        },
+        "held_message_late_token_hash_unique": {
+          "name": "held_message_late_token_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "late_token_hash"
           ]
         }
       },

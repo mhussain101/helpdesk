@@ -26,7 +26,7 @@ Steps:
 3. Type Tom, Baker, the customer's address, `Where is my parcel` and a message of two lines. Reload the page.
 4. Open the same page in a new tab by typing its address, look at the fields, and close that tab.
 5. Click "Send request". Look at the page, then check the customer's mailbox.
-6. Click the business's name at the top left, then "Contact us".
+6. Go back in the browser.
 7. Click "Send my request" in the email. Check the mailbox again.
 8. Open the same link again.
 9. Change the last few letters of the link in the address bar and open that.
@@ -74,10 +74,11 @@ by ChatNow", and don't land in spam; "Send my request" is a violet button that i
 addressed to <subdomain>@mail.chatnow.help. Step 4 visits every field and button in order, each with a violet ring.
 
 ## TC-144-04 — When email is down, the request is kept
-Type: Manual only
+Type: Playwright
+Playwright: a web form request made while email is down is kept, and its sender is told the link comes later
 
-Preconditions: A preview where Resend refuses emails from the workspace's address (mail.chatnow.help not set up there).
-On a preview where it works, skip this case: the browser test covers it.
+Preconditions: A verified workspace on a preview where Resend refuses emails from its address (mail.chatnow.help not set
+up there). Where email works this can't be brought about by hand.
 
 Steps:
 1. Signed out, open the web form, fill it in and click "Send request".
