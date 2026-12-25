@@ -797,8 +797,8 @@ still being settled.
   with no confirm email, and an emailed ticket is still made but gets no receipt. ~~Both counts start again at
   midnight in the workspace's time zone.~~ *The 100 start again at midnight UTC, whatever the workspace's timezone, so
   changing the timezone can't start the count early, and so that it starts again when Resend's own daily quota does
-  (owner, 25 Dec; https://resend.com/docs/knowledge-base/account-quotas-and-limits). The 200 start again at midnight in the workspace's
-  timezone.* "37 used today" in Settings counts the replies.
+  (owner, 25 Dec; https://resend.com/docs/knowledge-base/account-quotas-and-limits). So do the 200 (owner, 25 Dec,
+  #145).* "37 used today" in Settings counts the replies.
 - **Send from your own domain** (3b): a section of Settings, Email, where the owner or an admin enters the domain,
   sees the DNS records to add, and presses "Check now"; ChatNow does the checking and shows what is still missing.
   One domain per workspace. Once it passes, emails go from the business's own address and the daily limit goes.
@@ -863,12 +863,18 @@ still being settled.
   off switch; choosing what it asks arrives with custom fields (Release 5).
 - **Limits**: 10 submissions per IP per minute; at most 3 confirmation emails per address per 24 hours, past which
   the page looks the same and the request is held with no email sent. A hidden trap field catches simple bots.
+  *(owner, 25 Dec, #145)* Past the 200 automatic emails a day the page looks the same too, and the confirm email never
+  goes, not even the next day: the request can only be let through from the Held list, so a flood can't use up the next
+  day's 200.
 - **A bot check on the form page** *(owner, 24 Dec)*: **Cloudflare Turnstile** (WEB-01), checked on the server.
   Chosen over Google reCAPTCHA because it is free, usually shows no puzzle, and its terms use visitor data only to
   detect bots; reCAPTCHA sets a Google cookie, against "no third-party trackers" (§4) and "no cookie banner" (§1i).
   The owner creates a free Cloudflare account and adds its two keys in Vercel before the ticket merges; the privacy
   page names Cloudflare before go-live. Its box sits above the "Send request" button: it ticks itself for most
   people and asks for a click when it isn't sure *(confirmed over Google's again, round 6)*.
+  *(owner, 25 Dec, #145)* Cloudflare's box is on the live site only, whose two keys are set in Vercel for Production.
+  Locally, in CI and on previews a stand-in tick box, "I'm not a robot", takes its place. Without its keys the live site
+  refuses every send with "We couldn't check you're not a robot. Try again in a moment."; none goes through unchecked.
 
 **What a subdomain opens** (extends §1g)
 

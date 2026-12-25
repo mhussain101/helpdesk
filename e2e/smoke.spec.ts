@@ -3085,7 +3085,14 @@ test("a customer sends a request on the web form, confirms it by email, and it a
   const field = (label: string) => customer.getByLabel(label, { exact: true });
   const send = customer.getByRole("button", { name: "Send request" });
   await send.click();
-  for (const error of ["Enter your first name", "Enter your surname", "Enter a valid email address", "Enter a subject", "Enter a message"]) {
+  for (const error of [
+    "Enter your first name",
+    "Enter your surname",
+    "Enter a valid email address",
+    "Enter a subject",
+    "Enter a message",
+    "Tick the box to show you're not a robot",
+  ]) {
     await expect(customer.getByText(error, { exact: true })).toBeVisible();
   }
   await expect(field("First name")).toBeFocused();
@@ -3112,6 +3119,7 @@ test("a customer sends a request on the web form, confirms it by email, and it a
   await otherTab.close();
 
   // Sent: one confirm email and no ticket yet, and the form is empty again.
+  await customer.getByLabel("I'm not a robot").check();
   await send.click();
   await expect(heading).toHaveText("Check your email to send your request");
   await expect(customer).toHaveTitle("Check your email · Smoke Test Co");
@@ -3175,6 +3183,7 @@ test("a web form request made while email is down is kept, and its sender is tol
   await customer.getByLabel("Email").fill(tom);
   await customer.getByLabel("Subject").fill("Where is my parcel");
   await customer.getByLabel("Message").fill("It was due on Monday.");
+  await customer.getByLabel("I'm not a robot").check();
   // Here, the mail service is the folder that takes the emails: locked, it is down.
   chmodSync(EMAIL_DIR, 0o555);
   try {
@@ -3189,5 +3198,100 @@ test("a web form request made while email is down is kept, and its sender is tol
   }
   await expect(customer.getByRole("heading", { level: 1 })).toHaveText("Check your email to send your request");
   expect((await readCapturedEmails()).filter((m) => m.to === tom)).toEqual([]);
+  await context.close();
+});
+
+test("the web form turns away bots and floods, and keeps what was typed", { tag: "@TC-145-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const email = `form-limits-${Date.now()}@example.com`;
+  const tom = `tom-limits-${Date.now()}@example.com`;
+  const emailsToTom = async () => (await readCapturedEmails()).filter((m) => m.to === tom);
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email));
+  // Its own internet address: the other tests' sends don't count towards its 10 a minute.
+  const ip = `198.19.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}`;
+  const context = await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": ip } });
+  const customer = await context.newPage();
+  const toCloudflare: string[] = [];
+  customer.on("request", (request) => {
+    if (request.url().includes("cloudflare")) toCloudflare.push(request.url());
+  });
+  const heading = customer.getByRole("heading", { level: 1 });
+  const box = customer.getByLabel("I'm not a robot");
+  const send = customer.getByRole("button", { name: "Send request" });
+  const alert = customer.getByRole("main").getByRole("alert");
+  const field = (label: string) => customer.getByLabel(label, { exact: true });
+  const typed = { "First name": "Tom", Surname: "Baker", Email: tom, Subject: "Where is my parcel", Message: "It was due on Monday." };
+  async function fillIn() {
+    await customer.goto(`${site(subdomain)}/contact`);
+    for (const [label, value] of Object.entries(typed)) await field(label).fill(value);
+  }
+  async function keptAsTyped() {
+    for (const [label, value] of Object.entries(typed)) await expect(field(label)).toHaveValue(value);
+  }
+  /** Presses Send request, and waits for the server's answer. */
+  async function press() {
+    const answered = customer.waitForResponse((response) => response.request().method() === "POST");
+    await send.click();
+    await answered;
+  }
+
+  // Not ticked: said under the box, with nothing lost and no reload.
+  await fillIn();
+  await send.click();
+  await expect(customer.getByText("Tick the box to show you're not a robot", { exact: true })).toBeVisible();
+  await expect(box).toBeFocused();
+  await keptAsTyped();
+
+  // The page's own check bypassed: a made-up token is refused by the server.
+  await box.evaluate((input: HTMLInputElement) => (input.value = "made-up"));
+  await box.check();
+  await press(); // the 1st send that counts
+  await expect(box).not.toBeChecked();
+  await expect(customer.getByText("Tick the box to show you're not a robot", { exact: true })).toBeVisible();
+  await keptAsTyped();
+
+  // The check out of reach, as the form reports it when Cloudflare's box can't load: said at the top. Then it works in place.
+  await box.evaluate((input: HTMLInputElement) => (input.value = "box-unreachable"));
+  await box.check();
+  await press(); // 2nd
+  await expect(alert).toHaveText("We couldn't check you're not a robot. Try again in a moment.");
+  await expect(alert).toBeInViewport();
+  await keptAsTyped();
+  await box.check();
+  await press(); // 3rd
+  await expect(heading).toHaveText("Check your email to send your request");
+  await expect.poll(async () => (await emailsToTom()).length).toBe(1);
+
+  // A bot fills in the trap field: it sees the same page, and nothing is sent.
+  await fillIn();
+  await customer.locator('input[name="topic"]').evaluate((input: HTMLInputElement) => (input.value = "Cheap pills"));
+  await box.check();
+  await send.click(); // doesn't count
+  await expect(heading).toHaveText("Check your email to send your request");
+  expect(await emailsToTom()).toHaveLength(1);
+
+  // The 4th request to one address looks the same, with no email.
+  for (const emails of [2, 3, 3]) {
+    await fillIn();
+    await box.check();
+    await send.click(); // 4th to 6th
+    await expect(heading).toHaveText("Check your email to send your request");
+    await expect(customer.getByText(`We sent a link to ${tom}. Your request is sent when you open it. The link works for 7 days.`)).toBeVisible();
+    expect(await emailsToTom()).toHaveLength(emails);
+  }
+
+  // The 11th send in a minute from one internet address is refused, whatever the box says.
+  await fillIn();
+  for (let n = 7; n <= 11; n++) {
+    await box.evaluate((input: HTMLInputElement) => (input.value = "made-up"));
+    await box.check();
+    await press();
+    await expect(box).not.toBeChecked();
+  }
+  await expect(alert).toHaveText("There are too many people trying to send us a message from your location. Try again in a minute.");
+  await keptAsTyped();
+  expect(await emailsToTom()).toHaveLength(3);
+  expect(toCloudflare).toEqual([]);
   await context.close();
 });

@@ -14,6 +14,7 @@ export const openLink = cache(async (token: string) => {
   const { workspace, openDb } = await requirePublicWorkspace();
   const db = await openDb();
   const result = await confirmRequest(db, token);
-  if (result.state === "sent") after(() => sendReceipt({ db, workspace, mailer: createMailer() }, result.receipt));
+  const receipt = result.state === "sent" ? result.receipt : null;
+  if (receipt) after(() => sendReceipt({ db, workspace, mailer: createMailer() }, receipt));
   return result;
 });

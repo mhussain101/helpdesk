@@ -570,7 +570,8 @@ Tom is the main person here, and he is on his phone: these pages are drawn at 39
   name, Surname, Email, Subject, Message (a text box of 5 rows that can be made taller), Cloudflare's box, then
   **Send request**, full width, 50 px. Fields are 46 px. Errors sit under their fields as everywhere; the bot-check
   message sits under Cloudflare's box as a field error. The two messages that aren't about one field (too many
-  sends, the bot check out of reach) are `danger` message boxes at the top of the card.
+  sends, the bot check out of reach) are `danger` message boxes at the top of the card, scrolled into view. Where
+  there is no Cloudflare box (previews, locally), a 20 px tick box labelled "I'm not a robot" stands in for it (#145).
 - **After sending** each page is the title and one card of plain text (16 px): "Check your email to send your
   request"; "Request sent"; "This link no longer works", whose card also has a full-width **Contact us**. The email
   address and the reference are in semibold. When the confirm email couldn't go, the first page keeps its title and says

@@ -25,7 +25,7 @@ Steps:
 2. Click "Send request" with every field empty.
 3. Type Tom, Baker, the customer's address, `Where is my parcel` and a message of two lines. Reload the page.
 4. Open the same page in a new tab by typing its address, look at the fields, and close that tab.
-5. Click "Send request". Look at the page, then check the customer's mailbox.
+5. Tick "I'm not a robot" and click "Send request". Look at the page, then check the customer's mailbox.
 6. Go back in the browser.
 7. Click "Send my request" in the email. Check the mailbox again.
 8. Open the same link again.
@@ -33,8 +33,8 @@ Steps:
 10. Sign in and open the ticket "Where is my parcel".
 
 Expected: Step 1 opens "Contact qa-r{N}-tc14401", and the tab says the same. Step 2 shows "Enter your first name", "Enter
-your surname", "Enter a valid email address", "Enter a subject" and "Enter a message", each under its field, with the
-cursor in First name. Step 3: everything typed is still there after the reload. Step 4: the new tab's fields are empty.
+your surname", "Enter a valid email address", "Enter a subject", "Enter a message" and "Tick the box to show you're not a
+robot", each under its field, with the cursor in First name. Step 3: everything typed is still there after the reload. Step 4: the new tab's fields are empty.
 Step 5 shows "Check your email to send your request" and "We sent a link to <the customer's address>. Your request is
 sent when you open it. The link works for 7 days."; one email arrives, "Confirm your request to qa-r{N}-tc14401 Support",
 from the business. Step 6: the form is empty. Step 7 shows "Request sent" and "Your reference is #2. We'll reply by email
@@ -81,7 +81,7 @@ Preconditions: A verified workspace on a preview where Resend refuses emails fro
 up there). Where email works this can't be brought about by hand.
 
 Steps:
-1. Signed out, open the web form, fill it in and click "Send request".
+1. Signed out, open the web form, fill it in, tick "I'm not a robot" and click "Send request".
 
 Expected: After a few seconds, "Check your email to send your request" with "Our email isn't working right now, so your
 link to <the address> may take a day or so to arrive. We've kept your request: you don't need to send it again."
