@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PublicPage } from "@/components/public-page";
+import { botCheckBox } from "@/features/web-form/bot-check";
 import { publicWorkspace, requirePublicWorkspace } from "@/features/workspaces/public-workspace";
 import { ContactForm } from "./contact-form";
 
@@ -22,7 +23,7 @@ async function Contact() {
   const { workspace } = await requirePublicWorkspace();
   return (
     <PublicPage title={`Contact ${workspace.name}`} business={workspace.name}>
-      <ContactForm subdomain={workspace.slug} />
+      <ContactForm subdomain={workspace.slug} box={botCheckBox()} />
     </PublicPage>
   );
 }

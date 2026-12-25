@@ -276,6 +276,14 @@ export const subdomainReminderPressByIp = pgTable("subdomain_reminder_press_by_i
   windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
 });
 
+// Web form limit per IP (#145, baseline §1k): sends from one IP address, to any workspace's form, in its current minute,
+// which starts at its first. Kept by features/web-form/ip-limit; a row is deleted once its minute has passed.
+export const webFormSendByIp = pgTable("web_form_send_by_ip", {
+  ip: text("ip").primaryKey(),
+  sends: integer("sends").notNull(),
+  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
+});
+
 // The hand-over after email verification (#78): the browser that signed up verifies on the root site, and its sign-in
 // moves to the workspace's subdomain through a one-time link. Only the SHA-256 hash of the link's token is kept. It
 // works once, for 60 seconds, in the browser it was made for (the same user agent), at that person's own subdomain.

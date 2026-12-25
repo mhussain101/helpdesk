@@ -3,14 +3,15 @@
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
-import { member, organization, user } from "@/db/schema";
+import { member, organization, user, webFormSendByIp } from "@/db/schema";
 import { customer, heldMessage, outgoingEmail, ticket, ticketEvent } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { addCustomer } from "@/features/customers/customers";
 import { addMessage, changeCustomer, eraseDeletedTickets, deleteTicket, getTicket, sampleToReply } from "@/features/tickets/tickets";
-import { emailsUsedToday, sendReceipt, type MailDeps } from "@/features/workspace-mail/workspace-mail";
+import { emailsUsedToday, sendReceipt } from "@/features/workspace-mail/workspace-mail";
 import type { Mail } from "@/lib/mailer";
-import { confirmRequest, sendLateConfirmEmails, sendRequest, type RequestInput } from "./requests";
+import type { BotCheckResult } from "./bot-check";
+import { confirmRequest, sendLateConfirmEmails, sendRequest, type RequestDeps, type Submission } from "./requests";
 
 const start = new Date("2026-12-24T09:00:00Z");
 const MINUTE = 60_000;
@@ -24,7 +25,10 @@ let bolt: WorkspaceDb;
 /** The emails the mail service took, and whether it is down. */
 let mails: Mail[];
 let down: boolean;
-let deps: MailDeps;
+let deps: RequestDeps;
+/** What the bot check says, and the tokens it was asked about. */
+let botCheck: BotCheckResult;
+let checked: string[];
 
 beforeAll(async () => {
   accounts = await createPgliteDb("memory://");
@@ -44,9 +48,18 @@ beforeEach(async () => {
   for (const db of [acme, bolt]) {
     await db.execute(sql`truncate customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
   }
+  await accounts.delete(webFormSendByIp);
   mails = [];
   down = false;
+  botCheck = "passed";
+  checked = [];
   deps = {
+    accounts,
+    ip: null,
+    botCheck: async (token) => {
+      checked.push(token);
+      return botCheck;
+    },
     db: acme,
     workspace: { name: "Acme", slug: "acme" },
     mailer: {
@@ -60,28 +73,30 @@ beforeEach(async () => {
   };
 });
 
-const tom: RequestInput = {
+const tom: Submission = {
   firstName: "Tom",
   surname: "Baker",
   email: "tom@example.com",
   subject: "Where is my parcel",
   message: "It was due on Monday.",
+  botCheck: "a-token",
+  trap: "",
 };
 
 /** The token in an email's link. */
 const tokenIn = (mail: Mail) => new URL(mail.text.match(/https?:\/\/\S+\/contact\/\S+/)![0]).searchParams.get("token")!;
 
 /** Sends a request that must be accepted, and returns the token of its emailed link. */
-async function send(values: Partial<RequestInput> = {}, now = start): Promise<string> {
+async function send(values: Partial<Submission> = {}, now = start): Promise<string> {
   const result = await sendRequest(deps, { ...tom, ...values }, now);
-  if (!result.ok) throw new Error(`refused: ${JSON.stringify(result.fieldErrors)}`);
+  if (!result.ok) throw new Error(`refused: ${JSON.stringify(result)}`);
   return tokenIn(mails.at(-1)!);
 }
 
 /** Opens the link, as its page does: a first opening's receipt is sent. */
 async function open(token: string, now = after(MINUTE), db = acme) {
   const result = await confirmRequest(db, token, now);
-  if (result.state === "sent") await sendReceipt({ ...deps, db }, result.receipt);
+  if (result.state === "sent" && result.receipt) await sendReceipt({ ...deps, db }, result.receipt);
   return result;
 }
 
@@ -90,7 +105,7 @@ const customers = () => acme.select().from(customer);
 
 describe("the form's fields", () => {
   it("each say what is missing, and nothing is kept or sent", async () => {
-    expect(await sendRequest(deps, { firstName: " ", surname: "", email: "tom", subject: " ", message: "\n" }, start)).toEqual({
+    expect(await sendRequest(deps, { ...tom, firstName: " ", surname: "", email: "tom", subject: " ", message: "\n" }, start)).toEqual({
       ok: false,
       fieldErrors: {
         firstName: "Enter your first name",
@@ -161,6 +176,196 @@ describe("sending a request", () => {
     await addCustomer(acme, { email: tom.email, name: "Tom Baker", country: "GB", number: "" });
     expect(await sendRequest(deps, tom, start)).toEqual(stranger);
     expect(mails).toHaveLength(2);
+  });
+});
+
+const held = () => acme.select().from(heldMessage);
+const usualPage = { ok: true, email: "tom@example.com", delayed: false };
+
+describe("the bot check", () => {
+  it("not ticked says so with the other fields' errors, and nothing is kept, sent or asked of Cloudflare", async () => {
+    const error = "Tick the box to show you're not a robot";
+    expect(await sendRequest(deps, { ...tom, botCheck: "" }, start)).toEqual({ ok: false, fieldErrors: { botCheck: error } });
+    expect(await sendRequest(deps, { ...tom, botCheck: "", subject: "" }, start)).toEqual({
+      ok: false,
+      fieldErrors: { subject: "Enter a subject", botCheck: error },
+    });
+    expect(checked).toEqual([]);
+    expect(await held()).toEqual([]);
+  });
+
+  it("isn't spent on a request with a bad field", async () => {
+    await sendRequest(deps, { ...tom, subject: "" }, start);
+    expect(checked).toEqual([]);
+  });
+
+  it("turned down, or out of reach, refuses the request on the server", async () => {
+    botCheck = "refused";
+    expect(await sendRequest(deps, tom, start)).toEqual({ ok: false, fieldErrors: { botCheck: "Tick the box to show you're not a robot" } });
+    botCheck = "unreachable";
+    expect(await sendRequest(deps, tom, start)).toEqual({ ok: false, problem: "We couldn't check you're not a robot. Try again in a moment." });
+    expect(checked).toEqual(["a-token", "a-token"]);
+    expect(await held()).toEqual([]);
+    expect(mails).toEqual([]);
+  });
+});
+
+describe("the trap field", () => {
+  it("filled in, looks sent, but nothing is kept or sent", async () => {
+    expect(await sendRequest(deps, { ...tom, trap: "Cheap pills" }, start)).toEqual(usualPage);
+    expect(await sendRequest(deps, { ...tom, trap: "Cheap pills", botCheck: "" }, start)).toEqual(usualPage);
+    expect(await held()).toEqual([]);
+    expect(await acme.select().from(outgoingEmail)).toEqual([]);
+    expect(mails).toEqual([]);
+  });
+});
+
+describe("the limit of 10 sends a minute from one internet address", () => {
+  const tooMany = {
+    ok: false,
+    problem: "There are too many people trying to send us a message from your location. Try again in a minute.",
+  };
+  const from = (ip: string | null, ms: number, n = 0) => sendRequest({ ...deps, ip }, { ...tom, email: `tom-${n}@example.com` }, after(ms));
+
+  it("refuses the 11th, keeping nothing, until a minute after the first; other addresses are unaffected", async () => {
+    for (let n = 0; n < 10; n++) expect(await from("203.0.113.7", n * 1000, n)).toMatchObject({ ok: true });
+    expect(await from("203.0.113.7", 10_000)).toEqual(tooMany);
+    expect(await from("203.0.113.7", MINUTE - 1)).toEqual(tooMany);
+    expect(await held()).toHaveLength(10);
+    expect(checked).toHaveLength(10);
+    expect(await from("198.51.100.20", 11_000)).toMatchObject({ ok: true });
+    for (let n = 0; n < 10; n++) expect(await from("203.0.113.7", MINUTE, 20 + n)).toMatchObject({ ok: true });
+    expect(await from("203.0.113.7", MINUTE)).toEqual(tooMany);
+  });
+
+  it("counts sends the bot check refuses, but not ones with a bad field, and doesn't apply to an unknown address", async () => {
+    const ip = "203.0.113.7";
+    for (let n = 0; n < 12; n++) await sendRequest({ ...deps, ip }, { ...tom, subject: "" }, start);
+    botCheck = "refused";
+    for (let n = 0; n < 10; n++) expect(await from(ip, 0)).toMatchObject({ fieldErrors: {} });
+    expect(await from(ip, 0)).toEqual(tooMany);
+    botCheck = "passed";
+    for (let n = 0; n < 12; n++) expect(await from(null, 0, n)).toMatchObject({ ok: true });
+  });
+
+  it("holds for sends at the same moment, and keeps no internet address past its minute", async () => {
+    const results = await Promise.all(Array.from({ length: 12 }, (_, n) => from("203.0.113.7", 0, n)));
+    expect(results.filter((r) => r.ok)).toHaveLength(10);
+    await from("198.51.100.20", MINUTE);
+    expect((await accounts.select().from(webFormSendByIp)).map((row) => row.ip)).toEqual(["198.51.100.20"]);
+  });
+});
+
+describe("the limit of 3 confirm emails to one address in 24 hours", () => {
+  it("holds the 4th with no email, looking the same to its sender; other addresses are unaffected", async () => {
+    for (let n = 0; n < 3; n++) expect(await sendRequest(deps, tom, after(n * MINUTE))).toEqual(usualPage);
+    expect(await sendRequest(deps, { ...tom, email: "TOM@example.com" }, after(DAY - 1))).toEqual(usualPage);
+    expect(mails).toHaveLength(3);
+    expect(await held()).toHaveLength(4);
+    await send({ email: "sam@example.com" }, after(DAY - 1));
+    expect(mails).toHaveLength(4);
+    // The first is 24 hours old: there is room for one.
+    await sendRequest(deps, tom, after(DAY));
+    await sendRequest(deps, tom, after(DAY));
+    expect(mails).toHaveLength(5);
+  });
+
+  it("holds while email is down too: at most 3 wait for the daily job, which never sends the rest", async () => {
+    down = true;
+    for (let n = 0; n < 5; n++) await sendRequest(deps, tom, start);
+    down = false;
+    for (let day = 1; day < 7; day++) await sendLateConfirmEmails({ ...deps, workspaces }, after(day * DAY));
+    expect(mails).toHaveLength(3);
+    expect(await held()).toHaveLength(5);
+  });
+
+  it("holds for the daily job: a late email waits a day when 3 have gone since", async () => {
+    down = true;
+    await sendRequest(deps, tom, start);
+    down = false;
+    for (let n = 0; n < 3; n++) await sendRequest(deps, tom, after(DAY));
+    expect(mails).toHaveLength(3);
+    expect(await sendLateConfirmEmails({ ...deps, workspaces }, after(DAY + 60 * MINUTE))).toBe(0);
+    expect(await sendLateConfirmEmails({ ...deps, workspaces }, after(2 * DAY + 60 * MINUTE))).toBe(1);
+  });
+});
+
+describe("the limit of 200 automatic emails a day", () => {
+  const noon = new Date("2026-12-24T12:00:00Z");
+  const midnight = new Date("2026-12-25T00:00:00Z");
+  /** Confirm emails already sent today, to as many addresses. */
+  async function used(count: number, at = noon, state: "sent" | "failed" = "sent") {
+    const rows = await acme
+      .insert(heldMessage)
+      .values(
+        Array.from({ length: count }, (_, n) => ({
+          reason: "unconfirmed" as const,
+          senderName: "A B",
+          senderEmail: `a-${n}@example.com`,
+          subject: "s",
+          body: "b",
+          tokenHash: `${state}-${at.getTime()}-${n}`,
+          receivedAt: at,
+          expiresAt: new Date(at.getTime() + 7 * DAY),
+        })),
+      )
+      .returning({ id: heldMessage.id, to: heldMessage.senderEmail });
+    await acme.insert(outgoingEmail).values(
+      rows.map(({ id, to }) => ({ kind: "confirm" as const, heldMessageId: id, to, mailMessageId: `<${id}@x>`, state, attemptedAt: at, updatedAt: at })),
+    );
+  }
+
+  it("holds a request past it with no email, ever, looking the same to its sender, until midnight UTC", async () => {
+    await used(199);
+    expect(await sendRequest(deps, tom, noon)).toEqual(usualPage);
+    expect(mails).toHaveLength(1);
+    expect(await sendRequest(deps, { ...tom, subject: "One too many" }, noon)).toEqual(usualPage);
+    expect(await sendRequest(deps, tom, new Date(midnight.getTime() - 1))).toEqual(usualPage);
+    expect(mails).toHaveLength(1);
+    expect(await held()).toHaveLength(202);
+    expect(await sendLateConfirmEmails({ ...deps, workspaces }, new Date(midnight.getTime() + 3 * 60 * MINUTE))).toBe(0);
+    expect(mails).toHaveLength(1);
+    await send({ email: "sam@example.com" }, midnight);
+    expect(mails).toHaveLength(2);
+  });
+
+  it("counts receipts too: past it a ticket is still made, with no receipt, and replies still go", async () => {
+    const [first, second] = [await send({}, noon), await send({ email: "sam@example.com" }, noon)];
+    await used(197);
+    expect(await open(first, noon)).toMatchObject({ state: "sent", number: 1 });
+    expect(mails).toHaveLength(3);
+    expect(await open(second, noon)).toMatchObject({ state: "sent", number: 2, receipt: null });
+    expect(mails).toHaveLength(3);
+    const [{ id }] = await tickets();
+    expect(await addMessage(acme, { staffId: "u-aisha" }, id, { kind: "reply", body: "Hi", status: "open" }, noon)).toMatchObject({ ok: true, email: { attempt: 1 } });
+    expect(await emailsUsedToday(acme, noon)).toBe(1);
+  });
+
+  it("holds while email is down too, so no more than a day's 200 wait for the daily job", async () => {
+    await used(199, noon, "failed");
+    down = true;
+    expect(await sendRequest(deps, tom, noon)).toMatchObject({ delayed: true });
+    down = false;
+    expect(await sendRequest(deps, { ...tom, email: "sam@example.com" }, noon)).toEqual({ ...usualPage, email: "sam@example.com" });
+    expect(mails).toEqual([]);
+    expect(await sendLateConfirmEmails({ ...deps, workspaces }, new Date(midnight.getTime() + 3 * 60 * MINUTE))).toBe(200);
+    expect(mails.map((mail) => mail.to)).not.toContain("sam@example.com");
+  });
+
+  it("isn't used up by another workspace", async () => {
+    await used(200);
+    await sendRequest(deps, tom, noon);
+    expect(mails).toHaveLength(0);
+    await sendRequest({ ...deps, db: bolt, workspace: { name: "Bolt", slug: "bolt" } }, tom, noon);
+    expect(mails).toHaveLength(1);
+  });
+
+  it("holds for the daily job, whose emails count towards the day they go; the rest go the next day", async () => {
+    await used(3, noon, "failed");
+    const job = new Date(midnight.getTime() + 3 * 60 * MINUTE);
+    await used(198, midnight);
+    expect(await sendLateConfirmEmails({ ...deps, workspaces }, job)).toBe(2);
+    expect(await sendLateConfirmEmails({ ...deps, workspaces }, new Date(job.getTime() + DAY))).toBe(1);
   });
 });
 
@@ -264,7 +469,7 @@ describe("the ticket", () => {
 });
 
 describe("when the mail service can't be reached", () => {
-  const late = (now: Date, forMs?: number) => sendLateConfirmEmails({ ...deps, accounts, workspaces }, now, forMs);
+  const late = (now: Date, forMs?: number) => sendLateConfirmEmails({ ...deps, workspaces }, now, forMs);
 
   it("the request is kept and said to be delayed, and the daily job sends its link, which then works for 7 days", async () => {
     down = true;

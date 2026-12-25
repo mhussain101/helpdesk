@@ -1,7 +1,7 @@
 // Web form requests (#144, WEB-01, baseline §1g, §1k): what a customer sends from a business's own page. A request is
 // held until its sender opens the link emailed to them, which makes the ticket. Nothing here tells the sender whether
-// their address is already a customer's. Every function takes the workspace of the subdomain the page is at
-// (requirePublicWorkspace), so a link works only there.
+// their address is already a customer's, or that a limit (#145) kept their email from going. Every function takes the
+// workspace of the subdomain the page is at (requirePublicWorkspace), so a link works only there.
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import type { Db } from "@/db/client";
@@ -19,16 +19,30 @@ import {
   type EmailToSend,
   type MailDeps,
 } from "@/features/workspace-mail/workspace-mail";
+import type { BotCheck } from "./bot-check";
+import { countSend } from "./ip-limit";
 
 /** How long a request waits for its sender, and so how long its link works. */
 const REQUEST_FOR_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type RequestInput = { firstName: string; surname: string; email: string; subject: string; message: string };
-export type RequestErrors = Partial<Record<keyof RequestInput, string>>;
+/** What the form sends: botCheck is the token of the bot check's box; trap, a field people don't see, so only a bot fills it in. */
+export type Submission = RequestInput & { botCheck: string; trap: string };
+export type RequestErrors = Partial<Record<keyof RequestInput | "botCheck", string>>;
+
+/** accounts: the accounts database, for the limit per IP. ip: the sender's, or null if unknown: then that limit doesn't apply. */
+export type RequestDeps = MailDeps & { accounts: Db; ip: string | null; botCheck: BotCheck };
+
+const NOT_TICKED = "Tick the box to show you're not a robot";
+const NOT_CHECKED = "We couldn't check you're not a robot. Try again in a moment.";
+const TOO_MANY_SENDS = "There are too many people trying to send us a message from your location. Try again in a minute.";
 
 export type SendResult =
   /** delayed: the mail service couldn't be reached, so the daily job sends the link (owner, 25 Dec 2026). */
-  { ok: true; email: string; delayed: boolean } | { ok: false; fieldErrors: RequestErrors };
+  | { ok: true; email: string; delayed: boolean }
+  | { ok: false; fieldErrors: RequestErrors }
+  /** A refusal that isn't about one field. */
+  | { ok: false; problem: string };
 
 const newToken = () => randomBytes(32).toString("base64url");
 const hashOf = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -36,21 +50,31 @@ const confirmLink = (slug: string, token: string) => `${workspaceOrigin(slug, de
 
 /**
  * Holds a request and emails its sender the link that sends it. Every bad field gets its message, and then nothing is
- * kept. When the email can't go, the request is kept all the same, for sendLateConfirmEmails.
+ * kept; nor is it past the limit per IP, or without a passed bot check (#145). When the email can't go, the request is
+ * kept all the same, for sendLateConfirmEmails; past an email limit it is kept with no email, which its sender isn't told.
  */
-export async function sendRequest(deps: MailDeps, raw: RequestInput, now = new Date()): Promise<SendResult> {
+export async function sendRequest(deps: RequestDeps, raw: Submission, now = new Date()): Promise<SendResult> {
   const names = parseNames(raw);
   const email = emailInput.safeParse(emailOf(raw.email));
   const subject = subjectInput.safeParse(raw.subject.trim());
   // A form sends each line break as two characters.
   const message = messageInput("Enter a message").safeParse(raw.message.replace(/\r\n?/g, "\n").trim());
-  if (!names.ok || !email.success || !subject.success || !message.success) {
+  const fieldsRight = names.ok && email.success && subject.success && message.success;
+  // A bot: it is shown the page a person sees, so it learns nothing.
+  if (fieldsRight && raw.trap) return { ok: true, email: email.data, delayed: false };
+  if (!fieldsRight || !raw.botCheck) {
     const fieldErrors: RequestErrors = names.ok ? {} : { ...names.fieldErrors };
     if (!email.success) fieldErrors.email = email.error.issues[0].message;
     if (!subject.success) fieldErrors.subject = subject.error.issues[0].message;
     if (!message.success) fieldErrors.message = message.error.issues[0].message;
+    if (!raw.botCheck) fieldErrors.botCheck = NOT_TICKED;
     return { ok: false, fieldErrors };
   }
+
+  if (deps.ip && !(await countSend(deps.accounts, deps.ip, now))) return { ok: false, problem: TOO_MANY_SENDS };
+  const checked = await deps.botCheck(raw.botCheck, deps.ip);
+  if (checked === "refused") return { ok: false, fieldErrors: { botCheck: NOT_TICKED } };
+  if (checked === "unreachable") return { ok: false, problem: NOT_CHECKED };
 
   const token = newToken();
   const confirm = await deps.db.transaction(async (tx) => {
@@ -69,13 +93,13 @@ export async function sendRequest(deps: MailDeps, raw: RequestInput, now = new D
       .returning({ id: heldMessage.id });
     return recordAutomaticEmail(tx, { heldMessageId: held.id, to: email.data }, now);
   });
-  const sent = await sendConfirmEmail(deps, confirm, confirmLink(deps.workspace.slug, token));
+  const sent = confirm === null || (await sendConfirmEmail(deps, confirm, confirmLink(deps.workspace.slug, token)));
   return { ok: true, email: email.data, delayed: !sent };
 }
 
 export type ConfirmResult =
-  /** The request is now ticket #number. email: the sender's address. receipt: to be sent now (sendReceipt). */
-  | { state: "sent"; number: number; email: string; receipt: EmailToSend }
+  /** The request is now ticket #number. email: the sender's address. receipt: to be sent now (sendReceipt), or null past the day's limit. */
+  | { state: "sent"; number: number; email: string; receipt: EmailToSend | null }
   | { state: "already"; number: number }
   /** An old or unknown link. */
   | { state: "gone" };
@@ -139,10 +163,11 @@ export async function sendLateConfirmEmails(
         const token = newToken();
         const waiting = and(eq(heldMessage.id, late.heldMessageId), isNull(heldMessage.ticketId));
         const email = await db.transaction(async (tx) => {
-          const claimed = await claimConfirmEmail(tx, late.id, now);
-          const kept = await tx.update(heldMessage).set({ lateTokenHash: hashOf(token) }).where(waiting).returning({ id: heldMessage.id });
-          // None: its sender has just opened a first link that did arrive.
-          return kept.length > 0 ? claimed : null;
+          // Locked first, as opening its link does. None: its sender has just opened a first link that did arrive.
+          const [held] = await tx.select({ id: heldMessage.id }).from(heldMessage).where(waiting).for("update");
+          const claimed = held ? await claimConfirmEmail(tx, late, now) : null;
+          if (claimed) await tx.update(heldMessage).set({ lateTokenHash: hashOf(token) }).where(waiting);
+          return claimed;
         });
         if (!email || !(await sendConfirmEmail({ ...deps, db, workspace }, email, confirmLink(workspace.slug, token)))) continue;
         await db.update(heldMessage).set({ expiresAt: new Date(now.getTime() + REQUEST_FOR_MS) }).where(waiting);

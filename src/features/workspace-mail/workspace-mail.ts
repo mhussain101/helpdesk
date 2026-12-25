@@ -2,10 +2,11 @@
 // of each email. A public reply's email is recorded with the reply (recordReplyEmail, in the same transaction), then
 // sent after it is saved (sendReply), so a mail problem never loses a reply. Every email comes from the workspace's
 // built-in address, and at most 100 replies are emailed a day (#143), which protects the shared domain from someone who
-// signs up to send spam. The web form's confirm email and the receipt (#144) go by themselves and don't count towards
-// those 100. ChatNow's own emails (verification, reminders) don't go through here: they use the mailer directly.
+// signs up to send spam. The web form's confirm email and the receipt (#144) go by themselves and have their own limits
+// (#145): 200 a day together, and 3 confirm emails to one address in 24 hours. ChatNow's own emails (verification,
+// reminders) don't go through here: they use the mailer directly.
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { user } from "@/db/schema";
 import { customer, heldMessage, message, outgoingEmail, ticket, workspaceIdentity, type EMAIL_STATES } from "@/db/workspace-schema";
@@ -18,6 +19,10 @@ import { DAILY_EMAIL_LIMIT } from "./daily-limit";
 /** Where built-in addresses are: Acme's is acme@mail.chatnow.help. */
 const MAIL_DOMAIN = "mail.chatnow.help";
 const CHATNOW_URL = "https://chatnow.help";
+/** How many confirm emails and receipts together go in a day (#145), apart from the replies. */
+const AUTOMATIC_EMAIL_LIMIT = 200;
+/** How many confirm emails one address is sent in any 24 hours (#145). */
+const CONFIRM_EMAILS_PER_ADDRESS = 3;
 const EMAIL_FONT = `-apple-system, "Segoe UI", Roboto, sans-serif`;
 
 /** The waits between the three tries at handing an email to the mail service. */
@@ -42,32 +47,65 @@ const unsent = (now: Date) =>
 
 const newMailMessageId = () => `<${randomUUID()}@${MAIL_DOMAIN}>`;
 
+type EmailKind = (typeof outgoingEmail.$inferSelect)["kind"];
+const AUTOMATIC: EmailKind[] = ["confirm", "receipt"];
+
+/** An email that went, or is being sent now. */
+const wentOrGoing = (now: Date) =>
+  or(eq(outgoingEmail.state, "sent"), and(eq(outgoingEmail.state, "sending"), gt(outgoingEmail.updatedAt, sendingSince(now))));
+
+/** An email that went, is being sent, or failed and so waits for the daily job: any but those past a limit. */
+const notPastLimit = () => ne(outgoingEmail.state, "limit");
+
 /**
- * How many of today's 100 emails are used up: the replies emailed since midnight UTC, and those being sent now. One that
- * couldn't be sent doesn't count, and one sent again counts once, on the day it went. UTC's day, not the workspace's, so
- * that a change of timezone in Settings can't start the count again, and the same day as Resend's own daily quota
- * (owner, 25 Dec 2026).
+ * How many emails of these kinds were set to be sent since midnight UTC, of those worth counting (wentOrGoing or
+ * notPastLimit). One sent again counts once, on the day it went. UTC's day, not the
+ * workspace's, so that a change of timezone in Settings can't start the count again, and the same day as Resend's own
+ * daily quota (owner, 25 Dec 2026).
  */
-export async function emailsUsedToday(db: Pick<WorkspaceDb, "$count">, now = new Date()): Promise<number> {
+function countToday(db: Pick<WorkspaceDb, "$count">, kinds: EmailKind[], counting: SQL | undefined, now: Date): Promise<number> {
   const midnight = new Date(now);
   midnight.setUTCHours(0, 0, 0, 0);
-  return db.$count(
-    outgoingEmail,
-    and(
-      eq(outgoingEmail.kind, "reply"),
-      gte(outgoingEmail.attemptedAt, midnight),
-      or(eq(outgoingEmail.state, "sent"), and(eq(outgoingEmail.state, "sending"), gt(outgoingEmail.updatedAt, sendingSince(now)))),
-    ),
-  );
+  return db.$count(outgoingEmail, and(inArray(outgoingEmail.kind, kinds), gte(outgoingEmail.attemptedAt, midnight), counting));
+}
+
+/** How many of today's 100 reply emails are used up. One that couldn't be sent doesn't count. */
+export async function emailsUsedToday(db: Pick<WorkspaceDb, "$count">, now = new Date()): Promise<number> {
+  return countToday(db, ["reply"], wentOrGoing(now), now);
 }
 
 /**
- * Whether one more reply can be emailed today. Locks the workspace's one identity row, used here only as a lock, until
- * the transaction ends: replies sent at the same moment are counted one after another and can't pass the limit together.
+ * Locks the workspace's one identity row, used here only as a lock, until the transaction ends: emails recorded at the
+ * same moment are counted one after another and can't pass a limit together. Take it after any other lock.
  */
-async function lockAndCheckRoom(tx: Pick<WorkspaceDb, "select" | "$count">, now: Date): Promise<boolean> {
+async function lockCounts(tx: Pick<WorkspaceDb, "select">): Promise<void> {
   await tx.select().from(workspaceIdentity).for("update");
+}
+
+/** Whether one more reply can be emailed today. */
+async function lockAndCheckRoom(tx: Pick<WorkspaceDb, "select" | "$count">, now: Date): Promise<boolean> {
+  await lockCounts(tx);
   return (await emailsUsedToday(tx, now)) < DAILY_EMAIL_LIMIT;
+}
+
+/**
+ * Whether one more confirm email or receipt can go today and, for a confirm email, to this address (#145).
+ * counting: which earlier ones count towards the limits. For a new request, those still
+ * to go too (notPastLimit), as the daily job will send them; for the daily job, which is sending one of those, only
+ * those that went (wentOrGoing).
+ */
+async function lockAndCheckAutomaticRoom(
+  tx: Pick<WorkspaceDb, "select" | "$count">,
+  email: { kind: EmailKind; to: string },
+  counting: SQL | undefined,
+  now: Date,
+): Promise<boolean> {
+  await lockCounts(tx);
+  if ((await countToday(tx, AUTOMATIC, counting, now)) >= AUTOMATIC_EMAIL_LIMIT) return false;
+  if (email.kind !== "confirm") return true;
+  const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const toAddress = and(eq(outgoingEmail.kind, "confirm"), eq(outgoingEmail.to, email.to), gt(outgoingEmail.attemptedAt, dayAgo), counting);
+  return (await tx.$count(outgoingEmail, toAddress)) < CONFIRM_EMAILS_PER_ADDRESS;
 }
 
 /**
@@ -163,7 +201,7 @@ const stillToSend = ({ id, attempt }: EmailToSend) =>
  * Hands a recorded email to the mail service, with at most three tries within a few seconds, and records whether it was
  * taken, which it also returns. Never throws for a mail problem.
  */
-async function deliver(deps: MailDeps, email: EmailToSend, kind: (typeof outgoingEmail.$inferSelect)["kind"], write: () => Mail | Promise<Mail>): Promise<boolean> {
+async function deliver(deps: MailDeps, email: EmailToSend, kind: EmailKind, write: () => Mail | Promise<Mail>): Promise<boolean> {
   let taken: { id: string | null } | null = null;
   try {
     taken = await handOver(deps, { ...(await write()), idempotencyKey: `${kind}/${email.id}/${email.attempt}` });
@@ -201,13 +239,23 @@ export async function sendReply(deps: ReplyMailDeps, email: EmailToSend): Promis
 
 type Automatic = { to: string } & ({ heldMessageId: string } | { ticketId: string });
 
-/** Records an email that goes by itself (#144), to be sent once what it is about is saved: a held request's confirm email, or a ticket's receipt. */
-export async function recordAutomaticEmail(tx: Pick<WorkspaceDb, "insert">, about: Automatic, now: Date): Promise<EmailToSend> {
+/**
+ * Records an email that goes by itself (#144), to be sent once what it is about is saved: a held request's confirm
+ * email, or a ticket's receipt. Null when it is past a limit (#145): then it never goes. One that failed counts
+ * towards the limits too, since the daily job will send it.
+ */
+export async function recordAutomaticEmail(
+  tx: Pick<WorkspaceDb, "insert" | "select" | "$count">,
+  about: Automatic,
+  now: Date,
+): Promise<EmailToSend | null> {
+  const kind = "ticketId" in about ? "receipt" : "confirm";
+  const state = (await lockAndCheckAutomaticRoom(tx, { kind, to: about.to }, notPastLimit(), now)) ? "sending" : "limit";
   const [email] = await tx
     .insert(outgoingEmail)
-    .values({ ...about, kind: "ticketId" in about ? "receipt" : "confirm", mailMessageId: newMailMessageId(), attemptedAt: now, updatedAt: now })
+    .values({ ...about, kind, state, mailMessageId: newMailMessageId(), attemptedAt: now, updatedAt: now })
     .returning({ id: outgoingEmail.id, attempt: outgoingEmail.attempt });
-  return email;
+  return state === "sending" ? email : null;
 }
 
 /** Sends the receipt of a ticket the customer sent themselves (#144): its reference, and that they can reply to it. */
@@ -230,18 +278,29 @@ export async function sendConfirmEmail(deps: MailDeps, email: EmailToSend, link:
   return about ? deliver(deps, email, "confirm", () => confirmEmail(deps.workspace, about, link)) : false;
 }
 
-/** The held requests, still waiting and in time, whose confirm email never went: the longest untried first. */
-export async function unsentConfirmEmails(db: WorkspaceDb, now: Date): Promise<{ id: string; heldMessageId: string }[]> {
+/**
+ * The held requests, still waiting and in time, whose confirm email couldn't be sent: the longest untried first. Not
+ * those past a limit (#145), whose email never goes.
+ */
+export async function unsentConfirmEmails(db: WorkspaceDb, now: Date): Promise<{ id: string; heldMessageId: string; to: string }[]> {
   return db
-    .select({ id: outgoingEmail.id, heldMessageId: heldMessage.id })
+    .select({ id: outgoingEmail.id, heldMessageId: heldMessage.id, to: outgoingEmail.to })
     .from(outgoingEmail)
     .innerJoin(heldMessage, eq(outgoingEmail.heldMessageId, heldMessage.id))
-    .where(and(isNull(heldMessage.ticketId), gt(heldMessage.expiresAt, now), unsent(now)))
+    .where(and(isNull(heldMessage.ticketId), gt(heldMessage.expiresAt, now), unsent(now), notPastLimit()))
     .orderBy(asc(outgoingEmail.updatedAt));
 }
 
-/** Takes an unsent confirm email back to "sending", for sendConfirmEmail. Null when another send of it got there first. */
-export async function claimConfirmEmail(tx: Pick<WorkspaceDb, "update">, id: string, now: Date): Promise<EmailToSend | null> {
+/**
+ * Takes an unsent confirm email back to "sending", for sendConfirmEmail. Null when another send of it got there first,
+ * or when it is past a limit now (#145): then it stays unsent, for the next day's job.
+ */
+export async function claimConfirmEmail(
+  tx: Pick<WorkspaceDb, "update" | "select" | "$count">,
+  { id, to }: { id: string; to: string },
+  now: Date,
+): Promise<EmailToSend | null> {
+  if (!(await lockAndCheckAutomaticRoom(tx, { kind: "confirm", to }, wentOrGoing(now), now))) return null;
   const [email] = await tx
     .update(outgoingEmail)
     .set({ state: "sending", attempt: sql`${outgoingEmail.attempt} + 1`, attemptedAt: now, updatedAt: now })
