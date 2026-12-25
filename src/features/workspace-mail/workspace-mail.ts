@@ -6,7 +6,7 @@
 // (#145): 200 a day together, and 3 confirm emails to one address in 24 hours. ChatNow's own emails (verification,
 // reminders) don't go through here: they use the mailer directly.
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { user } from "@/db/schema";
 import { customer, heldMessage, message, outgoingEmail, ticket, workspaceIdentity, type EMAIL_STATES } from "@/db/workspace-schema";
@@ -221,7 +221,11 @@ async function deliver(deps: MailDeps, email: EmailToSend, kind: EmailKind, writ
   return taken !== null;
 }
 
-/** Sends a public reply's email. When it isn't taken, the reply says "Not sent", with "Send again". */
+/**
+ * Sends a public reply's email, as an answer to the customer's latest email on the ticket, if there is one: their next
+ * reply then names an email we know, even if the mail service gives ours another Message-ID (#149). When it isn't taken,
+ * the reply says "Not sent", with "Send again".
+ */
 export async function sendReply(deps: ReplyMailDeps, email: EmailToSend): Promise<void> {
   const [reply] = await deps.db
     .select({
@@ -231,6 +235,7 @@ export async function sendReply(deps: ReplyMailDeps, email: EmailToSend): Promis
       addedBy: message.addedBy,
       number: ticket.number,
       subject: ticket.subject,
+      ticketId: ticket.id,
     })
     .from(outgoingEmail)
     .innerJoin(message, eq(outgoingEmail.messageId, message.id))
@@ -238,8 +243,14 @@ export async function sendReply(deps: ReplyMailDeps, email: EmailToSend): Promis
     .where(stillToSend(email));
   if (!reply) return;
   await deliver(deps, email, "reply", async () => {
+    const [latest] = await deps.db
+      .select({ mailMessageId: message.mailMessageId })
+      .from(message)
+      .where(and(eq(message.ticketId, reply.ticketId), isNotNull(message.mailMessageId)))
+      .orderBy(desc(message.createdAt))
+      .limit(1);
     const [author] = await deps.accounts.select({ firstName: user.firstName }).from(user).where(eq(user.id, reply.addedBy ?? ""));
-    return replyEmail(deps.workspace, { ...reply, firstName: author?.firstName ?? null });
+    return replyEmail(deps.workspace, { ...reply, firstName: author?.firstName ?? null, answers: latest?.mailMessageId ?? null });
   });
 }
 
@@ -395,7 +406,7 @@ function customerEmail(
 /** The reply email: only the new reply, then who it is from. */
 function replyEmail(
   workspace: MailingWorkspace,
-  reply: { to: string; mailMessageId: string; body: string; number: number; subject: string; firstName: string | null },
+  reply: { to: string; mailMessageId: string; body: string; number: number; subject: string; firstName: string | null; answers: string | null },
 ): Mail {
   return customerEmail(workspace, {
     ...reply,

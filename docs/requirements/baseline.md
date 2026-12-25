@@ -900,6 +900,12 @@ still being settled.
   only when the sender is that ticket's customer (or, from 3b, one of its CCs). A reply from anyone else, such as a
   colleague the customer forwarded it to, becomes a new ticket from that person, with a history line naming the
   ticket it answered. A reply to a deleted ticket becomes a new ticket.
+  *(Owner, 25 Dec, #149: a reply to a deleted ticket gets the same history line; its number is a link until that ticket
+  is gone for good, then plain text. A new ticket made from a reply loses the "Re:" and the other ticket's "[#101]" from
+  its subject, and its sender gets the usual receipt; only a reply that joins its ticket gets none. Quoted earlier
+  messages are removed only from an email that answers one of the workspace's tickets: any other email, and every
+  forward, is kept whole. Every message a customer sent by email says "By email", not only a ticket's first, so that
+  other ways to write in, such as WhatsApp and iMessage, can say theirs later.)*
 - **An email to an address no workspace owns** (a mistyped built-in address, or an old one after its 90 days) is
   dropped with no answer *(round 8)*: answering strangers would let spammers use ChatNow to send mail to forged
   senders.

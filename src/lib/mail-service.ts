@@ -112,8 +112,19 @@ export async function readWebhook(
       subject: content.subject,
       text: content.text,
       html: content.html,
+      answers: answeredBy(content.headers ?? {}),
     },
   };
+}
+
+/** The Message-IDs in an email's reply headers: In-Reply-To's, then References', which lists a thread oldest first. */
+function answeredBy(headers: Record<string, unknown>): string[] {
+  const idsIn = (name: string) =>
+    Object.entries(headers)
+      .filter(([key]) => key.toLowerCase() === name)
+      .flatMap(([, value]) => value)
+      .flatMap((value) => (typeof value === "string" ? (value.match(/<[^<>\s]+>/g) ?? []) : []));
+  return [...new Set([...idsIn("in-reply-to"), ...idsIn("references").reverse()])];
 }
 
 /** Whether the service signed this call (the Svix scheme): an HMAC of its ID, time and body, with our shared secret. */
