@@ -3229,6 +3229,11 @@ test("the web form turns away bots and floods, and keeps what was typed", { tag:
   async function keptAsTyped() {
     for (const [label, value] of Object.entries(typed)) await expect(field(label)).toHaveValue(value);
   }
+  /** Ticks the box, then gives it another token. In that order: on a click React puts the box's own token back. */
+  async function tickWith(token: string) {
+    await box.check();
+    await box.evaluate((input: HTMLInputElement, value) => (input.value = value), token);
+  }
   /** Presses Send request, and waits for the server's answer. */
   async function press() {
     const answered = customer.waitForResponse((response) => response.request().method() === "POST");
@@ -3244,16 +3249,14 @@ test("the web form turns away bots and floods, and keeps what was typed", { tag:
   await keptAsTyped();
 
   // The page's own check bypassed: a made-up token is refused by the server.
-  await box.evaluate((input: HTMLInputElement) => (input.value = "made-up"));
-  await box.check();
+  await tickWith("made-up");
   await press(); // the 1st send that counts
   await expect(box).not.toBeChecked();
   await expect(customer.getByText("Tick the box to show you're not a robot", { exact: true })).toBeVisible();
   await keptAsTyped();
 
   // The check out of reach, as the form reports it when Cloudflare's box can't load: said at the top. Then it works in place.
-  await box.evaluate((input: HTMLInputElement) => (input.value = "box-unreachable"));
-  await box.check();
+  await tickWith("box-unreachable");
   await press(); // 2nd
   await expect(alert).toHaveText("We couldn't check you're not a robot. Try again in a moment.");
   await expect(alert).toBeInViewport();
@@ -3284,8 +3287,7 @@ test("the web form turns away bots and floods, and keeps what was typed", { tag:
   // The 11th send in a minute from one internet address is refused, whatever the box says.
   await fillIn();
   for (let n = 7; n <= 11; n++) {
-    await box.evaluate((input: HTMLInputElement) => (input.value = "made-up"));
-    await box.check();
+    await tickWith("made-up");
     await press();
     await expect(box).not.toBeChecked();
   }
