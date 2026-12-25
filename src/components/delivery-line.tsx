@@ -2,7 +2,7 @@
 // The last line inside a public reply (#142, docs/DESIGN.md "Emailing a reply"): what became of its email. Each state
 // has its own icon and words, never colour alone. While it says "Sending" the screen is redrawn every two seconds, so
 // the outcome shows without a reload, and a screen reader hears it politely; past a minute the server says "Not sent",
-// so this always ends.
+// so this always ends. One that couldn't be delivered after all (#151) can't be sent again: its address is wrong.
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useTransition } from "react";
 import { sendReplyAgainAction } from "@/features/tickets/actions";
@@ -26,6 +26,8 @@ function lineFor(delivery: Delivery | null): { icon: string; look?: string; word
       return { icon: alertIcon, words: "Not sent" };
     case "limit":
       return { icon: alertIcon, words: `Not sent: today's limit of ${DAILY_EMAIL_LIMIT} emails is used up` };
+    case "bounced":
+      return { icon: alertIcon, words: `Couldn't be delivered to ${delivery!.to}` };
   }
 }
 
@@ -59,12 +61,13 @@ export function DeliveryLine({ messageId, delivery }: { messageId: string; deliv
   };
 
   const { icon, look = "size-3.5", words } = lineFor(pressed && delivery ? { ...delivery, state: "sending" } : delivery);
+  const bad = delivery?.state === "bounced";
   const canSendAgain = (delivery?.state === "failed" || delivery?.state === "limit") && !pressed;
   return (
     <p
       ref={line}
       tabIndex={-1}
-      className={`flex flex-wrap items-center gap-x-1.5 text-[13px] focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text ${canSendAgain ? "font-semibold text-danger" : "text-muted"}`}
+      className={`flex flex-wrap items-center gap-x-1.5 text-[13px] focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text ${canSendAgain || bad ? "font-semibold text-danger" : "text-muted"}`}
     >
       <span className="flex min-w-0 items-center gap-1.5">
         <Icon path={icon} className={`shrink-0 ${look}`} />

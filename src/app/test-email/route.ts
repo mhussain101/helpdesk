@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { connection } from "next/server";
 import { HELD_REASON_LABELS } from "@/features/held-messages/held-messages";
-import { lastEmailNow, receiveNow } from "@/features/receiving/receive-now";
+import { bounceLastReplyNow, lastEmailNow, receiveNow } from "@/features/receiving/receive-now";
 import { escapeHtml } from "@/features/workspace-mail/workspace-mail";
 import { automaticKind } from "@/lib/automatic-mail";
 import { parseSender } from "@/lib/email-address";
 
 // The test page (#148): sends an email in without the mail service, which only calls production. What it sends is
-// handled exactly as a real email, receipt and all. Locally and on previews only: "not found" on the live site. It is a
+// handled exactly as a real email, receipt and all. Its second form (#151) bounces a reply, as the service would. Locally and on previews only: "not found" on the live site. It is a
 // tool for us, not a screen of the product, so it is one plain page of HTML.
 
 /** Off unless this is surely not the live site. */
@@ -15,6 +15,9 @@ const isOn = (env = process.env) => !env.VERCEL || env.VERCEL_ENV === "preview";
 const notFound = () => new Response("Not found", { status: 404 });
 
 type Fields = { from: string; to: string; subject: string; message: string; messageId: string; inReplyTo: string; kind: string };
+
+/** The second form's: a workspace's address, and the ticket whose last reply bounces. */
+type BounceFields = { bounceAddress: string; bounceTicket: string };
 
 /** The kinds of email it can send (#150), each with the header that marks a real one. */
 const KINDS: { value: string; label: string; headers: Record<string, string> }[] = [
@@ -27,20 +30,36 @@ export async function GET() {
   // Per request, never at build time: each email has its own Message-ID.
   await connection();
   if (!isOn()) return notFound();
-  return page({
-    from: "Tom Baker <tom@example.com>",
-    to: "acme@mail.chatnow.help",
-    subject: "Where is my parcel",
-    message: "It was due on Monday.",
-    messageId: `<${randomUUID()}@example.com>`,
-    inReplyTo: "",
-    kind: "",
-  });
+  return page(newEmail());
+}
+
+const newEmail = (): Fields => ({
+  from: "Tom Baker <tom@example.com>",
+  to: "acme@mail.chatnow.help",
+  subject: "Where is my parcel",
+  message: "It was due on Monday.",
+  messageId: `<${randomUUID()}@example.com>`,
+  inReplyTo: "",
+  kind: "",
+});
+
+async function bounce(form: FormData): Promise<Response> {
+  const field = (name: keyof BounceFields) => String(form.get(name) ?? "").trim();
+  const fields: BounceFields = { bounceAddress: field("bounceAddress"), bounceTicket: field("bounceTicket") };
+  const number = fields.bounceTicket;
+  const bounced = /^\d{1,9}$/.test(number) ? await bounceLastReplyNow(fields.bounceAddress, Number(number)) : null;
+  const outcome = !bounced
+    ? "Nothing bounced: that workspace has no such ticket, or no reply on it was emailed."
+    : bounced.again
+      ? `The last reply on ticket #${number} in ${bounced.workspace.name} had already bounced. Nothing changed.`
+      : `The last reply on ticket #${number} in ${bounced.workspace.name} couldn't be delivered to ${bounced.to}.`;
+  return page(newEmail(), [outcome], fields);
 }
 
 export async function POST(request: Request) {
   if (!isOn()) return notFound();
   const form = await request.formData();
+  if (form.has("bounceTicket")) return bounce(form);
   const field = (name: keyof Fields) => String(form.get(name) ?? "");
   const fields: Fields = {
     from: field("from"),
@@ -87,9 +106,10 @@ export async function POST(request: Request) {
   return page(fields, outcomes.length > 0 ? outcomes : ["Dropped: no workspace has that address, or From has no email address. Nothing was made or sent."]);
 }
 
-function page(fields: Fields, outcomes: string[] = []): Response {
-  const input = (name: keyof Fields, label: string, hint = "") =>
-    `<p><label for="${name}">${label}</label><br><input id="${name}" name="${name}" value="${escapeHtml(fields[name])}">${hint && `<br><small>${hint}</small>`}</p>`;
+function page(fields: Fields, outcomes: string[] = [], bounceFields: BounceFields = { bounceAddress: "acme@mail.chatnow.help", bounceTicket: "" }): Response {
+  const values = { ...fields, ...bounceFields };
+  const input = (name: keyof typeof values, label: string, hint = "") =>
+    `<p><label for="${name}">${label}</label><br><input id="${name}" name="${name}" value="${escapeHtml(values[name])}">${hint && `<br><small>${hint}</small>`}</p>`;
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -114,6 +134,13 @@ ${input("inReplyTo", "In reply to ticket #", "A ticket's number, such as 2, to a
   ).join("")}</select></p>
 ${input("messageId", "Message-ID", "Send again without changing it to deliver the same email twice.")}
 <p><button>Send</button> <a href="/test-email">Start a new email</a></p>
+</form>
+<h2>Bounce a reply</h2>
+<p>Does what the mail service does when a reply can't be delivered.</p>
+<form method="post" enctype="multipart/form-data">
+${input("bounceAddress", "Workspace's address", "Such as acme@mail.chatnow.help.")}
+${input("bounceTicket", "Bounce the last reply on ticket #", "A ticket's number, such as 2.")}
+<p><button>Bounce</button></p>
 </form>
 </body>
 </html>`;

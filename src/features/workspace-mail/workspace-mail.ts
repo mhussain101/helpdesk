@@ -56,9 +56,11 @@ const newMailMessageId = () => `<${randomUUID()}@${MAIL_DOMAIN}>`;
 type EmailKind = (typeof outgoingEmail.$inferSelect)["kind"];
 const AUTOMATIC: EmailKind[] = ["confirm", "receipt"];
 
-/** An email that went, or is being sent now. */
-const wentOrGoing = (now: Date) =>
-  or(eq(outgoingEmail.state, "sent"), and(eq(outgoingEmail.state, "sending"), gt(outgoingEmail.updatedAt, sendingSince(now))));
+/** An email being sent now. */
+const going = (now: Date) => and(eq(outgoingEmail.state, "sending"), gt(outgoingEmail.updatedAt, sendingSince(now)));
+
+/** An email that went, or is being sent now. One that then couldn't be delivered went too. */
+const wentOrGoing = (now: Date) => or(inArray(outgoingEmail.state, ["sent", "bounced"]), going(now));
 
 /** An email that went, is being sent, or failed and so waits for the daily job: any but those past a limit. */
 const notPastLimit = () => ne(outgoingEmail.state, "limit");
@@ -252,6 +254,19 @@ export async function sendReply(deps: ReplyMailDeps, email: EmailToSend): Promis
     const [author] = await deps.accounts.select({ firstName: user.firstName }).from(user).where(eq(user.id, reply.addedBy ?? ""));
     return replyEmail(deps.workspace, { ...reply, firstName: author?.firstName ?? null, answers: latest?.mailMessageId ?? null });
   });
+}
+
+/** Whether an email is being sent at this moment: the mail service may have it, though its ID isn't saved yet. */
+export const isSendingNow = async (db: WorkspaceDb, now = new Date()): Promise<boolean> => (await db.$count(outgoingEmail, going(now))) > 0;
+
+/** Records that an email the mail service took couldn't be delivered (#151). False when that is known already. */
+export async function markBounced(tx: Pick<WorkspaceDb, "update">, id: string): Promise<boolean> {
+  const marked = await tx
+    .update(outgoingEmail)
+    .set({ state: "bounced", updatedAt: sql`clock_timestamp()` })
+    .where(and(eq(outgoingEmail.id, id), eq(outgoingEmail.state, "sent")))
+    .returning({ id: outgoingEmail.id });
+  return marked.length > 0;
 }
 
 type Automatic = { to: string } & ({ heldMessageId: string } | { ticketId: string });

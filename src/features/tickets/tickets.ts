@@ -271,7 +271,7 @@ export async function answeredTicket(
   return named.find((t) => t.joins) ?? named[0] ?? null;
 }
 
-/** The statuses a customer's reply makes Open (baseline §1k); New stays New. */
+/** The statuses that a customer's reply, or a reply that couldn't be delivered, makes Open (baseline §1k); New stays New. */
 const REOPENED: TicketStatus[] = ["pending", "on_hold", "solved"];
 
 /**
@@ -310,6 +310,30 @@ export async function addCustomerReply(tx: Writing, id: string, email: { address
     });
   }
   return true;
+}
+
+/**
+ * Brings a ticket back when a reply on it couldn't be delivered (#151): its updated time moves and, when it was Pending,
+ * On-hold or Solved, it is Open with a history line, at the same time. The assignee stays. A deleted ticket stays as it is
+ * (owner, 25 Dec 2026). Call it in a transaction.
+ */
+export async function reopenUndelivered(tx: Writing, id: string): Promise<void> {
+  const [current] = await tx.select({ status: ticket.status, deletedAt: ticket.deletedAt }).from(ticket).where(eq(ticket.id, id)).for("update");
+  if (!current || current.deletedAt) return;
+  const reopens = REOPENED.includes(current.status);
+  await tx
+    .update(ticket)
+    .set({ ...(reopens && { status: "open" }), updatedAt: sql`clock_timestamp()` })
+    .where(eq(ticket.id, id));
+  if (!reopens) return;
+  await tx.insert(ticketEvent).values({
+    ticketId: id,
+    kind: "undelivered",
+    field: "status",
+    fromValue: current.status,
+    toValue: "open",
+    createdAt: sql`(select ${ticket.updatedAt} from ${ticket} where ${ticket.id} = ${id})`,
+  });
 }
 
 /** The sample ticket (#90, baseline §1e), word for word. Its message: owner, 23 Dec 2026. */
@@ -774,6 +798,8 @@ export type ThreadEntry =
   | { kind: "deleted" | "restored" | "let_through"; id: string; actorId: string | null; at: Date }
   /** The customer's email answered this other ticket, but couldn't join it (#149). Its ID is null once it is gone for good. */
   | { kind: "in_reply_to"; id: string; customer: string; ticket: { number: number; id: string | null }; at: Date }
+  /** A reply couldn't be delivered, which changed the ticket's status (#151). */
+  | { kind: "undelivered"; id: string; from: TicketStatus; to: TicketStatus; at: Date }
   /**
    * from and to as stored: an assignee is a user ID, null for Unassigned. A customer is what they are called now.
    * customer: whose reply caused it (#149), or null when a staff member did it.
@@ -831,6 +857,8 @@ export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): 
           return { kind: e.kind, id: eventId, actorId, customer: by, field: e.field!, from: shown(e.field!, e.fromValue), to: shown(e.field!, e.toValue), at };
         case "created":
           return { kind: e.kind, id: eventId, actorId, customer: by, at };
+        case "undelivered":
+          return { kind: e.kind, id: eventId, from: e.fromValue as TicketStatus, to: e.toValue as TicketStatus, at };
         case "in_reply_to": {
           const number = Number(e.toValue);
           return { kind: e.kind, id: eventId, customer: by!, ticket: { number, id: there.find((t) => t.number === number)?.id ?? null }, at };

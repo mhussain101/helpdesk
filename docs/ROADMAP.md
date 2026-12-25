@@ -91,7 +91,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] #148 An email to the built-in address becomes a ticket (EML-01, §1k). *After #144.* *Owner: in Resend, switch on receiving for `mail.chatnow.help`, create the webhook for received and bounced emails, and add its signing secret in Vercel before merge.*
 - [ ] #149 A reply by email joins its ticket and reopens it (EML-02, §1e, §1k). *After #148.*
 - [ ] #150 Automatic replies, delivery failures, own and staff mail, and loops are held (EML-04, §1k). *After #147, #149.*
-- [ ] #151 A reply that couldn't be delivered reopens the ticket (EML-03, §1k). *After #148.*
+- [ ] #151 A reply that couldn't be delivered reopens the ticket (EML-03, §1k). *After #148.* *Owner: in Resend, add `email.suppressed` to the webhook's events, beside `email.received` and `email.bounced`, before merge.*
 - [ ] #152 Change the subdomain (§1g, §1k). *After #140, #148.*
 - [ ] #153 Settings: the Email page (§1k). *After #140, #143, #144.*
 - [ ] #154 Emails to staff about a new ticket, a customer reply and a bounce (§1k). *After #149, #151.*

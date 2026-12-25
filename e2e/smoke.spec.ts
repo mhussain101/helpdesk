@@ -3635,3 +3635,70 @@ test("automatic replies, failure notices, staff mail and a loop are held, and on
   expect([await emailsTo(tom), await emailsTo(email), await emailsTo("mailer-daemon@example.com")]).toEqual([sentToTom, sentToPriya, 0]);
   await context.close();
 });
+
+// A bounce (#151): staff see it on the reply, and the ticket comes back, with the ticket left open on screen.
+test("a reply that couldn't be delivered says so and reopens the ticket, without a reload", { tag: "@TC-151-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const email = `bounce-${Date.now()}@example.com`;
+  const tom = `tom-bounce-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email));
+
+  // The test page stands in for the mail service.
+  const context = await browser.newContext();
+  const mail = await context.newPage();
+  const address = `${subdomain}@mail.chatnow.help`;
+  const bounceLastReply = async (number: string) => {
+    await mail.goto("/test-email");
+    await mail.getByLabel("Workspace's address").fill(address);
+    await mail.getByLabel("Bounce the last reply on ticket #").fill(number);
+    await mail.getByRole("button", { name: "Bounce" }).click();
+    return mail.getByRole("status");
+  };
+  await mail.goto("/test-email");
+  await mail.getByLabel("From").fill(`Tom Baker <${tom}>`);
+  await mail.getByLabel("To", { exact: true }).fill(address);
+  await mail.getByLabel("Subject").fill("Where is my parcel");
+  await mail.getByRole("button", { name: "Send" }).click();
+  await expect(mail.getByRole("status")).toContainText("Ticket #2 made");
+  await expect(await bounceLastReply("2")).toHaveText("Nothing bounced: that workspace has no such ticket, or no reply on it was emailed.");
+
+  // Two replies; the ticket is left Pending.
+  const list = page.getByRole("region", { name: "Inbox", exact: true });
+  const ticket = page.getByRole("region", { name: "Where is my parcel" });
+  const lines = ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem");
+  const status = ticket.getByLabel("Status", { exact: true });
+  await page.reload();
+  await list.getByRole("link", { name: /^Where is my parcel/ }).click();
+  const composer = ticket.getByRole("form", { name: "Add to this ticket" });
+  for (const [text, line] of [["Is this the right address?", 2], ["Are you there?", 4]] as const) {
+    await composer.getByLabel("Your reply").fill(text);
+    await composer.getByRole("button", { name: "Send reply" }).click();
+    await expect(lines.nth(line)).toContainText(text);
+    await expect(lines.nth(line)).toContainText(`Emailed to ${tom}`);
+  }
+  await expect(lines).toHaveCount(5);
+  await expect(status).toHaveValue("pending");
+  // What is being typed stays when the news comes.
+  await composer.getByLabel("Your reply").fill("One more thing");
+
+  // The second bounces: its line, the status and the history change by themselves, and a screen reader hears it.
+  const words = "A reply couldn't be delivered, so status changed from Pending to Open";
+  await expect(await bounceLastReply("2")).toHaveText(`The last reply on ticket #2 in Smoke Test Co couldn't be delivered to ${tom}.`);
+  await expect(lines.nth(4)).toContainText(`Couldn't be delivered to ${tom}`, { timeout: 75_000 });
+  await expect(lines).toHaveCount(6);
+  await expect(lines.nth(5)).toContainText(words);
+  await expect(ticket.getByRole("status").filter({ hasText: words })).toHaveCount(1);
+  await expect(status).toHaveValue("open");
+  await expect(lines.nth(2)).toContainText(`Emailed to ${tom}`);
+  await expect(ticket.getByRole("button", { name: "Send again" })).toHaveCount(0);
+  await expect(composer.getByLabel("Your reply")).toHaveValue("One more thing");
+  await expect(list.getByRole("listitem").filter({ hasText: "#2 · Tom Baker" })).toContainText("Open");
+
+  // The same bounce again changes nothing.
+  await expect(await bounceLastReply("2")).toHaveText("The last reply on ticket #2 in Smoke Test Co had already bounced. Nothing changed.");
+  await page.reload();
+  await expect(lines).toHaveCount(6);
+  await context.close();
+});

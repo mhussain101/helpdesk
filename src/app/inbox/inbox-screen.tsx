@@ -27,6 +27,7 @@ import { SearchBox } from "@/components/search-box";
 import { SearchAnnouncement, SearchResults } from "@/components/search-results";
 import { TicketHeader } from "@/components/ticket-header";
 import { linkClass, pageTitleClass, smallButtonClass } from "@/components/ui";
+import { UndeliveredNews } from "@/components/undelivered-news";
 import { getDb } from "@/db/client";
 import { frameAccount } from "@/features/app-frame/frame-account";
 import { customerName, getCustomer } from "@/features/customers/customers";
@@ -424,8 +425,13 @@ function TicketPage({
       ? staff
       : [...staff, { id: ticket.assigneeId, name: names(ticket.assigneeId) }];
   const came = ticket.source === "staff" ? null : CAME[ticket.source];
+  const emailed = ticket.thread.flatMap((entry) => (entry.kind === "message" && entry.delivery?.state === "sent" ? [entry.id] : []));
+  const undelivered = ticket.thread.findLast((entry) => entry.kind === "undelivered");
   return (
     <>
+      <UndeliveredNews key={`news-${ticket.id}`} emailed={emailed.join()} latest={undelivered?.id}>
+        {undelivered && <HistoryLine entry={undelivered} came={came} names={names} authors={authors} ticketHref={ticketHref} />}
+      </UndeliveredNews>
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-4 md:px-6 md:py-5">
         {back}
         <TicketHeader
@@ -527,6 +533,7 @@ function Message({
  * status from **New** to **Pending**", and the same for priority, assignee, subject and customer. A customer's emailed reply
  * (#149): "**Tom Baker** replied, so status changed from **Pending** to **Open**"; and on the new ticket of one that
  * couldn't join the ticket it answered, "**Sam Lee** sent this in reply to ticket **#101**", a link while that ticket exists.
+ * A bounce (#151): "A reply couldn't be delivered, so status changed from **Pending** to **Open**".
  */
 function HistoryLine({
   entry,
@@ -553,6 +560,14 @@ function HistoryLine({
             #{number}
           </Link>
         )}
+      </>
+    );
+  }
+  if (entry.kind === "undelivered") {
+    return (
+      <>
+        A reply couldn&apos;t be delivered, so status changed from <span className="font-semibold text-ink">{STATUS_LABELS[entry.from]}</span> to{" "}
+        <span className="font-semibold text-ink">{STATUS_LABELS[entry.to]}</span>
       </>
     );
   }

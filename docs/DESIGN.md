@@ -624,7 +624,8 @@ Tom is the main person here, and he is on his phone: these pages are drawn at 39
 
   **Send again** is a link-style button in `accent-text`, underlined, on the same line (it wraps under on a narrow
   pane). While it runs the line reads "Sending". A line that changes without the person's own action is announced
-  politely.
+  politely. A reply that couldn't be delivered has no Send again; its line, the ticket's status and the history line
+  change on an open ticket without a reload, and the line and the history line are announced (#151).
 - **Under the reply box**, where "Replies aren't emailed yet." was: an envelope and "Emailed to tom@example.com"
   in 13 px `muted`. When today's limit is used up, in its place, an alert icon and "Today's limit of 100 emails is
   used up. Your reply is saved, and you can send it again tomorrow." in `danger`, semibold. On the sample ticket:
