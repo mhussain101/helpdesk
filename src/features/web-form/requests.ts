@@ -1,7 +1,7 @@
 // Web form requests (#144, WEB-01, baseline §1g, §1k): what a customer sends from a business's own page. A request is
 // held until its sender opens the link emailed to them, which makes the ticket. Nothing here tells the sender whether
-// their address is already a customer's, or that a limit (#145) kept their email from going. Every function takes the workspace of the subdomain the page is at
-// (requirePublicWorkspace), so a link works only there.
+// their address is already a customer's, or that a limit (#145) kept their email from going. Every function takes the
+// workspace of the subdomain the page is at (requirePublicWorkspace), so a link works only there.
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import type { Db } from "@/db/client";

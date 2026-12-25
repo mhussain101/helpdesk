@@ -8,7 +8,8 @@ export const STAND_IN_PASS = "stand-in-ticked";
 /** What the form sends in place of a token when Cloudflare's box couldn't be shown. */
 export const BOX_UNREACHABLE = "box-unreachable";
 
-export type BotCheckBox = { kind: "turnstile"; siteKey: string } | { kind: "stand-in" } | { kind: "none" };
+/** The box the form shows; none: the live site without its keys. */
+export type BotCheckKind = { kind: "turnstile"; siteKey: string } | { kind: "stand-in" } | { kind: "none" };
 
 /** refused: the box wasn't ticked, or its token is old, used or made up. unreachable: it couldn't be checked. */
 export type BotCheckResult = "passed" | "refused" | "unreachable";
@@ -24,7 +25,7 @@ const MAX_TOKEN_LENGTH = 2048;
 const TOKEN_ERRORS = ["missing-input-response", "invalid-input-response", "timeout-or-duplicate"];
 
 /** Which box the form shows. */
-export function botCheckBox(env: Env = process.env): BotCheckBox {
+export function botCheckBox(env: Env = process.env): BotCheckKind {
   if (env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY) return { kind: "turnstile", siteKey: env.TURNSTILE_SITE_KEY };
   return env.VERCEL_ENV === "production" ? { kind: "none" } : { kind: "stand-in" };
 }

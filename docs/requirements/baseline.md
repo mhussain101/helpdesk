@@ -865,7 +865,8 @@ still being settled.
   the page looks the same and the request is held with no email sent. A hidden trap field catches simple bots.
   *(owner, 25 Dec, #145)* Past the 200 automatic emails a day the page looks the same too, and the confirm email never
   goes, not even the next day: the request can only be let through from the Held list, so a flood can't use up the next
-  day's 200.
+  day's 200. A confirm email that failed and waits for the daily job counts towards both limits, so a flood while Resend
+  is down can't pile up either.
 - **A bot check on the form page** *(owner, 24 Dec)*: **Cloudflare Turnstile** (WEB-01), checked on the server.
   Chosen over Google reCAPTCHA because it is free, usually shows no puzzle, and its terms use visitor data only to
   detect bots; reCAPTCHA sets a Google cookie, against "no third-party trackers" (§4) and "no cookie banner" (§1i).

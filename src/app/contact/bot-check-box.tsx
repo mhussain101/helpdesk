@@ -4,7 +4,7 @@
 // loaded only here, so only on the form's page.
 import { useEffect, useRef, useState } from "react";
 import { FieldError } from "@/components/ui";
-import { BOX_UNREACHABLE, STAND_IN_PASS, type BotCheckBox as Box } from "@/features/web-form/bot-check";
+import { BOX_UNREACHABLE, STAND_IN_PASS, type BotCheckKind } from "@/features/web-form/bot-check";
 
 type Turnstile = {
   render(
@@ -57,7 +57,7 @@ function loadTurnstile(): Promise<Turnstile> {
 }
 
 /** error: the message under the box. To start the check afresh, give it another key: a token works once. */
-export function BotCheckBox({ box, error }: { box: Box; error?: string }) {
+export function BotCheckBox({ box, error }: { box: BotCheckKind; error?: string }) {
   if (box.kind === "none") return <input type="hidden" name="botCheck" value={BOX_UNREACHABLE} />;
   return (
     <div className="flex flex-col gap-1.5">
@@ -138,8 +138,8 @@ function TurnstileBox({ siteKey, error }: { siteKey: string; error?: string }) {
         role="group"
         tabIndex={-1}
         data-invalid={error ? true : undefined}
-        aria-describedby={error ? ERROR_ID : undefined}
-        className="min-h-16.25 outline-none"
+        aria-labelledby={error ? ERROR_ID : undefined}
+        className="min-h-16.25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
       />
       <input type="hidden" name="botCheck" value={token} />
     </>

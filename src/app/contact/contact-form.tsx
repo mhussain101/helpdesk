@@ -5,7 +5,7 @@
 import { startTransition, useActionState, useEffect, useRef, type FormEvent } from "react";
 import { Card, Field, Notice, SubmitButton, TextAreaField } from "@/components/ui";
 import { sendRequestAction, type RequestState } from "@/features/web-form/actions";
-import type { BotCheckBox as Box } from "@/features/web-form/bot-check";
+import type { BotCheckKind } from "@/features/web-form/bot-check";
 import type { RequestInput } from "@/features/web-form/requests";
 import { BotCheckBox } from "./bot-check-box";
 import { markSending, readDraft, saveDraft } from "./contact-draft";
@@ -16,7 +16,7 @@ const names = Object.keys(blank) as (keyof RequestInput)[];
 const fieldOf = (form: HTMLFormElement, name: keyof RequestInput) => form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement;
 
 /** subdomain: the workspace's, which the draft is kept under. box: the bot check's. */
-export function ContactForm({ subdomain, box }: { subdomain: string; box: Box }) {
+export function ContactForm({ subdomain, box }: { subdomain: string; box: BotCheckKind }) {
   const [state, formAction, pending] = useActionState(sendRequestAction, { values: blank, fieldErrors: {}, checks: 0 } satisfies RequestState);
   const form = useRef<HTMLFormElement>(null);
   const problem = useRef<HTMLDivElement>(null);

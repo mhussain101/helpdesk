@@ -169,7 +169,8 @@ export const EMAIL_KINDS = ["reply", "confirm", "receipt"] as const;
 
 /**
  * What became of an outgoing email: being handed to the mail service, taken by it, refused three times, or not tried
- * because the day's limit was used up (#143).
+ * because a limit was used up. A reply past its limit (#143) can be sent again; a confirm email or receipt past one of
+ * theirs (#145) never goes.
  */
 export const EMAIL_STATES = ["sending", "sent", "failed", "limit"] as const;
 

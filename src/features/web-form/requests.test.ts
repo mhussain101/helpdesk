@@ -341,14 +341,23 @@ describe("the limit of 200 automatic emails a day", () => {
     expect(await emailsUsedToday(acme, noon)).toBe(1);
   });
 
-  it("isn't used up by replies, by emails that failed, or by another workspace", async () => {
-    await used(200, noon, "failed");
-    await send({}, noon);
+  it("holds while email is down too, so no more than a day's 200 wait for the daily job", async () => {
+    await used(199, noon, "failed");
+    down = true;
+    expect(await sendRequest(deps, tom, noon)).toMatchObject({ delayed: true });
+    down = false;
+    expect(await sendRequest(deps, { ...tom, email: "sam@example.com" }, noon)).toEqual({ ...usualPage, email: "sam@example.com" });
+    expect(mails).toEqual([]);
+    expect(await sendLateConfirmEmails({ ...deps, workspaces }, new Date(midnight.getTime() + 3 * 60 * MINUTE))).toBe(200);
+    expect(mails.map((mail) => mail.to)).not.toContain("sam@example.com");
+  });
+
+  it("isn't used up by another workspace", async () => {
     await used(200);
-    await sendRequest(deps, { ...tom, email: "sam@example.com" }, noon);
-    expect(mails).toHaveLength(1);
+    await sendRequest(deps, tom, noon);
+    expect(mails).toHaveLength(0);
     await sendRequest({ ...deps, db: bolt, workspace: { name: "Bolt", slug: "bolt" } }, tom, noon);
-    expect(mails).toHaveLength(2);
+    expect(mails).toHaveLength(1);
   });
 
   it("holds for the daily job, whose emails count towards the day they go; the rest go the next day", async () => {
