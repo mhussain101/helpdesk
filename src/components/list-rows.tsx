@@ -2,10 +2,17 @@
 // (#91) show them.
 import Link from "next/link";
 import { useId, type ReactNode } from "react";
+import type { HeldPlace } from "@/features/held-messages/actions";
+import { HELD_REASON_LABELS, type HeldRow } from "@/features/held-messages/held-messages";
+import { goneIn } from "@/features/tickets/labels";
 import { customerName, type CustomerRow as Customer } from "@/features/customers/customers";
 import { ticketTime, type InboxRow } from "@/features/tickets/tickets";
 import { RestoreButton } from "./deleted-ticket";
+import { HeldRowButtons } from "./held-message";
 import { PriorityMark, StatusBadge } from "./ticket-marks";
+
+const rowFocusRing = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text";
+const selectedClass = "bg-selected-row shadow-[inset_3px_0_0_var(--color-accent-text)]";
 
 function RowLink({ href, selected, className, children }: { href: string; selected: boolean; className: string; children: ReactNode }) {
   return (
@@ -13,9 +20,7 @@ function RowLink({ href, selected, className, children }: { href: string; select
       <Link
         href={href}
         aria-current={selected ? "page" : undefined}
-        className={`flex flex-col justify-center px-4 py-2.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text ${
-          selected ? "bg-selected-row shadow-[inset_3px_0_0_var(--color-accent-text)]" : "hover:bg-selected-row"
-        } ${className}`}
+        className={`flex flex-col justify-center px-4 py-2.5 ${rowFocusRing} ${selected ? selectedClass : "hover:bg-selected-row"} ${className}`}
       >
         {children}
       </Link>
@@ -67,6 +72,36 @@ export function DeletedRow({ row, goneAt, timezone, href }: { row: InboxRow; gon
         </span>
       </span>
       <RestoreButton id={row.id} href={href} describedBy={subjectId} />
+    </li>
+  );
+}
+
+/**
+ * A held message (#147): the subject and time, the sender, the reason, "Deleted for good in 7 days", which open it, then
+ * its two buttons. place: where those are, for what shows after a press.
+ */
+export function HeldMessageRow({ row, href, selected, place, timezone }: { row: HeldRow; href: string; selected: boolean; place: HeldPlace; timezone: string }) {
+  const subjectId = useId();
+  return (
+    <li className={selected ? selectedClass : "hover:bg-selected-row"}>
+      <Link href={href} aria-current={selected ? "page" : undefined} className={`flex flex-col gap-1 px-4 pt-2.5 pb-2 ${rowFocusRing}`}>
+        <span className="flex items-baseline justify-between gap-3">
+          <span id={subjectId} className="truncate text-sm font-semibold text-ink">
+            {row.subject}
+          </span>
+          <time dateTime={row.receivedAt.toISOString()} className="shrink-0 text-[13px] text-muted">
+            {ticketTime(row.receivedAt, timezone)}
+          </time>
+        </span>
+        <span className="truncate text-[13px] text-muted">
+          {row.senderName} · {row.senderEmail}
+        </span>
+        <span className="text-[13px] text-ink">{HELD_REASON_LABELS[row.reason]}</span>
+        <span className="text-[13px] text-muted">Deleted for good {goneIn(row.daysLeft)}</span>
+      </Link>
+      <div className="px-4 pb-3">
+        <HeldRowButtons id={row.id} place={place} describedBy={subjectId} />
+      </div>
     </li>
   );
 }

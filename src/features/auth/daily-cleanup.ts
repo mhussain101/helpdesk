@@ -4,12 +4,14 @@
 //   Its workspace address is freed. No email is sent. Verified accounts are never touched.
 // - Addresses with no email, or no subdomain reminder (#79), in the last 24 hours are forgotten.
 // - Every expired session gets its "Signed out after 12 hours idle" row and is closed (#43).
-// - In every workspace's own database, a ticket deleted 30 days ago is erased (#93, TKT-09).
+// - In every workspace's own database, a ticket deleted 30 days ago is erased (#93, TKT-09), and so is a held message
+//   whose days are up (#147, EML-04): 7 for an unconfirmed web form request.
 import { timingSafeEqual } from "node:crypto";
 import { and, eq, inArray, lte, notExists } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { emailsSentToAddress, keptSignUpForm, member, organization, pendingVerification, user } from "@/db/schema";
 import type { WorkspaceDirectory } from "@/db/workspaces";
+import { deleteExpiredHeldMessages } from "@/features/held-messages/held-messages";
 import { eraseDeletedTickets } from "@/features/tickets/tickets";
 import { closeEveryExpiredSession } from "./sign-in-audit";
 import { forgetQuietReminders } from "./subdomain-reminder";
@@ -71,29 +73,38 @@ export async function deleteUnfinishedSignUps(db: Db): Promise<number> {
 }
 
 /**
- * Erases deleted tickets whose 30 days are up in every workspace database, one after another. One that fails is logged
+ * Erases deleted tickets and held messages whose days are up in every workspace database, one after another. One that fails is logged
  * and counted, and doesn't stop the rest; the next day's job tries it again.
  */
-async function eraseTicketsEverywhere(workspaces: WorkspaceDirectory) {
+async function cleanUpWorkspaces(workspaces: WorkspaceDirectory) {
   let erasedTickets = 0;
+  let deletedHeldMessages = 0;
   let failedWorkspaces = 0;
   for (const { workspaceId } of await workspaces.all()) {
     try {
-      erasedTickets += await eraseDeletedTickets(await workspaces.open(workspaceId));
+      const db = await workspaces.open(workspaceId);
+      erasedTickets += await eraseDeletedTickets(db);
+      deletedHeldMessages += await deleteExpiredHeldMessages(db);
     } catch (error) {
       failedWorkspaces += 1;
-      console.error("Daily cleanup: deleted tickets not erased; tomorrow's job tries again. Workspace:", workspaceId, String(error));
+      console.error("Daily cleanup: deleted tickets and held messages not all erased; tomorrow's job tries again. Workspace:", workspaceId, String(error));
     }
   }
-  return { erasedTickets, failedWorkspaces };
+  return { erasedTickets, deletedHeldMessages, failedWorkspaces };
 }
 
-export type DailyCleanupResult = { deletedSignUps: number; idleSignOuts: number; erasedTickets: number; failedWorkspaces: number };
+export type DailyCleanupResult = {
+  deletedSignUps: number;
+  idleSignOuts: number;
+  erasedTickets: number;
+  deletedHeldMessages: number;
+  failedWorkspaces: number;
+};
 
 export async function runDailyCleanup({ db, workspaces }: { db: Db; workspaces: WorkspaceDirectory }): Promise<DailyCleanupResult> {
   const deletedSignUps = await deleteUnfinishedSignUps(db);
   const idleSignOuts = await closeEveryExpiredSession(db);
-  return { deletedSignUps, idleSignOuts, ...(await eraseTicketsEverywhere(workspaces)) };
+  return { deletedSignUps, idleSignOuts, ...(await cleanUpWorkspaces(workspaces)) };
 }
 
 /**

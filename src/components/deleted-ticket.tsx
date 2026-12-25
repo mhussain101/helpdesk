@@ -3,29 +3,12 @@
 // away at once, and the bar at the top of the main pane says so, with Undo. The bar is what a deleted ticket's address
 // shows, so it is there after a reload too. Deleted tickets, in the list pane, has a Restore button on each row.
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useTransition } from "react";
+import { useEffect, useRef } from "react";
 import { deleteTicketAction, restoreTicketAction } from "@/features/tickets/actions";
 import { goneIn } from "@/features/tickets/labels";
 import type { DeletedTicket } from "@/features/tickets/tickets";
 import { dangerButtonClass, rowButtonClass, smallButtonClass } from "./ui";
-
-/** A button that does one thing and says so while it does; a second press meanwhile does nothing. */
-function useOnce(act: () => Promise<void>) {
-  const [busy, start] = useTransition();
-  const pressed = useRef(false);
-  const press = () => {
-    if (pressed.current) return;
-    pressed.current = true;
-    start(async () => {
-      try {
-        await act();
-      } finally {
-        pressed.current = false;
-      }
-    });
-  };
-  return { busy, button: { type: "button" as const, onClick: press, "aria-disabled": busy || undefined } };
-}
+import { useOnce } from "./use-once";
 
 /** Delete, in the open ticket's header. */
 export function DeleteButton({ id }: { id: string }) {

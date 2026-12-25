@@ -1049,6 +1049,8 @@ describe("an inbox link", () => {
   it("carries Deleted tickets, and the sort to go back to (#92)", () => {
     expect(inboxHref({ status: "deleted", sort: "number" })).toBe("/inbox?status=deleted&sort=number");
     expect(inboxView({ status: "deleted" })).toEqual({ status: "deleted", sort: "updated" });
+    expect(inboxHref({ status: "held", sort: "number", page: 2 }, { held: "h-1" })).toBe("/inbox/held/h-1?status=held&sort=number&page=2");
+    expect(inboxView({ status: "held" })).toEqual({ status: null, sort: "updated" });
   });
 
   it("is read back as the same status and sort", () => {

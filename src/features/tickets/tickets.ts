@@ -22,7 +22,7 @@ import { signInTime } from "@/features/auth/sign-in-audit";
 import { customerName, isId, NAME_MAX } from "@/features/customers/customers";
 import { SAMPLE_CUSTOMER_EMAIL } from "@/features/customers/sample-customer";
 import { recordReplyEmail, replyDeliveries, type Delivery, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
-import { askedPage, inboxView, type InboxSort, type InboxView } from "./inbox-view";
+import { askedPage, inboxView, type InboxSort, type TicketsView } from "./inbox-view";
 import { statusChoices, type TicketPriority, type TicketStatus } from "./labels";
 
 /** What a history line can be about. */
@@ -182,22 +182,27 @@ async function insertTicket(
 
 /**
  * Makes a ticket of a customer's own web form request (#144): New, Normal and Unassigned, for the customer with this
- * email, or a new one. The name they gave fills an empty saved name but never replaces one. Call it in a transaction.
+ * email, or a new one. The name they gave fills an empty saved name but never replaces one. madeBy: the staff member who
+ * let it through from the Held list (#147), who gets a history line after the customer's. Call it in a transaction.
  */
 export async function ticketFromRequest(
   tx: Writing,
   request: { email: string; name: string; subject: string; body: string },
+  madeBy: string | null = null,
 ): Promise<{ id: string; number: number }> {
   const customerId = await customerFor(tx, request.email, request.name);
   await tx
     .update(customer)
     .set({ name: request.name, updatedAt: sql`now()` })
     .where(and(eq(customer.id, customerId), isNull(customer.name)));
-  return insertTicket(
+  const made = await insertTicket(
     tx,
     { subject: request.subject, priority: "normal", customerId, assigneeId: null, createdBy: null, source: "web_form" },
     request.body,
   );
+  // At the transaction's time, as everything insertTicket wrote; seq keeps it after the "created" line.
+  if (madeBy) await tx.insert(ticketEvent).values({ ticketId: made.id, actorId: madeBy, kind: "let_through" });
+  return made;
 }
 
 /** The sample ticket (#90, baseline §1e), word for word. Its message: owner, 23 Dec 2026. */
@@ -547,7 +552,7 @@ export type InboxRow = {
 };
 
 /** A page of the inbox, as the list pane shows it. */
-export type InboxList = InboxView & {
+export type InboxList = TicketsView & {
   /** goneAt: when a deleted ticket is deleted for good; null for one that isn't deleted. */
   rows: (InboxRow & { goneAt: Date | null })[];
   page: number;
@@ -656,7 +661,7 @@ export type ThreadEntry =
   /** delivery: what became of a public reply's email (#142); null for one that is never emailed, and for other messages. */
   | { kind: "message"; type: MessageKind; id: string; body: string; addedBy: string | null; at: Date; delivery: Delivery | null }
   | { kind: "created"; id: string; actorId: string | null; customer: string | null; at: Date }
-  | { kind: "deleted" | "restored"; id: string; actorId: string | null; at: Date }
+  | { kind: "deleted" | "restored" | "let_through"; id: string; actorId: string | null; at: Date }
   /** from and to as stored: an assignee is a user ID, null for Unassigned. A customer is what they are called now. */
   | { kind: "changed"; id: string; actorId: string | null; field: TicketField; from: string | null; to: string | null; at: Date };
 

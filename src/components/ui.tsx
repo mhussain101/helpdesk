@@ -274,10 +274,14 @@ export const outlineButtonClass = `${pill} ${outlineLook}`;
 
 /** A small button's classes, for a <button> or a link: the primary pill or the outline one. */
 export const smallButtonClass = (variant: "primary" | "outline") => `${smallPill} ${variant === "primary" ? primaryLook : outlineLook}`;
+const dangerLook = `${focusRing} border-[1.5px] border-danger text-danger hover:border-pill-taken-text hover:bg-pill-taken hover:text-pill-taken-text`;
 /** Delete's outline (DESIGN "The open ticket"): the small button in `danger`; the red pill's colours under the pointer. */
-export const dangerButtonClass = `${smallPill} ${focusRing} border-[1.5px] border-danger text-danger hover:border-pill-taken-text hover:bg-pill-taken hover:text-pill-taken-text`;
+export const dangerButtonClass = `${smallPill} ${dangerLook}`;
+const rowPill = `${pillShape} h-8 px-3.5 text-sm max-md:h-11`;
 /** A list row's outline button, such as Restore: 32 px, 44 px on a phone. */
-export const rowButtonClass = `${pillShape} h-8 px-3.5 text-sm max-md:h-11 ${outlineLook}`;
+export const rowButtonClass = `${rowPill} ${outlineLook}`;
+/** The same in `danger`: Delete on a held message's row (#147). */
+export const rowDangerButtonClass = `${rowPill} ${dangerLook}`;
 /** Sign in in a customer page's top bar (DESIGN "What customers see"): outline, 40 px, 44 px on a phone. */
 export const barButtonClass = `${pillShape} h-10 px-5 text-sm max-md:h-11 ${outlineLook}`;
 const busyLook = `${focusRing} cursor-default bg-busy text-white`;

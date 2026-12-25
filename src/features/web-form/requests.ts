@@ -1,5 +1,5 @@
 // Web form requests (#144, WEB-01, baseline §1g, §1k): what a customer sends from a business's own page. A request is
-// held until its sender opens the link emailed to them, which makes the ticket. Nothing here tells the sender whether
+// held until its sender opens the link emailed to them, which makes the ticket, or the owner lets it through (#147). Nothing here tells the sender whether
 // their address is already a customer's, or that a limit (#145) kept their email from going. Every function takes the
 // workspace of the subdomain the page is at (requirePublicWorkspace), so a link works only there.
 import { createHash, randomBytes } from "node:crypto";
@@ -8,9 +8,10 @@ import type { Db } from "@/db/client";
 import { organization } from "@/db/schema";
 import { heldMessage, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
+import { ticketFromHeld } from "@/features/held-messages/held-messages";
 import { parseNames } from "@/features/onboarding/onboarding";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
-import { emailInput, emailOf, messageInput, subjectInput, ticketFromRequest } from "@/features/tickets/tickets";
+import { emailInput, emailOf, messageInput, subjectInput } from "@/features/tickets/tickets";
 import {
   claimConfirmEmail,
   recordAutomaticEmail,
@@ -119,14 +120,7 @@ export async function confirmRequest(db: WorkspaceDb, token: string, now = new D
       const [{ number }] = await tx.select({ number: ticket.number }).from(ticket).where(eq(ticket.id, held.ticketId));
       return { state: "already" as const, number };
     }
-    const { id: ticketId, number } = await ticketFromRequest(tx, {
-      email: held.senderEmail,
-      name: held.senderName,
-      subject: held.subject,
-      body: held.body,
-    });
-    await tx.update(heldMessage).set({ ticketId }).where(eq(heldMessage.id, held.id));
-    const receipt = await recordAutomaticEmail(tx, { ticketId, to: held.senderEmail }, now);
+    const { number, receipt } = await ticketFromHeld(tx, held, now);
     return { state: "sent" as const, number, email: held.senderEmail, receipt };
   });
 }
