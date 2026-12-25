@@ -6,7 +6,7 @@ A signed-out visitor to acme.chatnow.help sees the business's own page: its name
 bottom, linking to chatnow.help. A signed-in staff member of that workspace gets the inbox. A subdomain no workspace
 has, or an unfinished sign-up's, shows "There's no helpdesk at this address".
 
-"Contact us" opens /contact, the web form's address, which answers "not found" until the form's own ticket (#144).
+"Contact us" opens the web form, /contact, which is covered by #144.
 
 The integration tests cover the rest: a subdomain gives only its own workspace's name and database, and never another's.
 
@@ -49,7 +49,7 @@ Steps:
 5. Click "Sign in", sign in with the second account, and open the preview's address again.
 
 Expected: Step 1 shows ChatNow's landing page. Step 2 shows the page titled "qa-tc14102a", with nothing about
-qa-tc14102b. Step 3 opens a "not found" page (the form comes with #144). Step 4 shows the page titled "qa-tc14102b".
+qa-tc14102b. Step 3 opens "Contact qa-tc14102a" (#144). Step 4 shows the page titled "qa-tc14102b".
 Step 5 opens the inbox of qa-tc14102b.
 
 ## TC-141-03 — On a preview, "There's no helpdesk at this address" leads back to choosing a subdomain

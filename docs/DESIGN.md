@@ -430,8 +430,8 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   field; empty: "Enter the customer's name"), Subject,
   Customer's message (help: "In their words. It shows as their message, marked "Added by Aisha Khan"."), then
   Priority and Assignee side by side. The button reads **Create ticket**.
-- **New customer** (from the Customers list header): Email (required), Name (required, up to 100 characters;
-  empty: "Enter a name"), Phone (optional). The button reads **Add customer**. A used
+- **New customer** (from the Customers list header): Email (required), Name (required, up to 101 characters, though the
+  error says "Use 100 characters or fewer"; empty: "Enter a name"), Phone (optional). The button reads **Add customer**. A used
   email (ignoring case) is refused under the field: "Another customer has that email." with a link to that
   customer. After adding, the sheet closes, the new customer is selected in the list and their page opens with
   "No tickets yet" and New ticket.
@@ -573,7 +573,8 @@ Tom is the main person here, and he is on his phone: these pages are drawn at 39
   sends, the bot check out of reach) are `danger` message boxes at the top of the card.
 - **After sending** each page is the title and one card of plain text (16 px): "Check your email to send your
   request"; "Request sent"; "This link no longer works", whose card also has a full-width **Contact us**. The email
-  address and the reference are in semibold.
+  address and the reference are in semibold. When the confirm email couldn't go, the first page keeps its title and says
+  so in its card (baseline §1k).
 - **One more thing** is a second card under "Request sent": the heading in 20 px bold (an `h2`), the phone field
   (the country dropdown and number of "Phone fields", 46 px) with its help, then **Save number** (primary, 50 px)
   and **No thanks** (a text button) side by side. Saving puts "Thanks, we've saved your number." in that card's

@@ -1,5 +1,5 @@
 "use client";
-// The open ticket's header (#86, docs/DESIGN.md "The open ticket"): "#132 · created 21 Dec by Aisha Khan" with Edit,
+// The open ticket's header (#86, docs/DESIGN.md "The open ticket"): "#132 · created 21 Dec by Aisha Khan" (or "from the web form", #144) with Edit,
 // Delete (#92), the subject as the screen's h1, then the Status, Priority and Assignee menus, 36 px in a row (full width and 44 px
 // on a phone). Each menu saves as soon as a value is chosen; Edit turns the subject into a field in place, where Enter
 // or Save subject saves it and Escape or Cancel leaves it as it was. The server writes the history line.
@@ -13,8 +13,8 @@ import { FieldError, fieldBox, labelClass, pageTitleClass, smallButtonClass, tex
 export type TicketHeaderProps = {
   id: string;
   number: number;
-  /** When it was made, as the header writes it ("21 Dec") and for <time>, and by whom. */
-  created: { date: string; iso: string; by: string };
+  /** When it was made, as the header writes it ("21 Dec") and for <time>, and how: "by Aisha Khan", "from the web form". */
+  created: { date: string; iso: string; how: string };
   subject: string;
   status: TicketStatus;
   priority: TicketPriority;
@@ -50,7 +50,7 @@ export function TicketHeader(props: TicketHeaderProps) {
       <div className="flex flex-col gap-1.5">
         <div className="flex min-h-9 items-center justify-between gap-3">
           <p className="text-[13px] text-muted">
-            #{number} · created <time dateTime={created.iso}>{created.date}</time> by {created.by}
+            #{number} · created <time dateTime={created.iso}>{created.date}</time> {created.how}
           </p>
           {!editing && (
             <div className="flex shrink-0 items-center gap-2">

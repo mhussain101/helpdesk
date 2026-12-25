@@ -91,8 +91,8 @@ describe("adding a customer", () => {
     expect(await getCustomer(bolt, inBolt)).toMatchObject({ name: "Priya at Bolt" });
   });
 
-  it("refuses an empty or badly formed email, a name over 100 characters and a bad phone, each under its field", async () => {
-    expect(await addCustomer(acme, { email: "  ", name: "a".repeat(101), country: "GB", number: "030 1234567" })).toEqual({
+  it("refuses an empty or badly formed email, a name over 101 characters and a bad phone, each under its field", async () => {
+    expect(await addCustomer(acme, { email: "  ", name: "a".repeat(102), country: "GB", number: "030 1234567" })).toEqual({
       ok: false,
       fieldErrors: {
         email: "Enter a valid email address",
@@ -105,8 +105,8 @@ describe("adding a customer", () => {
       fieldErrors: { email: "Enter a valid email address" },
     });
     expect(await count(acme)).toBe(0);
-    // 100 characters is allowed, and a number is checked against the country chosen with it.
-    await add(acme, { email: "priya@example.com", name: "a".repeat(100), country: "DE", number: "030 1234567" });
+    // 101 characters is allowed, and a number is checked against the country chosen with it.
+    await add(acme, { email: "priya@example.com", name: "a".repeat(101), country: "DE", number: "030 1234567" });
   });
 });
 
@@ -217,7 +217,7 @@ describe("editing a customer", () => {
 
   it("refuses bad fields under each one and saves nothing", async () => {
     const id = await add(acme, { email: "priya@example.com", name: "Priya Shah" });
-    expect(await saveCustomer(acme, id, { email: "priya-at-example.com", name: "a".repeat(101), country: "GB", number: "030 1234567" })).toEqual({
+    expect(await saveCustomer(acme, id, { email: "priya-at-example.com", name: "a".repeat(102), country: "GB", number: "030 1234567" })).toEqual({
       ok: false,
       fieldErrors: {
         email: "Enter a valid email address",
@@ -226,6 +226,7 @@ describe("editing a customer", () => {
       },
     });
     expect(await getCustomer(acme, id)).toMatchObject({ email: "priya@example.com", name: "Priya Shah" });
+    expect(await saveCustomer(acme, id, { email: "priya@example.com", name: "a".repeat(101), country: "GB", number: "" })).toEqual({ ok: true });
   });
 
   it("refuses another workspace's customer, or anything that isn't an ID, as a bad request (400)", async () => {

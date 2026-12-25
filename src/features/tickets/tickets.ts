@@ -19,7 +19,7 @@ import {
 import type { WorkspaceDb } from "@/db/workspaces";
 import { staffName } from "@/features/app-frame/staff-name";
 import { signInTime } from "@/features/auth/sign-in-audit";
-import { customerName, isId } from "@/features/customers/customers";
+import { customerName, isId, NAME_MAX } from "@/features/customers/customers";
 import { SAMPLE_CUSTOMER_EMAIL } from "@/features/customers/sample-customer";
 import { recordReplyEmail, replyDeliveries, type Delivery, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
 import { askedPage, inboxView, type InboxSort, type InboxView } from "./inbox-view";
@@ -67,14 +67,14 @@ export type CreateResult =
   /** Something the form never sends, such as an assignee from another workspace. Nothing is saved. */
   | { ok: false; status: 400 };
 
-const emailInput = z.email({ error: "Enter a valid email address" });
-const nameInput = z.string().max(100, { error: "Use 100 characters or fewer" });
+export const emailInput = z.email({ error: "Enter a valid email address" });
+const nameInput = z.string().max(NAME_MAX, { error: "Use 100 characters or fewer" });
 const NAME_MISSING = "Enter the customer's name";
-const subjectInput = z.string().min(1, { error: "Enter a subject" }).max(250, { error: "Use 250 characters or fewer" });
+export const subjectInput = z.string().min(1, { error: "Enter a subject" }).max(250, { error: "Use 250 characters or fewer" });
 /** Any message's text; `empty` is what an empty one is told. */
-const messageInput = (empty: string) => z.string().min(1, { error: empty }).max(20_000, { error: "Keep it under 20,000 characters" });
+export const messageInput = (empty: string) => z.string().min(1, { error: empty }).max(20_000, { error: "Keep it under 20,000 characters" });
 
-const emailOf = (raw: string) => raw.trim().toLowerCase();
+export const emailOf = (raw: string) => raw.trim().toLowerCase();
 
 /** The customer with this email, ignoring case, if there is one. */
 async function customerWithEmail(db: Pick<WorkspaceDb, "select">, email: string) {
@@ -141,22 +141,63 @@ export async function createTicket(
 
   return db.transaction(async (tx) => {
     const customerId = await customerFor(tx, email.data, name.data);
-
-    // The next number: the counter's row stays locked until this transaction ends, so numbers are gapless.
-    const [{ number }] = await tx
-      .insert(ticketCounter)
-      .values({ lastNumber: 1 })
-      .onConflictDoUpdate({ target: ticketCounter.one, set: { lastNumber: sql`${ticketCounter.lastNumber} + 1` } })
-      .returning({ number: ticketCounter.lastNumber });
-
-    const [made] = await tx
-      .insert(ticket)
-      .values({ number, subject: subject.data, priority, customerId, assigneeId: assignee, createdBy: by.staffId })
-      .returning({ id: ticket.id, createdAt: ticket.createdAt });
-    await tx.insert(message).values({ ticketId: made.id, customerId, addedBy: by.staffId, body: body.data, createdAt: made.createdAt });
-    await tx.insert(ticketEvent).values({ ticketId: made.id, actorId: by.staffId, kind: "created", createdAt: made.createdAt });
-    return { ok: true as const, id: made.id, number };
+    const made = await insertTicket(
+      tx,
+      { subject: subject.data, priority, customerId, assigneeId: assignee, createdBy: by.staffId, source: "staff" },
+      body.data,
+    );
+    return { ok: true as const, ...made };
   });
+}
+
+type Writing = Pick<WorkspaceDb, "select" | "insert" | "update">;
+
+/** Saves a ticket with the next number, the customer's first message and its "created" line. Call it in a transaction. */
+async function insertTicket(
+  tx: Writing,
+  values: Pick<typeof ticket.$inferSelect, "subject" | "priority" | "customerId" | "assigneeId" | "createdBy" | "source">,
+  body: string,
+): Promise<{ id: string; number: number }> {
+  // The next number: the counter's row stays locked until this transaction ends, so numbers are gapless.
+  const [{ number }] = await tx
+    .insert(ticketCounter)
+    .values({ lastNumber: 1 })
+    .onConflictDoUpdate({ target: ticketCounter.one, set: { lastNumber: sql`${ticketCounter.lastNumber} + 1` } })
+    .returning({ number: ticketCounter.lastNumber });
+  const [made] = await tx
+    .insert(ticket)
+    .values({ ...values, number })
+    .returning({ id: ticket.id, createdAt: ticket.createdAt });
+  const { customerId, createdBy } = values;
+  await tx.insert(message).values({ ticketId: made.id, customerId, addedBy: createdBy, body, createdAt: made.createdAt });
+  await tx.insert(ticketEvent).values({
+    ticketId: made.id,
+    actorId: createdBy,
+    customerId: values.source === "staff" ? null : customerId,
+    kind: "created",
+    createdAt: made.createdAt,
+  });
+  return { id: made.id, number };
+}
+
+/**
+ * Makes a ticket of a customer's own web form request (#144): New, Normal and Unassigned, for the customer with this
+ * email, or a new one. The name they gave fills an empty saved name but never replaces one. Call it in a transaction.
+ */
+export async function ticketFromRequest(
+  tx: Writing,
+  request: { email: string; name: string; subject: string; body: string },
+): Promise<{ id: string; number: number }> {
+  const customerId = await customerFor(tx, request.email, request.name);
+  await tx
+    .update(customer)
+    .set({ name: request.name, updatedAt: sql`now()` })
+    .where(and(eq(customer.id, customerId), isNull(customer.name)));
+  return insertTicket(
+    tx,
+    { subject: request.subject, priority: "normal", customerId, assigneeId: null, createdBy: null, source: "web_form" },
+    request.body,
+  );
 }
 
 /** The sample ticket (#90, baseline §1e), word for word. Its message: owner, 23 Dec 2026. */
@@ -608,10 +649,14 @@ export async function inboxList(
 
 /** One entry in a ticket's thread, oldest first: a message, or a history line. */
 export type ThreadEntry =
-  /** addedBy, actorId: a staff member's user ID, or null for ChatNow itself (the sample ticket, #90). */
+  /**
+   * addedBy, actorId: a staff member's user ID, or null for ChatNow itself (the sample ticket, #90) or the customer
+   * (a ticket they sent, #144): its "created" line then says what they are called now.
+   */
   /** delivery: what became of a public reply's email (#142); null for one that is never emailed, and for other messages. */
   | { kind: "message"; type: MessageKind; id: string; body: string; addedBy: string | null; at: Date; delivery: Delivery | null }
-  | { kind: "created" | "deleted" | "restored"; id: string; actorId: string | null; at: Date }
+  | { kind: "created"; id: string; actorId: string | null; customer: string | null; at: Date }
+  | { kind: "deleted" | "restored"; id: string; actorId: string | null; at: Date }
   /** from and to as stored: an assignee is a user ID, null for Unassigned. A customer is what they are called now. */
   | { kind: "changed"; id: string; actorId: string | null; field: TicketField; from: string | null; to: string | null; at: Date };
 
@@ -634,8 +679,8 @@ export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): 
     db.select().from(ticketEvent).where(eq(ticketEvent.ticketId, id)).orderBy(asc(ticketEvent.createdAt), asc(ticketEvent.seq)),
     replyDeliveries(db, { ticketId: id, customerEmail: found.customer.email }, now),
   ]);
-  // A "changed customer" line stores the two customers' IDs.
-  const ids = events.flatMap((e) => (e.field === "customer" ? [e.fromValue!, e.toValue!] : []));
+  // A "changed customer" line stores the two customers' IDs, and one a customer wrote their own.
+  const ids = events.flatMap((e) => (e.field === "customer" ? [e.fromValue!, e.toValue!] : e.customerId ? [e.customerId] : []));
   const named = ids.length ? await db.select().from(customer).where(inArray(customer.id, ids)) : [];
   const called = new Map(named.map((c) => [c.id, customerName(c)]));
   const shown = (field: TicketField, value: string | null) => (field === "customer" ? called.get(value!)! : value);
@@ -653,7 +698,9 @@ export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): 
     ...events.map((e): ThreadEntry =>
       e.kind === "changed"
         ? { kind: "changed", id: e.id, actorId: e.actorId, field: e.field!, from: shown(e.field!, e.fromValue), to: shown(e.field!, e.toValue), at: e.createdAt }
-        : { kind: e.kind, id: e.id, actorId: e.actorId, at: e.createdAt },
+        : e.kind === "created"
+          ? { kind: e.kind, id: e.id, actorId: e.actorId, customer: e.customerId && called.get(e.customerId)!, at: e.createdAt }
+          : { kind: e.kind, id: e.id, actorId: e.actorId, at: e.createdAt },
     ),
   ].sort((a, b) => a.at.getTime() - b.at.getTime() || (a.kind === "message" ? 0 : 1) - (b.kind === "message" ? 0 : 1));
   return { ...found.ticket, customer: found.customer, thread };
@@ -683,7 +730,7 @@ export type SampleToReply = { id: string; customer: string; message: ThreadMessa
 export async function sampleToReply(db: WorkspaceDb, id: string): Promise<SampleToReply | null> {
   const found = await getTicket(db, id);
   const message = found?.thread.find((entry) => entry.kind === "message");
-  if (!found || found.createdBy !== null || !message) return null;
+  if (!found || found.source !== "staff" || found.createdBy !== null || !message) return null;
   return { id: found.id, customer: customerName(found.customer), message };
 }
 

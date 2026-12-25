@@ -1024,6 +1024,15 @@ below stay. *(Held on 24 Dec: `docs/DESIGN.md` "Release 3a screens", and the blo
   again in a moment."
 - **After sending the form**: title "Check your email to send your request"; "We sent a link to tom@example.com.
   Your request is sent when you open it. The link works for 7 days."
+- **When the confirm email can't be handed to Resend** *(owner, 25 Dec, #144)*: after the usual three tries the request
+  is kept all the same, so the sender never has to send it twice. The page has the same title and says "Our email isn't
+  working right now, so your link to tom@example.com may take a day or so to arrive. We've kept your request: you don't
+  need to send it again." The daily job sends the link once Resend is back, and its 7 days count from then; a request
+  whose link still hasn't gone 7 days after it was sent is given up.
+- **The confirm email's plain-text version** has the bare link on its own line where the button is *(owner, 25 Dec,
+  #144)*.
+- **A customer name past 101 characters** is refused with "Use 100 characters or fewer": the round number stays *(owner,
+  25 Dec, #144)*.
 - **The link, opened**: title "Request sent"; "Your reference is #101. We'll reply by email to tom@example.com."
   When the customer has no phone number saved, then: heading "One more thing"; field "Phone number (optional)"
   with the help "In case our emails don't reach you, we'll call or message you instead."; buttons "Save number" and

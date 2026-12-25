@@ -164,7 +164,7 @@ describe("creating a ticket", () => {
 
   it("refuses each bad field under itself and saves nothing", async () => {
     expect(
-      await createTicket(acme, { staffId: "u-aisha", staff }, { ...blank, email: "priya-at-example.com", name: "n".repeat(101), subject: "  ", message: " \n " }),
+      await createTicket(acme, { staffId: "u-aisha", staff }, { ...blank, email: "priya-at-example.com", name: "n".repeat(102), subject: "  ", message: " \n " }),
     ).toEqual({
       ok: false,
       fieldErrors: {
@@ -181,6 +181,11 @@ describe("creating a ticket", () => {
       fieldErrors: { subject: "Use 250 characters or fewer", message: "Keep it under 20,000 characters" },
     });
     expect(await rows(acme)).toEqual({ tickets: 0, customers: 0, messages: 0, events: 0 });
+  });
+
+  it("takes a new customer's name of 101 characters: the web form's longest first name and surname (#144)", async () => {
+    const { id } = await create(acme, { name: "n".repeat(101) });
+    expect((await getTicket(acme, id))!.customer.name).toHaveLength(101);
   });
 
   it("needs a new customer's name, but not a known one's, nor one for an email that isn't one", async () => {
@@ -600,7 +605,7 @@ describe("changing a ticket's customer (#88)", () => {
     expect(await getTicket(acme, id)).toEqual(before);
   });
 
-  it("refuses an email that isn't one, or a new customer's name that is empty or over 100 characters, and saves nothing", async () => {
+  it("refuses an email that isn't one, or a new customer's name that is empty or over 101 characters, and saves nothing", async () => {
     const { id } = await create(acme);
     const before = await rows(acme);
     expect(await move(acme, id, { email: "sam", name: "" })).toEqual({ ok: false, fieldErrors: { email: "Enter a valid email address" } });
@@ -608,7 +613,7 @@ describe("changing a ticket's customer (#88)", () => {
       ok: false,
       fieldErrors: { name: "Enter the customer's name" },
     });
-    expect(await move(acme, id, { email: "sam@example.com", name: "n".repeat(101) })).toEqual({
+    expect(await move(acme, id, { email: "sam@example.com", name: "n".repeat(102) })).toEqual({
       ok: false,
       fieldErrors: { name: "Use 100 characters or fewer" },
     });

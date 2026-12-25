@@ -19,8 +19,11 @@ export function customerName({ name, email }: { name: string | null; email: stri
   return name ?? email;
 }
 
+/** The web form's longest first name and surname, joined (#144). The error keeps the round number (owner, 25 Dec 2026). */
+export const NAME_MAX = 101;
+
 const emailInput = z.email({ error: "Enter a valid email address" });
-const nameInput = z.string().min(1, { error: "Enter a name" }).max(100, { error: "Use 100 characters or fewer" });
+const nameInput = z.string().min(1, { error: "Enter a name" }).max(NAME_MAX, { error: "Use 100 characters or fewer" });
 
 export type CustomerErrors = Partial<Record<"email" | "name" | "number", string>>;
 
@@ -42,7 +45,7 @@ async function withEmail(db: WorkspaceDb, email: string) {
 export type CustomerInput = { email: string; name: string; country: string; number: string };
 
 /**
- * A customer's fields, checked: email required, name required (at most 100 characters), phone optional and checked
+ * A customer's fields, checked: email required, name required (at most NAME_MAX characters), phone optional and checked
  * for its country. Every bad field gets its message.
  */
 function parseCustomer(raw: CustomerInput) {

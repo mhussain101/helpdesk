@@ -1,0 +1,156 @@
+// Web form requests (#144, WEB-01, baseline §1g, §1k): what a customer sends from a business's own page. A request is
+// held until its sender opens the link emailed to them, which makes the ticket. Nothing here tells the sender whether
+// their address is already a customer's. Every function takes the workspace of the subdomain the page is at
+// (requirePublicWorkspace), so a link works only there.
+import { createHash, randomBytes } from "node:crypto";
+import { and, eq, gt, inArray, isNull, or } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { organization } from "@/db/schema";
+import { heldMessage, ticket } from "@/db/workspace-schema";
+import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
+import { parseNames } from "@/features/onboarding/onboarding";
+import { deployment, workspaceOrigin } from "@/features/tenancy/site";
+import { emailInput, emailOf, messageInput, subjectInput, ticketFromRequest } from "@/features/tickets/tickets";
+import {
+  claimConfirmEmail,
+  recordAutomaticEmail,
+  sendConfirmEmail,
+  unsentConfirmEmails,
+  type EmailToSend,
+  type MailDeps,
+} from "@/features/workspace-mail/workspace-mail";
+
+/** How long a request waits for its sender, and so how long its link works. */
+const REQUEST_FOR_MS = 7 * 24 * 60 * 60 * 1000;
+
+export type RequestInput = { firstName: string; surname: string; email: string; subject: string; message: string };
+export type RequestErrors = Partial<Record<keyof RequestInput, string>>;
+
+export type SendResult =
+  /** delayed: the mail service couldn't be reached, so the daily job sends the link (owner, 25 Dec 2026). */
+  { ok: true; email: string; delayed: boolean } | { ok: false; fieldErrors: RequestErrors };
+
+const newToken = () => randomBytes(32).toString("base64url");
+const hashOf = (token: string) => createHash("sha256").update(token).digest("hex");
+const confirmLink = (slug: string, token: string) => `${workspaceOrigin(slug, deployment())}/contact/confirm?token=${token}`;
+
+/**
+ * Holds a request and emails its sender the link that sends it. Every bad field gets its message, and then nothing is
+ * kept. When the email can't go, the request is kept all the same, for sendLateConfirmEmails.
+ */
+export async function sendRequest(deps: MailDeps, raw: RequestInput, now = new Date()): Promise<SendResult> {
+  const names = parseNames(raw);
+  const email = emailInput.safeParse(emailOf(raw.email));
+  const subject = subjectInput.safeParse(raw.subject.trim());
+  // A form sends each line break as two characters.
+  const message = messageInput("Enter a message").safeParse(raw.message.replace(/\r\n?/g, "\n").trim());
+  if (!names.ok || !email.success || !subject.success || !message.success) {
+    const fieldErrors: RequestErrors = names.ok ? {} : { ...names.fieldErrors };
+    if (!email.success) fieldErrors.email = email.error.issues[0].message;
+    if (!subject.success) fieldErrors.subject = subject.error.issues[0].message;
+    if (!message.success) fieldErrors.message = message.error.issues[0].message;
+    return { ok: false, fieldErrors };
+  }
+
+  const token = newToken();
+  const confirm = await deps.db.transaction(async (tx) => {
+    const [held] = await tx
+      .insert(heldMessage)
+      .values({
+        reason: "unconfirmed",
+        senderName: `${names.firstName} ${names.surname}`,
+        senderEmail: email.data,
+        subject: subject.data,
+        body: message.data,
+        tokenHash: hashOf(token),
+        receivedAt: now,
+        expiresAt: new Date(now.getTime() + REQUEST_FOR_MS),
+      })
+      .returning({ id: heldMessage.id });
+    return recordAutomaticEmail(tx, { heldMessageId: held.id, to: email.data }, now);
+  });
+  const sent = await sendConfirmEmail(deps, confirm, confirmLink(deps.workspace.slug, token));
+  return { ok: true, email: email.data, delayed: !sent };
+}
+
+export type ConfirmResult =
+  /** The request is now ticket #number. email: the sender's address. receipt: to be sent now (sendReceipt). */
+  | { state: "sent"; number: number; email: string; receipt: EmailToSend }
+  | { state: "already"; number: number }
+  /** An old or unknown link. */
+  | { state: "gone" };
+
+/** Opening the emailed link: the first time makes the ticket, and its receipt; after that it only says which ticket. */
+export async function confirmRequest(db: WorkspaceDb, token: string, now = new Date()): Promise<ConfirmResult> {
+  const hash = hashOf(token);
+  return db.transaction(async (tx) => {
+    // Locked, so of two openings at once the second waits and finds the ticket made.
+    const [held] = await tx
+      .select()
+      .from(heldMessage)
+      .where(and(or(eq(heldMessage.tokenHash, hash), eq(heldMessage.lateTokenHash, hash)), gt(heldMessage.expiresAt, now)))
+      .for("update");
+    if (!held) return { state: "gone" as const };
+    if (held.ticketId) {
+      const [{ number }] = await tx.select({ number: ticket.number }).from(ticket).where(eq(ticket.id, held.ticketId));
+      return { state: "already" as const, number };
+    }
+    const { id: ticketId, number } = await ticketFromRequest(tx, {
+      email: held.senderEmail,
+      name: held.senderName,
+      subject: held.subject,
+      body: held.body,
+    });
+    await tx.update(heldMessage).set({ ticketId }).where(eq(heldMessage.id, held.id));
+    const receipt = await recordAutomaticEmail(tx, { ticketId, to: held.senderEmail }, now);
+    return { state: "sent" as const, number, email: held.senderEmail, receipt };
+  });
+}
+
+/** How long the daily job may spend on late confirm emails: with the mail service still down, each takes a while to fail. */
+const LATE_EMAILS_FOR_MS = 60_000;
+
+/**
+ * The daily job: sends the confirm emails that couldn't go when their request was sent, in every workspace, and returns
+ * how many went. Only a link's hash is kept, so each gets a new link, whose 7 days count from now. One that fails again
+ * waits for the next day's job, until its request's own 7 days are up.
+ */
+export async function sendLateConfirmEmails(
+  deps: Pick<MailDeps, "mailer" | "pause"> & { accounts: Db; workspaces: WorkspaceDirectory },
+  now = new Date(),
+  forMs = LATE_EMAILS_FOR_MS,
+): Promise<number> {
+  const until = performance.now() + forMs;
+  let sent = 0;
+  const ids = (await deps.workspaces.all()).map(({ workspaceId }) => workspaceId);
+  if (ids.length === 0) return 0;
+  const found = await deps.accounts
+    .select({ id: organization.id, name: organization.name, slug: organization.slug })
+    .from(organization)
+    .where(inArray(organization.id, ids));
+  for (const { id: workspaceId, ...workspace } of found) {
+    try {
+      const db = await deps.workspaces.open(workspaceId);
+      for (const late of await unsentConfirmEmails(db, now)) {
+        if (performance.now() >= until) {
+          console.error("Late confirm emails: out of time; tomorrow's job sends the rest. Sent:", sent);
+          return sent;
+        }
+        const token = newToken();
+        const waiting = and(eq(heldMessage.id, late.heldMessageId), isNull(heldMessage.ticketId));
+        const email = await db.transaction(async (tx) => {
+          const claimed = await claimConfirmEmail(tx, late.id, now);
+          const kept = await tx.update(heldMessage).set({ lateTokenHash: hashOf(token) }).where(waiting).returning({ id: heldMessage.id });
+          // None: its sender has just opened a first link that did arrive.
+          return kept.length > 0 ? claimed : null;
+        });
+        if (!email || !(await sendConfirmEmail({ ...deps, db, workspace }, email, confirmLink(workspace.slug, token)))) continue;
+        await db.update(heldMessage).set({ expiresAt: new Date(now.getTime() + REQUEST_FOR_MS) }).where(waiting);
+        sent += 1;
+      }
+    } catch (error) {
+      console.error("Late confirm emails not sent; tomorrow's job tries again. Workspace:", workspaceId, String(error));
+    }
+  }
+  return sent;
+}
