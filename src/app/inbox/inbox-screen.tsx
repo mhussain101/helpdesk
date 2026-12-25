@@ -365,7 +365,7 @@ function HeldMessagePage({ message, place, authors, timezone, back }: { message:
           as="div"
           entry={{ kind: "message", type: "customer", id: message.id, body: message.body, addedBy: null, at: message.receivedAt, delivery: null }}
           customer={message.senderName}
-          fromWebForm
+          came={CAME.web_form}
           authors={authors}
           timezone={timezone}
         />
@@ -415,7 +415,7 @@ function TicketPage({
     ticket.assigneeId === null || staff.some((s) => s.id === ticket.assigneeId)
       ? staff
       : [...staff, { id: ticket.assigneeId, name: names(ticket.assigneeId) }];
-  const fromWebForm = ticket.source === "web_form";
+  const came = ticket.source === "staff" ? null : CAME[ticket.source];
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-4 md:px-6 md:py-5">
@@ -423,7 +423,7 @@ function TicketPage({
         <TicketHeader
           id={ticket.id}
           number={ticket.number}
-          created={{ date: ticketDate(ticket.createdAt, timezone), iso: ticket.createdAt.toISOString(), how: fromWebForm ? FROM_WEB_FORM : `by ${authors(ticket.createdBy)}` }}
+          created={{ date: ticketDate(ticket.createdAt, timezone), iso: ticket.createdAt.toISOString(), how: came ? came.how : `by ${authors(ticket.createdBy)}` }}
           subject={ticket.subject}
           status={ticket.status}
           priority={ticket.priority}
@@ -435,10 +435,10 @@ function TicketPage({
         <ol id="conversation" aria-label="Conversation" className="flex flex-col gap-4 border-t border-line pt-5">
           {ticket.thread.map((entry) =>
             entry.kind === "message" ? (
-              <Message key={entry.id} entry={entry} customer={customerName(ticket.customer)} fromWebForm={fromWebForm} authors={authors} timezone={timezone} />
+              <Message key={entry.id} entry={entry} customer={customerName(ticket.customer)} came={came} authors={authors} timezone={timezone} />
             ) : (
               <li key={entry.id} className="text-center text-[13px] text-muted [overflow-wrap:anywhere]">
-                <HistoryLine entry={entry} names={names} authors={authors} /> · <time dateTime={entry.at.toISOString()}>{ticketTime(entry.at, timezone)}</time>
+                <HistoryLine entry={entry} came={came} names={names} authors={authors} /> · <time dateTime={entry.at.toISOString()}>{ticketTime(entry.at, timezone)}</time>
               </li>
             ),
           )}
@@ -457,8 +457,12 @@ function TicketPage({
   );
 }
 
-/** How a ticket a customer sent on the web form came (#144): in its header, its history and, as a sentence, its first message. */
-const FROM_WEB_FORM = "from the web form";
+/** How a ticket its customer started came, on the web form (#144) or by email (#148): in its header and history, and on its first message. */
+const CAME = {
+  web_form: { how: "from the web form", label: "From the web form" },
+  email: { how: "by email", label: "By email" },
+};
+type Came = (typeof CAME)[keyof typeof CAME];
 
 const messageLook = {
   customer: "bg-message-fill",
@@ -467,7 +471,7 @@ const messageLook = {
 };
 
 /**
- * A message in the thread. The customer's own says who typed it in, or that it came from the web form; a public reply ends with what became of its
+ * A message in the thread. The customer's own says who typed it in, or how it came (CAME); a public reply ends with what became of its
  * email (#142); an internal note has a lock and the words "Internal note", so the two never differ by colour alone (WS-03).
  * as: "div" for a message shown on its own, outside the thread's list (the sample ticket's sheet, #90; a held message, #147).
  */
@@ -475,15 +479,15 @@ function Message({
   as: Tag = "li",
   entry,
   customer,
-  fromWebForm = false,
+  came = null,
   authors,
   timezone,
 }: {
   as?: "li" | "div";
   entry: ThreadMessage;
   customer: string;
-  /** Whether the ticket came from the web form: then a customer's message nobody typed in did too. */
-  fromWebForm?: boolean;
+  /** How the ticket came, unless staff made it: a customer's message nobody typed in came the same way. */
+  came?: Came | null;
   authors: Names;
   timezone: string;
 }) {
@@ -503,7 +507,7 @@ function Message({
       </p>
       <MessageBody text={entry.body} />
       {entry.type === "customer" && (
-        <p className="text-[13px] text-muted">{fromWebForm && entry.addedBy === null ? "From the web form" : `Added by ${authors(entry.addedBy)}`}</p>
+        <p className="text-[13px] text-muted">{came && entry.addedBy === null ? came.label : `Added by ${authors(entry.addedBy)}`}</p>
       )}
       {entry.type === "reply" && <DeliveryLine messageId={entry.id} delivery={entry.delivery} />}
     </Tag>
@@ -511,17 +515,17 @@ function Message({
 }
 
 /**
- * A history line's words (TKT-02, owner 23 Dec 2026): "**Aisha Khan** created the ticket" (or deleted, or restored), "**Tom Baker** created the ticket from the web form" (#144), "**Priya Shah** made the ticket from a held message" (#147), or "**Aisha Khan** changed
+ * A history line's words (TKT-02, owner 23 Dec 2026): "**Aisha Khan** created the ticket" (or deleted, or restored), "**Tom Baker** created the ticket from the web form" (#144) or "… by email" (#148), "**Priya Shah** made the ticket from a held message" (#147), or "**Aisha Khan** changed
  * status from **New** to **Pending**", and the same for priority, assignee, subject and customer.
  */
-function HistoryLine({ entry, names, authors }: { entry: Exclude<ThreadEntry, { kind: "message" }>; names: Names; authors: Names }) {
+function HistoryLine({ entry, came, names, authors }: { entry: Exclude<ThreadEntry, { kind: "message" }>; came: Came | null; names: Names; authors: Names }) {
   const customer = entry.kind === "created" ? entry.customer : null;
   const actor = <span className="font-semibold text-ink">{customer ?? authors(entry.actorId)}</span>;
   if (entry.kind === "let_through") return <>{actor} made the ticket from a held message</>;
   if (entry.kind !== "changed") {
     return (
       <>
-        {actor} {entry.kind} the ticket{customer !== null && ` ${FROM_WEB_FORM}`}
+        {actor} {entry.kind} the ticket{customer !== null && came && ` ${came.how}`}
       </>
     );
   }

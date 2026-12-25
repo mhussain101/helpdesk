@@ -3410,3 +3410,60 @@ test("the owner reads held messages, makes a ticket of one and deletes another",
   await expect(rows).toHaveCount(3);
   await context.close();
 });
+
+test("an email to the built-in address becomes a ticket, and its sender gets one receipt", { tag: "@TC-148-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const email = `mail-${Date.now()}@example.com`;
+  const tom = `tom-${Date.now()}@example.com`;
+  const emailsToTom = async () => (await readCapturedEmails()).filter((m) => m.to === tom);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email)); // the owner is Priya Shah, of Smoke Test Co
+
+  // The test page stands in for the mail service: what it sends is handled as a real email.
+  const context = await browser.newContext();
+  const mail = await context.newPage();
+  const outcome = mail.getByRole("status");
+  const send = mail.getByRole("button", { name: "Send" });
+  await mail.goto("/test-email");
+  await mail.getByLabel("From").fill(`Tom Baker <${tom}>`);
+  await mail.getByLabel("To", { exact: true }).fill(`${subdomain}@mail.chatnow.help`);
+  await mail.getByLabel("Subject").fill("Where is my parcel");
+  await mail.getByLabel("Message", { exact: true }).fill("It was due on Monday.\nIs it lost?");
+  await send.click();
+  await expect(outcome).toHaveText("Ticket #2 made in Smoke Test Co. Its receipt is being sent.");
+
+  // The ticket says how it came, and its customer is Tom Baker.
+  const list = page.getByRole("region", { name: "Inbox", exact: true });
+  await page.reload();
+  await list.getByRole("link", { name: /^Where is my parcel/ }).click();
+  const ticket = page.getByRole("region", { name: "Where is my parcel" });
+  await expect(ticket.getByText(/^#2 · created .+ by email$/)).toBeVisible();
+  await expect(ticket.getByLabel("Status", { exact: true })).toHaveValue("new");
+  await expect(ticket.getByLabel("Priority")).toHaveValue("normal");
+  await expect(ticket.getByLabel("Assignee")).toHaveValue("");
+  const lines = ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem");
+  await expect(lines).toHaveCount(2);
+  await expect(lines.nth(0)).toContainText("Tom Baker");
+  await expect(lines.nth(0).getByText("It was due on Monday.\nIs it lost?")).toBeVisible();
+  await expect(lines.nth(0).getByText("By email", { exact: true })).toBeVisible();
+  await expect(lines.nth(1)).toContainText("Tom Baker created the ticket by email");
+
+  // The same email again makes nothing, and one to an address no workspace has is dropped: Tom has one receipt.
+  await send.click();
+  await expect(outcome).toHaveText("Ticket #2 in Smoke Test Co was already made from this email. Nothing new was made or sent.");
+  await mail.getByRole("link", { name: "Start a new email" }).click();
+  await mail.getByLabel("From").fill(`Tom Baker <${tom}>`);
+  await mail.getByLabel("To", { exact: true }).fill(`${subdomain}-x@mail.chatnow.help`);
+  await send.click();
+  await expect(outcome).toContainText("Dropped");
+  await page.reload();
+  await expect(list.getByRole("link", { name: /^Where is my parcel/ })).toHaveCount(1);
+  await expect.poll(async () => (await emailsToTom()).length).toBe(1);
+  expect((await emailsToTom())[0]).toMatchObject({
+    from: `Smoke Test Co Support <${subdomain}@mail.chatnow.help>`,
+    replyTo: `${subdomain}@mail.chatnow.help`,
+    subject: "Re: Where is my parcel [#2]",
+  });
+  await context.close();
+});

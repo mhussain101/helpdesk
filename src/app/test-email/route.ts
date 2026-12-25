@@ -1,0 +1,78 @@
+import { randomUUID } from "node:crypto";
+import { connection } from "next/server";
+import { receiveNow } from "@/features/receiving/receive-now";
+import { escapeHtml } from "@/features/workspace-mail/workspace-mail";
+import { parseSender } from "@/lib/email-address";
+
+// The test page (#148): sends an email in without the mail service, which only calls production. What it sends is
+// handled exactly as a real email, receipt and all. Locally and on previews only: "not found" on the live site. It is a
+// tool for us, not a screen of the product, so it is one plain page of HTML.
+
+/** Off unless this is surely not the live site. */
+const isOn = (env = process.env) => !env.VERCEL || env.VERCEL_ENV === "preview";
+const notFound = () => new Response("Not found", { status: 404 });
+
+type Fields = { from: string; to: string; subject: string; message: string; messageId: string };
+
+export async function GET() {
+  // Per request, never at build time: each email has its own Message-ID.
+  await connection();
+  if (!isOn()) return notFound();
+  return page({
+    from: "Tom Baker <tom@example.com>",
+    to: "acme@mail.chatnow.help",
+    subject: "Where is my parcel",
+    message: "It was due on Monday.",
+    messageId: `<${randomUUID()}@example.com>`,
+  });
+}
+
+export async function POST(request: Request) {
+  if (!isOn()) return notFound();
+  const form = await request.formData();
+  const field = (name: keyof Fields) => String(form.get(name) ?? "");
+  const fields: Fields = { from: field("from"), to: field("to"), subject: field("subject"), message: field("message"), messageId: field("messageId") };
+  const received = await receiveNow({
+    messageId: fields.messageId,
+    to: fields.to.split(",").map((address) => address.trim()),
+    from: parseSender(fields.from),
+    subject: fields.subject,
+    text: fields.message,
+    html: "",
+  });
+  const outcomes = received.map(({ number, workspace, again, receipt }) =>
+    again
+      ? `Ticket #${number} in ${workspace.name} was already made from this email. Nothing new was made or sent.`
+      : `Ticket #${number} made in ${workspace.name}. ${receipt ? "Its receipt is being sent." : "No receipt: today's limit is used up."}`,
+  );
+  return page(fields, outcomes.length > 0 ? outcomes : ["Dropped: no workspace has that address, or From has no email address. Nothing was made or sent."]);
+}
+
+function page(fields: Fields, outcomes: string[] = []): Response {
+  const input = (name: keyof Fields, label: string, hint = "") =>
+    `<p><label for="${name}">${label}</label><br><input id="${name}" name="${name}" value="${escapeHtml(fields[name])}">${hint && `<br><small>${hint}</small>`}</p>`;
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta name="robots" content="noindex">
+<title>Send a test email in</title>
+<style>body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem } input, textarea { font: inherit; width: 100%; box-sizing: border-box }</style>
+</head>
+<body>
+<h1>Send a test email in</h1>
+<p>Handled exactly as a real email to a workspace's address. The receipt goes to the From address.</p>
+${outcomes.length > 0 ? `<div role="status">${outcomes.map((outcome) => `<p><strong>${escapeHtml(outcome)}</strong></p>`).join("")}</div>` : ""}
+<form method="post" enctype="multipart/form-data">
+${input("from", "From")}
+${input("to", "To", "A workspace's address, such as acme@mail.chatnow.help. Several: put commas between them.")}
+${input("subject", "Subject")}
+<p><label for="message">Message</label><br><textarea id="message" name="message" rows="8">\n${escapeHtml(fields.message)}</textarea></p>
+${input("messageId", "Message-ID", "Send again without changing it to deliver the same email twice.")}
+<p><button>Send</button> <a href="/test-email">Start a new email</a></p>
+</form>
+</body>
+</html>`;
+  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
+}

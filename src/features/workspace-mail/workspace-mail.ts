@@ -6,7 +6,7 @@
 // (#145): 200 a day together, and 3 confirm emails to one address in 24 hours. ChatNow's own emails (verification,
 // reminders) don't go through here: they use the mailer directly.
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, gt, gte, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { user } from "@/db/schema";
 import { customer, heldMessage, message, outgoingEmail, ticket, workspaceIdentity, type EMAIL_STATES } from "@/db/workspace-schema";
@@ -29,6 +29,12 @@ const EMAIL_FONT = `-apple-system, "Segoe UI", Roboto, sans-serif`;
 const WAITS_MS = [500, 1500];
 /** Past this, a "sending" email counts as failed: whatever was sending it has stopped. */
 const SENDING_FOR_MS = 60_000;
+
+/** The subdomain a built-in address belongs to, or null for an address that isn't one. */
+export function subdomainOfAddress(address: string): string | null {
+  const [, subdomain, domain] = address.trim().toLowerCase().match(/^([^@]+)@([^@]+)$/) ?? [];
+  return domain === MAIL_DOMAIN ? subdomain : null;
+}
 
 /** The states "Send again" can start from; a "sending" one left too long shows as failed. */
 const UNSENT: Delivery["state"][] = ["failed", "limit"];
@@ -60,8 +66,8 @@ const notPastLimit = () => ne(outgoingEmail.state, "limit");
 /**
  * How many emails of these kinds were set to be sent since midnight UTC, of those worth counting (wentOrGoing or
  * notPastLimit). One sent again counts once, on the day it went. UTC's day, not the
- * workspace's, so that a change of timezone in Settings can't start the count again, and the same day as Resend's own
- * daily quota (owner, 25 Dec 2026).
+ * workspace's, so that a change of timezone in Settings can't start the count again, and the same day as the mail
+ * service's own daily quota (owner, 25 Dec 2026).
  */
 function countToday(db: Pick<WorkspaceDb, "$count">, kinds: EmailKind[], counting: SQL | undefined, now: Date): Promise<number> {
   const midnight = new Date(now);
@@ -258,13 +264,26 @@ export async function recordAutomaticEmail(
   return state === "sending" ? email : null;
 }
 
-/** Sends the receipt of a ticket the customer sent themselves (#144): its reference, and that they can reply to it. */
+/**
+ * Sends the receipt of a ticket the customer sent themselves (#144): its reference, and that they can reply to it. That
+ * of an email's ticket (#148) is an answer to the email, and shows under it in their email app.
+ */
 export async function sendReceipt(deps: MailDeps, email: EmailToSend): Promise<void> {
   const [about] = await deps.db
-    .select({ to: outgoingEmail.to, mailMessageId: outgoingEmail.mailMessageId, number: ticket.number, subject: ticket.subject })
+    .select({
+      to: outgoingEmail.to,
+      mailMessageId: outgoingEmail.mailMessageId,
+      number: ticket.number,
+      subject: ticket.subject,
+      source: ticket.source,
+      answers: message.mailMessageId,
+    })
     .from(outgoingEmail)
     .innerJoin(ticket, eq(outgoingEmail.ticketId, ticket.id))
-    .where(stillToSend(email));
+    .leftJoin(message, and(eq(message.ticketId, ticket.id), isNotNull(message.mailMessageId)))
+    .where(stillToSend(email))
+    .orderBy(asc(message.createdAt))
+    .limit(1);
   if (about) await deliver(deps, email, "receipt", () => receiptEmail(deps.workspace, about));
 }
 
@@ -329,7 +348,7 @@ function sender(name: string, address: string): string {
   return `${bare ? name : `"${name.replace(/["\\]/g, "\\$&")}"`} <${address}>`;
 }
 
-const escapeHtml = (text: string) =>
+export const escapeHtml = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 const htmlLines = (text: string) => escapeHtml(text).replace(/\r?\n/g, "<br>");
 
@@ -340,13 +359,17 @@ const BUTTON_STYLE =
 /** A part of an email's body: a paragraph, or a button, which the plain-text version writes as its bare link. */
 type Part = string | { button: string; link: string };
 
+/** The headers that put an email under the one it answers. That one's Message-ID is its sender's to write: only a real one is used. */
+const answering = (messageId: string | null | undefined): Record<string, string> =>
+  messageId && /^<[!-;=?-~]+>$/.test(messageId) ? { "In-Reply-To": messageId, References: messageId } : {};
+
 /** The sender name, until Settings can change it. */
 const senderNameOf = (workspace: { name: string }) => oneLine(`${workspace.name} Support`);
 
 /** Every email to a customer (baseline §1k "Wording for part 3a"): from the built-in address, its parts, then "Powered by ChatNow". */
 function customerEmail(
   workspace: MailingWorkspace,
-  email: { to: string; mailMessageId: string; subject: string; parts: Part[] },
+  email: { to: string; mailMessageId: string; subject: string; parts: Part[]; answers?: string | null },
 ): Mail {
   const address = `${workspace.slug}@${MAIL_DOMAIN}`;
   const paragraph = (html: string) => `<p style="margin: 0 0 24px">${html}</p>`;
@@ -355,7 +378,7 @@ function customerEmail(
     from: sender(senderNameOf(workspace), address),
     replyTo: address,
     subject: email.subject,
-    headers: { "Message-ID": email.mailMessageId },
+    headers: { "Message-ID": email.mailMessageId, ...answering(email.answers) },
     text: [...email.parts.map((part) => (typeof part === "string" ? part : part.link)), `Powered by ChatNow: ${CHATNOW_URL}`].join("\n\n"),
     html:
       `<div style="font-family: ${escapeHtml(EMAIL_FONT)}; font-size: 16px; line-height: 1.5; max-width: 600px">` +
@@ -400,11 +423,11 @@ function confirmEmail(
 
 function receiptEmail(
   workspace: MailingWorkspace,
-  about: { to: string; mailMessageId: string; number: number; subject: string },
+  about: { to: string; mailMessageId: string; number: number; subject: string; source: string; answers: string | null },
 ): Mail {
   return customerEmail(workspace, {
     ...about,
-    subject: `${oneLine(about.subject)} [#${about.number}]`,
+    subject: `${about.source === "email" ? "Re: " : ""}${oneLine(about.subject)} [#${about.number}]`,
     parts: [
       "We've got your request and we'll reply by email.",
       `Your reference is #${about.number}. To add anything, reply to this email.`,

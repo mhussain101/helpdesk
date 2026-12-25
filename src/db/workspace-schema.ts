@@ -51,8 +51,8 @@ export const ticketCounter = pgTable(
 /** The fixed statuses (TKT-01, baseline §1e), in the order the menu and the sort use. */
 export const TICKET_STATUSES = ["new", "open", "pending", "on_hold", "solved", "closed"] as const;
 export const TICKET_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
-/** How a ticket came (#144): typed in by a staff member (or ChatNow's sample), or sent by the customer on the web form. */
-export const TICKET_SOURCES = ["staff", "web_form"] as const;
+/** How a ticket came: typed in by a staff member (or ChatNow's sample), or sent by the customer on the web form (#144) or by email (#148). */
+export const TICKET_SOURCES = ["staff", "web_form", "email"] as const;
 
 const oneOf = (column: unknown, values: readonly string[]) =>
   sql`${column} in (${sql.raw(values.map((value) => `'${value}'`).join(", "))})`;
@@ -126,6 +126,8 @@ export const message = pgTable(
     /** The staff member who wrote it, or who typed it in for the customer; none for the sample ticket's, added by ChatNow, and for one the customer sent. */
     addedBy: text("added_by"),
     body: text("body").notNull(),
+    /** The Message-ID of the email it came in (#148), so the same email delivered twice is kept once; none for any other message. */
+    mailMessageId: text("mail_message_id").unique(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
