@@ -3,7 +3,8 @@
 // `npm run db:generate:workspace` and commit the new file in drizzle-workspace/.
 // Imports here carry their .ts extension: scripts/migrate.mts loads this file with plain Node.
 import { sql, type SQL } from "drizzle-orm";
-import { boolean, check, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import type { IncomingEmail } from "../lib/mailer.ts";
 
 // Which workspace this database belongs to: exactly one row, written when the database is made. Opening a workspace
 // checks it, so a map row pointing at the wrong database is refused instead of showing one business another's data.
@@ -134,14 +135,21 @@ export const message = pgTable(
     check("message_kind", oneOf(t.kind, MESSAGE_KINDS)),
     check("message_customer", sql`(${t.kind} = 'customer') = (${t.customerId} is not null)`),
     index("message_ticket_id_idx").on(t.ticketId),
+    index("message_customer_id_idx").on(t.customerId, t.createdAt),
     index("message_body_words_idx").using("gin", wordsOf(t.body)),
   ],
 );
 
-/** Why a message is held (EML-04). "unconfirmed": a web form request whose sender hasn't opened the emailed link yet. */
-export const HELD_REASONS = ["unconfirmed"] as const;
+/**
+ * Why a message is held (EML-04). "unconfirmed": a web form request whose sender hasn't opened the emailed link yet. The
+ * rest are an email's (#150), of which it has the first that applies, in this order.
+ */
+export const HELD_REASONS = ["unconfirmed", "delivery_failure", "automatic_reply", "own_address", "staff", "too_many"] as const;
 
-// Messages that haven't become a ticket (#144, "Held message" in CONTEXT.md): for now, web form requests. A confirmed
+/** An email as it came in, all that receiving it again needs (#150). */
+export type HeldEmail = Omit<IncomingEmail, "to" | "automatic">;
+
+// Messages that haven't become a ticket (#144, "Held message" in CONTEXT.md): web form requests, and emails (#150). A confirmed
 // one keeps its row, naming its ticket, so its link can still say what became of it. The owner reads the waiting ones in
 // the Held list, and the daily job deletes each once it expires (#147, src/features/held-messages).
 export const heldMessage = pgTable(
@@ -149,13 +157,18 @@ export const heldMessage = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     reason: text("reason", { enum: HELD_REASONS }).notNull(),
+    /** Empty for an email whose sender gave none. */
     senderName: text("sender_name").notNull(),
     /** In lower case, as customers' are. */
     senderEmail: text("sender_email").notNull(),
     subject: text("subject").notNull(),
     body: text("body").notNull(),
-    /** SHA-256 of the token in the emailed link; the token itself is only in the email. */
-    tokenHash: text("token_hash").notNull().unique(),
+    /** An email's, whole: "Make a ticket" handles it as if it had never been held. None for a web form request. */
+    email: jsonb("email").$type<HeldEmail>(),
+    /** An email's Message-ID, as message has it, so the same email delivered twice is held once. */
+    mailMessageId: text("mail_message_id").unique(),
+    /** For a web form request, SHA-256 of the token in the emailed link; the token itself is only in the email. */
+    tokenHash: text("token_hash").unique(),
     /** The same for the link the daily job sent, when the first couldn't go. Both work: the first may have arrived after all. */
     lateTokenHash: text("late_token_hash").unique(),
     /** The ticket it became, or none while it waits. */
@@ -164,7 +177,16 @@ export const heldMessage = pgTable(
     /** When it is deleted for good, and its link stops working. */
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   },
-  (t) => [check("held_message_reason", oneOf(t.reason, HELD_REASONS)), index("held_message_ticket_id_idx").on(t.ticketId)],
+  (t) => [
+    check("held_message_reason", oneOf(t.reason, HELD_REASONS)),
+    check(
+      "held_message_source",
+      sql`case ${t.reason}
+        when 'unconfirmed' then ${t.tokenHash} is not null and ${t.email} is null and ${t.mailMessageId} is null
+        else ${t.tokenHash} is null and ${t.email} is not null and ${t.mailMessageId} is not null end`,
+    ),
+    index("held_message_ticket_id_idx").on(t.ticketId),
+  ],
 );
 
 /** What an outgoing email is: a public reply, or one that goes by itself (#144): the web form's confirm email, and the receipt. */

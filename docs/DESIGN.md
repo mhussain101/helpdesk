@@ -604,6 +604,9 @@ Tom is the main person here, and he is on his phone: these pages are drawn at 39
   does its address; one that is gone leaves the list without it and "No message open." No text says so.
 - The ticket opens beside the Held list. Its history has both lines: "**Tom Baker** created the ticket from the web
   form", then "**Priya Shah** made the ticket from a held message" (owner, 25 Dec 2026).
+- An email's reasons (#150): "Delivery failure notice", "Automatic reply", "From one of your own addresses", "From a staff
+  member", "Too many emails from this sender". An email that joins the ticket it answers opens that ticket, with no line
+  about being held.
 
 ### Emailing a reply
 

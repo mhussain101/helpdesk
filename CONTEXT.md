@@ -91,7 +91,7 @@ The email address every workspace has from the start, its subdomain at ChatNow's
 _Avoid_: Inbound address, forwarding address, system address
 
 **Held message**:
-An incoming email or web form request that has not become a ticket, kept in the Held list until a staff member lets it through or it is deleted: a form request not yet confirmed, an automatic reply, a mail loop, spam, or mail from a suspended customer.
+An incoming email or web form request that has not become a ticket, kept in the Held list until a staff member lets it through or it is deleted: a form request not yet confirmed, an automatic reply, a delivery failure notice, mail from the business itself, a mail loop, spam, or mail from a suspended customer.
 _Avoid_: Suspended ticket, suspended queue (Zendesk's names, still in older text), quarantine
 
 **Suspended customer**:

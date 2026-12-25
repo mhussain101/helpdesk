@@ -61,7 +61,7 @@ Baker replied, so status changed from Solved to Open". Step 2 says "Ticket #4 ma
 Type: Manual only
 
 Preconditions: The live site, with receiving set up as in TC-148-03. A verified workspace there, and as many as you can of
-Gmail, Outlook and Apple Mail (a Mac or an iPhone).
+Gmail, Outlook and Apple Mail (a Mac or an iPhone). None is the address you sign in with: that one is held (#150).
 
 Steps:
 1. From each, email <subdomain>@mail.chatnow.help. Answer each ticket from ChatNow.

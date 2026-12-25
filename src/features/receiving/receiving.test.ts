@@ -4,8 +4,9 @@ import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
 import { member, organization, user } from "@/db/schema";
-import { customer, outgoingEmail, ticket } from "@/db/workspace-schema";
+import { customer, heldMessage, message, outgoingEmail, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import { deleteExpiredHeldMessages, deleteHeldMessage, heldList, openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { search } from "@/features/search/search";
 import {
   addMessage,
@@ -76,6 +77,7 @@ const fromTom = (values: Partial<IncomingEmail> = {}): IncomingEmail => ({
   text: "It was due on Monday.",
   html: "",
   answers: [],
+  automatic: null,
   ...values,
 });
 
@@ -185,13 +187,13 @@ describe("the receipt", () => {
       text:
         "We've got your request and we'll reply by email.\n\nYour reference is #1. To add anything, reply to this email.\n\n" +
         "Acme Support\n\nPowered by ChatNow: https://chatnow.help",
-      headers: { "In-Reply-To": "<parcel@example.com>", References: "<parcel@example.com>" },
+      headers: { "In-Reply-To": "<parcel@example.com>", References: "<parcel@example.com>", "Auto-Submitted": "auto-replied" },
     });
   });
 
   it("names no email it answers when that one's Message-ID isn't one", async () => {
     await receive({ messageId: "<a@example.com>\r\nBcc: everyone@example.com" });
-    expect(Object.keys(mails[0].headers!)).toEqual(["Message-ID"]);
+    expect(Object.keys(mails[0].headers!)).toEqual(["Message-ID", "Auto-Submitted"]);
   });
 
   it("doesn't go past the day's 200 automatic emails, and the ticket is made all the same", async () => {
@@ -530,5 +532,222 @@ describe("a public reply's email", () => {
     await receive({ messageId: "<second@example.com>", subject: "Re: [#1]" });
     await priyaReplies(1);
     expect(mails.at(-1)!.headers).toMatchObject({ "In-Reply-To": "<second@example.com>", References: "<second@example.com>" });
+  });
+});
+
+const HOUR = 60 * 60_000;
+const DAY = 24 * HOUR;
+const heldRows = async (db = acme, now = start) => (await heldList(db, owner, undefined, now))!.rows;
+
+describe("an email that is held", () => {
+  it.each([
+    ["a delivery failure notice", { automatic: "delivery_failure" }, "delivery_failure"],
+    ["an automatic reply", { automatic: "automatic_reply" }, "automatic_reply"],
+    ["one from the workspace's own address", { from: { name: "Acme Support", address: "Acme@Mail.ChatNow.help" } }, "own_address"],
+    ["one from a staff member", { from: { name: "Priya", address: "Priya@Example.com" } }, "staff"],
+  ] as const)("is %s: it makes no ticket and no customer, and nothing is sent", async (_, values, reason) => {
+    expect(await receive(values)).toMatchObject([{ held: reason, again: false, receipt: null }]);
+    expect(await heldRows()).toMatchObject([{ subject: "Where is my parcel", reason, receivedAt: start, daysLeft: 14 }]);
+    expect([await tickets(), await customers(), mails, await acme.$count(outgoingEmail)]).toEqual([[], [], [], 0]);
+  });
+
+  it("isn't one from another workspace's address or staff", async () => {
+    expect(await receive({ from: { name: "Bolt Support", address: "bolt@mail.chatnow.help" } })).toMatchObject([{ held: null, number: 1 }]);
+    expect(await receive({ from: { name: "Bo", address: "bo@example.com" } })).toMatchObject([{ held: null, number: 2 }]);
+    expect(await heldRows()).toEqual([]);
+  });
+
+  it("has the first reason that applies", async () => {
+    const [own, staff] = [{ name: "A", address: "acme@mail.chatnow.help" }, { name: "P", address: "priya@example.com" }];
+    for (let i = 0; i < 20; i++) await receive({ from: staff });
+    expect(await receive({ from: staff })).toMatchObject([{ held: "staff" }]);
+    expect(await receive({ from: staff, automatic: "automatic_reply" })).toMatchObject([{ held: "automatic_reply" }]);
+    expect(await receive({ from: own, automatic: "automatic_reply" })).toMatchObject([{ held: "automatic_reply" }]);
+    expect(await receive({ from: own, automatic: "delivery_failure" })).toMatchObject([{ held: "delivery_failure" }]);
+  });
+
+  it("is held when it answers a ticket too: an out-of-office message doesn't reopen it", async () => {
+    await receive();
+    const [{ id }] = await tickets();
+    await changeTicket(acme, priya, id, { field: "status", value: "solved" });
+    const before = (await getTicket(acme, id))!;
+    expect(await receive({ subject: "Re: Where is my parcel [#1]", automatic: "automatic_reply" })).toMatchObject([{ held: "automatic_reply" }]);
+    expect(await getTicket(acme, id)).toEqual(before);
+  });
+
+  it("delivered twice is held once, even at the same moment, and says so", async () => {
+    const email = { messageId: "<away@example.com>", automatic: "automatic_reply" } as const;
+    const [[a], [b]] = await Promise.all([receive(email), receive(email)]);
+    expect([a.again, b.again].sort()).toEqual([false, true]);
+    expect(await receive(email)).toMatchObject([{ held: "automatic_reply", again: true, receipt: null }]);
+    expect(await heldRows()).toHaveLength(1);
+  });
+
+  it("shows as it was written, its gaps filled and cut as a ticket's, and that it came by email", async () => {
+    const text = "Away.\n\nOn Thu, 24 Dec 2026 at 10:02, Acme <acme@mail.chatnow.help> wrote:\n\n> Hello";
+    await receive({ automatic: "automatic_reply", text, subject: "Re: Hello [#7]" });
+    await receive({ automatic: "automatic_reply", text: "\u0000", subject: "", from: { name: null, address: "sam@example.com" } }, new Date(start.getTime() + 1));
+    const [second, first] = await heldRows(acme, new Date(start.getTime() + 1));
+    expect(await openHeldMessage(acme, owner, first.id, start)).toMatchObject({
+      message: { subject: "Re: Hello [#7]", senderName: "Tom Baker", senderEmail: "tom@example.com", body: text, byEmail: true, daysLeft: 14 },
+    });
+    // No name: the list has the address alone.
+    expect(await openHeldMessage(acme, owner, second.id, start)).toMatchObject({
+      message: { subject: "(No subject)", senderName: "", senderEmail: "sam@example.com", body: "(No message)" },
+    });
+  });
+});
+
+describe("a held email with half an emoji", () => {
+  it("is held, and let through, like any other", async () => {
+    const half = "Away \ud83d";
+    expect(await receive({ automatic: "automatic_reply", subject: half, text: half, from: { name: half, address: "tom@example.com" }, answers: [half] })).toMatchObject([{ held: "automatic_reply" }]);
+    const [{ id }] = await heldRows();
+    expect(await ticketFromHeldMessage(acme, owner, id, start)).toMatchObject({ ok: true, ticketId: expect.any(String) });
+  });
+});
+
+describe("too many emails from one sender", () => {
+  /** As if everything so far had come this much earlier. */
+  async function earlier(ms: number) {
+    const by = sql`${ms} * interval '1 millisecond'`;
+    await acme.update(message).set({ createdAt: sql`${message.createdAt} - ${by}` });
+    await acme.update(heldMessage).set({ receivedAt: sql`${heldMessage.receivedAt} - ${by}` });
+  }
+
+  it("are held from the 21st in an hour, tickets and replies alike, until the hour has passed", async () => {
+    await receive({}, new Date());
+    for (let i = 2; i <= 19; i++) await receive({ subject: i % 2 ? "Re: [#1]" : "Another" }, new Date());
+    expect(await receive({ subject: "Re: [#1]" }, new Date())).toMatchObject([{ held: null, joined: true }]);
+    expect(await receive({}, new Date())).toMatchObject([{ held: "too_many", receipt: null }]);
+    expect(await receive({ subject: "Re: [#1]", from: { name: "Tom", address: "TOM@example.com" } }, new Date())).toMatchObject([{ held: "too_many" }]);
+    // Anyone else's still arrive, and so do the sender's at another workspace.
+    expect(await receive({ from: { name: "Sam", address: "sam@example.com" } }, new Date())).toMatchObject([{ held: null }]);
+    expect(await receive({ to: ["bolt@mail.chatnow.help"] }, new Date())).toMatchObject([{ held: null }]);
+
+    await earlier(HOUR - 60_000);
+    expect(await receive({}, new Date())).toMatchObject([{ held: "too_many" }]);
+    await earlier(61_000);
+    expect(await receive({}, new Date())).toMatchObject([{ held: null }]);
+  });
+
+  it("are counted with the ones held, so that a loop stays stopped", async () => {
+    for (let i = 0; i < 20; i++) await receive({ automatic: "automatic_reply" }, new Date());
+    expect(await receive({}, new Date())).toMatchObject([{ held: "too_many" }]);
+  });
+
+  it("are counted once each: one let through isn't a new one", async () => {
+    for (let i = 0; i < 10; i++) await receive({ automatic: "automatic_reply" }, new Date());
+    for (const { id } of await heldRows(acme, new Date())) await ticketFromHeldMessage(acme, owner, id);
+    for (let i = 0; i < 10; i++) expect(await receive({}, new Date())).toMatchObject([{ held: null }]);
+    expect(await receive({}, new Date())).toMatchObject([{ held: "too_many" }]);
+  });
+
+  it("can't get past the limit by arriving together", async () => {
+    for (let i = 0; i < 18; i++) await receive({}, new Date());
+    const all = await Promise.all([1, 2, 3, 4].map(() => receive({}, new Date())));
+    expect(all.filter(([email]) => email.held === "too_many")).toHaveLength(2);
+  });
+
+  it("don't count typed-in tickets or web form requests", async () => {
+    await receive({}, new Date());
+    const [{ customerId }] = await tickets();
+    const [{ id: ticketId }] = await tickets();
+    await acme.insert(message).values(Array.from({ length: 30 }, () => ({ ticketId, customerId, addedBy: "u-priya", body: "Typed in" })));
+    expect(await receive({}, new Date())).toMatchObject([{ held: null }]);
+  });
+});
+
+describe("Make a ticket on a held email", () => {
+  const away = { automatic: "automatic_reply", text: "Yes, it is.\n\n> Is this the right address?" } as const;
+  /** Holds one, and presses the button. */
+  async function letThrough(values: Partial<IncomingEmail> = {}) {
+    await receive({ ...away, ...values });
+    const [{ id }] = await heldRows();
+    const result = await ticketFromHeldMessage(acme, owner, id, start);
+    if (!result.ok) throw new Error("refused");
+    expect(result.receipt).toBeNull();
+    expect(await heldRows()).toEqual([]);
+    return { id, ticketId: result.ticketId! };
+  }
+
+  it("makes a new ticket that came by email, with both history lines and no receipt", async () => {
+    const { id, ticketId } = await letThrough();
+    expect(await getTicket(acme, ticketId)).toMatchObject({
+      number: 1,
+      subject: "Where is my parcel",
+      status: "new",
+      source: "email",
+      customer: { email: "tom@example.com", name: "Tom Baker" },
+      thread: [
+        // It answers no ticket, so it is kept whole.
+        { kind: "message", body: away.text, addedBy: null, byEmail: true },
+        { kind: "created", customer: "Tom Baker" },
+        { kind: "let_through", actorId: "u-priya" },
+      ],
+    });
+    expect([mails, await acme.$count(outgoingEmail)]).toEqual([[], 0]);
+    // Pressed again: the same ticket.
+    expect(await ticketFromHeldMessage(acme, owner, id, start)).toEqual({ ok: true, ticketId, receipt: null });
+    expect(await deleteHeldMessage(acme, owner, id, start)).toEqual({ ok: true, ticketId });
+    expect(await tickets()).toHaveLength(1);
+  });
+
+  it("joins the ticket it answers when it is from that ticket's customer, and reopens it", async () => {
+    const [{ receipt }] = await receive();
+    const [{ id }] = await tickets();
+    const [ours] = await acme.select().from(outgoingEmail);
+    expect(receipt?.id).toBe(ours.id);
+    await changeTicket(acme, priya, id, { field: "status", value: "pending" });
+    const { ticketId } = await letThrough({ subject: "Out of office", answers: [ours.mailMessageId] });
+    expect(ticketId).toBe(id);
+    const joined = (await getTicket(acme, id))!;
+    expect(joined.status).toBe("open");
+    expect(joined.thread.slice(-2)).toMatchObject([
+      { kind: "message", body: "Yes, it is.", byEmail: true },
+      { kind: "changed", customer: "Tom Baker", field: "status", from: "pending", to: "open" },
+    ]);
+    expect(joined.thread.some((entry) => entry.kind === "let_through")).toBe(false);
+    expect([(await tickets()).length, mails.length]).toEqual([1, 1]);
+  });
+
+  it("from anyone else makes a new ticket that names the one it answers", async () => {
+    await receive();
+    const { ticketId } = await letThrough({ subject: "Re: Where is my parcel [#1]", from: { name: "Priya", address: "priya@example.com" } });
+    expect(await getTicket(acme, ticketId)).toMatchObject({
+      number: 2,
+      subject: "Where is my parcel",
+      thread: [
+        { kind: "message", body: "Yes, it is." },
+        { kind: "created" },
+        { kind: "in_reply_to", customer: "Priya", ticket: { number: 1 } },
+        { kind: "let_through", actorId: "u-priya" },
+      ],
+    });
+    expect(mails).toHaveLength(1);
+  });
+
+  it("delivered again afterwards changes nothing", async () => {
+    await letThrough({ messageId: "<once@example.com>" });
+    expect(await receive({ ...away, messageId: "<once@example.com>" })).toMatchObject([{ held: null, number: 1, again: true }]);
+    expect([(await tickets()).length, (await heldRows()).length]).toEqual([1, 0]);
+  });
+
+  it("works for one with only a formatted version, no name and a very long Message-ID", async () => {
+    const values = { messageId: `<${"x".repeat(2_000)}@example.com>`, from: { name: null, address: "sam@example.com" }, text: "", html: "<p>Hello <b>there</b></p>" };
+    const { ticketId } = await letThrough(values);
+    expect(await getTicket(acme, ticketId)).toMatchObject({ customer: { name: "sam" }, thread: [{ body: "Hello there" }, {}, {}] });
+    expect(await receive({ ...away, ...values })).toMatchObject([{ again: true }]);
+  });
+});
+
+describe("a held email's 14 days", () => {
+  it("count down from 14, and then the daily job deletes it", async () => {
+    await receive({ automatic: "automatic_reply" });
+    const at = (ms: number) => new Date(start.getTime() + ms);
+    expect((await heldRows(acme, at(13 * DAY))).map((row) => row.daysLeft)).toEqual([1]);
+    expect(await deleteExpiredHeldMessages(acme, at(14 * DAY - 1))).toBe(0);
+    expect(await heldRows(acme, at(14 * DAY))).toEqual([]);
+    expect(await deleteExpiredHeldMessages(acme, at(14 * DAY))).toBe(1);
   });
 });

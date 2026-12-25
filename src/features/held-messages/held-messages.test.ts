@@ -152,6 +152,7 @@ describe("opening a held message", () => {
         receivedAt: start,
         daysLeft: 7,
         body: "It was due on Monday.\nIs it lost?",
+        byEmail: false,
       },
     });
   });

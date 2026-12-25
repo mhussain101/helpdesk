@@ -377,10 +377,13 @@ const answering = (messageId: string | null | undefined): Record<string, string>
 /** The sender name, until Settings can change it. */
 const senderNameOf = (workspace: { name: string }) => oneLine(`${workspace.name} Support`);
 
-/** Every email to a customer (baseline §1k "Wording for part 3a"): from the built-in address, its parts, then "Powered by ChatNow". */
+/**
+ * Every email to a customer (baseline §1k "Wording for part 3a"): from the built-in address, its parts, then "Powered by
+ * ChatNow". automatic: for one that goes by itself, the mark that tells other systems not to answer it (#150, RFC 3834).
+ */
 function customerEmail(
   workspace: MailingWorkspace,
-  email: { to: string; mailMessageId: string; subject: string; parts: Part[]; answers?: string | null },
+  email: { to: string; mailMessageId: string; subject: string; parts: Part[]; answers?: string | null; automatic?: "auto-replied" | "auto-generated" },
 ): Mail {
   const address = `${workspace.slug}@${MAIL_DOMAIN}`;
   const paragraph = (html: string) => `<p style="margin: 0 0 24px">${html}</p>`;
@@ -389,7 +392,7 @@ function customerEmail(
     from: sender(senderNameOf(workspace), address),
     replyTo: address,
     subject: email.subject,
-    headers: { "Message-ID": email.mailMessageId, ...answering(email.answers) },
+    headers: { "Message-ID": email.mailMessageId, ...answering(email.answers), ...(email.automatic && { "Auto-Submitted": email.automatic }) },
     text: [...email.parts.map((part) => (typeof part === "string" ? part : part.link)), `Powered by ChatNow: ${CHATNOW_URL}`].join("\n\n"),
     html:
       `<div style="font-family: ${escapeHtml(EMAIL_FONT)}; font-size: 16px; line-height: 1.5; max-width: 600px">` +
@@ -423,6 +426,7 @@ function confirmEmail(
   const name = senderNameOf(workspace);
   return customerEmail(workspace, {
     ...request,
+    automatic: "auto-generated",
     subject: `Confirm your request to ${name}`,
     parts: [
       `You wrote to ${name} about "${oneLine(request.subject)}". Confirm your email address to send your request:`,
@@ -438,6 +442,7 @@ function receiptEmail(
 ): Mail {
   return customerEmail(workspace, {
     ...about,
+    automatic: "auto-replied",
     subject: `${about.source === "email" ? "Re: " : ""}${oneLine(about.subject)} [#${about.number}]`,
     parts: [
       "We've got your request and we'll reply by email.",
