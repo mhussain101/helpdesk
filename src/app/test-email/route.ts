@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { connection } from "next/server";
+import { HELD_REASON_LABELS } from "@/features/held-messages/held-messages";
 import { lastEmailNow, receiveNow } from "@/features/receiving/receive-now";
 import { escapeHtml } from "@/features/workspace-mail/workspace-mail";
+import { automaticKind } from "@/lib/automatic-mail";
 import { parseSender } from "@/lib/email-address";
 
 // The test page (#148): sends an email in without the mail service, which only calls production. What it sends is
@@ -12,7 +14,14 @@ import { parseSender } from "@/lib/email-address";
 const isOn = (env = process.env) => !env.VERCEL || env.VERCEL_ENV === "preview";
 const notFound = () => new Response("Not found", { status: 404 });
 
-type Fields = { from: string; to: string; subject: string; message: string; messageId: string; inReplyTo: string };
+type Fields = { from: string; to: string; subject: string; message: string; messageId: string; inReplyTo: string; kind: string };
+
+/** The kinds of email it can send (#150), each with the header that marks a real one. */
+const KINDS: { value: string; label: string; headers: Record<string, string> }[] = [
+  { value: "", label: "Ordinary email", headers: {} },
+  { value: "automatic_reply", label: HELD_REASON_LABELS.automatic_reply, headers: { "Auto-Submitted": "auto-replied" } },
+  { value: "delivery_failure", label: HELD_REASON_LABELS.delivery_failure, headers: { "Content-Type": "multipart/report; report-type=delivery-status" } },
+];
 
 export async function GET() {
   // Per request, never at build time: each email has its own Message-ID.
@@ -25,6 +34,7 @@ export async function GET() {
     message: "It was due on Monday.",
     messageId: `<${randomUUID()}@example.com>`,
     inReplyTo: "",
+    kind: "",
   });
 }
 
@@ -39,6 +49,7 @@ export async function POST(request: Request) {
     message: field("message"),
     messageId: field("messageId"),
     inReplyTo: field("inReplyTo").trim(),
+    kind: field("kind"),
   };
   const to = fields.to.split(",").map((address) => address.trim());
   // As an email app's Reply does, it names the email it answers in its headers (#149).
@@ -46,22 +57,33 @@ export async function POST(request: Request) {
   if (fields.inReplyTo && answers.length === 0) {
     return page(fields, ["Not sent: that workspace has no such ticket, or it has no email to reply to."]);
   }
+  const from = parseSender(fields.from);
+  const headers = KINDS.find(({ value }) => value === fields.kind)?.headers ?? {};
   const received = await receiveNow({
     messageId: fields.messageId,
     to,
-    from: parseSender(fields.from),
+    from,
     subject: fields.subject,
     text: fields.message,
     html: "",
     answers,
+    automatic: automaticKind({ headers, address: from.address, attachmentTypes: [] }),
   });
-  const outcomes = received.map(({ number, workspace, joined, again, receipt }) =>
-    again
+  const outcomes = received.map((email) => {
+    const { workspace, again, receipt } = email;
+    if (email.held) {
+      const reason = HELD_REASON_LABELS[email.held];
+      return again
+        ? `Already held in ${workspace.name} from this email: ${reason}. Nothing new was held or sent.`
+        : `Held in ${workspace.name}: ${reason}. Nothing was sent.`;
+    }
+    const { number, joined } = email;
+    return again
       ? `Ticket #${number} in ${workspace.name} was already made from this email. Nothing new was made or sent.`
       : joined
         ? `Reply added to ticket #${number} in ${workspace.name}. A reply gets no receipt.`
-        : `Ticket #${number} made in ${workspace.name}. ${receipt ? "Its receipt is being sent." : "No receipt: today's limit is used up."}`,
-  );
+        : `Ticket #${number} made in ${workspace.name}. ${receipt ? "Its receipt is being sent." : "No receipt: today's limit is used up."}`;
+  });
   return page(fields, outcomes.length > 0 ? outcomes : ["Dropped: no workspace has that address, or From has no email address. Nothing was made or sent."]);
 }
 
@@ -75,7 +97,7 @@ function page(fields: Fields, outcomes: string[] = []): Response {
 <meta name="viewport" content="width=device-width">
 <meta name="robots" content="noindex">
 <title>Send a test email in</title>
-<style>body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem } input, textarea { font: inherit; width: 100%; box-sizing: border-box }</style>
+<style>body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem } input, textarea, select { font: inherit; width: 100%; box-sizing: border-box }</style>
 </head>
 <body>
 <h1>Send a test email in</h1>
@@ -87,6 +109,9 @@ ${input("to", "To", "A workspace's address, such as acme@mail.chatnow.help. Seve
 ${input("subject", "Subject")}
 <p><label for="message">Message</label><br><textarea id="message" name="message" rows="8">\n${escapeHtml(fields.message)}</textarea></p>
 ${input("inReplyTo", "In reply to ticket #", "A ticket's number, such as 2, to answer its last email. Empty for a new email.")}
+<p><label for="kind">Kind of email</label><br><select id="kind" name="kind">${KINDS.map(
+    ({ value, label }) => `<option value="${value}"${value === fields.kind ? " selected" : ""}>${label}</option>`,
+  ).join("")}</select></p>
 ${input("messageId", "Message-ID", "Send again without changing it to deliver the same email twice.")}
 <p><button>Send</button> <a href="/test-email">Start a new email</a></p>
 </form>

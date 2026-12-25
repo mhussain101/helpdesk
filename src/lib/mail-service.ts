@@ -3,6 +3,7 @@
 // of the app has a Mailer, and an IncomingEmail for each email that was sent to us (#148).
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { automaticKind, headerValues } from "./automatic-mail";
 import { parseSender } from "./email-address";
 import type { IncomingEmail, Mailer } from "./mailer";
 
@@ -72,7 +73,8 @@ const receivedContent = z.object({
   text,
   html: text,
   message_id: text,
-  headers: z.record(z.string(), z.unknown()).nullish(),
+  headers: z.record(z.string(), z.unknown()).nullish().transform((value) => value ?? {}),
+  attachments: z.array(z.object({ content_type: text })).nullish().transform((value) => value ?? []),
   ...sentTo,
 });
 
@@ -102,28 +104,26 @@ export async function readWebhook(
   const content = receivedContent.parse(await response.json());
   const all = [delivery, content].flatMap(({ to, cc, bcc, received_for }) => [...to, ...cc, ...bcc, ...received_for]);
   // Only the header has the sender's name.
-  const header = content.headers?.from;
+  const [header] = headerValues(content.headers, "from");
+  const { address } = parseSender(content.from);
   return {
     state: "received",
     email: {
       messageId: content.message_id.trim() || id,
       to: [...new Set(all.map((address) => parseSender(address).address))],
-      from: { name: typeof header === "string" ? parseSender(header).name : null, address: parseSender(content.from).address },
+      from: { name: header === undefined ? null : parseSender(header).name, address },
       subject: content.subject,
       text: content.text,
       html: content.html,
-      answers: answeredBy(content.headers ?? {}),
+      answers: answeredBy(content.headers),
+      automatic: automaticKind({ headers: content.headers, address, attachmentTypes: content.attachments.map((part) => part.content_type) }),
     },
   };
 }
 
 /** The Message-IDs in an email's reply headers: In-Reply-To's, then References', which lists a thread oldest first. */
 function answeredBy(headers: Record<string, unknown>): string[] {
-  const idsIn = (name: string) =>
-    Object.entries(headers)
-      .filter(([key]) => key.toLowerCase() === name)
-      .flatMap(([, value]) => value)
-      .flatMap((value) => (typeof value === "string" ? (value.match(/<[^<>\s]+>/g) ?? []) : []));
+  const idsIn = (name: string) => headerValues(headers, name).flatMap((value) => value.match(/<[^<>\s]+>/g) ?? []);
   return [...new Set([...idsIn("in-reply-to"), ...idsIn("references").reverse()])];
 }
 

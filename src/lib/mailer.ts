@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import type { AutomaticKind } from "./automatic-mail";
 import { createServiceMailer } from "./mail-service";
 
 export type Mail = {
@@ -33,6 +34,8 @@ export type IncomingEmail = {
   html: string;
   /** The Message-IDs its reply headers name (#149), the email it answers first, then that one's own thread, latest first. */
   answers: string[];
+  /** What it is when a machine sent it (#150), or null. */
+  automatic: AutomaticKind | null;
 };
 
 /** Hands an email to the mail service, or throws. id: the service's own ID for it, when it gave one. */

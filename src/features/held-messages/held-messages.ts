@@ -1,11 +1,13 @@
 // Held messages (#147, EML-04, baseline §1k): what was sent in but hasn't become a ticket, which the owner reads, makes
-// a ticket of or deletes. For now they are web form requests whose sender hasn't confirmed them (src/features/web-form).
+// a ticket of or deletes: web form requests whose sender hasn't confirmed them (src/features/web-form), and emails that
+// shouldn't become a ticket by themselves (#150, src/features/receiving).
 // Every function takes the signed-in staff member's own workspace database (requireWorkspace) and refuses anyone but
 // the owner. A message counts only until its days are up, whether or not the daily job has deleted it yet.
 import { and, count, desc, eq, gt, isNull, lte } from "drizzle-orm";
 import { heldMessage, outgoingEmail, type HELD_REASONS } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isId } from "@/features/customers/customers";
+import { placeHeldEmail } from "@/features/receiving/receiving";
 import { askedPage } from "@/features/tickets/inbox-view";
 import { ticketFromRequest } from "@/features/tickets/tickets";
 import { recordAutomaticEmail, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
@@ -17,13 +19,21 @@ const PAGE_SIZE = 50;
 type HeldReason = (typeof HELD_REASONS)[number];
 
 /** Why a message is held, as the list and the open message say it (baseline §1k). */
-export const HELD_REASON_LABELS: Record<HeldReason, string> = { unconfirmed: "Waiting for the sender to confirm" };
+export const HELD_REASON_LABELS: Record<HeldReason, string> = {
+  unconfirmed: "Waiting for the sender to confirm",
+  delivery_failure: "Delivery failure notice",
+  automatic_reply: "Automatic reply",
+  own_address: "From one of your own addresses",
+  staff: "From a staff member",
+  too_many: "Too many emails from this sender",
+};
 
 type By = { staffId: string; role: string };
 
 export type HeldRow = {
   id: string;
   subject: string;
+  /** Empty for an email whose sender gave none. */
   senderName: string;
   senderEmail: string;
   reason: HeldReason;
@@ -80,7 +90,8 @@ export async function heldList(db: WorkspaceDb, by: By, page: string | undefined
   };
 }
 
-export type OpenHeldMessage = HeldRow & { body: string };
+/** byEmail: it came by email, not from the web form. */
+export type OpenHeldMessage = HeldRow & { body: string; byEmail: boolean };
 
 export type OpenHeldResult =
   | { state: "held"; message: OpenHeldMessage }
@@ -100,21 +111,27 @@ export async function openHeldMessage(db: WorkspaceDb, by: By, id: string, now =
   if (!found) return { state: "gone" };
   const { ticketId, expiresAt, ...message } = found;
   if (ticketId) return { state: "ticket", ticketId };
-  return { state: "held", message: { ...message, daysLeft: daysLeft(expiresAt, now) } };
+  return { state: "held", message: { ...message, byEmail: message.reason !== "unconfirmed", daysLeft: daysLeft(expiresAt, now) } };
 }
 
 /**
  * Makes the ticket of a held message that is waiting, with its receipt, which the caller sends (sendReceipt): when its
  * sender confirms it, or, with `madeBy`, when that staff member lets it through, which the ticket's history then says.
+ * An email (#150) can join the ticket it answers instead, and never gets a receipt.
  * Call it in a transaction that has the message's row locked, so it makes one ticket at most. receipt: null past the
  * day's limit (#145).
  */
 export async function ticketFromHeld(
-  tx: Pick<WorkspaceDb, "select" | "insert" | "update" | "$count">,
+  tx: Pick<WorkspaceDb, "select" | "insert" | "update" | "$count" | "execute">,
   held: typeof heldMessage.$inferSelect,
   now: Date,
   madeBy: string | null = null,
 ): Promise<{ ticketId: string; number: number; receipt: EmailToSend | null }> {
+  if (held.email) {
+    const { id: ticketId, number } = await placeHeldEmail(tx, held.email, now, madeBy);
+    await tx.update(heldMessage).set({ ticketId }).where(eq(heldMessage.id, held.id));
+    return { ticketId, number, receipt: null };
+  }
   const { id: ticketId, number } = await ticketFromRequest(
     tx,
     { email: held.senderEmail, name: held.senderName, subject: held.subject, body: held.body },
@@ -141,7 +158,7 @@ type Refused = { ok: false; status: 403 };
 const refused: Refused = { ok: false, status: 403 };
 
 /**
- * "Make a ticket": makes the ticket its sender's confirming would have. One that is already a ticket gives that one,
+ * "Make a ticket": makes the ticket its sender's confirming would have, or an email's, had it never been held (#150). One that is already a ticket gives that one,
  * with nothing more to send. ticketId: null when the message is gone (owner, 25 Dec 2026: the list just shows without it).
  */
 export async function ticketFromHeldMessage(

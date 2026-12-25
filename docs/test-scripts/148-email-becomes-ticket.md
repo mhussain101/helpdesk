@@ -12,7 +12,8 @@ kept; an unfinished sign-up's address; the same email twice at once; emails cut 
 a formatted version; the 200 automatic emails a day, past which the ticket is made with no receipt; and calls that aren't
 signed by the mail service, or were signed more than 5 minutes ago, refused.
 
-A customer's answer to a receipt or a reply joins its ticket (#149). Until #150, an out-of-office message makes a ticket too.
+A customer's answer to a receipt or a reply joins its ticket (#149). An out-of-office message, or an email from the owner's own
+address, is held instead (#150).
 
 ## TC-148-01 — An email becomes a ticket, and its sender gets one receipt
 Type: Playwright
@@ -55,7 +56,7 @@ Type: Manual only
 
 Preconditions: The live site, after the owner has switched on receiving for mail.chatnow.help in Resend, made the webhook
 and added its signing secret in Vercel. A verified workspace there, and a mailbox on Gmail, Outlook or an iPhone whose
-sender name has an accent or an emoji, if you can.
+sender name has an accent or an emoji, if you can. Not the address you sign in with: that one is held (#150).
 
 Steps:
 1. From that mailbox, send an email with a picture in its signature to <subdomain>@mail.chatnow.help. Note the time.

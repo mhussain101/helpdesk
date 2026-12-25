@@ -94,7 +94,8 @@ export function HeldMessageRow({ row, href, selected, place, timezone }: { row: 
           </time>
         </span>
         <span className="truncate text-[13px] text-muted">
-          {row.senderName} · {row.senderEmail}
+          {row.senderName && `${row.senderName} · `}
+          {row.senderEmail}
         </span>
         <span className="text-[13px] text-ink">{HELD_REASON_LABELS[row.reason]}</span>
         <span className="text-[13px] text-muted">Deleted for good {goneIn(row.daysLeft)}</span>

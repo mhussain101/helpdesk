@@ -921,6 +921,11 @@ still being settled.
   own addresses, email from a staff member's address (reason "From a staff member": creating tickets by forwarding
   waits until customers ask), and a sender past 20 emails in an hour (a loop). No receipt is ever sent in answer to
   held or automatic mail.
+  *(Owner, 25 Dec, #150: "Automatic reply" is any email whose headers mark it as automatic or as bulk: out-of-office
+  replies, systems' notifications and most newsletters. One marked only as a mailing list still becomes a ticket, because
+  Google Groups puts that mark on every customer email it forwards. Every email from a sender counts towards the 20, held
+  ones too, so a loop stays stopped. The receipt and the web form's confirm email carry the standard mark
+  "Auto-Submitted", so that other systems don't answer them; agents' replies don't.)*
 - **No automatic spam filter in Release 3.** Resend gives no spam score, and mail forwarded from Gmail or
   Microsoft 365 is already filtered; "Mark as spam" is the tool. A filter is a Go-live question (Amazon SES has one).
 

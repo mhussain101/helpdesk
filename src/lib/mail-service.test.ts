@@ -192,6 +192,7 @@ describe("a received email", () => {
         text: "It was due on Monday.",
         html: "<p>It was due on <strong>Monday</strong>.</p>",
         answers: [],
+        automatic: null,
       },
     });
     const [url, init] = fetchMock.mock.calls[0];
@@ -210,6 +211,17 @@ describe("a received email", () => {
   it("names none when its reply headers have no Message-ID in them", async () => {
     const headers = { "in-reply-to": "your email of Monday", references: null };
     expect(await read(webhook(RECEIVED), answers({ ...CONTENT, headers }))).toMatchObject({ email: { answers: [] } });
+  });
+
+  it("says when it is automatic, by its headers, its sender or the report it carries", async () => {
+    const automatic = async (values: object) => {
+      const call = await read(webhook(RECEIVED), answers({ ...CONTENT, ...values }));
+      return call.state === "received" && call.email.automatic;
+    };
+    expect(await automatic({ headers: { "auto-submitted": "auto-replied" } })).toBe("automatic_reply");
+    expect(await automatic({ from: "Mail Delivery Subsystem <mailer-daemon@example.com>" })).toBe("delivery_failure");
+    expect(await automatic({ attachments: [{ id: "1", content_type: "message/delivery-status" }, { id: "2", content_type: null }] })).toBe("delivery_failure");
+    expect(await automatic({ attachments: null })).toBeNull();
   });
 
   it("can have gaps: no name, subject, text, HTML or Message-ID", async () => {

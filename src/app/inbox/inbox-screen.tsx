@@ -354,7 +354,12 @@ function HeldMessagePage({ message, place, authors, timezone, back }: { message:
         </div>
         <h1 className={`${title} [overflow-wrap:anywhere]`}>{message.subject}</h1>
         <p className="text-sm text-ink [overflow-wrap:anywhere]">
-          <span className="font-semibold">{message.senderName}</span> · {message.senderEmail}
+          {message.senderName && (
+            <>
+              <span className="font-semibold">{message.senderName}</span> ·{" "}
+            </>
+          )}
+          {message.senderEmail}
         </p>
         <p className="text-[13px] text-muted">
           <span className="text-ink">{HELD_REASON_LABELS[message.reason]}</span> · Deleted for good {goneIn(message.daysLeft)}
@@ -363,8 +368,8 @@ function HeldMessagePage({ message, place, authors, timezone, back }: { message:
       <div className="border-t border-line pt-5">
         <Message
           as="div"
-          entry={{ kind: "message", type: "customer", id: message.id, body: message.body, addedBy: null, at: message.receivedAt, delivery: null, byEmail: false }}
-          customer={message.senderName}
+          entry={{ kind: "message", type: "customer", id: message.id, body: message.body, addedBy: null, at: message.receivedAt, delivery: null, byEmail: message.byEmail }}
+          customer={message.senderName || message.senderEmail}
           came={CAME.web_form}
           authors={authors}
           timezone={timezone}

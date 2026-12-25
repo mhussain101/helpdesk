@@ -156,6 +156,7 @@ describe("sending a request", () => {
       from: "Acme Support <acme@mail.chatnow.help>",
       replyTo: "acme@mail.chatnow.help",
       subject: "Confirm your request to Acme Support",
+      headers: { "Auto-Submitted": "auto-generated" },
       text:
         `You wrote to Acme Support about "Where is "it" <b>". Confirm your email address to send your request:\n\n${link}\n\n` +
         "The link works for 7 days, once. If this wasn't you, ignore this email and nothing is sent.\n\nPowered by ChatNow: https://chatnow.help",

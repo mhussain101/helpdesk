@@ -215,12 +215,14 @@ export async function ticketFromRequest(
 /**
  * Makes a ticket of a customer's email (#148): New, Normal and Unassigned, for the customer with this address (in lower
  * case), who stays as they are, or a new one with this name. inReplyTo: the number of the ticket it answered but
- * couldn't join (#149), which gets a history line. Call it in a transaction.
+ * couldn't join (#149), which gets a history line. madeBy: the staff member who let it through from the Held list (#150),
+ * who gets the last one. Call it in a transaction.
  */
 export async function ticketFromEmail(
   tx: Writing,
   email: { address: string; name: string; subject: string; body: string; mailMessageId: string },
   inReplyTo: number | null = null,
+  madeBy: string | null = null,
 ): Promise<{ id: string; number: number }> {
   const customerId = await customerFor(tx, email.address, email.name);
   const made = await insertTicket(
@@ -230,6 +232,7 @@ export async function ticketFromEmail(
     email.mailMessageId,
   );
   if (inReplyTo !== null) await tx.insert(ticketEvent).values({ ticketId: made.id, customerId, kind: "in_reply_to", toValue: String(inReplyTo) });
+  if (madeBy) await tx.insert(ticketEvent).values({ ticketId: made.id, actorId: madeBy, kind: "let_through" });
   return made;
 }
 
