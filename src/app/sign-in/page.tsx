@@ -11,7 +11,7 @@ import { SubdomainForm } from "./subdomain-form";
 
 export const metadata: Metadata = { title: "Sign in · ChatNow" };
 
-type Search = Promise<{ verified?: string; email?: string; error?: string }>;
+type Search = Promise<{ verified?: string; email?: string; error?: string; moved?: string }>;
 
 export default function SignInPage({ searchParams }: { searchParams: Search }) {
   return (
@@ -25,7 +25,7 @@ export default function SignInPage({ searchParams }: { searchParams: Search }) {
 async function SignIn({ searchParams }: { searchParams: Search }) {
   // Which site depends on the request: render it per request, never at build time.
   await connection();
-  const { verified, email, error } = await searchParams;
+  const { verified, email, error, moved } = await searchParams;
   const notice =
     verified === "1"
       ? "Email address verified"
@@ -35,5 +35,7 @@ async function SignIn({ searchParams }: { searchParams: Search }) {
   const site = await currentSite();
   if (site.kind === "root") return <SubdomainForm domain={addressDomain()} email={email ?? ""} notice={notice} />;
   if (!(await helpdeskExists(await getDb(), site.subdomain))) redirect("/no-helpdesk");
-  return <SignInForm email={email ?? ""} notice={notice} preview={deployment().preview} />;
+  // Straight after a change of subdomain (#152), which signed everyone out.
+  const movedNotice = moved === "1" ? `Your subdomain is now ${site.subdomain}. Sign in to carry on.` : undefined;
+  return <SignInForm email={email ?? ""} notice={movedNotice ?? notice} preview={deployment().preview} />;
 }

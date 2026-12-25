@@ -12,7 +12,8 @@ export const fieldBox = (error: ReactNode) =>
   )}`;
 
 /** On a form inside the app: its fields are 40 px high, 44 px on a phone (DESIGN "Shape and depth"). */
-export const inAppFieldsClass = "[&_input]:h-10 max-md:[&_input]:h-11 [&_select]:h-10 max-md:[&_select]:h-11";
+export const inAppFieldsClass =
+  "[&_input]:h-10 max-md:[&_input]:h-11 [&_select]:h-10 max-md:[&_select]:h-11 [&_[data-suffixed]]:h-10 max-md:[&_[data-suffixed]]:h-11";
 
 export const labelClass = "text-sm font-semibold text-ink";
 
@@ -93,6 +94,7 @@ export function Field({
     // The edge and focus ring sit on the box around both, so the suffix reads as part of the field.
     box = (
       <div
+        data-suffixed
         className={`flex h-11.5 items-center gap-0.5 rounded-field bg-surface px-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-text ${fieldEdge(
           error,
         )}`}

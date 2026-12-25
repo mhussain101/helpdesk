@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { member, organization, user } from "@/db/schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
+import { helpdeskAt } from "@/features/tenancy/old-subdomains";
 
 export type UserWorkspace = { id: string; name: string; slug: string; role: string; timezone: string | null };
 
@@ -54,18 +55,22 @@ export type PublicWorkspace = {
 
 /**
  * The workspace a subdomain belongs to, for a visitor with no staff session (#141). Null when no workspace has it, and
- * for an unfinished sign-up's, which nobody has verified (nor has one held by a sign-up with a known email, #44).
+ * for an unfinished sign-up's, which nobody has verified (nor has one held by a sign-up with a known email, #44). A
+ * subdomain that its workspace left in the last 90 days still finds it (#152).
  */
 export async function findPublicWorkspace(
   deps: { db: Db; workspaces: WorkspaceDirectory },
   subdomain: string,
+  now = new Date(),
 ): Promise<PublicWorkspace | null> {
+  const current = await helpdeskAt(deps.db, subdomain, now);
+  if (!current) return null;
   const [workspace] = await deps.db
     .select({ id: organization.id, name: organization.name, slug: organization.slug })
     .from(organization)
     .innerJoin(member, eq(member.organizationId, organization.id))
     .innerJoin(user, eq(user.id, member.userId))
-    .where(and(eq(organization.slug, subdomain), eq(user.emailVerified, true)))
+    .where(and(eq(organization.slug, current), eq(user.emailVerified, true)))
     .limit(1);
   return workspace ? { workspace, openDb: () => deps.workspaces.open(workspace.id) } : null;
 }

@@ -349,7 +349,7 @@ describe("deleted tickets (#93)", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const result = await runDailyCleanup({ db, workspaces: createWorkspaceDirectory({ accounts: db, servers: { eu: server } }) });
 
-    expect(result).toEqual({ deletedSignUps: 1, idleSignOuts: 0, erasedTickets: 2, deletedHeldMessages: 0, failedWorkspaces: 1 });
+    expect(result).toEqual({ deletedSignUps: 1, releasedSubdomains: 0, idleSignOuts: 0, erasedTickets: 2, deletedHeldMessages: 0, failedWorkspaces: 1 });
     expect((await Promise.all(own.map(left))).map((l) => l.tickets)).toEqual([[], ["Old"], []]);
     expect(error).toHaveBeenCalledExactlyOnceWith(expect.any(String), "w-bolt", expect.stringContaining("Neon is down"));
     error.mockRestore();
@@ -366,6 +366,6 @@ describe("the daily cleanup", () => {
 
     at(7 * DAY + MINUTE);
     const workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu: memoryServer() } });
-    expect(await runDailyCleanup({ db, workspaces })).toEqual({ deletedSignUps: 1, idleSignOuts: 1, erasedTickets: 0, deletedHeldMessages: 0, failedWorkspaces: 0 });
+    expect(await runDailyCleanup({ db, workspaces })).toEqual({ deletedSignUps: 1, releasedSubdomains: 0, idleSignOuts: 1, erasedTickets: 0, deletedHeldMessages: 0, failedWorkspaces: 0 });
   });
 });

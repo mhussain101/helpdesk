@@ -550,7 +550,9 @@ https://claude.ai/artifact/Wom8ubjh2ytdFfTvzYg1mc. The words on these screens ar
   needs the person's password; everything else keeps the side sheet or an Undo.
 - **Change subdomain** is the only one in 3a: the paragraph, "New subdomain" (sign-up's subdomain field, with the
   Available / Taken pill and the address written out under it) and "Your password". At the limit of 2 changes in
-  30 days it shows only the limit sentence as a plain-information box and an outline **Close** button.
+  30 days it shows only the limit sentence as a plain-information box and an outline **Close** button. The owner's current
+  subdomain is an error under the field with no pill. While the change runs the button reads "Changing subdomain", and
+  Escape and Cancel do nothing. A locked account is a `danger` box above the fields (#152).
 - After the change the owner is on the new address's sign-in page, with a `success` box above the form: "Your
   subdomain is now acme-help. Sign in to carry on."
 

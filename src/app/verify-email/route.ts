@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getDb } from "@/db/client";
 import { verifyLink, PENDING_COOKIE } from "@/features/auth/verification";
-import { deployment, PREVIEW_WORKSPACE_COOKIE, workspaceOrigin } from "@/features/tenancy/site";
+import { deployment, previewWorkspaceCookie, workspaceOrigin } from "@/features/tenancy/site";
 import { getWorkspaceDirectory } from "@/features/workspaces/directory";
 import { getAuth } from "@/lib/auth";
 
@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
   if (result.status !== "invalid") response.cookies.delete(PENDING_COOKIE);
   // A preview has no subdomains: it remembers the workspace instead, on its own address.
   if (here.preview && result.status !== "invalid" && result.subdomain) {
-    response.cookies.set(PREVIEW_WORKSPACE_COOKIE, result.subdomain, { httpOnly: true, sameSite: "lax", secure: true, path: "/" });
+    response.cookies.set(previewWorkspaceCookie(result.subdomain));
   }
   return response;
 }

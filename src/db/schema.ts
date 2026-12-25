@@ -159,6 +159,23 @@ export const workspaceDatabase = pgTable("workspace_database", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// Each change of a workspace's subdomain (#152, baseline §1g, §1k), kept by features/tenancy/old-subdomains. For 90 days
+// from changedAt, oldSubdomain takes people to the workspace's subdomain of the day, receives its email and is nobody
+// else's to take; then the daily cleanup deletes the row. The rows of the last 30 days are also the count of changes, so
+// a switch back leaves the older row where it is.
+export const subdomainChange = pgTable(
+  "subdomain_change",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    oldSubdomain: text("old_subdomain").notNull(),
+    changedAt: timestamp("changed_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("subdomain_change_old_subdomain_idx").on(t.oldSubdomain), index("subdomain_change_workspace_id_idx").on(t.workspaceId)],
+);
+
 // Which browser signed up. The cookie holds a random secret; only its SHA-256 hash is stored here.
 // The verification link signs a browser in only if its cookie matches a row for the user in the link.
 // existingAccount: this browser signed up with an email that already had an account (#6). It sees the same

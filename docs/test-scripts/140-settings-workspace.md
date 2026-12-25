@@ -3,7 +3,8 @@ Release: R3 · Requirements: baseline §1g, §1k
 
 The owner gets Settings: a cog at the bottom of the rail, above the avatar (the first item under More on a phone). It
 opens a full page with its own menu and no tickets on screen. Its Workspace page changes the workspace's name and
-timezone, with sign-up's rules and errors, and shows the subdomain and the data region, which can't be edited there.
+timezone, with sign-up's rules and errors, and shows the subdomain and the data region, which aren't fields. "Change
+subdomain" beside the subdomain opens a dialog (#152).
 The new name shows at once in the avatar menu. Under 1024 px one pane shows at a time: the menu, then the page.
 
 The integration tests cover the name's rules (2 to 60 characters, trimmed), the timezone's, that a save changes
@@ -20,7 +21,7 @@ A computer browser about 1280 px wide.
 
 Steps:
 1. Sign in. Click the cog at the bottom of the rail, above your avatar.
-2. Look at Subdomain and Data region, and try to click into them.
+2. Look at Subdomain and Data region, and try to click into their boxes.
 3. Choose another Timezone. Empty Workspace name, type `x` and click "Save changes".
 4. Type 61 letters as Workspace name and click "Save changes".
 5. Type `qa-r{N} Renamed` as Workspace name and click "Save changes". Open the avatar menu.
@@ -31,8 +32,8 @@ Steps:
 
 Expected: Step 1 opens a page with the cog highlighted; a menu with "Back to inbox", the title "Settings" and
 Workspace (highlighted); and the Workspace page beside it, with no tickets on screen. Step 2 shows
-qa-r{N}-tc14001.chatnow.help and the data region chosen at sign-up, with "Can't be changed" under the region; neither
-can be edited. Step 3 shows "Enter your workspace name" under Workspace name, puts the cursor in it, and keeps the x and
+qa-r{N}-tc14001.chatnow.help, with a "Change subdomain" button beside it, and the data region chosen at sign-up, with
+"Can't be changed" under it; neither box can be typed in. Step 3 shows "Enter your workspace name" under Workspace name, puts the cursor in it, and keeps the x and
 the timezone you chose. Step 4 shows "Use 60 characters or fewer" and keeps what you typed. Step 5 shows "Changes
 saved" above the first field, and the avatar menu shows the new name. Step 6 still shows the new name and timezone, without
 "Changes saved". Step 7 shows only the menu beside the rail. Step 8 opens the inbox, then a menu whose first item is

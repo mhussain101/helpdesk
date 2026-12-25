@@ -10,6 +10,7 @@ import { member, user } from "@/db/schema";
 import { customer, heldMessage, message, outgoingEmail, ticket, type HELD_REASONS, type HeldEmail } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { NAME_MAX } from "@/features/customers/customers";
+import { helpdeskAt } from "@/features/tenancy/old-subdomains";
 import { addCustomerReply, answeredTicket, emailOf, SUBJECT_MAX, ticketFromEmail, type Answering } from "@/features/tickets/tickets";
 import { recordAutomaticEmail, subdomainOfAddress, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
 import { findPublicWorkspace, type PublicWorkspace } from "@/features/workspaces/workspaces";
@@ -68,19 +69,27 @@ export async function receiveEmail(deps: ReceivingDeps, email: IncomingEmail, no
   if (!from) return [];
   const received: Received[] = [];
   for (const subdomain of new Set(email.to.map(subdomainOfAddress))) {
-    const found = subdomain && (await findPublicWorkspace({ db: deps.accounts, workspaces: deps.workspaces }, subdomain));
-    if (!found) continue;
+    const found = subdomain && (await findPublicWorkspace({ db: deps.accounts, workspaces: deps.workspaces }, subdomain, now));
+    // One sent to a workspace's old and new address alike (#152) is one email.
+    if (!found || received.some(({ workspace }) => workspace.id === found.workspace.id)) continue;
     const db = await found.openDb();
-    const reason = await reasonOf(deps.accounts, found.workspace, email, from);
+    const reason = await reasonOf(deps.accounts, found.workspace, email, from, now);
     received.push({ workspace: found.workspace, db, ...(await take(db, email, from, reason, now)) });
   }
   return received;
 }
 
 /** Why the email is held, the first reason that applies, but for too many from its sender: only its workspace knows how many. */
-async function reasonOf(accounts: Db, workspace: PublicWorkspace["workspace"], email: IncomingEmail, from: Sender): Promise<EmailHeldReason | null> {
+async function reasonOf(
+  accounts: Db,
+  workspace: PublicWorkspace["workspace"],
+  email: IncomingEmail,
+  from: Sender,
+  now: Date,
+): Promise<EmailHeldReason | null> {
   if (email.automatic) return email.automatic;
-  if (subdomainOfAddress(from.address) === workspace.slug) return "own_address";
+  const sentFrom = subdomainOfAddress(from.address);
+  if (sentFrom && (await helpdeskAt(accounts, sentFrom, now)) === workspace.slug) return "own_address";
   const [staff] = await accounts
     .select({ id: member.id })
     .from(member)

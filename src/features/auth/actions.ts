@@ -16,7 +16,9 @@ import { TAKEN, checkAddress } from "./workspace-address";
 import type { ResendStatus } from "./verification-email";
 import { PENDING_COOKIE } from "./verification";
 import { currentSite, helpdeskExists, NO_HELPDESK } from "@/features/tenancy/current-site";
-import { deployment, PREVIEW_WORKSPACE_COOKIE, workspaceOrigin } from "@/features/tenancy/site";
+import { helpdeskAt } from "@/features/tenancy/old-subdomains";
+import { openSignIn } from "@/features/tenancy/open-sign-in";
+import { PREVIEW_WORKSPACE_COOKIE } from "@/features/tenancy/site";
 
 export type SignUpState = {
   fieldErrors: FieldErrors;
@@ -64,6 +66,9 @@ export async function signInAction(_prev: SignInState, formData: FormData): Prom
   // Only this workspace's own staff, at its subdomain (#78).
   const site = await currentSite();
   if (site.kind !== "workspace") redirect("/sign-in");
+  // The workspace moved while this page was open (#152): on to its sign-in page, rather than a wrong password.
+  const current = await helpdeskAt(await getDb(), site.subdomain);
+  if (current && current !== site.subdomain) return openSignIn(current, { email });
   const result = await signIn({ auth: await getAuth(), headers: await headers(), db: await getDb(), subdomain: site.subdomain }, { email, password });
   if (!result.ok) {
     // Locked (#11): the form says so and offers a password reset.
@@ -83,14 +88,7 @@ export async function chooseSubdomainAction(_prev: ChooseSubdomainState, formDat
   const subdomain = String(formData.get("subdomain") ?? "").trim().toLowerCase();
   const email = String(formData.get("email") ?? "").trim();
   if (!(await helpdeskExists(await getDb(), subdomain))) return { subdomain, error: NO_HELPDESK };
-  const signInPath = `/sign-in${email ? `?email=${encodeURIComponent(email)}` : ""}`;
-  const here = deployment();
-  // A preview has no subdomains: it remembers the choice, and the workspace opens on the preview's own address.
-  if (here.preview) {
-    (await cookies()).set(PREVIEW_WORKSPACE_COOKIE, subdomain, { httpOnly: true, sameSite: "lax", secure: true, path: "/" });
-    redirect(signInPath);
-  }
-  redirect(`${workspaceOrigin(subdomain, here)}${signInPath}`);
+  return openSignIn(subdomain, email ? { email } : {});
 }
 
 /** On a preview: forget the remembered workspace, to choose another. Signs out of it too. */

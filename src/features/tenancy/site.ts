@@ -29,6 +29,10 @@ export function requestHost(headers: Headers): string | null {
 
 export const PREVIEW_WORKSPACE_COOKIE = "helpdesk_preview_workspace";
 
+/** The cookie by which a preview remembers this workspace. */
+export const previewWorkspaceCookie = (subdomain: string) =>
+  ({ name: PREVIEW_WORKSPACE_COOKIE, value: subdomain, httpOnly: true, sameSite: "lax", secure: true, path: "/" }) as const;
+
 export function siteFor(input: Deployment & { host: string | null; previewWorkspace?: string }): Site {
   const root = new URL(input.rootUrl).hostname;
   const name = (input.host ?? "").split(":")[0].toLowerCase();

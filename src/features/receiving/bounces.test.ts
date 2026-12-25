@@ -1,9 +1,9 @@
 // An email that couldn't be delivered (#151, EML-03, baseline §1k) against real Postgres: PGlite in memory, with a mail
 // service that takes every email and gives each its own ID.
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
-import { member, organization, user } from "@/db/schema";
+import { member, organization, subdomainChange, user } from "@/db/schema";
 import { outgoingEmail } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { addMessage, changeTicket, createTicket, deleteTicket, getTicket, inboxList, restoreTicket, type OpenTicket } from "@/features/tickets/tickets";
@@ -222,4 +222,18 @@ describe("an email that went by itself and couldn't be delivered", () => {
     expect(await open(id)).toEqual(before);
     expect(await acme.select({ kind: outgoingEmail.kind, state: outgoingEmail.state }).from(outgoingEmail)).toEqual([{ kind: "receipt", state: "bounced" }]);
   });
+});
+
+it("a bounce of an email sent from the old address, before a change of subdomain, still reaches its reply (#152)", async () => {
+  const id = await newTicket();
+  const email = await reply(id);
+  await accounts.update(organization).set({ slug: "acme-help" }).where(eq(organization.id, "w-acme"));
+  await accounts.insert(subdomainChange).values({ workspaceId: "w-acme", oldSubdomain: "acme", changedAt: new Date() });
+  try {
+    expect(await bounce(email)).toMatchObject({ workspace: { name: "Acme" }, to: "tom@example.com", again: false });
+    expect((await open(id)).status).toBe("open");
+  } finally {
+    await accounts.delete(subdomainChange);
+    await accounts.update(organization).set({ slug: "acme" }).where(eq(organization.id, "w-acme"));
+  }
 });

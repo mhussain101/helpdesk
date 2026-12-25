@@ -30,6 +30,9 @@ const WAITS_MS = [500, 1500];
 /** Past this, a "sending" email counts as failed: whatever was sending it has stopped. */
 const SENDING_FOR_MS = 60_000;
 
+/** The workspace's built-in address. */
+export const builtInAddress = (subdomain: string) => `${subdomain}@${MAIL_DOMAIN}`;
+
 /** The subdomain a built-in address belongs to, or null for an address that isn't one. */
 export function subdomainOfAddress(address: string): string | null {
   const [, subdomain, domain] = address.trim().toLowerCase().match(/^([^@]+)@([^@]+)$/) ?? [];
@@ -400,7 +403,7 @@ function customerEmail(
   workspace: MailingWorkspace,
   email: { to: string; mailMessageId: string; subject: string; parts: Part[]; answers?: string | null; automatic?: "auto-replied" | "auto-generated" },
 ): Mail {
-  const address = `${workspace.slug}@${MAIL_DOMAIN}`;
+  const address = builtInAddress(workspace.slug);
   const paragraph = (html: string) => `<p style="margin: 0 0 24px">${html}</p>`;
   return {
     to: email.to,
