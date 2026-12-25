@@ -91,7 +91,8 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
   const held = asksForHeld(asked) || heldId !== undefined ? await heldList(db, by, asked.page) : null;
   const openHeld = heldId === undefined ? null : await openHeldMessage(db, by, heldId);
   if (heldId !== undefined && !openHeld) notFound();
-  const heldView: InboxView & { page?: number } = { status: "held", sort: inboxView(asked).sort, page: held?.page };
+  const query = searchText(asked.q ?? "");
+  const heldView: InboxView & { page?: number; q: string } = { status: "held", sort: inboxView(asked).sort, page: held?.page, q: query };
   // It became a ticket, or is gone: the ticket, or the list, shows in its place (owner, 25 Dec 2026).
   if (openHeld?.state === "ticket") redirect(inboxHref(heldView, openHeld.ticketId));
   if (openHeld?.state === "gone") redirect(inboxHref(heldView));
@@ -101,7 +102,6 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
   const deleted = id === undefined || open ? null : await deletedTicket(db, id);
   const openCustomer = customerId === undefined ? null : await getCustomer(db, customerId);
   if ((id !== undefined && !open && !deleted) || (customerId !== undefined && !openCustomer)) notFound();
-  const query = searchText(asked.q ?? "");
   const staffByName = workspaceStaff(await getDb(), workspace.id);
   // Straight after onboarding a cookie names the sample ticket to reply to (#90); the sheet takes it as it opens.
   const sampleAsked = id !== undefined || openCustomer || message ? undefined : (await cookies()).get(SAMPLE_SHEET_COOKIE)?.value;
@@ -225,7 +225,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
           </EmptyState>
         )}
       </Pane>
-      <Pane kind="main" label={message ? message.subject : openCustomer ? customerName(openCustomer) : open ? open.subject : held ? "No message open" : "No ticket open"} itemOpen={Boolean(nowOpen || deleted)}>
+      <Pane kind="main" label={message ? message.subject : openCustomer ? customerName(openCustomer) : open ? open.subject : held && !deleted ? "No message open" : "No ticket open"} itemOpen={Boolean(nowOpen || deleted)}>
         {deleted && (
           // Under 1024 px the list, with its h1, is hidden.
           <div className="px-4 pt-4 md:px-6 md:pt-5 lg:hidden">
@@ -235,7 +235,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
         )}
         <DeletedBar id={id} deleted={deleted && { ...deleted, goneAt: { text: ticketTime(deleted.goneAt, timezone), iso: deleted.goneAt.toISOString() } }} />
         {message ? (
-          <HeldMessagePage message={message} place={{ sort: asked.sort, page: asked.page, open: true }} authors={authors} timezone={timezone} back={backToInbox} />
+          <HeldMessagePage message={message} place={{ sort: asked.sort, page: asked.page, q: asked.q, open: true }} authors={authors} timezone={timezone} back={backToInbox} />
         ) : openCustomer ? (
           <CustomerPage customer={openCustomer} inWorkspace={inWorkspace} staff={staff} back={{ label: "Back to inbox", href: inboxHref(view) }} />
         ) : open && panel ? (

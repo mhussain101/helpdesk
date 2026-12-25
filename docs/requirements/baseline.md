@@ -1056,7 +1056,7 @@ below stay. *(Held on 24 Dec: `docs/DESIGN.md` "Release 3a screens", and the blo
   "Emailed to tom@example.com". The first message is labelled "By email" or "From the web form". History lines:
   "Tom Baker replied, so status changed from Pending to Open" and "A reply couldn't be delivered, so status changed
   from Pending to Open".
-- **The Held list**: title "Held"; buttons "Make a ticket" and "Delete"; each row ends "Deleted for good in N
+- **The Held list**: called "Held" (in the Status menu, see "Where Held sits"); buttons "Make a ticket" and "Delete"; each row ends "Deleted for good in N
   days"; empty, "Nothing is held." Reasons: "Waiting for the sender to confirm", "Automatic reply", "Delivery
   failure notice", "From one of your own addresses", "From a staff member", "Too many emails from this sender".
 - **Settings, Workspace**: title "Settings"; menu "Workspace" and "Email"; "Back to inbox". Fields "Workspace

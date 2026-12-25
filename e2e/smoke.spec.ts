@@ -3360,8 +3360,12 @@ test("the owner reads held messages, makes a ticket of one and deletes another",
   await expect(message.getByText("About: Where is my parcel\nPlease help.")).toBeVisible();
   await expect(message.getByText("From the web form")).toBeVisible();
 
-  // Make a ticket opens the ticket, beside the list without the message, and sends Tom his receipt.
+  // Make a ticket opens the ticket, beside the list without the message, and sends Tom his receipt. A search stays.
+  await inbox.getByRole("searchbox", { name: "Search tickets and customers" }).fill("parcel");
+  await expect(page).toHaveURL(/\/inbox\/held\/[0-9a-f-]{36}\?status=held&q=parcel$/);
   await message.getByRole("button", { name: "Make a ticket" }).click();
+  await expect(page).toHaveURL(/\/inbox\/[0-9a-f-]{36}\?status=held&q=parcel$/);
+  await inbox.getByRole("search").getByRole("button", { name: "Clear search" }).click();
   await expect(page).toHaveURL(/\/inbox\/[0-9a-f-]{36}\?status=held$/);
   await expect(message.getByText(/^#2 · created .+ from the web form$/)).toBeVisible();
   const lines = message.getByRole("list", { name: "Conversation" }).getByRole("listitem");

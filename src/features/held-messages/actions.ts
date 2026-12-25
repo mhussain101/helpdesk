@@ -3,18 +3,19 @@
 import { refresh } from "next/cache";
 import { redirect, RedirectType } from "next/navigation";
 import { after } from "next/server";
+import { searchText } from "@/features/search/search-text";
 import { askedPage, inboxHref, inboxView } from "@/features/tickets/inbox-view";
 import { sendReceipt } from "@/features/workspace-mail/workspace-mail";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import { createMailer } from "@/lib/mailer";
 import { deleteHeldMessage, ticketFromHeldMessage } from "./held-messages";
 
-/** Where a held message's button is: the list's sort and page, as its URL has them, and whether that message is open. */
-export type HeldPlace = { sort?: string; page?: string; open: boolean };
+/** Where a held message's button is: the list's sort and page and any search, as its URL has them, and whether that message is open. */
+export type HeldPlace = { sort?: string; page?: string; q?: string; open: boolean };
 
 /** The Held list the button is in, with this ticket open or, for null, nothing. */
-const heldHref = ({ sort, page }: HeldPlace, ticketId: string | null) =>
-  inboxHref({ status: "held", sort: inboxView({ sort }).sort, page: askedPage(page) }, ticketId ?? undefined);
+const heldHref = ({ sort, page, q }: HeldPlace, ticketId: string | null) =>
+  inboxHref({ status: "held", sort: inboxView({ sort }).sort, page: askedPage(page), q: searchText(q ?? "") }, ticketId ?? undefined);
 
 /**
  * "Make a ticket" on a held message in the signed-in owner's own workspace (#147), as them: opens the ticket beside the

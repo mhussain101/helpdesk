@@ -26,7 +26,7 @@ Steps:
 2. Signed out, send three requests from the web form as Tom Baker with the customer's address: Subject `Cheap watches`,
    then `Where is my parcel`, then `Refund for order 1042`, each with a message of two lines. Don't open the emailed links.
 3. Sign in, choose Held as Status, and click the row Where is my parcel.
-4. Click "Make a ticket" above the message.
+4. Type `parcel` in the search box, then click "Make a ticket" above the message. Then click "Clear search" in the box.
 5. Check the customer's mailbox. Open the link in the confirm email about Where is my parcel.
 6. In the inbox, with Held still chosen, click "Delete" on the row Cheap watches.
 7. Open the link in the confirm email about Cheap watches.
@@ -40,7 +40,8 @@ no Sort menu, the list says "Nothing is held." and the main pane "No message ope
 three rows, Refund for order 1042 first and Cheap watches last, each with the time, "Tom Baker · <the customer's
 address>", "Waiting for the sender to confirm", "Deleted for good in 7 days", "Make a ticket" and a red "Delete"; the
 message opens with "Held ·" and its time, its subject as the title, the sender, the reason and the days left, both lines of the message and
-"From the web form". Step 4: ticket #2 opens beside the list, which has lost that row; under the message are "Tom Baker
+"From the web form". Step 4: ticket #2 opens with the search still there; clearing it brings back
+the Held list, which has lost that row; under the message are "Tom Baker
 created the ticket from the web form" and "<you> made the ticket from a held message". Step 5: one receipt, "Where is my
 parcel [#2]"; the link says "This request was already sent. Its reference is #2." Step 6: the row goes at once with no
 dialog, and no Undo. Step 7: "This link no longer works". Step 8: the message fills the screen, with "Back to inbox" above it and
