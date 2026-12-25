@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { Suspense } from "react";
 import { PublicPage } from "@/components/public-page";
 import { ButtonLink, Card, Strong } from "@/components/ui";
 import { openLink } from "@/features/web-form/open-link";
 import { publicWorkspace, requirePublicWorkspace } from "@/features/workspaces/public-workspace";
+import { countryFromHeaders, phoneCountries } from "@/lib/phone";
+import { OneMoreThing } from "./one-more-thing";
 
 type Props = { searchParams: Promise<{ token?: string | string[] }> };
 
@@ -30,7 +33,8 @@ export default function ConfirmPage({ searchParams }: Props) {
 
 async function Confirm({ searchParams }: Props) {
   const { workspace } = await requirePublicWorkspace();
-  const result = await openLink(await tokenOf(searchParams));
+  const token = await tokenOf(searchParams);
+  const result = await openLink(token);
   return (
     <PublicPage title={titles[result.state]} business={workspace.name}>
       <Card className="mt-6 md:mt-7">
@@ -53,6 +57,15 @@ async function Confirm({ searchParams }: Props) {
           </>
         )}
       </Card>
+      {result.state !== "gone" && (
+        <OneMoreThing
+          key={token}
+          ask={result.askPhone}
+          token={token}
+          countries={phoneCountries()}
+          country={countryFromHeaders(await headers())}
+        />
+      )}
     </PublicPage>
   );
 }

@@ -1,5 +1,6 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
@@ -9,7 +10,7 @@ import { getAuth, requestIp } from "@/lib/auth";
 import { createMailer } from "@/lib/mailer";
 import { createBotCheck } from "./bot-check";
 import { REQUEST_COOKIE, type SentRequest } from "./request-cookie";
-import { sendRequest, type RequestErrors, type RequestInput } from "./requests";
+import { saveRequestPhone, sendRequest, type RequestErrors, type RequestInput } from "./requests";
 
 /**
  * problem: a refusal that isn't about one field, for the top of the card. checks: how many bot checks this page's sends
@@ -57,4 +58,20 @@ export async function sendRequestAction(prev: RequestState, formData: FormData):
     path: "/contact",
   });
   redirect("/contact/check-email");
+}
+
+/** done: "saved" thanks them; "kept" only takes the card away, as they have a number by now. */
+export type RequestPhoneState = { values: { country: string; number: string }; error?: string; done?: "saved" | "kept" };
+
+/**
+ * "Save number" under "Request sent" (#146): saves it to the customer whose emailed link this is, at this subdomain's
+ * workspace. A link that has stopped working meanwhile shows its page again, which says so.
+ */
+export async function saveRequestPhoneAction(_prev: RequestPhoneState, formData: FormData): Promise<RequestPhoneState> {
+  const { openDb } = await requirePublicWorkspace();
+  const values = { country: String(formData.get("country") ?? ""), number: String(formData.get("number") ?? "") };
+  const result = await saveRequestPhone(await openDb(), String(formData.get("token") ?? ""), values);
+  if (result.state === "gone") refresh();
+  if (result.state === "saved" || result.state === "kept") return { values, done: result.state };
+  return { values, error: result.state === "invalid" ? result.error : undefined };
 }

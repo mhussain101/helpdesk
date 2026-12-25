@@ -3,10 +3,10 @@
 // their address is already a customer's, or that a limit (#145) kept their email from going. Every function takes the
 // workspace of the subdomain the page is at (requirePublicWorkspace), so a link works only there.
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, inArray, isNull, or } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { organization } from "@/db/schema";
-import { heldMessage, ticket } from "@/db/workspace-schema";
+import { customer, heldMessage, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { ticketFromHeld } from "@/features/held-messages/held-messages";
 import { parseNames } from "@/features/onboarding/onboarding";
@@ -20,6 +20,7 @@ import {
   type EmailToSend,
   type MailDeps,
 } from "@/features/workspace-mail/workspace-mail";
+import { INVALID_PHONE, parsePhone } from "@/lib/phone";
 import type { BotCheck } from "./bot-check";
 import { countSend } from "./ip-limit";
 
@@ -105,15 +106,20 @@ export type ConfirmResult =
   /** An old or unknown link. */
   | { state: "gone" };
 
+/** The request this emailed link is for, while the link works. */
+const linkedTo = (token: string, now: Date) => {
+  const hash = hashOf(token);
+  return and(or(eq(heldMessage.tokenHash, hash), eq(heldMessage.lateTokenHash, hash)), gt(heldMessage.expiresAt, now));
+};
+
 /** Opening the emailed link: the first time makes the ticket, and its receipt; after that it only says which ticket. */
 export async function confirmRequest(db: WorkspaceDb, token: string, now = new Date()): Promise<ConfirmResult> {
-  const hash = hashOf(token);
   return db.transaction(async (tx) => {
     // Locked, so of two openings at once the second waits and finds the ticket made.
     const [held] = await tx
       .select()
       .from(heldMessage)
-      .where(and(or(eq(heldMessage.tokenHash, hash), eq(heldMessage.lateTokenHash, hash)), gt(heldMessage.expiresAt, now)))
+      .where(linkedTo(token, now))
       .for("update");
     if (!held) return { state: "gone" as const };
     if (held.ticketId) {
@@ -123,6 +129,54 @@ export async function confirmRequest(db: WorkspaceDb, token: string, now = new D
     const { number, receipt } = await ticketFromHeld(tx, held, now);
     return { state: "sent" as const, number, email: held.senderEmail, receipt };
   });
+}
+
+/** The address that sent this link's request, once it is a ticket: null before that, and for an old or unknown link. */
+async function senderOf(db: WorkspaceDb, token: string, now: Date): Promise<string | null> {
+  const [found] = await db
+    .select({ email: heldMessage.senderEmail })
+    .from(heldMessage)
+    .where(and(linkedTo(token, now), isNotNull(heldMessage.ticketId)));
+  return found?.email ?? null;
+}
+
+/** The customer with the sender's address, while they have no phone number: by address, as staff may move the ticket to someone else. */
+const withoutPhone = (email: string) => and(eq(sql`lower(${customer.email})`, email), isNull(customer.phone));
+
+/** Whether the opened link's page shows "One more thing" (#146): on every opening, until its sender has a phone number. */
+export async function asksForPhone(db: WorkspaceDb, token: string, now = new Date()): Promise<boolean> {
+  const email = await senderOf(db, token, now);
+  return email !== null && (await db.$count(customer, withoutPhone(email))) > 0;
+}
+
+export type PhoneResult =
+  | { state: "saved" }
+  | { state: "invalid"; error: string }
+  /** They have a number by now, which stays (owner, 25 Dec 2026). */
+  | { state: "kept" }
+  /** An old or unknown link, or a request not confirmed yet. */
+  | { state: "gone" };
+
+/**
+ * "Save number" (#146): saves the phone number of the person who sent the link's request. An empty one is refused as an
+ * invalid one is (owner, 25 Dec 2026). It never replaces a saved number, so a link can't be used to change one.
+ */
+export async function saveRequestPhone(
+  db: WorkspaceDb,
+  token: string,
+  raw: { country: string; number: string },
+  now = new Date(),
+): Promise<PhoneResult> {
+  const email = await senderOf(db, token, now);
+  if (email === null) return { state: "gone" };
+  const parsed = parsePhone(raw.country, raw.number);
+  if (!parsed.ok || !parsed.phone) return { state: "invalid", error: INVALID_PHONE };
+  const saved = await db
+    .update(customer)
+    .set({ phone: parsed.phone, updatedAt: now })
+    .where(withoutPhone(email))
+    .returning({ id: customer.id });
+  return { state: saved.length > 0 ? "saved" : "kept" };
 }
 
 /** How long the daily job may spend on late confirm emails: with the mail service still down, each takes a while to fail. */
