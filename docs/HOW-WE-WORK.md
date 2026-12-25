@@ -67,6 +67,19 @@ Pick the model when you start the session. Mistakes in planning spread to every 
 starts, then stops before it can do anything. The check is made once per command, so stay on Fable until the planning
 session is done. The effort level and the other rows are a guide.
 
+## Old worktrees
+
+A worktree is a second copy of the project on your Mac that Claude makes to work on a ticket, 1 to 6 GB each. Once a
+batch has merged into `main`, the next Claude Code session you start in this project deletes its tickets' worktrees in
+the background and names them (`scripts/claude-hooks/clean-merged-worktrees.mts`, run by `.claude/settings.json`).
+GitHub Actions can't do this, because it can't reach your Mac.
+
+Only worktrees in `.claude/worktrees/` go, with their installed packages and local test data. Branches are kept. A
+worktree stays if it has uncommitted changes, commits made after its PR merged, a file such as `.env.local`, or a program
+running in it. The ones the Claude app made also stay: archive their session and the app handles them.
+
+To see what would go without deleting anything: `node scripts/claude-hooks/clean-merged-worktrees.mts --dry-run`.
+
 ## Release test run
 
 Before each release, a tester runs every case that passed on preview against production (https://chatnow.help),
