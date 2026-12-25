@@ -11,7 +11,7 @@ import { addMessage, changeCustomer, eraseDeletedTickets, deleteTicket, getTicke
 import { emailsUsedToday, sendReceipt } from "@/features/workspace-mail/workspace-mail";
 import type { Mail } from "@/lib/mailer";
 import type { BotCheckResult } from "./bot-check";
-import { confirmRequest, sendLateConfirmEmails, sendRequest, type RequestDeps, type Submission } from "./requests";
+import { asksForPhone, confirmRequest, saveRequestPhone, sendLateConfirmEmails, sendRequest, type RequestDeps, type Submission } from "./requests";
 
 const start = new Date("2026-12-24T09:00:00Z");
 const MINUTE = 60_000;
@@ -466,6 +466,92 @@ describe("the ticket", () => {
     const added = await addMessage(acme, { staffId: "u-aisha" }, id, { kind: "reply", body: "On its way", status: "open" }, now);
     expect(added).toMatchObject({ ok: true, email: { attempt: 1 } });
     expect(await emailsUsedToday(acme, now)).toBe(1);
+  });
+});
+
+describe("one more thing: the phone number", () => {
+  const number = { country: "GB", number: "020 7946 0000" };
+  const saved = "+442079460000";
+  const phones = async () => (await customers()).map(({ email, phone }) => ({ email, phone }));
+
+  it("is asked for once the request is confirmed, on every opening, until one is saved", async () => {
+    const token = await send();
+    expect(await asksForPhone(acme, token, start)).toBe(false);
+    expect(await saveRequestPhone(acme, token, number, start)).toEqual({ state: "gone" });
+    await open(token);
+    expect(await asksForPhone(acme, token, after(MINUTE))).toBe(true);
+    expect(await asksForPhone(acme, token, after(6 * DAY))).toBe(true);
+    expect(await saveRequestPhone(acme, token, number, after(6 * DAY))).toEqual({ state: "saved" });
+    expect(await phones()).toEqual([{ email: "tom@example.com", phone: saved }]);
+    expect(await asksForPhone(acme, token, after(6 * DAY))).toBe(false);
+  });
+
+  it("is asked of a known customer without one, whatever the case of their address, and never of one who has it", async () => {
+    await addCustomer(acme, { email: "tom@example.com", name: "Thomas B.", country: "GB", number: "" });
+    await addCustomer(acme, { email: "sam@example.com", name: "Sam Lee", country: "GB", number: "020 7946 0958" });
+    await acme.update(customer).set({ email: "Tom@Example.com" }).where(eq(customer.email, "tom@example.com"));
+    const toms = await send();
+    const sams = await send({ email: "sam@example.com" });
+    await open(toms);
+    await open(sams);
+    expect(await asksForPhone(acme, toms, after(MINUTE))).toBe(true);
+    expect(await asksForPhone(acme, sams, after(MINUTE))).toBe(false);
+    const [before] = await acme.select().from(customer).where(eq(customer.name, "Thomas B."));
+    const later = after(400 * DAY);
+    await acme.update(heldMessage).set({ expiresAt: after(500 * DAY) });
+    expect(await saveRequestPhone(acme, toms, number, later)).toEqual({ state: "saved" });
+    const [tomNow] = await acme.select().from(customer).where(eq(customer.id, before.id));
+    expect(tomNow).toEqual({ ...before, phone: saved, updatedAt: later });
+  });
+
+  it("refuses an invalid number or none, and saves nothing", async () => {
+    const token = await send();
+    await open(token);
+    const refused = { state: "invalid", error: "Enter a valid phone number" };
+    for (const bad of ["123", "not a number", "", "  "]) {
+      expect(await saveRequestPhone(acme, token, { country: "GB", number: bad }, after(MINUTE))).toEqual(refused);
+    }
+    expect(await saveRequestPhone(acme, token, { country: "XX", number: "020 7946 0000" }, after(MINUTE))).toEqual(refused);
+    expect(await phones()).toEqual([{ email: "tom@example.com", phone: null }]);
+  });
+
+  it("never replaces a number saved meanwhile, even at the same moment", async () => {
+    const token = await send();
+    await open(token);
+    const other = { country: "GB", number: "020 7946 0958" };
+    const results = await Promise.all([saveRequestPhone(acme, token, number, after(MINUTE)), saveRequestPhone(acme, token, other, after(MINUTE))]);
+    expect(results.map(({ state }) => state).sort()).toEqual(["kept", "saved"]);
+    const before = await phones();
+    expect(await saveRequestPhone(acme, token, other, after(MINUTE))).toEqual({ state: "kept" });
+    expect(await phones()).toEqual(before);
+  });
+
+  it("can't be saved with an old or made-up link, or at another workspace", async () => {
+    const token = await send();
+    await open(token);
+    for (const [db, link, at] of [
+      [acme, token, after(7 * DAY)],
+      [acme, "made-up", after(MINUTE)],
+      [acme, "", after(MINUTE)],
+      [bolt, token, after(MINUTE)],
+    ] as const) {
+      expect(await asksForPhone(db, link, at)).toBe(false);
+      expect(await saveRequestPhone(db, link, number, at)).toEqual({ state: "gone" });
+    }
+    expect(await phones()).toEqual([{ email: "tom@example.com", phone: null }]);
+  });
+
+  it("goes to the person who sent the request, though staff moved the ticket to another customer", async () => {
+    const token = await send();
+    await open(token);
+    await addCustomer(acme, { email: "sam@example.com", name: "Sam Lee", country: "GB", number: "" });
+    const [sam] = await acme.select().from(customer).where(eq(customer.email, "sam@example.com"));
+    await acme.update(ticket).set({ customerId: sam.id });
+    expect(await saveRequestPhone(acme, token, number, after(MINUTE))).toEqual({ state: "saved" });
+    expect((await phones()).sort((a, b) => a.email.localeCompare(b.email))).toEqual([
+      { email: "sam@example.com", phone: null },
+      { email: "tom@example.com", phone: saved },
+    ]);
   });
 });
 

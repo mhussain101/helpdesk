@@ -18,6 +18,7 @@ export function PhoneField({
   country,
   number,
   error,
+  hint,
   countryName = "country",
   numberName = "number",
 }: {
@@ -29,11 +30,14 @@ export function PhoneField({
   country: string;
   number: string;
   error?: string;
+  /** Help under the field, which an error takes the place of. */
+  hint?: string;
   countryName?: string;
   numberName?: string;
 }) {
   const [chosen, setChosen] = useState(country);
   const errorId = `${numberName}-error`;
+  const hintId = `${numberName}-hint`;
   return (
     <fieldset className="flex min-w-0 flex-col gap-1.5">
       <legend className="mb-1.5 flex w-full items-baseline justify-between gap-2">
@@ -85,10 +89,15 @@ export function PhoneField({
           autoComplete="tel-national"
           defaultValue={number}
           aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
+          aria-describedby={error ? errorId : hint ? hintId : undefined}
           className={`${fieldBox(error)} w-full flex-1`}
         />
       </div>
+      {hint && !error && (
+        <p id={hintId} className="text-[13px] text-muted">
+          {hint}
+        </p>
+      )}
       <div aria-live="polite">{error && <FieldError id={errorId}>{error}</FieldError>}</div>
     </fieldset>
   );

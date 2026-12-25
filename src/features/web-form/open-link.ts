@@ -4,11 +4,11 @@ import { cache } from "react";
 import { sendReceipt } from "@/features/workspace-mail/workspace-mail";
 import { requirePublicWorkspace } from "@/features/workspaces/public-workspace";
 import { createMailer } from "@/lib/mailer";
-import { confirmRequest } from "./requests";
+import { asksForPhone, confirmRequest } from "./requests";
 
 /**
  * Opens a confirm email's link at this subdomain's workspace (#144): once per page load, for the tab's title and the
- * page alike. A first opening's receipt is sent after the page.
+ * page alike. A first opening's receipt is sent after the page. askPhone: whether to show "One more thing" (#146).
  */
 export const openLink = cache(async (token: string) => {
   const { workspace, openDb } = await requirePublicWorkspace();
@@ -16,5 +16,5 @@ export const openLink = cache(async (token: string) => {
   const result = await confirmRequest(db, token);
   const receipt = result.state === "sent" ? result.receipt : null;
   if (receipt) after(() => sendReceipt({ db, workspace, mailer: createMailer() }, receipt));
-  return result;
+  return { ...result, askPhone: await asksForPhone(db, token) };
 });

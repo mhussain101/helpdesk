@@ -3201,6 +3201,88 @@ test("a web form request made while email is down is kept, and its sender is tol
   await context.close();
 });
 
+test("a customer who confirms a request is asked once for a phone number, which staff then see", { tag: "@TC-146-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const email = `form-phone-${Date.now()}@example.com`;
+  const tom = `tom-phone-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email));
+
+  // The customer, on a narrow phone, sends a request and opens its link.
+  const context = await browser.newContext({ viewport: { width: 320, height: 800 } });
+  const customer = await context.newPage();
+  await customer.goto(`${site(subdomain)}/contact`);
+  for (const [label, value] of Object.entries({
+    "First name": "Tom",
+    Surname: "Baker",
+    Email: tom,
+    Subject: "Where is my parcel",
+    Message: "It was due on Monday.",
+  })) {
+    await customer.getByLabel(label, { exact: true }).fill(value);
+  }
+  await customer.getByLabel("I'm not a robot").check();
+  await customer.getByRole("button", { name: "Send request" }).click();
+  await expect(customer.getByRole("heading", { level: 1 })).toHaveText("Check your email to send your request");
+  const link = await linkFor(tom);
+  await customer.goto(link);
+  await expect(customer.getByText(`Your reference is #2. We'll reply by email to ${tom}.`)).toBeVisible();
+  const card = customer.getByRole("heading", { level: 2, name: "One more thing" });
+  const number = customer.getByLabel("Number", { exact: true });
+  const save = customer.getByRole("button", { name: "Save number" });
+  await expect(card).toBeVisible();
+  await expect(customer.getByText("In case our emails don't reach you, we'll call or message you instead.")).toBeVisible();
+  await expectCountryShown(customer, "GB", "+44");
+  expect(await customer.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+  // No thanks takes it away, until the link is opened again.
+  await customer.getByRole("button", { name: "No thanks" }).click();
+  await expect(card).toHaveCount(0);
+  await expect(customer.getByRole("heading", { level: 1 })).toHaveText("Request sent");
+  await customer.goto(link);
+  await expect(customer.getByText("This request was already sent. Its reference is #2.")).toBeVisible();
+  await expect(card).toBeVisible();
+
+  // Nothing typed, then a bad number: refused under the field, which keeps it.
+  const error = customer.getByText("Enter a valid phone number");
+  await save.click();
+  await expect(error).toBeVisible();
+  await number.fill("123");
+  await save.click();
+  await expect(number).toHaveValue("123");
+  await expect(error).toBeVisible();
+
+  // The same when pressed before the page's scripts have loaded, as on a slow phone: the browser posts the form itself.
+  const scripts = /\/_next\/static\/.*\.js/;
+  await customer.route(scripts, (route) => route.abort());
+  await customer.goto(link);
+  await number.fill("456");
+  await save.click();
+  await expect(error).toBeVisible();
+  await expect(number).toHaveValue("456");
+  await customer.unroute(scripts);
+  await customer.goto(link);
+
+  // A good one is saved, and the page never asks again nor shows it.
+  await number.fill("020 7946 0000");
+  await save.click();
+  await expect(customer.getByRole("status").getByText("Thanks, we've saved your number.")).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await customer.goto(link);
+  await expect(customer.getByText("This request was already sent. Its reference is #2.")).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await expect(customer.getByText("7946")).toHaveCount(0);
+
+  // Staff see it beside the ticket and on the customer's page.
+  await page.reload();
+  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /^Where is my parcel/ }).click();
+  await expect(page.getByText("+44 20 7946 0000")).toBeVisible();
+  await page.getByRole("link", { name: "Open customer" }).click();
+  await expect(page.getByLabel("Number", { exact: true })).toHaveValue("020 7946 0000");
+  await context.close();
+});
+
 test("the web form turns away bots and floods, and keeps what was typed", { tag: "@TC-145-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(90_000);
   const email = `form-limits-${Date.now()}@example.com`;

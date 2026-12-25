@@ -1059,6 +1059,8 @@ below stay. *(Held on 24 Dec: `docs/DESIGN.md` "Release 3a screens", and the blo
   When the customer has no phone number saved, then: heading "One more thing"; field "Phone number (optional)"
   with the help "In case our emails don't reach you, we'll call or message you instead."; buttons "Save number" and
   "No thanks"; after saving, "Thanks, we've saved your number."; error "Enter a valid phone number" (§1j).
+  *(owner, 25 Dec, #146)* Save number with nothing typed gives that same error; while saving, the button says "Saving".
+  A number saved meanwhile, by staff or in another tab, is never replaced: the card just goes away, with no message.
 - **The link, opened again**: title "Request sent"; "This request was already sent. Its reference is #101.", with
   "One more thing" below it while no number is saved.
   **An old or unknown link**: title "This link no longer works"; "Send your request again." with a "Contact us"
