@@ -356,7 +356,13 @@ const TICKET_DELETED = "This ticket was deleted. Restore it to add this.";
  * status. The message, the status, its line and the ticket's updated time are saved together, all at the same time, and
  * with them a reply's email to the customer (#142), which the caller then sends: whatever becomes of it, the reply is saved.
  */
-export async function addMessage(db: WorkspaceDb, by: { staffId: string }, id: string, input: NewMessage): Promise<AddMessageResult> {
+export async function addMessage(
+  db: WorkspaceDb,
+  by: { staffId: string; timezone: string | null },
+  id: string,
+  input: NewMessage,
+  now = new Date(),
+): Promise<AddMessageResult> {
   if (input.kind !== "reply" && input.kind !== "note") return { ok: false, status: 400 };
   const body = messageInput(input.kind === "reply" ? "Enter a reply" : "Enter a note").safeParse(input.body.trim());
   if (!body.success) return { ok: false, error: body.error.issues[0].message };
@@ -387,7 +393,7 @@ export async function addMessage(db: WorkspaceDb, by: { staffId: string }, id: s
     if (input.kind === "reply") {
       // Read after the lock, not joined to it: a join finds nothing if the ticket's customer changed while this waited.
       const [{ to }] = await tx.select({ to: customer.email }).from(customer).where(eq(customer.id, current.customerId));
-      email = await recordReplyEmail(tx, { ticketId: id, messageId: added.id, to });
+      email = await recordReplyEmail(tx, { ticketId: id, messageId: added.id, to }, by.timezone, now);
     }
     if (status !== current.status) {
       await tx.insert(ticketEvent).values({

@@ -118,9 +118,10 @@ export async function changeCustomerAction(id: string, to: ChosenCustomer): Prom
  */
 export async function addMessageAction(id: string, input: NewMessage): Promise<{ error?: string }> {
   const inWorkspace = await requireWorkspace();
-  const { db, staff } = inWorkspace;
+  const { db, staff, workspace } = inWorkspace;
   const body = String(input.body);
-  const result = await addMessage(db, { staffId: staff.id }, id, input.kind === "reply" ? { kind: "reply", body, status: input.status } : { kind: input.kind, body });
+  const message: NewMessage = input.kind === "reply" ? { kind: "reply", body, status: input.status } : { kind: input.kind, body };
+  const result = await addMessage(db, { staffId: staff.id, timezone: workspace.timezone }, id, message);
   if (!result.ok) {
     if ("status" in result) throw new Error(`Bad request (${result.status}): that message can't be added to ticket ${id}.`);
     return { error: result.error };
@@ -132,12 +133,12 @@ export async function addMessageAction(id: string, input: NewMessage): Promise<{
 
 /**
  * "Send again" on a public reply in the signed-in staff member's own workspace (#142): the same reply, once more, then
- * redraws the screen. When there is nothing to send again (it went from another tab, or the ticket was deleted), it
- * only redraws, which shows that.
+ * redraws the screen. When there is nothing to send again (it went from another tab, the ticket was deleted, or
+ * today's limit is used up, #143), it only redraws, which shows that.
  */
 export async function sendReplyAgainAction(messageId: string): Promise<void> {
   const inWorkspace = await requireWorkspace();
-  const email = await claimReplyAgain(inWorkspace.db, String(messageId));
+  const email = await claimReplyAgain(inWorkspace.db, String(messageId), inWorkspace.workspace.timezone);
   if (email) sendAfterwards(inWorkspace, email);
   refresh();
 }

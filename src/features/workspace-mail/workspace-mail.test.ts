@@ -1,18 +1,18 @@
 // Workspace mail (#142, baseline §1k) against real Postgres: PGlite in memory, with a mail service that records what
 // it is given and can be told to fail.
-import { eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { desc, eq, sql } from "drizzle-orm";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
 import { member, organization, user } from "@/db/schema";
 import { customer, message, outgoingEmail, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
 import { addMessage, changeCustomer, createTicket, deleteTicket, getTicket, makeSampleTicket, type StaffMember } from "@/features/tickets/tickets";
 import type { Mail } from "@/lib/mailer";
-import { claimReplyAgain, sendReply, type ReplyMailDeps } from "./workspace-mail";
+import { claimReplyAgain, emailsUsedToday, sendReply, type ReplyMailDeps } from "./workspace-mail";
 
 const MINUTE = 60_000;
 const staff: StaffMember[] = [{ id: "u-aisha", name: "Aisha Khan" }];
-const aisha = { staffId: "u-aisha", staff };
+const aisha = { staffId: "u-aisha", staff, timezone: "Europe/London" };
 
 let accounts: Db;
 let acme: WorkspaceDb;
@@ -22,8 +22,8 @@ let tries: Mail[];
 let refuse: number;
 let deps: ReplyMailDeps;
 
-beforeEach(async () => {
-  vi.spyOn(console, "error").mockImplementation(() => {});
+// Starting databases is the slow part, so they are opened once and the workspace is emptied before each test.
+beforeAll(async () => {
   accounts = await createPgliteDb("memory://");
   await accounts.insert(organization).values([
     { id: "w-acme", name: "Acme", slug: "acme" },
@@ -37,6 +37,11 @@ beforeEach(async () => {
   const workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
   acme = await workspaces.open("w-acme");
   openBolt = () => workspaces.open("w-bolt");
+});
+
+beforeEach(async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await acme.execute(sql`truncate customer, ticket, ticket_counter, message, ticket_event, outgoing_email`);
   tries = [];
   refuse = 0;
   deps = {
@@ -72,8 +77,8 @@ async function newTicket(values: Partial<{ email: string; subject: string }> = {
 }
 
 /** Adds a public reply, without sending its email yet. */
-async function reply(id: string, body = "It's on its way.", staffId = "u-aisha") {
-  const result = await addMessage(acme, { staffId }, id, { kind: "reply", body, status: "pending" });
+async function reply(id: string, body = "It's on its way.", staffId = "u-aisha", timezone = "Europe/London", now?: Date) {
+  const result = await addMessage(acme, { staffId, timezone }, id, { kind: "reply", body, status: "pending" }, now);
   if (!result.ok) throw new Error("refused");
   return result.email;
 }
@@ -85,7 +90,7 @@ const replyId = async (id: string) => (await acme.select().from(message).where(e
 
 /** Presses "Send again" on the ticket's first reply. */
 async function sendAgain(id: string, now?: Date) {
-  const email = await claimReplyAgain(acme, await replyId(id), now);
+  const email = await claimReplyAgain(acme, await replyId(id), "Europe/London", now);
   if (email) await sendReply(deps, email);
   return email;
 }
@@ -212,10 +217,10 @@ describe("Send again", () => {
     refuse = 3;
     await sendReply(deps, (await reply(id))!);
     const failed = await replyId(id);
-    expect(await claimReplyAgain(await openBolt(), failed)).toBeNull();
-    expect(await claimReplyAgain(acme, "not-an-id")).toBeNull();
+    expect(await claimReplyAgain(await openBolt(), failed, "Europe/London")).toBeNull();
+    expect(await claimReplyAgain(acme, "not-an-id", "Europe/London")).toBeNull();
     await deleteTicket(acme, { staffId: "u-aisha", role: "owner" }, id);
-    expect(await claimReplyAgain(acme, failed)).toBeNull();
+    expect(await claimReplyAgain(acme, failed, "Europe/London")).toBeNull();
   });
 });
 
@@ -280,5 +285,98 @@ describe("what is never emailed", () => {
     await reply(id);
     await acme.delete(ticket).where(eq(ticket.id, id));
     expect(await acme.select().from(outgoingEmail)).toEqual([]);
+  });
+});
+
+describe("the limit of 100 a day (#143)", () => {
+  /** Writes this many replies at this moment and sends each one that may be. Gives back the message ID of each. */
+  async function replies(id: string, count: number, timezone: string, now: Date): Promise<string[]> {
+    const ids: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const email = await reply(id, `Reply ${i + 1}`, "u-aisha", timezone, now);
+      if (email) await sendReply(deps, email);
+      ids.push((await acme.select({ id: message.id }).from(message).orderBy(desc(message.createdAt)).limit(1))[0].id);
+    }
+    return ids;
+  }
+  const again = async (messageId: string, timezone: string, now: Date) => {
+    const email = await claimReplyAgain(acme, messageId, timezone, now);
+    if (email) await sendReply(deps, email);
+  };
+  const states = async (id: string, now?: Date) => (await deliveries(id, now)).map((delivery) => delivery?.state);
+  const noon = new Date("2027-03-10T12:00:00Z");
+  const limited = { state: "limit", to: "tom@example.com" };
+
+  it("sends the 100th reply of a day, and saves the 101st with its status without trying to send it", async () => {
+    const id = await newTicket();
+    await replies(id, 99, "Europe/London", noon);
+    expect(await emailsUsedToday(acme, "Europe/London", noon)).toBe(99);
+    await replies(id, 1, "Europe/London", noon);
+    expect(tries).toHaveLength(100);
+    expect(await emailsUsedToday(acme, "Europe/London", noon)).toBe(100);
+
+    const other = await newTicket();
+    await replies(other, 1, "Europe/London", noon);
+    expect(tries).toHaveLength(100);
+    expect(await deliveries(other, noon)).toEqual([limited]);
+    expect((await getTicket(acme, other))!.status).toBe("pending");
+    expect(await emailsUsedToday(acme, "Europe/London", noon)).toBe(100);
+    // Each workspace has its own 100.
+    expect(await emailsUsedToday(await openBolt(), "Europe/London", noon)).toBe(0);
+  });
+
+  // New York is 5 hours behind UTC that day, and Auckland 13 ahead.
+  it.each([
+    { timezone: "America/New_York", lastMinute: "2027-03-11T04:59:00Z", midnight: "2027-03-11T05:00:00Z", utcMidnight: "2027-03-11T00:00:00Z" },
+    { timezone: "Pacific/Auckland", lastMinute: "2027-03-10T10:59:00Z", midnight: "2027-03-10T11:00:00Z", utcMidnight: "2027-03-10T00:00:00Z" },
+  ])("starts again at midnight in $timezone, not at UTC's", async ({ timezone, lastMinute, midnight, utcMidnight }) => {
+    const id = await newTicket();
+    const beforeUtcMidnight = new Date(new Date(utcMidnight).getTime() - MINUTE);
+    await replies(id, 100, timezone, beforeUtcMidnight);
+    const [over] = await replies(id, 1, timezone, new Date(utcMidnight));
+    expect((await states(id)).at(-1)).toBe("limit");
+
+    // Send again says the same until the day has turned, then sends.
+    await again(over, timezone, new Date(lastMinute));
+    expect((await states(id)).at(-1)).toBe("limit");
+    expect(tries).toHaveLength(100);
+    expect(await emailsUsedToday(acme, timezone, new Date(midnight))).toBe(0);
+    await again(over, timezone, new Date(midnight));
+    expect((await states(id)).at(-1)).toBe("sent");
+    expect(tries).toHaveLength(101);
+    expect(tries[100].text).toMatch(/^Reply 1\n/);
+    // Sent on the new day, so it counts there, once.
+    expect(await emailsUsedToday(acme, timezone, new Date(midnight))).toBe(1);
+  });
+
+  it("doesn't count a reply that failed, which gets the limit's line when it is sent again too late", async () => {
+    const id = await newTicket();
+    refuse = 3;
+    const [failed] = await replies(id, 1, "Europe/London", noon);
+    expect(await emailsUsedToday(acme, "Europe/London", noon)).toBe(0);
+    await replies(id, 100, "Europe/London", noon);
+    expect((await states(id)).slice(1)).toEqual(Array(100).fill("sent"));
+
+    const triesBefore = tries.length;
+    await again(failed, "Europe/London", noon);
+    expect((await deliveries(id))[0]).toEqual(limited);
+    expect(tries).toHaveLength(triesBefore);
+  });
+
+  it("counts a reply being sent, so replies sent together can't pass 100, but not one left Sending", async () => {
+    const id = await newTicket();
+    await replies(id, 99, "Europe/London", noon);
+    const together = await Promise.all([1, 2, 3].map(() => reply(id, "At once", "u-aisha", "Europe/London", noon)));
+    expect(together.filter(Boolean)).toHaveLength(1);
+    expect(await emailsUsedToday(acme, "Europe/London", noon)).toBe(100);
+    // Whatever was sending it has stopped: a minute later it says "Not sent", and its place is free.
+    expect(await emailsUsedToday(acme, "Europe/London", new Date(noon.getTime() + MINUTE + 1_000))).toBe(99);
+  });
+
+  it("doesn't count replies to the sample customer or internal notes", async () => {
+    const { id: sample } = (await makeSampleTicket(acme, { ownerId: "u-aisha" }))!;
+    await replies(sample, 1, "Europe/London", noon);
+    await addMessage(acme, aisha, await newTicket(), { kind: "note", body: "Known bug" }, noon);
+    expect(await emailsUsedToday(acme, "Europe/London", noon)).toBe(0);
   });
 });
