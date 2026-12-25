@@ -3467,3 +3467,72 @@ test("an email to the built-in address becomes a ticket, and its sender gets one
   });
   await context.close();
 });
+
+test("a reply by email joins its ticket and reopens it, and someone else's makes their own", { tag: "@TC-149-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const email = `reply-${Date.now()}@example.com`;
+  const tom = `tom-${Date.now()}@example.com`;
+  const sam = `sam-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email)); // the owner is Priya Shah, of Smoke Test Co
+
+  /** Sends an email in from the test page, which stands in for the mail service, and gives what became of it. */
+  const context = await browser.newContext();
+  const mail = await context.newPage();
+  const sendIn = async (values: { from: string; subject: string; message: string; inReplyTo?: string }) => {
+    await mail.goto("/test-email");
+    await mail.getByLabel("From").fill(values.from);
+    await mail.getByLabel("To", { exact: true }).fill(`${subdomain}@mail.chatnow.help`);
+    await mail.getByLabel("Subject").fill(values.subject);
+    await mail.getByLabel("Message", { exact: true }).fill(values.message);
+    await mail.getByLabel("In reply to ticket #").fill(values.inReplyTo ?? "");
+    await mail.getByRole("button", { name: "Send" }).click();
+    return mail.getByRole("status");
+  };
+  const quoted = "\n\nOn Thu, 24 Dec 2026 at 10:02, Smoke Test Co Support <smoke@mail.chatnow.help> wrote:\n\n> Is this the right address?";
+
+  await expect(await sendIn({ from: `Tom Baker <${tom}>`, subject: "Where is my parcel", message: "It was due on Monday." })).toContainText("Ticket #2 made");
+
+  // Priya replies, which leaves the ticket Pending.
+  const list = page.getByRole("region", { name: "Inbox", exact: true });
+  const ticket = page.getByRole("region", { name: "Where is my parcel" });
+  const lines = ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem");
+  const status = ticket.getByLabel("Status", { exact: true });
+  await page.reload();
+  await list.getByRole("link", { name: /^Where is my parcel/ }).click();
+  const composer = ticket.getByRole("form", { name: "Add to this ticket" });
+  await composer.getByLabel("Your reply").fill("Is this the right address?");
+  await composer.getByRole("button", { name: "Send reply" }).click();
+  await expect(lines.nth(2)).toContainText(`Emailed to ${tom}`);
+  await expect(status).toHaveValue("pending");
+
+  // Tom's answer joins it, whatever its subject: only what is new, and the ticket is Open again.
+  await expect(await sendIn({ from: `Tom Baker <${tom}>`, subject: "Hello again", message: `Yes, it is.${quoted}`, inReplyTo: "2" })).toHaveText(
+    "Reply added to ticket #2 in Smoke Test Co. A reply gets no receipt.",
+  );
+  await page.reload();
+  await expect(lines).toHaveCount(6);
+  await expect(lines.nth(4)).toContainText("Tom Baker");
+  await expect(lines.nth(4).getByText("Yes, it is.", { exact: true })).toBeVisible();
+  await expect(lines.nth(4).getByText("By email", { exact: true })).toBeVisible();
+  await expect(lines.nth(5)).toContainText("Tom Baker replied, so status changed from Pending to Open");
+  await expect(status).toHaveValue("open");
+  await expect(list.getByRole("listitem").first()).toContainText("#2 · Tom Baker");
+
+  // Sam's answer to the same email is a ticket of Sam's own, which leads to the first.
+  await expect(await sendIn({ from: `Sam Lee <${sam}>`, subject: "Re: Where is my parcel [#2]", message: `I can answer that.${quoted}`, inReplyTo: "2" })).toContainText(
+    "Ticket #3 made in Smoke Test Co.",
+  );
+  await page.reload();
+  await expect(lines).toHaveCount(6);
+  await list.getByRole("listitem").filter({ hasText: "#3 · Sam Lee" }).getByRole("link").click();
+  await expect(ticket.getByText(/^#3 · created .+ by email$/)).toBeVisible();
+  await expect(lines).toHaveCount(3);
+  await expect(lines.nth(0).getByText("I can answer that.", { exact: true })).toBeVisible();
+  await expect(lines.nth(2)).toContainText("Sam Lee sent this in reply to ticket #2");
+  await lines.nth(2).getByRole("link", { name: "#2" }).click();
+  await expect(ticket.getByText(/^#2 · created .+ by email$/)).toBeVisible();
+  await expect(lines).toHaveCount(6);
+  await context.close();
+});

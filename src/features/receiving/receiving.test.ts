@@ -6,8 +6,19 @@ import { createPgliteDb, type Db } from "@/db/client";
 import { member, organization, user } from "@/db/schema";
 import { customer, outgoingEmail, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
-import { getTicket } from "@/features/tickets/tickets";
-import { sendReceipt } from "@/features/workspace-mail/workspace-mail";
+import { search } from "@/features/search/search";
+import {
+  addMessage,
+  changeCustomer,
+  changeTicket,
+  createTicket,
+  deleteTicket,
+  eraseDeletedTickets,
+  getTicket,
+  inboxList,
+  type OpenTicket,
+} from "@/features/tickets/tickets";
+import { sendReceipt, sendReply } from "@/features/workspace-mail/workspace-mail";
 import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
 import { receiveEmail } from "./receiving";
 
@@ -64,6 +75,7 @@ const fromTom = (values: Partial<IncomingEmail> = {}): IncomingEmail => ({
   subject: "Where is my parcel",
   text: "It was due on Monday.",
   html: "",
+  answers: [],
   ...values,
 });
 
@@ -277,5 +289,246 @@ describe("a subject or a sender's name that is too long", () => {
     await acme.insert(customer).values({ email: "tom@example.com", name: "Thomas B." });
     await receive({ from: { name: "n".repeat(101), address: "tom@example.com" }, text: "" });
     expect(await theTicket()).toMatchObject({ name: "Thomas B.", body: `${"n".repeat(101)}\n\n(No message)` });
+  });
+});
+
+// A reply by email (#149, EML-02).
+const priya = { staffId: "u-priya", staff: [{ id: "u-priya", name: "Priya Shah" }] };
+const owner = { staffId: "u-priya", role: "owner" };
+const sam = { from: { name: "Sam Lee", address: "sam@example.com" } };
+
+/** The ticket with this number, open. */
+async function open(number: number, db = acme): Promise<OpenTicket> {
+  const found = (await tickets(db)).find((row) => row.number === number)!;
+  return (await getTicket(db, found.id))!;
+}
+/** The thread as short lines: each message's text, and each history line's kind. */
+const threadOf = (opened: OpenTicket) => opened.thread.map((entry) => (entry.kind === "message" ? entry.body : entry.kind));
+const setStatus = async (number: number, status: string) =>
+  expect(await changeTicket(acme, priya, (await open(number)).id, { field: "status", value: status })).toEqual({ ok: true, changed: true });
+
+/** Priya's public reply, emailed to the ticket's customer: the email's Message-ID. */
+async function priyaReplies(number: number, status = "pending"): Promise<string> {
+  const result = await addMessage(acme, priya, (await open(number)).id, { kind: "reply", body: "Is this the right address?", status }, start);
+  if (!result.ok || !result.email) throw new Error("not emailed");
+  await sendReply({ db: acme, accounts, workspace: { name: "Acme", slug: "acme" }, mailer }, result.email);
+  return mails.at(-1)!.headers!["Message-ID"];
+}
+
+describe("a reply from the ticket's customer", () => {
+  it("joins the ticket whose email it answers, even with another subject, and gets no receipt", async () => {
+    await receive();
+    const emailed = await priyaReplies(1);
+    mails = [];
+    const received = await receive({ answers: [emailed], subject: "Something else", text: "Yes, it is." }, new Date());
+    expect(received).toMatchObject([{ number: 1, joined: true, again: false, receipt: null }]);
+    expect(await tickets()).toHaveLength(1);
+    const ticket = await open(1);
+    expect(ticket.subject).toBe("Where is my parcel");
+    expect(ticket.thread.at(-2)).toMatchObject({ kind: "message", type: "customer", body: "Yes, it is.", addedBy: null, byEmail: true });
+    expect(mails).toEqual([]);
+  });
+
+  it("joins by an earlier email its headers name, the customer's own too: a mail service may give ours another Message-ID", async () => {
+    await receive({ messageId: "<first@example.com>" });
+    await receive({ answers: ["<unknown@service.example>", "<first@example.com>"], subject: "Hello", text: "Any news?" });
+    expect(await tickets()).toHaveLength(1);
+  });
+
+  it("joins by the receipt's email", async () => {
+    await receive();
+    await receive({ answers: [mails[0].headers!["Message-ID"]], subject: "Hello", text: "Any news?" });
+    expect(await tickets()).toHaveLength(1);
+  });
+
+  it("joins by [#1] in the subject alone, whatever the case of the address", async () => {
+    await receive();
+    await receive({ from: { name: null, address: "TOM@example.com" }, subject: "RE: Where is my parcel [#1]", text: "Any news?" });
+    expect(await tickets()).toHaveLength(1);
+    expect(threadOf(await open(1))).toEqual(["It was due on Monday.", "created", "Any news?"]);
+  });
+
+  it("goes by its headers before its subject", async () => {
+    await receive({ messageId: "<one@example.com>" });
+    await receive();
+    await receive({ answers: ["<one@example.com>"], subject: "Re: Where is my parcel [#2]", text: "Any news?" });
+    expect((await open(1)).thread).toHaveLength(3);
+    expect((await open(2)).thread).toHaveLength(2);
+  });
+
+  it("goes by its subject when its headers name someone else's ticket", async () => {
+    await receive({ ...sam, messageId: "<sams@example.com>" });
+    await receive();
+    await receive({ answers: ["<sams@example.com>"], subject: "Re: Where is my parcel [#2]", text: "Any news?" });
+    expect(await tickets()).toHaveLength(2);
+    expect((await open(2)).thread).toHaveLength(3);
+  });
+
+  it("joins a ticket a staff member typed in, and says that only the reply came by email", async () => {
+    await createTicket(acme, priya, { email: "tom@example.com", name: "Tom Baker", subject: "Phoned about a parcel", message: "Where is it?", priority: "normal", assignee: "" });
+    await receive({ answers: [await priyaReplies(1)], text: "Yes, it is." });
+    const said = (await open(1)).thread.flatMap((entry) => (entry.kind === "message" ? [[entry.body, entry.byEmail]] : []));
+    expect(said).toEqual([["Where is it?", false], ["Is this the right address?", false], ["Yes, it is.", true]]);
+  });
+
+  it("delivered twice is added once", async () => {
+    await receive();
+    const reply = { messageId: "<reply@example.com>", subject: "Re: Where is my parcel [#1]", text: "Any news?" };
+    expect(await receive(reply)).toMatchObject([{ number: 1, again: false }]);
+    expect(await receive(reply)).toMatchObject([{ number: 1, again: true }]);
+    expect((await open(1)).thread).toHaveLength(3);
+  });
+
+  it("moves the ticket up the inbox, and is found by search", async () => {
+    await receive({ subject: "First" });
+    await receive({ subject: "Second" });
+    const order = async () => (await inboxList(acme, priya.staff)).rows.map((row) => row.subject);
+    expect(await order()).toEqual(["Second", "First"]);
+    await receive({ subject: "Re: First [#1]", text: "My budgerigar ordered it." });
+    expect(await order()).toEqual(["First", "Second"]);
+    expect((await search(acme, "budgerigar")).tickets.rows).toMatchObject([{ number: 1 }]);
+  });
+});
+
+describe("a ticket's status after its customer's reply", () => {
+  it.each(["pending", "solved", "on_hold"])("%s becomes Open, keeping the assignee, with one history line", async (status) => {
+    await receive();
+    await changeTicket(acme, priya, (await open(1)).id, { field: "assignee", value: "u-priya" });
+    await setStatus(1, status);
+    const before = await open(1);
+    await receive({ subject: "Re: [#1]", text: "Any news?" });
+    const after = await open(1);
+    expect(after).toMatchObject({ status: "open", assigneeId: "u-priya" });
+    expect(after.updatedAt.getTime()).toBeGreaterThan(before.updatedAt.getTime());
+    expect(after.thread.slice(before.thread.length)).toMatchObject([
+      { kind: "message", body: "Any news?", at: after.updatedAt },
+      { kind: "changed", field: "status", from: status, to: "open", actorId: null, customer: "Tom Baker", at: after.updatedAt },
+    ]);
+  });
+
+  it.each(["new", "open"])("%s stays, with no history line, and its updated time moves", async (status) => {
+    await receive();
+    if (status === "open") await setStatus(1, status);
+    const before = await open(1);
+    await receive({ subject: "Re: [#1]", text: "Any news?" });
+    const after = await open(1);
+    expect(after.status).toBe(status);
+    expect(after.updatedAt.getTime()).toBeGreaterThan(before.updatedAt.getTime());
+    expect(after.thread.slice(before.thread.length)).toMatchObject([{ kind: "message", body: "Any news?" }]);
+  });
+});
+
+describe("a reply that can't join the ticket it answers", () => {
+  it("from someone else makes their own ticket, which names the first, and never shows on it", async () => {
+    await receive();
+    const emailed = await priyaReplies(1);
+    const first = await open(1);
+    mails = [];
+    const received = await receive({ ...sam, answers: [emailed], subject: "Re: Where is my parcel [#1]", text: "I can answer that." });
+    expect(received).toMatchObject([{ number: 2, joined: false }]);
+    expect(await open(1)).toEqual(first);
+    expect(await open(2)).toMatchObject({
+      subject: "Where is my parcel",
+      status: "new",
+      customer: { email: "sam@example.com" },
+      thread: [
+        { kind: "message", body: "I can answer that." },
+        { kind: "created", customer: "Sam Lee" },
+        { kind: "in_reply_to", customer: "Sam Lee", ticket: { number: 1, id: first.id } },
+      ],
+    });
+    expect(mails).toMatchObject([{ to: "sam@example.com", subject: "Re: Where is my parcel [#2]" }]);
+  });
+
+  it("from its former customer, after the ticket moved to another, makes a new ticket", async () => {
+    await receive();
+    await changeCustomer(acme, priya, (await open(1)).id, { email: "sam@example.com", name: "Sam Lee" });
+    await receive({ subject: "Re: Where is my parcel [#1]" });
+    expect((await open(2)).customer.email).toBe("tom@example.com");
+  });
+
+  it("to a deleted ticket makes a new one with the same line, and the deleted one stays deleted", async () => {
+    await receive({ messageId: "<first@example.com>" });
+    const { id } = await open(1);
+    await deleteTicket(acme, owner, id);
+    await receive({ answers: ["<first@example.com>"], subject: "Re: Where is my parcel [#1]", text: "Any news?" });
+    expect((await tickets()).map((row) => [row.number, row.deletedAt !== null])).toEqual([[1, true], [2, false]]);
+    expect((await open(2)).thread.at(-1)).toMatchObject({ kind: "in_reply_to", customer: "Tom Baker", ticket: { number: 1, id } });
+    // Gone for good since: the line keeps its number, which leads nowhere.
+    const later = new Date(Date.now() + 31 * 24 * 60 * 60 * 1000);
+    const gone = { kind: "in_reply_to", ticket: { number: 1, id: null } };
+    const { id: second } = await open(2);
+    expect((await getTicket(acme, second, later))!.thread.at(-1)).toMatchObject(gone);
+    await eraseDeletedTickets(acme, later);
+    expect((await getTicket(acme, second))!.thread.at(-1)).toMatchObject(gone);
+  });
+
+  it("naming a ticket there isn't is an ordinary new email, as it was written", async () => {
+    await receive({ subject: "Re: Where is my parcel [#7]", text: "Hello\n\n> quoted" });
+    expect(threadOf(await open(1))).toEqual(["Hello\n\n> quoted", "created"]);
+    expect((await open(1)).subject).toBe("Re: Where is my parcel [#7]");
+  });
+
+  it("never matches another workspace's ticket, whatever its headers or subject say", async () => {
+    await receive({ messageId: "<acme-1@example.com>" });
+    const emailed = await priyaReplies(1);
+    const first = await open(1);
+    await receive({ to: ["bolt@mail.chatnow.help"], answers: [emailed, "<acme-1@example.com>"], subject: "Re: Where is my parcel [#1]" });
+    expect(await open(1)).toEqual(first);
+    expect(threadOf(await open(1, bolt))).toEqual(["It was due on Monday.", "created"]);
+  });
+
+  it("is called (No subject) when nothing is left of its subject", async () => {
+    await receive();
+    await receive({ ...sam, subject: "Re: [#1]" });
+    expect((await open(2)).subject).toBe("(No subject)");
+  });
+});
+
+describe("the earlier messages a reply quotes", () => {
+  const quote = "\n\nOn Thu, 24 Dec 2026 at 10:02, Acme Support <acme@mail.chatnow.help> wrote:\n\n> Is this the right address?\n";
+  const lastMessage = async (number: number) => (await open(number)).thread.filter((entry) => entry.kind === "message").at(-1);
+
+  it("are removed, and nothing else is (No message)", async () => {
+    await receive();
+    await receive({ subject: "Re: [#1]", text: `Yes, it is.${quote.replaceAll("\n", "\r\n")}` });
+    expect(await lastMessage(1)).toMatchObject({ body: "Yes, it is." });
+    await receive({ subject: "Re: [#1]", text: quote });
+    expect(await lastMessage(1)).toMatchObject({ body: "(No message)" });
+    await receive({ subject: "Re: [#1]", text: "", html: "<p>Yes.</p><blockquote>Is this the right address?</blockquote>" });
+    expect(await lastMessage(1)).toMatchObject({ body: "Yes." });
+  });
+
+  it("are removed from someone else's reply too", async () => {
+    await receive();
+    await receive({ ...sam, subject: "Re: [#1]", text: `I can answer that.${quote}` });
+    expect(await lastMessage(2)).toMatchObject({ body: "I can answer that." });
+  });
+
+  // Owner, 25 Dec 2026 (#149).
+  it("stay in an email that answers no ticket, and in one that forwards another", async () => {
+    const text = `See below.${quote}`;
+    await receive({ subject: "Re: Your delivery", text });
+    expect(await lastMessage(1)).toMatchObject({ body: text.trim() });
+    await receive({ subject: "Fwd: Your delivery [#1]", text });
+    expect(await tickets()).toHaveLength(1);
+    expect(await lastMessage(1)).toMatchObject({ body: text.trim() });
+  });
+
+  it("don't count towards the 100,000 characters a reply is cut at", async () => {
+    await receive();
+    await receive({ subject: "Re: [#1]", text: `Yes.\n\n${"> quoted\n".repeat(20_000)}` });
+    expect(await lastMessage(1)).toMatchObject({ body: "Yes." });
+    await receive({ subject: "Re: [#1]", text: "a".repeat(100_001) });
+    expect(await lastMessage(1)).toMatchObject({ body: `${"a".repeat(100_000)}\n\nThis email was cut at 100,000 characters.` });
+  });
+});
+
+describe("a public reply's email", () => {
+  it("answers the customer's latest email, so that their answer names it", async () => {
+    await receive({ messageId: "<first@example.com>" });
+    await receive({ messageId: "<second@example.com>", subject: "Re: [#1]" });
+    await priyaReplies(1);
+    expect(mails.at(-1)!.headers).toMatchObject({ "In-Reply-To": "<second@example.com>", References: "<second@example.com>" });
   });
 });

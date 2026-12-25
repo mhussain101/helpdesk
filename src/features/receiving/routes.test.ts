@@ -112,7 +112,7 @@ describe("the webhook", () => {
 });
 
 describe("the test page", () => {
-  const filled = { from: "Tom Baker <tom@example.com>", to: "acme@mail.chatnow.help", subject: "Where is my parcel", message: "It was due\r\non Monday.", messageId: "<test-1@example.com>" };
+  const filled = { from: "Tom Baker <tom@example.com>", to: "acme@mail.chatnow.help", subject: "Where is my parcel", message: "It was due\r\non Monday.", messageId: "<test-1@example.com>", inReplyTo: "" };
   function send(values: Partial<typeof filled> = {}) {
     const body = new FormData();
     for (const [name, value] of Object.entries({ ...filled, ...values })) body.set(name, value);
@@ -149,6 +149,22 @@ describe("the test page", () => {
     expect(await (await send()).text()).toContain("Ticket #1 in Acme was already made from this email");
     expect(await (await send({ to: "nobody@mail.chatnow.help" })).text()).toContain("Dropped");
     expect(await tickets()).toHaveLength(1);
+  });
+
+  it("sends a reply to a ticket's last email in, whatever its subject", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    await send();
+    const reply = { inReplyTo: "1", subject: "Hello", message: "Any news?", messageId: "<test-2@example.com>" };
+    expect(await (await send(reply)).text()).toContain("Reply added to ticket #1 in Acme. A reply gets no receipt.");
+    expect(await tickets()).toHaveLength(1);
+    expect(await acme.select({ body: message.body }).from(message).orderBy(message.createdAt)).toEqual([{ body: "It was due\non Monday." }, { body: "Any news?" }]);
+    expect(later).toHaveLength(1);
+  });
+
+  it.each(["7", "x", "99999999999"])("sends nothing in reply to a ticket #%s that isn't there", async (inReplyTo) => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    expect(await (await send({ inReplyTo })).text()).toContain("Not sent: that workspace has no such ticket, or it has no email to reply to.");
+    expect(await tickets()).toEqual([]);
   });
 
   it("shows what was typed as text, never as part of the page", async () => {

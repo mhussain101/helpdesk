@@ -111,7 +111,7 @@ export const ticket = pgTable(
 export const MESSAGE_KINDS = ["customer", "reply", "note"] as const;
 
 // A ticket's messages (#84, #87): plain text, never edited or deleted. The customer's own are typed in by a staff
-// member (addedBy) when they make the ticket, or sent by the customer (#144); a reply or a note is by the staff member
+// member (addedBy) when they make the ticket, or sent by the customer (#144, #149); a reply or a note is by the staff member
 // who added it.
 export const message = pgTable(
   "message",
@@ -237,12 +237,18 @@ export const ticketEvent = pgTable(
       .references(() => ticket.id, { onDelete: "cascade" }),
     /** The staff member's user ID; none for the sample ticket's "created" line, which names ChatNow, and for a customer's line. */
     actorId: text("actor_id"),
-    /** The customer who did it (#144): on the "created" line of a ticket they sent. It stays theirs if the ticket is moved. */
+    /**
+     * The customer who did it: on the "created" line of a ticket they sent (#144), its "in_reply_to" line, and a "changed"
+     * line their reply caused (#149). It stays theirs if the ticket is moved.
+     */
     customerId: uuid("customer_id").references(() => customer.id),
     /** The order lines were written in: two changes in the same instant (a clock that ticks in milliseconds) keep their order. */
     seq: integer("seq").generatedAlwaysAsIdentity().notNull(),
-    /** let_through: a staff member made the ticket from a held message (#147). */
-    kind: text("kind", { enum: ["created", "changed", "deleted", "restored", "let_through"] }).notNull(),
+    /**
+     * let_through: a staff member made the ticket from a held message (#147). in_reply_to: the customer's email answered
+     * another ticket, which it couldn't join (#149); toValue is that one's number, which stays when that ticket is erased.
+     */
+    kind: text("kind", { enum: ["created", "changed", "deleted", "restored", "let_through", "in_reply_to"] }).notNull(),
     /** A "changed" line's field, and its value before and after as stored on the ticket: an assignee is a user ID, none is Unassigned; a customer is their ID. */
     field: text("field", { enum: TICKET_FIELDS }),
     fromValue: text("from_value"),

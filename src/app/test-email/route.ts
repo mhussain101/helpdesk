@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { connection } from "next/server";
-import { receiveNow } from "@/features/receiving/receive-now";
+import { lastEmailNow, receiveNow } from "@/features/receiving/receive-now";
 import { escapeHtml } from "@/features/workspace-mail/workspace-mail";
 import { parseSender } from "@/lib/email-address";
 
@@ -12,7 +12,7 @@ import { parseSender } from "@/lib/email-address";
 const isOn = (env = process.env) => !env.VERCEL || env.VERCEL_ENV === "preview";
 const notFound = () => new Response("Not found", { status: 404 });
 
-type Fields = { from: string; to: string; subject: string; message: string; messageId: string };
+type Fields = { from: string; to: string; subject: string; message: string; messageId: string; inReplyTo: string };
 
 export async function GET() {
   // Per request, never at build time: each email has its own Message-ID.
@@ -24,6 +24,7 @@ export async function GET() {
     subject: "Where is my parcel",
     message: "It was due on Monday.",
     messageId: `<${randomUUID()}@example.com>`,
+    inReplyTo: "",
   });
 }
 
@@ -31,19 +32,35 @@ export async function POST(request: Request) {
   if (!isOn()) return notFound();
   const form = await request.formData();
   const field = (name: keyof Fields) => String(form.get(name) ?? "");
-  const fields: Fields = { from: field("from"), to: field("to"), subject: field("subject"), message: field("message"), messageId: field("messageId") };
+  const fields: Fields = {
+    from: field("from"),
+    to: field("to"),
+    subject: field("subject"),
+    message: field("message"),
+    messageId: field("messageId"),
+    inReplyTo: field("inReplyTo").trim(),
+  };
+  const to = fields.to.split(",").map((address) => address.trim());
+  // As an email app's Reply does, it names the email it answers in its headers (#149).
+  const answers = /^\d{1,9}$/.test(fields.inReplyTo) ? await lastEmailNow(to, Number(fields.inReplyTo)) : [];
+  if (fields.inReplyTo && answers.length === 0) {
+    return page(fields, ["Not sent: that workspace has no such ticket, or it has no email to reply to."]);
+  }
   const received = await receiveNow({
     messageId: fields.messageId,
-    to: fields.to.split(",").map((address) => address.trim()),
+    to,
     from: parseSender(fields.from),
     subject: fields.subject,
     text: fields.message,
     html: "",
+    answers,
   });
-  const outcomes = received.map(({ number, workspace, again, receipt }) =>
+  const outcomes = received.map(({ number, workspace, joined, again, receipt }) =>
     again
       ? `Ticket #${number} in ${workspace.name} was already made from this email. Nothing new was made or sent.`
-      : `Ticket #${number} made in ${workspace.name}. ${receipt ? "Its receipt is being sent." : "No receipt: today's limit is used up."}`,
+      : joined
+        ? `Reply added to ticket #${number} in ${workspace.name}. A reply gets no receipt.`
+        : `Ticket #${number} made in ${workspace.name}. ${receipt ? "Its receipt is being sent." : "No receipt: today's limit is used up."}`,
   );
   return page(fields, outcomes.length > 0 ? outcomes : ["Dropped: no workspace has that address, or From has no email address. Nothing was made or sent."]);
 }
@@ -69,6 +86,7 @@ ${input("from", "From")}
 ${input("to", "To", "A workspace's address, such as acme@mail.chatnow.help. Several: put commas between them.")}
 ${input("subject", "Subject")}
 <p><label for="message">Message</label><br><textarea id="message" name="message" rows="8">\n${escapeHtml(fields.message)}</textarea></p>
+${input("inReplyTo", "In reply to ticket #", "A ticket's number, such as 2, to answer its last email. Empty for a new email.")}
 ${input("messageId", "Message-ID", "Send again without changing it to deliver the same email twice.")}
 <p><button>Send</button> <a href="/test-email">Start a new email</a></p>
 </form>

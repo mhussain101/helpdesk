@@ -239,7 +239,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
         ) : openCustomer ? (
           <CustomerPage customer={openCustomer} inWorkspace={inWorkspace} staff={staff} back={{ label: "Back to inbox", href: inboxHref(view) }} />
         ) : open && panel ? (
-          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} limitUsed={emailsUsed >= DAILY_EMAIL_LIMIT} back={backToInbox} />
+          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} limitUsed={emailsUsed >= DAILY_EMAIL_LIMIT} back={backToInbox} ticketHref={(ticketId) => listHref({}, ticketId)} />
         ) : (
           <EmptyState title={held && !deleted ? "No message open." : "No ticket open."}>Choose one from the list.</EmptyState>
         )}
@@ -363,7 +363,7 @@ function HeldMessagePage({ message, place, authors, timezone, back }: { message:
       <div className="border-t border-line pt-5">
         <Message
           as="div"
-          entry={{ kind: "message", type: "customer", id: message.id, body: message.body, addedBy: null, at: message.receivedAt, delivery: null }}
+          entry={{ kind: "message", type: "customer", id: message.id, body: message.body, addedBy: null, at: message.receivedAt, delivery: null, byEmail: false }}
           customer={message.senderName}
           came={CAME.web_form}
           authors={authors}
@@ -396,6 +396,7 @@ function TicketPage({
   timezone,
   limitUsed,
   back,
+  ticketHref,
 }: {
   ticket: OpenTicket;
   panel: CustomerPanelProps;
@@ -409,6 +410,8 @@ function TicketPage({
   limitUsed: boolean;
   /** "Back to inbox". */
   back: ReactNode;
+  /** Another ticket's address, with the list as it is. */
+  ticketHref: (id: string) => string;
 }) {
   // A former staff member still assigned stays in the menu, so it shows who has the ticket.
   const assignees =
@@ -438,7 +441,7 @@ function TicketPage({
               <Message key={entry.id} entry={entry} customer={customerName(ticket.customer)} came={came} authors={authors} timezone={timezone} />
             ) : (
               <li key={entry.id} className="text-center text-[13px] text-muted [overflow-wrap:anywhere]">
-                <HistoryLine entry={entry} came={came} names={names} authors={authors} /> · <time dateTime={entry.at.toISOString()}>{ticketTime(entry.at, timezone)}</time>
+                <HistoryLine entry={entry} came={came} names={names} authors={authors} ticketHref={ticketHref} /> · <time dateTime={entry.at.toISOString()}>{ticketTime(entry.at, timezone)}</time>
               </li>
             ),
           )}
@@ -457,7 +460,7 @@ function TicketPage({
   );
 }
 
-/** How a ticket its customer started came, on the web form (#144) or by email (#148): in its header and history, and on its first message. */
+/** How a ticket its customer started came, on the web form (#144) or by email (#148): in its header and history, and on its first message. Every message sent by email says so too (#149). */
 const CAME = {
   web_form: { how: "from the web form", label: "From the web form" },
   email: { how: "by email", label: "By email" },
@@ -486,7 +489,7 @@ function Message({
   as?: "li" | "div";
   entry: ThreadMessage;
   customer: string;
-  /** How the ticket came, unless staff made it: a customer's message nobody typed in came the same way. */
+  /** How the ticket came, unless staff made it: a customer's message that nobody typed in, and that isn't an email, came the same way. */
   came?: Came | null;
   authors: Names;
   timezone: string;
@@ -507,7 +510,7 @@ function Message({
       </p>
       <MessageBody text={entry.body} />
       {entry.type === "customer" && (
-        <p className="text-[13px] text-muted">{came && entry.addedBy === null ? came.label : `Added by ${authors(entry.addedBy)}`}</p>
+        <p className="text-[13px] text-muted">{entry.byEmail ? CAME.email.label : came && entry.addedBy === null ? came.label : `Added by ${authors(entry.addedBy)}`}</p>
       )}
       {entry.type === "reply" && <DeliveryLine messageId={entry.id} delivery={entry.delivery} />}
     </Tag>
@@ -516,10 +519,39 @@ function Message({
 
 /**
  * A history line's words (TKT-02, owner 23 Dec 2026): "**Aisha Khan** created the ticket" (or deleted, or restored), "**Tom Baker** created the ticket from the web form" (#144) or "… by email" (#148), "**Priya Shah** made the ticket from a held message" (#147), or "**Aisha Khan** changed
- * status from **New** to **Pending**", and the same for priority, assignee, subject and customer.
+ * status from **New** to **Pending**", and the same for priority, assignee, subject and customer. A customer's emailed reply
+ * (#149): "**Tom Baker** replied, so status changed from **Pending** to **Open**"; and on the new ticket of one that
+ * couldn't join the ticket it answered, "**Sam Lee** sent this in reply to ticket **#101**", a link while that ticket exists.
  */
-function HistoryLine({ entry, came, names, authors }: { entry: Exclude<ThreadEntry, { kind: "message" }>; came: Came | null; names: Names; authors: Names }) {
-  const customer = entry.kind === "created" ? entry.customer : null;
+function HistoryLine({
+  entry,
+  came,
+  names,
+  authors,
+  ticketHref,
+}: {
+  entry: Exclude<ThreadEntry, { kind: "message" }>;
+  came: Came | null;
+  names: Names;
+  authors: Names;
+  ticketHref: (id: string) => string;
+}) {
+  if (entry.kind === "in_reply_to") {
+    const { number, id } = entry.ticket;
+    return (
+      <>
+        <span className="font-semibold text-ink">{entry.customer}</span> sent this in reply to ticket{" "}
+        {id === null ? (
+          <span className="font-semibold text-ink">#{number}</span>
+        ) : (
+          <Link href={ticketHref(id)} className={linkClass}>
+            #{number}
+          </Link>
+        )}
+      </>
+    );
+  }
+  const customer = entry.kind === "created" || entry.kind === "changed" ? entry.customer : null;
   const actor = <span className="font-semibold text-ink">{customer ?? authors(entry.actorId)}</span>;
   if (entry.kind === "let_through") return <>{actor} made the ticket from a held message</>;
   if (entry.kind !== "changed") {
@@ -544,7 +576,8 @@ function HistoryLine({ entry, came, names, authors }: { entry: Exclude<ThreadEnt
   };
   return (
     <>
-      {actor} changed {entry.field} from <span className="font-semibold text-ink">{word(entry.from)}</span> to{" "}
+      {actor} {customer !== null && "replied, so "}
+      {customer === null ? `changed ${entry.field}` : `${entry.field} changed`} from <span className="font-semibold text-ink">{word(entry.from)}</span> to{" "}
       <span className="font-semibold text-ink">{word(entry.to)}</span>
     </>
   );

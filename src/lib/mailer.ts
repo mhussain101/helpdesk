@@ -31,6 +31,8 @@ export type IncomingEmail = {
   /** Its plain-text version and its formatted one: either can be empty. */
   text: string;
   html: string;
+  /** The Message-IDs its reply headers name (#149), the email it answers first, then that one's own thread, latest first. */
+  answers: string[];
 };
 
 /** Hands an email to the mail service, or throws. id: the service's own ID for it, when it gave one. */

@@ -627,7 +627,7 @@ Tom is the main person here, and he is on his phone: these pages are drawn at 39
   used up. Your reply is saved, and you can send it again tomorrow." in `danger`, semibold. On the sample ticket:
   "Replies to the sample customer aren't emailed." The button reads **Send reply**; an internal note is unchanged.
 - **How a ticket arrived**: the first message carries "From the web form" or "By email" where "Added by Aisha
-  Khan" sits. The header line reads "#101 · created 24 Dec from the web form" or "… by email", and the first
+  Khan" sits. Every later message the customer sent by email says "By email" too (owner, 25 Dec 2026, #149). The header line reads "#101 · created 24 Dec from the web form" or "… by email", and the first
   history line "**Tom Baker** created the ticket from the web form" or "… by email".
 - **New history lines**, in the history line's look: "**Tom Baker** replied, so status changed from **Pending** to
   **Open**"; "A reply couldn't be delivered, so status changed from **Pending** to **Open**"; "**Sam Lee** sent this

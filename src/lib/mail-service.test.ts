@@ -191,11 +191,25 @@ describe("a received email", () => {
         subject: "Where is my parcel",
         text: "It was due on Monday.",
         html: "<p>It was due on <strong>Monday</strong>.</p>",
+        answers: [],
       },
     });
     const [url, init] = fetchMock.mock.calls[0];
     expect(String(url)).toBe("https://api.resend.com/emails/receiving/56761188-7520-42d8-8898-ff6fc54ce618?html_format=cid");
     expect(init.headers.Authorization).toBe("Bearer re_key");
+  });
+
+  it.each([
+    ["written on one line each", { "in-reply-to": "<3@x>", references: "<1@x> <2@x> <3@x>" }],
+    ["folded over lines, with other capitals", { "In-Reply-To": " <3@x>\r\n", References: "<1@x>\r\n\t<2@x>\r\n <3@x>" }],
+    ["given as lists", { "in-reply-to": ["<3@x>"], references: ["<1@x> <2@x>", "<3@x>"] }],
+  ])("names the emails it answers, the latest first, from its reply headers %s", async (_, headers) => {
+    expect(await read(webhook(RECEIVED), answers({ ...CONTENT, headers }))).toMatchObject({ email: { answers: ["<3@x>", "<2@x>", "<1@x>"] } });
+  });
+
+  it("names none when its reply headers have no Message-ID in them", async () => {
+    const headers = { "in-reply-to": "your email of Monday", references: null };
+    expect(await read(webhook(RECEIVED), answers({ ...CONTENT, headers }))).toMatchObject({ email: { answers: [] } });
   });
 
   it("can have gaps: no name, subject, text, HTML or Message-ID", async () => {

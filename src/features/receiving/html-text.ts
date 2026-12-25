@@ -43,8 +43,11 @@ function endOfTag(html: string, from: number): number {
   return -1;
 }
 
-export function textOfHtml(html: string): string {
+/** markQuotes: starts each line of a quoted earlier message with "> ", as a plain-text email does (#149). */
+export function textOfHtml(html: string, { markQuotes = false } = {}): string {
   let out = "";
+  /** How many quotes the text being read is inside. */
+  let quotes = 0;
   /** Line breaks to write before the next word: none are written at the start or the end. */
   let breaks = 0;
   const write = (raw: string) => {
@@ -53,8 +56,10 @@ export function textOfHtml(html: string): string {
       if (text && out && breaks === 0 && !out.endsWith(" ")) out += " ";
       return;
     }
+    const newLine = !out || breaks > 0;
     if (out && breaks > 0) out += "\n".repeat(Math.min(breaks, 2));
-    out += !out || breaks > 0 || out.endsWith(" ") ? text.trimStart() : text;
+    if (newLine && quotes > 0) out += "> ";
+    out += newLine || out.endsWith(" ") ? text.trimStart() : text;
     breaks = 0;
   };
 
@@ -82,6 +87,7 @@ export function textOfHtml(html: string): string {
     if (end === -1) break;
     at = end + 1;
     const tag = name.toLowerCase();
+    if (tag === "blockquote" && markQuotes) quotes = Math.max(0, quotes + (closing ? -1 : 1));
     if (tag === "br") breaks += 1;
     else if (BREAKS.has(tag)) breaks = Math.max(breaks, BREAKS.get(tag)!);
     else if (tag === "td" || tag === "th") write(" ");
