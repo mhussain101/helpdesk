@@ -61,7 +61,8 @@ export function DeletedRow({ row, goneAt, timezone, href }: { row: InboxRow; gon
         <span className="text-[13px] text-muted [overflow-wrap:anywhere]">
           #{row.number} · {customerName(row.customer)}
         </span>
-        <span className="text-[13px] text-muted">
+        {/* The widest dates are a few pixels too long for the 380 px pane: they use the gap before Restore, not a second line. */}
+        <span className="text-[13px] text-muted lg:whitespace-nowrap">
           Deleted for good on <time dateTime={goneAt.toISOString()}>{ticketTime(goneAt, timezone)}</time>
         </span>
       </span>
