@@ -313,7 +313,7 @@ const setStatus = async (number: number, status: string) =>
 async function priyaReplies(number: number, status = "pending"): Promise<string> {
   const result = await addMessage(acme, priya, (await open(number)).id, { kind: "reply", body: "Is this the right address?", status }, start);
   if (!result.ok || !result.email) throw new Error("not emailed");
-  await sendReply({ db: acme, accounts, workspace: { name: "Acme", slug: "acme" }, mailer }, result.email);
+  await sendReply({ db: acme, accounts, workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true }, mailer }, result.email);
   return mails.at(-1)!.headers!["Message-ID"];
 }
 
@@ -750,6 +750,17 @@ describe("a held email's 14 days", () => {
     expect(await heldRows(acme, at(14 * DAY))).toEqual([]);
     expect(await deleteExpiredHeldMessages(acme, at(14 * DAY))).toBe(1);
   });
+});
+
+it("the receipt of an email has the sender name and the switch saved in Settings (#153)", async () => {
+  await accounts.update(organization).set({ senderName: "Acme Customer Care", poweredByOnEmails: false }).where(eq(organization.id, "w-acme"));
+  try {
+    await receive();
+  } finally {
+    await accounts.update(organization).set({ senderName: null, poweredByOnEmails: true }).where(eq(organization.id, "w-acme"));
+  }
+  expect(mails).toMatchObject([{ from: "Acme Customer Care <acme@mail.chatnow.help>" }]);
+  expect(mails[0].text).toMatch(/\n\nAcme Customer Care$/);
 });
 
 describe("after a change of subdomain (#152)", () => {

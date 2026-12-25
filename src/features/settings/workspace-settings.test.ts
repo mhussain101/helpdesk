@@ -35,10 +35,13 @@ describe("opening the Workspace page", () => {
   });
 });
 
+/** The owner has pressed Proceed: the sender name may change with the workspace's. */
+const renameSender = { renameSender: true };
+
 describe("saving the Workspace page", () => {
   it("saves the trimmed name and the timezone, and nothing else", async () => {
     const before = await row("w1");
-    expect(await saveWorkspaceSettings(db, owner, { workspaceName: "  Acme Help ", timezone: "America/New_York" })).toEqual({
+    expect(await saveWorkspaceSettings(db, owner, { workspaceName: "  Acme Help ", timezone: "America/New_York" }, renameSender)).toEqual({
       ok: true,
       saved: { workspaceName: "Acme Help", timezone: "America/New_York" },
     });
@@ -47,12 +50,12 @@ describe("saving the Workspace page", () => {
 
   it("never touches another workspace", async () => {
     const before = await row("w2");
-    await saveWorkspaceSettings(db, owner, { workspaceName: "Acme Help", timezone: "Asia/Tokyo" });
+    await saveWorkspaceSettings(db, owner, { workspaceName: "Acme Help", timezone: "Asia/Tokyo" }, renameSender);
     expect(await row("w2")).toEqual(before);
   });
 
   it("allows 2 to 60 characters in the name, after trimming", async () => {
-    const save = (workspaceName: string) => saveWorkspaceSettings(db, owner, { workspaceName, timezone: "Europe/London" });
+    const save = (workspaceName: string) => saveWorkspaceSettings(db, owner, { workspaceName, timezone: "Europe/London" }, renameSender);
     expect(await save(" a ")).toEqual({ ok: false, fieldErrors: { workspaceName: "Enter your workspace name" } });
     expect(await save("")).toEqual({ ok: false, fieldErrors: { workspaceName: "Enter your workspace name" } });
     expect(await save("a".repeat(61))).toEqual({ ok: false, fieldErrors: { workspaceName: "Use 60 characters or fewer" } });
@@ -78,5 +81,35 @@ describe("saving the Workspace page", () => {
     const before = await row("w1");
     expect(await saveWorkspaceSettings(db, as(role), { workspaceName: "Mine now", timezone: "Asia/Tokyo" })).toBeNull();
     expect(await row("w1")).toEqual(before);
+  });
+});
+
+describe("a new workspace name, when the sender name is made from it (#153)", () => {
+  const rename = (workspaceName: string, options?: { renameSender: boolean }) =>
+    saveWorkspaceSettings(db, owner, { workspaceName, timezone: "Asia/Tokyo" }, options);
+
+  it("asks first, with both sender names, and saves nothing", async () => {
+    const before = await row("w1");
+    expect(await rename("  Bolt ")).toEqual({ ok: false, fieldErrors: {}, senderNameChange: { from: "Acme Support", to: "Bolt Support" } });
+    expect(await row("w1")).toEqual(before);
+  });
+
+  it("saves once the owner proceeds, and the sender name follows", async () => {
+    expect(await rename("Bolt", renameSender)).toEqual({ ok: true, saved: { workspaceName: "Bolt", timezone: "Asia/Tokyo" } });
+    expect(await row("w1")).toMatchObject({ name: "Bolt", timezone: "Asia/Tokyo", senderName: null });
+  });
+
+  it("doesn't ask when only the timezone changes", async () => {
+    expect(await rename(" Acme ")).toEqual({ ok: true, saved: { workspaceName: "Acme", timezone: "Asia/Tokyo" } });
+  });
+
+  it("doesn't ask when the owner typed their own sender name, which stays", async () => {
+    await db.update(organization).set({ senderName: "Acme Customer Care" }).where(eq(organization.id, "w1"));
+    expect(await rename("Bolt")).toMatchObject({ ok: true });
+    expect(await row("w1")).toMatchObject({ name: "Bolt", senderName: "Acme Customer Care" });
+  });
+
+  it("shows a field's error before it asks", async () => {
+    expect(await rename("x")).toEqual({ ok: false, fieldErrors: { workspaceName: "Enter your workspace name" } });
   });
 });

@@ -1,0 +1,74 @@
+"use client";
+// The Email page of Settings (#153, docs/DESIGN.md "Settings"): the helpdesk's address to copy, the sender name and the
+// "Powered by ChatNow" switch to change, then how much of the day's email limit is used.
+import { useId, useState } from "react";
+import { saveEmailSettingsAction, type EmailSettingsState } from "@/features/settings/actions";
+import type { EmailSettingsValues } from "@/features/settings/email-settings";
+import { DAILY_EMAIL_LIMIT } from "@/features/workspace-mail/daily-limit";
+import { CopyButton } from "./copy-button";
+import { ReadOnlyValue } from "./read-only-value";
+import { Switch } from "./switch";
+import { Field, inAppFieldsClass, Notice, SubmitButton } from "./ui";
+import { useSettingsForm } from "./use-settings-form";
+
+/** values: the sender name and the switch as they are stored. address: the built-in one. usedToday: how many of today's reply emails have gone. */
+export function EmailSettingsForm({ values, address, usedToday }: { values: EmailSettingsValues; address: string; usedToday: number }) {
+  const { state, pending, form, formAction, submit, answered } = useSettingsForm<EmailSettingsState>(saveEmailSettingsAction, {
+    values,
+    fieldErrors: {},
+    saved: false,
+  });
+  const [senderName, setSenderName] = useState(values.senderName);
+  const [poweredBy, setPoweredBy] = useState(values.poweredByOnEmails);
+  const id = useId();
+
+  // After a save, or when the workspace's new name changed the sender name, the fields show what is stored: otherwise a
+  // form Next kept would come back with the old values and save them again.
+  const [shown, setShown] = useState({ values, state });
+  if (shown.values.senderName !== values.senderName || shown.values.poweredByOnEmails !== values.poweredByOnEmails) {
+    setShown({ values, state });
+    setSenderName(values.senderName);
+    setPoweredBy(values.poweredByOnEmails);
+  } else if (shown.state !== state) {
+    setShown({ values, state });
+    if (state.saved) setSenderName(state.values.senderName);
+  }
+
+  return (
+    <div className="max-w-140">
+      {/* Always on the page, so a screen reader announces the message when it appears, each time. */}
+      <div role="status">{state.saved && answered && !pending && <Notice tone="success">Changes saved</Notice>}</div>
+      <form ref={form} action={formAction} onSubmit={submit} noValidate className={`flex flex-col gap-5 ${inAppFieldsClass}`}>
+        <ReadOnlyValue
+          label="Your helpdesk's email address"
+          help="Email sent to this address becomes a ticket, and your replies come from it."
+          action={<CopyButton text={address} />}
+        >
+          <span className="min-w-0 truncate">{address}</span>
+        </ReadOnlyValue>
+        <Field
+          label="Sender name"
+          id={`${id}-sender-name`}
+          name="senderName"
+          autoComplete="off"
+          required
+          value={senderName}
+          onChange={(event) => setSenderName(event.target.value)}
+          hint="The name customers see on your emails."
+          error={state.fieldErrors.senderName}
+        />
+        <Switch label='Show "Powered by ChatNow" on emails' name="poweredByOnEmails" checked={poweredBy} onChange={setPoweredBy} />
+        <div>
+          <SubmitButton inApp pending={pending} busyLabel="Saving">
+            Save changes
+          </SubmitButton>
+        </div>
+      </form>
+      <div className="mt-6 border-t border-line pt-5">
+        <Notice tone="info">
+          You can email customers {DAILY_EMAIL_LIMIT} times a day. <b className="font-semibold">{usedToday} used today.</b>
+        </Notice>
+      </div>
+    </div>
+  );
+}

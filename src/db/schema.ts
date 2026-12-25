@@ -99,6 +99,13 @@ export const organization = pgTable("organization", {
    * "26+". For the operator only; never shown or changeable in the app.
    */
   teamSize: text("team_size"),
+  /**
+   * The name customers see on the workspace's emails, typed by the owner in Settings, Email (#153). Null while they
+   * haven't: then it is "<name> Support", and follows the name.
+   */
+  senderName: text("sender_name"),
+  /** Whether emails to customers end with "Powered by ChatNow" (#153). The customer pages always do. */
+  poweredByOnEmails: boolean("powered_by_on_emails").notNull().default(true),
   logo: text("logo"),
   metadata: text("metadata"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

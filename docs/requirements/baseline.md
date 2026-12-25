@@ -1097,6 +1097,11 @@ below stay. *(Held on 24 Dec: `docs/DESIGN.md` "Release 3a screens", and the blo
 - **Settings, Email**: "Your helpdesk's email address", `acme@mail.chatnow.help`, with "Copy" and the help "Email
   sent to this address becomes a ticket, and your replies come from it." "Sender name", with the help "The name
   customers see on your emails." The limit: "You can email customers 100 times a day. 37 used today."
+  *(Owner, 25 Dec, #153: until the owner types a sender name of their own, it is "<workspace name> Support" and follows
+  the workspace's name, also after the page was saved with it untouched; untouched, it is accepted even over 60
+  characters. Renaming the workspace then asks first, in a dialog: "Change the sender name too?" / "The name customers
+  see on your emails will also change, from Acme Support to Bolt Support." / "Proceed" / "Cancel". Proceed saves both;
+  Cancel saves nothing and keeps what was typed. A sender name the owner typed stays, and nothing is asked.)*
 - **The switch in "Your details"**, off by default: "Email me about new tickets and customer replies". It covers
   the bounce email too.
 - **Emails to staff about tickets**. New ticket: subject "New ticket #101: Where is my parcel"; body "Tom Baker

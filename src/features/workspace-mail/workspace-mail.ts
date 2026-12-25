@@ -187,8 +187,8 @@ export async function replyDeliveries(
   return found;
 }
 
-/** The workspace an email comes from. */
-type MailingWorkspace = { name: string; slug: string };
+/** The workspace an email comes from. senderName: the owner's own, or null (senderNameOf). poweredByOnEmails: the switch in Settings, Email (#153). */
+export type MailingWorkspace = { name: string; slug: string; senderName: string | null; poweredByOnEmails: boolean };
 
 export type MailDeps = {
   /** The workspace's own database, and its name and subdomain. */
@@ -369,7 +369,7 @@ async function handOver({ mailer, pause = wait }: MailDeps, mail: Mail) {
   return mailer.send(mail);
 }
 
-const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+export const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 /** "Acme Support <acme@mail.chatnow.help>", the name in quotes when it has a character that needs them (RFC 5322). */
 function sender(name: string, address: string): string {
@@ -392,12 +392,15 @@ type Part = string | { button: string; link: string };
 const answering = (messageId: string | null | undefined): Record<string, string> =>
   messageId && /^<[!-;=?-~]+>$/.test(messageId) ? { "In-Reply-To": messageId, References: messageId } : {};
 
-/** The sender name, until Settings can change it. */
-const senderNameOf = (workspace: { name: string }) => oneLine(`${workspace.name} Support`);
+/** The sender name of a workspace whose owner hasn't typed their own. */
+export const defaultSenderName = (workspaceName: string) => oneLine(`${workspaceName} Support`);
+
+/** The name customers see on a workspace's emails, and that signs them. */
+export const senderNameOf = (workspace: Pick<MailingWorkspace, "name" | "senderName">) => workspace.senderName ?? defaultSenderName(workspace.name);
 
 /**
  * Every email to a customer (baseline §1k "Wording for part 3a"): from the built-in address, its parts, then "Powered by
- * ChatNow". automatic: for one that goes by itself, the mark that tells other systems not to answer it (#150, RFC 3834).
+ * ChatNow" unless the owner switched it off (#153). automatic: for one that goes by itself, the mark that tells other systems not to answer it (#150, RFC 3834).
  */
 function customerEmail(
   workspace: MailingWorkspace,
@@ -411,7 +414,10 @@ function customerEmail(
     replyTo: address,
     subject: email.subject,
     headers: { "Message-ID": email.mailMessageId, ...answering(email.answers), ...(email.automatic && { "Auto-Submitted": email.automatic }) },
-    text: [...email.parts.map((part) => (typeof part === "string" ? part : part.link)), `Powered by ChatNow: ${CHATNOW_URL}`].join("\n\n"),
+    text: [
+      ...email.parts.map((part) => (typeof part === "string" ? part : part.link)),
+      ...(workspace.poweredByOnEmails ? [`Powered by ChatNow: ${CHATNOW_URL}`] : []),
+    ].join("\n\n"),
     html:
       `<div style="font-family: ${escapeHtml(EMAIL_FONT)}; font-size: 16px; line-height: 1.5; max-width: 600px">` +
       email.parts
@@ -419,7 +425,7 @@ function customerEmail(
           paragraph(typeof part === "string" ? htmlLines(part) : `<a href="${escapeHtml(part.link)}" style="${BUTTON_STYLE}">${escapeHtml(part.button)}</a>`),
         )
         .join("") +
-      `<p style="margin: 0; font-size: 12px">Powered by <a href="${CHATNOW_URL}">ChatNow</a></p>` +
+      (workspace.poweredByOnEmails ? `<p style="margin: 0; font-size: 12px">Powered by <a href="${CHATNOW_URL}">ChatNow</a></p>` : "") +
       `</div>`,
   };
 }

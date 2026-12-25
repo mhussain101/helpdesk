@@ -10,9 +10,16 @@ import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import { getAuth } from "@/lib/auth";
 import { createMailer } from "@/lib/mailer";
 import { changeSubdomain, newSubdomainError, sendSubdomainChanged, type ChangeSubdomainErrors } from "./change-subdomain";
-import { saveWorkspaceSettings, type WorkspaceSettingsErrors, type WorkspaceSettingsValues } from "./workspace-settings";
+import { saveEmailSettings, type EmailSettingsErrors, type EmailSettingsValues } from "./email-settings";
+import { saveWorkspaceSettings, type SenderNameChange, type WorkspaceSettingsErrors, type WorkspaceSettingsValues } from "./workspace-settings";
 
-export type WorkspaceSettingsState = { values: WorkspaceSettingsValues; fieldErrors: WorkspaceSettingsErrors; saved: boolean };
+/** senderNameChange: nothing is saved yet, as the new name changes the sender name too: send it again with renameSender to agree (#153). */
+export type WorkspaceSettingsState = {
+  values: WorkspaceSettingsValues;
+  fieldErrors: WorkspaceSettingsErrors;
+  saved: boolean;
+  senderNameChange?: SenderNameChange;
+};
 
 /** Saves the Workspace page, then redraws the page so the avatar menu shows the new name at once. */
 export async function saveWorkspaceSettingsAction(_prev: WorkspaceSettingsState, formData: FormData): Promise<WorkspaceSettingsState> {
@@ -21,7 +28,23 @@ export async function saveWorkspaceSettingsAction(_prev: WorkspaceSettingsState,
     workspaceName: String(formData.get("workspaceName") ?? ""),
     timezone: String(formData.get("timezone") ?? ""),
   };
-  const result = await saveWorkspaceSettings(await getDb(), inWorkspace, values);
+  const result = await saveWorkspaceSettings(await getDb(), inWorkspace, values, { renameSender: formData.has("renameSender") });
+  if (!result) notFound();
+  if (!result.ok) return { values, fieldErrors: result.fieldErrors, saved: false, senderNameChange: result.senderNameChange };
+  refresh();
+  return { values: result.saved, fieldErrors: {}, saved: true };
+}
+
+export type EmailSettingsState = { values: EmailSettingsValues; fieldErrors: EmailSettingsErrors; saved: boolean };
+
+/** Saves the Email page (#153): the sender name and the switch together. */
+export async function saveEmailSettingsAction(_prev: EmailSettingsState, formData: FormData): Promise<EmailSettingsState> {
+  const inWorkspace = await requireWorkspace();
+  const values: EmailSettingsValues = {
+    senderName: String(formData.get("senderName") ?? ""),
+    poweredByOnEmails: formData.has("poweredByOnEmails"),
+  };
+  const result = await saveEmailSettings(await getDb(), inWorkspace, values);
   if (!result) notFound();
   if (!result.ok) return { values, fieldErrors: result.fieldErrors, saved: false };
   refresh();

@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Settings · ChatNow" };
 export default function SettingsPage() {
   return (
     <Suspense fallback={<p className="p-8 text-muted">Loading your settings…</p>}>
-      <SettingsScreen pageOpen={false} />
+      <SettingsScreen page="workspace" pageOpen={false} />
     </Suspense>
   );
 }

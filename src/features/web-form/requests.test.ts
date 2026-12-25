@@ -61,7 +61,7 @@ beforeEach(async () => {
       return botCheck;
     },
     db: acme,
-    workspace: { name: "Acme", slug: "acme" },
+    workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true },
     mailer: {
       async send(mail) {
         if (down) throw new Error("The mail service is down");
@@ -102,6 +102,35 @@ async function open(token: string, now = after(MINUTE), db = acme) {
 
 const tickets = () => acme.select().from(ticket);
 const customers = () => acme.select().from(customer);
+
+describe("the sender name and the \"Powered by ChatNow\" switch of Settings, Email (#153)", () => {
+  const saved = { senderName: "Acme Customer Care", poweredByOnEmails: false };
+
+  it("are the confirm email's and the receipt's", async () => {
+    deps.workspace = { ...deps.workspace, ...saved };
+    await open(await send());
+    const [confirm, receipt] = mails;
+    expect(confirm).toMatchObject({ from: "Acme Customer Care <acme@mail.chatnow.help>", subject: "Confirm your request to Acme Customer Care" });
+    expect(confirm.text).toContain('You wrote to Acme Customer Care about "Where is my parcel".');
+    expect(receipt).toMatchObject({ from: "Acme Customer Care <acme@mail.chatnow.help>", subject: "Where is my parcel [#1]" });
+    expect(receipt.text).toMatch(/\n\nAcme Customer Care$/);
+    for (const mail of [confirm, receipt]) expect(mail.text + mail.html).not.toContain("Powered by");
+  });
+
+  it("are a late confirm email's too, which the daily job sends", async () => {
+    down = true;
+    await sendRequest(deps, tom, start);
+    down = false;
+    await accounts.update(organization).set(saved).where(eq(organization.id, "w-acme"));
+    try {
+      expect(await sendLateConfirmEmails({ ...deps, workspaces }, after(DAY))).toBe(1);
+    } finally {
+      await accounts.update(organization).set({ senderName: null, poweredByOnEmails: true }).where(eq(organization.id, "w-acme"));
+    }
+    expect(mails[0].from).toBe("Acme Customer Care <acme@mail.chatnow.help>");
+    expect(mails[0].text).not.toContain("Powered by");
+  });
+});
 
 describe("the form's fields", () => {
   it("each say what is missing, and nothing is kept or sent", async () => {
@@ -357,7 +386,7 @@ describe("the limit of 200 automatic emails a day", () => {
     await used(200);
     await sendRequest(deps, tom, noon);
     expect(mails).toHaveLength(0);
-    await sendRequest({ ...deps, db: bolt, workspace: { name: "Bolt", slug: "bolt" } }, tom, noon);
+    await sendRequest({ ...deps, db: bolt, workspace: { name: "Bolt", slug: "bolt", senderName: null, poweredByOnEmails: true } }, tom, noon);
     expect(mails).toHaveLength(1);
   });
 
@@ -596,7 +625,7 @@ describe("when the mail service can't be reached", () => {
   it("the daily job sends for every workspace, from its own address, and stops when its time is up", async () => {
     down = true;
     await sendRequest(deps, tom, start);
-    await sendRequest({ ...deps, db: bolt, workspace: { name: "Bolt", slug: "bolt" } }, tom, start);
+    await sendRequest({ ...deps, db: bolt, workspace: { name: "Bolt", slug: "bolt", senderName: null, poweredByOnEmails: true } }, tom, start);
     down = false;
     expect(await late(after(DAY), 0)).toBe(0);
     expect(await late(after(DAY))).toBe(2);

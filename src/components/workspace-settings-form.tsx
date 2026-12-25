@@ -1,12 +1,15 @@
 "use client";
 // The Workspace page of Settings (#140, docs/DESIGN.md "Settings"): the workspace's name and timezone to change, with
-// its subdomain and data region shown between them.
-import { startTransition, useActionState, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+// its subdomain and data region shown between them. A new name that would change the sender name too asks first (#153).
+import { useEffect, useId, useRef, useState } from "react";
 import { saveWorkspaceSettingsAction, type WorkspaceSettingsState } from "@/features/settings/actions";
 import type { WorkspaceSettingsValues } from "@/features/settings/workspace-settings";
 import { ChangeSubdomainDialog } from "./change-subdomain-dialog";
+import { ReadOnlyValue } from "./read-only-value";
+import { RenameSenderDialog } from "./rename-sender-dialog";
 import { TimezoneField } from "./timezone-field";
-import { Field, inAppFieldsClass, labelClass, Notice, smallButtonClass, SubmitButton } from "./ui";
+import { Field, inAppFieldsClass, Notice, smallButtonClass, SubmitButton } from "./ui";
+import { useSettingsForm } from "./use-settings-form";
 
 /** values: the name and timezone as they are stored. domain: what subdomains sit under, e.g. chatnow.help. dataRegion: its name on screen. timezones: the IANA names to offer. email: the owner's. subdomainChangeableOn: "23 Jan 2027" when the subdomain can't be changed until then (#152). */
 export function WorkspaceSettingsForm({
@@ -26,14 +29,13 @@ export function WorkspaceSettingsForm({
   email: string;
   subdomainChangeableOn: string | null;
 }) {
-  const [state, formAction, pending] = useActionState(saveWorkspaceSettingsAction, {
+  const { state, pending, form, formAction, submit, send, answered } = useSettingsForm<WorkspaceSettingsState>(saveWorkspaceSettingsAction, {
     values,
     fieldErrors: {},
     saved: false,
-  } satisfies WorkspaceSettingsState);
+  });
   const [name, setName] = useState(state.values.workspaceName);
   const [timezone, setTimezone] = useState(state.values.timezone);
-  const form = useRef<HTMLFormElement>(null);
   const [changingSubdomain, setChangingSubdomain] = useState(false);
   const changeSubdomain = useRef<HTMLButtonElement>(null);
   // Next keeps a page you leave, hidden, with its form as it was: its fields need IDs of their own.
@@ -51,26 +53,26 @@ export function WorkspaceSettingsForm({
     if (state.saved) setName(state.values.workspaceName);
   }
 
-  // "Changes saved" is gone when you leave the page and come back.
-  const [left, setLeft] = useState<WorkspaceSettingsState | null>(null);
-  useLayoutEffect(() => () => setLeft(state), [state]);
-
-  // A refused save puts focus on the first bad field.
+  // The question about the sender name, until it is cancelled or answered. Then focus goes back to Save changes.
+  const [cancelled, setCancelled] = useState<WorkspaceSettingsState | null>(null);
+  const senderNameChange = answered && state !== cancelled ? state.senderNameChange : undefined;
+  const asking = senderNameChange !== undefined;
+  const asked = useRef(false);
   useEffect(() => {
-    if (!state.saved) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-  }, [state]);
+    if (asked.current && !asking) form.current?.querySelector<HTMLElement>('button[type="submit"]')?.focus();
+    asked.current = asking;
+  }, [asking, form]);
 
-  // Submitting through startTransition, not the form's own action, so nothing typed is cleared on a refusal.
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    startTransition(() => formAction(data));
+  function proceed() {
+    const data = new FormData(form.current!);
+    data.set("renameSender", "yes");
+    send(data);
   }
 
   return (
     <div className="max-w-140">
       {/* Always on the page, so a screen reader announces the message when it appears, each time. */}
-      <div role="status">{state.saved && state !== left && !pending && <Notice tone="success">Changes saved</Notice>}</div>
+      <div role="status">{state.saved && answered && !pending && <Notice tone="success">Changes saved</Notice>}</div>
       <form ref={form} action={formAction} onSubmit={submit} noValidate className={`flex flex-col gap-5 ${inAppFieldsClass}`}>
         <Field
           label="Workspace name"
@@ -109,7 +111,8 @@ export function WorkspaceSettingsForm({
           </SubmitButton>
         </div>
       </form>
-      {/* Outside the form above: it has a form of its own. */}
+      {/* Outside the form above: each has a form of its own. */}
+      {senderNameChange && <RenameSenderDialog {...senderNameChange} pending={pending} onProceed={proceed} onClose={() => setCancelled(state)} />}
       {changingSubdomain && (
         <ChangeSubdomainDialog
           domain={domain}
@@ -120,27 +123,6 @@ export function WorkspaceSettingsForm({
             changeSubdomain.current?.focus();
           }}
         />
-      )}
-    </div>
-  );
-}
-
-/** A value that can't be edited here (DESIGN "Settings"): a label over a box, never a greyed-out field. action: its one button, to the right of the box, or under it when there is no room. */
-function ReadOnlyValue({ label, help, action, children }: { label: string; help?: string; action?: ReactNode; children: ReactNode }) {
-  const id = useId();
-  return (
-    <div role="group" aria-labelledby={`${id}-label`} aria-describedby={help && `${id}-help`} className="flex flex-col gap-1.5">
-      <p id={`${id}-label`} className={labelClass}>
-        {label}
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex h-10 min-w-0 flex-[1_1_16rem] items-center rounded-field border border-line bg-page px-4 text-base text-ink">{children}</div>
-        {action}
-      </div>
-      {help && (
-        <p id={`${id}-help`} className="text-[13px] text-muted">
-          {help}
-        </p>
       )}
     </div>
   );

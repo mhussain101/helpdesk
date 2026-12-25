@@ -6,19 +6,23 @@ import type { Db } from "@/db/client";
 import { member, organization, user } from "@/db/schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { helpdeskAt } from "@/features/tenancy/old-subdomains";
+import type { MailingWorkspace } from "@/features/workspace-mail/workspace-mail";
 
-export type UserWorkspace = { id: string; name: string; slug: string; role: string; timezone: string | null };
+export type UserWorkspace = MailingWorkspace & { id: string; role: string; timezone: string | null };
+
+/** What is read of a workspace wherever one is found: which it is, and what its emails to customers need. */
+export const workspaceColumns = {
+  id: organization.id,
+  name: organization.name,
+  slug: organization.slug,
+  senderName: organization.senderName,
+  poweredByOnEmails: organization.poweredByOnEmails,
+};
 
 /** The workspace a person belongs to (one per login, ADR-0001 amended), with their role in it. Null if none. */
 export async function userWorkspace(db: Db, userId: string): Promise<UserWorkspace | null> {
   const [workspace] = await db
-    .select({
-      id: organization.id,
-      name: organization.name,
-      slug: organization.slug,
-      role: member.role,
-      timezone: organization.timezone,
-    })
+    .select({ ...workspaceColumns, role: member.role, timezone: organization.timezone })
     .from(member)
     .innerJoin(organization, eq(member.organizationId, organization.id))
     .where(eq(member.userId, userId))
@@ -48,7 +52,7 @@ export async function openStaffWorkspace(
 }
 
 export type PublicWorkspace = {
-  workspace: { id: string; name: string; slug: string };
+  workspace: MailingWorkspace & { id: string };
   /** Opens this workspace's own database, and no other. Not opened until asked: most visits only need the name. */
   openDb: () => Promise<WorkspaceDb>;
 };
@@ -66,7 +70,7 @@ export async function findPublicWorkspace(
   const current = await helpdeskAt(deps.db, subdomain, now);
   if (!current) return null;
   const [workspace] = await deps.db
-    .select({ id: organization.id, name: organization.name, slug: organization.slug })
+    .select(workspaceColumns)
     .from(organization)
     .innerJoin(member, eq(member.organizationId, organization.id))
     .innerJoin(user, eq(user.id, member.userId))
