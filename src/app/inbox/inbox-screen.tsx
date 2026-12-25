@@ -95,7 +95,7 @@ export async function InboxScreen({ id, customerId, asked = {} }: { id?: string;
     query ? search(db, query) : null,
     open ? otherTickets(db, open) : [],
     sampleAsked ? sampleToReply(db, sampleAsked) : null,
-    open ? emailsUsedToday(db, workspace.timezone) : 0,
+    open ? emailsUsedToday(db) : 0,
   ]);
   // The list as it is now, with another ticket open, or with a change to its status, sort, page or search.
   const view = { status: list.status, sort: list.sort, page: list.page, q: query };

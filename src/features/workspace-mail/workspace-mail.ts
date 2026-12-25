@@ -4,7 +4,7 @@
 // built-in address, and at most 100 replies are emailed a day (#143), which protects the shared domain from someone who
 // signs up to send spam. ChatNow's own emails (verification, reminders) don't go through here: they use the mailer directly.
 import { randomUUID } from "node:crypto";
-import { and, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { user } from "@/db/schema";
 import { customer, message, outgoingEmail, ticket, workspaceIdentity, type EMAIL_STATES } from "@/db/workspace-schema";
@@ -35,39 +35,31 @@ export type Delivery = { state: (typeof EMAIL_STATES)[number]; to: string };
 
 const sendingSince = (now: Date) => new Date(now.getTime() - SENDING_FOR_MS);
 
-/** The longest a day gets, when the clocks go back, and an hour to spare. */
-const LONGEST_DAY_MS = 26 * 60 * 60 * 1000;
-
-/** The date where the workspace is; UTC's when it has no timezone, as on its screens. */
-const dateIn = (timezone: string | null, at: Date) =>
-  new Intl.DateTimeFormat("en-GB", { timeZone: timezone || "UTC", dateStyle: "short" }).format(at);
-
 /**
- * How many of today's 100 emails are used up: the replies emailed since midnight in the workspace's timezone, and those
- * being sent now. One that couldn't be sent doesn't count, and one sent again counts once, on the day it went.
+ * How many of today's 100 emails are used up: the replies emailed since midnight UTC, and those being sent now. One that
+ * couldn't be sent doesn't count, and one sent again counts once, on the day it went. UTC's day, not the workspace's, so
+ * that a change of timezone in Settings can't start the count again, and the same day as Resend's own daily quota
+ * (owner, 25 Dec 2026).
  */
-export async function emailsUsedToday(db: Pick<WorkspaceDb, "select">, timezone: string | null, now = new Date()): Promise<number> {
-  const recent = await db
-    .select({ at: outgoingEmail.attemptedAt })
-    .from(outgoingEmail)
-    .where(
-      and(
-        gt(outgoingEmail.attemptedAt, new Date(now.getTime() - LONGEST_DAY_MS)),
-        or(eq(outgoingEmail.state, "sent"), and(eq(outgoingEmail.state, "sending"), gt(outgoingEmail.updatedAt, sendingSince(now)))),
-      ),
-    );
-  // Compared as dates here, not in Postgres, which may not know every timezone name a browser gave at sign-up.
-  const today = dateIn(timezone, now);
-  return recent.filter(({ at }) => dateIn(timezone, at) === today).length;
+export async function emailsUsedToday(db: Pick<WorkspaceDb, "$count">, now = new Date()): Promise<number> {
+  const midnight = new Date(now);
+  midnight.setUTCHours(0, 0, 0, 0);
+  return db.$count(
+    outgoingEmail,
+    and(
+      gte(outgoingEmail.attemptedAt, midnight),
+      or(eq(outgoingEmail.state, "sent"), and(eq(outgoingEmail.state, "sending"), gt(outgoingEmail.updatedAt, sendingSince(now)))),
+    ),
+  );
 }
 
 /**
  * Whether one more reply can be emailed today. Locks the workspace's one identity row, used here only as a lock, until
  * the transaction ends: replies sent at the same moment are counted one after another and can't pass the limit together.
  */
-async function lockAndCheckRoom(tx: Pick<WorkspaceDb, "select">, timezone: string | null, now: Date): Promise<boolean> {
+async function lockAndCheckRoom(tx: Pick<WorkspaceDb, "select" | "$count">, now: Date): Promise<boolean> {
   await tx.select().from(workspaceIdentity).for("update");
-  return (await emailsUsedToday(tx, timezone, now)) < DAILY_EMAIL_LIMIT;
+  return (await emailsUsedToday(tx, now)) < DAILY_EMAIL_LIMIT;
 }
 
 /**
@@ -76,13 +68,12 @@ async function lockAndCheckRoom(tx: Pick<WorkspaceDb, "select">, timezone: strin
  * reply says "Not emailed" for good.
  */
 export async function recordReplyEmail(
-  tx: Pick<WorkspaceDb, "insert" | "select">,
+  tx: Pick<WorkspaceDb, "insert" | "select" | "$count">,
   reply: { ticketId: string; messageId: string; to: string },
-  timezone: string | null,
   now: Date,
 ): Promise<EmailToSend | null> {
   if (isSampleCustomer(reply.to)) return null;
-  const state = (await lockAndCheckRoom(tx, timezone, now)) ? "sending" : "limit";
+  const state = (await lockAndCheckRoom(tx, now)) ? "sending" : "limit";
   const [email] = await tx
     .insert(outgoingEmail)
     .values({ ...reply, state, mailMessageId: `<${randomUUID()}@${MAIL_DOMAIN}>`, attemptedAt: now, updatedAt: now })
@@ -96,12 +87,7 @@ export async function recordReplyEmail(
  * sent, is being sent, was never to be emailed, its ticket is deleted, or today's limit is used up, which its line then
  * says. Two presses at once give one email.
  */
-export async function claimReplyAgain(
-  db: WorkspaceDb,
-  messageId: string,
-  timezone: string | null,
-  now = new Date(),
-): Promise<EmailToSend | null> {
+export async function claimReplyAgain(db: WorkspaceDb, messageId: string, now = new Date()): Promise<EmailToSend | null> {
   if (!isId(messageId)) return null;
   return db.transaction(async (tx) => {
     const [reply] = await tx
@@ -111,7 +97,7 @@ export async function claimReplyAgain(
       .innerJoin(customer, eq(ticket.customerId, customer.id))
       .where(and(eq(outgoingEmail.messageId, messageId), isNull(ticket.deletedAt)));
     if (!reply || isSampleCustomer(reply.to)) return null;
-    const state = (await lockAndCheckRoom(tx, timezone, now)) ? "sending" : "limit";
+    const state = (await lockAndCheckRoom(tx, now)) ? "sending" : "limit";
     const [email] = await tx
       .update(outgoingEmail)
       .set({ state, to: reply.to, attempt: sql`${outgoingEmail.attempt} + 1`, attemptedAt: now, updatedAt: now })

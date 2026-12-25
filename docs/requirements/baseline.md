@@ -794,8 +794,11 @@ still being settled.
 - **What counts** *(round 8)*: the 100 counts only emails an agent causes: public replies and, from 3b, "ask for
   details". The automatic ones, the confirm email and the receipt, have their own limit of **200 a day** per
   workspace, so nobody can use up a business's replies by filling in its form. Past the 200, a form request is held
-  with no confirm email, and an emailed ticket is still made but gets no receipt. Both counts start again at
-  midnight in the workspace's time zone. "37 used today" in Settings counts the replies.
+  with no confirm email, and an emailed ticket is still made but gets no receipt. ~~Both counts start again at
+  midnight in the workspace's time zone.~~ *The 100 start again at midnight UTC, whatever the workspace's timezone, so
+  changing the timezone can't start the count early, and so that it starts again when Resend's own daily quota does
+  (owner, 25 Dec; https://resend.com/docs/knowledge-base/account-quotas-and-limits). The 200 start again at midnight in the workspace's
+  timezone.* "37 used today" in Settings counts the replies.
 - **Send from your own domain** (3b): a section of Settings, Email, where the owner or an admin enters the domain,
   sees the DNS records to add, and presses "Check now"; ChatNow does the checking and shows what is still missing.
   One domain per workspace. Once it passes, emails go from the business's own address and the daily limit goes.
