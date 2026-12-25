@@ -1,8 +1,9 @@
-// The email seam. Production sends through Resend (one HTTPS call, no SDK).
+// The email seam. On Vercel email goes through the mail service (mail-service.ts, the only file that knows which it is).
 // Locally, in CI and in tests every email is captured as a JSON file under .data/emails.
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { createServiceMailer } from "./mail-service";
 
 export type Mail = {
   to: string;
@@ -18,11 +19,22 @@ export type Mail = {
   idempotencyKey?: string;
 };
 
+/** An email that was sent to us, in our own plain values, whichever mail service it came through (#148). */
+export type IncomingEmail = {
+  /** Its own Message-ID header, or the mail service's ID for it when it has none. */
+  messageId: string;
+  /** Every address it was sent to, copied to or forwarded for. */
+  to: string[];
+  /** name: the display name, or null when there is none. */
+  from: { name: string | null; address: string };
+  subject: string;
+  /** Its plain-text version and its formatted one: either can be empty. */
+  text: string;
+  html: string;
+};
+
 /** Hands an email to the mail service, or throws. id: the service's own ID for it, when it gave one. */
 export type Mailer = { send(mail: Mail): Promise<{ id: string | null }> };
-
-/** How long one try may take, so that three tries fit well inside a minute. */
-const TIMEOUT_MS = 10_000;
 
 export const EMAIL_DIR = path.join(process.cwd(), ".data", "emails");
 
@@ -38,41 +50,6 @@ export function fileMailer(dir: string = EMAIL_DIR): Mailer {
   };
 }
 
-export function resendMailer(opts: { apiKey: string; from: string; fetch?: typeof fetch }): Mailer {
-  const doFetch = opts.fetch ?? fetch;
-  return {
-    async send(mail) {
-      const response = await doFetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${opts.apiKey}`,
-          "Content-Type": "application/json",
-          ...(mail.idempotencyKey && { "Idempotency-Key": mail.idempotencyKey }),
-        },
-        // JSON leaves out what is undefined.
-        body: JSON.stringify({
-          from: mail.from ?? opts.from,
-          to: [mail.to],
-          reply_to: mail.replyTo,
-          subject: mail.subject,
-          text: mail.text,
-          html: mail.html,
-          headers: mail.headers,
-        }),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
-      if (!response.ok) throw new Error(`Resend refused the email (${response.status})`);
-      const answer = (await response.json().catch(() => null)) as { id?: string } | null;
-      return { id: answer?.id ?? null };
-    },
-  };
-}
-
 export function createMailer(env: Record<string, string | undefined> = process.env): Mailer {
-  if (!env.VERCEL) return fileMailer();
-  const { RESEND_API_KEY: apiKey, EMAIL_FROM: from } = env;
-  if (!apiKey || !from) {
-    throw new Error("RESEND_API_KEY and EMAIL_FROM must both be set. Add them in Vercel > Settings > Environment Variables.");
-  }
-  return resendMailer({ apiKey, from });
+  return env.VERCEL ? createServiceMailer(env) : fileMailer();
 }

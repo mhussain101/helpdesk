@@ -70,7 +70,9 @@ export type CreateResult =
 export const emailInput = z.email({ error: "Enter a valid email address" });
 const nameInput = z.string().max(NAME_MAX, { error: "Use 100 characters or fewer" });
 const NAME_MISSING = "Enter the customer's name";
-export const subjectInput = z.string().min(1, { error: "Enter a subject" }).max(250, { error: "Use 250 characters or fewer" });
+/** The longest subject a ticket has. */
+export const SUBJECT_MAX = 250;
+export const subjectInput = z.string().min(1, { error: "Enter a subject" }).max(SUBJECT_MAX, { error: "Use 250 characters or fewer" });
 /** Any message's text; `empty` is what an empty one is told. */
 export const messageInput = (empty: string) => z.string().min(1, { error: empty }).max(20_000, { error: "Keep it under 20,000 characters" });
 
@@ -152,11 +154,15 @@ export async function createTicket(
 
 type Writing = Pick<WorkspaceDb, "select" | "insert" | "update">;
 
-/** Saves a ticket with the next number, the customer's first message and its "created" line. Call it in a transaction. */
+/**
+ * Saves a ticket with the next number, the customer's first message and its "created" line. mailMessageId: the email the
+ * message came in, if it did. Call it in a transaction.
+ */
 async function insertTicket(
   tx: Writing,
   values: Pick<typeof ticket.$inferSelect, "subject" | "priority" | "customerId" | "assigneeId" | "createdBy" | "source">,
   body: string,
+  mailMessageId: string | null = null,
 ): Promise<{ id: string; number: number }> {
   // The next number: the counter's row stays locked until this transaction ends, so numbers are gapless.
   const [{ number }] = await tx
@@ -169,7 +175,7 @@ async function insertTicket(
     .values({ ...values, number })
     .returning({ id: ticket.id, createdAt: ticket.createdAt });
   const { customerId, createdBy } = values;
-  await tx.insert(message).values({ ticketId: made.id, customerId, addedBy: createdBy, body, createdAt: made.createdAt });
+  await tx.insert(message).values({ ticketId: made.id, customerId, addedBy: createdBy, body, mailMessageId, createdAt: made.createdAt });
   await tx.insert(ticketEvent).values({
     ticketId: made.id,
     actorId: createdBy,
@@ -203,6 +209,23 @@ export async function ticketFromRequest(
   // At the transaction's time, as everything insertTicket wrote; seq keeps it after the "created" line.
   if (madeBy) await tx.insert(ticketEvent).values({ ticketId: made.id, actorId: madeBy, kind: "let_through" });
   return made;
+}
+
+/**
+ * Makes a ticket of a customer's email (#148): New, Normal and Unassigned, for the customer with this address (in lower
+ * case), who stays as they are, or a new one with this name. Call it in a transaction.
+ */
+export async function ticketFromEmail(
+  tx: Writing,
+  email: { address: string; name: string; subject: string; body: string; mailMessageId: string },
+): Promise<{ id: string; number: number }> {
+  const customerId = await customerFor(tx, email.address, email.name);
+  return insertTicket(
+    tx,
+    { subject: email.subject, priority: "normal", customerId, assigneeId: null, createdBy: null, source: "email" },
+    email.body,
+    email.mailMessageId,
+  );
 }
 
 /** The sample ticket (#90, baseline §1e), word for word. Its message: owner, 23 Dec 2026. */

@@ -907,6 +907,10 @@ still being settled.
   missing sender name becomes the part of the address before the @, a missing subject "(No subject)", an empty
   message "(No message)". The customer's name is otherwise the sender's display name. An email longer than 100,000
   characters is cut there, with a note saying so.
+  *(Owner, 25 Dec, #148: the note is "This email was cut at 100,000 characters." An email that has only a formatted
+  (HTML) version shows its words as plain text, and "(No message)" is only for one with no words in either. A subject
+  past 250 characters is cut to 250, ending "…", and a sender's name past 100 to 100, ending "…"; what was cut is
+  written whole at the top of the message, the subject, then the name on the next line, then an empty line.)*
 - **Held automatically**: automatic replies (out-of-office), delivery-failure notices, anything from the workspace's
   own addresses, email from a staff member's address (reason "From a staff member": creating tickets by forwarding
   waits until customers ask), and a sender past 20 emails in an hour (a loop). No receipt is ever sent in answer to
