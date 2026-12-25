@@ -275,7 +275,7 @@ describe("the sample ticket (#90)", () => {
 
   it("takes a reply like any ticket, which sets it Pending", async () => {
     const made = await makeSampleTicket(acme, { ownerId: "u-aisha" });
-    expect(await addMessage(acme, { staffId: "u-aisha", timezone: "Europe/London" }, made!.id, { kind: "reply", body: "Try the link again.", status: "pending" })).toEqual({ ok: true });
+    expect(await addMessage(acme, { staffId: "u-aisha" }, made!.id, { kind: "reply", body: "Try the link again.", status: "pending" })).toEqual({ ok: true });
     const open = await getTicket(acme, made!.id);
     expect(open!.status).toBe("pending");
     expect(open!.thread.at(-1)).toMatchObject({ kind: "changed", actorId: "u-aisha", field: "status", from: "new", to: "pending" });
@@ -466,8 +466,8 @@ describe("changing a ticket (#86)", () => {
 
 describe("replying to a ticket or adding a note (#87)", () => {
   const reply = (id: string, body: string, status = "pending", as = "u-aisha", db = acme) =>
-    addMessage(db, { staffId: as, timezone: "Europe/London" }, id, { kind: "reply", body, status });
-  const note = (id: string, body: string, as = "u-aisha", db = acme) => addMessage(db, { staffId: as, timezone: "Europe/London" }, id, { kind: "note", body });
+    addMessage(db, { staffId: as }, id, { kind: "reply", body, status });
+  const note = (id: string, body: string, as = "u-aisha", db = acme) => addMessage(db, { staffId: as }, id, { kind: "note", body });
 
   /** The thread after the customer's message and the "created" line. */
   const added = async (id: string) => (await getTicket(acme, id))!.thread.slice(2);
@@ -499,7 +499,7 @@ describe("replying to a ticket or adding a note (#87)", () => {
     const { id } = await create(acme);
     await backdate(id);
     // Even a request that carries a status, which the composer never sends for a note.
-    expect(await addMessage(acme, { staffId: "u-ben", timezone: "Europe/London" }, id, { kind: "note", body: "Known bug", status: "solved" } as NewMessage)).toEqual({ ok: true });
+    expect(await addMessage(acme, { staffId: "u-ben" }, id, { kind: "note", body: "Known bug", status: "solved" } as NewMessage)).toEqual({ ok: true });
     const open = (await getTicket(acme, id))!;
     expect(open.status).toBe("new");
     expect(await added(id)).toEqual([
@@ -529,7 +529,7 @@ describe("replying to a ticket or adding a note (#87)", () => {
   it("refuses as a bad request a status the menu doesn't offer, or a message that is neither, and saves nothing", async () => {
     const { id } = await create(acme);
     expect(await reply(id, "Bye", "closed")).toEqual({ ok: false, status: 400 });
-    expect(await addMessage(acme, { staffId: "u-aisha", timezone: "Europe/London" }, id, { kind: "customer" as "note", body: "Hi" })).toEqual({ ok: false, status: 400 });
+    expect(await addMessage(acme, { staffId: "u-aisha" }, id, { kind: "customer" as "note", body: "Hi" })).toEqual({ ok: false, status: 400 });
     expect(await added(id)).toEqual([]);
     await reply(id, "Hello", "open");
     expect(await reply(id, "Again", "new")).toEqual({ ok: false, status: 400 });
@@ -700,7 +700,7 @@ describe("the open ticket", () => {
 
 describe("deleting and restoring a ticket (#92)", () => {
   const owner = { staffId: "u-aisha", role: "owner" };
-  const aisha = { staffId: "u-aisha", staff: [{ id: "u-aisha", name: "Aisha Khan" }], timezone: "Europe/London" };
+  const aisha = { staffId: "u-aisha", staff: [{ id: "u-aisha", name: "Aisha Khan" }] };
   const days = (n: number) => new Date(Date.now() + n * 24 * 60 * 60 * 1000 + 60_000);
 
   it("then restoring leaves it as it was, with a 'deleted' and a 'restored' line of who and when", async () => {

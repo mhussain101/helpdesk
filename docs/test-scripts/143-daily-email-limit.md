@@ -2,11 +2,11 @@
 Release: R3 · Requirements: EML-03, baseline §1k
 
 A workspace can email its customers at most 100 public replies a day from its built-in address. The count starts again at
-midnight in the workspace's timezone. A reply past the limit is saved with its status but not sent, and its line says so,
+midnight UTC, whatever the workspace's timezone, so changing the timezone can't start it early. A reply past the limit is saved with its status but not sent, and its line says so,
 with **Send again**, which works once the day has turned. While the limit is used up, the reply box warns before you write.
 
-The integration tests cover the rules: the 100th is sent and the 101st isn't; the count starts again at midnight in New
-York and in Auckland, not at UTC's; Send again says the same until then; replies that failed, internal notes and replies
+The integration tests cover the rules: the 100th is sent and the 101st isn't; the count starts again at midnight
+UTC; Send again says the same until then; replies that failed, internal notes and replies
 to the sample customer don't count; replies sent at the same moment can't pass 100 together.
 
 ## TC-143-01 — The 101st reply of a day is saved but not sent
@@ -38,7 +38,7 @@ emailed."
 ## TC-143-02 — The next day, Send again works
 Type: Manual only
 
-Preconditions: The ticket from TC-143-01, after midnight in the workspace's timezone (Settings, Workspace).
+Preconditions: The ticket from TC-143-01, after the next midnight UTC (00:00 in London in winter, 01:00 in summer).
 
 Steps:
 1. Sign in and open the ticket. Look under the reply box.

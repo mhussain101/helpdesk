@@ -358,7 +358,7 @@ const TICKET_DELETED = "This ticket was deleted. Restore it to add this.";
  */
 export async function addMessage(
   db: WorkspaceDb,
-  by: { staffId: string; timezone: string | null },
+  by: { staffId: string },
   id: string,
   input: NewMessage,
   now = new Date(),
@@ -393,7 +393,7 @@ export async function addMessage(
     if (input.kind === "reply") {
       // Read after the lock, not joined to it: a join finds nothing if the ticket's customer changed while this waited.
       const [{ to }] = await tx.select({ to: customer.email }).from(customer).where(eq(customer.id, current.customerId));
-      email = await recordReplyEmail(tx, { ticketId: id, messageId: added.id, to }, by.timezone, now);
+      email = await recordReplyEmail(tx, { ticketId: id, messageId: added.id, to }, now);
     }
     if (status !== current.status) {
       await tx.insert(ticketEvent).values({
