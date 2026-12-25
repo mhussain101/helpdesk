@@ -4,9 +4,10 @@ import { startTransition, useActionState, useEffect, useState, useSyncExternalSt
 import { Card, Field, Pill, SelectField, SubmitButton } from "@/components/ui";
 import { EmailField } from "@/components/email-field";
 import { PasswordField } from "@/components/password-field";
+import { TimezoneField } from "@/components/timezone-field";
 import { checkAddressAction, signUpAction, type SignUpState } from "@/features/auth/actions";
 import { DATA_REGIONS, preselectDataRegion } from "@/features/auth/data-region";
-import { isTimezone, preselectTimezone, timezoneGroups } from "@/features/auth/timezone";
+import { preselectTimezone } from "@/features/auth/timezone";
 import { checkAddress, suggestAddress, TAKEN } from "@/features/auth/workspace-address";
 
 const initial: SignUpState = { fieldErrors: {}, values: { email: "", workspaceName: "", workspaceAddress: "", timezone: "", dataRegion: "" } };
@@ -67,11 +68,6 @@ export function SignUpForm({
   const browserTimezone = useSyncExternalStore(noSubscription, readBrowserTimezone, () => null);
   const [chosenTimezone, setTimezone] = useState(state.values.timezone || null);
   const timezone = chosenTimezone ?? preselectTimezone(browserTimezone, addressTimezone) ?? "";
-  // The browser may spell its timezone differently from the server's list (Asia/Kolkata, Asia/Calcutta): offer it too.
-  // Offsets only once in the browser: the page may be built in advance, and they change with summer time.
-  const now = useSyncExternalStore(noSubscription, readPageOpened, () => null);
-  const offered = !isTimezone(timezone) || timezones.includes(timezone) ? timezones : [timezone, ...timezones];
-  const timezoneOptions = timezoneGroups(offered, now);
 
   // Pre-selected from the browser's own timezone only, never the address's guess, until the owner picks (#94).
   const [chosenRegion, setDataRegion] = useState(state.values.dataRegion || null);
@@ -126,14 +122,10 @@ export function SignUpForm({
           badge={pill}
           error={addressError}
         />
-        <SelectField
-          label="Timezone"
-          name="timezone"
-          required
+        <TimezoneField
+          timezones={timezones}
           value={timezone}
-          onChange={(event) => setTimezone(event.target.value)}
-          options={timezoneOptions}
-          placeholder="Choose a timezone"
+          onChange={setTimezone}
           error={timezone === state.values.timezone ? e.timezone : undefined}
         />
         <SelectField
@@ -157,5 +149,3 @@ export function SignUpForm({
 // The browser's timezone never changes while the page is open, so there is nothing to subscribe to.
 const noSubscription = () => () => {};
 const readBrowserTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || null;
-let pageOpened: Date | undefined;
-const readPageOpened = () => (pageOpened ??= new Date());

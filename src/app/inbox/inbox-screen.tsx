@@ -15,6 +15,7 @@ import { AppFrame, EmptyState, ListFooter, Pane } from "@/components/app-frame";
 import { Composer } from "@/components/composer";
 import { CustomerButton, CustomerPanel, type CustomerPanelProps } from "@/components/customer-panel";
 import { DeletedBar } from "@/components/deleted-ticket";
+import { DeliveryLine } from "@/components/delivery-line";
 import { Icon, lockIcon } from "@/components/icon";
 import { ListMenu } from "@/components/list-menu";
 import { DeletedRow, TicketRow } from "@/components/list-rows";
@@ -27,6 +28,7 @@ import { linkClass, pageTitleClass, smallButtonClass } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { frameAccount } from "@/features/app-frame/frame-account";
 import { customerName, getCustomer } from "@/features/customers/customers";
+import { isSampleCustomer } from "@/features/customers/sample-customer";
 import { search } from "@/features/search/search";
 import { searchText } from "@/features/search/search-text";
 import { INBOX_SORTS, INBOX_STATUSES, inboxHref, statusName, type InboxSort, type InboxView } from "@/features/tickets/inbox-view";
@@ -49,6 +51,8 @@ import {
   type ThreadEntry,
   type ThreadMessage,
 } from "@/features/tickets/tickets";
+import { DAILY_EMAIL_LIMIT } from "@/features/workspace-mail/daily-limit";
+import { emailsUsedToday } from "@/features/workspace-mail/workspace-mail";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import { fullPhone } from "@/lib/phone";
 import { CustomerPage } from "../customers/customer-page";
@@ -84,13 +88,14 @@ export async function InboxScreen({ id, customerId, asked = {} }: { id?: string;
   const staffByName = workspaceStaff(await getDb(), workspace.id);
   // Straight after onboarding a cookie names the sample ticket to reply to (#90); the sheet takes it as it opens.
   const sampleAsked = id !== undefined || openCustomer ? undefined : (await cookies()).get(SAMPLE_SHEET_COOKIE)?.value;
-  const [{ account, details }, staff, list, results, others, sample] = await Promise.all([
+  const [{ account, details }, staff, list, results, others, sample, emailsUsed] = await Promise.all([
     frameAccount(inWorkspace),
     staffByName,
     staffByName.then((all) => inboxList(db, all, asked)),
     query ? search(db, query) : null,
     open ? otherTickets(db, open) : [],
     sampleAsked ? sampleToReply(db, sampleAsked) : null,
+    open ? emailsUsedToday(db, workspace.timezone) : 0,
   ]);
   // The list as it is now, with another ticket open, or with a change to its status, sort, page or search.
   const view = { status: list.status, sort: list.sort, page: list.page, q: query };
@@ -203,7 +208,7 @@ export async function InboxScreen({ id, customerId, asked = {} }: { id?: string;
         {openCustomer ? (
           <CustomerPage customer={openCustomer} inWorkspace={inWorkspace} staff={staff} back={{ label: "Back to inbox", href: inboxHref(view) }} />
         ) : open && panel ? (
-          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} back={backToInbox} />
+          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} limitUsed={emailsUsed >= DAILY_EMAIL_LIMIT} back={backToInbox} />
         ) : (
           <EmptyState title="No ticket open.">Choose one from the list.</EmptyState>
         )}
@@ -285,6 +290,7 @@ function TicketPage({
   names,
   authors,
   timezone,
+  limitUsed,
   back,
 }: {
   ticket: OpenTicket;
@@ -295,6 +301,8 @@ function TicketPage({
   /** Who did something: none is "ChatNow". */
   authors: Names;
   timezone: string;
+  /** Today's emails to customers are used up (#143). */
+  limitUsed: boolean;
   /** "Back to inbox". */
   back: ReactNode;
 }) {
@@ -331,7 +339,15 @@ function TicketPage({
           )}
         </ol>
       </div>
-      <Composer key={ticket.id} id={ticket.id} status={ticket.status} threadId="conversation" latest={ticket.thread.at(-1)!.id} />
+      <Composer
+        key={ticket.id}
+        id={ticket.id}
+        status={ticket.status}
+        emailTo={isSampleCustomer(ticket.customer.email) ? null : ticket.customer.email}
+        limitUsed={limitUsed}
+        threadId="conversation"
+        latest={ticket.thread.at(-1)!.id}
+      />
     </>
   );
 }
@@ -343,8 +359,8 @@ const messageLook = {
 };
 
 /**
- * A message in the thread. The customer's own says who typed it in; a public reply says "Not emailed" (until Release
- * 3); an internal note has a lock and the words "Internal note", so the two never differ by colour alone (WS-03).
+ * A message in the thread. The customer's own says who typed it in; a public reply ends with what became of its
+ * email (#142); an internal note has a lock and the words "Internal note", so the two never differ by colour alone (WS-03).
  * as: "div" for a message shown on its own, outside the thread's list (the sample ticket's sheet, #90).
  */
 function Message({
@@ -376,7 +392,7 @@ function Message({
       </p>
       <MessageBody text={entry.body} />
       {entry.type === "customer" && <p className="text-[13px] text-muted">Added by {authors(entry.addedBy)}</p>}
-      {entry.type === "reply" && <p className="text-[13px] text-muted">Not emailed</p>}
+      {entry.type === "reply" && <DeliveryLine messageId={entry.id} delivery={entry.delivery} />}
     </Tag>
   );
 }

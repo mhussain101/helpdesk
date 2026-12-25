@@ -113,7 +113,8 @@ export async function saveCustomer(db: WorkspaceDb, id: string, raw: CustomerInp
 const sortKey = sql`lower(coalesce(${customer.name}, ${customer.email}))`;
 export const customerOrder = [asc(sortKey), asc(customer.email), asc(customer.id)];
 
-const isId = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+/** Whether this is written as our IDs are; anything else can't be a customer, ticket or message. */
+export const isId = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 
 export type CustomerRow = Pick<Customer, "id" | "name" | "email">;
 

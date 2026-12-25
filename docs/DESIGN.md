@@ -6,12 +6,113 @@ the pictures are on the sign-up canvas: https://claude.ai/artifact/KM5etHbxf6jNk
 the "Agreed layout" page of the app-layout canvas: https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. They carry
 over the four-pane layout the owner agreed on 10–11 Dec, in the 20 Dec look. This file replaces the old 766-line
 DESIGN.md, which is kept only in the archive.
+The screens of Release 3 part 3a were decided on 24 Dec 2026 and are on https://claude.ai/artifact/Wom8ubjh2ytdFfTvzYg1mc.
 
 If a screen needs something this file doesn't cover, ask the owner and add the answer here. Don't invent a rule.
 
 ## The look in one line
 
 Friendly and rounded, with one violet accent that means "needs you".
+
+## Who we design for
+
+Four people. Every screen has one **main person**; when needs conflict on that screen, theirs win. Taken from the
+archived PRD (§2 personas, §3 journeys and their user stories) and updated where a later decision in
+`docs/requirements/baseline.md` changed it. The baseline wins if the two disagree. "R5" means Release 5: these lines
+explain who a screen is for and never bring a feature forward.
+
+| Person | Role | Main person on | Good feels like |
+| --- | --- | --- | --- |
+| **Aisha** | Agent | Inbox, ticket, customer panel and page, search, live chat | "I never hunt for anything" |
+| **Priya** | Owner | Sign-up, onboarding, workspace settings, reports, billing | "I set this up in an afternoon and I trust it" |
+| **Marco** | Admin | Agents, groups, fields, views, macros, rules, SLAs, audit log | "I can test a rule before it goes live" |
+| **Tom** | Customer | Web form, chat widget, help centre, customer portal, emails | "Quick answer, and I didn't repeat myself" |
+
+The examples in this file also use a customer called "Priya Shah". She is sample data, not Priya the owner.
+
+### Aisha, agent
+
+- **Who**: a full-time agent who handles 40 to 80 tickets a day, with email and chat at once (up to 3 chats by default).
+- **Needs**: one queue, fast replies, context on the customer, AI drafts she can trust, chats that never drop.
+- **Frustrated by**: switching tabs between tools; colliding with a colleague on the same ticket; retyping the same
+  answers.
+- **Her day**: signs in and goes Online; opens "Unassigned in my group" and picks a ticket; sees if a colleague is
+  already on it; reads the summary; asks for a draft and edits it; previews a macro, then sends; takes a chat,
+  replies, and transfers it with a note; sets another ticket to Pending so the reminder is automatic.
+- **What she wants from each area**:
+  - *Queue*: always know what needs doing, who has it and what to do next. Lists that update themselves, so she
+    never picks up a ticket someone just took (R4). Saved views (R5). Time left on each SLA, most urgent first (R7).
+  - *Ticket*: the conversation, its properties and the customer's recent history side by side, without hunting.
+  - *Reply box*: unmistakable whether she is writing to the customer or her team, so an internal note never leaks.
+    One-click macros for repeat answers (R5). Help articles inserted from the box (R8).
+  - *Search*: find past conversations while a customer is waiting.
+  - *Mistakes*: delete a ticket and get it back. Clear a spam wave or reassign a queue in one go (R5).
+  - *Chat*: chats and tickets in one list; only as many chats as she can handle well; messages that arrive at once and
+    in order; several chats open, each with its customer's history; reconnects by itself (R6).
+  - *Alerts*: assignments, mentions, new chats and SLA breaches reach her when the tab is in the background.
+  - *AI*: drafts, summaries and suggestions that make her faster while she decides what is sent (R9).
+
+### Priya, owner
+
+- **Who**: founder or head of ops at a 12-person ecommerce brand in Manchester. She signs the business up, pays, and
+  is responsible for compliance.
+- **Needs**: set up in an afternoon; know the data is safe; see whether support is getting better.
+- **Frustrated by**: Zendesk setup that takes weeks; an unclear GDPR position; reports she can't trust.
+- **Her journeys**:
+  - *Setting up*: signs up, verifies her email, names the workspace, connects her support address, puts the widget on
+    her site, invites two agents, then sends a test email and a test chat and sees both arrive. Target: sign-up to a
+    working helpdesk in under 15 minutes.
+  - *A data request*: a customer asks to be erased. She finds them, exports their record, erases them, and can prove
+    it was done (R10).
+- **What she wants from each area**:
+  - *Sign-up and onboarding*: finish in one sitting, so her team can answer customers the same day.
+  - *Trust*: no other business can ever see her customers' data. Nobody can change settings or see data their role
+    doesn't allow. A stolen password isn't enough to get in (R4).
+  - *Email*: customers keep using the address they know, and replies come from it and look professional (R3).
+  - *Keeping promises*: urgent customers answered first, on her business hours (R7).
+  - *Data*: old tickets and chats deleted after a period she chooses; every sensitive action recorded (R10).
+  - *Reports*: volumes, response times and SLA results that show if the team is keeping up and where to act (R11).
+
+### Marco, admin
+
+- **Who**: support lead at a SaaS company in Lisbon with 8 agents. He builds the rules.
+- **Needs**: triggers, automations and views that behave predictably; a way to test them; starter rules that just work.
+- **Frustrated by**: rules that loop, overwrite each other or silently skip tickets; no dry run; macro sprawl.
+- **His journey**: adds a "Product area" drop-down and a "VIP" checkbox; builds a rule that raises priority and tells
+  the Escalations group; previews which open tickets it would hit before saving; clones a view, edits its columns and
+  shares it with one group; checks who changed the SLA policy.
+- **What he wants from each area**:
+  - *Starting out*: sensible groups, views, notifications and automations already there, so the first ticket works.
+  - *Team*: agents have access exactly while they work there (R4). Tickets and chats reach the group that can solve
+    them.
+  - *Fields and forms*: capture what routing and reports need, on a form that stays short (R5).
+  - *Rules*: see the count and the matching tickets while editing, with nothing changed until he saves. Copy a rule
+    that works and never break the original (R7).
+  - *Proof*: explain any outcome. Who or what changed a ticket, a rule or an SLA clock, and when.
+  - *Chat widget*: put a branded widget on the site by copying one snippet, without a developer (R6).
+  - *Help centre*: categories customers can browse easily, with internal guides kept internal (R8).
+
+### Tom, customer
+
+- **Who**: buys from Priya's store and contacts support **from his phone**.
+- **Needs**: a quick answer, ideally from an article. If not, a person who already has the context, with his earlier
+  emails and chats in one place.
+- **Frustrated by**: repeating himself; chat that vanishes on reload; no reply for days with no explanation.
+- **His journey**: searches the help centre for "return label" and the article doesn't help; starts the web form and is
+  offered articles as he types; sends it and gets a confirmation with a reference; later opens chat and types straight
+  away; sends a photo; the page reloads and the chat carries on; the agent turns it into a ticket; he follows both in
+  the portal.
+- **What he wants from each area**:
+  - *Web form and email*: a short form with photos attached (R3), and replies that land in the same ticket.
+  - *Portal*: all his requests in one place, and replying there instead of digging through email (R3).
+  - *Chat*: type first, give details only if asked. Keep his place across pages and reloads. Leave a message when
+    nobody is online. No queue position or estimated wait is shown (baseline §1h) (R6).
+  - *Help centre*: fast on a slow phone connection, in the store's branding, in his language, easy to search (R8).
+  - *Honesty*: know when AI helped write a reply, and who handles his data (R9; whether he sees a label is still open,
+    baseline §8).
+
+Two more people use the product but have few screens: the **developer** who adds the widget and webhooks to a
+business's site, and the **platform operator** (baseline §2).
 
 ## Colour
 
@@ -152,7 +253,7 @@ Urgent (a double chevron and "Urgent" in `danger`, 13 px bold); Low and Normal s
 - **Outline button**: the same pill, with a 1.5 px `accent-text` edge and `accent-text` label (hover:
   `accent-text-hover`). Used for "Sign in" on the landing page and "Change email address" on the holding page.
 - Busy labels in use: "Creating workspace", "Signing in", "Sending link", "Setting new password",
-  "Sending the email again", "Saving and sending email".
+  "Sending the email again", "Saving and sending email", "Sending reply" (owner, 24 Dec 2026, #142).
 - **Not available yet** (e.g. "Send the email again" during its one-minute wait): the `busy` grey fill and
   `disabled`, label unchanged, with the reason written under it.
 
@@ -237,8 +338,9 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
 
 - The ChatNow mark at the top, then **Inbox** and **Customers** as icon links (with their names as labels and a
   tooltip; the current one has `aria-current="page"`, the `selected-row` fill and `accent-text` icon). Nothing else
-  until those areas exist. From Release 3 the owner and admins also get a **Settings** icon, which opens a full page
-  with its own menu, no tickets on screen and "Back to inbox" (baseline §1g).
+  until those areas exist. From Release 3 the owner and admins also get a **Settings** icon at the bottom of the
+  rail, just above the avatar (under More on a phone), which opens a full page with its own menu, no tickets on
+  screen and "Back to inbox" (baseline §1g; "Release 3a screens" below).
 - Your avatar (initials) at the bottom opens a menu: your name and email, the workspace name and subdomain,
   "Your details", "Your recent sign-ins", Appearance (when its ticket ships), then "Sign out".
 - **Your details** (#81) opens a side sheet (below): First name, Surname and Phone number (Optional), the same
@@ -284,7 +386,8 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
 - **Thread** (a list, oldest first), between the header and the composer:
   - a customer's message on `message-fill`, 12 px corners, the name in 14 px semibold and the time in `muted`;
     "Added by Aisha Khan" under it when staff typed it in;
-  - a public reply on `surface` with a 1 px `line` border, with "Not emailed" in 13 px `muted` until Release 3;
+  - a public reply on `surface` with a 1 px `line` border, with "Not emailed" in 13 px `muted` until Release 3,
+    then its delivery line ("Emailing a reply", below);
   - an internal note on `note-fill` with a 1 px solid `note-edge`, a lock icon and the words "Internal note" in
     `note-text`;
   - a **history line**: centred, 13 px `muted`, no icon, the actor and the before and after values in semibold
@@ -293,7 +396,7 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
     **Ben Ode**", "changed subject from **…** to **…**". The time is written as on messages: "23 Dec 2026, 09:31".
 - **Composer**, pinned at the bottom: Reply / Internal note as a segmented control, then the text box (16 px).
   - Reply: under the box "Then set status to [Pending]" and **Add reply**; "Replies aren't emailed yet." in 13 px
-    `muted`. The button becomes "Send reply" with Release 3.
+    `muted`. Release 3 changes the button to "Send reply" and that line ("Emailing a reply", below).
   - Internal note: the box turns `note-fill` with a `note-edge` border, no status menu, the button reads **Add note**.
   - Enter adds a new line; only the button sends.
 
@@ -397,10 +500,136 @@ A line in 16 px semibold, a second in 14 px `muted`, and at most one button, cen
   bottom with Cancel under it.
 - **Customer page**: "Customers" back link, the details form, then their tickets as a list.
 
+## Release 3a screens
+
+Decided by the owner on 24 Dec 2026 (design session); the pictures are on
+https://claude.ai/artifact/Wom8ubjh2ytdFfTvzYg1mc. The words on these screens are in baseline §1k, "Wording for part
+3a" and "Design session for 3a's screens"; this section says where they go.
+
+### Settings
+
+- The **Settings** icon (a cog) sits at the bottom of the rail, above the avatar, and is the current item on every
+  Settings page. Owner only in 3a. On a phone, Settings is the first item under More.
+- The page keeps the rail and has two panes on `page`, 16 px apart, each a flat pane as in the app: the **menu**
+  (260 px) and the **settings page** (takes the rest).
+- **Menu pane**, top to bottom: "Back to inbox" (a text link with a left chevron), the `h1` "Settings", then the menu
+  as links, 44 px high: Workspace, Email. The current one has the `selected-row` fill, the 3 px `accent-text` bar
+  and `aria-current="page"`.
+- **Settings page**: its name as an `h2` (18 px semibold), then one column of fields at most 560 px wide, 20 px
+  apart, with **Save changes** (40 px primary) under them. After saving, a `success` message box "Changes saved"
+  shows above the first field (`role="status"`).
+- **A value that can't be edited here** (Subdomain, Data region, the helpdesk's email address) is a label over a
+  box with the `page` fill and a 1 px `line` edge, 40 px high: never a greyed-out field. Its one action is a 36 px
+  outline button to its right ("Change subdomain", "Copy"), which wraps under it when there is no room. "Can't be
+  changed" is help text under Data region. Copy reads "Copied", with a tick, for 2 seconds.
+- **Workspace**: Workspace name, Subdomain ("**acme**.chatnow.help", the suffix in `muted`), Data region, Timezone
+  (sign-up's menu).
+- **Email**: "Your helpdesk's email address" with Copy and its help; Sender name with its help; the "Powered by
+  ChatNow" switch; Save changes; then, under a 1 px `line` rule, the daily limit as a plain-information box ("You
+  can email customers 100 times a day. **37 used today.**").
+- **Under 1024 px**: one pane at a time, as in the app. Settings opens on the menu ("Back to inbox", the `h1`,
+  then Workspace and Email as 56 px rows with a right chevron); a page has a "Settings" back link and its name as
+  the `h1`. On a phone Save changes is full width, 44 px.
+
+### Switches
+
+- A switch is a 48 × 28 px pill with a 20 px knob, `role="switch"`. **Off**: `surface` fill, 1.5 px `field-border`
+  edge, the knob in `field-border` on the left. **On**: `accent` fill, a white knob on the right and a white tick on
+  the left. Its label sits to its right in 15 px, followed by "· On" or "· Off" in 13 px semibold `muted`, so the
+  state never rests on colour.
+- A switch is saved by its form's **Save changes**, like the fields around it. Used for `Show "Powered by ChatNow"
+  on emails` (Settings, Email) and "Email me about new tickets and customer replies" (the last thing in Your
+  details, above Save changes).
+
+### Dialogs
+
+- A dialog is a card alone on a `scrim`: 480 px wide (the screen's width less 32 px on a phone), 20 px corners,
+  28 px padding, the card shadow (dark: the `card-edge` border). Title in 20 px bold, the text in 15 px, the fields,
+  then the primary button with **Cancel** (a text button) to its right. Escape and Cancel shut it and nothing
+  changes; focus goes back to the button that opened it. Dialogs are for an action that can't be undone at once and
+  needs the person's password; everything else keeps the side sheet or an Undo.
+- **Change subdomain** is the only one in 3a: the paragraph, "New subdomain" (sign-up's subdomain field, with the
+  Available / Taken pill and the address written out under it) and "Your password". At the limit of 2 changes in
+  30 days it shows only the limit sentence as a plain-information box and an outline **Close** button.
+- After the change the owner is on the new address's sign-in page, with a `success` box above the form: "Your
+  subdomain is now acme-help. Sign in to carry on."
+
+### What customers see: the subdomain's page and the web form
+
+Tom is the main person here, and he is on his phone: these pages are drawn at 390 px first.
+
+- **Every customer page** is on `page`, with a top bar, the centred page title (the `h1`: 44 px, 30 px on a
+  phone), then its content, and "Powered by ChatNow" centred at the bottom in 13 px `muted`, "ChatNow" a link to
+  `chatnow.help`. The **top bar** has the business's name on the left (16 px semibold `ink`, a link to the
+  subdomain's page; left out on that page itself, where the name is the title) and **Sign in** on the right, an
+  outline button, 40 px (44 px on a phone). No logo or brand colour until Release 8.
+- **The subdomain's page**: the title "Acme", "How can we help?" in 20 px `muted` (18 px on a phone) and **Contact
+  us** (50 px primary, at least 200 px wide), centred in the space between the bar and the footer, like the landing
+  page. No card.
+- **The web form**: the title "Contact Acme", then one card (460 px, the sign-in card) with one column: First
+  name, Surname, Email, Subject, Message (a text box of 5 rows that can be made taller), Cloudflare's box, then
+  **Send request**, full width, 50 px. Fields are 46 px. Errors sit under their fields as everywhere; the bot-check
+  message sits under Cloudflare's box as a field error. The two messages that aren't about one field (too many
+  sends, the bot check out of reach) are `danger` message boxes at the top of the card.
+- **After sending** each page is the title and one card of plain text (16 px): "Check your email to send your
+  request"; "Request sent"; "This link no longer works", whose card also has a full-width **Contact us**. The email
+  address and the reference are in semibold.
+- **One more thing** is a second card under "Request sent": the heading in 20 px bold (an `h2`), the phone field
+  (the country dropdown and number of "Phone fields", 46 px) with its help, then **Save number** (primary, 50 px)
+  and **No thanks** (a text button) side by side. Saving puts "Thanks, we've saved your number." in that card's
+  place, as a `success` message box; No thanks takes the card away.
+
+### The Held list
+
+- **Held** is the last choice in the inbox's Status menu, under Deleted tickets, and only the owner (and admins
+  from Release 4) has it. The button reads "Status: Held" and the Sort menu is hidden, as for Deleted tickets. The
+  newest comes first. Empty: "Nothing is held." with **Show all statuses**.
+- **A row**: line 1 the subject (14 px semibold, cut off) and the time, as a ticket row; line 2 the sender, "Tom
+  Baker · tom@example.com", in 13 px `muted` (the address alone when there is no name); line 3 the reason in 13 px
+  `ink`; line 4 "Deleted for good in 7 days" in 13 px `muted`; then **Make a ticket** (outline) and **Delete**
+  (outline, in `danger`), both 32 px. The chosen row has the `selected-row` fill and the 3 px bar.
+- **Choosing a row opens the message** in the main pane, so it can be read before deciding: a 13 px `muted` line
+  "Held · 24 Dec 2026, 09:12" with **Delete** (outline, `danger`) and **Make a ticket** (primary), both 36 px, on
+  its right; the subject as the `h1`; the sender ("**Tom Baker** · tom@example.com"); the reason and "Deleted for
+  good in 7 days" on one 13 px line; then the message as a customer's message in a ticket (`message-fill`, labelled
+  "From the web form" or "By email"). Nothing chosen: "No message open." / "Choose one from the list."
+- **Delete** has no dialog and no Undo: the message is gone at once (owner, 24 Dec). **Make a ticket** opens the
+  ticket the message went to. Busy labels: "Making ticket", "Deleting".
+- Under 1024 px the open message has "Back to inbox" above it, as a ticket has; on a phone the two buttons are
+  full width, 44 px.
+
+### Emailing a reply
+
+- **The delivery line** is the last line inside a public reply's card, under its text: 13 px, a 14 px icon, then
+  the words. It replaces the "Not emailed" that Release 2 put in the card's header.
+
+  | Line | Icon | Colour |
+  | --- | --- | --- |
+  | Sending | clock | `muted` |
+  | Emailed to tom@example.com | tick in a circle, 16 px, in `success` (owner, 24 Dec) | `muted` |
+  | Not sent · **Send again** | alert | `danger`, semibold |
+  | Not sent: today's limit of 100 emails is used up · **Send again** | alert | `danger`, semibold |
+  | Couldn't be delivered to tom@example.com | alert | `danger`, semibold |
+  | Not emailed | crossed envelope | `muted` |
+
+  **Send again** is a link-style button in `accent-text`, underlined, on the same line (it wraps under on a narrow
+  pane). While it runs the line reads "Sending". A line that changes without the person's own action is announced
+  politely.
+- **Under the reply box**, where "Replies aren't emailed yet." was: an envelope and "Emailed to tom@example.com"
+  in 13 px `muted`. When today's limit is used up, in its place, an alert icon and "Today's limit of 100 emails is
+  used up. Your reply is saved, and you can send it again tomorrow." in `danger`, semibold. On the sample ticket:
+  "Replies to the sample customer aren't emailed." The button reads **Send reply**; an internal note is unchanged.
+- **How a ticket arrived**: the first message carries "From the web form" or "By email" where "Added by Aisha
+  Khan" sits. The header line reads "#101 · created 24 Dec from the web form" or "… by email", and the first
+  history line "**Tom Baker** created the ticket from the web form" or "… by email".
+- **New history lines**, in the history line's look: "**Tom Baker** replied, so status changed from **Pending** to
+  **Open**"; "A reply couldn't be delivered, so status changed from **Pending** to **Open**"; "**Sam Lee** sent this
+  in reply to ticket **#101**" (the number a link); "**Priya Shah** made the ticket from a held message".
+
 ## Words
 
-- The product is **ChatNow** in the logo, page titles (`<title>`, e.g. "Sign in · ChatNow") and emails, until
-  the real name is chosen.
+- The product is **ChatNow** in the logo, page titles (`<title>`, e.g. "Sign in · ChatNow") and emails
+  (decided, baseline §1k).
   "helpdesk" is the ordinary word for what a customer is making ("Let's set up your helpdesk").
 - Sign-up panel: "Every customer conversation in one place", then
   "**Email**, **web form** and **live chat** in one shared inbox",

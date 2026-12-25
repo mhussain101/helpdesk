@@ -131,6 +131,44 @@ export const message = pgTable(
   ],
 );
 
+/**
+ * What became of an outgoing email: being handed to the mail service, taken by it, refused three times, or not tried
+ * because the day's limit was used up (#143).
+ */
+export const EMAIL_STATES = ["sending", "sent", "failed", "limit"] as const;
+
+// The emails sent to customers (#142, EML-03): one row per public reply, written with the reply before anything is
+// sent. A reply with no row was never emailed and never will be: one from before #142, or to the sample customer.
+export const outgoingEmail = pgTable(
+  "outgoing_email",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ticketId: uuid("ticket_id")
+      .notNull()
+      .references(() => ticket.id, { onDelete: "cascade" }),
+    /** The public reply it carries. */
+    messageId: uuid("message_id")
+      .notNull()
+      .unique()
+      .references(() => message.id, { onDelete: "cascade" }),
+    /** The address it was last sent to. */
+    to: text("to").notNull(),
+    /** The email's own Message-ID header, the same each time it is sent, for matching the customer's answer to it. */
+    mailMessageId: text("mail_message_id").notNull().unique(),
+    /** The mail service's ID for it, once taken. */
+    serviceId: text("service_id"),
+    state: text("state", { enum: EMAIL_STATES }).notNull().default("sending"),
+    /** 1 for the reply itself, one more for each "Send again": only the latest may send it or say what became of it. */
+    attempt: integer("attempt").notNull().default(1),
+    /** When Send reply or, later, Send again was last pressed for it: the day it counts towards (#143). */
+    attemptedAt: timestamp("attempted_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+    /** When its state last changed: "sending" for over a minute counts as failed (workspace-mail.ts). */
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+  },
+  (t) => [check("outgoing_email_state", oneOf(t.state, EMAIL_STATES)), index("outgoing_email_ticket_id_idx").on(t.ticketId), index("outgoing_email_attempted_at_idx").on(t.attemptedAt)],
+);
+
 /** What a "changed" history line can be about (#86, #88). */
 export const TICKET_FIELDS = ["status", "priority", "assignee", "subject", "customer"] as const;
 

@@ -64,10 +64,12 @@ Expected: …
   on chatnow.help first asks for the subdomain, then opens that workspace's sign-in page. A preview has no
   subdomains: there "Sign in" asks for the subdomain once and the browser remembers it, so the workspace opens on the
   preview's own address. To sign in to another workspace in that browser, click "Use another subdomain" on its
-  sign-in page, or use a private window. "Open sign-in" in a case means this, at the case's own workspace.
+  sign-in page, or use a private window. "Open sign-in" in a case means this, at the case's own workspace. While a
+  preview remembers a workspace, its own address opens that workspace's page (#141): use a private window for ChatNow's
+  landing page.
 - **The avatar menu** (#80): your initials at the bottom of the rail, on the left of the app; on a phone, "More" in
   the bottom bar. It holds your name and email, the workspace name and subdomain, "Your recent sign-ins" and
-  "Sign out". "Click "Sign out"" or "Click "Your recent sign-ins"" in the app means open it there first.
+  "Sign out"; on a phone, "Settings" too, for the owner. "Click "Sign out"" or "Click "Your recent sign-ins"" in the app means open it there first.
 - **"A verified account"** in a case's preconditions has also finished "Set up your helpdesk" (#77): after opening
   its verification link, go through the steps (any first name and surname, Skip, any team size).
 - **The sample ticket** (#90): a new owner's inbox opens with "Reply to a sample ticket". Click "Close" at its foot

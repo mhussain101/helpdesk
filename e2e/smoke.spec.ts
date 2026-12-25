@@ -2,9 +2,10 @@
 // sign up → check your email (send it again if needed) → verify → inbox → sign out → sign in → inbox again.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
-import { existsSync, readdirSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { readCapturedEmails } from "../src/lib/captured-emails";
+import { EMAIL_DIR } from "../src/lib/mailer";
 
 const password = "correct-horse-1";
 
@@ -1240,7 +1241,8 @@ test("the inbox is the app's frame: a rail and avatar menu on a computer, a bott
   // 1280 px: the rail, then the list pane and the main pane side by side.
   const rail = page.getByRole("navigation", { name: "Main" });
   await expect(rail.getByRole("img", { name: "ChatNow" })).toBeVisible();
-  await expect(rail.getByRole("link")).toHaveCount(2);
+  // Inbox and Customers, then the owner's Settings (#140).
+  await expect(rail.getByRole("link")).toHaveCount(3);
   await expect(rail.getByRole("link", { name: "Customers" })).not.toHaveAttribute("aria-current");
   const inboxLink = rail.getByRole("link", { name: "Inbox" });
   await expect(inboxLink).toHaveAttribute("aria-current", "page");
@@ -1999,8 +2001,8 @@ test("an owner replies to a ticket and adds an internal note, and the two can't 
   await expect(asReply).toBeChecked();
   await expect(setTo.locator("option:checked")).toHaveText("Pending");
   await expect(setTo.locator("option")).toHaveText(["New", "Open", "Pending", "On-hold", "Solved"]);
-  await expect(composer.getByText("Replies aren't emailed yet.")).toBeVisible();
-  await composer.getByRole("button", { name: "Add reply" }).click();
+  await expect(composer.getByText("Emailed to sam@example.com")).toBeVisible();
+  await composer.getByRole("button", { name: "Send reply" }).click();
   await expect(composer.getByText("Enter a reply")).toBeVisible();
   await expect(reply).toBeFocused();
   await expect(reply).toHaveCSS("outline-style", "solid");
@@ -2014,7 +2016,7 @@ test("an owner replies to a ticket and adds an internal note, and the two can't 
   await expect(note).toHaveCSS("outline-style", "solid");
   expect(await note.evaluate((box) => getComputedStyle(box).backgroundColor)).not.toBe(replyColour);
   await expect(setTo).toHaveCount(0);
-  await expect(composer.getByText("Replies aren't emailed yet.")).toHaveCount(0);
+  await expect(composer.getByText("Emailed to sam@example.com")).toHaveCount(0);
   await expect(composer.getByRole("button", { name: "Add note" })).toBeVisible();
   await asReply.check();
   await expect(reply).toHaveValue("Try the newest link.");
@@ -2024,9 +2026,9 @@ test("an owner replies to a ticket and adds an internal note, and the two can't 
   await reply.press("Enter");
   await reply.pressSequentially("It lasts an hour.");
   await expect(lines).toHaveCount(2);
-  await composer.getByRole("button", { name: "Add reply" }).dblclick();
+  await composer.getByRole("button", { name: "Send reply" }).dblclick();
   await expect(lines.nth(3)).toHaveText(new RegExp(`^Priya Shah changed status from New to Pending · ${time}$`));
-  await expect(lines.nth(2)).toHaveText(new RegExp(`^Priya Shah\\s*${time}\\s*Try the newest link\\.\\s*It lasts an hour\\.\\s*Not emailed$`));
+  await expect(lines.nth(2)).toHaveText(new RegExp(`^Priya Shah\\s*${time}\\s*Try the newest link\\.\\s*It lasts an hour\\.\\s*Emailed to sam@example\\.com$`));
   await expect(reply).toHaveValue("");
   await expect(status).toHaveValue("pending");
   await expect(list.getByRole("link", { name: /Can't sign in/ })).toContainText("Pending");
@@ -2053,7 +2055,7 @@ test("an owner replies to a ticket and adds an internal note, and the two can't 
   expect(box.width).toBe(375);
   expect(Math.round(box.y + box.height)).toBe(812 - 64);
   await asReply.check();
-  await expect(composer.getByRole("button", { name: "Add reply" })).toBeInViewport({ ratio: 1 });
+  await expect(composer.getByRole("button", { name: "Send reply" })).toBeInViewport({ ratio: 1 });
 });
 
 test("an owner sees who is asking and their other tickets, and moves a ticket to another customer", { tag: "@TC-88-01" }, async ({ page }) => {
@@ -2347,7 +2349,7 @@ test("a new owner's inbox opens once with a sample ticket to reply to, and their
   await expect(sheet.getByText("Added by ChatNow")).toBeVisible();
   await expect(reply).toBeFocused();
   await expect(sheet.getByRole("combobox")).toHaveCount(0);
-  await expect(sheet.getByText("Replies aren't emailed yet.")).toHaveCount(0);
+  await expect(sheet.getByText("Replies to the sample customer aren't emailed.")).toHaveCount(0);
   await expect(sheet.getByRole("link", { name: "Open ticket" })).toBeVisible();
 
   // An empty reply is refused in place. Close adds nothing: the ticket is #1, still New, and the owner's.
@@ -2600,7 +2602,7 @@ test("an owner deletes a ticket, undoes it, and restores one from Deleted ticket
   await expect(rows).toHaveText([/^Where is my parcel/, new RegExp(`^${sampleSubject}`)]);
 
   // The other tab's reply is refused, and stays typed.
-  await otherTab.getByRole("button", { name: "Add reply" }).click();
+  await otherTab.getByRole("button", { name: "Send reply" }).click();
   await expect(otherTab.getByText("This ticket was deleted. Restore it to add this.")).toBeVisible();
   await expect(otherTab.getByLabel("Your reply")).toHaveValue("A new lamp is on its way.");
 
@@ -2621,7 +2623,7 @@ test("an owner deletes a ticket, undoes it, and restores one from Deleted ticket
   ]);
   await expect(rows).toHaveCount(3);
   // Now the other tab's reply is taken.
-  await otherTab.getByRole("button", { name: "Add reply" }).click();
+  await otherTab.getByRole("button", { name: "Send reply" }).click();
   await expect(otherTab.getByRole("list", { name: "Conversation" }).getByText("A new lamp is on its way.")).toBeVisible();
   await otherTab.close();
 
@@ -2725,4 +2727,329 @@ test("sign-up pre-selects the data region from the browser's timezone, and the o
   await expectInboxOf(page, "Region Co");
   expect(databasesIn("uk").filter((name) => !before.uk.includes(name))).toHaveLength(1);
   expect(databasesIn("eu")).toEqual(before.eu);
+});
+
+test("the owner changes the workspace's name and timezone in Settings, and the avatar menu shows the name at once", { tag: "@TC-140-01" }, async ({
+  page,
+}) => {
+  const email = `settings-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 860 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email));
+
+  // The cog, at the bottom of the rail above the avatar, opens Settings on the Workspace page, with no tickets.
+  const rail = page.getByRole("navigation", { name: "Main" });
+  const cog = rail.getByRole("link", { name: "Settings" });
+  const avatar = page.getByRole("button", { name: "Your account: Priya Shah" });
+  const [cogBox, avatarBox, customersBox] = [
+    (await cog.boundingBox())!,
+    (await avatar.boundingBox())!,
+    (await rail.getByRole("link", { name: "Customers" }).boundingBox())!,
+  ];
+  expect(cogBox.y).toBeGreaterThan(customersBox.y + customersBox.height);
+  expect(cogBox.y + cogBox.height).toBeLessThanOrEqual(avatarBox.y);
+  await cog.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page).toHaveTitle("Settings · ChatNow");
+  await expect(cog).toHaveAttribute("aria-current", "page");
+  const menuPane = page.getByRole("region", { name: "Settings" });
+  const workspacePane = page.getByRole("region", { name: "Workspace" });
+  const menu = page.getByRole("navigation", { name: "Settings" });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Settings"]);
+  await expect(workspacePane.getByRole("heading", { level: 2, name: "Workspace" })).toBeVisible();
+  await expect(menu.getByRole("link")).toHaveCount(1);
+  await expect(menu.getByRole("link", { name: "Workspace" })).toHaveAttribute("aria-current", "page");
+  expect((await menuPane.boundingBox())!.width).toBe(260);
+
+  // The subdomain and the data region are shown, never fields.
+  // By role, which passes over the copy of the form Next keeps hidden.
+  const name = page.getByRole("textbox", { name: "Workspace name" });
+  const timezone = page.getByRole("combobox", { name: "Timezone" });
+  await expect(name).toHaveValue("Smoke Test Co");
+  await expect(page.getByRole("group", { name: "Subdomain" })).toContainText(`${subdomain}.localhost`);
+  await expect(page.getByRole("group", { name: "Data region" })).toHaveText(/(EU \(Frankfurt\)|UK \(London\))Can't be changed$/);
+  await expect(workspacePane.getByRole("textbox")).toHaveCount(1);
+  await expect(workspacePane.getByRole("combobox")).toHaveCount(1);
+  expect((await name.boundingBox())!.height).toBe(40);
+
+  // A bad name is refused under its field, which takes focus, and nothing typed is lost.
+  const save = page.getByRole("button", { name: "Save changes" });
+  await timezone.selectOption("Asia/Tokyo");
+  await name.fill(" x ");
+  await save.click();
+  await expect(page.getByText("Enter your workspace name")).toBeVisible();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue(" x ");
+  await expect(timezone).toHaveValue("Asia/Tokyo");
+  await name.fill("x".repeat(61));
+  await save.click();
+  await expect(page.getByText("Use 60 characters or fewer")).toBeVisible();
+  await expect(name).toHaveValue("x".repeat(61));
+
+  // A good one is saved, and the avatar menu shows it without a reload.
+  await name.fill("  Acme Help ");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status").getByText("Changes saved")).toBeVisible();
+  await expect(name).toHaveValue("Acme Help");
+  await expect(name).toBeFocused();
+  await avatar.click();
+  await expect(page.getByText("Acme Help", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // The page kept from the first visit comes back with what is stored now, never the old name, and no old message.
+  await menu.getByRole("link", { name: "Workspace" }).click();
+  await expect(page).toHaveURL(/\/settings\/workspace$/);
+  await expect(name).toHaveValue("Acme Help");
+  await name.fill("Acme Support");
+  await save.click();
+  await expect(page.getByRole("status").getByText("Changes saved")).toBeVisible();
+  await cog.click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(name).toHaveValue("Acme Support");
+  await expect(page.getByRole("status").getByText("Changes saved")).toHaveCount(0);
+  await name.fill("Acme Help");
+  await save.click();
+  await expect(page.getByRole("status").getByText("Changes saved")).toBeVisible();
+  await page.reload();
+  await expect(name).toHaveValue("Acme Help");
+  await expect(timezone).toHaveValue("Asia/Tokyo");
+  await expect(page.getByText("Changes saved")).toHaveCount(0);
+
+  // Dark mode comes from the tokens.
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(workspacePane).toHaveCSS("background-color", "rgb(28, 24, 41)");
+  await page.emulateMedia({ colorScheme: "light" });
+
+  // Under 1024 px, one pane at a time: the menu, then the page with "Settings" to go back.
+  await page.setViewportSize({ width: 800, height: 900 });
+  await expect(menuPane).toBeVisible();
+  await expect(workspacePane).toBeHidden();
+
+  // A phone: Settings is the first item under More, and nothing scrolls sideways at 320 px.
+  await page.setViewportSize({ width: 320, height: 700 });
+  await menuPane.getByRole("link", { name: "Back to inbox" }).click();
+  await expect(page).toHaveURL(/\/inbox$/);
+  await page.getByRole("button", { name: "More" }).click();
+  const items = page.getByRole("menu", { name: "Your account" }).getByRole("menuitem");
+  await expect(items).toHaveText(["Settings", "Your details", "Your recent sign-ins", "Sign out"]);
+  await expect(items.first()).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Settings"]);
+  await menu.getByRole("link", { name: "Workspace" }).click();
+  await expect(page).toHaveURL(/\/settings\/workspace$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Workspace"]);
+  await expect(menuPane).toBeHidden();
+  const saveBox = (await save.boundingBox())!;
+  expect(saveBox.height).toBe(44);
+  expect(saveBox.width).toBe((await name.boundingBox())!.width);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.getByRole("button", { name: "More" }).click();
+  await expect(items.first()).toHaveAttribute("aria-current", "page");
+  await page.keyboard.press("Escape");
+  await workspacePane.getByRole("link", { name: "Settings" }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(menuPane).toBeVisible();
+});
+
+test("a subdomain opens the business's own page for a visitor, and the inbox for its signed-in staff", { tag: "@TC-141-01" }, async ({
+  page,
+  browser,
+}: {
+  page: Page;
+  browser: Browser;
+}) => {
+  const email = `page-${Date.now()}@example.com`;
+  const subdomain = await signUp(page, email);
+  const visitor = await (await browser.newContext({ colorScheme: "dark" })).newPage();
+  const noHelpdesk = visitor.getByRole("heading", { level: 1, name: "There's no helpdesk at this address" });
+
+  // Until the sign-up is verified there is nothing at its subdomain, as at one nobody has.
+  for (const name of [subdomain, `nobody-${Date.now()}`]) {
+    await visitor.goto(site(name));
+    await expect(noHelpdesk).toBeVisible();
+  }
+
+  // Its signed-in owner still gets the inbox.
+  await verify(page, await linkFor(email));
+  await page.goto(site(subdomain));
+  await expect(page).toHaveURL(`${site(subdomain)}/inbox`);
+
+  // A signed-out visitor gets the business's page, with the business and not ChatNow in the browser tab.
+  await visitor.goto(site(subdomain));
+  await expect(visitor.getByRole("heading", { level: 1 })).toHaveText("Smoke Test Co");
+  await expect(visitor).toHaveTitle("Smoke Test Co");
+  await expect(visitor.getByText("How can we help?", { exact: true })).toBeVisible();
+  const contact = visitor.getByRole("link", { name: "Contact us" });
+  await expect(contact).toHaveAttribute("href", "/contact");
+  await expect(visitor.getByRole("contentinfo")).toHaveText("Powered by ChatNow");
+  await expect(visitor.getByRole("contentinfo").getByRole("link", { name: "ChatNow" })).toHaveAttribute("href", "http://localhost:3000");
+
+  // Dark mode, and 320 px wide (what 200% zoom leaves of a 640 px window): everything fits, nothing scrolls sideways.
+  await expect(visitor.locator("body")).toHaveCSS("background-color", "rgb(18, 16, 25)");
+  await visitor.setViewportSize({ width: 320, height: 640 });
+  const signInLink = visitor.getByRole("link", { name: "Sign in" });
+  for (const control of [signInLink, contact]) await expect(control).toBeInViewport({ ratio: 1 });
+  expect((await signInLink.boundingBox())!.height).toBe(44);
+  const chatNow = visitor.getByRole("contentinfo").getByRole("link", { name: "ChatNow" });
+  expect((await chatNow.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await visitor.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+  // "Sign in" is the staff sign-in page, which leads to the inbox.
+  await signInLink.click();
+  await expect(visitor).toHaveURL(`${site(subdomain)}/sign-in`);
+  await signIn(visitor, email);
+  await expect(visitor).toHaveURL(`${site(subdomain)}/inbox`);
+
+  // ChatNow's own address still opens its landing page.
+  await visitor.goto("/");
+  await expect(visitor.getByRole("link", { name: "Create your helpdesk" })).toBeVisible();
+  await expect(visitor).toHaveTitle("ChatNow");
+});
+
+test("a public reply is emailed to the customer, and its line says so, or offers Send again when it couldn't be sent", { tag: "@TC-142-01" }, async ({ page }) => {
+  const email = `emailed-${Date.now()}@example.com`;
+  const customer = `tom-${Date.now()}@example.com`;
+  const emailsToCustomer = async () => (await readCapturedEmails()).filter((m) => m.to === customer);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email)); // the owner is Priya Shah, of Smoke Test Co
+
+  const list = page.getByRole("region", { name: "Inbox", exact: true });
+  const sheet = page.getByRole("dialog", { name: "New ticket" });
+  await list.getByRole("button", { name: "New ticket" }).first().click();
+  await sheet.getByLabel("Customer email").fill(customer);
+  await sheet.getByLabel("Customer name").fill("Tom Baker");
+  await sheet.getByLabel("Subject").fill("Where is my parcel");
+  await sheet.getByLabel("Customer's message").fill("It was due on Monday.");
+  await sheet.getByRole("button", { name: "Create ticket" }).click();
+  await expect(sheet).toHaveCount(0);
+
+  const ticket = page.getByRole("region", { name: "Where is my parcel" });
+  const lines = ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem");
+  const composer = ticket.getByRole("form", { name: "Add to this ticket" });
+  const reply = composer.getByLabel("Your reply");
+
+  // The box says where the reply goes; sent, the line says it went, without a reload, and the draft being typed stays.
+  await expect(composer.getByText(`Emailed to ${customer}`)).toBeVisible();
+  await reply.fill("It's on its way.\nIt should arrive today.");
+  await composer.getByRole("button", { name: "Send reply" }).click();
+  await expect(reply).toHaveValue("");
+  await reply.fill("A draft");
+  await expect(lines.nth(2)).toContainText(`Emailed to ${customer}`);
+  await expect(reply).toHaveValue("A draft");
+  const [mail, ...others] = await emailsToCustomer();
+  expect(others).toEqual([]);
+  expect(mail).toMatchObject({
+    from: `Smoke Test Co Support <${subdomain}@mail.chatnow.help>`,
+    replyTo: `${subdomain}@mail.chatnow.help`,
+    subject: "Re: Where is my parcel [#2]",
+    text: "It's on its way.\nIt should arrive today.\n\nPriya\nSmoke Test Co Support\n\nPowered by ChatNow: https://chatnow.help",
+  });
+  // ChatNow's own emails name no sender of their own: they come from EMAIL_FROM.
+  expect((await readCapturedEmails()).find((m) => m.to === email)!.from).toBeUndefined();
+
+  // An internal note is not emailed.
+  await composer.getByRole("radio", { name: "Internal note" }).check();
+  await expect(composer.getByText(`Emailed to ${customer}`)).toHaveCount(0);
+  await composer.getByLabel("Your internal note").fill("The courier lost it once.");
+  await composer.getByRole("button", { name: "Add note" }).click();
+  await expect(lines).toHaveCount(5);
+  await expect(lines.nth(4)).not.toContainText(/email/i);
+
+  // The mail service is down: here, the folder that takes the emails is locked. The reply and its status are kept, and
+  // Send again sends the same words once it is back.
+  await composer.getByRole("radio", { name: "Reply" }).check();
+  await reply.fill("It has arrived.");
+  await composer.getByLabel("Then set status to").selectOption("Solved");
+  chmodSync(EMAIL_DIR, 0o555);
+  try {
+    await composer.getByRole("button", { name: "Send reply" }).click();
+    await expect(lines.nth(5).getByText("Not sent")).toBeVisible({ timeout: 15_000 });
+  } finally {
+    chmodSync(EMAIL_DIR, 0o755);
+  }
+  await expect(lines.nth(6)).toContainText("changed status from Pending to Solved");
+  expect(await emailsToCustomer()).toHaveLength(1);
+  await lines.nth(5).getByRole("button", { name: "Send again" }).dblclick();
+  await expect(lines.nth(5)).toContainText(`Emailed to ${customer}`);
+  await expect(lines.nth(5).getByRole("button", { name: "Send again" })).toHaveCount(0);
+  expect((await emailsToCustomer()).map((m) => m.text.split("\n")[0])).toEqual(["It's on its way.", "It has arrived."]);
+  await expect(lines).toHaveCount(7);
+
+  // The sample customer is never emailed, and the ticket says so.
+  await list.getByRole("link", { name: new RegExp(`^${sampleSubject}`) }).click();
+  const sample = page.getByRole("region", { name: sampleSubject });
+  await expect(sample.getByText("Replies to the sample customer aren't emailed.")).toBeVisible();
+  await sample.getByLabel("Your reply").fill("Try the newest link.");
+  await sample.getByRole("button", { name: "Send reply" }).click();
+  await expect(sample.getByRole("list", { name: "Conversation" }).getByRole("listitem").nth(2)).toContainText("Not emailed");
+  expect((await readCapturedEmails()).filter((m) => m.to === "sample.customer@example.com")).toEqual([]);
+});
+
+test("the 100th reply of a day is emailed, and the next is saved but not sent, with a warning under the box", { tag: "@TC-143-01" }, async ({ page }) => {
+  // It really sends 100 replies, one after another.
+  test.setTimeout(240_000);
+  const email = `limit-${Date.now()}@example.com`;
+  const customer = `tom-limit-${Date.now()}@example.com`;
+  const emailsToCustomer = async () => (await readCapturedEmails()).filter((m) => m.to === customer);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signUp(page, email);
+  await verify(page, await linkFor(email));
+
+  const list = page.getByRole("region", { name: "Inbox", exact: true });
+  const sheet = page.getByRole("dialog", { name: "New ticket" });
+  await list.getByRole("button", { name: "New ticket" }).first().click();
+  await sheet.getByLabel("Customer email").fill(customer);
+  await sheet.getByLabel("Customer name").fill("Tom Baker");
+  await sheet.getByLabel("Subject").fill("Where is my parcel");
+  await sheet.getByLabel("Customer's message").fill("It was due on Monday.");
+  await sheet.getByRole("button", { name: "Create ticket" }).click();
+  await expect(sheet).toHaveCount(0);
+
+  const ticket = page.getByRole("region", { name: "Where is my parcel" });
+  const lines = ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem");
+  const composer = ticket.getByRole("form", { name: "Add to this ticket" });
+  const box = composer.getByLabel("Your reply");
+  const warning = composer.getByText("Today's limit of 100 emails is used up. Your reply is saved, and you can send it again tomorrow.");
+  const send = async (text: string) => {
+    await box.fill(text);
+    await composer.getByRole("button", { name: "Send reply" }).click();
+    await expect(box).toHaveValue("");
+  };
+
+  // The first 99 leave no warning; the 100th is emailed too, and the warning takes the place of "Emailed to …".
+  for (let n = 1; n <= 99; n++) await send(`Reply ${n}`);
+  await expect(composer.getByText(`Emailed to ${customer}`)).toBeVisible();
+  await expect(warning).toHaveCount(0);
+  await send("Reply 100");
+  await expect(lines.last()).toContainText("Reply 100");
+  await expect(lines.last()).toContainText(`Emailed to ${customer}`);
+  await expect(warning).toBeVisible();
+  await expect(composer.getByText(`Emailed to ${customer}`)).toHaveCount(0);
+  await expect.poll(async () => (await emailsToCustomer()).length).toBe(100);
+
+  // The 101st is saved, not sent, and Send again says the same until tomorrow.
+  const limitLine = "Not sent: today's limit of 100 emails is used up";
+  await send("Reply 101");
+  await expect(lines.last()).toContainText("Reply 101");
+  await expect(lines.last()).toContainText(limitLine);
+  const answered = page.waitForResponse((response) => response.request().method() === "POST");
+  await lines.last().getByRole("button", { name: "Send again" }).click();
+  await answered;
+  await expect(lines.last()).toContainText(limitLine);
+  await expect(lines.last().getByRole("button", { name: "Send again" })).toBeVisible();
+  await page.reload();
+  await expect(lines.last()).toContainText(limitLine);
+  await expect(warning).toBeVisible();
+  expect(await emailsToCustomer()).toHaveLength(100);
+
+  // An internal note isn't emailed, so it has no warning; nor has the sample ticket, which says why.
+  await composer.getByRole("radio", { name: "Internal note" }).check();
+  await expect(warning).toHaveCount(0);
+  await list.getByRole("link", { name: new RegExp(`^${sampleSubject}`) }).click();
+  const sample = page.getByRole("region", { name: sampleSubject });
+  await expect(sample.getByText("Replies to the sample customer aren't emailed.")).toBeVisible();
+  await expect(sample.getByText(/Today's limit/)).toHaveCount(0);
 });

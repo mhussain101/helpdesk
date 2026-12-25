@@ -1,5 +1,8 @@
 # A daily batch into main, with the full end-to-end suite once a day
 
+*Amended 24 Dec 2026: Playwright tests no longer run on the owner's Mac, because they slow it down. They run only in
+CI, once the PR is open: on a ticket PR, every test its diff changes, even if its tag line stays the same.*
+
 *Amended by [ADR 0006](0006-batches-of-up-to-12-tickets.md) (23 Dec 2026): up to 12 ticket PRs wait for the owner at once, and Claude suggests closing a batch once 12 have merged.*
 
 *Amended by [ADR 0005](0005-a-batch-stays-a-draft-until-green.md) (22 Dec 2026): CI keeps a closed batch PR a draft until its full suite passes.*
