@@ -356,7 +356,7 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   (**New ticket**, or **New customer**), 36 px; the search box (40 px, a search icon, "Ctrl K" or "⌘K" shown in
   it, which is the only keyboard shortcut in Release 2); then, in the inbox, the **Status** and **Sort** menus side
   by side. Search and New ticket are always on screen here; there is no app header (amends §1d's "app header").
-- **Status menu**: All statuses (the default), New, Open, Pending, On-hold, Solved; a separator; **Deleted tickets**.
+- **Status menu**: All statuses (the default), New, Open, Pending, On-hold, Solved; a separator; **Deleted tickets**; for the owner, **Held** (#147).
   No counts. The button reads "Status: All". "All statuses" leaves out Solved (owner, 21 Dec): choose Solved to
   see solved tickets.
 - **Sort menu**, each with one fixed direction: Updated, newest first (default); Priority, Urgent first;
@@ -461,7 +461,7 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
 - **Delete** has no dialog. The ticket goes at once and an alert bar at the top of the main pane says
   "Ticket #120 deleted. It's deleted for good in 30 days, on 23 Jan 2027, 14:05." with **Undo** (`role="status"`).
   Under it, "No ticket open."
-- **Deleted tickets** (the last Status choice) lists them with line 2 "#120 · Aisha Khan", line 3 "Deleted for
+- **Deleted tickets** (in Status, above Held) lists them with line 2 "#120 · Aisha Khan", line 3 "Deleted for
   good on 23 Jan 2027, 14:05" and a 32 px outline **Restore** button; the footer says "Deleted tickets stay 30 days, then they're gone
   for good."
 - (owner, 24 Dec 2026) The name in the row is the customer's; no time, priority or status. The last deleted comes first
@@ -598,7 +598,12 @@ Tom is the main person here, and he is on his phone: these pages are drawn at 39
 - **Delete** has no dialog and no Undo: the message is gone at once (owner, 24 Dec). **Make a ticket** opens the
   ticket the message went to. Busy labels: "Making ticket", "Deleting".
 - Under 1024 px the open message has "Back to inbox" above it, as a ticket has; on a phone the two buttons are
-  full width, 44 px.
+  full width, 44 px, **Make a ticket** above **Delete**.
+- (owner, 25 Dec 2026, #147) On the last day a message says "in 1 day". While one opens: "Loading this message…". A
+  message that became a ticket meanwhile (its sender confirmed it) opens that ticket, whichever button is pressed, and so
+  does its address; one that is gone leaves the list without it and "No message open." No text says so.
+- The ticket opens beside the Held list. Its history has both lines: "**Tom Baker** created the ticket from the web
+  form", then "**Priya Shah** made the ticket from a held message" (owner, 25 Dec 2026).
 
 ### Emailing a reply
 

@@ -4,7 +4,7 @@ Release: R2 · Requirements: TKT-09, TKT-02, baseline §1d
 Deleting is quick, and a slip costs nothing. **Delete**, in red beside Edit in a ticket's header, removes the ticket at
 once with no dialog. A bar at the top of the main pane says "Ticket #120 deleted. It's deleted for good in 30 days, on
 23 Jan 2027, 14:05." with **Undo**, above "No ticket open."; that is also what the deleted ticket's own address shows,
-with the days left. **Deleted tickets**, after a line, is the last choice in the Status menu (the button then reads
+with the days left. **Deleted tickets**, after a line, is in the Status menu above Held (#147) (the button then reads
 "Status: Deleted"). Each row says "#120 · Priya Shah" and, on the next line, "Deleted for good on 23 Jan 2027, 14:05",
 with a **Restore** button, the last deleted first; there is no Sort menu, and the footer says "Deleted tickets stay 30
 days, then they're gone for good." With none, "No deleted tickets." and **Show all statuses**. Undo and Restore do the
@@ -46,8 +46,8 @@ Where is my parcel and the sample. Step 4: under the box, "This ticket was delet
 typed stays. Step 5: Tab goes to Undo and Enter brings Broken lamp back, open, still High, ending with "<you> deleted
 the ticket" and "<you> restored the ticket", each with the time; the list has it again. Step 6: the reply is added. Step
 7: the bar is still there after the reload. Step 8: each says 'No tickets or customers match' with what you typed in
-quotes. Step 9: "No other tickets"; Sam Lee's page lists only Where is my parcel. Step 10: the menu's last choice, after
-a line, is Deleted tickets; then the button reads "Status: Deleted", the Sort menu is gone, and the list has one row:
+quotes. Step 9: "No other tickets"; Sam Lee's page lists only Where is my parcel. Step 10: after a line, the menu's
+last choices are Deleted tickets and Held; then the button reads "Status: Deleted", the Sort menu is gone, and the list has one row:
 Broken lamp, "#2 · Sam Lee", and under that, on one line of its own, "Deleted for good on" and the same date and time as
 in the bar, with a Restore button, and "Deleted tickets stay 30 days, then they're gone for good." at the foot. Step 11:
 Broken lamp opens with a second "restored the ticket" line, and the list says "No deleted tickets." Step 12: all three

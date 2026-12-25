@@ -140,7 +140,8 @@ export const message = pgTable(
 export const HELD_REASONS = ["unconfirmed"] as const;
 
 // Messages that haven't become a ticket (#144, "Held message" in CONTEXT.md): for now, web form requests. A confirmed
-// one keeps its row, naming its ticket, so its link can still say what became of it. Deleting them once expired is #147's.
+// one keeps its row, naming its ticket, so its link can still say what became of it. The owner reads the waiting ones in
+// the Held list, and the daily job deletes each once it expires (#147, src/features/held-messages).
 export const heldMessage = pgTable(
   "held_message",
   {
@@ -158,7 +159,7 @@ export const heldMessage = pgTable(
     /** The ticket it became, or none while it waits. */
     ticketId: uuid("ticket_id").references(() => ticket.id, { onDelete: "cascade" }),
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
-    /** When its link stops working. */
+    /** When it is deleted for good, and its link stops working. */
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   },
   (t) => [check("held_message_reason", oneOf(t.reason, HELD_REASONS)), index("held_message_ticket_id_idx").on(t.ticketId)],
@@ -187,10 +188,10 @@ export const outgoingEmail = pgTable(
     messageId: uuid("message_id")
       .unique()
       .references(() => message.id, { onDelete: "cascade" }),
-    /** The held web form request a confirm email is for. */
+    /** The held web form request a confirm email is for; none once that is deleted (#147), as the email still counts towards its limits. */
     heldMessageId: uuid("held_message_id")
       .unique()
-      .references(() => heldMessage.id, { onDelete: "cascade" }),
+      .references(() => heldMessage.id, { onDelete: "set null" }),
     /** The address it was last sent to. */
     to: text("to").notNull(),
     /** The email's own Message-ID header, the same each time it is sent, for matching the customer's answer to it. */
@@ -213,7 +214,7 @@ export const outgoingEmail = pgTable(
       sql`case ${t.kind}
         when 'reply' then ${t.ticketId} is not null and ${t.messageId} is not null and ${t.heldMessageId} is null
         when 'receipt' then ${t.ticketId} is not null and ${t.messageId} is null and ${t.heldMessageId} is null
-        when 'confirm' then ${t.ticketId} is null and ${t.messageId} is null and ${t.heldMessageId} is not null
+        when 'confirm' then ${t.ticketId} is null and ${t.messageId} is null
         else false end`,
     ),
     index("outgoing_email_ticket_id_idx").on(t.ticketId),
@@ -238,7 +239,8 @@ export const ticketEvent = pgTable(
     customerId: uuid("customer_id").references(() => customer.id),
     /** The order lines were written in: two changes in the same instant (a clock that ticks in milliseconds) keep their order. */
     seq: integer("seq").generatedAlwaysAsIdentity().notNull(),
-    kind: text("kind", { enum: ["created", "changed", "deleted", "restored"] }).notNull(),
+    /** let_through: a staff member made the ticket from a held message (#147). */
+    kind: text("kind", { enum: ["created", "changed", "deleted", "restored", "let_through"] }).notNull(),
     /** A "changed" line's field, and its value before and after as stored on the ticket: an assignee is a user ID, none is Unassigned; a customer is their ID. */
     field: text("field", { enum: TICKET_FIELDS }),
     fromValue: text("from_value"),

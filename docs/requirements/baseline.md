@@ -1092,7 +1092,9 @@ below stay. *(Held on 24 Dec: `docs/DESIGN.md` "Release 3a screens", and the blo
   ticket's customer, joins it and reopens it by the usual rule; anything else becomes a new ticket, whose history
   says "Priya Shah made the ticket from a held message". Either way that ticket opens. A form request let through
   still sends its receipt; a held email never gets one. Busy labels: "Making ticket", "Deleting". With no message
-  chosen: "No message open." / "Choose one from the list."
+  chosen: "No message open." / "Choose one from the list." *(Owner, 25 Dec, #147: a form request's ticket has both
+  history lines, "Tom Baker created the ticket from the web form", then Priya's. A message its sender confirmed
+  meanwhile opens its ticket; one that is gone just leaves the list. While one opens: "Loading this message…".)*
 - **The Settings icon** is at the bottom of the rail, above the avatar; on a phone, under More.
 - **Switching back to the old subdomain counts** as one of the 2 changes in any 30 days. It is done in the same
   dialog, by typing the old subdomain, which only its own workspace can take while it is reserved.
