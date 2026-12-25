@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
-import { organization, user, workspaceDatabase } from "@/db/schema";
+import { organization, subdomainChange, user, workspaceDatabase } from "@/db/schema";
 import { workspaceIdentity } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type DatabaseServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { deleteUnfinishedSignUps } from "@/features/auth/daily-cleanup";
@@ -195,5 +195,18 @@ describe("the public way in, for a visitor with no staff session (#141)", () => 
     await verifyLink({ auth, db, workspaces }, { token: owner.token });
     await signUp("priya@example.com", "bolt");
     expect(await findPublicWorkspace({ db, workspaces }, "bolt")).toBeNull();
+  });
+
+  it("finds the workspace at the subdomain it left, for 90 days, so a form opened before the change can still be sent (#152)", async () => {
+    const owner = await signUp("priya@example.com", "acme");
+    await verifyLink({ auth, db, workspaces }, { token: owner.token });
+    await db.update(organization).set({ slug: "acme-help" }).where(eq(organization.id, owner.workspaceId));
+    await db.insert(subdomainChange).values({ workspaceId: owner.workspaceId, oldSubdomain: "acme", changedAt: start });
+
+    for (const subdomain of ["acme", "acme-help"]) {
+      expect(await findPublicWorkspace({ db, workspaces }, subdomain)).toMatchObject({ workspace: { id: owner.workspaceId, slug: "acme-help" } });
+    }
+    vi.setSystemTime(new Date(start.getTime() + 90 * DAY));
+    expect(await findPublicWorkspace({ db, workspaces }, "acme")).toBeNull();
   });
 });

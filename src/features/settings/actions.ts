@@ -1,9 +1,15 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { after } from "next/server";
 import { getDb } from "@/db/client";
+import { openSignIn } from "@/features/tenancy/open-sign-in";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
+import { getAuth } from "@/lib/auth";
+import { createMailer } from "@/lib/mailer";
+import { changeSubdomain, newSubdomainError, sendSubdomainChanged, type ChangeSubdomainErrors } from "./change-subdomain";
 import { saveWorkspaceSettings, type WorkspaceSettingsErrors, type WorkspaceSettingsValues } from "./workspace-settings";
 
 export type WorkspaceSettingsState = { values: WorkspaceSettingsValues; fieldErrors: WorkspaceSettingsErrors; saved: boolean };
@@ -20,4 +26,27 @@ export async function saveWorkspaceSettingsAction(_prev: WorkspaceSettingsState,
   if (!result.ok) return { values, fieldErrors: result.fieldErrors, saved: false };
   refresh();
   return { values: result.saved, fieldErrors: {}, saved: true };
+}
+
+/** The dialog's live check of the new subdomain (#152): why it can't be used, or null if it can. */
+export async function checkNewSubdomainAction(subdomain: string): Promise<{ error: string | null }> {
+  return { error: await newSubdomainError(await getDb(), await requireWorkspace(), subdomain) };
+}
+
+/** subdomain: the one these errors are about. problem: a refusal that isn't about one field. changeableOn: both changes are used up until then. */
+export type ChangeSubdomainState = { subdomain: string; fieldErrors: ChangeSubdomainErrors; problem?: string; changeableOn?: string };
+
+/** Changes the subdomain (#152), emails staff, and takes the owner to the new address's sign-in page. */
+export async function changeSubdomainAction(_prev: ChangeSubdomainState, formData: FormData): Promise<ChangeSubdomainState> {
+  const inWorkspace = await requireWorkspace();
+  const subdomain = String(formData.get("subdomain") ?? "");
+  const requestHeaders = await headers();
+  const deps = { auth: await getAuth(), db: await getDb(), mailer: createMailer(), headers: requestHeaders };
+  const result = await changeSubdomain(deps, inWorkspace, { subdomain, password: String(formData.get("password") ?? "") });
+  if (!result) notFound();
+  if (!result.ok) return { subdomain, fieldErrors: {}, ...result };
+  after(() => sendSubdomainChanged(deps, result.changed));
+  // Every session is over already: this takes the dead one's cookie from this browser.
+  await deps.auth.api.signOut({ headers: requestHeaders }).catch(() => undefined);
+  return openSignIn(result.changed.to, { moved: "1" });
 }

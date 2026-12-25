@@ -3,6 +3,7 @@
 //   the person, their workspace and membership, their waiting rows, a kept sign-up form (#44) and their audit rows.
 //   Its workspace address is freed. No email is sent. Verified accounts are never touched.
 // - Addresses with no email, or no subdomain reminder (#79), in the last 24 hours are forgotten.
+// - A subdomain that its workspace left 90 days ago is released (#152).
 // - Every expired session gets its "Signed out after 12 hours idle" row and is closed (#43).
 // - In every workspace's own database, a ticket deleted 30 days ago is erased (#93, TKT-09), and so is a held message
 //   whose days are up (#147, EML-04): 7 for an unconfirmed web form request.
@@ -12,6 +13,7 @@ import type { Db } from "@/db/client";
 import { emailsSentToAddress, keptSignUpForm, member, organization, pendingVerification, user } from "@/db/schema";
 import type { WorkspaceDirectory } from "@/db/workspaces";
 import { deleteExpiredHeldMessages } from "@/features/held-messages/held-messages";
+import { releaseOldSubdomains } from "@/features/tenancy/old-subdomains";
 import { eraseDeletedTickets } from "@/features/tickets/tickets";
 import { closeEveryExpiredSession } from "./sign-in-audit";
 import { forgetQuietReminders } from "./subdomain-reminder";
@@ -95,6 +97,7 @@ async function cleanUpWorkspaces(workspaces: WorkspaceDirectory) {
 
 export type DailyCleanupResult = {
   deletedSignUps: number;
+  releasedSubdomains: number;
   idleSignOuts: number;
   erasedTickets: number;
   deletedHeldMessages: number;
@@ -103,8 +106,9 @@ export type DailyCleanupResult = {
 
 export async function runDailyCleanup({ db, workspaces }: { db: Db; workspaces: WorkspaceDirectory }): Promise<DailyCleanupResult> {
   const deletedSignUps = await deleteUnfinishedSignUps(db);
+  const releasedSubdomains = await releaseOldSubdomains(db);
   const idleSignOuts = await closeEveryExpiredSession(db);
-  return { deletedSignUps, idleSignOuts, ...(await cleanUpWorkspaces(workspaces)) };
+  return { deletedSignUps, releasedSubdomains, idleSignOuts, ...(await cleanUpWorkspaces(workspaces)) };
 }
 
 /**

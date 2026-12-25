@@ -1088,6 +1088,12 @@ below stay. *(Held on 24 Dec: `docs/DESIGN.md` "Release 3a screens", and the blo
   changes with it." Fields "New subdomain" and "Your password"; button "Change subdomain", "Changing subdomain"
   while busy. Errors: "That subdomain is taken", "That password is wrong", "You've changed the subdomain twice in
   30 days. You can change it again on 23 Jan 2027."
+  *(Owner, 25 Dec, #152: an empty password says "Enter your password". Typing the subdomain they already have says "That's
+  already your subdomain", with no Available or Taken pill, and uses up no change. A wrong password here counts towards
+  the account lock like one at sign-in: 5 in a row, sign-in's included, lock the account for 15 minutes and send the usual
+  "Your account was locked" email. The owner stays signed in, and the dialog says "This account is locked for 15 minutes
+  after too many wrong passwords." In "Your recent sign-ins" each wrong try is a "Wrong password" line, and the change
+  itself shows as "Signed out: subdomain changed".)*
 - **Settings, Email**: "Your helpdesk's email address", `acme@mail.chatnow.help`, with "Copy" and the help "Email
   sent to this address becomes a ticket, and your replies come from it." "Sender name", with the help "The name
   customers see on your emails." The limit: "You can email customers 100 times a day. 37 used today."

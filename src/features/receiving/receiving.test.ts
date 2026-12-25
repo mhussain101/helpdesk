@@ -1,9 +1,9 @@
 // Receiving email (#148, EML-01, baseline §1k) against real Postgres: PGlite in memory, with a mail service that records
 // what it is given.
-import { sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { eq, sql } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
-import { member, organization, user } from "@/db/schema";
+import { member, organization, subdomainChange, user } from "@/db/schema";
 import { customer, heldMessage, message, outgoingEmail, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { deleteExpiredHeldMessages, deleteHeldMessage, heldList, openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
@@ -749,5 +749,42 @@ describe("a held email's 14 days", () => {
     expect(await deleteExpiredHeldMessages(acme, at(14 * DAY - 1))).toBe(0);
     expect(await heldRows(acme, at(14 * DAY))).toEqual([]);
     expect(await deleteExpiredHeldMessages(acme, at(14 * DAY))).toBe(1);
+  });
+});
+
+describe("after a change of subdomain (#152)", () => {
+  // Acme left "acme" for "acme-help" at the start.
+  beforeAll(async () => {
+    await accounts.update(organization).set({ slug: "acme-help" }).where(eq(organization.id, "w-acme"));
+    await accounts.insert(subdomainChange).values({ workspaceId: "w-acme", oldSubdomain: "acme", changedAt: start });
+  });
+  afterAll(async () => {
+    await accounts.delete(subdomainChange);
+    await accounts.update(organization).set({ slug: "acme" }).where(eq(organization.id, "w-acme"));
+  });
+  const oldAddress = "acme@mail.chatnow.help";
+  const newAddress = "acme-help@mail.chatnow.help";
+
+  it("an email to the new address becomes a ticket, and its receipt comes from there", async () => {
+    expect(await receive({ to: [newAddress] })).toMatchObject([{ held: null, number: 1, joined: false }]);
+    expect(mails).toMatchObject([{ from: `Acme Support <${newAddress}>`, replyTo: newAddress }]);
+  });
+
+  it("an email to the old address does too, for 90 days, and is dropped after", async () => {
+    expect(await receive({ to: [oldAddress] }, new Date(start.getTime() + 90 * DAY - 1))).toMatchObject([{ held: null, number: 1 }]);
+    expect(mails).toMatchObject([{ from: `Acme Support <${newAddress}>`, replyTo: newAddress }]);
+    expect(await receive({ to: [oldAddress] }, new Date(start.getTime() + 90 * DAY))).toEqual([]);
+    expect(await tickets()).toHaveLength(1);
+  });
+
+  it("one sent to both is one ticket, with one receipt", async () => {
+    expect(await receive({ to: [oldAddress, newAddress] })).toHaveLength(1);
+    expect(mails).toHaveLength(1);
+  });
+
+  it("one from either address is held as the workspace's own", async () => {
+    for (const address of [oldAddress, newAddress]) {
+      expect(await receive({ to: [newAddress], from: { name: null, address } })).toMatchObject([{ held: "own_address" }]);
+    }
   });
 });

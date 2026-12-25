@@ -1,14 +1,15 @@
 "use client";
 
 import { startTransition, useActionState, useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
-import { Card, Field, Pill, SelectField, SubmitButton } from "@/components/ui";
+import { Card, Field, SelectField, SubmitButton } from "@/components/ui";
 import { EmailField } from "@/components/email-field";
 import { PasswordField } from "@/components/password-field";
+import { SubdomainField } from "@/components/subdomain-field";
 import { TimezoneField } from "@/components/timezone-field";
 import { checkAddressAction, signUpAction, type SignUpState } from "@/features/auth/actions";
 import { DATA_REGIONS, preselectDataRegion } from "@/features/auth/data-region";
 import { preselectTimezone } from "@/features/auth/timezone";
-import { checkAddress, suggestAddress, TAKEN } from "@/features/auth/workspace-address";
+import { suggestAddress } from "@/features/auth/workspace-address";
 
 const initial: SignUpState = { fieldErrors: {}, values: { email: "", workspaceName: "", workspaceAddress: "", timezone: "", dataRegion: "" } };
 
@@ -32,36 +33,6 @@ export function SignUpForm({
   const [address, setAddress] = useState(state.values.workspaceAddress);
   // The address follows the workspace name until the owner edits it.
   const [addressEdited, setAddressEdited] = useState(false);
-
-  // The rules are checked as the owner types; whether someone has the address needs the server.
-  const ruleError = address ? checkAddress(address) : null;
-  const [availability, setAvailability] = useState<{ address: string; error: string | null } | null>(null);
-  useEffect(() => {
-    if (!address || checkAddress(address)) return;
-    let current = true;
-    const timer = setTimeout(async () => {
-      const result = await checkAddressAction(address);
-      if (current) setAvailability({ address, ...result });
-    }, 300);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [address]);
-  const checked = availability?.address === address ? availability : null;
-  // A refusal from the last submit stands until the owner changes the address.
-  const submitError = address === state.values.workspaceAddress ? e.workspaceAddress : undefined;
-  const addressError = submitError ?? ruleError ?? checked?.error ?? undefined;
-  const available = !addressError && checked ? (
-    <>
-      <span className="font-semibold text-ink">
-        {address}.{domain}
-      </span>{" "}
-      is available
-    </>
-  ) : undefined;
-  // The pill on the label row: "Available" once the check says so, "Taken" when someone has it (#50).
-  const pill = available ? <Pill tone="available">Available</Pill> : addressError === TAKEN ? <Pill tone="taken">Taken</Pill> : undefined;
 
   // Pre-selected: the browser's own timezone, else the address's guess, else blank (never UTC), until the owner
   // picks another (or a refused submit sends one back). On the server the browser's is not known yet.
@@ -103,24 +74,18 @@ export function SignUpForm({
           }}
           error={e.workspaceName}
         />
-        <Field
+        <SubdomainField
           label="Subdomain"
           name="workspaceAddress"
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          required
           placeholder="acme"
-          suffix={`.${domain}`}
-          live
+          domain={domain}
           value={address}
-          onChange={(event) => {
+          onChange={(typed) => {
             setAddressEdited(true);
-            setAddress(event.target.value);
+            setAddress(typed);
           }}
-          hint={available}
-          badge={pill}
-          error={addressError}
+          check={checkAddressAction}
+          refused={{ subdomain: state.values.workspaceAddress, error: e.workspaceAddress }}
         />
         <TimezoneField
           timezones={timezones}

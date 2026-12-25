@@ -1,11 +1,17 @@
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { organization } from "@/db/schema";
+import { isKeptForAnother } from "@/features/tenancy/old-subdomains";
 
-/** Whether another workspace already has this address. Only the database constraint settles a race. */
-export async function addressAvailability(db: Db, address: string): Promise<"available" | "taken"> {
-  const rows = await db.select({ id: organization.id }).from(organization).where(eq(organization.slug, address)).limit(1);
-  return rows.length > 0 ? "taken" : "available";
+/**
+ * Whether another workspace already has this address, or left it in the last 90 days (#152). workspaceId: who is asking, when
+ * it is a workspace that is changing its own. Only the database constraint settles a race.
+ */
+export async function addressAvailability(db: Db, address: string, workspaceId?: string): Promise<"available" | "taken"> {
+  const others = workspaceId === undefined ? undefined : ne(organization.id, workspaceId);
+  const rows = await db.select({ id: organization.id }).from(organization).where(and(eq(organization.slug, address), others)).limit(1);
+  // In this order: a change of subdomain at this moment moves an address from the first to the second.
+  return rows.length > 0 || (await isKeptForAnother(db, address, workspaceId)) ? "taken" : "available";
 }
 
 /** Postgres refused a duplicate (23505). Drizzle may wrap the driver's error in `cause`. */

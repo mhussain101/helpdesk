@@ -12,6 +12,7 @@ import { frameAccount } from "@/features/app-frame/frame-account";
 import { addressDomain } from "@/features/auth/address-availability";
 import { DATA_REGIONS } from "@/features/auth/data-region";
 import { timezoneList } from "@/features/auth/timezone";
+import { subdomainChangeableOn } from "@/features/settings/change-subdomain";
 import { workspaceSettings } from "@/features/settings/workspace-settings";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 
@@ -20,7 +21,8 @@ const focusRing = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus
 /** pageOpen: the Workspace page was opened from the menu, so under 1024 px it shows in the menu's place. */
 export async function SettingsScreen({ pageOpen }: { pageOpen: boolean }) {
   const inWorkspace = await requireWorkspace();
-  const settings = await workspaceSettings(await getDb(), inWorkspace);
+  const db = await getDb();
+  const settings = await workspaceSettings(db, inWorkspace);
   if (!settings) notFound();
   const { account, details } = await frameAccount(inWorkspace);
 
@@ -62,6 +64,8 @@ export async function SettingsScreen({ pageOpen }: { pageOpen: boolean }) {
             domain={addressDomain()}
             dataRegion={DATA_REGIONS.find(({ value }) => value === settings.dataRegion)!.label}
             timezones={timezoneList()}
+            email={inWorkspace.staff.email}
+            subdomainChangeableOn={await subdomainChangeableOn(db, inWorkspace)}
           />
         </div>
       </Pane>

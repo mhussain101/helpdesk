@@ -3784,3 +3784,113 @@ test("a reply that couldn't be delivered says so and reopens the ticket, without
   await expect(lines).toHaveCount(6);
   await context.close();
 });
+
+test("the owner changes the subdomain: everyone signs in at the new one, and the old one keeps leading there", { tag: "@TC-152-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(120_000);
+  const email = `move-${Date.now()}@example.com`;
+  const tom = `tom-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const old = await signUp(page, email);
+  const moved = `${old}-b`;
+  await verify(page, await linkFor(email)); // the owner is Priya Shah, of Smoke Test Co
+
+  // The same owner, signed in on a second computer.
+  const second = await browser.newContext();
+  const elsewhere = await second.newPage();
+  await elsewhere.goto(`${site(old)}/sign-in`);
+  await signIn(elsewhere, email);
+  await expect(elsewhere).toHaveURL(`${site(old)}/inbox`);
+
+  // Escape and Cancel shut the dialog, change nothing and give focus back to the button.
+  await openHere(page, "/settings/workspace");
+  const open = page.getByRole("region", { name: "Workspace" }).getByRole("button", { name: "Change subdomain" });
+  const dialog = page.getByRole("dialog", { name: "Change subdomain" });
+  const subdomain = dialog.getByRole("textbox", { name: "New subdomain" });
+  const passwordBox = dialog.getByLabel("Your password");
+  const change = dialog.getByRole("button", { name: "Change subdomain" });
+  await open.click();
+  await expect(subdomain).toBeFocused();
+  expect((await dialog.boundingBox())!.width).toBe(480);
+  await subdomain.fill(moved);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(subdomain).toHaveValue("");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(open).toBeFocused();
+
+  // It needs another subdomain that is free, and the owner's password; a refusal keeps what was typed.
+  await open.click();
+  await subdomain.fill(old);
+  await expect(dialog.getByText("That's already your subdomain")).toBeVisible();
+  await expect(dialog.getByText("Taken", { exact: true })).toHaveCount(0);
+  await subdomain.fill(moved);
+  await expect(dialog.getByText("Available", { exact: true })).toBeVisible();
+  await expect(dialog.getByText(`${moved}.localhost is available`)).toBeVisible();
+  await change.click();
+  await expect(dialog.getByText("Enter your password")).toBeVisible();
+  await expect(passwordBox).toBeFocused();
+  await passwordBox.fill("not-the-password-1");
+  await change.click();
+  await expect(dialog.getByText("That password is wrong")).toBeVisible();
+  await expect(passwordBox).toBeFocused();
+  await expect(subdomain).toHaveValue(moved);
+
+  // The right one moves the helpdesk: the owner is at the new address's sign-in page.
+  await passwordBox.fill(password);
+  await change.click();
+  await expect(page).toHaveURL(new RegExp(`^${site(moved)}/sign-in`));
+  await expect(page.getByText(`Your subdomain is now ${moved}. Sign in to carry on.`)).toBeVisible();
+
+  // The second computer is signed out too: the old address leads to the same page at the new one, which asks to sign in.
+  await elsewhere.goto(`${site(old)}/inbox`);
+  await expect(elsewhere).toHaveURL(new RegExp(`^${site(moved)}/sign-in`));
+  await elsewhere.goto(`${site(old)}/contact?from=old`);
+  await expect(elsewhere).toHaveURL(`${site(moved)}/contact?from=old`);
+
+  // The owner is told by email, and nobody else can take the old subdomain.
+  const news = async () => (await readCapturedEmails()).filter((m) => m.to === email && m.subject === "Smoke Test Co's helpdesk has a new address");
+  await expect.poll(async () => (await news()).length).toBe(1);
+  const { text } = (await news())[0];
+  expect(text).toContain(`Priya Shah changed the subdomain from ${old} to ${moved}.`);
+  expect(text).toContain(`Your helpdesk's email address is now ${moved}@mail.chatnow.help.`);
+  await elsewhere.goto("/sign-up");
+  await elsewhere.getByLabel("Subdomain").fill(old);
+  await expect(elsewhere.getByText("That subdomain is taken")).toBeVisible();
+
+  // An email to the old address still becomes a ticket, answered from the new one.
+  await elsewhere.goto("/test-email");
+  await elsewhere.getByLabel("From").fill(`Tom Baker <${tom}>`);
+  await elsewhere.getByLabel("To", { exact: true }).fill(`${old}@mail.chatnow.help`);
+  await elsewhere.getByLabel("Subject").fill("Where is my parcel");
+  await elsewhere.getByRole("button", { name: "Send" }).click();
+  await expect(elsewhere.getByRole("status")).toHaveText("Ticket #2 made in Smoke Test Co. Its receipt is being sent.");
+  await expect.poll(async () => (await readCapturedEmails()).find((m) => m.to === tom)?.from).toBe(
+    `Smoke Test Co Support <${moved}@mail.chatnow.help>`,
+  );
+  await second.close();
+
+  // The owner signs in at the new address. Switching back is allowed, and is the second change of the 30 days.
+  await signIn(page, email);
+  await expect(page).toHaveURL(`${site(moved)}/inbox`);
+  await openHere(page, "/recent-sign-ins");
+  await expect(page.getByText("Signed out: subdomain changed").first()).toBeVisible();
+  await openHere(page, "/settings/workspace");
+  await open.click();
+  await subdomain.fill(old);
+  await passwordBox.fill(password);
+  await change.click();
+  await expect(page).toHaveURL(new RegExp(`^${site(old)}/sign-in`));
+  await signIn(page, email);
+  await expect(page).toHaveURL(`${site(old)}/inbox`);
+
+  // A third is refused until the first of the two is 30 days old.
+  await openHere(page, "/settings/workspace");
+  await open.click();
+  await expect(dialog.getByText(/^You've changed the subdomain twice in 30 days\. You can change it again on \d{1,2} [A-Z][a-z]{2} \d{4}\.$/)).toBeVisible();
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(open).toBeFocused();
+});

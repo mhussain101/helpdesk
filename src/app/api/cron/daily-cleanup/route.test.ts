@@ -90,7 +90,7 @@ describe("the daily cleanup route", () => {
   it("runs the cleanup with the secret, and says what it did", async () => {
     const response = await call(`Bearer ${SECRET}`);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ deletedSignUps: 1, idleSignOuts: 0, erasedTickets: 1, deletedHeldMessages: 0, failedWorkspaces: 0, lateEmails: 0 });
+    expect(await response.json()).toEqual({ deletedSignUps: 1, releasedSubdomains: 0, idleSignOuts: 0, erasedTickets: 1, deletedHeldMessages: 0, failedWorkspaces: 0, lateEmails: 0 });
     expect(await db.select().from(user)).toEqual([]);
     expect(await bolt.select().from(ticket)).toEqual([]);
   });
@@ -102,7 +102,7 @@ describe("the daily cleanup route", () => {
     const response = await call(`Bearer ${SECRET}`);
     error.mockRestore();
     expect(response.status).toBe(500);
-    expect(await response.json()).toEqual({ deletedSignUps: 1, idleSignOuts: 0, erasedTickets: 0, deletedHeldMessages: 0, failedWorkspaces: 1, lateEmails: 0 });
+    expect(await response.json()).toEqual({ deletedSignUps: 1, releasedSubdomains: 0, idleSignOuts: 0, erasedTickets: 0, deletedHeldMessages: 0, failedWorkspaces: 1, lateEmails: 0 });
     expect(await db.select().from(user)).toEqual([]);
   });
 });
