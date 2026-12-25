@@ -1469,14 +1469,14 @@ test("an owner adds a customer, finds them in the list and opens their page", { 
   await sheet.getByRole("button", { name: "Add customer" }).click();
   await expect(sheet.getByText("Enter a valid email address")).toBeVisible();
   await expect(sheet.getByText("Enter a name")).toBeVisible();
-  await nameField.fill("a".repeat(101));
+  await nameField.fill("a".repeat(102));
   await number.fill("030 1234567");
   await sheet.getByRole("button", { name: "Add customer" }).click();
   await expect(sheet.getByText("Enter a valid email address")).toBeVisible();
   await expect(sheet.getByText("Use 100 characters or fewer")).toBeVisible();
   await expect(sheet.getByText("Enter a valid phone number")).toBeVisible();
   await expect(emailField).toBeFocused();
-  await expect(nameField).toHaveValue("a".repeat(101));
+  await expect(nameField).toHaveValue("a".repeat(102));
   await expect(number).toHaveValue("030 1234567");
   await emailField.fill("priya-at-example.com");
   await nameField.fill("Priya Shah");
@@ -3052,4 +3052,130 @@ test("the 100th reply of a day is emailed, and the next is saved but not sent, w
   const sample = page.getByRole("region", { name: sampleSubject });
   await expect(sample.getByText("Replies to the sample customer aren't emailed.")).toBeVisible();
   await expect(sample.getByText(/Today's limit/)).toHaveCount(0);
+});
+
+test("a customer sends a request on the web form, confirms it by email, and it arrives as a ticket with a receipt", { tag: "@TC-144-01" }, async ({
+  page,
+  browser,
+}: {
+  page: Page;
+  browser: Browser;
+}) => {
+  const email = `form-${Date.now()}@example.com`;
+  const tom = `tom-${Date.now()}@example.com`;
+  const emailsToTom = async () => (await readCapturedEmails()).filter((m) => m.to === tom);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email)); // the owner is Priya Shah, of Smoke Test Co
+
+  // The customer: 320 px wide, in dark mode.
+  const context = await browser.newContext({ colorScheme: "dark", viewport: { width: 320, height: 800 } });
+  const customer = await context.newPage();
+  const heading = customer.getByRole("heading", { level: 1 });
+  const fits = async () => expect(await customer.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await customer.goto(site(subdomain));
+  await customer.getByRole("link", { name: "Contact us" }).click();
+  await expect(heading).toHaveText("Contact Smoke Test Co");
+  await expect(customer).toHaveTitle("Contact Smoke Test Co");
+  await expect(customer.locator("body")).toHaveCSS("background-color", "rgb(18, 16, 25)");
+  await fits();
+
+  // Every missing field says so under itself, with focus on the first; what is typed stays.
+  const field = (label: string) => customer.getByLabel(label, { exact: true });
+  const send = customer.getByRole("button", { name: "Send request" });
+  await send.click();
+  for (const error of ["Enter your first name", "Enter your surname", "Enter a valid email address", "Enter a subject", "Enter a message"]) {
+    await expect(customer.getByText(error, { exact: true })).toBeVisible();
+  }
+  await expect(field("First name")).toBeFocused();
+  await field("First name").fill("Tom");
+  await field("Surname").fill("B".repeat(51));
+  await field("Email").fill(tom);
+  await field("Subject").fill("s".repeat(251));
+  await field("Message").fill("It was due on Monday.\nIs it lost?");
+  await send.click();
+  await expect(customer.getByText("Use 50 characters or fewer")).toBeVisible();
+  await expect(customer.getByText("Use 250 characters or fewer")).toBeVisible();
+  await expect(field("Surname")).toBeFocused();
+  await expect(field("Message")).toHaveValue("It was due on Monday.\nIs it lost?");
+  await field("Surname").fill("Baker");
+  await field("Subject").fill("Where is my parcel");
+
+  // A reload keeps it all; another tab doesn't have it.
+  await customer.reload();
+  await expect(field("Surname")).toHaveValue("Baker");
+  await expect(field("Message")).toHaveValue("It was due on Monday.\nIs it lost?");
+  const otherTab = await context.newPage();
+  await otherTab.goto(`${site(subdomain)}/contact`);
+  await expect(otherTab.getByLabel("First name")).toHaveValue("");
+  await otherTab.close();
+
+  // Sent: one confirm email and no ticket yet, and the form is empty again.
+  await send.click();
+  await expect(heading).toHaveText("Check your email to send your request");
+  await expect(customer).toHaveTitle("Check your email · Smoke Test Co");
+  await expect(customer.getByText(`We sent a link to ${tom}. Your request is sent when you open it. The link works for 7 days.`)).toBeVisible();
+  await fits();
+  expect((await emailsToTom()).map((m) => m.subject)).toEqual(["Confirm your request to Smoke Test Co Support"]);
+  await customer.goto(`${site(subdomain)}/contact`);
+  await expect(send).toBeVisible();
+  await expect(field("First name")).toHaveValue("");
+  const list = page.getByRole("region", { name: "Inbox", exact: true });
+  await page.reload();
+  await expect(list.getByRole("link", { name: new RegExp(`^${sampleSubject}`) })).toBeVisible();
+  await expect(list.getByRole("link", { name: /^Where is my parcel/ })).toHaveCount(0);
+
+  // The link sends it, once; opened again it says so, and a made-up one doesn't work.
+  const link = await linkFor(tom);
+  await customer.goto(link);
+  await expect(heading).toHaveText("Request sent");
+  await expect(customer).toHaveTitle("Request sent · Smoke Test Co");
+  await expect(customer.getByText(`Your reference is #2. We'll reply by email to ${tom}.`)).toBeVisible();
+  await fits();
+  await customer.goto(link);
+  await expect(customer.getByText("This request was already sent. Its reference is #2.")).toBeVisible();
+  await customer.goto(`${site(subdomain)}/contact/confirm?token=made-up`);
+  await expect(heading).toHaveText("This link no longer works");
+  await expect(customer).toHaveTitle("This link no longer works · Smoke Test Co");
+  await customer.getByRole("link", { name: "Contact us" }).click();
+  await expect(heading).toHaveText("Contact Smoke Test Co");
+  await expect.poll(async () => (await emailsToTom()).length).toBe(2);
+  expect((await emailsToTom())[1]).toMatchObject({
+    from: `Smoke Test Co Support <${subdomain}@mail.chatnow.help>`,
+    replyTo: `${subdomain}@mail.chatnow.help`,
+    subject: "Where is my parcel [#2]",
+  });
+
+  // The ticket says how it came, and its customer is Tom Baker.
+  await page.reload();
+  await list.getByRole("link", { name: /^Where is my parcel/ }).click();
+  const ticket = page.getByRole("region", { name: "Where is my parcel" });
+  await expect(ticket.getByText(/^#2 · created .+ from the web form$/)).toBeVisible();
+  await expect(ticket.getByLabel("Status", { exact: true })).toHaveValue("new");
+  await expect(ticket.getByLabel("Assignee")).toHaveValue("");
+  const lines = ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem");
+  await expect(lines).toHaveCount(2);
+  await expect(lines.nth(0)).toContainText("Tom Baker");
+  await expect(lines.nth(0)).toContainText("From the web form");
+  await expect(lines.nth(1)).toContainText("Tom Baker created the ticket from the web form");
+
+  // The mail service is down: here, the folder that takes the emails is locked. The request is kept, and Tom is told.
+  await field("First name").fill("Tom");
+  await field("Surname").fill("Baker");
+  await field("Email").fill(tom);
+  await field("Subject").fill("A second question");
+  await field("Message").fill("Can I collect it?");
+  chmodSync(EMAIL_DIR, 0o555);
+  try {
+    await send.click();
+    await expect(
+      customer.getByText(
+        `Our email isn't working right now, so your link to ${tom} may take a day or so to arrive. We've kept your request: you don't need to send it again.`,
+      ),
+    ).toBeVisible({ timeout: 15_000 });
+  } finally {
+    chmodSync(EMAIL_DIR, 0o755);
+  }
+  expect(await emailsToTom()).toHaveLength(2);
+  await context.close();
 });

@@ -41,7 +41,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  await acme.execute(sql`truncate customer, ticket, ticket_counter, message, ticket_event, outgoing_email`);
+  await acme.execute(sql`truncate customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
   tries = [];
   refuse = 0;
   deps = {

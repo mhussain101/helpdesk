@@ -26,7 +26,7 @@ export const customer = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     email: text("email").notNull(),
-    /** At most 100 characters. The forms need one; the email stands in for customers saved before they did. */
+    /** At most 101 characters: a first name and a surname of 50 (#144). The forms need one; the email stands in for customers saved before they did. */
     name: text("name"),
     /** International form (E.164, src/lib/phone.ts), or none. */
     phone: text("phone"),
@@ -51,6 +51,8 @@ export const ticketCounter = pgTable(
 /** The fixed statuses (TKT-01, baseline §1e), in the order the menu and the sort use. */
 export const TICKET_STATUSES = ["new", "open", "pending", "on_hold", "solved", "closed"] as const;
 export const TICKET_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
+/** How a ticket came (#144): typed in by a staff member (or ChatNow's sample), or sent by the customer on the web form. */
+export const TICKET_SOURCES = ["staff", "web_form"] as const;
 
 const oneOf = (column: unknown, values: readonly string[]) =>
   sql`${column} in (${sql.raw(values.map((value) => `'${value}'`).join(", "))})`;
@@ -73,7 +75,7 @@ export const wordsOf = (column: unknown): SQL =>
 // A customer's request (#84, baseline §1d). Staff are logins in the accounts database, so the assignee and the staff
 // member who made it are user IDs from there, with no foreign key across databases; the app checks they belong to
 // this workspace. Where a staff member's ID says who did something (created by, added by, a history line's actor),
-// none means ChatNow itself: the sample ticket (#90).
+// none means ChatNow itself, for the sample ticket (#90), or the customer, for a ticket they sent themselves (#144).
 export const ticket = pgTable(
   "ticket",
   {
@@ -87,7 +89,8 @@ export const ticket = pgTable(
       .references(() => customer.id),
     /** A staff member's user ID, or none: Unassigned. */
     assigneeId: text("assignee_id"),
-    /** The staff member who made it; none for the sample ticket, which ChatNow made. */
+    source: text("source", { enum: TICKET_SOURCES }).notNull().default("staff"),
+    /** The staff member who made it; none for the sample ticket, which ChatNow made, and for one a customer sent. */
     createdBy: text("created_by"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -97,6 +100,7 @@ export const ticket = pgTable(
   (t) => [
     check("ticket_status", oneOf(t.status, TICKET_STATUSES)),
     check("ticket_priority", oneOf(t.priority, TICKET_PRIORITIES)),
+    check("ticket_source", oneOf(t.source, TICKET_SOURCES)),
     index("ticket_updated_at_idx").on(t.updatedAt),
     index("ticket_customer_id_idx").on(t.customerId),
     index("ticket_subject_words_idx").using("gin", wordsOf(t.subject)),
@@ -107,7 +111,8 @@ export const ticket = pgTable(
 export const MESSAGE_KINDS = ["customer", "reply", "note"] as const;
 
 // A ticket's messages (#84, #87): plain text, never edited or deleted. The customer's own are typed in by a staff
-// member (addedBy) when they make the ticket; a reply or a note is by the staff member who added it.
+// member (addedBy) when they make the ticket, or sent by the customer (#144); a reply or a note is by the staff member
+// who added it.
 export const message = pgTable(
   "message",
   {
@@ -118,7 +123,7 @@ export const message = pgTable(
     kind: text("kind", { enum: MESSAGE_KINDS }).notNull().default("customer"),
     /** The customer who wrote it: only on their own messages. */
     customerId: uuid("customer_id").references(() => customer.id),
-    /** The staff member who wrote it, or who typed it in for the customer; none for the sample ticket's, added by ChatNow. */
+    /** The staff member who wrote it, or who typed it in for the customer; none for the sample ticket's, added by ChatNow, and for one the customer sent. */
     addedBy: text("added_by"),
     body: text("body").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -131,26 +136,58 @@ export const message = pgTable(
   ],
 );
 
+/** Why a message is held (EML-04). "unconfirmed": a web form request whose sender hasn't opened the emailed link yet. */
+export const HELD_REASONS = ["unconfirmed"] as const;
+
+// Messages that haven't become a ticket (#144, "Held message" in CONTEXT.md): for now, web form requests. A confirmed
+// one keeps its row, naming its ticket, until its 7 days end, so its link can still say what became of it.
+export const heldMessage = pgTable(
+  "held_message",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    reason: text("reason", { enum: HELD_REASONS }).notNull(),
+    senderName: text("sender_name").notNull(),
+    /** In lower case, as customers' are. */
+    senderEmail: text("sender_email").notNull(),
+    subject: text("subject").notNull(),
+    body: text("body").notNull(),
+    /** SHA-256 of the token in the emailed link; the token itself is only in the email. */
+    tokenHash: text("token_hash").notNull().unique(),
+    /** The ticket it became, or none while it waits. */
+    ticketId: uuid("ticket_id").references(() => ticket.id, { onDelete: "cascade" }),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+    /** When its link stops working and it is deleted for good. */
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [check("held_message_reason", oneOf(t.reason, HELD_REASONS)), index("held_message_ticket_id_idx").on(t.ticketId)],
+);
+
+/** What an outgoing email is: a public reply, or one that goes by itself (#144): the web form's confirm email, and the receipt. */
+export const EMAIL_KINDS = ["reply", "confirm", "receipt"] as const;
+
 /**
  * What became of an outgoing email: being handed to the mail service, taken by it, refused three times, or not tried
  * because the day's limit was used up (#143).
  */
 export const EMAIL_STATES = ["sending", "sent", "failed", "limit"] as const;
 
-// The emails sent to customers (#142, EML-03): one row per public reply, written with the reply before anything is
-// sent. A reply with no row was never emailed and never will be: one from before #142, or to the sample customer.
+// The emails sent to customers (#142, EML-03): one row per email, written before anything is sent. A public reply with
+// no row was never emailed and never will be: one from before #142, or to the sample customer.
 export const outgoingEmail = pgTable(
   "outgoing_email",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    ticketId: uuid("ticket_id")
-      .notNull()
-      .references(() => ticket.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: EMAIL_KINDS }).notNull().default("reply"),
+    /** The ticket it is about: a reply's or a receipt's. */
+    ticketId: uuid("ticket_id").references(() => ticket.id, { onDelete: "cascade" }),
     /** The public reply it carries. */
     messageId: uuid("message_id")
-      .notNull()
       .unique()
       .references(() => message.id, { onDelete: "cascade" }),
+    /** The held web form request a confirm email is for. */
+    heldMessageId: uuid("held_message_id")
+      .unique()
+      .references(() => heldMessage.id, { onDelete: "cascade" }),
     /** The address it was last sent to. */
     to: text("to").notNull(),
     /** The email's own Message-ID header, the same each time it is sent, for matching the customer's answer to it. */
@@ -158,15 +195,27 @@ export const outgoingEmail = pgTable(
     /** The mail service's ID for it, once taken. */
     serviceId: text("service_id"),
     state: text("state", { enum: EMAIL_STATES }).notNull().default("sending"),
-    /** 1 for the reply itself, one more for each "Send again": only the latest may send it or say what became of it. */
+    /** 1 for the first send, one more for each later one ("Send again"): only the latest may send it or say what became of it. */
     attempt: integer("attempt").notNull().default(1),
-    /** When Send reply or, later, Send again was last pressed for it: the day it counts towards (#143). */
+    /** When it was last set to be sent, such as by Send reply or Send again: the day a reply counts towards (#143). */
     attemptedAt: timestamp("attempted_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
     /** When its state last changed: "sending" for over a minute counts as failed (workspace-mail.ts). */
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
   },
-  (t) => [check("outgoing_email_state", oneOf(t.state, EMAIL_STATES)), index("outgoing_email_ticket_id_idx").on(t.ticketId), index("outgoing_email_attempted_at_idx").on(t.attemptedAt)],
+  (t) => [
+    check("outgoing_email_state", oneOf(t.state, EMAIL_STATES)),
+    check(
+      "outgoing_email_kind",
+      sql`case ${t.kind}
+        when 'reply' then ${t.ticketId} is not null and ${t.messageId} is not null and ${t.heldMessageId} is null
+        when 'receipt' then ${t.ticketId} is not null and ${t.messageId} is null and ${t.heldMessageId} is null
+        when 'confirm' then ${t.ticketId} is null and ${t.messageId} is null and ${t.heldMessageId} is not null
+        else false end`,
+    ),
+    index("outgoing_email_ticket_id_idx").on(t.ticketId),
+    index("outgoing_email_attempted_at_idx").on(t.attemptedAt),
+  ],
 );
 
 /** What a "changed" history line can be about (#86, #88). */
@@ -180,8 +229,10 @@ export const ticketEvent = pgTable(
     ticketId: uuid("ticket_id")
       .notNull()
       .references(() => ticket.id, { onDelete: "cascade" }),
-    /** The staff member's user ID; none for the sample ticket's "created" line, which names ChatNow. */
+    /** The staff member's user ID; none for the sample ticket's "created" line, which names ChatNow, and for a customer's line. */
     actorId: text("actor_id"),
+    /** The customer who did it (#144): on the "created" line of a ticket they sent. It stays theirs if the ticket is moved. */
+    customerId: uuid("customer_id").references(() => customer.id),
     /** The order lines were written in: two changes in the same instant (a clock that ticks in milliseconds) keep their order. */
     seq: integer("seq").generatedAlwaysAsIdentity().notNull(),
     kind: text("kind", { enum: ["created", "changed", "deleted", "restored"] }).notNull(),

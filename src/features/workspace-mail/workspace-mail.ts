@@ -2,12 +2,13 @@
 // of each email. A public reply's email is recorded with the reply (recordReplyEmail, in the same transaction), then
 // sent after it is saved (sendReply), so a mail problem never loses a reply. Every email comes from the workspace's
 // built-in address, and at most 100 replies are emailed a day (#143), which protects the shared domain from someone who
-// signs up to send spam. ChatNow's own emails (verification, reminders) don't go through here: they use the mailer directly.
+// signs up to send spam. The web form's confirm email and the receipt (#144) go by themselves and don't count towards
+// those 100. ChatNow's own emails (verification, reminders) don't go through here: they use the mailer directly.
 import { randomUUID } from "node:crypto";
-import { and, eq, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { user } from "@/db/schema";
-import { customer, message, outgoingEmail, ticket, workspaceIdentity, type EMAIL_STATES } from "@/db/workspace-schema";
+import { customer, heldMessage, message, outgoingEmail, ticket, workspaceIdentity, type EMAIL_STATES } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isId } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
@@ -27,13 +28,19 @@ const SENDING_FOR_MS = 60_000;
 /** The states "Send again" can start from; a "sending" one left too long shows as failed. */
 const UNSENT: Delivery["state"][] = ["failed", "limit"];
 
-/** An email to send now. attempt: which press of Send reply or Send again it is for; only the latest one sends. */
+/** An email to send now. attempt: which send of it this is (Send reply, each Send again, the daily job's); only the latest one sends. */
 export type EmailToSend = { id: string; attempt: number };
 
 /** What a public reply's delivery line says, and the address the email was for. */
 export type Delivery = { state: (typeof EMAIL_STATES)[number]; to: string };
 
 const sendingSince = (now: Date) => new Date(now.getTime() - SENDING_FOR_MS);
+
+/** An email that can be sent again: refused, over the limit, or cut off while it was being sent. */
+const unsent = (now: Date) =>
+  or(inArray(outgoingEmail.state, UNSENT), and(eq(outgoingEmail.state, "sending"), lt(outgoingEmail.updatedAt, sendingSince(now))));
+
+const newMailMessageId = () => `<${randomUUID()}@${MAIL_DOMAIN}>`;
 
 /**
  * How many of today's 100 emails are used up: the replies emailed since midnight UTC, and those being sent now. One that
@@ -47,6 +54,7 @@ export async function emailsUsedToday(db: Pick<WorkspaceDb, "$count">, now = new
   return db.$count(
     outgoingEmail,
     and(
+      eq(outgoingEmail.kind, "reply"),
       gte(outgoingEmail.attemptedAt, midnight),
       or(eq(outgoingEmail.state, "sent"), and(eq(outgoingEmail.state, "sending"), gt(outgoingEmail.updatedAt, sendingSince(now)))),
     ),
@@ -76,7 +84,7 @@ export async function recordReplyEmail(
   const state = (await lockAndCheckRoom(tx, now)) ? "sending" : "limit";
   const [email] = await tx
     .insert(outgoingEmail)
-    .values({ ...reply, state, mailMessageId: `<${randomUUID()}@${MAIL_DOMAIN}>`, attemptedAt: now, updatedAt: now })
+    .values({ ...reply, state, mailMessageId: newMailMessageId(), attemptedAt: now, updatedAt: now })
     .returning({ id: outgoingEmail.id, attempt: outgoingEmail.attempt });
   return state === "sending" ? email : null;
 }
@@ -102,13 +110,7 @@ export async function claimReplyAgain(db: WorkspaceDb, messageId: string, now = 
       .update(outgoingEmail)
       .set({ state, to: reply.to, attempt: sql`${outgoingEmail.attempt} + 1`, attemptedAt: now, updatedAt: now })
       .where(
-        and(
-          eq(outgoingEmail.id, reply.emailId),
-          or(
-            inArray(outgoingEmail.state, UNSENT),
-            and(eq(outgoingEmail.state, "sending"), lt(outgoingEmail.updatedAt, sendingSince(now))),
-          ),
-        ),
+        and(eq(outgoingEmail.id, reply.emailId), unsent(now)),
       )
       .returning({ id: outgoingEmail.id, attempt: outgoingEmail.attempt });
     return email && state === "sending" ? email : null;
@@ -121,21 +123,22 @@ export async function replyDeliveries(
   of: { ticketId: string; customerEmail: string },
   now = new Date(),
 ): Promise<Map<string, Delivery>> {
-  const emails = await db.select().from(outgoingEmail).where(eq(outgoingEmail.ticketId, of.ticketId));
+  const emails = await db
+    .select()
+    .from(outgoingEmail)
+    .where(and(eq(outgoingEmail.ticketId, of.ticketId), eq(outgoingEmail.kind, "reply")));
   const found = new Map<string, Delivery>();
   for (const email of emails) {
     const lost = email.state === "sending" && email.updatedAt < sendingSince(now);
     const state = lost ? "failed" : email.state;
     // Moved to the sample customer since: it can't be sent again.
     if (UNSENT.includes(state) && isSampleCustomer(of.customerEmail)) continue;
-    found.set(email.messageId, { state, to: email.to });
+    found.set(email.messageId!, { state, to: email.to });
   }
   return found;
 }
 
-export type ReplyMailDeps = {
-  /** The accounts database, for the first name of whoever wrote the reply. */
-  accounts: Db;
+export type MailDeps = {
   /** The workspace's own database, and its name and subdomain. */
   db: WorkspaceDb;
   workspace: { name: string; slug: string };
@@ -144,15 +147,35 @@ export type ReplyMailDeps = {
   pause?: (ms: number) => Promise<void>;
 };
 
+/** accounts: the accounts database, for the first name of whoever wrote the reply. */
+export type ReplyMailDeps = MailDeps & { accounts: Db };
+
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/** Still this send's to make: not sent already, nor taken over by a later one ("Send again"). */
+const stillToSend = ({ id, attempt }: EmailToSend) =>
+  and(eq(outgoingEmail.id, id), eq(outgoingEmail.attempt, attempt), eq(outgoingEmail.state, "sending"));
+
 /**
- * Sends a public reply's email and records whether the mail service took it, after at most three tries within a few
- * seconds. Never throws for a mail problem: the reply then says "Not sent", with "Send again".
+ * Hands a recorded email to the mail service, with at most three tries within a few seconds, and records whether it was
+ * taken, which it also returns. Never throws for a mail problem.
  */
-export async function sendReply(deps: ReplyMailDeps, { id, attempt }: EmailToSend): Promise<void> {
-  // Still this press's to send: not sent already, nor taken over by a later "Send again".
-  const mine = and(eq(outgoingEmail.id, id), eq(outgoingEmail.attempt, attempt), eq(outgoingEmail.state, "sending"));
+async function deliver(deps: MailDeps, email: EmailToSend, kind: (typeof outgoingEmail.$inferSelect)["kind"], write: () => Mail | Promise<Mail>): Promise<boolean> {
+  let taken: { id: string | null } | null = null;
+  try {
+    taken = await handOver(deps, { ...(await write()), idempotencyKey: `${kind}/${email.id}/${email.attempt}` });
+  } catch (error) {
+    console.error(`Email to a customer not sent (${kind}):`, email.id, String(error));
+  }
+  await deps.db
+    .update(outgoingEmail)
+    .set({ state: taken ? "sent" : "failed", serviceId: taken?.id ?? null, updatedAt: sql`clock_timestamp()` })
+    .where(stillToSend(email));
+  return taken !== null;
+}
+
+/** Sends a public reply's email. When it isn't taken, the reply says "Not sent", with "Send again". */
+export async function sendReply(deps: ReplyMailDeps, email: EmailToSend): Promise<void> {
   const [reply] = await deps.db
     .select({
       to: outgoingEmail.to,
@@ -165,25 +188,67 @@ export async function sendReply(deps: ReplyMailDeps, { id, attempt }: EmailToSen
     .from(outgoingEmail)
     .innerJoin(message, eq(outgoingEmail.messageId, message.id))
     .innerJoin(ticket, eq(outgoingEmail.ticketId, ticket.id))
-    .where(mine);
+    .where(stillToSend(email));
   if (!reply) return;
-
-  let taken: { id: string | null } | null = null;
-  try {
+  await deliver(deps, email, "reply", async () => {
     const [author] = await deps.accounts.select({ firstName: user.firstName }).from(user).where(eq(user.id, reply.addedBy ?? ""));
-    const mail = replyEmail(deps.workspace, { ...reply, firstName: author?.firstName ?? null });
-    taken = await handOver(deps, { ...mail, idempotencyKey: `reply/${id}/${attempt}` });
-  } catch (error) {
-    console.error("Reply not emailed; it can be sent again:", id, String(error));
-  }
-  await deps.db
+    return replyEmail(deps.workspace, { ...reply, firstName: author?.firstName ?? null });
+  });
+}
+
+type Automatic = { to: string } & ({ heldMessageId: string } | { ticketId: string });
+
+/** Records an email that goes by itself (#144), to be sent once what it is about is saved: a held request's confirm email, or a ticket's receipt. */
+export async function recordAutomaticEmail(tx: Pick<WorkspaceDb, "insert">, about: Automatic, now: Date): Promise<EmailToSend> {
+  const [email] = await tx
+    .insert(outgoingEmail)
+    .values({ ...about, kind: "ticketId" in about ? "receipt" : "confirm", mailMessageId: newMailMessageId(), attemptedAt: now, updatedAt: now })
+    .returning({ id: outgoingEmail.id, attempt: outgoingEmail.attempt });
+  return email;
+}
+
+/** Sends the receipt of a ticket the customer sent themselves (#144): its reference, and that they can reply to it. */
+export async function sendReceipt(deps: MailDeps, email: EmailToSend): Promise<void> {
+  const [about] = await deps.db
+    .select({ to: outgoingEmail.to, mailMessageId: outgoingEmail.mailMessageId, number: ticket.number, subject: ticket.subject })
+    .from(outgoingEmail)
+    .innerJoin(ticket, eq(outgoingEmail.ticketId, ticket.id))
+    .where(stillToSend(email));
+  if (about) await deliver(deps, email, "receipt", () => receiptEmail(deps.workspace, about));
+}
+
+/** Sends the email that confirms a held web form request (#144). link: the one that sends the request. Returns whether it went. */
+export async function sendConfirmEmail(deps: MailDeps, email: EmailToSend, link: string): Promise<boolean> {
+  const [about] = await deps.db
+    .select({ to: outgoingEmail.to, mailMessageId: outgoingEmail.mailMessageId, subject: heldMessage.subject })
+    .from(outgoingEmail)
+    .innerJoin(heldMessage, eq(outgoingEmail.heldMessageId, heldMessage.id))
+    .where(stillToSend(email));
+  return about ? deliver(deps, email, "confirm", () => confirmEmail(deps.workspace, about, link)) : false;
+}
+
+/** The held requests, still waiting and in time, whose confirm email never went: the longest untried first. */
+export async function unsentConfirmEmails(db: WorkspaceDb, now: Date): Promise<{ id: string; heldMessageId: string }[]> {
+  return db
+    .select({ id: outgoingEmail.id, heldMessageId: heldMessage.id })
+    .from(outgoingEmail)
+    .innerJoin(heldMessage, eq(outgoingEmail.heldMessageId, heldMessage.id))
+    .where(and(isNull(heldMessage.ticketId), gt(heldMessage.expiresAt, now), unsent(now)))
+    .orderBy(asc(outgoingEmail.updatedAt));
+}
+
+/** Takes an unsent confirm email back to "sending", for sendConfirmEmail. Null when another send of it got there first. */
+export async function claimConfirmEmail(tx: Pick<WorkspaceDb, "update">, id: string, now: Date): Promise<EmailToSend | null> {
+  const [email] = await tx
     .update(outgoingEmail)
-    .set({ state: taken ? "sent" : "failed", serviceId: taken?.id ?? null, updatedAt: sql`clock_timestamp()` })
-    .where(mine);
+    .set({ state: "sending", attempt: sql`${outgoingEmail.attempt} + 1`, attemptedAt: now, updatedAt: now })
+    .where(and(eq(outgoingEmail.id, id), eq(outgoingEmail.kind, "confirm"), unsent(now)))
+    .returning({ id: outgoingEmail.id, attempt: outgoingEmail.attempt });
+  return email ?? null;
 }
 
 /** Up to three tries; throws the last one's error. */
-async function handOver({ mailer, pause = wait }: ReplyMailDeps, mail: Mail) {
+async function handOver({ mailer, pause = wait }: MailDeps, mail: Mail) {
   for (const ms of WAITS_MS) {
     try {
       return await mailer.send(mail);
@@ -206,27 +271,82 @@ const escapeHtml = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 const htmlLines = (text: string) => escapeHtml(text).replace(/\r?\n/g, "<br>");
 
-/** The reply email (baseline §1k "Wording for part 3a"): only the new reply, then who it is from. */
+/** Email apps know no design tokens: the light theme's accent (globals.css), as rgb. */
+const BUTTON_STYLE =
+  "display: inline-block; padding: 14px 24px; border-radius: 999px; background: rgb(109, 40, 217); color: rgb(255, 255, 255); font-weight: 600; text-decoration: none";
+
+/** A part of an email's body: a paragraph, or a button, which the plain-text version writes as its bare link. */
+type Part = string | { button: string; link: string };
+
+/** The sender name, until Settings can change it. */
+const senderNameOf = (workspace: { name: string }) => oneLine(`${workspace.name} Support`);
+
+/** Every email to a customer (baseline §1k "Wording for part 3a"): from the built-in address, its parts, then "Powered by ChatNow". */
+function customerEmail(
+  workspace: { name: string; slug: string },
+  email: { to: string; mailMessageId: string; subject: string; parts: Part[] },
+): Mail {
+  const address = `${workspace.slug}@${MAIL_DOMAIN}`;
+  const paragraph = (html: string) => `<p style="margin: 0 0 24px">${html}</p>`;
+  return {
+    to: email.to,
+    from: sender(senderNameOf(workspace), address),
+    replyTo: address,
+    subject: email.subject,
+    headers: { "Message-ID": email.mailMessageId },
+    text: [...email.parts.map((part) => (typeof part === "string" ? part : part.link)), `Powered by ChatNow: ${CHATNOW_URL}`].join("\n\n"),
+    html:
+      `<div style="font-family: ${escapeHtml(EMAIL_FONT)}; font-size: 16px; line-height: 1.5; max-width: 600px">` +
+      email.parts
+        .map((part) =>
+          paragraph(typeof part === "string" ? htmlLines(part) : `<a href="${escapeHtml(part.link)}" style="${BUTTON_STYLE}">${escapeHtml(part.button)}</a>`),
+        )
+        .join("") +
+      `<p style="margin: 0; font-size: 12px">Powered by <a href="${CHATNOW_URL}">ChatNow</a></p>` +
+      `</div>`,
+  };
+}
+
+/** The reply email: only the new reply, then who it is from. */
 function replyEmail(
   workspace: { name: string; slug: string },
   reply: { to: string; mailMessageId: string; body: string; number: number; subject: string; firstName: string | null },
 ): Mail {
-  const address = `${workspace.slug}@${MAIL_DOMAIN}`;
-  // The sender name, until Settings can change it.
-  const senderName = oneLine(`${workspace.name} Support`);
-  const signOff = [reply.firstName, senderName].filter(Boolean).join("\n");
-  return {
-    to: reply.to,
-    from: sender(senderName, address),
-    replyTo: address,
+  return customerEmail(workspace, {
+    ...reply,
     subject: `Re: ${oneLine(reply.subject)} [#${reply.number}]`,
-    headers: { "Message-ID": reply.mailMessageId },
-    text: `${reply.body}\n\n${signOff}\n\nPowered by ChatNow: ${CHATNOW_URL}`,
-    html:
-      `<div style="font-family: ${escapeHtml(EMAIL_FONT)}; font-size: 16px; line-height: 1.5; max-width: 600px">` +
-      `<p style="margin: 0 0 24px">${htmlLines(reply.body)}</p>` +
-      `<p style="margin: 0 0 24px">${htmlLines(signOff)}</p>` +
-      `<p style="margin: 0; font-size: 12px">Powered by <a href="${CHATNOW_URL}">ChatNow</a></p>` +
-      `</div>`,
-  };
+    parts: [reply.body, [reply.firstName, senderNameOf(workspace)].filter(Boolean).join("\n")],
+  });
+}
+
+function confirmEmail(
+  workspace: { name: string; slug: string },
+  request: { to: string; mailMessageId: string; subject: string },
+  link: string,
+): Mail {
+  const name = senderNameOf(workspace);
+  return customerEmail(workspace, {
+    ...request,
+    subject: `Confirm your request to ${name}`,
+    parts: [
+      `You wrote to ${name} about "${oneLine(request.subject)}". Confirm your email address to send your request:`,
+      { button: "Send my request", link },
+      "The link works for 7 days, once. If this wasn't you, ignore this email and nothing is sent.",
+    ],
+  });
+}
+
+function receiptEmail(
+  workspace: { name: string; slug: string },
+  about: { to: string; mailMessageId: string; number: number; subject: string },
+): Mail {
+  return customerEmail(workspace, {
+    ...about,
+    subject: `${oneLine(about.subject)} [#${about.number}]`,
+    parts: [
+      "We've got your request and we'll reply by email.",
+      `Your reference is #${about.number}. To add anything, reply to this email.`,
+      senderNameOf(workspace),
+    ],
+  });
 }

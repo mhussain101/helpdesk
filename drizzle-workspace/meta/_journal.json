@@ -71,6 +71,13 @@
       "when": 1798154737217,
       "tag": "0009_daily_email_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798156305716,
+      "tag": "0010_web_form",
+      "breakpoints": true
     }
   ]
 }
