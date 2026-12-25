@@ -841,6 +841,8 @@ still being settled.
   works and a ticket moved off the wrong person never emails them *(owner, 24 Dec, #142)*.
 - **A bounce** (the address doesn't exist, or the mailbox refuses it): the reply shows that it couldn't be delivered,
   the ticket goes back to Open, and the assignee is emailed as for a customer reply.
+  *(Owner, 25 Dec, #151: after an address has bounced, Resend refuses to send to it and says "suppressed": to us that is a
+  bounce too. On a deleted ticket only the reply's line changes: its status, history and updated time stay.)*
 - **Emails to staff** carry the customer's message in full and an "Open ticket" button, and come from ChatNow
   itself. Replying to one does nothing in Release 3, and the email says so. Nobody is emailed about something they
   did themselves.

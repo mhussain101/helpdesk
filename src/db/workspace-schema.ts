@@ -193,11 +193,11 @@ export const heldMessage = pgTable(
 export const EMAIL_KINDS = ["reply", "confirm", "receipt"] as const;
 
 /**
- * What became of an outgoing email: being handed to the mail service, taken by it, refused three times, or not tried
- * because a limit was used up. A reply past its limit (#143) can be sent again; a confirm email or receipt past one of
- * theirs (#145) never goes.
+ * What became of an outgoing email: being handed to the mail service, taken by it, refused three times, not tried
+ * because a limit was used up, or taken and then not delivered (#151). A reply past its limit (#143) can be sent again;
+ * a confirm email or receipt past one of theirs (#145) never goes, nor does one that bounced.
  */
-export const EMAIL_STATES = ["sending", "sent", "failed", "limit"] as const;
+export const EMAIL_STATES = ["sending", "sent", "failed", "limit", "bounced"] as const;
 
 // The emails sent to customers (#142, EML-03): one row per email, written before anything is sent. A public reply with
 // no row was never emailed and never will be: one from before #142, or to the sample customer.
@@ -243,6 +243,7 @@ export const outgoingEmail = pgTable(
     ),
     index("outgoing_email_ticket_id_idx").on(t.ticketId),
     index("outgoing_email_attempted_at_idx").on(t.attemptedAt),
+    index("outgoing_email_service_id_idx").on(t.serviceId),
   ],
 );
 
@@ -269,9 +270,10 @@ export const ticketEvent = pgTable(
     /**
      * let_through: a staff member made the ticket from a held message (#147). in_reply_to: the customer's email answered
      * another ticket, which it couldn't join (#149); toValue is that one's number, which stays when that ticket is erased.
+     * undelivered: a reply couldn't be delivered, which changed the status (#151). Nobody did it: it has no actor.
      */
-    kind: text("kind", { enum: ["created", "changed", "deleted", "restored", "let_through", "in_reply_to"] }).notNull(),
-    /** A "changed" line's field, and its value before and after as stored on the ticket: an assignee is a user ID, none is Unassigned; a customer is their ID. */
+    kind: text("kind", { enum: ["created", "changed", "deleted", "restored", "let_through", "in_reply_to", "undelivered"] }).notNull(),
+    /** A "changed" or "undelivered" line's field, and its value before and after as stored on the ticket: an assignee is a user ID, none is Unassigned; a customer is their ID. */
     field: text("field", { enum: TICKET_FIELDS }),
     fromValue: text("from_value"),
     toValue: text("to_value"),

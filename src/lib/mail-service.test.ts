@@ -171,10 +171,32 @@ describe("a webhook call", () => {
     log.mockRestore();
   });
 
-  it("about anything but a received email is let in and ignored", async () => {
+  it("about anything but a received or an undelivered email is let in and ignored", async () => {
     const fetchMock = answers(CONTENT);
-    expect(await read(webhook({ type: "email.bounced", data: { email_id: "1" } }), fetchMock)).toEqual({ state: "ignored" });
+    expect(await read(webhook({ type: "email.delivered", data: { email_id: "1", from: "acme@mail.chatnow.help" } }), fetchMock)).toEqual({ state: "ignored" });
     expect(await read(webhook("just text"), fetchMock)).toEqual({ state: "ignored" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+// As in its documentation. "suppressed": it no longer sends to an address that bounced before.
+describe("an email that couldn't be delivered", () => {
+  const data = {
+    created_at: "2026-02-22T23:41:11.894Z",
+    email_id: "56761188-7520-42d8-8898-ff6fc54ce618",
+    from: "Acme Support <acme@mail.chatnow.help>",
+    to: ["tom@example.com"],
+    subject: "Re: Where is my parcel [#1]",
+  };
+  it.each([
+    ["email.bounced", { message_id: "<111-222-333@email.example.com>", bounce: { message: "The mailbox doesn't exist.", subType: "General", type: "Permanent" } }],
+    ["email.suppressed", { suppressed: { message: "Resend has suppressed sending to this address", type: "OnAccountSuppressionList" } }],
+  ])("is given by its ID and the address it came from (%s), with nothing fetched", async (type, more) => {
+    const fetchMock = answers(CONTENT);
+    expect(await read(webhook({ type, created_at: "2026-02-22T23:41:12.126Z", data: { ...data, ...more } }), fetchMock)).toEqual({
+      state: "undelivered",
+      email: { serviceId: "56761188-7520-42d8-8898-ff6fc54ce618", from: "acme@mail.chatnow.help" },
+    });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

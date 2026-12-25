@@ -1,11 +1,12 @@
 // The mail service's adapter (baseline §1k): Resend, for sending and for receiving, with plain HTTPS calls and no SDK.
 // Only this file knows which service it is, its settings and its formats, so that another can take its place. The rest
-// of the app has a Mailer, and an IncomingEmail for each email that was sent to us (#148).
+// of the app has a Mailer, an IncomingEmail for each email that was sent to us (#148), and an UndeliveredEmail for each of
+// ours that couldn't be delivered (#151).
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { automaticKind, headerValues } from "./automatic-mail";
 import { parseSender } from "./email-address";
-import type { IncomingEmail, Mailer } from "./mailer";
+import type { IncomingEmail, Mailer, UndeliveredEmail } from "./mailer";
 
 const API = "https://api.resend.com";
 type Env = Record<string, string | undefined>;
@@ -57,9 +58,13 @@ const SIGNED_WITHIN_MS = 5 * 60_000;
 
 /**
  * What a call to our webhook is: refused, when the service didn't sign it, or not lately; an email that was sent to us;
- * or something else, to ignore for now.
+ * one of ours that couldn't be delivered; or something else, to ignore.
  */
-export type WebhookCall = { state: "refused" } | { state: "ignored" } | { state: "received"; email: IncomingEmail };
+export type WebhookCall =
+  | { state: "refused" }
+  | { state: "ignored" }
+  | { state: "received"; email: IncomingEmail }
+  | { state: "undelivered"; email: UndeliveredEmail };
 
 /** What may be missing or null is taken as empty. */
 const text = z.string().nullish().transform((value) => value ?? "");
@@ -67,6 +72,14 @@ const addresses = z.array(z.string()).nullish().transform((value) => value ?? []
 const sentTo = { to: addresses, cc: addresses, bcc: addresses, received_for: addresses };
 
 const receivedEvent = z.object({ type: z.literal("email.received"), data: z.object({ email_id: z.string().min(1), ...sentTo }) });
+/**
+ * bounced: the customer's mail server refused it for good. suppressed: the service didn't send it, as it no longer sends to an
+ * address that bounced before (owner, 25 Dec 2026: the same to us).
+ */
+const undeliveredEvent = z.object({
+  type: z.enum(["email.bounced", "email.suppressed"]),
+  data: z.object({ email_id: z.string().min(1), from: z.string() }),
+});
 const receivedContent = z.object({
   from: z.string(),
   subject: text,
@@ -88,7 +101,13 @@ export async function readWebhook(
 ): Promise<WebhookCall> {
   const body = await request.text();
   if (!isSigned(request.headers, body, env.RESEND_WEBHOOK_SECRET, now)) return { state: "refused" };
-  const event = receivedEvent.safeParse(JSON.parse(body));
+  const call: unknown = JSON.parse(body);
+  const undelivered = undeliveredEvent.safeParse(call);
+  if (undelivered.success) {
+    const { email_id: serviceId, from } = undelivered.data.data;
+    return { state: "undelivered", email: { serviceId, from: parseSender(from).address } };
+  }
+  const event = receivedEvent.safeParse(call);
   if (!event.success) return { state: "ignored" };
   const { email_id: id, ...delivery } = event.data.data;
 

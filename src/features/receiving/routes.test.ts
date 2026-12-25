@@ -6,6 +6,9 @@ import { createPgliteDb, type Db } from "@/db/client";
 import { member, organization, user } from "@/db/schema";
 import { heldMessage, message, outgoingEmail, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
+import { sendReply } from "@/features/workspace-mail/workspace-mail";
+import { createMailer } from "@/lib/mailer";
 import { POST as webhook } from "@/app/api/email/webhook/route";
 import { GET as testPage, POST as testSend } from "@/app/test-email/route";
 
@@ -63,6 +66,22 @@ afterEach(() => {
   delete app.helpdeskWorkspaces;
 });
 
+const priya = { staffId: "u-priya", staff: [{ id: "u-priya", name: "Priya Shah" }] };
+/** Ticket #1, from Tom, with Priya's reply, which left it Pending. sent: the mail service took the reply, as "sent-1". */
+async function repliedTicket({ sent = true } = {}): Promise<string> {
+  const made = await createTicket(acme, priya, { email: "tom@example.com", name: "Tom Baker", subject: "Where is my parcel", message: "It was due on Monday.", priority: "normal", assignee: "" });
+  const added = made.ok && (await addMessage(acme, priya, made.id, { kind: "reply", body: "It's on its way.", status: "pending" }));
+  if (!made.ok || !added || !added.ok || !added.email) throw new Error("not emailed");
+  if (sent) await sendReply({ accounts: await app.helpdeskDb!, db: acme, workspace: { name: "Acme", slug: "acme" }, mailer: createMailer() }, added.email);
+  return made.id;
+}
+/** What the ticket shows of that reply. undelivered: how many history lines say that it couldn't be delivered. */
+async function replyOn(id: string) {
+  const { status, thread } = (await getTicket(acme, id))!;
+  const delivery = thread.flatMap((entry) => (entry.kind === "message" && entry.type === "reply" ? [entry.delivery] : []))[0];
+  return { status, delivery, undelivered: thread.filter((entry) => entry.kind === "undelivered").length };
+}
+
 const tickets = () => acme.select({ number: ticket.number, subject: ticket.subject, source: ticket.source }).from(ticket).orderBy(ticket.number);
 
 describe("the webhook", () => {
@@ -97,6 +116,21 @@ describe("the webhook", () => {
     expect((await call(received())).status).toBe(200);
     expect(await acme.select({ reason: heldMessage.reason }).from(heldMessage)).toEqual([{ reason: "automatic_reply" }]);
     expect([await tickets(), later]).toEqual([[], []]);
+  });
+
+  it.each(["email.bounced", "email.suppressed"])("says on a reply that it couldn't be delivered (%s), and sends nothing", async (type) => {
+    const id = await repliedTicket();
+    const event = { type, data: { email_id: "sent-1", from: "Acme Support <acme@mail.chatnow.help>", to: ["tom@example.com"] } };
+    expect((await call(event)).status).toBe(200);
+    expect((await call(event)).status).toBe(200);
+    expect(await replyOn(id)).toEqual({ status: "open", delivery: { state: "bounced", to: "tom@example.com" }, undelivered: 1 });
+    expect(later).toEqual([]);
+  });
+
+  it("answers with an error to a bounce that comes before its email's ID is saved, so that it is sent again", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await repliedTicket({ sent: false });
+    expect((await call({ type: "email.bounced", data: { email_id: "sent-1", from: "acme@mail.chatnow.help" } })).status).toBe(500);
   });
 
   it("refuses a call that the mail service didn't sign", async () => {
@@ -188,6 +222,39 @@ describe("the test page", () => {
     vi.stubEnv("VERCEL_ENV", "preview");
     expect(await (await send({ inReplyTo })).text()).toContain("Not sent: that workspace has no such ticket, or it has no email to reply to.");
     expect(await tickets()).toEqual([]);
+  });
+
+  describe("Bounce a reply", () => {
+    const NOTHING = "Nothing bounced: that workspace has no such ticket, or no reply on it was emailed.";
+    async function bounce(ticket: string, address = "acme@mail.chatnow.help") {
+      const body = new FormData();
+      body.set("bounceAddress", address);
+      body.set("bounceTicket", ticket);
+      return testSend(new Request("http://localhost/test-email", { method: "POST", body }));
+    }
+
+    it("does what the mail service does when the ticket's last reply can't be delivered", async () => {
+      const id = await repliedTicket();
+      vi.stubEnv("VERCEL_ENV", "preview");
+      expect(await (await bounce("1")).text()).toContain("The last reply on ticket #1 in Acme couldn&#39;t be delivered to tom@example.com.");
+      expect(await replyOn(id)).toEqual({ status: "open", delivery: { state: "bounced", to: "tom@example.com" }, undelivered: 1 });
+      expect(await (await bounce(" 1 ")).text()).toContain("The last reply on ticket #1 in Acme had already bounced. Nothing changed.");
+      expect((await replyOn(id)).undelivered).toBe(1);
+    });
+
+    it("bounces nothing without an emailed reply, a ticket or a workspace", async () => {
+      vi.stubEnv("VERCEL_ENV", "preview");
+      await send();
+      for (const asked of [await bounce("1"), await bounce("7"), await bounce("x"), await bounce("99999999999"), await bounce("1", "nobody@mail.chatnow.help")]) {
+        expect(await asked.text()).toContain(NOTHING);
+      }
+    });
+
+    it("isn't there on the live site", async () => {
+      const id = await repliedTicket();
+      expect((await bounce("1")).status).toBe(404);
+      expect((await replyOn(id)).status).toBe("pending");
+    });
   });
 
   it("shows what was typed as text, never as part of the page", async () => {
