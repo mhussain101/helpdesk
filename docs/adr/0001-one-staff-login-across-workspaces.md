@@ -1,5 +1,7 @@
 # One staff login across workspaces
 
+*Replaced 26 Dec 2026 by [ADR 0010](0010-staff-logins-live-in-the-workspace-database.md): a staff login belongs to one workspace and is stored in that workspace's database, and the same email in two workspaces is two logins. Sign-up no longer looks an email up, so the "You already have an account" email and the kept sign-up form below are removed. Kept for the history.*
+
 A staff member has one login (email, password, lockout state) that can belong to many workspaces, which is how Better Auth's user and organization tables already work. The baseline's rule that "the same email in two workspaces is two separate people" (§4, PRD §20) applies to customers (portal accounts, Release 3), not to staff. We chose this over a separate login per workspace because that would mean working against Better Auth, and because a lockout or password reset would otherwise be per workspace, which staff would find confusing.
 
 ## Consequences
