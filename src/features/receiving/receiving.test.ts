@@ -688,7 +688,7 @@ describe("Make a ticket on a held email", () => {
     });
     expect([mails, await acme.$count(outgoingEmail)]).toEqual([[], 0]);
     // Pressed again: the same ticket.
-    expect(await ticketFromHeldMessage(acme, owner, id, start)).toEqual({ ok: true, ticketId, receipt: null });
+    expect(await ticketFromHeldMessage(acme, owner, id, start)).toEqual({ ok: true, ticketId, receipt: null, news: null });
     expect(await deleteHeldMessage(acme, owner, id, start)).toEqual({ ok: true, ticketId });
     expect(await tickets()).toHaveLength(1);
   });

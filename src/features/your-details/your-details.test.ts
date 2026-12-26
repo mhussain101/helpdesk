@@ -32,7 +32,7 @@ async function staff(id: string, firstName: string, surname: string, phone: stri
 
 const row = async (id: string) => (await db.select().from(user).where(eq(user.id, id)))[0];
 
-const details = { firstName: "Priya", surname: "Shah", country: "GB", number: "" };
+const details = { firstName: "Priya", surname: "Shah", country: "GB", number: "", ticketEmails: false };
 
 describe("opening Your details", () => {
   it("shows the names, and a saved phone with its own country chosen", async () => {
@@ -41,6 +41,7 @@ describe("opening Your details", () => {
       firstName: "Priya",
       surname: "Shah",
       phone: { country: "DE", number: "030 1234567" },
+      ticketEmails: false,
     });
   });
 
@@ -53,7 +54,7 @@ describe("opening Your details", () => {
 describe("saving Your details", () => {
   it("saves the trimmed names as the person's name too, and the phone in international form", async () => {
     const me = await staff("u1", "Priya", "Shah");
-    expect(await saveDetails(db, me, { firstName: " Aisha ", surname: "Khan  ", country: "GB", number: "020 7946 0000" })).toEqual({
+    expect(await saveDetails(db, me, { firstName: " Aisha ", surname: "Khan  ", country: "GB", number: "020 7946 0000", ticketEmails: false })).toEqual({
       ok: true,
     });
     expect(await row(me)).toMatchObject({ firstName: "Aisha", surname: "Khan", name: "Aisha Khan", phone: "+442079460000" });
@@ -65,13 +66,22 @@ describe("saving Your details", () => {
     expect((await row(me)).phone).toBeNull();
   });
 
+  it("turns the emails about tickets on and off (#154); they start off", async () => {
+    const me = await staff("u1", "Priya", "Shah");
+    expect((await getDetails(db, me)).ticketEmails).toBe(false);
+    expect(await saveDetails(db, me, { ...details, ticketEmails: true })).toEqual({ ok: true });
+    expect((await getDetails(db, me)).ticketEmails).toBe(true);
+    expect(await saveDetails(db, me, details)).toEqual({ ok: true });
+    expect((await getDetails(db, me)).ticketEmails).toBe(false);
+  });
+
   it("refuses missing names with onboarding's words, after trimming, and saves nothing", async () => {
     const me = await staff("u1", "Priya", "Shah", "+442079460000");
-    expect(await saveDetails(db, me, { firstName: " ", surname: "", country: "GB", number: "" })).toEqual({
+    expect(await saveDetails(db, me, { firstName: " ", surname: "", country: "GB", number: "", ticketEmails: true })).toEqual({
       ok: false,
       fieldErrors: { firstName: "Enter your first name", surname: "Enter your surname" },
     });
-    expect(await row(me)).toMatchObject({ firstName: "Priya", surname: "Shah", phone: "+442079460000" });
+    expect(await row(me)).toMatchObject({ firstName: "Priya", surname: "Shah", phone: "+442079460000", ticketEmails: false });
   });
 
   it("allows 50 characters in each name, and no more", async () => {
@@ -85,7 +95,7 @@ describe("saving Your details", () => {
 
   it("refuses a number that isn't valid for the chosen country, together with any name error, and saves nothing", async () => {
     const me = await staff("u1", "Priya", "Shah");
-    expect(await saveDetails(db, me, { firstName: "", surname: "Khan", country: "GB", number: "030 1234567" })).toEqual({
+    expect(await saveDetails(db, me, { firstName: "", surname: "Khan", country: "GB", number: "030 1234567", ticketEmails: false })).toEqual({
       ok: false,
       fieldErrors: { firstName: "Enter your first name", number: "Enter a valid phone number" },
     });
@@ -97,13 +107,13 @@ describe("saving Your details", () => {
   it("changes only the person saving: nobody else's details", async () => {
     const me = await staff("u1", "Priya", "Shah");
     const colleague = await staff("u2", "Sam", "Lee", "+442079460000");
-    await saveDetails(db, me, { firstName: "Aisha", surname: "Khan", country: "GB", number: "" });
-    expect(await row(colleague)).toMatchObject({ firstName: "Sam", surname: "Lee", name: "Sam Lee", phone: "+442079460000" });
+    await saveDetails(db, me, { firstName: "Aisha", surname: "Khan", country: "GB", number: "", ticketEmails: true });
+    expect(await row(colleague)).toMatchObject({ firstName: "Sam", surname: "Lee", name: "Sam Lee", phone: "+442079460000", ticketEmails: false });
   });
 
   it("leaves the email, the team size and the finished onboarding as they were", async () => {
     const me = await staff("u1", "Priya", "Shah");
-    await saveDetails(db, me, { firstName: "Aisha", surname: "Khan", country: "GB", number: "" });
+    await saveDetails(db, me, { firstName: "Aisha", surname: "Khan", country: "GB", number: "", ticketEmails: true });
     expect(await row(me)).toMatchObject({ email: "u1@example.com", onboardedAt, phoneAnswered: true });
     const [workspace] = await db.select({ teamSize: organization.teamSize }).from(organization);
     expect(workspace.teamSize).toBe("2-5");

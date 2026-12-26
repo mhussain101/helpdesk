@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { after } from "next/server";
 import { getDb } from "@/db/client";
+import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
 import { claimReplyAgain, sendReply, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
@@ -36,7 +37,8 @@ export type NewTicketState = {
 /**
  * Makes a ticket in the signed-in staff member's own workspace, as them. An assignee from outside the workspace, or a
  * priority that doesn't exist, is a bad request: it is refused and nothing is saved. The browser's saved copies of
- * pages are dropped, so Back to a customer's page (#85) or the inbox lists the new ticket.
+ * pages are dropped, so Back to a customer's page (#85) or the inbox lists the new ticket. The other staff it concerns are
+ * emailed about it afterwards (#154).
  */
 export async function createTicketAction(_prev: NewTicketState, formData: FormData): Promise<NewTicketState> {
   const { db, staff, workspace } = await requireWorkspace();
@@ -53,6 +55,7 @@ export async function createTicketAction(_prev: NewTicketState, formData: FormDa
     if ("status" in result) throw new Error(`Bad request (${result.status}): an assignee or priority this workspace hasn't got.`);
     return { values, fieldErrors: result.fieldErrors };
   }
+  sendNewsAfterwards({ db, workspace }, { kind: "new_ticket", ticketId: result.id, by: staff.id });
   refresh();
   return { values, fieldErrors: {}, created: result.id };
 }

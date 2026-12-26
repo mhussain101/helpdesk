@@ -1,0 +1,1 @@
+ALTER TABLE "user" ADD COLUMN "ticket_emails" boolean DEFAULT false NOT NULL;

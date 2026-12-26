@@ -276,20 +276,21 @@ const REOPENED: TicketStatus[] = ["pending", "on_hold", "solved"];
 
 /**
  * Adds a customer's emailed reply to their ticket (#149): the message, the ticket's updated time and, when it was
- * Pending, On-hold or Solved, Open with a history line, all at the same time. The assignee stays. False, with nothing
+ * Pending, On-hold or Solved, Open with a history line, all at the same time. The assignee stays. Returns the message's
+ * ID, or null, with nothing
  * written, when it can't join after all: the ticket was deleted or moved to another customer meanwhile. Call it in a
  * transaction.
  */
-export async function addCustomerReply(tx: Writing, id: string, email: { address: string; body: string; mailMessageId: string }): Promise<boolean> {
+export async function addCustomerReply(tx: Writing, id: string, email: { address: string; body: string; mailMessageId: string }): Promise<string | null> {
   const [current] = await tx
     .select({ status: ticket.status, deletedAt: ticket.deletedAt, customerId: ticket.customerId })
     .from(ticket)
     .where(eq(ticket.id, id))
     .for("update");
-  if (!current || current.deletedAt) return false;
+  if (!current || current.deletedAt) return null;
   // Read after the lock, as in addMessage.
   const from = await customerWithEmail(tx, email.address);
-  if (from?.id !== current.customerId) return false;
+  if (from?.id !== current.customerId) return null;
 
   const reopens = REOPENED.includes(current.status);
   await tx
@@ -297,7 +298,10 @@ export async function addCustomerReply(tx: Writing, id: string, email: { address
     .set({ ...(reopens && { status: "open" }), updatedAt: sql`clock_timestamp()` })
     .where(eq(ticket.id, id));
   const createdAt = sql`(select ${ticket.updatedAt} from ${ticket} where ${ticket.id} = ${id})`;
-  await tx.insert(message).values({ ticketId: id, customerId: from.id, body: email.body, mailMessageId: email.mailMessageId, createdAt });
+  const [added] = await tx
+    .insert(message)
+    .values({ ticketId: id, customerId: from.id, body: email.body, mailMessageId: email.mailMessageId, createdAt })
+    .returning({ id: message.id });
   if (reopens) {
     await tx.insert(ticketEvent).values({
       ticketId: id,
@@ -309,23 +313,23 @@ export async function addCustomerReply(tx: Writing, id: string, email: { address
       createdAt,
     });
   }
-  return true;
+  return added.id;
 }
 
 /**
  * Brings a ticket back when a reply on it couldn't be delivered (#151): its updated time moves and, when it was Pending,
  * On-hold or Solved, it is Open with a history line, at the same time. The assignee stays. A deleted ticket stays as it is
- * (owner, 25 Dec 2026). Call it in a transaction.
+ * (owner, 25 Dec 2026). Returns whether it made the ticket Open, or null for a deleted one. Call it in a transaction.
  */
-export async function reopenUndelivered(tx: Writing, id: string): Promise<void> {
+export async function reopenUndelivered(tx: Writing, id: string): Promise<{ reopened: boolean } | null> {
   const [current] = await tx.select({ status: ticket.status, deletedAt: ticket.deletedAt }).from(ticket).where(eq(ticket.id, id)).for("update");
-  if (!current || current.deletedAt) return;
+  if (!current || current.deletedAt) return null;
   const reopens = REOPENED.includes(current.status);
   await tx
     .update(ticket)
     .set({ ...(reopens && { status: "open" }), updatedAt: sql`clock_timestamp()` })
     .where(eq(ticket.id, id));
-  if (!reopens) return;
+  if (!reopens) return { reopened: false };
   await tx.insert(ticketEvent).values({
     ticketId: id,
     kind: "undelivered",
@@ -334,6 +338,7 @@ export async function reopenUndelivered(tx: Writing, id: string): Promise<void> 
     toValue: "open",
     createdAt: sql`(select ${ticket.updatedAt} from ${ticket} where ${ticket.id} = ${id})`,
   });
+  return { reopened: true };
 }
 
 /** The sample ticket (#90, baseline §1e), word for word. Its message: owner, 23 Dec 2026. */

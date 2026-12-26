@@ -5,7 +5,7 @@ import { useActionState } from "react";
 import { AuthCard, Field, linkClass, Notice, SubmitButton, TextLink } from "@/components/ui";
 import { forgetPreviewWorkspaceAction, signInAction, type SignInState } from "@/features/auth/actions";
 
-export function SignInForm({ email = "", notice, preview = false }: { email?: string; notice?: string; preview?: boolean }) {
+export function SignInForm({ email = "", ticket, notice, preview = false }: { email?: string; ticket: string | null; notice?: string; preview?: boolean }) {
   const [state, formAction, pending] = useActionState(signInAction, { error: null, email } satisfies SignInState);
   return (
     <AuthCard title="Sign in">
@@ -29,6 +29,7 @@ export function SignInForm({ email = "", notice, preview = false }: { email?: st
         </Notice>
       )}
       <form action={formAction} className="flex flex-col gap-4.5" noValidate>
+        {ticket && <input type="hidden" name="ticket" value={ticket} />}
         <Field label="Email" name="email" type="email" autoComplete="email" required defaultValue={state.email} />
         <Field label="Password" name="password" type="password" autoComplete="current-password" required error={state.error ?? undefined} />
         <SubmitButton pending={pending} busyLabel="Signing in">

@@ -10,6 +10,7 @@ import { member, user } from "@/db/schema";
 import { customer, heldMessage, message, outgoingEmail, ticket, type HELD_REASONS, type HeldEmail } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { NAME_MAX } from "@/features/customers/customers";
+import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { helpdeskAt } from "@/features/tenancy/old-subdomains";
 import { addCustomerReply, answeredTicket, emailOf, SUBJECT_MAX, ticketFromEmail, type Answering } from "@/features/tickets/tickets";
 import { recordAutomaticEmail, subdomainOfAddress, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
@@ -54,11 +55,12 @@ export type EmailHeldReason = Exclude<(typeof HELD_REASONS)[number], "unconfirme
  * What an email became in one workspace. Held (#150), for this reason: no receipt ever goes. Or, with held null, ticket
  * #number, or, when it joined, a reply on it. again: it was delivered before, and became that then. receipt: to send now
  * (sendReceipt), or null when none goes: past the day's limit (#145), for a reply that joined its ticket, or delivered again.
+ * news: to email staff now (sendTicketNews, #154), or null when held or delivered again.
  */
 export type Received = { workspace: PublicWorkspace["workspace"]; db: WorkspaceDb } & Outcome;
 type Outcome =
-  | { held: EmailHeldReason; again: boolean; receipt: null }
-  | { held: null; number: number; joined: boolean; again: boolean; receipt: EmailToSend | null };
+  | { held: EmailHeldReason; again: boolean; receipt: null; news: null }
+  | { held: null; number: number; joined: boolean; again: boolean; receipt: EmailToSend | null; news: TicketNews | null };
 
 /** What a transaction on a workspace database gives, as far as receiving needs it. */
 type Tx = Pick<WorkspaceDb, "select" | "insert" | "update" | "$count" | "execute">;
@@ -110,20 +112,20 @@ async function take(db: WorkspaceDb, email: IncomingEmail, from: Sender, reason:
       .from(message)
       .innerJoin(ticket, eq(message.ticketId, ticket.id))
       .where(eq(message.mailMessageId, mailMessageId));
-    if (before) return { held: null, number: before.number, joined: false, again: true, receipt: null };
+    if (before) return { held: null, number: before.number, joined: false, again: true, receipt: null, news: null };
     const [heldBefore] = await tx.select({ reason: heldMessage.reason }).from(heldMessage).where(eq(heldMessage.mailMessageId, mailMessageId));
-    if (heldBefore) return { held: heldBefore.reason as EmailHeldReason, again: true, receipt: null };
+    if (heldBefore) return { held: heldBefore.reason as EmailHeldReason, again: true, receipt: null, news: null };
 
     // One sender's emails at once are counted one after another.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`sender:${from.address}`}, 0))`);
     const held = reason ?? ((await emailsInLastHour(tx, from.address, now)) >= EMAILS_PER_HOUR ? "too_many" : null);
     if (held) {
       await hold(tx, email, from, held, now);
-      return { held, again: false, receipt: null };
+      return { held, again: false, receipt: null, news: null };
     }
     const placed = await place(tx, email, from, now);
     const receipt = placed.joined ? null : await recordAutomaticEmail(tx, { ticketId: placed.id, to: from.address }, now);
-    return { held: null, number: placed.number, joined: placed.joined, again: false, receipt };
+    return { held: null, number: placed.number, joined: placed.joined, again: false, receipt, news: placed.news };
   });
 }
 
@@ -171,17 +173,21 @@ async function hold(tx: Tx, email: IncomingEmail, from: Sender, reason: EmailHel
   });
 }
 
-type Placed = { id: string; number: number; joined: boolean };
+type Placed = { id: string; number: number; joined: boolean; news: TicketNews };
 
 /** The email's own ticket: the one it answers, which it joins, or a new one. madeBy: who let it through from the Held list. */
 async function place(tx: Tx, email: HeldEmail, from: Sender, now: Date, madeBy: string | null = null): Promise<Placed> {
   const mailMessageId = storedMessageId(email.messageId);
   const answered = await answeredTicket(tx, from.address, namedIn(email), now);
-  if (answered?.joins && (await addCustomerReply(tx, answered.id, { address: from.address, body: cut(newTextOf(email)), mailMessageId }))) {
-    return { id: answered.id, number: answered.number, joined: true };
+  const messageId = answered?.joins
+    ? await addCustomerReply(tx, answered.id, { address: from.address, body: cut(newTextOf(email)), mailMessageId })
+    : null;
+  if (answered && messageId) {
+    const { id, number } = answered;
+    return { id, number, joined: true, news: { kind: "customer_reply", ticketId: id, messageId, by: madeBy } };
   }
   const made = await ticketFromEmail(tx, { ...asTicket(email, from, answered !== null), mailMessageId }, answered?.number, madeBy);
-  return { ...made, joined: false };
+  return { ...made, joined: false, news: { kind: "new_ticket", ticketId: made.id, by: madeBy } };
 }
 
 /** "Make a ticket" on a held email (#150): what it would have become had it never been held. Call it in a transaction. */

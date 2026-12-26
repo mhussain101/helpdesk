@@ -4,14 +4,19 @@
 // recorded: it shows nowhere.
 import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { outgoingEmail, ticket } from "@/db/workspace-schema";
+import type { WorkspaceDb } from "@/db/workspaces";
+import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { reopenUndelivered } from "@/features/tickets/tickets";
 import { isSendingNow, markBounced, subdomainOfAddress } from "@/features/workspace-mail/workspace-mail";
 import { findPublicWorkspace } from "@/features/workspaces/workspaces";
 import type { UndeliveredEmail } from "@/lib/mailer";
 import type { ReceivingDeps } from "./receiving";
 
-/** The workspace whose email it was, and the address it was for. again: it was known before, and nothing changed. */
-export type Bounced = { workspace: { name: string }; to: string; again: boolean };
+/**
+ * The workspace whose email it was, and the address it was for. again: it was known before, and nothing changed. news: to
+ * email staff now (sendTicketNews, #154), or null when it was known, wasn't a reply, or its ticket is deleted.
+ */
+export type Bounced = { workspace: { id: string; name: string }; db: WorkspaceDb; to: string; again: boolean; news: TicketNews | null };
 
 /** The workspace with this built-in address, or null. */
 async function workspaceOf({ accounts, workspaces }: ReceivingDeps, address: string) {
@@ -32,14 +37,15 @@ export async function receiveBounce(deps: ReceivingDeps, { serviceId, from }: Un
     if (await isSendingNow(db)) throw new Error("A bounce came while an email was being sent, which may be the one it is about.");
     return null;
   }
-  const again = await db.transaction(async (tx) => {
+  const outcome = await db.transaction(async (tx): Promise<Pick<Bounced, "again" | "news">> => {
     // The ticket before its email, the order everything else locks them in.
     if (email.ticketId) await tx.select({ id: ticket.id }).from(ticket).where(eq(ticket.id, email.ticketId)).for("update");
-    if (!(await markBounced(tx, email.id))) return true;
-    if (email.kind === "reply") await reopenUndelivered(tx, email.ticketId!);
-    return false;
+    if (!(await markBounced(tx, email.id))) return { again: true, news: null };
+    const ticketId = email.kind === "reply" ? email.ticketId : null;
+    const undelivered = ticketId && (await reopenUndelivered(tx, ticketId));
+    return { again: false, news: ticketId && undelivered ? { kind: "undelivered", ticketId, emailId: email.id, ...undelivered } : null };
   });
-  return { workspace: found.workspace, to: email.to, again };
+  return { workspace: found.workspace, db, to: email.to, ...outcome };
 }
 
 /**

@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
 import { getAuth, requestIp } from "@/lib/auth";
+import { afterSignIn, ticketAsked } from "./after-sign-in";
 import { requestPasswordReset, resetPassword } from "./password-reset";
 import { createMailer } from "@/lib/mailer";
 import { holdingPagePerson } from "./current-user";
@@ -62,13 +63,14 @@ export type SignInState = { error: string | null; locked?: boolean; tooManyTries
 export async function signInAction(_prev: SignInState, formData: FormData): Promise<SignInState> {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
+  const ticket = ticketAsked(formData.get("ticket"));
   if (!email || !password) return { error: "Enter your email and password", email };
   // Only this workspace's own staff, at its subdomain (#78).
   const site = await currentSite();
   if (site.kind !== "workspace") redirect("/sign-in");
   // The workspace moved while this page was open (#152): on to its sign-in page, rather than a wrong password.
   const current = await helpdeskAt(await getDb(), site.subdomain);
-  if (current && current !== site.subdomain) return openSignIn(current, { email });
+  if (current && current !== site.subdomain) return openSignIn(current, { email, ...(ticket && { ticket }) });
   const result = await signIn({ auth: await getAuth(), headers: await headers(), db: await getDb(), subdomain: site.subdomain }, { email, password });
   if (!result.ok) {
     // Locked (#11): the form says so and offers a password reset.
@@ -78,17 +80,18 @@ export async function signInAction(_prev: SignInState, formData: FormData): Prom
     return { error: "Email or password is wrong", email };
   }
   // The password was right, so a session is open. Until verified it reaches only the holding page.
-  redirect(result.verified ? "/inbox" : `/check-email?email=${encodeURIComponent(email)}`);
+  redirect(result.verified ? afterSignIn(ticket) : `/check-email?email=${encodeURIComponent(email)}`);
 }
 
 export type ChooseSubdomainState = { subdomain: string; error?: string };
 
-/** "Sign in" on the root site (#78): on to the subdomain's sign-in page, with an email known from a link kept. */
+/** "Sign in" on the root site (#78): on to the subdomain's sign-in page, with an email or a ticket known from a link kept. */
 export async function chooseSubdomainAction(_prev: ChooseSubdomainState, formData: FormData): Promise<ChooseSubdomainState> {
   const subdomain = String(formData.get("subdomain") ?? "").trim().toLowerCase();
   const email = String(formData.get("email") ?? "").trim();
   if (!(await helpdeskExists(await getDb(), subdomain))) return { subdomain, error: NO_HELPDESK };
-  return openSignIn(subdomain, email ? { email } : {});
+  const ticket = ticketAsked(formData.get("ticket"));
+  return openSignIn(subdomain, { ...(email && { email }), ...(ticket && { ticket }) });
 }
 
 /** On a preview: forget the remembered workspace, to choose another. Signs out of it too. */

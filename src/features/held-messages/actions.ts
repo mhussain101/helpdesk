@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { redirect, RedirectType } from "next/navigation";
 import { after } from "next/server";
 import { searchText } from "@/features/search/search-text";
+import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
 import { askedPage, inboxHref, inboxView } from "@/features/tickets/inbox-view";
 import { sendReceipt } from "@/features/workspace-mail/workspace-mail";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
@@ -19,15 +20,16 @@ const heldHref = ({ sort, page, q }: HeldPlace, ticketId: string | null) =>
 
 /**
  * "Make a ticket" on a held message in the signed-in owner's own workspace (#147), as them: opens the ticket beside the
- * list, and its receipt is sent after that. One that is already a ticket opens that; for one that is gone, the list
+ * list, and its receipt, and the emails to the other staff (#154), are sent after that. One that is already a ticket opens that; for one that is gone, the list
  * shows without it.
  */
 export async function makeTicketAction(id: string, place: HeldPlace): Promise<void> {
   const { db, staff, workspace } = await requireWorkspace();
   const result = await ticketFromHeldMessage(db, { staffId: staff.id, role: staff.role }, String(id));
   if (!result.ok) throw new Error(`Refused (${result.status}): ${staff.id} can't make a ticket of held message ${id}.`);
-  const { ticketId, receipt } = result;
+  const { ticketId, receipt, news } = result;
   if (receipt) after(() => sendReceipt({ db, workspace, mailer: createMailer() }, receipt));
+  sendNewsAfterwards({ db, workspace }, news);
   leave(place, ticketId);
 }
 
