@@ -12,7 +12,7 @@ import { countryFromHeaders } from "@/lib/phone";
 import { initials, staffName } from "./staff-name";
 
 export async function frameAccount({ staff, workspace }: StaffInWorkspace): Promise<{ account: AccountMenuProps; details: DetailsValues }> {
-  const { firstName, surname, phone } = await getDetails(await getDb(), staff.id);
+  const { firstName, surname, phone, ticketEmails } = await getDetails(await getDb(), staff.id);
   const names = { firstName, surname, email: staff.email };
   return {
     account: {
@@ -24,6 +24,6 @@ export async function frameAccount({ staff, workspace }: StaffInWorkspace): Prom
       hasSettings: isOwner(staff),
     },
     // With no phone saved, the country the visitor is in, as onboarding chooses it.
-    details: { firstName, surname, country: phone?.country ?? countryFromHeaders(await headers()), number: phone?.number ?? "" },
+    details: { firstName, surname, country: phone?.country ?? countryFromHeaders(await headers()), number: phone?.number ?? "", ticketEmails },
   };
 }

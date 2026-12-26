@@ -118,13 +118,16 @@ describe("the webhook", () => {
     expect([await tickets(), later]).toEqual([[], []]);
   });
 
-  it.each(["email.bounced", "email.suppressed"])("says on a reply that it couldn't be delivered (%s), and sends nothing", async (type) => {
+  it.each(["email.bounced", "email.suppressed"])("says on a reply that it couldn't be delivered (%s), and tells staff once", async (type) => {
+    await (await app.helpdeskDb!).update(user).set({ ticketEmails: true });
     const id = await repliedTicket();
+    taken = [];
     const event = { type, data: { email_id: "sent-1", from: "Acme Support <acme@mail.chatnow.help>", to: ["tom@example.com"] } };
     expect((await call(event)).status).toBe(200);
     expect((await call(event)).status).toBe(200);
     expect(await replyOn(id)).toEqual({ status: "open", delivery: { state: "bounced", to: "tom@example.com" }, undelivered: 1 });
-    expect(later).toEqual([]);
+    for (const task of later) await task();
+    expect(taken).toMatchObject([{ to: ["priya@example.com"], subject: "Your reply on #1 couldn't be delivered" }]);
   });
 
   it("answers with an error to a bounce that comes before its email's ID is saved, so that it is sent again", async () => {
@@ -188,7 +191,8 @@ describe("the test page", () => {
     expect(await tickets()).toEqual([{ number: 1, subject: "Where is my parcel", source: "email" }]);
     expect(await acme.select({ body: message.body }).from(message)).toEqual([{ body: "It was due\non Monday." }]);
     expect(await acme.select({ to: outgoingEmail.to, kind: outgoingEmail.kind }).from(outgoingEmail)).toEqual([{ to: "tom@example.com", kind: "receipt" }]);
-    expect(later).toHaveLength(1);
+    // Its receipt, and the emails to staff (#154).
+    expect(later).toHaveLength(2);
 
     expect(await (await send()).text()).toContain("Ticket #1 in Acme was already made from this email");
     expect(await (await send({ to: "nobody@mail.chatnow.help" })).text()).toContain("Dropped");
@@ -202,7 +206,8 @@ describe("the test page", () => {
     expect(await (await send(reply)).text()).toContain("Reply added to ticket #1 in Acme. A reply gets no receipt.");
     expect(await tickets()).toHaveLength(1);
     expect(await acme.select({ body: message.body }).from(message).orderBy(message.createdAt)).toEqual([{ body: "It was due\non Monday." }, { body: "Any news?" }]);
-    expect(later).toHaveLength(1);
+    // The first one's receipt and emails to staff, and the reply's emails to staff (#154).
+    expect(later).toHaveLength(3);
   });
 
   it.each([

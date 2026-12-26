@@ -8,6 +8,7 @@ import { heldMessage, outgoingEmail, type HELD_REASONS } from "@/db/workspace-sc
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isId } from "@/features/customers/customers";
 import { placeHeldEmail } from "@/features/receiving/receiving";
+import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { askedPage } from "@/features/tickets/inbox-view";
 import { ticketFromRequest } from "@/features/tickets/tickets";
 import { recordAutomaticEmail, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
@@ -119,18 +120,18 @@ export async function openHeldMessage(db: WorkspaceDb, by: By, id: string, now =
  * sender confirms it, or, with `madeBy`, when that staff member lets it through, which the ticket's history then says.
  * An email (#150) can join the ticket it answers instead, and never gets a receipt.
  * Call it in a transaction that has the message's row locked, so it makes one ticket at most. receipt: null past the
- * day's limit (#145).
+ * day's limit (#145). news: to email the other staff (sendTicketNews, #154).
  */
 export async function ticketFromHeld(
   tx: Pick<WorkspaceDb, "select" | "insert" | "update" | "$count" | "execute">,
   held: typeof heldMessage.$inferSelect,
   now: Date,
   madeBy: string | null = null,
-): Promise<{ ticketId: string; number: number; receipt: EmailToSend | null }> {
+): Promise<{ ticketId: string; number: number; receipt: EmailToSend | null; news: TicketNews }> {
   if (held.email) {
-    const { id: ticketId, number } = await placeHeldEmail(tx, held.email, now, madeBy);
+    const { id: ticketId, number, news } = await placeHeldEmail(tx, held.email, now, madeBy);
     await tx.update(heldMessage).set({ ticketId }).where(eq(heldMessage.id, held.id));
-    return { ticketId, number, receipt: null };
+    return { ticketId, number, receipt: null, news };
   }
   const { id: ticketId, number } = await ticketFromRequest(
     tx,
@@ -139,7 +140,7 @@ export async function ticketFromHeld(
   );
   await tx.update(heldMessage).set({ ticketId }).where(eq(heldMessage.id, held.id));
   const receipt = await recordAutomaticEmail(tx, { ticketId, to: held.senderEmail }, now);
-  return { ticketId, number, receipt };
+  return { ticketId, number, receipt, news: { kind: "new_ticket", ticketId, by: madeBy } };
 }
 
 /** The held message with this ID, locked until the transaction ends, so a confirm, a Make a ticket and a Delete at once take turns. */
@@ -166,13 +167,13 @@ export async function ticketFromHeldMessage(
   by: By,
   id: string,
   now = new Date(),
-): Promise<{ ok: true; ticketId: string | null; receipt: EmailToSend | null } | Refused> {
+): Promise<{ ok: true; ticketId: string | null; receipt: EmailToSend | null; news: TicketNews | null } | Refused> {
   if (!isOwner(by)) return refused;
   return db.transaction(async (tx) => {
     const held = await lockHeld(tx, id, now);
-    if (!held || held.ticketId) return { ok: true as const, ticketId: held?.ticketId ?? null, receipt: null };
-    const { ticketId, receipt } = await ticketFromHeld(tx, held, now, by.staffId);
-    return { ok: true as const, ticketId, receipt };
+    if (!held || held.ticketId) return { ok: true as const, ticketId: held?.ticketId ?? null, receipt: null, news: null };
+    const { ticketId, receipt, news } = await ticketFromHeld(tx, held, now, by.staffId);
+    return { ok: true as const, ticketId, receipt, news };
   });
 }
 

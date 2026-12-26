@@ -1,11 +1,13 @@
 "use client";
 // "Your details" (#81, baseline §1e): the side sheet the avatar menu (More on a phone) opens, to change your first
-// name, surname and phone with onboarding's fields, rules and errors. The email isn't editable here. One sheet for
+// name, surname and phone with onboarding's fields, rules and errors, and
+// to switch on the emails about tickets (#154). The email isn't editable here. One sheet for
 // the whole frame, so it stays open whichever of the rail and the bottom bar is on screen.
 import { createContext, useActionState, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { saveDetailsAction, type DetailsState, type DetailsValues } from "@/features/your-details/actions";
 import { PhoneField, type PhoneCountry } from "./phone-field";
 import { closeSheetOf, SideSheet } from "./side-sheet";
+import { Switch } from "./switch";
 import { Field, outlineButtonClass, SubmitButton } from "./ui";
 
 /** Opens the sheet; when it shuts, focus goes back to `returnTo` (the avatar or More), as the menu's own items do. */
@@ -18,7 +20,7 @@ export function YourDetails({
   countries,
   children,
 }: {
-  /** What the form opens with: the saved names, and the saved phone's own country (else the visitor's). */
+  /** What the form opens with: the saved names and switch, and the saved phone's own country (else the visitor's). */
   details: DetailsValues;
   countries: PhoneCountry[];
   children: ReactNode;
@@ -51,6 +53,7 @@ function DetailsForm({ details, countries }: { details: DetailsValues; countries
     fieldErrors: {},
     saved: false,
   } satisfies DetailsState);
+  const [ticketEmails, setTicketEmails] = useState(details.ticketEmails);
   const form = useRef<HTMLFormElement>(null);
 
   // A refused save puts focus on the first bad field; a saved one shuts the sheet.
@@ -86,6 +89,7 @@ function DetailsForm({ details, countries }: { details: DetailsValues; countries
           number={state.values.number}
           error={state.fieldErrors.number}
         />
+        <Switch label="Email me about new tickets and customer replies" name="ticketEmails" checked={ticketEmails} onChange={setTicketEmails} />
       </div>
       {/* On a phone: Save changes full width, Cancel under it. */}
       <div className="flex shrink-0 flex-col gap-3 border-t border-line px-6 py-4 md:flex-row-reverse md:justify-start">

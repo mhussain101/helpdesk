@@ -22,6 +22,8 @@ export const user = pgTable("user", {
   phone: text("phone"),
   phoneAnswered: boolean("phone_answered").notNull().default(false),
   onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
+  /** The switch in "Your details" (#154): whether they are emailed about new tickets, customers' replies and bounces. */
+  ticketEmails: boolean("ticket_emails").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

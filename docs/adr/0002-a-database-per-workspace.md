@@ -1,5 +1,7 @@
 # A database per workspace, in the region chosen at sign-up
 
+*Amended 26 Dec 2026: the app and the accounts database run in London, not Frankfurt ([ADR 0009](0009-the-app-and-logins-run-in-london.md)), and email goes through Amazon in the workspace's own region, not Resend ([ADR 0008](0008-amazon-for-email-and-files.md)).*
+
 Each workspace's customer data (customers, tickets, messages, history, and everything later releases add to them) lives in a Postgres database of its own. One shared **accounts database** keeps what must be shared across workspaces. This replaces the shared database with `workspace_id` and row-level security that baseline §4 asked for (TEN-02, D2). The owner chose it at the Release 2 grilling (21 Dec 2026). It is worth the extra running cost for four reasons:
 
 - a bug in our code can't show one business's tickets to another;

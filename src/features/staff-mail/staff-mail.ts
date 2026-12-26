@@ -1,0 +1,108 @@
+// Emails to staff about tickets (#154, baseline §1k): a new ticket, a customer's reply, and a reply that couldn't be
+// delivered. Whatever causes one gives its news with what it saved, and the caller sends it afterwards
+// (sendTicketNews), so a mail problem never loses a ticket. They come from ChatNow itself, not from the workspace, so
+// they are in no outgoing_email row and use up none of its daily emails (#143, #145).
+import { and, asc, eq, isNull, ne } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { member, organization, user } from "@/db/schema";
+import { customer, message, outgoingEmail, ticket } from "@/db/workspace-schema";
+import type { WorkspaceDb } from "@/db/workspaces";
+import { customerName } from "@/features/customers/customers";
+import { deployment, workspaceOrigin } from "@/features/tenancy/site";
+import { emailBody, handOver, oneLine, type MailDeps, type Part } from "@/features/workspace-mail/workspace-mail";
+
+/** Something that happened on a ticket that staff may want to know. by: the staff member who did it, who isn't told, or null. */
+export type TicketNews = { ticketId: string } & (
+  | { kind: "new_ticket"; by: string | null }
+  /** messageId: the reply. */
+  | { kind: "customer_reply"; messageId: string; by: string | null }
+  /** emailId: the reply's email. reopened: whether that made the ticket Open. */
+  | { kind: "undelivered"; emailId: string; reopened: boolean }
+);
+
+/** accounts: the accounts database, which knows the staff, and the workspace's subdomain now. */
+type StaffMailDeps = Pick<MailDeps, "mailer" | "pause"> & { accounts: Db; db: WorkspaceDb; workspace: { id: string } };
+
+const LAST_LINE = "You can't answer by replying to this email. To stop these emails, open Your details.";
+
+/**
+ * Emails the news to the ticket's assignee, or to every staff member when it has none: only those who switched it on in
+ * "Your details", and never whoever did it themselves. Nothing goes for a ticket deleted meanwhile. Never throws for a mail
+ * problem: one that can't go, after three tries, is logged, and the rest still go.
+ */
+export async function sendTicketNews(deps: StaffMailDeps, news: TicketNews): Promise<void> {
+  const [about] = await deps.db
+    .select({ number: ticket.number, subject: ticket.subject, assigneeId: ticket.assigneeId })
+    .from(ticket)
+    .where(and(eq(ticket.id, news.ticketId), isNull(ticket.deletedAt)));
+  if (!about) return;
+  const by = news.kind === "undelivered" ? null : news.by;
+  const staff = await deps.accounts
+    .select({ id: user.id, email: user.email, slug: organization.slug })
+    .from(member)
+    .innerJoin(user, eq(user.id, member.userId))
+    .innerJoin(organization, eq(organization.id, member.organizationId))
+    .where(
+      and(
+        eq(member.organizationId, deps.workspace.id),
+        eq(user.emailVerified, true),
+        eq(user.ticketEmails, true),
+        about.assigneeId ? eq(user.id, about.assigneeId) : undefined,
+        by ? ne(user.id, by) : undefined,
+      ),
+    );
+  if (staff.length === 0) return;
+  const written = await write(deps.db, news, about);
+  if (!written) return;
+
+  const link = `${workspaceOrigin(staff[0].slug, deployment())}/inbox/${news.ticketId}`;
+  const content = {
+    subject: written.subject,
+    ...emailBody([...written.parts, { button: "Open ticket", link }, LAST_LINE]),
+    // Other systems don't answer it, and one forwarded to a helpdesk's address is held there, so no loop starts (#150).
+    headers: { "Auto-Submitted": "auto-generated" },
+  };
+  for (const { id, email } of staff) {
+    try {
+      await handOver(deps, { to: email, ...content, idempotencyKey: `staff/${written.key}/${id}` });
+    } catch (error) {
+      console.error(`Email to staff not sent (${news.kind}). Workspace:`, deps.workspace.id, String(error));
+    }
+  }
+}
+
+/** The email's words (baseline §1k). key: names this news, and no other. Null when what it is about is gone. */
+async function write(
+  db: WorkspaceDb,
+  news: TicketNews,
+  { number, subject }: { number: number; subject: string },
+): Promise<{ key: string; subject: string; parts: Part[] } | null> {
+  if (news.kind === "undelivered") {
+    const [email] = await db.select({ to: outgoingEmail.to }).from(outgoingEmail).where(eq(outgoingEmail.id, news.emailId));
+    if (!email) return null;
+    return {
+      key: `undelivered/${news.emailId}`,
+      subject: `Your reply on #${number} couldn't be delivered`,
+      parts: [
+        `Your reply on #${number}, "${oneLine(subject)}", couldn't be delivered to ${email.to}. Check the address is right.` +
+          (news.reopened ? " The ticket is Open again." : ""),
+      ],
+    };
+  }
+  // A new ticket's is its first message.
+  const [wrote] = await db
+    .select({ id: message.id, body: message.body, name: customer.name, email: customer.email })
+    .from(message)
+    .innerJoin(customer, eq(message.customerId, customer.id))
+    .where(news.kind === "customer_reply" ? eq(message.id, news.messageId) : eq(message.ticketId, news.ticketId))
+    .orderBy(asc(message.createdAt))
+    .limit(1);
+  if (!wrote) return null;
+  const name = oneLine(customerName(wrote));
+  return {
+    key: `${news.kind}/${wrote.id}`,
+    subject: news.kind === "customer_reply" ? `${name} replied on #${number}: ${oneLine(subject)}` : `New ticket #${number}: ${oneLine(subject)}`,
+    // Someone with no name is their address, written once (owner, 26 Dec 2026).
+    parts: [`${wrote.name ? `${name} (${wrote.email})` : wrote.email} wrote:`, wrote.body],
+  };
+}

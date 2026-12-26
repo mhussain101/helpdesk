@@ -4025,3 +4025,98 @@ test("the owner copies the helpdesk's address, and changes the sender name and t
   await expect(page).toHaveURL(/\/settings$/);
   await expect(menu.getByRole("link", { name: "Email" })).toBeVisible();
 });
+
+test("a staff member switches on emails about tickets, and Open ticket leads to the ticket even when signed out", { tag: "@TC-154-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const email = `staff-mail-${Date.now()}@example.com`;
+  const tom = `tom-staff-mail-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email));
+  const aboutTickets = async () => (await readCapturedEmails()).filter((m) => m.to === email && m.text.includes("open Your details"));
+  const latest = async (sent: number) => {
+    await expect.poll(async () => (await aboutTickets()).length).toBe(sent);
+    return (await aboutTickets()).at(-1)!;
+  };
+
+  // The test page stands in for the mail service.
+  const context = await browser.newContext();
+  const mail = await context.newPage();
+  const emailIn = async (subject: string, message: string, outcome: string, inReplyTo = "") => {
+    await mail.goto("/test-email");
+    await mail.getByLabel("From").fill(`Tom Baker <${tom}>`);
+    await mail.getByLabel("To", { exact: true }).fill(`${subdomain}@mail.chatnow.help`);
+    await mail.getByLabel("Subject").fill(subject);
+    await mail.getByLabel("Message", { exact: true }).fill(message);
+    await mail.getByLabel("In reply to ticket #").fill(inReplyTo);
+    await mail.getByRole("button", { name: "Send" }).click();
+    await expect(mail.getByRole("status")).toContainText(outcome);
+  };
+
+  // Off until they turn it on: this ticket is never emailed, as the count of emails below shows.
+  await emailIn("Before the switch", "Hello?", "Ticket #2 made");
+
+  // The switch works by keyboard, says its state in words, and is saved by Save changes only.
+  const sheet = page.getByRole("dialog", { name: "Your details" });
+  const toggle = sheet.getByRole("switch", { name: "Email me about new tickets and customer replies" });
+  const openDetails = async () => {
+    await openAccountMenu(page);
+    await page.getByRole("menuitem", { name: "Your details" }).click();
+  };
+  await openDetails();
+  await expect(toggle).not.toBeChecked();
+  await expect(sheet.getByText("· Off")).toBeVisible();
+  await toggle.press("Space");
+  await expect(sheet.getByText("· On")).toBeVisible();
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await expect(sheet).toHaveCount(0);
+  await openDetails();
+  await expect(toggle).not.toBeChecked();
+  await toggle.press("Space");
+  await sheet.getByRole("button", { name: "Save changes" }).click();
+  await expect(sheet).toHaveCount(0);
+  await page.reload();
+  await openDetails();
+  await expect(toggle).toBeChecked();
+  await expect(sheet.getByText("· On")).toBeVisible();
+  await sheet.getByRole("button", { name: "Close" }).click();
+
+  // A new ticket, then a reply on it: each one email, from ChatNow itself, with the customer's message.
+  await emailIn("Where is my parcel", "It was due on Monday.", "Ticket #3 made");
+  const first = await latest(1);
+  expect(first.subject).toBe("New ticket #3: Where is my parcel");
+  expect(first.text).toContain(`Tom Baker (${tom}) wrote:\n\nIt was due on Monday.`);
+  expect(first.from).toBeUndefined();
+  await emailIn("Re: Where is my parcel", "Any news?", "Reply added to ticket #3", "3");
+  const second = await latest(2);
+  expect(second.subject).toBe("Tom Baker replied on #3: Where is my parcel");
+  expect(second.text).toContain("Any news?");
+
+  // The owner's own reply isn't emailed to them, but its bounce is.
+  await page.reload();
+  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /^Where is my parcel/ }).click();
+  const ticket = page.getByRole("region", { name: "Where is my parcel" });
+  await ticket.getByLabel("Your reply").fill("It's on its way.");
+  await ticket.getByRole("button", { name: "Send reply" }).click();
+  await expect(ticket.getByRole("list", { name: "Conversation" })).toContainText(`Emailed to ${tom}`);
+  await mail.goto("/test-email");
+  await mail.getByLabel("Workspace's address").fill(`${subdomain}@mail.chatnow.help`);
+  await mail.getByLabel("Bounce the last reply on ticket #").fill("3");
+  await mail.getByRole("button", { name: "Bounce" }).click();
+  const third = await latest(3);
+  expect(third.subject).toBe("Your reply on #3 couldn't be delivered");
+  expect(third.text).toContain(`couldn't be delivered to ${tom}. Check the address is right. The ticket is Open again.`);
+
+  // "Open ticket", in a browser that isn't signed in: signing in leads on to the ticket.
+  const link = third.html.match(/<a href="([^"]+)"[^>]*>Open ticket<\/a>/)![1];
+  expect(new URL(link).origin).toBe(site(subdomain));
+  await mail.goto(link);
+  await expect(mail).toHaveURL(/\/sign-in\?ticket=/);
+  await signIn(mail, email);
+  await expect(mail).toHaveURL(link);
+  await expect(mail.getByRole("region", { name: "Where is my parcel" })).toBeVisible();
+  // Signed in there already, it opens at once.
+  await page.goto(link);
+  await expect(ticket).toBeVisible();
+  await context.close();
+});
