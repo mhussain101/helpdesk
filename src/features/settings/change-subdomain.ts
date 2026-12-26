@@ -17,7 +17,7 @@ import { isOwner, type StaffInWorkspace } from "@/features/workspaces/workspaces
 import type { Mailer } from "@/lib/mailer";
 
 /** Who is asking, and in which workspace: what these functions need of a StaffInWorkspace. */
-type Asking = { staff: StaffInWorkspace["staff"]; workspace: Pick<StaffInWorkspace["workspace"], "id" | "timezone"> };
+type Asking = { staff: StaffInWorkspace["staff"]; workspace: Pick<StaffInWorkspace["workspace"], "id" | "name" | "timezone"> };
 
 const CHANGES = 2;
 const CHANGES_WITHIN_MS = 30 * 24 * 60 * 60 * 1000;
@@ -92,7 +92,7 @@ export async function changeSubdomain(
     return await deps.db.transaction(async (tx): Promise<ChangeSubdomainResult> => {
       // Locked, so of two changes at once the second waits and is counted against the first.
       const [current] = await tx
-        .select({ name: organization.name, slug: organization.slug })
+        .select({ slug: organization.slug })
         .from(organization)
         .where(eq(organization.id, workspace.id))
         .for("update");
@@ -103,7 +103,7 @@ export async function changeSubdomain(
       await tx.update(organization).set({ slug: to }).where(eq(organization.id, workspace.id));
       await tx.insert(subdomainChange).values({ workspaceId: workspace.id, oldSubdomain: current.slug, changedAt: now });
       await endWorkspaceSessions(tx, workspace.id);
-      return { ok: true, changed: { workspaceId: workspace.id, workspaceName: current.name, from: current.slug, to, by: staffName(staff) } };
+      return { ok: true, changed: { workspaceId: workspace.id, workspaceName: workspace.name, from: current.slug, to, by: staffName(staff) } };
     });
   } catch (error) {
     // Someone else took it at the same moment.

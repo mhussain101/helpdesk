@@ -28,7 +28,7 @@ export async function saveWorkspaceSettingsAction(_prev: WorkspaceSettingsState,
     workspaceName: String(formData.get("workspaceName") ?? ""),
     timezone: String(formData.get("timezone") ?? ""),
   };
-  const result = await saveWorkspaceSettings(await getDb(), inWorkspace, values, { renameSender: formData.has("renameSender") });
+  const result = await saveWorkspaceSettings(inWorkspace, values, { renameSender: formData.has("renameSender") });
   if (!result) notFound();
   if (!result.ok) return { values, fieldErrors: result.fieldErrors, saved: false, senderNameChange: result.senderNameChange };
   refresh();
@@ -44,7 +44,7 @@ export async function saveEmailSettingsAction(_prev: EmailSettingsState, formDat
     senderName: String(formData.get("senderName") ?? ""),
     poweredByOnEmails: formData.has("poweredByOnEmails"),
   };
-  const result = await saveEmailSettings(await getDb(), inWorkspace, values);
+  const result = await saveEmailSettings(inWorkspace, values);
   if (!result) notFound();
   if (!result.ok) return { values, fieldErrors: result.fieldErrors, saved: false };
   refresh();

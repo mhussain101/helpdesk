@@ -82,14 +82,14 @@ export const verification = pgTable(
   (t) => [index("verification_identifier_idx").on(t.identifier)],
 );
 
+// Of a workspace it keeps the subdomain and the data region. Its name and timezone are here only until its email is
+// verified: they then move into the workspace's own database (settings in workspace-schema.ts, #214). For workspaces
+// from before #214 the name, timezone, team_size, sender_name and powered_by_on_emails still hold what they had, for
+// the move (#220) to read; nothing else reads or writes the last three.
 export const organization = pgTable("organization", {
   id: text("id").primaryKey(),
-  name: text("name").notNull(),
+  name: text("name"),
   slug: text("slug").notNull().unique(),
-  /**
-   * IANA name of a place, e.g. Europe/Berlin, chosen at sign-up (D74); never UTC. Empty for workspaces from
-   * before sign-up asked (#8). Business hours will use it (Release 7).
-   */
   timezone: text("timezone"),
   /**
    * Where the workspace's own database is made when its email is verified (ADR-0002, #94), chosen at sign-up; no
@@ -97,17 +97,8 @@ export const organization = pgTable("organization", {
    * first. Where a database actually is, is workspaceDatabase.region.
    */
   dataRegion: text("data_region").notNull().default(FIRST_REGION),
-  /**
-   * How many people will answer customers, asked of the owner in onboarding (#77): "1", "2-5", "6-10", "11-25" or
-   * "26+". For the operator only; never shown or changeable in the app.
-   */
   teamSize: text("team_size"),
-  /**
-   * The name customers see on the workspace's emails, typed by the owner in Settings, Email (#153). Null while they
-   * haven't: then it is "<name> Support", and follows the name.
-   */
   senderName: text("sender_name"),
-  /** Whether emails to customers end with "Powered by ChatNow" (#153). The customer pages always do. */
   poweredByOnEmails: boolean("powered_by_on_emails").notNull().default(true),
   logo: text("logo"),
   metadata: text("metadata"),

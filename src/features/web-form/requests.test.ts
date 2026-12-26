@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
 import { member, organization, user, webFormSendByIp } from "@/db/schema";
-import { customer, heldMessage, outgoingEmail, ticket, ticketEvent } from "@/db/workspace-schema";
+import { customer, heldMessage, outgoingEmail, settings, ticket, ticketEvent } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { addCustomer } from "@/features/customers/customers";
 import { addMessage, changeCustomer, eraseDeletedTickets, deleteTicket, getTicket, sampleToReply } from "@/features/tickets/tickets";
@@ -121,11 +121,11 @@ describe("the sender name and the \"Powered by ChatNow\" switch of Settings, Ema
     down = true;
     await sendRequest(deps, tom, start);
     down = false;
-    await accounts.update(organization).set(saved).where(eq(organization.id, "w-acme"));
+    await acme.update(settings).set(saved);
     try {
       expect(await sendLateConfirmEmails({ ...deps, workspaces }, after(DAY))).toBe(1);
     } finally {
-      await accounts.update(organization).set({ senderName: null, poweredByOnEmails: true }).where(eq(organization.id, "w-acme"));
+      await acme.update(settings).set({ senderName: null, poweredByOnEmails: true });
     }
     expect(mails[0].from).toBe("Acme Customer Care <acme@mail.chatnow.help>");
     expect(mails[0].text).not.toContain("Powered by");

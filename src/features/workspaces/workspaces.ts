@@ -4,25 +4,27 @@
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { member, organization, user } from "@/db/schema";
+import { settings } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { helpdeskAt } from "@/features/tenancy/old-subdomains";
 import type { MailingWorkspace } from "@/features/workspace-mail/workspace-mail";
 
-export type UserWorkspace = MailingWorkspace & { id: string; role: string; timezone: string | null };
+export type UserWorkspace = { id: string; slug: string; role: string };
 
-/** What is read of a workspace wherever one is found: which it is, and what its emails to customers need. */
-export const workspaceColumns = {
-  id: organization.id,
-  name: organization.name,
-  slug: organization.slug,
-  senderName: organization.senderName,
-  poweredByOnEmails: organization.poweredByOnEmails,
-};
+export type WorkspaceSettingsRow = Omit<typeof settings.$inferSelect, "one">;
+
+/** A workspace's name and settings, from its own database (#214). */
+export async function settingsOf(db: WorkspaceDb): Promise<WorkspaceSettingsRow> {
+  const { name, timezone, teamSize, senderName, poweredByOnEmails } = settings;
+  const [row] = await db.select({ name, timezone, teamSize, senderName, poweredByOnEmails }).from(settings);
+  if (!row) throw new Error("This workspace database has no settings. A workspace from before #214 gets them from the move (#220).");
+  return row;
+}
 
 /** The workspace a person belongs to (one per login, ADR-0001 amended), with their role in it. Null if none. */
 export async function userWorkspace(db: Db, userId: string): Promise<UserWorkspace | null> {
   const [workspace] = await db
-    .select({ ...workspaceColumns, role: member.role, timezone: organization.timezone })
+    .select({ id: organization.id, slug: organization.slug, role: member.role })
     .from(member)
     .innerJoin(organization, eq(member.organizationId, organization.id))
     .where(eq(member.userId, userId))
@@ -32,7 +34,7 @@ export async function userWorkspace(db: Db, userId: string): Promise<UserWorkspa
 
 export type StaffInWorkspace = {
   staff: { id: string; email: string; role: string; firstName: string | null; surname: string | null };
-  workspace: Omit<UserWorkspace, "role">;
+  workspace: MailingWorkspace & { id: string; timezone: string | null };
   /** This workspace's own database, and no other. */
   db: WorkspaceDb;
 };
@@ -46,15 +48,17 @@ export async function openStaffWorkspace(
   user: { id: string; email: string; firstName: string | null; surname: string | null; workspace: UserWorkspace | null },
 ): Promise<StaffInWorkspace> {
   if (!user.workspace) throw new Error(`Signed-in person ${user.id} has no workspace.`);
-  const { role, ...workspace } = user.workspace;
+  const { id, slug, role } = user.workspace;
   const staff = { id: user.id, email: user.email, role, firstName: user.firstName, surname: user.surname };
-  return { staff, workspace, db: await workspaces.open(workspace.id) };
+  const db = await workspaces.open(id);
+  const { name, timezone, senderName, poweredByOnEmails } = await settingsOf(db);
+  return { staff, workspace: { id, name, slug, timezone, senderName, poweredByOnEmails }, db };
 }
 
 export type PublicWorkspace = {
   workspace: MailingWorkspace & { id: string };
-  /** Opens this workspace's own database, and no other. Not opened until asked: most visits only need the name. */
-  openDb: () => Promise<WorkspaceDb>;
+  /** This workspace's own database, and no other. */
+  db: WorkspaceDb;
 };
 
 /**
@@ -69,14 +73,17 @@ export async function findPublicWorkspace(
 ): Promise<PublicWorkspace | null> {
   const current = await helpdeskAt(deps.db, subdomain, now);
   if (!current) return null;
-  const [workspace] = await deps.db
-    .select(workspaceColumns)
+  const [found] = await deps.db
+    .select({ id: organization.id, slug: organization.slug })
     .from(organization)
     .innerJoin(member, eq(member.organizationId, organization.id))
     .innerJoin(user, eq(user.id, member.userId))
     .where(and(eq(organization.slug, current), eq(user.emailVerified, true)))
     .limit(1);
-  return workspace ? { workspace, openDb: () => deps.workspaces.open(workspace.id) } : null;
+  if (!found) return null;
+  const db = await deps.workspaces.open(found.id);
+  const { name, senderName, poweredByOnEmails } = await settingsOf(db);
+  return { workspace: { ...found, name, senderName, poweredByOnEmails }, db };
 }
 
 /**

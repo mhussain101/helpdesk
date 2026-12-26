@@ -31,7 +31,7 @@ import { REGIONS } from "../lib/regions.ts";
 import type { Db } from "./client.ts";
 import { organization, workspaceDatabase } from "./schema.ts";
 import * as workspaceSchema from "./workspace-schema.ts";
-import { workspaceIdentity } from "./workspace-schema.ts";
+import { settings, workspaceIdentity } from "./workspace-schema.ts";
 
 export type WorkspaceDb = PgDatabase<PgQueryResultHKT, typeof workspaceSchema>;
 
@@ -254,16 +254,23 @@ export function createWorkspaceDirectory({
     }
   }
 
-  /** Make, migrate and record the workspace's database in its data region, unless it has one. Returns its map row. */
+  /**
+   * Make, migrate and record the workspace's database in its data region, unless it has one. The name and timezone typed
+   * at sign-up move into it (#214). Returns its map row.
+   */
   async function provision(workspaceId: string): Promise<WorkspaceRecord> {
     return (
       (await find(accounts, workspaceId)) ??
       locked(workspaceId, async (tx) => {
         const existing = await find(tx, workspaceId);
         if (existing) return existing;
-        const [workspace] = await tx.select({ region: organization.dataRegion }).from(organization).where(eq(organization.id, workspaceId));
+        const [workspace] = await tx
+          .select({ region: organization.dataRegion, name: organization.name, timezone: organization.timezone })
+          .from(organization)
+          .where(eq(organization.id, workspaceId));
         if (!workspace) throw new Error(`No workspace ${workspaceId}.`);
-        const { region } = workspace;
+        const { region, name, timezone } = workspace;
+        if (name === null) throw new Error(`Workspace ${workspaceId} has no name to make its database with.`);
         const databaseName = databaseNameFor(workspaceId);
         const server = serverFor(region);
         await server.createDatabase(databaseName);
@@ -271,6 +278,9 @@ export function createWorkspaceDirectory({
         const db = await server.open(databaseName);
         await db.insert(workspaceIdentity).values({ workspaceId }).onConflictDoNothing();
         await checkIdentity(db, workspaceId, databaseName);
+        await db.insert(settings).values({ name, timezone }).onConflictDoNothing();
+        // With the map row, so a try that fails before it still has them for the next one.
+        await tx.update(organization).set({ name: null, timezone: null }).where(eq(organization.id, workspaceId));
         const [record] = await tx.insert(workspaceDatabase).values({ workspaceId, region, databaseName }).returning();
         return record;
       })

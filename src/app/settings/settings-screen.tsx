@@ -96,7 +96,7 @@ async function WorkspacePage(inWorkspace: StaffInWorkspace) {
 }
 
 async function EmailPage(inWorkspace: StaffInWorkspace) {
-  const settings = await emailSettings(await getDb(), inWorkspace);
+  const settings = await emailSettings(inWorkspace);
   if (!settings) notFound();
   const { address, usedToday, ...values } = settings;
   return <EmailSettingsForm values={values} address={address} usedToday={usedToday} />;

@@ -12,8 +12,7 @@ import { asksForPhone, confirmRequest } from "./requests";
  * page alike. A first opening's receipt, and the emails to staff (#154), are sent after the page. askPhone: whether to show "One more thing" (#146).
  */
 export const openLink = cache(async (token: string) => {
-  const { workspace, openDb } = await requirePublicWorkspace();
-  const db = await openDb();
+  const { workspace, db } = await requirePublicWorkspace();
   const result = await confirmRequest(db, token);
   const receipt = result.state === "sent" ? result.receipt : null;
   if (receipt) after(() => sendReceipt({ db, workspace, mailer: createMailer() }, receipt));

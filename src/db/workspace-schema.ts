@@ -1,5 +1,5 @@
-// Tables of a workspace database (ADR-0002): one Postgres database per workspace, for its customers, tickets,
-// messages and history. The accounts database's tables are in schema.ts. After changing this file run
+// Tables of a workspace database (ADR-0002): one Postgres database per workspace, for its name and settings, its
+// customers, tickets, messages and history. The accounts database's tables are in schema.ts. After changing this file run
 // `npm run db:generate:workspace` and commit the new file in drizzle-workspace/.
 // Imports here carry their .ts extension: scripts/migrate.mts loads this file with plain Node.
 import { sql, type SQL } from "drizzle-orm";
@@ -16,6 +16,34 @@ export const workspaceIdentity = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [check("workspace_identity_one_row", sql`${t.one}`)],
+);
+
+// The workspace's name and settings (#214, baseline §1m): exactly one row, written when the database is made, with the
+// name and timezone typed at sign-up. The subdomain and the data region are in the shared database, not here.
+export const settings = pgTable(
+  "settings",
+  {
+    one: boolean("one").primaryKey().default(true),
+    name: text("name").notNull(),
+    /**
+     * IANA name of a place, e.g. Europe/Berlin, chosen at sign-up (D74); never UTC. Empty for workspaces from before
+     * sign-up asked (#8). Business hours will use it (Release 7).
+     */
+    timezone: text("timezone"),
+    /**
+     * How many people will answer customers, asked of the owner in onboarding (#77): "1", "2-5", "6-10", "11-25" or
+     * "26+". For the operator only; never shown or changeable in the app.
+     */
+    teamSize: text("team_size"),
+    /**
+     * The name customers see on the workspace's emails, typed by the owner in Settings, Email (#153). Null while they
+     * haven't: then it is "<name> Support", and follows the name.
+     */
+    senderName: text("sender_name"),
+    /** Whether emails to customers end with "Powered by ChatNow" (#153). The customer pages always do. */
+    poweredByOnEmails: boolean("powered_by_on_emails").notNull().default(true),
+  },
+  (t) => [check("settings_one_row", sql`${t.one}`)],
 );
 
 // The workspace's customers (#82, baseline §1d): the people who ask for help. Staff are logins in the accounts

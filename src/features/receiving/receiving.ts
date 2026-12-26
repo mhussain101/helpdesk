@@ -74,7 +74,7 @@ export async function receiveEmail(deps: ReceivingDeps, email: IncomingEmail, no
     const found = subdomain && (await findPublicWorkspace({ db: deps.accounts, workspaces: deps.workspaces }, subdomain, now));
     // One sent to a workspace's old and new address alike (#152) is one email.
     if (!found || received.some(({ workspace }) => workspace.id === found.workspace.id)) continue;
-    const db = await found.openDb();
+    const { db } = found;
     const reason = await reasonOf(deps.accounts, found.workspace, email, from, now);
     received.push({ workspace: found.workspace, db, ...(await take(db, email, from, reason, now)) });
   }
@@ -214,7 +214,7 @@ export async function lastEmailOf(deps: ReceivingDeps, to: string[], number: num
   for (const subdomain of new Set(to.map(subdomainOfAddress))) {
     const found = subdomain && (await findPublicWorkspace({ db: deps.accounts, workspaces: deps.workspaces }, subdomain));
     if (!found) continue;
-    const db = await found.openDb();
+    const { db } = found;
     const [received] = await db
       .select({ id: message.mailMessageId, at: message.createdAt })
       .from(message)

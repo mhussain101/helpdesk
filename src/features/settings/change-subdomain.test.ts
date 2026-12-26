@@ -53,7 +53,7 @@ beforeEach(async () => {
   const { userId, workspaceId } = await owner("priya@example.com", "Acme", "acme");
   priya = {
     staff: { id: userId, email: "priya@example.com", role: "owner", firstName: "Priya", surname: "Shah" },
-    workspace: { id: workspaceId, timezone: "Europe/London" },
+    workspace: { id: workspaceId, name: "Acme", timezone: "Europe/London" },
   };
   mails = [];
 });

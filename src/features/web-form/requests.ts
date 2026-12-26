@@ -21,7 +21,7 @@ import {
   type EmailToSend,
   type MailDeps,
 } from "@/features/workspace-mail/workspace-mail";
-import { workspaceColumns } from "@/features/workspaces/workspaces";
+import { settingsOf } from "@/features/workspaces/workspaces";
 import { INVALID_PHONE, parsePhone } from "@/lib/phone";
 import type { BotCheck } from "./bot-check";
 import { countSend } from "./ip-limit";
@@ -199,13 +199,16 @@ export async function sendLateConfirmEmails(
   const ids = (await deps.workspaces.all()).map(({ workspaceId }) => workspaceId);
   if (ids.length === 0) return 0;
   const found = await deps.accounts
-    .select(workspaceColumns)
+    .select({ id: organization.id, slug: organization.slug })
     .from(organization)
     .where(inArray(organization.id, ids));
-  for (const { id: workspaceId, ...workspace } of found) {
+  for (const { id: workspaceId, slug } of found) {
     try {
       const db = await deps.workspaces.open(workspaceId);
-      for (const late of await unsentConfirmEmails(db, now)) {
+      const unsent = await unsentConfirmEmails(db, now);
+      if (unsent.length === 0) continue;
+      const workspace = { ...(await settingsOf(db)), slug };
+      for (const late of unsent) {
         if (performance.now() >= until) {
           console.error("Late confirm emails: out of time; tomorrow's job sends the rest. Sent:", sent);
           return sent;
@@ -219,7 +222,7 @@ export async function sendLateConfirmEmails(
           if (claimed) await tx.update(heldMessage).set({ lateTokenHash: hashOf(token) }).where(waiting);
           return claimed;
         });
-        if (!email || !(await sendConfirmEmail({ ...deps, db, workspace }, email, confirmLink(workspace.slug, token)))) continue;
+        if (!email || !(await sendConfirmEmail({ ...deps, db, workspace }, email, confirmLink(slug, token)))) continue;
         await db.update(heldMessage).set({ expiresAt: new Date(now.getTime() + REQUEST_FOR_MS) }).where(waiting);
         sent += 1;
       }

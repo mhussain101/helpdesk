@@ -31,7 +31,7 @@ async function workspaceOf({ accounts, workspaces }: ReceivingDeps, address: str
 export async function receiveBounce(deps: ReceivingDeps, { serviceId, from }: UndeliveredEmail): Promise<Bounced | null> {
   const found = await workspaceOf(deps, from);
   if (!found) return null;
-  const db = await found.openDb();
+  const { db } = found;
   const [email] = await db.select().from(outgoingEmail).where(eq(outgoingEmail.serviceId, serviceId));
   if (!email) {
     if (await isSendingNow(db)) throw new Error("A bounce came while an email was being sent, which may be the one it is about.");
@@ -55,7 +55,7 @@ export async function receiveBounce(deps: ReceivingDeps, { serviceId, from }: Un
 export async function bounceLastReply(deps: ReceivingDeps, address: string, number: number): Promise<Bounced | null> {
   const found = await workspaceOf(deps, address);
   if (!found) return null;
-  const db = await found.openDb();
+  const { db } = found;
   const [last] = await db
     .select({ serviceId: outgoingEmail.serviceId })
     .from(outgoingEmail)

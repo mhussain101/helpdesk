@@ -10,7 +10,7 @@ const onboardedAt = new Date("2026-12-20T09:00:00Z");
 
 beforeEach(async () => {
   db = await createPgliteDb("memory://");
-  await db.insert(organization).values({ id: "w1", name: "Acme Support", slug: "acme", teamSize: "2-5" });
+  await db.insert(organization).values({ id: "w1", name: "Acme Support", slug: "acme" });
 });
 
 /** An onboarded staff member of Acme, as onboarding leaves them. */
@@ -111,11 +111,9 @@ describe("saving Your details", () => {
     expect(await row(colleague)).toMatchObject({ firstName: "Sam", surname: "Lee", name: "Sam Lee", phone: "+442079460000", ticketEmails: false });
   });
 
-  it("leaves the email, the team size and the finished onboarding as they were", async () => {
+  it("leaves the email and the finished onboarding as they were", async () => {
     const me = await staff("u1", "Priya", "Shah");
     await saveDetails(db, me, { firstName: "Aisha", surname: "Khan", country: "GB", number: "", ticketEmails: true });
     expect(await row(me)).toMatchObject({ email: "u1@example.com", onboardedAt, phoneAnswered: true });
-    const [workspace] = await db.select({ teamSize: organization.teamSize }).from(organization);
-    expect(workspace.teamSize).toBe("2-5");
   });
 });
