@@ -5,7 +5,7 @@ import { createPgliteDb, type Db } from "@/db/client";
 import { organization } from "@/db/schema";
 import { customer } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
-import { addCustomer, customerList, customerName, customerSince, customersHref, getCustomer, customerForm, customerTime, PAGE_SIZE, saveCustomer } from "./customers";
+import { addCustomer, customerList, customerName, customerSince, customersHref, getCustomer, customerForm, customerTime, liftSuspension, PAGE_SIZE, saveCustomer, suspendCustomer } from "./customers";
 
 let accounts: Db;
 let acme: WorkspaceDb;
@@ -179,7 +179,7 @@ describe("editing a customer", () => {
     const after = (await getCustomer(acme, id))!;
     expect(after).toMatchObject({ email: "priya.shah@example.com", name: "Priya Shah", phone: "+442079460000", createdAt: before.createdAt });
     expect(after.updatedAt.getTime()).toBeGreaterThan(before.updatedAt.getTime());
-    expect((await customerList(acme, {})).rows).toEqual([{ id, name: "Priya Shah", email: "priya.shah@example.com" }]);
+    expect((await customerList(acme, {})).rows).toEqual([{ id, name: "Priya Shah", email: "priya.shah@example.com", suspendedAt: null }]);
   });
 
   it("refuses another customer's email, ignoring case, and accepts the customer's own in another case", async () => {
@@ -262,5 +262,62 @@ describe("a Customers link", () => {
     expect(customersHref({})).toBe("/customers");
     expect(customersHref({ page: "2", q: "a&b" }, "c-1")).toBe("/customers/c-1?page=2&q=a%26b");
     expect(customersHref({ q: "" }, "c-1")).toBe("/customers/c-1");
+  });
+});
+
+describe("suspending a customer (#185)", () => {
+  const owner = { role: "owner" };
+  const suspended = async (id: string) => (await getCustomer(acme, id))!.suspendedAt !== null;
+
+  it("marks them suspended, on their page and in the list, until it is lifted, and leaves their details alone", async () => {
+    const id = await add(acme, { email: "tom@example.com", name: "Tom Baker" });
+    const other = await add(acme, { email: "zoe@example.com", name: "Zoe Hall" });
+    const before = (await getCustomer(acme, id))!;
+
+    expect(await suspendCustomer(acme, owner, id)).toEqual({ ok: true });
+    const after = (await getCustomer(acme, id))!;
+    expect(after.suspendedAt).toBeInstanceOf(Date);
+    expect(after).toEqual({ ...before, suspendedAt: after.suspendedAt });
+    const inList = (await customerList(acme, {})).rows.map((row) => [row.name, row.suspendedAt !== null]);
+    expect(inList).toEqual([["Tom Baker", true], ["Zoe Hall", false]]);
+    expect(await suspended(other)).toBe(false);
+
+    expect(await liftSuspension(acme, owner, id)).toEqual({ ok: true });
+    expect(await getCustomer(acme, id)).toEqual(before);
+  });
+
+  it("stays as it is when pressed twice, such as from another tab", async () => {
+    const id = await add(acme, { email: "tom@example.com" });
+    await suspendCustomer(acme, owner, id);
+    const since = (await getCustomer(acme, id))!.suspendedAt;
+    expect(await suspendCustomer(acme, owner, id)).toEqual({ ok: true });
+    expect((await getCustomer(acme, id))!.suspendedAt).toEqual(since);
+    await liftSuspension(acme, owner, id);
+    expect(await liftSuspension(acme, owner, id)).toEqual({ ok: true });
+    expect(await suspended(id)).toBe(false);
+  });
+
+  it("is refused for anyone who may not delete tickets, both ways", async () => {
+    const id = await add(acme, { email: "tom@example.com" });
+    for (const role of ["admin", "member"]) expect(await suspendCustomer(acme, { role }, id)).toEqual({ ok: false, status: 403 });
+    expect(await suspended(id)).toBe(false);
+    await suspendCustomer(acme, owner, id);
+    for (const role of ["admin", "member"]) expect(await liftSuspension(acme, { role }, id)).toEqual({ ok: false, status: 403 });
+    expect(await suspended(id)).toBe(true);
+  });
+
+  it("is refused for the sample customer", async () => {
+    const id = await add(acme, { email: "Sample.Customer@example.com", name: "Sample customer" });
+    expect(await suspendCustomer(acme, owner, id)).toEqual({ ok: false, status: 400 });
+    expect(await suspended(id)).toBe(false);
+  });
+
+  it("is refused for an unknown customer, one of another workspace, and something that isn't an ID", async () => {
+    const inBolt = await add(bolt, { email: "tom@example.com" });
+    for (const id of [inBolt, "00000000-0000-4000-8000-000000000000", "not-an-id"]) {
+      expect(await suspendCustomer(acme, owner, id)).toEqual({ ok: false, status: 404 });
+      expect(await liftSuspension(acme, owner, id)).toEqual({ ok: false, status: 404 });
+    }
+    expect((await getCustomer(bolt, inBolt))!.suspendedAt).toBeNull();
   });
 });

@@ -122,7 +122,7 @@ async function findCustomers(db: WorkspaceDb, text: string): Promise<SearchResul
   const [[{ total }], rows] = await Promise.all([
     db.select({ total: count() }).from(customer).where(matches),
     db
-      .select({ id: customer.id, name: customer.name, email: customer.email })
+      .select({ id: customer.id, name: customer.name, email: customer.email, suspendedAt: customer.suspendedAt })
       .from(customer)
       .where(matches)
       .orderBy(...customerOrder)

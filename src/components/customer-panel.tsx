@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type KeyboardEvent } from "react";
 import { changeCustomerAction } from "@/features/tickets/actions";
 import type { CustomerErrors } from "@/features/tickets/tickets";
+import { SuspendedPill } from "./customer-suspension";
 import { TicketList, type ShownTicket } from "./customer-tickets";
 import { knownCustomerLine, useKnownCustomer } from "./known-customer";
 import { SideSheet } from "./side-sheet";
@@ -15,7 +16,7 @@ import { Field, smallButtonClass, textButtonClass } from "./ui";
 export type CustomerPanelProps = {
   ticketId: string;
   /** name: what they are called, their email when they have no name. phone: as it is read, or none. */
-  customer: { id: string; name: string; email: string; phone: string | null };
+  customer: { id: string; name: string; email: string; phone: string | null; suspended: boolean };
   others: ShownTicket[];
 };
 
@@ -75,7 +76,10 @@ export function CustomerPanel({ ticketId, customer, others }: CustomerPanelProps
       ) : (
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1 text-sm text-ink [overflow-wrap:anywhere]">
-            <h3 className="text-base font-semibold">{customer.name}</h3>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h3 className="min-w-0 text-base font-semibold">{customer.name}</h3>
+              {customer.suspended && <SuspendedPill />}
+            </div>
             {customer.email !== customer.name && <p>{customer.email}</p>}
             {customer.phone && <p>{customer.phone}</p>}
           </div>

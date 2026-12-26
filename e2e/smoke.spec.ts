@@ -4120,3 +4120,83 @@ test("a staff member switches on emails about tickets, and Open ticket leads to 
   await expect(ticket).toBeVisible();
   await context.close();
 });
+
+test("the owner suspends a customer, whose replies are then saved but not emailed, and lifts it", { tag: "@TC-185-01" }, async ({ page }) => {
+  const email = `suspender-${Date.now()}@example.com`;
+  const tom = `tom-${Date.now()}@example.com`;
+  const emailsToTom = async () => (await readCapturedEmails()).filter((m) => m.to === tom);
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await signUp(page, email);
+  await verify(page, await linkFor(email));
+
+  const inbox = page.getByRole("region", { name: "Inbox", exact: true });
+  const sheet = page.getByRole("dialog", { name: "New ticket" });
+  await inbox.getByRole("button", { name: "New ticket" }).first().click();
+  await sheet.getByLabel("Customer email").fill(tom);
+  await sheet.getByLabel("Customer name").fill("Tom Baker");
+  await sheet.getByLabel("Subject").fill("Where is my parcel");
+  await sheet.getByLabel("Customer's message").fill("It was due on Monday.");
+  await sheet.getByRole("button", { name: "Create ticket" }).click();
+  await expect(sheet).toHaveCount(0);
+  const ticket = page.getByRole("region", { name: "Where is my parcel" });
+  const panel = page.getByRole("region", { name: "Customer", exact: true });
+  await expect(ticket.getByText(`Emailed to ${tom}`)).toBeVisible();
+  await expect(panel.getByText("Suspended")).toHaveCount(0);
+
+  // Suspending: no dialog, the pill beside the name and in the list, the box, and no more Suspend customer.
+  await panel.getByRole("link", { name: "Open customer" }).click();
+  const customer = page.getByRole("region", { name: "Tom Baker", exact: true });
+  const suspend = customer.getByRole("button", { name: "Suspend customer" });
+  const box = customer.getByRole("status").filter({ hasText: /suspen/i });
+  await suspend.click();
+  await expect(box).toContainText("Tom Baker is suspended. Anything new they send is held, and they are emailed nothing.");
+  await expect(box).toBeFocused();
+  await expect(suspend).toHaveCount(0);
+  await expect(customer.getByText("Suspended", { exact: true })).toBeVisible();
+  const list = page.getByRole("region", { name: "Customers", exact: true });
+  await expect(list.getByRole("link", { name: /Tom Baker/ }).getByText("Suspended", { exact: true })).toBeVisible();
+  await expect(list.getByText("Suspended", { exact: true })).toHaveCount(1);
+
+  // The sample customer can't be suspended.
+  await list.getByRole("link", { name: /Sample customer/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Sample customer" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Suspend customer" })).toHaveCount(0);
+
+  // Their ticket is as it was. A reply is saved with its status, with the warning before and the line after, and no email.
+  await openHere(page, "/inbox");
+  await inbox.getByRole("link", { name: /^Where is my parcel/ }).click();
+  await expect(panel.getByText("Suspended", { exact: true })).toBeVisible();
+  const lines = ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem");
+  await expect(lines).toHaveCount(2);
+  await expect(ticket.getByText("Tom Baker is suspended, so this reply won't be emailed.")).toBeVisible();
+  await expect(ticket.getByText(`Emailed to ${tom}`)).toHaveCount(0);
+  await ticket.getByLabel("Your reply").fill("It's on its way.");
+  await ticket.getByLabel("Then set status to").selectOption("Solved");
+  await ticket.getByRole("button", { name: "Send reply" }).click();
+  await expect(lines.nth(2)).toContainText("Not emailed: the customer was suspended");
+  await expect(lines.nth(3)).toContainText("changed status from New to Solved");
+  await expect(ticket.getByRole("button", { name: "Send again" })).toHaveCount(0);
+  expect(await emailsToTom()).toEqual([]);
+
+  // Lifted: the pill and the box go, and the page says so.
+  await panel.getByRole("link", { name: "Open customer" }).click();
+  await box.getByRole("button", { name: "Lift suspension" }).click();
+  await expect(box).toHaveText("Suspension lifted.");
+  await expect(suspend).toBeVisible();
+  // Not looked for on the whole page: the browser keeps the ticket just left, hidden, with its pill.
+  await expect(customer.getByText("Suspended", { exact: true })).toHaveCount(0);
+  await expect(list.getByText("Suspended", { exact: true })).toHaveCount(0);
+
+  // The reply can now be sent.
+  await customer.getByRole("link", { name: /Where is my parcel/ }).first().click();
+  await expect(ticket.getByText(`Emailed to ${tom}`)).toHaveCount(1);
+  await expect(lines.nth(2)).toContainText("Not emailed: the customer was suspended");
+  await lines.nth(2).getByRole("button", { name: "Send again" }).click();
+  await expect(lines.nth(2)).toContainText(`Emailed to ${tom}`);
+  expect((await emailsToTom()).map((m) => m.text.split("\n")[0])).toEqual(["It's on its way."]);
+
+  // Back on the customer's page, it doesn't say "Suspension lifted." again.
+  await panel.getByRole("link", { name: "Open customer" }).click();
+  await expect(suspend).toBeVisible();
+  await expect(customer.getByText("Suspension lifted.")).toHaveCount(0);
+});

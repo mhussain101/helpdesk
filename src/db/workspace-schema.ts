@@ -31,6 +31,8 @@ export const customer = pgTable(
     name: text("name"),
     /** International form (E.164, src/lib/phone.ts), or none. */
     phone: text("phone"),
+    /** Since when they are suspended (#185), or none: a suspended customer is never emailed a reply. */
+    suspendedAt: timestamp("suspended_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -194,10 +196,11 @@ export const EMAIL_KINDS = ["reply", "confirm", "receipt"] as const;
 
 /**
  * What became of an outgoing email: being handed to the mail service, taken by it, refused three times, not tried
- * because a limit was used up, or taken and then not delivered (#151). A reply past its limit (#143) can be sent again;
+ * because a limit was used up, taken and then not delivered (#151), or not tried because the customer was suspended
+ * (#185). A reply past its limit (#143) can be sent again, as can one to a suspended customer once that is lifted;
  * a confirm email or receipt past one of theirs (#145) never goes, nor does one that bounced.
  */
-export const EMAIL_STATES = ["sending", "sent", "failed", "limit", "bounced"] as const;
+export const EMAIL_STATES = ["sending", "sent", "failed", "limit", "bounced", "suspended"] as const;
 
 // The emails sent to customers (#142, EML-03): one row per email, written before anything is sent. A public reply with
 // no row was never emailed and never will be: one from before #142, or to the sample customer.

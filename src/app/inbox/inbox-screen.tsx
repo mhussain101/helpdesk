@@ -139,6 +139,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
       name: customerName(open.customer),
       email: open.customer.email,
       phone: open.customer.phone && fullPhone(open.customer.phone),
+      suspended: open.customer.suspendedAt !== null,
     },
     others: others.map(({ updatedAt, ...other }) => ({
       ...other,
@@ -449,7 +450,7 @@ function TicketPage({
         <ol id="conversation" aria-label="Conversation" className="flex flex-col gap-4 border-t border-line pt-5">
           {ticket.thread.map((entry) =>
             entry.kind === "message" ? (
-              <Message key={entry.id} entry={entry} customer={customerName(ticket.customer)} came={came} authors={authors} timezone={timezone} />
+              <Message key={entry.id} entry={entry} customer={customerName(ticket.customer)} customerSuspended={panel.customer.suspended} came={came} authors={authors} timezone={timezone} />
             ) : (
               <li key={entry.id} className="text-center text-[13px] text-muted [overflow-wrap:anywhere]">
                 <HistoryLine entry={entry} came={came} names={names} authors={authors} ticketHref={ticketHref} /> · <time dateTime={entry.at.toISOString()}>{ticketTime(entry.at, timezone)}</time>
@@ -464,6 +465,7 @@ function TicketPage({
         status={ticket.status}
         emailTo={isSampleCustomer(ticket.customer.email) ? null : ticket.customer.email}
         limitUsed={limitUsed}
+        suspended={panel.customer.suspended ? panel.customer.name : null}
         threadId="conversation"
         latest={ticket.thread.at(-1)!.id}
       />
@@ -493,6 +495,7 @@ function Message({
   as: Tag = "li",
   entry,
   customer,
+  customerSuspended = false,
   came = null,
   authors,
   timezone,
@@ -500,6 +503,7 @@ function Message({
   as?: "li" | "div";
   entry: ThreadMessage;
   customer: string;
+  customerSuspended?: boolean;
   /** How the ticket came, unless staff made it: a customer's message that nobody typed in, and that isn't an email, came the same way. */
   came?: Came | null;
   authors: Names;
@@ -523,7 +527,7 @@ function Message({
       {entry.type === "customer" && (
         <p className="text-[13px] text-muted">{entry.byEmail ? CAME.email.label : came && entry.addedBy === null ? came.label : `Added by ${authors(entry.addedBy)}`}</p>
       )}
-      {entry.type === "reply" && <DeliveryLine messageId={entry.id} delivery={entry.delivery} />}
+      {entry.type === "reply" && <DeliveryLine messageId={entry.id} delivery={entry.delivery} customerSuspended={customerSuspended} />}
     </Tag>
   );
 }

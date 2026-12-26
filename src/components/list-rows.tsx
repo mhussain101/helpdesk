@@ -7,6 +7,7 @@ import { HELD_REASON_LABELS, type HeldRow } from "@/features/held-messages/held-
 import { goneIn } from "@/features/tickets/labels";
 import { customerName, type CustomerRow as Customer } from "@/features/customers/customers";
 import { ticketTime, type InboxRow } from "@/features/tickets/tickets";
+import { SuspendedPill } from "./customer-suspension";
 import { RestoreButton } from "./deleted-ticket";
 import { HeldRowButtons } from "./held-message";
 import { PriorityMark, StatusBadge } from "./ticket-marks";
@@ -107,12 +108,17 @@ export function HeldMessageRow({ row, href, selected, place, timezone }: { row: 
   );
 }
 
-/** A customer, 64 px: their name (or email), then their email. */
+/** A customer, 64 px: their name (or email), then their email, with the "Suspended" pill at the right when they are (#185). */
 export function CustomerRow({ row, href, selected }: { row: Customer; href: string; selected: boolean }) {
   return (
-    <RowLink href={href} selected={selected} className="min-h-16 gap-0.5">
-      <span className="truncate text-sm font-semibold text-ink">{customerName(row)}</span>
-      <span className="truncate text-[13px] text-muted">{row.email}</span>
+    <RowLink href={href} selected={selected} className="min-h-16">
+      <span className="flex items-center justify-between gap-3">
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="truncate text-sm font-semibold text-ink">{customerName(row)}</span>
+          <span className="truncate text-[13px] text-muted">{row.email}</span>
+        </span>
+        {row.suspendedAt && <SuspendedPill />}
+      </span>
     </RowLink>
   );
 }
