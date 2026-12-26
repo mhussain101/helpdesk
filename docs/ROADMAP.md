@@ -100,7 +100,9 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] Send from the business's own verified domain, set up in Settings, Email; forward in from its own support address (baseline §1k)
 - [ ] CCs (TKT-05, baseline §1k)
 - [ ] Mark as spam and suspend the customer (baseline §1e, §1k)
-- [ ] Attachments, 50 MB a file (TKT-04 as amended, baseline §1h, §1k). *Owner: create the two Vercel Blob stores (Frankfurt, London) before merge.*
+- [ ] The app and the logins move from Frankfurt to London (baseline §1l, ADR-0009). *Owner: set the app's region to London in Vercel and add the London accounts database's connection string.*
+- [ ] Email moves from Resend to Amazon SES, each workspace's through its own region (baseline §1l, ADR-0008). *Owner: open an Amazon account on the paid plan and ask for approval to send, in Frankfurt and in London.*
+- [ ] Attachments, 50 MB a file, stored in Amazon S3 (TKT-04 as amended, baseline §1h, §1k, §1l). *Owner: create the two stores (Frankfurt, London) before merge.*
 - [ ] "Ask for details": an agent emails a customer a link to a form for their own missing details (baseline §1k)
 
 **3c: Customer portal**
@@ -175,8 +177,8 @@ In that order unless customer conversations say otherwise. Release 11 also bring
 - [ ] Operator dashboard on `chatnow.help`: counts only
 - [ ] Operator access to a workspace, granted by its owner for a limited time
 - [ ] Virus scanner for attachments
-- [ ] Vercel moves from Hobby to Pro (commercial use; jobs that run every minute, so failed emails are retried on a schedule); which Resend plan, or the move to Amazon SES (baseline §1k)
-- [ ] An automatic spam filter for incoming email (none in Release 3, baseline §1k)
+- [ ] Vercel moves from Hobby to Pro (commercial use; jobs that run every minute, so failed emails are retried on a schedule). *(Email moved to Amazon SES in Release 3b, baseline §1l.)*
+- [x] ~~An automatic spam filter for incoming email~~ *(Amazon's spam and virus verdicts hold email from Release 3b, baseline §1l.)*
 - [ ] Must a paying business verify its own email domain before emailing customers? (optional until then, baseline §1k)
 - [ ] Does switching off "Powered by ChatNow" on emails need the Pro plan? (a free switch until then, baseline §1k)
 
@@ -195,7 +197,7 @@ Also after go-live, online seller integrations (added 24 Dec; not grilled yet). 
 **Only if paying customers ask:** BigCommerce, Wix, Squarespace, Walmart, OnBuy, Zalando.
 
 ## Release 12: More data regions
-*Firm up closer to the time (ADR-0002).* The other Neon regions in the sign-up list: US East (N. Virginia, Ohio), US West (Oregon), Asia Pacific (Singapore, Sydney), South America (São Paulo). Each with an app region near it, so pages stay fast.
+*Firm up closer to the time (ADR-0002).* The other Neon regions in the sign-up list: US East (N. Virginia, Ohio), US West (Oregon), Asia Pacific (Singapore, Sydney), South America (São Paulo). Each with an app region near it, so pages stay fast. Each also gets its own home for email, as the EU and UK have (baseline §1l, ADR-0008).
 
 ---
 
@@ -205,6 +207,6 @@ Also after go-live, online seller integrations (added 24 Dec; not grilled yet). 
 | --- | --- | --- |
 | Product name and domain | Decided (24 Dec, baseline §1k) | **ChatNow** on `chatnow.help`. "Axon" was considered and dropped (trademark risk). |
 | Owner must set up two-factor before first use? | Decided | No. Two-factor arrives for everyone in Release 4. |
-| Hosting region (EU) | Decided | Vercel functions `fra1` + Neon Frankfurt (`eu-central-1`); Resend in Ireland (`eu-west-1`). Workspace data in EU or UK, chosen at sign-up (ADR-0002) |
+| Hosting region | Decided (26 Dec, baseline §1l) | The app and the logins in London (ADR-0009). Workspace data in EU or UK, chosen at sign-up (ADR-0002), with its email through Amazon in the same region (ADR-0008). Until Release 3b ships: Vercel `fra1`, Neon Frankfurt, Resend. |
 | Pricing | Go-live release grilling | Not needed before it |
 | Chat open questions (baseline §8, items 5–7) | Decided (22 Dec, baseline §1h) | |
