@@ -14,13 +14,16 @@ London).
 ## TC-184-01 — The app runs in London
 Type: Manual only
 
-Preconditions: The preview, or production. A terminal, or a browser's developer tools.
+Preconditions: The preview, or production. On a preview, a browser signed in to Vercel (without it a preview shows Vercel's
+own sign-in, not the app).
 
 Steps:
-1. Run `curl -sI <the app's address>/api/cron/daily-cleanup` and find the line `x-vercel-id`. (Or open that page in a
-   browser with its developer tools on Network, and read that response header.)
+1. In the browser, open its developer tools on the Network tab, then open the app's /api/cron/daily-cleanup page. It says
+   only "Unauthorized".
+2. In the Network tab, click daily-cleanup and find `x-vercel-id` under Response Headers. (On production,
+   `curl -sI https://chatnow.help/api/cron/daily-cleanup` in a terminal shows it too.)
 
-Expected: The line's second part, between the first and second `::`, is `lhr1`, e.g. `lhr1::lhr1::abcde-…`. (Before this
+Expected: The header's second part, between the first and second `::`, is `lhr1`, e.g. `lhr1::lhr1::abcde-…`. (Before this
 ticket it was `fra1`. The first part depends on where you are.)
 
 ## TC-184-02 — The copy's counts match, and a second run is refused
