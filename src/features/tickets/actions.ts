@@ -136,8 +136,8 @@ export async function addMessageAction(id: string, input: NewMessage): Promise<{
 
 /**
  * "Send again" on a public reply in the signed-in staff member's own workspace (#142): the same reply, once more, then
- * redraws the screen. When there is nothing to send again (it went from another tab, the ticket was deleted, or
- * today's limit is used up, #143), it only redraws, which shows that.
+ * redraws the screen. When there is nothing to send again (it went from another tab, the ticket was deleted, the
+ * customer is suspended, #185, or today's limit is used up, #143), it only redraws, which shows that.
  */
 export async function sendReplyAgainAction(messageId: string): Promise<void> {
   const inWorkspace = await requireWorkspace();

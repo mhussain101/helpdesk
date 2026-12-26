@@ -282,7 +282,7 @@ export const dangerButtonClass = `${smallPill} ${dangerLook}`;
 const rowPill = `${pillShape} h-8 px-3.5 text-sm max-md:h-11`;
 /** A list row's outline button, such as Restore: 32 px, 44 px on a phone. */
 export const rowButtonClass = `${rowPill} ${outlineLook}`;
-/** The same in `danger`: Delete on a held message's row (#147). */
+/** The same in `danger`: Delete on a held message's row (#147), and Suspend customer (#185). */
 export const rowDangerButtonClass = `${rowPill} ${dangerLook}`;
 /** Sign in in a customer page's top bar (DESIGN "What customers see"): outline, 40 px, 44 px on a phone. */
 export const barButtonClass = `${pillShape} h-10 px-5 text-sm max-md:h-11 ${outlineLook}`;
@@ -354,17 +354,25 @@ export function Notice({
 
 /**
  * A pill (docs/DESIGN.md, Pills): fully rounded, 24 px high, 13 px semibold, an icon then a word, with a 1 px
- * outline in its text colour. "available" has a tick, "taken" an X; the word is what it says.
+ * outline in its text colour. "available" has a tick, "taken" an X, "suspended" (#185, in Taken's colours) a circle
+ * with a bar; the word is what it says.
  */
-export function Pill({ tone, children }: { tone: "available" | "taken"; children: ReactNode }) {
+export function Pill({ tone, children }: { tone: "available" | "taken" | "suspended"; children: ReactNode }) {
+  const taken = "border-pill-taken-text bg-pill-taken text-pill-taken-text";
   const colours = {
     available: "border-pill-available-text bg-pill-available text-pill-available-text",
-    taken: "border-pill-taken-text bg-pill-taken text-pill-taken-text",
+    taken,
+    suspended: taken,
+  };
+  const icons = {
+    available: "M4 10.5l4 4 8-9",
+    taken: "M5.5 5.5l9 9M14.5 5.5l-9 9",
+    suspended: "M10 2.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 0 0 0-15zM6 10h8",
   };
   return (
-    <span className={`inline-flex h-6 items-center gap-1 rounded-full border px-2.5 text-[13px] leading-none font-semibold ${colours[tone]}`}>
+    <span className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[13px] leading-none font-semibold ${colours[tone]}`}>
       <svg aria-hidden="true" viewBox="0 0 20 20" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-        {tone === "available" ? <path d="M4 10.5l4 4 8-9" /> : <path d="M5.5 5.5l9 9M14.5 5.5l-9 9" />}
+        <path d={icons[tone]} />
       </svg>
       {children}
     </span>

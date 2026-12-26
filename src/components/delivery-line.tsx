@@ -3,6 +3,7 @@
 // has its own icon and words, never colour alone. While it says "Sending" the screen is redrawn every two seconds, so
 // the outcome shows without a reload, and a screen reader hears it politely; past a minute the server says "Not sent",
 // so this always ends. One that couldn't be delivered after all (#151) can't be sent again: its address is wrong.
+// Nothing is sent to a suspended customer (#185), so there is no Send again until that is lifted.
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useTransition } from "react";
 import { sendReplyAgainAction } from "@/features/tickets/actions";
@@ -28,11 +29,21 @@ function lineFor(delivery: Delivery | null): { icon: string; look?: string; word
       return { icon: alertIcon, words: `Not sent: today's limit of ${DAILY_EMAIL_LIMIT} emails is used up` };
     case "bounced":
       return { icon: alertIcon, words: `Couldn't be delivered to ${delivery!.to}` };
+    case "suspended":
+      return { icon: crossedEnvelopeIcon, words: "Not emailed: the customer was suspended" };
   }
 }
 
-/** delivery: null for a reply that was never emailed: one from before replies were, or to the sample customer. */
-export function DeliveryLine({ messageId, delivery }: { messageId: string; delivery: Delivery | null }) {
+/** The states drawn as something gone wrong. */
+const BAD: (Delivery["state"] | undefined)[] = ["failed", "limit", "bounced"];
+/** The states with Send again. */
+const UNSENT: (Delivery["state"] | undefined)[] = ["failed", "limit", "suspended"];
+
+/**
+ * delivery: null for a reply that was never emailed: one from before replies were, or to the sample customer.
+ * customerSuspended: whether the ticket's customer is suspended now.
+ */
+export function DeliveryLine({ messageId, delivery, customerSuspended }: { messageId: string; delivery: Delivery | null; customerSuspended: boolean }) {
   const [pressed, startSending] = useTransition();
   // Set at the first press, before anything redraws, so a second press sends nothing.
   const once = useRef(false);
@@ -60,14 +71,14 @@ export function DeliveryLine({ messageId, delivery }: { messageId: string; deliv
     });
   };
 
-  const { icon, look = "size-3.5", words } = lineFor(pressed && delivery ? { ...delivery, state: "sending" } : delivery);
-  const bad = delivery?.state === "bounced";
-  const canSendAgain = (delivery?.state === "failed" || delivery?.state === "limit") && !pressed;
+  const now: Delivery | null = pressed && delivery ? { ...delivery, state: "sending" } : delivery;
+  const { icon, look = "size-3.5", words } = lineFor(now);
+  const canSendAgain = UNSENT.includes(now?.state) && !customerSuspended;
   return (
     <p
       ref={line}
       tabIndex={-1}
-      className={`flex flex-wrap items-center gap-x-1.5 text-[13px] focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text ${canSendAgain || bad ? "font-semibold text-danger" : "text-muted"}`}
+      className={`flex flex-wrap items-center gap-x-1.5 text-[13px] focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text ${BAD.includes(now?.state) ? "font-semibold text-danger" : "text-muted"}`}
     >
       <span className="flex min-w-0 items-center gap-1.5">
         <Icon path={icon} className={`shrink-0 ${look}`} />
