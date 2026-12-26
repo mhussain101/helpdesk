@@ -99,12 +99,23 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 **3b: Make it yours**
 *Spec: issue #183. Tickets #184–#207, in the build order of baseline §1l. The screens and wording were decided in a design session on 26 Dec: `docs/DESIGN.md` "Release 3b screens", and baseline §1l "Design session for 3b's screens" and "Wording for part 3b".*
 *Can start at once: #184, #185.*
+*Changed on 26 Dec, after #209's review: logins are stored in each workspace's data region, not in London (baseline §1m, ADR-0010). #184 is now only "The app runs in London".*
 
 - [x] #184 The app runs in London (§1l, §1m, ADR-0009).
+- **Logins in each workspace's data region** (§1m, ADR-0010). *Spec: issue #212. Tickets #213–#221, built now, while only test data exists. #213 to #220 merge in one batch; until the move (#220) has run on production, today's test workspaces can't be signed in to. Can start at once: #213, #214.*
+  - [ ] #213 The "Data region" menu follows the visitor's country, and the regions are one list (§1m).
+  - [ ] #214 A workspace's name and settings are stored in its own database (§1m).
+  - [ ] #215 Staff logins are stored in their workspace's database (§1m, ADR-0010). *After #214.*
+  - [ ] #216 Sign up again with the same email: unfinished sign-ups stand alone, and "You already have an account" goes (§1m). *After #215.*
+  - [ ] #217 "Forgot your subdomain?" names every helpdesk (§1m). *After #215.*
+  - [ ] #218 The workspace list is stored in the main database, in London (§1m, ADR-0010). *After #213, #216.* *Owner: create the main database's Neon project in London. In Vercel, for previews first and for production just before the batch merges, point `DATABASE_URL` at it and give Frankfurt's connection the name `EU_DATABASE_URL`. Give previews a branch of the new project. The PR's guide has each step.*
+  - [ ] #219 A region database in each data region: sign-ups, staff email lists and limits (§1m, ADR-0010). *After #217, #218.*
+  - [ ] #220 Move today's test logins into their workspaces' databases (§1m). *After #219.* *Owner: once the batch is on production, run the move following the PR's guide and check its counts.*
+  - [ ] #221 Remove the old accounts tables (§1m). *After #220, in the next batch.* *Owner: before merging it, confirm the move was run on production and the test workspaces open.*
 - [ ] #185 Suspend a customer and lift the suspension (§1e, §1k, §1l).
 - [ ] #186 What a suspended customer sends is held (EML-04, §1l). *After #185.*
 - [ ] #187 Mark as spam (§1k, §1l). *After #186.*
-- [ ] #188 Emails go out through Amazon SES, in the workspace's own region (EML-03, §1l, ADR-0008). *After #184.* *Owner: open the Amazon account on the paid plan. Ask for approval to send in Frankfurt and in London (two requests). Verify `eu.mail.chatnow.help`, `uk.mail.chatnow.help` and `chatnow.help` for sending and add their DNS records. Create an access key that can only send with SES, and add it in Vercel.*
+- [ ] #188 Emails go out through Amazon SES, in the workspace's own region (EML-03, §1l, ADR-0008). *After #184.* *Owner: open the Amazon account on the paid plan. Ask for approval to send in Frankfurt and in London (two requests). Verify `eu.mail.chatnow.help` and `uk.mail.chatnow.help` for sending, and `chatnow.help` in both regions (sign-in emails go through the login's own region, §1m), and add their DNS records. Create an access key that can only send with SES, and add it in Vercel.*
 - [ ] #189 Emails come in through Amazon SES, and spam and viruses are held (EML-01, EML-02, EML-04, §1l, ADR-0008). *After #188, #186.* *Owner: create the two private stores (Frankfurt, London) with the rule that deletes raw emails after 7 days. Add the MX records of `eu.mail.chatnow.help` and `uk.mail.chatnow.help`. In each region, add the rule that stores an incoming email and notifies the app. Extend the access key to read the stores. The PR's guide has each step.*
 - [ ] #190 A bounce from Amazon names the address that failed (EML-03, §1l). *After #189.* *Owner: in each region, switch on bounce notices to the app for the emails ChatNow sends. The PR's guide has each step.*
 - [ ] #191 Switch over to Amazon: regional addresses for everyone, Resend removed (§1l, ADR-0008). *After #188, #189, #190.* *Owner: once it is on production: remove the DNS records of `mail.chatnow.help` and Resend's records, delete Resend's webhook, and remove its key from Vercel.*
@@ -217,8 +228,14 @@ Also after go-live, online seller integrations (added 24 Dec; not grilled yet). 
 
 **Only if paying customers ask:** BigCommerce, Wix, Squarespace, Walmart, OnBuy, Zalando.
 
+## Release 11b: A copy of the app in each data region
+*Its own small release; firm up closer to the time (baseline §1m, ADR-0010). It doesn't hold up go-live: until it ships, the privacy page says that EU passwords and pages pass through the app in London.*
+
+- [ ] Try whether one Vercel project can forward requests to another, before choosing how `acme.chatnow.help` reaches the app copy in its workspace's region (a lookup in front of every request, or a DNS entry per workspace)
+- [ ] A copy of the app in the EU, so an EU workspace's pages and passwords stay in the EU. Staff still go straight to their own subdomain
+
 ## Release 12: More data regions
-*Firm up closer to the time (ADR-0002).* The other Neon regions in the sign-up list: US East (N. Virginia, Ohio), US West (Oregon), Asia Pacific (Singapore, Sydney), South America (São Paulo). Each with an app region near it, so pages stay fast. Each also gets its own home for email, as the EU and UK have (baseline §1l, ADR-0008).
+*Firm up closer to the time (ADR-0002, ADR-0010).* The other Neon regions in the sign-up list: US East (N. Virginia, Ohio), US West (Oregon), Asia Pacific (Singapore, Sydney), South America (São Paulo). A region is offered only together with a copy of the app near it (Release 11b), because an app in London with a distant database is slower, not faster. Each is one entry in the list of regions, with its database, and gets its own home for email, as the EU and UK have (baseline §1l, ADR-0008).
 
 ---
 
@@ -228,6 +245,6 @@ Also after go-live, online seller integrations (added 24 Dec; not grilled yet). 
 | --- | --- | --- |
 | Product name and domain | Decided (24 Dec, baseline §1k) | **ChatNow** on `chatnow.help`. "Axon" was considered and dropped (trademark risk). |
 | Owner must set up two-factor before first use? | Decided | No. Two-factor arrives for everyone in Release 4. |
-| Hosting region | Decided (26 Dec, baseline §1l) | The app and the logins in London (ADR-0009). Workspace data in EU or UK, chosen at sign-up (ADR-0002), with its email through Amazon in the same region (ADR-0008). Until Release 3b ships: Vercel `fra1`, Neon Frankfurt, Resend. |
+| Hosting region | Decided (26 Dec, baseline §1l and §1m) | The app in London (ADR-0009). Workspace data and staff logins in EU or UK, chosen at sign-up (ADR-0002, ADR-0010), with its email through Amazon in the same region (ADR-0008). Until Release 3b ships: Vercel `fra1`, Neon Frankfurt, Resend. |
 | Pricing | Go-live release grilling | Not needed before it |
 | Chat open questions (baseline §8, items 5–7) | Decided (22 Dec, baseline §1h) | |
