@@ -9,7 +9,7 @@ import { PhoneField, type PhoneCountry } from "./phone-field";
 import { closeSheetOf, SideSheet } from "./side-sheet";
 import { Switch } from "./switch";
 import { Field } from "./fields";
-import { outlineButtonClass, SubmitButton } from "./ui";
+import { Button, SubmitButton } from "./ui";
 
 /** Opens the sheet; when it shuts, focus goes back to `returnTo` (the avatar or More), as the menu's own items do. */
 const OpenDetails = createContext<(returnTo: HTMLElement | null) => void>(() => {});
@@ -99,9 +99,9 @@ function DetailsForm({ details, countries }: { details: DetailsValues; countries
             Save changes
           </SubmitButton>
         </div>
-        <button type="button" onClick={(event) => closeSheetOf(event.currentTarget)} className={outlineButtonClass}>
+        <Button look="outline" onClick={(event) => closeSheetOf(event.currentTarget)}>
           Cancel
-        </button>
+        </Button>
       </div>
     </form>
   );

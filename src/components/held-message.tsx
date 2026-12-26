@@ -3,26 +3,34 @@
 // has a dialog, and Delete has no Undo.
 import { useEffect, useRef, type ReactNode } from "react";
 import { deleteHeldMessageAction, makeTicketAction, type HeldPlace } from "@/features/held-messages/actions";
-import { dangerButtonClass, rowButtonClass, rowDangerButtonClass, smallButtonClass } from "./ui";
+import { Button } from "./ui";
 import { useOnce } from "./use-once";
 
-type ButtonProps = { id: string; place: HeldPlace; className: string; describedBy?: string };
+type ButtonProps = { id: string; place: HeldPlace; size: "row" | "small"; className?: string; describedBy?: string };
 
-function MakeTicketButton({ id, place, className, describedBy }: ButtonProps) {
+function MakeTicketButton({ id, place, size, className, describedBy }: ButtonProps) {
   const { busy, button } = useOnce(() => makeTicketAction(id, place));
   return (
-    <button {...button} aria-describedby={describedBy} className={className}>
-      {busy ? "Making ticket" : "Make a ticket"}
-    </button>
+    <Button
+      {...button}
+      look={size === "row" ? "outline" : "primary"}
+      size={size}
+      aria-describedby={describedBy}
+      busy={busy}
+      busyLabel="Making ticket"
+      className={className}
+    >
+      Make a ticket
+    </Button>
   );
 }
 
-function DeleteHeldButton({ id, place, className, describedBy }: ButtonProps) {
+function DeleteHeldButton({ id, place, size, className, describedBy }: ButtonProps) {
   const { busy, button } = useOnce(() => deleteHeldMessageAction(id, place));
   return (
-    <button {...button} aria-describedby={describedBy} className={className}>
-      {busy ? "Deleting" : "Delete"}
-    </button>
+    <Button {...button} look="danger" size={size} aria-describedby={describedBy} busy={busy} busyLabel="Deleting" className={className}>
+      Delete
+    </Button>
   );
 }
 
@@ -30,8 +38,8 @@ function DeleteHeldButton({ id, place, className, describedBy }: ButtonProps) {
 export function HeldRowButtons({ id, place, describedBy }: { id: string; place: HeldPlace; describedBy: string }) {
   return (
     <div className="flex flex-wrap gap-2">
-      <MakeTicketButton id={id} place={place} describedBy={describedBy} className={rowButtonClass} />
-      <DeleteHeldButton id={id} place={place} describedBy={describedBy} className={rowDangerButtonClass} />
+      <MakeTicketButton id={id} place={place} describedBy={describedBy} size="row" />
+      <DeleteHeldButton id={id} place={place} describedBy={describedBy} size="row" />
     </div>
   );
 }
@@ -40,8 +48,8 @@ export function HeldRowButtons({ id, place, describedBy }: { id: string; place: 
 export function HeldMessageButtons({ id, place }: { id: string; place: HeldPlace }) {
   return (
     <div className="flex gap-2 max-md:w-full max-md:flex-col-reverse">
-      <DeleteHeldButton id={id} place={place} className={`${dangerButtonClass} max-md:w-full`} />
-      <MakeTicketButton id={id} place={place} className={`${smallButtonClass("primary")} max-md:w-full`} />
+      <DeleteHeldButton id={id} place={place} size="small" className="max-md:w-full" />
+      <MakeTicketButton id={id} place={place} size="small" className="max-md:w-full" />
     </div>
   );
 }

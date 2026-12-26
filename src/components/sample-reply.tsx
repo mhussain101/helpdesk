@@ -4,14 +4,13 @@
 // Open ticket at the foot. Add reply is an ordinary public reply, which sets the ticket Pending, then the ticket
 // opens. Close, Escape and Open ticket add nothing. The server draws it while the cookie that asks for it is there
 // (features/tickets/sample-sheet.ts); it opens only if it can take that cookie, so it opens once.
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useSyncExternalStore, useTransition, type FormEvent, type ReactNode } from "react";
 import { addMessageAction } from "@/features/tickets/actions";
 import { takeSampleSheet } from "@/features/tickets/sample-sheet";
 import { closeSheetOf, SideSheet } from "./side-sheet";
 import { TextAreaField } from "./fields";
-import { outlineButtonClass, SubmitButton } from "./ui";
+import { Button, ButtonLink, SubmitButton } from "./ui";
 
 /**
  * Whether this sheet is the one to open. It asks the browser once, when it first appears on the page, and keeps the
@@ -99,12 +98,12 @@ export function SampleReply({ id, children }: { id: string; children: ReactNode 
         </div>
         {/* On a phone: Open ticket full width, Close under it. */}
         <div className="flex shrink-0 flex-col gap-3 border-t border-line px-6 py-4 md:flex-row-reverse md:justify-start">
-          <Link href={ticket} onClick={() => setShut(true)} className={outlineButtonClass}>
+          <ButtonLink href={ticket} look="outline" onClick={() => setShut(true)}>
             Open ticket
-          </Link>
-          <button type="button" onClick={(event) => closeSheetOf(event.currentTarget)} className={outlineButtonClass}>
+          </ButtonLink>
+          <Button look="outline" onClick={(event) => closeSheetOf(event.currentTarget)}>
             Close
-          </button>
+          </Button>
         </div>
       </form>
     </SideSheet>

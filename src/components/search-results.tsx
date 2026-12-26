@@ -1,13 +1,12 @@
 // What a search found (#91, docs/DESIGN.md "Search"), in place of the Inbox's or Customers' list: "Tickets · 3", then
 // "Customers · 1", each its first 50. A ticket found by its text shows the matching words in line 2.
-import Link from "next/link";
 import { useId, type ReactNode } from "react";
 import { customerName } from "@/features/customers/customers";
 import { SHOWN, type SearchResults as Results } from "@/features/search/search";
 import { foundLine } from "@/features/search/search-text";
-import { EmptyState } from "./app-frame";
+import { EmptyState } from "./empty-state";
 import { CustomerRow, TicketRow } from "./list-rows";
-import { smallButtonClass } from "./ui";
+import { ButtonLink } from "./ui";
 
 /** How many were found, for a screen reader. Always on the page, empty with no search, so each new count is read out. */
 export function SearchAnnouncement({ results }: { results: Results | null }) {
@@ -48,9 +47,9 @@ export function SearchResults({
       <EmptyState
         title={`No tickets or customers match "${query}".`}
         action={
-          <Link href={clearHref} className={smallButtonClass("outline")}>
+          <ButtonLink href={clearHref} look="outline" size="small">
             Clear search
-          </Link>
+          </ButtonLink>
         }
       />
     );

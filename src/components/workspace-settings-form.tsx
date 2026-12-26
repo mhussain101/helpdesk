@@ -9,7 +9,7 @@ import { ReadOnlyValue } from "./read-only-value";
 import { RenameSenderDialog } from "./rename-sender-dialog";
 import { TimezoneField } from "./timezone-field";
 import { Field } from "./fields";
-import { Notice, smallButtonClass, SubmitButton } from "./ui";
+import { Button, Notice, SubmitButton } from "./ui";
 import { useSettingsForm } from "./use-settings-form";
 
 /** values: the name and timezone as they are stored. domain: what subdomains sit under, e.g. chatnow.help. dataRegion: its name on screen. timezones: the IANA names to offer. email: the owner's. subdomainChangeableOn: "23 Jan 2027" when the subdomain can't be changed until then (#152). */
@@ -89,9 +89,9 @@ export function WorkspaceSettingsForm({
         <ReadOnlyValue
           label="Subdomain"
           action={
-            <button ref={changeSubdomain} type="button" onClick={() => setChangingSubdomain(true)} className={smallButtonClass("outline")}>
+            <Button ref={changeSubdomain} look="outline" size="small" onClick={() => setChangingSubdomain(true)}>
               Change subdomain
-            </button>
+            </Button>
           }
         >
           <b className="min-w-0 truncate font-semibold">{subdomain}</b>

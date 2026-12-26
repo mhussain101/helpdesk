@@ -37,7 +37,7 @@ async function CheckEmail({ searchParams }: { searchParams: Promise<{ email?: st
         />
       )}
       {change?.state === "offered" && (
-        <ButtonLink href="/change-email" variant="outline" className="mb-6 w-full">
+        <ButtonLink href="/change-email" look="outline" className="mb-6 w-full">
           Change email address
         </ButtonLink>
       )}

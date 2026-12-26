@@ -3,7 +3,7 @@
 // browser that refuses the clipboard leaves it reading "Copy".
 import { useEffect, useState } from "react";
 import { Icon } from "./icon";
-import { smallButtonClass } from "./ui";
+import { Button } from "./ui";
 
 const COPIED_FOR_MS = 2_000;
 
@@ -26,9 +26,9 @@ export function CopyButton({ text }: { text: string }) {
   };
 
   return (
-    <button type="button" onClick={copy} className={`${smallButtonClass("outline")} gap-1.5`}>
+    <Button look="outline" size="small" onClick={copy} className="gap-1.5">
       {copied > 0 && <Icon path="M5 12.5l4.5 4.5L19 7.5" className="size-4" />}
       <span aria-live="polite">{copied > 0 ? "Copied" : "Copy"}</span>
-    </button>
+    </Button>
   );
 }

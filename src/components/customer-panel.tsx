@@ -3,7 +3,6 @@
 // tickets, Open customer and Change customer. From 1280 px it is a pane beside the ticket (inbox-screen.tsx);
 // narrower, a button in the ticket's header opens it in a side sheet, full screen on a phone. The email has no Send
 // email menu here, so replies go through the ticket (baseline §1f).
-import Link from "next/link";
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type KeyboardEvent } from "react";
 import { changeCustomerAction } from "@/features/tickets/actions";
 import type { CustomerErrors } from "@/features/tickets/tickets";
@@ -12,7 +11,7 @@ import { TicketList, type ShownTicket } from "./customer-tickets";
 import { knownCustomerLine, useKnownCustomer } from "./known-customer";
 import { SideSheet } from "./side-sheet";
 import { Field } from "./fields";
-import { smallButtonClass, textButtonClass } from "./ui";
+import { Button, ButtonLink } from "./ui";
 
 export type CustomerPanelProps = {
   ticketId: string;
@@ -27,16 +26,10 @@ export function CustomerButton(props: CustomerPanelProps) {
   const button = useRef<HTMLButtonElement>(null);
   return (
     <div className="xl:hidden">
-      <button
-        ref={button}
-        type="button"
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
-        className={`${smallButtonClass("outline")} max-md:w-full`}
-      >
+      <Button ref={button} look="outline" size="small" aria-haspopup="dialog" onClick={() => setOpen(true)} className="max-md:w-full">
         <span className="max-md:hidden">Customer</span>
         <span className="truncate leading-normal md:hidden">Customer: {props.customer.name}</span>
-      </button>
+      </Button>
       {open && (
         <SideSheet
           title="Customer"
@@ -85,12 +78,12 @@ export function CustomerPanel({ ticketId, customer, others }: CustomerPanelProps
             {customer.phone && <p>{customer.phone}</p>}
           </div>
           <div className="flex flex-wrap gap-2 *:flex-auto">
-            <Link href={`/customers/${customer.id}`} className={smallButtonClass("outline")}>
+            <ButtonLink href={`/customers/${customer.id}`} look="outline" size="small">
               Open customer
-            </Link>
-            <button ref={changeButton} type="button" onClick={() => setChanging(true)} className={smallButtonClass("outline")}>
+            </ButtonLink>
+            <Button ref={changeButton} look="outline" size="small" onClick={() => setChanging(true)}>
               Change customer
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -175,12 +168,12 @@ function ChangeCustomerForm({ ticketId, onDone }: { ticketId: string; onDone: ()
         />
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="submit" aria-disabled={saving || undefined} className={smallButtonClass("primary")}>
-          <span aria-live="polite">{saving ? "Changing customer" : "Change customer"}</span>
-        </button>
-        <button type="button" onClick={onDone} className={textButtonClass}>
+        <Button type="submit" look="primary" size="small" busy={saving} busyLabel="Changing customer">
+          Change customer
+        </Button>
+        <Button look="text" onClick={onDone}>
           Cancel
-        </button>
+        </Button>
       </div>
     </form>
   );
