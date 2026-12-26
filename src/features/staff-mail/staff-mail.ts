@@ -4,11 +4,10 @@
 // they are in no outgoing_email row and use up none of its daily emails (#143, #145).
 import { and, asc, eq, isNull, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { member, organization, user } from "@/db/schema";
-import { customer, message, outgoingEmail, ticket } from "@/db/workspace-schema";
+import { customer, message, outgoingEmail, ticket, user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { customerName } from "@/features/customers/customers";
-import { deployment, workspaceOrigin } from "@/features/tenancy/site";
+import { workspaceLink } from "@/features/tenancy/links";
 import { emailBody, handOver, oneLine, type MailDeps, type Part } from "@/features/workspace-mail/workspace-mail";
 
 /** Something that happened on a ticket that staff may want to know. by: the staff member who did it, who isn't told, or null. */
@@ -20,7 +19,7 @@ export type TicketNews = { ticketId: string } & (
   | { kind: "undelivered"; emailId: string; reopened: boolean }
 );
 
-/** accounts: the accounts database, which knows the staff, and the workspace's subdomain now. */
+/** accounts: the shared database, which knows the workspace's subdomain now. */
 type StaffMailDeps = Pick<MailDeps, "mailer" | "pause"> & { accounts: Db; db: WorkspaceDb; workspace: { id: string } };
 
 const LAST_LINE = "You can't answer by replying to this email. To stop these emails, open Your details.";
@@ -37,15 +36,11 @@ export async function sendTicketNews(deps: StaffMailDeps, news: TicketNews): Pro
     .where(and(eq(ticket.id, news.ticketId), isNull(ticket.deletedAt)));
   if (!about) return;
   const by = news.kind === "undelivered" ? null : news.by;
-  const staff = await deps.accounts
-    .select({ id: user.id, email: user.email, slug: organization.slug })
-    .from(member)
-    .innerJoin(user, eq(user.id, member.userId))
-    .innerJoin(organization, eq(organization.id, member.organizationId))
+  const staff = await deps.db
+    .select({ id: user.id, email: user.email })
+    .from(user)
     .where(
       and(
-        eq(member.organizationId, deps.workspace.id),
-        eq(user.emailVerified, true),
         eq(user.ticketEmails, true),
         about.assigneeId ? eq(user.id, about.assigneeId) : undefined,
         by ? ne(user.id, by) : undefined,
@@ -55,7 +50,7 @@ export async function sendTicketNews(deps: StaffMailDeps, news: TicketNews): Pro
   const written = await write(deps.db, news, about);
   if (!written) return;
 
-  const link = `${workspaceOrigin(staff[0].slug, deployment())}/inbox/${news.ticketId}`;
+  const link = await workspaceLink(deps.accounts, deps.workspace.id, `/inbox/${news.ticketId}`);
   const content = {
     subject: written.subject,
     ...emailBody([...written.parts, { button: "Open ticket", link }, LAST_LINE]),

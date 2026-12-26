@@ -3,7 +3,7 @@
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
-import { member, organization, subdomainChange, user } from "@/db/schema";
+import { workspaceList, subdomainChange, user } from "@/db/schema";
 import { customer, heldMessage, message, outgoingEmail, settings, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { deleteExpiredHeldMessages, deleteHeldMessage, heldList, openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
@@ -21,6 +21,7 @@ import {
 } from "@/features/tickets/tickets";
 import { sendReceipt, sendReply } from "@/features/workspace-mail/workspace-mail";
 import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
+import { makeWorkspace } from "@/test/workspaces";
 import { receiveEmail } from "./receiving";
 
 let accounts: Db;
@@ -40,24 +41,12 @@ const start = new Date("2026-12-24T09:00:00Z");
 
 beforeAll(async () => {
   accounts = await createPgliteDb("memory://");
-  await accounts.insert(organization).values([
-    { id: "w-acme", name: "Acme", slug: "acme" },
-    { id: "w-bolt", name: "Bolt", slug: "bolt" },
-    { id: "w-new", name: "Newco", slug: "newco" },
-  ]);
-  await accounts.insert(user).values([
-    { id: "u-priya", name: "Priya Shah", email: "priya@example.com", emailVerified: true },
-    { id: "u-bo", name: "Bo Lt", email: "bo@example.com", emailVerified: true },
-    { id: "u-new", name: "New", email: "new@example.com", emailVerified: false },
-  ]);
-  await accounts.insert(member).values([
-    { id: "m-1", organizationId: "w-acme", userId: "u-priya", role: "owner" },
-    { id: "m-2", organizationId: "w-bolt", userId: "u-bo", role: "owner" },
-    { id: "m-3", organizationId: "w-new", userId: "u-new", role: "owner" },
-  ]);
   workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
-  acme = await workspaces.open("w-acme");
-  bolt = await workspaces.open("w-bolt");
+  // An unfinished sign-up, whose subdomain receives nothing.
+  await accounts.insert(workspaceList).values({ id: "w-new", name: "Newco", slug: "newco", dataRegion: "eu" });
+  await accounts.insert(user).values({ id: "u-new", name: "New", email: "new@example.com", workspaceId: "w-new" });
+  acme = await makeWorkspace({ accounts, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
+  bolt = await makeWorkspace({ accounts, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-bo", name: "Bo Lt", email: "bo@example.com" }]);
 });
 
 beforeEach(async () => {
@@ -313,7 +302,7 @@ const setStatus = async (number: number, status: string) =>
 async function priyaReplies(number: number, status = "pending"): Promise<string> {
   const result = await addMessage(acme, priya, (await open(number)).id, { kind: "reply", body: "Is this the right address?", status }, start);
   if (!result.ok || !result.email) throw new Error("not emailed");
-  await sendReply({ db: acme, accounts, workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true }, mailer }, result.email);
+  await sendReply({ db: acme, workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true }, mailer }, result.email);
   return mails.at(-1)!.headers!["Message-ID"];
 }
 
@@ -766,12 +755,12 @@ it("the receipt of an email has the sender name and the switch saved in Settings
 describe("after a change of subdomain (#152)", () => {
   // Acme left "acme" for "acme-help" at the start.
   beforeAll(async () => {
-    await accounts.update(organization).set({ slug: "acme-help" }).where(eq(organization.id, "w-acme"));
+    await accounts.update(workspaceList).set({ slug: "acme-help" }).where(eq(workspaceList.id, "w-acme"));
     await accounts.insert(subdomainChange).values({ workspaceId: "w-acme", oldSubdomain: "acme", changedAt: start });
   });
   afterAll(async () => {
     await accounts.delete(subdomainChange);
-    await accounts.update(organization).set({ slug: "acme" }).where(eq(organization.id, "w-acme"));
+    await accounts.update(workspaceList).set({ slug: "acme" }).where(eq(workspaceList.id, "w-acme"));
   });
   const oldAddress = "acme@mail.chatnow.help";
   const newAddress = "acme-help@mail.chatnow.help";

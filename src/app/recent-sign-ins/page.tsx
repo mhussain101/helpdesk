@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { getDb } from "@/db/client";
 import { recentSignIns, signInTime } from "@/features/auth/sign-in-audit";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import { PageTitle, TextLink } from "@/components/ui";
@@ -17,8 +16,8 @@ export default function RecentSignInsPage() {
 }
 
 async function RecentSignIns() {
-  const { staff, workspace } = await requireWorkspace();
-  const events = await recentSignIns(await getDb(), staff.id);
+  const { staff, workspace, db } = await requireWorkspace();
+  const events = await recentSignIns(db, staff.id);
   // Workspaces from before sign-up asked for a timezone (#8) have none.
   const timezone = workspace.timezone || "UTC";
   return (

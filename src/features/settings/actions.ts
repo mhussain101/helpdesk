@@ -7,7 +7,7 @@ import { after } from "next/server";
 import { getDb } from "@/db/client";
 import { openSignIn } from "@/features/tenancy/open-sign-in";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
-import { getAuth } from "@/lib/auth";
+import { getStaffAuth } from "@/lib/auth";
 import { createMailer } from "@/lib/mailer";
 import { changeSubdomain, newSubdomainError, sendSubdomainChanged, type ChangeSubdomainErrors } from "./change-subdomain";
 import { saveEmailSettings, type EmailSettingsErrors, type EmailSettingsValues } from "./email-settings";
@@ -64,12 +64,13 @@ export async function changeSubdomainAction(_prev: ChangeSubdomainState, formDat
   const inWorkspace = await requireWorkspace();
   const subdomain = String(formData.get("subdomain") ?? "");
   const requestHeaders = await headers();
-  const deps = { auth: await getAuth(), db: await getDb(), mailer: createMailer(), headers: requestHeaders };
+  const auth = await getStaffAuth({ id: inWorkspace.workspace.id, db: inWorkspace.db });
+  const deps = { auth, accounts: await getDb(), mailer: createMailer(), headers: requestHeaders };
   const result = await changeSubdomain(deps, inWorkspace, { subdomain, password: String(formData.get("password") ?? "") });
   if (!result) notFound();
   if (!result.ok) return { subdomain, fieldErrors: {}, ...result };
-  after(() => sendSubdomainChanged(deps, result.changed));
+  after(() => sendSubdomainChanged({ db: inWorkspace.db, mailer: deps.mailer }, result.changed));
   // Every session is over already: this takes the dead one's cookie from this browser.
-  await deps.auth.api.signOut({ headers: requestHeaders }).catch(() => undefined);
+  await auth.api.signOut({ headers: requestHeaders }).catch(() => undefined);
   return openSignIn(result.changed.to, { moved: "1" });
 }

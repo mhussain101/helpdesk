@@ -4,7 +4,7 @@
 // as requireWorkspace() gives them, and answers null to anyone but the workspace's owner: to them there is no such page.
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { organization } from "@/db/schema";
+import { workspaceList } from "@/db/schema";
 import { settings } from "@/db/workspace-schema";
 import { signUpInput } from "@/features/auth/sign-up";
 import { senderNameOf } from "@/features/workspace-mail/workspace-mail";
@@ -28,9 +28,9 @@ export async function workspaceSettings(
 ): Promise<WorkspaceSettings | null> {
   if (!isOwner(staff)) return null;
   const [found] = await accounts
-    .select({ subdomain: organization.slug, dataRegion: organization.dataRegion })
-    .from(organization)
-    .where(eq(organization.id, workspace.id))
+    .select({ subdomain: workspaceList.slug, dataRegion: workspaceList.dataRegion })
+    .from(workspaceList)
+    .where(eq(workspaceList.id, workspace.id))
     .limit(1);
   if (!found) throw new Error(`Workspace ${workspace.id} not found.`);
   const { name, timezone } = await settingsOf(db);

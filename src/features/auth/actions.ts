@@ -3,11 +3,11 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
-import { getAuth, requestIp } from "@/lib/auth";
+import { getSignUpAuth, getStaffAuth, requestIp } from "@/lib/auth";
 import { afterSignIn, ticketAsked } from "./after-sign-in";
 import { requestPasswordReset, resetPassword } from "./password-reset";
 import { createMailer } from "@/lib/mailer";
-import { holdingPagePerson } from "./current-user";
+import { holdingPagePerson, signOutHere } from "./current-user";
 import { signIn } from "./sign-in";
 import { changeEmail, resendFromHoldingPage } from "./change-email";
 import { addressAvailability } from "./address-availability";
@@ -20,6 +20,7 @@ import { currentSite, helpdeskExists, NO_HELPDESK } from "@/features/tenancy/cur
 import { helpdeskAt } from "@/features/tenancy/old-subdomains";
 import { openSignIn } from "@/features/tenancy/open-sign-in";
 import { PREVIEW_WORKSPACE_COOKIE } from "@/features/tenancy/site";
+import { staffWorkspaceHere } from "@/features/workspaces/staff-workspace";
 
 export type SignUpState = {
   fieldErrors: FieldErrors;
@@ -35,11 +36,11 @@ export async function signUpAction(_prev: SignUpState, formData: FormData): Prom
     dataRegion: String(formData.get("dataRegion") ?? ""),
   };
   const result = await signUpOwner(
-    { auth: await getAuth(), db: await getDb(), mailer: createMailer(), headers: await headers() },
+    { auth: await getSignUpAuth(), db: await getDb(), mailer: createMailer(), headers: await headers() },
     { ...values, password: String(formData.get("password") ?? "") },
   );
   if (!result.ok) return { fieldErrors: result.fieldErrors, values };
-  // The same for an email that already had an account (#6): nothing here may tell the two apart.
+  // The same for an email that already had an unfinished sign-up (#6): nothing here may tell the two apart.
   // Remember this browser, so the emailed link can sign it straight in. Only a random secret goes in the cookie.
   (await cookies()).set(PENDING_COOKIE, result.pendingSecret, {
     httpOnly: true,
@@ -69,9 +70,15 @@ export async function signInAction(_prev: SignInState, formData: FormData): Prom
   const site = await currentSite();
   if (site.kind !== "workspace") redirect("/sign-in");
   // The workspace moved while this page was open (#152): on to its sign-in page, rather than a wrong password.
-  const current = await helpdeskAt(await getDb(), site.subdomain);
+  const accounts = await getDb();
+  const current = await helpdeskAt(accounts, site.subdomain);
   if (current && current !== site.subdomain) return openSignIn(current, { email, ...(ticket && { ticket }) });
-  const result = await signIn({ auth: await getAuth(), headers: await headers(), db: await getDb(), subdomain: site.subdomain }, { email, password });
+  const workspace = await staffWorkspaceHere();
+  const staffAuth = workspace && (await getStaffAuth(workspace));
+  const result = await signIn(
+    { accounts, signUpAuth: await getSignUpAuth(), staffAuth, subdomain: site.subdomain, headers: await headers() },
+    { email, password },
+  );
   if (!result.ok) {
     // Locked (#11): the form says so and offers a password reset.
     if (result.error === "locked") return { error: null, locked: true, email };
@@ -96,14 +103,13 @@ export async function chooseSubdomainAction(_prev: ChooseSubdomainState, formDat
 
 /** On a preview: forget the remembered workspace, to choose another. Signs out of it too. */
 export async function forgetPreviewWorkspaceAction(): Promise<void> {
-  await (await getAuth()).api.signOut({ headers: await headers() }).catch(() => undefined);
+  await signOutHere();
   (await cookies()).delete(PREVIEW_WORKSPACE_COOKIE);
   redirect("/sign-in");
 }
 
 export async function signOutAction(): Promise<void> {
-  const auth = await getAuth();
-  await auth.api.signOut({ headers: await headers() }).catch(() => undefined);
+  await signOutHere();
   (await cookies()).delete(PENDING_COOKIE);
   redirect("/sign-in");
 }
@@ -116,8 +122,7 @@ export type ResendState = { state: ResendStatus["state"]; until?: string; sent?:
 
 /** The holding page's dependencies, with the client's IP address for the per-IP limit (#45). */
 async function holdingPageDeps() {
-  const auth = await getAuth();
-  return { auth, db: await getDb(), mailer: createMailer(), ip: requestIp(auth, await headers()) };
+  return { auth: await getSignUpAuth(), db: await getDb(), mailer: createMailer(), ip: requestIp(await headers()) };
 }
 
 export async function resendVerificationAction(): Promise<ResendState> {
@@ -162,7 +167,8 @@ export type ForgotPasswordState = { sent: boolean; email: string; error?: string
 
 export async function forgotPasswordAction(_prev: ForgotPasswordState, formData: FormData): Promise<ForgotPasswordState> {
   const email = String(formData.get("email") ?? "");
-  const result = await requestPasswordReset({ auth: await getAuth() }, { email });
+  const workspace = await staffWorkspaceHere();
+  const result = await requestPasswordReset({ auth: workspace && (await getStaffAuth(workspace)) }, { email });
   if (!result.ok) return { sent: false, email, error: result.fieldErrors.email };
   return { sent: true, email };
 }
@@ -172,9 +178,8 @@ export type SubdomainReminderState = { email: string; answered?: boolean; error?
 
 export async function subdomainReminderAction(_prev: SubdomainReminderState, formData: FormData): Promise<SubdomainReminderState> {
   const email = String(formData.get("email") ?? "");
-  const auth = await getAuth();
   const result = await sendSubdomainReminder(
-    { db: await getDb(), mailer: createMailer(), ip: requestIp(auth, await headers()) },
+    { db: await getDb(), mailer: createMailer(), ip: requestIp(await headers()) },
     { email },
   );
   if (result.ok) return { email, answered: true };
@@ -185,14 +190,16 @@ export async function subdomainReminderAction(_prev: SubdomainReminderState, for
 export type ResetPasswordState = { error?: string };
 
 export async function resetPasswordAction(_prev: ResetPasswordState, formData: FormData): Promise<ResetPasswordState> {
+  const workspace = await staffWorkspaceHere();
+  if (!workspace) redirect("/reset-password?error=invalid-link");
   const result = await resetPassword(
-    { auth: await getAuth(), db: await getDb(), headers: await headers() },
+    { auth: await getStaffAuth(workspace), db: workspace.db, headers: await headers() },
     { token: String(formData.get("token") ?? ""), password: String(formData.get("password") ?? "") },
   );
   if (!result.ok) {
     if ("reason" in result) redirect("/reset-password?error=invalid-link");
     return { error: result.fieldErrors.password };
   }
-  // Signed in. Unverified accounts still land on the holding page.
-  redirect(result.verified ? "/inbox" : `/check-email?email=${encodeURIComponent(result.email)}`);
+  // Signed in.
+  redirect("/inbox");
 }

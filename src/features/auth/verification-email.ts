@@ -1,11 +1,11 @@
 // "Send the email again" (#5, D82): enabled one minute after each email, at most 3 emails to an address in any
 // 24 hours (counting the sign-up email; per address since #42), and only the newest link verifies.
-// Imports Auth as a type only, so lib/auth can use rememberNewestLink and isNewestLink without a cycle.
+// Imports SignUpAuth as a type only, so lib/auth can use rememberNewestLink without a cycle.
 import { createHash } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { emailsSentToAddress, user, verificationEmail } from "@/db/schema";
-import type { Auth } from "@/lib/auth";
+import type { SignUpAuth } from "@/lib/auth";
 
 export const RESEND_WAIT_MS = 60 * 1000;
 export const EMAILS_PER_DAY = 3;
@@ -40,10 +40,10 @@ export type ResendResult =
   | { status: "verified" };
 
 /** Sends the verification email to the person's own address again, if that address's wait and daily limit allow. */
-export async function resendVerificationEmail(deps: { auth: Auth; db: Db }, userId: string): Promise<ResendResult> {
+export async function resendVerificationEmail(deps: { auth: SignUpAuth; db: Db }, userId: string): Promise<ResendResult> {
   const [person] = await deps.db.select({ email: user.email, verified: user.emailVerified }).from(user).where(eq(user.id, userId));
-  if (!person) throw new Error("No such user");
-  if (person.verified) return { status: "verified" };
+  // Verified meanwhile: the person left for their workspace's own database (#215).
+  if (!person || person.verified) return { status: "verified" };
 
   const claim = await claimEmailSend(deps.db, person.email);
   if (claim.status !== "sent") return claim;
@@ -131,8 +131,8 @@ export async function rememberNewestLink(db: Db, person: { id: string; email: st
 export const NO_LINK_YET = "none: the address changed";
 
 /**
- * False when a newer verification email has been sent since this link's. Doesn't check the signature: Better
- * Auth does that next, so a made-up link is refused either way.
+ * False when a newer verification email has been sent since this link's. Doesn't check the signature:
+ * readVerificationToken (lib/auth) does.
  */
 export async function isNewestLink(db: Db, token: string): Promise<boolean> {
   let userId: unknown;

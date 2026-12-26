@@ -1,5 +1,5 @@
-// The workspace directory (ADR-0002, #75): every workspace's customers, tickets, messages and history live in a
-// Postgres database of its own. The accounts database's workspace_database table maps each workspace to its region
+// The workspace directory (ADR-0002, #75): every workspace's staff logins, customers, tickets, messages and history live in
+// a Postgres database of its own. The accounts database's workspace_database table maps each workspace to its region
 // and database name; this module makes those databases, migrates them and opens them.
 //
 // Nothing but src/features/workspaces may import this module (eslint.config.mjs): pages and actions reach a
@@ -29,7 +29,7 @@ import path from "node:path";
 import pg from "pg";
 import { REGIONS } from "../lib/regions.ts";
 import type { Db } from "./client.ts";
-import { organization, workspaceDatabase } from "./schema.ts";
+import { workspaceDatabase, workspaceList } from "./schema.ts";
 import * as workspaceSchema from "./workspace-schema.ts";
 import { settings, workspaceIdentity } from "./workspace-schema.ts";
 
@@ -195,7 +195,8 @@ export function serversFromEnv(env: Record<string, string | undefined>, cwd = pr
 
 export type WorkspaceDirectory = ReturnType<typeof createWorkspaceDirectory>;
 
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+/** A transaction on the shared database. */
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 const errorText = (error: unknown) => {
   const e = error as { message?: string; cause?: { message?: string } };
@@ -256,18 +257,20 @@ export function createWorkspaceDirectory({
 
   /**
    * Make, migrate and record the workspace's database in its data region, unless it has one. The name and timezone typed
-   * at sign-up move into it (#214). Returns its map row.
+   * at sign-up move into it (#214), and fill writes its first login (#215). fill runs in the transaction that records the
+   * database: what it does in the shared database must go through tx, and is undone when anything here fails. What it
+   * writes in the workspace's database stays then, so it must be able to run again. Returns the map row.
    */
-  async function provision(workspaceId: string): Promise<WorkspaceRecord> {
+  async function provision(workspaceId: string, fill?: (db: WorkspaceDb, tx: Tx) => Promise<void>): Promise<WorkspaceRecord> {
     return (
       (await find(accounts, workspaceId)) ??
       locked(workspaceId, async (tx) => {
         const existing = await find(tx, workspaceId);
         if (existing) return existing;
         const [workspace] = await tx
-          .select({ region: organization.dataRegion, name: organization.name, timezone: organization.timezone })
-          .from(organization)
-          .where(eq(organization.id, workspaceId));
+          .select({ region: workspaceList.dataRegion, name: workspaceList.name, timezone: workspaceList.timezone })
+          .from(workspaceList)
+          .where(eq(workspaceList.id, workspaceId));
         if (!workspace) throw new Error(`No workspace ${workspaceId}.`);
         const { region, name, timezone } = workspace;
         if (name === null) throw new Error(`Workspace ${workspaceId} has no name to make its database with.`);
@@ -279,8 +282,9 @@ export function createWorkspaceDirectory({
         await db.insert(workspaceIdentity).values({ workspaceId }).onConflictDoNothing();
         await checkIdentity(db, workspaceId, databaseName);
         await db.insert(settings).values({ name, timezone }).onConflictDoNothing();
+        await fill?.(db, tx);
         // With the map row, so a try that fails before it still has them for the next one.
-        await tx.update(organization).set({ name: null, timezone: null }).where(eq(organization.id, workspaceId));
+        await tx.update(workspaceList).set({ name: null, timezone: null }).where(eq(workspaceList.id, workspaceId));
         const [record] = await tx.insert(workspaceDatabase).values({ workspaceId, region, databaseName }).returning();
         return record;
       })
@@ -296,9 +300,10 @@ export function createWorkspaceDirectory({
     return db;
   }
 
-  /** The workspace's own database, ready and migrated. A workspace with none is provisioned first. */
+  /** The workspace's own database, ready and migrated. Throws for a workspace with none: its email isn't verified yet. */
   async function open(workspaceId: string): Promise<WorkspaceDb> {
-    const record = (await find(accounts, workspaceId)) ?? (await provision(workspaceId));
+    const record = await find(accounts, workspaceId);
+    if (!record) throw new Error(`Workspace ${workspaceId} has no database.`);
     const key = `${record.workspaceId}/${record.region}/${record.databaseName}`;
     let opening = ready.get(key);
     if (!opening) {

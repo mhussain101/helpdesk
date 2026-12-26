@@ -1,21 +1,23 @@
 import { betterAuth } from "better-auth";
-import { APIError, createAuthEndpoint, createAuthMiddleware, getIP, getSessionFromCtx, isAPIError } from "better-auth/api";
+import { APIError, createAuthEndpoint, createAuthMiddleware, getIP, isAPIError } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
+import { verifyJWT } from "better-auth/crypto";
 import * as z from "zod";
 import { createMailer, type Mailer } from "@/lib/mailer";
 import { deployment } from "@/features/tenancy/site";
-import { staffLink } from "@/features/tenancy/links";
+import { workspaceLink } from "@/features/tenancy/links";
 import { createLeakedPasswords, fixedLeakedPasswords, LOCAL_LEAKED_PASSWORDS, type LeakedPasswords } from "@/lib/leaked-passwords";
-import { isNewestLink, rememberNewestLink } from "@/features/auth/verification-email";
-import { IDLE_SIGN_OUT_SECONDS } from "@/features/auth/session-cookie";
+import { rememberNewestLink } from "@/features/auth/verification-email";
+import { IDLE_SIGN_OUT_SECONDS, SIGN_UP_COOKIE_PREFIX } from "@/features/auth/session-cookie";
 import { clearWrongPasswords, countWrongPassword, isLocked, LOCKED_CODE } from "@/features/auth/lockout";
 import { countFailedSignIn, isIpBlocked, TOO_MANY_TRIES_CODE } from "@/features/auth/ip-limit";
 import { closeExpiredSessions, recordFailedSignIn, recordSessionEnd, recordSignIn, type RequestOrigin } from "@/features/auth/sign-in-audit";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
-import { organization } from "better-auth/plugins/organization";
 import type { Db } from "@/db/client";
 import * as schema from "@/db/schema";
+import * as workspaceSchema from "@/db/workspace-schema";
+import type { WorkspaceDb } from "@/db/workspaces";
 
 const DEV_SECRET = "dev-only-secret-change-me-in-production-0123456789";
 
@@ -61,7 +63,7 @@ export function verificationLink(token: string): string {
 }
 
 // A server-only endpoint has no web address: only server code (auth.api.openSession) can call it.
-// It opens a session for a user whose email link was just verified in the browser that signed up.
+// It opens a session for a staff member whose email link was just verified in the browser that signed up.
 const openSessionPlugin = {
   id: "open-session",
   endpoints: {
@@ -89,10 +91,6 @@ function leakedPasswordPlugin(leakedPasswords: LeakedPasswords) {
   };
 }
 
-// What a session can reach before its email is verified (#3 user story 25): reading itself, signing out,
-// and signing in or up again. Everything else under /api/auth is refused. Our pages are closed by requireUser.
-const OPEN_TO_UNVERIFIED = new Set(["/get-session", "/sign-out", "/sign-in/email", "/sign-up/email"]);
-
 function lockedError() {
   return new APIError("FORBIDDEN", { message: "This account is locked for now", code: LOCKED_CODE });
 }
@@ -103,50 +101,52 @@ function tooManyTriesError() {
 
 /**
  * The client's IP address, as Better Auth reads it (x-forwarded-for, which Vercel sets itself). Null if unknown:
- * then the per-IP limit doesn't apply. Server actions pass Next's request headers; tests may pass none.
+ * then the per-IP limits don't apply.
  */
-function clientIp(ctx: { request?: Request; headers?: Headers; context: { options: Parameters<typeof getIP>[1] } }) {
-  return getIP(ctx.request ?? ctx.headers ?? new Headers(), ctx.context.options);
+export function requestIp(headers: Headers): string | null {
+  return getIP(headers, {});
 }
 
-/** The client's IP address for a server action's request headers, read as clientIp reads it. Null if unknown. */
-export function requestIp(auth: Auth, headers: Headers): string | null {
-  return getIP(headers, auth.options);
-}
-
-/** Where a request came from, for the sign-in audit rows (#43). */
-function requestOrigin(ctx: Parameters<typeof clientIp>[0]): RequestOrigin {
-  return { ipAddress: clientIp(ctx), userAgent: (ctx.headers ?? ctx.request?.headers)?.get("user-agent") || null };
-}
-
-async function refuseUnverifiedSession(ctx: Parameters<typeof getSessionFromCtx>[0] & { path: string }) {
-  if (OPEN_TO_UNVERIFIED.has(ctx.path)) return;
-  const current = await getSessionFromCtx(ctx, { disableRefresh: true });
-  if (current && !current.user.emailVerified) {
-    throw new APIError("FORBIDDEN", { message: "Verify your email address first", code: "EMAIL_NOT_VERIFIED" });
-  }
+/** Where a request came from, for the sign-in audit rows (#43). Server actions pass Next's request headers; tests may pass none. */
+function requestOrigin(ctx: { request?: Request; headers?: Headers }): RequestOrigin {
+  const headers = ctx.request?.headers ?? ctx.headers ?? new Headers();
+  return { ipAddress: requestIp(headers), userAgent: headers.get("user-agent") || null };
 }
 
 /**
  * nextjs: false for tests that call the auth API outside a Next.js request.
- * leakedPasswords: defaults to the fixed local list; getAuth passes Have I Been Pwned on Vercel.
+ * leakedPasswords: defaults to the fixed local list; the app passes Have I Been Pwned on Vercel.
+ */
+type Options = { mailer: Mailer; nextjs?: boolean; leakedPasswords?: LeakedPasswords };
+
+/** What both kinds of login share. */
+const common = () => ({
+  baseURL: appUrl(),
+  secret: secret(),
+  trustedOrigins: trustedOrigins(),
+  // Idle sign-out (#13): each request at least 5 minutes after the last refresh restarts the 12 hours, so a
+  // session ends between 11h55m and 12h after its last activity. src/proxy.ts rolls the browser's cookie too.
+  session: { expiresIn: IDLE_SIGN_OUT_SECONDS, updateAge: SESSION_REFRESH_SECONDS },
+});
+
+/**
+ * The staff logins of one workspace, in its own database (#215, ADR-0010): sign-in, lockout, password reset, sessions and
+ * their history. A login is only ever made by verifying a sign-up (features/auth/verification), never here.
+ * accounts: the shared database, for the limit per IP and the workspace's subdomain of the day.
  */
 export function createAuth(
-  db: Db,
+  db: WorkspaceDb,
   {
+    accounts,
+    workspaceId,
     mailer,
     nextjs = true,
     leakedPasswords = fixedLeakedPasswords(LOCAL_LEAKED_PASSWORDS),
-  }: { mailer: Mailer; nextjs?: boolean; leakedPasswords?: LeakedPasswords },
+  }: Options & { accounts: Db; workspaceId: string },
 ) {
   return betterAuth({
-    baseURL: appUrl(),
-    secret: secret(),
-    trustedOrigins: trustedOrigins(),
-    database: drizzleAdapter(db, { provider: "pg", schema }),
-    // Idle sign-out (#13): each request at least 5 minutes after the last refresh restarts the 12 hours, so a
-    // session ends between 11h55m and 12h after its last activity. src/proxy.ts rolls the browser's cookie too.
-    session: { expiresIn: IDLE_SIGN_OUT_SECONDS, updateAge: SESSION_REFRESH_SECONDS },
+    ...common(),
+    database: drizzleAdapter(db, { provider: "pg", schema: workspaceSchema }),
     // Sign-in audit rows (#43): every session opened, however it was opened, and every session ended.
     databaseHooks: {
       session: {
@@ -170,18 +170,17 @@ export function createAuth(
         },
       },
     },
-    // Sign-in works before verification, but opens only a restricted session: requireUser sends such a
-    // person to the holding page, and unverifiedSessionGuard closes the rest of /api/auth to them.
-    // Sign-up itself opens no session (autoSignIn: false).
+    // Better Auth never sets it: a login is given its role when it is made.
+    user: { additionalFields: { role: { type: "string", required: true, input: false } } },
     emailAndPassword: {
       enabled: true,
-      autoSignIn: false,
+      disableSignUp: true,
       // Forgot password (#10, IAM-01): a 60-minute single-use link; a reset signs out every session.
       resetPasswordTokenExpiresIn: RESET_LINK_SECONDS,
       revokeSessionsOnPasswordReset: true,
       async sendResetPassword({ user, token }) {
-        // At the person's own subdomain (#78).
-        const link = await staffLink(db, { userId: user.id }, `/reset-password?token=${encodeURIComponent(token)}`);
+        // At the workspace's own subdomain (#78).
+        const link = await workspaceLink(accounts, workspaceId, `/reset-password?token=${encodeURIComponent(token)}`);
         await mailer.send({
           to: user.email,
           subject: "Reset your password",
@@ -190,23 +189,18 @@ export function createAuth(
         });
       },
     },
-    // Closed to browsers. Resending goes through resendVerificationEmail, which applies D82's wait and daily limit.
-    // Password reset goes through features/auth/password-reset, which applies our password rule.
-    disabledPaths: ["/send-verification-email", "/request-password-reset", "/reset-password"],
+    // Closed to browsers. Password reset goes through features/auth/password-reset, which applies our password rule.
+    // Signing up and verifying are the root site's (createSignUpAuth).
+    disabledPaths: ["/sign-up/email", "/verify-email", "/send-verification-email", "/request-password-reset", "/reset-password"],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
-        await refuseUnverifiedSession(ctx);
-        // Only the newest verification email's link works (#5). Covers our /verify-email page and Better Auth's own.
-        if (ctx.path === "/verify-email" && typeof ctx.query?.token === "string" && !(await isNewestLink(db, ctx.query.token))) {
-          throw new APIError("UNAUTHORIZED", { message: "A newer link was sent", code: "INVALID_TOKEN" });
-        }
         if (ctx.path !== "/sign-in/email") return;
+        const origin = requestOrigin(ctx);
         // Per-IP limit (#12): an IP with 20 failures in its window is refused, whatever the account.
-        const ip = clientIp(ctx);
-        if (ip && (await isIpBlocked(db, ip))) throw tooManyTriesError();
+        if (origin.ipAddress && (await isIpBlocked(accounts, origin.ipAddress))) throw tooManyTriesError();
         // Lockout (#11): a locked account is refused before the password is even checked.
         if (typeof ctx.body?.email === "string" && (await isLocked(db, ctx.body.email.toLowerCase()))) {
-          await recordFailedSignIn(db, { email: ctx.body.email.toLowerCase(), event: "locked", ...requestOrigin(ctx) });
+          await recordFailedSignIn(db, { email: ctx.body.email.toLowerCase(), event: "locked", ...origin });
           throw lockedError();
         }
       }),
@@ -218,17 +212,46 @@ export function createAuth(
           return;
         }
         // A wrong email or password. (Attempts refused by the before hook never get here, so aren't counted.)
-        const ip = clientIp(ctx);
-        if (ip) await countFailedSignIn(db, ip);
-        await recordFailedSignIn(db, { email, event: "wrong-password", ...requestOrigin(ctx) });
+        const origin = requestOrigin(ctx);
+        if (origin.ipAddress) await countFailedSignIn(accounts, origin.ipAddress);
+        await recordFailedSignIn(db, { email, event: "wrong-password", ...origin });
         // The 5th wrong password in a row locks the account, and already says so.
-        if (await countWrongPassword({ db, mailer, resetPageLink: await staffLink(db, { email }, "/forgot-password") }, email)) throw lockedError();
+        const resetPageLink = await workspaceLink(accounts, workspaceId, "/forgot-password");
+        if (await countWrongPassword({ db, mailer, resetPageLink }, email)) throw lockedError();
       }),
     },
+    plugins: [
+      openSessionPlugin,
+      leakedPasswordPlugin(leakedPasswords),
+      // Must stay last: lets server actions set the sign-in cookie.
+      ...(nextjs ? [nextCookies()] : []),
+    ],
+  });
+}
+
+export type Auth = ReturnType<typeof createAuth>;
+
+/**
+ * Unfinished sign-ups, in the shared database until #216 makes them stand alone: the sign-up itself, its verification
+ * email, and the restricted session that signing in before verifying opens, which reaches only the holding page. It has
+ * no lockout, password reset or sign-in history (baseline §1m). Only server code calls it: no web address leads here.
+ */
+export function createSignUpAuth(
+  db: Db,
+  { mailer, nextjs = true, leakedPasswords = fixedLeakedPasswords(LOCAL_LEAKED_PASSWORDS) }: Options,
+) {
+  return betterAuth({
+    ...common(),
+    database: drizzleAdapter(db, { provider: "pg", schema }),
+    // Its own cookie, so a restricted session and a staff member's never take each other's place in a browser.
+    advanced: { cookiePrefix: SIGN_UP_COOKIE_PREFIX },
+    // Which workspace the sign-up holds (features/auth/sign-up).
+    user: { additionalFields: { workspaceId: { type: "string", required: false } } },
+    // Sign-up itself opens no session.
+    emailAndPassword: { enabled: true, autoSignIn: false },
     emailVerification: {
       sendOnSignUp: true,
       expiresIn: VERIFICATION_LINK_SECONDS,
-      autoSignInAfterVerification: false,
       async sendVerificationEmail({ user, token }) {
         await mailer.send({
           to: user.email,
@@ -240,25 +263,38 @@ export function createAuth(
       },
     },
     plugins: [
-      openSessionPlugin,
       leakedPasswordPlugin(leakedPasswords),
-      // Workspaces. Only the sign-up flow creates them (as a server action), never the browser.
-      organization({ allowUserToCreateOrganization: false }),
-      // Must stay last: lets server actions set the sign-in cookie.
+      // Must stay last, as above.
       ...(nextjs ? [nextCookies()] : []),
     ],
   });
 }
 
-export type Auth = ReturnType<typeof createAuth>;
+export type SignUpAuth = ReturnType<typeof createSignUpAuth>;
 
-const globalForAuth = globalThis as unknown as { helpdeskAuth?: Promise<Auth> };
+/** Who a verification link names, if we signed it and its 24 hours aren't over; else null. Using it up is verifyLink's. */
+export async function readVerificationToken(token: string): Promise<{ userId: string; email: string } | null> {
+  const payload = await verifyJWT<{ userId?: unknown; email?: unknown }>(token, secret());
+  return typeof payload?.userId === "string" && typeof payload.email === "string" ? { userId: payload.userId, email: payload.email } : null;
+}
 
-export function getAuth(): Promise<Auth> {
-  if (!globalForAuth.helpdeskAuth) {
-    globalForAuth.helpdeskAuth = import("@/db/client").then(async ({ getDb }) =>
-      createAuth(await getDb(), { mailer: createMailer(), leakedPasswords: createLeakedPasswords() }),
-    );
+const globalForAuth = globalThis as unknown as { helpdeskSignUpAuth?: Promise<SignUpAuth>; helpdeskStaffAuth?: WeakMap<WorkspaceDb, Auth> };
+
+export function getSignUpAuth(): Promise<SignUpAuth> {
+  globalForAuth.helpdeskSignUpAuth ??= import("@/db/client").then(async ({ getDb }) =>
+    createSignUpAuth(await getDb(), { mailer: createMailer(), leakedPasswords: createLeakedPasswords() }),
+  );
+  return globalForAuth.helpdeskSignUpAuth;
+}
+
+/** This workspace's staff logins: one instance per workspace, kept for as long as its open database is. */
+export async function getStaffAuth(workspace: { id: string; db: WorkspaceDb }): Promise<Auth> {
+  const kept = (globalForAuth.helpdeskStaffAuth ??= new WeakMap());
+  let auth = kept.get(workspace.db);
+  if (!auth) {
+    const accounts = await import("@/db/client").then(({ getDb }) => getDb());
+    auth = createAuth(workspace.db, { accounts, workspaceId: workspace.id, mailer: createMailer(), leakedPasswords: createLeakedPasswords() });
+    kept.set(workspace.db, auth);
   }
-  return globalForAuth.helpdeskAuth;
+  return auth;
 }

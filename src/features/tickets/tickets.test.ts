@@ -3,9 +3,9 @@
 import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
-import { member, organization, user } from "@/db/schema";
 import { customer, message, ticket, ticketCounter, ticketEvent } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
+import { makeWorkspace } from "@/test/workspaces";
 import {
   addMessage,
   changeCustomer,
@@ -42,24 +42,13 @@ let staff: StaffMember[];
 
 beforeEach(async () => {
   accounts = await createPgliteDb("memory://");
-  await accounts.insert(organization).values([
-    { id: "w-acme", name: "Acme", slug: "acme" },
-    { id: "w-bolt", name: "Bolt", slug: "bolt" },
-  ]);
-  await accounts.insert(user).values([
-    { id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" },
-    { id: "u-ben", name: "Ben Ode", email: "ben@example.com", firstName: "Ben", surname: "Ode" },
-    { id: "u-bolt", name: "Bo Lt", email: "bo@example.com", firstName: "Bo", surname: "Lt" },
-  ]);
-  await accounts.insert(member).values([
-    { id: "m-1", organizationId: "w-acme", userId: "u-aisha", role: "owner" },
-    { id: "m-2", organizationId: "w-acme", userId: "u-ben", role: "member" },
-    { id: "m-3", organizationId: "w-bolt", userId: "u-bolt", role: "owner" },
-  ]);
   const workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
-  acme = await workspaces.open("w-acme");
-  bolt = await workspaces.open("w-bolt");
-  staff = await workspaceStaff(accounts, "w-acme");
+  acme = await makeWorkspace({ accounts, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [
+    { id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" },
+    { id: "u-ben", name: "Ben Ode", email: "ben@example.com", firstName: "Ben", surname: "Ode", role: "member" },
+  ]);
+  bolt = await makeWorkspace({ accounts, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-bolt", name: "Bo Lt", email: "bo@example.com", firstName: "Bo", surname: "Lt" }]);
+  staff = await workspaceStaff(acme);
 });
 
 const blank: NewTicketInput = {

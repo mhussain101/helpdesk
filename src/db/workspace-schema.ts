@@ -1,5 +1,5 @@
 // Tables of a workspace database (ADR-0002): one Postgres database per workspace, for its name and settings, its
-// customers, tickets, messages and history. The accounts database's tables are in schema.ts. After changing this file run
+// staff's logins, its customers, tickets, messages and history. The shared database's tables are in schema.ts. After changing this file run
 // `npm run db:generate:workspace` and commit the new file in drizzle-workspace/.
 // Imports here carry their .ts extension: scripts/migrate.mts loads this file with plain Node.
 import { sql, type SQL } from "drizzle-orm";
@@ -46,8 +46,122 @@ export const settings = pgTable(
   (t) => [check("settings_one_row", sql`${t.one}`)],
 );
 
-// The workspace's customers (#82, baseline §1d): the people who ask for help. Staff are logins in the accounts
-// database and are never customers here. The email is stored in lower case and is unique in the workspace ignoring
+// Staff logins (#215, ADR-0010): user, session, account and verification follow the layout Better Auth expects. A login
+// belongs to this workspace alone; the same email at another workspace is another login, in that one's database. Each is
+// written once its email is verified, so everyone here is verified.
+export const user = pgTable("user", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull(),
+  image: text("image"),
+  /** "owner"; admins and agents come in Release 4. */
+  role: text("role").notNull(),
+  // Lockout (#11): wrong passwords in a row, and when a lock ends. Kept by features/auth/lockout.
+  failedSignIns: integer("failed_sign_ins").notNull().default(0),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  // Onboarding (#77, baseline §1e): asked after verifying, kept by features/onboarding. name above becomes
+  // "<first name> <surname>" once given. phone: one international form, e.g. +442079460000, or none.
+  // phoneAnswered: the phone step was answered or skipped. onboardedAt: the last step was done; until then the
+  // app is closed to this person.
+  firstName: text("first_name"),
+  surname: text("surname"),
+  phone: text("phone"),
+  phoneAnswered: boolean("phone_answered").notNull().default(false),
+  onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
+  /** The switch in "Your details" (#154): whether they are emailed about new tickets, customers' replies and bounces. */
+  ticketEmails: boolean("ticket_emails").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+const staffId = () =>
+  text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" });
+
+export const session = pgTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    token: text("token").notNull().unique(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    userId: staffId(),
+  },
+  (t) => [index("session_user_id_idx").on(t.userId)],
+);
+
+export const account = pgTable(
+  "account",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: staffId(),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("account_user_id_idx").on(t.userId)],
+);
+
+export const verification = pgTable(
+  "verification",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("verification_identifier_idx").on(t.identifier)],
+);
+
+// Sign-in audit rows (#43, D8, D9): each sign-in, failed sign-in and sign-out of a staff member. Kept by
+// features/auth/sign-in-audit, until Release 10 sets a retention period. userAgent is kept as the browser sent it; the
+// page names the browser when it reads it.
+// sessionId: the session a sign-in opened or a sign-out ended (none for a failed sign-in). A session ends only once.
+export const signInEvent = pgTable(
+  "sign_in_event",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    userId: staffId(),
+    event: text("event").notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    sessionId: text("session_id"),
+  },
+  (t) => [
+    index("sign_in_event_user_id_at_idx").on(t.userId, t.at),
+    uniqueIndex("sign_in_event_one_end_per_session").on(t.sessionId).where(sql`event <> 'signed-in'`),
+  ],
+);
+
+// The hand-over after email verification (#78): the browser that signed up verifies on the root site, and its sign-in
+// moves to the workspace's subdomain through a one-time link. Only the SHA-256 hash of the link's token is kept. It
+// works once, for 60 seconds, in the browser it was made for (the same user agent), at this workspace's subdomain.
+export const signInHandover = pgTable("sign_in_handover", {
+  tokenHash: text("token_hash").primaryKey(),
+  userId: staffId(),
+  userAgent: text("user_agent"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+});
+
+// The workspace's customers (#82, baseline §1d): the people who ask for help. Staff are the logins above and
+// are never customers here. The email is stored in lower case and is unique in the workspace ignoring
 // case, so two requests adding the same person at once can't both succeed; the same email in another workspace's
 // database is another person.
 export const customer = pgTable(
@@ -103,9 +217,9 @@ const SYMBOLS =
 export const wordsOf = (column: unknown): SQL =>
   sql`to_tsvector('simple', regexp_replace(${column}, ${sql.raw(`'${SYMBOLS}'`)}, ' ', 'g'))`;
 
-// A customer's request (#84, baseline §1d). Staff are logins in the accounts database, so the assignee and the staff
-// member who made it are user IDs from there, with no foreign key across databases; the app checks they belong to
-// this workspace. Where a staff member's ID says who did something (created by, added by, a history line's actor),
+// A customer's request (#84, baseline §1d). The assignee and the staff member who made it are IDs of staff logins (user),
+// with no foreign key yet: a workspace from before #215 has its tickets here before its logins (#220). The app checks
+// that they belong to this workspace. Where a staff member's ID says who did something (created by, added by, a history line's actor),
 // none means ChatNow itself, for the sample ticket (#90), or the customer, for a ticket they sent themselves (#144).
 export const ticket = pgTable(
   "ticket",

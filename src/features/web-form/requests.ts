@@ -5,7 +5,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { organization } from "@/db/schema";
+import { workspaceList } from "@/db/schema";
 import { customer, heldMessage, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { ticketFromHeld } from "@/features/held-messages/held-messages";
@@ -199,9 +199,9 @@ export async function sendLateConfirmEmails(
   const ids = (await deps.workspaces.all()).map(({ workspaceId }) => workspaceId);
   if (ids.length === 0) return 0;
   const found = await deps.accounts
-    .select({ id: organization.id, slug: organization.slug })
-    .from(organization)
-    .where(inArray(organization.id, ids));
+    .select({ id: workspaceList.id, slug: workspaceList.slug })
+    .from(workspaceList)
+    .where(inArray(workspaceList.id, ids));
   for (const { id: workspaceId, slug } of found) {
     try {
       const db = await deps.workspaces.open(workspaceId);

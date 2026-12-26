@@ -15,7 +15,7 @@ branch there, as in Frankfurt. A deployment without that setting, or with it poi
 while building, so UK data never goes to the EU instead. Locally a UK workspace is a folder in `.data/workspaces-uk`.
 
 The integration tests cover the rest: any other region is refused with "Choose a data region from the list" and
-creates nothing; a sign-up with an email that already has an account keeps its region when changed to a new address;
+creates nothing; a sign-up with an email that already has an unfinished one keeps its region when changed to a new address;
 a missing UK connection makes nothing in EU, and stops the deployment. They also cover every country on the two lists, a
 third region added to the list of regions, and that no other source file names a region.
 
@@ -56,7 +56,7 @@ Steps:
    emailed link and go through "Set up your helpdesk" to the inbox.
 2. In Neon, open the Frankfurt project, choose the preview's branch (`preview/<git branch>`) and, in its SQL Editor on
    `neondb`, run
-   `select o.slug, o.data_region, d.region, d.database_name from organization o join workspace_database d on d.workspace_id = o.id where o.slug = 'qa-r{N}-tc9402';`
+   `select o.slug, o.data_region, d.region, d.database_name from workspace o join workspace_database d on d.workspace_id = o.id where o.slug = 'qa-r{N}-tc9402';`
 3. Open that branch's Databases tab.
 4. Open the London project, choose its branch with the same name, and open its Databases tab.
 5. In the London project, open the `main` branch's Databases tab.
@@ -68,7 +68,8 @@ doesn't list that database. Step 4 lists it. Step 5 doesn't.
 Type: Manual only
 
 Preconditions: Owner only, with access to the Frankfurt Neon project. The PR's Vercel preview, and the email and password
-of an owner whose workspace was made before this PR (the preview's branch holds a copy of production's accounts).
+of an owner whose workspace was made before this PR (the preview's branch holds a copy of production's accounts). Not before #220 has moved the logins from before #215: until then they can't
+sign in.
 
 Steps:
 1. On the preview, sign in as that owner and open the inbox.

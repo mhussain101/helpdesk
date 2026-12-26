@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
 import { deployment } from "@/features/tenancy/site";
 import { requirePublicWorkspace } from "@/features/workspaces/public-workspace";
-import { getAuth, requestIp } from "@/lib/auth";
+import { requestIp } from "@/lib/auth";
 import { createMailer } from "@/lib/mailer";
 import { createBotCheck } from "./bot-check";
 import { REQUEST_COOKIE, type SentRequest } from "./request-cookie";
@@ -38,7 +38,7 @@ export async function sendRequestAction(prev: RequestState, formData: FormData):
     workspace,
     mailer: createMailer(),
     accounts: await getDb(),
-    ip: requestIp(await getAuth(), await headers()),
+    ip: requestIp(await headers()),
     botCheck: createBotCheck(),
   };
   const botCheck = field("botCheck");

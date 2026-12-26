@@ -1,14 +1,15 @@
-// Sign-up with an email that already has an account (#6). Nothing on screen differs from a new sign-up; the
+// Sign-up with an email that already has an unfinished sign-up (#6; one with a verified login makes a sign-up of its
+// own since #215, and #216 lets every sign-up stand alone). Nothing on screen differs from a new sign-up; the
 // address is emailed "You already have an account" instead, under the holding page's wait and daily limit.
 import type { Db } from "@/db/client";
-import { staffLink } from "@/features/tenancy/links";
+import { signUpLink } from "@/features/tenancy/links";
 import type { Mail, Mailer } from "@/lib/mailer";
 import { claimEmailSend, type ClaimResult } from "./verification-email";
 
-/** Its links open the account's own subdomain (#78). */
+/** Its links open the subdomain that sign-up holds (#78). */
 export async function existingAccountEmail(db: Db, to: string): Promise<Mail> {
-  const signIn = await staffLink(db, { email: to }, `/sign-in?email=${encodeURIComponent(to)}`);
-  const reset = await staffLink(db, { email: to }, "/forgot-password");
+  const signIn = await signUpLink(db, to, `/sign-in?email=${encodeURIComponent(to)}`);
+  const reset = await signUpLink(db, to, "/forgot-password");
   return {
     to,
     subject: "You already have an account",

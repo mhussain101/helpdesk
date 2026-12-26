@@ -8,11 +8,12 @@
 // Both of the holding page's email-sending presses fall under the per-IP limit of 5 an hour (#45, D87).
 import { and, eq, getTableColumns, lt, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { account, keptSignUpForm, member, pendingVerification, user, verificationEmail } from "@/db/schema";
-import type { Auth } from "@/lib/auth";
+import { keptSignUpForm, pendingVerification, user, verificationEmail } from "@/db/schema";
+import type { SignUpAuth } from "@/lib/auth";
 import type { Mailer } from "@/lib/mailer";
 import { isUniqueViolation } from "./address-availability";
 import { resendExistingAccountEmail } from "./existing-account";
+import { signUpFromForm } from "./kept-forms";
 import { signUpInput } from "./sign-up";
 import { countHoldingPagePress, isHoldingPageIpBlocked } from "./holding-page-ip-limit";
 import { NO_LINK_YET, claimEmailSend, resendVerificationEmail, type ResendResult } from "./verification-email";
@@ -28,7 +29,7 @@ export const SAME_ADDRESS = "This is the address we already have. Change it, or 
 export type HoldingPagePerson = { userId: string; existingAccount: boolean; keptFormId?: string };
 
 /** ip: the client's IP address, for the per-IP limit (#45). Null if unknown: then the limit doesn't apply. */
-type Deps = { auth: Auth; db: Db; mailer: Mailer; ip?: string | null };
+type Deps = { auth: SignUpAuth; db: Db; mailer: Mailer; ip?: string | null };
 
 const ipBlocked = (deps: Deps) => (deps.ip ? isHoldingPageIpBlocked(deps.db, deps.ip) : Promise.resolve(false));
 const countPress = async (deps: Deps) => {
@@ -176,31 +177,15 @@ async function changeKeptFormEmail(deps: Deps, person: HoldingPagePerson, email:
     return { ok: true, email };
   }
 
-  const userId = crypto.randomUUID();
   try {
     // The address's claim: the unique email picks one winner if someone signs up with it at the same moment.
-    await deps.db.insert(user).values({ id: userId, email, name: email.split("@")[0], createdAt: form.createdAt, updatedAt: new Date() });
+    await signUpFromForm(deps.db, form, { email, emailChanges: counted.emailChanges });
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;
     // It has an account after all: the kept form already shows it.
     await resendExistingAccountEmail(deps, email);
     return { ok: true, email };
   }
-  await deps.db.insert(account).values({
-    id: crypto.randomUUID(),
-    accountId: userId,
-    providerId: "credential",
-    userId,
-    password: form.passwordHash,
-  });
-  await deps.db.insert(member).values({ id: crypto.randomUUID(), organizationId: form.organizationId, userId, role: "owner" });
-  // No link yet: the one below is the first. The changes so far carry over.
-  await deps.db.insert(verificationEmail).values({ userId, latestTokenHash: NO_LINK_YET, emailChanges: counted.emailChanges });
-  await deps.db
-    .update(pendingVerification)
-    .set({ userId, existingAccount: false })
-    .where(eq(pendingVerification.id, form.pendingVerificationId));
-  await deps.db.delete(keptSignUpForm).where(eq(keptSignUpForm.pendingVerificationId, form.pendingVerificationId));
 
   if ((await claimEmailSend(deps.db, email)).status === "sent") {
     await deps.auth.api.sendVerificationEmail({ body: { email } });
@@ -228,7 +213,7 @@ async function resendTo(deps: Deps, person: HoldingPagePerson): Promise<ResendRe
     .from(user)
     .leftJoin(verificationEmail, eq(verificationEmail.userId, user.id))
     .where(eq(user.id, person.userId));
-  if (!row) throw new Error("No such user");
+  if (!row) return { status: "verified" };
   if (person.existingAccount) return resendExistingAccountEmail(deps, (await keptForm(deps.db, person))?.shownEmail ?? row.email);
   if (row.verified) return { status: "verified" };
   if (row.shownEmail) return resendExistingAccountEmail(deps, row.shownEmail);

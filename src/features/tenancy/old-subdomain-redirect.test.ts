@@ -3,7 +3,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
-import { organization, subdomainChange } from "@/db/schema";
+import { subdomainChange, workspaceList } from "@/db/schema";
 import { oldSubdomainRedirect } from "./old-subdomain-redirect";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -11,7 +11,7 @@ let db: Db;
 
 beforeAll(async () => {
   db = await createPgliteDb("memory://");
-  await db.insert(organization).values({ id: "w-acme", name: "Acme", slug: "acme-help" });
+  await db.insert(workspaceList).values({ id: "w-acme", name: "Acme", slug: "acme-help", dataRegion: "eu" });
   await db.insert(subdomainChange).values([
     { workspaceId: "w-acme", oldSubdomain: "acme", changedAt: new Date(Date.now() - 89 * DAY) },
     { workspaceId: "w-acme", oldSubdomain: "acme-old", changedAt: new Date(Date.now() - 90 * DAY) },

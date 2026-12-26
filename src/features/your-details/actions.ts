@@ -1,7 +1,6 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { getDb } from "@/db/client";
 import { requireUser } from "@/features/auth/current-user";
 import { saveDetails, type DetailsErrors } from "./your-details";
 
@@ -19,7 +18,7 @@ export async function saveDetailsAction(_prev: DetailsState, formData: FormData)
     number: String(formData.get("number") ?? ""),
     ticketEmails: formData.get("ticketEmails") === "on",
   };
-  const result = await saveDetails(await getDb(), person.id, values);
+  const result = await saveDetails(person.workspace.db, person.id, values);
   if (!result.ok) return { values, fieldErrors: result.fieldErrors, saved: false };
   refresh();
   return { values, fieldErrors: {}, saved: true };

@@ -4,9 +4,9 @@ Release: R1b · Requirements: D8, D9, baseline §1b (sign-in audit rows)
 Every sign-in, failed sign-in and sign-out is recorded with its time, IP address and browser: "Signed in" (password,
 the verification link, or the sign-in after a password reset), "Wrong password", "Sign-in refused: account locked",
 "Signed out", "Signed out after 12 hours idle" and "Signed out: password reset". A wrong password for an email with no
-account writes nothing. "Your recent sign-ins", in the avatar menu (#80), shows the signed-in person's own last 10,
-newest first, with times in the workspace timezone. The integration tests cover every event through the real paths,
-the 12 hours idle with a fake clock, the reset, the limit of 10 and that no one sees another person's events.
+login at that workspace writes nothing. "Your recent sign-ins", in the avatar menu (#80), shows the signed-in person's own last 10,
+newest first, with times in the workspace timezone: those at this workspace only, whatever their email does at another (#215). The integration tests cover every event through the real paths,
+the 12 hours idle with a fake clock, the reset, the limit of 10 that no one sees another person's events, and one email's logins at two workspaces.
 
 ## TC-43-01 — The avatar menu links to your recent sign-ins, which lists sign-ins, a wrong password and a sign-out, newest first
 Type: Playwright

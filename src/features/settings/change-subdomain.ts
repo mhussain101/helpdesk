@@ -2,9 +2,11 @@
 // password. It takes effect at once: everyone is signed out, and the built-in address changes with it. What becomes of
 // the subdomain left behind is in features/tenancy/old-subdomains. As workspace-settings, each function that takes the
 // signed-in staff member answers null to anyone but the owner.
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { member, organization, subdomainChange, user } from "@/db/schema";
+import { subdomainChange, workspaceList } from "@/db/schema";
+import { user } from "@/db/workspace-schema";
+import type { WorkspaceDb } from "@/db/workspaces";
 import { staffName } from "@/features/app-frame/staff-name";
 import { addressAvailability, addressDomain, isUniqueViolation } from "@/features/auth/address-availability";
 import { confirmPassword, type ConfirmPasswordDeps } from "@/features/auth/confirm-password";
@@ -17,7 +19,7 @@ import { isOwner, type StaffInWorkspace } from "@/features/workspaces/workspaces
 import type { Mailer } from "@/lib/mailer";
 
 /** Who is asking, and in which workspace: what these functions need of a StaffInWorkspace. */
-type Asking = { staff: StaffInWorkspace["staff"]; workspace: Pick<StaffInWorkspace["workspace"], "id" | "name" | "timezone"> };
+type Asking = Pick<StaffInWorkspace, "staff" | "db"> & { workspace: Pick<StaffInWorkspace["workspace"], "id" | "name" | "timezone"> };
 
 const CHANGES = 2;
 const CHANGES_WITHIN_MS = 30 * 24 * 60 * 60 * 1000;
@@ -49,7 +51,7 @@ export async function newSubdomainError(db: Db, { staff, workspace }: Asking, su
 async function subdomainError(db: Db, workspaceId: string, subdomain: string): Promise<string | null> {
   const problem = checkAddress(subdomain);
   if (problem) return problem;
-  const [own] = await db.select({ slug: organization.slug }).from(organization).where(eq(organization.id, workspaceId));
+  const [own] = await db.select({ slug: workspaceList.slug }).from(workspaceList).where(eq(workspaceList.id, workspaceId));
   if (own?.slug === subdomain) return SAME_SUBDOMAIN;
   return (await addressAvailability(db, subdomain, workspaceId)) === "taken" ? TAKEN : null;
 }
@@ -73,36 +75,36 @@ export async function changeSubdomain(
 ): Promise<ChangeSubdomainResult | null> {
   const { staff, workspace } = asking;
   if (!isOwner(staff)) return null;
-  const changeableOn = await subdomainChangeableOn(deps.db, asking, now);
+  const changeableOn = await subdomainChangeableOn(deps.accounts, asking, now);
   if (changeableOn) return { ok: false, changeableOn };
 
   const to = raw.subdomain.trim();
   const fieldErrors: ChangeSubdomainErrors = {};
-  const badSubdomain = await subdomainError(deps.db, workspace.id, to);
+  const badSubdomain = await subdomainError(deps.accounts, workspace.id, to);
   if (badSubdomain) fieldErrors.subdomain = badSubdomain;
   if (!raw.password) fieldErrors.password = NO_PASSWORD;
   else {
-    const given = await confirmPassword(deps, staff, raw.password);
+    const given = await confirmPassword(deps, asking, raw.password);
     if (given === "locked") return { ok: false, problem: LOCKED };
     if (given === "wrong") fieldErrors.password = WRONG_PASSWORD;
   }
   if (Object.keys(fieldErrors).length > 0) return { ok: false, fieldErrors };
 
+  let result: ChangeSubdomainResult;
   try {
-    return await deps.db.transaction(async (tx): Promise<ChangeSubdomainResult> => {
+    result = await deps.accounts.transaction(async (tx): Promise<ChangeSubdomainResult> => {
       // Locked, so of two changes at once the second waits and is counted against the first.
       const [current] = await tx
-        .select({ slug: organization.slug })
-        .from(organization)
-        .where(eq(organization.id, workspace.id))
+        .select({ slug: workspaceList.slug })
+        .from(workspaceList)
+        .where(eq(workspaceList.id, workspace.id))
         .for("update");
       const usedUp = await subdomainChangeableOn(tx, asking, now);
       if (usedUp) return { ok: false, changeableOn: usedUp };
       const error = await subdomainError(tx, workspace.id, to);
       if (error) return { ok: false, fieldErrors: { subdomain: error } };
-      await tx.update(organization).set({ slug: to }).where(eq(organization.id, workspace.id));
+      await tx.update(workspaceList).set({ slug: to }).where(eq(workspaceList.id, workspace.id));
       await tx.insert(subdomainChange).values({ workspaceId: workspace.id, oldSubdomain: current.slug, changedAt: now });
-      await endWorkspaceSessions(tx, workspace.id);
       return { ok: true, changed: { workspaceId: workspace.id, workspaceName: workspace.name, from: current.slug, to, by: staffName(staff) } };
     });
   } catch (error) {
@@ -110,15 +112,15 @@ export async function changeSubdomain(
     if (isUniqueViolation(error)) return { ok: false, fieldErrors: { subdomain: TAKEN } };
     throw error;
   }
+  // In the workspace's own database (#215), so once the change is saved. One missed here opens nothing: nobody is signed
+  // in at a subdomain its workspace has left.
+  if (result.ok) await endWorkspaceSessions(asking.db);
+  return result;
 }
 
 /** Emails every staff member that the subdomain changed. Never throws: one that can't go is logged, and the rest still go. */
-export async function sendSubdomainChanged({ db, mailer }: { db: Db; mailer: Mailer }, changed: SubdomainChanged): Promise<void> {
-  const staff = await db
-    .select({ email: user.email })
-    .from(member)
-    .innerJoin(user, eq(user.id, member.userId))
-    .where(and(eq(member.organizationId, changed.workspaceId), eq(user.emailVerified, true)));
+export async function sendSubdomainChanged({ db, mailer }: { db: WorkspaceDb; mailer: Mailer }, changed: SubdomainChanged): Promise<void> {
+  const staff = await db.select({ email: user.email }).from(user);
   const content = changedEmail(changed);
   for (const { email } of staff) {
     try {

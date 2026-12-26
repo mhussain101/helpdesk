@@ -60,20 +60,21 @@ Expected: Each change shows the new address on "Check your email" and sends it a
 "Change email address" button is gone and the page says "You've changed the address 3 times. To use another
 address, sign up again.". Step 4 goes straight back to "Check your email".
 
-## TC-42-04 — Changing to an address that already has an account looks the same and changes no one
+## TC-42-04 — Changing to an address that already has an unfinished sign-up looks the same and changes no one
 Type: Manual only
 
-Preconditions: A verified account on an address you can read, E (e.g. from TC-42-01). A fresh address F.
+Preconditions: A sign-up in your normal window with a fresh address you can read, E, whose emailed link you haven't
+opened (an email with only verified logins counts as new since #215). A fresh address F.
 Workspace name qa-r{N}-tc4204. More than a minute since E was last emailed.
 
 Steps:
 1. In a private window, sign up with F.
 2. Change the address to E.
 3. Open E's inbox.
-4. Sign in with E and its own password in another private window.
+4. In your normal window, open the link in E's "Confirm your email address" email.
 
 Expected: Step 2 shows "Check your email" with E, exactly as for any change. E receives "You already have an
-account" and no link that opens a workspace. Step 4 opens E's own workspace as before.
+account" and no link that opens a workspace. Step 4 opens "Set up your helpdesk" at the workspace E signed up for.
 
 ## TC-42-05 — A signed-out visitor isn't offered the change
 Type: Manual only

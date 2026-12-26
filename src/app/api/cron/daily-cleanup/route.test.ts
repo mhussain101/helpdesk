@@ -5,13 +5,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
-import { organization, user } from "@/db/schema";
+import { user } from "@/db/schema";
 import { ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type DatabaseServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { signUpOwner } from "@/features/auth/sign-up";
 import { createTicket, deleteTicket } from "@/features/tickets/tickets";
-import { createAuth } from "@/lib/auth";
+import { createSignUpAuth } from "@/lib/auth";
 import { fileMailer } from "@/lib/mailer";
+import { makeWorkspace } from "@/test/workspaces";
 import { GET } from "./route";
 
 // The package that keeps server code out of the browser refuses to load outside Next.js.
@@ -37,8 +38,7 @@ beforeEach(async () => {
   vi.stubEnv("CRON_SECRET", SECRET);
 
   // A ticket, deleted 31 days before the job is called.
-  await db.insert(organization).values({ id: "w-bolt", name: "Bolt", slug: "bolt" });
-  bolt = await workspaces.open("w-bolt");
+  bolt = await makeWorkspace({ accounts: db, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
   const made = await createTicket(
     bolt,
     { staffId: "u-bo", staff: [] },
@@ -50,7 +50,7 @@ beforeEach(async () => {
 
   // An unfinished sign-up, 8 days old by then.
   const mailer = fileMailer(await mkdtemp(path.join(tmpdir(), "mail-")));
-  const auth = createAuth(db, { mailer, nextjs: false });
+  const auth = createSignUpAuth(db, { mailer, nextjs: false });
   const signedUp = await signUpOwner(
     { auth, db, mailer },
     { email: "priya@example.com", password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" },

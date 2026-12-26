@@ -16,13 +16,13 @@ const site = (subdomain: string) => `http://${subdomain}.localhost:3000`;
 const openHere = (page: Page, path: string) => page.goto(new URL(path, page.url()).href);
 
 /** Signs up a new owner with a fresh subdomain, and returns the subdomain. */
-async function signUp(page: Page, email: string): Promise<string> {
+async function signUp(page: Page, email: string, withPassword = password): Promise<string> {
   // A fresh address each time: the app and its database outlive a single run.
   const subdomain = `smoke-${Math.random().toString(36).slice(2, 10)}`;
   await page.goto("/");
   await page.getByRole("link", { name: "Create your helpdesk" }).click();
   await page.getByLabel("Work email").fill(email);
-  await page.getByLabel("Password").fill(password);
+  await page.getByLabel("Password").fill(withPassword);
   await page.getByLabel("Workspace name").fill("Smoke Test Co");
   await page.getByLabel("Subdomain").fill(subdomain);
   await page.getByRole("button", { name: "Create workspace" }).click();
@@ -71,9 +71,9 @@ async function expectInboxOf(page: Page, workspace: string) {
   await page.keyboard.press("Escape");
 }
 
-async function signIn(page: Page, email: string) {
+async function signIn(page: Page, email: string, withPassword = password) {
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
+  await page.getByLabel("Password").fill(withPassword);
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
@@ -278,9 +278,12 @@ test("signing in before verifying shows the holding page", { tag: "@TC-4-02" }, 
   await expect(other.getByRole("heading", { name: "Check your email" })).toBeVisible();
   await expect(other.getByText(email)).toBeVisible();
 
-  // Verifying (here in the sign-up browser) opens the app for the signed-in second browser too, at onboarding.
+  // Verifying (here in the sign-up browser) ends the restricted session (#215): the second browser signs in, at onboarding.
   await page.goto(await linkFor(email));
+  await expect(page).toHaveURL(/\/onboarding\/name$/);
   await openHere(other, "/inbox");
+  await expect(other).toHaveURL(/\/sign-in$/);
+  await signIn(other, email);
   await onboard(other);
 });
 
@@ -487,8 +490,9 @@ test("signing up again with a known email looks like any sign-up, and that addre
   // The one-minute wait before "Send the email again" is real, so the test waits it out.
   test.setTimeout(150_000);
   const email = `known-${Date.now()}@example.com`;
+  // An unfinished sign-up: an email with a verified login makes another one instead (#215, TC-215-01).
   const subdomain = await signUp(page, email);
-  await verify(page, await linkFor(email));
+  const verificationLink = await linkFor(email);
 
   // Someone else signs up with the same email: the very same holding page.
   const other = await (await browser.newContext()).newPage();
@@ -511,7 +515,8 @@ test("signing up again with a known email looks like any sign-up, and that addre
   expect(mail.text).toContain("/forgot-password");
   expect(mail.text).not.toContain("verify-email");
 
-  // The email's sign-in link opens sign-in with the address filled in; the owner's password still works.
+  // The email's sign-in link opens sign-in with the address filled in; the owner's password still works, as before
+  // verifying: it leads to the holding page.
   const signInLink = mail.text.match(/https?:\/\/\S+\/sign-in\S*/)![0];
   // At the account's own subdomain (#78).
   expect(signInLink.startsWith(`${site(subdomain)}/sign-in`)).toBe(true);
@@ -520,8 +525,11 @@ test("signing up again with a known email looks like any sign-up, and that addre
   await expect(owner.getByLabel("Email")).toHaveValue(email);
   await owner.getByLabel("Password").fill(password);
   await owner.getByRole("button", { name: "Sign in" }).click();
-  await expect(owner).toHaveURL(/\/inbox$/);
-  await expectInboxOf(owner, "Smoke Test Co");
+  await expect(owner.getByRole("heading", { name: "Check your email" })).toBeVisible();
+
+  // And the owner's own link still opens their workspace, in the browser that signed up.
+  await verify(page, verificationLink);
+  expect(new URL(page.url()).origin).toBe(site(subdomain));
 });
 
 test("signing up with a known email holds the subdomain, and changing to a new address opens that workspace", { tag: ["@TC-44-01", "@TC-76-02"] }, async ({
@@ -536,8 +544,9 @@ test("signing up with a known email holds the subdomain, and changing to a new a
   const mine = `mine-${stamp}@example.com`;
   const address = `qa-kept-${stamp}`;
   const myPassword = "my-own-password-7";
+  // An unfinished sign-up: an email with a verified login makes another one instead (#215, TC-215-01).
   await signUp(page, known);
-  await verify(page, await linkFor(known));
+  const knownLink = await linkFor(known);
 
   // Someone else types the known email by mistake, with their own password, workspace and address.
   const other = await (await browser.newContext()).newPage();
@@ -577,8 +586,8 @@ test("signing up with a known email holds the subdomain, and changing to a new a
   await again.getByRole("button", { name: "Sign in" }).click();
   await expect(again).toHaveURL(/\/inbox$/);
 
-  // The known email's own account is as it was.
-  await openHere(page, "/inbox");
+  // The known email's own sign-up is as it was: its link opens its workspace.
+  await verify(page, knownLink);
   await expectInboxOf(page, "Smoke Test Co");
 });
 
@@ -4212,4 +4221,47 @@ test("the owner suspends a customer, whose replies are then saved but not emaile
   await panel.getByRole("link", { name: "Open customer" }).click();
   await expect(suspend).toBeVisible();
   await expect(customer.getByText("Suspension lifted.")).toHaveCount(0);
+});
+
+test("one email signs up at two workspaces, and each has its own password and its own sign-ins", { tag: "@TC-215-01" }, async ({ page }) => {
+  test.setTimeout(90_000);
+  const email = `twice-${Date.now()}@example.com`;
+  const passwords = ["first-password-1", "second-password-2"];
+  const first = await signUp(page, email, passwords[0]);
+  await verify(page, await linkFor(email));
+  expect(new URL(page.url()).origin).toBe(site(first));
+
+  // The same email again, now that its login is verified: a sign-up like any other, not "You already have an account".
+  const firstLink = await linkFor(email);
+  const second = await signUp(page, email, passwords[1]);
+  await expect.poll(() => linkFor(email)).not.toBe(firstLink);
+  await verify(page, await linkFor(email));
+  expect(new URL(page.url()).origin).toBe(site(second));
+  const mails = (await readCapturedEmails()).filter((m) => m.to === email).map((m) => m.subject);
+  expect(mails).toEqual(["Confirm your email address", "Confirm your email address"]);
+
+  // Signing out of the second leaves the first signed in.
+  await signOutFromInbox(page);
+  await expect(page).toHaveURL(`${site(second)}/sign-in`);
+  await page.goto(`${site(first)}/inbox`);
+  await expectInboxOf(page, "Smoke Test Co");
+  await signOutFromInbox(page);
+  await expect(page).toHaveURL(`${site(first)}/sign-in`);
+
+  // Each workspace takes its own password and refuses the other's.
+  for (const [subdomain, own, other] of [[first, passwords[0], passwords[1]], [second, passwords[1], passwords[0]]]) {
+    await page.goto(`${site(subdomain)}/sign-in`);
+    await signIn(page, email, other);
+    await expect(page.getByText("Email or password is wrong")).toBeVisible();
+    await signIn(page, email, own);
+    await expect(page).toHaveURL(`${site(subdomain)}/inbox`);
+  }
+
+  // Each lists only its own sign-ins.
+  for (const subdomain of [first, second]) {
+    await page.goto(`${site(subdomain)}/recent-sign-ins`);
+    const rows = page.getByRole("listitem");
+    await expect(rows).toHaveCount(4);
+    for (const [i, event] of ["Signed in", "Wrong password", "Signed out", "Signed in"].entries()) await expect(rows.nth(i)).toContainText(event);
+  }
 });

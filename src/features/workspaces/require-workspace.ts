@@ -1,6 +1,5 @@
 import "server-only";
 import { requireUser } from "@/features/auth/current-user";
-import { getWorkspaceDirectory } from "./directory";
 import { openStaffWorkspace, type StaffInWorkspace } from "./workspaces";
 
 /**
@@ -9,6 +8,5 @@ import { openStaffWorkspace, type StaffInWorkspace } from "./workspaces";
  * holding page until the email is verified, or to onboarding until it is finished. ticketId: as requireUser's.
  */
 export async function requireWorkspace(ticketId?: string): Promise<StaffInWorkspace> {
-  const user = await requireUser(ticketId);
-  return openStaffWorkspace(await getWorkspaceDirectory(), user);
+  return openStaffWorkspace(await requireUser(ticketId));
 }

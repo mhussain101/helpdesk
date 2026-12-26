@@ -1,6 +1,6 @@
 import { and, eq, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { organization } from "@/db/schema";
+import { workspaceList } from "@/db/schema";
 import { isKeptForAnother } from "@/features/tenancy/old-subdomains";
 
 /**
@@ -8,8 +8,8 @@ import { isKeptForAnother } from "@/features/tenancy/old-subdomains";
  * it is a workspace that is changing its own. Only the database constraint settles a race.
  */
 export async function addressAvailability(db: Db, address: string, workspaceId?: string): Promise<"available" | "taken"> {
-  const others = workspaceId === undefined ? undefined : ne(organization.id, workspaceId);
-  const rows = await db.select({ id: organization.id }).from(organization).where(and(eq(organization.slug, address), others)).limit(1);
+  const others = workspaceId === undefined ? undefined : ne(workspaceList.id, workspaceId);
+  const rows = await db.select({ id: workspaceList.id }).from(workspaceList).where(and(eq(workspaceList.slug, address), others)).limit(1);
   // In this order: a change of subdomain at this moment moves an address from the first to the second.
   return rows.length > 0 || (await isKeptForAnother(db, address, workspaceId)) ? "taken" : "available";
 }

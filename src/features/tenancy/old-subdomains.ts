@@ -3,7 +3,7 @@
 // from the change itself, whenever the daily job, which then deletes its row, runs.
 import { and, desc, eq, gt, lte, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { organization, subdomainChange } from "@/db/schema";
+import { subdomainChange, workspaceList } from "@/db/schema";
 
 const OLD_SUBDOMAIN_MS = 90 * 24 * 60 * 60 * 1000;
 
@@ -13,17 +13,17 @@ const isKept = (subdomain: string, now: Date) => and(eq(subdomainChange.oldSubdo
 /** Where the workspace that left this subdomain is now, or null: nobody left it in the last 90 days, or they came back. */
 export async function newSubdomainOf(db: Db, subdomain: string, now = new Date()): Promise<string | null> {
   const [found] = await db
-    .select({ slug: organization.slug })
+    .select({ slug: workspaceList.slug })
     .from(subdomainChange)
-    .innerJoin(organization, eq(organization.id, subdomainChange.workspaceId))
-    .where(and(isKept(subdomain, now), ne(organization.slug, subdomain)))
+    .innerJoin(workspaceList, eq(workspaceList.id, subdomainChange.workspaceId))
+    .where(and(isKept(subdomain, now), ne(workspaceList.slug, subdomain)))
     .limit(1);
   return found?.slug ?? null;
 }
 
 /** The subdomain of the workspace this one leads to: itself, or the one its workspace has moved to. Null when none has it. */
 export async function helpdeskAt(db: Db, subdomain: string, now = new Date()): Promise<string | null> {
-  const [found] = await db.select({ slug: organization.slug }).from(organization).where(eq(organization.slug, subdomain)).limit(1);
+  const [found] = await db.select({ slug: workspaceList.slug }).from(workspaceList).where(eq(workspaceList.slug, subdomain)).limit(1);
   return found?.slug ?? newSubdomainOf(db, subdomain, now);
 }
 

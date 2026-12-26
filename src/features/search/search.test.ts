@@ -3,10 +3,10 @@
 import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createPgliteDb } from "@/db/client";
-import { organization } from "@/db/schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
 import { addCustomer } from "@/features/customers/customers";
 import { addMessage, changeTicket, createTicket, deleteTicket, restoreTicket } from "@/features/tickets/tickets";
+import { makeWorkspace } from "@/test/workspaces";
 import { search } from "./search";
 
 let acme: WorkspaceDb;
@@ -15,13 +15,9 @@ let bolt: WorkspaceDb;
 // Starting databases is the slow part, so the two workspaces are opened once and emptied before each test.
 beforeAll(async () => {
   const accounts = await createPgliteDb("memory://");
-  await accounts.insert(organization).values([
-    { id: "w-acme", name: "Acme", slug: "acme" },
-    { id: "w-bolt", name: "Bolt", slug: "bolt" },
-  ]);
   const workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
-  acme = await workspaces.open("w-acme");
-  bolt = await workspaces.open("w-bolt");
+  acme = await makeWorkspace({ accounts, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" });
+  bolt = await makeWorkspace({ accounts, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
 });
 
 beforeEach(async () => {

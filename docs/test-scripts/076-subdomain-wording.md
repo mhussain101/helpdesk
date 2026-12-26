@@ -22,7 +22,7 @@ Expected: Step 1 shows a field labelled "Subdomain", and nothing on the page say
 Type: Playwright
 Playwright: signing up with a known email holds the subdomain, and changing to a new address opens that workspace
 
-Preconditions: A verified account on address K, last emailed more than a minute ago. Signed out, in a private window.
+Preconditions: A sign-up with a fresh address K, whose emailed link you haven't opened. A private window.
 (The Playwright test is TC-44-01's.)
 
 Steps:

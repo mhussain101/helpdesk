@@ -1,21 +1,25 @@
 // Signing in (#11): "Email or password is wrong" for any mistake; 5 wrong passwords in a row lock the account for
 // 15 minutes, with an email at each lock; a success or a reset restarts the count, a reset ends the lock.
 // Real Postgres (PGlite, in memory), the file-capturing mailer and a fake clock.
-import { eq } from "drizzle-orm";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
-import { user } from "@/db/schema";
-import { createAuth, type Auth } from "@/lib/auth";
+import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
+import { createSignUpAuth, type Auth, type SignUpAuth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
+import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
 import { signIn } from "./sign-in";
-import { signUpOwner } from "./sign-up";
+import { recentSignIns } from "./sign-in-audit";
+import { signUpOwner, type SignUpInput } from "./sign-up";
 
 let db: Db;
+/** The staff logins of Acme, once its owner has verified. */
 let auth: Auth;
+let signUpAuth: SignUpAuth;
+let workspaces: WorkspaceDirectory;
 let emailDir: string;
 let mailer: Mailer;
 
@@ -28,7 +32,8 @@ beforeEach(async () => {
   db = await createPgliteDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
-  auth = createAuth(db, { mailer, nextjs: false });
+  signUpAuth = createSignUpAuth(db, { mailer, nextjs: false });
+  workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu: memoryServer() } });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -36,20 +41,19 @@ const email = "priya@example.com";
 const password = "correct-horse-1";
 const wrong = "wrong-horse-9";
 
-async function verifiedOwner() {
-  const result = await signUpOwner({ auth, db, mailer }, { email, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" });
-  if (!result.ok) throw new Error("sign-up failed");
-  await db.update(user).set({ emailVerified: true }).where(eq(user.id, result.userId));
-  return result.userId;
+async function acmeOwner(): Promise<VerifiedOwner> {
+  const acme = await verifiedOwner({ accounts: db, workspaces, mailer }, { email, password, workspaceAddress: "acme" });
+  auth = acme.auth;
+  return acme;
 }
-const attempt = (pw: string, who = email) => signIn({ auth }, { email: who, password: pw });
+const attempt = (pw: string, who = email) => signIn({ accounts: db, signUpAuth, staffAuth: auth, subdomain: "acme" }, { email: who, password: pw });
 async function wrongTimes(n: number) {
   for (let i = 0; i < n; i++) await attempt(wrong);
 }
 
 describe("wrong passwords", () => {
   it("lock the account on the 5th in a row, even against the right password", async () => {
-    await verifiedOwner();
+    await acmeOwner();
     for (let i = 0; i < 4; i++) expect(await attempt(wrong)).toEqual({ ok: false, error: "wrong" });
     expect(await attempt(wrong)).toEqual({ ok: false, error: "locked" });
     expect(await attempt(password)).toEqual({ ok: false, error: "locked" });
@@ -61,7 +65,7 @@ const lockEmails = async () =>
 
 describe("a lock", () => {
   it("sends one email, which links to password reset", async () => {
-    await verifiedOwner();
+    await acmeOwner();
     await wrongTimes(5);
     const mails = await lockEmails();
     expect(mails).toHaveLength(1);
@@ -70,7 +74,7 @@ describe("a lock", () => {
   });
 
   it("is not changed by more attempts: no new email, and it still ends 15 minutes after it began", async () => {
-    await verifiedOwner();
+    await acmeOwner();
     await wrongTimes(5);
     at(10 * MINUTE);
     expect(await attempt(wrong)).toEqual({ ok: false, error: "locked" });
@@ -83,7 +87,7 @@ describe("a lock", () => {
   });
 
   it("ends with a fresh count of 5, and the next lock sends another email", async () => {
-    await verifiedOwner();
+    await acmeOwner();
     await wrongTimes(5);
     at(15 * MINUTE);
     for (let i = 0; i < 4; i++) expect(await attempt(wrong)).toEqual({ ok: false, error: "wrong" });
@@ -94,7 +98,7 @@ describe("a lock", () => {
 
 describe("the count", () => {
   it("restarts after a successful sign-in", async () => {
-    await verifiedOwner();
+    await acmeOwner();
     await wrongTimes(4);
     expect(await attempt(password)).toEqual({ ok: true, verified: true });
     for (let i = 0; i < 4; i++) expect(await attempt(wrong)).toEqual({ ok: false, error: "wrong" });
@@ -102,7 +106,7 @@ describe("the count", () => {
   });
 
   it("counts Better Auth's own sign-in address too, which a locked account can't get past", async () => {
-    await verifiedOwner();
+    await acmeOwner();
     const post = (pw: string) =>
       auth.handler(
         new Request("http://localhost:3000/api/auth/sign-in/email", {
@@ -121,45 +125,94 @@ describe("the count", () => {
 
 describe("an unknown email", () => {
   it("gets the same answer as a wrong password, however many tries", async () => {
-    await verifiedOwner();
+    await acmeOwner();
     for (let i = 0; i < 6; i++) expect(await attempt(wrong, "nobody@example.com")).toEqual({ ok: false, error: "wrong" });
   });
 });
 
-describe("at a workspace's subdomain (#78)", () => {
-  const at = (subdomain: string, pw = password, who = email, ip = "198.18.0.1") =>
-    signIn({ auth, db, subdomain, headers: new Headers({ "x-forwarded-for": ip }) }, { email: who, password: pw });
+describe("at a workspace's subdomain (#78, #215)", () => {
+  const IP = "198.18.0.1";
+  const at = (subdomain: string, staffAuth: Auth | null, pw = password, who = email) =>
+    signIn({ accounts: db, signUpAuth, staffAuth, subdomain, headers: new Headers({ "x-forwarded-for": IP }) }, { email: who, password: pw });
+  const betaOwner = (values: Partial<SignUpInput> = {}) =>
+    verifiedOwner({ accounts: db, workspaces, mailer }, { email: "tom@example.com", password, workspaceName: "Beta", workspaceAddress: "beta", ...values });
 
   it("signs in someone who belongs to that workspace", async () => {
-    await verifiedOwner();
-    expect(await at("acme")).toEqual({ ok: true, verified: true });
+    await acmeOwner();
+    expect(await at("acme", auth)).toEqual({ ok: true, verified: true });
   });
 
-  it("gives someone from another workspace the wrong-password answer, even with their right password, and counts it", async () => {
-    await verifiedOwner();
-    await signUpOwner({ auth, db, mailer }, { email: "tom@example.com", password, workspaceName: "Beta", workspaceAddress: "beta", timezone: "Europe/London", dataRegion: "eu" });
-    expect(await at("beta")).toEqual({ ok: false, error: "wrong" });
-    const { recentSignIns } = await import("./sign-in-audit");
-    const [ownerRow] = await db.select({ id: user.id }).from(user).where(eq(user.email, email));
-    expect((await recentSignIns(db, ownerRow.id)).map((e) => e.event)).toEqual(["Wrong password"]);
-    // It counts towards the IP address's limit: 20 such failures, and the 21st is refused as too many.
-    for (let i = 0; i < 19; i++) await at("beta");
-    expect(await at("acme")).toEqual({ ok: false, error: "too-many" });
+  it("gives someone from another workspace the wrong-password answer, even with their right password, and counts it for their IP address", async () => {
+    const acme = await acmeOwner();
+    const beta = await betaOwner();
+    expect(await at("beta", beta.auth)).toEqual({ ok: false, error: "wrong" });
+    // Their own login knows nothing of it.
+    expect(await recentSignIns(acme.db, acme.userId)).toEqual([]);
+    // It counts towards the IP address's limit, at every workspace: 20 such failures, and the 21st is refused as too many.
+    for (let i = 0; i < 19; i++) await at("beta", beta.auth);
+    expect(await at("acme", auth)).toEqual({ ok: false, error: "too-many" });
   });
 
-  it("checks someone from another workspace's password against a dummy hash, so the answer takes as long as a wrong password (#104)", async () => {
-    await verifiedOwner();
-    await signUpOwner({ auth, db, mailer }, { email: "tom@example.com", password, workspaceName: "Beta", workspaceAddress: "beta", timezone: "Europe/London", dataRegion: "eu" });
-    const verify = vi.spyOn((await auth.$context).password, "verify");
-    expect(await at("beta")).toEqual({ ok: false, error: "wrong" });
-    expect(verify).toHaveBeenCalledTimes(1);
-    expect(verify).toHaveBeenCalledWith(expect.objectContaining({ password }));
-    // A real scrypt hash Better Auth can check, and one the right password doesn't match.
-    await expect(verify.mock.results[0].value).resolves.toBe(false);
+  it("does the same password work for a login elsewhere, an unknown email and a wrong password, so all take as long (#104)", async () => {
+    await acmeOwner();
+    const beta = await betaOwner();
+    const { password: hashing } = await beta.auth.$context;
+    const [hash, verify] = [vi.spyOn(hashing, "hash"), vi.spyOn(hashing, "verify")];
+    for (const [who, pw] of [[email, password], ["nobody@example.com", password], ["tom@example.com", wrong]]) {
+      hash.mockClear();
+      verify.mockClear();
+      expect(await at("beta", beta.auth, pw, who)).toEqual({ ok: false, error: "wrong" });
+      expect(hash.mock.calls.length + verify.mock.calls.length).toBe(1);
+    }
   });
 
-  it("gives the same answer for an address with no account, and at a subdomain whose sign-up isn't finished", async () => {
-    await verifiedOwner();
-    expect(await at("acme", password, "nobody@example.com")).toEqual({ ok: false, error: "wrong" });
+  it("one email at two workspaces has a password at each, and a lock at one leaves the other alone", async () => {
+    const acme = await acmeOwner();
+    const beta = await betaOwner({ email, password: "battery-staple-2" });
+    expect(beta.userId).not.toBe(acme.userId);
+    expect(await at("beta", beta.auth, "battery-staple-2")).toEqual({ ok: true, verified: true });
+    expect(await at("beta", beta.auth, password)).toEqual({ ok: false, error: "wrong" });
+
+    for (let i = 0; i < 4; i++) await at("beta", beta.auth, wrong);
+    expect(await at("beta", beta.auth, "battery-staple-2")).toEqual({ ok: false, error: "locked" });
+    expect((await lockEmails()).map((m) => m.text.includes("http://beta.localhost:3000/forgot-password"))).toEqual([true]);
+    expect(await at("acme", auth)).toEqual({ ok: true, verified: true });
+    expect((await recentSignIns(acme.db, acme.userId)).map((e) => e.event)).toEqual(["Signed in"]);
+  });
+});
+
+describe("at an unfinished sign-up's subdomain (#215)", () => {
+  const at = (pw: string, who = email, headers = new Headers({ "x-forwarded-for": "198.18.0.2" })) =>
+    signIn({ accounts: db, signUpAuth, staffAuth: null, subdomain: "acme", headers }, { email: who, password: pw });
+  beforeEach(async () => {
+    const result = await signUpOwner(
+      { auth: signUpAuth, db, mailer },
+      { email, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" },
+    );
+    if (!result.ok) throw new Error("sign-up failed");
+  });
+
+  it("lets only that sign-up in, unverified, so it reaches only the holding page", async () => {
+    expect(await at(password)).toEqual({ ok: true, verified: false });
+    expect(await at(wrong)).toEqual({ ok: false, error: "wrong" });
+    expect(await at(password, "nobody@example.com")).toEqual({ ok: false, error: "wrong" });
+  });
+
+  it("gives another unfinished sign-up, with its right password, the same answer after the same password work", async () => {
+    await signUpOwner(
+      { auth: signUpAuth, db, mailer },
+      { email: "tom@example.com", password, workspaceName: "Beta", workspaceAddress: "beta", timezone: "Europe/London", dataRegion: "eu" },
+    );
+    const { password: hashing } = await signUpAuth.$context;
+    const hash = vi.spyOn(hashing, "hash");
+    expect(await at(password, "tom@example.com")).toEqual({ ok: false, error: "wrong" });
+    expect(hash).toHaveBeenCalledTimes(1);
+  });
+
+  it("never locks, and counts failures for the IP address", async () => {
+    for (let i = 0; i < 20; i++) expect(await at(wrong)).toEqual({ ok: false, error: "wrong" });
+    expect(await lockEmails()).toHaveLength(0);
+    expect(await at(password)).toEqual({ ok: false, error: "too-many" });
+    expect(await at(password, email, new Headers({ "x-forwarded-for": "198.18.0.3" }))).toEqual({ ok: true, verified: false });
   });
 });
