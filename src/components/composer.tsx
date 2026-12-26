@@ -17,13 +17,14 @@ const kinds = [
 ] as const;
 
 /**
- * threadId: the thread's element; after adding, its newest entry (latest) is scrolled into view. emailTo: the address a reply is emailed to (#142), or null for the sample customer, who is never emailed. limitUsed: today's emails are used up (#143), so a reply is saved but not sent. Give each ticket its own composer (key), so no draft moves to another ticket.
+ * threadId: the thread's element; after adding, its newest entry (latest) is scrolled into view. emailTo: the address a reply is emailed to (#142), or null for the sample customer, who is never emailed. limitUsed: today's emails are used up (#143), so a reply is saved but not sent. suspended: the customer's name when they are suspended (#185), so a reply is saved but not sent; else null. Give each ticket its own composer (key), so no draft moves to another ticket.
  */
 export function Composer({
   id,
   status,
   emailTo,
   limitUsed,
+  suspended,
   threadId,
   latest,
 }: {
@@ -31,6 +32,7 @@ export function Composer({
   status: TicketStatus;
   emailTo: string | null;
   limitUsed: boolean;
+  suspended: string | null;
   threadId: string;
   latest: string;
 }) {
@@ -52,7 +54,7 @@ export function Composer({
   }, [latest, threadId]);
 
   const note = kind === "note";
-  const warn = limitUsed && emailTo !== null;
+  const warn = (limitUsed || suspended !== null) && emailTo !== null;
   const choices = statusChoices(status);
   // New chosen here, then the ticket left New: back to the default.
   const setTo = choices.includes(chosen) ? chosen : "pending";
@@ -158,8 +160,10 @@ export function Composer({
           ) : warn ? (
             <>
               <Icon path={alertIcon} className="size-3.5 shrink-0" />
-              <span className="min-w-0">
-                Today&apos;s limit of {DAILY_EMAIL_LIMIT} emails is used up. Your reply is saved, and you can send it again tomorrow.
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                {suspended !== null
+                  ? `${suspended} is suspended, so this reply won't be emailed.`
+                  : `Today's limit of ${DAILY_EMAIL_LIMIT} emails is used up. Your reply is saved, and you can send it again tomorrow.`}
               </span>
             </>
           ) : (

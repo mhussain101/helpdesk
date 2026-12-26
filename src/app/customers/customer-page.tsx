@@ -3,17 +3,20 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { CustomerDetailsForm, EmailMenu } from "@/components/customer-details";
+import { CustomerHeading } from "@/components/customer-suspension";
 import { TicketList, TicketTable, type ShownTicket } from "@/components/customer-tickets";
 import { Icon } from "@/components/icon";
 import { NewTicket } from "@/components/new-ticket";
-import { linkClass, pageTitleClass } from "@/components/ui";
+import { linkClass } from "@/components/ui";
 import { customerForm, customerName, customerSince, customerTime, type Customer } from "@/features/customers/customers";
+import { isSampleCustomer } from "@/features/customers/sample-customer";
 import { customerTickets, ticketTime, type StaffMember } from "@/features/tickets/tickets";
 import type { requireWorkspace } from "@/features/workspaces/require-workspace";
+import { isOwner } from "@/features/workspaces/workspaces";
 import { countryFromHeaders, phoneCountries } from "@/lib/phone";
 
 /**
- * "Customer since 21 Dec", their name (or email) as the h1 with the email's menu under it; then the details form with
+ * "Customer since 21 Dec", their name (or email) as the h1 with the email's menu under it, and whether they are suspended (#185); then the details form with
  * Created and Updated; then their tickets, under the form, or beside it once the pane has room for both.
  */
 export async function CustomerPage({
@@ -44,13 +47,16 @@ export async function CustomerPage({
           {back.label}
         </Link>
       </p>
-      <div className="flex flex-col gap-1.5">
-        <p className="text-[13px] text-muted">
-          <time dateTime={customer.createdAt.toISOString()}>{customerSince(customer.createdAt, timezone)}</time>
-        </p>
-        <h1 className={`${pageTitleClass} [overflow-wrap:anywhere]`}>{customerName(customer)}</h1>
+      <CustomerHeading
+        key={customer.id}
+        id={customer.id}
+        name={customerName(customer)}
+        suspended={customer.suspendedAt !== null}
+        maySuspend={isOwner(you) && !isSampleCustomer(customer.email)}
+        since={<time dateTime={customer.createdAt.toISOString()}>{customerSince(customer.createdAt, timezone)}</time>}
+      >
         <EmailMenu email={customer.email} />
-      </div>
+      </CustomerHeading>
       <div className="@container">
         <div className="flex flex-col gap-8 @min-[1064px]:flex-row @min-[1064px]:items-start @min-[1064px]:gap-6">
           <section aria-labelledby="customer-details" className="flex flex-col gap-4 @min-[1064px]:w-md @min-[1064px]:shrink-0">

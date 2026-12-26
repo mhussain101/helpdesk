@@ -522,7 +522,7 @@ export async function changeCustomer(db: WorkspaceDb, by: { staffId: string }, i
 export type NewMessage = { kind: "reply"; body: string; status: string } | { kind: "note"; body: string };
 
 export type AddMessageResult =
-  /** email: a public reply's, saved with it and now to be sent (sendReply). None for a note, or the sample customer. */
+  /** email: a public reply's, saved with it and now to be sent (sendReply). None for a note, or the sample or a suspended customer. */
   | { ok: true; email?: EmailToSend }
   /** Refused in place: the text, or because the ticket was deleted meanwhile, so what was typed is kept. */
   | { ok: false; error: string }
@@ -574,8 +574,11 @@ export async function addMessage(
     let email: EmailToSend | null = null;
     if (input.kind === "reply") {
       // Read after the lock, not joined to it: a join finds nothing if the ticket's customer changed while this waited.
-      const [{ to }] = await tx.select({ to: customer.email }).from(customer).where(eq(customer.id, current.customerId));
-      email = await recordReplyEmail(tx, { ticketId: id, messageId: added.id, to }, now);
+      const [{ to, suspendedAt }] = await tx
+        .select({ to: customer.email, suspendedAt: customer.suspendedAt })
+        .from(customer)
+        .where(eq(customer.id, current.customerId));
+      email = await recordReplyEmail(tx, { ticketId: id, messageId: added.id, to, suspended: suspendedAt !== null }, now);
     }
     if (status !== current.status) {
       await tx.insert(ticketEvent).values({
@@ -812,7 +815,7 @@ export type ThreadEntry =
   | { kind: "changed"; id: string; actorId: string | null; customer: string | null; field: TicketField; from: string | null; to: string | null; at: Date };
 
 export type OpenTicket = typeof ticket.$inferSelect & {
-  customer: { id: string; name: string | null; email: string; phone: string | null };
+  customer: { id: string; name: string | null; email: string; phone: string | null; suspendedAt: Date | null };
   thread: ThreadEntry[];
 };
 
@@ -820,7 +823,7 @@ export type OpenTicket = typeof ticket.$inferSelect & {
 export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): Promise<OpenTicket | null> {
   if (!isId(id)) return null;
   const [found] = await db
-    .select({ ticket, customer: { id: customer.id, name: customer.name, email: customer.email, phone: customer.phone } })
+    .select({ ticket, customer: { id: customer.id, name: customer.name, email: customer.email, phone: customer.phone, suspendedAt: customer.suspendedAt } })
     .from(ticket)
     .innerJoin(customer, eq(ticket.customerId, customer.id))
     .where(and(eq(ticket.id, id), isNull(ticket.deletedAt)));

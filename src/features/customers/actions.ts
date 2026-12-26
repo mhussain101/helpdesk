@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
-import { addCustomer, customerForm, getCustomer, saveCustomer, type CustomerErrors } from "./customers";
+import { addCustomer, customerForm, getCustomer, liftSuspension, saveCustomer, suspendCustomer, type CustomerErrors } from "./customers";
 
 export type NewCustomerValues = { email: string; name: string; country: string; number: string };
 
@@ -57,4 +57,24 @@ export async function saveCustomerAction(id: string, _prev: CustomerDetailsState
   refresh();
   const saved = await getCustomer(db, id);
   return { values: saved ? customerForm(saved, values.country) : values, fieldErrors: {}, saved: true };
+}
+
+/**
+ * Suspends a customer of the signed-in staff member's own workspace (#185), then redraws the page. Anyone who may not
+ * delete tickets, the sample customer, or another workspace's customer is refused and nothing changes.
+ */
+export async function suspendCustomerAction(id: string): Promise<void> {
+  await suspendOrLift(id, suspendCustomer);
+}
+
+/** "Lift suspension", refused as suspendCustomerAction is, then redraws the page. */
+export async function liftSuspensionAction(id: string): Promise<void> {
+  await suspendOrLift(id, liftSuspension);
+}
+
+async function suspendOrLift(id: string, act: typeof suspendCustomer): Promise<void> {
+  const { db, staff } = await requireWorkspace();
+  const result = await act(db, { role: staff.role }, String(id));
+  if (!result.ok) throw new Error(`Refused (${result.status}): customer ${id} can't be suspended, or have it lifted, by ${staff.id}.`);
+  refresh();
 }

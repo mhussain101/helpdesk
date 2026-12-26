@@ -40,7 +40,7 @@ export function subdomainOfAddress(address: string): string | null {
 }
 
 /** The states "Send again" can start from; a "sending" one left too long shows as failed. */
-const UNSENT: Delivery["state"][] = ["failed", "limit"];
+const UNSENT: Delivery["state"][] = ["failed", "limit", "suspended"];
 
 /** An email to send now. attempt: which send of it this is (Send reply, each Send again, the daily job's); only the latest one sends. */
 export type EmailToSend = { id: string; attempt: number };
@@ -50,7 +50,7 @@ export type Delivery = { state: (typeof EMAIL_STATES)[number]; to: string };
 
 const sendingSince = (now: Date) => new Date(now.getTime() - SENDING_FOR_MS);
 
-/** An email that can be sent again: refused, over the limit, or cut off while it was being sent. */
+/** An email that can be sent again: refused, over the limit, to a customer who was suspended, or cut off while it was being sent. */
 const unsent = (now: Date) =>
   or(inArray(outgoingEmail.state, UNSENT), and(eq(outgoingEmail.state, "sending"), lt(outgoingEmail.updatedAt, sendingSince(now))));
 
@@ -121,16 +121,16 @@ async function lockAndCheckAutomaticRoom(
 
 /**
  * Records a public reply's email, to be sent once the reply is saved. Null when it isn't to be sent: past today's
- * limit, which its line says, with "Send again"; or to the sample customer, who is never emailed: with no record, the
- * reply says "Not emailed" for good.
+ * limit, or to a suspended customer (#185), which its line says, with "Send again" (once the suspension is lifted); or
+ * to the sample customer, who is never emailed: with no record, the reply says "Not emailed" for good.
  */
 export async function recordReplyEmail(
   tx: Pick<WorkspaceDb, "insert" | "select" | "$count">,
-  reply: { ticketId: string; messageId: string; to: string },
+  { suspended, ...reply }: { ticketId: string; messageId: string; to: string; suspended: boolean },
   now: Date,
 ): Promise<EmailToSend | null> {
   if (isSampleCustomer(reply.to)) return null;
-  const state = (await lockAndCheckRoom(tx, now)) ? "sending" : "limit";
+  const state = suspended ? "suspended" : (await lockAndCheckRoom(tx, now)) ? "sending" : "limit";
   const [email] = await tx
     .insert(outgoingEmail)
     .values({ ...reply, state, mailMessageId: newMailMessageId(), attemptedAt: now, updatedAt: now })
@@ -141,19 +141,19 @@ export async function recordReplyEmail(
 /**
  * "Send again" on the public reply with this message ID: takes its unsent email back to "sending", for sendReply. It
  * goes to the address the ticket's customer has now (owner, 24 Dec 2026). Null when there is nothing to send: it was
- * sent, is being sent, was never to be emailed, its ticket is deleted, or today's limit is used up, which its line then
- * says. Two presses at once give one email.
+ * sent, is being sent, was never to be emailed, its ticket is deleted, the ticket's customer is suspended (#185), or
+ * today's limit is used up, which its line then says. Two presses at once give one email.
  */
 export async function claimReplyAgain(db: WorkspaceDb, messageId: string, now = new Date()): Promise<EmailToSend | null> {
   if (!isId(messageId)) return null;
   return db.transaction(async (tx) => {
     const [reply] = await tx
-      .select({ emailId: outgoingEmail.id, to: customer.email })
+      .select({ emailId: outgoingEmail.id, to: customer.email, suspendedAt: customer.suspendedAt })
       .from(outgoingEmail)
       .innerJoin(ticket, eq(outgoingEmail.ticketId, ticket.id))
       .innerJoin(customer, eq(ticket.customerId, customer.id))
       .where(and(eq(outgoingEmail.messageId, messageId), isNull(ticket.deletedAt)));
-    if (!reply || isSampleCustomer(reply.to)) return null;
+    if (!reply || reply.suspendedAt || isSampleCustomer(reply.to)) return null;
     const state = (await lockAndCheckRoom(tx, now)) ? "sending" : "limit";
     const [email] = await tx
       .update(outgoingEmail)

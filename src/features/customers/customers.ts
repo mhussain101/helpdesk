@@ -1,12 +1,14 @@
 // Customers (#82, baseline §1d, §1j): adding one, the Customers list and a customer's page. Every function takes the
 // signed-in staff member's own workspace database (requireWorkspace), so another workspace's customers can't be
 // reached: an ID from there simply isn't found.
-import { asc, count, eq, sql } from "drizzle-orm";
+import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { customer } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isUniqueViolation } from "@/features/auth/address-availability";
+import { isOwner } from "@/features/workspaces/workspaces";
 import { parsePhone, shownPhone } from "@/lib/phone";
+import { isSampleCustomer } from "./sample-customer";
 
 export const PAGE_SIZE = 50;
 
@@ -111,6 +113,33 @@ export async function saveCustomer(db: WorkspaceDb, id: string, raw: CustomerInp
   }
 }
 
+/** 400: the sample customer, who can't be suspended. 403: only who may delete tickets, the owner until roles (Release 4). 404: no such customer here. */
+export type SuspendResult = { ok: true } | { ok: false; status: 400 | 403 | 404 };
+
+/**
+ * Suspends a customer (#185, baseline §1l): replies to them are saved but not emailed, until it is lifted. Their tickets
+ * and details stay as they are. One who is suspended already stays so, since when they first were.
+ */
+export async function suspendCustomer(db: WorkspaceDb, by: { role: string }, id: string): Promise<SuspendResult> {
+  if (!isOwner(by)) return { ok: false, status: 403 };
+  const found = await getCustomer(db, id);
+  if (!found) return { ok: false, status: 404 };
+  if (isSampleCustomer(found.email)) return { ok: false, status: 400 };
+  await db
+    .update(customer)
+    .set({ suspendedAt: sql`now()` })
+    .where(and(eq(customer.id, id), isNull(customer.suspendedAt)));
+  return { ok: true };
+}
+
+/** Lifts a customer's suspension. One who isn't suspended stays as they are. */
+export async function liftSuspension(db: WorkspaceDb, by: { role: string }, id: string): Promise<SuspendResult> {
+  if (!isOwner(by)) return { ok: false, status: 403 };
+  if (!isId(id)) return { ok: false, status: 404 };
+  const lifted = await db.update(customer).set({ suspendedAt: null }).where(eq(customer.id, id)).returning({ id: customer.id });
+  return lifted.length ? { ok: true } : { ok: false, status: 404 };
+}
+
 // The list's order: by name, ignoring case, the email standing in for a missing name; then by email and ID, so the
 // order (and so each page) is the same every time.
 const sortKey = sql`lower(coalesce(${customer.name}, ${customer.email}))`;
@@ -119,7 +148,7 @@ export const customerOrder = [asc(sortKey), asc(customer.email), asc(customer.id
 /** Whether this is written as our IDs are; anything else can't be a customer, ticket or message. */
 export const isId = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 
-export type CustomerRow = Pick<Customer, "id" | "name" | "email">;
+export type CustomerRow = Pick<Customer, "id" | "name" | "email" | "suspendedAt">;
 
 export type CustomerList = {
   rows: CustomerRow[];
@@ -158,7 +187,7 @@ export async function customerList(db: WorkspaceDb, { page, selected }: { page?:
   const asked = page === undefined ? (selected ? await pageOf(db, selected) : 1) : Number(page);
   const current = Number.isInteger(asked) && asked >= 1 ? Math.min(asked, pages) : 1;
   const rows = await db
-    .select({ id: customer.id, name: customer.name, email: customer.email })
+    .select({ id: customer.id, name: customer.name, email: customer.email, suspendedAt: customer.suspendedAt })
     .from(customer)
     .orderBy(...customerOrder)
     .limit(PAGE_SIZE)
