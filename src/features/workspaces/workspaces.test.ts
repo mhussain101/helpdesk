@@ -169,8 +169,8 @@ describe("the public way in, for a visitor with no staff session (#141)", () => 
     const acme = (await findPublicWorkspace({ db, workspaces }, "acme"))!;
     const bolt = (await findPublicWorkspace({ db, workspaces }, "bolt"))!;
 
-    expect(acme.workspace).toEqual({ id: a.workspaceId, name: "acme", slug: "acme" });
-    expect(bolt.workspace).toEqual({ id: b.workspaceId, name: "bolt", slug: "bolt" });
+    expect(acme.workspace).toEqual({ id: a.workspaceId, name: "acme", slug: "acme", senderName: null, poweredByOnEmails: true });
+    expect(bolt.workspace).toEqual({ id: b.workspaceId, name: "bolt", slug: "bolt", senderName: null, poweredByOnEmails: true });
     const identity = async (found: typeof acme) => (await (await found.openDb()).select().from(workspaceIdentity)).map((r) => r.workspaceId);
     expect(await identity(acme)).toEqual([a.workspaceId]);
     expect(await identity(bolt)).toEqual([b.workspaceId]);

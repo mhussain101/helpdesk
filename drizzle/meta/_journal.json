@@ -148,6 +148,13 @@
       "when": 1798239337010,
       "tag": "0020_subdomain_change",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798241635771,
+      "tag": "0021_email_settings",
+      "breakpoints": true
     }
   ]
 }

@@ -547,8 +547,11 @@ https://claude.ai/artifact/Wom8ubjh2ytdFfTvzYg1mc. The words on these screens ar
   28 px padding, the card shadow (dark: the `card-edge` border). Title in 20 px bold, the text in 15 px, the fields,
   then the primary button with **Cancel** (a text button) to its right. Escape and Cancel shut it and nothing
   changes; focus goes back to the button that opened it. Dialogs are for an action that can't be undone at once and
-  needs the person's password; everything else keeps the side sheet or an Undo.
-- **Change subdomain** is the only one in 3a: the paragraph, "New subdomain" (sign-up's subdomain field, with the
+  needs the person's password, and for the sender name question below; everything else keeps the side sheet or an Undo.
+- **Change the sender name too?** (owner, 25 Dec, #153) opens from Save changes on the Workspace page, when the new
+  workspace name would change the sender name with it: the sentence, with both sender names in semibold, then
+  **Proceed**, which saves and reads "Saving" meanwhile, and Cancel, which keeps what was typed.
+- **Change subdomain** has the paragraph, "New subdomain" (sign-up's subdomain field, with the
   Available / Taken pill and the address written out under it) and "Your password". At the limit of 2 changes in
   30 days it shows only the limit sentence as a plain-information box and an outline **Close** button. The owner's current
   subdomain is an error under the field with no pill. While the change runs the button reads "Changing subdomain", and

@@ -1,6 +1,5 @@
 "use client";
-// A dialog (docs/DESIGN.md "Dialogs"): a card alone on the scrim, 480 px wide, for an action that can't be undone at once
-// and needs the person's password. A modal <dialog>, so the page behind can't be reached. Opening puts focus on its first
+// A dialog (docs/DESIGN.md "Dialogs"): a card alone on the scrim, 480 px wide, for the few actions that ask first. A modal <dialog>, so the page behind can't be reached. Opening puts focus on its first
 // field, or on its button when it has none.
 import { useEffect, useId, useRef, type ReactNode } from "react";
 

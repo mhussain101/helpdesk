@@ -20,6 +20,7 @@ import {
   type EmailToSend,
   type MailDeps,
 } from "@/features/workspace-mail/workspace-mail";
+import { workspaceColumns } from "@/features/workspaces/workspaces";
 import { INVALID_PHONE, parsePhone } from "@/lib/phone";
 import type { BotCheck } from "./bot-check";
 import { countSend } from "./ip-limit";
@@ -197,7 +198,7 @@ export async function sendLateConfirmEmails(
   const ids = (await deps.workspaces.all()).map(({ workspaceId }) => workspaceId);
   if (ids.length === 0) return 0;
   const found = await deps.accounts
-    .select({ id: organization.id, name: organization.name, slug: organization.slug })
+    .select(workspaceColumns)
     .from(organization)
     .where(inArray(organization.id, ids));
   for (const { id: workspaceId, ...workspace } of found) {

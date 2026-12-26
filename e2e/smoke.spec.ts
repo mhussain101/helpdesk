@@ -2758,8 +2758,9 @@ test("the owner changes the workspace's name and timezone in Settings, and the a
   const menu = page.getByRole("navigation", { name: "Settings" });
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Settings"]);
   await expect(workspacePane.getByRole("heading", { level: 2, name: "Workspace" })).toBeVisible();
-  await expect(menu.getByRole("link")).toHaveCount(1);
+  await expect(menu.getByRole("link")).toHaveText(["Workspace", "Email"]);
   await expect(menu.getByRole("link", { name: "Workspace" })).toHaveAttribute("aria-current", "page");
+  await expect(menu.getByRole("link", { name: "Email" })).not.toHaveAttribute("aria-current");
   expect((await menuPane.boundingBox())!.width).toBe(260);
 
   // The subdomain and the data region are shown, never fields.
@@ -2787,12 +2788,30 @@ test("the owner changes the workspace's name and timezone in Settings, and the a
   await expect(page.getByText("Use 60 characters or fewer")).toBeVisible();
   await expect(name).toHaveValue("x".repeat(61));
 
-  // A good one is saved, and the avatar menu shows it without a reload.
+  // A good one changes the sender name too, so it asks first (#153). Escape and Cancel save nothing and keep what is typed.
+  const dialog = page.getByRole("dialog", { name: "Change the sender name too?" });
+  const proceed = dialog.getByRole("button", { name: "Proceed" });
   await name.fill("  Acme Help ");
   await page.keyboard.press("Enter");
+  await expect(dialog).toContainText("The name customers see on your emails will also change, from Smoke Test Co Support to Acme Help Support.");
+  await expect(proceed).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(save).toBeFocused();
+  await save.click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(save).toBeFocused();
+  await expect(name).toHaveValue("  Acme Help ");
+  await expect(page.getByText("Changes saved")).toHaveCount(0);
+
+  // Proceed saves it, and the avatar menu shows it without a reload.
+  await save.click();
+  await proceed.click();
   await expect(page.getByRole("status").getByText("Changes saved")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
   await expect(name).toHaveValue("Acme Help");
-  await expect(name).toBeFocused();
+  await expect(save).toBeFocused();
   await avatar.click();
   await expect(page.getByText("Acme Help", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -2803,6 +2822,7 @@ test("the owner changes the workspace's name and timezone in Settings, and the a
   await expect(name).toHaveValue("Acme Help");
   await name.fill("Acme Support");
   await save.click();
+  await proceed.click();
   await expect(page.getByRole("status").getByText("Changes saved")).toBeVisible();
   await cog.click();
   await expect(page).toHaveURL(/\/settings$/);
@@ -2810,6 +2830,7 @@ test("the owner changes the workspace's name and timezone in Settings, and the a
   await expect(page.getByRole("status").getByText("Changes saved")).toHaveCount(0);
   await name.fill("Acme Help");
   await save.click();
+  await proceed.click();
   await expect(page.getByRole("status").getByText("Changes saved")).toBeVisible();
   await page.reload();
   await expect(name).toHaveValue("Acme Help");
@@ -3893,4 +3914,114 @@ test("the owner changes the subdomain: everyone signs in at the new one, and the
   await expect(dialog.getByRole("textbox")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(open).toBeFocused();
+});
+
+test("the owner copies the helpdesk's address, and changes the sender name and the switch that emails to customers use", { tag: "@TC-153-01" }, async ({ page, context }) => {
+  test.setTimeout(90_000);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const email = `sender-${Date.now()}@example.com`;
+  const tom = `tom-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email)); // the owner is Priya Shah, of Smoke Test Co
+
+  const menu = page.getByRole("navigation", { name: "Settings" });
+  const pane = page.getByRole("region", { name: "Email", exact: true });
+  const senderName = pane.getByRole("textbox", { name: "Sender name" });
+  const poweredBy = pane.getByRole("switch", { name: 'Show "Powered by ChatNow" on emails' });
+  const save = pane.getByRole("button", { name: "Save changes" });
+  const saved = pane.getByRole("status").getByText("Changes saved");
+  await openHere(page, "/settings");
+  await menu.getByRole("link", { name: "Email" }).click();
+  await expect(page).toHaveURL(/\/settings\/email$/);
+  await expect(menu.getByRole("link", { name: "Email" })).toHaveAttribute("aria-current", "page");
+  await expect(pane.getByRole("heading", { level: 2, name: "Email" })).toBeVisible();
+
+  // The address, which Copy puts on the clipboard, saying so for 2 seconds.
+  const address = pane.getByRole("group", { name: "Your helpdesk's email address" });
+  await expect(address).toContainText(`${subdomain}@mail.chatnow.help`);
+  await expect(address).toContainText("Email sent to this address becomes a ticket, and your replies come from it.");
+  await address.getByRole("button", { name: "Copy", exact: true }).click();
+  await expect(address.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${subdomain}@mail.chatnow.help`);
+  await expect(address.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
+
+  // What a workspace starts with.
+  await expect(senderName).toHaveValue("Smoke Test Co Support");
+  await expect(pane.getByText("The name customers see on your emails.")).toBeVisible();
+  await expect(poweredBy).toBeChecked();
+  await expect(pane.getByText("· On")).toBeVisible();
+  expect(await poweredBy.boundingBox()).toMatchObject({ width: 48, height: 28 });
+  await expect(pane.getByText("You can email customers 100 times a day. 0 used today.")).toBeVisible();
+
+  // The switch turns by keyboard, and only Save changes saves it.
+  await poweredBy.focus();
+  await page.keyboard.press("Space");
+  await expect(poweredBy).not.toBeChecked();
+  await expect(pane.getByText("· Off")).toBeVisible();
+  await page.reload();
+  await expect(poweredBy).toBeChecked();
+
+  // A bad sender name is refused under its field, which takes focus, and the switch stays as it was turned.
+  await poweredBy.click();
+  await senderName.fill(" ");
+  await save.click();
+  await expect(pane.getByText("Enter a sender name")).toBeVisible();
+  await expect(senderName).toBeFocused();
+  await expect(poweredBy).not.toBeChecked();
+  await senderName.fill("x".repeat(61));
+  await save.click();
+  await expect(pane.getByText("Use 60 characters or fewer")).toBeVisible();
+
+  // A good one is saved together with the switch.
+  await senderName.fill("  Smoke Customer Care ");
+  await save.click();
+  await expect(saved).toBeVisible();
+  await page.reload();
+  await expect(senderName).toHaveValue("Smoke Customer Care");
+  await expect(poweredBy).not.toBeChecked();
+  await expect(saved).toHaveCount(0);
+
+  // The next reply comes from that name and is signed with it, without "Powered by ChatNow", and counts as used.
+  await openHere(page, "/inbox");
+  const list = page.getByRole("region", { name: "Inbox", exact: true });
+  const sheet = page.getByRole("dialog", { name: "New ticket" });
+  await list.getByRole("button", { name: "New ticket" }).first().click();
+  await sheet.getByLabel("Customer email").fill(tom);
+  await sheet.getByLabel("Customer name").fill("Tom Baker");
+  await sheet.getByLabel("Subject").fill("Where is my parcel");
+  await sheet.getByLabel("Customer's message").fill("It was due on Monday.");
+  await sheet.getByRole("button", { name: "Create ticket" }).click();
+  await expect(sheet).toHaveCount(0);
+  const ticket = page.getByRole("region", { name: "Where is my parcel" });
+  await ticket.getByLabel("Your reply").fill("It's on its way.");
+  await ticket.getByRole("button", { name: "Send reply" }).click();
+  await expect(ticket.getByRole("list", { name: "Conversation" })).toContainText(`Emailed to ${tom}`);
+  expect((await readCapturedEmails()).find((m) => m.to === tom)).toMatchObject({
+    from: `Smoke Customer Care <${subdomain}@mail.chatnow.help>`,
+    text: "It's on its way.\n\nPriya\nSmoke Customer Care",
+  });
+
+  // The customer pages keep the line. A name the owner typed stays when the workspace is renamed, with no question.
+  await openHere(page, "/contact");
+  await expect(page.getByRole("contentinfo")).toHaveText("Powered by ChatNow");
+  await openHere(page, "/settings/workspace");
+  const workspacePane = page.getByRole("region", { name: "Workspace" });
+  await workspacePane.getByRole("textbox", { name: "Workspace name" }).fill("Renamed Co");
+  await workspacePane.getByRole("button", { name: "Save changes" }).click();
+  await expect(workspacePane.getByRole("status").getByText("Changes saved")).toBeVisible();
+  await menu.getByRole("link", { name: "Email" }).click();
+  await expect(senderName).toHaveValue("Smoke Customer Care");
+  await expect(pane.getByText("You can email customers 100 times a day. 1 used today.")).toBeVisible();
+
+  // Dark mode comes from the tokens. A phone shows the page by itself, and nothing scrolls sideways at 320 px.
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(pane).toHaveCSS("background-color", "rgb(28, 24, 41)");
+  await page.setViewportSize({ width: 320, height: 700 });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Email"]);
+  expect((await save.boundingBox())!.height).toBe(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await pane.getByRole("link", { name: "Settings" }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(menu.getByRole("link", { name: "Email" })).toBeVisible();
 });

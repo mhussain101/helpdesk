@@ -72,7 +72,7 @@ async function repliedTicket({ sent = true } = {}): Promise<string> {
   const made = await createTicket(acme, priya, { email: "tom@example.com", name: "Tom Baker", subject: "Where is my parcel", message: "It was due on Monday.", priority: "normal", assignee: "" });
   const added = made.ok && (await addMessage(acme, priya, made.id, { kind: "reply", body: "It's on its way.", status: "pending" }));
   if (!made.ok || !added || !added.ok || !added.email) throw new Error("not emailed");
-  if (sent) await sendReply({ accounts: await app.helpdeskDb!, db: acme, workspace: { name: "Acme", slug: "acme" }, mailer: createMailer() }, added.email);
+  if (sent) await sendReply({ accounts: await app.helpdeskDb!, db: acme, workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true }, mailer: createMailer() }, added.email);
   return made.id;
 }
 /** What the ticket shows of that reply. undelivered: how many history lines say that it couldn't be delivered. */

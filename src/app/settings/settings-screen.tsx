@@ -1,9 +1,11 @@
-// Settings (#140, docs/DESIGN.md "Settings", baseline §1g, §1k): the menu pane and the Workspace page beside it, with
-// no tickets on screen. The owner's only: any other staff member gets "not found". Under 1024 px one shows at a time:
+// Settings (#140, #153, docs/DESIGN.md "Settings", baseline §1g, §1k): the menu pane and the Workspace or Email page
+// beside it, with no tickets on screen. The owner's only: any other staff member gets "not found". Under 1024 px one shows at a time:
 // the menu, or the page with a "Settings" back link.
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Fragment } from "react";
 import { AppFrame, Pane } from "@/components/app-frame";
+import { EmailSettingsForm } from "@/components/email-settings-form";
 import { Icon } from "@/components/icon";
 import { linkClass, pageTitleClass } from "@/components/ui";
 import { WorkspaceSettingsForm } from "@/components/workspace-settings-form";
@@ -13,18 +15,23 @@ import { addressDomain } from "@/features/auth/address-availability";
 import { DATA_REGIONS } from "@/features/auth/data-region";
 import { timezoneList } from "@/features/auth/timezone";
 import { subdomainChangeableOn } from "@/features/settings/change-subdomain";
+import { emailSettings } from "@/features/settings/email-settings";
 import { workspaceSettings } from "@/features/settings/workspace-settings";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
+import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
 
 const focusRing = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text";
 
-/** pageOpen: the Workspace page was opened from the menu, so under 1024 px it shows in the menu's place. */
-export async function SettingsScreen({ pageOpen }: { pageOpen: boolean }) {
+const pages = {
+  workspace: { label: "Workspace", href: "/settings/workspace", Content: WorkspacePage },
+  email: { label: "Email", href: "/settings/email", Content: EmailPage },
+};
+
+/** page: the one beside the menu. pageOpen: it was opened from the menu, so under 1024 px it shows in the menu's place. */
+export async function SettingsScreen({ page, pageOpen }: { page: keyof typeof pages; pageOpen: boolean }) {
   const inWorkspace = await requireWorkspace();
-  const db = await getDb();
-  const settings = await workspaceSettings(db, inWorkspace);
-  if (!settings) notFound();
-  const { account, details } = await frameAccount(inWorkspace);
+  const { label, Content } = pages[page];
+  const [content, { account, details }] = await Promise.all([Content(inWorkspace), frameAccount(inWorkspace)]);
 
   return (
     <AppFrame current="settings" account={account} details={details}>
@@ -35,42 +42,64 @@ export async function SettingsScreen({ pageOpen }: { pageOpen: boolean }) {
         </div>
         <nav aria-label="Settings" className="border-t border-line lg:border-0 lg:px-2">
           {/* Beside the page, its link is the current one; alone on the screen, the menu is rows that open a page. */}
-          <Link
-            href="/settings/workspace"
-            aria-current="page"
-            className={`hidden h-11 items-center rounded-lg bg-selected-row px-3 text-sm font-semibold text-ink shadow-[inset_3px_0_0_var(--color-accent-text)] lg:flex ${focusRing}`}
-          >
-            Workspace
-          </Link>
-          <Link
-            href="/settings/workspace"
-            className={`flex h-14 items-center justify-between border-b border-line px-4 text-[15px] font-semibold text-ink lg:hidden ${focusRing}`}
-          >
-            Workspace
-            <Icon path="M9 6l6 6-6 6" className="size-4.5 text-muted" />
-          </Link>
+          {Object.entries(pages).map(([key, { label, href }]) => (
+            <Fragment key={key}>
+              <Link
+                href={href}
+                aria-current={key === page ? "page" : undefined}
+                className={`hidden h-11 items-center rounded-lg px-3 text-sm font-semibold text-ink lg:flex ${
+                  key === page ? "bg-selected-row shadow-[inset_3px_0_0_var(--color-accent-text)]" : "hover:bg-selected-row"
+                } ${focusRing}`}
+              >
+                {label}
+              </Link>
+              <Link
+                href={href}
+                className={`flex h-14 items-center justify-between border-b border-line px-4 text-[15px] font-semibold text-ink lg:hidden ${focusRing}`}
+              >
+                {label}
+                <Icon path="M9 6l6 6-6 6" className="size-4.5 text-muted" />
+              </Link>
+            </Fragment>
+          ))}
         </nav>
       </Pane>
-      <Pane kind="main" label="Workspace" itemOpen={pageOpen}>
+      <Pane kind="main" label={label} itemOpen={pageOpen}>
         <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 py-4 md:px-6 md:py-5">
           <div className="flex flex-col gap-2 lg:hidden">
             <BackLink href="/settings">Settings</BackLink>
-            <h1 className={pageTitleClass}>Workspace</h1>
+            <h1 className={pageTitleClass}>{label}</h1>
           </div>
-          <h2 className="hidden text-lg leading-tight font-semibold text-ink lg:block">Workspace</h2>
-          <WorkspaceSettingsForm
-            values={{ workspaceName: settings.name, timezone: settings.timezone }}
-            subdomain={settings.subdomain}
-            domain={addressDomain()}
-            dataRegion={DATA_REGIONS.find(({ value }) => value === settings.dataRegion)!.label}
-            timezones={timezoneList()}
-            email={inWorkspace.staff.email}
-            subdomainChangeableOn={await subdomainChangeableOn(db, inWorkspace)}
-          />
+          <h2 className="hidden text-lg leading-tight font-semibold text-ink lg:block">{label}</h2>
+          {content}
         </div>
       </Pane>
     </AppFrame>
   );
+}
+
+async function WorkspacePage(inWorkspace: StaffInWorkspace) {
+  const db = await getDb();
+  const settings = await workspaceSettings(db, inWorkspace);
+  if (!settings) notFound();
+  return (
+    <WorkspaceSettingsForm
+      values={{ workspaceName: settings.name, timezone: settings.timezone }}
+      subdomain={settings.subdomain}
+      domain={addressDomain()}
+      dataRegion={DATA_REGIONS.find(({ value }) => value === settings.dataRegion)!.label}
+      timezones={timezoneList()}
+      email={inWorkspace.staff.email}
+      subdomainChangeableOn={await subdomainChangeableOn(db, inWorkspace)}
+    />
+  );
+}
+
+async function EmailPage(inWorkspace: StaffInWorkspace) {
+  const settings = await emailSettings(await getDb(), inWorkspace);
+  if (!settings) notFound();
+  const { address, usedToday, ...values } = settings;
+  return <EmailSettingsForm values={values} address={address} usedToday={usedToday} />;
 }
 
 function BackLink({ href, children }: { href: string; children: string }) {

@@ -47,7 +47,7 @@ beforeEach(async () => {
   deps = {
     accounts,
     db: acme,
-    workspace: { name: "Acme", slug: "acme" },
+    workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true },
     mailer: {
       async send(mail) {
         tries.push(mail);
@@ -124,8 +124,23 @@ describe("a public reply's email", () => {
     expect(await deliveries(id)).toEqual([{ state: "sent", to: "tom@example.com" }]);
   });
 
+  it("comes from the sender name saved in Settings, and is signed with it (#153)", async () => {
+    deps.workspace = { ...deps.workspace, senderName: "Acme Customer Care" };
+    await sendReply(deps, (await reply(await newTicket(), "Hello"))!);
+    expect(tries[0].from).toBe("Acme Customer Care <acme@mail.chatnow.help>");
+    expect(tries[0].text).toBe("Hello\n\nAisha\nAcme Customer Care\n\nPowered by ChatNow: https://chatnow.help");
+    expect(tries[0].html).toContain("Aisha<br>Acme Customer Care");
+  });
+
+  it("has no \"Powered by ChatNow\" with the switch off (#153)", async () => {
+    deps.workspace = { ...deps.workspace, poweredByOnEmails: false };
+    await sendReply(deps, (await reply(await newTicket(), "Hello"))!);
+    expect(tries[0].text).toBe("Hello\n\nAisha\nAcme Support");
+    expect(tries[0].html).not.toMatch(/powered by|https:\/\/chatnow\.help/i);
+  });
+
   it("is signed by whoever wrote the reply, and quotes a workspace name an address can't hold bare", async () => {
-    deps.workspace = { name: 'Acme, "Best" Ltd.', slug: "acme" };
+    deps.workspace = { name: 'Acme, "Best" Ltd.', slug: "acme", senderName: null, poweredByOnEmails: true };
     await sendReply(deps, (await reply(await newTicket(), "Hello", "u-ben"))!);
     expect(tries[0].from).toBe('"Acme, \\"Best\\" Ltd. Support" <acme@mail.chatnow.help>');
     expect(tries[0].text).toContain('\n\nBen\nAcme, "Best" Ltd. Support\n\n');
