@@ -229,7 +229,7 @@ async function deliver(deps: MailDeps, email: EmailToSend, kind: EmailKind, writ
 /**
  * Sends a public reply's email, as an answer to the customer's latest email on the ticket, if there is one: their next
  * reply then names an email we know, even if the mail service gives ours another Message-ID (#149). When it isn't taken,
- * the reply says "Not sent", with "Send again".
+ * the reply says "Not sent", with "Send again". A customer suspended since the reply was saved isn't sent it (#185).
  */
 export async function sendReply(deps: ReplyMailDeps, email: EmailToSend): Promise<void> {
   const [reply] = await deps.db
@@ -241,12 +241,18 @@ export async function sendReply(deps: ReplyMailDeps, email: EmailToSend): Promis
       number: ticket.number,
       subject: ticket.subject,
       ticketId: ticket.id,
+      suspendedAt: customer.suspendedAt,
     })
     .from(outgoingEmail)
     .innerJoin(message, eq(outgoingEmail.messageId, message.id))
     .innerJoin(ticket, eq(outgoingEmail.ticketId, ticket.id))
+    .innerJoin(customer, eq(ticket.customerId, customer.id))
     .where(stillToSend(email));
   if (!reply) return;
+  if (reply.suspendedAt) {
+    await deps.db.update(outgoingEmail).set({ state: "suspended", updatedAt: sql`clock_timestamp()` }).where(stillToSend(email));
+    return;
+  }
   await deliver(deps, email, "reply", async () => {
     const [latest] = await deps.db
       .select({ mailMessageId: message.mailMessageId })

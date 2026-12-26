@@ -356,6 +356,18 @@ describe("a suspended customer (#185)", () => {
     expect(await deliveries(id)).toEqual([{ state: "sent", to: "tom@example.com" }]);
   });
 
+  it("isn't sent a reply that was waiting to go when they were suspended", async () => {
+    const id = await newTicket();
+    const email = (await reply(id))!;
+    await suspend(id);
+    await sendReply(deps, email);
+    expect(tries).toEqual([]);
+    expect(await deliveries(id)).toEqual([{ state: "suspended", to: "tom@example.com" }]);
+    await lift(id);
+    await sendAgain(id);
+    expect(await deliveries(id)).toEqual([{ state: "sent", to: "tom@example.com" }]);
+  });
+
   it("stops only their own emails: a ticket moved to someone else can send its reply again", async () => {
     const id = await newTicket();
     const tom = (await customerOf(id)).id;

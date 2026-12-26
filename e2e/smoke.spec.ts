@@ -4183,7 +4183,9 @@ test("the owner suspends a customer, whose replies are then saved but not emaile
   await box.getByRole("button", { name: "Lift suspension" }).click();
   await expect(box).toHaveText("Suspension lifted.");
   await expect(suspend).toBeVisible();
-  await expect(page.getByText("Suspended", { exact: true })).toHaveCount(0);
+  // Not looked for on the whole page: the browser keeps the ticket just left, hidden, with its pill.
+  await expect(customer.getByText("Suspended", { exact: true })).toHaveCount(0);
+  await expect(list.getByText("Suspended", { exact: true })).toHaveCount(0);
 
   // The reply can now be sent.
   await customer.getByRole("link", { name: /Where is my parcel/ }).first().click();
@@ -4192,4 +4194,9 @@ test("the owner suspends a customer, whose replies are then saved but not emaile
   await lines.nth(2).getByRole("button", { name: "Send again" }).click();
   await expect(lines.nth(2)).toContainText(`Emailed to ${tom}`);
   expect((await emailsToTom()).map((m) => m.text.split("\n")[0])).toEqual(["It's on its way."]);
+
+  // Back on the customer's page, it doesn't say "Suspension lifted." again.
+  await panel.getByRole("link", { name: "Open customer" }).click();
+  await expect(suspend).toBeVisible();
+  await expect(customer.getByText("Suspension lifted.")).toHaveCount(0);
 });

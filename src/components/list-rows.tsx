@@ -108,7 +108,7 @@ export function HeldMessageRow({ row, href, selected, place, timezone }: { row: 
   );
 }
 
-/** A customer, 64 px: their name (or email), then their email. */
+/** A customer, 64 px: their name (or email), then their email, with the "Suspended" pill at the right when they are (#185). */
 export function CustomerRow({ row, href, selected }: { row: Customer; href: string; selected: boolean }) {
   return (
     <RowLink href={href} selected={selected} className="min-h-16">

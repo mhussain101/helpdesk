@@ -1,7 +1,7 @@
 "use client";
 // Suspending a customer (#185, docs/DESIGN.md "Mark as spam and suspending"): the "Suspended" pill beside their name,
 // and the top of their page, with Suspend customer, or the box with Lift suspension. Neither has a dialog.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { liftSuspensionAction, suspendCustomerAction } from "@/features/customers/actions";
 import { pageTitleClass, Pill, rowDangerButtonClass, smallButtonClass, Strong } from "./ui";
 import { useOnce } from "./use-once";
@@ -29,21 +29,27 @@ export function CustomerHeading({
   children: ReactNode;
 }) {
   const [lifted, setLifted] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  /** One of the two buttons was pressed here, not in another tab. */
+  const pressed = useRef(false);
   const suspend = useOnce(async () => {
     setLifted(false);
+    pressed.current = true;
     await suspendCustomerAction(id);
   });
   const lift = useOnce(async () => {
+    pressed.current = true;
     await liftSuspensionAction(id);
     setLifted(true);
   });
-  const box = useRef<HTMLDivElement>(null);
-  const shown = useRef(suspended);
+
+  // Next keeps a page you leave, hidden, with its state: coming back doesn't say it again.
+  useLayoutEffect(() => () => setLifted(false), []);
 
   // The button just pressed is gone: the cursor goes to the box, so Tab reaches Lift suspension.
   useEffect(() => {
-    if (shown.current === suspended) return;
-    shown.current = suspended;
+    if (!pressed.current) return;
+    pressed.current = false;
     box.current?.focus();
   }, [suspended]);
 
@@ -53,7 +59,7 @@ export function CustomerHeading({
         <p className="text-[13px] text-muted">{since}</p>
         {maySuspend && !suspended && (
           <button {...suspend.button} className={rowDangerButtonClass}>
-            {suspend.busy ? "Suspending" : "Suspend customer"}
+            <span aria-live="polite">{suspend.busy ? "Suspending" : "Suspend customer"}</span>
           </button>
         )}
       </div>

@@ -282,7 +282,7 @@ export const dangerButtonClass = `${smallPill} ${dangerLook}`;
 const rowPill = `${pillShape} h-8 px-3.5 text-sm max-md:h-11`;
 /** A list row's outline button, such as Restore: 32 px, 44 px on a phone. */
 export const rowButtonClass = `${rowPill} ${outlineLook}`;
-/** The same in `danger`: Delete on a held message's row (#147). */
+/** The same in `danger`: Delete on a held message's row (#147), and Suspend customer (#185). */
 export const rowDangerButtonClass = `${rowPill} ${dangerLook}`;
 /** Sign in in a customer page's top bar (DESIGN "What customers see"): outline, 40 px, 44 px on a phone. */
 export const barButtonClass = `${pillShape} h-10 px-5 text-sm max-md:h-11 ${outlineLook}`;
