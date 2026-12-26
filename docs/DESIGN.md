@@ -7,6 +7,7 @@ the "Agreed layout" page of the app-layout canvas: https://claude.ai/artifact/RC
 over the four-pane layout the owner agreed on 10–11 Dec, in the 20 Dec look. This file replaces the old 766-line
 DESIGN.md, which is kept only in the archive.
 The screens of Release 3 part 3a were decided on 24 Dec 2026 and are on https://claude.ai/artifact/Wom8ubjh2ytdFfTvzYg1mc.
+The screens of part 3b were decided on 26 Dec 2026 and are on https://claude.ai/artifact/DYabQk6MrVGWcdDi9a8Smr.
 
 If a screen needs something this file doesn't cover, ask the owner and add the answer here. Don't invent a rule.
 
@@ -641,6 +642,161 @@ Tom is the main person here, and he is on his phone: these pages are drawn at 39
 - **New history lines**, in the history line's look: "**Tom Baker** replied, so status changed from **Pending** to
   **Open**"; "A reply couldn't be delivered, so status changed from **Pending** to **Open**"; "**Sam Lee** sent this
   in reply to ticket **#101**" (the number a link); "**Priya Shah** made the ticket from a held message".
+
+## Release 3b screens
+
+Decided by the owner on 26 Dec 2026 (design session); the pictures are on
+https://claude.ai/artifact/DYabQk6MrVGWcdDi9a8Smr. The words on these screens are in baseline §1l, "Wording for part
+3b" and "Design session for 3b's screens"; this section says where they go.
+
+### Mark as spam and suspending
+
+- **Mark as spam** is an outline button in `danger`, 32 px, in the ticket's header between **Edit** and **Delete**.
+  It has no dialog: the ticket closes and the Undo bar shows where Delete's does, with its own sentence. The sample
+  ticket has no such button, and only who may delete tickets sees it.
+- **In Deleted tickets** the row's second line ends "· Marked as spam" in place of who deleted it.
+- **The "Suspended" pill** uses Taken's colours with a "no entry" icon (a circle with a bar). It sits after the
+  customer's name: beside the `h1` on their page, beside the name in the ticket's customer panel, and at the right
+  of their row in the Customers list.
+- **The customer's page**: **Suspend customer** is an outline button in `danger`, 32 px, at the top right, on the
+  line with "Customer since 3 Oct". When the customer is suspended that button is gone and a plain-information box
+  sits under the name, above the form: the sentence, then **Lift suspension** (outline, 36 px). After lifting, a
+  `success` box in its place says what happened (`role="status"`). The sample customer has neither button.
+- **The Held list** shows the three new reasons on a row's third line, as any reason.
+- **Replying to a suspended customer**: the line under the reply box is the alert icon and the sentence in `danger`,
+  semibold, where "Emailed to …" sits; **Send reply** still works. That reply's line is the crossed envelope and
+  "Not emailed: the customer was suspended" in `muted`, with **Send again** once the suspension is lifted.
+
+### CCs
+
+- **The To / CC row** is the reply box's first line under the Reply / Internal note switch, 13 px: "To" in `muted`,
+  the customer's name in semibold, "CC" in `muted`, then each CC as a **chip** (28 px high, fully rounded, a 1 px
+  `field-border` edge, the name in 13 px semibold, and a 24 px remove button with an X, labelled "Remove Sam Lee
+  from the CCs"), then **Add CC** (a text button in `accent-text` with a plus). The row wraps. It is hidden on an
+  internal note and on the sample ticket. A CC with no name shows their address.
+- **Add CC** opens, in the row's place under the chips, the field "CC's email" (40 px) with **Add CC** (primary,
+  40 px) and **Cancel** (text) on its line. Under the field: "Known customer: **Ana Diaz**" in `success`, or the
+  new-customer help in `muted`, or the error, as the Change customer sheet does. Adding saves at once, puts the chip
+  in the row and the line in the history; Escape and Cancel shut the field. Removing a chip saves at once too, with
+  no dialog.
+- **Under the reply box** the usual line counts the CCs: "Emailed to tom@example.com and 1 CC". The "not enough
+  emails left" sentence replaces it in `danger`, semibold, with the alert icon.
+- **A CC's message** in the ticket is a customer's message (`message-fill`) with a **"CC" tag** after their name: 20
+  px high, 6 px corners, a 1 px `field-border` edge, 12 px semibold `muted`. The same tag follows the subject of a
+  ticket the customer is CC'd on, in the Tickets list on their page.
+- **The delivery line** gains these lines, in the look of "Emailing a reply":
+
+  | Line | Icon | Colour |
+  | --- | --- | --- |
+  | Emailed to tom@example.com and 2 CCs | tick in a circle, in `success` | `muted` |
+  | Couldn't be delivered to sam@example.com | alert | `danger`, semibold |
+  | Not sent: it needs 3 emails and only 2 of today's 100 are left · **Send again** | alert | `danger`, semibold |
+  | Emailed to tom@example.com, with its files as links | tick in a circle, in `success` | `muted` |
+  | Not emailed: the customer was suspended (· **Send again** once lifted) | crossed envelope | `muted` |
+
+- **Change customer** (the side sheet): the tick box "Keep Tom Baker copied in as a CC" sits under the customer
+  field and its Known / New line, above the buttons, ticked to start with. It is a 20 px box with its label to the
+  right, the look of "I'm not a robot". It isn't shown when the old customer can't become a CC (baseline §1l).
+
+### Files
+
+- **Attach files** is a text button in `accent-text` with a paperclip, 36 px, at the left of the reply box's bottom
+  row, before the line under the box. Files can also be dropped on the box, and a picture pasted into it. The same
+  button sits under the message on New ticket and on an internal note.
+- **A chosen file** is a **file chip** in a wrapping row between the text box and the bottom row: 36 px high, 10 px
+  corners, a 1 px `field-border` edge, a file icon, the name in 13 px semibold (cut off in the middle when long),
+  the size in `muted`, and a remove button with an X ("Remove lid-photo.jpg"). While it uploads the chip has a
+  dashed edge, a clock and "Uploading lid-photo.jpg" in `muted`. An error about a file is a field error under the
+  row.
+- **The over-20 MB notice** is the info icon and its sentence in 13 px `muted` under the row of chips. It never
+  stops the reply.
+- **In a message**, files sit under the text and above the delivery line, in one wrapping row, 8 px apart.
+  **Pictures are thumbnails**: 96 × 72 px, 10 px corners, a 1 px `line` edge, the picture cropped to fill, the
+  file's name as its alternative text; pressing one opens the picture in a new tab. **Every other file** (PDF,
+  document, video) is a file chip without the remove button, and its name is a link that downloads it.
+- **Left out** is one 13 px `muted` line with the info icon, under the message's files.
+- **The Files sheet** (owner, 26 Dec). **Files (4)** is an outline button, 32 px, with a paperclip, in the ticket's
+  header before Edit; it isn't shown on a ticket with no files. It opens a 480 px side sheet titled "Files", with
+  Close. The list has every file on the ticket, newest first, a 1 px `line` between rows; a row is 64 px: a 44 px
+  square (the picture, or a file icon on `page`), the name in 14 px semibold, then size, who sent it and when in
+  13 px `muted`. Pressing a row puts the file in the list's place: "All files" (a text link with a left chevron),
+  the name in 16 px semibold and the same second line, then the file itself (a picture fitted to the sheet's width;
+  a PDF in the browser's own viewer; a video with the browser's controls) and **Download** (outline, 36 px). A file
+  the browser can't show has the sentence in `muted` and **Download** as the primary button. Escape goes back to
+  the list, then shuts the sheet.
+- **Settings, Workspace**: "Files: **310 MB of 1 GB used**" is a plain-information box under Timezone, above Save
+  changes. When full, the box has a `danger` edge and text and the longer sentence.
+
+### Ask for details
+
+- The button is **Ask for details** (outline, 36 px) with its help text in 13 px `muted`. **On the customer's
+  page** it sits under the Phone field, the help to its right (under it when there is no room). **In the ticket's
+  customer panel** it sits under the customer's details, above Open customer, the help under it.
+- After sending, "Asked for details on 26 Dec 2026" in 13 px `muted` takes the button's place for 7 days. An error
+  is a field error under the button. Where the button isn't offered (baseline §1k), nothing is shown.
+
+### Settings, Email in 3b
+
+One page, as in 3a, at most 640 px wide now, with two new parts under Save changes, each under a 1 px `line` rule
+and an `h3` (16 px semibold): **Your own support addresses**, then **Send from your own domain**. The daily limit
+stays last.
+
+- **Support addresses**: the intro in 14 px `muted`; then the addresses as a list with a 1 px `line` between rows;
+  then the field "Support address" with **Add address** (outline, 40 px) on its line. The field and its button are
+  hidden once there are 5; the limit error is for a second tab.
+- **An address's row**: the address in 16 px semibold, with the **"Reply address" pill** (Available's colours, a
+  tick) after the one in use; at the right, 32 px outline buttons: **Use for replies** (only on a tested address at
+  the verified domain that isn't the reply address), **Send test email**, **Remove** (in `danger`). Under it, the
+  status as a 13 px semibold line with an icon:
+
+  | Status | Icon | Colour |
+  | --- | --- | --- |
+  | Not tested yet | info | `muted` |
+  | Waiting for the test email. This can take 2 minutes. | clock | `muted` |
+  | Forwarding works · tested 26 Dec 2026, 14:02 | tick in a circle | `success` |
+  | The test email didn't arrive | alert | `danger` |
+
+  The status changes without a reload while a test is watched, and is announced politely. The help under "Not
+  tested yet" and under a failed test is 13 px `muted`.
+- **Google's code** is a plain-information box inside its address's row, under the status: the sentence with the
+  code in semibold, then how to use it. It goes once that address's test passes.
+- **The own domain, not added**: the intro, the field "Your domain" with its help, and **Add domain** (outline,
+  40 px) on the field's line.
+- **The own domain, added**: "Your domain" as a value that can't be edited (the 3a box), with its **pill** and
+  **Remove domain** (outline, `danger`, 36 px) to the right. Pills: "Not verified yet" (Solved's colours, a clock),
+  "Verified" (Available's, a tick), "Not verified" (Taken's, an X).
+- **While it isn't verified**: the paragraph; the **records table** (columns Type, Name, Value and the state; the
+  name and value in 13 px monospace, each with a text button under it, "Copy name" / "Copy value"; the state a
+  "Found" pill in Available's colours or "Not found" in Taken's); **Check now** (primary, 40 px) with the "Last
+  checked" line to its right in 13 px `muted`; the DMARC advice as a plain-information box; the days left in 13 px
+  `muted`. The table scrolls sideways on a phone. While a check runs the button reads "Checking" and the pills
+  change without a reload.
+- **Verified**: the records table is gone. A plain-information box says "One step left." while no tested address is
+  at the domain; a `success` box says where emails come from once one is. **Check now** is then an outline button,
+  36 px, with the "Last checked" line.
+- **Broken**: the "Not verified" pill, a `danger` box with the sentence, and the records table back, with the
+  missing ones "Not found".
+- **Dialogs** ("Remove acme.com?", "Remove support@acme.com?") are the 3a dialog without a password field: title,
+  the sentence, then the primary button and Cancel. While it runs the button reads "Removing".
+- **The daily limit** box is as in 3a while emails go from the built-in address. With a reply address in use it is
+  shown only from 800 a day.
+- **Under 1024 px**: an address's buttons wrap under the address, full width on a phone, 44 px.
+
+### What customers see in 3b
+
+- **The web form's files** sit between Message and Cloudflare's box: the label "Files (optional)", the chosen
+  files as file chips one under another (each with its remove button), **Choose files** (outline, 44 px, a
+  paperclip), then the help. Errors sit under the button as field errors. Nothing uploads until **Send request** is
+  pressed and the bot check has passed; the button reads "Sending request" throughout.
+- **"Your details"** (from "Ask for details") is a customer page as in 3a: the title, then one card with the
+  sentence, "Your name" (only when it is missing), the phone field of "One more thing" labelled "Phone number", and
+  **Save details** (primary, full width, 50 px). After saving, and for a link that no longer works, the page is the
+  title and one card of plain text, as "Request sent".
+- **A file link that has stopped working** is the same kind of page: the title, the sentence, and a full-width
+  **Contact us**.
+- **Emails**: the "ask for details" email has the look of the confirm email (one button). A reply whose files go as
+  links lists them under the sign-off: "Files" in semibold, each name a link with its size after it, then the "30
+  days" line in small `muted` text. "Powered by ChatNow" stays the last line.
 
 ## Words
 

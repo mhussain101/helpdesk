@@ -97,17 +97,38 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] #154 Emails to staff about a new ticket, a customer reply and a bounce (§1k). *After #149, #151.*
 
 **3b: Make it yours**
-- [ ] Send from the business's own verified domain, set up in Settings, Email; forward in from its own support address (baseline §1k)
-- [ ] CCs (TKT-05, baseline §1k)
-- [ ] Mark as spam and suspend the customer (baseline §1e, §1k)
-- [ ] The app and the logins move from Frankfurt to London (baseline §1l, ADR-0009). *Owner: set the app's region to London in Vercel and add the London accounts database's connection string.*
-- [ ] Email moves from Resend to Amazon SES, each workspace's through its own region (baseline §1l, ADR-0008). *Owner: open an Amazon account on the paid plan and ask for approval to send, in Frankfurt and in London.*
-- [ ] Attachments, 50 MB a file, stored in Amazon S3 (TKT-04 as amended, baseline §1h, §1k, §1l). *Owner: create the two stores (Frankfurt, London) before merge.*
-- [ ] "Ask for details": an agent emails a customer a link to a form for their own missing details (baseline §1k)
+*Spec: issue #183. Tickets #184–#207, in the build order of baseline §1l. The screens and wording were decided in a design session on 26 Dec: `docs/DESIGN.md` "Release 3b screens", and baseline §1l "Design session for 3b's screens" and "Wording for part 3b".*
+*Can start at once: #184, #185.*
+
+- [ ] #184 The app and the logins move to London (§1l, ADR-0009). *Owner: in Neon, create the London accounts database. When the change is on production: run the copy and replace the accounts database's connection string in Vercel, following the PR's guide.*
+- [ ] #185 Suspend a customer and lift the suspension (§1e, §1k, §1l).
+- [ ] #186 What a suspended customer sends is held (EML-04, §1l). *After #185.*
+- [ ] #187 Mark as spam (§1k, §1l). *After #186.*
+- [ ] #188 Emails go out through Amazon SES, in the workspace's own region (EML-03, §1l, ADR-0008). *After #184.* *Owner: open the Amazon account on the paid plan. Ask for approval to send in Frankfurt and in London (two requests). Verify `eu.mail.chatnow.help`, `uk.mail.chatnow.help` and `chatnow.help` for sending and add their DNS records. Create an access key that can only send with SES, and add it in Vercel.*
+- [ ] #189 Emails come in through Amazon SES, and spam and viruses are held (EML-01, EML-02, EML-04, §1l, ADR-0008). *After #188, #186.* *Owner: create the two private stores (Frankfurt, London) with the rule that deletes raw emails after 7 days. Add the MX records of `eu.mail.chatnow.help` and `uk.mail.chatnow.help`. In each region, add the rule that stores an incoming email and notifies the app. Extend the access key to read the stores. The PR's guide has each step.*
+- [ ] #190 A bounce from Amazon names the address that failed (EML-03, §1l). *After #189.* *Owner: in each region, switch on bounce notices to the app for the emails ChatNow sends. The PR's guide has each step.*
+- [ ] #191 Switch over to Amazon: regional addresses for everyone, Resend removed (§1l, ADR-0008). *After #188, #189, #190.* *Owner: once it is on production: remove the DNS records of `mail.chatnow.help` and Resend's records, delete Resend's webhook, and remove its key from Vercel.*
+- [ ] #192 CCs: add and remove them in the reply box, and a reply goes to everyone (TKT-05, §1k, §1l). *After #191, #185.*
+- [ ] #193 People copied in on an email become CCs, and a CC's reply joins the ticket (TKT-05, EML-01, EML-02, §1l). *After #192.*
+- [ ] #194 Change customer: keep the old customer as a CC (TKT-05, §1l). *After #192.*
+- [ ] #195 Attach files to an internal note or a new ticket, and open them on the ticket (TKT-04, §1h, §1k, §1l, ADR-0008). *After #191.* *Owner: on the two stores, add the rule that lets the app's pages upload to them, and give the access key the right to their files folder. The PR's guide has each step.*
+- [ ] #196 The Files sheet: every file on a ticket in one place (TKT-04, §1l). *After #195.*
+- [ ] #197 Files on a reply: the customer gets attachments, or links over 20 MB (TKT-04, EML-03, §1l). *After #195, #192.*
+- [ ] #198 Files on a customer's email are attached to their message (TKT-04, EML-01, EML-02, §1k, §1l). *After #195.*
+- [ ] #199 Files on the web form (WEB-01, TKT-04, §1l). *After #195, #198.*
+- [ ] #200 HEIC pictures become JPEG (TKT-04, §1l). *After #197, #198, #199.*
+- [ ] #201 Each workspace can store 1 GB of files (TKT-04, §1l). *After #197, #198, #199.*
+- [ ] #202 Ask for details: email a customer a link to add their phone number (§1k, §1l, §1j). *After #191, #185.*
+- [ ] #203 Support addresses: forward your own addresses in, and test them (EML-01, §1k, §1l). *After #191.*
+- [ ] #204 Google's confirmation code is shown in Settings (§1l). *After #203.*
+- [ ] #205 Your own domain: add it, see its 3 records and check them (§1k, §1l, ADR-0008). *After #203.* *Owner: give the access key the right to add, read and remove domains in SES, in both regions. The PR's guide has the step.*
+- [ ] #206 Emails to customers come from your reply address (EML-03, §1k, §1l). *After #205, #202.*
+- [ ] #207 A domain that stops being verified falls back, and comes back by itself (§1k, §1l). *After #206.*
 
 **3c: Customer portal**
 - [ ] Customer logins: sign up, sign in, forgot password, with separate customer and agent sign-in pages (baseline §1g, §1k, ADR-0007)
 - [ ] My requests, reply, new request, mark one as solved, and a profile with a personal time zone (WEB-03, WEB-05, baseline §1g, §1i, §1k)
+- [ ] An upload link an agent sends, for a customer to add files to a ticket: one page, no view of the ticket, works for 4 days and until the customer submits or an agent replies (baseline §1l "Design session for 3b's screens")
 
 ## Release 4: A team (≈ week 5)
 - [ ] Invite agents (7-day link), roles (owner, admin, agent), deactivate (IAM-07)
