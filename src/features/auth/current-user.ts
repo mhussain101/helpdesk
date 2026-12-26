@@ -10,6 +10,7 @@ import { userWorkspace, type UserWorkspace } from "@/features/workspaces/workspa
 import { currentSite } from "@/features/tenancy/current-site";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import { getAuth } from "@/lib/auth";
+import { signInPath } from "./after-sign-in";
 import { changeEmailOffer, holdingPageEmail, type ChangeEmailOffer, type HoldingPagePerson } from "./change-email";
 import { getResendStatus, type ResendStatus } from "./verification-email";
 import { PENDING_COOKIE, holdingPageFor, holdingPageView, pendingEmail, pendingUser, type HoldingPageView } from "./verification";
@@ -25,10 +26,11 @@ export type AppUser = CurrentUser & { firstName: string | null; surname: string 
 
 /**
  * The signed-in user and their workspace, or a redirect: to sign-in, to the holding page until the email is verified,
- * or to their first unfinished onboarding step (#77) until onboarding is finished.
+ * or to their first unfinished onboarding step (#77) until onboarding is finished. ticketId: the ticket the page is for,
+ * if any, which signing in then leads on to (#154).
  */
-export async function requireUser(): Promise<AppUser> {
-  const user = await requireVerifiedUser();
+export async function requireUser(ticketId?: string): Promise<AppUser> {
+  const user = await requireVerifiedUser(ticketId);
   const db = await getDb();
   if (!(await isOnboarded(db, user.id))) {
     const { next } = await getOnboarding(db, user.id);
@@ -46,7 +48,7 @@ export async function requireUser(): Promise<AppUser> {
  * As requireUser, but open to someone still onboarding: for the onboarding pages themselves. Also checks the person
  * belongs to the workspace at this subdomain (#78).
  */
-export async function requireVerifiedUser(): Promise<CurrentUser> {
+export async function requireVerifiedUser(ticketId?: string): Promise<CurrentUser> {
   // Read the request first: that marks the page as per-request, so the build never opens a database.
   await connection();
   const requestHeaders = await headers();
@@ -56,7 +58,7 @@ export async function requireVerifiedUser(): Promise<CurrentUser> {
   if (!session) {
     // Signed up in this browser but not verified yet: the holding page, not the sign-in form.
     const email = await pendingEmail(db, (await cookies()).get(PENDING_COOKIE)?.value);
-    redirect(email ? `/check-email?email=${encodeURIComponent(email)}` : "/sign-in");
+    redirect(email ? `/check-email?email=${encodeURIComponent(email)}` : signInPath(ticketId));
   }
 
   // Signed in but not verified: a restricted session that reaches only the holding page.
@@ -69,8 +71,8 @@ export async function requireVerifiedUser(): Promise<CurrentUser> {
   const site = await currentSite();
   // A preview is all one address: there the root site means no remembered workspace, so sign in again.
   const here = deployment();
-  if (site.kind === "root") redirect(workspace && !here.preview ? `${workspaceOrigin(workspace.slug, here)}/inbox` : "/sign-in");
-  if (workspace?.slug !== site.subdomain) redirect("/sign-in");
+  if (site.kind === "root") redirect(workspace && !here.preview ? `${workspaceOrigin(workspace.slug, here)}/inbox` : signInPath(ticketId));
+  if (workspace?.slug !== site.subdomain) redirect(signInPath(ticketId));
   return { id: session.user.id, email: session.user.email, workspace };
 }
 

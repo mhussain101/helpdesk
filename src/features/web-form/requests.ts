@@ -10,6 +10,7 @@ import { customer, heldMessage, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { ticketFromHeld } from "@/features/held-messages/held-messages";
 import { parseNames } from "@/features/onboarding/onboarding";
+import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import { emailInput, emailOf, messageInput, subjectInput } from "@/features/tickets/tickets";
 import {
@@ -101,8 +102,8 @@ export async function sendRequest(deps: RequestDeps, raw: Submission, now = new 
 }
 
 export type ConfirmResult =
-  /** The request is now ticket #number. email: the sender's address. receipt: to be sent now (sendReceipt), or null past the day's limit. */
-  | { state: "sent"; number: number; email: string; receipt: EmailToSend | null }
+  /** The request is now ticket #number. email: the sender's address. receipt: to be sent now (sendReceipt), or null past the day's limit. news: to email staff now (sendTicketNews, #154). */
+  | { state: "sent"; number: number; email: string; receipt: EmailToSend | null; news: TicketNews }
   | { state: "already"; number: number }
   /** An old or unknown link. */
   | { state: "gone" };
@@ -127,8 +128,8 @@ export async function confirmRequest(db: WorkspaceDb, token: string, now = new D
       const [{ number }] = await tx.select({ number: ticket.number }).from(ticket).where(eq(ticket.id, held.ticketId));
       return { state: "already" as const, number };
     }
-    const { number, receipt } = await ticketFromHeld(tx, held, now);
-    return { state: "sent" as const, number, email: held.senderEmail, receipt };
+    const { number, receipt, news } = await ticketFromHeld(tx, held, now);
+    return { state: "sent" as const, number, email: held.senderEmail, receipt, news };
   });
 }
 

@@ -4,7 +4,7 @@
 // built-in address, and at most 100 replies are emailed a day (#143), which protects the shared domain from someone who
 // signs up to send spam. The web form's confirm email and the receipt (#144) go by themselves and have their own limits
 // (#145): 200 a day together, and 3 confirm emails to one address in 24 hours. ChatNow's own emails (verification,
-// reminders) don't go through here: they use the mailer directly.
+// reminders, those to staff about tickets, #154) don't go through here: they use the mailer directly.
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/db/client";
@@ -358,7 +358,7 @@ export async function claimConfirmEmail(
 }
 
 /** Up to three tries; throws the last one's error. */
-async function handOver({ mailer, pause = wait }: MailDeps, mail: Mail) {
+export async function handOver({ mailer, pause = wait }: Pick<MailDeps, "mailer" | "pause">, mail: Mail) {
   for (const ms of WAITS_MS) {
     try {
       return await mailer.send(mail);
@@ -386,7 +386,24 @@ const BUTTON_STYLE =
   "display: inline-block; padding: 14px 24px; border-radius: 999px; background: rgb(109, 40, 217); color: rgb(255, 255, 255); font-weight: 600; text-decoration: none";
 
 /** A part of an email's body: a paragraph, or a button, which the plain-text version writes as its bare link. */
-type Part = string | { button: string; link: string };
+export type Part = string | { button: string; link: string };
+
+/** An email's body in both its versions: its parts, then a small last line, if it has one. */
+export function emailBody(parts: Part[], last: { text: string; html: string } | null = null): Pick<Mail, "text" | "html"> {
+  const paragraph = (html: string) => `<p style="margin: 0 0 24px">${html}</p>`;
+  return {
+    text: [...parts.map((part) => (typeof part === "string" ? part : part.link)), ...(last ? [last.text] : [])].join("\n\n"),
+    html:
+      `<div style="font-family: ${escapeHtml(EMAIL_FONT)}; font-size: 16px; line-height: 1.5; max-width: 600px">` +
+      parts
+        .map((part) =>
+          paragraph(typeof part === "string" ? htmlLines(part) : `<a href="${escapeHtml(part.link)}" style="${BUTTON_STYLE}">${escapeHtml(part.button)}</a>`),
+        )
+        .join("") +
+      (last ? `<p style="margin: 0; font-size: 12px">${last.html}</p>` : "") +
+      `</div>`,
+  };
+}
 
 /** The headers that put an email under the one it answers. That one's Message-ID is its sender's to write: only a real one is used. */
 const answering = (messageId: string | null | undefined): Record<string, string> =>
@@ -407,26 +424,14 @@ function customerEmail(
   email: { to: string; mailMessageId: string; subject: string; parts: Part[]; answers?: string | null; automatic?: "auto-replied" | "auto-generated" },
 ): Mail {
   const address = builtInAddress(workspace.slug);
-  const paragraph = (html: string) => `<p style="margin: 0 0 24px">${html}</p>`;
+  const poweredBy = { text: `Powered by ChatNow: ${CHATNOW_URL}`, html: `Powered by <a href="${CHATNOW_URL}">ChatNow</a>` };
   return {
     to: email.to,
     from: sender(senderNameOf(workspace), address),
     replyTo: address,
     subject: email.subject,
     headers: { "Message-ID": email.mailMessageId, ...answering(email.answers), ...(email.automatic && { "Auto-Submitted": email.automatic }) },
-    text: [
-      ...email.parts.map((part) => (typeof part === "string" ? part : part.link)),
-      ...(workspace.poweredByOnEmails ? [`Powered by ChatNow: ${CHATNOW_URL}`] : []),
-    ].join("\n\n"),
-    html:
-      `<div style="font-family: ${escapeHtml(EMAIL_FONT)}; font-size: 16px; line-height: 1.5; max-width: 600px">` +
-      email.parts
-        .map((part) =>
-          paragraph(typeof part === "string" ? htmlLines(part) : `<a href="${escapeHtml(part.link)}" style="${BUTTON_STYLE}">${escapeHtml(part.button)}</a>`),
-        )
-        .join("") +
-      (workspace.poweredByOnEmails ? `<p style="margin: 0; font-size: 12px">Powered by <a href="${CHATNOW_URL}">ChatNow</a></p>` : "") +
-      `</div>`,
+    ...emailBody(email.parts, workspace.poweredByOnEmails ? poweredBy : null),
   };
 }
 

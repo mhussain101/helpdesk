@@ -85,7 +85,7 @@ type InboxScreenProps = { id?: string; customerId?: string; heldId?: string; ask
 /** id: the open ticket, if any; or customerId: the open customer; or heldId: the open held message. asked: the list's status, sort, page and search, from the URL. */
 export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxScreenProps) {
   // Opening the workspace makes its database if it has none yet (a workspace from before #75).
-  const inWorkspace = await requireWorkspace();
+  const inWorkspace = await requireWorkspace(id);
   const { db, staff: you, workspace } = inWorkspace;
   // The Held list is the owner's (#147); a held message always shows beside it.
   const by = { staffId: you.id, role: you.role };

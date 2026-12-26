@@ -5,7 +5,7 @@ import { AuthCard, Field, Notice, SubmitButton, TextLink } from "@/components/ui
 import { chooseSubdomainAction, type ChooseSubdomainState } from "@/features/auth/actions";
 
 // "Sign in" on the root site (#78, baseline §1g): which helpdesk, then that subdomain's own sign-in page.
-export function SubdomainForm({ domain, email, notice }: { domain: string; email: string; notice?: string }) {
+export function SubdomainForm({ domain, email, ticket, notice }: { domain: string; email: string; ticket: string | null; notice?: string }) {
   const [state, formAction, pending] = useActionState(chooseSubdomainAction, { subdomain: "" } satisfies ChooseSubdomainState);
   return (
     <AuthCard title="Sign in">
@@ -16,6 +16,7 @@ export function SubdomainForm({ domain, email, notice }: { domain: string; email
       )}
       <form action={formAction} className="flex flex-col gap-4.5" noValidate>
         <input type="hidden" name="email" value={email} />
+        {ticket && <input type="hidden" name="ticket" value={ticket} />}
         <Field
           label="Subdomain"
           name="subdomain"

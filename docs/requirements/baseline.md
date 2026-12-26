@@ -1110,6 +1110,10 @@ below stay. *(Held on 24 Dec: `docs/DESIGN.md` "Release 3a screens", and the blo
   "Where is my parcel", couldn't be delivered to tom@example.com. Check the address is right. The ticket is Open
   again.` Each has an "Open ticket" button and ends "You can't answer by replying to this email. To stop these
   emails, open Your details."
+  *(Owner, 26 Dec, #154: "The ticket is Open again." is left out when the bounce didn't reopen the ticket, as it was New or
+  already Open. A customer with no name is their address, once: "tom@example.com wrote:". "Your details" is plain words, not
+  a link. A signed-out staff member who opens a ticket's link, from an email or anywhere else, lands on that ticket once
+  they have signed in, not on the inbox.)*
 
 **Design session for 3a's screens** *(owner, 24 Dec; where things sit is in `docs/DESIGN.md` "Release 3a screens")*
 

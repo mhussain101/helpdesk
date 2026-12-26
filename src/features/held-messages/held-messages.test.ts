@@ -175,7 +175,7 @@ describe("Make a ticket", () => {
     const { id, token } = await hold();
     const made = await ticketFromHeldMessage(acme, priya, id, now);
     const [{ id: ticketId }] = await tickets();
-    expect(made).toEqual({ ok: true, ticketId, receipt: { id: expect.any(String), attempt: 1 } });
+    expect(made).toEqual({ ok: true, ticketId, receipt: { id: expect.any(String), attempt: 1 }, news: { kind: "new_ticket", ticketId, by: "u-priya" } });
     if (made.ok) await sendReceipt(deps, made.receipt!);
 
     expect(await getTicket(acme, ticketId)).toMatchObject({
@@ -211,13 +211,13 @@ describe("Make a ticket", () => {
     const [{ id: ticketId }, ...others] = await tickets();
     expect(others).toEqual([]);
     expect([one, two]).toEqual([expect.objectContaining({ ok: true, ticketId }), expect.objectContaining({ ok: true, ticketId })]);
-    expect(await ticketFromHeldMessage(acme, priya, id, now)).toEqual({ ok: true, ticketId, receipt: null });
+    expect(await ticketFromHeldMessage(acme, priya, id, now)).toEqual({ ok: true, ticketId, receipt: null, news: null });
     expect(await acme.$count(outgoingEmail, eq(outgoingEmail.kind, "receipt"))).toBe(1);
   });
 
   it("makes nothing of a message that is deleted, past its days or another workspace's", async () => {
     const { id } = await hold();
-    const nothing = { ok: true, ticketId: null, receipt: null };
+    const nothing = { ok: true, ticketId: null, receipt: null, news: null };
     expect(await ticketFromHeldMessage(bolt, priya, id, now)).toEqual(nothing);
     expect(await ticketFromHeldMessage(acme, priya, id, after(7 * DAY))).toEqual(nothing);
     expect(await ticketFromHeldMessage(acme, priya, "nonsense", now)).toEqual(nothing);
