@@ -101,7 +101,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 *Can start at once: #184, #185.*
 *Changed on 26 Dec, after #209's review: logins are stored in each workspace's data region, not in London (baseline §1m, ADR-0010). #184 is now only "The app runs in London".*
 
-- [ ] #184 The app and the logins move to London (§1l, ADR-0009). *Owner: in Neon, create the London accounts database. When the change is on production: run the copy and replace the accounts database's connection string in Vercel, following the PR's guide.*
+- [x] #184 The app runs in London (§1l, §1m, ADR-0009).
 - [ ] Logins in each workspace's data region (§1m, ADR-0010): staff logins move into the workspace's database, the accounts database becomes the main database and a region database per region, one email can have several workspaces, the region menu follows the visitor's country. *Spec and tickets to come; built now, while only test data exists. Owner: create the main database's Neon project in London, and run the move of the test logins, following the tickets' guide.*
 - [ ] #185 Suspend a customer and lift the suspension (§1e, §1k, §1l).
 - [ ] #186 What a suspended customer sends is held (EML-04, §1l). *After #185.*
