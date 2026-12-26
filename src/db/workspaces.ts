@@ -7,11 +7,11 @@
 // requirePublicWorkspace(), which gives the subdomain's (#141).
 //
 // Where the databases are, per environment (serversFromEnv):
-// - Vercel, production and previews: on the region's Postgres, made with CREATE DATABASE. EU is the Neon project
-//   DATABASE_URL already points at (Frankfurt), UK the one UK_DATABASE_URL points at (London, #94). A preview's are
-//   its own Neon branch in each, so it only ever reaches those branches' databases. No connection string is stored
-//   in the map. A region without its connection stops the deploy: its data never goes to another region instead.
-// - A laptop or CI: one PGlite folder per workspace, in .data/workspaces (EU) and .data/workspaces-uk.
+// - Vercel, production and previews: on the region's Postgres, made with CREATE DATABASE. Each region is a Neon project
+//   of its own, reached with the settings its entry in src/lib/regions.ts names (#94, #213). A preview's are its own
+//   Neon branch in each, so it only ever reaches those branches' databases. No connection string is stored in the
+//   map. A region without its connection stops the deploy: its data never goes to another region instead.
+// - A laptop or CI: one PGlite folder per workspace, in the region's own folder under .data.
 // - Tests: memoryServer(), PGlite in memory.
 //
 // scripts/migrate.mts loads this file with plain Node, so imports carry their .ts extension.
@@ -27,6 +27,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import pg from "pg";
+import { REGIONS } from "../lib/regions.ts";
 import type { Db } from "./client.ts";
 import { organization, workspaceDatabase } from "./schema.ts";
 import * as workspaceSchema from "./workspace-schema.ts";
@@ -172,25 +173,24 @@ export function memoryServer() {
 }
 
 /**
- * Each region's database server in this environment. On a real Postgres every region needs its own connection, so a
- * deploy without one fails (scripts/migrate.mts) rather than a sign-up later.
+ * Each region's database server in this environment, by the region's code. On a real Postgres every region on the list
+ * needs its own connection, so a deploy without one fails (scripts/migrate.mts) rather than a sign-up later.
  */
 export function serversFromEnv(env: Record<string, string | undefined>, cwd = process.cwd()): Record<string, DatabaseServer> {
-  const url = env.DATABASE_URL;
-  if (!url) {
-    if (env.VERCEL) throw new Error("DATABASE_URL is not set. Connect Neon to this Vercel project.");
-    return {
-      eu: pgliteFolderServer(path.join(cwd, ".data", "workspaces")),
-      uk: pgliteFolderServer(path.join(cwd, ".data", "workspaces-uk")),
-    };
+  // As getDb() decides: without an accounts database to connect to, this is a laptop or CI.
+  if (!env.DATABASE_URL && !env.VERCEL) {
+    return Object.fromEntries(REGIONS.map(({ code, folder }) => [code, pgliteFolderServer(path.join(cwd, ".data", folder))]));
   }
-  const ukUrl = env.UK_DATABASE_URL;
-  if (!ukUrl) throw new Error("UK_DATABASE_URL is not set. Connect the London Neon project to this Vercel project.");
-  if (sameServer(url, ukUrl)) throw new Error("UK_DATABASE_URL is the EU server (DATABASE_URL). It must be the London Neon project.");
-  return {
-    eu: postgresServer({ url, adminUrl: env.DATABASE_URL_UNPOOLED || url }),
-    uk: postgresServer({ url: ukUrl, adminUrl: env.UK_DATABASE_URL_UNPOOLED || ukUrl }),
-  };
+  const connected = REGIONS.map(({ code, label, connection }) => {
+    const url = env[connection.url];
+    if (!url) throw new Error(`${connection.url} is not set. Connect the ${label} Neon project to this Vercel project.`);
+    return { code, label, setting: connection.url, url, adminUrl: env[connection.unpooled] || url };
+  });
+  connected.forEach(({ label, setting, url }, index) => {
+    const same = connected.slice(0, index).find((other) => sameServer(other.url, url));
+    if (same) throw new Error(`${setting} is the ${same.label} server (${same.setting}). It must be the ${label} Neon project.`);
+  });
+  return Object.fromEntries(connected.map(({ code, url, adminUrl }) => [code, postgresServer({ url, adminUrl })]));
 }
 
 export type WorkspaceDirectory = ReturnType<typeof createWorkspaceDirectory>;

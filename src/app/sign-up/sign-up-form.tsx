@@ -7,24 +7,27 @@ import { PasswordField } from "@/components/password-field";
 import { SubdomainField } from "@/components/subdomain-field";
 import { TimezoneField } from "@/components/timezone-field";
 import { checkAddressAction, signUpAction, type SignUpState } from "@/features/auth/actions";
-import { DATA_REGIONS, preselectDataRegion } from "@/features/auth/data-region";
 import { preselectTimezone } from "@/features/auth/timezone";
 import { suggestAddress } from "@/features/auth/workspace-address";
+import { REGIONS } from "@/lib/regions";
 
 const initial: SignUpState = { fieldErrors: {}, values: { email: "", workspaceName: "", workspaceAddress: "", timezone: "", dataRegion: "" } };
 
 /**
  * domain: what subdomains sit under, e.g. chatnow.help. timezones: the IANA names to offer.
- * addressTimezone: the timezone guessed from the visitor's internet address, if any.
+ * addressTimezone: the timezone guessed from the visitor's internet address, if any. suggestedRegion: the code of the
+ * data region for the country it is in, if any.
  */
 export function SignUpForm({
   domain,
   timezones,
   addressTimezone,
+  suggestedRegion,
 }: {
   domain: string;
   timezones: string[];
   addressTimezone: string | null;
+  suggestedRegion: string | null;
 }) {
   const [state, formAction, pending] = useActionState(signUpAction, initial);
   const e = state.fieldErrors;
@@ -40,9 +43,9 @@ export function SignUpForm({
   const [chosenTimezone, setTimezone] = useState(state.values.timezone || null);
   const timezone = chosenTimezone ?? preselectTimezone(browserTimezone, addressTimezone) ?? "";
 
-  // Pre-selected from the browser's own timezone only, never the address's guess, until the owner picks (#94).
+  // Pre-selected from the visitor's country, else blank so the owner has to choose (#213).
   const [chosenRegion, setDataRegion] = useState(state.values.dataRegion || null);
-  const dataRegion = chosenRegion ?? preselectDataRegion(browserTimezone);
+  const dataRegion = chosenRegion ?? suggestedRegion ?? "";
 
   // Taken on submit (someone else got it first): send the owner straight to the field.
   useEffect(() => {
@@ -99,9 +102,10 @@ export function SignUpForm({
           required
           value={dataRegion}
           onChange={(event) => setDataRegion(event.target.value)}
-          options={DATA_REGIONS}
-          hint="Where your customers' conversations are stored. You can't change this later."
-          error={e.dataRegion}
+          placeholder="Choose a data region"
+          options={REGIONS.map(({ code, label }) => ({ value: code, label }))}
+          hint="Where your customers' conversations and your team's sign-in details are stored. You can't change this later."
+          error={dataRegion === state.values.dataRegion ? e.dataRegion : undefined}
         />
         <SubmitButton pending={pending} busyLabel="Creating workspace">
           Create workspace

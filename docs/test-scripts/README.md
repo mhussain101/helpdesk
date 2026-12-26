@@ -67,6 +67,8 @@ Expected: …
   sign-in page, or use a private window. "Open sign-in" in a case means this, at the case's own workspace. While a
   preview remembers a workspace, its own address opens that workspace's page (#141): use a private window for ChatNow's
   landing page.
+- **Data region** (#213): sign-up selects it from your country, which only Vercel knows. With the app running locally,
+  or from a country outside the UK and the EU, pick one yourself whenever a case signs up.
 - **The avatar menu** (#80): your initials at the bottom of the rail, on the left of the app; on a phone, "More" in
   the bottom bar. It holds your name and email, the workspace name and subdomain, "Your recent sign-ins" and
   "Sign out"; on a phone, "Settings" too, for the owner. "Click "Sign out"" or "Click "Your recent sign-ins"" in the app means open it there first.
