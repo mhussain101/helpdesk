@@ -4,7 +4,6 @@
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { organization } from "@/db/schema";
-import type { DataRegion } from "@/features/auth/data-region";
 import { signUpInput } from "@/features/auth/sign-up";
 import { senderNameOf } from "@/features/workspace-mail/workspace-mail";
 import { isOwner, type StaffInWorkspace } from "@/features/workspaces/workspaces";
@@ -15,7 +14,8 @@ export type Asking = { staff: Pick<StaffInWorkspace["staff"], "role">; workspace
 export type WorkspaceSettings = {
   name: string;
   subdomain: string;
-  dataRegion: DataRegion;
+  /** The region's code: see regionLabel(). */
+  dataRegion: string;
   /** "" for a workspace from before sign-up asked for one (#8). */
   timezone: string;
 };

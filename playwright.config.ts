@@ -10,8 +10,9 @@ export default defineConfig({
   fullyParallel: false,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? "github" : "list",
-  // A fixed place timezone: CI machines say UTC, which sign-up never pre-selects (#8).
-  use: { baseURL: "http://localhost:3000", trace: "retain-on-failure", timezoneId: "Europe/London", extraHTTPHeaders: { "x-forwarded-for": runIp } },
+  // A fixed place timezone: CI machines say UTC, which sign-up never pre-selects (#8). And a country, as Vercel sends
+  // it: without one sign-up has no data region selected (#213). A test that sets its own headers replaces both of these.
+  use: { baseURL: "http://localhost:3000", trace: "retain-on-failure", timezoneId: "Europe/London", extraHTTPHeaders: { "x-forwarded-for": runIp, "x-vercel-ip-country": "GB" } },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     command: "npm run build && npm run start",

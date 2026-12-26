@@ -1009,7 +1009,7 @@ test("the avatar menu links to your recent sign-ins, which lists sign-ins, a wro
   const ip = `198.18.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}`;
   const page = await (
     await browser.newContext({
-      extraHTTPHeaders: { "x-forwarded-for": ip },
+      extraHTTPHeaders: { "x-forwarded-for": ip, "x-vercel-ip-country": "GB" },
       userAgent:
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     })
@@ -1056,7 +1056,7 @@ test("from one IP address, the holding page's 6th email-sending press in an hour
   // Browsers posing as one fresh IP address (locally the app reads it from x-forwarded-for), and as another.
   const randomIp = () => `198.18.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}`;
   const home = randomIp();
-  const fromIp = async (ip: string) => (await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": ip } })).newPage();
+  const fromIp = async (ip: string) => (await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": ip, "x-vercel-ip-country": "GB" } })).newPage();
   const stamp = Date.now();
   const changeTo = async (page: Page, email: string) => {
     await page.getByRole("link", { name: "Change email address" }).click();
@@ -2683,31 +2683,44 @@ test("an owner deletes a ticket, undoes it, and restores one from Deleted ticket
   await expect(rows).toHaveText([/^Where is my parcel/, new RegExp(`^${sampleSubject}`)]);
 });
 
-test("sign-up pre-selects the data region from the browser's timezone, and the one chosen is where the workspace's database is made", { tag: "@TC-94-01" }, async ({
+test("sign-up pre-selects the data region from the visitor's country, else asks for one, and the one chosen is where the workspace's database is made", { tag: "@TC-94-01" }, async ({
+  page,
   browser,
 }: {
+  page: Page;
   browser: Browser;
 }) => {
   const stamp = Date.now();
-  const british = await (await browser.newContext({ timezoneId: "Europe/London" })).newPage();
-  await british.goto("/sign-up");
-  await expect(british.getByLabel("Data region")).toHaveValue("uk");
-  // Another timezone picked on the form changes nothing: only the browser's own counts.
-  await british.getByLabel("Timezone").selectOption("Europe/Paris");
-  await expect(british.getByLabel("Data region")).toHaveValue("uk");
+  // Vercel sends the country in this header; here the test plays Vercel's part. The browser says Berlin throughout,
+  // which changes nothing.
+  const from = async (headers: Record<string, string>) => {
+    const visitor = await (await browser.newContext({ timezoneId: "Europe/Berlin", extraHTTPHeaders: headers })).newPage();
+    await visitor.goto("/sign-up");
+    return visitor.getByLabel("Data region").locator("option:checked");
+  };
+  await expect(await from({ "x-vercel-ip-country": "IM" })).toHaveText("UK (London)");
+  await expect(await from({ "x-vercel-ip-country": "NO" })).toHaveText("EU (Frankfurt)");
+  await expect(await from({})).toHaveText("Choose a data region");
 
-  const page = await (await browser.newContext({ timezoneId: "Europe/Berlin" })).newPage();
+  // From a country no region is suggested for, the owner must pick.
+  await page.setExtraHTTPHeaders({ "x-vercel-ip-country": "US" });
   await page.goto("/sign-up");
   const region = page.getByLabel("Data region");
-  await expect(region).toHaveValue("eu");
-  await expect(region.getByRole("option")).toHaveText(["EU (Frankfurt)", "UK (London)"]);
-  await expect(region).toHaveAccessibleDescription("Where your customers' conversations are stored. You can't change this later.");
-
-  // A refused submit keeps the region the owner picked.
-  await region.selectOption("UK (London)");
+  await expect(region).toHaveValue("");
+  await expect(region.getByRole("option")).toHaveText(["Choose a data region", "EU (Frankfurt)", "UK (London)"]);
+  await expect(region).toHaveAccessibleDescription(
+    "Where your customers' conversations and your team's sign-in details are stored. You can't change this later.",
+  );
   await page.getByLabel("Work email").fill(`regoin-${stamp}@example.com`);
   await page.getByLabel("Password").fill(password);
   await page.getByLabel("Workspace name").fill("Region Co");
+  await page.getByLabel("Subdomain").fill(`qa-region-${stamp}`);
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByText("Choose a data region from the list")).toBeVisible();
+
+  // A refused submit keeps the region the owner picked.
+  await region.selectOption("UK (London)");
+  await expect(page.getByText("Choose a data region from the list")).toHaveCount(0);
   await page.getByLabel("Subdomain").fill("support");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByText("That subdomain is reserved")).toBeVisible();

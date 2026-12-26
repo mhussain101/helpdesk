@@ -3,6 +3,7 @@
 // "Organization" is Better Auth's name for what the product calls a workspace.
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { FIRST_REGION } from "../lib/regions.ts";
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
@@ -92,10 +93,10 @@ export const organization = pgTable("organization", {
   timezone: text("timezone"),
   /**
    * Where the workspace's own database is made when its email is verified (ADR-0002, #94), chosen at sign-up; no
-   * screen changes it. Workspaces from before sign-up asked are EU. Where a database actually is, is
-   * workspaceDatabase.region.
+   * screen changes it. A region's code from src/lib/regions.ts; workspaces from before sign-up asked are in the
+   * first. Where a database actually is, is workspaceDatabase.region.
    */
-  dataRegion: text("data_region", { enum: ["eu", "uk"] }).notNull().default("eu"),
+  dataRegion: text("data_region").notNull().default(FIRST_REGION),
   /**
    * How many people will answer customers, asked of the owner in onboarding (#77): "1", "2-5", "6-10", "11-25" or
    * "26+". For the operator only; never shown or changeable in the app.
@@ -156,8 +157,8 @@ export const invitation = pgTable(
 
 // The workspace directory (ADR-0002, #75): where each workspace's own database is. One row per workspace, written
 // once its database is made and migrated (at email verification, or on first use for older workspaces). Unfinished
-// sign-ups have none. region: "eu" for now. databaseName: its name on that region's Postgres; the connection itself
-// comes from the environment (DATABASE_URL for EU), never from this row, so a preview can't reach production.
+// sign-ups have none. region: its code (src/lib/regions.ts). databaseName: its name on that region's Postgres; the connection
+// itself comes from the environment, never from this row, so a preview can't reach production.
 // No cascade: deleting a workspace that has a database must not leave that database behind unnoticed.
 export const workspaceDatabase = pgTable("workspace_database", {
   workspaceId: text("workspace_id")

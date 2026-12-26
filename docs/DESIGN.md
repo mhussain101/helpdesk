@@ -288,8 +288,9 @@ With reduced motion asked for, the 1 px move and the glow transition are dropped
   When taken, the field also shows the error "That subdomain is taken".
 
 - **Data region** (#94, baseline §1d; place decided by the owner, 24 Dec 2026): a menu like Timezone and the last field
-  on sign-up, right after it, listing only "EU (Frankfurt)" and "UK (London)". Help text under it: "Where your
-  customers' conversations are stored. You can't change this later."
+  on sign-up, right after it, listing "EU (Frankfurt)" and "UK (London)". The one for the visitor's country is
+  selected; when there is none, the first line is "Choose a data region" (#213, §1m). Help text under it: "Where your
+  customers' conversations and your team's sign-in details are stored. You can't change this later."
 
 - **Email field help** (#46, owner 21 Dec 2026): the rest of a provider's domain in `muted` grey inside the field,
   right after what is typed and only while the cursor is at the end; Tab or the right arrow fills it in, Escape hides

@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { Db } from "@/db/client";
 import { member, organization, user } from "@/db/schema";
 import type { Auth } from "@/lib/auth";
-import { DATA_REGION_INVALID, isDataRegion, type DataRegion } from "./data-region";
+import { isRegion } from "@/lib/regions";
 import { leakedPasswordError, newPassword } from "./password-rule";
 import type { Mailer } from "@/lib/mailer";
 import { resendExistingAccountEmail } from "./existing-account";
@@ -12,6 +12,8 @@ import { startPendingVerification } from "./verification";
 import { addressAvailability, isUniqueViolation } from "./address-availability";
 import { TAKEN, checkAddress } from "./workspace-address";
 import { TIMEZONE_INVALID, isTimezone, placeTimezone } from "./timezone";
+
+const DATA_REGION_INVALID = "Choose a data region from the list";
 
 export const signUpInput = z.object({
   email: z.email({ error: "Enter a valid email address" }).trim().toLowerCase(),
@@ -33,10 +35,7 @@ export const signUpInput = z.object({
     .refine(isTimezone, { error: TIMEZONE_INVALID })
     // Stored as Intl spells it, e.g. europe/berlin as Europe/Berlin. Never UTC: see placeTimezone.
     .transform((tz) => placeTimezone(tz)!),
-  dataRegion: z
-    .string({ error: DATA_REGION_INVALID })
-    .refine(isDataRegion, { error: DATA_REGION_INVALID })
-    .transform((region) => region as DataRegion),
+  dataRegion: z.string({ error: DATA_REGION_INVALID }).refine(isRegion, { error: DATA_REGION_INVALID }),
 });
 
 export type SignUpInput = z.input<typeof signUpInput>;
