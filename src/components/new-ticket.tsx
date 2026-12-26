@@ -10,7 +10,8 @@ import { createTicketAction, type NewTicketState } from "@/features/tickets/acti
 import { PRIORITY_LABELS } from "@/features/tickets/labels";
 import { knownCustomerLine, useKnownCustomer } from "./known-customer";
 import { closeSheetOf, SideSheet } from "./side-sheet";
-import { Field, outlineButtonClass, SelectField, smallButtonClass, SubmitButton, TextAreaField } from "./ui";
+import { Field, SelectField, TextAreaField } from "./fields";
+import { outlineButtonClass, smallButtonClass, SubmitButton } from "./ui";
 
 export type NewTicketProps = {
   /** The workspace's staff, for the Assignee menu. */

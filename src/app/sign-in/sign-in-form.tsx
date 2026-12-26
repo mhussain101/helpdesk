@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { AuthCard, Field, linkClass, Notice, SubmitButton, TextLink } from "@/components/ui";
+import { Field } from "@/components/fields";
+import { AuthCard, linkClass, Notice, SubmitButton, TextLink } from "@/components/ui";
 import { forgetPreviewWorkspaceAction, signInAction, type SignInState } from "@/features/auth/actions";
 
 type Props = { email?: string; ticket: string | null; notice?: string; problem?: string; preview?: boolean };

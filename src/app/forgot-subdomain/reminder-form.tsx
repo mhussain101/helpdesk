@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
-import { AuthCard, Field, Notice, SubmitButton, TextLink } from "@/components/ui";
+import { Field } from "@/components/fields";
+import { AuthCard, Notice, SubmitButton, TextLink } from "@/components/ui";
 import { subdomainReminderAction, type SubdomainReminderState } from "@/features/auth/actions";
 
 /** One answer for every well-formed email, so the page never reveals who has an account (#79). */

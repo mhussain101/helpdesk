@@ -2,14 +2,32 @@
 
 import { useRef, useState, type KeyboardEvent } from "react";
 import { correctEmail, predictEmail } from "@/features/auth/email-suggestion";
-import { Field, linkClass } from "./ui";
+import { Field } from "./fields";
+import { linkClass } from "./ui";
 
 /**
  * An email box that helps with the part after the @ (D67, #46), never blocking a submit. While a provider's domain is
  * typed, the rest shows in grey inside the box: Tab, or the right arrow at the end, fills it in; Escape hides it.
- * A finished domain a letter or two off a provider shows "Did you mean gmail.com?" under the box; clicking it fixes it.
+ * A finished domain a letter or two off a provider shows "Did you mean gmail.com?" under the box, in place of the hint;
+ * clicking it fixes it. name, and id if it needs to differ: for a page with another field called "email".
  */
-export function EmailField({ label, defaultValue, error }: { label: string; defaultValue: string; error?: string }) {
+export function EmailField({
+  label,
+  name = "email",
+  id = name,
+  defaultValue,
+  error,
+  hint,
+  disabled,
+}: {
+  label: string;
+  name?: string;
+  id?: string;
+  defaultValue: string;
+  error?: string;
+  hint?: string;
+  disabled?: boolean;
+}) {
   const [value, setValue] = useState(defaultValue);
   const [caretAtEnd, setCaretAtEnd] = useState(true);
   // Escape hides the grey text until the next change.
@@ -41,7 +59,8 @@ export function EmailField({ label, defaultValue, error }: { label: string; defa
       <Field
         ref={input}
         label={label}
-        name="email"
+        name={name}
+        id={id}
         // Text with the email keyboard, not type="email": browsers give no cursor position in an email box, and the
         // grey text shows only while the cursor is at the end.
         type="text"
@@ -51,6 +70,7 @@ export function EmailField({ label, defaultValue, error }: { label: string; defa
         spellCheck={false}
         autoComplete="email"
         required
+        disabled={disabled}
         value={value}
         onChange={(event) => {
           change(event.target.value);
@@ -61,7 +81,7 @@ export function EmailField({ label, defaultValue, error }: { label: string; defa
         ghost={prediction ?? ""}
         live
         hint={
-          correction && (
+          correction ? (
             <>
               Did you mean{" "}
               <button
@@ -76,6 +96,8 @@ export function EmailField({ label, defaultValue, error }: { label: string; defa
               </button>
               ?
             </>
+          ) : (
+            hint
           )
         }
         error={error}

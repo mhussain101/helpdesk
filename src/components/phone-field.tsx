@@ -6,7 +6,7 @@
 // come as props from server code, so the phone-number library never reaches the browser.
 import Image from "next/image";
 import { useState } from "react";
-import { FieldError, fieldBox, labelClass } from "./ui";
+import { box, boxUnderPeer, Chevron, describe, FieldLayout, heights } from "./fields";
 
 /** label: as the list names it, "United Kingdom (+44)". code: "+44". */
 export type PhoneCountry = { value: string; label: string; code: string };
@@ -21,6 +21,8 @@ export function PhoneField({
   hint,
   countryName = "country",
   numberName = "number",
+  id = numberName,
+  disabled,
 }: {
   label?: string;
   /** Shows "Optional" beside the label. */
@@ -34,16 +36,21 @@ export function PhoneField({
   hint?: string;
   countryName?: string;
   numberName?: string;
+  /** The number's own ID, for a page with another phone field; else numberName. */
+  id?: string;
+  disabled?: boolean;
 }) {
   const [chosen, setChosen] = useState(country);
-  const errorId = `${numberName}-error`;
-  const hintId = `${numberName}-hint`;
   return (
-    <fieldset className="flex min-w-0 flex-col gap-1.5">
-      <legend className="mb-1.5 flex w-full items-baseline justify-between gap-2">
-        <span className={labelClass}>{label}</span>
-        {optional && <span className="text-[13px] text-muted">Optional</span>}
-      </legend>
+    <FieldLayout
+      id={id}
+      label={label}
+      group
+      beside={optional && <span className="text-[13px] text-muted">Optional</span>}
+      error={error}
+      hint={hint}
+      live
+    >
       <div className="flex gap-2">
         {/* The list itself is invisible, over the flag and code: closed, it could only show a country's name. */}
         <div className="relative w-31 shrink-0">
@@ -55,9 +62,10 @@ export function PhoneField({
             name={countryName}
             aria-label="Country"
             defaultValue={country}
+            disabled={disabled}
             onChange={(event) => setChosen(event.currentTarget.value)}
             autoComplete="tel-country-code"
-            className="peer absolute inset-0 z-10 w-full cursor-pointer appearance-none text-base opacity-0"
+            className="peer absolute inset-0 z-10 w-full cursor-pointer appearance-none text-base opacity-0 disabled:cursor-default"
           >
             {countries.map((option) => (
               <option key={option.value} value={option.value}>
@@ -65,40 +73,24 @@ export function PhoneField({
               </option>
             ))}
           </select>
-          <div
-            aria-hidden="true"
-            className={`${fieldBox(undefined)} flex items-center gap-2 px-3.5 peer-focus-visible:outline-2 peer-focus-visible:outline-solid peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent-text`}
-          >
+          <div aria-hidden="true" className={`flex items-center gap-2 px-3.5 ${boxUnderPeer}`}>
             <Image src={`/flags/${chosen}.svg`} alt="" width={24} height={16} unoptimized className="shrink-0 rounded-[2px] ring-1 ring-line" />
             <span>{countries.find((option) => option.value === chosen)?.code}</span>
-            <svg
-              viewBox="0 0 16 16"
-              className="ml-auto size-4 shrink-0"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-            >
-              <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+            <Chevron className="ml-auto shrink-0" />
           </div>
         </div>
         <input
+          id={id}
           name={numberName}
           type="tel"
           aria-label="Number"
           autoComplete="tel-national"
           defaultValue={number}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : hint ? hintId : undefined}
-          className={`${fieldBox(error)} w-full flex-1`}
+          disabled={disabled}
+          {...describe({ id, error, hint })}
+          className={`${box(error)} ${heights.page} w-full flex-1 px-4`}
         />
       </div>
-      {hint && !error && (
-        <p id={hintId} className="text-[13px] text-muted">
-          {hint}
-        </p>
-      )}
-      <div aria-live="polite">{error && <FieldError id={errorId}>{error}</FieldError>}</div>
-    </fieldset>
+    </FieldLayout>
   );
 }

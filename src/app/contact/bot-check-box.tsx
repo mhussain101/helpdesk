@@ -3,7 +3,7 @@
 // live site, else a stand-in tick box. Either gives the form its token in the field botCheck. Cloudflare's script is
 // loaded only here, so only on the form's page.
 import { useEffect, useRef, useState } from "react";
-import { FieldError } from "@/components/ui";
+import { FieldError } from "@/components/fields";
 import { BOX_UNREACHABLE, STAND_IN_PASS, type BotCheckKind } from "@/features/web-form/bot-check";
 
 type Turnstile = {

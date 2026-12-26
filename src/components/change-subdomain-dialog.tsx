@@ -5,7 +5,8 @@ import { startTransition, useActionState, useEffect, useId, useRef, useState, ty
 import { changeSubdomainAction, checkNewSubdomainAction, type ChangeSubdomainState } from "@/features/settings/actions";
 import { closeDialogOf, Dialog } from "./dialog";
 import { SubdomainField } from "./subdomain-field";
-import { Field, inAppFieldsClass, Notice, smallButtonClass, SubmitButton, textButtonClass } from "./ui";
+import { Field } from "./fields";
+import { Notice, smallButtonClass, SubmitButton, textButtonClass } from "./ui";
 
 /** domain: what subdomains sit under. email: the owner's, for their password manager. changeableOn: "23 Jan 2027" when it can't be changed until then. */
 export function ChangeSubdomainDialog({
@@ -61,9 +62,10 @@ export function ChangeSubdomainDialog({
               {state.problem}
             </Notice>
           )}
-          <form ref={form} action={formAction} onSubmit={submit} noValidate className={`flex flex-col gap-5 ${inAppFieldsClass}`}>
+          <form ref={form} action={formAction} onSubmit={submit} noValidate className="flex flex-col gap-5">
             <SubdomainField
               label="New subdomain"
+              fieldSize="app"
               id={`${id}-subdomain`}
               name="subdomain"
               domain={domain}
@@ -76,6 +78,7 @@ export function ChangeSubdomainDialog({
             <input type="text" autoComplete="username" value={email} readOnly hidden />
             <Field
               label="Your password"
+              fieldSize="app"
               id={`${id}-password`}
               name="password"
               type="password"

@@ -8,7 +8,8 @@ import { saveDetailsAction, type DetailsState, type DetailsValues } from "@/feat
 import { PhoneField, type PhoneCountry } from "./phone-field";
 import { closeSheetOf, SideSheet } from "./side-sheet";
 import { Switch } from "./switch";
-import { Field, outlineButtonClass, SubmitButton } from "./ui";
+import { Field } from "./fields";
+import { outlineButtonClass, SubmitButton } from "./ui";
 
 /** Opens the sheet; when it shuts, focus goes back to `returnTo` (the avatar or More), as the menu's own items do. */
 const OpenDetails = createContext<(returnTo: HTMLElement | null) => void>(() => {});
