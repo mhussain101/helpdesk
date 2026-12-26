@@ -2,12 +2,13 @@
 // The composer (#87, docs/DESIGN.md "The open ticket"), pinned under the thread: Reply or Internal note, the text box,
 // and the one button that sends. The two can't be confused (WS-03): each has its own icon, words and button, and a
 // note turns the box the note colour. A reply also sets a status; a note has no status menu. Switching keeps the text.
-import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { addMessageAction } from "@/features/tickets/actions";
 import { STATUS_LABELS, statusChoices, type TicketStatus } from "@/features/tickets/labels";
 import { DAILY_EMAIL_LIMIT } from "@/features/workspace-mail/daily-limit";
 import { alertIcon, envelopeIcon, Icon, lockIcon } from "./icon";
-import { FieldError, fieldBox, smallButtonClass } from "./ui";
+import { SelectField, TextAreaField } from "./fields";
+import { smallButtonClass } from "./ui";
 
 const replyIcon = "M9 7l-5 5 5 5M4 12h10a6 6 0 0 1 6 6v1";
 
@@ -45,6 +46,7 @@ export function Composer({
   const sending = useRef(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const added = useRef(false);
+  const fieldId = useId();
   useKeyboardRoom();
 
   useEffect(() => {
@@ -108,46 +110,30 @@ export function Composer({
           </label>
         ))}
       </fieldset>
-      <textarea
+      <TextAreaField
         ref={box}
-        aria-label={note ? "Your internal note" : "Your reply"}
+        label={note ? "Your internal note" : "Your reply"}
+        id={`${fieldId}-text`}
+        name="body"
+        look={kind}
         value={text}
         readOnly={saving}
         onChange={(event) => setText(event.currentTarget.value)}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? "composer-error" : undefined}
-        className={
-          note
-            ? `h-24 min-w-0 resize-none rounded-field bg-note-fill px-4 py-2.5 text-base leading-normal text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text ${
-                error ? "border-2 border-danger" : "border-[1.5px] border-note-edge"
-              }`
-            : `${fieldBox(error)} h-24 resize-none py-2.5 leading-normal`
-        }
+        error={error}
       />
-      {error && <FieldError id="composer-error">{error}</FieldError>}
       <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2.5">
         {!note && (
-          <div className="flex items-center gap-2 max-md:w-full max-md:justify-between">
-            <label htmlFor="composer-status" className="text-sm text-muted">
-              Then set status to
-            </label>
-            <div className="relative">
-              <select
-                id="composer-status"
-                value={setTo}
-                disabled={saving}
-                onChange={(event) => setChosen(event.currentTarget.value as TicketStatus)}
-                className="h-9 appearance-none rounded-field border-[1.5px] border-field-border bg-surface pr-10 pl-3 text-base font-semibold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text max-md:h-11"
-              >
-                {choices.map((value) => (
-                  <option key={value} value={value}>
-                    {STATUS_LABELS[value]}
-                  </option>
-                ))}
-              </select>
-              <Icon path="M6 9l6 6 6-6" className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-ink" />
-            </div>
-          </div>
+          <SelectField
+            label="Then set status to"
+            id={`${fieldId}-status`}
+            name="status"
+            fieldSize="menu"
+            labelPlace="across"
+            options={choices.map((value) => ({ value, label: STATUS_LABELS[value] }))}
+            value={setTo}
+            disabled={saving}
+            onChange={(event) => setChosen(event.currentTarget.value as TicketStatus)}
+          />
         )}
         <button type="submit" aria-disabled={saving || undefined} className={`${smallButtonClass("primary")} max-md:w-full`}>
           <span aria-live="polite">{note ? (saving ? "Adding note" : "Add note") : saving ? "Sending reply" : "Send reply"}</span>

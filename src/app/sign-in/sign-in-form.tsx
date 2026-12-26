@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { AuthCard, Field, linkClass, Notice, SubmitButton, TextLink } from "@/components/ui";
+import { Field } from "@/components/fields";
+import { AuthCard, linkClass, Notice, SubmitButton, TextLink } from "@/components/ui";
 import { forgetPreviewWorkspaceAction, signInAction, type SignInState } from "@/features/auth/actions";
 
 export function SignInForm({ email = "", ticket, notice, preview = false }: { email?: string; ticket: string | null; notice?: string; preview?: boolean }) {

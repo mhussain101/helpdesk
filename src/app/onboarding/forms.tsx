@@ -3,7 +3,8 @@
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { PhoneField, type PhoneCountry } from "@/components/phone-field";
-import { ButtonLink, Field, outlineButtonClass, SubmitButton } from "@/components/ui";
+import { Field } from "@/components/fields";
+import { ButtonLink, outlineButtonClass, SubmitButton } from "@/components/ui";
 import {
   saveNameAction,
   savePhoneAction,

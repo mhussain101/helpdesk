@@ -1,7 +1,8 @@
 "use client";
 
 import { startTransition, useActionState, useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
-import { Card, Field, SelectField, SubmitButton } from "@/components/ui";
+import { Field, SelectField } from "@/components/fields";
+import { Card, SubmitButton } from "@/components/ui";
 import { EmailField } from "@/components/email-field";
 import { PasswordField } from "@/components/password-field";
 import { SubdomainField } from "@/components/subdomain-field";

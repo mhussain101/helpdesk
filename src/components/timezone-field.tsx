@@ -3,21 +3,27 @@
 // its offset from UTC on the day the page was opened.
 import { useSyncExternalStore } from "react";
 import { isTimezone, timezoneGroups } from "@/features/auth/timezone";
-import { SelectField } from "./ui";
+import { SelectField, type FieldSize } from "./fields";
 
-/** id: its own ID, else its name. timezones: the IANA names to offer (timezoneList()). value: the one chosen, or "" for none yet. */
+/** id: its own ID, else its name. fieldSize: how high it is, as SelectField. timezones: the IANA names to offer (timezoneList()). value: the one chosen, or "" for none yet. */
 export function TimezoneField({
   id,
+  fieldSize,
   timezones,
   value,
   onChange,
   error,
+  hint,
+  disabled,
 }: {
   id?: string;
+  fieldSize?: FieldSize;
   timezones: string[];
   value: string;
   onChange: (timezone: string) => void;
   error?: string;
+  hint?: string;
+  disabled?: boolean;
 }) {
   // Offsets only once in the browser: the page may be built in advance, and they change with summer time.
   const now = useSyncExternalStore(noSubscription, readPageOpened, () => null);
@@ -28,12 +34,15 @@ export function TimezoneField({
       label="Timezone"
       name="timezone"
       id={id}
+      fieldSize={fieldSize}
       required
+      disabled={disabled}
       value={value}
       onChange={(event) => onChange(event.target.value)}
       options={timezoneGroups(offered, now)}
       placeholder="Choose a timezone"
       error={error}
+      hint={hint}
     />
   );
 }

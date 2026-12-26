@@ -11,7 +11,8 @@ import { SuspendedPill } from "./customer-suspension";
 import { TicketList, type ShownTicket } from "./customer-tickets";
 import { knownCustomerLine, useKnownCustomer } from "./known-customer";
 import { SideSheet } from "./side-sheet";
-import { Field, smallButtonClass, textButtonClass } from "./ui";
+import { Field } from "./fields";
+import { smallButtonClass, textButtonClass } from "./ui";
 
 export type CustomerPanelProps = {
   ticketId: string;

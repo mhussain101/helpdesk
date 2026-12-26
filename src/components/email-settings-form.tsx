@@ -8,7 +8,8 @@ import { DAILY_EMAIL_LIMIT } from "@/features/workspace-mail/daily-limit";
 import { CopyButton } from "./copy-button";
 import { ReadOnlyValue } from "./read-only-value";
 import { Switch } from "./switch";
-import { Field, inAppFieldsClass, Notice, SubmitButton } from "./ui";
+import { Field } from "./fields";
+import { Notice, SubmitButton } from "./ui";
 import { useSettingsForm } from "./use-settings-form";
 
 /** values: the sender name and the switch as they are stored. address: the built-in one. usedToday: how many of today's reply emails have gone. */
@@ -38,7 +39,7 @@ export function EmailSettingsForm({ values, address, usedToday }: { values: Emai
     <div className="max-w-140">
       {/* Always on the page, so a screen reader announces the message when it appears, each time. */}
       <div role="status">{state.saved && answered && !pending && <Notice tone="success">Changes saved</Notice>}</div>
-      <form ref={form} action={formAction} onSubmit={submit} noValidate className={`flex flex-col gap-5 ${inAppFieldsClass}`}>
+      <form ref={form} action={formAction} onSubmit={submit} noValidate className="flex flex-col gap-5">
         <ReadOnlyValue
           label="Your helpdesk's email address"
           help="Email sent to this address becomes a ticket, and your replies come from it."
@@ -48,6 +49,7 @@ export function EmailSettingsForm({ values, address, usedToday }: { values: Emai
         </ReadOnlyValue>
         <Field
           label="Sender name"
+          fieldSize="app"
           id={`${id}-sender-name`}
           name="senderName"
           autoComplete="off"

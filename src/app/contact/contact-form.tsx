@@ -3,7 +3,8 @@
 // and put back after a reload; a refused send leaves every field as it was, with focus on the first bad one, or its
 // message at the top of the card in view (#145).
 import { startTransition, useActionState, useEffect, useRef, type FormEvent } from "react";
-import { Card, Field, Notice, SubmitButton, TextAreaField } from "@/components/ui";
+import { Field, TextAreaField } from "@/components/fields";
+import { Card, Notice, SubmitButton } from "@/components/ui";
 import { sendRequestAction, type RequestState } from "@/features/web-form/actions";
 import type { BotCheckKind } from "@/features/web-form/bot-check";
 import type { RequestInput } from "@/features/web-form/requests";

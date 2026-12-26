@@ -2,27 +2,45 @@
 
 import { useState } from "react";
 import { PASSWORD_RULES } from "@/features/auth/password-rule";
-import { Field } from "./ui";
+import { Field } from "./fields";
 
 /**
  * A new-password box with the password rules listed under it (#9). From the first key an unmet rule shows a red X
  * and red text, a met one a green tick (#49, baseline §1c); screen readers hear "(done)" / "(not yet)".
+ * name, and id if it needs to differ: for a page with another field called "password".
  */
-export function PasswordField({ label, error }: { label: string; error?: string }) {
+export function PasswordField({
+  label,
+  name = "password",
+  id = name,
+  error,
+  hint,
+  disabled,
+}: {
+  label: string;
+  name?: string;
+  id?: string;
+  error?: string;
+  hint?: string;
+  disabled?: boolean;
+}) {
   const [password, setPassword] = useState("");
-  const rulesId = "password-rules";
+  const rulesId = `${id}-rules`;
   return (
     <div className="flex flex-col gap-1.5">
       <Field
         label={label}
-        name="password"
+        name={name}
+        id={id}
         type="password"
         autoComplete="new-password"
         required
+        disabled={disabled}
         value={password}
         onChange={(event) => setPassword(event.target.value)}
         error={error}
-        aria-describedby={error ? `${rulesId} password-error` : rulesId}
+        hint={hint}
+        aria-describedby={rulesId}
       />
       <ul id={rulesId} aria-label="Must have" className="flex flex-col gap-1 text-[13px] leading-snug">
         {PASSWORD_RULES.map((rule) => {

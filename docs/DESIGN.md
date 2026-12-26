@@ -278,6 +278,26 @@ With reduced motion asked for, the 1 px move and the glow transition are dropped
 - **Errors** sit under their field: a red alert icon and the message in `danger`; the field gets a 2 px
   `danger` border, `aria-invalid="true"` and `aria-describedby` pointing at the message. No error summary box
   (D61). On a refused submit, focus goes to the first bad field and nothing typed is lost.
+- **One layout for every field** (#223): the label, the box, and the help or error under it are drawn in one place,
+  `src/components/fields.tsx`, with the height (Shape and depth, above) chosen there too. A new kind of field uses it.
+  Every field has these states, and `/components` shows them all (locally and on previews, never on the live site):
+
+  | State | Look |
+  | --- | --- |
+  | Normal | `surface` fill, 1.5 px `field-border` edge |
+  | Mouse over | The edge in `muted`; an error keeps its `danger` edge |
+  | Keyboard focus | A 2 px `accent-text` ring, 2 px away from the box |
+  | Error | A 2 px `danger` edge, with the red alert icon and the message under the field |
+  | Help text | 13 px `muted` under the field; an error takes its place. `aria-describedby` points at whichever shows |
+  | Unavailable | `page` fill and `muted` text, no mouse-over change, can't be used |
+
+  **Unavailable** is for a field that can't be used at the moment. A value that can never be edited on that screen is
+  a read-only value instead (Settings, below).
+- **Checkbox** (#223): a 20 px box with 6 px corners, its label 12 px to the right in 15 px; the whole row is 44 px high
+  and pressing the label ticks the box. Unticked it is `surface` with the usual edge; ticked, `accent` with a white tick, as
+  a switch is. Unavailable, the tick is `muted`.
+- **Date** (#223): one date, no time, in the browser's own calendar (`<input type="date">`). Its value is `YYYY-MM-DD`; the
+  browser decides the order the date is shown in. It looks like a text field.
 - **Password rule list** ("At least 10 characters") sits under the password field and updates from the
   first key: a red X and red text until met, then a green tick and green text. Screen readers hear
   "(done)" / "(not yet)" through a polite live region. The data-breach check is not in the list; it shows
@@ -539,6 +559,7 @@ https://claude.ai/artifact/Wom8ubjh2ytdFfTvzYg1mc. The words on these screens ar
   edge, the knob in `field-border` on the left. **On**: `accent` fill, a white knob on the right and a white tick on
   the left. Its label sits to its right in 15 px, followed by "· On" or "· Off" in 13 px semibold `muted`, so the
   state never rests on colour.
+- It has every field's states (Forms, above). Unavailable: `page` fill, the knob in `field-border`, the tick and label in `muted`.
 - A switch is saved by its form's **Save changes**, like the fields around it. Used for `Show "Powered by ChatNow"
   on emails` (Settings, Email) and "Email me about new tickets and customer replies" (the last thing in Your
   details, above Save changes).
