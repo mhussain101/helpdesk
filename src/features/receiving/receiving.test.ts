@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
 import { member, organization, subdomainChange, user } from "@/db/schema";
-import { customer, heldMessage, message, outgoingEmail, ticket } from "@/db/workspace-schema";
+import { customer, heldMessage, message, outgoingEmail, settings, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { deleteExpiredHeldMessages, deleteHeldMessage, heldList, openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { search } from "@/features/search/search";
@@ -753,11 +753,11 @@ describe("a held email's 14 days", () => {
 });
 
 it("the receipt of an email has the sender name and the switch saved in Settings (#153)", async () => {
-  await accounts.update(organization).set({ senderName: "Acme Customer Care", poweredByOnEmails: false }).where(eq(organization.id, "w-acme"));
+  await acme.update(settings).set({ senderName: "Acme Customer Care", poweredByOnEmails: false });
   try {
     await receive();
   } finally {
-    await accounts.update(organization).set({ senderName: null, poweredByOnEmails: true }).where(eq(organization.id, "w-acme"));
+    await acme.update(settings).set({ senderName: null, poweredByOnEmails: true });
   }
   expect(mails).toMatchObject([{ from: "Acme Customer Care <acme@mail.chatnow.help>" }]);
   expect(mails[0].text).toMatch(/\n\nAcme Customer Care$/);

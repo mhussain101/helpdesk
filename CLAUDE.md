@@ -20,7 +20,7 @@ Next.js 16 App Router (`src/app`), TypeScript, Tailwind 4, Drizzle ORM on Postgr
 
 - Two schemas (ADR-0002). `src/db/schema.ts`: the shared **accounts database** (logins, workspaces, the workspace
   directory). After changing it run `npm run db:generate` and commit the new file in `drizzle/`.
-  `src/db/workspace-schema.ts`: each **workspace database** (customers, tickets, messages, history). After changing it
+  `src/db/workspace-schema.ts`: each **workspace database** (its name and settings, customers, tickets, messages, history). After changing it
   run `npm run db:generate:workspace` and commit the new file in `drizzle-workspace/`.
 - `src/db/client.ts`: `getDb()`, the accounts database. Uses `DATABASE_URL` if set, else PGlite (local Postgres in `.data/pglite`).
 - `src/db/workspaces.ts`: the workspace directory (provision, open, migrate). Pages and actions never import it: they

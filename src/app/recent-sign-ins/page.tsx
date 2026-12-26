@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getDb } from "@/db/client";
-import { requireUser } from "@/features/auth/current-user";
 import { recentSignIns, signInTime } from "@/features/auth/sign-in-audit";
+import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import { PageTitle, TextLink } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Your recent sign-ins · ChatNow" };
@@ -17,10 +17,10 @@ export default function RecentSignInsPage() {
 }
 
 async function RecentSignIns() {
-  const user = await requireUser();
-  const events = await recentSignIns(await getDb(), user.id);
+  const { staff, workspace } = await requireWorkspace();
+  const events = await recentSignIns(await getDb(), staff.id);
   // Workspaces from before sign-up asked for a timezone (#8) have none.
-  const timezone = user.workspace?.timezone || "UTC";
+  const timezone = workspace.timezone || "UTC";
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-8 md:px-6 md:py-12">
       <p className="text-sm">

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
 import { keptSignUpForm, member, organization, session, user } from "@/db/schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
+import { settingsOf, userWorkspace } from "@/features/workspaces/workspaces";
 import { createAuth, type Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
@@ -58,6 +59,13 @@ const emailsTo = async (to: string) => (await readCapturedEmails(emailDir)).filt
 const tokenIn = (text: string) => new URL(text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
 const latestTokenTo = async (to: string) => tokenIn((await emailsTo(to)).at(-1)!.text);
 const person = async (id: string) => (await db.select().from(user).where(eq(user.id, id)))[0];
+
+/** A verified person's workspace: its subdomain and their role from the accounts database, the rest from its own (#214). */
+async function workspaceOf(userId: string) {
+  const { id, slug, role } = (await userWorkspace(db, userId))!;
+  const { name, timezone } = await settingsOf(await workspaces.open(id));
+  return { name, slug, timezone, role };
+}
 
 describe("who is offered Change email address", () => {
   it("is the person who signed up, until they have used their 3 changes", async () => {
@@ -127,12 +135,7 @@ describe("changing the address", () => {
       status: "hand-over",
       email: fixed,
     });
-    const [workspace] = await db
-      .select({ name: organization.name, slug: organization.slug, timezone: organization.timezone, role: member.role })
-      .from(member)
-      .innerJoin(organization, eq(member.organizationId, organization.id))
-      .where(eq(member.userId, userId));
-    expect(workspace).toEqual({ name: "Acme", slug: "acme", timezone: "Europe/Berlin", role: "owner" });
+    expect(await workspaceOf(userId)).toEqual({ name: "Acme", slug: "acme", timezone: "Europe/Berlin", role: "owner" });
     // The new address and the original password sign in; the mistyped one no longer does.
     expect((await auth.api.signInEmail({ body: { email: fixed, password } })).user.id).toBe(userId);
     await expect(auth.api.signInEmail({ body: { email: typo, password } })).rejects.toThrow();
@@ -344,12 +347,7 @@ describe("changing away from an address that already has an account (#44)", () =
       status: "hand-over",
       email: fixed,
     });
-    const [workspace] = await db
-      .select({ name: organization.name, slug: organization.slug, timezone: organization.timezone, role: member.role })
-      .from(member)
-      .innerJoin(organization, eq(member.organizationId, organization.id))
-      .where(eq(member.userId, now!.id));
-    expect(workspace).toEqual({ name: "Acme", slug: "acme", timezone: "Europe/Berlin", role: "owner" });
+    expect(await workspaceOf(now!.id)).toEqual({ name: "Acme", slug: "acme", timezone: "Europe/Berlin", role: "owner" });
     expect((await auth.api.signInEmail({ body: { email: fixed, password } })).user.id).toBe(now!.id);
     // No kept form is left behind.
     expect(await db.select().from(keptSignUpForm)).toHaveLength(0);

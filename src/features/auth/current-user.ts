@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { user as userTable } from "@/db/schema";
 import { getOnboarding, isOnboarded, onboardingPath } from "@/features/onboarding/onboarding";
+import { getWorkspaceDirectory } from "@/features/workspaces/directory";
 import { userWorkspace, type UserWorkspace } from "@/features/workspaces/workspaces";
 import { currentSite } from "@/features/tenancy/current-site";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
@@ -33,7 +34,7 @@ export async function requireUser(ticketId?: string): Promise<AppUser> {
   const user = await requireVerifiedUser(ticketId);
   const db = await getDb();
   if (!(await isOnboarded(db, user.id))) {
-    const { next } = await getOnboarding(db, user.id);
+    const { next } = await getOnboarding({ db, workspaces: await getWorkspaceDirectory() }, user.id);
     // next is null only if onboarding finished meanwhile, in another tab.
     if (next) redirect(onboardingPath(next));
   }

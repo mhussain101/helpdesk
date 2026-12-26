@@ -1,12 +1,10 @@
 // Settings, Email (#153, baseline §1k): the helpdesk's address and how much of the day's email limit is used, which are
 // only shown, and the sender name and the "Powered by ChatNow" switch, which the owner changes. As in
 // workspace-settings.ts, each function answers null to anyone but the workspace's owner.
-import { eq } from "drizzle-orm";
 import { z } from "zod";
-import type { Db } from "@/db/client";
-import { organization } from "@/db/schema";
+import { settings } from "@/db/workspace-schema";
 import { builtInAddress, defaultSenderName, emailsUsedToday, oneLine, senderNameOf } from "@/features/workspace-mail/workspace-mail";
-import { isOwner, workspaceColumns, type StaffInWorkspace } from "@/features/workspaces/workspaces";
+import { isOwner, settingsOf, type StaffInWorkspace } from "@/features/workspaces/workspaces";
 import type { Asking } from "./workspace-settings";
 
 export type EmailSettingsValues = { senderName: string; poweredByOnEmails: boolean };
@@ -19,16 +17,13 @@ export type EmailSettings = EmailSettingsValues & {
   usedToday: number;
 };
 
-async function mailingWorkspace(accounts: Db, id: string) {
-  const [found] = await accounts.select(workspaceColumns).from(organization).where(eq(organization.id, id)).limit(1);
-  if (!found) throw new Error(`Workspace ${id} not found.`);
-  return found;
-}
-
-export async function emailSettings(accounts: Db, { staff, workspace, db }: Asking & Pick<StaffInWorkspace, "db">, now = new Date()): Promise<EmailSettings | null> {
+export async function emailSettings(
+  { staff, workspace, db }: Asking & { workspace: Pick<StaffInWorkspace["workspace"], "slug"> },
+  now = new Date(),
+): Promise<EmailSettings | null> {
   if (!isOwner(staff)) return null;
-  const [found, usedToday] = await Promise.all([mailingWorkspace(accounts, workspace.id), emailsUsedToday(db, now)]);
-  return { address: builtInAddress(found.slug), senderName: senderNameOf(found), poweredByOnEmails: found.poweredByOnEmails, usedToday };
+  const [found, usedToday] = await Promise.all([settingsOf(db), emailsUsedToday(db, now)]);
+  return { address: builtInAddress(workspace.slug), senderName: senderNameOf(found), poweredByOnEmails: found.poweredByOnEmails, usedToday };
 }
 
 const senderNameInput = z.string().min(1, { error: "Enter a sender name" }).max(60, { error: "Use 60 characters or fewer" });
@@ -38,19 +33,15 @@ const senderNameInput = z.string().min(1, { error: "Enter a sender name" }).max(
  * the workspace's name, and may be over 60 characters (owner, 25 Dec 2026). saved: the values as the page shows them.
  */
 export async function saveEmailSettings(
-  accounts: Db,
-  { staff, workspace }: Asking,
+  { staff, db }: Asking,
   raw: EmailSettingsValues,
 ): Promise<{ ok: true; saved: EmailSettingsValues } | { ok: false; fieldErrors: EmailSettingsErrors } | null> {
   if (!isOwner(staff)) return null;
   const senderName = oneLine(raw.senderName);
   const { poweredByOnEmails } = raw;
-  const prefilled = senderName === defaultSenderName((await mailingWorkspace(accounts, workspace.id)).name);
+  const prefilled = senderName === defaultSenderName((await settingsOf(db)).name);
   const parsed = senderNameInput.safeParse(senderName);
   if (!prefilled && !parsed.success) return { ok: false, fieldErrors: { senderName: parsed.error.issues[0].message } };
-  await accounts
-    .update(organization)
-    .set({ senderName: prefilled ? null : senderName, poweredByOnEmails })
-    .where(eq(organization.id, workspace.id));
+  await db.update(settings).set({ senderName: prefilled ? null : senderName, poweredByOnEmails });
   return { ok: true, saved: { senderName, poweredByOnEmails } };
 }

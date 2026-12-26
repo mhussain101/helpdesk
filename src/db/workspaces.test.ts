@@ -7,7 +7,7 @@ import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createPgliteDb, type Db } from "./client";
 import { organization, workspaceDatabase } from "./schema";
-import { workspaceIdentity } from "./workspace-schema";
+import { settings, workspaceIdentity } from "./workspace-schema";
 import {
   createWorkspaceDirectory,
   databaseNameFor,
@@ -104,14 +104,19 @@ describe("provisioning a workspace", () => {
     expect(eu.databaseNames().sort()).toEqual([databaseNameFor(a), databaseNameFor(b)].sort());
   });
 
-  it("records nothing when the database can't be made, so the next try starts again", async () => {
+  it("records nothing when the database can't be made, so the next try starts again with the name typed at sign-up", async () => {
     const id = await aWorkspace();
+    const shared = () => accounts.select({ name: organization.name }).from(organization);
+    const [{ name }] = await shared();
     const broken: DatabaseServer = { ...eu, createDatabase: async () => Promise.reject(new Error("Neon is down")) };
     await expect(directory({ eu: broken }).provision(id)).rejects.toThrow("Neon is down");
     expect(await mapRows()).toEqual([]);
+    expect(await shared()).toEqual([{ name }]);
 
-    await directory().provision(id);
+    const { databaseName } = await directory().provision(id);
     expect(await mapRows()).toHaveLength(1);
+    expect(await (await eu.open(databaseName)).select({ name: settings.name }).from(settings)).toEqual([{ name }]);
+    expect(await shared()).toEqual([{ name: null }]);
   });
 
   it("names databases so Postgres takes them as they are", () => {
