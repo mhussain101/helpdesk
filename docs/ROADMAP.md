@@ -100,7 +100,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 *Spec: issue #183. Tickets #184–#207, in the build order of baseline §1l. The screens and wording were decided in a design session on 26 Dec: `docs/DESIGN.md` "Release 3b screens", and baseline §1l "Design session for 3b's screens" and "Wording for part 3b".*
 *Can start at once: #184, #185.*
 
-- [ ] #184 The app and the logins move to London (§1l, ADR-0009). *Owner: in Neon, create the London accounts database. When the change is on production: run the copy and replace the accounts database's connection string in Vercel, following the PR's guide.*
+- [x] #184 The app runs in London (§1l, §1m, ADR-0009).
 - [ ] #185 Suspend a customer and lift the suspension (§1e, §1k, §1l).
 - [ ] #186 What a suspended customer sends is held (EML-04, §1l). *After #185.*
 - [ ] #187 Mark as spam (§1k, §1l). *After #186.*
