@@ -774,7 +774,8 @@ still being settled.
 
 - **Email: Resend both ways**, kept behind one adapter. It receives any address at a domain pointed at it and hands
   each email to us by webhook. Postmark is dropped. Two things follow:
-  - Email for a UK-region workspace passes through Resend in Ireland and is kept there for 30 days. The privacy page
+  - ~~Email for a UK-region workspace passes through Resend in Ireland and is kept there for 30 days.~~ *(Wrong: Resend
+    keeps it in the United States, so email moves to Amazon SES before go-live: §1l, 26 Dec.)* The privacy page
     and DPA say so before go-live (§1d's promise covers what is **stored** in the workspace's database).
   - Resend's Pro plan allows 10 sending domains. **Once more than 10 businesses send from their own domain we move
     to Amazon SES**, which is much cheaper; nothing may depend on a feature only Resend has.
@@ -1163,6 +1164,194 @@ below stay. *(Held on 24 Dec: `docs/DESIGN.md` "Release 3a screens", and the blo
 - **Limits**: one ask per customer every 7 days, and the customer's page shows "Asked for details on 24 Dec 2026".
   It counts towards the 100 emails a day and is never sent to a suspended customer. Its wording is settled when 3b
   is specced.
+
+## 1l. Release 3b decisions (grilling, 26 Dec 2026)
+
+These replace §1a to §1k where they differ. The grilling took six rounds, and nothing is left open; 3b's wording and
+screens are settled in its design session and spec.
+What Resend and Vercel Blob allow was checked against their own documentation on 26 Dec 2026.
+
+**Build order** *(rounds 1, 2 and 6)*
+
+- **The app and the logins move to London**, then mark as spam and suspend, then **the move of email to Amazon**,
+  then CCs, then attachments, then "Ask for details", then support addresses that forward in, then the own domain.
+
+**Names** *(round 1; in `CONTEXT.md`)*
+
+- **Support address**: one of the business's own addresses that forwards in (`support@acme.com`), up to 5.
+  **Reply address**: the one support address replies come from. **Own domain**: never "custom domain" or "sending
+  domain". **CC**: a person copied on a ticket, who is a customer record.
+
+**Where Resend keeps data** *(round 1; corrects §1k "Services")*
+
+- Resend sends from Ireland but keeps its account data, email details and logs in the United States, whatever region
+  is chosen (https://resend.com/docs/dashboard/domains/regions). §1k's "kept there for 30 days" in Ireland was wrong.
+- **So email moves to Amazon SES** *(owner)*, no longer tied to the tenth own domain. See "Amazon for email and
+  files" below.
+
+**Amazon for email and files** *(owner, round 2; amends §1k "Services"; prices checked 26 Dec 2026)*
+
+- **Email moves from Resend to Amazon SES now**, right after "Mark as spam and suspend" and before any other email
+  work in 3b, so that CCs, incoming files, support addresses and the own domain are each built once and no business
+  ever redoes its DNS records. About four tickets: send, receive, bounces, switch over. Resend's paid plan is never
+  bought.
+- **Why**: about $0.10 per 1,000 emails each way with no monthly fee (Resend Pro: $20 a month, 10 domains); 10,000
+  own domains at no charge each; it sends and receives in London and Frankfurt; a bounce names each address that
+  failed; every incoming email has a spam and a virus verdict.
+- **What it costs us**: Amazon must approve the account before it emails strangers (first answer within 96 hours);
+  it hands over each email raw, so ChatNow reads emails itself, with one new library; and Amazon gives **no written
+  promise** that email is handled only in the chosen region. The stored copy sits where we choose.
+- **Attachments: Amazon S3**, not Vercel Blob: two private stores, London and Frankfurt, picked by the workspace's
+  data region. About $0.024 per GB a month, no monthly fee, and nothing locks when a ceiling is passed (Vercel's free
+  plan holds 1 GB in all and locks file storage for 30 days when it is passed). Cloudflare's storage can't keep files
+  in the UK only.
+- **Each workspace may store 1 GB of files until go-live** sets the plans' limits, so no test workspace runs up a
+  bill. The guard is ours: Amazon has no limit and charges for each GB. At 1 GB *(round 4)* staff can't attach more,
+  and the box says why; files on incoming email and the web form are left out, and the message lists them as left
+  out because storage is full; Settings, Workspace shows a line, "Files: 310 MB of 1 GB used"; nobody is emailed.
+- **Owner**: open the Amazon account **on the paid plan** (a free-plan account closes by itself after 6 months or
+  when its credits run out), and ask for approval to send while spam and suspending are built.
+- **Each workspace's email goes through Amazon in its own data region** *(owner, 26 Dec, after round 4; replaces
+  round 3's "one region, Frankfurt")*: Frankfurt for an EU workspace, London for a UK one, for sending, receiving and
+  Amazon's raw copy. An own domain is verified in that region. Amazon approves each region separately, so the owner
+  asks twice. A domain's incoming email has one home, so UK and EU workspaces have built-in addresses at different
+  mail domains.
+- **The built-in address names its region** *(owner, round 5; amends §1k "Addresses")*: `acme@eu.mail.chatnow.help`
+  for an EU workspace, `acme@uk.mail.chatnow.help` for a UK one. Every existing address changes. At the switch a UK
+  workspace's address changes at once, and email to its old address is dropped with no answer, so nothing of theirs
+  is stored in Frankfurt; no 90 days, since only test workspaces exist.
+- **`mail.chatnow.help` stops receiving for everyone at the switch** *(round 6)*, EU workspaces included, with no
+  90 days.
+- **ChatNow's own emails come from `chatnow.help`** *(owner, round 5)*, as now (`accounts@chatnow.help`), with no
+  region in the address. Emails to staff about tickets carry the customer's message, so they go through the
+  workspace's own region; sign-in emails go through London, where the logins are *(round 6)*.
+
+**The app and the logins run in London** *(owner, rounds 5 and 6; amends ADR-0002; ADR-0009)*
+
+- **The app runs in the UK**, for every workspace: Vercel's free plan runs an app in one region only, and its paid
+  plan sends a visitor to the nearest region, not to their workspace's.
+- **The accounts database moves to London with it**: logins, workspaces and sign-in history. Only test logins
+  exist; they are copied across, so no test workspace is lost.
+- **Now**, as a small ticket of its own at the start of 3b, while only test data exists.
+- **EU workspaces**: their customers, tickets and files stay stored in Frankfurt and their email goes through
+  Amazon in Frankfurt, and the app that reads them is in London, until Release 12 adds an app region near each data
+  region. It is what UK workspaces had until now, the other way round.
+- **Owner**: set the app's region to London in Vercel, and add the London accounts database's connection string.
+- **Amazon's raw copy of an incoming email is deleted after 7 days** *(round 3)*: long enough to recover email if
+  something of ours breaks.
+- **Amazon's spam and virus verdicts are used from the day email moves** *(round 3; amends §1k "No automatic spam
+  filter in Release 3")*: an email it marks as spam, or as carrying a virus, is held, each with its own reason, for
+  14 days. "Make a ticket" recovers a mistake.
+- Recorded in ADR-0008.
+
+**The own domain** (extends §1k "Addresses" and "The business's own address and domain")
+
+- **Three states**: (1) no own domain: emails go from the built-in address, 100 a day. (2) The domain is verified but
+  no tested reply address is on it: still the built-in address and 100 a day, and Settings says what is missing.
+  (3) Both: every email to customers (confirm, receipt, reply, "ask for details") goes from the reply address.
+  Emails to staff stay from ChatNow.
+- **In place of the 100 a day**: a safety ceiling of **1,000 agent emails a day**, since every workspace shares one
+  mail account. Settings mentions it only when a business nears it. The 200 a day for confirm emails and receipts
+  stay, whatever the domain.
+- **A half-finished setup**: a domain not verified after 7 days is removed, and its owner is emailed. Amazon has
+  room for 10,000 domains, so there is no "no room" case.
+- **Which domains** *(round 2)*: a domain or a subdomain is accepted (`acme.com` or `help.acme.com`); the reply
+  address must be at exactly the domain that was verified; free mail domains such as `gmail.com` are refused, and so
+  is a domain another workspace has. The business's own mail stays where it is: the records only say that ChatNow's
+  mail service may send for the domain.
+- **Checking**: "Check now" shows each record as found or not found, and the page updates by itself while the check
+  runs. When a verified domain stops being verified, sending falls back to the built-in address at once, and comes
+  back by itself when the records return. The owner gets one email when it breaks and one when it works again. The
+  daily job checks too.
+- **DNS records** *(round 3)*: the business adds the 3 that prove the domain, and no more. If the domain has no DMARC
+  record, Settings says so as advice and never blocks.
+
+**Support addresses** *(round 2)*
+
+- **Which one a customer wrote to** is always recorded, and shown on the ticket's first message ("By email to
+  billing@acme.com") only when the workspace has more than one support address.
+- **Forwarding isn't tested again by itself** after it passed. "Send test email" stays available at any time.
+
+**Google's confirmation email** *(owner, round 1)*
+
+- When a business sets Gmail or Google Workspace to forward its support address, Google first sends a confirmation
+  email with a code to the built-in address. It is **caught and shown in Settings, Email, beside the address**,
+  never made a ticket or held. Microsoft 365 sends none.
+
+**CCs** (extends §1k "CCs")
+
+- **Who becomes a CC**: everyone else on an email's To and Cc lines, except the workspace's own addresses, staff
+  members and suspended customers. A later email from the customer or a CC that copies in someone new adds them. An
+  email never removes a CC: only an agent does. Past 10, the first 10 in the order written are kept, and a history
+  line names who was left out.
+- **One email** carries a reply to the customer with the CCs on its Cc line, so everyone sees who is copied and
+  "reply to all" works. **Each person counts** towards the day's emails: a reply to a customer and two CCs is 3. If
+  fewer are left than the reply needs, it isn't sent at all.
+- **A CC's address bounces** *(round 2)*: as for the customer's own bounce. The reply's line names the address, the
+  ticket goes back to Open and the assignee is emailed.
+- **When a CC writes** to the helpdesk only, the message joins the ticket and reopens it, and is **not** emailed on to
+  the customer or the other CCs: ChatNow never passes one customer's words to another. The agent's next reply goes
+  to everyone.
+
+**Suspending** (extends §1k "Mark as spam and suspending" and "Held messages")
+
+- **Held as spam** *(round 3 changes round 1)*: a ticket a staff member marks as spam is deleted, not held. What is
+  held as spam is an email Amazon judged spam on arrival. So 3b adds three reasons to the Held list: from a suspended
+  customer, spam, and a virus.
+- **A suspended customer's new mail**: an email, new or answering their own ticket, is held as "From a suspended
+  customer" for 14 days. The web form looks the same to them ("Check your email"), but no confirm email goes and
+  the request is held with that reason. "Make a ticket" lets that one message through and the suspension stays.
+- **Lifting a suspension lets through everything held from that customer** *(owner, round 2)*, as if "Make a
+  ticket" were pressed on each, oldest first. So does Undo after "Mark as spam". A suspension is nearly always lifted
+  because it was a mistake.
+- **A reply to a suspended customer is saved but not emailed** *(round 2)*, with a warning before it is sent. It
+  arises because marking a ticket as spam deletes that ticket only, and "Suspend customer" deletes none: their other
+  tickets stay as they are (§1k). One rule: a suspended customer is never emailed.
+
+**Attachments** (extends §1k "Attachments")
+
+- **The web form**: files upload only when "Send request" is pressed, after the bot check passes. It allows **5 files
+  and 20 MB in total** (amends §1h's 50 MB a file, for the form only), because a stranger can send the form before
+  confirming anything. A held request's files are deleted with it. A held email keeps its files, so "Make a ticket"
+  brings them along.
+- **File types** *(round 2; extends TKT-04's list)*: video is added, MP4, MOV and WebM, shown as a name and size.
+  ZIP, old Word and Excel files, SVG and HTML stay out until the virus scanner.
+- **How a customer gets files** *(owner, round 2; amends §1k "Outgoing")*: real attachments up to 20 MB in total. Over
+  that, the reply's files go as **links**, and the agent is told so but never stopped or asked to remove any.
+- **A file link** works for anyone who has it, for 30 days. From 3c it leads to the request in the portal, behind
+  sign-in. No Dropbox or Google Drive: files stay in ChatNow's own store, in the workspace's data region.
+- **New ticket**: a staff member can attach files when typing in a ticket for a customer, with the limits of a reply.
+- **HEIC pictures are converted to JPEG** *(owner, rounds 3 and 4)*, since only Safari can show them: when they
+  arrive, from staff, the web form or email. Only the JPEG is kept, shown and sent, so "photo.heic" becomes
+  "photo.jpg". One that can't be converted is kept as a file, with its name and size. It needs one new library.
+- **A file link stops working when its ticket is deleted**, and works again if the ticket is restored *(round 3)*.
+- **Emails to staff carry no files** *(round 4)*. They list each by name and size: "2 files: photo.jpg (2 MB),
+  invoice.pdf (300 KB). Open the ticket to see them."
+
+**Small rules** *(round 3)*
+
+- Whoever may delete tickets may mark as spam, suspend and lift a suspension: the owner only until Release 4
+  (amends §1e's "an admin can lift").
+- The sample ticket has no "Mark as spam", and the sample customer can't be suspended.
+- Restoring a ticket from Deleted tickets later doesn't lift the suspension. Only Undo or "Lift suspension" does.
+- CCs are added from the reply box of an existing ticket, not on New ticket.
+- A CC's reply emails staff as a customer's reply does. A reply sent again goes to the customer and CCs the ticket
+  has now.
+- **A customer's page lists the tickets they are CC'd on**, in the same list, each marked "CC".
+- **When a ticket's customer is changed, the old customer becomes a CC** *(owner, round 3)* unless the agent removes
+  them: the Change customer sheet has a tick box, "Keep Tom Baker copied in as a CC", ticked to start with *(round
+  4)*, so a ticket moved off the wrong person needn't email them (§1k, #142). A suspended customer and the sample
+  customer are never made a CC this way, nor is the old customer when the ticket already has 10. Changing to one of
+  the ticket's CCs takes that person off the CCs.
+- Mail sent from a support address is held as "From one of your own addresses". A support address can be at any
+  provider, `gmail.com` included; only the reply address needs the own domain.
+- "Send test email" watches for 2 minutes. A test that arrives later still passes.
+- Replying to an "ask for details" email makes an ordinary new ticket.
+
+**Ask for details** (extends §1k "Asking a customer for their details")
+
+- The button is on the customer's page and in the ticket's customer panel. "Once" means until the details are
+  saved, as for "One more thing", so a mail scanner that opens the link can't use it up.
 
 ---
 
