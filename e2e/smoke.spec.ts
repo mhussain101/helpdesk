@@ -4163,7 +4163,7 @@ test("the owner suspends a customer, whose replies are then saved but not emaile
   await expect(page.getByRole("button", { name: "Suspend customer" })).toHaveCount(0);
 
   // Their ticket is as it was. A reply is saved with its status, with the warning before and the line after, and no email.
-  await page.goto("/inbox");
+  await openHere(page, "/inbox");
   await inbox.getByRole("link", { name: /^Where is my parcel/ }).click();
   await expect(panel.getByText("Suspended", { exact: true })).toBeVisible();
   const lines = ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem");
