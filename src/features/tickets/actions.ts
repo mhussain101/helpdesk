@@ -2,7 +2,6 @@
 
 import { refresh } from "next/cache";
 import { after } from "next/server";
-import { getDb } from "@/db/client";
 import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
 import { claimReplyAgain, sendReply, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
@@ -50,7 +49,7 @@ export async function createTicketAction(_prev: NewTicketState, formData: FormDa
     priority: String(formData.get("priority") ?? ""),
     assignee: String(formData.get("assignee") ?? ""),
   };
-  const result = await createTicket(db, { staffId: staff.id, staff: await workspaceStaff(await getDb(), workspace.id) }, values);
+  const result = await createTicket(db, { staffId: staff.id, staff: await workspaceStaff(db) }, values);
   if (!result.ok) {
     if ("status" in result) throw new Error(`Bad request (${result.status}): an assignee or priority this workspace hasn't got.`);
     return { values, fieldErrors: result.fieldErrors };
@@ -74,8 +73,8 @@ export async function knownCustomerAction(email: string): Promise<KnownCustomer 
  * to a ticket deleted meanwhile, in another tab (#92): the screen redraws, which shows that with Undo.
  */
 export async function changeTicketAction(id: string, change: TicketChange): Promise<{ error?: string }> {
-  const { db, staff, workspace } = await requireWorkspace();
-  const result = await changeTicket(db, { staffId: staff.id, staff: await workspaceStaff(await getDb(), workspace.id) }, id, {
+  const { db, staff } = await requireWorkspace();
+  const result = await changeTicket(db, { staffId: staff.id, staff: await workspaceStaff(db) }, id, {
     field: change.field,
     value: String(change.value),
   });
@@ -148,7 +147,7 @@ export async function sendReplyAgainAction(messageId: string): Promise<void> {
 
 /** Sends a reply's email once the response has gone. If this never finishes, the line says "Not sent" within a minute. */
 function sendAfterwards({ db, workspace }: StaffInWorkspace, email: EmailToSend) {
-  after(async () => sendReply({ accounts: await getDb(), db, workspace, mailer: createMailer() }, email));
+  after(async () => sendReply({ db, workspace, mailer: createMailer() }, email));
 }
 
 /**

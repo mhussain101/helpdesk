@@ -7,9 +7,7 @@
 // reminders, those to staff about tickets, #154) don't go through here: they use the mailer directly.
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
-import type { Db } from "@/db/client";
-import { user } from "@/db/schema";
-import { customer, heldMessage, message, outgoingEmail, ticket, workspaceIdentity, type EMAIL_STATES } from "@/db/workspace-schema";
+import { customer, heldMessage, message, outgoingEmail, ticket, workspaceIdentity, type EMAIL_STATES, user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isId } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
@@ -199,8 +197,6 @@ export type MailDeps = {
   pause?: (ms: number) => Promise<void>;
 };
 
-/** accounts: the accounts database, for the first name of whoever wrote the reply. */
-export type ReplyMailDeps = MailDeps & { accounts: Db };
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -231,7 +227,7 @@ async function deliver(deps: MailDeps, email: EmailToSend, kind: EmailKind, writ
  * reply then names an email we know, even if the mail service gives ours another Message-ID (#149). When it isn't taken,
  * the reply says "Not sent", with "Send again". A customer suspended since the reply was saved isn't sent it (#185).
  */
-export async function sendReply(deps: ReplyMailDeps, email: EmailToSend): Promise<void> {
+export async function sendReply(deps: MailDeps, email: EmailToSend): Promise<void> {
   const [reply] = await deps.db
     .select({
       to: outgoingEmail.to,
@@ -260,7 +256,7 @@ export async function sendReply(deps: ReplyMailDeps, email: EmailToSend): Promis
       .where(and(eq(message.ticketId, reply.ticketId), isNotNull(message.mailMessageId)))
       .orderBy(desc(message.createdAt))
       .limit(1);
-    const [author] = await deps.accounts.select({ firstName: user.firstName }).from(user).where(eq(user.id, reply.addedBy ?? ""));
+    const [author] = await deps.db.select({ firstName: user.firstName }).from(user).where(eq(user.id, reply.addedBy ?? ""));
     return replyEmail(deps.workspace, { ...reply, firstName: author?.firstName ?? null, answers: latest?.mailMessageId ?? null });
   });
 }

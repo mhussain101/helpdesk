@@ -1,11 +1,12 @@
 // Forgot password (#10, IAM-01). Asking always gets the same answer, so it never reveals who has an account.
+// It is about one login, the one at this subdomain's workspace (#215): the same email's login elsewhere is untouched.
 // The emailed link works once, for 60 minutes. The new password follows the sign-up rule, leaked-password check included (#9). A reset signs out every
 // session (Better Auth's revokeSessionsOnPasswordReset), ends a lockout (#11) and then signs this browser in.
 import { isAPIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import type { Db } from "@/db/client";
-import { user } from "@/db/schema";
+import { user } from "@/db/workspace-schema";
+import type { WorkspaceDb } from "@/db/workspaces";
 import type { Auth } from "@/lib/auth";
 import { clearWrongPasswords } from "./lockout";
 import { leakedPasswordError, newPassword } from "./password-rule";
@@ -14,11 +15,12 @@ const emailInput = z.email({ error: "Enter a valid email address" }).trim().toLo
 
 export type RequestResetResult = { ok: true } | { ok: false; fieldErrors: { email: string } };
 
-export async function requestPasswordReset(deps: { auth: Auth }, input: { email: string }): Promise<RequestResetResult> {
+/** auth: null at a subdomain with no staff yet, an unfinished sign-up's: the answer is the same and nothing is sent. */
+export async function requestPasswordReset(deps: { auth: Auth | null }, input: { email: string }): Promise<RequestResetResult> {
   const parsed = emailInput.safeParse(input.email);
   if (!parsed.success) return { ok: false, fieldErrors: { email: parsed.error.issues[0].message } };
   // Answers the same, and takes about as long, whether or not the email has an account.
-  await deps.auth.api.requestPasswordReset({ body: { email: parsed.data } });
+  await deps.auth?.api.requestPasswordReset({ body: { email: parsed.data } });
   return { ok: true };
 }
 
@@ -36,12 +38,12 @@ export async function resetLinkWorks(deps: { auth: Auth }, token: string): Promi
 }
 
 export type ResetResult =
-  | { ok: true; email: string; verified: boolean }
+  | { ok: true }
   | { ok: false; reason: "invalid-link" }
   | { ok: false; fieldErrors: { password: string } };
 
 export async function resetPassword(
-  deps: { auth: Auth; db: Db; headers?: Headers },
+  deps: { auth: Auth; db: WorkspaceDb; headers?: Headers },
   input: { token: string; password: string },
 ): Promise<ResetResult> {
   const userId = await userIdForLink(deps.auth, input.token);
@@ -63,10 +65,10 @@ export async function resetPassword(
   }
   // A reset ends any lock and restarts the wrong-password count (#11), so the sign-in below works.
   await clearWrongPasswords(deps.db, { userId });
-  // Sign this browser in. An unverified account gets the restricted session that reaches only the holding page.
-  const signedIn = await deps.auth.api.signInEmail({
+  // Sign this browser in.
+  await deps.auth.api.signInEmail({
     body: { email: person.email, password: parsed.data },
     headers: deps.headers,
   });
-  return { ok: true, email: person.email, verified: signedIn.user.emailVerified };
+  return { ok: true };
 }

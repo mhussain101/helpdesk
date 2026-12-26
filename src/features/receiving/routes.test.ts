@@ -3,14 +3,14 @@
 import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
-import { member, organization, user } from "@/db/schema";
-import { heldMessage, message, outgoingEmail, ticket } from "@/db/workspace-schema";
+import { heldMessage, message, outgoingEmail, ticket, user } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
 import { sendReply } from "@/features/workspace-mail/workspace-mail";
 import { createMailer } from "@/lib/mailer";
 import { POST as webhook } from "@/app/api/email/webhook/route";
 import { GET as testPage, POST as testSend } from "@/app/test-email/route";
+import { makeWorkspace } from "@/test/workspaces";
 
 vi.mock("server-only", () => ({}));
 /** What was left for after the response: a request isn't really being answered here. */
@@ -37,13 +37,10 @@ beforeEach(async () => {
   taken = [];
   headers = { from: "Tom Baker <tom@example.com>" };
   const accounts = await createPgliteDb("memory://");
-  await accounts.insert(organization).values({ id: "w-acme", name: "Acme", slug: "acme" });
-  await accounts.insert(user).values({ id: "u-priya", name: "Priya Shah", email: "priya@example.com", emailVerified: true });
-  await accounts.insert(member).values({ id: "m-1", organizationId: "w-acme", userId: "u-priya", role: "owner" });
   const workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
   app.helpdeskDb = Promise.resolve(accounts);
   app.helpdeskWorkspaces = Promise.resolve(workspaces);
-  acme = await workspaces.open("w-acme");
+  acme = await makeWorkspace({ accounts, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
   vi.stubEnv("RESEND_WEBHOOK_SECRET", SECRET);
   vi.stubEnv("RESEND_API_KEY", "re_key");
   vi.stubEnv("EMAIL_FROM", "ChatNow <accounts@chatnow.help>");
@@ -72,7 +69,7 @@ async function repliedTicket({ sent = true } = {}): Promise<string> {
   const made = await createTicket(acme, priya, { email: "tom@example.com", name: "Tom Baker", subject: "Where is my parcel", message: "It was due on Monday.", priority: "normal", assignee: "" });
   const added = made.ok && (await addMessage(acme, priya, made.id, { kind: "reply", body: "It's on its way.", status: "pending" }));
   if (!made.ok || !added || !added.ok || !added.email) throw new Error("not emailed");
-  if (sent) await sendReply({ accounts: await app.helpdeskDb!, db: acme, workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true }, mailer: createMailer() }, added.email);
+  if (sent) await sendReply({ db: acme, workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true }, mailer: createMailer() }, added.email);
   return made.id;
 }
 /** What the ticket shows of that reply. undelivered: how many history lines say that it couldn't be delivered. */
@@ -119,7 +116,7 @@ describe("the webhook", () => {
   });
 
   it.each(["email.bounced", "email.suppressed"])("says on a reply that it couldn't be delivered (%s), and tells staff once", async (type) => {
-    await (await app.helpdeskDb!).update(user).set({ ticketEmails: true });
+    await acme.update(user).set({ ticketEmails: true });
     const id = await repliedTicket();
     taken = [];
     const event = { type, data: { email_id: "sent-1", from: "Acme Support <acme@mail.chatnow.help>", to: ["tom@example.com"] } };

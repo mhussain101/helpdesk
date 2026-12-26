@@ -1,16 +1,19 @@
 // "Your details" (#81, baseline §1e) against a real Postgres (PGlite, in memory). No mocks.
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
-import { member, organization, user } from "@/db/schema";
+import { createPgliteDb } from "@/db/client";
+import { user } from "@/db/workspace-schema";
+import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
+import { makeWorkspace } from "@/test/workspaces";
 import { getDetails, saveDetails } from "./your-details";
 
-let db: Db;
+let db: WorkspaceDb;
 const onboardedAt = new Date("2026-12-20T09:00:00Z");
 
 beforeEach(async () => {
-  db = await createPgliteDb("memory://");
-  await db.insert(organization).values({ id: "w1", name: "Acme Support", slug: "acme" });
+  const accounts = await createPgliteDb("memory://");
+  const workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
+  db = await makeWorkspace({ accounts, workspaces }, { id: "w1", name: "Acme Support", slug: "acme" });
 });
 
 /** An onboarded staff member of Acme, as onboarding leaves them. */
@@ -20,13 +23,13 @@ async function staff(id: string, firstName: string, surname: string, phone: stri
     name: `${firstName} ${surname}`,
     email: `${id}@example.com`,
     emailVerified: true,
+    role: "owner",
     firstName,
     surname,
     phone,
     phoneAnswered: true,
     onboardedAt,
   });
-  await db.insert(member).values({ id: `m-${id}`, organizationId: "w1", userId: id, role: "owner" });
   return id;
 }
 

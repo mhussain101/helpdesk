@@ -4,9 +4,8 @@ Release: R2 · Requirements: TEN-02, ADR-0002, baseline §1d (data separation an
 Every workspace's customers, tickets, messages and history will live in a Postgres database of its own. Nothing
 changes on screen. Verifying the email makes the workspace's database, in the data region chosen on
 sign-up (#94), and records it in the accounts
-database's `workspace_database` table (the workspace directory). A workspace from before this ticket gets its database
-the first time its owner opens the inbox. An unfinished sign-up never has one. If the database can't be made at
-verification, the email still counts as verified and opening the inbox tries again.
+database's `workspace_database` table (the workspace directory). An unfinished sign-up never has one. If the database can't
+be made at verification, the sign-up stays unfinished and opening the link again tries again (#215, see 215).
 
 On Vercel the databases sit beside the app's own database in the Neon project, made with `CREATE DATABASE`, named
 `ws_` and 32 letters and digits. A preview's are on that preview's own Neon branch, never production's. Each holds
@@ -14,7 +13,7 @@ one row in `workspace_identity` naming its workspace, and the app refuses a data
 deployment migrates every workspace database before it goes live, and a failure stops the deployment. Locally each
 workspace database is a folder in `.data/workspaces`, or in `.data/workspaces-uk` for a UK workspace.
 
-The integration tests cover the rest: verifying twice or twice at once, a failed provision followed by first use, two
+The integration tests cover the rest: verifying twice or twice at once, a failed provision followed by a second try, two
 workspaces reaching only their own database, a database that missed a deploy being migrated on first use (or refused
 when its migration fails), and the deploy naming a database it couldn't migrate.
 
@@ -50,7 +49,7 @@ e.g. qa+r{N}-tc7502@<test mailbox>. Workspace name and address qa-r{N}-tc7502.
 Steps:
 1. On the preview, sign up with the address, with "EU (Frankfurt)" as the data region. Don't open the email yet.
 2. In Neon, open the preview's branch. In its SQL Editor, on `neondb`, run
-   `select o.slug, d.* from organization o left join workspace_database d on d.workspace_id = o.id where o.slug = 'qa-r{N}-tc7502';`
+   `select o.slug, d.* from workspace o left join workspace_database d on d.workspace_id = o.id where o.slug = 'qa-r{N}-tc7502';`
 3. Open the "Confirm your email address" email and click its link.
 4. Run the query from step 2 again.
 5. Open the branch's Databases tab.
@@ -61,21 +60,6 @@ Steps:
 Expected: Step 2 shows one row with an empty `region` and `database_name`. Step 3 opens the inbox. Step 4 shows
 `region` `eu` and a `database_name` starting `ws_`. Step 5 lists that database. Step 6 shows one row whose
 `workspace_id` is the same as in step 4. Step 7 shows the same row as step 4. Step 8 doesn't list that database.
-
-## TC-75-03 — A workspace from before this ticket gets its database when its owner opens the inbox
-Type: Manual only
-
-Preconditions: Owner only, with access to the Neon project. The PR's Vercel preview, and the email and password of an
-owner whose workspace was verified before this PR (the preview's branch holds a copy of production's accounts).
-
-Steps:
-1. In Neon, on the preview's branch, on `neondb`, run
-   `select o.slug, d.* from organization o left join workspace_database d on d.workspace_id = o.id where o.slug = '<their workspace address>';`
-2. On the preview, sign in as that owner, and go through "Set up your helpdesk" (#77) to the inbox.
-3. Run the query from step 1 again.
-
-Expected: Step 1 shows an empty `region` and `database_name`. Step 2 ends in the inbox as before. Step 3 shows `region`
-`eu` and a `database_name` starting `ws_`.
 
 ## TC-75-04 — Each deployment migrates every workspace database
 Type: Manual only

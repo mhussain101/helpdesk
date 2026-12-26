@@ -3,7 +3,6 @@ import "server-only";
 // with. Read fresh on every page, so a change in "Your details" shows at once.
 import { headers } from "next/headers";
 import type { AccountMenuProps } from "@/components/account-menu";
-import { getDb } from "@/db/client";
 import { addressDomain } from "@/features/auth/address-availability";
 import type { DetailsValues } from "@/features/your-details/actions";
 import { getDetails } from "@/features/your-details/your-details";
@@ -11,8 +10,8 @@ import { isOwner, type StaffInWorkspace } from "@/features/workspaces/workspaces
 import { countryFromHeaders } from "@/lib/phone";
 import { initials, staffName } from "./staff-name";
 
-export async function frameAccount({ staff, workspace }: StaffInWorkspace): Promise<{ account: AccountMenuProps; details: DetailsValues }> {
-  const { firstName, surname, phone, ticketEmails } = await getDetails(await getDb(), staff.id);
+export async function frameAccount({ staff, workspace, db }: StaffInWorkspace): Promise<{ account: AccountMenuProps; details: DetailsValues }> {
+  const { firstName, surname, phone, ticketEmails } = await getDetails(db, staff.id);
   const names = { firstName, surname, email: staff.email };
   return {
     account: {

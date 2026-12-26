@@ -4,8 +4,8 @@
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
-import { member, organization, user } from "@/db/schema";
-import { customer, heldMessage, outgoingEmail, ticket } from "@/db/workspace-schema";
+import { workspaceList } from "@/db/schema";
+import { customer, heldMessage, outgoingEmail, ticket, user } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { receiveBounce } from "@/features/receiving/bounces";
@@ -14,6 +14,7 @@ import { addMessage, changeTicket, createTicket, deleteTicket } from "@/features
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
 import { emailsUsedToday, sendReply } from "@/features/workspace-mail/workspace-mail";
 import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
+import { makeWorkspace } from "@/test/workspaces";
 import { sendTicketNews, type TicketNews } from "./staff-mail";
 
 let accounts: Db;
@@ -47,32 +48,21 @@ const everyone = ["aisha@example.com", "priya@example.com", "sam@example.com"];
 
 beforeAll(async () => {
   accounts = await createPgliteDb("memory://");
-  await accounts.insert(organization).values([
-    { id: "w-acme", name: "Acme", slug: "acme" },
-    { id: "w-bolt", name: "Bolt", slug: "bolt" },
-  ]);
-  await accounts.insert(user).values([
-    ...staff.map(({ id, name }) => ({ id, name, email: `${id.slice(2)}@example.com`, emailVerified: true })),
-    // Another workspace's, and one who hasn't verified their address: never emailed.
-    { id: "u-bo", name: "Bo Lt", email: "bo@example.com", emailVerified: true, ticketEmails: true },
-    { id: "u-new", name: "New", email: "new@example.com", emailVerified: false, ticketEmails: true },
-  ]);
-  await accounts.insert(member).values([
-    { id: "m-1", organizationId: "w-acme", userId: "u-priya", role: "owner" },
-    { id: "m-2", organizationId: "w-acme", userId: "u-sam", role: "member" },
-    { id: "m-3", organizationId: "w-acme", userId: "u-aisha", role: "member" },
-    { id: "m-4", organizationId: "w-bolt", userId: "u-bo", role: "owner" },
-    { id: "m-5", organizationId: "w-acme", userId: "u-new", role: "member" },
-  ]);
   workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
-  acme = await workspaces.open("w-acme");
+  acme = await makeWorkspace(
+    { accounts, workspaces },
+    { id: "w-acme", name: "Acme", slug: "acme" },
+    staff.map(({ id, name }) => ({ id, name, email: `${id.slice(2)}@example.com`, role: id === "u-priya" ? "owner" : "member" })),
+  );
+  // Another workspace's: never emailed about Acme's.
+  await makeWorkspace({ accounts, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-bo", name: "Bo Lt", email: "bo@example.com", ticketEmails: true }]);
 });
 
 beforeEach(async () => {
   vi.stubEnv("BETTER_AUTH_URL", "https://chatnow.help");
   vi.stubEnv("VERCEL_ENV", "production");
   await acme.execute(sql`truncate customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
-  await accounts.update(organization).set({ slug: "acme" }).where(eq(organization.id, "w-acme"));
+  await accounts.update(workspaceList).set({ slug: "acme" }).where(eq(workspaceList.id, "w-acme"));
   mails = [];
   failures = 0;
   tries = 0;
@@ -85,7 +75,7 @@ afterEach(() => {
 
 /** Turns the switch on for these staff members of Acme, and off for the rest. */
 async function switchOn(...ids: string[]) {
-  for (const { id } of staff) await accounts.update(user).set({ ticketEmails: ids.includes(id) }).where(eq(user.id, id));
+  for (const { id } of staff) await acme.update(user).set({ ticketEmails: ids.includes(id) }).where(eq(user.id, id));
 }
 
 /** Sends the news as the actions do, and returns the emails that staff were sent, by address. */
@@ -134,7 +124,7 @@ const assign = (id: string, staffId: string) => changeTicket(acme, priya, id, { 
 async function bouncedReply(id: string, status = "pending", deleted = false) {
   const added = await addMessage(acme, priya, id, { kind: "reply", body: "It's on its way.", status });
   if (!added.ok || !added.email) throw new Error("not emailed");
-  await sendReply({ db: acme, accounts, workspace: acmeWorkspace, mailer }, added.email);
+  await sendReply({ db: acme, workspace: acmeWorkspace, mailer }, added.email);
   if (deleted) await deleteTicket(acme, priya, id);
   const [email] = await acme.select().from(outgoingEmail).where(eq(outgoingEmail.id, added.email.id));
   const bounce = () => receiveBounce({ accounts, workspaces }, { serviceId: email.serviceId!, from: "acme@mail.chatnow.help" });
@@ -270,9 +260,9 @@ describe("every email to staff", () => {
   it("goes to nobody whose switch is off, as it is until they turn it on", async () => {
     await switchOn("u-sam");
     expect(to(await tell((await emailIn()).news))).toEqual(["sam@example.com"]);
-    await accounts.insert(user).values({ id: "u-later", name: "Later", email: "later@example.com" });
-    expect((await accounts.select().from(user).where(eq(user.id, "u-later")))[0].ticketEmails).toBe(false);
-    await accounts.delete(user).where(eq(user.id, "u-later"));
+    await acme.insert(user).values({ id: "u-later", name: "Later", email: "later@example.com", emailVerified: true, role: "member" });
+    expect((await acme.select().from(user).where(eq(user.id, "u-later")))[0].ticketEmails).toBe(false);
+    await acme.delete(user).where(eq(user.id, "u-later"));
   });
 
   it("comes from ChatNow itself, is marked as automatic, and uses up none of the workspace's emails", async () => {
@@ -289,7 +279,7 @@ describe("every email to staff", () => {
 
   it("opens the ticket at the subdomain the workspace has by then", async () => {
     const { news } = await emailIn();
-    await accounts.update(organization).set({ slug: "acme-help" }).where(eq(organization.id, "w-acme"));
+    await accounts.update(workspaceList).set({ slug: "acme-help" }).where(eq(workspaceList.id, "w-acme"));
     expect((await tell(news))[0].text).toContain("https://acme-help.chatnow.help/inbox/");
   });
 

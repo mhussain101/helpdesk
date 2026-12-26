@@ -28,7 +28,6 @@ import { SearchAnnouncement, SearchResults } from "@/components/search-results";
 import { TicketHeader } from "@/components/ticket-header";
 import { linkClass, pageTitleClass, smallButtonClass } from "@/components/ui";
 import { UndeliveredNews } from "@/components/undelivered-news";
-import { getDb } from "@/db/client";
 import { frameAccount } from "@/features/app-frame/frame-account";
 import { customerName, getCustomer } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
@@ -103,7 +102,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
   const deleted = id === undefined || open ? null : await deletedTicket(db, id);
   const openCustomer = customerId === undefined ? null : await getCustomer(db, customerId);
   if ((id !== undefined && !open && !deleted) || (customerId !== undefined && !openCustomer)) notFound();
-  const staffByName = workspaceStaff(await getDb(), workspace.id);
+  const staffByName = workspaceStaff(db);
   // Straight after onboarding a cookie names the sample ticket to reply to (#90); the sheet takes it as it opens.
   const sampleAsked = id !== undefined || openCustomer || message ? undefined : (await cookies()).get(SAMPLE_SHEET_COOKIE)?.value;
   const [{ account, details }, staff, list, results, others, sample, emailsUsed] = await Promise.all([

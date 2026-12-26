@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createPgliteDb, type Db } from "./client";
-import { organization, workspaceDatabase } from "./schema";
+import { verifiedStaffEmail, workspaceDatabase, workspaceList } from "./schema";
 import { settings, workspaceIdentity } from "./workspace-schema";
 import {
   createWorkspaceDirectory,
@@ -17,6 +17,7 @@ import {
   serversFromEnv,
   workspaceDatabaseUrl,
   type DatabaseServer,
+  type Tx,
   type WorkspaceDb,
 } from "./workspaces";
 
@@ -31,10 +32,10 @@ beforeEach(async () => {
 });
 
 let workspaceCount = 0;
-async function aWorkspace(dataRegion?: "eu" | "uk"): Promise<string> {
+async function aWorkspace(dataRegion: "eu" | "uk" = "eu"): Promise<string> {
   const id = crypto.randomUUID();
   workspaceCount += 1;
-  await accounts.insert(organization).values({ id, name: `Acme ${workspaceCount}`, slug: `acme-${id.slice(0, 8)}`, dataRegion });
+  await accounts.insert(workspaceList).values({ id, name: `Acme ${workspaceCount}`, slug: `acme-${id.slice(0, 8)}`, dataRegion });
   return id;
 }
 
@@ -76,7 +77,6 @@ describe("provisioning a workspace", () => {
   it("fails for a UK workspace where there is no UK connection, and makes nothing in EU instead (#94)", async () => {
     const id = await aWorkspace("uk");
     await expect(directory({ eu }).provision(id)).rejects.toThrow('No database server for region "uk"');
-    await expect(directory({ eu }).open(id)).rejects.toThrow('No database server for region "uk"');
     expect(eu.databaseNames()).toEqual([]);
     expect(await mapRows()).toEqual([]);
   });
@@ -106,7 +106,7 @@ describe("provisioning a workspace", () => {
 
   it("records nothing when the database can't be made, so the next try starts again with the name typed at sign-up", async () => {
     const id = await aWorkspace();
-    const shared = () => accounts.select({ name: organization.name }).from(organization);
+    const shared = () => accounts.select({ name: workspaceList.name }).from(workspaceList);
     const [{ name }] = await shared();
     const broken: DatabaseServer = { ...eu, createDatabase: async () => Promise.reject(new Error("Neon is down")) };
     await expect(directory({ eu: broken }).provision(id)).rejects.toThrow("Neon is down");
@@ -117,6 +117,23 @@ describe("provisioning a workspace", () => {
     expect(await mapRows()).toHaveLength(1);
     expect(await (await eu.open(databaseName)).select({ name: settings.name }).from(settings)).toEqual([{ name }]);
     expect(await shared()).toEqual([{ name: null }]);
+  });
+
+  it("fills a new database once, together with recording it: when that fails, nothing is recorded and the next try fills it (#215)", async () => {
+    const id = await aWorkspace();
+    const filled: string[] = [];
+    const fill = async (db: WorkspaceDb, tx: Tx) => {
+      filled.push((await identityOf(db))!);
+      await tx.insert(verifiedStaffEmail).values({ email: "priya@example.com", workspaceId: id });
+      if (filled.length === 1) throw new Error("The connection was lost");
+    };
+    await expect(directory().provision(id, fill)).rejects.toThrow("The connection was lost");
+    expect([await mapRows(), await accounts.select().from(verifiedStaffEmail)]).toEqual([[], []]);
+
+    await directory().provision(id, fill);
+    await directory().provision(id, fill);
+    expect(filled).toEqual([id, id]);
+    expect(await accounts.select().from(verifiedStaffEmail)).toHaveLength(1);
   });
 
   it("names databases so Postgres takes them as they are", () => {
@@ -138,12 +155,11 @@ describe("opening a workspace", () => {
     expect(await identityOf(await workspaces.open(b))).toBe(b);
   });
 
-  it("provisions a workspace made before workspace databases, in EU", async () => {
+  it("refuses one that has no database yet, an unfinished sign-up's, and makes it none (#215)", async () => {
     const id = await aWorkspace();
-    const db = await directory().open(id);
-
-    expect(await identityOf(db)).toBe(id);
-    expect(await mapRows()).toMatchObject([{ workspaceId: id, region: "eu" }]);
+    await expect(directory().open(id)).rejects.toThrow(/has no database/);
+    expect(await mapRows()).toEqual([]);
+    expect(eu.databaseNames()).toEqual([]);
   });
 
   it("refuses a database that belongs to another workspace", async () => {

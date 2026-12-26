@@ -2,9 +2,9 @@
 // workspace's own database, as the app makes them (ADR-0002). No mocks.
 import { beforeEach, describe, expect, it } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
-import { organization } from "@/db/schema";
 import { customer } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
+import { makeWorkspace } from "@/test/workspaces";
 import { addCustomer, customerList, customerName, customerSince, customersHref, getCustomer, customerForm, customerTime, liftSuspension, PAGE_SIZE, saveCustomer, suspendCustomer } from "./customers";
 
 let accounts: Db;
@@ -13,13 +13,9 @@ let bolt: WorkspaceDb;
 
 beforeEach(async () => {
   accounts = await createPgliteDb("memory://");
-  await accounts.insert(organization).values([
-    { id: "w-acme", name: "Acme", slug: "acme" },
-    { id: "w-bolt", name: "Bolt", slug: "bolt" },
-  ]);
   const workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
-  acme = await workspaces.open("w-acme");
-  bolt = await workspaces.open("w-bolt");
+  acme = await makeWorkspace({ accounts, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" });
+  bolt = await makeWorkspace({ accounts, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
 });
 
 const blank = { email: "", name: "Priya Shah", country: "GB", number: "" };

@@ -1,11 +1,11 @@
-// Lockout (#11): 5 wrong passwords in a row lock the account for 15 minutes, with an email at each lock.
+// Lockout (#11), of one login in its workspace's own database (#215): 5 wrong passwords in a row lock the account for 15 minutes, with an email at each lock.
 // While locked, nothing changes: every attempt is refused, the 15 minutes don't restart and nothing is counted.
 // When a lock ends, the count starts again at 0. A successful sign-in restarts the count; a reset ends the lock.
 // The auth factory calls these before and after every email-and-password sign-in, so Better Auth's own
 // /api/auth/sign-in/email can't skip them.
 import { and, eq, gt, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
-import type { Db } from "@/db/client";
-import { user } from "@/db/schema";
+import { user } from "@/db/workspace-schema";
+import type { WorkspaceDb } from "@/db/workspaces";
 import type { Mailer } from "@/lib/mailer";
 
 export const WRONG_PASSWORDS_TO_LOCK = 5;
@@ -14,7 +14,7 @@ export const LOCK_MINUTES = 15;
 export const LOCKED_CODE = "ACCOUNT_LOCKED";
 
 /** Whether the account for this email is locked now. Also clears a lock that has ended, so the count restarts. */
-export async function isLocked(db: Db, email: string): Promise<boolean> {
+export async function isLocked(db: WorkspaceDb, email: string): Promise<boolean> {
   const now = new Date();
   await db
     .update(user)
@@ -32,7 +32,7 @@ export async function isLocked(db: Db, email: string): Promise<boolean> {
  * The count and the lock are one atomic update, so two attempts at once can't both lock or both slip past.
  */
 export async function countWrongPassword(
-  deps: { db: Db; mailer: Mailer; resetPageLink: string },
+  deps: { db: WorkspaceDb; mailer: Mailer; resetPageLink: string },
   email: string,
 ): Promise<boolean> {
   const now = new Date();
@@ -57,7 +57,7 @@ export async function countWrongPassword(
 }
 
 /** A successful sign-in or a password reset: the count restarts and any lock ends. */
-export async function clearWrongPasswords(db: Db, where: { email: string } | { userId: string }): Promise<void> {
+export async function clearWrongPasswords(db: WorkspaceDb, where: { email: string } | { userId: string }): Promise<void> {
   await db
     .update(user)
     .set({ failedSignIns: 0, lockedUntil: null })

@@ -2,10 +2,10 @@
 // each workspace's own. No mocks.
 import { beforeEach, describe, expect, it } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
-import { organization } from "@/db/schema";
 import { settings } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { settingsOf } from "@/features/workspaces/workspaces";
+import { makeWorkspace } from "@/test/workspaces";
 import { saveWorkspaceSettings, workspaceSettings } from "./workspace-settings";
 
 let accounts: Db;
@@ -14,11 +14,9 @@ let owner: Awaited<ReturnType<typeof as>>;
 
 beforeEach(async () => {
   accounts = await createPgliteDb("memory://");
-  await accounts.insert(organization).values([
-    { id: "w1", name: "Acme", slug: "acme", timezone: "Europe/London", dataRegion: "uk" },
-    { id: "w2", name: "Bolt", slug: "bolt", timezone: "Europe/Paris", dataRegion: "eu" },
-  ]);
   workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer(), uk: memoryServer() } });
+  await makeWorkspace({ accounts, workspaces }, { id: "w1", name: "Acme", slug: "acme", timezone: "Europe/London", dataRegion: "uk" });
+  await makeWorkspace({ accounts, workspaces }, { id: "w2", name: "Bolt", slug: "bolt", timezone: "Europe/Paris", dataRegion: "eu" });
   owner = await as("owner");
   await owner.db.update(settings).set({ teamSize: "2-5" });
 });

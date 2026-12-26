@@ -3,9 +3,9 @@ Release: R1b · Requirements: D65, D8, D9, baseline §1b (deleting unfinished si
 
 Once a day, at 03:00 UTC, Vercel Cron calls `/api/cron/daily-cleanup` with the `CRON_SECRET` setting; any other
 request gets 401 and changes nothing. The job deletes every unfinished sign-up first submitted 7 or more days ago,
-whatever resends or address changes happened since: the person, the workspace and its membership, the waiting rows,
-a kept sign-up form (a sign-up with a known email, #44) and the person's sign-in audit rows. The subdomain is
-free again. No email is sent, and verified accounts are never touched. It also closes every expired session with its
+whatever resends or address changes happened since: the person, the workspace, the waiting rows and
+a kept sign-up form (a sign-up with a known email, #44). The subdomain is
+free again. No email is sent, and verified accounts are never touched. It also closes, in every workspace's own database (#215), every expired session with its
 "Signed out after 12 hours idle" row, timed when the session expired: once per session, whether the job or the
 person's next sign-in gets there first. Then it erases tickets deleted 30 days ago, in every workspace (#93).
 
@@ -37,7 +37,7 @@ Steps:
 3. Open the job's logs.
 
 Expected: Step 1 lists /api/cron/daily-cleanup with the schedule `0 3 * * *` (every day at 03:00 UTC). Step 3 shows
-the run with status 200, and no line that starts "Daily cleanup: deleted tickets not erased".
+the run with status 200, and no line that starts "Daily cleanup: a workspace not all cleaned up".
 
 ## TC-47-03 — An unfinished sign-up is deleted after 7 days and its subdomain is free again
 Type: Manual only

@@ -2,41 +2,35 @@
 // it is given and can be told to fail.
 import { desc, eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
-import { member, organization, user } from "@/db/schema";
+import { createPgliteDb } from "@/db/client";
 import { customer, message, outgoingEmail, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
 import { getCustomer, liftSuspension, suspendCustomer } from "@/features/customers/customers";
 import { addMessage, changeCustomer, createTicket, deleteTicket, getTicket, makeSampleTicket, type StaffMember } from "@/features/tickets/tickets";
 import type { Mail } from "@/lib/mailer";
-import { claimReplyAgain, emailsUsedToday, sendReply, type ReplyMailDeps } from "./workspace-mail";
+import { makeWorkspace } from "@/test/workspaces";
+import { claimReplyAgain, emailsUsedToday, sendReply, type MailDeps } from "./workspace-mail";
 
 const MINUTE = 60_000;
 const staff: StaffMember[] = [{ id: "u-aisha", name: "Aisha Khan" }];
 const aisha = { staffId: "u-aisha", staff };
 
-let accounts: Db;
 let acme: WorkspaceDb;
 let openBolt: () => Promise<WorkspaceDb>;
 /** Every try, whether or not the mail service took it; and how many of the next ones it refuses. */
 let tries: Mail[];
 let refuse: number;
-let deps: ReplyMailDeps;
+let deps: MailDeps;
 
 // Starting databases is the slow part, so they are opened once and the workspace is emptied before each test.
 beforeAll(async () => {
-  accounts = await createPgliteDb("memory://");
-  await accounts.insert(organization).values([
-    { id: "w-acme", name: "Acme", slug: "acme" },
-    { id: "w-bolt", name: "Bolt", slug: "bolt" },
-  ]);
-  await accounts.insert(user).values([
+  const accounts = await createPgliteDb("memory://");
+  const workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
+  acme = await makeWorkspace({ accounts, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [
     { id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" },
     { id: "u-ben", name: "Ben Ode", email: "ben@example.com", firstName: "Ben", surname: "Ode" },
   ]);
-  await accounts.insert(member).values([{ id: "m-1", organizationId: "w-acme", userId: "u-aisha", role: "owner" }]);
-  const workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
-  acme = await workspaces.open("w-acme");
+  await makeWorkspace({ accounts, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
   openBolt = () => workspaces.open("w-bolt");
 });
 
@@ -46,7 +40,6 @@ beforeEach(async () => {
   tries = [];
   refuse = 0;
   deps = {
-    accounts,
     db: acme,
     workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true },
     mailer: {

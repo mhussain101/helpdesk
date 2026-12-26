@@ -2,8 +2,8 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { member, organization, user } from "@/db/schema";
-import type { Auth } from "@/lib/auth";
+import { user, workspaceList } from "@/db/schema";
+import type { SignUpAuth } from "@/lib/auth";
 import { isRegion } from "@/lib/regions";
 import { leakedPasswordError, newPassword } from "./password-rule";
 import type { Mailer } from "@/lib/mailer";
@@ -43,11 +43,11 @@ export type FieldErrors = Partial<Record<keyof SignUpInput, string>>;
 
 /** ok whether or not the email already had an account (#6): the caller must not show any difference. */
 export type SignUpResult =
-  | { ok: true; userId: string; email: string; workspaceSlug: string; pendingSecret: string }
+  | { ok: true; userId: string; email: string; workspaceId: string; workspaceSlug: string; pendingSecret: string }
   | { ok: false; fieldErrors: FieldErrors };
 
 export async function signUpOwner(
-  deps: { auth: Auth; db: Db; mailer: Mailer; headers?: Headers },
+  deps: { auth: SignUpAuth; db: Db; mailer: Mailer; headers?: Headers },
   raw: SignUpInput,
 ): Promise<SignUpResult> {
   const parsed = signUpInput.safeParse(raw);
@@ -72,13 +72,14 @@ export async function signUpOwner(
   // any account or email exists. It holds the data region too, so a change of email keeps it (#94).
   const workspaceId = crypto.randomUUID();
   try {
-    await deps.db.insert(organization).values({ id: workspaceId, name: workspaceName, slug: workspaceAddress, timezone, dataRegion });
+    await deps.db.insert(workspaceList).values({ id: workspaceId, name: workspaceName, slug: workspaceAddress, timezone, dataRegion });
   } catch (error) {
     if (isUniqueViolation(error)) return taken();
     throw error;
   }
 
-  // A known email gets the same answer as a new one (#6): no account, and the address is emailed instead. The form
+  // An email with an unfinished sign-up gets the same answer as a new one (#6): no second one, and the address is emailed
+  // instead. A verified login doesn't count (#215): its email makes another, with its own password, at a new workspace. The form
   // is kept, the password only as a hash, so "Change email address" can make the sign-up a new address needs (#44).
   const [existing] = await deps.db.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1);
   if (existing) {
@@ -87,25 +88,25 @@ export async function signUpOwner(
     const pendingSecret = await startPendingVerification(deps.db, existing.id, {
       keptForm: { organizationId: workspaceId, passwordHash },
     });
-    return { ok: true, userId: existing.id, email, workspaceSlug: workspaceAddress, pendingSecret };
+    return { ok: true, userId: existing.id, email, workspaceId, workspaceSlug: workspaceAddress, pendingSecret };
   }
 
   let userId: string;
   try {
     // Opens no session: the owner must verify the emailed link first.
     const created = await deps.auth.api.signUpEmail({
-      body: { email, password, name: email.split("@")[0] },
+      body: { email, password, name: email.split("@")[0], workspaceId },
       headers: deps.headers,
     });
     userId = created.user.id;
   } catch (error) {
-    await deps.db.delete(organization).where(eq(organization.id, workspaceId));
+    await deps.db.delete(user).where(eq(user.workspaceId, workspaceId));
+    await deps.db.delete(workspaceList).where(eq(workspaceList.id, workspaceId));
     throw error;
   }
-  await deps.db.insert(member).values({ id: crypto.randomUUID(), organizationId: workspaceId, userId, role: "owner" });
 
   const pendingSecret = await startPendingVerification(deps.db, userId);
-  return { ok: true, userId, email, workspaceSlug: workspaceAddress, pendingSecret };
+  return { ok: true, userId, email, workspaceId, workspaceSlug: workspaceAddress, pendingSecret };
 }
 
 function taken(): SignUpResult {

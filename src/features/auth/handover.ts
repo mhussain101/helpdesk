@@ -1,12 +1,12 @@
 // The hand-over after email verification (#78): the verification link opens on the root site, where the browser
 // that signed up is recognised, but the session must belong to the workspace's subdomain (cookies are per host).
 // So the root site makes a one-time link to the subdomain, which opens the session there. The link works once, for
-// 60 seconds, in the same browser (user agent), and only at that person's own subdomain; a copied link does nothing.
+// 60 seconds, in the same browser (user agent), and only at that person's own subdomain, since it is kept in that
+// workspace's own database (#215); a copied link does nothing.
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, isNull, lt } from "drizzle-orm";
-import type { Db } from "@/db/client";
-import { signInHandover } from "@/db/schema";
-import { userWorkspace } from "@/features/workspaces/workspaces";
+import { signInHandover } from "@/db/workspace-schema";
+import type { WorkspaceDb } from "@/db/workspaces";
 import type { Auth } from "@/lib/auth";
 
 export const HANDOVER_SECONDS = 60;
@@ -28,7 +28,7 @@ export function originOnly(headers: Headers | undefined): Headers | undefined {
 }
 
 /** Makes the one-time link's token for this person and browser. Old hand-overs are cleared out on the way. */
-export async function startHandover(db: Db, input: { userId: string; userAgent: string | null }): Promise<string> {
+export async function startHandover(db: WorkspaceDb, input: { userId: string; userAgent: string | null }): Promise<string> {
   const now = new Date();
   await db.delete(signInHandover).where(lt(signInHandover.expiresAt, now));
   const token = randomBytes(32).toString("base64url");
@@ -42,13 +42,13 @@ export async function startHandover(db: Db, input: { userId: string; userAgent: 
 }
 
 /**
- * At the subdomain: uses up the token and, if it is this browser's and this workspace's, opens the session (the
+ * At the subdomain, with its workspace's auth and db: uses up the token and, if it is this browser's and this workspace's, opens the session (the
  * cookie is set for this host alone). False for anything else: used, expired, made-up, another browser, another
  * workspace.
  */
 export async function takeHandover(
-  deps: { auth: Auth; db: Db; headers?: Headers },
-  input: { token: string; subdomain: string },
+  deps: { auth: Auth; db: WorkspaceDb; headers?: Headers },
+  input: { token: string },
 ): Promise<boolean> {
   const now = new Date();
   const [row] = await deps.db
@@ -58,7 +58,6 @@ export async function takeHandover(
     .returning();
   if (!row) return false;
   if ((row.userAgent ?? "") !== (deps.headers?.get("user-agent") ?? "")) return false;
-  if ((await userWorkspace(deps.db, row.userId))?.slug !== input.subdomain) return false;
   await deps.auth.api.openSession({ body: { userId: row.userId }, headers: originOnly(deps.headers) });
   return true;
 }

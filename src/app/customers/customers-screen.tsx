@@ -9,7 +9,6 @@ import { NewCustomer } from "@/components/new-customer";
 import { SearchBox } from "@/components/search-box";
 import { SearchAnnouncement, SearchResults } from "@/components/search-results";
 import { pageTitleClass } from "@/components/ui";
-import { getDb } from "@/db/client";
 import { frameAccount } from "@/features/app-frame/frame-account";
 import { customerList, customerName, customersHref, getCustomer, type CustomerList } from "@/features/customers/customers";
 import { search } from "@/features/search/search";
@@ -32,7 +31,7 @@ export async function CustomersScreen({ id, page, q }: { id?: string; page?: str
     frameAccount(inWorkspace),
     customerList(db, { page, selected: open?.id }),
     query ? search(db, query) : null,
-    open || query ? workspaceStaff(await getDb(), workspace.id) : [],
+    open || query ? workspaceStaff(db) : [],
   ]);
   const newCustomer = <NewCustomer countries={phoneCountries()} country={countryFromHeaders(await headers())} />;
 

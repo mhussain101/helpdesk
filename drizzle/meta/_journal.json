@@ -169,6 +169,13 @@
       "when": 1798320922140,
       "tag": "0023_settings_leave_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798323320803,
+      "tag": "0024_staff_logins_leave",
+      "breakpoints": true
     }
   ]
 }

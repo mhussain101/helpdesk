@@ -31,7 +31,7 @@ ChatNow's own site at the product's bare domain (`chatnow.help`): the landing pa
 _Avoid_: Front door, main site, home page
 
 **Unfinished sign-up**:
-A sign-up whose email address has not been verified yet: the person, their workspace (holding its subdomain) and their owner membership, waiting on the emailed link.
+A sign-up whose email address has not been verified yet: the person, their workspace (holding its subdomain), waiting on the emailed link.
 _Avoid_: Pending account, unverified user (in product talk)
 
 **Staff member**:
@@ -138,7 +138,7 @@ _Avoid_: Knowledge request, ticket
 
 ## Flagged ambiguities
 
-- "Organization" in code (`organization` table, Better Auth's `organization` plugin) means **Workspace**. In product talk **Organisation** means a customer's company. Never use one for the other.
+- "Organization" in code (the old `organization` table, unused since #215, and `organizationId`) means **Workspace**. In product talk **Organisation** means a customer's company. Never use one for the other.
 - "Waiting" is a chat status (Release 6). A ticket that needs staff is **New**; don't call a ticket "waiting".
 - "Dashboard" is not a screen staff have: every staff member lands in the inbox, which shows each ticket with its assignee. The word is kept for the reports dashboard (Release 11) and the operator dashboard on the product's own site.
 - "Suspended" describes a **customer**, never a message. A message that is waiting is **held**. Older text says "suspended queue" for the Held list.

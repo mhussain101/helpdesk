@@ -13,7 +13,7 @@ import { workspaceDatabase } from "@/db/schema";
 import { createWorkspaceDirectory, serversFromEnv } from "@/db/workspaces";
 import { signUpOwner } from "@/features/auth/sign-up";
 import { verifyLink } from "@/features/auth/verification";
-import { createAuth } from "./auth";
+import { createSignUpAuth } from "./auth";
 import { readCapturedEmails } from "./captured-emails";
 import { fileMailer } from "./mailer";
 import { isRegion, REGIONS, regionLabel, suggestedRegion, type Region } from "./regions";
@@ -98,7 +98,7 @@ describe("a third region added to the list", () => {
     const emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
     const db = await createPgliteDb("memory://");
     const mailer = fileMailer(emailDir);
-    const auth = createAuth(db, { mailer, nextjs: false });
+    const auth = createSignUpAuth(db, { mailer, nextjs: false });
     const workspaces = createWorkspaceDirectory({ accounts: db, servers: serversFromEnv({}, cwd) });
     const result = await signUpOwner(
       { auth, db, mailer },
@@ -107,7 +107,7 @@ describe("a third region added to the list", () => {
     if (!result.ok) throw new Error("sign-up failed");
     const [mail] = await readCapturedEmails(emailDir);
     const token = new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
-    await verifyLink({ auth, db, workspaces }, { token, secret: result.pendingSecret });
+    await verifyLink({ db, workspaces }, { token, secret: result.pendingSecret });
 
     const [row] = await db.select().from(workspaceDatabase);
     expect(row.region).toBe("us");

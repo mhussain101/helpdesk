@@ -7,10 +7,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
-import { keptSignUpForm, member, organization, session, user } from "@/db/schema";
+import { keptSignUpForm, session, user, verifiedStaffEmail, workspaceList } from "@/db/schema";
+import { user as staffLogin } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
-import { settingsOf, userWorkspace } from "@/features/workspaces/workspaces";
-import { createAuth, type Auth } from "@/lib/auth";
+import { settingsOf } from "@/features/workspaces/workspaces";
+import { createAuth, createSignUpAuth, type SignUpAuth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
 import { SAME_ADDRESS, changeEmail, changeEmailOffer, holdingPageEmail, resendFromHoldingPage } from "./change-email";
@@ -19,7 +20,7 @@ import { getResendStatus } from "./verification-email";
 import { pendingUser, verifyLink } from "./verification";
 
 let db: Db;
-let auth: Auth;
+let auth: SignUpAuth;
 let uk: ReturnType<typeof memoryServer>;
 let workspaces: WorkspaceDirectory;
 let mailer: Mailer;
@@ -36,7 +37,7 @@ beforeEach(async () => {
   db = await createPgliteDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
-  auth = createAuth(db, { mailer, nextjs: false });
+  auth = createSignUpAuth(db, { mailer, nextjs: false });
   uk = memoryServer();
   workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu: memoryServer(), uk } });
 });
@@ -60,11 +61,19 @@ const tokenIn = (text: string) => new URL(text.match(/https?:\/\/\S+/)![0]).sear
 const latestTokenTo = async (to: string) => tokenIn((await emailsTo(to)).at(-1)!.text);
 const person = async (id: string) => (await db.select().from(user).where(eq(user.id, id)))[0];
 
-/** A verified person's workspace: its subdomain and their role from the accounts database, the rest from its own (#214). */
-async function workspaceOf(userId: string) {
-  const { id, slug, role } = (await userWorkspace(db, userId))!;
-  const { name, timezone } = await settingsOf(await workspaces.open(id));
-  return { name, slug, timezone, role };
+/** The workspace an email's verified login is in, read from its own database (#214, #215), with that login's id and role. */
+async function workspaceOf(email: string) {
+  const [{ id, slug }] = await db
+    .select({ id: workspaceList.id, slug: workspaceList.slug })
+    .from(verifiedStaffEmail)
+    .innerJoin(workspaceList, eq(workspaceList.id, verifiedStaffEmail.workspaceId))
+    .where(eq(verifiedStaffEmail.email, email));
+  const own = await workspaces.open(id);
+  const [{ id: userId, role }] = await own.select().from(staffLogin).where(eq(staffLogin.email, email));
+  const { name, timezone } = await settingsOf(own);
+  const signIn = (as: string, pw: string) =>
+    createAuth(own, { accounts: db, workspaceId: id, mailer, nextjs: false }).api.signInEmail({ body: { email: as, password: pw } });
+  return { details: { userId, name, slug, timezone, role }, signIn };
 }
 
 describe("who is offered Change email address", () => {
@@ -83,7 +92,7 @@ describe("who is offered Change email address", () => {
     expect(await changeEmailOffer(db, null)).toBeNull();
 
     const { userId, pendingSecret } = await signUp({ ...owner, email: fixed });
-    await verifyLink({ auth, db, workspaces }, { token: tokenIn((await emailsTo(fixed))[0].text), secret: pendingSecret });
+    await verifyLink({ db, workspaces }, { token: tokenIn((await emailsTo(fixed))[0].text), secret: pendingSecret });
     expect(await changeEmailOffer(db, { userId, existingAccount: false })).toBeNull();
     expect(await change(userId, "new@example.com")).toEqual({ ok: false, reason: "not-offered" });
   });
@@ -122,7 +131,7 @@ describe("changing the address", () => {
     expect(await pendingUser(db, pendingSecret)).toEqual({ id: userId, email: fixed, existingAccount: false });
     const mails = await emailsTo(fixed);
     expect(mails.map((m) => m.subject)).toEqual(["Confirm your email address"]);
-    expect(await verifyLink({ auth, db, workspaces }, { token: firstLink, secret: pendingSecret })).toEqual({ status: "invalid" });
+    expect(await verifyLink({ db, workspaces }, { token: firstLink, secret: pendingSecret })).toEqual({ status: "invalid" });
     expect((await person(userId)).emailVerified).toBe(false);
   });
 
@@ -131,21 +140,22 @@ describe("changing the address", () => {
     at(MINUTE);
     await change(userId, fixed);
 
-    expect(await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(fixed), secret: pendingSecret })).toMatchObject({
+    expect(await verifyLink({ db, workspaces }, { token: await latestTokenTo(fixed), secret: pendingSecret })).toMatchObject({
       status: "hand-over",
       email: fixed,
     });
-    expect(await workspaceOf(userId)).toEqual({ name: "Acme", slug: "acme", timezone: "Europe/Berlin", role: "owner" });
+    const { details, signIn } = await workspaceOf(fixed);
+    expect(details).toEqual({ userId, name: "Acme", slug: "acme", timezone: "Europe/Berlin", role: "owner" });
     // The new address and the original password sign in; the mistyped one no longer does.
-    expect((await auth.api.signInEmail({ body: { email: fixed, password } })).user.id).toBe(userId);
-    await expect(auth.api.signInEmail({ body: { email: typo, password } })).rejects.toThrow();
+    expect((await signIn(fixed, password)).user.id).toBe(userId);
+    await expect(signIn(typo, password)).rejects.toThrow();
   });
 
   it("keeps the data region: verifying the new address makes the database there (#94)", async () => {
     const { userId, pendingSecret } = await signUp({ ...owner, dataRegion: "uk" });
     at(MINUTE);
     await change(userId, fixed);
-    await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(fixed), secret: pendingSecret });
+    await verifyLink({ db, workspaces }, { token: await latestTokenTo(fixed), secret: pendingSecret });
     expect(await workspaces.all()).toMatchObject([{ region: "uk" }]);
     expect(uk.created).toBe(1);
   });
@@ -195,7 +205,7 @@ describe("3 emails a day, counted per address", () => {
     expect(await resend(userId)).toEqual({ status: "limit" });
     expect(await getResendStatus(db, typo)).toEqual({ state: "limit" });
     // The newest link, sent on changing back, is the one that works.
-    expect(await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(typo) })).toMatchObject({ status: "verified", email: typo });
+    expect(await verifyLink({ db, workspaces }, { token: await latestTokenTo(typo) })).toMatchObject({ status: "verified", email: typo });
   });
 
   it("applies the one-minute wait to an address emailed less than a minute ago: the change goes, the email waits", async () => {
@@ -210,23 +220,22 @@ describe("3 emails a day, counted per address", () => {
     expect(await emailsTo(typo)).toHaveLength(1);
     expect(await getResendStatus(db, typo)).toEqual({ state: "wait", until: new Date(start.getTime() + MINUTE) });
     // The link sent before the changes stays dead, even though the address is the same again.
-    expect(await verifyLink({ auth, db, workspaces }, { token: firstLink, secret: pendingSecret })).toEqual({ status: "invalid" });
+    expect(await verifyLink({ db, workspaces }, { token: firstLink, secret: pendingSecret })).toEqual({ status: "invalid" });
 
     at(MINUTE);
     expect((await resend(userId)).status).toBe("sent");
-    expect(await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(typo), secret: pendingSecret })).toMatchObject({
+    expect(await verifyLink({ db, workspaces }, { token: await latestTokenTo(typo), secret: pendingSecret })).toMatchObject({
       status: "hand-over",
       email: typo,
     });
   });
 });
 
-describe("changing to an address that already has an account", () => {
+describe("changing to an address that already has an unfinished sign-up", () => {
   const theirs = "tom@example.com";
 
   async function existingAccount() {
     const tom = await signUp({ email: theirs, password: "toms-password-1", workspaceName: "Tom Co", workspaceAddress: "tom-co", timezone: "Europe/London", dataRegion: "eu" });
-    await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(theirs) });
     return tom.userId;
   }
 
@@ -244,10 +253,10 @@ describe("changing to an address that already has an account", () => {
 
     // The unfinished sign-up keeps its email; the existing account is untouched.
     expect((await person(userId)).email).toBe(typo);
-    expect(await person(tomId)).toMatchObject({ email: theirs, emailVerified: true });
+    expect(await person(tomId)).toMatchObject({ email: theirs });
     expect((await auth.api.signInEmail({ body: { email: theirs, password: "toms-password-1" } })).user.id).toBe(tomId);
     // Earlier links stop working, as after any change.
-    expect(await verifyLink({ auth, db, workspaces }, { token: firstLink, secret: pendingSecret })).toEqual({ status: "invalid" });
+    expect(await verifyLink({ db, workspaces }, { token: firstLink, secret: pendingSecret })).toEqual({ status: "invalid" });
   });
 
   it("sends that address 'You already have an account' again, counted against that address", async () => {
@@ -275,10 +284,20 @@ describe("changing to an address that already has an account", () => {
     at(2 * MINUTE);
     expect(await change(userId, fixed)).toEqual({ ok: true, email: fixed });
     expect(await holdingPageEmail(db, userId)).toBe(fixed);
-    expect(await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(fixed), secret: pendingSecret })).toMatchObject({
+    expect(await verifyLink({ db, workspaces }, { token: await latestTokenTo(fixed), secret: pendingSecret })).toMatchObject({
       status: "hand-over",
       email: fixed,
     });
+  });
+
+  it("treats an address whose only login is a verified one as new (#215)", async () => {
+    await existingAccount();
+    await verifyLink({ db, workspaces }, { token: await latestTokenTo(theirs) });
+    const { userId } = await signUp();
+    at(MINUTE);
+    expect(await change(userId, theirs)).toEqual({ ok: true, email: theirs });
+    expect((await person(userId)).email).toBe(theirs);
+    expect((await emailsTo(theirs)).map((m) => m.subject)).toEqual(Array(2).fill("Confirm your email address"));
   });
 
   it("treats an address waiting on someone else's verification the same way", async () => {
@@ -294,7 +313,7 @@ describe("changing to an address that already has an account", () => {
 
 // The browser that signed up with an email that already had an account (#6) keeps its form and holds its workspace
 // address (#44), so that changing away from that email looks and works exactly like any other change.
-describe("changing away from an address that already has an account (#44)", () => {
+describe("changing away from an address that already has an unfinished sign-up (#44)", () => {
   const theirs = "tom@example.com";
   const tomsPassword = "toms-password-1";
   const tom: SignUpInput = { email: theirs, password: tomsPassword, workspaceName: "Tom Co", workspaceAddress: "tom-co", timezone: "Europe/London", dataRegion: "eu" };
@@ -303,7 +322,6 @@ describe("changing away from an address that already has an account (#44)", () =
 
   async function existingAccount() {
     const signedUp = await signUp(tom);
-    await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(theirs) });
     return signedUp.userId;
   }
   /** The browser on the holding page, as the next request sees it. */
@@ -343,45 +361,46 @@ describe("changing away from an address that already has an account (#44)", () =
     expect(await holdingPageEmail(db, now!.id)).toBe(fixed);
     expect((await emailsTo(fixed)).map((m) => m.subject)).toEqual(["Confirm your email address"]);
 
-    expect(await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(fixed), secret: pendingSecret })).toMatchObject({
+    expect(await verifyLink({ db, workspaces }, { token: await latestTokenTo(fixed), secret: pendingSecret })).toMatchObject({
       status: "hand-over",
       email: fixed,
     });
-    expect(await workspaceOf(now!.id)).toEqual({ name: "Acme", slug: "acme", timezone: "Europe/Berlin", role: "owner" });
-    expect((await auth.api.signInEmail({ body: { email: fixed, password } })).user.id).toBe(now!.id);
+    const { details, signIn } = await workspaceOf(fixed);
+    expect(details).toEqual({ userId: now!.id, name: "Acme", slug: "acme", timezone: "Europe/Berlin", role: "owner" });
+    expect((await signIn(fixed, password)).user.id).toBe(now!.id);
     // No kept form is left behind.
     expect(await db.select().from(keptSignUpForm)).toHaveLength(0);
   });
 
   it("keeps the data region first chosen: verifying the new address makes the database there (#94)", async () => {
-    await existingAccount(); // Tom's own workspace is in EU
+    await existingAccount(); // Tom's own workspace will be in EU
     at(MINUTE);
     const { pendingSecret } = await signUp({ ...priya, dataRegion: "uk" });
     expect(uk.created).toBe(0);
     at(2 * MINUTE);
     await changeFrom(pendingSecret, fixed);
-    await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(fixed), secret: pendingSecret });
-    expect((await workspaces.all()).map((w) => w.region).sort()).toEqual(["eu", "uk"]);
+    await verifyLink({ db, workspaces }, { token: await latestTokenTo(fixed), secret: pendingSecret });
+    expect((await workspaces.all()).map((w) => w.region)).toEqual(["uk"]);
     expect(uk.created).toBe(1);
   });
 
-  it("never changes the existing account: its email, password, workspace and sessions", async () => {
+  it("never changes that sign-up: its email, password, workspace and sessions", async () => {
     const tomId = await existingAccount();
     const tomSignIn = await auth.api.signInEmail({ body: { email: theirs, password: tomsPassword } });
     at(MINUTE);
     const { pendingSecret } = await signUp(priya);
     at(2 * MINUTE);
     await changeFrom(pendingSecret, fixed);
-    await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo(fixed), secret: pendingSecret });
+    await verifyLink({ db, workspaces }, { token: await latestTokenTo(fixed), secret: pendingSecret });
 
-    expect(await person(tomId)).toMatchObject({ email: theirs, emailVerified: true });
+    expect(await person(tomId)).toMatchObject({ email: theirs });
     expect((await auth.api.signInEmail({ body: { email: theirs, password: tomsPassword } })).user.id).toBe(tomId);
     await expect(auth.api.signInEmail({ body: { email: theirs, password } })).rejects.toThrow();
     const toms = await db
-      .select({ slug: organization.slug })
-      .from(member)
-      .innerJoin(organization, eq(member.organizationId, organization.id))
-      .where(eq(member.userId, tomId));
+      .select({ slug: workspaceList.slug })
+      .from(user)
+      .innerJoin(workspaceList, eq(user.workspaceId, workspaceList.id))
+      .where(eq(user.id, tomId));
     expect(toms).toEqual([{ slug: "tom-co" }]);
     expect((await db.select().from(session).where(eq(session.token, tomSignIn.token))).length).toBe(1);
   });
@@ -431,7 +450,7 @@ describe("changing away from an address that already has an account (#44)", () =
     expect(await changeEmailOffer(db, await browser(pendingSecret))).toEqual({ state: "used-up" });
     at(5 * MINUTE);
     expect(await changeFrom(pendingSecret, "b@example.com")).toEqual({ ok: false, reason: "used-up" });
-    expect(await verifyLink({ auth, db, workspaces }, { token: await latestTokenTo("a@example.com"), secret: pendingSecret })).toMatchObject({
+    expect(await verifyLink({ db, workspaces }, { token: await latestTokenTo("a@example.com"), secret: pendingSecret })).toMatchObject({
       status: "hand-over",
       email: "a@example.com",
     });

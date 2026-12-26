@@ -2,11 +2,11 @@
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createPgliteDb } from "@/db/client";
-import { organization } from "@/db/schema";
 import { outgoingEmail, settings } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
 import { addMessage, createTicket } from "@/features/tickets/tickets";
 import { settingsOf } from "@/features/workspaces/workspaces";
+import { makeWorkspace } from "@/test/workspaces";
 import { emailSettings, saveEmailSettings } from "./email-settings";
 
 let acme: WorkspaceDb;
@@ -14,13 +14,9 @@ let bolt: WorkspaceDb;
 
 beforeAll(async () => {
   const accounts = await createPgliteDb("memory://");
-  await accounts.insert(organization).values([
-    { id: "w-acme", name: "Acme", slug: "acme" },
-    { id: "w-bolt", name: "Bolt", slug: "bolt" },
-  ]);
   const workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
-  acme = await workspaces.open("w-acme");
-  bolt = await workspaces.open("w-bolt");
+  acme = await makeWorkspace({ accounts, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" });
+  bolt = await makeWorkspace({ accounts, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
 });
 
 beforeEach(async () => {

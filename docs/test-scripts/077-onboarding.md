@@ -81,7 +81,8 @@ size step. Step 4 reads each size as a choice, and opens the inbox.
 Type: Manual only
 
 Preconditions: The PR's Vercel preview, and the email and password of an owner who signed up before this PR (the
-preview's branch holds a copy of production's accounts).
+preview's branch holds a copy of production's accounts). Not before #220 has moved the logins from before #215: until then they can't
+sign in.
 
 Steps:
 1. On the preview, sign in as that owner.

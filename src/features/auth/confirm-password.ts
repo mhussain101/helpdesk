@@ -4,19 +4,20 @@
 // signed in either way.
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { account } from "@/db/schema";
-import { staffLink } from "@/features/tenancy/links";
+import { account } from "@/db/workspace-schema";
+import type { WorkspaceDb } from "@/db/workspaces";
+import { workspaceLink } from "@/features/tenancy/links";
 import { requestIp, type Auth } from "@/lib/auth";
 import type { Mailer } from "@/lib/mailer";
 import { clearWrongPasswords, countWrongPassword, isLocked } from "./lockout";
 import { recordFailedSignIn } from "./sign-in-audit";
 
-/** headers: the request's, for the line in "Your recent sign-ins". */
-export type ConfirmPasswordDeps = { auth: Auth; db: Db; mailer: Mailer; headers?: Headers };
+/** auth: the workspace's own. accounts: the shared database. headers: the request's, for the line in "Your recent sign-ins". */
+export type ConfirmPasswordDeps = { auth: Auth; accounts: Db; mailer: Mailer; headers?: Headers };
 
 export async function confirmPassword(
-  { auth, db, mailer, headers }: ConfirmPasswordDeps,
-  person: { id: string; email: string },
+  { auth, accounts, mailer, headers }: ConfirmPasswordDeps,
+  { staff: person, workspace, db }: { staff: { id: string; email: string }; workspace: { id: string }; db: WorkspaceDb },
   password: string,
 ): Promise<"right" | "wrong" | "locked"> {
   if (await isLocked(db, person.email)) return "locked";
@@ -31,9 +32,9 @@ export async function confirmPassword(
   await recordFailedSignIn(db, {
     email: person.email,
     event: "wrong-password",
-    ipAddress: headers ? requestIp(auth, headers) : null,
+    ipAddress: headers ? requestIp(headers) : null,
     userAgent: headers?.get("user-agent") || null,
   });
-  const resetPageLink = await staffLink(db, { userId: person.id }, "/forgot-password");
+  const resetPageLink = await workspaceLink(accounts, workspace.id, "/forgot-password");
   return (await countWrongPassword({ db, mailer, resetPageLink }, person.email)) ? "locked" : "wrong";
 }

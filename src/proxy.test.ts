@@ -32,6 +32,13 @@ describe("a request with the session cookie", () => {
   });
 });
 
+describe("a request with an unfinished sign-up's session cookie (#215)", () => {
+  it("gets it back for 12 hours too, under its own name", async () => {
+    const response = await proxy(request(`helpdesk-sign-up.session_token=${signed}`));
+    expect(response.headers.getSetCookie()).toEqual([expect.stringMatching(/^helpdesk-sign-up\.session_token=.*Max-Age=43200/)]);
+  });
+});
+
 describe("a server action (a POST) with the session cookie", () => {
   it("sets no cookie, so signing out or in again isn't undone by the old one", async () => {
     const post = new NextRequest("http://localhost:3000/inbox", {

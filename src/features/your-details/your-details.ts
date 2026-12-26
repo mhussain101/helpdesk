@@ -2,8 +2,8 @@
 // onboarding's rules and words, and whether they are emailed about tickets (#154). The email isn't changed here and the team size isn't shown. Each function takes the
 // signed-in person's own id, never one from the form, so nobody can change another person's details.
 import { eq } from "drizzle-orm";
-import type { Db } from "@/db/client";
-import { user } from "@/db/schema";
+import { user } from "@/db/workspace-schema";
+import type { WorkspaceDb } from "@/db/workspaces";
 import { parseNames, type NameErrors } from "@/features/onboarding/onboarding";
 import { parsePhone, shownPhone } from "@/lib/phone";
 
@@ -16,7 +16,7 @@ export type Details = {
   ticketEmails: boolean;
 };
 
-export async function getDetails(db: Db, userId: string): Promise<Details> {
+export async function getDetails(db: WorkspaceDb, userId: string): Promise<Details> {
   const [found] = await db
     .select({ firstName: user.firstName, surname: user.surname, phone: user.phone, ticketEmails: user.ticketEmails })
     .from(user)
@@ -35,7 +35,7 @@ export type DetailsErrors = NameErrors & { number?: string };
 
 /** Saves all of it together, or nothing: every bad field gets its message. An empty number removes the phone. */
 export async function saveDetails(
-  db: Db,
+  db: WorkspaceDb,
   userId: string,
   raw: { firstName: string; surname: string; country: string; number: string; ticketEmails: boolean },
 ): Promise<{ ok: true } | { ok: false; fieldErrors: DetailsErrors }> {

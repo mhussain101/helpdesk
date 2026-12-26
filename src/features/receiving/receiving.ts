@@ -6,8 +6,7 @@
 import { createHash } from "node:crypto";
 import { and, count, desc, eq, gt, isNotNull, notExists, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { member, user } from "@/db/schema";
-import { customer, heldMessage, message, outgoingEmail, ticket, type HELD_REASONS, type HeldEmail } from "@/db/workspace-schema";
+import { customer, heldMessage, message, outgoingEmail, ticket, type HELD_REASONS, type HeldEmail, user } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { NAME_MAX } from "@/features/customers/customers";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
@@ -46,7 +45,7 @@ const RE = /^(?:(?:re|aw|sv|antw)\s*:\s*)+/i;
 /** "Fwd:", likewise: what it quotes is what its sender wants to show. */
 const FORWARD = /^(?:fwd?|wg|tr|rv|vb|doorst|enc)\s*:/i;
 
-/** accounts: the accounts database, which knows whose address is whose. */
+/** accounts: the shared database, which knows which workspace has a subdomain. */
 export type ReceivingDeps = { accounts: Db; workspaces: WorkspaceDirectory };
 
 export type EmailHeldReason = Exclude<(typeof HELD_REASONS)[number], "unconfirmed">;
@@ -75,7 +74,7 @@ export async function receiveEmail(deps: ReceivingDeps, email: IncomingEmail, no
     // One sent to a workspace's old and new address alike (#152) is one email.
     if (!found || received.some(({ workspace }) => workspace.id === found.workspace.id)) continue;
     const { db } = found;
-    const reason = await reasonOf(deps.accounts, found.workspace, email, from, now);
+    const reason = await reasonOf(deps.accounts, found, email, from, now);
     received.push({ workspace: found.workspace, db, ...(await take(db, email, from, reason, now)) });
   }
   return received;
@@ -84,7 +83,7 @@ export async function receiveEmail(deps: ReceivingDeps, email: IncomingEmail, no
 /** Why the email is held, the first reason that applies, but for too many from its sender: only its workspace knows how many. */
 async function reasonOf(
   accounts: Db,
-  workspace: PublicWorkspace["workspace"],
+  { workspace, db }: PublicWorkspace,
   email: IncomingEmail,
   from: Sender,
   now: Date,
@@ -92,11 +91,10 @@ async function reasonOf(
   if (email.automatic) return email.automatic;
   const sentFrom = subdomainOfAddress(from.address);
   if (sentFrom && (await helpdeskAt(accounts, sentFrom, now)) === workspace.slug) return "own_address";
-  const [staff] = await accounts
-    .select({ id: member.id })
-    .from(member)
-    .innerJoin(user, eq(user.id, member.userId))
-    .where(and(eq(member.organizationId, workspace.id), eq(sql`lower(${user.email})`, from.address)))
+  const [staff] = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(eq(sql`lower(${user.email})`, from.address))
     .limit(1);
   return staff ? "staff" : null;
 }

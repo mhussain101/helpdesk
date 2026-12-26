@@ -5,9 +5,9 @@
 // - Per address: a one-minute wait and at most 3 reminders in any 24 hours. Past either, nothing is sent.
 // - Per IP: at most 5 presses an hour, the hour starting at the first. Every press with a well-formed email counts,
 //   whether or not it sends: counting only the ones that send would tell who has an account.
-import { and, eq, lte, sql } from "drizzle-orm";
+import { asc, eq, lte, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { member, organization, subdomainReminderPressByIp, subdomainReminderSent, user } from "@/db/schema";
+import { subdomainReminderPressByIp, subdomainReminderSent, verifiedStaffEmail, workspaceList } from "@/db/schema";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import type { Mail, Mailer } from "@/lib/mailer";
 import { signUpInput } from "./sign-up";
@@ -36,14 +36,14 @@ export async function sendSubdomainReminder(deps: Deps, raw: { email: string }):
   return { ok: true };
 }
 
-/** The subdomain of the verified staff login with this email, or null. A login belongs to one workspace. */
+/** The subdomain of the verified staff login with this email, or null. With several, the first from A to Z, until #217 lists them. */
 async function staffSubdomain(db: Db, email: string): Promise<string | null> {
   const [found] = await db
-    .select({ slug: organization.slug })
-    .from(user)
-    .innerJoin(member, eq(member.userId, user.id))
-    .innerJoin(organization, eq(organization.id, member.organizationId))
-    .where(and(eq(user.email, email), eq(user.emailVerified, true)))
+    .select({ slug: workspaceList.slug })
+    .from(verifiedStaffEmail)
+    .innerJoin(workspaceList, eq(workspaceList.id, verifiedStaffEmail.workspaceId))
+    .where(eq(verifiedStaffEmail.email, email))
+    .orderBy(asc(workspaceList.slug))
     .limit(1);
   return found?.slug ?? null;
 }

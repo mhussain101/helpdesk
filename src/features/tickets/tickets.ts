@@ -3,8 +3,6 @@
 // tickets can't be reached: an ID from there simply isn't found.
 import { and, asc, count, desc, eq, gt, inArray, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import type { Db } from "@/db/client";
-import { member, user } from "@/db/schema";
 import {
   customer,
   message,
@@ -16,6 +14,7 @@ import {
   TICKET_STATUSES,
   type MESSAGE_KINDS,
   type TICKET_FIELDS,
+  user,
 } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { staffName } from "@/features/app-frame/staff-name";
@@ -39,12 +38,10 @@ export type MessageKind = (typeof MESSAGE_KINDS)[number];
 export type StaffMember = { id: string; name: string };
 
 /** The workspace's staff, by name: until Release 4 only its owner. */
-export async function workspaceStaff(accounts: Db, workspaceId: string): Promise<StaffMember[]> {
-  const rows = await accounts
+export async function workspaceStaff(db: WorkspaceDb): Promise<StaffMember[]> {
+  const rows = await db
     .select({ id: user.id, email: user.email, firstName: user.firstName, surname: user.surname })
-    .from(member)
-    .innerJoin(user, eq(member.userId, user.id))
-    .where(eq(member.organizationId, workspaceId));
+    .from(user);
   return rows
     .map((row) => ({ id: row.id, name: staffName(row) }))
     .sort((a, b) => a.name.localeCompare(b.name, "en-GB", { sensitivity: "base" }) || a.id.localeCompare(b.id));
@@ -725,7 +722,7 @@ function inboxOrder(sort: InboxSort, staff: StaffMember[]) {
     case "status":
       return asc(placeIn(ticket.status, TICKET_STATUSES));
     case "assignee": {
-      // Staff are in the accounts database, so their order by name comes with the question: Unassigned, then each
+      // An order by the name shown (staffName), which comes with the question: Unassigned, then each
       // staff member A to Z, then anyone no longer on the staff.
       const places = staff.map((member, i) => sql`when ${ticket.assigneeId} = ${member.id} then ${i + 1}`);
       return asc(sql`case when ${ticket.assigneeId} is null then 0 ${sql.join(places, sql` `)} else ${staff.length + 1} end`);

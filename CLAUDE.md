@@ -16,11 +16,11 @@ Built by one founder, shipped one vertical slice at a time.
 ## Stack
 
 Next.js 16 App Router (`src/app`), TypeScript, Tailwind 4, Drizzle ORM on Postgres, Better Auth
-(email + password, its `organization` plugin = our "workspace"), Vitest, Playwright. Hosted on Vercel with Neon.
+(email + password), Vitest, Playwright. Hosted on Vercel with Neon.
 
-- Two schemas (ADR-0002). `src/db/schema.ts`: the shared **accounts database** (logins, workspaces, the workspace
-  directory). After changing it run `npm run db:generate` and commit the new file in `drizzle/`.
-  `src/db/workspace-schema.ts`: each **workspace database** (its name and settings, customers, tickets, messages, history). After changing it
+- Two schemas (ADR-0002). `src/db/schema.ts`: the shared **accounts database** (the workspace list and
+  directory, unfinished sign-ups, verified staff emails, limit counts; no staff login, ADR-0010). After changing it run `npm run db:generate` and commit the new file in `drizzle/`.
+  `src/db/workspace-schema.ts`: each **workspace database** (its name and settings, staff logins and sessions, customers, tickets, messages, history). After changing it
   run `npm run db:generate:workspace` and commit the new file in `drizzle-workspace/`.
 - `src/db/client.ts`: `getDb()`, the accounts database. Uses `DATABASE_URL` if set, else PGlite (local Postgres in `.data/pglite`).
 - `src/db/workspaces.ts`: the workspace directory (provision, open, migrate). Pages and actions never import it: they
@@ -28,7 +28,9 @@ Next.js 16 App Router (`src/app`), TypeScript, Tailwind 4, Drizzle ORM on Postgr
   and their own workspace's database. A customer's page or action calls `requirePublicWorkspace()`
   (`public-workspace.ts` there), which gives the subdomain's workspace with no staff session. Tests use
   `createWorkspaceDirectory` with `memoryServer()`.
-- `src/lib/auth.ts`: `getAuth()` / `createAuth(db)`.
+- `src/lib/auth.ts`: `getStaffAuth(workspace)` / `createAuth(db, …)`, one workspace's staff logins, and `getSignUpAuth()` /
+  `createSignUpAuth(db, …)`, unfinished sign-ups. `src/features/auth/current-user.ts` says who is signed in. Tests make
+  workspaces and verified owners with `src/test/workspaces.ts`.
 - `src/features/<area>/`: the logic for a feature, its server actions and its tests, kept together.
   Pages in `src/app` stay thin and call into `src/features`.
 

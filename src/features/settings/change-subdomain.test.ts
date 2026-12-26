@@ -3,19 +3,27 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
-import { member, organization, user } from "@/db/schema";
+import { workspaceList } from "@/db/schema";
+import { account, user } from "@/db/workspace-schema";
 import { runDailyCleanup } from "@/features/auth/daily-cleanup";
 import { signIn } from "@/features/auth/sign-in";
 import { recentSignIns } from "@/features/auth/sign-in-audit";
 import { signUpOwner } from "@/features/auth/sign-up";
-import { createWorkspaceDirectory, memoryServer } from "@/db/workspaces";
+import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { helpdeskAt } from "@/features/tenancy/old-subdomains";
-import { createAuth, type Auth } from "@/lib/auth";
+import { findWorkspace } from "@/features/workspaces/workspaces";
+import { createSignUpAuth, type Auth, type SignUpAuth } from "@/lib/auth";
 import type { Mail, Mailer } from "@/lib/mailer";
+import { verifiedOwner } from "@/test/workspaces";
 import { changeSubdomain, newSubdomainError, sendSubdomainChanged, subdomainChangeableOn, type ChangeSubdomainInput } from "./change-subdomain";
 
+type Asking = Parameters<typeof changeSubdomain>[1];
+
 let db: Db;
+let workspaces: WorkspaceDirectory;
+/** Acme's own logins, and the unfinished sign-ups'. */
 let auth: Auth;
+let signUpAuth: SignUpAuth;
 let mails: Mail[];
 const mailer: Mailer = {
   async send(mail) {
@@ -32,29 +40,35 @@ const password = "correct-horse-1";
 const wrong = "wrong-horse-9";
 
 /** Priya, Acme's owner, as requireWorkspace() gives her. */
-let priya: Parameters<typeof changeSubdomain>[1];
+let priya: Asking;
 
+/** A verified owner of a workspace, and what these functions ask of them there. */
 async function owner(email: string, name: string, subdomain: string) {
-  const result = await signUpOwner(
-    { auth, db, mailer },
-    { email, password, workspaceName: name, workspaceAddress: subdomain, timezone: "Europe/London", dataRegion: "eu" },
-  );
-  if (!result.ok) throw new Error(`sign-up failed: ${JSON.stringify(result.fieldErrors)}`);
-  await db.update(user).set({ emailVerified: true }).where(eq(user.id, result.userId));
-  const [{ id }] = await db.select({ id: organization.id }).from(organization).where(eq(organization.slug, subdomain));
-  return { userId: result.userId, workspaceId: id };
+  const made = await verifiedOwner({ accounts: db, workspaces, mailer }, { email, password, workspaceName: name, workspaceAddress: subdomain });
+  const asking: Asking = {
+    staff: { id: made.userId, email, role: "owner", firstName: "Priya", surname: "Shah" },
+    workspace: { id: made.workspaceId, name, timezone: "Europe/London" },
+    db: made.db,
+  };
+  return { ...made, asking };
+}
+
+/** Sam, Acme's second staff member, with the owner's password. */
+async function addSam() {
+  const [hers] = await priya.db.select().from(account);
+  await priya.db.insert(user).values({ id: "u-sam", name: "Sam", email: "sam@example.com", emailVerified: true, role: "member" });
+  await priya.db.insert(account).values({ ...hers, id: "a-sam", accountId: "u-sam", userId: "u-sam" });
 }
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
   mails = [];
   db = await createPgliteDb("memory://");
-  auth = createAuth(db, { mailer, nextjs: false });
-  const { userId, workspaceId } = await owner("priya@example.com", "Acme", "acme");
-  priya = {
-    staff: { id: userId, email: "priya@example.com", role: "owner", firstName: "Priya", surname: "Shah" },
-    workspace: { id: workspaceId, name: "Acme", timezone: "Europe/London" },
-  };
+  workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu: memoryServer() } });
+  signUpAuth = createSignUpAuth(db, { mailer, nextjs: false });
+  const acme = await owner("priya@example.com", "Acme", "acme");
+  auth = acme.auth;
+  priya = acme.asking;
   mails = [];
 });
 afterEach(() => {
@@ -62,43 +76,49 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const change = (values: Partial<ChangeSubdomainInput> = {}, who = priya) =>
-  changeSubdomain({ auth, db, mailer }, who, { subdomain: "acme-help", password, ...values });
+const change = (values: Partial<ChangeSubdomainInput> = {}, who = priya, theirAuth = auth) =>
+  changeSubdomain({ auth: theirAuth, accounts: db, mailer }, who, { subdomain: "acme-help", password, ...values });
 
 const subdomainNow = async () =>
-  (await db.select({ slug: organization.slug }).from(organization).where(eq(organization.id, priya.workspace.id)))[0].slug;
+  (await db.select({ slug: workspaceList.slug }).from(workspaceList).where(eq(workspaceList.id, priya.workspace.id)))[0].slug;
 
-/** Signs in at a subdomain, and returns the request headers of the browser's new session. */
-async function browserSignedIn(email: string): Promise<Headers> {
+/** Signs in as the action does at a subdomain: with the logins of the workspace that is there now, if any. */
+async function signInAt(subdomain: string, given: string) {
+  const found = await findWorkspace({ db, workspaces }, subdomain);
+  const staffAuth = found?.slug === subdomain ? auth : null;
+  return signIn({ accounts: db, signUpAuth, staffAuth, subdomain }, { email: "priya@example.com", password: given });
+}
+
+/** Signs in, and returns the request headers of the browser's new session. */
+async function browserSignedIn(email: string, auth: Auth): Promise<Headers> {
   const response = await auth.api.signInEmail({ body: { email, password }, asResponse: true });
   return new Headers({ cookie: response.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ") });
 }
-const isSignedIn = async (headers: Headers) => (await auth.api.getSession({ headers })) !== null;
+const isSignedIn = async (headers: Headers, auth: Auth) => (await auth.api.getSession({ headers })) !== null;
 
 describe("a change of subdomain", () => {
   it("takes effect at once: staff sign in at the new one, and no longer at the old one", async () => {
     expect(await change()).toMatchObject({ ok: true, changed: { from: "acme", to: "acme-help" } });
     expect(await subdomainNow()).toBe("acme-help");
-    expect(await signIn({ auth, db, subdomain: "acme-help" }, { email: "priya@example.com", password })).toMatchObject({ ok: true });
-    expect(await signIn({ auth, db, subdomain: "acme" }, { email: "priya@example.com", password })).toEqual({ ok: false, error: "wrong" });
+    expect(await signInAt("acme-help", password)).toMatchObject({ ok: true });
+    expect(await signInAt("acme", password)).toEqual({ ok: false, error: "wrong" });
   });
 
   it("signs every staff member of the workspace out, with a line saying why, and nobody else", async () => {
     // Sam becomes Acme's second staff member; Bo owns another workspace.
-    const sam = await owner("sam@example.com", "Sam's", "sams");
-    await db.update(member).set({ organizationId: priya.workspace.id, role: "member" }).where(eq(member.userId, sam.userId));
-    await owner("bo@example.com", "Bolt", "bolt");
-    const [priyas, phone, sams, bos] = await Promise.all(
-      ["priya@example.com", "priya@example.com", "sam@example.com", "bo@example.com"].map(browserSignedIn),
-    );
+    await addSam();
+    const bo = await owner("bo@example.com", "Bolt", "bolt");
+    const [priyas, phone, sams] = await Promise.all(["priya@example.com", "priya@example.com", "sam@example.com"].map((email) => browserSignedIn(email, auth)));
+    const bos = await browserSignedIn("bo@example.com", bo.auth);
 
     expect(await change()).toMatchObject({ ok: true });
 
-    expect(await Promise.all([priyas, phone, sams, bos].map(isSignedIn))).toEqual([false, false, false, true]);
-    expect((await recentSignIns(db, sam.userId)).map(({ event }) => event)).toEqual(["Signed out: subdomain changed", "Signed in"]);
+    expect(await Promise.all([priyas, phone, sams].map((browser) => isSignedIn(browser, auth)))).toEqual([false, false, false]);
+    expect(await isSignedIn(bos, bo.auth)).toBe(true);
+    expect((await recentSignIns(priya.db, "u-sam")).map(({ event }) => event)).toEqual(["Signed out: subdomain changed", "Signed in"]);
     // Nor does switching back bring an earlier session to life.
     expect(await change({ subdomain: "acme" })).toMatchObject({ ok: true });
-    expect(await isSignedIn(priyas)).toBe(false);
+    expect(await isSignedIn(priyas, auth)).toBe(false);
   });
 
   it.each(["admin", "agent", "member"])("isn't for a staff member whose role is %s", async (role) => {
@@ -131,8 +151,7 @@ describe("the new subdomain", () => {
 
   it("is taken for the loser when two workspaces want it at the same moment", async () => {
     const bo = await owner("bo@example.com", "Bolt", "bolt");
-    const boss = { ...priya, staff: { ...priya.staff, id: bo.userId, email: "bo@example.com" }, workspace: { ...priya.workspace, id: bo.workspaceId } };
-    const results = await Promise.all([change({ subdomain: "helpful" }), change({ subdomain: "helpful" }, boss)]);
+    const results = await Promise.all([change({ subdomain: "helpful" }), change({ subdomain: "helpful" }, bo.asking, bo.auth)]);
     expect(results.filter((result) => result?.ok)).toHaveLength(1);
     expect(results.find((result) => !result?.ok)).toEqual({ ok: false, fieldErrors: { subdomain: "That subdomain is taken" } });
   });
@@ -147,17 +166,17 @@ describe("the owner's password", () => {
     });
     expect(await subdomainNow()).toBe("acme");
     // An empty one isn't a try.
-    expect((await recentSignIns(db, priya.staff.id)).map(({ event }) => event)).toEqual(["Wrong password"]);
+    expect((await recentSignIns(priya.db, priya.staff.id)).map(({ event }) => event)).toEqual(["Wrong password"]);
   });
 
   it("locks the account at the 5th wrong try in a row, sign-in's included, and then not even the right one is taken", async () => {
-    await signIn({ auth, db, subdomain: "acme" }, { email: "priya@example.com", password: wrong });
+    await signInAt("acme", wrong);
     for (let tries = 2; tries <= 4; tries++) expect(await change({ password: wrong })).toMatchObject({ fieldErrors: { password: "That password is wrong" } });
     const locked = { ok: false, problem: "This account is locked for 15 minutes after too many wrong passwords." };
     expect(await change({ password: wrong })).toEqual(locked);
     expect(await change()).toEqual(locked);
     expect(mails.map(({ to, subject }) => [to, subject])).toEqual([["priya@example.com", "Your account was locked"]]);
-    expect(await signIn({ auth, db, subdomain: "acme" }, { email: "priya@example.com", password })).toEqual({ ok: false, error: "locked" });
+    expect(await signInAt("acme", password)).toEqual({ ok: false, error: "locked" });
 
     vi.setSystemTime(new Date(start.getTime() + 16 * 60 * 1000));
     expect(await change()).toMatchObject({ ok: true });
@@ -203,7 +222,7 @@ describe("the limit of 2 changes in any 30 days", () => {
 describe("the old subdomain", () => {
   const signUpAt = (subdomain: string) =>
     signUpOwner(
-      { auth, db, mailer },
+      { auth: signUpAuth, db, mailer },
       { email: `new-${subdomain}@example.com`, password, workspaceName: "New", workspaceAddress: subdomain, timezone: "Europe/London", dataRegion: "eu" },
     );
 
@@ -225,11 +244,10 @@ describe("the old subdomain", () => {
 
   it("is nobody else's to take for 90 days, by a sign-up or a change, and its own workspace's all along", async () => {
     const bo = await owner("bo@example.com", "Bolt", "bolt");
-    const boss = { ...priya, staff: { ...priya.staff, id: bo.userId, email: "bo@example.com" }, workspace: { ...priya.workspace, id: bo.workspaceId } };
     await change();
     day(89.9);
     expect(await signUpAt("acme")).toEqual({ ok: false, fieldErrors: { workspaceAddress: "That subdomain is taken" } });
-    expect(await change({ subdomain: "acme" }, boss)).toEqual({ ok: false, fieldErrors: { subdomain: "That subdomain is taken" } });
+    expect(await change({ subdomain: "acme" }, bo.asking, bo.auth)).toEqual({ ok: false, fieldErrors: { subdomain: "That subdomain is taken" } });
     expect(await newSubdomainError(db, priya, "acme")).toBeNull();
 
     day(90);
@@ -247,7 +265,6 @@ describe("the old subdomain", () => {
   });
 
   it("is released by the daily job after 90 days", async () => {
-    const workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu: memoryServer() } });
     await change();
     day(89.9);
     expect(await runDailyCleanup({ db, workspaces })).toMatchObject({ releasedSubdomains: 0 });
@@ -267,12 +284,11 @@ describe("the email to staff", () => {
   it("goes to every staff member, the owner too, and says who changed it, both subdomains and the new email address", async () => {
     vi.stubEnv("BETTER_AUTH_URL", "https://chatnow.help");
     vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "chatnow.help");
-    const sam = await owner("sam@example.com", "Sam's", "sams");
-    await db.update(member).set({ organizationId: priya.workspace.id, role: "member" }).where(eq(member.userId, sam.userId));
+    await addSam();
     await owner("bo@example.com", "Bolt", "bolt");
     mails = [];
 
-    await sendSubdomainChanged({ db, mailer }, await changed());
+    await sendSubdomainChanged({ db: priya.db, mailer }, await changed());
 
     expect(mails.map(({ to }) => to).sort()).toEqual(["priya@example.com", "sam@example.com"]);
     for (const mail of mails) {
@@ -288,14 +304,13 @@ describe("the email to staff", () => {
   });
 
   it("still goes to the others when one can't be sent, and names are only text in it", async () => {
-    const sam = await owner("sam@example.com", "Sam's", "sams");
-    await db.update(member).set({ organizationId: priya.workspace.id, role: "member" }).where(eq(member.userId, sam.userId));
+    await addSam();
     priya = { ...priya, staff: { ...priya.staff, firstName: "<b>Priya" } };
     mails = [];
     const failing: Mailer = { send: async (mail) => (mail.to === "priya@example.com" ? Promise.reject(new Error("down")) : mailer.send(mail)) };
     vi.spyOn(console, "error").mockImplementationOnce(() => {});
 
-    await sendSubdomainChanged({ db, mailer: failing }, await changed());
+    await sendSubdomainChanged({ db: priya.db, mailer: failing }, await changed());
 
     expect(mails.map(({ to }) => to)).toEqual(["sam@example.com"]);
     expect(mails[0].html).toContain("&lt;b&gt;Priya Shah changed");

@@ -1,8 +1,11 @@
-// Database tables. The four auth tables (user, session, account, verification) and the three
-// workspace tables (organization, member, invitation) follow the layout Better Auth expects.
-// "Organization" is Better Auth's name for what the product calls a workspace.
+// The shared database's tables: the workspace list, unfinished sign-ups, the verified staff emails and the limit counts.
+// Staff logins are not here but each in its own workspace's database (workspace-schema.ts, #215, ADR-0010). Until #216 an
+// unfinished sign-up is still a person in Better Auth's four tables (user, session, account, verification).
+// What logins from before #215 left behind is kept for the move (#220) to read, and #221 drops it: the verified people in
+// those four tables, organization, member and invitation (Better Auth's organization plugin, no longer used),
+// sign_in_event and sign_in_handover. Nothing else reads or writes any of it.
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { boolean, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { FIRST_REGION } from "../lib/regions.ts";
 
 export const user = pgTable("user", {
@@ -25,6 +28,8 @@ export const user = pgTable("user", {
   onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
   /** The switch in "Your details" (#154): whether they are emailed about new tickets, customers' replies and bounces. */
   ticketEmails: boolean("ticket_emails").notNull().default(false),
+  /** The workspace an unfinished sign-up holds, whose owner they become (#215). None on a login from before #215. */
+  workspaceId: text("workspace_id").references((): AnyPgColumn => workspaceList.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -82,10 +87,37 @@ export const verification = pgTable(
   (t) => [index("verification_identifier_idx").on(t.identifier)],
 );
 
-// Of a workspace it keeps the subdomain and the data region. Its name and timezone are here only until its email is
-// verified: they then move into the workspace's own database (settings in workspace-schema.ts, #214). For workspaces
-// from before #214 the name, timezone, team_size, sender_name and powered_by_on_emails still hold what they had, for
-// the move (#220) to read; nothing else reads or writes the last three.
+// The workspace list (#215, ADR-0010): every workspace's ID, subdomain and data region, an unfinished sign-up's too, which
+// holds its subdomain. Its name and timezone are here only until its email is verified: they then move into the
+// workspace's own database (settings in workspace-schema.ts, #214).
+export const workspaceList = pgTable("workspace", {
+  id: text("id").primaryKey(),
+  /** Its subdomain. */
+  slug: text("slug").notNull().unique(),
+  /**
+   * Where the workspace's own database is made when its email is verified (ADR-0002, #94), chosen at sign-up; no
+   * screen changes it. A region's code from src/lib/regions.ts. Where a database actually is, is workspaceDatabase.region.
+   */
+  dataRegion: text("data_region").notNull(),
+  name: text("name"),
+  timezone: text("timezone"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// The email of every verified staff login, with its workspace (#215): what "Forgot your subdomain?" looks in. A copy,
+// written when a sign-up is finished; the login itself is in the workspace's own database.
+export const verifiedStaffEmail = pgTable(
+  "verified_staff_email",
+  {
+    email: text("email").notNull(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspaceList.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.email, t.workspaceId] })],
+);
+
+// Workspaces from before #215, for the move (#220): their name, timezone, team size, sender name and "Powered by" switch.
 export const organization = pgTable("organization", {
   id: text("id").primaryKey(),
   name: text("name"),
@@ -147,14 +179,14 @@ export const invitation = pgTable(
 );
 
 // The workspace directory (ADR-0002, #75): where each workspace's own database is. One row per workspace, written
-// once its database is made and migrated (at email verification, or on first use for older workspaces). Unfinished
+// once its database is made and migrated, at email verification. Unfinished
 // sign-ups have none. region: its code (src/lib/regions.ts). databaseName: its name on that region's Postgres; the connection
 // itself comes from the environment, never from this row, so a preview can't reach production.
 // No cascade: deleting a workspace that has a database must not leave that database behind unnoticed.
 export const workspaceDatabase = pgTable("workspace_database", {
   workspaceId: text("workspace_id")
     .primaryKey()
-    .references(() => organization.id),
+    .references(() => workspaceList.id),
   region: text("region").notNull(),
   databaseName: text("database_name").notNull().unique(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -170,7 +202,7 @@ export const subdomainChange = pgTable(
     id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
     workspaceId: text("workspace_id")
       .notNull()
-      .references(() => organization.id, { onDelete: "cascade" }),
+      .references(() => workspaceList.id, { onDelete: "cascade" }),
     oldSubdomain: text("old_subdomain").notNull(),
     changedAt: timestamp("changed_at", { withTimezone: true }).notNull(),
   },
@@ -197,7 +229,7 @@ export const pendingVerification = pgTable(
 );
 
 // The form of a browser that signed up with an email that already had an account (#44, amends #6). Its workspace
-// (organization, with no members yet) holds the chosen address from the first submit, as any sign-up does. The
+// (workspaceList, with nobody in it yet) holds the chosen address from the first submit, as any sign-up does. The
 // password is kept only as a hash. "Change email address" to a new address turns it into an ordinary unfinished
 // sign-up and deletes this row; a change to another account's address sets shownEmail. emailChanges: as for
 // verificationEmail, at most 3. createdAt: the first submit, from which the 7 days before deletion count (D65): the
@@ -209,7 +241,7 @@ export const keptSignUpForm = pgTable("kept_sign_up_form", {
   organizationId: text("organization_id")
     .notNull()
     .unique()
-    .references(() => organization.id, { onDelete: "cascade" }),
+    .references(() => workspaceList.id, { onDelete: "cascade" }),
   passwordHash: text("password_hash").notNull(),
   emailChanges: integer("email_changes").notNull().default(0),
   shownEmail: text("shown_email"),
@@ -238,6 +270,7 @@ export const emailsSentToAddress = pgTable("emails_sent_to_address", {
   sentAt: timestamp("sent_at", { withTimezone: true }).array().notNull().default(sql`'{}'`),
 });
 
+// From before #215, for the move (#220): sign-in history is now in each workspace's own database.
 // Sign-in audit rows (#43, D8, D9): each sign-in, failed sign-in and sign-out of a staff member. Kept by
 // features/auth/sign-in-audit. They belong to the person, not to a workspace (ADR-0001), and are kept until Release 10
 // sets a retention period. userAgent is kept as the browser sent it; the page names the browser when it reads it.
@@ -302,6 +335,7 @@ export const webFormSendByIp = pgTable("web_form_send_by_ip", {
   windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
 });
 
+// From before #215: hand-overs are now in each workspace's own database.
 // The hand-over after email verification (#78): the browser that signed up verifies on the root site, and its sign-in
 // moves to the workspace's subdomain through a one-time link. Only the SHA-256 hash of the link's token is kept. It
 // works once, for 60 seconds, in the browser it was made for (the same user agent), at that person's own subdomain.

@@ -10,14 +10,14 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
 import { holdingPagePressByIp, user } from "@/db/schema";
-import { createAuth, type Auth } from "@/lib/auth";
+import { createSignUpAuth, type SignUpAuth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
 import { changeEmail, changeEmailOffer, resendFromHoldingPage } from "./change-email";
 import { signUpOwner } from "./sign-up";
 
 let db: Db;
-let auth: Auth;
+let auth: SignUpAuth;
 let mailer: Mailer;
 let emailDir: string;
 
@@ -32,7 +32,7 @@ beforeEach(async () => {
   db = await createPgliteDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
-  auth = createAuth(db, { mailer, nextjs: false });
+  auth = createSignUpAuth(db, { mailer, nextjs: false });
 });
 afterEach(() => vi.useRealTimers());
 

@@ -1,7 +1,7 @@
 // The one password rule, for sign-up and password reset alike (#9, baseline §1a): at least 10 characters,
 // with no rules about capitals, numbers or symbols. Leaked passwords are refused too: see leakedPasswordError.
 import { z } from "zod";
-import type { Auth } from "@/lib/auth";
+import type { Auth, SignUpAuth } from "@/lib/auth";
 
 export const MIN_PASSWORD_LENGTH = 10;
 
@@ -19,7 +19,7 @@ export const newPassword = z
 export const LEAKED_PASSWORD = "This password has appeared in a data breach. Choose a different password";
 
 /** The message for a password found in a data breach, or null. Asks the auth factory's leaked-password seam. */
-export async function leakedPasswordError(auth: Auth, password: string): Promise<string | null> {
+export async function leakedPasswordError(auth: Auth | SignUpAuth, password: string): Promise<string | null> {
   const { leaked } = await auth.api.isLeakedPassword({ body: { password } });
   return leaked ? LEAKED_PASSWORD : null;
 }

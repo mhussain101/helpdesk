@@ -1,9 +1,9 @@
 // Sign-in audit rows (#43, D8, D9, baseline §1b): every sign-in, failed sign-in and sign-out of a staff member, with its
-// time, IP address and browser. The auth factory's hooks write them, so Better Auth's own /api/auth paths can't skip
+// time, IP address and browser, in the workspace's own database (#215). The auth factory's hooks write them, so Better Auth's own /api/auth paths can't skip
 // them. "Your recent sign-ins" shows a person their own last 10.
-import { and, desc, eq, inArray, lte, type SQL } from "drizzle-orm";
-import type { Db } from "@/db/client";
-import { member, session as sessionTable, signInEvent, user } from "@/db/schema";
+import { and, desc, eq, lte, type SQL } from "drizzle-orm";
+import { session as sessionTable, signInEvent, user } from "@/db/workspace-schema";
+import type { WorkspaceDb } from "@/db/workspaces";
 import { browserLabel } from "./browser-label";
 
 const EVENTS = {
@@ -28,7 +28,7 @@ type AuditedSession = {
 };
 
 /** A session was opened: by the password, the verification link, or the sign-in after a password reset. */
-export async function recordSignIn(db: Db, session: AuditedSession): Promise<void> {
+export async function recordSignIn(db: WorkspaceDb, session: AuditedSession): Promise<void> {
   await db.insert(signInEvent).values({
     userId: session.userId,
     event: "signed-in",
@@ -43,19 +43,19 @@ export async function recordSignIn(db: Db, session: AuditedSession): Promise<voi
  * Before a sign-in: the person's sessions that expired unseen are closed, each with its "Signed out after 12 hours
  * idle" row timed at its expiry. Deleting first means two sign-ins at once can't both write one session's row.
  */
-export async function closeExpiredSessions(db: Db, userId: string): Promise<void> {
+export async function closeExpiredSessions(db: WorkspaceDb, userId: string): Promise<void> {
   await closeExpired(db, eq(sessionTable.userId, userId));
 }
 
 /**
- * The daily cleanup (#47): everyone's expired sessions, closed the same way. Whichever of this and the person's next
+ * The daily cleanup (#47): every staff member's expired sessions, closed the same way. Whichever of this and the person's next
  * sign-in comes first writes the row; the other finds the session gone. Returns how many it closed.
  */
-export async function closeEveryExpiredSession(db: Db): Promise<number> {
+export async function closeEveryExpiredSession(db: WorkspaceDb): Promise<number> {
   return closeExpired(db);
 }
 
-async function closeExpired(db: Db, whose?: SQL): Promise<number> {
+async function closeExpired(db: WorkspaceDb, whose?: SQL): Promise<number> {
   const expired = await db
     .delete(sessionTable)
     .where(and(whose, lte(sessionTable.expiresAt, new Date())))
@@ -65,9 +65,8 @@ async function closeExpired(db: Db, whose?: SQL): Promise<number> {
 }
 
 /** A change of the workspace's subdomain (#152): ends every session of every staff member, each with its line. */
-export async function endWorkspaceSessions(db: Db, workspaceId: string): Promise<void> {
-  const staff = db.select({ id: member.userId }).from(member).where(eq(member.organizationId, workspaceId));
-  const ended = await db.delete(sessionTable).where(inArray(sessionTable.userId, staff)).returning();
+export async function endWorkspaceSessions(db: WorkspaceDb): Promise<void> {
+  const ended = await db.delete(sessionTable).returning();
   for (const session of ended) {
     await recordSessionEnd(db, session, { path: null, because: "subdomain-changed", request: { ipAddress: null, userAgent: null } });
   }
@@ -81,7 +80,7 @@ export type RequestOrigin = { ipAddress: string | null; userAgent: string | null
  * per-IP limit covers those (#12).
  */
 export async function recordFailedSignIn(
-  db: Db,
+  db: WorkspaceDb,
   input: { email: string; event: "wrong-password" | "locked" } & RequestOrigin,
 ): Promise<void> {
   const [person] = await db.select({ id: user.id }).from(user).where(eq(user.email, input.email));
@@ -105,7 +104,7 @@ export async function recordFailedSignIn(
  * path: the auth endpoint that ended it; because: why, when it wasn't one; request: where that request came from.
  */
 export async function recordSessionEnd(
-  db: Db,
+  db: WorkspaceDb,
   session: AuditedSession,
   ending: { path: string | null; because?: "subdomain-changed"; request: RequestOrigin },
 ): Promise<void> {
@@ -134,7 +133,7 @@ export const RECENT_SIGN_INS = 10;
 export type RecentSignIn = { at: Date; event: string; ipAddress: string | null; browser: string };
 
 /** The person's own last 10 events, newest first. */
-export async function recentSignIns(db: Db, userId: string): Promise<RecentSignIn[]> {
+export async function recentSignIns(db: WorkspaceDb, userId: string): Promise<RecentSignIn[]> {
   const rows = await db
     .select()
     .from(signInEvent)
