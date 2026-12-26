@@ -9,7 +9,8 @@ import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { addCustomerAction, type NewCustomerState } from "@/features/customers/actions";
 import { PhoneField, type PhoneCountry } from "./phone-field";
 import { closeSheetOf, SideSheet } from "./side-sheet";
-import { Field, linkClass, outlineButtonClass, smallButtonClass, SubmitButton } from "./ui";
+import { Field } from "./fields";
+import { linkClass, outlineButtonClass, smallButtonClass, SubmitButton } from "./ui";
 
 export function NewCustomer({ countries, country }: { countries: PhoneCountry[]; country: string }) {
   const [open, setOpen] = useState(false);
@@ -90,6 +91,7 @@ function NewCustomerForm({ countries, country }: { countries: PhoneCountry[]; co
         />
         <PhoneField
           label="Phone"
+          id={`${formId}-number`}
           optional
           countries={countries}
           country={state.values.country}

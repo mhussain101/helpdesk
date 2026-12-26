@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
-import { AuthCard, Field, Notice, SubmitButton, TextLink } from "@/components/ui";
+import { Field } from "@/components/fields";
+import { AuthCard, Notice, SubmitButton, TextLink } from "@/components/ui";
 import { chooseSubdomainAction, type ChooseSubdomainState } from "@/features/auth/actions";
 
 // "Sign in" on the root site (#78, baseline §1g): which helpdesk, then that subdomain's own sign-in page.

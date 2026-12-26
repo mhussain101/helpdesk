@@ -4213,3 +4213,71 @@ test("the owner suspends a customer, whose replies are then saved but not emaile
   await expect(suspend).toBeVisible();
   await expect(customer.getByText("Suspension lifted.")).toHaveCount(0);
 });
+
+test("the components page shows every form field in each of its states, without signing in", { tag: "@TC-223-01" }, async ({ page }) => {
+  const modes = [
+    { colorScheme: "light", muted: "rgb(75, 67, 99)", edge: "rgb(139, 132, 163)", danger: "rgb(185, 28, 28)", fill: "rgb(246, 245, 251)", violet: "rgb(109, 40, 217)" },
+    { colorScheme: "dark", muted: "rgb(171, 164, 194)", edge: "rgb(119, 112, 143)", danger: "rgb(252, 165, 165)", fill: "rgb(18, 16, 25)", violet: "rgb(196, 181, 253)" },
+  ] as const;
+  const components = ["Field", "TextAreaField", "SelectField", "PhoneField", "DateField", "CheckboxField", "Switch", "EmailField", "PasswordField", "SubdomainField", "TimezoneField"];
+  /** One field in one state: its control (the phone field's is the number), and the box that has the edge and focus ring. */
+  const sample = (component: string, state: string | RegExp) => {
+    const control = page
+      .getByRole("region", { name: component, exact: true })
+      .getByRole("group", { name: state, exact: true })
+      .locator("input, select, textarea")
+      .last();
+    return { control, box: component === "SubdomainField" ? control.locator("xpath=..") : control };
+  };
+
+  for (const { colorScheme, muted, edge, danger, fill, violet } of modes) {
+    await page.emulateMedia({ colorScheme });
+    await page.goto("/components");
+    await expect(page.getByRole("heading", { level: 1, name: "Components" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Fields" })).toBeVisible();
+    // The keyboard was used last, so focus shows its ring.
+    await page.keyboard.press("Tab");
+    for (const component of components) {
+      const normal = sample(component, /^Normal/);
+      await normal.control.hover();
+      await expect(normal.box).toHaveCSS("border-top-color", muted);
+      await normal.control.focus();
+      await expect(normal.box).toHaveCSS("outline-style", "solid");
+      await expect(normal.box).toHaveCSS("outline-color", violet);
+
+      const error = sample(component, "Error");
+      await expect(error.control).toHaveAttribute("aria-invalid", "true");
+      await expect(error.control).toHaveAccessibleDescription(/This is an error message\.$/);
+      await error.control.hover();
+      await expect(error.box).toHaveCSS("border-top-color", danger);
+      await expect(error.box).toHaveCSS("border-top-width", "2px");
+
+      await expect(sample(component, "Help text").control).toHaveAccessibleDescription(/This is help text\.$/);
+
+      const unavailable = sample(component, "Unavailable");
+      await expect(unavailable.control).toBeDisabled();
+      await unavailable.box.hover();
+      await expect(unavailable.box).toHaveCSS("background-color", fill);
+      await expect(unavailable.box).toHaveCSS("border-top-color", edge);
+      await expect(unavailable.control).toHaveCSS("color", muted);
+    }
+  }
+
+  // The date by keyboard, in the order this browser (US English) shows it: the form gets YYYY-MM-DD.
+  const date = sample("DateField", /^Normal/).control;
+  await date.focus();
+  await page.keyboard.type("07042027");
+  await expect(date).toHaveValue("2027-07-04");
+
+  // The checkbox: Space, and a press on its label.
+  const checkbox = sample("CheckboxField", /^Normal/).control;
+  await expect(checkbox).toBeChecked();
+  await checkbox.press("Space");
+  await expect(checkbox).not.toBeChecked();
+  await page.getByRole("region", { name: "CheckboxField", exact: true }).getByText("Checkbox", { exact: true }).first().click();
+  await expect(checkbox).toBeChecked();
+
+  // On a phone nothing scrolls sideways.
+  await page.setViewportSize({ width: 375, height: 812 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+});

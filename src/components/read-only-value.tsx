@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { labelClass } from "./ui";
+import { labelClass } from "./fields";
 
 /** A value that can't be edited here (DESIGN "Settings"): a label over a box, never a greyed-out field. action: its one button, to the right of the box, or under it when there is no room. */
 export function ReadOnlyValue({ label, help, action, children }: { label: string; help?: string; action?: ReactNode; children: ReactNode }) {

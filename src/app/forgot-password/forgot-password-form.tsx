@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
-import { AuthCard, Field, SubmitButton, TextLink } from "@/components/ui";
+import { Field } from "@/components/fields";
+import { AuthCard, SubmitButton, TextLink } from "@/components/ui";
 import { forgotPasswordAction, type ForgotPasswordState } from "@/features/auth/actions";
 
 /** Always the same answer once sent, so the page never reveals who has an account. */

@@ -8,7 +8,8 @@ import { ChangeSubdomainDialog } from "./change-subdomain-dialog";
 import { ReadOnlyValue } from "./read-only-value";
 import { RenameSenderDialog } from "./rename-sender-dialog";
 import { TimezoneField } from "./timezone-field";
-import { Field, inAppFieldsClass, Notice, smallButtonClass, SubmitButton } from "./ui";
+import { Field } from "./fields";
+import { Notice, smallButtonClass, SubmitButton } from "./ui";
 import { useSettingsForm } from "./use-settings-form";
 
 /** values: the name and timezone as they are stored. domain: what subdomains sit under, e.g. chatnow.help. dataRegion: its name on screen. timezones: the IANA names to offer. email: the owner's. subdomainChangeableOn: "23 Jan 2027" when the subdomain can't be changed until then (#152). */
@@ -73,9 +74,10 @@ export function WorkspaceSettingsForm({
     <div className="max-w-140">
       {/* Always on the page, so a screen reader announces the message when it appears, each time. */}
       <div role="status">{state.saved && answered && !pending && <Notice tone="success">Changes saved</Notice>}</div>
-      <form ref={form} action={formAction} onSubmit={submit} noValidate className={`flex flex-col gap-5 ${inAppFieldsClass}`}>
+      <form ref={form} action={formAction} onSubmit={submit} noValidate className="flex flex-col gap-5">
         <Field
           label="Workspace name"
+          fieldSize="app"
           id={`${formId}-name`}
           name="workspaceName"
           autoComplete="organization"
@@ -100,6 +102,7 @@ export function WorkspaceSettingsForm({
         </ReadOnlyValue>
         <TimezoneField
           id={`${formId}-timezone`}
+          fieldSize="app"
           timezones={timezones}
           value={timezone}
           onChange={setTimezone}

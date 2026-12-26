@@ -10,7 +10,8 @@ import { useId, useRef, useState, useSyncExternalStore, useTransition, type Form
 import { addMessageAction } from "@/features/tickets/actions";
 import { takeSampleSheet } from "@/features/tickets/sample-sheet";
 import { closeSheetOf, SideSheet } from "./side-sheet";
-import { outlineButtonClass, SubmitButton, TextAreaField } from "./ui";
+import { TextAreaField } from "./fields";
+import { outlineButtonClass, SubmitButton } from "./ui";
 
 /**
  * Whether this sheet is the one to open. It asks the browser once, when it first appears on the page, and keeps the
