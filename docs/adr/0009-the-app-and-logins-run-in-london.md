@@ -8,6 +8,7 @@ Running each workspace's app in its own data region was the other way, and it is
 
 - Vercel's functions run in London (`lhr1`) for every workspace.
 - The accounts database (logins, sessions, workspaces, sign-in history, the map from workspace to database) is in London. The existing test logins are copied across.
+- It has a Neon project of its own (`DATABASE_URL`), beside the one per region for workspace databases (`EU_DATABASE_URL`, `UK_DATABASE_URL`), so each preview still gets its own branch of it. How it was moved: [the guide](../runbooks/184-move-to-london.md).
 - It is done at the start of Release 3b, while only test data exists.
 - Workspace databases, files and email stay in each workspace's own region ([ADR 0002](0002-a-database-per-workspace.md), [ADR 0008](0008-amazon-for-email-and-files.md)).
 

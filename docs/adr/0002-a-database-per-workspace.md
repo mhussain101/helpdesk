@@ -11,7 +11,7 @@ Each workspace's customer data (customers, tickets, messages, history, and every
 
 ## The decision
 
-- **The accounts database** (Neon, Frankfurt) holds logins and sessions (ADR-0001, amended: one email belongs to one workspace), workspaces and their addresses, unfinished sign-ups, sign-in audit rows and rate-limit counts. It also holds a map from each workspace to its region and database.
+- **The accounts database** (Neon, London since [ADR 0009](0009-the-app-and-logins-run-in-london.md)) holds logins and sessions (ADR-0001, amended: one email belongs to one workspace), workspaces and their addresses, unfinished sign-ups, sign-in audit rows and rate-limit counts. It also holds a map from each workspace to its region and database.
 - **Workspace databases** sit in **one Neon project per region**, one database per workspace, made with `CREATE DATABASE` on that project's connection. No Neon API key and no new service.
 - A workspace gets its database **when its email is verified**. Unfinished sign-ups never get one, so the 7-day cleanup never drops a database and fake sign-ups can't use them up. Workspaces made before this change get theirs on first use, in the EU region.
 - Staff are referred to in workspace databases by their login ID. There is no foreign key across databases.
@@ -23,7 +23,7 @@ Each workspace's customer data (customers, tickets, messages, history, and every
 ## Consequences
 
 - Leak tests become routing tests: a session for one workspace must never reach another workspace's database, and an ID from another workspace still answers 404 (400 in a form).
-- Only the workspace's own data is stored in its region. Logins, sign-in audit rows and the workspace map stay in Frankfurt. The app runs in Vercel's `fra1`, and email goes through Resend in Ireland. The privacy page and DPA must say so before go-live.
+- Only the workspace's own data is stored in its region. Logins, sign-in audit rows and the workspace map are in London, whatever the region, and the app runs there, in Vercel's `lhr1` ([ADR 0009](0009-the-app-and-logins-run-in-london.md)); email goes through Resend in Ireland. The privacy page and DPA must say so before go-live.
 - A workspace in a far region pays for the distance on every query: London is about 15 ms from Frankfurt, US East about 90 ms. So Release 12 adds an app region near each new data region.
 - Setting up each region is an owner task: create the Neon project there and add its connection string to Vercel. A deploy without every offered region's connection fails, so its data can never go to another region instead.
 - The sign-up panel line "Your data hosted **in the EU**" became "Your data stored **in the EU or UK**" when the region picker shipped (#94).

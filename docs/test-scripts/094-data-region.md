@@ -8,8 +8,10 @@ the workspace's database there, and no screen shows or changes it afterwards. Wo
 The sign-up panel says "Your data stored **in the EU or UK**" (TC-50-01).
 
 On Vercel, UK databases are in the London Neon project, reached with `UK_DATABASE_URL`; a preview's are on its own
-branch there, as in Frankfurt. A deployment without that setting, or with it pointing at Frankfurt's server, stops
-while building, so UK data never goes to the EU instead. Locally a UK workspace is a folder in `.data/workspaces-uk`.
+branch there, as in Frankfurt. EU databases are in the Frankfurt project, reached with `EU_DATABASE_URL` (#184). A
+deployment without either setting, or with the UK one pointing at Frankfurt's server, stops while building, so data never
+goes to the other region instead. The logins and the workspace directory are in a third project, the accounts project
+(London; until the move in #184 is done, they are in the Frankfurt project). Locally a UK workspace is a folder in `.data/workspaces-uk`.
 
 The integration tests cover the rest: any other region is refused with "Choose a data region from the list" and
 creates nothing; a sign-up with an email that already has an account keeps its region when changed to a new address;
@@ -42,16 +44,16 @@ Afterwards set the time zone back.
 ## TC-94-02 — On a preview, a UK workspace's database is on the preview's own London branch
 Type: Manual only
 
-Preconditions: Owner only, with access to both Neon projects. The PR's Vercel preview. A fresh address you can read, e.g.
+Preconditions: Owner only, with access to the Neon projects. The PR's Vercel preview. A fresh address you can read, e.g.
 qa+r{N}-tc9402@<test mailbox>.
 
 Steps:
 1. On the preview, sign up with the address, subdomain qa-r{N}-tc9402 and "UK (London)" as the data region. Open the
    emailed link and go through "Set up your helpdesk" to the inbox.
-2. In Neon, open the Frankfurt project, choose the preview's branch (`preview/<git branch>`) and, in its SQL Editor on
+2. In Neon, open the accounts project, choose the preview's branch (`preview/<git branch>`) and, in its SQL Editor on
    `neondb`, run
    `select o.slug, o.data_region, d.region, d.database_name from organization o join workspace_database d on d.workspace_id = o.id where o.slug = 'qa-r{N}-tc9402';`
-3. Open that branch's Databases tab.
+3. Open the Frankfurt project, choose its branch with the same name, and open its Databases tab.
 4. Open the London project, choose its branch with the same name, and open its Databases tab.
 5. In the London project, open the `main` branch's Databases tab.
 
@@ -61,11 +63,11 @@ doesn't list that database. Step 4 lists it. Step 5 doesn't.
 ## TC-94-03 — A workspace from before this ticket still opens, in EU
 Type: Manual only
 
-Preconditions: Owner only, with access to the Frankfurt Neon project. The PR's Vercel preview, and the email and password
+Preconditions: Owner only, with access to the accounts Neon project. The PR's Vercel preview, and the email and password
 of an owner whose workspace was made before this PR (the preview's branch holds a copy of production's accounts).
 
 Steps:
 1. On the preview, sign in as that owner and open the inbox.
-2. In Neon, on the preview's Frankfurt branch, run TC-94-02's query on `neondb` with their subdomain.
+2. In Neon, on the preview's branch in the accounts project, run TC-94-02's query on `neondb` with their subdomain.
 
 Expected: Step 1 opens the inbox with its tickets as before. Step 2 shows one row with `eu` twice.

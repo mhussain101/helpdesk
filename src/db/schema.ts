@@ -157,7 +157,7 @@ export const invitation = pgTable(
 // The workspace directory (ADR-0002, #75): where each workspace's own database is. One row per workspace, written
 // once its database is made and migrated (at email verification, or on first use for older workspaces). Unfinished
 // sign-ups have none. region: "eu" for now. databaseName: its name on that region's Postgres; the connection itself
-// comes from the environment (DATABASE_URL for EU), never from this row, so a preview can't reach production.
+// comes from the environment (EU_DATABASE_URL for EU), never from this row, so a preview can't reach production.
 // No cascade: deleting a workspace that has a database must not leave that database behind unnoticed.
 export const workspaceDatabase = pgTable("workspace_database", {
   workspaceId: text("workspace_id")

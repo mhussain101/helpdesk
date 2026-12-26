@@ -125,7 +125,7 @@ decisions are in `docs/DESIGN.md` ("The app (Release 2)") and change the points 
 **Data separation and region** (ADR-0002, replaces §4's shared database with row-level security)
 
 - Each workspace has its own database, made when its email is verified, in one Neon project per region. A shared
-  accounts database in Frankfurt keeps logins, workspaces, addresses, unfinished sign-ups, sign-in audit rows,
+  accounts database, in London since #184 (§1l), keeps logins, workspaces, addresses, unfinished sign-ups, sign-in audit rows,
   rate limits and the map from each workspace to its database.
 - **Data region** is chosen at sign-up: EU (Frankfurt) or UK (London) for now. The field says "Data region", with
   "Where your customers' conversations are stored. You can't change this later." under it. It is pre-selected
@@ -135,7 +135,7 @@ decisions are in `docs/DESIGN.md` ("The app (Release 2)") and change the points 
   from the list".
 - The promise is exactly what's true: a workspace's customers, tickets, messages and history are **stored** in
   its region. The sign-up panel line becomes "Your data stored **in the EU or UK**". Before go-live the privacy
-  page and DPA say that logins are stored, and the app runs, in the EU.
+  page and DPA say that logins are stored, and the app runs, in the UK *(§1l; was the EU)*.
 - The region picker ships after the workspace-database ticket and after #50. Before it merges, the owner creates
   the London Neon project and adds its connection string in Vercel.
 - The other Neon regions (US East in Virginia and Ohio, US West in Oregon, Singapore, Sydney, São Paulo) come in
@@ -1237,7 +1237,7 @@ What Resend and Vercel Blob allow was checked against their own documentation on
 - **EU workspaces**: their customers, tickets and files stay stored in Frankfurt and their email goes through
   Amazon in Frankfurt, and the app that reads them is in London, until Release 12 adds an app region near each data
   region. It is what UK workspaces had until now, the other way round.
-- **Owner**: set the app's region to London in Vercel, and add the London accounts database's connection string.
+- **Owner**: add the London accounts database's connection in Vercel. The app's region is set in `vercel.json` (#184).
 - **Amazon's raw copy of an incoming email is deleted after 7 days** *(round 3)*: long enough to recover email if
   something of ours breaks.
 - **Amazon's spam and virus verdicts are used from the day email moves** *(round 3; amends §1k "No automatic spam

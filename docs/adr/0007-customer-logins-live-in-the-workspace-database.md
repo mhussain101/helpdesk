@@ -4,7 +4,7 @@ A customer who signs in to a business's portal (Release 3, part 3c) has a login 
 
 The other way was to put customers in the accounts database beside staff, with one login system for everyone. We chose against it for three reasons:
 
-- a customer's email address and password are the business's customer data, and the promise is that this data is stored in the workspace's region (baseline §1d). The accounts database is in Frankfurt, whatever the region;
+- a customer's email address and password are the business's customer data, and the promise is that this data is stored in the workspace's region (baseline §1d). The accounts database is in one place, whatever the region (London, [ADR 0009](0009-the-app-and-logins-run-in-london.md));
 - the same email address must be able to be a customer of several businesses, and an agent of another, each with its own password (baseline §1g). In the accounts database one email is one login;
 - exporting or deleting a workspace stays one step: its customers' logins go with its database.
 
