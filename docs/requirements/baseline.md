@@ -22,7 +22,7 @@ These replace the older rules where they differ. Spec: GitHub issue #3.
 
 - **Password** (replaces D73): at least 10 characters, no character-type rules, refused if in Have I Been Pwned's leaked-password list ("This password has appeared in a data breach. Choose a different password"), checked before anything reveals whether the email has an account. Only a 5-character hash prefix leaves the server. The sign-up and reset pages list the length rule and tick it as it is met; the breach check is not listed as a rule (owner, 20 Dec).
 - **Lockout** (replaces D71): 5 wrong passwords in a row lock the account for **15 minutes**; an email is sent at each lock; a success or a reset restarts the count, a reset ends the lock. Per-IP limit: **20 failed sign-ins per 15 minutes**.
-- **Never reveal who has an account**: sign-up with a known email shows the normal holding page and emails "You already have an account"; password reset always says "If an account exists for that email, we've sent a link". Amends ADR-0001.
+- **Never reveal who has an account**: sign-up with a known email shows the normal holding page and emails "You already have an account"; password reset always says "If an account exists for that email, we've sent a link". Amends ADR-0001. *(Sign-up no longer looks an email up, so that email is removed: §1m. The reset answer stays.)*
 - **Workspace address**: TEN-01 rules plus a **maximum of 30 characters**; pre-filled from the workspace name, editable, live availability check. ~~On screen it's "workspace address", never "subdomain"~~ *("subdomain" on screen, §1g)*; a taken one shows ~~"That address is taken"~~ *"That subdomain is taken" (§1g)*. Reserved names add `dev`, `preview` and `staging` to TEN-01's list, kept for our own test sites: `admin, api, app, dev, help, mail, preview, staging, status, support, www`. Reserved and displayed in Release 1, serving pages from ~~Release 3~~ *Release 2 (§1g)*.
 - **Timezone** asked on sign-up (D74), browser's timezone pre-selected.
 - **Sessions**: staff stay signed in across browser restarts, signed out after 12 hours idle (D65 kept).
@@ -41,8 +41,8 @@ These replace the older rules where they differ. An **unfinished sign-up** is on
 - Offered to whoever sees "Send the email again": signed in, or in the browser that signed up. A "Change email address" button opens a page of its own: one email field with the same checks as sign-up, no password asked (D84), and a "Back" link. After a change the holding page shows the new address, a new email goes to it, and every earlier link stops working.
 - At most **3 changes** for the whole life of the unfinished sign-up. When they are used up the button goes and the page says "You've changed the address 3 times. To use another address, sign up again."
 - The limit of 3 emails a day counts **per address**: each new address starts its own count of 3 in 24 hours. Changing back to an earlier address continues that address's count.
-- **Changing to an address that already has an account** behaves like #6: the holding page shows the new address as usual, that address is emailed "You already have an account", and the unfinished sign-up stays as it was until it is deleted after 7 days.
-- **Changing away from an existing account's address** (the browser signed up with an email that already had an account, #6) must look exactly like a normal change, or the difference would reveal who has an account. So from Release 1b a sign-up with a known email keeps its form (workspace name, workspace address, timezone; the password only as a hash) and holds its workspace address from the first submit, so others see "That address is taken". A change to a new address then creates the sign-up for that address, as if it had been the original. Amends #6 and ADR-0001.
+- **Changing to an address that already has an account** behaves like #6: the holding page shows the new address as usual, that address is emailed "You already have an account", and the unfinished sign-up stays as it was until it is deleted after 7 days. *(Removed, §1m: it is an ordinary change.)*
+- **Changing away from an existing account's address** (the browser signed up with an email that already had an account, #6) must look exactly like a normal change, or the difference would reveal who has an account. So from Release 1b a sign-up with a known email keeps its form (workspace name, workspace address, timezone; the password only as a hash) and holds its workspace address from the first submit, so others see "That address is taken". A change to a new address then creates the sign-up for that address, as if it had been the original. Amends #6 and ADR-0001. *(Removed, §1m: the kept form goes.)*
 
 **Holding-page limit per IP (D87)**
 
@@ -126,16 +126,20 @@ decisions are in `docs/DESIGN.md` ("The app (Release 2)") and change the points 
 
 - Each workspace has its own database, made when its email is verified, in one Neon project per region. A shared
   accounts database in Frankfurt keeps logins, workspaces, addresses, unfinished sign-ups, sign-in audit rows,
-  rate limits and the map from each workspace to its database.
+  rate limits and the map from each workspace to its database. *(Replaced, §1m: no accounts database. Staff
+  logins are in the workspace's database, the map is the workspace list in the main database, and the rest is in
+  a region database.)*
 - **Data region** is chosen at sign-up: EU (Frankfurt) or UK (London) for now. The field says "Data region", with
-  "Where your customers' conversations are stored. You can't change this later." under it. It is pre-selected
-  from the browser's timezone (Europe/London picks UK, anything else EU) and can be changed before submitting.
+  ~~"Where your customers' conversations are stored. You can't change this later."~~ under it *(new line, §1m)*.
+  It is pre-selected ~~from the browser's timezone (Europe/London picks UK, anything else EU)~~ *(from the visitor's
+  country, or not at all: §1m)* and can be changed before submitting.
   Workspaces made before it are EU. No change of region on screen; a move is an operator runbook.
   *(owner, 24 Dec)* It is the last field, after Timezone. A region that isn't on the list: "Choose a data region
   from the list".
 - The promise is exactly what's true: a workspace's customers, tickets, messages and history are **stored** in
   its region. The sign-up panel line becomes "Your data stored **in the EU or UK**". Before go-live the privacy
-  page and DPA say that logins are stored, and the app runs, in the EU.
+  page and DPA say ~~that logins are stored, and the app runs, in the EU~~ *that the app runs in London, and what
+  passes through it (§1m)*.
 - The region picker ships after the workspace-database ticket and after #50. Before it merges, the owner creates
   the London Neon project and adds its connection string in Vercel.
 - The other Neon regions (US East in Virginia and Ohio, US West in Oregon, Singapore, Sydney, São Paulo) come in
@@ -402,8 +406,10 @@ Answers to `docs/research/zendesk/admin-center.md` §6, and the last contradicti
   sets how long data is kept, handles billing, adds or removes admins, transfers ownership, deletes the workspace,
   downloads all its data and grants the operator access. Admins see the owner's settings read-only, except the
   workspace's time zone and Delete workspace (§1f), which they don't see.
-- **One email belongs to one workspace**, whether owner, admin or agent (amends ADR-0001). An admin who invites an
-  email already used in another workspace isn't told; that person is emailed that they need a different address.
+- ~~**One email belongs to one workspace**, whether owner, admin or agent (amends ADR-0001). An admin who invites an
+  email already used in another workspace isn't told; that person is emailed that they need a different address.~~
+  *(Dropped, §1m and ADR-0010: a staff login belongs to one workspace, and the same email in two workspaces is two
+  logins.)*
 
 **Subdomain** (replaces "workspace address", §1a and §1c)
 
@@ -417,7 +423,8 @@ Answers to `docs/research/zendesk/admin-center.md` §6, and the last contradicti
 - "Sign in" on `chatnow.help` asks for the subdomain: a field with a read-only ".chatnow.help" after it, then the
   agent sign-in page of that subdomain. Under the field, **"Forgot your subdomain?"** opens a page titled "Send
   reminder": "Fill in your email below and we'll send you a quick reminder of the unique web address you chose when
-  setting up your account.", a work email field and a "Remind me" button. The email names their subdomain.
+  setting up your account.", a work email field and a "Remind me" button. The email names their subdomain
+  *(or each of them, §1m)*.
 - The reminder page always answers "If that email has a workspace, we've sent a reminder" (never reveal who has an
   account, §1a). It covers agents, admins and owners, not customers.
 - Until Release 3 a subdomain opens the agent sign-in page, or the inbox for someone already signed in.
@@ -1225,19 +1232,22 @@ What Resend and Vercel Blob allow was checked against their own documentation on
   90 days.
 - **ChatNow's own emails come from `chatnow.help`** *(owner, round 5)*, as now (`accounts@chatnow.help`), with no
   region in the address. Emails to staff about tickets carry the customer's message, so they go through the
-  workspace's own region; sign-in emails go through London, where the logins are *(round 6)*.
+  workspace's own region; sign-in emails go through ~~London, where the logins are *(round 6)*~~ *the login's own
+  region, where the logins now are (§1m)*.
 
 **The app and the logins run in London** *(owner, rounds 5 and 6; amends ADR-0002; ADR-0009)*
+*(Changed the same day, §1m: the app runs in London, and the logins are stored in each workspace's data region.)*
 
 - **The app runs in the UK**, for every workspace: Vercel's free plan runs an app in one region only, and its paid
   plan sends a visitor to the nearest region, not to their workspace's.
-- **The accounts database moves to London with it**: logins, workspaces and sign-in history. Only test logins
-  exist; they are copied across, so no test workspace is lost.
+- ~~**The accounts database moves to London with it**: logins, workspaces and sign-in history. Only test logins
+  exist; they are copied across, so no test workspace is lost.~~ *(§1m.)*
 - **Now**, as a small ticket of its own at the start of 3b, while only test data exists.
 - **EU workspaces**: their customers, tickets and files stay stored in Frankfurt and their email goes through
   Amazon in Frankfurt, and the app that reads them is in London, until Release 12 adds an app region near each data
   region. It is what UK workspaces had until now, the other way round.
-- **Owner**: set the app's region to London in Vercel, and add the London accounts database's connection string.
+- **Owner**: ~~set the app's region to London in Vercel, and add the London accounts database's connection
+  string.~~ *(Nothing for #184: the region is set in `vercel.json`. The main database comes with §1m's tickets.)*
 - **Amazon's raw copy of an incoming email is deleted after 7 days** *(round 3)*: long enough to recover email if
   something of ours breaks.
 - **Amazon's spam and virus verdicts are used from the day email moves** *(round 3; amends §1k "No automatic spam
@@ -1523,6 +1533,111 @@ support addresses `support@acme.com` and `billing@acme.com`), the owner Priya Sh
   customers still come from acme@uk.mail.chatnow.help." then "You can add it again at any time."; the button "Open
   email settings".
 - **Browser tab titles**: "Your details · Acme", "Details saved · Acme", "This link no longer works · Acme".
+
+## 1m. Logins in each workspace's data region (grilling, 26 Dec 2026)
+
+These replace §1a to §1l where they differ. The owner changed the design while reviewing #209 (the decisions comment
+on issue #184), and the grilling the same day took three rounds; nothing is left open. Why, and the ways turned
+down: ADR-0010. The spec and its tickets come next; #184 itself is now only "The app runs in London".
+
+**Where logins are stored** *(owner, in #184's comment and round 1)*
+
+- **A staff login is stored in its workspace's own database**, in that workspace's data region: email, password,
+  sessions, lockout, reset links, role and sign-in history. So are the workspace's name and settings (timezone, team
+  size, sender name, the "Powered by" switch) and each person's onboarding answers and ticket-email switch.
+- **The main database** is ChatNow's own, in London, in a Neon project of its own. It holds the **workspace list**
+  (each workspace's ID, subdomain, data region, database name and the date it was made), the subdomains held by
+  unfinished sign-ups (the subdomain and a date, no email) and old subdomains for their 90 days. Nothing in it names
+  a person. No workspace's staff or customers reach it.
+- **A region database** in each data region, shared by that region's workspaces (the default database of the
+  region's Neon project): unfinished sign-ups for their 7 days (email, password as a hash, workspace name, timezone),
+  the list of verified staff emails with their workspace, and the counts below.
+- **The app runs in London for now**, for every workspace (ADR-0009). Until the next step an EU password and every
+  EU page pass through it; they are stored in, and checked against, the EU workspace's database. The privacy page
+  says so before go-live.
+- **No region is hard-coded.** The regions are one list: an entry has the region's code (`eu`, `uk`), its label,
+  the countries it is suggested for, its database connection and its mail domain. Adding a region is adding an entry
+  and its database.
+
+**One email, several workspaces** *(round 2; replaces §1g "One email belongs to one workspace" and ADR-0001)*
+
+- **A staff login belongs to one workspace. The same email in two workspaces is two logins**, each with its own
+  password, lockout and sign-in history, as customer logins are.
+- Signing up with an email that already has a workspace makes a second workspace. Inviting someone who works at
+  another business works like any invitation.
+- **Removed**: the "You already have an account" email, the kept sign-up form and the holding page's special case
+  for an address that has an account (#6, #42, #44; §1a, §1b). Sign-up looks no email up, so there is nothing to
+  reveal. Password reset still answers "If an account exists for that email, we've sent a link".
+- Nothing limits how many workspaces one verified email can open, beyond the limits already there (3 emails a day
+  per address, and per IP).
+
+**Signing up, signing in and the emailed links**
+
+- Sign-up creates the unfinished sign-up in the region database of the region picked, and holds its subdomain in
+  the main database. The workspace's database is made when the email is verified, as before (§1d); the login then
+  moves into it and leaves the region database.
+- The verification link and the holding page's cookie carry the region's code. Every other emailed link (reset,
+  lockout, reminder) is already at the person's own subdomain.
+- At `acme.chatnow.help`, sign-in looks up "acme" in the workspace list, then checks the password and keeps the
+  session in Acme's database. "Sign in" on the root site asks for the subdomain, as now.
+- **Sign-in emails** (verification, reset, lockout, the reminder) go through Amazon in the login's own region, still
+  from `accounts@chatnow.help` *(replaces §1l "through London")*. Resend as now until the switch-over (#191). Owner:
+  `chatnow.help` is verified for sending in Frankfurt as well as London (#188).
+
+**"Forgot your subdomain?"** *(rounds 2 and 3)*
+
+- It stays, on the root site. It looks in every region's list of verified staff emails.
+- **One email per region**: each region that finds the address sends its own reminder, through its own Amazon, and
+  counts it against that region's limit (a one-minute wait, 3 in 24 hours). Someone with helpdesks in both regions
+  gets two emails.
+- With one helpdesk in a region the email is as now. **With several**, the subject is "Your helpdesks' addresses"
+  and the email reads: "You asked for a reminder of your helpdesk's address. This email address signs in at 2
+  helpdesks." then, for each, A to Z by subdomain, its address on one line (`acme.chatnow.help`) and "Sign in:" with
+  its link on the next; then "If this wasn't you, you can ignore this email. Nothing has changed."
+- The page's answer stays "If that email has a workspace, we've sent a reminder".
+
+**The per-IP limits** *(rounds 1 and 2)*. The numbers don't change.
+
+- **In the region database**, one count per IP address across that region's workspaces: failed sign-ins, the
+  holding page's presses (the sign-up's region is known) and web form sends.
+- **In the main database**: "Forgot your subdomain?" presses, the only count with no region. The IP address is
+  stored scrambled with a secret key, so it can't be read back, and the row is deleted within the hour.
+
+**The "Data region" menu on sign-up** *(rounds 1 and 3; replaces §1d's timezone rule)*
+
+- It is pre-selected from the visitor's country, which Vercel reports from their IP address. Each region names the
+  countries it is suggested for. **UK**: United Kingdom, Isle of Man, Jersey, Guernsey, Gibraltar. **EU**: the 27 EU
+  countries, plus Iceland, Liechtenstein, Norway and Switzerland.
+- **Any other country, or none**: nothing is pre-selected. The menu's first line reads "Choose a data region" and the
+  person must pick; submitting without one shows "Choose a data region from the list" (§1d).
+- The line under the field: "Where your customers' conversations and your team's sign-in details are stored. You
+  can't change this later." The panel line "Your data stored **in the EU or UK**" stays.
+- The region is fixed after sign-up, as now.
+
+**Today's test logins** *(rounds 1 and 2)*
+
+- A one-off script moves every login into its own workspace's database, EU ones too, with its sign-in history, and
+  shows the row counts on both sides. No test workspace is lost.
+- A verified workspace with no database yet gets one made by the move. Sign-ups still unfinished at that moment are
+  deleted. Everyone signs in again once. The old accounts database in Frankfurt ends up holding no logins.
+
+**#184 and #209** *(round 1)*
+
+- #184 becomes "The app runs in London": `vercel.json` and its one test case. The copy script, its guide and the
+  separate EU connection leave PR #209 and come back with this section's tickets.
+- This section is built now, at the start of 3b, while only test data exists. #188 doesn't wait for it: it reads the
+  region from the workspace.
+
+**The next step, not in this spec** *(owner, in #184's comment and round 2)*
+
+- A copy of the app in each data region, starting with the EU. Staff still go straight to `acme.chatnow.help` and its
+  own sign-in page; the root site is ChatNow's own (the landing page, sign-up, later the operator's pages) and nobody
+  passes through it to reach a workspace. How `acme.chatnow.help` reaches the right copy is chosen then, after trying
+  whether one Vercel project can forward requests to another.
+- A region far from London is offered only together with an app copy near it (Release 12).
+
+**Names** *(rounds 2 and 3; in `CONTEXT.md`)*: staff login, root site, workspace list, main database, region
+database. "Accounts database" names nothing current.
 
 ---
 

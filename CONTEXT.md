@@ -26,21 +26,33 @@ _Avoid_: Staff (on screen), user
 The short name the owner picks at sign-up that identifies their workspace on the web (the `acme` in `acme.<domain>`), where its agents work and its customers get help; unique across the product, never reused while held.
 _Avoid_: Workspace address (its name until 21 Dec 2026, still in older text and code), slug (in product talk), URL
 
+**Root site**:
+ChatNow's own site at the product's bare domain (`chatnow.help`): the landing page, sign-up, and help for staff who don't know their subdomain. Nobody works there: staff and customers use their workspace's subdomain.
+_Avoid_: Front door, main site, home page
+
 **Unfinished sign-up**:
 A sign-up whose email address has not been verified yet: the person, their workspace (holding its subdomain) and their owner membership, waiting on the emailed link.
 _Avoid_: Pending account, unverified user (in product talk)
 
 **Staff member**:
-Any owner, admin or agent, when all three are meant. Each has one login, belonging to one workspace.
+Any owner, admin or agent, when all three are meant. Each has one staff login, for their own workspace; a person who works for two businesses is a staff member of each.
 _Avoid_: User (too broad: customers are users too), agent (a specific role)
+
+**Staff login**:
+A staff member's email and password for one workspace, kept in that workspace's database, in its data region. The same email in two workspaces is two logins, and neither is a customer login.
+_Avoid_: Account, user
 
 **Organisation**:
 A company that customers belong to, grouped by their email domain, inside one workspace.
 _Avoid_: Company, workspace
 
 **Data region**:
-Where a workspace's own data (its customers, tickets, messages and history) is stored, chosen at sign-up and fixed after it. EU or UK for now.
+Where a workspace's own data is stored: its customers, tickets, messages and history, and its staff's logins. Chosen at sign-up and fixed after it. EU or UK for now.
 _Avoid_: Region (alone, when it could mean where the app runs), location
+
+**Workspace list**:
+ChatNow's own record of every workspace: its subdomain, its data region and where its database is. It says nothing about a person.
+_Avoid_: Workspace directory (the code's name for it), accounts database
 
 ### Tickets and customers
 
@@ -131,4 +143,4 @@ _Avoid_: Knowledge request, ticket
 - "Dashboard" is not a screen staff have: every staff member lands in the inbox, which shows each ticket with its assignee. The word is kept for the reports dashboard (Release 11) and the operator dashboard on the product's own site.
 - "Suspended" describes a **customer**, never a message. A message that is waiting is **held**. Older text says "suspended queue" for the Held list.
 - "Spam" is two things. **Mark as spam** is a staff member's action on a ticket: it deletes the ticket and suspends its customer, and holds nothing. A message **held as spam** is an email the mail service judged spam on arrival.
-- "Database" alone is ambiguous: say **accounts database** (shared: logins, workspaces, addresses) or **workspace database** (one per workspace, ADR-0002).
+- "Database" alone is ambiguous: say **main database** (ChatNow's own: the workspace list, and nothing about a person), **region database** (one per data region, shared by its workspaces: unfinished sign-ups, the list of verified staff emails, and limit counts) or **workspace database** (one per workspace: its customers, tickets and staff logins, ADR-0002, ADR-0010). "Accounts database" was the shared one that held every staff login; nothing current has that name.

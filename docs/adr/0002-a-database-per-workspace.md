@@ -2,6 +2,8 @@
 
 *Amended 26 Dec 2026: the app and the accounts database run in London, not Frankfurt ([ADR 0009](0009-the-app-and-logins-run-in-london.md)), and email goes through Amazon in the workspace's own region, not Resend ([ADR 0008](0008-amazon-for-email-and-files.md)).*
 
+*Amended again 26 Dec 2026: there is no accounts database any more. Staff logins are stored in the workspace's database, and what was shared is split between a main database and a region database per data region ([ADR 0010](0010-staff-logins-live-in-the-workspace-database.md)). See "Amended 26 Dec 2026" at the end.*
+
 Each workspace's customer data (customers, tickets, messages, history, and everything later releases add to them) lives in a Postgres database of its own. One shared **accounts database** keeps what must be shared across workspaces. This replaces the shared database with `workspace_id` and row-level security that baseline §4 asked for (TEN-02, D2). The owner chose it at the Release 2 grilling (21 Dec 2026). It is worth the extra running cost for four reasons:
 
 - a bug in our code can't show one business's tickets to another;
@@ -27,3 +29,14 @@ Each workspace's customer data (customers, tickets, messages, history, and every
 - A workspace in a far region pays for the distance on every query: London is about 15 ms from Frankfurt, US East about 90 ms. So Release 12 adds an app region near each new data region.
 - Setting up each region is an owner task: create the Neon project there and add its connection string to Vercel. A deploy without every offered region's connection fails, so its data can never go to another region instead.
 - The sign-up panel line "Your data hosted **in the EU**" became "Your data stored **in the EU or UK**" when the region picker shipped (#94).
+
+## Amended 26 Dec 2026 (logins in each workspace's data region)
+
+[ADR 0010](0010-staff-logins-live-in-the-workspace-database.md) changes these points above:
+
+- **The accounts database goes.** A workspace database also holds its staff's logins, sessions and sign-in history, and the workspace's name and settings. The map from each workspace to its region and database is the workspace list, in the **main database** in London, which holds nothing about a person. Unfinished sign-ups and the rate-limit counts are in a **region database** in each data region.
+- **Staff in a workspace database** are its own rows, so they can be real foreign keys.
+- **A workspace still gets its database when its email is verified.** Until then its sign-up waits in the region database, and its subdomain is held in the main database.
+- **Regions are one list.** Nothing in the code names EU or UK outside it, and adding a region is adding an entry and its database.
+- **What is stored in the region** is now the workspace's own data and its staff's logins. The app still runs in London ([ADR 0009](0009-the-app-and-logins-run-in-london.md)).
+- **A far region** comes only together with a copy of the app near it.

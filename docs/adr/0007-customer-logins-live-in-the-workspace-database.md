@@ -1,5 +1,7 @@
 # Customer logins live in the workspace's database
 
+*Amended 26 Dec 2026: staff logins now live in the workspace's database too ([ADR 0010](0010-staff-logins-live-in-the-workspace-database.md)), and there is no accounts database. Below, "staff logins, which stay in the shared accounts database" and the reasons that compare with it describe the day this was written. The decision stands: a customer login is the workspace's own, and staff and customer logins remain two systems with separate cookies and rules.*
+
 A customer who signs in to a business's portal (Release 3, part 3c) has a login that belongs to that one workspace. It is stored in that workspace's own database, in its data region, and has nothing to do with staff logins, which stay in the shared accounts database ([ADR 0001](0001-one-staff-login-across-workspaces.md), [ADR 0002](0002-a-database-per-workspace.md)). The owner chose it at the Release 3 grilling (24 Dec 2026).
 
 The other way was to put customers in the accounts database beside staff, with one login system for everyone. We chose against it for three reasons:
