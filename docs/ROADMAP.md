@@ -14,7 +14,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [x] Next.js app deployed on Vercel at a real URL (https://chatnow.help), with a landing page
 - [ ] CI (lint, typecheck, unit test, build) required on `main` (CI runs on every PR; *required* needs GitHub Pro or a public repo)
 - [x] Drizzle set up with a first migration (auth + workspace tables); PGlite locally and in CI
-- [x] Neon connected on Vercel (Frankfurt, functions in `fra1`; the app and the logins moved to London in #184)
+- [x] Neon connected on Vercel (Frankfurt, functions in `fra1`)
 - [x] Sign up (email, password, workspace name) → lands on an **empty inbox page** showing the workspace name
 - [x] Sign in / sign out
 - [x] One Playwright smoke test: sign up → see empty inbox
@@ -100,7 +100,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 *Spec: issue #183. Tickets #184–#207, in the build order of baseline §1l. The screens and wording were decided in a design session on 26 Dec: `docs/DESIGN.md` "Release 3b screens", and baseline §1l "Design session for 3b's screens" and "Wording for part 3b".*
 *Can start at once: #184, #185.*
 
-- [x] #184 The app and the logins move to London (§1l, ADR-0009). *Owner: in Neon, create the London accounts database. When the change is on production: run the copy and replace the accounts database's connection string in Vercel, following the PR's guide.*
+- [x] #184 The app runs in London (§1l, §1m, ADR-0009).
 - [ ] #185 Suspend a customer and lift the suspension (§1e, §1k, §1l).
 - [ ] #186 What a suspended customer sends is held (EML-04, §1l). *After #185.*
 - [ ] #187 Mark as spam (§1k, §1l). *After #186.*
@@ -228,6 +228,6 @@ Also after go-live, online seller integrations (added 24 Dec; not grilled yet). 
 | --- | --- | --- |
 | Product name and domain | Decided (24 Dec, baseline §1k) | **ChatNow** on `chatnow.help`. "Axon" was considered and dropped (trademark risk). |
 | Owner must set up two-factor before first use? | Decided | No. Two-factor arrives for everyone in Release 4. |
-| Hosting region | Decided (26 Dec, baseline §1l) | The app and the logins in London (ADR-0009). Workspace data in EU or UK, chosen at sign-up (ADR-0002), with its email through Amazon in the same region (ADR-0008). The app runs in `lhr1` and the logins are in London since #184. Until #191, email goes through Resend. |
+| Hosting region | Decided (26 Dec, baseline §1l) | The app and the logins in London (ADR-0009). Workspace data in EU or UK, chosen at sign-up (ADR-0002), with its email through Amazon in the same region (ADR-0008). Until Release 3b ships: Vercel `fra1`, Neon Frankfurt, Resend. |
 | Pricing | Go-live release grilling | Not needed before it |
 | Chat open questions (baseline §8, items 5–7) | Decided (22 Dec, baseline §1h) | |

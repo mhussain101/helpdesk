@@ -8,10 +8,9 @@
 //
 // Where the databases are, per environment (serversFromEnv):
 // - Vercel, production and previews: on the region's Postgres, made with CREATE DATABASE. EU is the Neon project
-//   EU_DATABASE_URL points at (Frankfurt, #184), UK the one UK_DATABASE_URL points at (London, #94). The accounts
-//   database has a project of its own (DATABASE_URL). A preview's are its own Neon branch in each, so it only ever
-//   reaches those branches' databases. No connection string is stored in the map. A region without its connection
-//   stops the deploy: its data never goes to another region instead.
+//   DATABASE_URL already points at (Frankfurt), UK the one UK_DATABASE_URL points at (London, #94). A preview's are
+//   its own Neon branch in each, so it only ever reaches those branches' databases. No connection string is stored
+//   in the map. A region without its connection stops the deploy: its data never goes to another region instead.
 // - A laptop or CI: one PGlite folder per workspace, in .data/workspaces (EU) and .data/workspaces-uk.
 // - Tests: memoryServer(), PGlite in memory.
 //
@@ -172,8 +171,6 @@ export function memoryServer() {
   } satisfies DatabaseServer & Record<string, unknown>;
 }
 
-const inFrankfurt = (url: string) => new URL(url).hostname.includes(".eu-central-1.");
-
 /**
  * Each region's database server in this environment. On a real Postgres every region needs its own connection, so a
  * deploy without one fails (scripts/migrate.mts) rather than a sign-up later.
@@ -187,17 +184,11 @@ export function serversFromEnv(env: Record<string, string | undefined>, cwd = pr
       uk: pgliteFolderServer(path.join(cwd, ".data", "workspaces-uk")),
     };
   }
-  // Until the accounts database has moved to London (#184, docs/runbooks/184-move-to-london.md), DATABASE_URL is the
-  // Frankfurt project, which also holds the EU workspaces. Once it isn't, EU needs its own setting.
-  const eu = env.EU_DATABASE_URL
-    ? { url: env.EU_DATABASE_URL, adminUrl: env.EU_DATABASE_URL_UNPOOLED || env.EU_DATABASE_URL }
-    : inFrankfurt(url) && { url, adminUrl: env.DATABASE_URL_UNPOOLED || url };
-  if (!eu) throw new Error("EU_DATABASE_URL is not set. Connect the Frankfurt Neon project to this Vercel project with the prefix EU.");
   const ukUrl = env.UK_DATABASE_URL;
   if (!ukUrl) throw new Error("UK_DATABASE_URL is not set. Connect the London Neon project to this Vercel project.");
-  if (sameServer(eu.url, ukUrl)) throw new Error("UK_DATABASE_URL is the EU server. It must be the London Neon project.");
+  if (sameServer(url, ukUrl)) throw new Error("UK_DATABASE_URL is the EU server (DATABASE_URL). It must be the London Neon project.");
   return {
-    eu: postgresServer(eu),
+    eu: postgresServer({ url, adminUrl: env.DATABASE_URL_UNPOOLED || url }),
     uk: postgresServer({ url: ukUrl, adminUrl: env.UK_DATABASE_URL_UNPOOLED || ukUrl }),
   };
 }

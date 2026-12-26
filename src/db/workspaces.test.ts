@@ -266,48 +266,22 @@ describe("where workspace databases are", () => {
   const euUrl = "postgresql://app:secret@ep-frankfurt-pooler.eu-central-1.aws.neon.tech/neondb";
   const ukUrl = "postgresql://app:secret@ep-london-pooler.eu-west-2.aws.neon.tech/neondb";
 
-  // The accounts database's own project, in London since #184.
-  const accountsUrl = "postgresql://app:secret@ep-accounts-pooler.eu-west-2.aws.neon.tech/neondb";
-  const unpooled = (url: string) => url.replace("-pooler", "");
-  const afterTheMove = {
-    VERCEL: "1",
-    DATABASE_URL: accountsUrl,
-    DATABASE_URL_UNPOOLED: unpooled(accountsUrl),
-    EU_DATABASE_URL: euUrl,
-    EU_DATABASE_URL_UNPOOLED: unpooled(euUrl),
-    UK_DATABASE_URL: ukUrl,
-    UK_DATABASE_URL_UNPOOLED: unpooled(ukUrl),
-  };
-
-  it("takes EU's server from EU_DATABASE_URL and UK's from UK_DATABASE_URL, apart from the accounts database (#184)", () => {
-    expect(Object.keys(serversFromEnv(afterTheMove)).sort()).toEqual(["eu", "uk"]);
-    // Each region's unpooled connection is held against its own pooled one, never the accounts database's.
-    expect(() => serversFromEnv({ ...afterTheMove, EU_DATABASE_URL_UNPOOLED: undefined })).not.toThrow();
-    expect(() => serversFromEnv({ ...afterTheMove, EU_DATABASE_URL_UNPOOLED: unpooled(accountsUrl) })).toThrow(/same server/);
-  });
-
-  it("until the accounts database moves, takes EU's server from DATABASE_URL while that is in Frankfurt (#184)", () => {
-    const beforeTheMove = { VERCEL: "1", DATABASE_URL: euUrl, DATABASE_URL_UNPOOLED: unpooled(euUrl), UK_DATABASE_URL: ukUrl };
-    expect(Object.keys(serversFromEnv(beforeTheMove)).sort()).toEqual(["eu", "uk"]);
-    expect(() => serversFromEnv({ ...beforeTheMove, DATABASE_URL_UNPOOLED: unpooled(ukUrl) })).toThrow(/same server/);
-  });
-
-  it("never puts EU data beside the accounts database in London: without EU_DATABASE_URL the deploy fails (#184)", () => {
-    expect(() => serversFromEnv({ ...afterTheMove, EU_DATABASE_URL: undefined })).toThrow(/^EU_DATABASE_URL is not set/);
+  it("takes EU's server from DATABASE_URL and UK's from UK_DATABASE_URL (#94)", () => {
+    expect(Object.keys(serversFromEnv({ VERCEL: "1", DATABASE_URL: euUrl, UK_DATABASE_URL: ukUrl })).sort()).toEqual(["eu", "uk"]);
   });
 
   it("refuses to start when a region's connection isn't set, so a deploy fails, naming the setting", () => {
     expect(() => serversFromEnv({ VERCEL: "1" })).toThrow(/DATABASE_URL is not set/);
-    expect(() => serversFromEnv({ VERCEL: "1", EU_DATABASE_URL: euUrl, UK_DATABASE_URL: ukUrl })).toThrow(/^DATABASE_URL is not set/);
-    expect(() => serversFromEnv({ ...afterTheMove, UK_DATABASE_URL: undefined })).toThrow(/^UK_DATABASE_URL is not set/);
-    expect(() => serversFromEnv({ DATABASE_URL: accountsUrl, EU_DATABASE_URL: euUrl })).toThrow(/^UK_DATABASE_URL is not set/);
+    expect(() => serversFromEnv({ VERCEL: "1", UK_DATABASE_URL: ukUrl })).toThrow(/^DATABASE_URL is not set/);
+    expect(() => serversFromEnv({ VERCEL: "1", DATABASE_URL: euUrl })).toThrow(/^UK_DATABASE_URL is not set/);
+    expect(() => serversFromEnv({ DATABASE_URL: euUrl })).toThrow(/^UK_DATABASE_URL is not set/);
   });
 
   it("refuses a UK connection that is the EU server, or an unpooled one to another server", () => {
-    expect(() => serversFromEnv({ ...afterTheMove, UK_DATABASE_URL: unpooled(euUrl) })).toThrow(/UK_DATABASE_URL.*EU/);
-    expect(() => serversFromEnv({ ...afterTheMove, UK_DATABASE_URL_UNPOOLED: ukUrl.replace("ep-london-pooler", "ep-production") })).toThrow(
-      /same server/,
-    );
+    expect(() => serversFromEnv({ DATABASE_URL: euUrl, UK_DATABASE_URL: euUrl.replace("-pooler", "") })).toThrow(/UK_DATABASE_URL.*EU/);
+    expect(() =>
+      serversFromEnv({ DATABASE_URL: euUrl, UK_DATABASE_URL: ukUrl, UK_DATABASE_URL_UNPOOLED: ukUrl.replace("ep-london-pooler", "ep-production") }),
+    ).toThrow(/same server/);
   });
 
   it("on a laptop, keeps both regions in folders of their own and never uses a UK connection", async () => {
