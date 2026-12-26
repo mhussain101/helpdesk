@@ -7,16 +7,16 @@ import { useEffect, useRef } from "react";
 import { deleteTicketAction, restoreTicketAction } from "@/features/tickets/actions";
 import { goneIn } from "@/features/tickets/labels";
 import type { DeletedTicket } from "@/features/tickets/tickets";
-import { dangerButtonClass, rowButtonClass, smallButtonClass } from "./ui";
+import { Button } from "./ui";
 import { useOnce } from "./use-once";
 
 /** Delete, in the open ticket's header. */
 export function DeleteButton({ id }: { id: string }) {
   const { busy, button } = useOnce(() => deleteTicketAction(id));
   return (
-    <button data-delete-ticket {...button} className={dangerButtonClass}>
-      {busy ? "Deleting" : "Delete"}
-    </button>
+    <Button data-delete-ticket {...button} look="danger" size="small" busy={busy} busyLabel="Deleting">
+      Delete
+    </Button>
   );
 }
 
@@ -66,9 +66,9 @@ export function DeletedBar({ id, deleted }: { id?: string; deleted: (Omit<Delete
 function UndoButton({ id }: { id: string }) {
   const { busy, button } = useOnce(() => restoreTicketAction(id));
   return (
-    <button {...button} className={smallButtonClass("outline")}>
-      {busy ? "Restoring" : "Undo"}
-    </button>
+    <Button {...button} look="outline" size="small" busy={busy} busyLabel="Restoring">
+      Undo
+    </Button>
   );
 }
 
@@ -80,8 +80,8 @@ export function RestoreButton({ id, href, describedBy }: { id: string; href: str
     router.push(href);
   });
   return (
-    <button {...button} aria-describedby={describedBy} className={rowButtonClass}>
-      {busy ? "Restoring" : "Restore"}
-    </button>
+    <Button {...button} look="outline" size="row" aria-describedby={describedBy} busy={busy} busyLabel="Restoring">
+      Restore
+    </Button>
   );
 }

@@ -9,7 +9,7 @@ import { PRIORITY_LABELS, STATUS_LABELS, statusChoices, type TicketPriority, typ
 import type { HeaderField } from "@/features/tickets/tickets";
 import { DeleteButton } from "./deleted-ticket";
 import { Field, SelectField } from "./fields";
-import { pageTitleClass, smallButtonClass, textButtonClass } from "./ui";
+import { Button, pageTitleClass } from "./ui";
 
 export type TicketHeaderProps = {
   id: string;
@@ -53,9 +53,9 @@ export function TicketHeader(props: TicketHeaderProps) {
           </p>
           {!editing && (
             <div className="flex shrink-0 items-center gap-2">
-              <button ref={editButton} type="button" onClick={() => setEditing(true)} className={textButtonClass}>
+              <Button ref={editButton} look="text" onClick={() => setEditing(true)}>
                 Edit
-              </button>
+              </Button>
               <DeleteButton id={id} />
             </div>
           )}
@@ -169,12 +169,12 @@ function SubjectForm({ id, subject, onDone }: { id: string; subject: string; onD
     <form onSubmit={save} onKeyDown={cancelOnEscape} noValidate className="flex flex-col gap-1.5">
       <Field ref={input} label="Subject" id={fieldId} name="subject" fieldSize="app" autoComplete="off" defaultValue={subject} error={error} />
       <div className={`flex items-center gap-2 ${error ? "pt-1.5" : ""}`}>
-        <button type="submit" aria-disabled={saving || undefined} className={smallButtonClass("primary")}>
-          <span aria-live="polite">{saving ? "Saving subject" : "Save subject"}</span>
-        </button>
-        <button type="button" onClick={onDone} className={textButtonClass}>
+        <Button type="submit" look="primary" size="small" busy={saving} busyLabel="Saving subject">
+          Save subject
+        </Button>
+        <Button look="text" onClick={onDone}>
           Cancel
-        </button>
+        </Button>
       </div>
     </form>
   );

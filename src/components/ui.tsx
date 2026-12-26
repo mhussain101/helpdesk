@@ -11,47 +11,88 @@ export const pageTitleClass = "font-display text-2xl leading-tight font-bold tra
 export const linkClass =
   "font-semibold text-accent-text underline underline-offset-2 hover:text-accent-text-hover focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
 
-/** A small text button inside the app, such as Edit or Cancel: 36 px high, 44 px on a phone. */
-export const textButtonClass =
-  "inline-flex h-9 items-center rounded-full px-2 text-sm leading-none font-semibold text-accent-text hover:text-accent-text-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text max-md:h-11";
-
 export function TextLink(props: ComponentProps<typeof Link>) {
   return <Link {...props} className={linkClass} />;
 }
 
-// The pill button. Label centred with flex at a fixed height; hover, pressed and keyboard focus as on the
-// canvas "Button states" artboard. With reduced motion the 1 px move and the glow transition are dropped.
+// The button (#224, DESIGN "Buttons"): label centred with flex at a fixed height; mouse over, pressed and keyboard focus as
+// on the canvas "Button states" artboard. With reduced motion the 1 px move and the glow transition are dropped.
 const pillShape = "inline-flex items-center justify-center rounded-full leading-none font-semibold whitespace-nowrap";
-const pill = `${pillShape} h-12.5 px-6 text-base`;
-/** The small app button (DESIGN "Shape and depth"): 36 px, in list and pane headers and for Previous and Next; 44 px on a phone. */
-const smallPill = `${pillShape} h-9 px-4 text-sm max-md:h-11`;
-/** The app's main button (DESIGN "Shape and depth"): 40 px, 44 px on a phone. */
-const appPill = `${pillShape} h-10 px-5 text-sm max-md:h-11`;
-const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-accent-text";
-const primaryLook = `${focusRing} bg-accent text-white transition-[background-color,box-shadow] hover:bg-accent-hover hover:shadow-glow active:translate-y-px active:bg-accent-pressed active:shadow-none motion-reduce:transition-none motion-reduce:hover:shadow-none motion-reduce:active:translate-y-0`;
-const outlineLook = `${focusRing} border-[1.5px] border-accent-text text-accent-text hover:border-accent-text-hover hover:text-accent-text-hover`;
-const primary = `${pill} ${primaryLook}`;
-export const outlineButtonClass = `${pill} ${outlineLook}`;
+const pillSizes = {
+  /** 50 px: sign-up and the other single-card pages, and a side sheet's own buttons. */
+  page: "h-12.5 px-6 text-base",
+  /** 40 px, 44 px on a phone: the app's main button. */
+  app: "h-10 px-5 text-sm max-md:h-11",
+  /** 36 px, 44 px on a phone: list and pane headers, Previous and Next. */
+  small: "h-9 px-4 text-sm max-md:h-11",
+  /** 32 px, 44 px on a phone: a list row's. */
+  row: "h-8 px-3.5 text-sm max-md:h-11",
+};
+/** A text button has one size: 36 px, 44 px on a phone. */
+const textShape = "inline-flex h-9 items-center justify-center rounded-full px-2 text-sm leading-none font-semibold max-md:h-11";
 
-/** A small button's classes, for a <button> or a link: the primary pill or the outline one. */
-export const smallButtonClass = (variant: "primary" | "outline") => `${smallPill} ${variant === "primary" ? primaryLook : outlineLook}`;
-const dangerLook = `${focusRing} border-[1.5px] border-danger text-danger hover:border-pill-taken-text hover:bg-pill-taken hover:text-pill-taken-text`;
-/** Delete's outline (DESIGN "The open ticket"): the small button in `danger`; the red pill's colours under the pointer. */
-export const dangerButtonClass = `${smallPill} ${dangerLook}`;
-const rowPill = `${pillShape} h-8 px-3.5 text-sm max-md:h-11`;
-/** A list row's outline button, such as Restore: 32 px, 44 px on a phone. */
-export const rowButtonClass = `${rowPill} ${outlineLook}`;
-/** The same in `danger`: Delete on a held message's row (#147), and Suspend customer (#185). */
-export const rowDangerButtonClass = `${rowPill} ${dangerLook}`;
-/** Sign in in a customer page's top bar (DESIGN "What customers see"): outline, 40 px, 44 px on a phone. */
-export const barButtonClass = `${pillShape} h-10 px-5 text-sm max-md:h-11 ${outlineLook}`;
-const busyLook = `${focusRing} cursor-default bg-busy text-white`;
+const pillFocus = "focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-accent-text";
+const textFocus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
+const pressedMove = "active:translate-y-px motion-reduce:active:translate-y-0";
+const looks = {
+  primary: `bg-accent text-white transition-[background-color,box-shadow] hover:bg-accent-hover hover:shadow-glow active:bg-accent-pressed active:shadow-none motion-reduce:transition-none motion-reduce:hover:shadow-none ${pressedMove}`,
+  outline: `border-[1.5px] border-accent-text text-accent-text hover:border-accent-text-hover hover:text-accent-text-hover active:border-accent-text-hover active:text-accent-text-hover ${pressedMove}`,
+  danger: `border-[1.5px] border-danger text-danger hover:border-pill-taken-text hover:bg-pill-taken hover:text-pill-taken-text active:border-pill-taken-text active:bg-pill-taken active:text-pill-taken-text ${pressedMove}`,
+  text: `text-accent-text hover:text-accent-text-hover active:text-accent-text-hover ${pressedMove}`,
+};
+/** Busy or unavailable. An outlined button keeps its edge, in the fill's grey, so it stays as wide. */
+const offLooks = {
+  primary: "cursor-default bg-busy text-white",
+  outline: "cursor-default border-[1.5px] border-busy bg-busy text-white",
+  danger: "cursor-default border-[1.5px] border-busy bg-busy text-white",
+  text: "cursor-default text-muted",
+};
+
+/** look: one primary per card or area; danger for Delete and the like. size: "page" when left out; a text button has only one. */
+type ButtonLook = { look: "primary" | "outline" | "danger"; size?: keyof typeof pillSizes } | { look: "text"; size?: never };
+
+function buttonClass({ look, size = "page" }: ButtonLook, off: boolean, className: string) {
+  const shape = look === "text" ? `${textShape} ${textFocus}` : `${pillShape} ${pillSizes[size]} ${pillFocus}`;
+  return `${shape} ${off ? offLooks[look] : looks[look]} ${className}`;
+}
 
 /**
- * The form's one primary button. While its action runs (pending) it turns grey and says busyLabel
- * ("Creating workspace": the -ing form, no dots or spinner); a second press, or Enter in a field, does nothing.
+ * Every button with words. While its action runs (busy) it turns grey and says busyLabel ("Creating workspace": the -ing
+ * form, no dots or spinner); a second press, or Enter in its form's fields, does nothing.
+ * unavailable: it can't be pressed for now (e.g. "Send the email again" during its minute): grey and disabled, label unchanged.
+ */
+export function Button({
+  look,
+  size,
+  busy = false,
+  busyLabel,
+  unavailable = false,
+  type = "button",
+  className = "",
+  onClick,
+  children,
+  ...button
+}: ButtonLook & { busy?: boolean; busyLabel?: string; unavailable?: boolean } & Omit<ComponentProps<"button">, "disabled">) {
+  return (
+    <button
+      {...button}
+      type={type}
+      disabled={unavailable}
+      aria-disabled={busy || undefined}
+      onClick={(event) => {
+        if (busy) event.preventDefault();
+        else onClick?.(event);
+      }}
+      className={buttonClass({ look, size } as ButtonLook, busy || unavailable, className)}
+    >
+      {busyLabel === undefined ? children : <span aria-live="polite">{busy ? busyLabel : children}</span>}
+    </button>
+  );
+}
+
+/**
+ * The form's one primary button. pending: its action is running, and it says busyLabel. waiting: not available yet.
  * inApp: 40 px and as wide as its words, as inside the app; on a phone 44 px and full width.
- * waiting: not available yet (e.g. "Send the email again" during its minute): grey and disabled, label unchanged.
  */
 export function SubmitButton({
   pending,
@@ -67,27 +108,23 @@ export function SubmitButton({
   children: ReactNode;
 }) {
   return (
-    <button
+    <Button
       type="submit"
-      disabled={waiting}
-      aria-disabled={pending || undefined}
-      onClick={(event) => {
-        if (pending) event.preventDefault();
-      }}
-      className={`${inApp ? `${appPill} w-full md:w-auto` : `${pill} w-full`} ${pending || waiting ? busyLook : primaryLook}`}
+      look="primary"
+      size={inApp ? "app" : "page"}
+      busy={pending}
+      busyLabel={busyLabel}
+      unavailable={waiting}
+      className={inApp ? "w-full md:w-auto" : "w-full"}
     >
-      <span aria-live="polite">{pending ? busyLabel : children}</span>
-    </button>
+      {children}
+    </Button>
   );
 }
 
-/** A link that looks like a button: the primary pill, or the outline one for the other actions. */
-export function ButtonLink({
-  variant,
-  className = "",
-  ...link
-}: { variant: "primary" | "outline"; className?: string } & ComponentProps<typeof Link>) {
-  return <Link {...link} className={`${variant === "primary" ? primary : outlineButtonClass} ${className}`} />;
+/** A link that looks like a button. */
+export function ButtonLink({ look, size, className = "", ...link }: ButtonLook & ComponentProps<typeof Link>) {
+  return <Link {...link} className={buttonClass({ look, size } as ButtonLook, false, className)} />;
 }
 
 /**

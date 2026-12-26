@@ -2,7 +2,8 @@
 Release: R3 · Requirements: D61, D62
 
 Every form field takes its label, box, help and error from one place (`src/components/fields.tsx`). The page
-**/components** shows each field in each state, for whoever is working on the design: it needs no sign-in, works locally
+**/components** shows each field in each state (and since #224 every other shared component), for whoever is working on the
+design: it needs no sign-in, works locally
 and on Vercel previews, and is not found on the live site. No form uses the date field yet.
 
 The unit tests check that each field's help or error is what a screen reader is told, that two of the same field on one

@@ -37,7 +37,7 @@ async function BusinessPage() {
   return (
     <PublicPage title={workspace.name} centred>
       <p className="mt-4 text-lg text-muted md:text-xl">How can we help?</p>
-      <ButtonLink href="/contact" variant="primary" className="mt-8 min-w-50">
+      <ButtonLink href="/contact" look="primary" className="mt-8 min-w-50">
         Contact us
       </ButtonLink>
     </PublicPage>
@@ -51,10 +51,10 @@ function LandingPage() {
       <PageTitle className="mt-8">ChatNow</PageTitle>
       <p className="mt-5 max-w-md text-lg text-muted">One shared inbox for every email, form and chat your customers send.</p>
       <div className="mt-8 flex flex-wrap justify-center gap-3">
-        <ButtonLink href="/sign-up" variant="primary">
+        <ButtonLink href="/sign-up" look="primary">
           Create your helpdesk
         </ButtonLink>
-        <ButtonLink href="/sign-in" variant="outline">
+        <ButtonLink href="/sign-in" look="outline">
           Sign in
         </ButtonLink>
       </div>

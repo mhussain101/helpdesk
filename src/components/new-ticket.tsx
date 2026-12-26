@@ -11,7 +11,7 @@ import { PRIORITY_LABELS } from "@/features/tickets/labels";
 import { knownCustomerLine, useKnownCustomer } from "./known-customer";
 import { closeSheetOf, SideSheet } from "./side-sheet";
 import { Field, SelectField, TextAreaField } from "./fields";
-import { outlineButtonClass, smallButtonClass, SubmitButton } from "./ui";
+import { Button, SubmitButton } from "./ui";
 
 export type NewTicketProps = {
   /** The workspace's staff, for the Assignee menu. */
@@ -27,9 +27,9 @@ export function NewTicket(props: NewTicketProps) {
   const button = useRef<HTMLButtonElement>(null);
   return (
     <>
-      <button ref={button} type="button" onClick={() => setOpen(true)} className={smallButtonClass(props.customer ? "outline" : "primary")}>
+      <Button ref={button} look={props.customer ? "outline" : "primary"} size="small" onClick={() => setOpen(true)}>
         New ticket
-      </button>
+      </Button>
       {open && (
         <SideSheet
           title="New ticket"
@@ -137,9 +137,9 @@ function NewTicketForm({ staff, you, customer }: NewTicketProps) {
             Create ticket
           </SubmitButton>
         </div>
-        <button type="button" onClick={(event) => closeSheetOf(event.currentTarget)} className={outlineButtonClass}>
+        <Button look="outline" onClick={(event) => closeSheetOf(event.currentTarget)}>
           Cancel
-        </button>
+        </Button>
       </div>
     </form>
   );

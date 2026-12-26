@@ -51,7 +51,7 @@ async function Confirm({ searchParams }: Props) {
         {result.state === "gone" && (
           <>
             <p>Send your request again.</p>
-            <ButtonLink href="/contact" variant="primary" className="mt-5 w-full">
+            <ButtonLink href="/contact" look="primary" className="mt-5 w-full">
               Contact us
             </ButtonLink>
           </>

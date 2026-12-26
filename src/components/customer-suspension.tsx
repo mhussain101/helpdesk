@@ -3,7 +3,7 @@
 // and the top of their page, with Suspend customer, or the box with Lift suspension. Neither has a dialog.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { liftSuspensionAction, suspendCustomerAction } from "@/features/customers/actions";
-import { pageTitleClass, Pill, rowDangerButtonClass, smallButtonClass, Strong } from "./ui";
+import { Button, pageTitleClass, Pill, Strong } from "./ui";
 import { useOnce } from "./use-once";
 
 export const SuspendedPill = () => <Pill tone="suspended">Suspended</Pill>;
@@ -58,9 +58,9 @@ export function CustomerHeading({
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p className="text-[13px] text-muted">{since}</p>
         {maySuspend && !suspended && (
-          <button {...suspend.button} className={rowDangerButtonClass}>
-            <span aria-live="polite">{suspend.busy ? "Suspending" : "Suspend customer"}</span>
-          </button>
+          <Button {...suspend.button} look="danger" size="row" busy={suspend.busy} busyLabel="Suspending">
+            Suspend customer
+          </Button>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -87,9 +87,9 @@ export function CustomerHeading({
               <Strong>{name} is suspended.</Strong> Anything new they send is held, and they are emailed nothing.
             </p>
             {maySuspend && (
-              <button {...lift.button} className={smallButtonClass("outline")}>
-                {lift.busy ? "Lifting suspension" : "Lift suspension"}
-              </button>
+              <Button {...lift.button} look="outline" size="small" busy={lift.busy} busyLabel="Lifting suspension">
+                Lift suspension
+              </Button>
             )}
           </>
         ) : (

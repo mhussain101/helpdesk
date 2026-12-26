@@ -6,7 +6,7 @@ import { changeSubdomainAction, checkNewSubdomainAction, type ChangeSubdomainSta
 import { closeDialogOf, Dialog } from "./dialog";
 import { SubdomainField } from "./subdomain-field";
 import { Field } from "./fields";
-import { Notice, smallButtonClass, SubmitButton, textButtonClass } from "./ui";
+import { Button, Notice, SubmitButton } from "./ui";
 
 /** domain: what subdomains sit under. email: the owner's, for their password manager. changeableOn: "23 Jan 2027" when it can't be changed until then. */
 export function ChangeSubdomainDialog({
@@ -47,9 +47,9 @@ export function ChangeSubdomainDialog({
           <Notice tone="info" role="status">
             You&apos;ve changed the subdomain twice in 30 days. You can change it again on {notUntil}.
           </Notice>
-          <button ref={close} type="button" onClick={(event) => closeDialogOf(event.currentTarget)} className={smallButtonClass("outline")}>
+          <Button ref={close} look="outline" size="small" onClick={(event) => closeDialogOf(event.currentTarget)}>
             Close
-          </button>
+          </Button>
         </>
       ) : (
         <>
@@ -90,16 +90,9 @@ export function ChangeSubdomainDialog({
               <SubmitButton inApp pending={pending} busyLabel="Changing subdomain">
                 Change subdomain
               </SubmitButton>
-              <button
-                type="button"
-                aria-disabled={pending || undefined}
-                onClick={(event) => {
-                  if (!pending) closeDialogOf(event.currentTarget);
-                }}
-                className={textButtonClass}
-              >
+              <Button look="text" unavailable={pending} onClick={(event) => closeDialogOf(event.currentTarget)}>
                 Cancel
-              </button>
+              </Button>
             </div>
           </form>
         </>

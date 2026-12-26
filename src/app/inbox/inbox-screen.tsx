@@ -12,11 +12,12 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
-import { AppFrame, EmptyState, ListFooter, Pane } from "@/components/app-frame";
+import { AppFrame, ListFooter, Pane } from "@/components/app-frame";
 import { Composer } from "@/components/composer";
 import { CustomerButton, CustomerPanel, type CustomerPanelProps } from "@/components/customer-panel";
 import { DeletedBar } from "@/components/deleted-ticket";
 import { DeliveryLine } from "@/components/delivery-line";
+import { EmptyState } from "@/components/empty-state";
 import { HeldListFocus, HeldMessageButtons } from "@/components/held-message";
 import { Icon, lockIcon } from "@/components/icon";
 import { ListMenu } from "@/components/list-menu";
@@ -26,7 +27,7 @@ import { SampleReply } from "@/components/sample-reply";
 import { SearchBox } from "@/components/search-box";
 import { SearchAnnouncement, SearchResults } from "@/components/search-results";
 import { TicketHeader } from "@/components/ticket-header";
-import { linkClass, pageTitleClass, smallButtonClass } from "@/components/ui";
+import { ButtonLink, linkClass, pageTitleClass } from "@/components/ui";
 import { UndeliveredNews } from "@/components/undelivered-news";
 import { frameAccount } from "@/features/app-frame/frame-account";
 import { customerName, getCustomer } from "@/features/customers/customers";
@@ -123,9 +124,9 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
   const statusHref = (status: InboxStatus | null) => listHref({ status, page: 1 }, message && status !== "held" ? undefined : nowOpen);
   const statuses = [null, ...INBOX_STATUSES, "deleted" as const, ...(isOwner(you) ? ["held" as const] : [])];
   const showAllStatuses = (
-    <Link href={statusHref(null)} className={smallButtonClass("outline")}>
+    <ButtonLink href={statusHref(null)} look="outline" size="small">
       Show all statuses
-    </Link>
+    </ButtonLink>
   );
   const names: Names = staffNames(staff);
   // Who made a ticket, added a message or made a change: no staff member means ChatNow itself (the sample ticket, #90).

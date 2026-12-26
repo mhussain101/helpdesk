@@ -3,7 +3,9 @@
 // customer's page with a "Customers" back link. Their page lists their tickets, with New ticket (#85).
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { AppFrame, customersIcon, EmptyState, ListFooter, Pane } from "@/components/app-frame";
+import { AppFrame, ListFooter, Pane } from "@/components/app-frame";
+import { EmptyState } from "@/components/empty-state";
+import { customersIcon } from "@/components/icon";
 import { CustomerRow } from "@/components/list-rows";
 import { NewCustomer } from "@/components/new-customer";
 import { SearchBox } from "@/components/search-box";

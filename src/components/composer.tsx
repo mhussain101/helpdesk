@@ -8,7 +8,7 @@ import { STATUS_LABELS, statusChoices, type TicketStatus } from "@/features/tick
 import { DAILY_EMAIL_LIMIT } from "@/features/workspace-mail/daily-limit";
 import { alertIcon, envelopeIcon, Icon, lockIcon } from "./icon";
 import { SelectField, TextAreaField } from "./fields";
-import { smallButtonClass } from "./ui";
+import { Button } from "./ui";
 
 const replyIcon = "M9 7l-5 5 5 5M4 12h10a6 6 0 0 1 6 6v1";
 
@@ -135,9 +135,9 @@ export function Composer({
             onChange={(event) => setChosen(event.currentTarget.value as TicketStatus)}
           />
         )}
-        <button type="submit" aria-disabled={saving || undefined} className={`${smallButtonClass("primary")} max-md:w-full`}>
-          <span aria-live="polite">{note ? (saving ? "Adding note" : "Add note") : saving ? "Sending reply" : "Send reply"}</span>
-        </button>
+        <Button type="submit" look="primary" size="small" busy={saving} busyLabel={note ? "Adding note" : "Sending reply"} className="max-md:w-full">
+          {note ? "Add note" : "Send reply"}
+        </Button>
       </div>
       {!note && (
         <p className={`flex items-center justify-end gap-1.5 text-[13px] max-md:justify-center ${warn ? "font-semibold text-danger" : "text-muted"}`}>

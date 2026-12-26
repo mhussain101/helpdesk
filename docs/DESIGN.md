@@ -11,6 +11,9 @@ The screens of part 3b were decided on 26 Dec 2026 and are on https://claude.ai/
 
 If a screen needs something this file doesn't cover, ask the owner and add the answer here. Don't invent a rule.
 
+**See it all**: the page `/components` (#223, #224) shows every shared component in every state, with its name in the code. It
+works locally and on previews, needs no sign-in, and is never on the live site. A new shared component or state goes on it.
+
 ## The look in one line
 
 Friendly and rounded, with one violet accent that means "needs you".
@@ -255,18 +258,26 @@ Urgent (a double chevron and "Urgent" in `danger`, 13 px bold); Low and Normal s
   `accent-text-hover`). Used for "Sign in" on the landing page and "Change email address" on the holding page.
 - Busy labels in use: "Creating workspace", "Signing in", "Sending link", "Setting new password",
   "Sending the email again", "Saving and sending email", "Sending reply" (owner, 24 Dec 2026, #142).
-- **Not available yet** (e.g. "Send the email again" during its one-minute wait): the `busy` grey fill and
-  `disabled`, label unchanged, with the reason written under it.
+- **Not available yet** (e.g. "Send the email again" during its one-minute wait): Unavailable, below, with the reason
+  written under it.
 
-| State | Looks like |
-| --- | --- |
-| Default | `accent` fill, white text |
-| Hover | `accent-hover` fill plus glow `0 6px 16px rgba(76,29,149,0.35)` |
-| Pressed | `accent-pressed` fill, no glow, moves down 1 px |
-| Keyboard focus | 2 px `accent-text` outline, 3 px gap (`:focus-visible` only) |
-| Busy | `busy` grey fill, label in the -ing form without dots ("Creating workspace"), no spinner. `aria-disabled="true"`; a second press does nothing; the new label is announced politely |
+- **One component** (#224): `Button` in `src/components/ui.tsx`, and `ButtonLink` for a link that looks like one;
+  `SubmitButton` is a form's main one. Never style a button on its own. Looks: primary, outline, danger (outline in
+  `danger`: Delete, Suspend customer) and text (words only: Edit, Cancel). Sizes: 50, 40, 36 and 32 px (a list row's),
+  44 px on phones except the 50 px one; a text button is always 36 px (44 px on phones). `/components` shows every look, size
+  and state (locally and on previews, never on the live site).
+- A button that can't be pressed while its form saves, such as Cancel in a dialog, is Unavailable for that time.
 
-Each step is at least 1.4× darker than the one before (default → hover 1.5×, hover → pressed 1.4×), so the
+| State | Primary | Outline, danger and text |
+| --- | --- | --- |
+| Normal | `accent` fill, white text | Outline: `accent-text` edge and label. Danger: the same in `danger`. Text: `accent-text` words |
+| Mouse over | `accent-hover` fill plus glow `0 6px 16px rgba(76,29,149,0.35)` | Outline and text: `accent-text-hover`. Danger: the Taken pill's fill and text |
+| Pressed | `accent-pressed` fill, no glow, moves down 1 px | Its mouse-over look, moved down 1 px |
+| Keyboard focus | 2 px `accent-text` outline, 3 px gap (`:focus-visible` only) | The same; text: 2 px gap |
+| Busy | `busy` grey fill, label in the -ing form without dots ("Creating workspace"), no spinner. `aria-disabled="true"`; a second press does nothing; the new label is announced politely | Outline and danger the same; text: `muted` words, no fill |
+| Unavailable | `busy` grey fill, `disabled`, label unchanged | Outline and danger the same; text: `muted` words, no fill |
+
+Each step is at least 1.4× darker than the one before (primary: normal → mouse over 1.5×, mouse over → pressed 1.4×), so the
 change is easy to see, and the glow and the 1 px move change the shape too.
 With reduced motion asked for, the 1 px move and the glow transition are dropped; the colours stay.
 
