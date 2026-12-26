@@ -12,7 +12,8 @@ export const fieldBox = (error: ReactNode) =>
   )}`;
 
 /** On a form inside the app: its fields are 40 px high, 44 px on a phone (DESIGN "Shape and depth"). */
-export const inAppFieldsClass = "[&_input]:h-10 max-md:[&_input]:h-11 [&_select]:h-10 max-md:[&_select]:h-11";
+export const inAppFieldsClass =
+  "[&_input]:h-10 max-md:[&_input]:h-11 [&_select]:h-10 max-md:[&_select]:h-11 [&_[data-suffixed]]:h-10 max-md:[&_[data-suffixed]]:h-11";
 
 export const labelClass = "text-sm font-semibold text-ink";
 
@@ -93,6 +94,7 @@ export function Field({
     // The edge and focus ring sit on the box around both, so the suffix reads as part of the field.
     box = (
       <div
+        data-suffixed
         className={`flex h-11.5 items-center gap-0.5 rounded-field bg-surface px-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-text ${fieldEdge(
           error,
         )}`}
@@ -274,10 +276,14 @@ export const outlineButtonClass = `${pill} ${outlineLook}`;
 
 /** A small button's classes, for a <button> or a link: the primary pill or the outline one. */
 export const smallButtonClass = (variant: "primary" | "outline") => `${smallPill} ${variant === "primary" ? primaryLook : outlineLook}`;
+const dangerLook = `${focusRing} border-[1.5px] border-danger text-danger hover:border-pill-taken-text hover:bg-pill-taken hover:text-pill-taken-text`;
 /** Delete's outline (DESIGN "The open ticket"): the small button in `danger`; the red pill's colours under the pointer. */
-export const dangerButtonClass = `${smallPill} ${focusRing} border-[1.5px] border-danger text-danger hover:border-pill-taken-text hover:bg-pill-taken hover:text-pill-taken-text`;
+export const dangerButtonClass = `${smallPill} ${dangerLook}`;
+const rowPill = `${pillShape} h-8 px-3.5 text-sm max-md:h-11`;
 /** A list row's outline button, such as Restore: 32 px, 44 px on a phone. */
-export const rowButtonClass = `${pillShape} h-8 px-3.5 text-sm max-md:h-11 ${outlineLook}`;
+export const rowButtonClass = `${rowPill} ${outlineLook}`;
+/** The same in `danger`: Delete on a held message's row (#147). */
+export const rowDangerButtonClass = `${rowPill} ${dangerLook}`;
 /** Sign in in a customer page's top bar (DESIGN "What customers see"): outline, 40 px, 44 px on a phone. */
 export const barButtonClass = `${pillShape} h-10 px-5 text-sm max-md:h-11 ${outlineLook}`;
 const busyLook = `${focusRing} cursor-default bg-busy text-white`;
@@ -398,6 +404,11 @@ export function AuthCard({ title, children }: { title: string; children: ReactNo
       <Card>{children}</Card>
     </main>
   );
+}
+
+/** The one thing to notice in a sentence, such as an address or a reference, in semibold; a long one wraps anywhere. */
+export function Strong({ children }: { children: ReactNode }) {
+  return <span className="font-semibold [overflow-wrap:anywhere]">{children}</span>;
 }
 
 /** A card alone on a page (460 px): a soft shadow in light mode, a 1 px card-edge border in dark. */

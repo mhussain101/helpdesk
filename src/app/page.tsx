@@ -37,7 +37,6 @@ async function BusinessPage() {
   return (
     <PublicPage title={workspace.name} centred>
       <p className="mt-4 text-lg text-muted md:text-xl">How can we help?</p>
-      {/* The web form's address: "not found" until the form's own ticket (#144). */}
       <ButtonLink href="/contact" variant="primary" className="mt-8 min-w-50">
         Contact us
       </ButtonLink>

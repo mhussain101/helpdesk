@@ -71,6 +71,41 @@
       "when": 1798154737217,
       "tag": "0009_daily_email_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798157253676,
+      "tag": "0010_web_form",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798223429093,
+      "tag": "0011_held_list",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798227057630,
+      "tag": "0012_email_tickets",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798232982841,
+      "tag": "0013_held_emails",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798236614599,
+      "tag": "0014_bounced_emails",
+      "breakpoints": true
     }
   ]
 }

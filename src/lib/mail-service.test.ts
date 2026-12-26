@@ -1,0 +1,269 @@
+// The mail service's adapter: what is sent through it, and what it hands us, from the examples in its documentation.
+import { createHmac } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
+import { createServiceMailer, readWebhook, serviceMailer } from "./mail-service";
+
+const mail = { to: "a@example.com", subject: "Hi", text: "Body", html: "<p>Body</p>" };
+
+describe("sending", () => {
+  it("makes one authenticated call from EMAIL_FROM", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+    await serviceMailer({ apiKey: "re_key", from: "Help <help@x.com>", fetch: fetchMock }).send(mail);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://api.resend.com/emails");
+    expect(init.headers.Authorization).toBe("Bearer re_key");
+    expect(JSON.parse(init.body)).toMatchObject({
+      from: "Help <help@x.com>",
+      to: ["a@example.com"],
+      subject: "Hi",
+      text: "Body",
+      html: "<p>Body</p>",
+    });
+  });
+
+  it("sends an email from its own sender, with its reply address, headers and key, and returns Resend's ID", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ id: "49a3999c" }), { status: 200 }));
+    const sent = await serviceMailer({ apiKey: "re_key", from: "Help <help@x.com>", fetch: fetchMock }).send({
+      ...mail,
+      from: "Acme Support <acme@mail.chatnow.help>",
+      replyTo: "acme@mail.chatnow.help",
+      headers: { "Message-ID": "<1@mail.chatnow.help>" },
+      idempotencyKey: "reply/1/1",
+    });
+    expect(sent).toEqual({ id: "49a3999c" });
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init.headers["Idempotency-Key"]).toBe("reply/1/1");
+    expect(JSON.parse(init.body)).toMatchObject({
+      from: "Acme Support <acme@mail.chatnow.help>",
+      reply_to: "acme@mail.chatnow.help",
+      headers: { "Message-ID": "<1@mail.chatnow.help>" },
+    });
+  });
+
+  it("counts an email Resend took as sent even when its answer can't be read", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("not json", { status: 200 }));
+    expect(await serviceMailer({ apiKey: "k", from: "f", fetch: fetchMock }).send(mail)).toEqual({ id: null });
+  });
+
+  it("fails loudly when Resend refuses", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("no", { status: 403 }));
+    await expect(serviceMailer({ apiKey: "k", from: "f", fetch: fetchMock }).send(mail)).rejects.toThrow(/403/);
+  });
+
+  it("refuses to start without both settings", () => {
+    expect(() => createServiceMailer({})).toThrow(/RESEND_API_KEY and EMAIL_FROM/);
+    expect(() => createServiceMailer({ RESEND_API_KEY: "k" })).toThrow(/EMAIL_FROM/);
+    expect(() => createServiceMailer({ EMAIL_FROM: "f" })).toThrow(/RESEND_API_KEY/);
+    expect(() => createServiceMailer({ RESEND_API_KEY: "k", EMAIL_FROM: "f" })).not.toThrow();
+  });
+});
+
+const SECRET = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
+const NOW = new Date("2026-02-22T23:41:14Z");
+
+/** Its documentation's example of an email that was received. */
+const RECEIVED = {
+  type: "email.received",
+  created_at: "2026-02-22T23:41:12.126Z",
+  data: {
+    email_id: "56761188-7520-42d8-8898-ff6fc54ce618",
+    created_at: "2026-02-22T23:41:11.894Z",
+    from: "tom@example.com",
+    to: ["acme@mail.chatnow.help"],
+    bcc: [],
+    cc: ["Copy@example.com"],
+    received_for: ["forwarded@example.com"],
+    message_id: "<111-222-333@email.example.com>",
+    subject: "Where is my parcel",
+    attachments: [],
+  },
+};
+/** And of that email's content, which it only gives when asked. */
+const CONTENT = {
+  object: "email",
+  id: "56761188-7520-42d8-8898-ff6fc54ce618",
+  to: ["acme@mail.chatnow.help"],
+  from: "tom@example.com",
+  created_at: "2026-02-22T23:41:11.894Z",
+  subject: "Where is my parcel",
+  html: "<p>It was due on <strong>Monday</strong>.</p>",
+  text: "It was due on Monday.",
+  headers: { from: "Tom Baker <tom@example.com>", "mime-version": "1.0" },
+  bcc: [],
+  cc: ["Copy@example.com"],
+  reply_to: [],
+  received_for: ["forwarded@example.com"],
+  message_id: "<111-222-333@email.example.com>",
+  attachments: [],
+};
+
+const signatureOf = (id: string, timestamp: string, body: string, secret = SECRET) =>
+  `v1,${createHmac("sha256", Buffer.from(secret.slice("whsec_".length), "base64")).update(`${id}.${timestamp}.${body}`).digest("base64")}`;
+
+const seconds = (date: Date) => String(Math.floor(date.getTime() / 1000));
+
+function webhook(event: unknown, headers: Record<string, string> = {}, at = NOW) {
+  const [body, id, timestamp] = [JSON.stringify(event), "msg_1", seconds(at)];
+  return new Request("http://localhost/webhook", {
+    method: "POST",
+    body,
+    headers: { "svix-id": id, "svix-timestamp": timestamp, "svix-signature": signatureOf(id, timestamp, body), ...headers },
+  });
+}
+
+const answers = (content: unknown, status = 200) => vi.fn().mockImplementation(async () => new Response(JSON.stringify(content), { status }));
+const env = { RESEND_API_KEY: "re_key", RESEND_WEBHOOK_SECRET: SECRET };
+const read = (request: Request, fetchMock = answers(CONTENT), settings: Record<string, string | undefined> = env, now = NOW) =>
+  readWebhook(request, { env: settings, fetch: fetchMock, now });
+
+describe("a webhook call", () => {
+  // Published test vectors, so that this file's own signing isn't what is trusted.
+  it.each([
+    ["whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw", "msg_p5jXN8AQM9LWM0D4loKWxJek", "1614265330", '{"test": 2432232314}', "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE="],
+    ["whsec_plJ3nmyCDGBKInavdOK15jsl", "msg_loFOjxBNrRLzqYUf", "1731705121", '{"event_type":"ping","data":{"success":true}}', "v1,rAvfW3dJ/X/qxhsaXPOyyCGmRKsaKWcsNccKXlIktD0="],
+  ])("with a published signature is let in (%s)", async (secret, id, timestamp, body, signature) => {
+    const at = new Date(Number(timestamp) * 1000);
+    const settings = { ...env, RESEND_WEBHOOK_SECRET: secret };
+    const call = (text: string) =>
+      new Request("http://localhost/webhook", { method: "POST", body: text, headers: { "svix-id": id, "svix-timestamp": timestamp, "svix-signature": signature } });
+    expect(await read(call(body), answers({}), settings, at)).toEqual({ state: "ignored" });
+    expect(await read(call(`${body} `), answers({}), settings, at)).toEqual({ state: "refused" });
+  });
+
+  it("is let in when any one of its signatures is right, as while the secret is being changed", async () => {
+    const body = JSON.stringify(RECEIVED);
+    const right = signatureOf("msg_1", seconds(NOW), body);
+    expect((await read(webhook(RECEIVED, { "svix-signature": `v1,AAAA v1a,xyz ${right}` }))).state).toBe("received");
+  });
+
+  it.each([
+    ["no signature", { "svix-signature": "" }],
+    ["a wrong signature", { "svix-signature": `v1,${Buffer.alloc(32).toString("base64")}` }],
+    ["another secret's signature", { "svix-signature": signatureOf("msg_1", seconds(NOW), JSON.stringify(RECEIVED), "whsec_plJ3nmyCDGBKInavdOK15jsl") }],
+    ["another version's signature", { "svix-signature": signatureOf("msg_1", seconds(NOW), JSON.stringify(RECEIVED)).replace("v1,", "v2,") }],
+    ["another ID", { "svix-id": "msg_2" }],
+    ["another time", { "svix-timestamp": String(Number(seconds(NOW)) + 1) }],
+    ["no time", { "svix-timestamp": "" }],
+    ["a time that isn't one", { "svix-timestamp": "soon" }],
+  ])("with %s is refused, and nothing is fetched", async (_, headers) => {
+    const fetchMock = answers(CONTENT);
+    expect(await read(webhook(RECEIVED, headers), fetchMock)).toEqual({ state: "refused" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("signed more than 5 minutes ago, or ahead, is refused", async () => {
+    const at = (ms: number) => read(webhook(RECEIVED, {}, new Date(NOW.getTime() + ms)));
+    expect((await at(-5 * 60_000)).state).toBe("received");
+    expect((await at(5 * 60_000)).state).toBe("received");
+    expect((await at(-5 * 60_000 - 1000)).state).toBe("refused");
+    expect((await at(5 * 60_000 + 1000)).state).toBe("refused");
+  });
+
+  it("is refused while the signing secret isn't set", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const unsigned = (secret: string | undefined) => {
+      const [body, timestamp] = [JSON.stringify(RECEIVED), seconds(NOW)];
+      return read(webhook(RECEIVED, { "svix-signature": signatureOf("msg_1", timestamp, body, "whsec_") }), answers(CONTENT), { ...env, RESEND_WEBHOOK_SECRET: secret });
+    };
+    expect([await unsigned(undefined), await unsigned(""), await unsigned("whsec_")]).toEqual(Array(3).fill({ state: "refused" }));
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("RESEND_WEBHOOK_SECRET"));
+    log.mockRestore();
+  });
+
+  it("about anything but a received or an undelivered email is let in and ignored", async () => {
+    const fetchMock = answers(CONTENT);
+    expect(await read(webhook({ type: "email.delivered", data: { email_id: "1", from: "acme@mail.chatnow.help" } }), fetchMock)).toEqual({ state: "ignored" });
+    expect(await read(webhook("just text"), fetchMock)).toEqual({ state: "ignored" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+// As in its documentation. "suppressed": it no longer sends to an address that bounced before.
+describe("an email that couldn't be delivered", () => {
+  const data = {
+    created_at: "2026-02-22T23:41:11.894Z",
+    email_id: "56761188-7520-42d8-8898-ff6fc54ce618",
+    from: "Acme Support <acme@mail.chatnow.help>",
+    to: ["tom@example.com"],
+    subject: "Re: Where is my parcel [#1]",
+  };
+  it.each([
+    ["email.bounced", { message_id: "<111-222-333@email.example.com>", bounce: { message: "The mailbox doesn't exist.", subType: "General", type: "Permanent" } }],
+    ["email.suppressed", { suppressed: { message: "Resend has suppressed sending to this address", type: "OnAccountSuppressionList" } }],
+  ])("is given by its ID and the address it came from (%s), with nothing fetched", async (type, more) => {
+    const fetchMock = answers(CONTENT);
+    expect(await read(webhook({ type, created_at: "2026-02-22T23:41:12.126Z", data: { ...data, ...more } }), fetchMock)).toEqual({
+      state: "undelivered",
+      email: { serviceId: "56761188-7520-42d8-8898-ff6fc54ce618", from: "acme@mail.chatnow.help" },
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("a received email", () => {
+  it("is fetched, and given in our own values", async () => {
+    const fetchMock = answers(CONTENT);
+    expect(await read(webhook(RECEIVED), fetchMock)).toEqual({
+      state: "received",
+      email: {
+        messageId: "<111-222-333@email.example.com>",
+        to: ["acme@mail.chatnow.help", "Copy@example.com", "forwarded@example.com"],
+        from: { name: "Tom Baker", address: "tom@example.com" },
+        subject: "Where is my parcel",
+        text: "It was due on Monday.",
+        html: "<p>It was due on <strong>Monday</strong>.</p>",
+        answers: [],
+        automatic: null,
+      },
+    });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe("https://api.resend.com/emails/receiving/56761188-7520-42d8-8898-ff6fc54ce618?html_format=cid");
+    expect(init.headers.Authorization).toBe("Bearer re_key");
+  });
+
+  it.each([
+    ["written on one line each", { "in-reply-to": "<3@x>", references: "<1@x> <2@x> <3@x>" }],
+    ["folded over lines, with other capitals", { "In-Reply-To": " <3@x>\r\n", References: "<1@x>\r\n\t<2@x>\r\n <3@x>" }],
+    ["given as lists", { "in-reply-to": ["<3@x>"], references: ["<1@x> <2@x>", "<3@x>"] }],
+  ])("names the emails it answers, the latest first, from its reply headers %s", async (_, headers) => {
+    expect(await read(webhook(RECEIVED), answers({ ...CONTENT, headers }))).toMatchObject({ email: { answers: ["<3@x>", "<2@x>", "<1@x>"] } });
+  });
+
+  it("names none when its reply headers have no Message-ID in them", async () => {
+    const headers = { "in-reply-to": "your email of Monday", references: null };
+    expect(await read(webhook(RECEIVED), answers({ ...CONTENT, headers }))).toMatchObject({ email: { answers: [] } });
+  });
+
+  it("says when it is automatic, by its headers, its sender or the report it carries", async () => {
+    const automatic = async (values: object) => {
+      const call = await read(webhook(RECEIVED), answers({ ...CONTENT, ...values }));
+      return call.state === "received" && call.email.automatic;
+    };
+    expect(await automatic({ headers: { "auto-submitted": "auto-replied" } })).toBe("automatic_reply");
+    expect(await automatic({ from: "Mail Delivery Subsystem <mailer-daemon@example.com>" })).toBe("delivery_failure");
+    expect(await automatic({ attachments: [{ id: "1", content_type: "message/delivery-status" }, { id: "2", content_type: null }] })).toBe("delivery_failure");
+    expect(await automatic({ attachments: null })).toBeNull();
+  });
+
+  it("can have gaps: no name, subject, text, HTML or Message-ID", async () => {
+    const event = { ...RECEIVED, data: { ...RECEIVED.data, message_id: null, subject: null, cc: null } };
+    const content = { ...CONTENT, message_id: null, subject: null, text: null, html: null, headers: null, cc: null };
+    expect(await read(webhook(event), answers(content))).toMatchObject({
+      email: {
+        messageId: "56761188-7520-42d8-8898-ff6fc54ce618",
+        from: { name: null, address: "tom@example.com" },
+        subject: "",
+        text: "",
+        html: "",
+      },
+    });
+  });
+
+  it("throws when its content can't be fetched, so that the service delivers it again", async () => {
+    await expect(read(webhook(RECEIVED), answers({}, 401))).rejects.toThrow(/401/);
+    await expect(read(webhook(RECEIVED), vi.fn().mockRejectedValue(new Error("network down")))).rejects.toThrow(/network down/);
+    await expect(read(webhook(RECEIVED), answers("nonsense"))).rejects.toThrow();
+    await expect(read(webhook(RECEIVED), answers(CONTENT), { RESEND_WEBHOOK_SECRET: SECRET })).rejects.toThrow(/RESEND_API_KEY/);
+  });
+});

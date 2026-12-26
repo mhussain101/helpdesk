@@ -20,7 +20,7 @@ import {
   user,
   verificationEmail,
 } from "@/db/schema";
-import { customer, message, ticket, ticketEvent } from "@/db/workspace-schema";
+import { customer, heldMessage, message, ticket, ticketEvent } from "@/db/workspace-schema";
 import {
   createWorkspaceDirectory,
   databaseNameFor,
@@ -319,6 +319,24 @@ describe("deleted tickets (#93)", () => {
     }
   });
 
+  it("so are held messages, in every workspace, once their days are up (#147)", async () => {
+    const own = [await workspace("w-acme"), await workspace("w-bolt", "uk")];
+    const held = (subject: string, expiresAt: Date) => ({
+      reason: "unconfirmed" as const,
+      senderName: "Tom Baker",
+      senderEmail: "tom@example.com",
+      subject,
+      body: "Hello",
+      tokenHash: subject,
+      expiresAt,
+    });
+    at(7 * DAY);
+    const now = Date.now();
+    for (const its of own) await its.insert(heldMessage).values([held("Old", new Date(now)), held("Recent", new Date(now + DAY))]);
+    expect(await runDailyCleanup({ db, workspaces })).toMatchObject({ deletedHeldMessages: 2, failedWorkspaces: 0 });
+    for (const its of own) expect((await its.select().from(heldMessage)).map((row) => row.subject)).toEqual(["Recent"]);
+  });
+
   it("are still erased in the others when one workspace's database fails, and the failure is counted and logged", async () => {
     const own = [];
     for (const id of ["w-acme", "w-bolt", "w-cafe"]) own.push(await workspace(id));
@@ -331,7 +349,7 @@ describe("deleted tickets (#93)", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const result = await runDailyCleanup({ db, workspaces: createWorkspaceDirectory({ accounts: db, servers: { eu: server } }) });
 
-    expect(result).toEqual({ deletedSignUps: 1, idleSignOuts: 0, erasedTickets: 2, failedWorkspaces: 1 });
+    expect(result).toEqual({ deletedSignUps: 1, releasedSubdomains: 0, idleSignOuts: 0, erasedTickets: 2, deletedHeldMessages: 0, failedWorkspaces: 1 });
     expect((await Promise.all(own.map(left))).map((l) => l.tickets)).toEqual([[], ["Old"], []]);
     expect(error).toHaveBeenCalledExactlyOnceWith(expect.any(String), "w-bolt", expect.stringContaining("Neon is down"));
     error.mockRestore();
@@ -348,6 +366,6 @@ describe("the daily cleanup", () => {
 
     at(7 * DAY + MINUTE);
     const workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu: memoryServer() } });
-    expect(await runDailyCleanup({ db, workspaces })).toEqual({ deletedSignUps: 1, idleSignOuts: 1, erasedTickets: 0, failedWorkspaces: 0 });
+    expect(await runDailyCleanup({ db, workspaces })).toEqual({ deletedSignUps: 1, releasedSubdomains: 0, idleSignOuts: 1, erasedTickets: 0, deletedHeldMessages: 0, failedWorkspaces: 0 });
   });
 });

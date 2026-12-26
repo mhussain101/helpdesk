@@ -53,8 +53,8 @@ Steps:
 3. Press Reply in the mail app and look at the To field. Don't send.
 
 Expected: Step 1: both emails are in the inbox, not in spam; they are easy to read, with the line breaks as typed. Step
-2: the Message-ID ends "@mail.chatnow.help". If it ends in anything else, note it: matching a customer's answer to its
-ticket depends on it. Step 3: the reply is addressed to <subdomain>@mail.chatnow.help.
+2: the Message-ID ends "@mail.chatnow.help". If it ends in anything else, note it: a customer's answer is then matched to
+its ticket by their own earlier email or by the [#number] in the subject (#149). Step 3: the reply is addressed to <subdomain>@mail.chatnow.help.
 
 ## TC-142-03 — The delivery line in dark mode, by keyboard and with a screen reader
 Type: Manual only

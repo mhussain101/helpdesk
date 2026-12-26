@@ -1,0 +1,281 @@
+// Receiving email (#148, EML-01, baseline §1k): the one function that decides what an email sent to us becomes. Its
+// workspace is the one whose built-in address it was sent to. There it joins the ticket it answers, when its sender is
+// that ticket's customer (#149, EML-02), or else becomes a new ticket from its sender. One that a machine, the business
+// itself or a loop sent waits in the Held list instead (#150, EML-04), and nothing is ever sent in answer to it. One to an
+// address no workspace has is dropped with no answer, so nobody can use ChatNow to send mail to forged senders.
+import { createHash } from "node:crypto";
+import { and, count, desc, eq, gt, isNotNull, notExists, sql } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { member, user } from "@/db/schema";
+import { customer, heldMessage, message, outgoingEmail, ticket, type HELD_REASONS, type HeldEmail } from "@/db/workspace-schema";
+import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
+import { NAME_MAX } from "@/features/customers/customers";
+import { helpdeskAt } from "@/features/tenancy/old-subdomains";
+import { addCustomerReply, answeredTicket, emailOf, SUBJECT_MAX, ticketFromEmail, type Answering } from "@/features/tickets/tickets";
+import { recordAutomaticEmail, subdomainOfAddress, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
+import { findPublicWorkspace, type PublicWorkspace } from "@/features/workspaces/workspaces";
+import type { IncomingEmail } from "@/lib/mailer";
+import { textOfHtml } from "./html-text";
+import { withoutQuotes } from "./quotes";
+
+const NO_SUBJECT = "(No subject)";
+const NO_MESSAGE = "(No message)";
+const TEXT_MAX = 100_000;
+const TEXT_CUT = "This email was cut at 100,000 characters.";
+/** The round number, as the forms' error says (NAME_MAX is one more, for the web form's two names joined). */
+const SENDER_NAME_MAX = NAME_MAX - 1;
+
+/** The longest an email address can be (RFC 5321). */
+const ADDRESS_MAX = 254;
+/** The longest a header's line can be (RFC 5322). */
+const MESSAGE_ID_MAX = 998;
+/** How many of the emails, and of the ticket numbers, that an email names are looked up: far more than a real one needs. */
+const NAMED_MAX = 100;
+
+const HOUR_MS = 60 * 60 * 1000;
+/** How many emails one sender can send a workspace in any hour before the rest are held: more is a mail loop (EML-04). */
+const EMAILS_PER_HOUR = 20;
+/** How long an email is held (baseline §1k). */
+const HELD_FOR_MS = 14 * 24 * HOUR_MS;
+
+/** A ticket's number as our emails' subjects have it: "[#101]". Nine digits fit the database's integers. */
+const TICKET_TAG = /\[#(\d{1,9})\]/g;
+/** "Re:" at the start of a subject, once or more, in the languages whose email apps write their own. */
+const RE = /^(?:(?:re|aw|sv|antw)\s*:\s*)+/i;
+/** "Fwd:", likewise: what it quotes is what its sender wants to show. */
+const FORWARD = /^(?:fwd?|wg|tr|rv|vb|doorst|enc)\s*:/i;
+
+/** accounts: the accounts database, which knows whose address is whose. */
+export type ReceivingDeps = { accounts: Db; workspaces: WorkspaceDirectory };
+
+export type EmailHeldReason = Exclude<(typeof HELD_REASONS)[number], "unconfirmed">;
+
+/**
+ * What an email became in one workspace. Held (#150), for this reason: no receipt ever goes. Or, with held null, ticket
+ * #number, or, when it joined, a reply on it. again: it was delivered before, and became that then. receipt: to send now
+ * (sendReceipt), or null when none goes: past the day's limit (#145), for a reply that joined its ticket, or delivered again.
+ */
+export type Received = { workspace: PublicWorkspace["workspace"]; db: WorkspaceDb } & Outcome;
+type Outcome =
+  | { held: EmailHeldReason; again: boolean; receipt: null }
+  | { held: null; number: number; joined: boolean; again: boolean; receipt: EmailToSend | null };
+
+/** What a transaction on a workspace database gives, as far as receiving needs it. */
+type Tx = Pick<WorkspaceDb, "select" | "insert" | "update" | "$count" | "execute">;
+
+/** Makes the email a ticket, or a reply on one, or holds it, in each workspace it was sent to, nearly always one. None: it is dropped. */
+export async function receiveEmail(deps: ReceivingDeps, email: IncomingEmail, now = new Date()): Promise<Received[]> {
+  const from = senderOf(email);
+  if (!from) return [];
+  const received: Received[] = [];
+  for (const subdomain of new Set(email.to.map(subdomainOfAddress))) {
+    const found = subdomain && (await findPublicWorkspace({ db: deps.accounts, workspaces: deps.workspaces }, subdomain, now));
+    // One sent to a workspace's old and new address alike (#152) is one email.
+    if (!found || received.some(({ workspace }) => workspace.id === found.workspace.id)) continue;
+    const db = await found.openDb();
+    const reason = await reasonOf(deps.accounts, found.workspace, email, from, now);
+    received.push({ workspace: found.workspace, db, ...(await take(db, email, from, reason, now)) });
+  }
+  return received;
+}
+
+/** Why the email is held, the first reason that applies, but for too many from its sender: only its workspace knows how many. */
+async function reasonOf(
+  accounts: Db,
+  workspace: PublicWorkspace["workspace"],
+  email: IncomingEmail,
+  from: Sender,
+  now: Date,
+): Promise<EmailHeldReason | null> {
+  if (email.automatic) return email.automatic;
+  const sentFrom = subdomainOfAddress(from.address);
+  if (sentFrom && (await helpdeskAt(accounts, sentFrom, now)) === workspace.slug) return "own_address";
+  const [staff] = await accounts
+    .select({ id: member.id })
+    .from(member)
+    .innerJoin(user, eq(user.id, member.userId))
+    .where(and(eq(member.organizationId, workspace.id), eq(sql`lower(${user.email})`, from.address)))
+    .limit(1);
+  return staff ? "staff" : null;
+}
+
+/** What the email becomes, and its receipt, saved together. Mail services deliver an email again when unsure it arrived: it counts once. */
+async function take(db: WorkspaceDb, email: IncomingEmail, from: Sender, reason: EmailHeldReason | null, now: Date): Promise<Outcome> {
+  const mailMessageId = storedMessageId(email.messageId);
+  return db.transaction(async (tx) => {
+    // Two deliveries at once take turns until the first one is saved.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${mailMessageId}, 0))`);
+    const [before] = await tx
+      .select({ number: ticket.number })
+      .from(message)
+      .innerJoin(ticket, eq(message.ticketId, ticket.id))
+      .where(eq(message.mailMessageId, mailMessageId));
+    if (before) return { held: null, number: before.number, joined: false, again: true, receipt: null };
+    const [heldBefore] = await tx.select({ reason: heldMessage.reason }).from(heldMessage).where(eq(heldMessage.mailMessageId, mailMessageId));
+    if (heldBefore) return { held: heldBefore.reason as EmailHeldReason, again: true, receipt: null };
+
+    // One sender's emails at once are counted one after another.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`sender:${from.address}`}, 0))`);
+    const held = reason ?? ((await emailsInLastHour(tx, from.address, now)) >= EMAILS_PER_HOUR ? "too_many" : null);
+    if (held) {
+      await hold(tx, email, from, held, now);
+      return { held, again: false, receipt: null };
+    }
+    const placed = await place(tx, email, from, now);
+    const receipt = placed.joined ? null : await recordAutomaticEmail(tx, { ticketId: placed.id, to: from.address }, now);
+    return { held: null, number: placed.number, joined: placed.joined, again: false, receipt };
+  });
+}
+
+/** How many emails this address sent the workspace in the last hour, held or not. One let through from the Held list counts when it came. */
+async function emailsInLastHour(tx: Tx, address: string, now: Date): Promise<number> {
+  const hourAgo = new Date(now.getTime() - HOUR_MS);
+  const wasHeld = tx.select({ id: heldMessage.id }).from(heldMessage).where(eq(heldMessage.mailMessageId, message.mailMessageId));
+  const [taken] = await tx
+    .select({ emails: count() })
+    .from(message)
+    .innerJoin(customer, eq(message.customerId, customer.id))
+    .where(and(eq(sql`lower(${customer.email})`, address), isNotNull(message.mailMessageId), gt(message.createdAt, hourAgo), notExists(wasHeld)));
+  const held = await tx.$count(
+    heldMessage,
+    and(eq(heldMessage.senderEmail, address), isNotNull(heldMessage.mailMessageId), gt(heldMessage.receivedAt, hourAgo)),
+  );
+  return taken.emails + held;
+}
+
+/** Keeps the email for the Held list, which shows it whole, as a new ticket would. */
+async function hold(tx: Tx, email: IncomingEmail, from: Sender, reason: EmailHeldReason, now: Date): Promise<void> {
+  const { subject, body } = asTicket(email, from, false);
+  const mailMessageId = storedMessageId(email.messageId);
+  // JSON in Postgres takes neither the null character nor half an emoji.
+  const kept = (value: string) => clean(value).toWellFormed();
+  const text = kept(email.text);
+  await tx.insert(heldMessage).values({
+    reason,
+    senderName: shortened(oneLine(email.from.name ?? ""), SENDER_NAME_MAX),
+    senderEmail: from.address,
+    subject,
+    body,
+    email: {
+      messageId: kept(mailMessageId),
+      from: { name: email.from.name && kept(email.from.name), address: from.address },
+      subject: kept(email.subject),
+      text,
+      // Only read when there is no plain text.
+      html: text.trim() ? "" : kept(email.html),
+      answers: email.answers.slice(0, NAMED_MAX).map(kept),
+    },
+    mailMessageId,
+    receivedAt: now,
+    expiresAt: new Date(now.getTime() + HELD_FOR_MS),
+  });
+}
+
+type Placed = { id: string; number: number; joined: boolean };
+
+/** The email's own ticket: the one it answers, which it joins, or a new one. madeBy: who let it through from the Held list. */
+async function place(tx: Tx, email: HeldEmail, from: Sender, now: Date, madeBy: string | null = null): Promise<Placed> {
+  const mailMessageId = storedMessageId(email.messageId);
+  const answered = await answeredTicket(tx, from.address, namedIn(email), now);
+  if (answered?.joins && (await addCustomerReply(tx, answered.id, { address: from.address, body: cut(newTextOf(email)), mailMessageId }))) {
+    return { id: answered.id, number: answered.number, joined: true };
+  }
+  const made = await ticketFromEmail(tx, { ...asTicket(email, from, answered !== null), mailMessageId }, answered?.number, madeBy);
+  return { ...made, joined: false };
+}
+
+/** "Make a ticket" on a held email (#150): what it would have become had it never been held. Call it in a transaction. */
+export function placeHeldEmail(tx: Tx, email: HeldEmail, now: Date, madeBy: string | null): Promise<Placed> {
+  const from = senderOf(email);
+  if (!from) throw new Error("A held email has no sender's address.");
+  return place(tx, email, from, now, madeBy);
+}
+
+/** The tickets the email may answer: by its reply headers, then by "[#101]" in its subject, the last one written first. */
+function namedIn({ answers, subject }: HeldEmail): Answering {
+  return {
+    mailMessageIds: [...new Set(answers.map(storedMessageId))].slice(0, NAMED_MAX),
+    numbers: [...new Set([...subject.matchAll(TICKET_TAG)].map(([, number]) => Number(number)).reverse())].slice(0, NAMED_MAX),
+  };
+}
+
+/**
+ * For the test page (#149): the Message-ID of the last email on ticket #number, sent or received, in the workspaces these
+ * addresses belong to; what a reply to it names. None when there is no such ticket, or no email on it.
+ */
+export async function lastEmailOf(deps: ReceivingDeps, to: string[], number: number): Promise<string[]> {
+  const last: string[] = [];
+  for (const subdomain of new Set(to.map(subdomainOfAddress))) {
+    const found = subdomain && (await findPublicWorkspace({ db: deps.accounts, workspaces: deps.workspaces }, subdomain));
+    if (!found) continue;
+    const db = await found.openDb();
+    const [received] = await db
+      .select({ id: message.mailMessageId, at: message.createdAt })
+      .from(message)
+      .innerJoin(ticket, eq(message.ticketId, ticket.id))
+      .where(and(eq(ticket.number, number), isNotNull(message.mailMessageId)))
+      .orderBy(desc(message.createdAt))
+      .limit(1);
+    const [sent] = await db
+      .select({ id: outgoingEmail.mailMessageId, at: outgoingEmail.createdAt })
+      .from(outgoingEmail)
+      .innerJoin(ticket, eq(outgoingEmail.ticketId, ticket.id))
+      .where(and(eq(ticket.number, number), eq(outgoingEmail.state, "sent")))
+      .orderBy(desc(outgoingEmail.createdAt))
+      .limit(1);
+    const email = sent && (!received || sent.at >= received.at) ? sent : received;
+    if (email?.id) last.push(email.id);
+  }
+  return last;
+}
+
+type Sender = { address: string; wholeName: string };
+
+/** Null without an address, as there is no one to make a customer of. */
+function senderOf({ from }: HeldEmail): Sender | null {
+  const address = emailOf(clean(from.address));
+  if (address.length > ADDRESS_MAX || !/^[^\s@]+@[^\s@]+$/.test(address)) return null;
+  return { address, wholeName: oneLine(from.name ?? "") || address.split("@")[0] };
+}
+
+/**
+ * The email as its new ticket has it, its gaps filled. A subject or sender's name that is too long is cut, and the whole
+ * of it starts the message (owner, 25 Dec 2026). isReply: it answers a ticket it can't join (#149), so the subject loses
+ * its "Re:" and that ticket's number, and the message the emails it quotes.
+ */
+function asTicket(email: HeldEmail, { address, wholeName }: Sender, isReply: boolean) {
+  const subject = oneLine(email.subject);
+  const wholeSubject = (isReply ? oneLine(subject.replace(TICKET_TAG, " ")).replace(RE, "") : subject) || NO_SUBJECT;
+  const whole = [
+    ...(wholeSubject.length > SUBJECT_MAX ? [wholeSubject] : []),
+    ...(wholeName.length > SENDER_NAME_MAX ? [wholeName] : []),
+  ];
+  const text = isReply ? newTextOf(email) : textOf(email);
+  return {
+    address,
+    name: shortened(wholeName, SENDER_NAME_MAX),
+    subject: shortened(wholeSubject, SUBJECT_MAX),
+    body: cut(whole.length > 0 ? `${whole.join("\n")}\n\n${text}` : text),
+  };
+}
+
+const plainText = ({ text }: HeldEmail) => clean(text).replace(/\r\n?/g, "\n").trim();
+const textOf = (email: HeldEmail) => plainText(email) || clean(textOfHtml(email.html)) || NO_MESSAGE;
+/** A reply's text without the earlier messages it quotes (EML-02). A forward is kept whole (owner, 25 Dec 2026). */
+function newTextOf(email: HeldEmail): string {
+  if (FORWARD.test(email.subject.trim())) return textOf(email);
+  return withoutQuotes(plainText(email) || clean(textOfHtml(email.html, { markQuotes: true }))) || NO_MESSAGE;
+}
+const cut = (text: string) => (text.length > TEXT_MAX ? `${firstOf(text, TEXT_MAX)}\n\n${TEXT_CUT}` : text);
+
+/** An email's Message-ID as it is stored. One too long to be real, and for Postgres to index, is known by its fingerprint. */
+const storedMessageId = (messageId: string) =>
+  messageId.length > MESSAGE_ID_MAX ? `sha256:${createHash("sha256").update(messageId).digest("hex")}` : clean(messageId);
+
+/** Without the one character Postgres can't store. */
+const clean = (text: string) => text.replaceAll("\u0000", "");
+const oneLine = (text: string) => clean(text).replace(/\s+/g, " ").trim();
+
+/** The first `max` characters, less one that would be half an emoji. */
+const firstOf = (text: string, max: number) => text.slice(0, max).replace(/[\uD800-\uDBFF]$/, "");
+const shortened = (text: string, max: number) => (text.length > max ? `${firstOf(text, max - 1)}…` : text);

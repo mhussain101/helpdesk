@@ -9,7 +9,7 @@ selected in the list and their page opens: "Customer since …", their name (or 
 phone in the Details form (#83), and "No tickets yet". The search box above the list is #91.
 
 The integration tests cover the rules: an email used by another customer, ignoring case, is refused, also by the
-database when two requests race; the same email in two workspaces is two customers; the 100-character name and the
+database when two requests race; the same email in two workspaces is two customers; the 101-character name and the
 phone's country check; 50 a page (page 2 of 51 customers shows one row and no Next); and that another workspace's
 customer ID isn't found.
 
@@ -25,7 +25,7 @@ Steps:
 1. Sign in, and click the Customers icon in the rail (under Inbox).
 2. Click "New customer". Type anything as Email, click "Cancel". Click "New customer" again, type anything as Email,
    and press Escape.
-3. Click "New customer", then "Add customer". Leave Email empty, type 101 letters as Name and `030 1234567` as the number, and click
+3. Click "New customer", then "Add customer". Leave Email empty, type 102 letters as Name and `030 1234567` as the number, and click
    "Add customer".
 4. Type `priya-at-example.com` as Email, Priya Shah as Name and `020 7946 0000` as the number. Click "Add customer".
 5. Type `Priya@Example.com` as Email and click "Add customer".

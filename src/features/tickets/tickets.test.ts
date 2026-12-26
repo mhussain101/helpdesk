@@ -164,7 +164,7 @@ describe("creating a ticket", () => {
 
   it("refuses each bad field under itself and saves nothing", async () => {
     expect(
-      await createTicket(acme, { staffId: "u-aisha", staff }, { ...blank, email: "priya-at-example.com", name: "n".repeat(101), subject: "  ", message: " \n " }),
+      await createTicket(acme, { staffId: "u-aisha", staff }, { ...blank, email: "priya-at-example.com", name: "n".repeat(102), subject: "  ", message: " \n " }),
     ).toEqual({
       ok: false,
       fieldErrors: {
@@ -181,6 +181,11 @@ describe("creating a ticket", () => {
       fieldErrors: { subject: "Use 250 characters or fewer", message: "Keep it under 20,000 characters" },
     });
     expect(await rows(acme)).toEqual({ tickets: 0, customers: 0, messages: 0, events: 0 });
+  });
+
+  it("takes a new customer's name of 101 characters: the web form's longest first name and surname (#144)", async () => {
+    const { id } = await create(acme, { name: "n".repeat(101) });
+    expect((await getTicket(acme, id))!.customer.name).toHaveLength(101);
   });
 
   it("needs a new customer's name, but not a known one's, nor one for an email that isn't one", async () => {
@@ -275,7 +280,7 @@ describe("the sample ticket (#90)", () => {
 
   it("takes a reply like any ticket, which sets it Pending", async () => {
     const made = await makeSampleTicket(acme, { ownerId: "u-aisha" });
-    expect(await addMessage(acme, { staffId: "u-aisha", timezone: "Europe/London" }, made!.id, { kind: "reply", body: "Try the link again.", status: "pending" })).toEqual({ ok: true });
+    expect(await addMessage(acme, { staffId: "u-aisha" }, made!.id, { kind: "reply", body: "Try the link again.", status: "pending" })).toEqual({ ok: true });
     const open = await getTicket(acme, made!.id);
     expect(open!.status).toBe("pending");
     expect(open!.thread.at(-1)).toMatchObject({ kind: "changed", actorId: "u-aisha", field: "status", from: "new", to: "pending" });
@@ -466,8 +471,8 @@ describe("changing a ticket (#86)", () => {
 
 describe("replying to a ticket or adding a note (#87)", () => {
   const reply = (id: string, body: string, status = "pending", as = "u-aisha", db = acme) =>
-    addMessage(db, { staffId: as, timezone: "Europe/London" }, id, { kind: "reply", body, status });
-  const note = (id: string, body: string, as = "u-aisha", db = acme) => addMessage(db, { staffId: as, timezone: "Europe/London" }, id, { kind: "note", body });
+    addMessage(db, { staffId: as }, id, { kind: "reply", body, status });
+  const note = (id: string, body: string, as = "u-aisha", db = acme) => addMessage(db, { staffId: as }, id, { kind: "note", body });
 
   /** The thread after the customer's message and the "created" line. */
   const added = async (id: string) => (await getTicket(acme, id))!.thread.slice(2);
@@ -499,7 +504,7 @@ describe("replying to a ticket or adding a note (#87)", () => {
     const { id } = await create(acme);
     await backdate(id);
     // Even a request that carries a status, which the composer never sends for a note.
-    expect(await addMessage(acme, { staffId: "u-ben", timezone: "Europe/London" }, id, { kind: "note", body: "Known bug", status: "solved" } as NewMessage)).toEqual({ ok: true });
+    expect(await addMessage(acme, { staffId: "u-ben" }, id, { kind: "note", body: "Known bug", status: "solved" } as NewMessage)).toEqual({ ok: true });
     const open = (await getTicket(acme, id))!;
     expect(open.status).toBe("new");
     expect(await added(id)).toEqual([
@@ -529,7 +534,7 @@ describe("replying to a ticket or adding a note (#87)", () => {
   it("refuses as a bad request a status the menu doesn't offer, or a message that is neither, and saves nothing", async () => {
     const { id } = await create(acme);
     expect(await reply(id, "Bye", "closed")).toEqual({ ok: false, status: 400 });
-    expect(await addMessage(acme, { staffId: "u-aisha", timezone: "Europe/London" }, id, { kind: "customer" as "note", body: "Hi" })).toEqual({ ok: false, status: 400 });
+    expect(await addMessage(acme, { staffId: "u-aisha" }, id, { kind: "customer" as "note", body: "Hi" })).toEqual({ ok: false, status: 400 });
     expect(await added(id)).toEqual([]);
     await reply(id, "Hello", "open");
     expect(await reply(id, "Again", "new")).toEqual({ ok: false, status: 400 });
@@ -600,7 +605,7 @@ describe("changing a ticket's customer (#88)", () => {
     expect(await getTicket(acme, id)).toEqual(before);
   });
 
-  it("refuses an email that isn't one, or a new customer's name that is empty or over 100 characters, and saves nothing", async () => {
+  it("refuses an email that isn't one, or a new customer's name that is empty or over 101 characters, and saves nothing", async () => {
     const { id } = await create(acme);
     const before = await rows(acme);
     expect(await move(acme, id, { email: "sam", name: "" })).toEqual({ ok: false, fieldErrors: { email: "Enter a valid email address" } });
@@ -608,7 +613,7 @@ describe("changing a ticket's customer (#88)", () => {
       ok: false,
       fieldErrors: { name: "Enter the customer's name" },
     });
-    expect(await move(acme, id, { email: "sam@example.com", name: "n".repeat(101) })).toEqual({
+    expect(await move(acme, id, { email: "sam@example.com", name: "n".repeat(102) })).toEqual({
       ok: false,
       fieldErrors: { name: "Use 100 characters or fewer" },
     });
@@ -700,7 +705,7 @@ describe("the open ticket", () => {
 
 describe("deleting and restoring a ticket (#92)", () => {
   const owner = { staffId: "u-aisha", role: "owner" };
-  const aisha = { staffId: "u-aisha", staff: [{ id: "u-aisha", name: "Aisha Khan" }], timezone: "Europe/London" };
+  const aisha = { staffId: "u-aisha", staff: [{ id: "u-aisha", name: "Aisha Khan" }] };
   const days = (n: number) => new Date(Date.now() + n * 24 * 60 * 60 * 1000 + 60_000);
 
   it("then restoring leaves it as it was, with a 'deleted' and a 'restored' line of who and when", async () => {
@@ -1044,6 +1049,8 @@ describe("an inbox link", () => {
   it("carries Deleted tickets, and the sort to go back to (#92)", () => {
     expect(inboxHref({ status: "deleted", sort: "number" })).toBe("/inbox?status=deleted&sort=number");
     expect(inboxView({ status: "deleted" })).toEqual({ status: "deleted", sort: "updated" });
+    expect(inboxHref({ status: "held", sort: "number", page: 2 }, { held: "h-1" })).toBe("/inbox/held/h-1?status=held&sort=number&page=2");
+    expect(inboxView({ status: "held" })).toEqual({ status: null, sort: "updated" });
   });
 
   it("is read back as the same status and sort", () => {

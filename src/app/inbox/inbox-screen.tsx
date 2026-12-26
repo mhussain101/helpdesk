@@ -6,33 +6,38 @@
 // ticket from 1280 px, and a side sheet opened from the header under that. Straight after onboarding the inbox opens
 // with "Reply to a sample ticket" over it (#90). A search (#91) shows its results in place of the list and its menus;
 // a customer it finds opens here, in the main pane. A deleted ticket's address shows a bar with Undo in place of the
-// ticket, and Deleted tickets, the last choice in Status, lists them all with Restore (#92).
+// ticket, and Deleted tickets, in Status, lists them all with Restore (#92). Held, the owner's last choice there, lists the
+// messages that aren't tickets yet, and one opens in the main pane (#147).
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { AppFrame, EmptyState, ListFooter, Pane } from "@/components/app-frame";
 import { Composer } from "@/components/composer";
 import { CustomerButton, CustomerPanel, type CustomerPanelProps } from "@/components/customer-panel";
 import { DeletedBar } from "@/components/deleted-ticket";
 import { DeliveryLine } from "@/components/delivery-line";
+import { HeldListFocus, HeldMessageButtons } from "@/components/held-message";
 import { Icon, lockIcon } from "@/components/icon";
 import { ListMenu } from "@/components/list-menu";
-import { DeletedRow, TicketRow } from "@/components/list-rows";
+import { DeletedRow, HeldMessageRow, TicketRow } from "@/components/list-rows";
 import { NewTicket } from "@/components/new-ticket";
 import { SampleReply } from "@/components/sample-reply";
 import { SearchBox } from "@/components/search-box";
 import { SearchAnnouncement, SearchResults } from "@/components/search-results";
 import { TicketHeader } from "@/components/ticket-header";
 import { linkClass, pageTitleClass, smallButtonClass } from "@/components/ui";
+import { UndeliveredNews } from "@/components/undelivered-news";
 import { getDb } from "@/db/client";
 import { frameAccount } from "@/features/app-frame/frame-account";
 import { customerName, getCustomer } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
+import type { HeldPlace } from "@/features/held-messages/actions";
+import { heldList, HELD_REASON_LABELS, openHeldMessage, type HeldList, type OpenHeldMessage } from "@/features/held-messages/held-messages";
 import { search } from "@/features/search/search";
 import { searchText } from "@/features/search/search-text";
-import { INBOX_SORTS, INBOX_STATUSES, inboxHref, statusName, type InboxSort, type InboxView } from "@/features/tickets/inbox-view";
-import { PRIORITY_LABELS, STATUS_LABELS } from "@/features/tickets/labels";
+import { asksForHeld, INBOX_SORTS, INBOX_STATUSES, inboxHref, inboxView, statusName, type InboxSort, type InboxStatus, type InboxView } from "@/features/tickets/inbox-view";
+import { goneIn, PRIORITY_LABELS, STATUS_LABELS } from "@/features/tickets/labels";
 import { messageParts } from "@/features/tickets/message-text";
 import { SAMPLE_SHEET_COOKIE } from "@/features/tickets/sample-sheet";
 import {
@@ -54,6 +59,7 @@ import {
 import { DAILY_EMAIL_LIMIT } from "@/features/workspace-mail/daily-limit";
 import { emailsUsedToday } from "@/features/workspace-mail/workspace-mail";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
+import { isOwner } from "@/features/workspaces/workspaces";
 import { fullPhone } from "@/lib/phone";
 import { CustomerPage } from "../customers/customer-page";
 
@@ -74,34 +80,54 @@ export function inboxSearch(params: Awaited<SearchParams>): InboxSearch {
   return { status: one(params.status), sort: one(params.sort), page: one(params.page), q: one(params.q) };
 }
 
-/** id: the open ticket, if any; or customerId: the open customer. asked: the list's status, sort, page and search, from the URL. */
-export async function InboxScreen({ id, customerId, asked = {} }: { id?: string; customerId?: string; asked?: InboxSearch }) {
+type InboxScreenProps = { id?: string; customerId?: string; heldId?: string; asked?: InboxSearch };
+
+/** id: the open ticket, if any; or customerId: the open customer; or heldId: the open held message. asked: the list's status, sort, page and search, from the URL. */
+export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxScreenProps) {
   // Opening the workspace makes its database if it has none yet (a workspace from before #75).
   const inWorkspace = await requireWorkspace();
   const { db, staff: you, workspace } = inWorkspace;
+  // The Held list is the owner's (#147); a held message always shows beside it.
+  const by = { staffId: you.id, role: you.role };
+  const held = asksForHeld(asked) || heldId !== undefined ? await heldList(db, by, asked.page) : null;
+  const openHeld = heldId === undefined ? null : await openHeldMessage(db, by, heldId);
+  if (heldId !== undefined && !openHeld) notFound();
+  const query = searchText(asked.q ?? "");
+  const heldView: InboxView & { page?: number; q: string } = { status: "held", sort: inboxView(asked).sort, page: held?.page, q: query };
+  // It became a ticket, or is gone: the ticket, or the list, shows in its place (owner, 25 Dec 2026).
+  if (openHeld?.state === "ticket") redirect(inboxHref(heldView, openHeld.ticketId));
+  if (openHeld?.state === "gone") redirect(inboxHref(heldView));
+  const message = openHeld?.message ?? null;
   // Another workspace's ticket isn't in this database, so it isn't found either.
   const open = id === undefined ? null : await getTicket(db, id);
   const deleted = id === undefined || open ? null : await deletedTicket(db, id);
   const openCustomer = customerId === undefined ? null : await getCustomer(db, customerId);
   if ((id !== undefined && !open && !deleted) || (customerId !== undefined && !openCustomer)) notFound();
-  const query = searchText(asked.q ?? "");
   const staffByName = workspaceStaff(await getDb(), workspace.id);
   // Straight after onboarding a cookie names the sample ticket to reply to (#90); the sheet takes it as it opens.
-  const sampleAsked = id !== undefined || openCustomer ? undefined : (await cookies()).get(SAMPLE_SHEET_COOKIE)?.value;
+  const sampleAsked = id !== undefined || openCustomer || message ? undefined : (await cookies()).get(SAMPLE_SHEET_COOKIE)?.value;
   const [{ account, details }, staff, list, results, others, sample, emailsUsed] = await Promise.all([
     frameAccount(inWorkspace),
     staffByName,
-    staffByName.then((all) => inboxList(db, all, asked)),
+    held ? null : staffByName.then((all) => inboxList(db, all, asked)),
     query ? search(db, query) : null,
     open ? otherTickets(db, open) : [],
     sampleAsked ? sampleToReply(db, sampleAsked) : null,
-    open ? emailsUsedToday(db, workspace.timezone) : 0,
+    open ? emailsUsedToday(db) : 0,
   ]);
   // The list as it is now, with another ticket open, or with a change to its status, sort, page or search.
-  const view = { status: list.status, sort: list.sort, page: list.page, q: query };
-  const nowOpen = openCustomer ? { customer: openCustomer.id } : open?.id;
+  const view = { ...(list ? { status: list.status, sort: list.sort, page: list.page } : heldView), q: query };
+  const nowOpen = message ? { held: message.id } : openCustomer ? { customer: openCustomer.id } : open?.id;
   const listHref = (change: Partial<InboxView & { page: number; q: string }> = {}, item: Parameters<typeof inboxHref>[1] = nowOpen) =>
     inboxHref({ ...view, ...change }, item);
+  /** The list in this status, from its first page. A held message is only ever open beside the Held list. */
+  const statusHref = (status: InboxStatus | null) => listHref({ status, page: 1 }, message && status !== "held" ? undefined : nowOpen);
+  const statuses = [null, ...INBOX_STATUSES, "deleted" as const, ...(isOwner(you) ? ["held" as const] : [])];
+  const showAllStatuses = (
+    <Link href={statusHref(null)} className={smallButtonClass("outline")}>
+      Show all statuses
+    </Link>
+  );
   const names: Names = staffNames(staff);
   // Who made a ticket, added a message or made a change: no staff member means ChatNow itself (the sample ticket, #90).
   const authors: Names = (staffId) => (staffId === null ? "ChatNow" : names(staffId));
@@ -138,16 +164,16 @@ export async function InboxScreen({ id, customerId, asked = {} }: { id?: string;
             <div className="flex gap-2">
               <ListMenu
                 label="Status"
-                current={statusName(list.status)}
-                items={[null, ...INBOX_STATUSES, "deleted" as const].map((status) => ({
-                  label: status === "deleted" ? "Deleted tickets" : status ? STATUS_LABELS[status] : "All statuses",
-                  href: listHref({ status, page: 1 }),
-                  chosen: status === list.status,
+                current={statusName(view.status)}
+                items={statuses.map((status) => ({
+                  label: status === null ? "All statuses" : status === "deleted" ? "Deleted tickets" : statusName(status),
+                  href: statusHref(status),
+                  chosen: status === view.status,
                   apart: status === "deleted",
                 }))}
               />
-              {/* Deleted tickets has one order, the last deleted first; the sort chosen stays in the URL (owner, 24 Dec 2026). */}
-              {list.status !== "deleted" && (
+              {/* Deleted tickets and Held have one order, the newest first; the sort chosen stays in the URL (owner, 24 Dec 2026). */}
+              {list && list.status !== "deleted" && (
                 <ListMenu
                   label="Sort"
                   current={INBOX_SORTS[list.sort].name}
@@ -174,7 +200,15 @@ export async function InboxScreen({ id, customerId, asked = {} }: { id?: string;
             names={names}
             timezone={timezone}
           />
-        ) : !list.anyTickets && list.status !== "deleted" ? (
+        ) : held ? (
+          <HeldListFocus ids={held.rows.map((row) => row.id)}>
+            {held.total > 0 ? (
+              <HeldRows list={held} selected={message?.id} asked={asked} href={listHref} timezone={timezone} />
+            ) : (
+              <EmptyState title="Nothing is held." action={showAllStatuses} />
+            )}
+          </HeldListFocus>
+        ) : !list ? null : !list.anyTickets && list.status !== "deleted" ? (
           <EmptyState title="No tickets yet." action={newTicket}>
             When customers get in touch, their requests appear here.
           </EmptyState>
@@ -183,11 +217,7 @@ export async function InboxScreen({ id, customerId, asked = {} }: { id?: string;
         ) : list.status ? (
           <EmptyState
             title={list.status === "deleted" ? "No deleted tickets." : `No ${STATUS_LABELS[list.status]} tickets.`}
-            action={
-              <Link href={listHref({ status: null, page: 1 })} className={smallButtonClass("outline")}>
-                Show all statuses
-              </Link>
-            }
+            action={showAllStatuses}
           />
         ) : (
           // Tickets, but none to work on: "All statuses" leaves out Solved (owner, 23 Dec 2026).
@@ -196,7 +226,7 @@ export async function InboxScreen({ id, customerId, asked = {} }: { id?: string;
           </EmptyState>
         )}
       </Pane>
-      <Pane kind="main" label={openCustomer ? customerName(openCustomer) : open ? open.subject : "No ticket open"} itemOpen={Boolean(nowOpen || deleted)}>
+      <Pane kind="main" label={message ? message.subject : openCustomer ? customerName(openCustomer) : open ? open.subject : held && !deleted ? "No message open" : "No ticket open"} itemOpen={Boolean(nowOpen || deleted)}>
         {deleted && (
           // Under 1024 px the list, with its h1, is hidden.
           <div className="px-4 pt-4 md:px-6 md:pt-5 lg:hidden">
@@ -205,12 +235,14 @@ export async function InboxScreen({ id, customerId, asked = {} }: { id?: string;
           </div>
         )}
         <DeletedBar id={id} deleted={deleted && { ...deleted, goneAt: { text: ticketTime(deleted.goneAt, timezone), iso: deleted.goneAt.toISOString() } }} />
-        {openCustomer ? (
+        {message ? (
+          <HeldMessagePage message={message} place={{ sort: asked.sort, page: asked.page, q: asked.q, open: true }} authors={authors} timezone={timezone} back={backToInbox} />
+        ) : openCustomer ? (
           <CustomerPage customer={openCustomer} inWorkspace={inWorkspace} staff={staff} back={{ label: "Back to inbox", href: inboxHref(view) }} />
         ) : open && panel ? (
-          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} limitUsed={emailsUsed >= DAILY_EMAIL_LIMIT} back={backToInbox} />
+          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} limitUsed={emailsUsed >= DAILY_EMAIL_LIMIT} back={backToInbox} ticketHref={(ticketId) => listHref({}, ticketId)} />
         ) : (
-          <EmptyState title="No ticket open.">Choose one from the list.</EmptyState>
+          <EmptyState title={held && !deleted ? "No message open." : "No ticket open."}>Choose one from the list.</EmptyState>
         )}
       </Pane>
       {panel && (
@@ -270,6 +302,84 @@ function TicketRows({
   );
 }
 
+/** The held messages, then "1–50 of 64" as TicketRows. href: the list as it is, with a message open or on a page. */
+function HeldRows({
+  list,
+  selected,
+  asked,
+  href,
+  timezone,
+}: {
+  list: HeldList;
+  selected?: string;
+  asked: InboxSearch;
+  href: (change: { page?: number }, item?: { held: string }) => string;
+  timezone: string;
+}) {
+  return (
+    <>
+      <ul className="flex-1 divide-y divide-line overflow-y-auto">
+        {list.rows.map((row) => (
+          <HeldMessageRow
+            key={row.id}
+            row={row}
+            href={href({}, { held: row.id })}
+            selected={row.id === selected}
+            place={{ sort: asked.sort, page: asked.page, open: row.id === selected }}
+            timezone={timezone}
+          />
+        ))}
+      </ul>
+      <ListFooter
+        from={list.from}
+        to={list.to}
+        total={list.total}
+        previous={list.previous ? href({ page: list.previous }) : null}
+        next={list.next ? href({ page: list.next }) : null}
+      />
+    </>
+  );
+}
+
+/** The open held message (#147): when it came, its two buttons, who sent it and why it is held, then the message itself. */
+function HeldMessagePage({ message, place, authors, timezone, back }: { message: OpenHeldMessage; place: HeldPlace; authors: Names; timezone: string; back: ReactNode }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-4 md:px-6 md:py-5">
+      {back}
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          <p className="text-[13px] text-muted">
+            Held · <time dateTime={message.receivedAt.toISOString()}>{ticketTime(message.receivedAt, timezone)}</time>
+          </p>
+          <HeldMessageButtons key={message.id} id={message.id} place={place} />
+        </div>
+        <h1 className={`${title} [overflow-wrap:anywhere]`}>{message.subject}</h1>
+        <p className="text-sm text-ink [overflow-wrap:anywhere]">
+          {message.senderName && (
+            <>
+              <span className="font-semibold">{message.senderName}</span> ·{" "}
+            </>
+          )}
+          {message.senderEmail}
+        </p>
+        <p className="text-[13px] text-muted">
+          <span className="text-ink">{HELD_REASON_LABELS[message.reason]}</span> · Deleted for good {goneIn(message.daysLeft)}
+        </p>
+      </div>
+      <div className="border-t border-line pt-5">
+        <Message
+          as="div"
+          entry={{ kind: "message", type: "customer", id: message.id, body: message.body, addedBy: null, at: message.receivedAt, delivery: null, byEmail: message.byEmail }}
+          customer={message.senderName || message.senderEmail}
+          came={CAME.web_form}
+          authors={authors}
+          timezone={timezone}
+        />
+      </div>
+    </div>
+  );
+}
+
 /** Under 1024 px, the way back to the list as it was, with nothing open. */
 function BackToInbox({ href }: { href: string }) {
   return (
@@ -292,6 +402,7 @@ function TicketPage({
   timezone,
   limitUsed,
   back,
+  ticketHref,
 }: {
   ticket: OpenTicket;
   panel: CustomerPanelProps;
@@ -305,20 +416,28 @@ function TicketPage({
   limitUsed: boolean;
   /** "Back to inbox". */
   back: ReactNode;
+  /** Another ticket's address, with the list as it is. */
+  ticketHref: (id: string) => string;
 }) {
   // A former staff member still assigned stays in the menu, so it shows who has the ticket.
   const assignees =
     ticket.assigneeId === null || staff.some((s) => s.id === ticket.assigneeId)
       ? staff
       : [...staff, { id: ticket.assigneeId, name: names(ticket.assigneeId) }];
+  const came = ticket.source === "staff" ? null : CAME[ticket.source];
+  const emailed = ticket.thread.flatMap((entry) => (entry.kind === "message" && entry.delivery?.state === "sent" ? [entry.id] : []));
+  const undelivered = ticket.thread.findLast((entry) => entry.kind === "undelivered");
   return (
     <>
+      <UndeliveredNews key={`news-${ticket.id}`} emailed={emailed.join()} latest={undelivered?.id}>
+        {undelivered && <HistoryLine entry={undelivered} came={came} names={names} authors={authors} ticketHref={ticketHref} />}
+      </UndeliveredNews>
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-4 md:px-6 md:py-5">
         {back}
         <TicketHeader
           id={ticket.id}
           number={ticket.number}
-          created={{ date: ticketDate(ticket.createdAt, timezone), iso: ticket.createdAt.toISOString(), by: authors(ticket.createdBy) }}
+          created={{ date: ticketDate(ticket.createdAt, timezone), iso: ticket.createdAt.toISOString(), how: came ? came.how : `by ${authors(ticket.createdBy)}` }}
           subject={ticket.subject}
           status={ticket.status}
           priority={ticket.priority}
@@ -330,10 +449,10 @@ function TicketPage({
         <ol id="conversation" aria-label="Conversation" className="flex flex-col gap-4 border-t border-line pt-5">
           {ticket.thread.map((entry) =>
             entry.kind === "message" ? (
-              <Message key={entry.id} entry={entry} customer={customerName(ticket.customer)} authors={authors} timezone={timezone} />
+              <Message key={entry.id} entry={entry} customer={customerName(ticket.customer)} came={came} authors={authors} timezone={timezone} />
             ) : (
               <li key={entry.id} className="text-center text-[13px] text-muted [overflow-wrap:anywhere]">
-                <HistoryLine entry={entry} names={names} authors={authors} /> · <time dateTime={entry.at.toISOString()}>{ticketTime(entry.at, timezone)}</time>
+                <HistoryLine entry={entry} came={came} names={names} authors={authors} ticketHref={ticketHref} /> · <time dateTime={entry.at.toISOString()}>{ticketTime(entry.at, timezone)}</time>
               </li>
             ),
           )}
@@ -352,6 +471,13 @@ function TicketPage({
   );
 }
 
+/** How a ticket its customer started came, on the web form (#144) or by email (#148): in its header and history, and on its first message. Every message sent by email says so too (#149). */
+const CAME = {
+  web_form: { how: "from the web form", label: "From the web form" },
+  email: { how: "by email", label: "By email" },
+};
+type Came = (typeof CAME)[keyof typeof CAME];
+
 const messageLook = {
   customer: "bg-message-fill",
   reply: "border border-line bg-surface",
@@ -359,20 +485,23 @@ const messageLook = {
 };
 
 /**
- * A message in the thread. The customer's own says who typed it in; a public reply ends with what became of its
+ * A message in the thread. The customer's own says who typed it in, or how it came (CAME); a public reply ends with what became of its
  * email (#142); an internal note has a lock and the words "Internal note", so the two never differ by colour alone (WS-03).
- * as: "div" for a message shown on its own, outside the thread's list (the sample ticket's sheet, #90).
+ * as: "div" for a message shown on its own, outside the thread's list (the sample ticket's sheet, #90; a held message, #147).
  */
 function Message({
   as: Tag = "li",
   entry,
   customer,
+  came = null,
   authors,
   timezone,
 }: {
   as?: "li" | "div";
   entry: ThreadMessage;
   customer: string;
+  /** How the ticket came, unless staff made it: a customer's message that nobody typed in, and that isn't an email, came the same way. */
+  came?: Came | null;
   authors: Names;
   timezone: string;
 }) {
@@ -391,22 +520,64 @@ function Message({
         </time>
       </p>
       <MessageBody text={entry.body} />
-      {entry.type === "customer" && <p className="text-[13px] text-muted">Added by {authors(entry.addedBy)}</p>}
+      {entry.type === "customer" && (
+        <p className="text-[13px] text-muted">{entry.byEmail ? CAME.email.label : came && entry.addedBy === null ? came.label : `Added by ${authors(entry.addedBy)}`}</p>
+      )}
       {entry.type === "reply" && <DeliveryLine messageId={entry.id} delivery={entry.delivery} />}
     </Tag>
   );
 }
 
 /**
- * A history line's words (TKT-02, owner 23 Dec 2026): "**Aisha Khan** created the ticket" (or deleted, or restored), or "**Aisha Khan** changed
- * status from **New** to **Pending**", and the same for priority, assignee, subject and customer.
+ * A history line's words (TKT-02, owner 23 Dec 2026): "**Aisha Khan** created the ticket" (or deleted, or restored), "**Tom Baker** created the ticket from the web form" (#144) or "… by email" (#148), "**Priya Shah** made the ticket from a held message" (#147), or "**Aisha Khan** changed
+ * status from **New** to **Pending**", and the same for priority, assignee, subject and customer. A customer's emailed reply
+ * (#149): "**Tom Baker** replied, so status changed from **Pending** to **Open**"; and on the new ticket of one that
+ * couldn't join the ticket it answered, "**Sam Lee** sent this in reply to ticket **#101**", a link while that ticket exists.
+ * A bounce (#151): "A reply couldn't be delivered, so status changed from **Pending** to **Open**".
  */
-function HistoryLine({ entry, names, authors }: { entry: Exclude<ThreadEntry, { kind: "message" }>; names: Names; authors: Names }) {
-  const actor = <span className="font-semibold text-ink">{authors(entry.actorId)}</span>;
+function HistoryLine({
+  entry,
+  came,
+  names,
+  authors,
+  ticketHref,
+}: {
+  entry: Exclude<ThreadEntry, { kind: "message" }>;
+  came: Came | null;
+  names: Names;
+  authors: Names;
+  ticketHref: (id: string) => string;
+}) {
+  if (entry.kind === "in_reply_to") {
+    const { number, id } = entry.ticket;
+    return (
+      <>
+        <span className="font-semibold text-ink">{entry.customer}</span> sent this in reply to ticket{" "}
+        {id === null ? (
+          <span className="font-semibold text-ink">#{number}</span>
+        ) : (
+          <Link href={ticketHref(id)} className={linkClass}>
+            #{number}
+          </Link>
+        )}
+      </>
+    );
+  }
+  if (entry.kind === "undelivered") {
+    return (
+      <>
+        A reply couldn&apos;t be delivered, so status changed from <span className="font-semibold text-ink">{STATUS_LABELS[entry.from]}</span> to{" "}
+        <span className="font-semibold text-ink">{STATUS_LABELS[entry.to]}</span>
+      </>
+    );
+  }
+  const customer = entry.kind === "created" || entry.kind === "changed" ? entry.customer : null;
+  const actor = <span className="font-semibold text-ink">{customer ?? authors(entry.actorId)}</span>;
+  if (entry.kind === "let_through") return <>{actor} made the ticket from a held message</>;
   if (entry.kind !== "changed") {
     return (
       <>
-        {actor} {entry.kind} the ticket
+        {actor} {entry.kind} the ticket{customer !== null && came && ` ${came.how}`}
       </>
     );
   }
@@ -425,7 +596,8 @@ function HistoryLine({ entry, names, authors }: { entry: Exclude<ThreadEntry, { 
   };
   return (
     <>
-      {actor} changed {entry.field} from <span className="font-semibold text-ink">{word(entry.from)}</span> to{" "}
+      {actor} {customer !== null && "replied, so "}
+      {customer === null ? `changed ${entry.field}` : `${entry.field} changed`} from <span className="font-semibold text-ink">{word(entry.from)}</span> to{" "}
       <span className="font-semibold text-ink">{word(entry.to)}</span>
     </>
   );

@@ -5,19 +5,24 @@ import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { member, organization, user } from "@/db/schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
+import { helpdeskAt } from "@/features/tenancy/old-subdomains";
+import type { MailingWorkspace } from "@/features/workspace-mail/workspace-mail";
 
-export type UserWorkspace = { id: string; name: string; slug: string; role: string; timezone: string | null };
+export type UserWorkspace = MailingWorkspace & { id: string; role: string; timezone: string | null };
+
+/** What is read of a workspace wherever one is found: which it is, and what its emails to customers need. */
+export const workspaceColumns = {
+  id: organization.id,
+  name: organization.name,
+  slug: organization.slug,
+  senderName: organization.senderName,
+  poweredByOnEmails: organization.poweredByOnEmails,
+};
 
 /** The workspace a person belongs to (one per login, ADR-0001 amended), with their role in it. Null if none. */
 export async function userWorkspace(db: Db, userId: string): Promise<UserWorkspace | null> {
   const [workspace] = await db
-    .select({
-      id: organization.id,
-      name: organization.name,
-      slug: organization.slug,
-      role: member.role,
-      timezone: organization.timezone,
-    })
+    .select({ ...workspaceColumns, role: member.role, timezone: organization.timezone })
     .from(member)
     .innerJoin(organization, eq(member.organizationId, organization.id))
     .where(eq(member.userId, userId))
@@ -47,25 +52,29 @@ export async function openStaffWorkspace(
 }
 
 export type PublicWorkspace = {
-  workspace: { id: string; name: string; slug: string };
+  workspace: MailingWorkspace & { id: string };
   /** Opens this workspace's own database, and no other. Not opened until asked: most visits only need the name. */
   openDb: () => Promise<WorkspaceDb>;
 };
 
 /**
  * The workspace a subdomain belongs to, for a visitor with no staff session (#141). Null when no workspace has it, and
- * for an unfinished sign-up's, which nobody has verified (nor has one held by a sign-up with a known email, #44).
+ * for an unfinished sign-up's, which nobody has verified (nor has one held by a sign-up with a known email, #44). A
+ * subdomain that its workspace left in the last 90 days still finds it (#152).
  */
 export async function findPublicWorkspace(
   deps: { db: Db; workspaces: WorkspaceDirectory },
   subdomain: string,
+  now = new Date(),
 ): Promise<PublicWorkspace | null> {
+  const current = await helpdeskAt(deps.db, subdomain, now);
+  if (!current) return null;
   const [workspace] = await deps.db
-    .select({ id: organization.id, name: organization.name, slug: organization.slug })
+    .select(workspaceColumns)
     .from(organization)
     .innerJoin(member, eq(member.organizationId, organization.id))
     .innerJoin(user, eq(user.id, member.userId))
-    .where(and(eq(organization.slug, subdomain), eq(user.emailVerified, true)))
+    .where(and(eq(organization.slug, current), eq(user.emailVerified, true)))
     .limit(1);
   return workspace ? { workspace, openDb: () => deps.workspaces.open(workspace.id) } : null;
 }

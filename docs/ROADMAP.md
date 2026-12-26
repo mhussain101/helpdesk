@@ -80,10 +80,10 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 *Spec: issue #139. Tickets #140–#154. The screens were decided in a design session on 24 Dec: `docs/DESIGN.md` "Release 3a screens", and baseline §1k "Design session for 3a's screens".*
 *Can start at once: #140, #141, #142.*
 
-- [ ] #140 Settings: the Workspace page (§1g, §1k).
-- [ ] #141 What a subdomain opens: the business's page (§1g, §1k).
-- [ ] #142 Public replies are emailed, with a delivery line (EML-03, §1k). *Owner: in Resend, add the domain `mail.chatnow.help` for sending and add its DNS records before merge.*
-- [ ] #143 At most 100 reply emails a day (§1k). *After #142.*
+- [x] #140 Settings: the Workspace page (§1g, §1k).
+- [x] #141 What a subdomain opens: the business's page (§1g, §1k).
+- [x] #142 Public replies are emailed, with a delivery line (EML-03, §1k). *Owner: in Resend, add the domain `mail.chatnow.help` for sending and add its DNS records before merge.*
+- [x] #143 At most 100 reply emails a day (§1k). *After #142.*
 - [ ] #144 Web form: send a request, confirm it by email, get a receipt (WEB-01, §1g, §1k). *After #141, #142.*
 - [ ] #145 Bot check and limits on the web form (WEB-01, §1k). *After #144.* *Owner: create a free Cloudflare account and a Turnstile widget for `chatnow.help`, and add its two keys in Vercel before merge.*
 - [ ] #146 "One more thing": a phone number after confirming (§1k, §1j). *After #144.*
@@ -91,7 +91,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] #148 An email to the built-in address becomes a ticket (EML-01, §1k). *After #144.* *Owner: in Resend, switch on receiving for `mail.chatnow.help`, create the webhook for received and bounced emails, and add its signing secret in Vercel before merge.*
 - [ ] #149 A reply by email joins its ticket and reopens it (EML-02, §1e, §1k). *After #148.*
 - [ ] #150 Automatic replies, delivery failures, own and staff mail, and loops are held (EML-04, §1k). *After #147, #149.*
-- [ ] #151 A reply that couldn't be delivered reopens the ticket (EML-03, §1k). *After #148.*
+- [ ] #151 A reply that couldn't be delivered reopens the ticket (EML-03, §1k). *After #148.* *Owner: in Resend, add `email.suppressed` to the webhook's events, beside `email.received` and `email.bounced`, before merge.*
 - [ ] #152 Change the subdomain (§1g, §1k). *After #140, #148.*
 - [ ] #153 Settings: the Email page (§1k). *After #140, #143, #144.*
 - [ ] #154 Emails to staff about a new ticket, a customer reply and a bounce (§1k). *After #149, #151.*
@@ -181,6 +181,18 @@ In that order unless customer conversations say otherwise. Release 11 also bring
 - [ ] Does switching off "Powered by ChatNow" on emails need the Pro plan? (a free switch until then, baseline §1k)
 
 After go-live: Google, Microsoft and single sign-on for agents and admins; help-centre review and approval, custom domain, machine translation and AI writing help (baseline §1i); a public API, including a conversations API like Zendesk's and webhooks with message text, opt-in (baseline §1h); a record of who viewed what, as a paid extra.
+
+Also after go-live, online seller integrations (added 24 Dec; not grilled yet). Customer requests can move any of them up.
+
+**Planned**
+- [ ] Shopify: connect a store, see the customer's orders beside their ticket
+- [ ] eBay: buyer messages become tickets, replies go back to eBay (its Message API reads and sends)
+- [ ] Amazon: buyer messages become tickets. Amazon's Messaging API can't answer buyers' messages, so check whether its buyer email relay can do it before planning this
+- [ ] WooCommerce: the same order panel as Shopify, with its own store connection
+
+**Check demand and API access first:** Etsy, TikTok Shop.
+
+**Only if paying customers ask:** BigCommerce, Wix, Squarespace, Walmart, OnBuy, Zalando.
 
 ## Release 12: More data regions
 *Firm up closer to the time (ADR-0002).* The other Neon regions in the sign-up list: US East (N. Virginia, Ohio), US West (Oregon), Asia Pacific (Singapore, Sydney), South America (São Paulo). Each with an app region near it, so pages stay fast.

@@ -356,7 +356,7 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   (**New ticket**, or **New customer**), 36 px; the search box (40 px, a search icon, "Ctrl K" or "⌘K" shown in
   it, which is the only keyboard shortcut in Release 2); then, in the inbox, the **Status** and **Sort** menus side
   by side. Search and New ticket are always on screen here; there is no app header (amends §1d's "app header").
-- **Status menu**: All statuses (the default), New, Open, Pending, On-hold, Solved; a separator; **Deleted tickets**.
+- **Status menu**: All statuses (the default), New, Open, Pending, On-hold, Solved; a separator; **Deleted tickets**; for the owner, **Held** (#147).
   No counts. The button reads "Status: All". "All statuses" leaves out Solved (owner, 21 Dec): choose Solved to
   see solved tickets.
 - **Sort menu**, each with one fixed direction: Updated, newest first (default); Priority, Urgent first;
@@ -430,8 +430,8 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   field; empty: "Enter the customer's name"), Subject,
   Customer's message (help: "In their words. It shows as their message, marked "Added by Aisha Khan"."), then
   Priority and Assignee side by side. The button reads **Create ticket**.
-- **New customer** (from the Customers list header): Email (required), Name (required, up to 100 characters;
-  empty: "Enter a name"), Phone (optional). The button reads **Add customer**. A used
+- **New customer** (from the Customers list header): Email (required), Name (required, up to 101 characters, though the
+  error says "Use 100 characters or fewer"; empty: "Enter a name"), Phone (optional). The button reads **Add customer**. A used
   email (ignoring case) is refused under the field: "Another customer has that email." with a link to that
   customer. After adding, the sheet closes, the new customer is selected in the list and their page opens with
   "No tickets yet" and New ticket.
@@ -461,7 +461,7 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
 - **Delete** has no dialog. The ticket goes at once and an alert bar at the top of the main pane says
   "Ticket #120 deleted. It's deleted for good in 30 days, on 23 Jan 2027, 14:05." with **Undo** (`role="status"`).
   Under it, "No ticket open."
-- **Deleted tickets** (the last Status choice) lists them with line 2 "#120 · Aisha Khan", line 3 "Deleted for
+- **Deleted tickets** (in Status, above Held) lists them with line 2 "#120 · Aisha Khan", line 3 "Deleted for
   good on 23 Jan 2027, 14:05" and a 32 px outline **Restore** button; the footer says "Deleted tickets stay 30 days, then they're gone
   for good."
 - (owner, 24 Dec 2026) The name in the row is the customer's; no time, priority or status. The last deleted comes first
@@ -547,10 +547,15 @@ https://claude.ai/artifact/Wom8ubjh2ytdFfTvzYg1mc. The words on these screens ar
   28 px padding, the card shadow (dark: the `card-edge` border). Title in 20 px bold, the text in 15 px, the fields,
   then the primary button with **Cancel** (a text button) to its right. Escape and Cancel shut it and nothing
   changes; focus goes back to the button that opened it. Dialogs are for an action that can't be undone at once and
-  needs the person's password; everything else keeps the side sheet or an Undo.
-- **Change subdomain** is the only one in 3a: the paragraph, "New subdomain" (sign-up's subdomain field, with the
+  needs the person's password, and for the sender name question below; everything else keeps the side sheet or an Undo.
+- **Change the sender name too?** (owner, 25 Dec, #153) opens from Save changes on the Workspace page, when the new
+  workspace name would change the sender name with it: the sentence, with both sender names in semibold, then
+  **Proceed**, which saves and reads "Saving" meanwhile, and Cancel, which keeps what was typed.
+- **Change subdomain** has the paragraph, "New subdomain" (sign-up's subdomain field, with the
   Available / Taken pill and the address written out under it) and "Your password". At the limit of 2 changes in
-  30 days it shows only the limit sentence as a plain-information box and an outline **Close** button.
+  30 days it shows only the limit sentence as a plain-information box and an outline **Close** button. The owner's current
+  subdomain is an error under the field with no pill. While the change runs the button reads "Changing subdomain", and
+  Escape and Cancel do nothing. A locked account is a `danger` box above the fields (#152).
 - After the change the owner is on the new address's sign-in page, with a `success` box above the form: "Your
   subdomain is now acme-help. Sign in to carry on."
 
@@ -570,10 +575,12 @@ Tom is the main person here, and he is on his phone: these pages are drawn at 39
   name, Surname, Email, Subject, Message (a text box of 5 rows that can be made taller), Cloudflare's box, then
   **Send request**, full width, 50 px. Fields are 46 px. Errors sit under their fields as everywhere; the bot-check
   message sits under Cloudflare's box as a field error. The two messages that aren't about one field (too many
-  sends, the bot check out of reach) are `danger` message boxes at the top of the card.
+  sends, the bot check out of reach) are `danger` message boxes at the top of the card, scrolled into view. Where
+  there is no Cloudflare box (previews, locally), a 20 px tick box labelled "I'm not a robot" stands in for it (#145).
 - **After sending** each page is the title and one card of plain text (16 px): "Check your email to send your
   request"; "Request sent"; "This link no longer works", whose card also has a full-width **Contact us**. The email
-  address and the reference are in semibold.
+  address and the reference are in semibold. When the confirm email couldn't go, the first page keeps its title and says
+  so in its card (baseline §1k).
 - **One more thing** is a second card under "Request sent": the heading in 20 px bold (an `h2`), the phone field
   (the country dropdown and number of "Phone fields", 46 px) with its help, then **Save number** (primary, 50 px)
   and **No thanks** (a text button) side by side. Saving puts "Thanks, we've saved your number." in that card's
@@ -596,7 +603,15 @@ Tom is the main person here, and he is on his phone: these pages are drawn at 39
 - **Delete** has no dialog and no Undo: the message is gone at once (owner, 24 Dec). **Make a ticket** opens the
   ticket the message went to. Busy labels: "Making ticket", "Deleting".
 - Under 1024 px the open message has "Back to inbox" above it, as a ticket has; on a phone the two buttons are
-  full width, 44 px.
+  full width, 44 px, **Make a ticket** above **Delete**.
+- (owner, 25 Dec 2026, #147) On the last day a message says "in 1 day". While one opens: "Loading this message…". A
+  message that became a ticket meanwhile (its sender confirmed it) opens that ticket, whichever button is pressed, and so
+  does its address; one that is gone leaves the list without it and "No message open." No text says so.
+- The ticket opens beside the Held list. Its history has both lines: "**Tom Baker** created the ticket from the web
+  form", then "**Priya Shah** made the ticket from a held message" (owner, 25 Dec 2026).
+- An email's reasons (#150): "Delivery failure notice", "Automatic reply", "From one of your own addresses", "From a staff
+  member", "Too many emails from this sender". An email that joins the ticket it answers opens that ticket, with no line
+  about being held.
 
 ### Emailing a reply
 
@@ -614,13 +629,14 @@ Tom is the main person here, and he is on his phone: these pages are drawn at 39
 
   **Send again** is a link-style button in `accent-text`, underlined, on the same line (it wraps under on a narrow
   pane). While it runs the line reads "Sending". A line that changes without the person's own action is announced
-  politely.
+  politely. A reply that couldn't be delivered has no Send again; its line, the ticket's status and the history line
+  change on an open ticket without a reload, and the line and the history line are announced (#151).
 - **Under the reply box**, where "Replies aren't emailed yet." was: an envelope and "Emailed to tom@example.com"
   in 13 px `muted`. When today's limit is used up, in its place, an alert icon and "Today's limit of 100 emails is
   used up. Your reply is saved, and you can send it again tomorrow." in `danger`, semibold. On the sample ticket:
   "Replies to the sample customer aren't emailed." The button reads **Send reply**; an internal note is unchanged.
 - **How a ticket arrived**: the first message carries "From the web form" or "By email" where "Added by Aisha
-  Khan" sits. The header line reads "#101 · created 24 Dec from the web form" or "… by email", and the first
+  Khan" sits. Every later message the customer sent by email says "By email" too (owner, 25 Dec 2026, #149). The header line reads "#101 · created 24 Dec from the web form" or "… by email", and the first
   history line "**Tom Baker** created the ticket from the web form" or "… by email".
 - **New history lines**, in the history line's look: "**Tom Baker** replied, so status changed from **Pending** to
   **Open**"; "A reply couldn't be delivered, so status changed from **Pending** to **Open**"; "**Sam Lee** sent this

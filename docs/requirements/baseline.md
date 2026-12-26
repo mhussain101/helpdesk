@@ -794,8 +794,11 @@ still being settled.
 - **What counts** *(round 8)*: the 100 counts only emails an agent causes: public replies and, from 3b, "ask for
   details". The automatic ones, the confirm email and the receipt, have their own limit of **200 a day** per
   workspace, so nobody can use up a business's replies by filling in its form. Past the 200, a form request is held
-  with no confirm email, and an emailed ticket is still made but gets no receipt. Both counts start again at
-  midnight in the workspace's time zone. "37 used today" in Settings counts the replies.
+  with no confirm email, and an emailed ticket is still made but gets no receipt. ~~Both counts start again at
+  midnight in the workspace's time zone.~~ *The 100 start again at midnight UTC, whatever the workspace's timezone, so
+  changing the timezone can't start the count early, and so that it starts again when Resend's own daily quota does
+  (owner, 25 Dec; https://resend.com/docs/knowledge-base/account-quotas-and-limits). So do the 200 (owner, 25 Dec,
+  #145).* "37 used today" in Settings counts the replies.
 - **Send from your own domain** (3b): a section of Settings, Email, where the owner or an admin enters the domain,
   sees the DNS records to add, and presses "Check now"; ChatNow does the checking and shows what is still missing.
   One domain per workspace. Once it passes, emails go from the business's own address and the daily limit goes.
@@ -838,6 +841,8 @@ still being settled.
   works and a ticket moved off the wrong person never emails them *(owner, 24 Dec, #142)*.
 - **A bounce** (the address doesn't exist, or the mailbox refuses it): the reply shows that it couldn't be delivered,
   the ticket goes back to Open, and the assignee is emailed as for a customer reply.
+  *(Owner, 25 Dec, #151: after an address has bounced, Resend refuses to send to it and says "suppressed": to us that is a
+  bounce too. On a deleted ticket only the reply's line changes: its status, history and updated time stay.)*
 - **Emails to staff** carry the customer's message in full and an "Open ticket" button, and come from ChatNow
   itself. Replying to one does nothing in Release 3, and the email says so. Nobody is emailed about something they
   did themselves.
@@ -860,12 +865,19 @@ still being settled.
   off switch; choosing what it asks arrives with custom fields (Release 5).
 - **Limits**: 10 submissions per IP per minute; at most 3 confirmation emails per address per 24 hours, past which
   the page looks the same and the request is held with no email sent. A hidden trap field catches simple bots.
+  *(owner, 25 Dec, #145)* Past the 200 automatic emails a day the page looks the same too, and the confirm email never
+  goes, not even the next day: the request can only be let through from the Held list, so a flood can't use up the next
+  day's 200. A confirm email that failed and waits for the daily job counts towards both limits, so a flood while Resend
+  is down can't pile up either.
 - **A bot check on the form page** *(owner, 24 Dec)*: **Cloudflare Turnstile** (WEB-01), checked on the server.
   Chosen over Google reCAPTCHA because it is free, usually shows no puzzle, and its terms use visitor data only to
   detect bots; reCAPTCHA sets a Google cookie, against "no third-party trackers" (§4) and "no cookie banner" (§1i).
   The owner creates a free Cloudflare account and adds its two keys in Vercel before the ticket merges; the privacy
   page names Cloudflare before go-live. Its box sits above the "Send request" button: it ticks itself for most
   people and asks for a click when it isn't sure *(confirmed over Google's again, round 6)*.
+  *(owner, 25 Dec, #145)* Cloudflare's box is on the live site only, whose two keys are set in Vercel for Production.
+  Locally, in CI and on previews a stand-in tick box, "I'm not a robot", takes its place. Without its keys the live site
+  refuses every send with "We couldn't check you're not a robot. Try again in a moment."; none goes through unchecked.
 
 **What a subdomain opens** (extends §1g)
 
@@ -890,6 +902,12 @@ still being settled.
   only when the sender is that ticket's customer (or, from 3b, one of its CCs). A reply from anyone else, such as a
   colleague the customer forwarded it to, becomes a new ticket from that person, with a history line naming the
   ticket it answered. A reply to a deleted ticket becomes a new ticket.
+  *(Owner, 25 Dec, #149: a reply to a deleted ticket gets the same history line; its number is a link until that ticket
+  is gone for good, then plain text. A new ticket made from a reply loses the "Re:" and the other ticket's "[#101]" from
+  its subject, and its sender gets the usual receipt; only a reply that joins its ticket gets none. Quoted earlier
+  messages are removed only from an email that answers one of the workspace's tickets: any other email, and every
+  forward, is kept whole. Every message a customer sent by email says "By email", not only a ticket's first, so that
+  other ways to write in, such as WhatsApp and iMessage, can say theirs later.)*
 - **An email to an address no workspace owns** (a mistyped built-in address, or an old one after its 90 days) is
   dropped with no answer *(round 8)*: answering strangers would let spammers use ChatNow to send mail to forged
   senders.
@@ -897,10 +915,19 @@ still being settled.
   missing sender name becomes the part of the address before the @, a missing subject "(No subject)", an empty
   message "(No message)". The customer's name is otherwise the sender's display name. An email longer than 100,000
   characters is cut there, with a note saying so.
+  *(Owner, 25 Dec, #148: the note is "This email was cut at 100,000 characters." An email that has only a formatted
+  (HTML) version shows its words as plain text, and "(No message)" is only for one with no words in either. A subject
+  past 250 characters is cut to 250, ending "…", and a sender's name past 100 to 100, ending "…"; what was cut is
+  written whole at the top of the message, the subject, then the name on the next line, then an empty line.)*
 - **Held automatically**: automatic replies (out-of-office), delivery-failure notices, anything from the workspace's
   own addresses, email from a staff member's address (reason "From a staff member": creating tickets by forwarding
   waits until customers ask), and a sender past 20 emails in an hour (a loop). No receipt is ever sent in answer to
   held or automatic mail.
+  *(Owner, 25 Dec, #150: "Automatic reply" is any email whose headers mark it as automatic or as bulk: out-of-office
+  replies, systems' notifications and most newsletters. One marked only as a mailing list still becomes a ticket, because
+  Google Groups puts that mark on every customer email it forwards. Every email from a sender counts towards the 20, held
+  ones too, so a loop stays stopped. The receipt and the web form's confirm email carry the standard mark
+  "Auto-Submitted", so that other systems don't answer them; agents' replies don't.)*
 - **No automatic spam filter in Release 3.** Resend gives no spam score, and mail forwarded from Gmail or
   Microsoft 365 is already filtered; "Mark as spam" is the tool. A filter is a Go-live question (Amazon SES has one).
 
@@ -1021,10 +1048,21 @@ below stay. *(Held on 24 Dec: `docs/DESIGN.md` "Release 3a screens", and the blo
   again in a moment."
 - **After sending the form**: title "Check your email to send your request"; "We sent a link to tom@example.com.
   Your request is sent when you open it. The link works for 7 days."
+- **When the confirm email can't be handed to Resend** *(owner, 25 Dec, #144)*: after the usual three tries the request
+  is kept all the same, so the sender never has to send it twice. The page has the same title and says "Our email isn't
+  working right now, so your link to tom@example.com may take a day or so to arrive. We've kept your request: you don't
+  need to send it again." The daily job sends the link once Resend is back, and its 7 days count from then; a request
+  whose link still hasn't gone 7 days after it was sent is given up.
+- **The confirm email's plain-text version** has the bare link on its own line where the button is *(owner, 25 Dec,
+  #144)*.
+- **A customer name past 101 characters** is refused with "Use 100 characters or fewer": the round number stays *(owner,
+  25 Dec, #144)*.
 - **The link, opened**: title "Request sent"; "Your reference is #101. We'll reply by email to tom@example.com."
   When the customer has no phone number saved, then: heading "One more thing"; field "Phone number (optional)"
   with the help "In case our emails don't reach you, we'll call or message you instead."; buttons "Save number" and
   "No thanks"; after saving, "Thanks, we've saved your number."; error "Enter a valid phone number" (§1j).
+  *(owner, 25 Dec, #146)* Save number with nothing typed gives that same error; while saving, the button says "Saving".
+  A number saved meanwhile, by staff or in another tab, is never replaced: the card just goes away, with no message.
 - **The link, opened again**: title "Request sent"; "This request was already sent. Its reference is #101.", with
   "One more thing" below it while no number is saved.
   **An old or unknown link**: title "This link no longer works"; "Send your request again." with a "Contact us"
@@ -1037,7 +1075,7 @@ below stay. *(Held on 24 Dec: `docs/DESIGN.md` "Release 3a screens", and the blo
   "Emailed to tom@example.com". The first message is labelled "By email" or "From the web form". History lines:
   "Tom Baker replied, so status changed from Pending to Open" and "A reply couldn't be delivered, so status changed
   from Pending to Open".
-- **The Held list**: title "Held"; buttons "Make a ticket" and "Delete"; each row ends "Deleted for good in N
+- **The Held list**: called "Held" (in the Status menu, see "Where Held sits"); buttons "Make a ticket" and "Delete"; each row ends "Deleted for good in N
   days"; empty, "Nothing is held." Reasons: "Waiting for the sender to confirm", "Automatic reply", "Delivery
   failure notice", "From one of your own addresses", "From a staff member", "Too many emails from this sender".
 - **Settings, Workspace**: title "Settings"; menu "Workspace" and "Email"; "Back to inbox". Fields "Workspace
@@ -1050,9 +1088,20 @@ below stay. *(Held on 24 Dec: `docs/DESIGN.md` "Release 3a screens", and the blo
   changes with it." Fields "New subdomain" and "Your password"; button "Change subdomain", "Changing subdomain"
   while busy. Errors: "That subdomain is taken", "That password is wrong", "You've changed the subdomain twice in
   30 days. You can change it again on 23 Jan 2027."
+  *(Owner, 25 Dec, #152: an empty password says "Enter your password". Typing the subdomain they already have says "That's
+  already your subdomain", with no Available or Taken pill, and uses up no change. A wrong password here counts towards
+  the account lock like one at sign-in: 5 in a row, sign-in's included, lock the account for 15 minutes and send the usual
+  "Your account was locked" email. The owner stays signed in, and the dialog says "This account is locked for 15 minutes
+  after too many wrong passwords." In "Your recent sign-ins" each wrong try is a "Wrong password" line, and the change
+  itself shows as "Signed out: subdomain changed".)*
 - **Settings, Email**: "Your helpdesk's email address", `acme@mail.chatnow.help`, with "Copy" and the help "Email
   sent to this address becomes a ticket, and your replies come from it." "Sender name", with the help "The name
   customers see on your emails." The limit: "You can email customers 100 times a day. 37 used today."
+  *(Owner, 25 Dec, #153: until the owner types a sender name of their own, it is "<workspace name> Support" and follows
+  the workspace's name, also after the page was saved with it untouched; untouched, it is accepted even over 60
+  characters. Renaming the workspace then asks first, in a dialog: "Change the sender name too?" / "The name customers
+  see on your emails will also change, from Acme Support to Bolt Support." / "Proceed" / "Cancel". Proceed saves both;
+  Cancel saves nothing and keeps what was typed. A sender name the owner typed stays, and nothing is asked.)*
 - **The switch in "Your details"**, off by default: "Email me about new tickets and customer replies". It covers
   the bounce email too.
 - **Emails to staff about tickets**. New ticket: subject "New ticket #101: Where is my parcel"; body "Tom Baker
@@ -1073,7 +1122,9 @@ below stay. *(Held on 24 Dec: `docs/DESIGN.md` "Release 3a screens", and the blo
   ticket's customer, joins it and reopens it by the usual rule; anything else becomes a new ticket, whose history
   says "Priya Shah made the ticket from a held message". Either way that ticket opens. A form request let through
   still sends its receipt; a held email never gets one. Busy labels: "Making ticket", "Deleting". With no message
-  chosen: "No message open." / "Choose one from the list."
+  chosen: "No message open." / "Choose one from the list." *(Owner, 25 Dec, #147: a form request's ticket has both
+  history lines, "Tom Baker created the ticket from the web form", then Priya's. A message its sender confirmed
+  meanwhile opens its ticket; one that is gone just leaves the list. While one opens: "Loading this message…".)*
 - **The Settings icon** is at the bottom of the rail, above the avatar; on a phone, under More.
 - **Switching back to the old subdomain counts** as one of the 2 changes in any 30 days. It is done in the same
   dialog, by typing the old subdomain, which only its own workspace can take while it is reserved.

@@ -1,9 +1,9 @@
 // Sign-in audit rows (#43, D8, D9, baseline §1b): every sign-in, failed sign-in and sign-out of a staff member, with its
 // time, IP address and browser. The auth factory's hooks write them, so Better Auth's own /api/auth paths can't skip
 // them. "Your recent sign-ins" shows a person their own last 10.
-import { and, desc, eq, lte, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, lte, type SQL } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { session as sessionTable, signInEvent, user } from "@/db/schema";
+import { member, session as sessionTable, signInEvent, user } from "@/db/schema";
 import { browserLabel } from "./browser-label";
 
 const EVENTS = {
@@ -13,6 +13,7 @@ const EVENTS = {
   "signed-out": "Signed out",
   idle: "Signed out after 12 hours idle",
   "password-reset": "Signed out: password reset",
+  "subdomain-changed": "Signed out: subdomain changed",
 } as const;
 
 export type SignInEventKind = keyof typeof EVENTS;
@@ -63,6 +64,15 @@ async function closeExpired(db: Db, whose?: SQL): Promise<number> {
   return expired.length;
 }
 
+/** A change of the workspace's subdomain (#152): ends every session of every staff member, each with its line. */
+export async function endWorkspaceSessions(db: Db, workspaceId: string): Promise<void> {
+  const staff = db.select({ id: member.userId }).from(member).where(eq(member.organizationId, workspaceId));
+  const ended = await db.delete(sessionTable).where(inArray(sessionTable.userId, staff)).returning();
+  for (const session of ended) {
+    await recordSessionEnd(db, session, { path: null, because: "subdomain-changed", request: { ipAddress: null, userAgent: null } });
+  }
+}
+
 /** Where a request came from: its IP address and user-agent, when known. */
 export type RequestOrigin = { ipAddress: string | null; userAgent: string | null };
 
@@ -89,22 +99,24 @@ export async function recordFailedSignIn(
  * A session ended, so there are never two sign-ins without a sign-out between them. One row per session, however
  * it ended (a second is ignored):
  * - already expired: "Signed out after 12 hours idle", timed when it expired, from where it last was;
- * - by a password reset: "Signed out: password reset", from where that session was;
+ * - by a password reset or a change of subdomain: "Signed out: password reset" or "Signed out: subdomain changed", from
+ *   where that session was;
  * - otherwise by the person (Sign out): "Signed out", from where they pressed it.
- * path: the auth endpoint that ended it; request: where that request came from.
+ * path: the auth endpoint that ended it; because: why, when it wasn't one; request: where that request came from.
  */
 export async function recordSessionEnd(
   db: Db,
   session: AuditedSession,
-  ending: { path: string | null; request: RequestOrigin },
+  ending: { path: string | null; because?: "subdomain-changed"; request: RequestOrigin },
 ): Promise<void> {
   const now = new Date();
   const fromSession = { ipAddress: session.ipAddress || null, userAgent: session.userAgent || null };
+  const because = ending.path === "/reset-password" ? "password-reset" : ending.because;
   const row =
     session.expiresAt <= now
       ? { event: "idle" as const, at: session.expiresAt, ...fromSession }
-      : ending.path === "/reset-password"
-        ? { event: "password-reset" as const, at: now, ...fromSession }
+      : because
+        ? { event: because, at: now, ...fromSession }
         : {
             event: "signed-out" as const,
             at: now,

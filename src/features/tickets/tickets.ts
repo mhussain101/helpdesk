@@ -1,13 +1,14 @@
 // Tickets (#84, baseline §1d, TKT-01, TKT-02): making one for a customer, the inbox's list and the open ticket. Every
 // function takes the signed-in staff member's own workspace database (requireWorkspace), so another workspace's
 // tickets can't be reached: an ID from there simply isn't found.
-import { and, asc, count, desc, eq, gt, inArray, isNull, lte, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { member, user } from "@/db/schema";
 import {
   customer,
   message,
+  outgoingEmail,
   ticket,
   ticketCounter,
   ticketEvent,
@@ -19,10 +20,10 @@ import {
 import type { WorkspaceDb } from "@/db/workspaces";
 import { staffName } from "@/features/app-frame/staff-name";
 import { signInTime } from "@/features/auth/sign-in-audit";
-import { customerName, isId } from "@/features/customers/customers";
+import { customerName, isId, NAME_MAX } from "@/features/customers/customers";
 import { SAMPLE_CUSTOMER_EMAIL } from "@/features/customers/sample-customer";
 import { recordReplyEmail, replyDeliveries, type Delivery, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
-import { askedPage, inboxView, type InboxSort, type InboxView } from "./inbox-view";
+import { askedPage, inboxView, type InboxSort, type TicketsView } from "./inbox-view";
 import { statusChoices, type TicketPriority, type TicketStatus } from "./labels";
 
 /** What a history line can be about. */
@@ -67,14 +68,16 @@ export type CreateResult =
   /** Something the form never sends, such as an assignee from another workspace. Nothing is saved. */
   | { ok: false; status: 400 };
 
-const emailInput = z.email({ error: "Enter a valid email address" });
-const nameInput = z.string().max(100, { error: "Use 100 characters or fewer" });
+export const emailInput = z.email({ error: "Enter a valid email address" });
+const nameInput = z.string().max(NAME_MAX, { error: "Use 100 characters or fewer" });
 const NAME_MISSING = "Enter the customer's name";
-const subjectInput = z.string().min(1, { error: "Enter a subject" }).max(250, { error: "Use 250 characters or fewer" });
+/** The longest subject a ticket has. */
+export const SUBJECT_MAX = 250;
+export const subjectInput = z.string().min(1, { error: "Enter a subject" }).max(SUBJECT_MAX, { error: "Use 250 characters or fewer" });
 /** Any message's text; `empty` is what an empty one is told. */
-const messageInput = (empty: string) => z.string().min(1, { error: empty }).max(20_000, { error: "Keep it under 20,000 characters" });
+export const messageInput = (empty: string) => z.string().min(1, { error: empty }).max(20_000, { error: "Keep it under 20,000 characters" });
 
-const emailOf = (raw: string) => raw.trim().toLowerCase();
+export const emailOf = (raw: string) => raw.trim().toLowerCase();
 
 /** The customer with this email, ignoring case, if there is one. */
 async function customerWithEmail(db: Pick<WorkspaceDb, "select">, email: string) {
@@ -141,21 +144,195 @@ export async function createTicket(
 
   return db.transaction(async (tx) => {
     const customerId = await customerFor(tx, email.data, name.data);
+    const made = await insertTicket(
+      tx,
+      { subject: subject.data, priority, customerId, assigneeId: assignee, createdBy: by.staffId, source: "staff" },
+      body.data,
+    );
+    return { ok: true as const, ...made };
+  });
+}
 
-    // The next number: the counter's row stays locked until this transaction ends, so numbers are gapless.
-    const [{ number }] = await tx
-      .insert(ticketCounter)
-      .values({ lastNumber: 1 })
-      .onConflictDoUpdate({ target: ticketCounter.one, set: { lastNumber: sql`${ticketCounter.lastNumber} + 1` } })
-      .returning({ number: ticketCounter.lastNumber });
+type Writing = Pick<WorkspaceDb, "select" | "insert" | "update">;
 
-    const [made] = await tx
-      .insert(ticket)
-      .values({ number, subject: subject.data, priority, customerId, assigneeId: assignee, createdBy: by.staffId })
-      .returning({ id: ticket.id, createdAt: ticket.createdAt });
-    await tx.insert(message).values({ ticketId: made.id, customerId, addedBy: by.staffId, body: body.data, createdAt: made.createdAt });
-    await tx.insert(ticketEvent).values({ ticketId: made.id, actorId: by.staffId, kind: "created", createdAt: made.createdAt });
-    return { ok: true as const, id: made.id, number };
+/**
+ * Saves a ticket with the next number, the customer's first message and its "created" line. mailMessageId: the email the
+ * message came in, if it did. Call it in a transaction.
+ */
+async function insertTicket(
+  tx: Writing,
+  values: Pick<typeof ticket.$inferSelect, "subject" | "priority" | "customerId" | "assigneeId" | "createdBy" | "source">,
+  body: string,
+  mailMessageId: string | null = null,
+): Promise<{ id: string; number: number }> {
+  // The next number: the counter's row stays locked until this transaction ends, so numbers are gapless.
+  const [{ number }] = await tx
+    .insert(ticketCounter)
+    .values({ lastNumber: 1 })
+    .onConflictDoUpdate({ target: ticketCounter.one, set: { lastNumber: sql`${ticketCounter.lastNumber} + 1` } })
+    .returning({ number: ticketCounter.lastNumber });
+  const [made] = await tx
+    .insert(ticket)
+    .values({ ...values, number })
+    .returning({ id: ticket.id, createdAt: ticket.createdAt });
+  const { customerId, createdBy } = values;
+  await tx.insert(message).values({ ticketId: made.id, customerId, addedBy: createdBy, body, mailMessageId, createdAt: made.createdAt });
+  await tx.insert(ticketEvent).values({
+    ticketId: made.id,
+    actorId: createdBy,
+    customerId: values.source === "staff" ? null : customerId,
+    kind: "created",
+    createdAt: made.createdAt,
+  });
+  return { id: made.id, number };
+}
+
+/**
+ * Makes a ticket of a customer's own web form request (#144): New, Normal and Unassigned, for the customer with this
+ * email, or a new one. The name they gave fills an empty saved name but never replaces one. madeBy: the staff member who
+ * let it through from the Held list (#147), who gets a history line after the customer's. Call it in a transaction.
+ */
+export async function ticketFromRequest(
+  tx: Writing,
+  request: { email: string; name: string; subject: string; body: string },
+  madeBy: string | null = null,
+): Promise<{ id: string; number: number }> {
+  const customerId = await customerFor(tx, request.email, request.name);
+  await tx
+    .update(customer)
+    .set({ name: request.name, updatedAt: sql`now()` })
+    .where(and(eq(customer.id, customerId), isNull(customer.name)));
+  const made = await insertTicket(
+    tx,
+    { subject: request.subject, priority: "normal", customerId, assigneeId: null, createdBy: null, source: "web_form" },
+    request.body,
+  );
+  // At the transaction's time, as everything insertTicket wrote; seq keeps it after the "created" line.
+  if (madeBy) await tx.insert(ticketEvent).values({ ticketId: made.id, actorId: madeBy, kind: "let_through" });
+  return made;
+}
+
+/**
+ * Makes a ticket of a customer's email (#148): New, Normal and Unassigned, for the customer with this address (in lower
+ * case), who stays as they are, or a new one with this name. inReplyTo: the number of the ticket it answered but
+ * couldn't join (#149), which gets a history line. madeBy: the staff member who let it through from the Held list (#150),
+ * who gets the last one. Call it in a transaction.
+ */
+export async function ticketFromEmail(
+  tx: Writing,
+  email: { address: string; name: string; subject: string; body: string; mailMessageId: string },
+  inReplyTo: number | null = null,
+  madeBy: string | null = null,
+): Promise<{ id: string; number: number }> {
+  const customerId = await customerFor(tx, email.address, email.name);
+  const made = await insertTicket(
+    tx,
+    { subject: email.subject, priority: "normal", customerId, assigneeId: null, createdBy: null, source: "email" },
+    email.body,
+    email.mailMessageId,
+  );
+  if (inReplyTo !== null) await tx.insert(ticketEvent).values({ ticketId: made.id, customerId, kind: "in_reply_to", toValue: String(inReplyTo) });
+  if (madeBy) await tx.insert(ticketEvent).values({ ticketId: made.id, actorId: madeBy, kind: "let_through" });
+  return made;
+}
+
+/** What an email names as the ticket it answers: Message-IDs from its headers, then ticket numbers from its subject, each the likeliest first. */
+export type Answering = { mailMessageIds: string[]; numbers: number[] };
+
+/**
+ * The ticket an email from this address (in lower case) answers (#149, EML-02): the first it names that is theirs and
+ * isn't deleted, which it joins; or else the first it names at all, which it can't. Null when it names none there is, or
+ * only ones that are gone for good.
+ */
+export async function answeredTicket(
+  db: Pick<WorkspaceDb, "select">,
+  address: string,
+  { mailMessageIds: ids, numbers }: Answering,
+  now: Date,
+): Promise<{ id: string; number: number; joins: boolean } | null> {
+  if (ids.length === 0 && numbers.length === 0) return null;
+  // A ticket's emails are its customer's own (message) and those they were sent (outgoing_email).
+  const [theirs, ours] = ids.length
+    ? await Promise.all([
+        db.select({ mailMessageId: message.mailMessageId, ticketId: message.ticketId }).from(message).where(inArray(message.mailMessageId, ids)),
+        db.select({ mailMessageId: outgoingEmail.mailMessageId, ticketId: outgoingEmail.ticketId }).from(outgoingEmail).where(inArray(outgoingEmail.mailMessageId, ids)),
+      ])
+    : [[], []];
+  const ticketOf = new Map([...theirs, ...ours].map((email) => [email.mailMessageId, email.ticketId]));
+  const ticketIds = [...ticketOf.values()].filter((id) => id !== null);
+  const found = await db
+    .select({ id: ticket.id, number: ticket.number, deletedAt: ticket.deletedAt, email: customer.email })
+    .from(ticket)
+    .innerJoin(customer, eq(ticket.customerId, customer.id))
+    .where(and(or(inArray(ticket.id, ticketIds), inArray(ticket.number, numbers)), or(isNull(ticket.deletedAt), gt(ticket.deletedAt, goneIfDeletedBy(now)))));
+  const named = [...ids.map((id) => found.find((t) => t.id === ticketOf.get(id))), ...numbers.map((number) => found.find((t) => t.number === number))]
+    .filter((t) => t !== undefined)
+    .map(({ id, number, deletedAt, email }) => ({ id, number, joins: deletedAt === null && emailOf(email) === address }));
+  return named.find((t) => t.joins) ?? named[0] ?? null;
+}
+
+/** The statuses that a customer's reply, or a reply that couldn't be delivered, makes Open (baseline §1k); New stays New. */
+const REOPENED: TicketStatus[] = ["pending", "on_hold", "solved"];
+
+/**
+ * Adds a customer's emailed reply to their ticket (#149): the message, the ticket's updated time and, when it was
+ * Pending, On-hold or Solved, Open with a history line, all at the same time. The assignee stays. False, with nothing
+ * written, when it can't join after all: the ticket was deleted or moved to another customer meanwhile. Call it in a
+ * transaction.
+ */
+export async function addCustomerReply(tx: Writing, id: string, email: { address: string; body: string; mailMessageId: string }): Promise<boolean> {
+  const [current] = await tx
+    .select({ status: ticket.status, deletedAt: ticket.deletedAt, customerId: ticket.customerId })
+    .from(ticket)
+    .where(eq(ticket.id, id))
+    .for("update");
+  if (!current || current.deletedAt) return false;
+  // Read after the lock, as in addMessage.
+  const from = await customerWithEmail(tx, email.address);
+  if (from?.id !== current.customerId) return false;
+
+  const reopens = REOPENED.includes(current.status);
+  await tx
+    .update(ticket)
+    .set({ ...(reopens && { status: "open" }), updatedAt: sql`clock_timestamp()` })
+    .where(eq(ticket.id, id));
+  const createdAt = sql`(select ${ticket.updatedAt} from ${ticket} where ${ticket.id} = ${id})`;
+  await tx.insert(message).values({ ticketId: id, customerId: from.id, body: email.body, mailMessageId: email.mailMessageId, createdAt });
+  if (reopens) {
+    await tx.insert(ticketEvent).values({
+      ticketId: id,
+      customerId: from.id,
+      kind: "changed",
+      field: "status",
+      fromValue: current.status,
+      toValue: "open",
+      createdAt,
+    });
+  }
+  return true;
+}
+
+/**
+ * Brings a ticket back when a reply on it couldn't be delivered (#151): its updated time moves and, when it was Pending,
+ * On-hold or Solved, it is Open with a history line, at the same time. The assignee stays. A deleted ticket stays as it is
+ * (owner, 25 Dec 2026). Call it in a transaction.
+ */
+export async function reopenUndelivered(tx: Writing, id: string): Promise<void> {
+  const [current] = await tx.select({ status: ticket.status, deletedAt: ticket.deletedAt }).from(ticket).where(eq(ticket.id, id)).for("update");
+  if (!current || current.deletedAt) return;
+  const reopens = REOPENED.includes(current.status);
+  await tx
+    .update(ticket)
+    .set({ ...(reopens && { status: "open" }), updatedAt: sql`clock_timestamp()` })
+    .where(eq(ticket.id, id));
+  if (!reopens) return;
+  await tx.insert(ticketEvent).values({
+    ticketId: id,
+    kind: "undelivered",
+    field: "status",
+    fromValue: current.status,
+    toValue: "open",
+    createdAt: sql`(select ${ticket.updatedAt} from ${ticket} where ${ticket.id} = ${id})`,
   });
 }
 
@@ -358,7 +535,7 @@ const TICKET_DELETED = "This ticket was deleted. Restore it to add this.";
  */
 export async function addMessage(
   db: WorkspaceDb,
-  by: { staffId: string; timezone: string | null },
+  by: { staffId: string },
   id: string,
   input: NewMessage,
   now = new Date(),
@@ -393,7 +570,7 @@ export async function addMessage(
     if (input.kind === "reply") {
       // Read after the lock, not joined to it: a join finds nothing if the ticket's customer changed while this waited.
       const [{ to }] = await tx.select({ to: customer.email }).from(customer).where(eq(customer.id, current.customerId));
-      email = await recordReplyEmail(tx, { ticketId: id, messageId: added.id, to }, by.timezone, now);
+      email = await recordReplyEmail(tx, { ticketId: id, messageId: added.id, to }, now);
     }
     if (status !== current.status) {
       await tx.insert(ticketEvent).values({
@@ -506,7 +683,7 @@ export type InboxRow = {
 };
 
 /** A page of the inbox, as the list pane shows it. */
-export type InboxList = InboxView & {
+export type InboxList = TicketsView & {
   /** goneAt: when a deleted ticket is deleted for good; null for one that isn't deleted. */
   rows: (InboxRow & { goneAt: Date | null })[];
   page: number;
@@ -608,12 +785,26 @@ export async function inboxList(
 
 /** One entry in a ticket's thread, oldest first: a message, or a history line. */
 export type ThreadEntry =
-  /** addedBy, actorId: a staff member's user ID, or null for ChatNow itself (the sample ticket, #90). */
-  /** delivery: what became of a public reply's email (#142); null for one that is never emailed, and for other messages. */
-  | { kind: "message"; type: MessageKind; id: string; body: string; addedBy: string | null; at: Date; delivery: Delivery | null }
-  | { kind: "created" | "deleted" | "restored"; id: string; actorId: string | null; at: Date }
-  /** from and to as stored: an assignee is a user ID, null for Unassigned. A customer is what they are called now. */
-  | { kind: "changed"; id: string; actorId: string | null; field: TicketField; from: string | null; to: string | null; at: Date };
+  /**
+   * addedBy, actorId: a staff member's user ID, or null for ChatNow itself (the sample ticket, #90) or the customer
+   * (a ticket they sent, #144): its "created" line then says what they are called now.
+   */
+  /**
+   * delivery: what became of a public reply's email (#142); null for one that is never emailed, and for other messages.
+   * byEmail: the customer sent it by email, however the ticket itself came (#149).
+   */
+  | { kind: "message"; type: MessageKind; id: string; body: string; addedBy: string | null; at: Date; delivery: Delivery | null; byEmail: boolean }
+  | { kind: "created"; id: string; actorId: string | null; customer: string | null; at: Date }
+  | { kind: "deleted" | "restored" | "let_through"; id: string; actorId: string | null; at: Date }
+  /** The customer's email answered this other ticket, but couldn't join it (#149). Its ID is null once it is gone for good. */
+  | { kind: "in_reply_to"; id: string; customer: string; ticket: { number: number; id: string | null }; at: Date }
+  /** A reply couldn't be delivered, which changed the ticket's status (#151). */
+  | { kind: "undelivered"; id: string; from: TicketStatus; to: TicketStatus; at: Date }
+  /**
+   * from and to as stored: an assignee is a user ID, null for Unassigned. A customer is what they are called now.
+   * customer: whose reply caused it (#149), or null when a staff member did it.
+   */
+  | { kind: "changed"; id: string; actorId: string | null; customer: string | null; field: TicketField; from: string | null; to: string | null; at: Date };
 
 export type OpenTicket = typeof ticket.$inferSelect & {
   customer: { id: string; name: string | null; email: string; phone: string | null };
@@ -634,10 +825,17 @@ export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): 
     db.select().from(ticketEvent).where(eq(ticketEvent.ticketId, id)).orderBy(asc(ticketEvent.createdAt), asc(ticketEvent.seq)),
     replyDeliveries(db, { ticketId: id, customerEmail: found.customer.email }, now),
   ]);
-  // A "changed customer" line stores the two customers' IDs.
-  const ids = events.flatMap((e) => (e.field === "customer" ? [e.fromValue!, e.toValue!] : []));
+  // A "changed customer" line stores the two customers' IDs, and one a customer wrote their own.
+  const ids = events.flatMap((e) => (e.field === "customer" ? [e.fromValue!, e.toValue!] : e.customerId ? [e.customerId] : []));
   const named = ids.length ? await db.select().from(customer).where(inArray(customer.id, ids)) : [];
   const called = new Map(named.map((c) => [c.id, customerName(c)]));
+  const answered = events.flatMap((e) => (e.kind === "in_reply_to" ? [Number(e.toValue)] : []));
+  const there = answered.length
+    ? await db
+        .select({ id: ticket.id, number: ticket.number })
+        .from(ticket)
+        .where(and(inArray(ticket.number, answered), or(isNull(ticket.deletedAt), gt(ticket.deletedAt, goneIfDeletedBy(now)))))
+    : [];
   const shown = (field: TicketField, value: string | null) => (field === "customer" ? called.get(value!)! : value);
   // Oldest first; at the same moment a message comes before the history line it goes with.
   const thread: ThreadEntry[] = [
@@ -649,12 +847,26 @@ export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): 
       addedBy: m.addedBy,
       at: m.createdAt,
       delivery: deliveries.get(m.id) ?? null,
+      byEmail: m.mailMessageId !== null,
     })),
-    ...events.map((e): ThreadEntry =>
-      e.kind === "changed"
-        ? { kind: "changed", id: e.id, actorId: e.actorId, field: e.field!, from: shown(e.field!, e.fromValue), to: shown(e.field!, e.toValue), at: e.createdAt }
-        : { kind: e.kind, id: e.id, actorId: e.actorId, at: e.createdAt },
-    ),
+    ...events.map((e): ThreadEntry => {
+      const { id: eventId, actorId, createdAt: at } = e;
+      const by = e.customerId && called.get(e.customerId)!;
+      switch (e.kind) {
+        case "changed":
+          return { kind: e.kind, id: eventId, actorId, customer: by, field: e.field!, from: shown(e.field!, e.fromValue), to: shown(e.field!, e.toValue), at };
+        case "created":
+          return { kind: e.kind, id: eventId, actorId, customer: by, at };
+        case "undelivered":
+          return { kind: e.kind, id: eventId, from: e.fromValue as TicketStatus, to: e.toValue as TicketStatus, at };
+        case "in_reply_to": {
+          const number = Number(e.toValue);
+          return { kind: e.kind, id: eventId, customer: by!, ticket: { number, id: there.find((t) => t.number === number)?.id ?? null }, at };
+        }
+        default:
+          return { kind: e.kind, id: eventId, actorId, at };
+      }
+    }),
   ].sort((a, b) => a.at.getTime() - b.at.getTime() || (a.kind === "message" ? 0 : 1) - (b.kind === "message" ? 0 : 1));
   return { ...found.ticket, customer: found.customer, thread };
 }
@@ -683,7 +895,7 @@ export type SampleToReply = { id: string; customer: string; message: ThreadMessa
 export async function sampleToReply(db: WorkspaceDb, id: string): Promise<SampleToReply | null> {
   const found = await getTicket(db, id);
   const message = found?.thread.find((entry) => entry.kind === "message");
-  if (!found || found.createdBy !== null || !message) return null;
+  if (!found || found.source !== "staff" || found.createdBy !== null || !message) return null;
   return { id: found.id, customer: customerName(found.customer), message };
 }
 

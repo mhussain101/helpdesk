@@ -99,6 +99,13 @@ export const organization = pgTable("organization", {
    * "26+". For the operator only; never shown or changeable in the app.
    */
   teamSize: text("team_size"),
+  /**
+   * The name customers see on the workspace's emails, typed by the owner in Settings, Email (#153). Null while they
+   * haven't: then it is "<name> Support", and follows the name.
+   */
+  senderName: text("sender_name"),
+  /** Whether emails to customers end with "Powered by ChatNow" (#153). The customer pages always do. */
+  poweredByOnEmails: boolean("powered_by_on_emails").notNull().default(true),
   logo: text("logo"),
   metadata: text("metadata"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -158,6 +165,23 @@ export const workspaceDatabase = pgTable("workspace_database", {
   databaseName: text("database_name").notNull().unique(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// Each change of a workspace's subdomain (#152, baseline §1g, §1k), kept by features/tenancy/old-subdomains. For 90 days
+// from changedAt, oldSubdomain takes people to the workspace's subdomain of the day, receives its email and is nobody
+// else's to take; then the daily cleanup deletes the row. The rows of the last 30 days are also the count of changes, so
+// a switch back leaves the older row where it is.
+export const subdomainChange = pgTable(
+  "subdomain_change",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    oldSubdomain: text("old_subdomain").notNull(),
+    changedAt: timestamp("changed_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("subdomain_change_old_subdomain_idx").on(t.oldSubdomain), index("subdomain_change_workspace_id_idx").on(t.workspaceId)],
+);
 
 // Which browser signed up. The cookie holds a random secret; only its SHA-256 hash is stored here.
 // The verification link signs a browser in only if its cookie matches a row for the user in the link.
@@ -273,6 +297,14 @@ export const subdomainReminderSent = pgTable("subdomain_reminder_sent", {
 export const subdomainReminderPressByIp = pgTable("subdomain_reminder_press_by_ip", {
   ip: text("ip").primaryKey(),
   presses: integer("presses").notNull(),
+  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
+});
+
+// Web form limit per IP (#145, baseline §1k): sends from one IP address, to any workspace's form, in its current minute,
+// which starts at its first. Kept by features/web-form/ip-limit; a row is deleted once its minute has passed.
+export const webFormSendByIp = pgTable("web_form_send_by_ip", {
+  ip: text("ip").primaryKey(),
+  sends: integer("sends").notNull(),
   windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
 });
 
