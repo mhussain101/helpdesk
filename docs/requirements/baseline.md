@@ -1538,7 +1538,7 @@ support addresses `support@acme.com` and `billing@acme.com`), the owner Priya Sh
 
 These replace §1a to §1l where they differ. The owner changed the design while reviewing #209 (the decisions comment
 on issue #184), and the grilling the same day took three rounds; nothing is left open. Why, and the ways turned
-down: ADR-0010. The spec and its tickets come next; #184 itself is now only "The app runs in London".
+down: ADR-0010. Spec: issue #212, tickets #213 to #221; #184 itself is now only "The app runs in London".
 
 **Where logins are stored** *(owner, in #184's comment and round 1)*
 
@@ -1638,6 +1638,28 @@ down: ADR-0010. The spec and its tickets come next; #184 itself is now only "The
 
 **Names** *(rounds 2 and 3; in `CONTEXT.md`)*: staff login, root site, workspace list, main database, region
 database. "Accounts database" names nothing current.
+
+**Settled while writing the spec** *(owner, 26 Dec; spec #212)*
+
+- **Signing in before the email is verified** still leads to "Check your email", in any browser: the email and
+  password are checked against the unfinished sign-up, at its held subdomain. Wrong passwords count towards the
+  per-IP limit only (20 in 15 minutes). An unfinished sign-up has no lockout, no lock email, no password reset
+  ("Forgot password" answers as always and sends nothing) and no sign-in history; "Your recent sign-ins" starts at
+  the first sign-in after verifying. *(Replaces §1a's lockout for a login that isn't verified yet.)*
+- **A helpdesk that can't be set up when the link is pressed**: the login lives in the workspace's database, so the
+  email can't count as verified before that database exists. The person lands on the root site's sign-in page with
+  "We couldn't set up your helpdesk just now. Open the link in your email again in a few minutes.", and the link
+  keeps working. *(Replaces #75's "the email still counts as verified and the database is made on first use".)*
+- **Better Auth's organization tables are dropped.** The role (owner now; admin and agent in Release 4) is a field
+  on the staff login, and the workspace's name and settings are one row in its database. Release 4 builds
+  invitations as a table of our own in the workspace database.
+- **One batch.** #213 to #220 merge in the same batch, so production changes once, and the owner runs the move
+  straight after it. Until the move has run, today's test workspaces can't be signed in to; none is lost. #221,
+  which deletes the old tables, is in the next batch, after the owner has checked the move.
+- **Filled in by the spec, for the owner to overrule**: a held subdomain's row in the main database also carries its
+  region's code (no email); two unfinished sign-ups with one email share that address's 3 emails a day in a region;
+  a hold with no sign-up behind it is let go after 8 days; the key that scrambles an IP address is derived from the
+  app's existing secret.
 
 ---
 

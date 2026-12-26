@@ -47,5 +47,6 @@ A copy of the app in each data region, starting with the EU, so that an EU works
 - Whoever reads across workspaces (the operator dashboard, the daily cleanup) reads each region in turn. Workspace names are not in the main database.
 - A staff member can now be a real foreign key in the workspace database. ADR 0002's "no foreign key across databases" no longer applies to them.
 - There are still two login systems in a workspace database, staff and customers, with separate cookies and rules ([ADR 0007](0007-customer-logins-live-in-the-workspace-database.md)).
-- How Better Auth is set up against a workspace database, and what becomes of its organization tables, is settled in the spec.
+- Better Auth is set up once per workspace database, with no `organization` plugin: the role is a field on the staff login, the workspace's name and settings are one row in its database, and Release 4 builds invitations as a table of our own (owner, 26 Dec; spec #212). Before its email is verified a sign-up is ours alone, in the region database, with no Better Auth in it.
+- An email can't count as verified before the workspace's database exists, since the login is stored there. If the database can't be made, the link keeps working and the person is asked to press it again. ADR 0002's "made on first use" no longer applies to a new workspace.
 - Each Vercel preview keeps its own Neon branch of the main database and of each region's project.
