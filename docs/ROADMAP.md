@@ -102,7 +102,16 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 *Changed on 26 Dec, after #209's review: logins are stored in each workspace's data region, not in London (baseline §1m, ADR-0010). #184 is now only "The app runs in London".*
 
 - [x] #184 The app runs in London (§1l, §1m, ADR-0009).
-- [ ] Logins in each workspace's data region (§1m, ADR-0010): staff logins move into the workspace's database, the accounts database becomes the main database and a region database per region, one email can have several workspaces, the region menu follows the visitor's country. *Spec and tickets to come; built now, while only test data exists. Owner: create the main database's Neon project in London, and run the move of the test logins, following the tickets' guide.*
+- **Logins in each workspace's data region** (§1m, ADR-0010). *Spec: issue #212. Tickets #213–#221, built now, while only test data exists. #213 to #220 merge in one batch; until the move (#220) has run on production, today's test workspaces can't be signed in to. Can start at once: #213, #214.*
+  - [ ] #213 The "Data region" menu follows the visitor's country, and the regions are one list (§1m).
+  - [ ] #214 A workspace's name and settings are stored in its own database (§1m).
+  - [ ] #215 Staff logins are stored in their workspace's database (§1m, ADR-0010). *After #214.*
+  - [ ] #216 Sign up again with the same email: unfinished sign-ups stand alone, and "You already have an account" goes (§1m). *After #215.*
+  - [ ] #217 "Forgot your subdomain?" names every helpdesk (§1m). *After #215.*
+  - [ ] #218 The workspace list is stored in the main database, in London (§1m, ADR-0010). *After #213, #216.* *Owner: create the main database's Neon project in London. In Vercel, for previews first and for production just before the batch merges, point `DATABASE_URL` at it and give Frankfurt's connection the name `EU_DATABASE_URL`. Give previews a branch of the new project. The PR's guide has each step.*
+  - [ ] #219 A region database in each data region: sign-ups, staff email lists and limits (§1m, ADR-0010). *After #217, #218.*
+  - [ ] #220 Move today's test logins into their workspaces' databases (§1m). *After #219.* *Owner: once the batch is on production, run the move following the PR's guide and check its counts.*
+  - [ ] #221 Remove the old accounts tables (§1m). *After #220, in the next batch.* *Owner: before merging it, confirm the move was run on production and the test workspaces open.*
 - [ ] #185 Suspend a customer and lift the suspension (§1e, §1k, §1l).
 - [ ] #186 What a suspended customer sends is held (EML-04, §1l). *After #185.*
 - [ ] #187 Mark as spam (§1k, §1l). *After #186.*
