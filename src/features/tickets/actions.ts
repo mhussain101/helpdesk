@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { after } from "next/server";
+import { sendLetThrough } from "@/features/held-messages/send-let-through";
 import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
 import { claimReplyAgain, sendReply, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
@@ -25,6 +26,7 @@ import {
   type TicketChange,
   type TicketErrors,
 } from "./tickets";
+import { markAsSpam, undoDelete } from "./spam";
 
 export type NewTicketState = {
   values: NewTicketInput;
@@ -159,7 +161,30 @@ export async function deleteTicketAction(id: string): Promise<void> {
 }
 
 /**
- * Undo and Restore: puts a deleted ticket back, refused as deleteTicketAction is, then redraws the screen. One that is
+ * "Mark as spam" on a ticket in the signed-in staff member's own workspace, as them (#187): deletes it and suspends its
+ * customer, then redraws the screen, as deleteTicketAction does. The sample ticket is refused too.
+ */
+export async function markAsSpamAction(id: string): Promise<void> {
+  const { db, staff } = await requireWorkspace();
+  const result = await markAsSpam(db, { staffId: staff.id, role: staff.role }, String(id));
+  if (!result.ok && result.status !== 404) throw new Error(`Refused (${result.status}): ticket ${id} can't be marked as spam by ${staff.id}.`);
+  refresh();
+}
+
+/**
+ * Undo: restores as restoreTicketAction does and, for a ticket marked as spam, lifts the suspension that set (#187). What
+ * was held meanwhile is let through, and its emails are sent once the response has gone.
+ */
+export async function undoDeleteAction(id: string): Promise<void> {
+  const { db, staff, workspace } = await requireWorkspace();
+  const result = await undoDelete(db, { staffId: staff.id, role: staff.role }, String(id));
+  if (result.ok) sendLetThrough({ db, workspace }, result);
+  else if (result.status !== 404) throw new Error(`Refused (${result.status}): deleting ticket ${id} can't be undone by ${staff.id}.`);
+  refresh();
+}
+
+/**
+ * Restore: puts a deleted ticket back, refused as deleteTicketAction is, then redraws the screen. One that is
  * gone for good by now (#93) isn't an error: redrawn, its address is "not found" (owner, 24 Dec 2026).
  */
 export async function restoreTicketAction(id: string): Promise<void> {
