@@ -29,6 +29,10 @@ const deliveries = [
   ["Emailed", { state: "sent", to: TOM, delivered: [], failed: [] }],
   ["Delivered", { state: "sent", to: TOM, delivered: [TOM], failed: [] }],
   ["Couldn't be delivered", { state: "bounced", to: TOM, delivered: [], failed: [TOM] }],
+  ["Several people", { state: "bounced", to: TOM, delivered: [TOM], failed: ["sam@example.com"] }],
+  ["Not sent", { state: "failed", to: TOM, delivered: [], failed: [] }],
+  ["Not sent, limit used up", { state: "limit", to: TOM, delivered: [], failed: [] }],
+  ["Customer suspended", { state: "suspended", to: TOM, delivered: [], failed: [] }],
   ["Not emailed", null],
 ] as const;
 
@@ -60,7 +64,7 @@ export function BadgeSamples() {
         {deliveries.map(([caption, delivery]) => (
           <Sample key={caption} caption={caption}>
             <div className="relative flex">
-              <DeliveryMark delivery={delivery && { ...delivery, delivered: [...delivery.delivered], failed: [...delivery.failed] }} />
+              <DeliveryMark delivery={delivery && { ...delivery, attempt: 1, delivered: [...delivery.delivered], failed: [...delivery.failed] }} />
             </div>
           </Sample>
         ))}
@@ -116,6 +120,9 @@ export function MessageSamples() {
       <ComponentSamples name="ToastCard">
         <Sample caption="Emailed">
           <ToastCard look="emailed" words={`Emailed to ${TOM}`} />
+        </Sample>
+        <Sample caption="Not sent">
+          <ToastCard look="failed" words="Not sent" />
         </Sample>
         <Sample caption="Couldn't be delivered">
           <ToastCard look="failed" words={`Couldn't be delivered to ${TOM}`} />

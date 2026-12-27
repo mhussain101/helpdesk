@@ -167,11 +167,12 @@ const addresses = z.array(z.string()).nullish().transform((value) => value ?? []
 const sentTo = { to: addresses, cc: addresses, bcc: addresses, received_for: addresses };
 
 const receivedEvent = z.object({ type: z.literal("email.received"), data: z.object({ email_id: z.string().min(1), ...sentTo }) });
+/** An email of ours that a call tells what became of. */
+const sentEmail = z.object({ email_id: z.string().min(1), from: z.string(), to: addresses });
 /**
  * bounced: the customer's mail server refused it for good. suppressed: the service didn't send it, as it no longer sends to an
  * address that bounced before (owner, 25 Dec 2026: the same to us).
  */
-const sentEmail = z.object({ email_id: z.string().min(1), from: z.string(), to: addresses });
 const undeliveredEvent = z.object({ type: z.enum(["email.bounced", "email.suppressed"]), data: sentEmail });
 const deliveredEvent = z.object({ type: z.literal("email.delivered"), data: sentEmail });
 const receivedContent = z.object({

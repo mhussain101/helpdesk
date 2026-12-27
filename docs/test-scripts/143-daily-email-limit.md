@@ -29,8 +29,8 @@ Steps:
 
 Expected: Step 2 shows nothing under the button. Step 3: the reply's mark is a tick and there is no line under it; under the box, in red with an alert icon, "Today's limit of 100 emails is used up. Your reply is
 saved, and you can send it again tomorrow." Step 4: the reply is added, and its line says "Not
-sent: today's limit of 100 emails is used up · Send again" in red; it isn't in the mailbox. Step 5: the line says the
-same again, and still nothing arrives. Step 6: the warning goes. Step 7 shows only "Replies to the sample customer aren't
+sent: today's limit of 100 emails is used up · Send again" in red; it isn't in the mailbox. Step 5: the line and a
+toast say the same again, and still nothing arrives. Step 6: the warning goes. Step 7 shows only "Replies to the sample customer aren't
 emailed."
 
 ## TC-143-02 — The next day, Send again works

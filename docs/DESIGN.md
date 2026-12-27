@@ -668,11 +668,12 @@ Tom is the main person here, and he is on his phone: these pages are drawn at 39
 - **A reply that wasn't sent** also keeps a line under its text, 13 px with a 14 px icon: "Not sent · **Send again**" or
   "Not sent: today's limit of 100 emails is used up · **Send again**" with the alert icon in `danger`, semibold; "Not
   emailed: the customer was suspended" with the crossed envelope in `muted`. **Send again** is a link-style button in
-  `accent-text`, underlined (it wraps under on a narrow pane). Pressed, the line goes and the focus moves to the mark. A
+  `accent-text`, underlined (it wraps under on a narrow pane). Pressed, the line goes at once, and the
+  focus moves to the mark, which says "Sending". A
   reply that couldn't be delivered has no line and no Send again.
 - **Toasts** (#250): a `surface` card at the top centre of the window, a `line` edge, 12 px corners, the float shadow, 14
-  px semibold, the mark's icon first. "Emailed to tom@example.com", "Not sent" with its reason, "Couldn't be delivered to
-  tom@example.com"; none when the tick turns green. Each goes after 5 seconds and is announced politely; the mark
+  px semibold, the mark's icon first. "Emailed to tom@example.com", the words of the line of one that wasn't sent (again, when
+  Send again comes to the same), "Couldn't be delivered to tom@example.com"; none when the tick turns green. Each goes after 5 seconds, or when you leave the ticket, and is announced politely; the mark
   keeps saying it. Everything here changes on an open ticket without a reload, the status and the history line too, which
   is announced (#151).
 - **Under the reply box** nothing shows unless the reply won't be emailed (#250). When today's limit is used up: an alert

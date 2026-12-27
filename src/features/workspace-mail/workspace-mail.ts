@@ -45,8 +45,8 @@ const UNSENT: Delivery["state"][] = ["failed", "limit", "suspended"];
 /** An email to send now. attempt: which send of it this is (Send reply, each Send again, the daily job's); only the latest one sends. */
 export type EmailToSend = { id: string; attempt: number };
 
-/** What a public reply's mark says: its state, the address its email was for, and those it was delivered to (#250) or couldn't be. */
-export type Delivery = { state: (typeof EMAIL_STATES)[number]; to: string; delivered: string[]; failed: string[] };
+/** What a public reply's mark says: its state, which send of it that is about (as in EmailToSend), the address its email was for, and those it was delivered to (#250) or couldn't be. */
+export type Delivery = { state: (typeof EMAIL_STATES)[number]; attempt: number; to: string; delivered: string[]; failed: string[] };
 
 const sendingSince = (now: Date) => new Date(now.getTime() - SENDING_FOR_MS);
 
@@ -182,8 +182,8 @@ export async function replyDeliveries(
     const state = lost ? "failed" : email.state;
     // Moved to the sample customer since: it can't be sent again.
     if (UNSENT.includes(state) && isSampleCustomer(of.customerEmail)) continue;
-    const { to, failed } = email;
-    found.set(email.messageId!, { state, to, failed, delivered: email.delivered.filter((address) => !failed.includes(address)) });
+    const { attempt, to, failed } = email;
+    found.set(email.messageId!, { state, attempt, to, failed, delivered: email.delivered.filter((address) => !failed.includes(address)) });
   }
   return found;
 }

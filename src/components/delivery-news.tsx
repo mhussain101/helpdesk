@@ -5,8 +5,8 @@
 // is redrawn every five seconds for a minute, then once a minute, and as its tab comes back into view; a hidden tab isn't.
 // What changed also shows in a toast, gone after five seconds: the reply's mark keeps saying it.
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
-import { deliveryToasts, type Deliveries, type DeliveryLook } from "@/features/workspace-mail/delivery-words";
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { deliveryToasts, type Deliveries, type DeliveryLook, type DeliveryToast } from "@/features/workspace-mail/delivery-words";
 import { DeliveryIcon } from "./delivery-mark";
 
 const SENDING_MS = 2_000;
@@ -14,8 +14,6 @@ const SOON_MS = 5_000;
 const SOON_FOR_MS = 60_000;
 const LATER_MS = 60_000;
 const TOAST_MS = 5_000;
-
-type Toast = ReturnType<typeof deliveryToasts>[number] & { key: string };
 
 /**
  * deliveries: what became of each public reply. latest, children: the ticket's last "couldn't be delivered" history line,
@@ -25,12 +23,23 @@ export function DeliveryNews({ deliveries, latest, children }: { deliveries: Del
   const router = useRouter();
   const [known] = useState(latest);
   const [seen, setSeen] = useState(deliveries);
-  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [toasts, setToasts] = useState<DeliveryToast[]>([]);
+  const [shown, setShown] = useState(true);
   if (JSON.stringify(seen) !== JSON.stringify(deliveries)) {
     setSeen(deliveries);
-    const fresh = deliveryToasts(seen, deliveries).map((toast) => ({ ...toast, key: `${toast.id} ${toast.words}` }));
+    const fresh = shown ? deliveryToasts(seen, deliveries) : [];
     if (fresh.length > 0) setToasts([...toasts.filter(({ key }) => fresh.every((toast) => toast.key !== key)), ...fresh]);
   }
+
+  // Next keeps a page you leave, hidden, with its state: coming back shows no old toast, and none for what came meanwhile.
+  useLayoutEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- only an effect knows that the page is shown again
+    setShown(true);
+    return () => {
+      setShown(false);
+      setToasts([]);
+    };
+  }, []);
 
   const inState = (state: string) => Object.keys(deliveries).filter((id) => deliveries[id]?.state === state);
   const sending = inState("sending").length > 0;
@@ -71,7 +80,7 @@ export function DeliveryNews({ deliveries, latest, children }: { deliveries: Del
         {latest !== known && <p key={latest}>{children}</p>}
       </div>
       {/* Always here, so that a screen reader hears each toast as it comes. */}
-      <div role="status" aria-label="Email news" className="pointer-events-none fixed inset-x-4 top-4 z-30 flex flex-col items-center gap-2">
+      <div role="status" data-toasts className="pointer-events-none fixed inset-x-4 top-4 z-30 flex flex-col items-center gap-2">
         {toasts.map((toast) => (
           <TimedToast key={toast.key} toast={toast} onDone={setToasts} />
         ))}
@@ -80,7 +89,7 @@ export function DeliveryNews({ deliveries, latest, children }: { deliveries: Del
   );
 }
 
-function TimedToast({ toast: { key, look, words }, onDone }: { toast: Toast; onDone: (change: (toasts: Toast[]) => Toast[]) => void }) {
+function TimedToast({ toast: { key, look, words }, onDone }: { toast: DeliveryToast; onDone: (change: (toasts: DeliveryToast[]) => DeliveryToast[]) => void }) {
   useEffect(() => {
     const timer = setTimeout(() => onDone((toasts) => toasts.filter((other) => other.key !== key)), TOAST_MS);
     return () => clearTimeout(timer);

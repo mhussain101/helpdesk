@@ -50,18 +50,22 @@ export function deliveryLook(delivery: Delivery | null): DeliveryLook {
 /** What became of each public reply on a ticket, by message ID. */
 export type Deliveries = Record<string, Delivery | null>;
 
-/** The toasts for what changed: a reply that went, wasn't sent, or couldn't be delivered. None for one that was delivered (owner, 27 Dec 2026). */
-export function deliveryToasts(before: Deliveries, after: Deliveries): (Line & { id: string })[] {
+/** key: another send of the same reply has a toast of its own, with its own five seconds. */
+export type DeliveryToast = Line & { key: string };
+
+/** The toasts for what changed: a reply that went, wasn't sent (again, after Send again), or couldn't be delivered. None for one that was delivered (owner, 27 Dec 2026). */
+export function deliveryToasts(before: Deliveries, after: Deliveries): DeliveryToast[] {
   return Object.entries(after).flatMap(([id, delivery]) => {
     if (!delivery) return [];
     const known = before[id] ?? null;
+    const toast = (look: DeliveryLook, words: string) => ({ look, words, key: `${id} ${delivery.attempt} ${words}` });
     if (delivery.state === "bounced") {
       const failed = failedOf(delivery).filter((address) => known?.state !== "bounced" || !failedOf(known).includes(address));
       if (failed.length === 0) return [];
-      return [{ id, look: "failed" as const, words: couldNot(new Intl.ListFormat("en-GB").format(failed)) }];
+      return [toast("failed", couldNot(new Intl.ListFormat("en-GB").format(failed)))];
     }
-    if (delivery.state === "sending" || delivery.state === known?.state) return [];
-    if (delivery.state === "sent") return [{ id, look: "emailed" as const, words: `Emailed to ${delivery.to}` }];
-    return deliveryDetails(delivery).map((line) => ({ id, ...line }));
+    if (delivery.state === "sending" || (delivery.state === known?.state && delivery.attempt === known.attempt)) return [];
+    if (delivery.state === "sent") return [toast("emailed", `Emailed to ${delivery.to}`)];
+    return deliveryDetails(delivery).map(({ look, words }) => toast(look, words));
   });
 }

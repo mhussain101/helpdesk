@@ -3,7 +3,7 @@ import { deliveryDetails, deliveryLook, deliveryToasts, notSentWords } from "./d
 import type { Delivery } from "./workspace-mail";
 
 const TOM = "tom@example.com";
-const about = (state: Delivery["state"], more: Partial<Delivery> = {}): Delivery => ({ state, to: TOM, delivered: [], failed: [], ...more });
+const about = (state: Delivery["state"], more: Partial<Delivery> = {}): Delivery => ({ state, attempt: 1, to: TOM, delivered: [], failed: [], ...more });
 const words = (delivery: Delivery | null) => deliveryDetails(delivery).map((line) => `${line.look}: ${line.words}`);
 
 describe("a reply's mark and its details", () => {
@@ -49,6 +49,15 @@ describe("toasts", () => {
     expect(toasts({ a: about("sending") }, { a: about("sent") })).toEqual(["Emailed to tom@example.com"]);
     expect(toasts({ a: about("sending") }, { a: about("failed") })).toEqual(["Not sent"]);
     expect(toasts({}, { a: about("limit") })).toEqual(["Not sent: today's limit of 100 emails is used up"]);
+  });
+
+  it("say it again when Send again came to the same", () => {
+    for (const state of ["limit", "failed"] as const) {
+      const again = deliveryToasts({ a: about(state) }, { a: about(state, { attempt: 2 }) });
+      expect(again).toHaveLength(1);
+      // Its own toast, not the first one's, whose five seconds may be nearly over.
+      expect(again[0].key).not.toBe(deliveryToasts({}, { a: about(state) })[0].key);
+    }
   });
 
   it("say nothing when nothing changed, when it is delivered, or for the sample customer", () => {

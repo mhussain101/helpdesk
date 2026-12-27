@@ -127,6 +127,9 @@ async function expectCountryShown(on: Page | Locator, country: string, code: str
   await expect.poll(() => flag.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
 }
 
+/** The open ticket's toasts (#250), empty when there are none; by role too, which leaves out a page that Next keeps hidden. */
+const toastsOn = (page: Page) => page.getByRole("status").and(page.locator("[data-toasts]"));
+
 test("a new owner can sign up, verify, sign out and sign back in", { tag: ["@TC-0-01", "@TC-75-01"] }, async ({ page }) => {
   const email = `owner-${Date.now()}@example.com`;
   const databasesBefore = workspaceDatabases();
@@ -3075,9 +3078,11 @@ test("the 100th reply of a day is emailed, and the next is saved but not sent, w
   await send("Reply 101");
   await expect(lines.last()).toContainText("Reply 101");
   await expect(lines.last()).toContainText(limitLine);
+  await expect(toastsOn(page)).toHaveText("", { timeout: 10_000 });
   const answered = page.waitForResponse((response) => response.request().method() === "POST");
   await lines.last().getByRole("button", { name: "Send again" }).click();
   await answered;
+  await expect(toastsOn(page)).toHaveText(limitLine);
   await expect(lines.last()).toContainText(limitLine);
   await expect(lines.last().getByRole("button", { name: "Send again" })).toBeVisible();
   await page.reload();
@@ -4854,7 +4859,7 @@ test("a reply's mark goes from emailed to delivered to undelivered without a rel
 
   const ticket = page.getByRole("region", { name: "Where is my parcel" });
   const reply = ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem").nth(2);
-  const toasts = page.getByRole("status", { name: "Email news" });
+  const toasts = toastsOn(page);
   const mark = (words: string) => reply.getByRole("button", { name: words, exact: true });
   // Its details repeat the mark's own words, for the eyes only.
   const details = (words: string) => reply.locator('[aria-hidden="true"]').getByText(words, { exact: true });
@@ -4908,6 +4913,7 @@ test("a reply's mark goes from emailed to delivered to undelivered without a rel
 
   // On a phone the details stay inside the screen.
   await page.setViewportSize({ width: 375, height: 812 });
+  await mark(`Couldn't be delivered to ${tom}`).evaluate((element) => element.scrollIntoView({ block: "center" }));
   await mark(`Couldn't be delivered to ${tom}`).click();
   await expect(details(`Couldn't be delivered to ${tom}`)).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);

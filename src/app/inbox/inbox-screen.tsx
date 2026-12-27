@@ -25,6 +25,7 @@ import { Icon, lockIcon } from "@/components/icon";
 import { ListMenu } from "@/components/list-menu";
 import { DeletedRow, HeldMessageRow, TicketRow } from "@/components/list-rows";
 import { NewTicket } from "@/components/new-ticket";
+import { ReplyEmail } from "@/components/reply-email";
 import { SampleReply } from "@/components/sample-reply";
 import { SearchBox } from "@/components/search-box";
 import { SearchAnnouncement, SearchResults } from "@/components/search-results";
@@ -516,26 +517,28 @@ function Message({
   timezone: string;
 }) {
   return (
-    <Tag data-message className={`flex flex-col gap-1.5 rounded-xl px-4 py-3 ${messageLook[entry.type]}`}>
-      {entry.type === "note" && (
-        <p className="flex items-center gap-1.5 text-[13px] font-semibold text-note-text">
-          <Icon path={lockIcon} className="size-4" />
-          Internal note
-        </p>
-      )}
-      <div className="relative flex flex-wrap items-baseline gap-x-2">
-        <span className="text-sm font-semibold text-ink">{entry.type === "customer" ? customer : authors(entry.addedBy)}</span>
-        <time dateTime={entry.at.toISOString()} className="text-[13px] text-muted">
-          {ticketTime(entry.at, timezone)}
-        </time>
-        {entry.type === "reply" && <DeliveryMark delivery={entry.delivery} />}
-      </div>
-      <MessageBody text={entry.body} />
-      {entry.type === "customer" && (
-        <p className="text-[13px] text-muted">{entry.byEmail ? CAME.email.label : came && entry.addedBy === null ? came.label : `Added by ${authors(entry.addedBy)}`}</p>
-      )}
-      {entry.type === "reply" && <NotSentLine messageId={entry.id} delivery={entry.delivery} customerSuspended={customerSuspended} />}
-    </Tag>
+    <ReplyEmail>
+      <Tag className={`flex flex-col gap-1.5 rounded-xl px-4 py-3 ${messageLook[entry.type]}`}>
+        {entry.type === "note" && (
+          <p className="flex items-center gap-1.5 text-[13px] font-semibold text-note-text">
+            <Icon path={lockIcon} className="size-4" />
+            Internal note
+          </p>
+        )}
+        <div className="relative flex flex-wrap items-baseline gap-x-2">
+          <span className="text-sm font-semibold text-ink">{entry.type === "customer" ? customer : authors(entry.addedBy)}</span>
+          <time dateTime={entry.at.toISOString()} className="text-[13px] text-muted">
+            {ticketTime(entry.at, timezone)}
+          </time>
+          {entry.type === "reply" && <DeliveryMark delivery={entry.delivery} />}
+        </div>
+        <MessageBody text={entry.body} />
+        {entry.type === "customer" && (
+          <p className="text-[13px] text-muted">{entry.byEmail ? CAME.email.label : came && entry.addedBy === null ? came.label : `Added by ${authors(entry.addedBy)}`}</p>
+        )}
+        {entry.type === "reply" && <NotSentLine messageId={entry.id} delivery={entry.delivery} customerSuspended={customerSuspended} />}
+      </Tag>
+    </ReplyEmail>
   );
 }
 

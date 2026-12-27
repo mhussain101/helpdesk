@@ -1,10 +1,11 @@
 "use client";
 // What became of a public reply's email (#142, #250, docs/DESIGN.md "Emailing a reply"): a mark beside the reply's date and
 // time, whose details say it in words, person by person, never by colour alone. One that wasn't sent has a line too (not-sent-line.tsx).
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { deliveryDetails, deliveryLook, type DeliveryLook } from "@/features/workspace-mail/delivery-words";
 import type { Delivery } from "@/features/workspace-mail/workspace-mail";
 import { alertIcon, circledTickIcon, clockIcon, crossedEnvelopeIcon, Icon } from "./icon";
+import { useReplyEmail } from "./reply-email";
 
 const looks: Record<DeliveryLook, { icon: string; colour: string }> = {
   sending: { icon: clockIcon, colour: "text-muted" },
@@ -24,13 +25,18 @@ export function DeliveryIcon({ look }: { look: DeliveryLook }) {
  * replies were, or to the sample customer. Its row is "relative": the
  * details start under the mark, or further left when there's no room for them in the row.
  */
-export function DeliveryMark({ delivery }: { delivery: Delivery | null }) {
+export function DeliveryMark({ delivery: saved }: { delivery: Delivery | null }) {
+  const reply = useReplyEmail();
+  const delivery: Delivery | null = saved && reply?.sending ? { ...saved, state: "sending" } : saved;
   /** How far into its row the mark is while the details are open, else null. */
   const [openAt, setOpenAt] = useState<number | null>(null);
   const open = openAt !== null;
   const setOpen = (shown: boolean) => setOpenAt(shown ? (mark.current?.offsetLeft ?? 0) : null);
   const mark = useRef<HTMLSpanElement>(null);
   const lines = deliveryDetails(delivery);
+
+  // Next keeps a page you leave, hidden, with its state: coming back doesn't find them open.
+  useLayoutEffect(() => () => setOpenAt(null), []);
 
   useEffect(() => {
     if (!open) return;
@@ -57,8 +63,8 @@ export function DeliveryMark({ delivery }: { delivery: Delivery | null }) {
       onPointerLeave={(event) => event.pointerType === "mouse" && setOpen(false)}
     >
       <button
+        ref={reply?.mark}
         type="button"
-        data-delivery-mark
         onClick={() => setOpen(true)}
         onFocus={(event) => event.currentTarget.matches(":focus-visible") && setOpen(true)}
         onBlur={() => setOpen(false)}

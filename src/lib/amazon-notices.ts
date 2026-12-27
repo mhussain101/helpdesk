@@ -66,6 +66,9 @@ const stored = z.object({
   mail: z.object({ messageId: z.string().min(1) }),
 });
 
+/** An email of ours: Amazon's ID for it, and who it was from. */
+const sentEmail = z.object({ messageId: z.string().min(1), source: z.string() });
+
 /**
  * An email of ours that bounced for good, which includes one that Amazon didn't send, as its address bounced before.
  * "Transient" (a full mailbox, try later) and "Undetermined" (Amazon can't tell) aren't.
@@ -73,14 +76,14 @@ const stored = z.object({
 const bounced = z.object({
   eventType: z.literal("Bounce"),
   bounce: z.object({ bounceType: z.literal("Permanent"), bouncedRecipients: z.array(z.object({ emailAddress: z.string() })) }),
-  mail: z.object({ messageId: z.string().min(1), source: z.string() }),
+  mail: sentEmail,
 });
 
 /** An email of ours that the mail servers of these addresses took. */
 const delivered = z.object({
   eventType: z.literal("Delivery"),
   delivery: z.object({ recipients: z.array(z.string()) }),
-  mail: z.object({ messageId: z.string().min(1), source: z.string() }),
+  mail: sentEmail,
 });
 
 function json(text: string): unknown {

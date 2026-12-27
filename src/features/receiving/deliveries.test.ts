@@ -57,9 +57,9 @@ describe("a reply that was delivered", () => {
   it("says to whom, and changes nothing else on the ticket", async () => {
     const { id, serviceId } = await sent();
     const before = (await getTicket(acme, id))!;
-    expect(await deliveryOn(id)).toEqual({ state: "sent", to: "tom@example.com", delivered: [], failed: [] });
+    expect(await deliveryOn(id)).toEqual({ state: "sent", attempt: 1, to: "tom@example.com", delivered: [], failed: [] });
     expect(await deliver(serviceId)).toMatchObject({ workspace: { name: "Acme" }, to: "tom@example.com" });
-    expect(await deliveryOn(id)).toEqual({ state: "sent", to: "tom@example.com", delivered: ["tom@example.com"], failed: [] });
+    expect(await deliveryOn(id)).toEqual({ state: "sent", attempt: 1, to: "tom@example.com", delivered: ["tom@example.com"], failed: [] });
     const after = (await getTicket(acme, id))!;
     expect(after).toMatchObject({ status: "pending", updatedAt: before.updatedAt });
     expect(after.thread).toHaveLength(before.thread.length);
