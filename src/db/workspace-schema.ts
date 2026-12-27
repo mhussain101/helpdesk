@@ -421,8 +421,9 @@ export const ticketEvent = pgTable(
      * let_through: a staff member made the ticket from a held message (#147). in_reply_to: the customer's email answered
      * another ticket, which it couldn't join (#149); toValue is that one's number, which stays when that ticket is erased.
      * undelivered: a reply couldn't be delivered, which changed the status (#151). Nobody did it: it has no actor.
+     * marked_as_spam: deleted by "Mark as spam" (#187), in place of a "deleted" line.
      */
-    kind: text("kind", { enum: ["created", "changed", "deleted", "restored", "let_through", "in_reply_to", "undelivered"] }).notNull(),
+    kind: text("kind", { enum: ["created", "changed", "deleted", "marked_as_spam", "restored", "let_through", "in_reply_to", "undelivered"] }).notNull(),
     /** A "changed" or "undelivered" line's field, and its value before and after as stored on the ticket: an assignee is a user ID, none is Unassigned; a customer is their ID. */
     field: text("field", { enum: TICKET_FIELDS }),
     fromValue: text("from_value"),

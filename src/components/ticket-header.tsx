@@ -1,13 +1,13 @@
 "use client";
 // The open ticket's header (#86, docs/DESIGN.md "The open ticket"): "#132 · created 21 Dec by Aisha Khan" (or "from the web form", #144, or "by email", #148) with Edit,
-// Delete (#92), the subject as the screen's h1, then the Status, Priority and Assignee menus, 36 px in a row (full width and 44 px
+// Mark as spam (#187), Delete (#92), the subject as the screen's h1, then the Status, Priority and Assignee menus, 36 px in a row (full width and 44 px
 // on a phone). Each menu saves as soon as a value is chosen; Edit turns the subject into a field in place, where Enter
 // or Save subject saves it and Escape or Cancel leaves it as it was. The server writes the history line.
 import { useEffect, useId, useOptimistic, useRef, useState, useTransition, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { changeTicketAction } from "@/features/tickets/actions";
 import { PRIORITY_LABELS, STATUS_LABELS, statusChoices, type TicketPriority, type TicketStatus } from "@/features/tickets/labels";
 import type { HeaderField } from "@/features/tickets/tickets";
-import { DeleteButton } from "./deleted-ticket";
+import { DeleteButton, SpamButton } from "./deleted-ticket";
 import { Field, SelectField } from "./fields";
 import { Button, pageTitleClass } from "./ui";
 
@@ -22,6 +22,8 @@ export type TicketHeaderProps = {
   assigneeId: string | null;
   /** The Assignee menu after "Unassigned": the workspace's staff (and a former one still assigned). */
   assignees: { id: string; name: string }[];
+  /** Whether it has Mark as spam: for who may delete tickets, and not on the sample ticket. */
+  maySpam: boolean;
   /** After the menus: the button that opens the customer panel under 1280 px (#88). */
   children?: ReactNode;
 };
@@ -47,7 +49,7 @@ export function TicketHeader(props: TicketHeaderProps) {
   return (
     <>
       <div className="flex flex-col gap-1.5">
-        <div className="flex min-h-9 items-center justify-between gap-3">
+        <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <p className="text-[13px] text-muted">
             #{number} · created <time dateTime={created.iso}>{created.date}</time> {created.how}
           </p>
@@ -56,6 +58,7 @@ export function TicketHeader(props: TicketHeaderProps) {
               <Button ref={editButton} look="text" onClick={() => setEditing(true)}>
                 Edit
               </Button>
+              {props.maySpam && <SpamButton id={id} />}
               <DeleteButton id={id} />
             </div>
           )}

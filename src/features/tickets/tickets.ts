@@ -634,21 +634,34 @@ async function setDeleted(
 ): Promise<DeleteResult> {
   if (by.role !== "owner") return { ok: false, status: 403 };
   if (!isId(id)) return { ok: false, status: 404 };
-  return db.transaction(async (tx) => {
-    const [current] = await tx.select({ deletedAt: ticket.deletedAt }).from(ticket).where(eq(ticket.id, id)).for("update");
-    if (!current || (current.deletedAt && current.deletedAt <= goneIfDeletedBy(now))) return { ok: false as const, status: 404 as const };
-    if (Boolean(current.deletedAt) === deleted) return { ok: true as const };
-    // As in changeTicket: the clock now, after the lock.
-    const [line] = await tx
-      .insert(ticketEvent)
-      .values({ ticketId: id, actorId: by.staffId, kind: deleted ? "deleted" : "restored", createdAt: sql`clock_timestamp()` })
-      .returning({ at: ticketEvent.createdAt });
-    await tx
-      .update(ticket)
-      .set({ deletedAt: deleted ? line.at : null })
-      .where(eq(ticket.id, id));
-    return { ok: true as const };
-  });
+  const found = await db.transaction((tx) => setDeletedIn(tx, by, id, deleted ? "deleted" : "restored", now));
+  return found ? { ok: true } : { ok: false, status: 404 };
+}
+
+/**
+ * Deletes or restores a ticket in the caller's transaction, with this history line, once the caller has checked that `by`
+ * may. before, after: when it was deleted, or null, before and after this; the same when there was nothing to do. Null for
+ * a ticket that isn't here or is gone for good.
+ */
+export async function setDeletedIn(
+  tx: Writing,
+  by: { staffId: string },
+  id: string,
+  kind: "deleted" | "marked_as_spam" | "restored",
+  now = new Date(),
+): Promise<{ customerId: string; before: Date | null; after: Date | null } | null> {
+  const [current] = await tx.select({ deletedAt: ticket.deletedAt, customerId: ticket.customerId }).from(ticket).where(eq(ticket.id, id)).for("update");
+  if (!current || (current.deletedAt && current.deletedAt <= goneIfDeletedBy(now))) return null;
+  const { customerId, deletedAt: before } = current;
+  if ((before === null) === (kind === "restored")) return { customerId, before, after: before };
+  // As in changeTicket: the clock now, after the lock.
+  const [line] = await tx
+    .insert(ticketEvent)
+    .values({ ticketId: id, actorId: by.staffId, kind, createdAt: sql`clock_timestamp()` })
+    .returning({ at: ticketEvent.createdAt });
+  const after = kind === "restored" ? null : line.at;
+  await tx.update(ticket).set({ deletedAt: after }).where(eq(ticket.id, id));
+  return { customerId, before, after };
 }
 
 /**
@@ -665,15 +678,37 @@ export async function eraseDeletedTickets(db: WorkspaceDb, now = new Date()): Pr
   return erased.length;
 }
 
-/** A deleted ticket, as the alert bar names it. */
-export type DeletedTicket = { id: string; number: number; daysLeft: number; goneAt: Date };
+/** Whether a deleted ticket was deleted by "Mark as spam" (#187): the last line that deleted it says so. */
+const deletedAsSpam = sql<boolean>`coalesce((
+  select ${ticketEvent.kind} from ${ticketEvent}
+  where ${ticketEvent.ticketId} = ${ticket.id} and ${ticketEvent.kind} in ('deleted', 'marked_as_spam')
+  order by ${ticketEvent.seq} desc limit 1
+) = 'marked_as_spam', false)`;
+
+/**
+ * Whether marking this deleted ticket as spam is what suspended its customer (#187), and still does: markAsSpam gives both
+ * the same time, so a suspension from before, or a later one, has another.
+ */
+export const suspendedWith = (deletedAt: Date | null, suspendedAt: Date | null) => deletedAt !== null && deletedAt.getTime() === suspendedAt?.getTime();
+
+/**
+ * A deleted ticket, as the alert bar names it. spam: "Mark as spam" deleted it (#187). suspended: what its customer is
+ * called when that suspended them, and they still are; null otherwise.
+ */
+export type DeletedTicket = { id: string; number: number; daysLeft: number; goneAt: Date; spam: boolean; suspended: string | null };
 
 /** The deleted ticket with this ID, for the bar with Undo at its address; null for one that isn't deleted, isn't here or is gone for good. */
 export async function deletedTicket(db: WorkspaceDb, id: string, now = new Date()): Promise<DeletedTicket | null> {
   if (!isId(id)) return null;
-  const [found] = await db.select({ number: ticket.number, deletedAt: ticket.deletedAt }).from(ticket).where(eq(ticket.id, id));
+  const [found] = await db
+    .select({ number: ticket.number, deletedAt: ticket.deletedAt, spam: deletedAsSpam, customer: { name: customer.name, email: customer.email, suspendedAt: customer.suspendedAt } })
+    .from(ticket)
+    .innerJoin(customer, eq(ticket.customerId, customer.id))
+    .where(eq(ticket.id, id));
   if (!found?.deletedAt || found.deletedAt <= goneIfDeletedBy(now)) return null;
-  return { id, number: found.number, daysLeft: daysLeft(found.deletedAt, now), goneAt: goneAt(found.deletedAt) };
+  const { number, deletedAt, spam } = found;
+  const suspended = spam && suspendedWith(deletedAt, found.customer.suspendedAt) ? customerName(found.customer) : null;
+  return { id, number, daysLeft: daysLeft(deletedAt, now), goneAt: goneAt(deletedAt), spam, suspended };
 }
 
 export type InboxRow = {
@@ -689,8 +724,8 @@ export type InboxRow = {
 
 /** A page of the inbox, as the list pane shows it. */
 export type InboxList = TicketsView & {
-  /** goneAt: when a deleted ticket is deleted for good; null for one that isn't deleted. */
-  rows: (InboxRow & { goneAt: Date | null })[];
+  /** goneAt: when a deleted ticket is deleted for good; null for one that isn't deleted. spam: "Mark as spam" deleted it (#187). */
+  rows: (InboxRow & { goneAt: Date | null; spam: boolean })[];
   page: number;
   /** "1–50 of 64": the first and last row's place on this page, and how many the status has. 0 when there are none. */
   from: number;
@@ -765,6 +800,7 @@ export async function inboxList(
       assigneeId: ticket.assigneeId,
       updatedAt: ticket.updatedAt,
       deletedAt: ticket.deletedAt,
+      spam: view.status === "deleted" ? deletedAsSpam : sql<boolean>`false`,
       customer: { name: customer.name, email: customer.email },
     })
     .from(ticket)
@@ -800,7 +836,7 @@ export type ThreadEntry =
    */
   | { kind: "message"; type: MessageKind; id: string; body: string; addedBy: string | null; at: Date; delivery: Delivery | null; byEmail: boolean }
   | { kind: "created"; id: string; actorId: string | null; customer: string | null; at: Date }
-  | { kind: "deleted" | "restored" | "let_through"; id: string; actorId: string | null; at: Date }
+  | { kind: "deleted" | "marked_as_spam" | "restored" | "let_through"; id: string; actorId: string | null; at: Date }
   /** The customer's email answered this other ticket, but couldn't join it (#149). Its ID is null once it is gone for good. */
   | { kind: "in_reply_to"; id: string; customer: string; ticket: { number: number; id: string | null }; at: Date }
   /** A reply couldn't be delivered, which changed the ticket's status (#151). */

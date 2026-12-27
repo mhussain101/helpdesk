@@ -1,0 +1,208 @@
+// Mark as spam and its Undo (#187, baseline §1l) against real Postgres: PGlite in memory.
+import { eq, sql } from "drizzle-orm";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { createPgliteDb, type Db } from "@/db/client";
+import { customer, ticket } from "@/db/workspace-schema";
+import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import { suspendCustomer } from "@/features/customers/customers";
+import { heldList, liftSuspension } from "@/features/held-messages/held-messages";
+import { receiveEmail } from "@/features/receiving/receiving";
+import { makeWorkspace } from "@/test/workspaces";
+import { markAsSpam, undoDelete } from "./spam";
+import { changeTicket, createTicket, deletedTicket, deleteTicket, getTicket, inboxList, makeSampleTicket, restoreTicket } from "./tickets";
+
+const priya = { staffId: "u-priya", role: "owner" };
+const staff = [{ id: "u-priya", name: "Priya Shah" }];
+const DAY = 24 * 60 * 60 * 1000;
+
+let accounts: Db;
+let workspaces: WorkspaceDirectory;
+let acme: WorkspaceDb;
+let bolt: WorkspaceDb;
+
+beforeAll(async () => {
+  accounts = await createPgliteDb("memory://");
+  workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
+  acme = await makeWorkspace({ accounts, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
+  bolt = await makeWorkspace({ accounts, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
+});
+
+beforeEach(async () => {
+  for (const db of [acme, bolt]) {
+    await db.execute(sql`truncate customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
+  }
+});
+
+/** A ticket of Tom Baker's, made by Priya. */
+async function create(db: WorkspaceDb, subject = "Cheap watches") {
+  const made = await createTicket(db, { staffId: "u-priya", staff }, { email: "tom@example.com", name: "Tom Baker", subject, message: "Hello.", priority: "high", assignee: "u-priya" });
+  if (!made.ok) throw new Error("not made");
+  return made;
+}
+
+let sent = 0;
+/** An email from Tom arrives at Acme; answers: the number of the ticket it answers. */
+const email = (subject: string, answers: number[] = []) =>
+  receiveEmail(
+    { accounts, workspaces },
+    {
+      messageId: `<spam-${++sent}@example.com>`,
+      to: ["acme@mail.chatnow.help"],
+      from: { name: "Tom Baker", address: "tom@example.com" },
+      subject: answers.length ? `Re: ${subject} [#${answers[0]}]` : subject,
+      text: `About ${subject}.`,
+      html: "",
+      answers: [],
+      automatic: null,
+    },
+  );
+
+const tom = async () => (await acme.select().from(customer).where(eq(customer.email, "tom@example.com")))[0];
+const deletedRows = async () => (await inboxList(acme, staff, { status: "deleted" })).rows;
+const subjects = async () => (await inboxList(acme, staff)).rows.map((row) => row.subject).sort();
+
+describe("marking a ticket as spam", () => {
+  it("deletes it and suspends its customer, whose other tickets stay as they are", async () => {
+    const other = await create(acme, "Where is my parcel");
+    const { id, number } = await create(acme);
+    const before = await getTicket(acme, other.id);
+
+    expect(await markAsSpam(acme, priya, id)).toEqual({ ok: true });
+
+    expect(await getTicket(acme, id)).toBeNull();
+    expect((await tom()).suspendedAt).toBeInstanceOf(Date);
+    expect(await deletedTicket(acme, id)).toMatchObject({ number, daysLeft: 30, spam: true, suspended: "Tom Baker" });
+    expect(await deletedRows()).toMatchObject([{ id, spam: true }]);
+    const after = (await getTicket(acme, other.id))!;
+    expect({ ...after, customer: null }).toEqual({ ...before, customer: null });
+  });
+
+  it("names a customer without a name by their email", async () => {
+    const { id } = await create(acme);
+    await acme.update(customer).set({ name: null });
+    await markAsSpam(acme, priya, id);
+    expect(await deletedTicket(acme, id)).toMatchObject({ suspended: "tom@example.com" });
+  });
+
+  it("leaves one who was suspended already as they were, and doesn't say it suspended them", async () => {
+    const { id } = await create(acme);
+    await suspendCustomer(acme, priya, (await tom()).id);
+    const { suspendedAt } = await tom();
+    expect(await markAsSpam(acme, priya, id)).toEqual({ ok: true });
+    expect((await tom()).suspendedAt).toEqual(suspendedAt);
+    expect(await deletedTicket(acme, id)).toMatchObject({ spam: true, suspended: null });
+  });
+
+  it("no longer says they are suspended once that is lifted", async () => {
+    const { id } = await create(acme);
+    await markAsSpam(acme, priya, id);
+    await liftSuspension(acme, priya, (await tom()).id);
+    expect(await deletedTicket(acme, id)).toMatchObject({ spam: true, suspended: null });
+  });
+
+  it("of a ticket already deleted changes nothing: it isn't spam, and nobody is suspended", async () => {
+    const { id } = await create(acme);
+    await deleteTicket(acme, priya, id);
+    expect(await markAsSpam(acme, priya, id)).toEqual({ ok: true });
+    expect((await tom()).suspendedAt).toBeNull();
+    expect(await deletedTicket(acme, id)).toMatchObject({ spam: false, suspended: null });
+    expect(await deletedRows()).toMatchObject([{ id, spam: false }]);
+  });
+
+  it("is refused for anyone but the owner, for the sample ticket, and for a ticket that isn't here", async () => {
+    const sample = (await makeSampleTicket(acme, { ownerId: "u-priya" }))!;
+    const { id } = await create(acme);
+    for (const role of ["admin", "member", ""]) {
+      expect(await markAsSpam(acme, { staffId: "u-ben", role }, id)).toEqual({ ok: false, status: 403 });
+    }
+    expect(await markAsSpam(acme, priya, sample.id)).toEqual({ ok: false, status: 400 });
+    const theirs = await create(bolt);
+    for (const wrong of [theirs.id, "nope"]) expect(await markAsSpam(acme, priya, wrong)).toEqual({ ok: false, status: 404 });
+
+    expect(await getTicket(acme, id)).not.toBeNull();
+    expect(await getTicket(acme, sample.id)).not.toBeNull();
+    expect(await getTicket(bolt, theirs.id)).not.toBeNull();
+    expect((await acme.select().from(customer)).every((c) => c.suspendedAt === null)).toBe(true);
+  });
+});
+
+describe("Undo after marking as spam", () => {
+  it("brings the ticket back as it was, with its two history lines, and lifts the suspension", async () => {
+    const { id } = await create(acme);
+    await changeTicket(acme, { staffId: "u-priya", staff }, id, { field: "status", value: "on_hold" });
+    const { thread: threadBefore, ...before } = (await getTicket(acme, id))!;
+    await markAsSpam(acme, priya, id);
+
+    expect(await undoDelete(acme, priya, id)).toEqual({ ok: true, receipts: [], news: [] });
+
+    const { thread, ...after } = (await getTicket(acme, id))!;
+    expect(after).toEqual(before);
+    expect(thread.slice(0, threadBefore.length)).toEqual(threadBefore);
+    expect(thread.slice(threadBefore.length)).toMatchObject([
+      { kind: "marked_as_spam", actorId: "u-priya" },
+      { kind: "restored", actorId: "u-priya" },
+    ]);
+    expect(await deletedRows()).toEqual([]);
+  });
+
+  it("lets through what was held from the customer meanwhile, a reply to that ticket included", async () => {
+    const { id, number } = await create(acme);
+    await markAsSpam(acme, priya, id);
+    await email("Refund");
+    await email("Cheap watches", [number]);
+    expect((await heldList(acme, priya, undefined))!.total).toBe(2);
+
+    const undone = await undoDelete(acme, priya, id);
+
+    expect(undone).toMatchObject({ ok: true, news: [{ kind: "new_ticket" }, { ticketId: id }] });
+    expect(await subjects()).toEqual(["Cheap watches", "Refund"]);
+    expect((await getTicket(acme, id))!.thread.at(-1)).toMatchObject({ kind: "message", body: "About Cheap watches." });
+    expect((await heldList(acme, priya, undefined))!.total).toBe(0);
+  });
+
+  it("leaves a customer suspended who was before, or who was lifted and suspended again since", async () => {
+    const first = await create(acme);
+    await suspendCustomer(acme, priya, (await tom()).id);
+    await markAsSpam(acme, priya, first.id);
+    await email("Refund");
+    expect(await undoDelete(acme, priya, first.id)).toEqual({ ok: true, receipts: [], news: [] });
+    expect(await getTicket(acme, first.id)).not.toBeNull();
+    expect((await tom()).suspendedAt).not.toBeNull();
+    expect((await heldList(acme, priya, undefined))!.total).toBe(1);
+
+    await liftSuspension(acme, priya, (await tom()).id);
+    await markAsSpam(acme, priya, first.id);
+    await liftSuspension(acme, priya, (await tom()).id);
+    await suspendCustomer(acme, priya, (await tom()).id);
+    await undoDelete(acme, priya, first.id);
+    expect((await tom()).suspendedAt).not.toBeNull();
+  });
+
+  it("pressed twice at once restores once; on a ticket that was only deleted, it restores that", async () => {
+    const { id } = await create(acme);
+    await markAsSpam(acme, priya, id);
+    await Promise.all([undoDelete(acme, priya, id), undoDelete(acme, priya, id)]);
+    await deleteTicket(acme, priya, id);
+    expect(await deletedTicket(acme, id)).toMatchObject({ spam: false, suspended: null });
+    await undoDelete(acme, priya, id);
+    expect((await getTicket(acme, id))!.thread.map((entry) => entry.kind)).toEqual(["message", "created", "marked_as_spam", "restored", "deleted", "restored"]);
+  });
+
+  it("is refused for anyone but the owner, and once the 30 days are up", async () => {
+    const { id } = await create(acme);
+    await markAsSpam(acme, priya, id);
+    expect(await undoDelete(acme, { staffId: "u-ben", role: "member" }, id)).toEqual({ ok: false, status: 403 });
+    expect(await undoDelete(acme, priya, id, new Date(Date.now() + 30 * DAY + 60_000))).toEqual({ ok: false, status: 404 });
+    for (const wrong of [(await create(bolt)).id, "nope"]) expect(await undoDelete(acme, priya, wrong)).toEqual({ ok: false, status: 404 });
+    expect((await tom()).suspendedAt).not.toBeNull();
+    expect((await acme.select().from(ticket))[0].deletedAt).not.toBeNull();
+  });
+});
+
+it("restoring it from Deleted tickets leaves the customer suspended", async () => {
+  const { id } = await create(acme);
+  await markAsSpam(acme, priya, id);
+  expect(await restoreTicket(acme, priya, id)).toEqual({ ok: true });
+  expect(await getTicket(acme, id)).not.toBeNull();
+  expect((await tom()).suspendedAt).not.toBeNull();
+});

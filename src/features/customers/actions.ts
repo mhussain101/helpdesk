@@ -1,12 +1,9 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { after } from "next/server";
 import { liftSuspension } from "@/features/held-messages/held-messages";
-import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
-import { sendReceipt } from "@/features/workspace-mail/workspace-mail";
+import { sendLetThrough } from "@/features/held-messages/send-let-through";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
-import { createMailer } from "@/lib/mailer";
 import { addCustomer, customerForm, getCustomer, saveCustomer, suspendCustomer, type CustomerErrors } from "./customers";
 
 export type NewCustomerValues = { email: string; name: string; country: string; number: string };
@@ -83,13 +80,7 @@ export async function liftSuspensionAction(id: string): Promise<number> {
   const { db, staff, workspace } = await requireWorkspace();
   const result = await liftSuspension(db, { staffId: staff.id, role: staff.role }, String(id));
   if (!result.ok) throw new Error(`Refused (${result.status}): customer ${id} can't have their suspension lifted by ${staff.id}.`);
-  const { tickets, receipts, news } = result;
-  if (receipts.length > 0) {
-    after(async () => {
-      for (const receipt of receipts) await sendReceipt({ db, workspace, mailer: createMailer() }, receipt);
-    });
-  }
-  sendNewsAfterwards({ db, workspace }, news);
+  sendLetThrough({ db, workspace }, result);
   refresh();
-  return tickets;
+  return result.tickets;
 }

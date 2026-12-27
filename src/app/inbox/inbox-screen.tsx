@@ -241,7 +241,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
         ) : openCustomer ? (
           <CustomerPage customer={openCustomer} inWorkspace={inWorkspace} staff={staff} back={{ label: "Back to inbox", href: inboxHref(view) }} />
         ) : open && panel ? (
-          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} limitUsed={emailsUsed >= DAILY_EMAIL_LIMIT} back={backToInbox} ticketHref={(ticketId) => listHref({}, ticketId)} />
+          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} limitUsed={emailsUsed >= DAILY_EMAIL_LIMIT} maySpam={isOwner(you) && !isSampleCustomer(open.customer.email)} back={backToInbox} ticketHref={(ticketId) => listHref({}, ticketId)} />
         ) : (
           <EmptyState title={held && !deleted ? "No message open." : "No ticket open."}>Choose one from the list.</EmptyState>
         )}
@@ -402,6 +402,7 @@ function TicketPage({
   authors,
   timezone,
   limitUsed,
+  maySpam,
   back,
   ticketHref,
 }: {
@@ -415,6 +416,8 @@ function TicketPage({
   timezone: string;
   /** Today's emails to customers are used up (#143). */
   limitUsed: boolean;
+  /** Whether the ticket can be marked as spam here (#187). */
+  maySpam: boolean;
   /** "Back to inbox". */
   back: ReactNode;
   /** Another ticket's address, with the list as it is. */
@@ -444,6 +447,7 @@ function TicketPage({
           priority={ticket.priority}
           assigneeId={ticket.assigneeId}
           assignees={assignees}
+          maySpam={maySpam}
         >
           <CustomerButton key={ticket.id} {...panel} />
         </TicketHeader>
@@ -578,6 +582,7 @@ function HistoryLine({
   const customer = entry.kind === "created" || entry.kind === "changed" ? entry.customer : null;
   const actor = <span className="font-semibold text-ink">{customer ?? authors(entry.actorId)}</span>;
   if (entry.kind === "let_through") return <>{actor} made the ticket from a held message</>;
+  if (entry.kind === "marked_as_spam") return <>{actor} marked the ticket as spam</>;
   if (entry.kind !== "changed") {
     return (
       <>

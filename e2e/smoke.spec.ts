@@ -4309,6 +4309,87 @@ test("a suspended customer's email, reply and form request are held, and lifting
   await context.close();
 });
 
+test("an owner marks a ticket as spam, undoes it, and restores one from Deleted tickets", { tag: "@TC-187-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const email = `spammed-${Date.now()}@example.com`;
+  const tom = `tom-spam-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1360, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email)); // the owner is Priya Shah, of Smoke Test Co
+
+  const inbox = page.getByRole("region", { name: "Inbox", exact: true });
+  const panel = page.getByRole("region", { name: "Customer", exact: true });
+  const suspended = panel.getByText("Suspended", { exact: true });
+  const spam = page.getByRole("button", { name: "Mark as spam" });
+
+  // Not on the sample ticket.
+  await inbox.getByRole("link", { name: /^SAMPLE/ }).click();
+  await expect(page.getByRole("button", { name: "Delete" })).toBeVisible();
+  await expect(spam).toHaveCount(0);
+
+  const sheet = page.getByRole("dialog", { name: "New ticket" });
+  for (const subject of ["Where is my parcel", "Cheap watches"]) {
+    await inbox.getByRole("button", { name: "New ticket" }).first().click();
+    await sheet.getByLabel("Customer email").fill(tom);
+    if (subject === "Where is my parcel") await sheet.getByLabel("Customer name").fill("Tom Baker");
+    await sheet.getByLabel("Subject").fill(subject);
+    await sheet.getByLabel("Customer's message").fill("Hello.");
+    await sheet.getByRole("button", { name: "Create ticket" }).click();
+    await expect(sheet).toHaveCount(0);
+  }
+  const ticket = page.getByRole("region", { name: "Cheap watches" });
+  const lines = ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem");
+  const bar = page.getByRole("status").filter({ hasText: "Ticket #3" });
+  const goneAt = /It's deleted for good in 30 days, on \d{1,2} \w{3} \d{4}, \d{2}:\d{2}\./;
+
+  // One click, no dialog: the ticket goes and its customer is suspended, so what they send next is held.
+  await expect(ticket).toBeVisible();
+  await spam.click();
+  await expect(bar).toContainText("Ticket #3 marked as spam and deleted, and Tom Baker is suspended. It's deleted");
+  await expect(bar).toContainText(goneAt);
+  await expect(bar).toBeFocused();
+  await expect(inbox.getByRole("link", { name: /^Cheap watches/ })).toHaveCount(0);
+  await expect(inbox.getByRole("link", { name: /^Where is my parcel/ })).toBeVisible();
+  const context = await browser.newContext();
+  const outside = await context.newPage();
+  await outside.goto("/test-email");
+  await outside.getByLabel("From").fill(`Tom Baker <${tom}>`);
+  await outside.getByLabel("To", { exact: true }).fill(`${subdomain}@mail.chatnow.help`);
+  await outside.getByLabel("Subject").fill("Refund");
+  await outside.getByLabel("Message", { exact: true }).fill("Hello.");
+  await outside.getByRole("button", { name: "Send" }).click();
+  await expect(outside.getByRole("status")).toHaveText("Held in Smoke Test Co: From a suspended customer. Nothing was sent.");
+  await context.close();
+
+  // Undo takes both back, and what was held is a ticket.
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(ticket).toBeVisible();
+  await expect(lines.nth(-2)).toContainText("Priya Shah marked the ticket as spam");
+  await expect(lines.last()).toContainText("Priya Shah restored the ticket");
+  await expect(spam).toBeFocused();
+  await expect(suspended).toHaveCount(0);
+  await expect(inbox.getByRole("link", { name: /^Refund/ })).toBeVisible();
+
+  // Restoring it from Deleted tickets leaves the customer suspended.
+  await spam.click();
+  await expect(bar).toContainText("and Tom Baker is suspended.");
+  await openHere(page, "/inbox?status=deleted");
+  const row = inbox.getByRole("listitem");
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("#3 · Tom Baker · Marked as spam");
+  await row.getByRole("button", { name: "Restore" }).click();
+  await expect(ticket).toBeVisible();
+  await expect(suspended).toBeVisible();
+
+  // Suspended already: the bar doesn't say so, and Undo leaves them suspended.
+  await spam.click();
+  await expect(bar).toContainText("Ticket #3 marked as spam and deleted. It's deleted for good");
+  await bar.getByRole("button", { name: "Undo" }).click();
+  await expect(ticket).toBeVisible();
+  await expect(suspended).toBeVisible();
+});
+
 test("one email signs up at two workspaces, and each has its own password and its own sign-ins", { tag: "@TC-215-01" }, async ({ page }) => {
   test.setTimeout(90_000);
   const email = `twice-${Date.now()}@example.com`;

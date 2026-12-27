@@ -214,27 +214,38 @@ export async function liftSuspension(
   by: By,
   id: string,
   now = new Date(),
-): Promise<{ ok: true; tickets: number; receipts: EmailToSend[]; news: TicketNews[] } | Extract<SuspendResult, { ok: false }>> {
+): Promise<({ ok: true } & LetThrough) | Extract<SuspendResult, { ok: false }>> {
   if (!isOwner(by)) return refused;
   if (!isId(id)) return { ok: false, status: 404 };
   return db.transaction(async (tx) => {
     const lifted = await tx.update(customer).set({ suspendedAt: null }).where(eq(customer.id, id)).returning({ id: customer.id });
     if (lifted.length === 0) return { ok: false as const, status: 404 as const };
-    const waiting = await tx
-      .select()
-      .from(heldMessage)
-      .where(and(eq(heldMessage.suspendedCustomerId, id), isNull(heldMessage.ticketId), gt(heldMessage.expiresAt, now)))
-      .orderBy(asc(heldMessage.receivedAt), asc(heldMessage.id))
-      .for("update");
-    const receipts: EmailToSend[] = [];
-    const news: TicketNews[] = [];
-    for (const held of waiting) {
-      const made = await ticketFromHeld(tx, held, { now, suspended: false, madeBy: by.staffId });
-      if (made.receipt) receipts.push(made.receipt);
-      news.push(made.news);
-    }
-    return { ok: true as const, tickets: waiting.length, receipts, news };
+    return { ok: true as const, ...(await letThroughFrom(tx, by, id, now)) };
   });
+}
+
+/** What lifting a suspension let through. tickets: how many messages. receipts, news: to send now (sendLetThrough). */
+export type LetThrough = { tickets: number; receipts: EmailToSend[]; news: TicketNews[] };
+
+/**
+ * Makes tickets of everything held from this customer for being suspended, oldest first. Call it in the transaction that
+ * lifted the suspension, which has the customer locked.
+ */
+export async function letThroughFrom(tx: Parameters<typeof ticketFromHeld>[0], by: { staffId: string }, customerId: string, now: Date): Promise<LetThrough> {
+  const waiting = await tx
+    .select()
+    .from(heldMessage)
+    .where(and(eq(heldMessage.suspendedCustomerId, customerId), isNull(heldMessage.ticketId), gt(heldMessage.expiresAt, now)))
+    .orderBy(asc(heldMessage.receivedAt), asc(heldMessage.id))
+    .for("update");
+  const receipts: EmailToSend[] = [];
+  const news: TicketNews[] = [];
+  for (const held of waiting) {
+    const made = await ticketFromHeld(tx, held, { now, suspended: false, madeBy: by.staffId });
+    if (made.receipt) receipts.push(made.receipt);
+    news.push(made.news);
+  }
+  return { tickets: waiting.length, receipts, news };
 }
 
 /**
