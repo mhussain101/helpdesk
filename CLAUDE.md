@@ -141,3 +141,9 @@ The five default roles, label = role name: needs-triage, needs-info, ready-for-a
 ### Domain docs
 
 Single-context: one `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+### AWS
+
+Before any AWS task or question, read `docs/agents/aws.md`. Two Regions, London (`eu-west-2`) and Frankfurt
+(`eu-central-1`); AWS CLI profile `helpdesk`.
+This project's own rules win where the two conflict.

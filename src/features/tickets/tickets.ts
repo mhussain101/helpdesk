@@ -654,10 +654,12 @@ export async function setDeletedIn(
   if (!current || (current.deletedAt && current.deletedAt <= goneIfDeletedBy(now))) return null;
   const { customerId, deletedAt: before } = current;
   if ((before === null) === (kind === "restored")) return { customerId, before, after: before };
-  // As in changeTicket: the clock now, after the lock.
+  // As in changeTicket: the clock now, after the lock. But always later than a suspension the customer already has, even
+  // one from this same millisecond: the same time means that this suspended them (suspendedWith).
+  const suspendedAt = sql`(select ${customer.suspendedAt} from ${customer} where ${customer.id} = ${customerId})`;
   const [line] = await tx
     .insert(ticketEvent)
-    .values({ ticketId: id, actorId: by.staffId, kind, createdAt: sql`clock_timestamp()` })
+    .values({ ticketId: id, actorId: by.staffId, kind, createdAt: sql`greatest(clock_timestamp(), ${suspendedAt} + interval '1 millisecond')` })
     .returning({ at: ticketEvent.createdAt });
   const after = kind === "restored" ? null : line.at;
   await tx.update(ticket).set({ deletedAt: after }).where(eq(ticket.id, id));
@@ -687,7 +689,7 @@ const deletedAsSpam = sql<boolean>`coalesce((
 
 /**
  * Whether marking this deleted ticket as spam is what suspended its customer (#187), and still does: markAsSpam gives both
- * the same time, so a suspension from before, or a later one, has another.
+ * the same time, and setDeletedIn and suspendCustomer see to it that a suspension from before, or a later one, has another.
  */
 export const suspendedWith = (deletedAt: Date | null, suspendedAt: Date | null) => deletedAt !== null && deletedAt.getTime() === suspendedAt?.getTime();
 

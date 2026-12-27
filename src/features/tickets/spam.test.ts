@@ -1,6 +1,6 @@
 // Mark as spam and its Undo (#187, baseline §1l) against real Postgres: PGlite in memory.
 import { eq, sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteMainDb, type MainDb } from "@/db/client";
 import { customer, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
@@ -58,8 +58,6 @@ const email = (subject: string, answers: number[] = []) =>
   );
 
 const tom = async () => (await acme.select().from(customer).where(eq(customer.email, "tom@example.com")))[0];
-/** Two clicks are never in the same millisecond, but two calls here can be, and "this suspended them" is told by equal times. */
-const nextClick = () => new Promise((resolve) => setTimeout(resolve, 5));
 const deletedRows = async () => (await inboxList(acme, staff, { status: "deleted" })).rows;
 const subjects = async () => (await inboxList(acme, staff)).rows.map((row) => row.subject).sort();
 
@@ -89,7 +87,6 @@ describe("marking a ticket as spam", () => {
   it("leaves one who was suspended already as they were, and doesn't say it suspended them", async () => {
     const { id } = await create(acme);
     await suspendCustomer(acme, priya, (await tom()).id);
-    await nextClick();
     const { suspendedAt } = await tom();
     expect(await markAsSpam(acme, priya, id)).toEqual({ ok: true });
     expect((await tom()).suspendedAt).toEqual(suspendedAt);
@@ -173,7 +170,6 @@ describe("Undo after marking as spam", () => {
   it("leaves a customer suspended who was before, or who was lifted and suspended again since", async () => {
     const first = await create(acme);
     await suspendCustomer(acme, priya, (await tom()).id);
-    await nextClick();
     await markAsSpam(acme, priya, first.id);
     await email("Refund");
     expect(await undoDelete(acme, priya, first.id)).toEqual({ ok: true, receipts: [], news: [] });
@@ -184,7 +180,6 @@ describe("Undo after marking as spam", () => {
     await liftSuspension(acme, priya, (await tom()).id);
     await markAsSpam(acme, priya, first.id);
     await liftSuspension(acme, priya, (await tom()).id);
-    await nextClick();
     await suspendCustomer(acme, priya, (await tom()).id);
     await undoDelete(acme, priya, first.id);
     expect((await tom()).suspendedAt).not.toBeNull();
@@ -217,4 +212,51 @@ it("restoring it from Deleted tickets leaves the customer suspended", async () =
   expect(await restoreTicket(acme, priya, id)).toEqual({ ok: true });
   expect(await getTicket(acme, id)).not.toBeNull();
   expect((await tom()).suspendedAt).not.toBeNull();
+});
+
+// Undo and the bar tell that marking a ticket as spam suspended its customer by the two times being the same. PGlite
+// reads this clock, so with it stopped everything here happens in the same millisecond.
+describe("in the same millisecond", () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"] }));
+  afterEach(() => void vi.useRealTimers());
+
+  it("a customer suspended just before their ticket is marked as spam isn't said to be suspended by it, and Undo leaves them so", async () => {
+    const { id } = await create(acme);
+    await suspendCustomer(acme, priya, (await tom()).id);
+    await markAsSpam(acme, priya, id);
+    await email("Refund");
+    expect(await deletedTicket(acme, id)).toMatchObject({ spam: true, suspended: null });
+    expect(await undoDelete(acme, priya, id)).toEqual({ ok: true, receipts: [], news: [] });
+    expect((await tom()).suspendedAt).not.toBeNull();
+    expect((await heldList(acme, priya, undefined))!.total).toBe(1);
+  });
+
+  it("nor is one who was lifted and suspended again just after", async () => {
+    const { id } = await create(acme);
+    await markAsSpam(acme, priya, id);
+    await liftSuspension(acme, priya, (await tom()).id);
+    await suspendCustomer(acme, priya, (await tom()).id);
+    expect(await deletedTicket(acme, id)).toMatchObject({ spam: true, suspended: null });
+    await undoDelete(acme, priya, id);
+    expect((await tom()).suspendedAt).not.toBeNull();
+  });
+
+  it("nor by a second ticket marked as spam: only Undo on the first lifts it", async () => {
+    const first = await create(acme);
+    const second = await create(acme, "More watches");
+    await markAsSpam(acme, priya, first.id);
+    await markAsSpam(acme, priya, second.id);
+    await undoDelete(acme, priya, second.id);
+    expect((await tom()).suspendedAt).not.toBeNull();
+    await undoDelete(acme, priya, first.id);
+    expect((await tom()).suspendedAt).toBeNull();
+  });
+
+  it("Undo on a ticket that was only deleted leaves a customer suspended just before", async () => {
+    const { id } = await create(acme);
+    await suspendCustomer(acme, priya, (await tom()).id);
+    await deleteTicket(acme, priya, id);
+    await undoDelete(acme, priya, id);
+    expect((await tom()).suspendedAt).not.toBeNull();
+  });
 });

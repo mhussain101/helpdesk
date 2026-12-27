@@ -3,7 +3,7 @@
 // reached: an ID from there simply isn't found.
 import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { customer } from "@/db/workspace-schema";
+import { customer, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isUniqueViolation } from "@/features/auth/address-availability";
 import { isOwner } from "@/features/workspaces/workspaces";
@@ -125,9 +125,12 @@ export async function suspendCustomer(db: WorkspaceDb, by: { role: string }, id:
   const found = await getCustomer(db, id);
   if (!found) return { ok: false, status: 404 };
   if (isSampleCustomer(found.email)) return { ok: false, status: 400 };
+  // Later than when any of their tickets was deleted, even in this same millisecond: the same time would mean that marking
+  // that ticket as spam suspended them (suspendedWith, src/features/tickets/tickets.ts), and its Undo would lift this.
+  const lastDeleted = sql`(select max(${ticket.deletedAt}) from ${ticket} where ${ticket.customerId} = ${id})`;
   await db
     .update(customer)
-    .set({ suspendedAt: sql`now()` })
+    .set({ suspendedAt: sql`greatest(now(), ${lastDeleted} + interval '1 millisecond')` })
     .where(and(eq(customer.id, id), isNull(customer.suspendedAt)));
   return { ok: true };
 }
