@@ -301,7 +301,7 @@ const setStatus = async (number: number, status: string) =>
 async function priyaReplies(number: number, status = "pending"): Promise<string> {
   const result = await addMessage(acme, priya, (await open(number)).id, { kind: "reply", body: "Is this the right address?", status }, start);
   if (!result.ok || !result.email) throw new Error("not emailed");
-  await sendReply({ db: acme, workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true }, mailer }, result.email);
+  await sendReply({ db: acme, workspace: { name: "Acme", slug: "acme", region: "eu", senderName: null, poweredByOnEmails: true }, mailer }, result.email);
   return mails.at(-1)!.headers!["Message-ID"];
 }
 

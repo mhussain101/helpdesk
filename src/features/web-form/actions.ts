@@ -24,7 +24,7 @@ export type RequestState = { values: RequestInput; fieldErrors: RequestErrors; p
  * with what was typed: a bad field, too many sends from one internet address, or a bot check that didn't pass (#145).
  */
 export async function sendRequestAction(prev: RequestState, formData: FormData): Promise<RequestState> {
-  const { workspace, region, db } = await requirePublicWorkspace();
+  const { workspace, db } = await requirePublicWorkspace();
   const field = (name: string) => String(formData.get(name) ?? "");
   const values: RequestInput = {
     firstName: field("firstName"),
@@ -37,7 +37,7 @@ export async function sendRequestAction(prev: RequestState, formData: FormData):
     db,
     workspace,
     mailer: createMailer(),
-    regionDb: await getRegionDb(region),
+    regionDb: await getRegionDb(workspace.region),
     ip: requestIp(await headers()),
     botCheck: createBotCheck(),
   };

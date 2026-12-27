@@ -21,6 +21,7 @@
     "test-scripts:sync": "node scripts/test-scripts/sync-sheet.mts"
   },
   "dependencies": {
+    "@aws-sdk/client-sesv2": "^3.1197.0",
     "@electric-sql/pglite": "^0.6.3",
     "better-auth": "^1.7.31",
     "drizzle-orm": "^0.45.4",

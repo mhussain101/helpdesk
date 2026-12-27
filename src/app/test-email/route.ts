@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 import { connection } from "next/server";
 import { HELD_REASON_LABELS } from "@/features/held-messages/held-messages";
 import { bounceLastReplyNow, lastEmailNow, receiveNow } from "@/features/receiving/receive-now";
-import { escapeHtml } from "@/features/workspace-mail/workspace-mail";
+import { builtInAddress, escapeHtml } from "@/features/workspace-mail/workspace-mail";
 import { automaticKind } from "@/lib/automatic-mail";
 import { parseSender } from "@/lib/email-address";
+import { REGIONS } from "@/lib/regions";
 
 // The test page (#148): sends an email in without the mail service, which only calls production. What it sends is
 // handled exactly as a real email, receipt and all. Its second form (#151) bounces a reply, as the service would. Locally and on previews only: "not found" on the live site. It is a
@@ -33,9 +34,12 @@ export async function GET() {
   return page(newEmail());
 }
 
+/** What the forms start with, and their help names. */
+const exampleAddress = () => builtInAddress({ slug: "acme", region: REGIONS[0].code });
+
 const newEmail = (): Fields => ({
   from: "Tom Baker <tom@example.com>",
-  to: "acme@mail.chatnow.help",
+  to: exampleAddress(),
   subject: "Where is my parcel",
   message: "It was due on Monday.",
   messageId: `<${randomUUID()}@example.com>`,
@@ -106,7 +110,7 @@ export async function POST(request: Request) {
   return page(fields, outcomes.length > 0 ? outcomes : ["Dropped: no workspace has that address, or From has no email address. Nothing was made or sent."]);
 }
 
-function page(fields: Fields, outcomes: string[] = [], bounceFields: BounceFields = { bounceAddress: "acme@mail.chatnow.help", bounceTicket: "" }): Response {
+function page(fields: Fields, outcomes: string[] = [], bounceFields: BounceFields = { bounceAddress: exampleAddress(), bounceTicket: "" }): Response {
   const values = { ...fields, ...bounceFields };
   const input = (name: keyof typeof values, label: string, hint = "") =>
     `<p><label for="${name}">${label}</label><br><input id="${name}" name="${name}" value="${escapeHtml(values[name])}">${hint && `<br><small>${hint}</small>`}</p>`;
@@ -125,7 +129,7 @@ function page(fields: Fields, outcomes: string[] = [], bounceFields: BounceField
 ${outcomes.length > 0 ? `<div role="status">${outcomes.map((outcome) => `<p><strong>${escapeHtml(outcome)}</strong></p>`).join("")}</div>` : ""}
 <form method="post" enctype="multipart/form-data">
 ${input("from", "From")}
-${input("to", "To", "A workspace's address, such as acme@mail.chatnow.help. Several: put commas between them.")}
+${input("to", "To", `A workspace's address, such as ${exampleAddress()}. Several: put commas between them.`)}
 ${input("subject", "Subject")}
 <p><label for="message">Message</label><br><textarea id="message" name="message" rows="8">\n${escapeHtml(fields.message)}</textarea></p>
 ${input("inReplyTo", "In reply to ticket #", "A ticket's number, such as 2, to answer its last email. Empty for a new email.")}
@@ -138,7 +142,7 @@ ${input("messageId", "Message-ID", "Send again without changing it to deliver th
 <h2>Bounce a reply</h2>
 <p>Does what the mail service does when a reply can't be delivered.</p>
 <form method="post" enctype="multipart/form-data">
-${input("bounceAddress", "Workspace's address", "Such as acme@mail.chatnow.help.")}
+${input("bounceAddress", "Workspace's address", `Such as ${exampleAddress()}.`)}
 ${input("bounceTicket", "Bounce the last reply on ticket #", "A ticket's number, such as 2.")}
 <p><button>Bounce</button></p>
 </form>

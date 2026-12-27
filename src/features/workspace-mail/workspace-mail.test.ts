@@ -42,7 +42,7 @@ beforeEach(async () => {
   refuse = 0;
   deps = {
     db: acme,
-    workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true },
+    workspace: { name: "Acme", slug: "acme", region: "eu", senderName: null, poweredByOnEmails: true },
     mailer: {
       async send(mail) {
         tries.push(mail);
@@ -135,7 +135,7 @@ describe("a public reply's email", () => {
   });
 
   it("is signed by whoever wrote the reply, and quotes a workspace name an address can't hold bare", async () => {
-    deps.workspace = { name: 'Acme, "Best" Ltd.', slug: "acme", senderName: null, poweredByOnEmails: true };
+    deps.workspace = { name: 'Acme, "Best" Ltd.', slug: "acme", region: "eu", senderName: null, poweredByOnEmails: true };
     await sendReply(deps, (await reply(await newTicket(), "Hello", "u-ben"))!);
     expect(tries[0].from).toBe('"Acme, \\"Best\\" Ltd. Support" <acme@mail.chatnow.help>');
     expect(tries[0].text).toContain('\n\nBen\nAcme, "Best" Ltd. Support\n\n');

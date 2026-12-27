@@ -134,7 +134,7 @@ export async function sendVerificationEmail(
     .where(and(eq(unfinishedSignUp.id, id), eq(unfinishedSignUp.email, email)));
 }
 
-const verificationEmail = (to: string, link: string): Mail => ({
+const verificationEmail = (to: string, link: string): Omit<Mail, "region"> => ({
   to,
   subject: "Confirm your email address",
   text: `Confirm your email address to open your helpdesk:\n\n${link}\n\nThe link works for 24 hours.`,

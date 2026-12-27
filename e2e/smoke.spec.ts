@@ -4645,3 +4645,45 @@ test("the components page shows every shared component, and each button look in 
   await page.setViewportSize({ width: 375, height: 812 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
 });
+
+test("a UK and an EU workspace's emails are each sent from their own data region, and nothing else about them changes", { tag: "@TC-188-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  // The test page stands in for the mail service.
+  const outside = await (await browser.newContext()).newPage();
+  for (const [region, label] of [["uk", "UK (London)"], ["eu", "EU (Frankfurt)"]] as const) {
+    const email = `from-${region}-${Date.now()}@example.com`;
+    const tom = `tom-${region}-${Date.now()}@example.com`;
+    const sentTo = async (address: string) => (await readCapturedEmails()).filter((m) => m.to === address);
+
+    // ChatNow's own email goes from the region picked at sign-up.
+    const subdomain = await signUp(page, email, password, label);
+    await verify(page, await linkFor(email));
+    expect(await sentTo(email)).toMatchObject([{ subject: "Confirm your email address", region }]);
+
+    const address = `${subdomain}@mail.chatnow.help`;
+    await openHere(page, "/settings/email");
+    await expect(page.getByRole("group", { name: "Your helpdesk's email address" })).toContainText(address);
+
+    // A customer's email gets its receipt, then a reply, both from the workspace's region.
+    await outside.goto("/test-email");
+    await outside.getByLabel("From").fill(`Tom Baker <${tom}>`);
+    await outside.getByLabel("To", { exact: true }).fill(address);
+    await outside.getByLabel("Subject").fill("Where is my parcel");
+    await outside.getByRole("button", { name: "Send" }).click();
+    await expect(outside.getByRole("status")).toContainText("Ticket #2 made");
+    await expect.poll(async () => (await sentTo(tom)).length).toBe(1);
+
+    await openHere(page, "/inbox");
+    await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /^Where is my parcel/ }).click();
+    const ticket = page.getByRole("region", { name: "Where is my parcel" });
+    await ticket.getByLabel("Your reply").fill("It's on its way.");
+    await ticket.getByRole("button", { name: "Send reply" }).click();
+    await expect(ticket.getByRole("list", { name: "Conversation" })).toContainText(`Emailed to ${tom}`);
+    const from = `Smoke Test Co Support <${address}>`;
+    expect(await sentTo(tom)).toMatchObject([
+      { region, from, replyTo: address, subject: "Re: Where is my parcel [#2]", text: expect.stringContaining("Your reference is #2.") },
+      { region, from, replyTo: address, subject: "Re: Where is my parcel [#2]", text: expect.stringContaining("It's on its way.") },
+    ]);
+  }
+});

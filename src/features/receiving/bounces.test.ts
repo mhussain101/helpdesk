@@ -51,7 +51,7 @@ async function newTicket(db = acme): Promise<string> {
 async function reply(id: string, { body = "It's on its way.", status = "pending", db = acme } = {}): Promise<string> {
   const added = await addMessage(db, priya, id, { kind: "reply", body, status });
   if (!added.ok || !added.email) throw new Error("not emailed");
-  await sendReply({ db, workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true }, mailer }, added.email);
+  await sendReply({ db, workspace: { name: "Acme", slug: "acme", region: "eu", senderName: null, poweredByOnEmails: true }, mailer }, added.email);
   return lastId();
 }
 
@@ -177,7 +177,7 @@ describe("a bounce that isn't this workspace's to know", () => {
     if (!added.ok || !added.email) throw new Error("not emailed");
     // The service knows its ID, and we don't.
     await expect(bounce(`service-${emails + 1}`)).rejects.toThrow("being sent");
-    await sendReply({ db: acme, workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true }, mailer }, added.email);
+    await sendReply({ db: acme, workspace: { name: "Acme", slug: "acme", region: "eu", senderName: null, poweredByOnEmails: true }, mailer }, added.email);
     await bounce(lastId());
     expect(lines(await open(id))).toEqual(["Hello bounced tom@example.com"]);
   });
@@ -193,7 +193,7 @@ describe("an email that went by itself and couldn't be delivered", () => {
       },
     };
     const form = { firstName: "Tom", surname: "Baker", email: "tom@example.com", subject: "Where is my parcel", message: "Hello", botCheck: "a-token", trap: "" };
-    await sendRequest({ regionDb, ip: null, botCheck: async () => "passed", db: acme, workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true }, mailer: reading }, form);
+    await sendRequest({ regionDb, ip: null, botCheck: async () => "passed", db: acme, workspace: { name: "Acme", slug: "acme", region: "eu", senderName: null, poweredByOnEmails: true }, mailer: reading }, form);
     const held = () => heldList(acme, { staffId: "u-priya", role: "owner" }, undefined);
     const before = (await held())!.rows;
     expect(await bounce(lastId())).toMatchObject({ to: "tom@example.com", again: false });

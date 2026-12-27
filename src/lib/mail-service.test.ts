@@ -1,9 +1,10 @@
 // The mail service's adapter: what is sent through it, and what it hands us, from the examples in its documentation.
 import { createHmac } from "node:crypto";
+import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
-import { createServiceMailer, readWebhook, serviceMailer } from "./mail-service";
+import { amazonMailer, createServiceMailer, mailDomain, mailDomains, readWebhook, serviceMailer } from "./mail-service";
 
-const mail = { to: "a@example.com", subject: "Hi", text: "Body", html: "<p>Body</p>" };
+const mail = { to: "a@example.com", subject: "Hi", text: "Body", html: "<p>Body</p>", region: "uk" };
 
 describe("sending", () => {
   it("makes one authenticated call from EMAIL_FROM", async () => {
@@ -56,6 +57,130 @@ describe("sending", () => {
     expect(() => createServiceMailer({ RESEND_API_KEY: "k" })).toThrow(/EMAIL_FROM/);
     expect(() => createServiceMailer({ EMAIL_FROM: "f" })).toThrow(/RESEND_API_KEY/);
     expect(() => createServiceMailer({ RESEND_API_KEY: "k", EMAIL_FROM: "f" })).not.toThrow();
+  });
+});
+
+/** Its documentation's example of an answer to SendEmail, and of a refusal. */
+const TAKEN = { status: 200, body: { MessageId: "0100018dc83ba7e0-7b3149d7-3616-49c2-92b6-00e7d574f567-000000" } };
+const REFUSED = { status: 400, body: { message: "Email address is not verified." }, type: "MessageRejected" };
+
+type AmazonCall = { hostname: string; path: string; headers: Record<string, string>; body: string };
+
+/** Stands in for the network under Amazon's client: keeps each call, and gives the same recorded answer to all. */
+function amazon(answer: { status: number; body: unknown; type?: string }) {
+  const calls: { host: string; path: string; authorization: string; body: Record<string, unknown> }[] = [];
+  const requestHandler = {
+    async handle({ hostname, path, headers, body }: AmazonCall) {
+      calls.push({ host: hostname, path, authorization: headers.authorization, body: JSON.parse(body) });
+      const answered = { "content-type": "application/json", ...(answer.type && { "x-amzn-errortype": answer.type }) };
+      return { response: { statusCode: answer.status, headers: answered, body: Readable.from([Buffer.from(JSON.stringify(answer.body))]) } };
+    },
+  };
+  const mailer = amazonMailer({ accessKeyId: "AKIDEXAMPLE", secretAccessKey: "secret", from: "ChatNow <accounts@chatnow.help>", requestHandler: requestHandler as never });
+  return { calls, mailer };
+}
+
+describe("sending through Amazon", () => {
+  it.each([
+    ["uk", "eu-west-2"],
+    ["eu", "eu-central-1"],
+  ])("hands an email for the %s region to %s, signed for it, from EMAIL_FROM, and returns its ID", async (region, amazonRegion) => {
+    const { calls, mailer } = amazon(TAKEN);
+    expect(await mailer.send({ ...mail, region })).toEqual({ id: TAKEN.body.MessageId });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ host: `email.${amazonRegion}.amazonaws.com`, path: "/v2/email/outbound-emails" });
+    expect(calls[0].authorization).toMatch(new RegExp(`Credential=AKIDEXAMPLE/\\d{8}/${amazonRegion}/ses/`));
+    expect(calls[0].body).toEqual({
+      FromEmailAddress: "ChatNow <accounts@chatnow.help>",
+      Destination: { ToAddresses: ["a@example.com"] },
+      Content: {
+        Simple: {
+          Subject: { Data: "Hi", Charset: "UTF-8" },
+          Body: { Text: { Data: "Body", Charset: "UTF-8" }, Html: { Data: "<p>Body</p>", Charset: "UTF-8" } },
+          Headers: [],
+        },
+      },
+    });
+  });
+
+  it("sends an email from its own sender, with its reply address and headers, but not its Message-ID, which Amazon refuses", async () => {
+    const { calls, mailer } = amazon(TAKEN);
+    const headers = { "Message-ID": "<1@uk.mail.chatnow.help>", "In-Reply-To": "<2@example.com>", References: "<2@example.com>", "Auto-Submitted": "auto-replied" };
+    await mailer.send({ ...mail, from: "Acme Support <acme@uk.mail.chatnow.help>", replyTo: "acme@uk.mail.chatnow.help", headers });
+    expect(calls[0].body).toMatchObject({
+      FromEmailAddress: "Acme Support <acme@uk.mail.chatnow.help>",
+      ReplyToAddresses: ["acme@uk.mail.chatnow.help"],
+      Content: {
+        Simple: {
+          Headers: [
+            { Name: "In-Reply-To", Value: "<2@example.com>" },
+            { Name: "References", Value: "<2@example.com>" },
+            { Name: "Auto-Submitted", Value: "auto-replied" },
+          ],
+        },
+      },
+    });
+  });
+
+  it("leaves out a header longer than Amazon takes, rather than lose the email", async () => {
+    const { calls, mailer } = amazon(TAKEN);
+    const long = `<${"x".repeat(990)}@example.com>`;
+    await mailer.send({ ...mail, headers: { "In-Reply-To": long, References: long, "Auto-Submitted": "auto-replied" } });
+    expect(calls[0].body).toMatchObject({ Content: { Simple: { Headers: [{ Name: "Auto-Submitted", Value: "auto-replied" }] } } });
+  });
+
+  it("writes a sender's name with letters beyond ASCII the way email headers need", async () => {
+    const { calls, mailer } = amazon(TAKEN);
+    await mailer.send({ ...mail, from: "Café Zoë Support <cafe@uk.mail.chatnow.help>" });
+    const from = String(calls[0].body.FromEmailAddress);
+    expect(from).toMatch(/^=\?UTF-8\?B\?[A-Za-z0-9+/=]+\?= <cafe@uk\.mail\.chatnow\.help>$/);
+    expect(Buffer.from(from.split("?")[3], "base64").toString()).toBe("Café Zoë Support");
+  });
+
+  it("splits a long name into words of at most 75 characters, never inside a letter", async () => {
+    const { calls, mailer } = amazon(TAKEN);
+    const name = "é漢😀".repeat(20);
+    await mailer.send({ ...mail, from: `"${name}, \\"Best\\" Ltd." <cafe@uk.mail.chatnow.help>` });
+    const words = String(calls[0].body.FromEmailAddress).split(" ").slice(0, -1);
+    expect(words.length).toBeGreaterThan(1);
+    expect(words.every((word) => word.length <= 75)).toBe(true);
+    expect(words.map((word) => Buffer.from(word.split("?")[3], "base64").toString()).join("")).toBe(`${name}, "Best" Ltd.`);
+  });
+
+  it("fails loudly after one call when Amazon refuses: the three tries are the caller's", async () => {
+    const { calls, mailer } = amazon(REFUSED);
+    await expect(mailer.send(mail)).rejects.toThrow(/not verified/);
+    expect(calls).toHaveLength(1);
+    const busy = amazon({ status: 500, body: {} });
+    await expect(busy.mailer.send(mail)).rejects.toThrow();
+    expect(busy.calls).toHaveLength(1);
+  });
+
+  it("refuses a region that isn't on the list", async () => {
+    await expect(amazon(TAKEN).mailer.send({ ...mail, region: "us" })).rejects.toThrow('No data region "us".');
+  });
+});
+
+describe("the choice of mail service", () => {
+  const amazonEnv = { MAIL_SERVICE: "amazon", AMAZON_ACCESS_KEY_ID: "k", AMAZON_SECRET_ACCESS_KEY: "s", EMAIL_FROM: "f" };
+
+  it("is Resend unless MAIL_SERVICE says amazon, and nothing else is taken", () => {
+    const resendEnv = { RESEND_API_KEY: "k", EMAIL_FROM: "f" };
+    expect(() => createServiceMailer({ ...resendEnv, MAIL_SERVICE: "" })).not.toThrow();
+    expect(() => createServiceMailer({ ...resendEnv, MAIL_SERVICE: "resend" })).not.toThrow();
+    expect(() => createServiceMailer({ ...resendEnv, MAIL_SERVICE: "Amazn" })).toThrow(/MAIL_SERVICE/);
+    expect(() => createServiceMailer(amazonEnv)).not.toThrow();
+  });
+
+  it.each(["AMAZON_ACCESS_KEY_ID", "AMAZON_SECRET_ACCESS_KEY", "EMAIL_FROM"])("refuses to start with Amazon without %s", (name) => {
+    expect(() => createServiceMailer({ ...amazonEnv, [name]: "" })).toThrow(name);
+  });
+
+  it("decides the built-in addresses' domain: one for all, or each region's own", () => {
+    expect([mailDomain("uk", {}), mailDomain("eu", {})]).toEqual(["mail.chatnow.help", "mail.chatnow.help"]);
+    expect([mailDomain("uk", amazonEnv), mailDomain("eu", amazonEnv)]).toEqual(["uk.mail.chatnow.help", "eu.mail.chatnow.help"]);
+    expect(mailDomains({})).toEqual(["mail.chatnow.help"]);
+    expect(mailDomains(amazonEnv)).toEqual(["eu.mail.chatnow.help", "uk.mail.chatnow.help"]);
   });
 });
 

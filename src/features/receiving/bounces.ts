@@ -16,7 +16,7 @@ import type { ReceivingDeps } from "./receiving";
  * The workspace whose email it was, and the address it was for. again: it was known before, and nothing changed. news: to
  * email staff now (sendTicketNews, #154), or null when it was known, wasn't a reply, or its ticket is deleted.
  */
-export type Bounced = { workspace: { id: string; name: string }; db: WorkspaceDb; to: string; again: boolean; news: TicketNews | null };
+export type Bounced = { workspace: { id: string; name: string; region: string }; db: WorkspaceDb; to: string; again: boolean; news: TicketNews | null };
 
 /** The workspace with this built-in address, or null. */
 async function workspaceOf({ main, workspaces }: ReceivingDeps, address: string) {

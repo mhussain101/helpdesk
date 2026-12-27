@@ -11,6 +11,8 @@ export type Region = {
   countries: string[];
   /** The environment settings that hold its Postgres connection: the pooled one, and the unpooled one if there is one. */
   connection: { url: string; unpooled: string };
+  /** Where the mail service sends its email from, by the service's own name for the place, and its built-in addresses' domain (#188). */
+  mail: { place: string; domain: string };
   /** Under .data, where a laptop or CI keeps its workspace databases. */
   folder: string;
 };
@@ -26,6 +28,7 @@ export const REGIONS: Region[] = [
       ...["IS", "LI", "NO", "CH"],
     ],
     connection: { url: "EU_DATABASE_URL", unpooled: "EU_DATABASE_URL_UNPOOLED" },
+    mail: { place: "eu-central-1", domain: "eu.mail.chatnow.help" },
     folder: "workspaces",
   },
   {
@@ -34,6 +37,7 @@ export const REGIONS: Region[] = [
     // The United Kingdom, the Isle of Man, Jersey, Guernsey and Gibraltar.
     countries: ["GB", "IM", "JE", "GG", "GI"],
     connection: { url: "UK_DATABASE_URL", unpooled: "UK_DATABASE_URL_UNPOOLED" },
+    mail: { place: "eu-west-2", domain: "uk.mail.chatnow.help" },
     folder: "workspaces-uk",
   },
 ];
