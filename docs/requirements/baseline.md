@@ -1199,7 +1199,8 @@ What Resend and Vercel Blob allow was checked against their own documentation on
 
 **Amazon for email and files** *(owner, round 2; amends §1k "Services"; prices checked 26 Dec 2026)*
 
-- **Email moves from Resend to Amazon SES now**, right after "Mark as spam and suspend" and before any other email
+- **Email moves from Resend to Amazon SES now** *(built now; the live site moves at go-live, "Built and tested now, live at
+  go-live" below)*, right after "Mark as spam and suspend" and before any other email
   work in 3b, so that CCs, incoming files, support addresses and the own domain are each built once and no business
   ever redoes its DNS records. About four tickets: send, receive, bounces, switch over. Resend's paid plan is never
   bought.
@@ -1254,11 +1255,12 @@ What Resend and Vercel Blob allow was checked against their own documentation on
   filter in Release 3")*: an email it marks as spam, or as carrying a virus, is held, each with its own reason, for
   14 days. "Make a ticket" recovers a mistake.
 - Recorded in ADR-0008.
-- **Not live until later, and Resend stays the main sender** *(owner, 27 Dec 2026, on #189)*: the Amazon setup moves to #191.
-  "But let's not go live. Until later. We can test on SES to make sure that it works. But when we do switch over, I keep the
-  primary email sender as resend." This goes against "Email moves from Resend to Amazon SES now" above and ADR-0008.
-  **Open, to settle with the owner before #191 is built**: which emails Amazon sends then, if any; whether Amazon receives; and
-  so whether the addresses that name a region, and removing Resend, still stand.
+- **Built and tested now, live at go-live** *(owner, 27 Dec 2026, on #191; settles their note on #189, "I keep the primary
+  email sender as resend")*: Amazon is the mail service ChatNow goes live with, for sending and receiving. Resend is only
+  the free stand-in on the live site until then: fewer than 100 emails a day are needed. So the addresses that name a region
+  stand, and so does ADR-0008. The setting `MAIL_SERVICE` picks the service, with no change of code: previews run on Amazon,
+  and the live site leaves it empty, which means Resend and `acme@mail.chatnow.help`. "The switch" above is go-live, and
+  Resend's code is removed after it.
 - **Only Amazon's plain "fail" holds an email** *(#189)*: a verdict it isn't sure of, or couldn't reach, doesn't.
 
 **The own domain** (extends §1k "Addresses" and "The business's own address and domain")
@@ -1592,7 +1594,7 @@ down: ADR-0010. Spec: issue #212, tickets #213 to #221; #184 itself is now only 
 - At `acme.chatnow.help`, sign-in looks up "acme" in the workspace list, then checks the password and keeps the
   session in Acme's database. "Sign in" on the root site asks for the subdomain, as now.
 - **Sign-in emails** (verification, reset, lockout, the reminder) go through Amazon in the login's own region, still
-  from `accounts@chatnow.help` *(replaces §1l "through London")*. Resend as now until the switch-over (#191). Owner:
+  from `accounts@chatnow.help` *(replaces §1l "through London")*. Resend on the live site until go-live (#191). Owner:
   `chatnow.help` is verified for sending in Frankfurt as well as London (#188).
 
 **"Forgot your subdomain?"** *(rounds 2 and 3)*

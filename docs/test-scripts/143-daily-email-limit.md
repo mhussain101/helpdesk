@@ -14,9 +14,8 @@ Type: Playwright
 Playwright: the 100th reply of a day is emailed, and the next is saved but not sent, with a warning under the box
 
 Preconditions: A verified account at qa+r{N}-tc14301@<test mailbox> with workspace name and subdomain qa-r{N}-tc14301. An
-address you can read, qa+r{N}-tc14301c@<test mailbox>, for the customer; it gets 100 emails. Replies must really be
-emailed: on a preview made before mail.chatnow.help is set up in Resend every reply says "Not sent" and none counts, so
-the limit can't be reached there. By hand this takes about 15 minutes; the browser test sends all 100 on every run.
+address you can read, qa+r{N}-tc14301c@<test mailbox>, for the customer; it gets 100 emails. Only a reply
+that is really emailed counts, not one that says "Not sent". By hand this takes about 15 minutes; the browser test sends all 100 on every run.
 
 Steps:
 1. Sign in. Create a ticket for the customer's address (Customer name Tom Baker) with Subject `Where is my parcel` and

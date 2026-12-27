@@ -17,8 +17,7 @@ Playwright: the web form turns away bots and floods, and keeps what was typed
 
 Preconditions: A verified account at qa+r{N}-tc14501@<test mailbox> with workspace name and subdomain qa-r{N}-tc14501. An
 address you can read, qa+r{N}-tc14501c@<test mailbox>, for the customer. On a preview, sign out and do every step in that
-same browser. Emails arrive only if mail.chatnow.help is set up in Resend for the preview; without it, steps 2 and 3 show the
-"Our email isn't working right now" page instead, and only steps 1 and 4 can be checked there. By hand the made-up token,
+same browser. By hand the made-up token,
 the hidden field and Cloudflare being out of reach can't be brought about: only the browser test checks those.
 
 Steps:

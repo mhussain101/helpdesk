@@ -29,5 +29,5 @@ Then follow TC-190-02.
 ## If a bounce doesn't show
 
 - **No call in Vercel's log**: part 2 isn't done in that region, or the subscription isn't confirmed.
-- **The log has a call that was refused**: `AMAZON_ACCOUNT_ID` in Vercel isn't this account's (receiving guide, part 1).
+- **The log has a call that was refused**: `AMAZON_ACCOUNT_ID` in Vercel isn't this account's ([sending guide](188-amazon-email.md), part 1).
 - A full mailbox or an out-of-office answer isn't a bounce for good, so nothing shows.

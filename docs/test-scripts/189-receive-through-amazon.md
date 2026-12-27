@@ -36,7 +36,7 @@ Type: Manual only
 
 Preconditions: The Vercel preview of #191's PR, after docs/runbooks/189-amazon-receiving.md, and the two workspaces from
 TC-188-02 on it: qa-r{N}-tc18802uk (UK) and qa-r{N}-tc18802eu (EU). Mailboxes on Gmail, Outlook and an iPhone or Mac's Mail
-app, none of them an address you sign in with. While Amazon hasn't approved a region yet, all of them must be verified there.
+app, none of them an address you sign in with.
 
 Steps:
 1. From each mailbox, email qa-r{N}-tc18802uk@uk.mail.chatnow.help with a subject and a few lines of text.

@@ -17,8 +17,6 @@ Playwright: a customer sends a request on the web form, confirms it by email, an
 Preconditions: A verified account at qa+r{N}-tc14401@<test mailbox> with workspace name and subdomain qa-r{N}-tc14401. An
 address you can read, qa+r{N}-tc14401c@<test mailbox>, for the customer. On a preview, do the customer's steps in the
 same browser, since only it knows which workspace is meant: sign out first and open the emailed link in that browser.
-Emails arrive only if mail.chatnow.help is set up in Resend for the preview. Without it, step 5 shows the "Our email isn't
-working right now" text of TC-144-04 instead, and the case can't be finished there.
 
 Steps:
 1. Signed out, open the workspace's page and click "Contact us". Look at the browser tab.
@@ -77,8 +75,8 @@ addressed to <subdomain>@mail.chatnow.help. Step 4 visits every field and button
 Type: Playwright
 Playwright: a web form request made while email is down is kept, and its sender is told the link comes later
 
-Preconditions: A verified workspace on a preview where Resend refuses emails from its address (mail.chatnow.help not set
-up there). Where email works this can't be brought about by hand.
+Preconditions: A verified workspace whose emails the mail service refuses. By hand this can't be brought about, so skip the
+case: the browser test checks it.
 
 Steps:
 1. Signed out, open the web form, fill it in, tick "I'm not a robot" and click "Send request".

@@ -20,8 +20,7 @@ Type: Playwright
 Playwright: an email to the built-in address becomes a ticket, and its sender gets one receipt
 
 Preconditions: A verified account at qa+r{N}-tc14801@<test mailbox> with workspace name and subdomain qa-r{N}-tc14801, on a
-preview. An address you can read, qa+r{N}-tc14801c@<test mailbox>, for the customer. The receipt arrives only if
-mail.chatnow.help is set up in Resend for the preview; without it, skip what is said about receipts.
+preview. An address you can read, qa+r{N}-tc14801c@<test mailbox>, for the customer.
 
 Steps:
 1. In a second tab, open the preview's address with /test-email at the end. As From type `Tom Baker <the customer's

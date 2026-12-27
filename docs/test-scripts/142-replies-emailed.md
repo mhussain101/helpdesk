@@ -18,9 +18,8 @@ Playwright: a public reply is emailed to the customer, and its line says so, or 
 
 Preconditions: A verified account at qa+r{N}-tc14201@<test mailbox> with workspace name and subdomain qa-r{N}-tc14201,
 whose first name is shown below as "<you>". A second address you can read, qa+r{N}-tc14201c@<test mailbox>, for the
-customer. A computer browser about 1280 px wide. The mail service can't be stopped in a release run, so steps 5 and 6 are
-only for a preview made before mail.chatnow.help is set up in Resend, where every reply says "Not sent"; otherwise skip
-them.
+customer. A computer browser about 1280 px wide. The mail service can't be stopped by hand, so skip steps 5
+and 6: the browser test checks them.
 
 Steps:
 1. Sign in. Create a ticket for the customer's address (Customer name Tom Baker) with Subject `Where is my parcel` and
