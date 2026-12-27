@@ -7,6 +7,7 @@ import { HELD_REASON_LABELS, type HeldRow } from "@/features/held-messages/held-
 import { goneIn } from "@/features/tickets/labels";
 import { customerName, type CustomerRow as Customer } from "@/features/customers/customers";
 import { ticketTime, type InboxRow } from "@/features/tickets/tickets";
+import { SuspendedPill } from "./customer-suspension";
 import { RestoreButton } from "./deleted-ticket";
 import { HeldRowButtons } from "./held-message";
 import { PriorityMark, StatusBadge } from "./ticket-marks";
@@ -52,10 +53,10 @@ export function TicketRow({ row, href, selected, timezone, children }: { row: In
 }
 
 /**
- * A deleted ticket (#92): the subject, then "#120 · Priya Shah", then "Deleted for good on 23 Jan 2027, 14:05" on a line
+ * A deleted ticket (#92): the subject, then "#120 · Priya Shah" (and "· Marked as spam", #187), then "Deleted for good on 23 Jan 2027, 14:05" on a line
  * of its own (owner, 24 Dec 2026), and Restore. It can't be opened until it is restored. href: where it opens once it is.
  */
-export function DeletedRow({ row, goneAt, timezone, href }: { row: InboxRow; goneAt: Date; timezone: string; href: string }) {
+export function DeletedRow({ row, goneAt, timezone, href }: { row: InboxRow & { spam: boolean }; goneAt: Date; timezone: string; href: string }) {
   const subjectId = useId();
   return (
     <li className="flex min-h-19 items-center justify-between gap-3 px-4 py-2.5">
@@ -65,6 +66,7 @@ export function DeletedRow({ row, goneAt, timezone, href }: { row: InboxRow; gon
         </span>
         <span className="text-[13px] text-muted [overflow-wrap:anywhere]">
           #{row.number} · {customerName(row.customer)}
+          {row.spam && " · Marked as spam"}
         </span>
         {/* The widest dates are a few pixels too long for the 380 px pane: they use the gap before Restore, not a second line. */}
         <span className="text-[13px] text-muted lg:whitespace-nowrap">
@@ -107,12 +109,17 @@ export function HeldMessageRow({ row, href, selected, place, timezone }: { row: 
   );
 }
 
-/** A customer, 64 px: their name (or email), then their email. */
+/** A customer, 64 px: their name (or email), then their email, with the "Suspended" pill at the right when they are (#185). */
 export function CustomerRow({ row, href, selected }: { row: Customer; href: string; selected: boolean }) {
   return (
-    <RowLink href={href} selected={selected} className="min-h-16 gap-0.5">
-      <span className="truncate text-sm font-semibold text-ink">{customerName(row)}</span>
-      <span className="truncate text-[13px] text-muted">{row.email}</span>
+    <RowLink href={href} selected={selected} className="min-h-16">
+      <span className="flex items-center justify-between gap-3">
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="truncate text-sm font-semibold text-ink">{customerName(row)}</span>
+          <span className="truncate text-[13px] text-muted">{row.email}</span>
+        </span>
+        {row.suspendedAt && <SuspendedPill />}
+      </span>
     </RowLink>
   );
 }

@@ -2,17 +2,17 @@
 // (PGlite, in memory).
 import { NextRequest } from "next/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
-import { organization, subdomainChange } from "@/db/schema";
+import { createPgliteMainDb, type MainDb } from "@/db/client";
+import { subdomainChange, workspaceList } from "@/db/main-schema";
 import { oldSubdomainRedirect } from "./old-subdomain-redirect";
 
 const DAY = 24 * 60 * 60 * 1000;
-let db: Db;
+let main: MainDb;
 
 beforeAll(async () => {
-  db = await createPgliteDb("memory://");
-  await db.insert(organization).values({ id: "w-acme", name: "Acme", slug: "acme-help" });
-  await db.insert(subdomainChange).values([
+  main = await createPgliteMainDb("memory://");
+  await main.insert(workspaceList).values({ id: "w-acme", slug: "acme-help", dataRegion: "eu" });
+  await main.insert(subdomainChange).values([
     { workspaceId: "w-acme", oldSubdomain: "acme", changedAt: new Date(Date.now() - 89 * DAY) },
     { workspaceId: "w-acme", oldSubdomain: "acme-old", changedAt: new Date(Date.now() - 90 * DAY) },
   ]);
@@ -20,7 +20,7 @@ beforeAll(async () => {
 
 const open = (url: string, { method = "GET", cookie = "" } = {}) => {
   const { host } = new URL(url);
-  return oldSubdomainRedirect(async () => db, new NextRequest(url, { method, headers: { host, cookie } }));
+  return oldSubdomainRedirect(async () => main, new NextRequest(url, { method, headers: { host, cookie } }));
 };
 
 describe("on the live site", () => {

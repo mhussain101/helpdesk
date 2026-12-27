@@ -49,7 +49,7 @@ Preconditions: Firefox, the Vercel preview (the guess comes from Vercel), and th
 Steps:
 1. In Firefox, open `about:config` and set `privacy.resistFingerprinting` to true.
 2. Open sign-up on the preview.
-3. Open http://localhost:3000/sign-up, fill in everything but Timezone, and click "Create workspace".
+3. Open http://localhost:3000/sign-up, fill in everything but Timezone (pick any Data region), and click "Create workspace".
 4. Pick a timezone and click "Create workspace".
 
 Expected: Step 2 shows the timezone where you are (from your internet address), not "UTC". On a VPN it shows the

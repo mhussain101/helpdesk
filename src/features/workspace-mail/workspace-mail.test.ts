@@ -2,40 +2,36 @@
 // it is given and can be told to fail.
 import { desc, eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
-import { member, organization, user } from "@/db/schema";
+import { createPgliteMainDb } from "@/db/client";
 import { customer, message, outgoingEmail, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
+import { getCustomer, suspendCustomer } from "@/features/customers/customers";
+import { liftSuspension } from "@/features/held-messages/held-messages";
 import { addMessage, changeCustomer, createTicket, deleteTicket, getTicket, makeSampleTicket, type StaffMember } from "@/features/tickets/tickets";
 import type { Mail } from "@/lib/mailer";
-import { claimReplyAgain, emailsUsedToday, sendReply, type ReplyMailDeps } from "./workspace-mail";
+import { makeWorkspace } from "@/test/workspaces";
+import { claimReplyAgain, emailsUsedToday, sendReply, type MailDeps } from "./workspace-mail";
 
 const MINUTE = 60_000;
 const staff: StaffMember[] = [{ id: "u-aisha", name: "Aisha Khan" }];
 const aisha = { staffId: "u-aisha", staff };
 
-let accounts: Db;
 let acme: WorkspaceDb;
 let openBolt: () => Promise<WorkspaceDb>;
 /** Every try, whether or not the mail service took it; and how many of the next ones it refuses. */
 let tries: Mail[];
 let refuse: number;
-let deps: ReplyMailDeps;
+let deps: MailDeps;
 
 // Starting databases is the slow part, so they are opened once and the workspace is emptied before each test.
 beforeAll(async () => {
-  accounts = await createPgliteDb("memory://");
-  await accounts.insert(organization).values([
-    { id: "w-acme", name: "Acme", slug: "acme" },
-    { id: "w-bolt", name: "Bolt", slug: "bolt" },
-  ]);
-  await accounts.insert(user).values([
+  const main = await createPgliteMainDb("memory://");
+  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [
     { id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" },
     { id: "u-ben", name: "Ben Ode", email: "ben@example.com", firstName: "Ben", surname: "Ode" },
   ]);
-  await accounts.insert(member).values([{ id: "m-1", organizationId: "w-acme", userId: "u-aisha", role: "owner" }]);
-  const workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
-  acme = await workspaces.open("w-acme");
+  await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
   openBolt = () => workspaces.open("w-bolt");
 });
 
@@ -45,7 +41,6 @@ beforeEach(async () => {
   tries = [];
   refuse = 0;
   deps = {
-    accounts,
     db: acme,
     workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true },
     mailer: {
@@ -300,6 +295,82 @@ describe("what is never emailed", () => {
     await reply(id);
     await acme.delete(ticket).where(eq(ticket.id, id));
     expect(await acme.select().from(outgoingEmail)).toEqual([]);
+  });
+});
+
+describe("a suspended customer (#185)", () => {
+  const owner = { staffId: "u-priya", role: "owner" };
+  const customerOf = async (id: string) => (await getTicket(acme, id))!.customer;
+  const suspend = async (id: string) => suspendCustomer(acme, owner, (await customerOf(id)).id);
+  const lift = async (id: string) => liftSuspension(acme, owner, (await customerOf(id)).id);
+
+  it("is emailed nothing: the reply is saved, sets the status as chosen, and says why", async () => {
+    const id = await newTicket();
+    const before = await getTicket(acme, id);
+    await suspend(id);
+    // Their tickets stay exactly as they were.
+    expect(await getTicket(acme, id)).toEqual({ ...before, customer: { ...before!.customer, suspendedAt: expect.any(Date) } });
+
+    expect(await reply(id)).toBeUndefined();
+    expect(await deliveries(id)).toEqual([{ state: "suspended", to: "tom@example.com" }]);
+    expect((await getTicket(acme, id))!.status).toBe("pending");
+    expect(await sendAgain(id)).toBeNull();
+    expect(await deliveries(id)).toEqual([{ state: "suspended", to: "tom@example.com" }]);
+    expect(tries).toEqual([]);
+    expect(await emailsUsedToday(acme)).toBe(0);
+  });
+
+  it("gets the reply by Send again once the suspension is lifted, and later replies as usual", async () => {
+    const id = await newTicket();
+    await suspend(id);
+    await reply(id, "It's on its way.");
+    await lift(id);
+    // Lifting sends nothing by itself.
+    expect(await deliveries(id)).toEqual([{ state: "suspended", to: "tom@example.com" }]);
+    expect(tries).toEqual([]);
+
+    await sendAgain(id);
+    expect(await deliveries(id)).toEqual([{ state: "sent", to: "tom@example.com" }]);
+    expect(tries.map((mail) => mail.text.split("\n")[0])).toEqual(["It's on its way."]);
+    expect(await emailsUsedToday(acme)).toBe(1);
+    await sendReply(deps, (await reply(id, "It has arrived."))!);
+    expect(tries).toHaveLength(2);
+  });
+
+  it("isn't sent a reply that failed before they were suspended, until it is lifted", async () => {
+    const id = await newTicket();
+    refuse = 3;
+    await sendReply(deps, (await reply(id))!);
+    await suspend(id);
+    expect(await sendAgain(id)).toBeNull();
+    expect(await deliveries(id)).toEqual([{ state: "failed", to: "tom@example.com" }]);
+    expect(tries).toHaveLength(3);
+    await lift(id);
+    await sendAgain(id);
+    expect(await deliveries(id)).toEqual([{ state: "sent", to: "tom@example.com" }]);
+  });
+
+  it("isn't sent a reply that was waiting to go when they were suspended", async () => {
+    const id = await newTicket();
+    const email = (await reply(id))!;
+    await suspend(id);
+    await sendReply(deps, email);
+    expect(tries).toEqual([]);
+    expect(await deliveries(id)).toEqual([{ state: "suspended", to: "tom@example.com" }]);
+    await lift(id);
+    await sendAgain(id);
+    expect(await deliveries(id)).toEqual([{ state: "sent", to: "tom@example.com" }]);
+  });
+
+  it("stops only their own emails: a ticket moved to someone else can send its reply again", async () => {
+    const id = await newTicket();
+    const tom = (await customerOf(id)).id;
+    await suspend(id);
+    await reply(id);
+    await changeCustomer(acme, aisha, id, { email: "ana@example.com", name: "Ana Diaz" });
+    await sendAgain(id);
+    expect(tries.map((mail) => mail.to)).toEqual(["ana@example.com"]);
+    expect((await getCustomer(acme, tom))!.suspendedAt).not.toBeNull();
   });
 });
 

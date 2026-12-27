@@ -1,34 +1,40 @@
 // Settings, Workspace (#140, baseline §1g, §1k): the owner changes the workspace's name and timezone, with sign-up's
-// rules and words. The subdomain and the data region are only shown. Each function takes the signed-in staff member
+// rules and words, in the workspace's own database (#214). The subdomain and the data region are only shown, from the
+// main database. Each function takes the signed-in staff member
 // as requireWorkspace() gives them, and answers null to anyone but the workspace's owner: to them there is no such page.
 import { eq } from "drizzle-orm";
-import type { Db } from "@/db/client";
-import { organization } from "@/db/schema";
-import type { DataRegion } from "@/features/auth/data-region";
+import type { MainDb } from "@/db/client";
+import { workspaceList } from "@/db/main-schema";
+import { settings } from "@/db/workspace-schema";
 import { signUpInput } from "@/features/auth/sign-up";
 import { senderNameOf } from "@/features/workspace-mail/workspace-mail";
-import { isOwner, type StaffInWorkspace } from "@/features/workspaces/workspaces";
+import { isOwner, settingsOf, type StaffInWorkspace } from "@/features/workspaces/workspaces";
 
-/** Who is asking, and in which workspace: what these functions need of a StaffInWorkspace. */
-export type Asking = { staff: Pick<StaffInWorkspace["staff"], "role">; workspace: Pick<StaffInWorkspace["workspace"], "id"> };
+/** Who is asking, and their workspace's database: what these functions need of a StaffInWorkspace. */
+export type Asking = { staff: Pick<StaffInWorkspace["staff"], "role">; db: StaffInWorkspace["db"] };
 
 export type WorkspaceSettings = {
   name: string;
   subdomain: string;
-  dataRegion: DataRegion;
+  /** The region's code: see regionLabel(). */
+  dataRegion: string;
   /** "" for a workspace from before sign-up asked for one (#8). */
   timezone: string;
 };
 
-export async function workspaceSettings(db: Db, { staff, workspace }: Asking): Promise<WorkspaceSettings | null> {
+export async function workspaceSettings(
+  main: MainDb,
+  { staff, workspace, db }: Asking & { workspace: Pick<StaffInWorkspace["workspace"], "id"> },
+): Promise<WorkspaceSettings | null> {
   if (!isOwner(staff)) return null;
-  const [found] = await db
-    .select({ name: organization.name, subdomain: organization.slug, dataRegion: organization.dataRegion, timezone: organization.timezone })
-    .from(organization)
-    .where(eq(organization.id, workspace.id))
+  const [found] = await main
+    .select({ subdomain: workspaceList.slug, dataRegion: workspaceList.dataRegion })
+    .from(workspaceList)
+    .where(eq(workspaceList.id, workspace.id))
     .limit(1);
   if (!found) throw new Error(`Workspace ${workspace.id} not found.`);
-  return { ...found, timezone: found.timezone ?? "" };
+  const { name, timezone } = await settingsOf(db);
+  return { ...found, name, timezone: timezone ?? "" };
 }
 
 const settingsInput = signUpInput.pick({ workspaceName: true, timezone: true });
@@ -44,14 +50,13 @@ export type WorkspaceSettingsErrors = Partial<Record<keyof WorkspaceSettingsValu
  * senderNameChange says what would change (owner, 25 Dec 2026).
  */
 export async function saveWorkspaceSettings(
-  db: Db,
-  asking: Asking,
+  { staff, db }: Asking,
   raw: WorkspaceSettingsValues,
   { renameSender }: { renameSender: boolean } = { renameSender: false },
 ): Promise<
   { ok: true; saved: WorkspaceSettingsValues } | { ok: false; fieldErrors: WorkspaceSettingsErrors; senderNameChange?: SenderNameChange } | null
 > {
-  if (!isOwner(asking.staff)) return null;
+  if (!isOwner(staff)) return null;
   const parsed = settingsInput.safeParse(raw);
   if (!parsed.success) {
     const fieldErrors: WorkspaceSettingsErrors = {};
@@ -59,12 +64,11 @@ export async function saveWorkspaceSettings(
     return { ok: false, fieldErrors };
   }
   const { workspaceName, timezone } = parsed.data;
-  const here = eq(organization.id, asking.workspace.id);
   if (!renameSender) {
-    const [now] = await db.select({ name: organization.name, senderName: organization.senderName }).from(organization).where(here);
+    const now = await settingsOf(db);
     const senderNameChange = { from: senderNameOf(now), to: senderNameOf({ ...now, name: workspaceName }) };
     if (senderNameChange.from !== senderNameChange.to) return { ok: false, fieldErrors: {}, senderNameChange };
   }
-  await db.update(organization).set({ name: workspaceName, timezone }).where(here);
+  await db.update(settings).set({ name: workspaceName, timezone });
   return { ok: true, saved: parsed.data };
 }

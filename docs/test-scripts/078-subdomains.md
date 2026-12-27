@@ -5,14 +5,14 @@ Each workspace works at its own address, its subdomain: acme.chatnow.help (local
 holding page and the landing page stay on chatnow.help. Verifying in the browser that signed up opens the workspace
 there, signed in, through a one-time hand-over link that works for 60 seconds in that browser only. "Sign in" on
 chatnow.help asks for the subdomain first. A session belongs to one subdomain, and only that workspace's staff can
-sign in there: anyone else gets "Email or password is wrong", which counts as a failed sign-in. Password reset,
-account locked and "You already have an account" emails link to the person's own subdomain.
+sign in there: anyone else gets "Email or password is wrong", which counts as a failed sign-in. Password reset
+and account locked emails link to the person's own subdomain.
 
 A preview has no subdomains: there "Sign in" remembers the chosen subdomain in the browser, and the workspace opens
 on the preview's own address. Production ignores that.
 
 The integration tests cover the rest: the hand-over refused after 60 seconds, in another browser or at another
-workspace's subdomain; a refused sign-in counting towards the per-IP limit and the audit rows; and the email links.
+workspace's subdomain; a refused sign-in counting towards the per-IP limit; and the email links.
 
 ## TC-78-01 — Each workspace works at its own subdomain, and sign-in on the main site asks which one
 Type: Playwright
@@ -72,10 +72,8 @@ Steps:
 1. In the private window, open qa-r{N}-tc7803's sign-in page, click "Forgot password?", enter the address and click
    "Send link".
 2. Open the "Reset your password" email and click its link.
-3. In the private window, sign up again with the same address and a new subdomain. After a minute, click "Send the
-   email again", and open the "You already have an account" email.
-4. On qa-r{N}-tc7803's sign-in page, enter the address and a wrong password 5 times, and open the "Your account was
+3. On qa-r{N}-tc7803's sign-in page, enter the address and a wrong password 5 times, and open the "Your account was
    locked" email.
 
-Expected: Every link in the three emails starts with https://qa-r{N}-tc7803.chatnow.help: Step 2 opens its new password
-page there; Step 3's "Sign in" link opens its sign-in page with the address filled in.
+Expected: Every link in the two emails starts with https://qa-r{N}-tc7803.chatnow.help: Step 2 opens its new password
+page there; Step 3's opens its Forgot password page.

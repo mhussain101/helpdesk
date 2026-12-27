@@ -3,7 +3,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { AuthCard, TextLink } from "@/components/ui";
 import { resetLinkWorks } from "@/features/auth/password-reset";
-import { getAuth } from "@/lib/auth";
+import { staffWorkspaceHere } from "@/features/workspaces/staff-workspace";
+import { getStaffAuth } from "@/lib/auth";
 import { ResetPasswordForm } from "./reset-password-form";
 
 export const metadata: Metadata = { title: "Choose a new password · ChatNow", referrer: "no-referrer" };
@@ -21,7 +22,9 @@ export default function ResetPasswordPage({ searchParams }: { searchParams: Sear
 async function ResetPassword({ searchParams }: { searchParams: Search }) {
   await connection();
   const { token = "", error } = await searchParams;
-  const works = !error && (await resetLinkWorks({ auth: await getAuth() }, token));
+  // The link is for a login at this subdomain's workspace, and works nowhere else (#215).
+  const workspace = await staffWorkspaceHere();
+  const works = !error && workspace && (await resetLinkWorks({ auth: await getStaffAuth(workspace) }, token));
   if (!works) {
     return (
       <AuthCard title="This link no longer works">

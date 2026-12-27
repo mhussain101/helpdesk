@@ -1,5 +1,5 @@
-// Tables of a workspace database (ADR-0002): one Postgres database per workspace, for its customers, tickets,
-// messages and history. The accounts database's tables are in schema.ts. After changing this file run
+// Tables of a workspace database (ADR-0002): one Postgres database per workspace, for its name and settings, its
+// staff's logins, its customers, tickets, messages and history. A region database's tables are in schema.ts, the main one's in main-schema.ts. After changing this file run
 // `npm run db:generate:workspace` and commit the new file in drizzle-workspace/.
 // Imports here carry their .ts extension: scripts/migrate.mts loads this file with plain Node.
 import { sql, type SQL } from "drizzle-orm";
@@ -7,7 +7,7 @@ import { boolean, check, index, integer, jsonb, pgTable, text, timestamp, unique
 import type { IncomingEmail } from "../lib/mailer.ts";
 
 // Which workspace this database belongs to: exactly one row, written when the database is made. Opening a workspace
-// checks it, so a map row pointing at the wrong database is refused instead of showing one business another's data.
+// checks it, so a row of the workspace list pointing at the wrong database is refused instead of showing one business another's data.
 export const workspaceIdentity = pgTable(
   "workspace_identity",
   {
@@ -18,8 +18,150 @@ export const workspaceIdentity = pgTable(
   (t) => [check("workspace_identity_one_row", sql`${t.one}`)],
 );
 
-// The workspace's customers (#82, baseline §1d): the people who ask for help. Staff are logins in the accounts
-// database and are never customers here. The email is stored in lower case and is unique in the workspace ignoring
+// The workspace's name and settings (#214, baseline §1m): exactly one row, written when the database is made, with the
+// name and timezone typed at sign-up. The subdomain and the data region are in the main database, not here.
+export const settings = pgTable(
+  "settings",
+  {
+    one: boolean("one").primaryKey().default(true),
+    name: text("name").notNull(),
+    /**
+     * IANA name of a place, e.g. Europe/Berlin, chosen at sign-up (D74); never UTC. Empty for workspaces from before
+     * sign-up asked (#8). Business hours will use it (Release 7).
+     */
+    timezone: text("timezone"),
+    /**
+     * How many people will answer customers, asked of the owner in onboarding (#77): "1", "2-5", "6-10", "11-25" or
+     * "26+". For the operator only; never shown or changeable in the app.
+     */
+    teamSize: text("team_size"),
+    /**
+     * The name customers see on the workspace's emails, typed by the owner in Settings, Email (#153). Null while they
+     * haven't: then it is "<name> Support", and follows the name.
+     */
+    senderName: text("sender_name"),
+    /** Whether emails to customers end with "Powered by ChatNow" (#153). The customer pages always do. */
+    poweredByOnEmails: boolean("powered_by_on_emails").notNull().default(true),
+  },
+  (t) => [check("settings_one_row", sql`${t.one}`)],
+);
+
+// Staff logins (#215, ADR-0010): user, session, account and verification follow the layout Better Auth expects. A login
+// belongs to this workspace alone; the same email at another workspace is another login, in that one's database. Each is
+// written once its email is verified, so everyone here is verified.
+export const user = pgTable("user", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull(),
+  image: text("image"),
+  /** "owner"; admins and agents come in Release 4. */
+  role: text("role").notNull(),
+  // Lockout (#11): wrong passwords in a row, and when a lock ends. Kept by features/auth/lockout.
+  failedSignIns: integer("failed_sign_ins").notNull().default(0),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  // Onboarding (#77, baseline §1e): asked after verifying, kept by features/onboarding. name above becomes
+  // "<first name> <surname>" once given. phone: one international form, e.g. +442079460000, or none.
+  // phoneAnswered: the phone step was answered or skipped. onboardedAt: the last step was done; until then the
+  // app is closed to this person.
+  firstName: text("first_name"),
+  surname: text("surname"),
+  phone: text("phone"),
+  phoneAnswered: boolean("phone_answered").notNull().default(false),
+  onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
+  /** The switch in "Your details" (#154): whether they are emailed about new tickets, customers' replies and bounces. */
+  ticketEmails: boolean("ticket_emails").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+const staffId = () =>
+  text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" });
+
+export const session = pgTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    token: text("token").notNull().unique(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    userId: staffId(),
+  },
+  (t) => [index("session_user_id_idx").on(t.userId)],
+);
+
+export const account = pgTable(
+  "account",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: staffId(),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("account_user_id_idx").on(t.userId)],
+);
+
+export const verification = pgTable(
+  "verification",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("verification_identifier_idx").on(t.identifier)],
+);
+
+// Sign-in audit rows (#43, D8, D9): each sign-in, failed sign-in and sign-out of a staff member. Kept by
+// features/auth/sign-in-audit, until Release 10 sets a retention period. userAgent is kept as the browser sent it; the
+// page names the browser when it reads it.
+// sessionId: the session a sign-in opened or a sign-out ended (none for a failed sign-in). A session ends only once.
+export const signInEvent = pgTable(
+  "sign_in_event",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    userId: staffId(),
+    event: text("event").notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    sessionId: text("session_id"),
+  },
+  (t) => [
+    index("sign_in_event_user_id_at_idx").on(t.userId, t.at),
+    uniqueIndex("sign_in_event_one_end_per_session").on(t.sessionId).where(sql`event <> 'signed-in'`),
+  ],
+);
+
+// The hand-over after email verification (#78): the browser that signed up verifies on the root site, and its sign-in
+// moves to the workspace's subdomain through a one-time link. Only the SHA-256 hash of the link's token is kept. It
+// works once, for 60 seconds, in the browser it was made for (the same user agent), at this workspace's subdomain.
+export const signInHandover = pgTable("sign_in_handover", {
+  tokenHash: text("token_hash").primaryKey(),
+  userId: staffId(),
+  userAgent: text("user_agent"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+});
+
+// The workspace's customers (#82, baseline §1d): the people who ask for help. Staff are the logins above and
+// are never customers here. The email is stored in lower case and is unique in the workspace ignoring
 // case, so two requests adding the same person at once can't both succeed; the same email in another workspace's
 // database is another person.
 export const customer = pgTable(
@@ -31,6 +173,8 @@ export const customer = pgTable(
     name: text("name"),
     /** International form (E.164, src/lib/phone.ts), or none. */
     phone: text("phone"),
+    /** Since when they are suspended (#185), or none: a suspended customer is never emailed a reply. */
+    suspendedAt: timestamp("suspended_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -73,9 +217,9 @@ const SYMBOLS =
 export const wordsOf = (column: unknown): SQL =>
   sql`to_tsvector('simple', regexp_replace(${column}, ${sql.raw(`'${SYMBOLS}'`)}, ' ', 'g'))`;
 
-// A customer's request (#84, baseline §1d). Staff are logins in the accounts database, so the assignee and the staff
-// member who made it are user IDs from there, with no foreign key across databases; the app checks they belong to
-// this workspace. Where a staff member's ID says who did something (created by, added by, a history line's actor),
+// A customer's request (#84, baseline §1d). The assignee and the staff member who made it are IDs of staff logins (user),
+// with no foreign key yet: a workspace from before #215 has its tickets here before its logins (#220). The app checks
+// that they belong to this workspace. Where a staff member's ID says who did something (created by, added by, a history line's actor),
 // none means ChatNow itself, for the sample ticket (#90), or the customer, for a ticket they sent themselves (#144).
 export const ticket = pgTable(
   "ticket",
@@ -142,9 +286,9 @@ export const message = pgTable(
 
 /**
  * Why a message is held (EML-04). "unconfirmed": a web form request whose sender hasn't opened the emailed link yet. The
- * rest are an email's (#150), of which it has the first that applies, in this order.
+ * rest are an email's (#150), of which it has the first that applies, in this order; a request has "suspended_customer" too (#186).
  */
-export const HELD_REASONS = ["unconfirmed", "delivery_failure", "automatic_reply", "own_address", "staff", "too_many"] as const;
+export const HELD_REASONS = ["unconfirmed", "delivery_failure", "automatic_reply", "own_address", "staff", "suspended_customer", "too_many"] as const;
 
 /** An email as it came in, all that receiving it again needs (#150). */
 export type HeldEmail = Omit<IncomingEmail, "to" | "automatic">;
@@ -171,6 +315,8 @@ export const heldMessage = pgTable(
     tokenHash: text("token_hash").unique(),
     /** The same for the link the daily job sent, when the first couldn't go. Both work: the first may have arrived after all. */
     lateTokenHash: text("late_token_hash").unique(),
+    /** The suspended customer it is from (#186): lifting their suspension lets it through, even if their address has changed. */
+    suspendedCustomerId: uuid("suspended_customer_id").references(() => customer.id),
     /** The ticket it became, or none while it waits. */
     ticketId: uuid("ticket_id").references(() => ticket.id, { onDelete: "cascade" }),
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
@@ -183,9 +329,12 @@ export const heldMessage = pgTable(
       "held_message_source",
       sql`case ${t.reason}
         when 'unconfirmed' then ${t.tokenHash} is not null and ${t.email} is null and ${t.mailMessageId} is null
+        when 'suspended_customer' then (${t.email} is null) = (${t.mailMessageId} is null) and (${t.tokenHash} is null or ${t.email} is null)
         else ${t.tokenHash} is null and ${t.email} is not null and ${t.mailMessageId} is not null end`,
     ),
+    check("held_message_suspended", sql`(${t.reason} = 'suspended_customer') = (${t.suspendedCustomerId} is not null)`),
     index("held_message_ticket_id_idx").on(t.ticketId),
+    index("held_message_suspended_customer_id_idx").on(t.suspendedCustomerId),
   ],
 );
 
@@ -194,10 +343,11 @@ export const EMAIL_KINDS = ["reply", "confirm", "receipt"] as const;
 
 /**
  * What became of an outgoing email: being handed to the mail service, taken by it, refused three times, not tried
- * because a limit was used up, or taken and then not delivered (#151). A reply past its limit (#143) can be sent again;
+ * because a limit was used up, taken and then not delivered (#151), or not tried because the customer was suspended
+ * (#185). A reply past its limit (#143) can be sent again, as can one to a suspended customer once that is lifted;
  * a confirm email or receipt past one of theirs (#145) never goes, nor does one that bounced.
  */
-export const EMAIL_STATES = ["sending", "sent", "failed", "limit", "bounced"] as const;
+export const EMAIL_STATES = ["sending", "sent", "failed", "limit", "bounced", "suspended"] as const;
 
 // The emails sent to customers (#142, EML-03): one row per email, written before anything is sent. A public reply with
 // no row was never emailed and never will be: one from before #142, or to the sample customer.
@@ -271,8 +421,9 @@ export const ticketEvent = pgTable(
      * let_through: a staff member made the ticket from a held message (#147). in_reply_to: the customer's email answered
      * another ticket, which it couldn't join (#149); toValue is that one's number, which stays when that ticket is erased.
      * undelivered: a reply couldn't be delivered, which changed the status (#151). Nobody did it: it has no actor.
+     * marked_as_spam: deleted by "Mark as spam" (#187), in place of a "deleted" line.
      */
-    kind: text("kind", { enum: ["created", "changed", "deleted", "restored", "let_through", "in_reply_to", "undelivered"] }).notNull(),
+    kind: text("kind", { enum: ["created", "changed", "deleted", "marked_as_spam", "restored", "let_through", "in_reply_to", "undelivered"] }).notNull(),
     /** A "changed" or "undelivered" line's field, and its value before and after as stored on the ticket: an assignee is a user ID, none is Unassigned; a customer is their ID. */
     field: text("field", { enum: TICKET_FIELDS }),
     fromValue: text("from_value"),

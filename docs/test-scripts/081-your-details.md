@@ -3,7 +3,8 @@ Release: R2 · Requirements: baseline §1e
 
 "Your details", the first item in the avatar menu (under More on a phone), opens a side sheet where a staff member
 changes their own first name, surname and phone, with the same fields, rules and errors as onboarding. The email
-isn't editable there and the team size isn't shown. Saving shuts the sheet and the avatar's initials and the menu
+isn't editable there and the team size isn't shown. Its last field, the switch for emails about tickets, has its own
+script (#154). Saving shuts the sheet and the avatar's initials and the menu
 show the new name at once. Cancel, Close and Escape change nothing.
 
 The integration tests cover the rules (trimming, 50 characters, the phone checked for its country), that a save

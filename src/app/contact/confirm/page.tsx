@@ -12,7 +12,7 @@ type Props = { searchParams: Promise<{ token?: string | string[] }> };
 
 const tokenOf = async (searchParams: Props["searchParams"]) => String((await searchParams).token ?? "");
 
-const titles = { sent: "Request sent", already: "Request sent", gone: "This link no longer works" };
+const titles = { sent: "Request sent", already: "Request sent", held: "Request sent", gone: "This link no longer works" };
 
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const found = await publicWorkspace();
@@ -48,10 +48,15 @@ async function Confirm({ searchParams }: Props) {
             This request was already sent. Its reference is <Strong>#{result.number}</Strong>.
           </p>
         )}
+        {result.state === "held" && (
+          <p>
+            We&apos;ll reply by email to <Strong>{result.email}</Strong>.
+          </p>
+        )}
         {result.state === "gone" && (
           <>
             <p>Send your request again.</p>
-            <ButtonLink href="/contact" variant="primary" className="mt-5 w-full">
+            <ButtonLink href="/contact" look="primary" className="mt-5 w-full">
               Contact us
             </ButtonLink>
           </>

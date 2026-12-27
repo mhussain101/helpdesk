@@ -4,7 +4,8 @@ Release: R1 · Requirements: D71 as replaced in baseline §1a (lockout)
 Five wrong passwords in a row lock the account for 15 minutes, even against the right password, and email the
 person each time it locks. Attempts during a lock change nothing: they aren't counted, the 15 minutes don't restart
 and no further email is sent. When the lock ends the count starts again at 0. A successful sign-in restarts the
-count; a password reset ends the lock. The integration tests cover the 15-minute expiry, the fresh count and the reset.
+count; a password reset ends the lock. A lock is for one login, at one workspace: the same email's login at another isn't
+locked (#215, see 215). The integration tests cover the 15-minute expiry, the fresh count and the reset.
 
 ## TC-11-01 — Five wrong passwords lock the account, even against the right password, and offer a reset
 Type: Playwright

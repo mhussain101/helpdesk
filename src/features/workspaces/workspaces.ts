@@ -1,38 +1,27 @@
-// Workspace routing (#75, ADR-0002): the one place that turns a signed-in person into "this staff member, in this
-// workspace's database". Pages and actions call requireWorkspace() (require-workspace.ts), which uses this. A public
+// Workspace routing (#75, ADR-0002): the one place that turns a subdomain into "this workspace, in its own
+// database", and its signed-in person into one of its staff (#215). Pages and actions call requireWorkspace() (require-workspace.ts), which uses this. A public
 // page's visitor has no staff session: they get the subdomain's workspace, through public-workspace.ts (#141).
-import { and, eq } from "drizzle-orm";
-import type { Db } from "@/db/client";
-import { member, organization, user } from "@/db/schema";
+import { and, eq, isNotNull } from "drizzle-orm";
+import type { MainDb } from "@/db/client";
+import { workspaceList } from "@/db/main-schema";
+import { settings } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { helpdeskAt } from "@/features/tenancy/old-subdomains";
 import type { MailingWorkspace } from "@/features/workspace-mail/workspace-mail";
 
-export type UserWorkspace = MailingWorkspace & { id: string; role: string; timezone: string | null };
+export type WorkspaceSettingsRow = Omit<typeof settings.$inferSelect, "one">;
 
-/** What is read of a workspace wherever one is found: which it is, and what its emails to customers need. */
-export const workspaceColumns = {
-  id: organization.id,
-  name: organization.name,
-  slug: organization.slug,
-  senderName: organization.senderName,
-  poweredByOnEmails: organization.poweredByOnEmails,
-};
-
-/** The workspace a person belongs to (one per login, ADR-0001 amended), with their role in it. Null if none. */
-export async function userWorkspace(db: Db, userId: string): Promise<UserWorkspace | null> {
-  const [workspace] = await db
-    .select({ ...workspaceColumns, role: member.role, timezone: organization.timezone })
-    .from(member)
-    .innerJoin(organization, eq(member.organizationId, organization.id))
-    .where(eq(member.userId, userId))
-    .limit(1);
-  return workspace ?? null;
+/** A workspace's name and settings, from its own database (#214). */
+export async function settingsOf(db: WorkspaceDb): Promise<WorkspaceSettingsRow> {
+  const { name, timezone, teamSize, senderName, poweredByOnEmails } = settings;
+  const [row] = await db.select({ name, timezone, teamSize, senderName, poweredByOnEmails }).from(settings);
+  if (!row) throw new Error("This workspace database has no settings. A workspace from before #214 gets them from the move (#220).");
+  return row;
 }
 
 export type StaffInWorkspace = {
   staff: { id: string; email: string; role: string; firstName: string | null; surname: string | null };
-  workspace: Omit<UserWorkspace, "role">;
+  workspace: MailingWorkspace & { id: string; timezone: string | null };
   /** This workspace's own database, and no other. */
   db: WorkspaceDb;
 };
@@ -40,55 +29,55 @@ export type StaffInWorkspace = {
 /** Whether this staff member is their workspace's owner, the only one who has Settings (#140) until roles arrive (Release 4). */
 export const isOwner = (staff: Pick<StaffInWorkspace["staff"], "role">) => staff.role === "owner";
 
-/** A signed-in, verified person in their own workspace's database (made now if the workspace has none yet). */
-export async function openStaffWorkspace(
-  workspaces: WorkspaceDirectory,
-  user: { id: string; email: string; firstName: string | null; surname: string | null; workspace: UserWorkspace | null },
-): Promise<StaffInWorkspace> {
-  if (!user.workspace) throw new Error(`Signed-in person ${user.id} has no workspace.`);
-  const { role, ...workspace } = user.workspace;
-  const staff = { id: user.id, email: user.email, role, firstName: user.firstName, surname: user.surname };
-  return { staff, workspace, db: await workspaces.open(workspace.id) };
+/** A signed-in staff member with their workspace's name and settings. */
+export async function openStaffWorkspace(user: {
+  id: string;
+  email: string;
+  role: string;
+  firstName: string | null;
+  surname: string | null;
+  workspace: OpenWorkspace;
+}): Promise<StaffInWorkspace> {
+  const { workspace, ...staff } = user;
+  const { id, slug, db } = workspace;
+  const { name, timezone, senderName, poweredByOnEmails } = await settingsOf(db);
+  return { staff, workspace: { id, name, slug, timezone, senderName, poweredByOnEmails }, db };
+}
+
+/** A workspace with its own database, and no other's. region: its data region's code. */
+export type OpenWorkspace = { id: string; slug: string; region: string; db: WorkspaceDb };
+
+/**
+ * The workspace a subdomain belongs to, in its own database. Null when no workspace has it, and for one an
+ * unfinished sign-up holds, which nobody has verified and so has no database. A subdomain that its workspace left in the last 90 days still finds it (#152), at its slug of the day.
+ */
+export async function findWorkspace(
+  deps: { main: MainDb; workspaces: WorkspaceDirectory },
+  subdomain: string,
+  now = new Date(),
+): Promise<OpenWorkspace | null> {
+  const current = await helpdeskAt(deps.main, subdomain, now);
+  if (!current) return null;
+  const [found] = await deps.main
+    .select({ id: workspaceList.id, slug: workspaceList.slug, region: workspaceList.dataRegion })
+    .from(workspaceList)
+    .where(and(eq(workspaceList.slug, current), isNotNull(workspaceList.databaseName)));
+  return found ? { ...found, db: await deps.workspaces.open(found.id) } : null;
 }
 
 export type PublicWorkspace = {
   workspace: MailingWorkspace & { id: string };
-  /** Opens this workspace's own database, and no other. Not opened until asked: most visits only need the name. */
-  openDb: () => Promise<WorkspaceDb>;
+  /** Its data region's code. */
+  region: string;
+  /** This workspace's own database, and no other. */
+  db: WorkspaceDb;
 };
 
-/**
- * The workspace a subdomain belongs to, for a visitor with no staff session (#141). Null when no workspace has it, and
- * for an unfinished sign-up's, which nobody has verified (nor has one held by a sign-up with a known email, #44). A
- * subdomain that its workspace left in the last 90 days still finds it (#152).
- */
-export async function findPublicWorkspace(
-  deps: { db: Db; workspaces: WorkspaceDirectory },
-  subdomain: string,
-  now = new Date(),
-): Promise<PublicWorkspace | null> {
-  const current = await helpdeskAt(deps.db, subdomain, now);
-  if (!current) return null;
-  const [workspace] = await deps.db
-    .select(workspaceColumns)
-    .from(organization)
-    .innerJoin(member, eq(member.organizationId, organization.id))
-    .innerJoin(user, eq(user.id, member.userId))
-    .where(and(eq(organization.slug, current), eq(user.emailVerified, true)))
-    .limit(1);
-  return workspace ? { workspace, openDb: () => deps.workspaces.open(workspace.id) } : null;
-}
-
-/**
- * At email verification: make the person's workspace database. A failure is logged, not thrown, so the email still
- * counts as verified; the workspace's first use tries again.
- */
-export async function provisionAtVerification(deps: { db: Db; workspaces: WorkspaceDirectory }, userId: string) {
-  const workspace = await userWorkspace(deps.db, userId);
-  if (!workspace) return;
-  try {
-    await deps.workspaces.provision(workspace.id);
-  } catch (error) {
-    console.error("Workspace database not made at verification; its first use tries again:", workspace.id, String(error));
-  }
+/** As findWorkspace, with what a customer's page shows of it: for a visitor with no staff session (#141). */
+export async function findPublicWorkspace(...asked: Parameters<typeof findWorkspace>): Promise<PublicWorkspace | null> {
+  const found = await findWorkspace(...asked);
+  if (!found) return null;
+  const { id, slug, region, db } = found;
+  const { name, senderName, poweredByOnEmails } = await settingsOf(db);
+  return { workspace: { id, slug, name, senderName, poweredByOnEmails }, region, db };
 }

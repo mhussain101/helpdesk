@@ -22,7 +22,7 @@ These replace the older rules where they differ. Spec: GitHub issue #3.
 
 - **Password** (replaces D73): at least 10 characters, no character-type rules, refused if in Have I Been Pwned's leaked-password list ("This password has appeared in a data breach. Choose a different password"), checked before anything reveals whether the email has an account. Only a 5-character hash prefix leaves the server. The sign-up and reset pages list the length rule and tick it as it is met; the breach check is not listed as a rule (owner, 20 Dec).
 - **Lockout** (replaces D71): 5 wrong passwords in a row lock the account for **15 minutes**; an email is sent at each lock; a success or a reset restarts the count, a reset ends the lock. Per-IP limit: **20 failed sign-ins per 15 minutes**.
-- **Never reveal who has an account**: sign-up with a known email shows the normal holding page and emails "You already have an account"; password reset always says "If an account exists for that email, we've sent a link". Amends ADR-0001.
+- **Never reveal who has an account**: sign-up with a known email shows the normal holding page and emails "You already have an account"; password reset always says "If an account exists for that email, we've sent a link". Amends ADR-0001. *(Sign-up no longer looks an email up, so that email is removed: §1m. The reset answer stays.)*
 - **Workspace address**: TEN-01 rules plus a **maximum of 30 characters**; pre-filled from the workspace name, editable, live availability check. ~~On screen it's "workspace address", never "subdomain"~~ *("subdomain" on screen, §1g)*; a taken one shows ~~"That address is taken"~~ *"That subdomain is taken" (§1g)*. Reserved names add `dev`, `preview` and `staging` to TEN-01's list, kept for our own test sites: `admin, api, app, dev, help, mail, preview, staging, status, support, www`. Reserved and displayed in Release 1, serving pages from ~~Release 3~~ *Release 2 (§1g)*.
 - **Timezone** asked on sign-up (D74), browser's timezone pre-selected.
 - **Sessions**: staff stay signed in across browser restarts, signed out after 12 hours idle (D65 kept).
@@ -41,8 +41,8 @@ These replace the older rules where they differ. An **unfinished sign-up** is on
 - Offered to whoever sees "Send the email again": signed in, or in the browser that signed up. A "Change email address" button opens a page of its own: one email field with the same checks as sign-up, no password asked (D84), and a "Back" link. After a change the holding page shows the new address, a new email goes to it, and every earlier link stops working.
 - At most **3 changes** for the whole life of the unfinished sign-up. When they are used up the button goes and the page says "You've changed the address 3 times. To use another address, sign up again."
 - The limit of 3 emails a day counts **per address**: each new address starts its own count of 3 in 24 hours. Changing back to an earlier address continues that address's count.
-- **Changing to an address that already has an account** behaves like #6: the holding page shows the new address as usual, that address is emailed "You already have an account", and the unfinished sign-up stays as it was until it is deleted after 7 days.
-- **Changing away from an existing account's address** (the browser signed up with an email that already had an account, #6) must look exactly like a normal change, or the difference would reveal who has an account. So from Release 1b a sign-up with a known email keeps its form (workspace name, workspace address, timezone; the password only as a hash) and holds its workspace address from the first submit, so others see "That address is taken". A change to a new address then creates the sign-up for that address, as if it had been the original. Amends #6 and ADR-0001.
+- **Changing to an address that already has an account** behaves like #6: the holding page shows the new address as usual, that address is emailed "You already have an account", and the unfinished sign-up stays as it was until it is deleted after 7 days. *(Removed, §1m: it is an ordinary change.)*
+- **Changing away from an existing account's address** (the browser signed up with an email that already had an account, #6) must look exactly like a normal change, or the difference would reveal who has an account. So from Release 1b a sign-up with a known email keeps its form (workspace name, workspace address, timezone; the password only as a hash) and holds its workspace address from the first submit, so others see "That address is taken". A change to a new address then creates the sign-up for that address, as if it had been the original. Amends #6 and ADR-0001. *(Removed, §1m: the kept form goes.)*
 
 **Holding-page limit per IP (D87)**
 
@@ -126,16 +126,20 @@ decisions are in `docs/DESIGN.md` ("The app (Release 2)") and change the points 
 
 - Each workspace has its own database, made when its email is verified, in one Neon project per region. A shared
   accounts database in Frankfurt keeps logins, workspaces, addresses, unfinished sign-ups, sign-in audit rows,
-  rate limits and the map from each workspace to its database.
+  rate limits and the map from each workspace to its database. *(Replaced, §1m: no accounts database. Staff
+  logins are in the workspace's database, the map is the workspace list in the main database, and the rest is in
+  a region database.)*
 - **Data region** is chosen at sign-up: EU (Frankfurt) or UK (London) for now. The field says "Data region", with
-  "Where your customers' conversations are stored. You can't change this later." under it. It is pre-selected
-  from the browser's timezone (Europe/London picks UK, anything else EU) and can be changed before submitting.
+  ~~"Where your customers' conversations are stored. You can't change this later."~~ under it *(new line, §1m)*.
+  It is pre-selected ~~from the browser's timezone (Europe/London picks UK, anything else EU)~~ *(from the visitor's
+  country, or not at all: §1m)* and can be changed before submitting.
   Workspaces made before it are EU. No change of region on screen; a move is an operator runbook.
   *(owner, 24 Dec)* It is the last field, after Timezone. A region that isn't on the list: "Choose a data region
   from the list".
 - The promise is exactly what's true: a workspace's customers, tickets, messages and history are **stored** in
   its region. The sign-up panel line becomes "Your data stored **in the EU or UK**". Before go-live the privacy
-  page and DPA say that logins are stored, and the app runs, in the EU.
+  page and DPA say ~~that logins are stored, and the app runs, in the EU~~ *that the app runs in London, and what
+  passes through it (§1m)*.
 - The region picker ships after the workspace-database ticket and after #50. Before it merges, the owner creates
   the London Neon project and adds its connection string in Vercel.
 - The other Neon regions (US East in Virginia and Ohio, US West in Oregon, Singapore, Sydney, São Paulo) come in
@@ -402,8 +406,10 @@ Answers to `docs/research/zendesk/admin-center.md` §6, and the last contradicti
   sets how long data is kept, handles billing, adds or removes admins, transfers ownership, deletes the workspace,
   downloads all its data and grants the operator access. Admins see the owner's settings read-only, except the
   workspace's time zone and Delete workspace (§1f), which they don't see.
-- **One email belongs to one workspace**, whether owner, admin or agent (amends ADR-0001). An admin who invites an
-  email already used in another workspace isn't told; that person is emailed that they need a different address.
+- ~~**One email belongs to one workspace**, whether owner, admin or agent (amends ADR-0001). An admin who invites an
+  email already used in another workspace isn't told; that person is emailed that they need a different address.~~
+  *(Dropped, §1m and ADR-0010: a staff login belongs to one workspace, and the same email in two workspaces is two
+  logins.)*
 
 **Subdomain** (replaces "workspace address", §1a and §1c)
 
@@ -417,7 +423,8 @@ Answers to `docs/research/zendesk/admin-center.md` §6, and the last contradicti
 - "Sign in" on `chatnow.help` asks for the subdomain: a field with a read-only ".chatnow.help" after it, then the
   agent sign-in page of that subdomain. Under the field, **"Forgot your subdomain?"** opens a page titled "Send
   reminder": "Fill in your email below and we'll send you a quick reminder of the unique web address you chose when
-  setting up your account.", a work email field and a "Remind me" button. The email names their subdomain.
+  setting up your account.", a work email field and a "Remind me" button. The email names their subdomain
+  *(or each of them, §1m)*.
 - The reminder page always answers "If that email has a workspace, we've sent a reminder" (never reveal who has an
   account, §1a). It covers agents, admins and owners, not customers.
 - Until Release 3 a subdomain opens the agent sign-in page, or the inbox for someone already signed in.
@@ -774,7 +781,8 @@ still being settled.
 
 - **Email: Resend both ways**, kept behind one adapter. It receives any address at a domain pointed at it and hands
   each email to us by webhook. Postmark is dropped. Two things follow:
-  - Email for a UK-region workspace passes through Resend in Ireland and is kept there for 30 days. The privacy page
+  - ~~Email for a UK-region workspace passes through Resend in Ireland and is kept there for 30 days.~~ *(Wrong: Resend
+    keeps it in the United States, so email moves to Amazon SES before go-live: §1l, 26 Dec.)* The privacy page
     and DPA say so before go-live (§1d's promise covers what is **stored** in the workspace's database).
   - Resend's Pro plan allows 10 sending domains. **Once more than 10 businesses send from their own domain we move
     to Amazon SES**, which is much cheaper; nothing may depend on a feature only Resend has.
@@ -1110,6 +1118,10 @@ below stay. *(Held on 24 Dec: `docs/DESIGN.md` "Release 3a screens", and the blo
   "Where is my parcel", couldn't be delivered to tom@example.com. Check the address is right. The ticket is Open
   again.` Each has an "Open ticket" button and ends "You can't answer by replying to this email. To stop these
   emails, open Your details."
+  *(Owner, 26 Dec, #154: "The ticket is Open again." is left out when the bounce didn't reopen the ticket, as it was New or
+  already Open. A customer with no name is their address, once: "tom@example.com wrote:". "Your details" is plain words, not
+  a link. A signed-out staff member who opens a ticket's link, from an email or anywhere else, lands on that ticket once
+  they have signed in, not on the inbox.)*
 
 **Design session for 3a's screens** *(owner, 24 Dec; where things sit is in `docs/DESIGN.md` "Release 3a screens")*
 
@@ -1158,7 +1170,503 @@ below stay. *(Held on 24 Dec: `docs/DESIGN.md` "Release 3a screens", and the blo
   address. It never shows saved details.
 - **Limits**: one ask per customer every 7 days, and the customer's page shows "Asked for details on 24 Dec 2026".
   It counts towards the 100 emails a day and is never sent to a suspended customer. Its wording is settled when 3b
-  is specced.
+  is specced. *(Settled: §1l "Wording for part 3b".)*
+
+## 1l. Release 3b decisions (grilling, 26 Dec 2026)
+
+These replace §1a to §1k where they differ. The grilling took six rounds, and nothing is left open; 3b's wording and
+screens were settled in its design session on 26 Dec: the last two blocks of this section, and `docs/DESIGN.md`
+"Release 3b screens". The spec is issue #183 and its tickets #184 to #207.
+What Resend and Vercel Blob allow was checked against their own documentation on 26 Dec 2026.
+
+**Build order** *(rounds 1, 2 and 6)*
+
+- **The app and the logins move to London**, then mark as spam and suspend, then **the move of email to Amazon**,
+  then CCs, then attachments, then "Ask for details", then support addresses that forward in, then the own domain.
+
+**Names** *(round 1; in `CONTEXT.md`)*
+
+- **Support address**: one of the business's own addresses that forwards in (`support@acme.com`), up to 5.
+  **Reply address**: the one support address replies come from. **Own domain**: never "custom domain" or "sending
+  domain". **CC**: a person copied on a ticket, who is a customer record.
+
+**Where Resend keeps data** *(round 1; corrects §1k "Services")*
+
+- Resend sends from Ireland but keeps its account data, email details and logs in the United States, whatever region
+  is chosen (https://resend.com/docs/dashboard/domains/regions). §1k's "kept there for 30 days" in Ireland was wrong.
+- **So email moves to Amazon SES** *(owner)*, no longer tied to the tenth own domain. See "Amazon for email and
+  files" below.
+
+**Amazon for email and files** *(owner, round 2; amends §1k "Services"; prices checked 26 Dec 2026)*
+
+- **Email moves from Resend to Amazon SES now**, right after "Mark as spam and suspend" and before any other email
+  work in 3b, so that CCs, incoming files, support addresses and the own domain are each built once and no business
+  ever redoes its DNS records. About four tickets: send, receive, bounces, switch over. Resend's paid plan is never
+  bought.
+- **Why**: about $0.10 per 1,000 emails each way with no monthly fee (Resend Pro: $20 a month, 10 domains); 10,000
+  own domains at no charge each; it sends and receives in London and Frankfurt; a bounce names each address that
+  failed; every incoming email has a spam and a virus verdict.
+- **What it costs us**: Amazon must approve the account before it emails strangers (first answer within 96 hours);
+  it hands over each email raw, so ChatNow reads emails itself, with one new library; and Amazon gives **no written
+  promise** that email is handled only in the chosen region. The stored copy sits where we choose.
+- **Attachments: Amazon S3**, not Vercel Blob: two private stores, London and Frankfurt, picked by the workspace's
+  data region. About $0.024 per GB a month, no monthly fee, and nothing locks when a ceiling is passed (Vercel's free
+  plan holds 1 GB in all and locks file storage for 30 days when it is passed). Cloudflare's storage can't keep files
+  in the UK only.
+- **Each workspace may store 1 GB of files until go-live** sets the plans' limits, so no test workspace runs up a
+  bill. The guard is ours: Amazon has no limit and charges for each GB. At 1 GB *(round 4)* staff can't attach more,
+  and the box says why; files on incoming email and the web form are left out, and the message lists them as left
+  out because storage is full; Settings, Workspace shows a line, "Files: 310 MB of 1 GB used"; nobody is emailed.
+- **Owner**: open the Amazon account **on the paid plan** (a free-plan account closes by itself after 6 months or
+  when its credits run out), and ask for approval to send while spam and suspending are built.
+- **Each workspace's email goes through Amazon in its own data region** *(owner, 26 Dec, after round 4; replaces
+  round 3's "one region, Frankfurt")*: Frankfurt for an EU workspace, London for a UK one, for sending, receiving and
+  Amazon's raw copy. An own domain is verified in that region. Amazon approves each region separately, so the owner
+  asks twice. A domain's incoming email has one home, so UK and EU workspaces have built-in addresses at different
+  mail domains.
+- **The built-in address names its region** *(owner, round 5; amends §1k "Addresses")*: `acme@eu.mail.chatnow.help`
+  for an EU workspace, `acme@uk.mail.chatnow.help` for a UK one. Every existing address changes. At the switch a UK
+  workspace's address changes at once, and email to its old address is dropped with no answer, so nothing of theirs
+  is stored in Frankfurt; no 90 days, since only test workspaces exist.
+- **`mail.chatnow.help` stops receiving for everyone at the switch** *(round 6)*, EU workspaces included, with no
+  90 days.
+- **ChatNow's own emails come from `chatnow.help`** *(owner, round 5)*, as now (`accounts@chatnow.help`), with no
+  region in the address. Emails to staff about tickets carry the customer's message, so they go through the
+  workspace's own region; sign-in emails go through ~~London, where the logins are *(round 6)*~~ *the login's own
+  region, where the logins now are (§1m)*.
+
+**The app and the logins run in London** *(owner, rounds 5 and 6; amends ADR-0002; ADR-0009)*
+*(Changed the same day, §1m: the app runs in London, and the logins are stored in each workspace's data region.)*
+
+- **The app runs in the UK**, for every workspace: Vercel's free plan runs an app in one region only, and its paid
+  plan sends a visitor to the nearest region, not to their workspace's.
+- ~~**The accounts database moves to London with it**: logins, workspaces and sign-in history. Only test logins
+  exist; they are copied across, so no test workspace is lost.~~ *(§1m.)*
+- **Now**, as a small ticket of its own at the start of 3b, while only test data exists.
+- **EU workspaces**: their customers, tickets and files stay stored in Frankfurt and their email goes through
+  Amazon in Frankfurt, and the app that reads them is in London, until Release 12 adds an app region near each data
+  region. It is what UK workspaces had until now, the other way round.
+- **Owner**: ~~set the app's region to London in Vercel, and add the London accounts database's connection
+  string.~~ *(Nothing for #184: the region is set in `vercel.json`. The main database comes with §1m's tickets.)*
+- **Amazon's raw copy of an incoming email is deleted after 7 days** *(round 3)*: long enough to recover email if
+  something of ours breaks.
+- **Amazon's spam and virus verdicts are used from the day email moves** *(round 3; amends §1k "No automatic spam
+  filter in Release 3")*: an email it marks as spam, or as carrying a virus, is held, each with its own reason, for
+  14 days. "Make a ticket" recovers a mistake.
+- Recorded in ADR-0008.
+
+**The own domain** (extends §1k "Addresses" and "The business's own address and domain")
+
+- **Three states**: (1) no own domain: emails go from the built-in address, 100 a day. (2) The domain is verified but
+  no tested reply address is on it: still the built-in address and 100 a day, and Settings says what is missing.
+  (3) Both: every email to customers (confirm, receipt, reply, "ask for details") goes from the reply address.
+  Emails to staff stay from ChatNow.
+- **In place of the 100 a day**: a safety ceiling of **1,000 agent emails a day**, since every workspace shares one
+  mail account. Settings mentions it only when a business nears it. The 200 a day for confirm emails and receipts
+  stay, whatever the domain.
+- **A half-finished setup**: a domain not verified after 7 days is removed, and its owner is emailed. Amazon has
+  room for 10,000 domains, so there is no "no room" case.
+- **Which domains** *(round 2)*: a domain or a subdomain is accepted (`acme.com` or `help.acme.com`); the reply
+  address must be at exactly the domain that was verified; free mail domains such as `gmail.com` are refused, and so
+  is a domain another workspace has. The business's own mail stays where it is: the records only say that ChatNow's
+  mail service may send for the domain.
+- **Checking**: "Check now" shows each record as found or not found, and the page updates by itself while the check
+  runs. When a verified domain stops being verified, sending falls back to the built-in address at once, and comes
+  back by itself when the records return. The owner gets one email when it breaks and one when it works again. The
+  daily job checks too.
+- **DNS records** *(round 3)*: the business adds the 3 that prove the domain, and no more. If the domain has no DMARC
+  record, Settings says so as advice and never blocks.
+
+**Support addresses** *(round 2)*
+
+- **Which one a customer wrote to** is always recorded, and shown on the ticket's first message ("By email to
+  billing@acme.com") only when the workspace has more than one support address.
+- **Forwarding isn't tested again by itself** after it passed. "Send test email" stays available at any time.
+
+**Google's confirmation email** *(owner, round 1)*
+
+- When a business sets Gmail or Google Workspace to forward its support address, Google first sends a confirmation
+  email with a code to the built-in address. It is **caught and shown in Settings, Email, beside the address**,
+  never made a ticket or held. Microsoft 365 sends none.
+
+**CCs** (extends §1k "CCs")
+
+- **Who becomes a CC**: everyone else on an email's To and Cc lines, except the workspace's own addresses, staff
+  members and suspended customers. A later email from the customer or a CC that copies in someone new adds them. An
+  email never removes a CC: only an agent does. Past 10, the first 10 in the order written are kept, and a history
+  line names who was left out.
+- **One email** carries a reply to the customer with the CCs on its Cc line, so everyone sees who is copied and
+  "reply to all" works. **Each person counts** towards the day's emails: a reply to a customer and two CCs is 3. If
+  fewer are left than the reply needs, it isn't sent at all.
+- **A CC's address bounces** *(round 2)*: as for the customer's own bounce. The reply's line names the address, the
+  ticket goes back to Open and the assignee is emailed.
+- **When a CC writes** to the helpdesk only, the message joins the ticket and reopens it, and is **not** emailed on to
+  the customer or the other CCs: ChatNow never passes one customer's words to another. The agent's next reply goes
+  to everyone.
+
+**Suspending** (extends §1k "Mark as spam and suspending" and "Held messages")
+
+- **Held as spam** *(round 3 changes round 1)*: a ticket a staff member marks as spam is deleted, not held. What is
+  held as spam is an email Amazon judged spam on arrival. So 3b adds three reasons to the Held list: from a suspended
+  customer, spam, and a virus.
+- **A suspended customer's new mail**: an email, new or answering their own ticket, is held as "From a suspended
+  customer" for 14 days. The web form looks the same to them ("Check your email"), but no confirm email goes and
+  the request is held with that reason. "Make a ticket" lets that one message through and the suspension stays.
+- **A confirm link opened after its sender was suspended** *(owner, 27 Dec, #186)*: the request is held as "From a
+  suspended customer", for 14 days from then, and no receipt goes. The page looks sent: title "Request sent"; "We'll
+  reply by email to tom@example.com.", with no reference, as there is no ticket yet, and no "One more thing". Opened
+  again, it says the same.
+- **Lifting a suspension lets through everything held from that customer** *(owner, round 2)*, as if "Make a
+  ticket" were pressed on each, oldest first. So does Undo after "Mark as spam". A suspension is nearly always lifted
+  because it was a mistake.
+- **A reply to a suspended customer is saved but not emailed** *(round 2)*, with a warning before it is sent. It
+  arises because marking a ticket as spam deletes that ticket only, and "Suspend customer" deletes none: their other
+  tickets stay as they are (§1k). One rule: a suspended customer is never emailed.
+
+**Attachments** (extends §1k "Attachments")
+
+- **The web form**: files upload only when "Send request" is pressed, after the bot check passes. It allows **5 files
+  and 20 MB in total** (amends §1h's 50 MB a file, for the form only), because a stranger can send the form before
+  confirming anything. A held request's files are deleted with it. A held email keeps its files, so "Make a ticket"
+  brings them along.
+- **File types** *(round 2; extends TKT-04's list)*: video is added, MP4, MOV and WebM, shown as a name and size.
+  ZIP, old Word and Excel files, SVG and HTML stay out until the virus scanner.
+- **How a customer gets files** *(owner, round 2; amends §1k "Outgoing")*: real attachments up to 20 MB in total. Over
+  that, the reply's files go as **links**, and the agent is told so but never stopped or asked to remove any.
+- **A file link** works for anyone who has it, for 30 days. From 3c it leads to the request in the portal, behind
+  sign-in. No Dropbox or Google Drive: files stay in ChatNow's own store, in the workspace's data region.
+- **New ticket**: a staff member can attach files when typing in a ticket for a customer, with the limits of a reply.
+- **HEIC pictures are converted to JPEG** *(owner, rounds 3 and 4)*, since only Safari can show them: when they
+  arrive, from staff, the web form or email. Only the JPEG is kept, shown and sent, so "photo.heic" becomes
+  "photo.jpg". One that can't be converted is kept as a file, with its name and size. It needs one new library.
+- **A file link stops working when its ticket is deleted**, and works again if the ticket is restored *(round 3)*.
+- **Emails to staff carry no files** *(round 4)*. They list each by name and size: "2 files: photo.jpg (2 MB),
+  invoice.pdf (300 KB). Open the ticket to see them."
+
+**Small rules** *(round 3)*
+
+- Whoever may delete tickets may mark as spam, suspend and lift a suspension: the owner only until Release 4
+  (amends §1e's "an admin can lift").
+- The sample ticket has no "Mark as spam", and the sample customer can't be suspended.
+- Restoring a ticket from Deleted tickets later doesn't lift the suspension. Only Undo or "Lift suspension" does.
+- CCs are added from the reply box of an existing ticket, not on New ticket.
+- A CC's reply emails staff as a customer's reply does. A reply sent again goes to the customer and CCs the ticket
+  has now.
+- **A customer's page lists the tickets they are CC'd on**, in the same list, each marked "CC".
+- **When a ticket's customer is changed, the old customer becomes a CC** *(owner, round 3)* unless the agent removes
+  them: the Change customer sheet has a tick box, "Keep Tom Baker copied in as a CC", ticked to start with *(round
+  4)*, so a ticket moved off the wrong person needn't email them (§1k, #142). A suspended customer and the sample
+  customer are never made a CC this way, nor is the old customer when the ticket already has 10. Changing to one of
+  the ticket's CCs takes that person off the CCs.
+- Mail sent from a support address is held as "From one of your own addresses". A support address can be at any
+  provider, `gmail.com` included; only the reply address needs the own domain.
+- "Send test email" watches for 2 minutes. A test that arrives later still passes.
+- Replying to an "ask for details" email makes an ordinary new ticket.
+
+**Ask for details** (extends §1k "Asking a customer for their details")
+
+- The button is on the customer's page and in the ticket's customer panel. "Once" means until the details are
+  saved, as for "One more thing", so a mail scanner that opens the link can't use it up.
+
+**Design session for 3b's screens** *(owner, 26 Dec; where things sit is in `docs/DESIGN.md` "Release 3b screens")*
+
+- **Mark as spam** is its own button in the ticket's header, between Edit and Delete. No menu.
+- **CCs sit in a "To / CC" row above the reply box.** Adding or removing one is saved at once and written in the
+  history; it doesn't wait for a reply to be sent.
+- **"Suspended" shows everywhere the customer appears**: on their page (with "Lift suspension"), in the ticket's
+  customer panel and in the Customers list.
+- **Settings, Email stays one page**, with three parts: the built-in address, "Your own support addresses" and "Send
+  from your own domain". No new menu entries.
+- **The reply address is chosen by itself**: the first support address at the verified domain that passes its test
+  becomes the reply address at once. With several, the owner switches with "Use for replies".
+- **A dialog asks first** before the own domain is removed, and before the support address that is the reply address
+  is removed. Removing any other support address asks nothing.
+- **A reply that wasn't emailed because its customer was suspended** gets "Send again" once the suspension is lifted.
+- **A held email that may contain a virus, made a ticket**: its files come along, like any held email's.
+- **"Ask for details": the phone number is required** on the form. A customer who would rather not ignores the email.
+- **A CC an agent adds** needs only an email address. A new address becomes a customer with no name, shown by its
+  address; the name can be added on their page.
+- **A file link opens the file directly.** Only a link that has stopped working shows a page.
+- **The wording** below is approved as drawn on the canvas.
+- **A customer's email keeps every allowed file, however many** *(amends §1k's "10 per message", for incoming email
+  only)*: what counts is size, and Amazon takes no email over 40 MB in all (its quotas page, checked 26 Dec 2026), so
+  nothing is left out for being the 11th file. A reply, an internal note and New ticket keep their 10.
+- **A ticket's files are also in one place**: the ticket's header has "Files (4)", with a paperclip, before Edit,
+  when the ticket has files. It opens a side sheet listing every file on the ticket, newest first; pressing one
+  shows it there. In the store, a ticket's files sit together in that ticket's own folder.
+- **For 3c: an upload link** *(owner; its screens, limits and wording are settled when 3c is planned, #168)*. An
+  agent sends the customer a link to a page for that one ticket, where they only choose files and press submit,
+  without seeing the ticket; afterwards they land on their requests in the portal. The link works for whoever has
+  it, for 4 days, and stops once the customer has submitted or an agent has replied on the ticket. Anything too big
+  for email goes this way.
+
+**Wording for part 3b** *(owner, 26 Dec)*
+
+Examples use the UK workspace Acme (`acme@uk.mail.chatnow.help`, sender name "Acme Support", own domain `acme.com`,
+support addresses `support@acme.com` and `billing@acme.com`), the owner Priya Shah, the customer Tom Baker
+(`tom@example.com`), the CCs Sam Lee and Ana Diaz, and ticket #101, "Where is my parcel". A file's size is written
+"300 KB", "2.4 MB", "18 MB".
+
+- **Mark as spam**: the button "Mark as spam", "Marking as spam" while busy. The bar: "Ticket #101 marked as spam
+  and deleted, and Tom Baker is suspended. It's deleted for good in 30 days, on 25 Jan 2027, 14:05." with "Undo".
+  When the customer was suspended already: "Ticket #101 marked as spam and deleted. It's deleted for good in 30 days,
+  on 25 Jan 2027, 14:05." Its row in Deleted tickets: "#101 · Tom Baker · Marked as spam". History: "Priya Shah
+  marked the ticket as spam", then "Priya Shah restored the ticket" as now.
+  After Undo the ticket is back and nothing more is said, even when held messages became tickets *(owner, 27 Dec, #187)*.
+- **Suspending**: the pill "Suspended". Buttons "Suspend customer" ("Suspending" while busy) and "Lift suspension"
+  ("Lifting suspension"). On a suspended customer's page: "**Tom Baker is suspended.** Anything new they send is
+  held, and they are emailed nothing." After lifting: "Suspension lifted. 2 held messages from Tom Baker are now
+  tickets." ("1 held message from Tom Baker is now a ticket."), or just "Suspension lifted."
+- **The Held list's new reasons**: "From a suspended customer", "Looks like spam", "May contain a virus".
+- **A reply to a suspended customer**. Under the reply box: "Tom Baker is suspended, so this reply won't be
+  emailed." The reply's line: "Not emailed: the customer was suspended", with "Send again" once the suspension is
+  lifted.
+- **CCs in the reply box**: the row "To **Tom Baker** CC", each CC by name with a remove button ("Remove Sam Lee
+  from the CCs"), then "Add CC". Add CC opens the field "CC's email" with "Add CC" and "Cancel". Under the field:
+  "Known customer: **Ana Diaz**", or "New customer: they're added when you add the CC." Errors: "Enter a valid email
+  address", "Tom Baker is this ticket's customer", "Sam Lee is already a CC", "A ticket can have at most 10 CCs", "A
+  staff member can't be a CC", "That's one of your helpdesk's own addresses", "Ana Diaz is suspended, so they can't
+  be a CC".
+- **CCs under the reply box**: "Emailed to tom@example.com and 1 CC" ("… and 2 CCs"). When fewer of the day's
+  emails are left than the reply needs: "This reply needs 3 emails and only 2 of today's 100 are left. Your reply is
+  saved, and you can send it again tomorrow."
+- **CCs on a reply's line**: "Emailed to tom@example.com and 2 CCs"; "Couldn't be delivered to sam@example.com";
+  "Not sent: it needs 3 emails and only 2 of today's 100 are left" with "Send again".
+- **CCs in the ticket**: a CC's message carries a "CC" tag beside their name, and "By email". History: "Tom Baker
+  copied in Sam Lee and Ana Diaz"; "Priya Shah added Sam Lee as a CC"; "Priya Shah removed Sam Lee from the CCs";
+  "Lee Wong wasn't added as a CC: a ticket can have at most 10"; "Sam Lee replied, so status changed from Pending to
+  Open". On a customer's page, a ticket they are CC'd on carries the "CC" tag after its subject.
+- **Change customer**: the tick box "Keep Tom Baker copied in as a CC". History when it stays ticked: "Priya Shah
+  changed customer from Tom Baker to Ana Diaz and kept Tom Baker as a CC".
+- **Attaching files** (reply, internal note, New ticket): the button "Attach files"; while one uploads, "Uploading
+  lid-photo.jpg"; each file has a remove button ("Remove lid-photo.jpg"). Errors: "order.zip wasn't attached: that
+  type of file isn't allowed.", "unboxing.mov wasn't attached: it's over 50 MB.", "You can attach at most 10 files to
+  one message.", "lid-photo.jpg couldn't be uploaded. Try again.", "Your helpdesk's 1 GB of file storage is full, so
+  files can't be attached."
+- **A reply whose files are over 20 MB together**. Under the reply box: "These files are over 20 MB together, so
+  Tom Baker gets links to them, not attachments. The links work for 30 days." The reply's line: "Emailed to
+  tom@example.com, with its files as links". In the email, under the sign-off: the heading "Files", each file's name
+  as a link with its size, "fitting-the-lid.mp4 (18 MB)", then "The links work for 30 days, until 25 Jan 2027." An
+  email whose files travel as real attachments says nothing more.
+- **A file link that has stopped working** (after 30 days, or its ticket was deleted): title "This link no longer
+  works"; "Ask Acme Support to send the file again."; a "Contact us" button.
+- **Files that were left out** of a customer's message, as a line under it: "Left out: unboxing.mov (over 50 MB),
+  order.zip (that type of file isn't allowed)"; when storage is full, "Left out: lid.jpg (your file storage is
+  full)". While Amazon takes no email over 40 MB, "over 50 MB" can't arise from an email; the reason stays for the
+  day it can.
+- **The Files sheet**: the button "Files (4)"; the sheet's title "Files", with "Close". Each file's second line:
+  "2.4 MB · Tom Baker · 26 Dec 2026, 09:14". A file opened: "All files" to go back, the same two lines, the file
+  shown, and "Download". One that can't be shown: "This file can't be shown here. Download it to open it."
+- **The web form's files**: the field "Files (optional)", the button "Choose files", the help "Up to 5 files, 20 MB
+  in total. Photos, videos, PDFs and documents." Each chosen file has a remove button. Errors: "You can attach at
+  most 5 files", "Your files are over 20 MB in total. Remove one or more.", "order.zip can't be sent: that type of
+  file isn't allowed", "We couldn't upload your files. Try again."
+- **File storage**, in Settings, Workspace, under Timezone: "Files: **310 MB of 1 GB used**". When full: "Files: **1
+  GB of 1 GB used.** New files can't be attached, and files customers send are left out."
+- **Emails to staff** about a message with files end the message with "2 files: lid.jpg (2 MB), invoice.pdf (300
+  KB). Open the ticket to see them." One file: "1 file: lid.jpg (2 MB). Open the ticket to see it."
+- **Which address a customer wrote to**, on the first message when the helpdesk has more than one support address:
+  "By email to billing@acme.com".
+- **Ask for details, for staff**: the button "Ask for details", "Sending email" while busy. Its help: "Emails Tom a
+  link to add his phone number."; when the name is missing too, "Emails tom@example.com a link to add their name and
+  phone number." After sending, in the button's place for 7 days: "Asked for details on 26 Dec 2026". Errors: "The
+  email couldn't be sent. Try again.", "Today's limit of 100 emails is used up. Try again tomorrow."
+- **Ask for details, the email**: subject "Acme Support would like your phone number"; body "So that Acme Support
+  can reach you if an email doesn't, please add your phone number:". When the name is missing too: subject "Acme
+  Support would like your details"; body "So that Acme Support knows who you are and can reach you if an email
+  doesn't, please add your name and phone number:". Then the button "Add my details" and "The link works for 7 days.
+  If you'd rather not, ignore this email."
+- **Ask for details, the form**: title "Your details"; "Acme Support asked for these, so they can reach you about
+  your requests."; the fields "Your name" (only when it is missing) and "Phone number", with the help "In case our
+  emails don't reach you, we'll call or message you instead."; the button "Save details", "Saving" while busy.
+  Errors: "Enter your name", "Use 100 characters or fewer", "Enter a phone number", "Enter a valid phone number".
+  After saving: title "Details saved"; "Thanks. Acme Support has your details." A used or old link: title "This link
+  no longer works"; "Your details were saved already, or the link is more than 7 days old."
+- **Settings, Email: the built-in address** keeps its help while it is where replies come from. Once a reply address
+  is in use: "Email sent to this address becomes a ticket. Your replies come from support@acme.com."
+- **Settings, Email: support addresses**: the heading "Your own support addresses"; "Forward your own addresses,
+  like support@acme.com, to **acme@uk.mail.chatnow.help** and email sent to them becomes a ticket. Up to 5."; the
+  field "Support address" with "Add address". Each address has "Send test email" and "Remove", and one of: "Not
+  tested yet"; "Waiting for the test email. This can take 2 minutes."; "Forwarding works · tested 26 Dec 2026,
+  14:02"; "The test email didn't arrive", with "It didn't arrive within 2 minutes. Check the forwarding, then send
+  it again. If it arrives later, this changes by itself." Under one just added: "In your email provider, forward
+  support@acme.com to acme@uk.mail.chatnow.help. Then press Send test email." Errors: "Enter a valid email address",
+  "You've already added that address", "That's your helpdesk's own address", "Another helpdesk already uses that
+  address", "You can add at most 5 support addresses. Remove one first."
+- **Google's code**, under its address: "Google sent a code to confirm forwarding from billing@acme.com: **482 913
+  075**", then "Enter it in Gmail's forwarding settings, or open Google's confirmation link. Then send a test
+  email.", "open Google's confirmation link" being the link.
+- **The reply address**: the pill "Reply address" on the one in use; "Use for replies" on each other tested address
+  at the verified domain. After pressing it: "Your emails to customers now come from **billing@acme.com**."
+- **Settings, Email: the own domain**: the heading "Send from your own domain"; "Your emails to customers come from
+  **acme@uk.mail.chatnow.help**. To send them from your own address, like support@acme.com, show that the domain is
+  yours."; the field "Your domain" with the help "For example acme.com or help.acme.com." and "Add domain". Errors:
+  "Enter a domain, like acme.com", "That isn't a domain. Enter it like acme.com", "Free email domains like gmail.com
+  can't be used. Enter a domain your business owns.", "Another helpdesk already uses that domain".
+- **A domain being set up**: the pill "Not verified yet", and "Remove domain". "Add these 3 records where you manage
+  acme.com's DNS, then press Check now. They only say that ChatNow's mail service may send for acme.com: your own
+  email stays where it is." The table's columns are "Type", "Name" and "Value", with "Copy name" and "Copy value"
+  ("Copied" for 2 seconds) and each record "Found" or "Not found". "Check now", "Checking" while it runs, with "This
+  page updates by itself." Then "Last checked 26 Dec 2026, 14:05. New records can take up to an hour to show." No
+  DMARC record: "acme.com has no DMARC record. Your emails are still sent, but mail providers trust a domain more
+  when it has one. Whoever manages your DNS can add it." Last: "A domain that isn't verified within 7 days is
+  removed. 5 days left." ("1 day left.")
+- **A verified domain**: the pill "Verified"; when Check now finds all three, "acme.com is verified." With no tested
+  address at it yet: "**One step left.** Add a support address at acme.com and send it a test email. Until then your
+  emails to customers come from acme@uk.mail.chatnow.help." With a reply address: "Your emails to customers come
+  from **support@acme.com**." and "Last checked 26 Dec 2026, 03:00. All 3 records found."
+- **A verified domain that breaks**: the pill "Not verified", and "acme.com is no longer verified, so your emails to
+  customers come from acme@uk.mail.chatnow.help, at most 100 a day. Put back the records marked Not found and it
+  works again by itself."
+- **Remove domain**, a dialog: "Remove acme.com?" / "Your emails to customers will come from
+  acme@uk.mail.chatnow.help again, at most 100 a day. Your support addresses stay, and customers can still write to
+  them." / "Remove domain" / "Cancel". While either Remove dialog runs, its button reads "Removing".
+- **Remove, on the reply address**, a dialog: "Remove support@acme.com?" / "It's your reply address. Your emails to
+  customers will come from billing@acme.com instead, and email sent to support@acme.com will no longer become a
+  ticket." / "Remove address" / "Cancel". When no other tested address is at the domain: "It's your reply address.
+  Your emails to customers will come from acme@uk.mail.chatnow.help again, at most 100 a day, and email sent to
+  support@acme.com will no longer become a ticket."
+- **The daily limit with a reply address in use**: nothing is shown until 800 of the day's 1,000 are used; from
+  then, "You can email customers 1,000 times a day. **850 used today.**" The reply box and a reply's line say
+  "1,000" where they said "100".
+- **Emails to the owner about the domain**, from ChatNow. It broke: subject "acme.com is no longer verified for
+  Acme's helpdesk"; "ChatNow can no longer send email as acme.com, because its DNS records have changed." then
+  "Until they are back, Acme's emails to customers come from acme@uk.mail.chatnow.help, at most 100 a day. Settings
+  shows which record is missing."; the button "Open email settings". It works again: subject "acme.com is verified
+  again"; "Acme's emails to customers come from support@acme.com again." Removed after 7 days: subject "acme.com was
+  removed from Acme's helpdesk"; "acme.com wasn't verified within 7 days, so we removed it. Acme's emails to
+  customers still come from acme@uk.mail.chatnow.help." then "You can add it again at any time."; the button "Open
+  email settings".
+- **Browser tab titles**: "Your details · Acme", "Details saved · Acme", "This link no longer works · Acme".
+
+## 1m. Logins in each workspace's data region (grilling, 26 Dec 2026)
+
+These replace §1a to §1l where they differ. The owner changed the design while reviewing #209 (the decisions comment
+on issue #184), and the grilling the same day took three rounds; nothing is left open. Why, and the ways turned
+down: ADR-0010. Spec: issue #212, tickets #213 to #221; #184 itself is now only "The app runs in London".
+
+**Where logins are stored** *(owner, in #184's comment and round 1)*
+
+- **A staff login is stored in its workspace's own database**, in that workspace's data region: email, password,
+  sessions, lockout, reset links, role and sign-in history. So are the workspace's name and settings (timezone, team
+  size, sender name, the "Powered by" switch) and each person's onboarding answers and ticket-email switch.
+- **The main database** is ChatNow's own, in London, in a Neon project of its own. It holds the **workspace list**
+  (each workspace's ID, subdomain, data region, database name and the date it was made), the subdomains held by
+  unfinished sign-ups (the subdomain and a date, no email) and old subdomains for their 90 days. Nothing in it names
+  a person. No workspace's staff or customers reach it.
+- **A region database** in each data region, shared by that region's workspaces (the default database of the
+  region's Neon project): unfinished sign-ups for their 7 days (email, password as a hash, workspace name, timezone),
+  the list of verified staff emails with their workspace, and the counts below.
+- **The app runs in London for now**, for every workspace (ADR-0009). Until the next step an EU password and every
+  EU page pass through it; they are stored in, and checked against, the EU workspace's database. The privacy page
+  says so before go-live.
+- **No region is hard-coded.** The regions are one list: an entry has the region's code (`eu`, `uk`), its label,
+  the countries it is suggested for, its database connection and its mail domain. Adding a region is adding an entry
+  and its database.
+
+**One email, several workspaces** *(round 2; replaces §1g "One email belongs to one workspace" and ADR-0001)*
+
+- **A staff login belongs to one workspace. The same email in two workspaces is two logins**, each with its own
+  password, lockout and sign-in history, as customer logins are.
+- Signing up with an email that already has a workspace makes a second workspace. Inviting someone who works at
+  another business works like any invitation.
+- **Removed**: the "You already have an account" email, the kept sign-up form and the holding page's special case
+  for an address that has an account (#6, #42, #44; §1a, §1b). Sign-up looks no email up, so there is nothing to
+  reveal. Password reset still answers "If an account exists for that email, we've sent a link".
+- Nothing limits how many workspaces one verified email can open, beyond the limits already there (3 emails a day
+  per address, and per IP).
+
+**Signing up, signing in and the emailed links**
+
+- Sign-up creates the unfinished sign-up in the region database of the region picked, and holds its subdomain in
+  the main database. The workspace's database is made when the email is verified, as before (§1d); the login then
+  moves into it and leaves the region database.
+- The verification link and the holding page's cookie carry the region's code. Every other emailed link (reset,
+  lockout, reminder) is already at the person's own subdomain.
+- At `acme.chatnow.help`, sign-in looks up "acme" in the workspace list, then checks the password and keeps the
+  session in Acme's database. "Sign in" on the root site asks for the subdomain, as now.
+- **Sign-in emails** (verification, reset, lockout, the reminder) go through Amazon in the login's own region, still
+  from `accounts@chatnow.help` *(replaces §1l "through London")*. Resend as now until the switch-over (#191). Owner:
+  `chatnow.help` is verified for sending in Frankfurt as well as London (#188).
+
+**"Forgot your subdomain?"** *(rounds 2 and 3)*
+
+- It stays, on the root site. It looks in every region's list of verified staff emails.
+- **One email per region**: each region that finds the address sends its own reminder, through its own Amazon, and
+  counts it against that region's limit (a one-minute wait, 3 in 24 hours). Someone with helpdesks in both regions
+  gets two emails.
+- With one helpdesk in a region the email is as now. **With several**, the subject is "Your helpdesks' addresses"
+  and the email reads: "You asked for a reminder of your helpdesk's address. This email address signs in at 2
+  helpdesks." then, for each, A to Z by subdomain, its address on one line (`acme.chatnow.help`) and "Sign in:" with
+  its link on the next; then "If this wasn't you, you can ignore this email. Nothing has changed."
+  In the formatted version the address is bold with a "Sign in" link under it. On a preview, which has no address per
+  workspace, the address line is the subdomain alone (`acme`) *(owner, 27 Dec, #217)*.
+- The page's answer stays "If that email has a workspace, we've sent a reminder".
+
+**The per-IP limits** *(rounds 1 and 2)*. The numbers don't change.
+
+- **In the region database**, one count per IP address across that region's workspaces: failed sign-ins, the
+  holding page's presses (the sign-up's region is known) and web form sends.
+- **In the main database**: "Forgot your subdomain?" presses, the only count with no region. The IP address is
+  stored scrambled with a secret key, so it can't be read back, and the row is deleted within the hour.
+
+**The "Data region" menu on sign-up** *(rounds 1 and 3; replaces §1d's timezone rule)*
+
+- It is pre-selected from the visitor's country, which Vercel reports from their IP address. Each region names the
+  countries it is suggested for. **UK**: United Kingdom, Isle of Man, Jersey, Guernsey, Gibraltar. **EU**: the 27 EU
+  countries, plus Iceland, Liechtenstein, Norway and Switzerland.
+- **Any other country, or none**: nothing is pre-selected. The menu's first line reads "Choose a data region" and the
+  person must pick; submitting without one shows "Choose a data region from the list" (§1d).
+- The line under the field: "Where your customers' conversations and your team's sign-in details are stored. You
+  can't change this later." The panel line "Your data stored **in the EU or UK**" stays.
+- The region is fixed after sign-up, as now.
+
+**Today's test logins** *(rounds 1 and 2)*
+
+- A one-off script moves every login into its own workspace's database, EU ones too, with its sign-in history, and
+  shows the row counts on both sides. No test workspace is lost.
+- A verified workspace with no database yet gets one made by the move. Sign-ups still unfinished at that moment are
+  deleted. Everyone signs in again once. The old accounts database in Frankfurt ends up holding no logins.
+
+**#184 and #209** *(round 1)*
+
+- #184 becomes "The app runs in London": `vercel.json` and its one test case. The copy script, its guide and the
+  separate EU connection leave PR #209 and come back with this section's tickets.
+- This section is built now, at the start of 3b, while only test data exists. #188 doesn't wait for it: it reads the
+  region from the workspace.
+
+**The next step, not in this spec** *(owner, in #184's comment and round 2)*
+
+- A copy of the app in each data region, starting with the EU. Staff still go straight to `acme.chatnow.help` and its
+  own sign-in page; the root site is ChatNow's own (the landing page, sign-up, later the operator's pages) and nobody
+  passes through it to reach a workspace. How `acme.chatnow.help` reaches the right copy is chosen then, after trying
+  whether one Vercel project can forward requests to another.
+- A region far from London is offered only together with an app copy near it (Release 12).
+
+**Names** *(rounds 2 and 3; in `CONTEXT.md`)*: staff login, root site, workspace list, main database, region
+database. "Accounts database" names nothing current.
+
+**Settled while writing the spec** *(owner, 26 Dec; spec #212)*
+
+- **Signing in before the email is verified** still leads to "Check your email", in any browser: the email and
+  password are checked against the unfinished sign-up, at its held subdomain. Wrong passwords count towards the
+  per-IP limit only (20 in 15 minutes). An unfinished sign-up has no lockout, no lock email, no password reset
+  ("Forgot password" answers as always and sends nothing) and no sign-in history; "Your recent sign-ins" starts at
+  the first sign-in after verifying. *(Replaces §1a's lockout for a login that isn't verified yet.)*
+- **A helpdesk that can't be set up when the link is pressed**: the login lives in the workspace's database, so the
+  email can't count as verified before that database exists. The person lands on the root site's sign-in page with
+  "We couldn't set up your helpdesk just now. Open the link in your email again in a few minutes.", and the link
+  keeps working. *(Replaces #75's "the email still counts as verified and the database is made on first use".)*
+- **Better Auth's organization tables are dropped.** The role (owner now; admin and agent in Release 4) is a field
+  on the staff login, and the workspace's name and settings are one row in its database. Release 4 builds
+  invitations as a table of our own in the workspace database.
+- **One batch.** #213 to #220 merge in the same batch, so production changes once, and the owner runs the move
+  straight after it. Until the move has run, today's test workspaces can't be signed in to; none is lost. #221,
+  which deletes the old tables, is in the next batch, after the owner has checked the move.
+- **Filled in by the spec, for the owner to overrule**: a held subdomain's row in the main database also carries its
+  region's code (no email); two unfinished sign-ups with one email share that address's 3 emails a day in a region;
+  a hold with no sign-up behind it is let go after 8 days; the key that scrambles an IP address is derived from the
+  app's existing secret.
 
 ---
 

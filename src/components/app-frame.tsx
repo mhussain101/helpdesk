@@ -7,16 +7,9 @@ import type { ReactNode } from "react";
 import { AccountMenu, type AccountMenuProps } from "./account-menu";
 import type { DetailsValues } from "@/features/your-details/actions";
 import { phoneCountries } from "@/lib/phone";
-import { Icon } from "./icon";
-import { smallButtonClass } from "./ui";
+import { customersIcon, Icon, inboxIcon, settingsIcon } from "./icon";
+import { ButtonLink } from "./ui";
 import { YourDetails } from "./your-details";
-
-const inboxIcon = "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z";
-export const customersIcon =
-  "M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.15a3.5 3.5 0 0 1 0 6.7";
-
-const settingsIcon =
-  "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-2.88 1.2V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-2.91-1.21l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0-1.2-2.88H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.3 7.08l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 2.88 1.2l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0 1.2 2.88H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z";
 
 /** The areas of the app (DESIGN "Rail and avatar menu"): only those that exist. Settings (#140) sits apart from them. */
 type Area = "inbox" | "customers" | "settings";
@@ -163,33 +156,6 @@ export function Pane({
 }
 
 /**
- * An empty pane's message: a line in 16 px semibold, a second in 14 px muted, and at most one button, centred
- * (DESIGN "Empty states").
- */
-export function EmptyState({
-  icon = inboxIcon,
-  title,
-  action,
-  children,
-}: {
-  icon?: string;
-  title: string;
-  action?: ReactNode;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-2.5 px-6 py-8 text-center">
-      <span className="inline-flex size-12 items-center justify-center rounded-full bg-pill-new text-pill-new-text">
-        <Icon path={icon} />
-      </span>
-      <p className="max-w-full text-base font-semibold text-ink [overflow-wrap:anywhere]">{title}</p>
-      {children && <p className="max-w-70 text-sm text-muted">{children}</p>}
-      {action && <div className="mt-2">{action}</div>}
-    </div>
-  );
-}
-
-/**
  * A list pane's footer (DESIGN "The list pane"): "1–50 of 64", with Previous and Next shown only when they go
  * somewhere. previous, next: where each goes, or null. children: a sentence in place of the count (Deleted tickets).
  */
@@ -219,14 +185,14 @@ export function ListFooter({
       </p>
       <div className="flex shrink-0 gap-2">
         {previous && (
-          <Link href={previous} className={smallButtonClass("outline")}>
+          <ButtonLink href={previous} look="outline" size="small">
             Previous
-          </Link>
+          </ButtonLink>
         )}
         {next && (
-          <Link href={next} className={smallButtonClass("outline")}>
+          <ButtonLink href={next} look="outline" size="small">
             Next
-          </Link>
+          </ButtonLink>
         )}
       </div>
     </div>

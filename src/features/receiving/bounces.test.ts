@@ -2,8 +2,8 @@
 // service that takes every email and gives each its own ID.
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
-import { member, organization, subdomainChange, user } from "@/db/schema";
+import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "@/db/client";
+import { subdomainChange, workspaceList } from "@/db/main-schema";
 import { outgoingEmail } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { addMessage, changeTicket, createTicket, deleteTicket, getTicket, inboxList, restoreTicket, type OpenTicket } from "@/features/tickets/tickets";
@@ -11,10 +11,12 @@ import { claimReplyAgain, emailsUsedToday, sendReceipt, sendReply } from "@/feat
 import { heldList } from "@/features/held-messages/held-messages";
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
 import type { Mailer } from "@/lib/mailer";
+import { makeWorkspace } from "@/test/workspaces";
 import { receiveBounce } from "./bounces";
 import { receiveEmail } from "./receiving";
 
-let accounts: Db;
+let regionDb: RegionDb;
+let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
@@ -24,22 +26,11 @@ const lastId = () => `service-${emails}`;
 const mailer: Mailer = { send: async () => ({ id: `service-${++emails}` }) };
 
 beforeAll(async () => {
-  accounts = await createPgliteDb("memory://");
-  await accounts.insert(organization).values([
-    { id: "w-acme", name: "Acme", slug: "acme" },
-    { id: "w-bolt", name: "Bolt", slug: "bolt" },
-  ]);
-  await accounts.insert(user).values([
-    { id: "u-priya", name: "Priya Shah", email: "priya@example.com", emailVerified: true },
-    { id: "u-bo", name: "Bo Lt", email: "bo@example.com", emailVerified: true },
-  ]);
-  await accounts.insert(member).values([
-    { id: "m-1", organizationId: "w-acme", userId: "u-priya", role: "owner" },
-    { id: "m-2", organizationId: "w-bolt", userId: "u-bo", role: "owner" },
-  ]);
-  workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
-  acme = await workspaces.open("w-acme");
-  bolt = await workspaces.open("w-bolt");
+  regionDb = await createPgliteDb("memory://");
+  main = await createPgliteMainDb("memory://");
+  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
+  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-bo", name: "Bo Lt", email: "bo@example.com" }]);
 });
 
 beforeEach(async () => {
@@ -60,7 +51,7 @@ async function newTicket(db = acme): Promise<string> {
 async function reply(id: string, { body = "It's on its way.", status = "pending", db = acme } = {}): Promise<string> {
   const added = await addMessage(db, priya, id, { kind: "reply", body, status });
   if (!added.ok || !added.email) throw new Error("not emailed");
-  await sendReply({ db, accounts, workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true }, mailer }, added.email);
+  await sendReply({ db, workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true }, mailer }, added.email);
   return lastId();
 }
 
@@ -72,7 +63,7 @@ const lines = (ticket: OpenTicket) =>
   ticket.thread.flatMap((entry) => (entry.kind === "message" && entry.type === "reply" ? [`${entry.body} ${entry.delivery?.state} ${entry.delivery?.to}`] : []));
 
 /** The mail service says that this email, from Acme's address, couldn't be delivered. */
-const bounce = (serviceId: string, from = "acme@mail.chatnow.help") => receiveBounce({ accounts, workspaces }, { serviceId, from });
+const bounce = (serviceId: string, from = "acme@mail.chatnow.help") => receiveBounce({ main, workspaces }, { serviceId, from });
 
 describe("a reply that couldn't be delivered", () => {
   it("says so on its own line and no other, and reopens the ticket", async () => {
@@ -186,7 +177,7 @@ describe("a bounce that isn't this workspace's to know", () => {
     if (!added.ok || !added.email) throw new Error("not emailed");
     // The service knows its ID, and we don't.
     await expect(bounce(`service-${emails + 1}`)).rejects.toThrow("being sent");
-    await sendReply({ db: acme, accounts, workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true }, mailer }, added.email);
+    await sendReply({ db: acme, workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true }, mailer }, added.email);
     await bounce(lastId());
     expect(lines(await open(id))).toEqual(["Hello bounced tom@example.com"]);
   });
@@ -202,7 +193,7 @@ describe("an email that went by itself and couldn't be delivered", () => {
       },
     };
     const form = { firstName: "Tom", surname: "Baker", email: "tom@example.com", subject: "Where is my parcel", message: "Hello", botCheck: "a-token", trap: "" };
-    await sendRequest({ accounts, ip: null, botCheck: async () => "passed", db: acme, workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true }, mailer: reading }, form);
+    await sendRequest({ regionDb, ip: null, botCheck: async () => "passed", db: acme, workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true }, mailer: reading }, form);
     const held = () => heldList(acme, { staffId: "u-priya", role: "owner" }, undefined);
     const before = (await held())!.rows;
     expect(await bounce(lastId())).toMatchObject({ to: "tom@example.com", again: false });
@@ -213,7 +204,7 @@ describe("an email that went by itself and couldn't be delivered", () => {
 
   it("is recorded and shows nowhere: a receipt", async () => {
     const email = { messageId: "<1@example.com>", to: ["acme@mail.chatnow.help"], from: { name: "Tom Baker", address: "tom@example.com" }, subject: "Where is my parcel", text: "Hello", html: "", answers: [], automatic: null };
-    const [{ workspace, receipt }] = await receiveEmail({ accounts, workspaces }, email);
+    const [{ workspace, receipt }] = await receiveEmail({ main, workspaces }, email);
     await sendReceipt({ db: acme, workspace, mailer }, receipt!);
     const [{ id }] = (await inboxList(acme, priya.staff)).rows;
     await setStatus(id, "solved");
@@ -227,13 +218,13 @@ describe("an email that went by itself and couldn't be delivered", () => {
 it("a bounce of an email sent from the old address, before a change of subdomain, still reaches its reply (#152)", async () => {
   const id = await newTicket();
   const email = await reply(id);
-  await accounts.update(organization).set({ slug: "acme-help" }).where(eq(organization.id, "w-acme"));
-  await accounts.insert(subdomainChange).values({ workspaceId: "w-acme", oldSubdomain: "acme", changedAt: new Date() });
+  await main.update(workspaceList).set({ slug: "acme-help" }).where(eq(workspaceList.id, "w-acme"));
+  await main.insert(subdomainChange).values({ workspaceId: "w-acme", oldSubdomain: "acme", changedAt: new Date() });
   try {
     expect(await bounce(email)).toMatchObject({ workspace: { name: "Acme" }, to: "tom@example.com", again: false });
     expect((await open(id)).status).toBe("open");
   } finally {
-    await accounts.delete(subdomainChange);
-    await accounts.update(organization).set({ slug: "acme" }).where(eq(organization.id, "w-acme"));
+    await main.delete(subdomainChange);
+    await main.update(workspaceList).set({ slug: "acme" }).where(eq(workspaceList.id, "w-acme"));
   }
 });

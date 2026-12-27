@@ -1,8 +1,10 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { liftSuspension } from "@/features/held-messages/held-messages";
+import { sendLetThrough } from "@/features/held-messages/send-let-through";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
-import { addCustomer, customerForm, getCustomer, saveCustomer, type CustomerErrors } from "./customers";
+import { addCustomer, customerForm, getCustomer, saveCustomer, suspendCustomer, type CustomerErrors } from "./customers";
 
 export type NewCustomerValues = { email: string; name: string; country: string; number: string };
 
@@ -57,4 +59,28 @@ export async function saveCustomerAction(id: string, _prev: CustomerDetailsState
   refresh();
   const saved = await getCustomer(db, id);
   return { values: saved ? customerForm(saved, values.country) : values, fieldErrors: {}, saved: true };
+}
+
+/**
+ * Suspends a customer of the signed-in staff member's own workspace (#185), then redraws the page. Anyone who may not
+ * delete tickets, the sample customer, or another workspace's customer is refused and nothing changes.
+ */
+export async function suspendCustomerAction(id: string): Promise<void> {
+  const { db, staff } = await requireWorkspace();
+  const result = await suspendCustomer(db, { role: staff.role }, String(id));
+  if (!result.ok) throw new Error(`Refused (${result.status}): customer ${id} can't be suspended by ${staff.id}.`);
+  refresh();
+}
+
+/**
+ * "Lift suspension", refused as suspendCustomerAction is, then redraws the page. Returns how many messages held for it
+ * became tickets (#186): their receipts, and the emails to the other staff, are sent after that.
+ */
+export async function liftSuspensionAction(id: string): Promise<number> {
+  const { db, staff, workspace } = await requireWorkspace();
+  const result = await liftSuspension(db, { staffId: staff.id, role: staff.role }, String(id));
+  if (!result.ok) throw new Error(`Refused (${result.status}): customer ${id} can't have their suspension lifted by ${staff.id}.`);
+  sendLetThrough({ db, workspace }, result);
+  refresh();
+  return result.tickets;
 }

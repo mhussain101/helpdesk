@@ -1,102 +1,123 @@
 // Daily cleanup (#47, D65, baseline §1b), run once a day by Vercel Cron through /api/cron/daily-cleanup.
+// In every data region's database (#219), and for the subdomains held there, in the main one:
 // - An unfinished sign-up is deleted 7 days after it was first submitted, whatever resends or changes happened since:
-//   the person, their workspace and membership, their waiting rows, a kept sign-up form (#44) and their audit rows.
-//   Its workspace address is freed. No email is sent. Verified accounts are never touched.
+//   the sign-up, the browsers waiting on it and the subdomain it holds, which is free again. No email is sent. Verified
+//   workspaces are never touched.
+// - A subdomain held for over 8 days with no sign-up behind it (one that failed half way) is let go (#216).
 // - Addresses with no email, or no subdomain reminder (#79), in the last 24 hours are forgotten.
+// In the main database:
 // - A subdomain that its workspace left 90 days ago is released (#152).
-// - Every expired session gets its "Signed out after 12 hours idle" row and is closed (#43).
-// - In every workspace's own database, a ticket deleted 30 days ago is erased (#93, TKT-09), and so is a held message
-//   whose days are up (#147, EML-04): 7 for an unconfirmed web form request.
+// - The scrambled IP addresses of "Forgot your subdomain?" whose hour has passed are forgotten, if no press has done it (#218).
+// In every workspace's own database, every expired session gets its "Signed out after 12 hours idle" row and is closed
+//   (#43), a ticket deleted 30 days ago is erased (#93, TKT-09), and so is a held message whose days are up (#147, EML-04): 7 for an unconfirmed web form request.
 import { timingSafeEqual } from "node:crypto";
-import { and, eq, inArray, lte, notExists } from "drizzle-orm";
-import type { Db } from "@/db/client";
-import { emailsSentToAddress, keptSignUpForm, member, organization, pendingVerification, user } from "@/db/schema";
+import { and, eq, inArray, isNull, lte, notExists } from "drizzle-orm";
+import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
+import { workspaceList } from "@/db/main-schema";
+import { emailsSentToAddress, unfinishedSignUp } from "@/db/schema";
 import type { WorkspaceDirectory } from "@/db/workspaces";
 import { deleteExpiredHeldMessages } from "@/features/held-messages/held-messages";
+import { REGIONS } from "@/lib/regions";
 import { releaseOldSubdomains } from "@/features/tenancy/old-subdomains";
 import { eraseDeletedTickets } from "@/features/tickets/tickets";
 import { closeEveryExpiredSession } from "./sign-in-audit";
-import { forgetQuietReminders } from "./subdomain-reminder";
+import { forgetOldPresses, forgetQuietReminders } from "./subdomain-reminder";
 import { forgetQuietAddresses } from "./verification-email";
 
 export const UNFINISHED_SIGN_UP_DAYS = 7;
+/** A day more than a sign-up lives, so its own cleanup always comes first. */
+export const EMPTY_HOLD_DAYS = 8;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Deletes every unfinished sign-up first submitted 7 or more days ago, and returns how many. A person's createdAt is
- * their first submit, even for a sign-up made by changing away from a known email (#44), which starts at its form's.
- * A kept form is the sign-up of a browser that typed a known email: only the form, its waiting row and its held
- * workspace go, never the account it pointed at.
+ * In every data region, one after another. One whose database fails is logged and counted, and doesn't stop the rest; its
+ * sign-ups and the subdomains they hold wait for the next day's job.
  */
-export async function deleteUnfinishedSignUps(db: Db): Promise<number> {
-  const cutoff = new Date(Date.now() - UNFINISHED_SIGN_UP_DAYS * DAY_MS);
-  const deleted = await db.transaction(async (tx) => {
-    // Locked, so a verification at this moment waits for the cleanup and then finds the sign-up gone, rather than
-    // verifying a person whose workspace is being deleted.
-    const people = await tx
-      .select({ id: user.id, email: user.email })
-      .from(user)
-      .where(and(eq(user.emailVerified, false), lte(user.createdAt, cutoff)))
-      .for("update");
-    const forms = await tx
-      .select({ id: keptSignUpForm.pendingVerificationId, organizationId: keptSignUpForm.organizationId })
-      .from(keptSignUpForm)
-      .where(lte(keptSignUpForm.createdAt, cutoff))
-      .for("update");
-
-    const userIds = people.map((p) => p.id);
-    const workspaceIds = forms.map((f) => f.organizationId);
-    if (userIds.length > 0) {
-      const memberships = await tx.select({ organizationId: member.organizationId }).from(member).where(inArray(member.userId, userIds));
-      workspaceIds.push(...memberships.map((m) => m.organizationId));
-      // The rest goes with the person: sessions, password, membership, waiting rows, link record and audit rows.
-      await tx.delete(user).where(and(inArray(user.id, userIds), eq(user.emailVerified, false)));
-      // The record of emails to their own address goes too, even from the last 24 hours.
-      await tx.delete(emailsSentToAddress).where(inArray(emailsSentToAddress.email, people.map((p) => p.email)));
+export async function cleanUpRegions(regionDbs: RegionDbs, main: MainDb) {
+  let deletedSignUps = 0;
+  let failedRegions = 0;
+  for (const { code } of REGIONS) {
+    try {
+      const db = await regionDbs(code);
+      deletedSignUps += await deleteUnfinishedSignUps({ db, main }, code);
+      await forgetQuietAddresses(db);
+      await forgetQuietReminders(db);
+    } catch (error) {
+      failedRegions += 1;
+      console.error("Daily cleanup: a data region not all cleaned up; tomorrow's job tries again. Region:", code, String(error));
     }
-    // The kept form goes with its waiting row.
-    if (forms.length > 0) await tx.delete(pendingVerification).where(inArray(pendingVerification.id, forms.map((f) => f.id)));
-    // A workspace goes once it has no one left in it, which frees its address.
-    if (workspaceIds.length > 0) {
+  }
+  return { deletedSignUps, failedRegions };
+}
+
+/** Deletes the region's unfinished sign-ups first submitted 7 or more days ago, with the subdomains they hold, and returns how many. */
+async function deleteUnfinishedSignUps({ db, main }: { db: RegionDb; main: MainDb }, region: string): Promise<number> {
+  const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS);
+  const deleted = await db.transaction(async (tx) => {
+    // A verification at this moment holds its sign-up's row: this waits, then finds it gone and leaves its workspace alone.
+    const signUps = await tx
+      .delete(unfinishedSignUp)
+      .where(lte(unfinishedSignUp.firstSubmittedAt, daysAgo(UNFINISHED_SIGN_UP_DAYS)))
+      .returning({ id: unfinishedSignUp.id, email: unfinishedSignUp.email });
+    if (signUps.length > 0) {
+      // The record of emails to their own address goes too, even from the last 24 hours, unless another sign-up waits on it.
       await tx
-        .delete(organization)
+        .delete(emailsSentToAddress)
         .where(
           and(
-            inArray(organization.id, workspaceIds),
-            notExists(tx.select({ id: member.id }).from(member).where(eq(member.organizationId, organization.id))),
+            inArray(emailsSentToAddress.email, signUps.map((s) => s.email)),
+            notExists(tx.select({ id: unfinishedSignUp.id }).from(unfinishedSignUp).where(eq(unfinishedSignUp.email, emailsSentToAddress.email))),
           ),
         );
     }
-    return people.length + forms.length;
+    return signUps.map(({ id }) => id);
   });
-  await forgetQuietAddresses(db);
-  await forgetQuietReminders(db);
-  return deleted;
+  // Then their subdomains, in the main database. Any missed, if this fails now, are over 8 days old tomorrow.
+  await letGo(main, deleted);
+  const held = await main
+    .select({ id: workspaceList.id })
+    .from(workspaceList)
+    .where(and(isHold, eq(workspaceList.dataRegion, region), lte(workspaceList.createdAt, daysAgo(EMPTY_HOLD_DAYS))));
+  const oldIds = held.map(({ id }) => id);
+  const waiting = await db.select({ id: unfinishedSignUp.id }).from(unfinishedSignUp).where(inArray(unfinishedSignUp.id, oldIds));
+  const stillWaiting = new Set(waiting.map(({ id }) => id));
+  await letGo(main, oldIds.filter((id) => !stillWaiting.has(id)));
+  return deleted.length;
+}
+
+/** No workspace behind the subdomain: it has no database. */
+const isHold = isNull(workspaceList.databaseName);
+
+async function letGo(main: MainDb, ids: string[]) {
+  await main.delete(workspaceList).where(and(inArray(workspaceList.id, ids), isHold));
 }
 
 /**
- * Erases deleted tickets and held messages whose days are up in every workspace database, one after another. One that fails is logged
- * and counted, and doesn't stop the rest; the next day's job tries it again.
+ * In every workspace database, one after another: closes expired sessions, and erases deleted tickets and held messages
+ * whose days are up. One that fails is logged and counted, and doesn't stop the rest; the next day's job tries it again.
  */
 async function cleanUpWorkspaces(workspaces: WorkspaceDirectory) {
+  let idleSignOuts = 0;
   let erasedTickets = 0;
   let deletedHeldMessages = 0;
   let failedWorkspaces = 0;
   for (const { workspaceId } of await workspaces.all()) {
     try {
       const db = await workspaces.open(workspaceId);
+      idleSignOuts += await closeEveryExpiredSession(db);
       erasedTickets += await eraseDeletedTickets(db);
       deletedHeldMessages += await deleteExpiredHeldMessages(db);
     } catch (error) {
       failedWorkspaces += 1;
-      console.error("Daily cleanup: deleted tickets and held messages not all erased; tomorrow's job tries again. Workspace:", workspaceId, String(error));
+      console.error("Daily cleanup: a workspace not all cleaned up; tomorrow's job tries again. Workspace:", workspaceId, String(error));
     }
   }
-  return { erasedTickets, deletedHeldMessages, failedWorkspaces };
+  return { idleSignOuts, erasedTickets, deletedHeldMessages, failedWorkspaces };
 }
 
 export type DailyCleanupResult = {
   deletedSignUps: number;
+  failedRegions: number;
   releasedSubdomains: number;
   idleSignOuts: number;
   erasedTickets: number;
@@ -104,11 +125,19 @@ export type DailyCleanupResult = {
   failedWorkspaces: number;
 };
 
-export async function runDailyCleanup({ db, workspaces }: { db: Db; workspaces: WorkspaceDirectory }): Promise<DailyCleanupResult> {
-  const deletedSignUps = await deleteUnfinishedSignUps(db);
-  const releasedSubdomains = await releaseOldSubdomains(db);
-  const idleSignOuts = await closeEveryExpiredSession(db);
-  return { deletedSignUps, releasedSubdomains, idleSignOuts, ...(await cleanUpWorkspaces(workspaces)) };
+export async function runDailyCleanup({
+  regionDbs,
+  main,
+  workspaces,
+}: {
+  regionDbs: RegionDbs;
+  main: MainDb;
+  workspaces: WorkspaceDirectory;
+}): Promise<DailyCleanupResult> {
+  const regions = await cleanUpRegions(regionDbs, main);
+  await forgetOldPresses(main);
+  const releasedSubdomains = await releaseOldSubdomains(main);
+  return { ...regions, releasedSubdomains, ...(await cleanUpWorkspaces(workspaces)) };
 }
 
 /**

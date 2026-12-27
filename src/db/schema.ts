@@ -1,9 +1,16 @@
-// Database tables. The four auth tables (user, session, account, verification) and the three
-// workspace tables (organization, member, invitation) follow the layout Better Auth expects.
-// "Organization" is Better Auth's name for what the product calls a workspace.
+// A region database's tables (#219, ADR-0010): one database in each data region, shared by that region's workspaces. It holds
+// their unfinished sign-ups, verified staff emails and limit counts. The workspace list is in the main database
+// (main-schema.ts, #218), and staff logins each in their own workspace's (workspace-schema.ts, #215).
+// Every region's has the same tables and history. The first region's was the database all workspaces shared before, and what
+// is left there from then is kept for the move (#220) to read; #221 drops it. Nothing else reads or writes any of it:
+// - from before #218: oldWorkspaceList, oldWorkspaceDatabase and oldSubdomainChange;
+// - from before #215: Better Auth's user, session, account, verification, organization, member and invitation, and
+//   sign_in_event and sign_in_handover.
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { boolean, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { FIRST_REGION } from "../lib/regions.ts";
 
+// From before #215, for the move (#220), like session, account and verification below.
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
@@ -22,6 +29,8 @@ export const user = pgTable("user", {
   phone: text("phone"),
   phoneAnswered: boolean("phone_answered").notNull().default(false),
   onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
+  /** The switch in "Your details" (#154): whether they are emailed about new tickets, customers' replies and bounces. */
+  ticketEmails: boolean("ticket_emails").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -79,32 +88,40 @@ export const verification = pgTable(
   (t) => [index("verification_identifier_idx").on(t.identifier)],
 );
 
+// From before #218, for the move (#220): the workspace list is in the main database (main-schema.ts).
+export const oldWorkspaceList = pgTable("workspace", {
+  id: text("id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  dataRegion: text("data_region").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// The email of every verified staff login, with its workspace (#215): what "Forgot your subdomain?" looks in. A copy,
+// written when a sign-up is finished; the login itself is in the workspace's own database. workspaceId: in the main
+// database's list, so no foreign key can check it.
+export const verifiedStaffEmail = pgTable(
+  "verified_staff_email",
+  {
+    email: text("email").notNull(),
+    workspaceId: text("workspace_id").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.email, t.workspaceId] })],
+);
+
+// Workspaces from before #215, for the move (#220): their name, timezone, team size, sender name and "Powered by" switch.
 export const organization = pgTable("organization", {
   id: text("id").primaryKey(),
-  name: text("name").notNull(),
+  name: text("name"),
   slug: text("slug").notNull().unique(),
-  /**
-   * IANA name of a place, e.g. Europe/Berlin, chosen at sign-up (D74); never UTC. Empty for workspaces from
-   * before sign-up asked (#8). Business hours will use it (Release 7).
-   */
   timezone: text("timezone"),
   /**
    * Where the workspace's own database is made when its email is verified (ADR-0002, #94), chosen at sign-up; no
-   * screen changes it. Workspaces from before sign-up asked are EU. Where a database actually is, is
-   * workspaceDatabase.region.
+   * screen changes it. A region's code from src/lib/regions.ts; workspaces from before sign-up asked are in the
+   * first.
    */
-  dataRegion: text("data_region", { enum: ["eu", "uk"] }).notNull().default("eu"),
-  /**
-   * How many people will answer customers, asked of the owner in onboarding (#77): "1", "2-5", "6-10", "11-25" or
-   * "26+". For the operator only; never shown or changeable in the app.
-   */
+  dataRegion: text("data_region").notNull().default(FIRST_REGION),
   teamSize: text("team_size"),
-  /**
-   * The name customers see on the workspace's emails, typed by the owner in Settings, Email (#153). Null while they
-   * haven't: then it is "<name> Support", and follows the name.
-   */
   senderName: text("sender_name"),
-  /** Whether emails to customers end with "Powered by ChatNow" (#153). The customer pages always do. */
   poweredByOnEmails: boolean("powered_by_on_emails").notNull().default(true),
   logo: text("logo"),
   metadata: text("metadata"),
@@ -152,98 +169,76 @@ export const invitation = pgTable(
   ],
 );
 
-// The workspace directory (ADR-0002, #75): where each workspace's own database is. One row per workspace, written
-// once its database is made and migrated (at email verification, or on first use for older workspaces). Unfinished
-// sign-ups have none. region: "eu" for now. databaseName: its name on that region's Postgres; the connection itself
-// comes from the environment (DATABASE_URL for EU), never from this row, so a preview can't reach production.
-// No cascade: deleting a workspace that has a database must not leave that database behind unnoticed.
-export const workspaceDatabase = pgTable("workspace_database", {
+// From before #218, for the move (#220): where each workspace's own database is, now in the main database's workspace list.
+export const oldWorkspaceDatabase = pgTable("workspace_database", {
   workspaceId: text("workspace_id")
     .primaryKey()
-    .references(() => organization.id),
+    .references(() => oldWorkspaceList.id),
   region: text("region").notNull(),
   databaseName: text("database_name").notNull().unique(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-// Each change of a workspace's subdomain (#152, baseline §1g, §1k), kept by features/tenancy/old-subdomains. For 90 days
-// from changedAt, oldSubdomain takes people to the workspace's subdomain of the day, receives its email and is nobody
-// else's to take; then the daily cleanup deletes the row. The rows of the last 30 days are also the count of changes, so
-// a switch back leaves the older row where it is.
-export const subdomainChange = pgTable(
+// From before #218, for the move (#220): each change of a subdomain, now in the main database.
+export const oldSubdomainChange = pgTable(
   "subdomain_change",
   {
     id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
     workspaceId: text("workspace_id")
       .notNull()
-      .references(() => organization.id, { onDelete: "cascade" }),
+      .references(() => oldWorkspaceList.id, { onDelete: "cascade" }),
     oldSubdomain: text("old_subdomain").notNull(),
     changedAt: timestamp("changed_at", { withTimezone: true }).notNull(),
   },
   (t) => [index("subdomain_change_old_subdomain_idx").on(t.oldSubdomain), index("subdomain_change_workspace_id_idx").on(t.workspaceId)],
 );
 
-// Which browser signed up. The cookie holds a random secret; only its SHA-256 hash is stored here.
-// The verification link signs a browser in only if its cookie matches a row for the user in the link.
-// existingAccount: this browser signed up with an email that already had an account (#6). It sees the same
-// holding page, but its "Send the email again" sends "You already have an account", and no link signs it in.
-export const pendingVerification = pgTable(
-  "pending_verification",
+// An unfinished sign-up (#216, baseline §1m): someone who has signed up and not verified their email yet. Kept by
+// features/auth/unfinished-sign-ups until the emailed link finishes it, or for 7 days (D65). Two with one email are two
+// sign-ups, so the email is not unique. id: the ID its workspace gets, and its owner's login; the main database's
+// workspace list holds its subdomain and data region under it.
+export const unfinishedSignUp = pgTable(
+  "unfinished_sign_up",
   {
     id: text("id").primaryKey(),
-    userId: text("user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    secretHash: text("secret_hash").notNull().unique(),
-    existingAccount: boolean("existing_account").notNull().default(false),
-    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    email: text("email").notNull(),
+    /** Made with the function Better Auth uses, so it becomes the login's password as it is. */
+    passwordHash: text("password_hash").notNull(),
+    workspaceName: text("workspace_name").notNull(),
+    timezone: text("timezone").notNull(),
+    /** The SHA-256 hash of the newest link's token, the only one that works, and when it stops. None: no link works. */
+    linkHash: text("link_hash"),
+    linkExpiresAt: timestamp("link_expires_at", { withTimezone: true }),
+    /** Address changes made from the holding page (#42), at most 3 for the sign-up's life. */
+    emailChanges: integer("email_changes").notNull().default(0),
+    firstSubmittedAt: timestamp("first_submitted_at", { withTimezone: true }).notNull(),
   },
-  (t) => [index("pending_verification_user_id_idx").on(t.userId)],
+  (t) => [index("unfinished_sign_up_email_idx").on(t.email), index("unfinished_sign_up_first_submitted_at_idx").on(t.firstSubmittedAt)],
 );
 
-// The form of a browser that signed up with an email that already had an account (#44, amends #6). Its workspace
-// (organization, with no members yet) holds the chosen address from the first submit, as any sign-up does. The
-// password is kept only as a hash. "Change email address" to a new address turns it into an ordinary unfinished
-// sign-up and deletes this row; a change to another account's address sets shownEmail. emailChanges: as for
-// verificationEmail, at most 3. createdAt: the first submit, from which the 7 days before deletion count (D65): the
-// cleanup deletes this row's workspace with it.
-export const keptSignUpForm = pgTable("kept_sign_up_form", {
-  pendingVerificationId: text("pending_verification_id")
-    .primaryKey()
-    .references(() => pendingVerification.id, { onDelete: "cascade" }),
-  organizationId: text("organization_id")
-    .notNull()
-    .unique()
-    .references(() => organization.id, { onDelete: "cascade" }),
-  passwordHash: text("password_hash").notNull(),
-  emailChanges: integer("email_changes").notNull().default(0),
-  shownEmail: text("shown_email"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+// The browsers waiting on an unfinished sign-up: the one that signed up, and any that signed in to it since. Each holds a
+// random secret in a cookie; only its SHA-256 hash is here. They get the holding page, and the link signs them in.
+export const signingUpBrowser = pgTable(
+  "signing_up_browser",
+  {
+    secretHash: text("secret_hash").primaryKey(),
+    signUpId: text("sign_up_id")
+      .notNull()
+      .references(() => unfinishedSignUp.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("signing_up_browser_sign_up_id_idx").on(t.signUpId)],
+);
 
-// The newest verification link of a person, and their unfinished sign-up's address changes (#5, #42). Better Auth's
-// links can't be revoked, so we keep the SHA-256 hash of the newest one and refuse any other (a change sets a value
-// that matches no link). emailChanges: changes made from the holding page, at most 3 for the sign-up's life.
-// shownEmail: the address the holding page shows when the last change went to an address that already has an
-// account (#42); the person's own email stays as it was. Null otherwise.
-export const verificationEmail = pgTable("verification_email", {
-  userId: text("user_id")
-    .primaryKey()
-    .references(() => user.id, { onDelete: "cascade" }),
-  latestTokenHash: text("latest_token_hash"),
-  emailChanges: integer("email_changes").notNull().default(0),
-  shownEmail: text("shown_email"),
-});
-
-// The holding page's emails to each address in the last 24 hours (#5, #42, D82), whoever they were for: the
-// verification email and "You already have an account" alike. Keyed by address, so a new address starts its own
-// count of 3 a day, and the one-minute wait follows the address too.
+// The holding page's emails to each address in the last 24 hours (#5, #42, D82), whichever sign-up they
+// were for. Keyed by address, so a new address starts its own count of 3 a day, two sign-ups with one address share it, and
+// the one-minute wait follows the address too.
 export const emailsSentToAddress = pgTable("emails_sent_to_address", {
   email: text("email").primaryKey(),
   sentAt: timestamp("sent_at", { withTimezone: true }).array().notNull().default(sql`'{}'`),
 });
 
+// From before #215, for the move (#220): sign-in history is now in each workspace's own database.
 // Sign-in audit rows (#43, D8, D9): each sign-in, failed sign-in and sign-out of a staff member. Kept by
 // features/auth/sign-in-audit. They belong to the person, not to a workspace (ADR-0001), and are kept until Release 10
 // sets a retention period. userAgent is kept as the browser sent it; the page names the browser when it reads it.
@@ -284,23 +279,15 @@ export const holdingPagePressByIp = pgTable("holding_page_press_by_ip", {
   windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
 });
 
-// "Forgot your subdomain?" (#79, baseline §1g): its own counts, apart from the holding page's. Kept by
-// features/auth/subdomain-reminder. subdomainReminderSent: when reminders went to a staff login's address in the last
-// 24 hours; the daily cleanup forgets an address with none. subdomainReminderPressByIp: presses with a well-formed
-// email from one IP address in its current hour, which starts at its first press; a row is deleted once its hour has
-// passed.
+// "Forgot your subdomain?" (#79, baseline §1g): when reminders went to a staff login's address in the last 24 hours, apart
+// from the holding page's emails. Kept by features/auth/subdomain-reminder; the daily cleanup forgets an address with none.
+// Its limit per IP is counted in the main database.
 export const subdomainReminderSent = pgTable("subdomain_reminder_sent", {
   email: text("email").primaryKey(),
   sentAt: timestamp("sent_at", { withTimezone: true }).array().notNull().default(sql`'{}'`),
 });
 
-export const subdomainReminderPressByIp = pgTable("subdomain_reminder_press_by_ip", {
-  ip: text("ip").primaryKey(),
-  presses: integer("presses").notNull(),
-  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
-});
-
-// Web form limit per IP (#145, baseline §1k): sends from one IP address, to any workspace's form, in its current minute,
+// Web form limit per IP (#145, baseline §1k, §1m): sends from one IP address, to any form of the region's workspaces, in its current minute,
 // which starts at its first. Kept by features/web-form/ip-limit; a row is deleted once its minute has passed.
 export const webFormSendByIp = pgTable("web_form_send_by_ip", {
   ip: text("ip").primaryKey(),
@@ -308,6 +295,7 @@ export const webFormSendByIp = pgTable("web_form_send_by_ip", {
   windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
 });
 
+// From before #215: hand-overs are now in each workspace's own database.
 // The hand-over after email verification (#78): the browser that signed up verifies on the root site, and its sign-in
 // moves to the workspace's subdomain through a one-time link. Only the SHA-256 hash of the link's token is kept. It
 // works once, for 60 seconds, in the browser it was made for (the same user agent), at that person's own subdomain.

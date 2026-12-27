@@ -3,20 +3,21 @@
 // "Wrong password" line in "Your recent sign-ins", so an unlocked computer can't be used to guess it. The person stays
 // signed in either way.
 import { and, eq } from "drizzle-orm";
-import type { Db } from "@/db/client";
-import { account } from "@/db/schema";
-import { staffLink } from "@/features/tenancy/links";
+import type { MainDb } from "@/db/client";
+import { account } from "@/db/workspace-schema";
+import type { WorkspaceDb } from "@/db/workspaces";
+import { workspaceLink } from "@/features/tenancy/links";
 import { requestIp, type Auth } from "@/lib/auth";
 import type { Mailer } from "@/lib/mailer";
 import { clearWrongPasswords, countWrongPassword, isLocked } from "./lockout";
 import { recordFailedSignIn } from "./sign-in-audit";
 
-/** headers: the request's, for the line in "Your recent sign-ins". */
-export type ConfirmPasswordDeps = { auth: Auth; db: Db; mailer: Mailer; headers?: Headers };
+/** auth: the workspace's own. region: its data region, for the lock email. main: the main database, for the subdomain of the day. headers: the request's, for the line in "Your recent sign-ins". */
+export type ConfirmPasswordDeps = { auth: Auth; region: string; main: MainDb; mailer: Mailer; headers?: Headers };
 
 export async function confirmPassword(
-  { auth, db, mailer, headers }: ConfirmPasswordDeps,
-  person: { id: string; email: string },
+  { auth, region, main, mailer, headers }: ConfirmPasswordDeps,
+  { staff: person, workspace, db }: { staff: { id: string; email: string }; workspace: { id: string }; db: WorkspaceDb },
   password: string,
 ): Promise<"right" | "wrong" | "locked"> {
   if (await isLocked(db, person.email)) return "locked";
@@ -31,9 +32,9 @@ export async function confirmPassword(
   await recordFailedSignIn(db, {
     email: person.email,
     event: "wrong-password",
-    ipAddress: headers ? requestIp(auth, headers) : null,
+    ipAddress: headers ? requestIp(headers) : null,
     userAgent: headers?.get("user-agent") || null,
   });
-  const resetPageLink = await staffLink(db, { userId: person.id }, "/forgot-password");
-  return (await countWrongPassword({ db, mailer, resetPageLink }, person.email)) ? "locked" : "wrong";
+  const resetPageLink = await workspaceLink(main, workspace.id, "/forgot-password");
+  return (await countWrongPassword({ db, region, mailer, resetPageLink }, person.email)) ? "locked" : "wrong";
 }

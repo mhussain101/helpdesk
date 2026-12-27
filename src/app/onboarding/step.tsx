@@ -3,7 +3,6 @@
 // once onboarding is finished every step opens the inbox.
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getDb } from "@/db/client";
 import { AuthCard, linkClass } from "@/components/ui";
 import { signOutAction } from "@/features/auth/actions";
 import { requireVerifiedUser } from "@/features/auth/current-user";
@@ -14,7 +13,7 @@ import { NameForm, PhoneForm, TeamSizeForm } from "./forms";
 /** The signed-in person's onboarding, and where to send them instead if this step isn't theirs to see yet. */
 async function onboardingFor(step: Step): Promise<{ onboarding: Onboarding; redirectTo?: string }> {
   const person = await requireVerifiedUser();
-  const onboarding = await getOnboarding(await getDb(), person.id);
+  const onboarding = await getOnboarding(person.workspace.db, person.id);
   if (!onboarding.next) return { onboarding, redirectTo: "/inbox" };
   const { steps, next } = onboarding;
   if (!steps.includes(step) || steps.indexOf(step) > steps.indexOf(next)) return { onboarding, redirectTo: onboardingPath(next) };

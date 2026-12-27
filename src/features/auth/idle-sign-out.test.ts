@@ -1,17 +1,18 @@
 // 12-hour idle sign-out (#13, D65): staff stay signed in, but 12 hours without activity signs them out.
 // Real Postgres (PGlite, in memory) and a fake clock, through the real auth API.
-import { eq } from "drizzle-orm";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
-import { user } from "@/db/schema";
-import { createAuth, type Auth } from "@/lib/auth";
+import { createPgliteMainDb, type MainDb, type RegionDbs } from "@/db/client";
+import { createWorkspaceDirectory, memoryServer } from "@/db/workspaces";
+import type { Auth } from "@/lib/auth";
 import { fileMailer, type Mailer } from "@/lib/mailer";
-import { signUpOwner } from "./sign-up";
+import { verifiedOwner } from "@/test/workspaces";
+import { memoryRegionDbs } from "@/test/region-dbs";
 
-let db: Db;
+let regionDbs: RegionDbs;
+let main: MainDb;
 let auth: Auth;
 let mailer: Mailer;
 
@@ -23,9 +24,9 @@ const HOUR = 60 * MINUTE;
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
-  db = await createPgliteDb("memory://");
+  regionDbs = memoryRegionDbs();
+  main = await createPgliteMainDb("memory://");
   mailer = fileMailer(await mkdtemp(path.join(tmpdir(), "mail-")));
-  auth = createAuth(db, { mailer, nextjs: false });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -34,9 +35,8 @@ const password = "correct-horse-1";
 
 /** A verified owner, signed in: the Cookie header their browser now sends. */
 async function signedIn(): Promise<Headers> {
-  const result = await signUpOwner({ auth, db, mailer }, { email, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" });
-  if (!result.ok) throw new Error("sign-up failed");
-  await db.update(user).set({ emailVerified: true }).where(eq(user.id, result.userId));
+  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  ({ auth } = await verifiedOwner({ regionDbs, main, workspaces, mailer }, { email, password }));
   const { headers } = await auth.api.signInEmail({ body: { email, password }, returnHeaders: true });
   const token = headers.getSetCookie().find((c) => c.includes("session_token="));
   if (!token) throw new Error("no session cookie");

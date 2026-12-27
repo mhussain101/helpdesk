@@ -1,17 +1,19 @@
 // Sign-up: one owner, one new workspace. Used by the sign-up page's server action and by tests.
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import type { Db } from "@/db/client";
-import { member, organization, user } from "@/db/schema";
-import type { Auth } from "@/lib/auth";
-import { DATA_REGION_INVALID, isDataRegion, type DataRegion } from "./data-region";
+import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
+import { workspaceList } from "@/db/main-schema";
+import { createLeakedPasswords, type LeakedPasswords } from "@/lib/leaked-passwords";
+import { isRegion } from "@/lib/regions";
 import { leakedPasswordError, newPassword } from "./password-rule";
 import type { Mailer } from "@/lib/mailer";
-import { resendExistingAccountEmail } from "./existing-account";
-import { startPendingVerification } from "./verification";
+import { makeSignUp, rememberBrowser, sendVerificationEmail } from "./unfinished-sign-ups";
+import { claimEmailSend } from "./verification-email";
 import { addressAvailability, isUniqueViolation } from "./address-availability";
 import { TAKEN, checkAddress } from "./workspace-address";
 import { TIMEZONE_INVALID, isTimezone, placeTimezone } from "./timezone";
+
+const DATA_REGION_INVALID = "Choose a data region from the list";
 
 export const signUpInput = z.object({
   email: z.email({ error: "Enter a valid email address" }).trim().toLowerCase(),
@@ -33,22 +35,28 @@ export const signUpInput = z.object({
     .refine(isTimezone, { error: TIMEZONE_INVALID })
     // Stored as Intl spells it, e.g. europe/berlin as Europe/Berlin. Never UTC: see placeTimezone.
     .transform((tz) => placeTimezone(tz)!),
-  dataRegion: z
-    .string({ error: DATA_REGION_INVALID })
-    .refine(isDataRegion, { error: DATA_REGION_INVALID })
-    .transform((region) => region as DataRegion),
+  dataRegion: z.string({ error: DATA_REGION_INVALID }).refine(isRegion, { error: DATA_REGION_INVALID }),
 });
 
 export type SignUpInput = z.input<typeof signUpInput>;
 export type FieldErrors = Partial<Record<keyof SignUpInput, string>>;
 
-/** ok whether or not the email already had an account (#6): the caller must not show any difference. */
+/** workspaceId: the sign-up's own ID too, and its owner's once verified. pendingCookie: the value of this browser's cookie. */
 export type SignUpResult =
-  | { ok: true; userId: string; email: string; workspaceSlug: string; pendingSecret: string }
+  | { ok: true; email: string; workspaceId: string; workspaceSlug: string; pendingCookie: string }
   | { ok: false; fieldErrors: FieldErrors };
 
+/**
+ * Holds the subdomain in the main database, makes the unfinished sign-up in the region picked (#219) and emails its link.
+ * It looks no email up (#216): one that already has a workspace, or another sign-up, simply makes another.
+ */
 export async function signUpOwner(
-  deps: { auth: Auth; db: Db; mailer: Mailer; headers?: Headers },
+  {
+    regionDbs,
+    main,
+    mailer,
+    leakedPasswords = createLeakedPasswords(),
+  }: { regionDbs: RegionDbs; main: MainDb; mailer: Mailer; leakedPasswords?: LeakedPasswords },
   raw: SignUpInput,
 ): Promise<SignUpResult> {
   const parsed = signUpInput.safeParse(raw);
@@ -60,53 +68,35 @@ export async function signUpOwner(
     }
     return { ok: false, fieldErrors };
   }
-  const { email, password, workspaceName, workspaceAddress, timezone, dataRegion } = parsed.data;
+  const { email, password, workspaceName, workspaceAddress, timezone, dataRegion: region } = parsed.data;
 
-  // Before the known-email branch, so a leaked password is refused the same whoever's email it is (#6, #9).
-  const leaked = await leakedPasswordError(deps.auth, password);
+  const leaked = await leakedPasswordError(leakedPasswords, password);
   if (leaked) return { ok: false, fieldErrors: { password: leaked } };
 
-  // Before the known-email branch, so a taken address reads the same whoever is asking (#6).
-  if ((await addressAvailability(deps.db, workspaceAddress)) === "taken") return taken();
+  if ((await addressAvailability(main, workspaceAddress)) === "taken") return taken();
 
-  // Claim the address first, for a known email too (#44): the unique constraint picks one winner of a race, before
-  // any account or email exists. It holds the data region too, so a change of email keeps it (#94).
-  const workspaceId = crypto.randomUUID();
+  // Hold the subdomain first, in the main database: the unique constraint picks one winner of a race, before any sign-up or email exists.
+  const id = crypto.randomUUID();
+  const now = new Date();
   try {
-    await deps.db.insert(organization).values({ id: workspaceId, name: workspaceName, slug: workspaceAddress, timezone, dataRegion });
+    await main.insert(workspaceList).values({ id, slug: workspaceAddress, dataRegion: region, createdAt: now });
   } catch (error) {
     if (isUniqueViolation(error)) return taken();
     throw error;
   }
-
-  // A known email gets the same answer as a new one (#6): no account, and the address is emailed instead. The form
-  // is kept, the password only as a hash, so "Change email address" can make the sign-up a new address needs (#44).
-  const [existing] = await deps.db.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1);
-  if (existing) {
-    const passwordHash = await (await deps.auth.$context).password.hash(password);
-    await resendExistingAccountEmail(deps, email);
-    const pendingSecret = await startPendingVerification(deps.db, existing.id, {
-      keptForm: { organizationId: workspaceId, passwordHash },
-    });
-    return { ok: true, userId: existing.id, email, workspaceSlug: workspaceAddress, pendingSecret };
-  }
-
-  let userId: string;
+  let db: RegionDb;
   try {
-    // Opens no session: the owner must verify the emailed link first.
-    const created = await deps.auth.api.signUpEmail({
-      body: { email, password, name: email.split("@")[0] },
-      headers: deps.headers,
-    });
-    userId = created.user.id;
+    db = await regionDbs(region);
+    await makeSignUp(db, { id, email, password, workspaceName, timezone, firstSubmittedAt: now });
   } catch (error) {
-    await deps.db.delete(organization).where(eq(organization.id, workspaceId));
+    // Two databases, so no transaction undoes the hold. If this fails too, the daily cleanup lets go of it.
+    await main.delete(workspaceList).where(eq(workspaceList.id, id));
     throw error;
   }
-  await deps.db.insert(member).values({ id: crypto.randomUUID(), organizationId: workspaceId, userId, role: "owner" });
 
-  const pendingSecret = await startPendingVerification(deps.db, userId);
-  return { ok: true, userId, email, workspaceSlug: workspaceAddress, pendingSecret };
+  // An address that has had its 3 emails today gets no more: the holding page says so.
+  if ((await claimEmailSend(db, email, { wait: false })).status === "sent") await sendVerificationEmail({ db, region, mailer }, { id, email });
+  return { ok: true, email, workspaceId: id, workspaceSlug: workspaceAddress, pendingCookie: await rememberBrowser({ db, region }, id) };
 }
 
 function taken(): SignUpResult {

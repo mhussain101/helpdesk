@@ -4,11 +4,12 @@
 // on the label row, and the whole address is written out under the field.
 import { useEffect, useState, type ComponentProps } from "react";
 import { checkAddress, TAKEN } from "@/features/auth/workspace-address";
-import { Field, Pill } from "./ui";
+import { Field, type FieldSize } from "./fields";
+import { Pill } from "./ui";
 
 /**
  * domain: what subdomains sit under, e.g. chatnow.help. check: why this subdomain can't be used, or null if it can.
- * refused: the last submit's subdomain and its message, which stands until the subdomain is changed.
+ * hint: help shown until there is something to say about the subdomain. refused: the last submit's subdomain and its message, which stands until the subdomain is changed.
  */
 export function SubdomainField({
   domain,
@@ -16,6 +17,7 @@ export function SubdomainField({
   onChange,
   check,
   refused,
+  hint,
   ...field
 }: {
   label: string;
@@ -25,6 +27,8 @@ export function SubdomainField({
   onChange: (subdomain: string) => void;
   check: (subdomain: string) => Promise<{ error: string | null }>;
   refused?: { subdomain: string; error?: string };
+  hint?: string;
+  fieldSize?: FieldSize;
 } & Omit<ComponentProps<"input">, "value" | "onChange">) {
   // The rules are checked as the owner types; whether someone has the subdomain needs the server.
   const ruleError = value ? checkAddress(value) : null;
@@ -63,7 +67,7 @@ export function SubdomainField({
       live
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      hint={available}
+      hint={available ?? hint}
       badge={available ? <Pill tone="available">Available</Pill> : error === TAKEN ? <Pill tone="taken">Taken</Pill> : undefined}
       error={error}
     />

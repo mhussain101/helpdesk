@@ -3,8 +3,7 @@ Release: R1b · Requirements: D79, D84, D61, D62
 
 A new owner who mistyped their email can fix it from the holding page, up to 3 times, without their password. The
 new address gets a link, every earlier link stops working, and the workspace is kept. Each address has its own
-3 emails a day. A change to an address that already has an account looks the same, but that address is only told
-"You already have an account". A browser that signed up with a known email gets the same change (#44, see 044).
+3 emails a day. A change to an address that already has a workspace, or another sign-up, is a change like any other (#216).
 
 ## TC-42-01 — A new owner who mistyped their email can change it on the holding page and verify from the new address
 Type: Playwright
@@ -60,20 +59,20 @@ Expected: Each change shows the new address on "Check your email" and sends it a
 "Change email address" button is gone and the page says "You've changed the address 3 times. To use another
 address, sign up again.". Step 4 goes straight back to "Check your email".
 
-## TC-42-04 — Changing to an address that already has an account looks the same and changes no one
+## TC-42-04 — Changing to an address that already has a workspace is a change like any other
 Type: Manual only
 
-Preconditions: A verified account on an address you can read, E (e.g. from TC-42-01). A fresh address F.
-Workspace name qa-r{N}-tc4204. More than a minute since E was last emailed.
+Preconditions: A verified account on an address you can read, E, whose workspace's inbox is open in your normal window. A
+fresh address F. Workspace name qa-r{N}-tc4204, subdomain qa-r{N}-tc4204. More than a minute since E was last emailed.
 
 Steps:
 1. In a private window, sign up with F.
 2. Change the address to E.
-3. Open E's inbox.
-4. Sign in with E and its own password in another private window.
+3. Open E's inbox, and open the link in the new email in the private window.
+4. In your normal window, reload the inbox.
 
-Expected: Step 2 shows "Check your email" with E, exactly as for any change. E receives "You already have an
-account" and no link that opens a workspace. Step 4 opens E's own workspace as before.
+Expected: Step 2 shows "Check your email" with E, exactly as for any change, and E receives "Confirm your email address".
+Step 3 opens "Set up your helpdesk" at qa-r{N}-tc4204. Step 4 still shows E's first workspace, unchanged.
 
 ## TC-42-05 — A signed-out visitor isn't offered the change
 Type: Manual only

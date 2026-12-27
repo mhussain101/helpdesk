@@ -1,0 +1,167 @@
+"use client";
+// The parts of /components (#224) that only show something: badges and icons, messages, and layout.
+import { CopyButton } from "@/components/copy-button";
+import { EmptyState } from "@/components/empty-state";
+import {
+  alertIcon,
+  circledTickIcon,
+  clockIcon,
+  crossedEnvelopeIcon,
+  customersIcon,
+  envelopeIcon,
+  Icon,
+  inboxIcon,
+  lockIcon,
+  settingsIcon,
+} from "@/components/icon";
+import { ListMenu } from "@/components/list-menu";
+import { Logo } from "@/components/logo";
+import { ReadOnlyValue } from "@/components/read-only-value";
+import { PriorityMark, StatusBadge } from "@/components/ticket-marks";
+import { Button, Card, Notice, PageBanner, Pill } from "@/components/ui";
+import { PRIORITY_LABELS, STATUS_LABELS } from "@/features/tickets/labels";
+import { ComponentSamples, Sample, SampleSection } from "./samples";
+
+const icons = { inboxIcon, customersIcon, settingsIcon, lockIcon, clockIcon, circledTickIcon, alertIcon, envelopeIcon, crossedEnvelopeIcon };
+
+export function BadgeSamples() {
+  return (
+    <SampleSection title="Badges and icons">
+      <ComponentSamples name="StatusBadge">
+        {/* Not Closed: it isn't shown until Release 7 and has no colours yet. */}
+        {(["new", "open", "pending", "on_hold", "solved"] as const).map((status) => (
+          <Sample key={status} caption={STATUS_LABELS[status]}>
+            <div>
+              <StatusBadge status={status} />
+            </div>
+          </Sample>
+        ))}
+      </ComponentSamples>
+      <ComponentSamples name="PriorityMark">
+        {(["high", "urgent"] as const).map((priority) => (
+          <Sample key={priority} caption={PRIORITY_LABELS[priority]}>
+            <div>
+              <PriorityMark priority={priority} />
+            </div>
+          </Sample>
+        ))}
+      </ComponentSamples>
+      <ComponentSamples name="Pill">
+        {(["Available", "Taken", "Suspended"] as const).map((word) => (
+          <Sample key={word} caption={word}>
+            <div>
+              <Pill tone={word.toLowerCase() as "available" | "taken" | "suspended"}>{word}</Pill>
+            </div>
+          </Sample>
+        ))}
+      </ComponentSamples>
+      <ComponentSamples name="Icon">
+        {Object.entries(icons).map(([name, path]) => (
+          <Sample key={name} caption={name}>
+            <div className="text-ink">
+              <Icon path={path} />
+            </div>
+          </Sample>
+        ))}
+      </ComponentSamples>
+      <ComponentSamples name="Logo">
+        <Sample caption="Normal">
+          <div className="py-4">
+            <Logo />
+          </div>
+        </Sample>
+        <Sample caption="On the sign-up panel">
+          <div className="rounded-field bg-accent-deep p-4">
+            <Logo onPanel />
+          </div>
+        </Sample>
+      </ComponentSamples>
+    </SampleSection>
+  );
+}
+
+export function MessageSamples() {
+  return (
+    <SampleSection title="Messages">
+      <ComponentSamples name="Notice">
+        <Sample caption="Success">
+          <Notice tone="success">This is a success message.</Notice>
+        </Sample>
+        <Sample caption="Danger">
+          <Notice tone="danger">This is a danger message.</Notice>
+        </Sample>
+        <Sample caption="Information">
+          <Notice tone="info">This is an information message.</Notice>
+        </Sample>
+      </ComponentSamples>
+      <ComponentSamples name="PageBanner">
+        <Sample caption="Normal" wide>
+          <PageBanner>This is a page banner.</PageBanner>
+        </Sample>
+      </ComponentSamples>
+    </SampleSection>
+  );
+}
+
+/** A choice goes nowhere here, so the one chosen stays the same. */
+const choices = (menu: string, labels: string[]) =>
+  labels.map((label, index) => ({ label, href: `#${menu}-${index}`, chosen: index === 0 }));
+
+export function LayoutSamples() {
+  return (
+    <SampleSection title="Layout">
+      <ComponentSamples name="ListMenu">
+        <Sample caption="Opens from the left">
+          <ListMenu label="Status" current="All" items={choices("status", ["All statuses", "Open", "Solved"])} />
+        </Sample>
+        <Sample caption="Opens from the right">
+          <ListMenu label="Sort" current="Updated" items={choices("sort", ["Updated", "Created"])} align="right" />
+        </Sample>
+      </ComponentSamples>
+      <ComponentSamples name="Card">
+        <Sample caption="Normal" wide>
+          <Card>This is a card.</Card>
+        </Sample>
+      </ComponentSamples>
+      <ComponentSamples name="EmptyState">
+        <Sample caption="With a button">
+          <EmptyState
+            title="No tickets yet."
+            action={
+              <Button look="primary" size="small">
+                New ticket
+              </Button>
+            }
+          >
+            When customers get in touch, their requests appear here.
+          </EmptyState>
+        </Sample>
+        <Sample caption="Title only">
+          <EmptyState title="No deleted tickets." />
+        </Sample>
+      </ComponentSamples>
+      <ComponentSamples name="ReadOnlyValue">
+        <Sample caption="Normal">
+          <ReadOnlyValue label="Subdomain">acme.chatnow.help</ReadOnlyValue>
+        </Sample>
+        <Sample caption="Help text">
+          <ReadOnlyValue label="Subdomain" help="This is help text.">
+            acme.chatnow.help
+          </ReadOnlyValue>
+        </Sample>
+        <Sample caption="With a button">
+          <ReadOnlyValue label="Subdomain" action={<CopyButton text="acme.chatnow.help" />}>
+            acme.chatnow.help
+          </ReadOnlyValue>
+        </Sample>
+      </ComponentSamples>
+      <ComponentSamples name="CopyButton">
+        <Sample caption="Normal">
+          <div>
+            <CopyButton text="acme.chatnow.help" />
+          </div>
+        </Sample>
+      </ComponentSamples>
+    </SampleSection>
+  );
+}

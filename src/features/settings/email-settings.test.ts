@@ -1,34 +1,32 @@
-// Settings, Email (#153, baseline §1k) against real Postgres (PGlite, in memory): the accounts database, and Acme's own
-// for the count of today's emails.
+// Settings, Email (#153, baseline §1k) against real Postgres (PGlite, in memory): Acme's own database, and Bolt's, which must not change.
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
-import { organization } from "@/db/schema";
-import { outgoingEmail } from "@/db/workspace-schema";
+import { createPgliteMainDb } from "@/db/client";
+import { outgoingEmail, settings } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
 import { addMessage, createTicket } from "@/features/tickets/tickets";
+import { settingsOf } from "@/features/workspaces/workspaces";
+import { makeWorkspace } from "@/test/workspaces";
 import { emailSettings, saveEmailSettings } from "./email-settings";
 
-let accounts: Db;
 let acme: WorkspaceDb;
+let bolt: WorkspaceDb;
 
 beforeAll(async () => {
-  accounts = await createPgliteDb("memory://");
-  await accounts.insert(organization).values([
-    { id: "w-acme", name: "Acme", slug: "acme" },
-    { id: "w-bolt", name: "Bolt", slug: "bolt" },
-  ]);
-  acme = await createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } }).open("w-acme");
+  const main = await createPgliteMainDb("memory://");
+  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" });
+  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
 });
 
 beforeEach(async () => {
-  await accounts.update(organization).set({ name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true }).where(eq(organization.id, "w-acme"));
+  await acme.update(settings).set({ name: "Acme", senderName: null, poweredByOnEmails: true });
   await acme.execute(sql`truncate customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
 });
 
 const as = (role: string) => ({
   staff: { role },
-  workspace: { id: "w-acme" },
+  workspace: { slug: "acme" },
   get db() {
     return acme;
   },
@@ -36,11 +34,9 @@ const as = (role: string) => ({
 const owner = as("owner");
 const noon = new Date("2026-12-25T12:00:00Z");
 
-const row = async (id: string) => (await accounts.select().from(organization).where(eq(organization.id, id)))[0];
-
 describe("opening the Email page", () => {
   it("shows the built-in address, the pre-filled sender name, the switch on and nothing used today", async () => {
-    expect(await emailSettings(accounts, owner, noon)).toEqual({
+    expect(await emailSettings(owner, noon)).toEqual({
       address: "acme@mail.chatnow.help",
       senderName: "Acme Support",
       poweredByOnEmails: true,
@@ -49,8 +45,8 @@ describe("opening the Email page", () => {
   });
 
   it("shows the address of the subdomain the workspace has now", async () => {
-    await accounts.update(organization).set({ slug: "acme-help" }).where(eq(organization.id, "w-acme"));
-    expect(await emailSettings(accounts, owner, noon)).toMatchObject({ address: "acme-help@mail.chatnow.help" });
+    const moved = { staff: owner.staff, workspace: { slug: "acme-help" }, db: acme };
+    expect(await emailSettings(moved, noon)).toMatchObject({ address: "acme-help@mail.chatnow.help" });
   });
 
   it("counts the replies emailed since midnight UTC, and not one that failed", async () => {
@@ -69,48 +65,48 @@ describe("opening the Email page", () => {
     await reply("sent", new Date("2026-12-25T00:00:00Z"));
     await reply("sent", new Date("2026-12-25T11:00:00Z"));
     await reply("failed", new Date("2026-12-25T11:30:00Z"));
-    expect(await emailSettings(accounts, owner, noon)).toMatchObject({ usedToday: 2 });
+    expect(await emailSettings(owner, noon)).toMatchObject({ usedToday: 2 });
   });
 
   it.each(["admin", "agent", "member"])("refuses a staff member whose role is %s", async (role) => {
-    expect(await emailSettings(accounts, as(role), noon)).toBeNull();
+    expect(await emailSettings(as(role), noon)).toBeNull();
   });
 });
 
 describe("saving the Email page", () => {
-  const save = (senderName: string, poweredByOnEmails = true) => saveEmailSettings(accounts, owner, { senderName, poweredByOnEmails });
+  const save = (senderName: string, poweredByOnEmails = true) => saveEmailSettings(owner, { senderName, poweredByOnEmails });
 
   it("saves the tidied sender name and the switch together, and nothing else", async () => {
-    const [acmeBefore, boltBefore] = [await row("w-acme"), await row("w-bolt")];
+    const [acmeBefore, boltBefore] = [await settingsOf(acme), await settingsOf(bolt)];
     const saved = { senderName: "Acme Customer Care", poweredByOnEmails: false };
     expect(await save("  Acme  Customer Care ", false)).toEqual({ ok: true, saved });
-    expect(await emailSettings(accounts, owner, noon)).toMatchObject(saved);
-    expect(await row("w-acme")).toEqual({ ...acmeBefore, ...saved });
-    expect(await row("w-bolt")).toEqual(boltBefore);
+    expect(await emailSettings(owner, noon)).toMatchObject(saved);
+    expect(await settingsOf(acme)).toEqual({ ...acmeBefore, ...saved });
+    expect(await settingsOf(bolt)).toEqual(boltBefore);
   });
 
   it("refuses an empty sender name and one over 60 characters, and then saves neither", async () => {
     expect(await save(" ", false)).toEqual({ ok: false, fieldErrors: { senderName: "Enter a sender name" } });
     expect(await save("a".repeat(61), false)).toEqual({ ok: false, fieldErrors: { senderName: "Use 60 characters or fewer" } });
-    expect(await emailSettings(accounts, owner, noon)).toMatchObject({ senderName: "Acme Support", poweredByOnEmails: true });
+    expect(await emailSettings(owner, noon)).toMatchObject({ senderName: "Acme Support", poweredByOnEmails: true });
     expect(await save("a")).toMatchObject({ ok: true });
     expect(await save("a".repeat(60))).toMatchObject({ ok: true });
   });
 
   it("leaves a pre-filled sender name following the workspace's name (owner, 25 Dec)", async () => {
     await save("Acme Support", false);
-    await accounts.update(organization).set({ name: "Bolt" }).where(eq(organization.id, "w-acme"));
-    expect(await emailSettings(accounts, owner, noon)).toMatchObject({ senderName: "Bolt Support", poweredByOnEmails: false });
+    await acme.update(settings).set({ name: "Bolt" });
+    expect(await emailSettings(owner, noon)).toMatchObject({ senderName: "Bolt Support", poweredByOnEmails: false });
   });
 
   it("accepts a pre-filled sender name over 60 characters (owner, 25 Dec)", async () => {
     const name = "A".repeat(60);
-    await accounts.update(organization).set({ name }).where(eq(organization.id, "w-acme"));
+    await acme.update(settings).set({ name });
     expect(await save(`${name} Support`, false)).toEqual({ ok: true, saved: { senderName: `${name} Support`, poweredByOnEmails: false } });
   });
 
   it.each(["admin", "agent", "member"])("refuses a staff member whose role is %s, and saves nothing", async (role) => {
-    expect(await saveEmailSettings(accounts, as(role), { senderName: "Mine now", poweredByOnEmails: false })).toBeNull();
-    expect(await emailSettings(accounts, owner, noon)).toMatchObject({ senderName: "Acme Support", poweredByOnEmails: true });
+    expect(await saveEmailSettings(as(role), { senderName: "Mine now", poweredByOnEmails: false })).toBeNull();
+    expect(await emailSettings(owner, noon)).toMatchObject({ senderName: "Acme Support", poweredByOnEmails: true });
   });
 });

@@ -9,6 +9,7 @@ import { PageBanner, PageTitle, TextLink } from "@/components/ui";
 import { addressDomain } from "@/features/auth/address-availability";
 import { demoNoticeOn } from "@/features/auth/demo-notice";
 import { timezoneList } from "@/features/auth/timezone";
+import { suggestedRegion } from "@/lib/regions";
 import { SignUpForm } from "./sign-up-form";
 
 export const metadata: Metadata = { title: "Sign up · ChatNow" };
@@ -28,7 +29,10 @@ async function SignUp() {
   const here = deployment();
   if (site.kind === "workspace" && !here.preview) redirect(`${new URL(here.rootUrl).origin}/sign-up`);
   // Vercel's guess at the visitor's timezone from their internet address; absent locally.
-  const addressTimezone = (await headers()).get("x-vercel-ip-timezone");
+  const requestHeaders = await headers();
+  const addressTimezone = requestHeaders.get("x-vercel-ip-timezone");
+  // And at their country (#213). Unknown suggests no region: the person chooses.
+  const region = suggestedRegion(requestHeaders.get("x-vercel-ip-country"));
   // Read per request (after headers()), so turning DEMO_NOTICE off in Vercel needs no new build.
   return (
     <>
@@ -49,7 +53,7 @@ async function SignUp() {
         <PageTitle className="mb-5 text-center md:col-start-2 md:mb-7 md:px-12">{"Let's set up your helpdesk"}</PageTitle>
         <Panel />
         <div className="flex justify-center md:col-start-2 md:px-12 md:pb-12">
-          <SignUpForm domain={addressDomain()} timezones={timezoneList()} addressTimezone={addressTimezone} />
+          <SignUpForm domain={addressDomain()} timezones={timezoneList()} addressTimezone={addressTimezone} suggestedRegion={region} />
         </div>
       </div>
     </>

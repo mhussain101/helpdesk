@@ -16,19 +16,27 @@ Built by one founder, shipped one vertical slice at a time.
 ## Stack
 
 Next.js 16 App Router (`src/app`), TypeScript, Tailwind 4, Drizzle ORM on Postgres, Better Auth
-(email + password, its `organization` plugin = our "workspace"), Vitest, Playwright. Hosted on Vercel with Neon.
+(email + password), Vitest, Playwright. Hosted on Vercel with Neon.
 
-- Two schemas (ADR-0002). `src/db/schema.ts`: the shared **accounts database** (logins, workspaces, the workspace
-  directory). After changing it run `npm run db:generate` and commit the new file in `drizzle/`.
-  `src/db/workspace-schema.ts`: each **workspace database** (customers, tickets, messages, history). After changing it
-  run `npm run db:generate:workspace` and commit the new file in `drizzle-workspace/`.
-- `src/db/client.ts`: `getDb()`, the accounts database. Uses `DATABASE_URL` if set, else PGlite (local Postgres in `.data/pglite`).
+- Three schemas (ADR-0002, ADR-0010), each with its own migrations: after changing one, run its command and commit the new file.
+  `src/db/main-schema.ts`: the **main database** in London (the workspace list, old subdomains, one limit count): never a
+  person's name, email or readable IP address. `npm run db:generate:main`, `drizzle-main/`.
+  `src/db/schema.ts`: a **region database** in each data region (its unfinished sign-ups, verified staff emails, limit counts;
+  no staff login). `npm run db:generate`, `drizzle/`.
+  `src/db/workspace-schema.ts`: each **workspace database** (its name and settings, staff logins and sessions, customers,
+  tickets, messages, history). `npm run db:generate:workspace`, `drizzle-workspace/`.
+- `src/db/client.ts`: `getMainDb()`, and `getRegionDb(region)` for the data region of the sign-up or workspace in hand.
+  With `DATABASE_URL` set (the main one's address) each region's is at its own setting; without it all are PGlite (local
+  Postgres in `.data/main` and `.data/region-<code>`). Tests: `memoryRegionDbs()` (`src/test/region-dbs.ts`).
 - `src/db/workspaces.ts`: the workspace directory (provision, open, migrate). Pages and actions never import it: they
   call `requireWorkspace()` (`src/features/workspaces/require-workspace.ts`), which gives the signed-in staff member
   and their own workspace's database. A customer's page or action calls `requirePublicWorkspace()`
   (`public-workspace.ts` there), which gives the subdomain's workspace with no staff session. Tests use
   `createWorkspaceDirectory` with `memoryServer()`.
-- `src/lib/auth.ts`: `getAuth()` / `createAuth(db)`.
+- `src/lib/auth.ts`: `getStaffAuth(workspace)` / `createAuth(db, …)`, one workspace's staff logins (Better Auth).
+  `src/features/auth/unfinished-sign-ups.ts`: sign-ups until their email is verified, in their region's database, without Better
+  Auth. `src/features/auth/current-user.ts` says who is signed in. Tests make
+  workspaces and verified owners with `src/test/workspaces.ts`.
 - `src/features/<area>/`: the logic for a feature, its server actions and its tests, kept together.
   Pages in `src/app` stay thin and call into `src/features`.
 
@@ -134,3 +142,9 @@ The five default roles, label = role name: needs-triage, needs-info, ready-for-a
 ### Domain docs
 
 Single-context: one `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+### AWS
+
+Before any AWS task or question, read `docs/agents/aws.md`. Two Regions, London (`eu-west-2`) and Frankfurt
+(`eu-central-1`); AWS CLI profile `helpdesk`.
+This project's own rules win where the two conflict.

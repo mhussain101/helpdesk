@@ -1,13 +1,13 @@
-// The workspace directory (#75, ADR-0002) against real Postgres: PGlite in memory for the accounts database and
+// The workspace directory (#75, ADR-0002) against real Postgres: PGlite in memory for the main database and
 // for each workspace database, plus a PGlite folder as on a laptop.
-import { eq, sql } from "drizzle-orm";
+import { eq, isNotNull, sql } from "drizzle-orm";
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDb, type Db } from "./client";
-import { organization, workspaceDatabase } from "./schema";
-import { workspaceIdentity } from "./workspace-schema";
+import { createPgliteMainDb, type MainDb } from "./client";
+import { workspaceList } from "./main-schema";
+import { settings, workspaceIdentity } from "./workspace-schema";
 import {
   createWorkspaceDirectory,
   databaseNameFor,
@@ -20,28 +20,34 @@ import {
   type WorkspaceDb,
 } from "./workspaces";
 
-let accounts: Db;
+let main: MainDb;
 let eu: ReturnType<typeof memoryServer>;
 let uk: ReturnType<typeof memoryServer>;
 
 beforeEach(async () => {
-  accounts = await createPgliteDb("memory://");
+  main = await createPgliteMainDb("memory://");
   eu = memoryServer();
   uk = memoryServer();
 });
 
-let workspaceCount = 0;
-async function aWorkspace(dataRegion?: "eu" | "uk"): Promise<string> {
+async function aWorkspace(dataRegion: "eu" | "uk" = "eu"): Promise<string> {
   const id = crypto.randomUUID();
-  workspaceCount += 1;
-  await accounts.insert(organization).values({ id, name: `Acme ${workspaceCount}`, slug: `acme-${id.slice(0, 8)}`, dataRegion });
+  await main.insert(workspaceList).values({ id, slug: `acme-${id.slice(0, 8)}`, dataRegion });
   return id;
 }
 
-const directory = (servers: Record<string, DatabaseServer> = { eu }, migrationsFolder?: string) =>
-  createWorkspaceDirectory({ accounts, servers, migrationsFolder });
+/** What was typed at sign-up. */
+const acme = { name: "Acme", timezone: "Europe/London" };
 
-const mapRows = () => accounts.select().from(workspaceDatabase);
+const directory = (servers: Record<string, DatabaseServer> = { eu }, migrationsFolder?: string) =>
+  createWorkspaceDirectory({ main, servers, migrationsFolder });
+
+/** What the main database says of every workspace that has a database. */
+const mapRows = () =>
+  main
+    .select({ workspaceId: workspaceList.id, region: workspaceList.dataRegion, databaseName: workspaceList.databaseName })
+    .from(workspaceList)
+    .where(isNotNull(workspaceList.databaseName));
 
 async function identityOf(db: WorkspaceDb) {
   const [row] = await db.select().from(workspaceIdentity);
@@ -49,9 +55,9 @@ async function identityOf(db: WorkspaceDb) {
 }
 
 describe("provisioning a workspace", () => {
-  it("makes one migrated database in EU, records it in the map, and marks it as that workspace's", async () => {
+  it("makes one migrated database in EU, records it in the main database, and marks it as that workspace's", async () => {
     const id = await aWorkspace();
-    const record = await directory().provision(id);
+    const record = await directory().provision(id, acme);
 
     expect(record).toMatchObject({ workspaceId: id, region: "eu", databaseName: databaseNameFor(id) });
     expect(await mapRows()).toEqual([record]);
@@ -63,20 +69,19 @@ describe("provisioning a workspace", () => {
     const [british, european] = [await aWorkspace("uk"), await aWorkspace("eu")];
     const workspaces = directory({ eu, uk });
 
-    expect(await workspaces.provision(british)).toMatchObject({ workspaceId: british, region: "uk" });
+    expect(await workspaces.provision(british, acme)).toMatchObject({ workspaceId: british, region: "uk" });
     expect(uk.databaseNames()).toEqual([databaseNameFor(british)]);
     expect(eu.databaseNames()).toEqual([]);
     expect(await identityOf(await workspaces.open(british))).toBe(british);
 
-    expect(await workspaces.provision(european)).toMatchObject({ workspaceId: european, region: "eu" });
+    expect(await workspaces.provision(european, acme)).toMatchObject({ workspaceId: european, region: "eu" });
     expect(eu.databaseNames()).toEqual([databaseNameFor(european)]);
     expect(uk.databaseNames()).toEqual([databaseNameFor(british)]);
   });
 
   it("fails for a UK workspace where there is no UK connection, and makes nothing in EU instead (#94)", async () => {
     const id = await aWorkspace("uk");
-    await expect(directory({ eu }).provision(id)).rejects.toThrow('No database server for region "uk"');
-    await expect(directory({ eu }).open(id)).rejects.toThrow('No database server for region "uk"');
+    await expect(directory({ eu }).provision(id, acme)).rejects.toThrow('No database server for region "uk"');
     expect(eu.databaseNames()).toEqual([]);
     expect(await mapRows()).toEqual([]);
   });
@@ -84,11 +89,11 @@ describe("provisioning a workspace", () => {
   it("changes nothing when done again, or twice at once", async () => {
     const id = await aWorkspace();
     const workspaces = directory();
-    const first = await workspaces.provision(id);
+    const first = await workspaces.provision(id, acme);
     const [again, atOnce1, atOnce2] = await Promise.all([
-      workspaces.provision(id),
-      directory().provision(id),
-      directory().provision(id),
+      workspaces.provision(id, acme),
+      directory().provision(id, acme),
+      directory().provision(id, acme),
     ]);
 
     expect([again, atOnce1, atOnce2]).toEqual([first, first, first]);
@@ -99,19 +104,35 @@ describe("provisioning a workspace", () => {
 
   it("two workspaces asking at once each get their own database", async () => {
     const [a, b] = [await aWorkspace(), await aWorkspace()];
-    await Promise.all([directory().provision(a), directory().provision(b)]);
+    await Promise.all([directory().provision(a, acme), directory().provision(b, acme)]);
     expect((await mapRows()).map((r) => r.workspaceId).sort()).toEqual([a, b].sort());
     expect(eu.databaseNames().sort()).toEqual([databaseNameFor(a), databaseNameFor(b)].sort());
   });
 
-  it("records nothing when the database can't be made, so the next try starts again", async () => {
+  it("records nothing when the database can't be made, and the next try starts again; it gets the name and timezone typed at sign-up", async () => {
     const id = await aWorkspace();
     const broken: DatabaseServer = { ...eu, createDatabase: async () => Promise.reject(new Error("Neon is down")) };
-    await expect(directory({ eu: broken }).provision(id)).rejects.toThrow("Neon is down");
+    await expect(directory({ eu: broken }).provision(id, acme)).rejects.toThrow("Neon is down");
     expect(await mapRows()).toEqual([]);
 
-    await directory().provision(id);
+    const { databaseName } = await directory().provision(id, acme);
     expect(await mapRows()).toHaveLength(1);
+    expect(await (await eu.open(databaseName)).select({ name: settings.name, timezone: settings.timezone }).from(settings)).toEqual([acme]);
+  });
+
+  it("fills a new database once, together with recording it: when that fails, nothing is recorded and the next try fills it (#215)", async () => {
+    const id = await aWorkspace();
+    const filled: string[] = [];
+    const fill = async (db: WorkspaceDb) => {
+      filled.push((await identityOf(db))!);
+      if (filled.length === 1) throw new Error("The connection was lost");
+    };
+    await expect(directory().provision(id, acme, fill)).rejects.toThrow("The connection was lost");
+    expect(await mapRows()).toEqual([]);
+
+    await directory().provision(id, acme, fill);
+    await directory().provision(id, acme, fill);
+    expect(filled).toEqual([id, id]);
   });
 
   it("names databases so Postgres takes them as they are", () => {
@@ -126,36 +147,35 @@ describe("opening a workspace", () => {
   it("returns its own database", async () => {
     const [a, b] = [await aWorkspace(), await aWorkspace()];
     const workspaces = directory();
-    await workspaces.provision(a);
-    await workspaces.provision(b);
+    await workspaces.provision(a, acme);
+    await workspaces.provision(b, acme);
 
     expect(await identityOf(await workspaces.open(a))).toBe(a);
     expect(await identityOf(await workspaces.open(b))).toBe(b);
   });
 
-  it("provisions a workspace made before workspace databases, in EU", async () => {
+  it("refuses one that has no database yet, an unfinished sign-up's, and makes it none (#215)", async () => {
     const id = await aWorkspace();
-    const db = await directory().open(id);
-
-    expect(await identityOf(db)).toBe(id);
-    expect(await mapRows()).toMatchObject([{ workspaceId: id, region: "eu" }]);
+    await expect(directory().open(id)).rejects.toThrow(/has no database/);
+    expect(await mapRows()).toEqual([]);
+    expect(eu.databaseNames()).toEqual([]);
   });
 
   it("refuses a database that belongs to another workspace", async () => {
     const [a, b] = [await aWorkspace(), await aWorkspace()];
-    await directory().provision(a);
-    await directory().provision(b);
-    // A map row pointing at the wrong database, by mistake or by a bad restore.
-    await accounts.update(workspaceDatabase).set({ databaseName: "swap" }).where(eq(workspaceDatabase.workspaceId, b));
-    await accounts.update(workspaceDatabase).set({ databaseName: databaseNameFor(b) }).where(eq(workspaceDatabase.workspaceId, a));
+    await directory().provision(a, acme);
+    await directory().provision(b, acme);
+    // A row pointing at the wrong database, by mistake or by a bad restore.
+    await main.update(workspaceList).set({ databaseName: "swap" }).where(eq(workspaceList.id, b));
+    await main.update(workspaceList).set({ databaseName: databaseNameFor(b) }).where(eq(workspaceList.id, a));
 
     await expect(directory().open(a)).rejects.toThrow(/belongs to another workspace/);
   });
 
   it("refuses a workspace whose region has no database server here", async () => {
     const id = await aWorkspace();
-    await directory().provision(id);
-    await accounts.update(workspaceDatabase).set({ region: "uk" });
+    await directory().provision(id, acme);
+    await main.update(workspaceList).set({ dataRegion: "uk" });
     await expect(directory().open(id)).rejects.toThrow(/region "uk"/);
   });
 });
@@ -185,7 +205,7 @@ describe("migrations", () => {
   it("migrates a database that missed a deploy the first time it is opened after it", async () => {
     const folder = migrationsCopy();
     const id = await aWorkspace();
-    await directory({ eu }, folder).provision(id);
+    await directory({ eu }, folder).provision(id, acme);
 
     addMigration(folder, "0001_later_ticket", `CREATE TABLE "note" ("id" text PRIMARY KEY);`);
     const afterDeploy = directory({ eu }, folder);
@@ -195,7 +215,7 @@ describe("migrations", () => {
   it("refuses a database whose migration fails on first use, and leaves it as it was", async () => {
     const folder = migrationsCopy();
     const id = await aWorkspace();
-    await directory({ eu }, folder).provision(id);
+    await directory({ eu }, folder).provision(id, acme);
 
     addMigration(
       folder,
@@ -209,8 +229,8 @@ describe("migrations", () => {
   it("at deploy, migrates every workspace database and names any that failed", async () => {
     const folder = migrationsCopy();
     const [a, b] = [await aWorkspace(), await aWorkspace()];
-    await directory({ eu }, folder).provision(a);
-    await directory({ eu }, folder).provision(b);
+    await directory({ eu }, folder).provision(a, acme);
+    await directory({ eu }, folder).provision(b, acme);
     // b's database got a table in the way, so its migration can't run.
     await (await eu.open(databaseNameFor(b))).execute(sql`CREATE TABLE "note" ("id" text PRIMARY KEY)`);
     addMigration(folder, "0001_later_ticket", `CREATE TABLE "note" ("id" text PRIMARY KEY);`);
@@ -225,8 +245,8 @@ describe("migrations", () => {
   it("lists every workspace that has a database", async () => {
     const [a, b] = [await aWorkspace(), await aWorkspace()];
     await aWorkspace(); // no database yet
-    await directory().provision(a);
-    await directory().provision(b);
+    await directory().provision(a, acme);
+    await directory().provision(b, acme);
     expect((await directory().all()).map((r) => r.workspaceId).sort()).toEqual([a, b].sort());
   });
 });
@@ -235,10 +255,10 @@ describe("where workspace databases are", () => {
   it("on a laptop, keeps each one in its own PGlite folder that outlives the process", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "workspaces-"));
     const id = await aWorkspace();
-    await createWorkspaceDirectory({ accounts, servers: { eu: pgliteFolderServer(dir) } }).provision(id);
+    await createWorkspaceDirectory({ main, servers: { eu: pgliteFolderServer(dir) } }).provision(id, acme);
     expect(existsSync(path.join(dir, databaseNameFor(id)))).toBe(true);
 
-    const reopened = createWorkspaceDirectory({ accounts, servers: { eu: pgliteFolderServer(dir) } });
+    const reopened = createWorkspaceDirectory({ main, servers: { eu: pgliteFolderServer(dir) } });
     expect(await identityOf(await reopened.open(id))).toBe(id);
   });
 
@@ -263,33 +283,37 @@ describe("where workspace databases are", () => {
     ).not.toThrow();
   });
 
+  const mainUrl = "postgresql://app:secret@ep-main-pooler.eu-west-2.aws.neon.tech/neondb";
   const euUrl = "postgresql://app:secret@ep-frankfurt-pooler.eu-central-1.aws.neon.tech/neondb";
   const ukUrl = "postgresql://app:secret@ep-london-pooler.eu-west-2.aws.neon.tech/neondb";
 
-  it("takes EU's server from DATABASE_URL and UK's from UK_DATABASE_URL (#94)", () => {
-    expect(Object.keys(serversFromEnv({ VERCEL: "1", DATABASE_URL: euUrl, UK_DATABASE_URL: ukUrl })).sort()).toEqual(["eu", "uk"]);
+  const connected = { DATABASE_URL: mainUrl, EU_DATABASE_URL: euUrl, UK_DATABASE_URL: ukUrl };
+
+  it("takes each region's server from its own setting (#94, #218)", () => {
+    expect(Object.keys(serversFromEnv({ VERCEL: "1", ...connected })).sort()).toEqual(["eu", "uk"]);
   });
 
-  it("refuses to start when a region's connection isn't set, so a deploy fails, naming the setting", () => {
-    expect(() => serversFromEnv({ VERCEL: "1" })).toThrow(/DATABASE_URL is not set/);
-    expect(() => serversFromEnv({ VERCEL: "1", UK_DATABASE_URL: ukUrl })).toThrow(/^DATABASE_URL is not set/);
-    expect(() => serversFromEnv({ VERCEL: "1", DATABASE_URL: euUrl })).toThrow(/^UK_DATABASE_URL is not set/);
-    expect(() => serversFromEnv({ DATABASE_URL: euUrl })).toThrow(/^UK_DATABASE_URL is not set/);
+  it("refuses to start when the main database's or a region's connection isn't set, so a deploy fails, naming the setting", () => {
+    expect(() => serversFromEnv({ VERCEL: "1" })).toThrow(/^DATABASE_URL is not set/);
+    expect(() => serversFromEnv({ ...connected, VERCEL: "1", DATABASE_URL: "" })).toThrow(/^DATABASE_URL is not set/);
+    expect(() => serversFromEnv({ ...connected, EU_DATABASE_URL: "" })).toThrow(/^EU_DATABASE_URL is not set/);
+    expect(() => serversFromEnv({ ...connected, UK_DATABASE_URL: "" })).toThrow(/^UK_DATABASE_URL is not set/);
   });
 
-  it("refuses a UK connection that is the EU server, or an unpooled one to another server", () => {
-    expect(() => serversFromEnv({ DATABASE_URL: euUrl, UK_DATABASE_URL: euUrl.replace("-pooler", "") })).toThrow(/UK_DATABASE_URL.*EU/);
-    expect(() =>
-      serversFromEnv({ DATABASE_URL: euUrl, UK_DATABASE_URL: ukUrl, UK_DATABASE_URL_UNPOOLED: ukUrl.replace("ep-london-pooler", "ep-production") }),
-    ).toThrow(/same server/);
+  it("refuses two databases on one server, or an unpooled connection to another server", () => {
+    const direct = (url: string) => url.replace("-pooler", "");
+    expect(() => serversFromEnv({ ...connected, UK_DATABASE_URL: direct(euUrl) })).toThrow(/UK_DATABASE_URL.*EU/);
+    expect(() => serversFromEnv({ ...connected, EU_DATABASE_URL: direct(mainUrl) })).toThrow(/^EU_DATABASE_URL is the main database's server/);
+    expect(() => serversFromEnv({ ...connected, UK_DATABASE_URL: mainUrl })).toThrow(/^UK_DATABASE_URL is the main database's server/);
+    expect(() => serversFromEnv({ ...connected, UK_DATABASE_URL_UNPOOLED: ukUrl.replace("ep-london-pooler", "ep-production") })).toThrow(/same server/);
   });
 
   it("on a laptop, keeps both regions in folders of their own and never uses a UK connection", async () => {
     const cwd = mkdtempSync(path.join(tmpdir(), "laptop-"));
     const servers = serversFromEnv({ UK_DATABASE_URL: ukUrl }, cwd);
     const [european, british] = [await aWorkspace("eu"), await aWorkspace("uk")];
-    await directory(servers).provision(european);
-    await directory(servers).provision(british);
+    await directory(servers).provision(european, acme);
+    await directory(servers).provision(british, acme);
     expect(readdirSync(path.join(cwd, ".data", "workspaces"))).toEqual([databaseNameFor(european)]);
     expect(readdirSync(path.join(cwd, ".data", "workspaces-uk"))).toEqual([databaseNameFor(british)]);
   });

@@ -1,37 +1,42 @@
-// Settings, Workspace (#140, baseline §1g, §1k) against a real Postgres (PGlite, in memory). No mocks.
-import { eq } from "drizzle-orm";
+// Settings, Workspace (#140, baseline §1g, §1k) against real Postgres (PGlite, in memory): the main database and
+// each workspace's own. No mocks.
 import { beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
-import { organization } from "@/db/schema";
+import { createPgliteMainDb, type MainDb } from "@/db/client";
+import { settings } from "@/db/workspace-schema";
+import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
+import { settingsOf } from "@/features/workspaces/workspaces";
+import { makeWorkspace } from "@/test/workspaces";
 import { saveWorkspaceSettings, workspaceSettings } from "./workspace-settings";
 
-let db: Db;
+let main: MainDb;
+let workspaces: WorkspaceDirectory;
+let owner: Awaited<ReturnType<typeof as>>;
 
 beforeEach(async () => {
-  db = await createPgliteDb("memory://");
-  await db.insert(organization).values([
-    { id: "w1", name: "Acme", slug: "acme", timezone: "Europe/London", dataRegion: "uk", teamSize: "2-5" },
-    { id: "w2", name: "Bolt", slug: "bolt", timezone: "Europe/Paris", dataRegion: "eu" },
-  ]);
+  main = await createPgliteMainDb("memory://");
+  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer(), uk: memoryServer() } });
+  await makeWorkspace({ main, workspaces }, { id: "w1", name: "Acme", slug: "acme", timezone: "Europe/London", dataRegion: "uk" });
+  await makeWorkspace({ main, workspaces }, { id: "w2", name: "Bolt", slug: "bolt", timezone: "Europe/Paris", dataRegion: "eu" });
+  owner = await as("owner");
+  await owner.db.update(settings).set({ teamSize: "2-5" });
 });
 
-const as = (role: string, id = "w1") => ({ staff: { role }, workspace: { id } });
-const owner = as("owner");
+const as = async (role: string) => ({ staff: { role }, workspace: { id: "w1" }, db: await workspaces.open("w1") });
 
-const row = async (id: string) => (await db.select().from(organization).where(eq(organization.id, id)))[0];
+const row = async (id: string) => settingsOf(await workspaces.open(id));
 
 describe("opening the Workspace page", () => {
   it("shows the owner their own workspace's name, subdomain, data region and timezone", async () => {
-    expect(await workspaceSettings(db, owner)).toEqual({ name: "Acme", subdomain: "acme", dataRegion: "uk", timezone: "Europe/London" });
+    expect(await workspaceSettings(main, owner)).toEqual({ name: "Acme", subdomain: "acme", dataRegion: "uk", timezone: "Europe/London" });
   });
 
   it("shows no timezone for a workspace from before sign-up asked for one", async () => {
-    await db.update(organization).set({ timezone: null }).where(eq(organization.id, "w1"));
-    expect(await workspaceSettings(db, owner)).toMatchObject({ timezone: "" });
+    await owner.db.update(settings).set({ timezone: null });
+    expect(await workspaceSettings(main, owner)).toMatchObject({ timezone: "" });
   });
 
   it.each(["admin", "agent", "member"])("refuses a staff member whose role is %s", async (role) => {
-    expect(await workspaceSettings(db, as(role))).toBeNull();
+    expect(await workspaceSettings(main, await as(role))).toBeNull();
   });
 });
 
@@ -41,7 +46,7 @@ const renameSender = { renameSender: true };
 describe("saving the Workspace page", () => {
   it("saves the trimmed name and the timezone, and nothing else", async () => {
     const before = await row("w1");
-    expect(await saveWorkspaceSettings(db, owner, { workspaceName: "  Acme Help ", timezone: "America/New_York" }, renameSender)).toEqual({
+    expect(await saveWorkspaceSettings(owner, { workspaceName: "  Acme Help ", timezone: "America/New_York" }, renameSender)).toEqual({
       ok: true,
       saved: { workspaceName: "Acme Help", timezone: "America/New_York" },
     });
@@ -50,12 +55,12 @@ describe("saving the Workspace page", () => {
 
   it("never touches another workspace", async () => {
     const before = await row("w2");
-    await saveWorkspaceSettings(db, owner, { workspaceName: "Acme Help", timezone: "Asia/Tokyo" }, renameSender);
+    await saveWorkspaceSettings(owner, { workspaceName: "Acme Help", timezone: "Asia/Tokyo" }, renameSender);
     expect(await row("w2")).toEqual(before);
   });
 
   it("allows 2 to 60 characters in the name, after trimming", async () => {
-    const save = (workspaceName: string) => saveWorkspaceSettings(db, owner, { workspaceName, timezone: "Europe/London" }, renameSender);
+    const save = (workspaceName: string) => saveWorkspaceSettings(owner, { workspaceName, timezone: "Europe/London" }, renameSender);
     expect(await save(" a ")).toEqual({ ok: false, fieldErrors: { workspaceName: "Enter your workspace name" } });
     expect(await save("")).toEqual({ ok: false, fieldErrors: { workspaceName: "Enter your workspace name" } });
     expect(await save("a".repeat(61))).toEqual({ ok: false, fieldErrors: { workspaceName: "Use 60 characters or fewer" } });
@@ -66,11 +71,11 @@ describe("saving the Workspace page", () => {
 
   it("refuses a timezone that isn't a place, together with any name error, and saves nothing", async () => {
     const before = await row("w1");
-    expect(await saveWorkspaceSettings(db, owner, { workspaceName: "", timezone: "UTC" })).toEqual({
+    expect(await saveWorkspaceSettings(owner, { workspaceName: "", timezone: "UTC" })).toEqual({
       ok: false,
       fieldErrors: { workspaceName: "Enter your workspace name", timezone: "Choose a timezone from the list" },
     });
-    expect(await saveWorkspaceSettings(db, owner, { workspaceName: "New name", timezone: "" })).toEqual({
+    expect(await saveWorkspaceSettings(owner, { workspaceName: "New name", timezone: "" })).toEqual({
       ok: false,
       fieldErrors: { timezone: "Choose a timezone from the list" },
     });
@@ -79,14 +84,14 @@ describe("saving the Workspace page", () => {
 
   it.each(["admin", "agent", "member"])("refuses a staff member whose role is %s, and saves nothing", async (role) => {
     const before = await row("w1");
-    expect(await saveWorkspaceSettings(db, as(role), { workspaceName: "Mine now", timezone: "Asia/Tokyo" })).toBeNull();
+    expect(await saveWorkspaceSettings(await as(role), { workspaceName: "Mine now", timezone: "Asia/Tokyo" })).toBeNull();
     expect(await row("w1")).toEqual(before);
   });
 });
 
 describe("a new workspace name, when the sender name is made from it (#153)", () => {
   const rename = (workspaceName: string, options?: { renameSender: boolean }) =>
-    saveWorkspaceSettings(db, owner, { workspaceName, timezone: "Asia/Tokyo" }, options);
+    saveWorkspaceSettings(owner, { workspaceName, timezone: "Asia/Tokyo" }, options);
 
   it("asks first, with both sender names, and saves nothing", async () => {
     const before = await row("w1");
@@ -104,7 +109,7 @@ describe("a new workspace name, when the sender name is made from it (#153)", ()
   });
 
   it("doesn't ask when the owner typed their own sender name, which stays", async () => {
-    await db.update(organization).set({ senderName: "Acme Customer Care" }).where(eq(organization.id, "w1"));
+    await owner.db.update(settings).set({ senderName: "Acme Customer Care" });
     expect(await rename("Bolt")).toMatchObject({ ok: true });
     expect(await row("w1")).toMatchObject({ name: "Bolt", senderName: "Acme Customer Care" });
   });

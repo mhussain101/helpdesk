@@ -2,11 +2,12 @@
 
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getDb } from "@/db/client";
-import { getAuth, requestIp } from "@/lib/auth";
+import { getMainDb, getRegionDb } from "@/db/client";
+import { getStaffAuth, requestIp } from "@/lib/auth";
+import { afterSignIn, ticketAsked } from "./after-sign-in";
 import { requestPasswordReset, resetPassword } from "./password-reset";
 import { createMailer } from "@/lib/mailer";
-import { holdingPagePerson } from "./current-user";
+import { signOutHere, waitingSignUp } from "./current-user";
 import { signIn } from "./sign-in";
 import { changeEmail, resendFromHoldingPage } from "./change-email";
 import { addressAvailability } from "./address-availability";
@@ -14,11 +15,13 @@ import { signUpOwner, type FieldErrors } from "./sign-up";
 import { sendSubdomainReminder } from "./subdomain-reminder";
 import { TAKEN, checkAddress } from "./workspace-address";
 import type { ResendStatus } from "./verification-email";
+import { SIGNING_UP_BROWSER_MS } from "./unfinished-sign-ups";
 import { PENDING_COOKIE } from "./verification";
 import { currentSite, helpdeskExists, NO_HELPDESK } from "@/features/tenancy/current-site";
 import { helpdeskAt } from "@/features/tenancy/old-subdomains";
 import { openSignIn } from "@/features/tenancy/open-sign-in";
 import { PREVIEW_WORKSPACE_COOKIE } from "@/features/tenancy/site";
+import { staffWorkspaceHere } from "@/features/workspaces/staff-workspace";
 
 export type SignUpState = {
   fieldErrors: FieldErrors;
@@ -34,27 +37,30 @@ export async function signUpAction(_prev: SignUpState, formData: FormData): Prom
     dataRegion: String(formData.get("dataRegion") ?? ""),
   };
   const result = await signUpOwner(
-    { auth: await getAuth(), db: await getDb(), mailer: createMailer(), headers: await headers() },
+    { regionDbs: getRegionDb, main: await getMainDb(), mailer: createMailer() },
     { ...values, password: String(formData.get("password") ?? "") },
   );
   if (!result.ok) return { fieldErrors: result.fieldErrors, values };
-  // The same for an email that already had an account (#6): nothing here may tell the two apart.
-  // Remember this browser, so the emailed link can sign it straight in. Only a random secret goes in the cookie.
-  (await cookies()).set(PENDING_COOKIE, result.pendingSecret, {
+  return toHoldingPage(result);
+}
+
+/** Remembers this browser, so the emailed link can sign it straight in. Only its data region and a random secret go in the cookie. */
+async function toHoldingPage({ email, pendingCookie }: { email: string; pendingCookie: string }): Promise<never> {
+  (await cookies()).set(PENDING_COOKIE, pendingCookie, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
-    maxAge: 24 * 60 * 60,
+    maxAge: SIGNING_UP_BROWSER_MS / 1000,
     path: "/",
   });
-  redirect(`/check-email?email=${encodeURIComponent(result.email)}`);
+  redirect(`/check-email?email=${encodeURIComponent(email)}`);
 }
 
 /** The sign-up form's live check of the workspace address: why it can't be used, or null if it's free. */
 export async function checkAddressAction(address: string): Promise<{ error: string | null }> {
   const problem = checkAddress(address);
   if (problem) return { error: problem };
-  return { error: (await addressAvailability(await getDb(), address)) === "taken" ? TAKEN : null };
+  return { error: (await addressAvailability(await getMainDb(), address)) === "taken" ? TAKEN : null };
 }
 
 export type SignInState = { error: string | null; locked?: boolean; tooManyTries?: boolean; email: string };
@@ -62,14 +68,21 @@ export type SignInState = { error: string | null; locked?: boolean; tooManyTries
 export async function signInAction(_prev: SignInState, formData: FormData): Promise<SignInState> {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
+  const ticket = ticketAsked(formData.get("ticket"));
   if (!email || !password) return { error: "Enter your email and password", email };
   // Only this workspace's own staff, at its subdomain (#78).
   const site = await currentSite();
   if (site.kind !== "workspace") redirect("/sign-in");
   // The workspace moved while this page was open (#152): on to its sign-in page, rather than a wrong password.
-  const current = await helpdeskAt(await getDb(), site.subdomain);
-  if (current && current !== site.subdomain) return openSignIn(current, { email });
-  const result = await signIn({ auth: await getAuth(), headers: await headers(), db: await getDb(), subdomain: site.subdomain }, { email, password });
+  const main = await getMainDb();
+  const current = await helpdeskAt(main, site.subdomain);
+  if (current && current !== site.subdomain) return openSignIn(current, { email, ...(ticket && { ticket }) });
+  const workspace = await staffWorkspaceHere();
+  const staffAuth = workspace && (await getStaffAuth(workspace));
+  const result = await signIn(
+    { regionDbs: getRegionDb, main, staffAuth, subdomain: site.subdomain, headers: await headers() },
+    { email, password },
+  );
   if (!result.ok) {
     // Locked (#11): the form says so and offers a password reset.
     if (result.error === "locked") return { error: null, locked: true, email };
@@ -77,31 +90,30 @@ export async function signInAction(_prev: SignInState, formData: FormData): Prom
     if (result.error === "too-many") return { error: null, tooManyTries: true, email };
     return { error: "Email or password is wrong", email };
   }
-  // The password was right, so a session is open. Until verified it reaches only the holding page.
-  redirect(result.verified ? "/inbox" : `/check-email?email=${encodeURIComponent(email)}`);
+  if (!result.verified) return toHoldingPage({ email, pendingCookie: result.pendingCookie });
+  redirect(afterSignIn(ticket));
 }
 
 export type ChooseSubdomainState = { subdomain: string; error?: string };
 
-/** "Sign in" on the root site (#78): on to the subdomain's sign-in page, with an email known from a link kept. */
+/** "Sign in" on the root site (#78): on to the subdomain's sign-in page, with an email or a ticket known from a link kept. */
 export async function chooseSubdomainAction(_prev: ChooseSubdomainState, formData: FormData): Promise<ChooseSubdomainState> {
   const subdomain = String(formData.get("subdomain") ?? "").trim().toLowerCase();
   const email = String(formData.get("email") ?? "").trim();
-  if (!(await helpdeskExists(await getDb(), subdomain))) return { subdomain, error: NO_HELPDESK };
-  return openSignIn(subdomain, email ? { email } : {});
+  if (!(await helpdeskExists(await getMainDb(), subdomain))) return { subdomain, error: NO_HELPDESK };
+  const ticket = ticketAsked(formData.get("ticket"));
+  return openSignIn(subdomain, { ...(email && { email }), ...(ticket && { ticket }) });
 }
 
 /** On a preview: forget the remembered workspace, to choose another. Signs out of it too. */
 export async function forgetPreviewWorkspaceAction(): Promise<void> {
-  await (await getAuth()).api.signOut({ headers: await headers() }).catch(() => undefined);
+  await signOutHere();
   (await cookies()).delete(PREVIEW_WORKSPACE_COOKIE);
   redirect("/sign-in");
 }
 
 export async function signOutAction(): Promise<void> {
-  const auth = await getAuth();
-  await auth.api.signOut({ headers: await headers() }).catch(() => undefined);
-  (await cookies()).delete(PENDING_COOKIE);
+  await signOutHere();
   redirect("/sign-in");
 }
 
@@ -111,19 +123,17 @@ export async function signOutAction(): Promise<void> {
  */
 export type ResendState = { state: ResendStatus["state"]; until?: string; sent?: boolean; tooManyTries?: boolean };
 
-/** The holding page's dependencies, with the client's IP address for the per-IP limit (#45). */
-async function holdingPageDeps() {
-  const auth = await getAuth();
-  return { auth, db: await getDb(), mailer: createMailer(), ip: requestIp(auth, await headers()) };
+/** The holding page's dependencies in its sign-up's data region, with the client's IP address for the per-IP limit (#45). */
+async function holdingPageDeps({ region }: { region: string }) {
+  return { db: await getRegionDb(region), region, mailer: createMailer(), ip: requestIp(await headers()) };
 }
 
 export async function resendVerificationAction(): Promise<ResendState> {
-  const person = await holdingPagePerson();
+  const signUp = await waitingSignUp();
   // Verified meanwhile, or signed out in another tab: the inbox sends them where they now belong.
-  if (!person) redirect("/inbox");
-  // To the address the page shows, under that address's wait and limit: "You already have an account" when it has
-  // one (#6, #42).
-  const result = await resendFromHoldingPage(await holdingPageDeps(), person);
+  if (!signUp) redirect("/inbox");
+  // To the address the page shows, under that address's wait and limit.
+  const result = await resendFromHoldingPage(await holdingPageDeps(signUp), signUp.id);
   switch (result.status) {
     case "verified":
       redirect("/inbox");
@@ -143,10 +153,10 @@ export type ChangeEmailState = { email: string; error?: string; tooManyTries?: b
 /** The change-email page (#42). On success, back to the holding page, which shows the new address. */
 export async function changeEmailAction(_prev: ChangeEmailState, formData: FormData): Promise<ChangeEmailState> {
   const email = String(formData.get("email") ?? "");
-  const person = await holdingPagePerson();
+  const signUp = await waitingSignUp();
   // Signed out meanwhile: the holding page sends them to sign in. Verified: on to the inbox.
-  if (!person) redirect("/check-email");
-  const result = await changeEmail(await holdingPageDeps(), person, { email });
+  if (!signUp) redirect("/check-email");
+  const result = await changeEmail(await holdingPageDeps(signUp), signUp.id, { email });
   if (result.ok) redirect(`/check-email?email=${encodeURIComponent(result.email)}`);
   // Too many presses from this IP (#45): the form says so and keeps what was typed.
   if ("reason" in result && result.reason === "too-many") return { email, tooManyTries: true };
@@ -159,7 +169,8 @@ export type ForgotPasswordState = { sent: boolean; email: string; error?: string
 
 export async function forgotPasswordAction(_prev: ForgotPasswordState, formData: FormData): Promise<ForgotPasswordState> {
   const email = String(formData.get("email") ?? "");
-  const result = await requestPasswordReset({ auth: await getAuth() }, { email });
+  const workspace = await staffWorkspaceHere();
+  const result = await requestPasswordReset({ auth: workspace && (await getStaffAuth(workspace)) }, { email });
   if (!result.ok) return { sent: false, email, error: result.fieldErrors.email };
   return { sent: true, email };
 }
@@ -169,9 +180,8 @@ export type SubdomainReminderState = { email: string; answered?: boolean; error?
 
 export async function subdomainReminderAction(_prev: SubdomainReminderState, formData: FormData): Promise<SubdomainReminderState> {
   const email = String(formData.get("email") ?? "");
-  const auth = await getAuth();
   const result = await sendSubdomainReminder(
-    { db: await getDb(), mailer: createMailer(), ip: requestIp(auth, await headers()) },
+    { regionDbs: getRegionDb, main: await getMainDb(), mailer: createMailer(), ip: requestIp(await headers()) },
     { email },
   );
   if (result.ok) return { email, answered: true };
@@ -182,14 +192,16 @@ export async function subdomainReminderAction(_prev: SubdomainReminderState, for
 export type ResetPasswordState = { error?: string };
 
 export async function resetPasswordAction(_prev: ResetPasswordState, formData: FormData): Promise<ResetPasswordState> {
+  const workspace = await staffWorkspaceHere();
+  if (!workspace) redirect("/reset-password?error=invalid-link");
   const result = await resetPassword(
-    { auth: await getAuth(), db: await getDb(), headers: await headers() },
+    { auth: await getStaffAuth(workspace), db: workspace.db, headers: await headers() },
     { token: String(formData.get("token") ?? ""), password: String(formData.get("password") ?? "") },
   );
   if (!result.ok) {
     if ("reason" in result) redirect("/reset-password?error=invalid-link");
     return { error: result.fieldErrors.password };
   }
-  // Signed in. Unverified accounts still land on the holding page.
-  redirect(result.verified ? "/inbox" : `/check-email?email=${encodeURIComponent(result.email)}`);
+  // Signed in.
+  redirect("/inbox");
 }

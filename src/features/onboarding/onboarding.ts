@@ -3,8 +3,9 @@
 // that hasn't finished it goes through it once, including those from before #77.
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import type { Db } from "@/db/client";
-import { member, organization, user } from "@/db/schema";
+import { settings, user } from "@/db/workspace-schema";
+import type { WorkspaceDb } from "@/db/workspaces";
+import { settingsOf } from "@/features/workspaces/workspaces";
 import { parsePhone } from "@/lib/phone";
 
 export type Step = "name" | "phone" | "team-size";
@@ -33,55 +34,42 @@ export type Onboarding = {
   workspaceName: string;
 };
 
-async function load(db: Db, userId: string) {
-  const [found] = await db
+/** The person and their workspace's name and team size, both in the workspace's own database (#214, #215). */
+async function load(db: WorkspaceDb, userId: string) {
+  const [person] = await db
     .select({
       firstName: user.firstName,
       surname: user.surname,
       phone: user.phone,
       phoneAnswered: user.phoneAnswered,
       onboardedAt: user.onboardedAt,
-      role: member.role,
-      workspaceId: organization.id,
-      workspaceName: organization.name,
-      teamSize: organization.teamSize,
+      role: user.role,
     })
     .from(user)
-    // Left joins: someone with no workspace (a sign-up whose membership was never written) still gets the name and
-    // phone steps, rather than an error on every page.
-    .leftJoin(member, eq(member.userId, user.id))
-    .leftJoin(organization, eq(organization.id, member.organizationId))
-    .where(eq(user.id, userId))
-    .limit(1);
-  if (!found) throw new Error(`Person ${userId} not found.`);
-  return found;
+    .where(eq(user.id, userId));
+  if (!person) throw new Error(`Person ${userId} not found.`);
+  return { ...person, workspace: await settingsOf(db) };
 }
 
-export async function getOnboarding(db: Db, userId: string): Promise<Onboarding> {
+export async function getOnboarding(db: WorkspaceDb, userId: string): Promise<Onboarding> {
   const found = await load(db, userId);
   const owner = found.role === "owner";
   const steps: Step[] = owner ? ["name", "phone", "team-size"] : ["name", "phone"];
   const unfinished = (step: Step) =>
-    step === "name" ? !found.firstName || !found.surname : step === "phone" ? !found.phoneAnswered : !found.teamSize;
+    step === "name" ? !found.firstName || !found.surname : step === "phone" ? !found.phoneAnswered : !found.workspace.teamSize;
   return {
     steps,
     next: found.onboardedAt ? null : (steps.find(unfinished) ?? null),
-    answers: { firstName: found.firstName ?? "", surname: found.surname ?? "", phone: found.phone, teamSize: found.teamSize },
-    workspaceName: found.workspaceName ?? "",
+    answers: { firstName: found.firstName ?? "", surname: found.surname ?? "", phone: found.phone, teamSize: found.workspace.teamSize },
+    workspaceName: found.workspace.name,
   };
-}
-
-/** Whether the app is open to this person: true once they finished onboarding, and from then on. */
-export async function isOnboarded(db: Db, userId: string): Promise<boolean> {
-  const [found] = await db.select({ onboardedAt: user.onboardedAt }).from(user).where(eq(user.id, userId)).limit(1);
-  return Boolean(found?.onboardedAt);
 }
 
 /**
  * Marks onboarding finished once no step is left. Only ever set once, and true only for the request that set it: what
  * happens once on finishing (the owner's sample ticket, #90) goes by this.
  */
-async function finishIfDone(db: Db, userId: string): Promise<boolean> {
+async function finishIfDone(db: WorkspaceDb, userId: string): Promise<boolean> {
   if ((await getOnboarding(db, userId)).next) return false;
   const set = await db
     .update(user)
@@ -113,7 +101,7 @@ export function parseNames(
 }
 
 export async function saveName(
-  db: Db,
+  db: WorkspaceDb,
   userId: string,
   raw: { firstName: string; surname: string },
 ): Promise<Saved | { ok: false; fieldErrors: NameErrors }> {
@@ -129,7 +117,7 @@ export async function saveName(
 
 /** An empty number (Skip, or Next with nothing typed) answers the step and saves no phone. */
 export async function savePhone(
-  db: Db,
+  db: WorkspaceDb,
   userId: string,
   raw: { country: string; number: string },
 ): Promise<Saved | { ok: false; error: string }> {
@@ -143,10 +131,10 @@ export async function savePhone(
  * The owner's answer, kept on the workspace for the operator. Refused for anyone else, for any other value, and once
  * onboarding is finished: it is never changeable in the app.
  */
-export async function saveTeamSize(db: Db, userId: string, teamSize: string): Promise<Saved | { ok: false }> {
+export async function saveTeamSize(db: WorkspaceDb, userId: string, teamSize: string): Promise<Saved | { ok: false }> {
   if (!TEAM_SIZES.some((size) => size.value === teamSize)) return { ok: false };
   const found = await load(db, userId);
-  if (found.role !== "owner" || !found.workspaceId || found.onboardedAt) return { ok: false };
-  await db.update(organization).set({ teamSize }).where(eq(organization.id, found.workspaceId));
+  if (found.role !== "owner" || found.onboardedAt) return { ok: false };
+  await db.update(settings).set({ teamSize });
   return { ok: true, finished: await finishIfDone(db, userId) };
 }

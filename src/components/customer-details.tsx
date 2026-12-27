@@ -8,7 +8,8 @@ import { saveCustomerAction, type CustomerDetailsState, type NewCustomerValues }
 import { Icon } from "./icon";
 import { useMenu } from "./menu";
 import { PhoneField, type PhoneCountry } from "./phone-field";
-import { Field, linkClass, SubmitButton } from "./ui";
+import { Field } from "./fields";
+import { linkClass, SubmitButton } from "./ui";
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
 const itemClass = `flex h-10 w-full items-center rounded-lg px-3 text-left text-sm font-semibold text-ink hover:bg-selected-row focus-visible:bg-selected-row ${focusRing} max-md:h-11`;
@@ -113,6 +114,7 @@ export function CustomerDetailsForm({ id, values, countries }: { id: string; val
         />
         <PhoneField
           label="Phone"
+          id={`${formId}-number`}
           optional
           countries={countries}
           country={state.values.country}

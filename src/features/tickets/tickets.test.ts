@@ -1,11 +1,11 @@
-// Tickets (#84, baseline §1d) against real Postgres: PGlite in memory for the accounts database and for each
+// Tickets (#84, baseline §1d) against real Postgres: PGlite in memory for the main database and for each
 // workspace's own database, as the app makes them (ADR-0002). No mocks.
 import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
-import { member, organization, user } from "@/db/schema";
+import { createPgliteMainDb, type MainDb } from "@/db/client";
 import { customer, message, ticket, ticketCounter, ticketEvent } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
+import { makeWorkspace } from "@/test/workspaces";
 import {
   addMessage,
   changeCustomer,
@@ -35,31 +35,20 @@ import {
 import { inboxHref, inboxView } from "./inbox-view";
 import { statusChoices } from "./labels";
 
-let accounts: Db;
+let main: MainDb;
 let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
 let staff: StaffMember[];
 
 beforeEach(async () => {
-  accounts = await createPgliteDb("memory://");
-  await accounts.insert(organization).values([
-    { id: "w-acme", name: "Acme", slug: "acme" },
-    { id: "w-bolt", name: "Bolt", slug: "bolt" },
-  ]);
-  await accounts.insert(user).values([
+  main = await createPgliteMainDb("memory://");
+  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [
     { id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" },
-    { id: "u-ben", name: "Ben Ode", email: "ben@example.com", firstName: "Ben", surname: "Ode" },
-    { id: "u-bolt", name: "Bo Lt", email: "bo@example.com", firstName: "Bo", surname: "Lt" },
+    { id: "u-ben", name: "Ben Ode", email: "ben@example.com", firstName: "Ben", surname: "Ode", role: "member" },
   ]);
-  await accounts.insert(member).values([
-    { id: "m-1", organizationId: "w-acme", userId: "u-aisha", role: "owner" },
-    { id: "m-2", organizationId: "w-acme", userId: "u-ben", role: "member" },
-    { id: "m-3", organizationId: "w-bolt", userId: "u-bolt", role: "owner" },
-  ]);
-  const workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
-  acme = await workspaces.open("w-acme");
-  bolt = await workspaces.open("w-bolt");
-  staff = await workspaceStaff(accounts, "w-acme");
+  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-bolt", name: "Bo Lt", email: "bo@example.com", firstName: "Bo", surname: "Lt" }]);
+  staff = await workspaceStaff(acme);
 });
 
 const blank: NewTicketInput = {
@@ -761,7 +750,7 @@ describe("deleting and restoring a ticket (#92)", () => {
     const [{ deletedAt }] = await acme.select({ deletedAt: ticket.deletedAt }).from(ticket);
     const goneAt = new Date(deletedAt!.getTime() + 30 * 24 * 60 * 60 * 1000);
     for (const [day, daysLeft] of [[0, 30], [1, 29], [29, 1]]) {
-      expect(await deletedTicket(acme, id, days(day)), `day ${day}`).toEqual({ id, number, daysLeft, goneAt });
+      expect(await deletedTicket(acme, id, days(day)), `day ${day}`).toEqual({ id, number, daysLeft, goneAt, spam: false, suspended: null });
       expect((await inboxList(acme, staff, { status: "deleted" }, days(day))).rows[0].goneAt, `day ${day}`).toEqual(goneAt);
     }
   });

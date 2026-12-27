@@ -2,14 +2,14 @@
 // holds them, with a mail service that records what it is given.
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
-import { organization } from "@/db/schema";
+import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "@/db/client";
 import { customer, heldMessage, outgoingEmail, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
 import { deleteTicket, getTicket } from "@/features/tickets/tickets";
 import { confirmRequest, sendRequest, type RequestDeps, type Submission } from "@/features/web-form/requests";
 import { sendReceipt } from "@/features/workspace-mail/workspace-mail";
 import type { Mail } from "@/lib/mailer";
+import { makeWorkspace } from "@/test/workspaces";
 import { deleteExpiredHeldMessages, deleteHeldMessage, heldList, openHeldMessage, ticketFromHeldMessage } from "./held-messages";
 
 const start = new Date("2026-12-24T09:00:00Z");
@@ -20,21 +20,19 @@ const after = (ms: number) => new Date(start.getTime() + ms);
 const priya = { staffId: "u-priya", role: "owner" };
 const agent = { staffId: "u-sam", role: "member" };
 
-let accounts: Db;
+let regionDb: RegionDb;
+let main: MainDb;
 let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
 let mails: Mail[];
 let deps: RequestDeps;
 
 beforeAll(async () => {
-  accounts = await createPgliteDb("memory://");
-  await accounts.insert(organization).values([
-    { id: "w-acme", name: "Acme", slug: "acme" },
-    { id: "w-bolt", name: "Bolt", slug: "bolt" },
-  ]);
-  const workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
-  acme = await workspaces.open("w-acme");
-  bolt = await workspaces.open("w-bolt");
+  regionDb = await createPgliteDb("memory://");
+  main = await createPgliteMainDb("memory://");
+  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" });
+  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
 });
 
 beforeEach(async () => {
@@ -43,7 +41,7 @@ beforeEach(async () => {
   }
   mails = [];
   deps = {
-    accounts,
+    regionDb,
     ip: null,
     botCheck: async () => "passed",
     db: acme,
@@ -175,7 +173,7 @@ describe("Make a ticket", () => {
     const { id, token } = await hold();
     const made = await ticketFromHeldMessage(acme, priya, id, now);
     const [{ id: ticketId }] = await tickets();
-    expect(made).toEqual({ ok: true, ticketId, receipt: { id: expect.any(String), attempt: 1 } });
+    expect(made).toEqual({ ok: true, ticketId, receipt: { id: expect.any(String), attempt: 1 }, news: { kind: "new_ticket", ticketId, by: "u-priya" } });
     if (made.ok) await sendReceipt(deps, made.receipt!);
 
     expect(await getTicket(acme, ticketId)).toMatchObject({
@@ -211,13 +209,13 @@ describe("Make a ticket", () => {
     const [{ id: ticketId }, ...others] = await tickets();
     expect(others).toEqual([]);
     expect([one, two]).toEqual([expect.objectContaining({ ok: true, ticketId }), expect.objectContaining({ ok: true, ticketId })]);
-    expect(await ticketFromHeldMessage(acme, priya, id, now)).toEqual({ ok: true, ticketId, receipt: null });
+    expect(await ticketFromHeldMessage(acme, priya, id, now)).toEqual({ ok: true, ticketId, receipt: null, news: null });
     expect(await acme.$count(outgoingEmail, eq(outgoingEmail.kind, "receipt"))).toBe(1);
   });
 
   it("makes nothing of a message that is deleted, past its days or another workspace's", async () => {
     const { id } = await hold();
-    const nothing = { ok: true, ticketId: null, receipt: null };
+    const nothing = { ok: true, ticketId: null, receipt: null, news: null };
     expect(await ticketFromHeldMessage(bolt, priya, id, now)).toEqual(nothing);
     expect(await ticketFromHeldMessage(acme, priya, id, after(7 * DAY))).toEqual(nothing);
     expect(await ticketFromHeldMessage(acme, priya, "nonsense", now)).toEqual(nothing);

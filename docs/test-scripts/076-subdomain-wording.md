@@ -18,12 +18,12 @@ Steps:
 Expected: Step 1 shows a field labelled "Subdomain", and nothing on the page says "workspace address". Step 2 shows
 "That subdomain is reserved". Step 3 shows "That subdomain is taken" and the red "Taken" pill.
 
-## TC-76-02 — A subdomain held by a sign-up with a known email is taken too, and the email wording is unchanged
+## TC-76-02 — A subdomain held by a second sign-up with one email is taken too, and the email wording is unchanged
 Type: Playwright
-Playwright: signing up with a known email holds the subdomain, and changing to a new address opens that workspace
+Playwright: one email signs up for two workspaces before verifying either, and each is its own
 
-Preconditions: A verified account on address K, last emailed more than a minute ago. Signed out, in a private window.
-(The Playwright test is TC-44-01's.)
+Preconditions: A sign-up with a fresh address K, whose emailed link you haven't opened. A private window.
+(The Playwright test is TC-216-01's.)
 
 Steps:
 1. Sign up with K, any password, workspace name qa-r{N}-tc7602 and subdomain qa-r{N}-tc7602.

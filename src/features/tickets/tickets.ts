@@ -3,8 +3,6 @@
 // tickets can't be reached: an ID from there simply isn't found.
 import { and, asc, count, desc, eq, gt, inArray, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import type { Db } from "@/db/client";
-import { member, user } from "@/db/schema";
 import {
   customer,
   message,
@@ -16,12 +14,13 @@ import {
   TICKET_STATUSES,
   type MESSAGE_KINDS,
   type TICKET_FIELDS,
+  user,
 } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { staffName } from "@/features/app-frame/staff-name";
 import { signInTime } from "@/features/auth/sign-in-audit";
 import { customerName, isId, NAME_MAX } from "@/features/customers/customers";
-import { SAMPLE_CUSTOMER_EMAIL } from "@/features/customers/sample-customer";
+import { isSampleCustomer, SAMPLE_CUSTOMER_EMAIL } from "@/features/customers/sample-customer";
 import { recordReplyEmail, replyDeliveries, type Delivery, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
 import { askedPage, inboxView, type InboxSort, type TicketsView } from "./inbox-view";
 import { statusChoices, type TicketPriority, type TicketStatus } from "./labels";
@@ -39,12 +38,10 @@ export type MessageKind = (typeof MESSAGE_KINDS)[number];
 export type StaffMember = { id: string; name: string };
 
 /** The workspace's staff, by name: until Release 4 only its owner. */
-export async function workspaceStaff(accounts: Db, workspaceId: string): Promise<StaffMember[]> {
-  const rows = await accounts
+export async function workspaceStaff(db: WorkspaceDb): Promise<StaffMember[]> {
+  const rows = await db
     .select({ id: user.id, email: user.email, firstName: user.firstName, surname: user.surname })
-    .from(member)
-    .innerJoin(user, eq(member.userId, user.id))
-    .where(eq(member.organizationId, workspaceId));
+    .from(user);
   return rows
     .map((row) => ({ id: row.id, name: staffName(row) }))
     .sort((a, b) => a.name.localeCompare(b.name, "en-GB", { sensitivity: "base" }) || a.id.localeCompare(b.id));
@@ -276,20 +273,21 @@ const REOPENED: TicketStatus[] = ["pending", "on_hold", "solved"];
 
 /**
  * Adds a customer's emailed reply to their ticket (#149): the message, the ticket's updated time and, when it was
- * Pending, On-hold or Solved, Open with a history line, all at the same time. The assignee stays. False, with nothing
+ * Pending, On-hold or Solved, Open with a history line, all at the same time. The assignee stays. Returns the message's
+ * ID, or null, with nothing
  * written, when it can't join after all: the ticket was deleted or moved to another customer meanwhile. Call it in a
  * transaction.
  */
-export async function addCustomerReply(tx: Writing, id: string, email: { address: string; body: string; mailMessageId: string }): Promise<boolean> {
+export async function addCustomerReply(tx: Writing, id: string, email: { address: string; body: string; mailMessageId: string }): Promise<string | null> {
   const [current] = await tx
     .select({ status: ticket.status, deletedAt: ticket.deletedAt, customerId: ticket.customerId })
     .from(ticket)
     .where(eq(ticket.id, id))
     .for("update");
-  if (!current || current.deletedAt) return false;
+  if (!current || current.deletedAt) return null;
   // Read after the lock, as in addMessage.
   const from = await customerWithEmail(tx, email.address);
-  if (from?.id !== current.customerId) return false;
+  if (from?.id !== current.customerId) return null;
 
   const reopens = REOPENED.includes(current.status);
   await tx
@@ -297,7 +295,10 @@ export async function addCustomerReply(tx: Writing, id: string, email: { address
     .set({ ...(reopens && { status: "open" }), updatedAt: sql`clock_timestamp()` })
     .where(eq(ticket.id, id));
   const createdAt = sql`(select ${ticket.updatedAt} from ${ticket} where ${ticket.id} = ${id})`;
-  await tx.insert(message).values({ ticketId: id, customerId: from.id, body: email.body, mailMessageId: email.mailMessageId, createdAt });
+  const [added] = await tx
+    .insert(message)
+    .values({ ticketId: id, customerId: from.id, body: email.body, mailMessageId: email.mailMessageId, createdAt })
+    .returning({ id: message.id });
   if (reopens) {
     await tx.insert(ticketEvent).values({
       ticketId: id,
@@ -309,23 +310,23 @@ export async function addCustomerReply(tx: Writing, id: string, email: { address
       createdAt,
     });
   }
-  return true;
+  return added.id;
 }
 
 /**
  * Brings a ticket back when a reply on it couldn't be delivered (#151): its updated time moves and, when it was Pending,
  * On-hold or Solved, it is Open with a history line, at the same time. The assignee stays. A deleted ticket stays as it is
- * (owner, 25 Dec 2026). Call it in a transaction.
+ * (owner, 25 Dec 2026). Returns whether it made the ticket Open, or null for a deleted one. Call it in a transaction.
  */
-export async function reopenUndelivered(tx: Writing, id: string): Promise<void> {
+export async function reopenUndelivered(tx: Writing, id: string): Promise<{ reopened: boolean } | null> {
   const [current] = await tx.select({ status: ticket.status, deletedAt: ticket.deletedAt }).from(ticket).where(eq(ticket.id, id)).for("update");
-  if (!current || current.deletedAt) return;
+  if (!current || current.deletedAt) return null;
   const reopens = REOPENED.includes(current.status);
   await tx
     .update(ticket)
     .set({ ...(reopens && { status: "open" }), updatedAt: sql`clock_timestamp()` })
     .where(eq(ticket.id, id));
-  if (!reopens) return;
+  if (!reopens) return { reopened: false };
   await tx.insert(ticketEvent).values({
     ticketId: id,
     kind: "undelivered",
@@ -334,6 +335,7 @@ export async function reopenUndelivered(tx: Writing, id: string): Promise<void> 
     toValue: "open",
     createdAt: sql`(select ${ticket.updatedAt} from ${ticket} where ${ticket.id} = ${id})`,
   });
+  return { reopened: true };
 }
 
 /** The sample ticket (#90, baseline §1e), word for word. Its message: owner, 23 Dec 2026. */
@@ -517,7 +519,7 @@ export async function changeCustomer(db: WorkspaceDb, by: { staffId: string }, i
 export type NewMessage = { kind: "reply"; body: string; status: string } | { kind: "note"; body: string };
 
 export type AddMessageResult =
-  /** email: a public reply's, saved with it and now to be sent (sendReply). None for a note, or the sample customer. */
+  /** email: a public reply's, saved with it and now to be sent (sendReply). None for a note, or the sample or a suspended customer. */
   | { ok: true; email?: EmailToSend }
   /** Refused in place: the text, or because the ticket was deleted meanwhile, so what was typed is kept. */
   | { ok: false; error: string }
@@ -569,8 +571,11 @@ export async function addMessage(
     let email: EmailToSend | null = null;
     if (input.kind === "reply") {
       // Read after the lock, not joined to it: a join finds nothing if the ticket's customer changed while this waited.
-      const [{ to }] = await tx.select({ to: customer.email }).from(customer).where(eq(customer.id, current.customerId));
-      email = await recordReplyEmail(tx, { ticketId: id, messageId: added.id, to }, now);
+      const [{ to, suspendedAt }] = await tx
+        .select({ to: customer.email, suspendedAt: customer.suspendedAt })
+        .from(customer)
+        .where(eq(customer.id, current.customerId));
+      email = await recordReplyEmail(tx, { ticketId: id, messageId: added.id, to, suspended: suspendedAt !== null }, now);
     }
     if (status !== current.status) {
       await tx.insert(ticketEvent).values({
@@ -614,7 +619,7 @@ export type DeleteResult = { ok: true } | { ok: false; status: 403 | 404 };
 export const deleteTicket = (db: WorkspaceDb, by: { staffId: string; role: string }, id: string) => setDeleted(db, by, id, true);
 
 /**
- * Undo and Restore: puts a deleted ticket back as it was, with a "restored" line. One that isn't deleted stays as it
+ * Restore: puts a deleted ticket back as it was, with a "restored" line. One that isn't deleted stays as it
  * is; one whose 30 days are up isn't found, whether or not the daily job has erased it yet.
  */
 export const restoreTicket = (db: WorkspaceDb, by: { staffId: string; role: string }, id: string, now = new Date()) =>
@@ -629,21 +634,36 @@ async function setDeleted(
 ): Promise<DeleteResult> {
   if (by.role !== "owner") return { ok: false, status: 403 };
   if (!isId(id)) return { ok: false, status: 404 };
-  return db.transaction(async (tx) => {
-    const [current] = await tx.select({ deletedAt: ticket.deletedAt }).from(ticket).where(eq(ticket.id, id)).for("update");
-    if (!current || (current.deletedAt && current.deletedAt <= goneIfDeletedBy(now))) return { ok: false as const, status: 404 as const };
-    if (Boolean(current.deletedAt) === deleted) return { ok: true as const };
-    // As in changeTicket: the clock now, after the lock.
-    const [line] = await tx
-      .insert(ticketEvent)
-      .values({ ticketId: id, actorId: by.staffId, kind: deleted ? "deleted" : "restored", createdAt: sql`clock_timestamp()` })
-      .returning({ at: ticketEvent.createdAt });
-    await tx
-      .update(ticket)
-      .set({ deletedAt: deleted ? line.at : null })
-      .where(eq(ticket.id, id));
-    return { ok: true as const };
-  });
+  const found = await db.transaction((tx) => setDeletedIn(tx, by, id, deleted ? "deleted" : "restored", now));
+  return found ? { ok: true } : { ok: false, status: 404 };
+}
+
+/**
+ * Deletes or restores a ticket in the caller's transaction, with this history line, once the caller has checked that `by`
+ * may. before, after: when it was deleted, or null, before and after this; the same when there was nothing to do. Null for
+ * a ticket that isn't here or is gone for good.
+ */
+export async function setDeletedIn(
+  tx: Writing,
+  by: { staffId: string },
+  id: string,
+  kind: "deleted" | "marked_as_spam" | "restored",
+  now = new Date(),
+): Promise<{ customerId: string; before: Date | null; after: Date | null } | null> {
+  const [current] = await tx.select({ deletedAt: ticket.deletedAt, customerId: ticket.customerId }).from(ticket).where(eq(ticket.id, id)).for("update");
+  if (!current || (current.deletedAt && current.deletedAt <= goneIfDeletedBy(now))) return null;
+  const { customerId, deletedAt: before } = current;
+  if ((before === null) === (kind === "restored")) return { customerId, before, after: before };
+  // As in changeTicket: the clock now, after the lock. But always later than a suspension the customer already has, even
+  // one from this same millisecond: the same time means that this suspended them (suspendedWith).
+  const suspendedAt = sql`(select ${customer.suspendedAt} from ${customer} where ${customer.id} = ${customerId})`;
+  const [line] = await tx
+    .insert(ticketEvent)
+    .values({ ticketId: id, actorId: by.staffId, kind, createdAt: sql`greatest(clock_timestamp(), ${suspendedAt} + interval '1 millisecond')` })
+    .returning({ at: ticketEvent.createdAt });
+  const after = kind === "restored" ? null : line.at;
+  await tx.update(ticket).set({ deletedAt: after }).where(eq(ticket.id, id));
+  return { customerId, before, after };
 }
 
 /**
@@ -660,15 +680,37 @@ export async function eraseDeletedTickets(db: WorkspaceDb, now = new Date()): Pr
   return erased.length;
 }
 
-/** A deleted ticket, as the alert bar names it. */
-export type DeletedTicket = { id: string; number: number; daysLeft: number; goneAt: Date };
+/** Whether a deleted ticket was deleted by "Mark as spam" (#187): the last line that deleted it says so. */
+const deletedAsSpam = sql<boolean>`coalesce((
+  select ${ticketEvent.kind} from ${ticketEvent}
+  where ${ticketEvent.ticketId} = ${ticket.id} and ${ticketEvent.kind} in ('deleted', 'marked_as_spam')
+  order by ${ticketEvent.seq} desc limit 1
+) = 'marked_as_spam', false)`;
+
+/**
+ * Whether marking this deleted ticket as spam is what suspended its customer (#187), and still does: markAsSpam gives both
+ * the same time, and setDeletedIn and suspendCustomer see to it that a suspension from before, or a later one, has another.
+ */
+export const suspendedWith = (deletedAt: Date | null, suspendedAt: Date | null) => deletedAt !== null && deletedAt.getTime() === suspendedAt?.getTime();
+
+/**
+ * A deleted ticket, as the alert bar names it. spam: "Mark as spam" deleted it (#187). suspended: what its customer is
+ * called when that suspended them, and they still are; null otherwise.
+ */
+export type DeletedTicket = { id: string; number: number; daysLeft: number; goneAt: Date; spam: boolean; suspended: string | null };
 
 /** The deleted ticket with this ID, for the bar with Undo at its address; null for one that isn't deleted, isn't here or is gone for good. */
 export async function deletedTicket(db: WorkspaceDb, id: string, now = new Date()): Promise<DeletedTicket | null> {
   if (!isId(id)) return null;
-  const [found] = await db.select({ number: ticket.number, deletedAt: ticket.deletedAt }).from(ticket).where(eq(ticket.id, id));
+  const [found] = await db
+    .select({ number: ticket.number, deletedAt: ticket.deletedAt, spam: deletedAsSpam, customer: { name: customer.name, email: customer.email, suspendedAt: customer.suspendedAt } })
+    .from(ticket)
+    .innerJoin(customer, eq(ticket.customerId, customer.id))
+    .where(eq(ticket.id, id));
   if (!found?.deletedAt || found.deletedAt <= goneIfDeletedBy(now)) return null;
-  return { id, number: found.number, daysLeft: daysLeft(found.deletedAt, now), goneAt: goneAt(found.deletedAt) };
+  const { number, deletedAt, spam } = found;
+  const suspended = spam && suspendedWith(deletedAt, found.customer.suspendedAt) ? customerName(found.customer) : null;
+  return { id, number, daysLeft: daysLeft(deletedAt, now), goneAt: goneAt(deletedAt), spam, suspended };
 }
 
 export type InboxRow = {
@@ -684,8 +726,8 @@ export type InboxRow = {
 
 /** A page of the inbox, as the list pane shows it. */
 export type InboxList = TicketsView & {
-  /** goneAt: when a deleted ticket is deleted for good; null for one that isn't deleted. */
-  rows: (InboxRow & { goneAt: Date | null })[];
+  /** goneAt: when a deleted ticket is deleted for good; null for one that isn't deleted. spam: "Mark as spam" deleted it (#187). */
+  rows: (InboxRow & { goneAt: Date | null; spam: boolean })[];
   page: number;
   /** "1–50 of 64": the first and last row's place on this page, and how many the status has. 0 when there are none. */
   from: number;
@@ -717,7 +759,7 @@ function inboxOrder(sort: InboxSort, staff: StaffMember[]) {
     case "status":
       return asc(placeIn(ticket.status, TICKET_STATUSES));
     case "assignee": {
-      // Staff are in the accounts database, so their order by name comes with the question: Unassigned, then each
+      // An order by the name shown (staffName), which comes with the question: Unassigned, then each
       // staff member A to Z, then anyone no longer on the staff.
       const places = staff.map((member, i) => sql`when ${ticket.assigneeId} = ${member.id} then ${i + 1}`);
       return asc(sql`case when ${ticket.assigneeId} is null then 0 ${sql.join(places, sql` `)} else ${staff.length + 1} end`);
@@ -760,6 +802,7 @@ export async function inboxList(
       assigneeId: ticket.assigneeId,
       updatedAt: ticket.updatedAt,
       deletedAt: ticket.deletedAt,
+      spam: view.status === "deleted" ? deletedAsSpam : sql<boolean>`false`,
       customer: { name: customer.name, email: customer.email },
     })
     .from(ticket)
@@ -795,7 +838,7 @@ export type ThreadEntry =
    */
   | { kind: "message"; type: MessageKind; id: string; body: string; addedBy: string | null; at: Date; delivery: Delivery | null; byEmail: boolean }
   | { kind: "created"; id: string; actorId: string | null; customer: string | null; at: Date }
-  | { kind: "deleted" | "restored" | "let_through"; id: string; actorId: string | null; at: Date }
+  | { kind: "deleted" | "marked_as_spam" | "restored" | "let_through"; id: string; actorId: string | null; at: Date }
   /** The customer's email answered this other ticket, but couldn't join it (#149). Its ID is null once it is gone for good. */
   | { kind: "in_reply_to"; id: string; customer: string; ticket: { number: number; id: string | null }; at: Date }
   /** A reply couldn't be delivered, which changed the ticket's status (#151). */
@@ -807,7 +850,7 @@ export type ThreadEntry =
   | { kind: "changed"; id: string; actorId: string | null; customer: string | null; field: TicketField; from: string | null; to: string | null; at: Date };
 
 export type OpenTicket = typeof ticket.$inferSelect & {
-  customer: { id: string; name: string | null; email: string; phone: string | null };
+  customer: { id: string; name: string | null; email: string; phone: string | null; suspendedAt: Date | null };
   thread: ThreadEntry[];
 };
 
@@ -815,7 +858,7 @@ export type OpenTicket = typeof ticket.$inferSelect & {
 export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): Promise<OpenTicket | null> {
   if (!isId(id)) return null;
   const [found] = await db
-    .select({ ticket, customer: { id: customer.id, name: customer.name, email: customer.email, phone: customer.phone } })
+    .select({ ticket, customer: { id: customer.id, name: customer.name, email: customer.email, phone: customer.phone, suspendedAt: customer.suspendedAt } })
     .from(ticket)
     .innerJoin(customer, eq(ticket.customerId, customer.id))
     .where(and(eq(ticket.id, id), isNull(ticket.deletedAt)));
@@ -891,11 +934,17 @@ export type ThreadMessage = Extract<ThreadEntry, { kind: "message" }>;
 /** What "Reply to a sample ticket" shows of the sample ticket: who wrote, and their message as its thread has it. */
 export type SampleToReply = { id: string; customer: string; message: ThreadMessage };
 
+/** Whether this is the sample ticket (#90): the one ChatNow itself made. */
+const isSampleTicket = ({ source, createdBy }: Pick<OpenTicket, "source" | "createdBy">) => source === "staff" && createdBy === null;
+
+/** Whether a ticket of this customer can be marked as spam (#187): not the sample ticket, whoever it was moved to, nor one of the sample customer's, who can't be suspended. */
+export const canBeSpam = (open: Pick<OpenTicket, "source" | "createdBy">, sender: { email: string }) => !isSampleTicket(open) && !isSampleCustomer(sender.email);
+
 /** The sample ticket with this ID, for its sheet (#90); null for any other ticket, or an ID this workspace hasn't got. */
 export async function sampleToReply(db: WorkspaceDb, id: string): Promise<SampleToReply | null> {
   const found = await getTicket(db, id);
   const message = found?.thread.find((entry) => entry.kind === "message");
-  if (!found || found.source !== "staff" || found.createdBy !== null || !message) return null;
+  if (!found || !isSampleTicket(found) || !message) return null;
   return { id: found.id, customer: customerName(found.customer), message };
 }
 

@@ -2,14 +2,15 @@
 // records what it is given and can be told to be down.
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
-import { member, organization, user, webFormSendByIp } from "@/db/schema";
-import { customer, heldMessage, outgoingEmail, ticket, ticketEvent } from "@/db/workspace-schema";
+import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "@/db/client";
+import { webFormSendByIp } from "@/db/schema";
+import { customer, heldMessage, outgoingEmail, settings, ticket, ticketEvent } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { addCustomer } from "@/features/customers/customers";
 import { addMessage, changeCustomer, eraseDeletedTickets, deleteTicket, getTicket, sampleToReply } from "@/features/tickets/tickets";
 import { emailsUsedToday, sendReceipt } from "@/features/workspace-mail/workspace-mail";
 import type { Mail } from "@/lib/mailer";
+import { makeWorkspace } from "@/test/workspaces";
 import type { BotCheckResult } from "./bot-check";
 import { asksForPhone, confirmRequest, saveRequestPhone, sendLateConfirmEmails, sendRequest, type RequestDeps, type Submission } from "./requests";
 
@@ -18,7 +19,8 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const after = (ms: number) => new Date(start.getTime() + ms);
 
-let accounts: Db;
+let regionDb: RegionDb;
+let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
@@ -31,16 +33,13 @@ let botCheck: BotCheckResult;
 let checked: string[];
 
 beforeAll(async () => {
-  accounts = await createPgliteDb("memory://");
-  await accounts.insert(organization).values([
-    { id: "w-acme", name: "Acme", slug: "acme" },
-    { id: "w-bolt", name: "Bolt", slug: "bolt" },
+  regionDb = await createPgliteDb("memory://");
+  main = await createPgliteMainDb("memory://");
+  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [
+    { id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" },
   ]);
-  await accounts.insert(user).values({ id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" });
-  await accounts.insert(member).values({ id: "m-1", organizationId: "w-acme", userId: "u-aisha", role: "owner" });
-  workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
-  acme = await workspaces.open("w-acme");
-  bolt = await workspaces.open("w-bolt");
+  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
 });
 
 beforeEach(async () => {
@@ -48,13 +47,13 @@ beforeEach(async () => {
   for (const db of [acme, bolt]) {
     await db.execute(sql`truncate customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
   }
-  await accounts.delete(webFormSendByIp);
+  await regionDb.delete(webFormSendByIp);
   mails = [];
   down = false;
   botCheck = "passed";
   checked = [];
   deps = {
-    accounts,
+    regionDb,
     ip: null,
     botCheck: async (token) => {
       checked.push(token);
@@ -121,11 +120,11 @@ describe("the sender name and the \"Powered by ChatNow\" switch of Settings, Ema
     down = true;
     await sendRequest(deps, tom, start);
     down = false;
-    await accounts.update(organization).set(saved).where(eq(organization.id, "w-acme"));
+    await acme.update(settings).set(saved);
     try {
-      expect(await sendLateConfirmEmails({ ...deps, workspaces }, after(DAY))).toBe(1);
+      expect(await sendLateConfirmEmails({ ...deps, main, workspaces }, after(DAY))).toBe(1);
     } finally {
-      await accounts.update(organization).set({ senderName: null, poweredByOnEmails: true }).where(eq(organization.id, "w-acme"));
+      await acme.update(settings).set({ senderName: null, poweredByOnEmails: true });
     }
     expect(mails[0].from).toBe("Acme Customer Care <acme@mail.chatnow.help>");
     expect(mails[0].text).not.toContain("Powered by");
@@ -282,7 +281,7 @@ describe("the limit of 10 sends a minute from one internet address", () => {
     const results = await Promise.all(Array.from({ length: 12 }, (_, n) => from("203.0.113.7", 0, n)));
     expect(results.filter((r) => r.ok)).toHaveLength(10);
     await from("198.51.100.20", MINUTE);
-    expect((await accounts.select().from(webFormSendByIp)).map((row) => row.ip)).toEqual(["198.51.100.20"]);
+    expect((await regionDb.select().from(webFormSendByIp)).map((row) => row.ip)).toEqual(["198.51.100.20"]);
   });
 });
 
@@ -304,7 +303,7 @@ describe("the limit of 3 confirm emails to one address in 24 hours", () => {
     down = true;
     for (let n = 0; n < 5; n++) await sendRequest(deps, tom, start);
     down = false;
-    for (let day = 1; day < 7; day++) await sendLateConfirmEmails({ ...deps, workspaces }, after(day * DAY));
+    for (let day = 1; day < 7; day++) await sendLateConfirmEmails({ ...deps, main, workspaces }, after(day * DAY));
     expect(mails).toHaveLength(3);
     expect(await held()).toHaveLength(5);
   });
@@ -315,8 +314,8 @@ describe("the limit of 3 confirm emails to one address in 24 hours", () => {
     down = false;
     for (let n = 0; n < 3; n++) await sendRequest(deps, tom, after(DAY));
     expect(mails).toHaveLength(3);
-    expect(await sendLateConfirmEmails({ ...deps, workspaces }, after(DAY + 60 * MINUTE))).toBe(0);
-    expect(await sendLateConfirmEmails({ ...deps, workspaces }, after(2 * DAY + 60 * MINUTE))).toBe(1);
+    expect(await sendLateConfirmEmails({ ...deps, main, workspaces }, after(DAY + 60 * MINUTE))).toBe(0);
+    expect(await sendLateConfirmEmails({ ...deps, main, workspaces }, after(2 * DAY + 60 * MINUTE))).toBe(1);
   });
 });
 
@@ -353,7 +352,7 @@ describe("the limit of 200 automatic emails a day", () => {
     expect(await sendRequest(deps, tom, new Date(midnight.getTime() - 1))).toEqual(usualPage);
     expect(mails).toHaveLength(1);
     expect(await held()).toHaveLength(202);
-    expect(await sendLateConfirmEmails({ ...deps, workspaces }, new Date(midnight.getTime() + 3 * 60 * MINUTE))).toBe(0);
+    expect(await sendLateConfirmEmails({ ...deps, main, workspaces }, new Date(midnight.getTime() + 3 * 60 * MINUTE))).toBe(0);
     expect(mails).toHaveLength(1);
     await send({ email: "sam@example.com" }, midnight);
     expect(mails).toHaveLength(2);
@@ -378,7 +377,7 @@ describe("the limit of 200 automatic emails a day", () => {
     down = false;
     expect(await sendRequest(deps, { ...tom, email: "sam@example.com" }, noon)).toEqual({ ...usualPage, email: "sam@example.com" });
     expect(mails).toEqual([]);
-    expect(await sendLateConfirmEmails({ ...deps, workspaces }, new Date(midnight.getTime() + 3 * 60 * MINUTE))).toBe(200);
+    expect(await sendLateConfirmEmails({ ...deps, main, workspaces }, new Date(midnight.getTime() + 3 * 60 * MINUTE))).toBe(200);
     expect(mails.map((mail) => mail.to)).not.toContain("sam@example.com");
   });
 
@@ -394,8 +393,8 @@ describe("the limit of 200 automatic emails a day", () => {
     await used(3, noon, "failed");
     const job = new Date(midnight.getTime() + 3 * 60 * MINUTE);
     await used(198, midnight);
-    expect(await sendLateConfirmEmails({ ...deps, workspaces }, job)).toBe(2);
-    expect(await sendLateConfirmEmails({ ...deps, workspaces }, new Date(job.getTime() + DAY))).toBe(1);
+    expect(await sendLateConfirmEmails({ ...deps, main, workspaces }, job)).toBe(2);
+    expect(await sendLateConfirmEmails({ ...deps, main, workspaces }, new Date(job.getTime() + DAY))).toBe(1);
   });
 });
 
@@ -585,7 +584,7 @@ describe("one more thing: the phone number", () => {
 });
 
 describe("when the mail service can't be reached", () => {
-  const late = (now: Date, forMs?: number) => sendLateConfirmEmails({ ...deps, workspaces }, now, forMs);
+  const late = (now: Date, forMs?: number) => sendLateConfirmEmails({ ...deps, main, workspaces }, now, forMs);
 
   it("the request is kept and said to be delayed, and the daily job sends its link, which then works for 7 days", async () => {
     down = true;

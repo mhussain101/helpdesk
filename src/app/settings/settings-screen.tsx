@@ -9,16 +9,16 @@ import { EmailSettingsForm } from "@/components/email-settings-form";
 import { Icon } from "@/components/icon";
 import { linkClass, pageTitleClass } from "@/components/ui";
 import { WorkspaceSettingsForm } from "@/components/workspace-settings-form";
-import { getDb } from "@/db/client";
+import { getMainDb } from "@/db/client";
 import { frameAccount } from "@/features/app-frame/frame-account";
 import { addressDomain } from "@/features/auth/address-availability";
-import { DATA_REGIONS } from "@/features/auth/data-region";
 import { timezoneList } from "@/features/auth/timezone";
 import { subdomainChangeableOn } from "@/features/settings/change-subdomain";
 import { emailSettings } from "@/features/settings/email-settings";
 import { workspaceSettings } from "@/features/settings/workspace-settings";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
+import { regionLabel } from "@/lib/regions";
 
 const focusRing = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text";
 
@@ -79,24 +79,24 @@ export async function SettingsScreen({ page, pageOpen }: { page: keyof typeof pa
 }
 
 async function WorkspacePage(inWorkspace: StaffInWorkspace) {
-  const db = await getDb();
-  const settings = await workspaceSettings(db, inWorkspace);
+  const main = await getMainDb();
+  const settings = await workspaceSettings(main, inWorkspace);
   if (!settings) notFound();
   return (
     <WorkspaceSettingsForm
       values={{ workspaceName: settings.name, timezone: settings.timezone }}
       subdomain={settings.subdomain}
       domain={addressDomain()}
-      dataRegion={DATA_REGIONS.find(({ value }) => value === settings.dataRegion)!.label}
+      dataRegion={regionLabel(settings.dataRegion)}
       timezones={timezoneList()}
       email={inWorkspace.staff.email}
-      subdomainChangeableOn={await subdomainChangeableOn(db, inWorkspace)}
+      subdomainChangeableOn={await subdomainChangeableOn(main, inWorkspace)}
     />
   );
 }
 
 async function EmailPage(inWorkspace: StaffInWorkspace) {
-  const settings = await emailSettings(await getDb(), inWorkspace);
+  const settings = await emailSettings(inWorkspace);
   if (!settings) notFound();
   const { address, usedToday, ...values } = settings;
   return <EmailSettingsForm values={values} address={address} usedToday={usedToday} />;

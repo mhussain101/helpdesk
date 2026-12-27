@@ -12,11 +12,12 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
-import { AppFrame, EmptyState, ListFooter, Pane } from "@/components/app-frame";
+import { AppFrame, ListFooter, Pane } from "@/components/app-frame";
 import { Composer } from "@/components/composer";
 import { CustomerButton, CustomerPanel, type CustomerPanelProps } from "@/components/customer-panel";
 import { DeletedBar } from "@/components/deleted-ticket";
 import { DeliveryLine } from "@/components/delivery-line";
+import { EmptyState } from "@/components/empty-state";
 import { HeldListFocus, HeldMessageButtons } from "@/components/held-message";
 import { Icon, lockIcon } from "@/components/icon";
 import { ListMenu } from "@/components/list-menu";
@@ -26,9 +27,8 @@ import { SampleReply } from "@/components/sample-reply";
 import { SearchBox } from "@/components/search-box";
 import { SearchAnnouncement, SearchResults } from "@/components/search-results";
 import { TicketHeader } from "@/components/ticket-header";
-import { linkClass, pageTitleClass, smallButtonClass } from "@/components/ui";
+import { ButtonLink, linkClass, pageTitleClass } from "@/components/ui";
 import { UndeliveredNews } from "@/components/undelivered-news";
-import { getDb } from "@/db/client";
 import { frameAccount } from "@/features/app-frame/frame-account";
 import { customerName, getCustomer } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
@@ -41,6 +41,7 @@ import { goneIn, PRIORITY_LABELS, STATUS_LABELS } from "@/features/tickets/label
 import { messageParts } from "@/features/tickets/message-text";
 import { SAMPLE_SHEET_COOKIE } from "@/features/tickets/sample-sheet";
 import {
+  canBeSpam,
   deletedTicket,
   getTicket,
   inboxList,
@@ -85,7 +86,7 @@ type InboxScreenProps = { id?: string; customerId?: string; heldId?: string; ask
 /** id: the open ticket, if any; or customerId: the open customer; or heldId: the open held message. asked: the list's status, sort, page and search, from the URL. */
 export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxScreenProps) {
   // Opening the workspace makes its database if it has none yet (a workspace from before #75).
-  const inWorkspace = await requireWorkspace();
+  const inWorkspace = await requireWorkspace(id);
   const { db, staff: you, workspace } = inWorkspace;
   // The Held list is the owner's (#147); a held message always shows beside it.
   const by = { staffId: you.id, role: you.role };
@@ -103,7 +104,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
   const deleted = id === undefined || open ? null : await deletedTicket(db, id);
   const openCustomer = customerId === undefined ? null : await getCustomer(db, customerId);
   if ((id !== undefined && !open && !deleted) || (customerId !== undefined && !openCustomer)) notFound();
-  const staffByName = workspaceStaff(await getDb(), workspace.id);
+  const staffByName = workspaceStaff(db);
   // Straight after onboarding a cookie names the sample ticket to reply to (#90); the sheet takes it as it opens.
   const sampleAsked = id !== undefined || openCustomer || message ? undefined : (await cookies()).get(SAMPLE_SHEET_COOKIE)?.value;
   const [{ account, details }, staff, list, results, others, sample, emailsUsed] = await Promise.all([
@@ -124,9 +125,9 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
   const statusHref = (status: InboxStatus | null) => listHref({ status, page: 1 }, message && status !== "held" ? undefined : nowOpen);
   const statuses = [null, ...INBOX_STATUSES, "deleted" as const, ...(isOwner(you) ? ["held" as const] : [])];
   const showAllStatuses = (
-    <Link href={statusHref(null)} className={smallButtonClass("outline")}>
+    <ButtonLink href={statusHref(null)} look="outline" size="small">
       Show all statuses
-    </Link>
+    </ButtonLink>
   );
   const names: Names = staffNames(staff);
   // Who made a ticket, added a message or made a change: no staff member means ChatNow itself (the sample ticket, #90).
@@ -139,6 +140,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
       name: customerName(open.customer),
       email: open.customer.email,
       phone: open.customer.phone && fullPhone(open.customer.phone),
+      suspended: open.customer.suspendedAt !== null,
     },
     others: others.map(({ updatedAt, ...other }) => ({
       ...other,
@@ -240,7 +242,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
         ) : openCustomer ? (
           <CustomerPage customer={openCustomer} inWorkspace={inWorkspace} staff={staff} back={{ label: "Back to inbox", href: inboxHref(view) }} />
         ) : open && panel ? (
-          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} limitUsed={emailsUsed >= DAILY_EMAIL_LIMIT} back={backToInbox} ticketHref={(ticketId) => listHref({}, ticketId)} />
+          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} limitUsed={emailsUsed >= DAILY_EMAIL_LIMIT} maySpam={isOwner(you) && canBeSpam(open, open.customer)} back={backToInbox} ticketHref={(ticketId) => listHref({}, ticketId)} />
         ) : (
           <EmptyState title={held && !deleted ? "No message open." : "No ticket open."}>Choose one from the list.</EmptyState>
         )}
@@ -401,6 +403,7 @@ function TicketPage({
   authors,
   timezone,
   limitUsed,
+  maySpam,
   back,
   ticketHref,
 }: {
@@ -414,6 +417,8 @@ function TicketPage({
   timezone: string;
   /** Today's emails to customers are used up (#143). */
   limitUsed: boolean;
+  /** Whether the ticket can be marked as spam here (#187). */
+  maySpam: boolean;
   /** "Back to inbox". */
   back: ReactNode;
   /** Another ticket's address, with the list as it is. */
@@ -443,13 +448,14 @@ function TicketPage({
           priority={ticket.priority}
           assigneeId={ticket.assigneeId}
           assignees={assignees}
+          maySpam={maySpam}
         >
           <CustomerButton key={ticket.id} {...panel} />
         </TicketHeader>
         <ol id="conversation" aria-label="Conversation" className="flex flex-col gap-4 border-t border-line pt-5">
           {ticket.thread.map((entry) =>
             entry.kind === "message" ? (
-              <Message key={entry.id} entry={entry} customer={customerName(ticket.customer)} came={came} authors={authors} timezone={timezone} />
+              <Message key={entry.id} entry={entry} customer={customerName(ticket.customer)} customerSuspended={panel.customer.suspended} came={came} authors={authors} timezone={timezone} />
             ) : (
               <li key={entry.id} className="text-center text-[13px] text-muted [overflow-wrap:anywhere]">
                 <HistoryLine entry={entry} came={came} names={names} authors={authors} ticketHref={ticketHref} /> · <time dateTime={entry.at.toISOString()}>{ticketTime(entry.at, timezone)}</time>
@@ -464,6 +470,7 @@ function TicketPage({
         status={ticket.status}
         emailTo={isSampleCustomer(ticket.customer.email) ? null : ticket.customer.email}
         limitUsed={limitUsed}
+        suspended={panel.customer.suspended ? panel.customer.name : null}
         threadId="conversation"
         latest={ticket.thread.at(-1)!.id}
       />
@@ -493,6 +500,7 @@ function Message({
   as: Tag = "li",
   entry,
   customer,
+  customerSuspended = false,
   came = null,
   authors,
   timezone,
@@ -500,6 +508,7 @@ function Message({
   as?: "li" | "div";
   entry: ThreadMessage;
   customer: string;
+  customerSuspended?: boolean;
   /** How the ticket came, unless staff made it: a customer's message that nobody typed in, and that isn't an email, came the same way. */
   came?: Came | null;
   authors: Names;
@@ -523,7 +532,7 @@ function Message({
       {entry.type === "customer" && (
         <p className="text-[13px] text-muted">{entry.byEmail ? CAME.email.label : came && entry.addedBy === null ? came.label : `Added by ${authors(entry.addedBy)}`}</p>
       )}
-      {entry.type === "reply" && <DeliveryLine messageId={entry.id} delivery={entry.delivery} />}
+      {entry.type === "reply" && <DeliveryLine messageId={entry.id} delivery={entry.delivery} customerSuspended={customerSuspended} />}
     </Tag>
   );
 }
@@ -574,6 +583,7 @@ function HistoryLine({
   const customer = entry.kind === "created" || entry.kind === "changed" ? entry.customer : null;
   const actor = <span className="font-semibold text-ink">{customer ?? authors(entry.actorId)}</span>;
   if (entry.kind === "let_through") return <>{actor} made the ticket from a held message</>;
+  if (entry.kind === "marked_as_spam") return <>{actor} marked the ticket as spam</>;
   if (entry.kind !== "changed") {
     return (
       <>

@@ -3,10 +3,10 @@
 import { refresh } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getDb } from "@/db/client";
+import { getRegionDb } from "@/db/client";
 import { deployment } from "@/features/tenancy/site";
 import { requirePublicWorkspace } from "@/features/workspaces/public-workspace";
-import { getAuth, requestIp } from "@/lib/auth";
+import { requestIp } from "@/lib/auth";
 import { createMailer } from "@/lib/mailer";
 import { createBotCheck } from "./bot-check";
 import { REQUEST_COOKIE, type SentRequest } from "./request-cookie";
@@ -24,7 +24,7 @@ export type RequestState = { values: RequestInput; fieldErrors: RequestErrors; p
  * with what was typed: a bad field, too many sends from one internet address, or a bot check that didn't pass (#145).
  */
 export async function sendRequestAction(prev: RequestState, formData: FormData): Promise<RequestState> {
-  const { workspace, openDb } = await requirePublicWorkspace();
+  const { workspace, region, db } = await requirePublicWorkspace();
   const field = (name: string) => String(formData.get(name) ?? "");
   const values: RequestInput = {
     firstName: field("firstName"),
@@ -34,11 +34,11 @@ export async function sendRequestAction(prev: RequestState, formData: FormData):
     message: field("message"),
   };
   const deps = {
-    db: await openDb(),
+    db,
     workspace,
     mailer: createMailer(),
-    accounts: await getDb(),
-    ip: requestIp(await getAuth(), await headers()),
+    regionDb: await getRegionDb(region),
+    ip: requestIp(await headers()),
     botCheck: createBotCheck(),
   };
   const botCheck = field("botCheck");
@@ -68,9 +68,9 @@ export type RequestPhoneState = { values: { country: string; number: string }; e
  * workspace. A link that has stopped working meanwhile shows its page again, which says so.
  */
 export async function saveRequestPhoneAction(_prev: RequestPhoneState, formData: FormData): Promise<RequestPhoneState> {
-  const { openDb } = await requirePublicWorkspace();
+  const { db } = await requirePublicWorkspace();
   const values = { country: String(formData.get("country") ?? ""), number: String(formData.get("number") ?? "") };
-  const result = await saveRequestPhone(await openDb(), String(formData.get("token") ?? ""), values);
+  const result = await saveRequestPhone(db, String(formData.get("token") ?? ""), values);
   if (result.state === "gone") refresh();
   if (result.state === "saved" || result.state === "kept") return { values, done: result.state };
   return { values, error: result.state === "invalid" ? result.error : undefined };

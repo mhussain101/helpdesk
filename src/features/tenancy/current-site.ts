@@ -1,6 +1,6 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
-import type { Db } from "@/db/client";
+import type { MainDb } from "@/db/client";
 import { checkAddress } from "@/features/auth/workspace-address";
 import { helpdeskAt } from "./old-subdomains";
 import { deployment, PREVIEW_WORKSPACE_COOKIE, requestHost, siteFor, type Site } from "./site";
@@ -12,12 +12,11 @@ export async function currentSite(): Promise<Site> {
 }
 
 /**
- * Whether a helpdesk is at this subdomain: a workspace has it, including an unfinished sign-up's and one held by a
- * sign-up with a known email (#44), which must look the same, or left it in the last 90 days (#152). Reserved and
- * malformed names never are.
+ * Whether a helpdesk is at this subdomain: a workspace has it, an unfinished sign-up holds it, or a workspace left it in
+ * the last 90 days (#152). Reserved and malformed names never are.
  */
-export async function helpdeskExists(db: Db, subdomain: string): Promise<boolean> {
-  return !checkAddress(subdomain) && (await helpdeskAt(db, subdomain)) !== null;
+export async function helpdeskExists(main: MainDb, subdomain: string): Promise<boolean> {
+  return !checkAddress(subdomain) && (await helpdeskAt(main, subdomain)) !== null;
 }
 
 export const NO_HELPDESK = "There's no helpdesk at this address";

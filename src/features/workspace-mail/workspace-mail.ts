@@ -4,12 +4,10 @@
 // built-in address, and at most 100 replies are emailed a day (#143), which protects the shared domain from someone who
 // signs up to send spam. The web form's confirm email and the receipt (#144) go by themselves and have their own limits
 // (#145): 200 a day together, and 3 confirm emails to one address in 24 hours. ChatNow's own emails (verification,
-// reminders) don't go through here: they use the mailer directly.
+// reminders, those to staff about tickets, #154) don't go through here: they use the mailer directly.
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
-import type { Db } from "@/db/client";
-import { user } from "@/db/schema";
-import { customer, heldMessage, message, outgoingEmail, ticket, workspaceIdentity, type EMAIL_STATES } from "@/db/workspace-schema";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, notExists, or, sql, type SQL } from "drizzle-orm";
+import { customer, heldMessage, message, outgoingEmail, ticket, workspaceIdentity, type EMAIL_STATES, user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isId } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
@@ -40,7 +38,7 @@ export function subdomainOfAddress(address: string): string | null {
 }
 
 /** The states "Send again" can start from; a "sending" one left too long shows as failed. */
-const UNSENT: Delivery["state"][] = ["failed", "limit"];
+const UNSENT: Delivery["state"][] = ["failed", "limit", "suspended"];
 
 /** An email to send now. attempt: which send of it this is (Send reply, each Send again, the daily job's); only the latest one sends. */
 export type EmailToSend = { id: string; attempt: number };
@@ -50,7 +48,7 @@ export type Delivery = { state: (typeof EMAIL_STATES)[number]; to: string };
 
 const sendingSince = (now: Date) => new Date(now.getTime() - SENDING_FOR_MS);
 
-/** An email that can be sent again: refused, over the limit, or cut off while it was being sent. */
+/** An email that can be sent again: refused, over the limit, to a customer who was suspended, or cut off while it was being sent. */
 const unsent = (now: Date) =>
   or(inArray(outgoingEmail.state, UNSENT), and(eq(outgoingEmail.state, "sending"), lt(outgoingEmail.updatedAt, sendingSince(now))));
 
@@ -121,16 +119,16 @@ async function lockAndCheckAutomaticRoom(
 
 /**
  * Records a public reply's email, to be sent once the reply is saved. Null when it isn't to be sent: past today's
- * limit, which its line says, with "Send again"; or to the sample customer, who is never emailed: with no record, the
- * reply says "Not emailed" for good.
+ * limit, or to a suspended customer (#185), which its line says, with "Send again" (once the suspension is lifted); or
+ * to the sample customer, who is never emailed: with no record, the reply says "Not emailed" for good.
  */
 export async function recordReplyEmail(
   tx: Pick<WorkspaceDb, "insert" | "select" | "$count">,
-  reply: { ticketId: string; messageId: string; to: string },
+  { suspended, ...reply }: { ticketId: string; messageId: string; to: string; suspended: boolean },
   now: Date,
 ): Promise<EmailToSend | null> {
   if (isSampleCustomer(reply.to)) return null;
-  const state = (await lockAndCheckRoom(tx, now)) ? "sending" : "limit";
+  const state = suspended ? "suspended" : (await lockAndCheckRoom(tx, now)) ? "sending" : "limit";
   const [email] = await tx
     .insert(outgoingEmail)
     .values({ ...reply, state, mailMessageId: newMailMessageId(), attemptedAt: now, updatedAt: now })
@@ -141,19 +139,19 @@ export async function recordReplyEmail(
 /**
  * "Send again" on the public reply with this message ID: takes its unsent email back to "sending", for sendReply. It
  * goes to the address the ticket's customer has now (owner, 24 Dec 2026). Null when there is nothing to send: it was
- * sent, is being sent, was never to be emailed, its ticket is deleted, or today's limit is used up, which its line then
- * says. Two presses at once give one email.
+ * sent, is being sent, was never to be emailed, its ticket is deleted, the ticket's customer is suspended (#185), or
+ * today's limit is used up, which its line then says. Two presses at once give one email.
  */
 export async function claimReplyAgain(db: WorkspaceDb, messageId: string, now = new Date()): Promise<EmailToSend | null> {
   if (!isId(messageId)) return null;
   return db.transaction(async (tx) => {
     const [reply] = await tx
-      .select({ emailId: outgoingEmail.id, to: customer.email })
+      .select({ emailId: outgoingEmail.id, to: customer.email, suspendedAt: customer.suspendedAt })
       .from(outgoingEmail)
       .innerJoin(ticket, eq(outgoingEmail.ticketId, ticket.id))
       .innerJoin(customer, eq(ticket.customerId, customer.id))
       .where(and(eq(outgoingEmail.messageId, messageId), isNull(ticket.deletedAt)));
-    if (!reply || isSampleCustomer(reply.to)) return null;
+    if (!reply || reply.suspendedAt || isSampleCustomer(reply.to)) return null;
     const state = (await lockAndCheckRoom(tx, now)) ? "sending" : "limit";
     const [email] = await tx
       .update(outgoingEmail)
@@ -199,8 +197,6 @@ export type MailDeps = {
   pause?: (ms: number) => Promise<void>;
 };
 
-/** accounts: the accounts database, for the first name of whoever wrote the reply. */
-export type ReplyMailDeps = MailDeps & { accounts: Db };
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -229,9 +225,9 @@ async function deliver(deps: MailDeps, email: EmailToSend, kind: EmailKind, writ
 /**
  * Sends a public reply's email, as an answer to the customer's latest email on the ticket, if there is one: their next
  * reply then names an email we know, even if the mail service gives ours another Message-ID (#149). When it isn't taken,
- * the reply says "Not sent", with "Send again".
+ * the reply says "Not sent", with "Send again". A customer suspended since the reply was saved isn't sent it (#185).
  */
-export async function sendReply(deps: ReplyMailDeps, email: EmailToSend): Promise<void> {
+export async function sendReply(deps: MailDeps, email: EmailToSend): Promise<void> {
   const [reply] = await deps.db
     .select({
       to: outgoingEmail.to,
@@ -241,12 +237,18 @@ export async function sendReply(deps: ReplyMailDeps, email: EmailToSend): Promis
       number: ticket.number,
       subject: ticket.subject,
       ticketId: ticket.id,
+      suspendedAt: customer.suspendedAt,
     })
     .from(outgoingEmail)
     .innerJoin(message, eq(outgoingEmail.messageId, message.id))
     .innerJoin(ticket, eq(outgoingEmail.ticketId, ticket.id))
+    .innerJoin(customer, eq(ticket.customerId, customer.id))
     .where(stillToSend(email));
   if (!reply) return;
+  if (reply.suspendedAt) {
+    await deps.db.update(outgoingEmail).set({ state: "suspended", updatedAt: sql`clock_timestamp()` }).where(stillToSend(email));
+    return;
+  }
   await deliver(deps, email, "reply", async () => {
     const [latest] = await deps.db
       .select({ mailMessageId: message.mailMessageId })
@@ -254,7 +256,7 @@ export async function sendReply(deps: ReplyMailDeps, email: EmailToSend): Promis
       .where(and(eq(message.ticketId, reply.ticketId), isNotNull(message.mailMessageId)))
       .orderBy(desc(message.createdAt))
       .limit(1);
-    const [author] = await deps.accounts.select({ firstName: user.firstName }).from(user).where(eq(user.id, reply.addedBy ?? ""));
+    const [author] = await deps.db.select({ firstName: user.firstName }).from(user).where(eq(user.id, reply.addedBy ?? ""));
     return replyEmail(deps.workspace, { ...reply, firstName: author?.firstName ?? null, answers: latest?.mailMessageId ?? null });
   });
 }
@@ -328,14 +330,27 @@ export async function sendConfirmEmail(deps: MailDeps, email: EmailToSend, link:
 
 /**
  * The held requests, still waiting and in time, whose confirm email couldn't be sent: the longest untried first. Not
- * those past a limit (#145), whose email never goes.
+ * those past a limit (#145), whose email never goes, nor a suspended customer's, until that is lifted (#186).
  */
 export async function unsentConfirmEmails(db: WorkspaceDb, now: Date): Promise<{ id: string; heldMessageId: string; to: string }[]> {
+  const suspended = db
+    .select({ id: customer.id })
+    .from(customer)
+    .where(and(eq(sql`lower(${customer.email})`, outgoingEmail.to), isNotNull(customer.suspendedAt)));
   return db
     .select({ id: outgoingEmail.id, heldMessageId: heldMessage.id, to: outgoingEmail.to })
     .from(outgoingEmail)
     .innerJoin(heldMessage, eq(outgoingEmail.heldMessageId, heldMessage.id))
-    .where(and(isNull(heldMessage.ticketId), gt(heldMessage.expiresAt, now), unsent(now), notPastLimit()))
+    .where(
+      and(
+        eq(heldMessage.reason, "unconfirmed"),
+        isNull(heldMessage.ticketId),
+        gt(heldMessage.expiresAt, now),
+        unsent(now),
+        notPastLimit(),
+        notExists(suspended),
+      ),
+    )
     .orderBy(asc(outgoingEmail.updatedAt));
 }
 
@@ -358,7 +373,7 @@ export async function claimConfirmEmail(
 }
 
 /** Up to three tries; throws the last one's error. */
-async function handOver({ mailer, pause = wait }: MailDeps, mail: Mail) {
+export async function handOver({ mailer, pause = wait }: Pick<MailDeps, "mailer" | "pause">, mail: Mail) {
   for (const ms of WAITS_MS) {
     try {
       return await mailer.send(mail);
@@ -386,7 +401,24 @@ const BUTTON_STYLE =
   "display: inline-block; padding: 14px 24px; border-radius: 999px; background: rgb(109, 40, 217); color: rgb(255, 255, 255); font-weight: 600; text-decoration: none";
 
 /** A part of an email's body: a paragraph, or a button, which the plain-text version writes as its bare link. */
-type Part = string | { button: string; link: string };
+export type Part = string | { button: string; link: string };
+
+/** An email's body in both its versions: its parts, then a small last line, if it has one. */
+export function emailBody(parts: Part[], last: { text: string; html: string } | null = null): Pick<Mail, "text" | "html"> {
+  const paragraph = (html: string) => `<p style="margin: 0 0 24px">${html}</p>`;
+  return {
+    text: [...parts.map((part) => (typeof part === "string" ? part : part.link)), ...(last ? [last.text] : [])].join("\n\n"),
+    html:
+      `<div style="font-family: ${escapeHtml(EMAIL_FONT)}; font-size: 16px; line-height: 1.5; max-width: 600px">` +
+      parts
+        .map((part) =>
+          paragraph(typeof part === "string" ? htmlLines(part) : `<a href="${escapeHtml(part.link)}" style="${BUTTON_STYLE}">${escapeHtml(part.button)}</a>`),
+        )
+        .join("") +
+      (last ? `<p style="margin: 0; font-size: 12px">${last.html}</p>` : "") +
+      `</div>`,
+  };
+}
 
 /** The headers that put an email under the one it answers. That one's Message-ID is its sender's to write: only a real one is used. */
 const answering = (messageId: string | null | undefined): Record<string, string> =>
@@ -407,26 +439,14 @@ function customerEmail(
   email: { to: string; mailMessageId: string; subject: string; parts: Part[]; answers?: string | null; automatic?: "auto-replied" | "auto-generated" },
 ): Mail {
   const address = builtInAddress(workspace.slug);
-  const paragraph = (html: string) => `<p style="margin: 0 0 24px">${html}</p>`;
+  const poweredBy = { text: `Powered by ChatNow: ${CHATNOW_URL}`, html: `Powered by <a href="${CHATNOW_URL}">ChatNow</a>` };
   return {
     to: email.to,
     from: sender(senderNameOf(workspace), address),
     replyTo: address,
     subject: email.subject,
     headers: { "Message-ID": email.mailMessageId, ...answering(email.answers), ...(email.automatic && { "Auto-Submitted": email.automatic }) },
-    text: [
-      ...email.parts.map((part) => (typeof part === "string" ? part : part.link)),
-      ...(workspace.poweredByOnEmails ? [`Powered by ChatNow: ${CHATNOW_URL}`] : []),
-    ].join("\n\n"),
-    html:
-      `<div style="font-family: ${escapeHtml(EMAIL_FONT)}; font-size: 16px; line-height: 1.5; max-width: 600px">` +
-      email.parts
-        .map((part) =>
-          paragraph(typeof part === "string" ? htmlLines(part) : `<a href="${escapeHtml(part.link)}" style="${BUTTON_STYLE}">${escapeHtml(part.button)}</a>`),
-        )
-        .join("") +
-      (workspace.poweredByOnEmails ? `<p style="margin: 0; font-size: 12px">Powered by <a href="${CHATNOW_URL}">ChatNow</a></p>` : "") +
-      `</div>`,
+    ...emailBody(email.parts, workspace.poweredByOnEmails ? poweredBy : null),
   };
 }
 

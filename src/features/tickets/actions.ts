@@ -2,7 +2,8 @@
 
 import { refresh } from "next/cache";
 import { after } from "next/server";
-import { getDb } from "@/db/client";
+import { sendLetThrough } from "@/features/held-messages/send-let-through";
+import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
 import { claimReplyAgain, sendReply, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
@@ -25,6 +26,7 @@ import {
   type TicketChange,
   type TicketErrors,
 } from "./tickets";
+import { markAsSpam, undoDelete } from "./spam";
 
 export type NewTicketState = {
   values: NewTicketInput;
@@ -36,7 +38,8 @@ export type NewTicketState = {
 /**
  * Makes a ticket in the signed-in staff member's own workspace, as them. An assignee from outside the workspace, or a
  * priority that doesn't exist, is a bad request: it is refused and nothing is saved. The browser's saved copies of
- * pages are dropped, so Back to a customer's page (#85) or the inbox lists the new ticket.
+ * pages are dropped, so Back to a customer's page (#85) or the inbox lists the new ticket. The other staff it concerns are
+ * emailed about it afterwards (#154).
  */
 export async function createTicketAction(_prev: NewTicketState, formData: FormData): Promise<NewTicketState> {
   const { db, staff, workspace } = await requireWorkspace();
@@ -48,11 +51,12 @@ export async function createTicketAction(_prev: NewTicketState, formData: FormDa
     priority: String(formData.get("priority") ?? ""),
     assignee: String(formData.get("assignee") ?? ""),
   };
-  const result = await createTicket(db, { staffId: staff.id, staff: await workspaceStaff(await getDb(), workspace.id) }, values);
+  const result = await createTicket(db, { staffId: staff.id, staff: await workspaceStaff(db) }, values);
   if (!result.ok) {
     if ("status" in result) throw new Error(`Bad request (${result.status}): an assignee or priority this workspace hasn't got.`);
     return { values, fieldErrors: result.fieldErrors };
   }
+  sendNewsAfterwards({ db, workspace }, { kind: "new_ticket", ticketId: result.id, by: staff.id });
   refresh();
   return { values, fieldErrors: {}, created: result.id };
 }
@@ -71,8 +75,8 @@ export async function knownCustomerAction(email: string): Promise<KnownCustomer 
  * to a ticket deleted meanwhile, in another tab (#92): the screen redraws, which shows that with Undo.
  */
 export async function changeTicketAction(id: string, change: TicketChange): Promise<{ error?: string }> {
-  const { db, staff, workspace } = await requireWorkspace();
-  const result = await changeTicket(db, { staffId: staff.id, staff: await workspaceStaff(await getDb(), workspace.id) }, id, {
+  const { db, staff } = await requireWorkspace();
+  const result = await changeTicket(db, { staffId: staff.id, staff: await workspaceStaff(db) }, id, {
     field: change.field,
     value: String(change.value),
   });
@@ -133,8 +137,8 @@ export async function addMessageAction(id: string, input: NewMessage): Promise<{
 
 /**
  * "Send again" on a public reply in the signed-in staff member's own workspace (#142): the same reply, once more, then
- * redraws the screen. When there is nothing to send again (it went from another tab, the ticket was deleted, or
- * today's limit is used up, #143), it only redraws, which shows that.
+ * redraws the screen. When there is nothing to send again (it went from another tab, the ticket was deleted, the
+ * customer is suspended, #185, or today's limit is used up, #143), it only redraws, which shows that.
  */
 export async function sendReplyAgainAction(messageId: string): Promise<void> {
   const inWorkspace = await requireWorkspace();
@@ -145,7 +149,7 @@ export async function sendReplyAgainAction(messageId: string): Promise<void> {
 
 /** Sends a reply's email once the response has gone. If this never finishes, the line says "Not sent" within a minute. */
 function sendAfterwards({ db, workspace }: StaffInWorkspace, email: EmailToSend) {
-  after(async () => sendReply({ accounts: await getDb(), db, workspace, mailer: createMailer() }, email));
+  after(async () => sendReply({ db, workspace, mailer: createMailer() }, email));
 }
 
 /**
@@ -157,7 +161,30 @@ export async function deleteTicketAction(id: string): Promise<void> {
 }
 
 /**
- * Undo and Restore: puts a deleted ticket back, refused as deleteTicketAction is, then redraws the screen. One that is
+ * "Mark as spam" on a ticket in the signed-in staff member's own workspace, as them (#187): deletes it and suspends its
+ * customer, then redraws the screen, as deleteTicketAction does. The sample ticket is refused too.
+ */
+export async function markAsSpamAction(id: string): Promise<void> {
+  const { db, staff } = await requireWorkspace();
+  const result = await markAsSpam(db, { staffId: staff.id, role: staff.role }, String(id));
+  if (!result.ok && result.status !== 404) throw new Error(`Refused (${result.status}): ticket ${id} can't be marked as spam by ${staff.id}.`);
+  refresh();
+}
+
+/**
+ * Undo: restores as restoreTicketAction does and, for a ticket marked as spam, lifts the suspension that set (#187). What
+ * was held meanwhile is let through, and its emails are sent once the response has gone.
+ */
+export async function undoDeleteAction(id: string): Promise<void> {
+  const { db, staff, workspace } = await requireWorkspace();
+  const result = await undoDelete(db, { staffId: staff.id, role: staff.role }, String(id));
+  if (result.ok) sendLetThrough({ db, workspace }, result);
+  else if (result.status !== 404) throw new Error(`Refused (${result.status}): deleting ticket ${id} can't be undone by ${staff.id}.`);
+  refresh();
+}
+
+/**
+ * Restore: puts a deleted ticket back, refused as deleteTicketAction is, then redraws the screen. One that is
  * gone for good by now (#93) isn't an error: redrawn, its address is "not found" (owner, 24 Dec 2026).
  */
 export async function restoreTicketAction(id: string): Promise<void> {

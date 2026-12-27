@@ -2,7 +2,6 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { getDb } from "@/db/client";
 import { requireVerifiedUser, type CurrentUser } from "@/features/auth/current-user";
 import { SAMPLE_SHEET_COOKIE, sampleSheetCookie } from "@/features/tickets/sample-sheet";
 import { sampleTicketAfterOnboarding } from "@/features/tickets/tickets";
@@ -14,12 +13,12 @@ import { getOnboarding, onboardingPath, saveName, savePhone, saveTeamSize, type 
  * request that finishes the owner's onboarding also makes the sample ticket, and their inbox opens with its sheet (#90).
  */
 async function goOn(person: CurrentUser, saved: Step, finished: boolean): Promise<never> {
-  if (finished && person.workspace?.role === "owner") {
+  if (finished && person.role === "owner") {
     const sample = await sampleTicketAfterOnboarding(async () => (await requireWorkspace()).db, person.id);
     if (sample) (await cookies()).set(SAMPLE_SHEET_COOKIE, sample, sampleSheetCookie);
     redirect("/inbox");
   }
-  const { steps, next } = await getOnboarding(await getDb(), person.id);
+  const { steps, next } = await getOnboarding(person.workspace.db, person.id);
   const following = steps[steps.indexOf(saved) + 1];
   redirect(!next ? "/inbox" : onboardingPath(following ?? next));
 }
@@ -29,7 +28,7 @@ export type NameState = { values: { firstName: string; surname: string }; fieldE
 export async function saveNameAction(_prev: NameState, formData: FormData): Promise<NameState> {
   const person = await requireVerifiedUser();
   const values = { firstName: String(formData.get("firstName") ?? ""), surname: String(formData.get("surname") ?? "") };
-  const result = await saveName(await getDb(), person.id, values);
+  const result = await saveName(person.workspace.db, person.id, values);
   if (!result.ok) return { values, fieldErrors: result.fieldErrors };
   return goOn(person, "name", result.finished);
 }
@@ -41,7 +40,7 @@ export async function savePhoneAction(_prev: PhoneState, formData: FormData): Pr
   const person = await requireVerifiedUser();
   const values = { country: String(formData.get("country") ?? ""), number: String(formData.get("number") ?? "") };
   const skip = formData.get("intent") === "skip";
-  const result = await savePhone(await getDb(), person.id, skip ? { ...values, number: "" } : values);
+  const result = await savePhone(person.workspace.db, person.id, skip ? { ...values, number: "" } : values);
   if (!result.ok) return { values, error: result.error };
   return goOn(person, "phone", result.finished);
 }
@@ -49,6 +48,6 @@ export async function savePhoneAction(_prev: PhoneState, formData: FormData): Pr
 export async function saveTeamSizeAction(formData: FormData): Promise<void> {
   const person = await requireVerifiedUser();
   // Only a value from the buttons is saved; anything else leaves the step as it was.
-  const result = await saveTeamSize(await getDb(), person.id, String(formData.get("teamSize") ?? ""));
+  const result = await saveTeamSize(person.workspace.db, person.id, String(formData.get("teamSize") ?? ""));
   return goOn(person, "team-size", result.ok && result.finished);
 }

@@ -1,25 +1,30 @@
 // Onboarding (#77, baseline §1e) against a real Postgres (PGlite, in memory). No mocks.
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
-import { member, organization, user } from "@/db/schema";
-import { getOnboarding, isOnboarded, saveName, savePhone, saveTeamSize } from "./onboarding";
+import { createPgliteMainDb } from "@/db/client";
+import { user } from "@/db/workspace-schema";
+import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
+import { settingsOf } from "@/features/workspaces/workspaces";
+import { makeWorkspace } from "@/test/workspaces";
+import { getOnboarding, saveName, savePhone, saveTeamSize } from "./onboarding";
 
-let db: Db;
+let db: WorkspaceDb;
 
 beforeEach(async () => {
-  db = await createPgliteDb("memory://");
-  await db.insert(organization).values({ id: "w1", name: "Acme Support", slug: "acme" });
+  const main = await createPgliteMainDb("memory://");
+  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  db = await makeWorkspace({ main, workspaces }, { id: "w1", name: "Acme Support", slug: "acme" });
 });
 
 /** A verified person in Acme, as sign-up leaves them: no names yet, nothing answered. */
 async function person(id: string, role: "owner" | "member" = "owner") {
-  await db.insert(user).values({ id, name: "priya", email: `${id}@example.com`, emailVerified: true });
-  await db.insert(member).values({ id: `m-${id}`, organizationId: "w1", userId: id, role });
+  await db.insert(user).values({ id, name: "priya", email: `${id}@example.com`, emailVerified: true, role });
   return id;
 }
 
 const row = async (id: string) => (await db.select().from(user).where(eq(user.id, id)))[0];
+/** Whether the app is open to this person. */
+const isOnboarded = async (id: string) => (await row(id)).onboardedAt !== null;
 
 describe("a new owner", () => {
   it("starts at the name step, with three steps, and the app is closed to them", async () => {
@@ -30,7 +35,7 @@ describe("a new owner", () => {
       answers: { firstName: "", surname: "", phone: null, teamSize: null },
       workspaceName: "Acme Support",
     });
-    expect(await isOnboarded(db, owner)).toBe(false);
+    expect(await isOnboarded(owner)).toBe(false);
   });
 
   it("goes through name, phone and team size, then is onboarded", async () => {
@@ -39,10 +44,10 @@ describe("a new owner", () => {
     expect((await getOnboarding(db, owner)).next).toBe("phone");
     expect(await savePhone(db, owner, { country: "GB", number: "020 7946 0000" })).toEqual({ ok: true, finished: false });
     expect((await getOnboarding(db, owner)).next).toBe("team-size");
-    expect(await isOnboarded(db, owner)).toBe(false);
+    expect(await isOnboarded(owner)).toBe(false);
     expect(await saveTeamSize(db, owner, "2-5")).toEqual({ ok: true, finished: true });
 
-    expect(await isOnboarded(db, owner)).toBe(true);
+    expect(await isOnboarded(owner)).toBe(true);
     expect(await getOnboarding(db, owner)).toMatchObject({
       next: null,
       answers: { firstName: "Priya", surname: "Shah", phone: "+442079460000", teamSize: "2-5" },
@@ -104,11 +109,10 @@ describe("the phone step", () => {
 });
 
 describe("the team size step", () => {
-  it.each(["1", "2-5", "6-10", "11-25", "26+"])("saves %s on the workspace", async (size) => {
+  it.each(["1", "2-5", "6-10", "11-25", "26+"])("saves %s in the workspace's own database", async (size) => {
     const owner = await person("u1");
     expect(await saveTeamSize(db, owner, size)).toEqual({ ok: true, finished: false });
-    const [workspace] = await db.select({ teamSize: organization.teamSize }).from(organization);
-    expect(workspace.teamSize).toBe(size);
+    expect((await settingsOf(db)).teamSize).toBe(size);
   });
 
   it("refuses anything else", async () => {
@@ -125,7 +129,7 @@ describe("the team size step", () => {
     expect(await saveTeamSize(db, agent, "1")).toEqual({ ok: false });
     await saveName(db, agent, { firstName: "Sam", surname: "Lee" });
     await savePhone(db, agent, { country: "GB", number: "" });
-    expect(await isOnboarded(db, agent)).toBe(true);
+    expect(await isOnboarded(agent)).toBe(true);
   });
 });
 
@@ -158,14 +162,6 @@ describe("after onboarding", () => {
   });
 });
 
-describe("someone with no workspace", () => {
-  it("gets the name and phone steps rather than an error", async () => {
-    await db.insert(user).values({ id: "lone", name: "lone", email: "lone@example.com", emailVerified: true });
-    expect(await getOnboarding(db, "lone")).toMatchObject({ steps: ["name", "phone"], next: "name", workspaceName: "" });
-    expect(await saveTeamSize(db, "lone", "1")).toEqual({ ok: false });
-  });
-});
-
 describe("earlier answers and older accounts", () => {
   it("resumes at the first unfinished step, keeping the answers given", async () => {
     const owner = await person("u1");
@@ -184,11 +180,11 @@ describe("earlier answers and older accounts", () => {
     await saveName(db, older, { firstName: "Priya", surname: "Shah" });
     await savePhone(db, older, { country: "GB", number: "" });
     await saveTeamSize(db, older, "1");
-    expect(await isOnboarded(db, older)).toBe(true);
+    expect(await isOnboarded(older)).toBe(true);
 
     // Answers changed later (as "Your details" will) don't reopen it.
     await db.update(user).set({ firstName: null }).where(eq(user.id, older));
-    expect(await isOnboarded(db, older)).toBe(true);
+    expect(await isOnboarded(older)).toBe(true);
     expect((await getOnboarding(db, older)).next).toBeNull();
   });
 });

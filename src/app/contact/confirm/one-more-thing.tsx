@@ -3,7 +3,7 @@
 // with no phone number for one. No thanks only takes the card away: opening the link again brings it back.
 import { useActionState, useState } from "react";
 import { PhoneField, type PhoneCountry } from "@/components/phone-field";
-import { Card, Notice, SubmitButton, textButtonClass } from "@/components/ui";
+import { Button, Card, Notice, SubmitButton } from "@/components/ui";
 import { saveRequestPhoneAction, type RequestPhoneState } from "@/features/web-form/actions";
 
 /**
@@ -37,9 +37,9 @@ export function OneMoreThing({ ask, token, countries, country }: { ask: boolean;
                   Save number
                 </SubmitButton>
               </div>
-              <button type="button" onClick={() => setDeclined(true)} className={`${textButtonClass} shrink-0`}>
+              <Button look="text" onClick={() => setDeclined(true)} className="shrink-0">
                 No thanks
-              </button>
+              </Button>
             </div>
           </form>
         </Card>

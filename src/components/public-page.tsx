@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { addressDomain } from "@/features/auth/address-availability";
 import { deployment } from "@/features/tenancy/site";
-import { barButtonClass, linkClass, PageTitle } from "./ui";
+import { ButtonLink, linkClass, PageTitle } from "./ui";
 
 /** ChatNow's own site. A preview's root address is the remembered workspace's page, so there it is the live one. */
 function chatNowUrl(): string {
@@ -38,9 +38,9 @@ export function PublicPage({
             {business}
           </Link>
         )}
-        <Link href="/sign-in" className={`${barButtonClass} ml-auto shrink-0`}>
+        <ButtonLink href="/sign-in" look="outline" size="app" className="ml-auto shrink-0">
           Sign in
-        </Link>
+        </ButtonLink>
       </header>
       <main className={`flex flex-1 flex-col items-center px-4 py-8 ${centred ? "justify-center text-center" : "md:py-14"}`}>
         <PageTitle className="max-w-full text-center [overflow-wrap:anywhere]">{title}</PageTitle>

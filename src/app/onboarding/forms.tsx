@@ -3,7 +3,8 @@
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { PhoneField, type PhoneCountry } from "@/components/phone-field";
-import { ButtonLink, Field, outlineButtonClass, SubmitButton } from "@/components/ui";
+import { Field } from "@/components/fields";
+import { Button, ButtonLink, SubmitButton } from "@/components/ui";
 import {
   saveNameAction,
   savePhoneAction,
@@ -17,7 +18,7 @@ function Buttons({ back, children }: { back?: string; children: React.ReactNode 
   return (
     <div className="mt-2 flex gap-3">
       {back && (
-        <ButtonLink href={back} variant="outline" className="shrink-0">
+        <ButtonLink href={back} look="outline" className="shrink-0">
           Back
         </ButtonLink>
       )}
@@ -78,16 +79,9 @@ export function PhoneForm({
         <PhoneField optional countries={countries} country={state.values.country} number={state.values.number} error={state.error} />
         <Buttons back={back}>
           {/* Skip belongs to its own form below, so Enter in the number field means Next. */}
-          <button
-            type="submit"
-            form="skip-phone"
-            onClick={(event) => {
-              if (pending) event.preventDefault();
-            }}
-            className={`${outlineButtonClass} shrink-0`}
-          >
+          <Button type="submit" form="skip-phone" look="outline" unavailable={pending} className="shrink-0">
             Skip
-          </button>
+          </Button>
           <div className="flex-1">
             <SubmitButton pending={pending} busyLabel="Saving">
               Next

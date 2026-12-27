@@ -2,15 +2,15 @@
 // on previews. Their handlers are called directly with a Request, on a real Postgres (PGlite, in memory).
 import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
-import { member, organization, user } from "@/db/schema";
-import { heldMessage, message, outgoingEmail, ticket } from "@/db/workspace-schema";
+import { createPgliteMainDb, type MainDb } from "@/db/client";
+import { heldMessage, message, outgoingEmail, ticket, user } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
 import { sendReply } from "@/features/workspace-mail/workspace-mail";
 import { createMailer } from "@/lib/mailer";
 import { POST as webhook } from "@/app/api/email/webhook/route";
 import { GET as testPage, POST as testSend } from "@/app/test-email/route";
+import { makeWorkspace } from "@/test/workspaces";
 
 vi.mock("server-only", () => ({}));
 /** What was left for after the response: a request isn't really being answered here. */
@@ -21,7 +21,7 @@ vi.mock("next/server", async (original) => ({
   connection: async () => {},
 }));
 
-const app = globalThis as unknown as { helpdeskDb?: Promise<Db>; helpdeskWorkspaces?: Promise<WorkspaceDirectory> };
+const app = globalThis as unknown as { helpdeskMainDb?: Promise<MainDb>; helpdeskWorkspaces?: Promise<WorkspaceDirectory> };
 let acme: WorkspaceDb;
 
 const SECRET = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
@@ -36,14 +36,11 @@ beforeEach(async () => {
   serviceIsDown = false;
   taken = [];
   headers = { from: "Tom Baker <tom@example.com>" };
-  const accounts = await createPgliteDb("memory://");
-  await accounts.insert(organization).values({ id: "w-acme", name: "Acme", slug: "acme" });
-  await accounts.insert(user).values({ id: "u-priya", name: "Priya Shah", email: "priya@example.com", emailVerified: true });
-  await accounts.insert(member).values({ id: "m-1", organizationId: "w-acme", userId: "u-priya", role: "owner" });
-  const workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
-  app.helpdeskDb = Promise.resolve(accounts);
+  const main = await createPgliteMainDb("memory://");
+  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  app.helpdeskMainDb = Promise.resolve(main);
   app.helpdeskWorkspaces = Promise.resolve(workspaces);
-  acme = await workspaces.open("w-acme");
+  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
   vi.stubEnv("RESEND_WEBHOOK_SECRET", SECRET);
   vi.stubEnv("RESEND_API_KEY", "re_key");
   vi.stubEnv("EMAIL_FROM", "ChatNow <accounts@chatnow.help>");
@@ -62,7 +59,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  delete app.helpdeskDb;
+  delete app.helpdeskMainDb;
   delete app.helpdeskWorkspaces;
 });
 
@@ -72,7 +69,7 @@ async function repliedTicket({ sent = true } = {}): Promise<string> {
   const made = await createTicket(acme, priya, { email: "tom@example.com", name: "Tom Baker", subject: "Where is my parcel", message: "It was due on Monday.", priority: "normal", assignee: "" });
   const added = made.ok && (await addMessage(acme, priya, made.id, { kind: "reply", body: "It's on its way.", status: "pending" }));
   if (!made.ok || !added || !added.ok || !added.email) throw new Error("not emailed");
-  if (sent) await sendReply({ accounts: await app.helpdeskDb!, db: acme, workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true }, mailer: createMailer() }, added.email);
+  if (sent) await sendReply({ db: acme, workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true }, mailer: createMailer() }, added.email);
   return made.id;
 }
 /** What the ticket shows of that reply. undelivered: how many history lines say that it couldn't be delivered. */
@@ -118,13 +115,16 @@ describe("the webhook", () => {
     expect([await tickets(), later]).toEqual([[], []]);
   });
 
-  it.each(["email.bounced", "email.suppressed"])("says on a reply that it couldn't be delivered (%s), and sends nothing", async (type) => {
+  it.each(["email.bounced", "email.suppressed"])("says on a reply that it couldn't be delivered (%s), and tells staff once", async (type) => {
+    await acme.update(user).set({ ticketEmails: true });
     const id = await repliedTicket();
+    taken = [];
     const event = { type, data: { email_id: "sent-1", from: "Acme Support <acme@mail.chatnow.help>", to: ["tom@example.com"] } };
     expect((await call(event)).status).toBe(200);
     expect((await call(event)).status).toBe(200);
     expect(await replyOn(id)).toEqual({ status: "open", delivery: { state: "bounced", to: "tom@example.com" }, undelivered: 1 });
-    expect(later).toEqual([]);
+    for (const task of later) await task();
+    expect(taken).toMatchObject([{ to: ["priya@example.com"], subject: "Your reply on #1 couldn't be delivered" }]);
   });
 
   it("answers with an error to a bounce that comes before its email's ID is saved, so that it is sent again", async () => {
@@ -188,7 +188,8 @@ describe("the test page", () => {
     expect(await tickets()).toEqual([{ number: 1, subject: "Where is my parcel", source: "email" }]);
     expect(await acme.select({ body: message.body }).from(message)).toEqual([{ body: "It was due\non Monday." }]);
     expect(await acme.select({ to: outgoingEmail.to, kind: outgoingEmail.kind }).from(outgoingEmail)).toEqual([{ to: "tom@example.com", kind: "receipt" }]);
-    expect(later).toHaveLength(1);
+    // Its receipt, and the emails to staff (#154).
+    expect(later).toHaveLength(2);
 
     expect(await (await send()).text()).toContain("Ticket #1 in Acme was already made from this email");
     expect(await (await send({ to: "nobody@mail.chatnow.help" })).text()).toContain("Dropped");
@@ -202,7 +203,8 @@ describe("the test page", () => {
     expect(await (await send(reply)).text()).toContain("Reply added to ticket #1 in Acme. A reply gets no receipt.");
     expect(await tickets()).toHaveLength(1);
     expect(await acme.select({ body: message.body }).from(message).orderBy(message.createdAt)).toEqual([{ body: "It was due\non Monday." }, { body: "Any news?" }]);
-    expect(later).toHaveLength(1);
+    // The first one's receipt and emails to staff, and the reply's emails to staff (#154).
+    expect(later).toHaveLength(3);
   });
 
   it.each([

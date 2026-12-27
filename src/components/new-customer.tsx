@@ -9,16 +9,17 @@ import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { addCustomerAction, type NewCustomerState } from "@/features/customers/actions";
 import { PhoneField, type PhoneCountry } from "./phone-field";
 import { closeSheetOf, SideSheet } from "./side-sheet";
-import { Field, linkClass, outlineButtonClass, smallButtonClass, SubmitButton } from "./ui";
+import { Field } from "./fields";
+import { Button, linkClass, SubmitButton } from "./ui";
 
 export function NewCustomer({ countries, country }: { countries: PhoneCountry[]; country: string }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   return (
     <>
-      <button ref={button} type="button" onClick={() => setOpen(true)} className={smallButtonClass("primary")}>
+      <Button ref={button} look="primary" size="small" onClick={() => setOpen(true)}>
         New customer
-      </button>
+      </Button>
       {open && (
         <SideSheet
           title="New customer"
@@ -90,6 +91,7 @@ function NewCustomerForm({ countries, country }: { countries: PhoneCountry[]; co
         />
         <PhoneField
           label="Phone"
+          id={`${formId}-number`}
           optional
           countries={countries}
           country={state.values.country}
@@ -104,9 +106,9 @@ function NewCustomerForm({ countries, country }: { countries: PhoneCountry[]; co
             Add customer
           </SubmitButton>
         </div>
-        <button type="button" onClick={(event) => closeSheetOf(event.currentTarget)} className={outlineButtonClass}>
+        <Button look="outline" onClick={(event) => closeSheetOf(event.currentTarget)}>
           Cancel
-        </button>
+        </Button>
       </div>
     </form>
   );

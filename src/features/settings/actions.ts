@@ -4,10 +4,11 @@ import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { after } from "next/server";
-import { getDb } from "@/db/client";
+import { getMainDb } from "@/db/client";
 import { openSignIn } from "@/features/tenancy/open-sign-in";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
-import { getAuth } from "@/lib/auth";
+import { staffWorkspaceHere } from "@/features/workspaces/staff-workspace";
+import { getStaffAuth } from "@/lib/auth";
 import { createMailer } from "@/lib/mailer";
 import { changeSubdomain, newSubdomainError, sendSubdomainChanged, type ChangeSubdomainErrors } from "./change-subdomain";
 import { saveEmailSettings, type EmailSettingsErrors, type EmailSettingsValues } from "./email-settings";
@@ -28,7 +29,7 @@ export async function saveWorkspaceSettingsAction(_prev: WorkspaceSettingsState,
     workspaceName: String(formData.get("workspaceName") ?? ""),
     timezone: String(formData.get("timezone") ?? ""),
   };
-  const result = await saveWorkspaceSettings(await getDb(), inWorkspace, values, { renameSender: formData.has("renameSender") });
+  const result = await saveWorkspaceSettings(inWorkspace, values, { renameSender: formData.has("renameSender") });
   if (!result) notFound();
   if (!result.ok) return { values, fieldErrors: result.fieldErrors, saved: false, senderNameChange: result.senderNameChange };
   refresh();
@@ -44,7 +45,7 @@ export async function saveEmailSettingsAction(_prev: EmailSettingsState, formDat
     senderName: String(formData.get("senderName") ?? ""),
     poweredByOnEmails: formData.has("poweredByOnEmails"),
   };
-  const result = await saveEmailSettings(await getDb(), inWorkspace, values);
+  const result = await saveEmailSettings(inWorkspace, values);
   if (!result) notFound();
   if (!result.ok) return { values, fieldErrors: result.fieldErrors, saved: false };
   refresh();
@@ -53,7 +54,7 @@ export async function saveEmailSettingsAction(_prev: EmailSettingsState, formDat
 
 /** The dialog's live check of the new subdomain (#152): why it can't be used, or null if it can. */
 export async function checkNewSubdomainAction(subdomain: string): Promise<{ error: string | null }> {
-  return { error: await newSubdomainError(await getDb(), await requireWorkspace(), subdomain) };
+  return { error: await newSubdomainError(await getMainDb(), await requireWorkspace(), subdomain) };
 }
 
 /** subdomain: the one these errors are about. problem: a refusal that isn't about one field. changeableOn: both changes are used up until then. */
@@ -64,12 +65,15 @@ export async function changeSubdomainAction(_prev: ChangeSubdomainState, formDat
   const inWorkspace = await requireWorkspace();
   const subdomain = String(formData.get("subdomain") ?? "");
   const requestHeaders = await headers();
-  const deps = { auth: await getAuth(), db: await getDb(), mailer: createMailer(), headers: requestHeaders };
+  const here = await staffWorkspaceHere();
+  if (!here) notFound();
+  const auth = await getStaffAuth(here);
+  const deps = { auth, region: here.region, main: await getMainDb(), mailer: createMailer(), headers: requestHeaders };
   const result = await changeSubdomain(deps, inWorkspace, { subdomain, password: String(formData.get("password") ?? "") });
   if (!result) notFound();
   if (!result.ok) return { subdomain, fieldErrors: {}, ...result };
-  after(() => sendSubdomainChanged(deps, result.changed));
+  after(() => sendSubdomainChanged({ db: inWorkspace.db, mailer: deps.mailer }, result.changed));
   // Every session is over already: this takes the dead one's cookie from this browser.
-  await deps.auth.api.signOut({ headers: requestHeaders }).catch(() => undefined);
+  await auth.api.signOut({ headers: requestHeaders }).catch(() => undefined);
   return openSignIn(result.changed.to, { moved: "1" });
 }

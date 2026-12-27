@@ -1,43 +1,56 @@
 "use client";
 // Deleting has no dialog (#92, docs/DESIGN.md "Deleting and restoring"): Delete in the ticket's header takes the ticket
 // away at once, and the bar at the top of the main pane says so, with Undo. The bar is what a deleted ticket's address
-// shows, so it is there after a reload too. Deleted tickets, in the list pane, has a Restore button on each row.
+// shows, so it is there after a reload too. Deleted tickets, in the list pane, has a Restore button on each row. Mark as
+// spam (#187) works the same way, with its own sentence, and its Undo also lifts the suspension it set.
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { deleteTicketAction, restoreTicketAction } from "@/features/tickets/actions";
+import { deleteTicketAction, markAsSpamAction, restoreTicketAction, undoDeleteAction } from "@/features/tickets/actions";
 import { goneIn } from "@/features/tickets/labels";
 import type { DeletedTicket } from "@/features/tickets/tickets";
-import { dangerButtonClass, rowButtonClass, smallButtonClass } from "./ui";
+import { Button } from "./ui";
 import { useOnce } from "./use-once";
 
 /** Delete, in the open ticket's header. */
 export function DeleteButton({ id }: { id: string }) {
   const { busy, button } = useOnce(() => deleteTicketAction(id));
   return (
-    <button data-delete-ticket {...button} className={dangerButtonClass}>
-      {busy ? "Deleting" : "Delete"}
-    </button>
+    <Button data-delete-ticket {...button} look="danger" size="small" busy={busy} busyLabel="Deleting">
+      Delete
+    </Button>
+  );
+}
+
+/** Mark as spam, before Delete in the open ticket's header. */
+export function SpamButton({ id }: { id: string }) {
+  const { busy, button } = useOnce(() => markAsSpamAction(id));
+  return (
+    <Button data-spam-ticket {...button} look="danger" size="row" busy={busy} busyLabel="Marking as spam">
+      Mark as spam
+    </Button>
   );
 }
 
 /**
- * "Ticket #120 deleted. It's deleted for good in 30 days, on 23 Jan 2027, 14:05." with Undo. goneAt: that time, written
+ * "Ticket #120 deleted. It's deleted for good in 30 days, on 23 Jan 2027, 14:05." with Undo, or
+ * "Ticket #101 marked as spam and deleted, and Tom Baker is suspended. …". goneAt: that time, written
  * in the workspace's time zone. Always at the top of the main pane, empty unless the ticket at this address (id) is deleted, so a screen reader announces the words as they appear.
  */
 export function DeletedBar({ id, deleted }: { id?: string; deleted: (Omit<DeletedTicket, "goneAt"> & { goneAt: { text: string; iso: string } }) | null }) {
   const bar = useRef<HTMLDivElement>(null);
   const isDeleted = deleted !== null;
-  const shown = useRef({ id, isDeleted });
+  const spam = deleted?.spam ?? false;
+  const shown = useRef({ id, isDeleted, spam });
 
-  // The button just pressed is gone. After Delete the cursor goes to the bar, so Tab reaches Undo; after Undo, back to Delete.
+  // The button just pressed is gone. After Delete the cursor goes to the bar, so Tab reaches Undo; after Undo, back to the button.
   useEffect(() => {
     const before = shown.current;
-    shown.current = { id, isDeleted };
+    shown.current = { id, isDeleted, spam };
     if (before.id !== id || before.isDeleted === isDeleted) return;
     if (isDeleted) bar.current?.focus();
     // In this pane: the browser can keep an earlier page, hidden, with a Delete of its own.
-    else bar.current?.parentElement?.querySelector<HTMLElement>("[data-delete-ticket]")?.focus();
-  }, [id, isDeleted]);
+    else bar.current?.parentElement?.querySelector<HTMLElement>(before.spam ? "[data-spam-ticket]" : "[data-delete-ticket]")?.focus();
+  }, [id, isDeleted, spam]);
 
   return (
     <div
@@ -52,8 +65,8 @@ export function DeletedBar({ id, deleted }: { id?: string; deleted: (Omit<Delete
     >
       {deleted && (
         <>
-          <p>
-            Ticket #{deleted.number} deleted. It&apos;s deleted for good {goneIn(deleted.daysLeft)}, on{" "}
+          <p className="min-w-0 [overflow-wrap:anywhere]">
+            Ticket #{deleted.number} {spam && "marked as spam and "}deleted{deleted.suspended !== null && `, and ${deleted.suspended} is suspended`}. It&apos;s deleted for good {goneIn(deleted.daysLeft)}, on{" "}
             <time dateTime={deleted.goneAt.iso}>{deleted.goneAt.text}</time>.
           </p>
           <UndoButton id={deleted.id} />
@@ -64,11 +77,11 @@ export function DeletedBar({ id, deleted }: { id?: string; deleted: (Omit<Delete
 }
 
 function UndoButton({ id }: { id: string }) {
-  const { busy, button } = useOnce(() => restoreTicketAction(id));
+  const { busy, button } = useOnce(() => undoDeleteAction(id));
   return (
-    <button {...button} className={smallButtonClass("outline")}>
-      {busy ? "Restoring" : "Undo"}
-    </button>
+    <Button {...button} look="outline" size="small" busy={busy} busyLabel="Restoring">
+      Undo
+    </Button>
   );
 }
 
@@ -80,8 +93,8 @@ export function RestoreButton({ id, href, describedBy }: { id: string; href: str
     router.push(href);
   });
   return (
-    <button {...button} aria-describedby={describedBy} className={rowButtonClass}>
-      {busy ? "Restoring" : "Restore"}
-    </button>
+    <Button {...button} look="outline" size="row" aria-describedby={describedBy} busy={busy} busyLabel="Restoring">
+      Restore
+    </Button>
   );
 }
