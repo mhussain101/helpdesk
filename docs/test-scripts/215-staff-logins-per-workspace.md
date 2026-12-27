@@ -63,7 +63,7 @@ Steps:
    `select id, data_region, database_name from workspace where subdomain = 'qa-r{N}-tc21501a';`
 2. In the project of that region (Frankfurt for `eu`, London for `uk`), on the preview's branch, on `neondb`, run
    `select email from verified_staff_email where workspace_id = '<the id from step 1>';` and
-   `select count(*) from "user" where email = '<the address>';`
+   `select count(*) from unfinished_sign_up where id = '<the id from step 1>';`
 3. In the same project and branch, choose the database named in step 1 and run `select email, role from "user";`
 
 Expected: Step 1 shows one row. Step 2 shows the address, then 0. Step 3 shows one row: the address, with role

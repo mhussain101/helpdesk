@@ -250,8 +250,8 @@ differ. Each later release still has its own grilling; these are the starting po
      `+ ( ) -`, 7 to 20 characters; otherwise "Enter a phone number, like +44 20 7946 0000".~~ *(A country and a
      number checked for it, §1j.)* Kept on the staff member's login.
   3. **"How many people will answer customers at <workspace name>?"**: one of 1, 2–5, 6–10, 11–25, 26+, as
-     buttons; Next stays disabled until one is chosen. Stored in the workspace's own database, for the
-     operator only: not shown or changeable in the app. The button reads "Go to your inbox".
+     buttons; Next stays disabled until one is chosen. ~~Stored on the workspace in the accounts database~~ *Stored in
+     the workspace's own database (§1m)*, for the operator only: not shown or changeable in the app. The button reads "Go to your inbox".
 - Not asked: company name (the workspace name is asked at sign-up), "customers or employees" (we only do customer
   support), and a business description for an AI agent (waits for Release 9).
 - Until onboarding is finished the app is closed to that person; their next visit resumes at the first unfinished
