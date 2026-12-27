@@ -4786,3 +4786,55 @@ test("a reply on a solved ticket that bounces brings that ticket back to Open an
   await expect(conversation).toContainText(`Couldn't be delivered to ${tom}`);
   await expect(conversation).toContainText("A reply couldn't be delivered, so status changed from Solved to Open");
 });
+
+// Amazon is tried out on previews only (#191): with MAIL_SERVICE empty, as on the live site and here, email comes in and
+// goes out at the one address, and Amazon's regional addresses reach nobody.
+test("while Resend is in use, a UK and an EU workspace each receive and answer at their one address, and not at Amazon's regional one", { tag: "@TC-191-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const context = await browser.newContext();
+  const mail = await context.newPage();
+  for (const [region, label] of [["uk", "UK (London)"], ["eu", "EU (Frankfurt)"]] as const) {
+    const email = `one-address-${region}-${Date.now()}@example.com`;
+    const tom = `tom-one-address-${region}-${Date.now()}@example.com`;
+    const subdomain = await signUp(page, email, password, label);
+    await verify(page, await linkFor(email)); // the owner is Priya Shah, of Smoke Test Co
+    const address = `${subdomain}@mail.chatnow.help`;
+    const send = async (to: string, message: string, inReplyTo = "") => {
+      await mail.goto("/test-email");
+      await mail.getByLabel("From").fill(`Tom Baker <${tom}>`);
+      await mail.getByLabel("To", { exact: true }).fill(to);
+      await mail.getByLabel("Subject").fill("Where is my parcel");
+      await mail.getByLabel("Message", { exact: true }).fill(message);
+      await mail.getByLabel("In reply to ticket #").fill(inReplyTo);
+      await mail.getByRole("button", { name: "Send" }).click();
+    };
+    const outcome = mail.getByRole("status");
+
+    // Amazon's address for the workspace is nobody's; its own makes a ticket.
+    await send(`${subdomain}@${region}.mail.chatnow.help`, "It was due on Monday.");
+    await expect(outcome).toHaveText("Dropped: no workspace has that address, or From has no email address. Nothing was made or sent.");
+    await send(address, "It was due on Monday.");
+    await expect(outcome).toHaveText("Ticket #2 made in Smoke Test Co. Its receipt is being sent.");
+    const sent = async () => (await readCapturedEmails()).filter((m) => m.to === tom);
+    await expect.poll(async () => (await sent()).length).toBe(1);
+
+    // The reply goes out from the same address, and the customer's answer to it joins the ticket.
+    await openHere(page, "/inbox");
+    await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /^Where is my parcel/ }).click();
+    const ticket = page.getByRole("region", { name: "Where is my parcel" });
+    await ticket.getByLabel("Your reply").fill("It's on its way.");
+    await ticket.getByRole("button", { name: "Send reply" }).click();
+    await expect(ticket.getByRole("list", { name: "Conversation" })).toContainText(`Emailed to ${tom}`);
+    const from = `Smoke Test Co Support <${address}>`;
+    expect(await sent()).toMatchObject([
+      { region, from, replyTo: address, subject: "Re: Where is my parcel [#2]", text: expect.stringContaining("Your reference is #2.") },
+      { region, from, replyTo: address, subject: "Re: Where is my parcel [#2]", text: expect.stringContaining("It's on its way.") },
+    ]);
+    await send(address, "Thank you, it came.", "2");
+    await expect(outcome).toHaveText("Reply added to ticket #2 in Smoke Test Co. A reply gets no receipt.");
+    await page.reload();
+    await expect(ticket.getByRole("list", { name: "Conversation" })).toContainText("Thank you, it came.");
+  }
+  await context.close();
+});

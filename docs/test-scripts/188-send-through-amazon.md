@@ -8,7 +8,7 @@ reset, account locked, the subdomain reminder, "subdomain changed"). The workspa
 <subdomain>@uk.mail.chatnow.help or <subdomain>@eu.mail.chatnow.help. ChatNow's own emails still come from
 accounts@chatnow.help.
 
-The live site stays on Resend, with <subdomain>@mail.chatnow.help, until the switch-over (#191), so nothing changes there.
+The live site stays on Resend, with <subdomain>@mail.chatnow.help, until go-live (#191), so nothing changes there.
 
 The integration tests cover the rest: what is handed to Amazon and in which region, from recorded samples; a refusal, which
 is tried three times and then says "Not sent" with "Send again"; and every address under each service.
@@ -17,7 +17,7 @@ is tried three times and then says "Not sent" with "Send again"; and every addre
 Type: Playwright
 Playwright: a UK and an EU workspace's emails are each sent from their own data region, and nothing else about them changes
 
-Preconditions: The live site, or a preview without `MAIL_SERVICE`. Two fresh addresses you can read, one for each workspace, and
+Preconditions: The live site: previews are on Amazon (#191). Two fresh addresses you can read, one for each workspace, and
 an address you can read as the customer. The test also reads which region each email is for, which only the saved emails show.
 
 Steps:
@@ -36,9 +36,8 @@ the confirm email, the receipt and the reply arrive, each from "<workspace name>
 ## TC-188-02 — Real emails through Amazon, from London and from Frankfurt
 Type: Manual only
 
-Preconditions: The Vercel preview of #191's PR, after parts 1 to 5 of docs/runbooks/188-amazon-email.md. Two fresh addresses, one for each
-workspace, and a customer's address, all in Gmail. While Amazon hasn't approved a region yet, all of them must be verified there as
-"Email address" identities.
+Preconditions: The Vercel preview of #191's PR, after part 1 of docs/runbooks/188-amazon-email.md. Two fresh addresses, one for each
+workspace, and a customer's address, all in Gmail.
 
 Steps:
 1. On the preview, sign up with the first address, subdomain qa-r{N}-tc18802uk and "UK (London)". In Gmail, open the email,
