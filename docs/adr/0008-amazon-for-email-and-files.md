@@ -1,5 +1,7 @@
 # Amazon for email and files
 
+*27 Dec 2026: the owner decided not to go live on Amazon yet, and that Resend stays the main sender at the switch-over. What that leaves of this decision is open, to settle before #191 is built (baseline §1l, "Not live until later").*
+
 Email moves from Resend to Amazon SES, and attachments are stored in Amazon S3, not Vercel Blob. The owner chose it at the Release 3b grilling (26 Dec 2026), two days after part 3a was built on Resend, because of what a check of each service's own documentation showed that day (baseline §1l).
 
 What the check found:

@@ -19,12 +19,25 @@ export type RawEmail = {
   attachmentTypes: string[];
 };
 
+type Part = Record<"contentType" | "contentDisposition", { parsed: { params: Record<string, string> } }>;
+
+/**
+ * The parser takes any part of plain or formatted text as the email's own, a text file shown inline too. One with a file name
+ * is a file. This replaces a method the parser doesn't document, so a test holds it to it (amazon-notices.test.ts).
+ */
+class Parser extends PostalMime {
+  isInlineTextNode(part: Part): boolean {
+    if (part.contentDisposition.parsed.params.filename || part.contentType.parsed.params.name) return false;
+    return (PostalMime.prototype as unknown as { isInlineTextNode(part: Part): boolean }).isInlineTextNode.call(this, part);
+  }
+}
+
 /** A group's name ("Team: a@example.com;") is nobody's address: only its members are people. */
 const people = (listed: Address[] | undefined): Person[] =>
   (listed ?? []).flatMap((entry) => entry.group ?? [entry]).flatMap(({ name, address }) => (address ? [{ name: name || null, address }] : []));
 
 export async function readRawEmail(raw: Uint8Array): Promise<RawEmail> {
-  const email = await PostalMime.parse(raw);
+  const email = await new Parser({ forceRfc822Attachments: true }).parse(raw);
   // A header can have any name, "constructor" too.
   const headers: Record<string, string[]> = Object.create(null);
   for (const { key, value } of email.headers) (headers[key] ??= []).push(value);

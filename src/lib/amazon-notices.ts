@@ -118,6 +118,8 @@ async function isSigned(notice: Call, place: string, doFetch: typeof fetch): Pro
   let certificate = certificates.get(url);
   if (!certificate) {
     const response = await doFetch(url, { signal: AbortSignal.timeout(SNS_TIMEOUT_MS) });
+    // A name it never gave one: the call isn't Amazon's.
+    if (response.status >= 400 && response.status < 500 && response.status !== 429) return false;
     if (!response.ok) throw new Error(`Amazon didn't give its certificate (${response.status}).`);
     certificate = await response.text();
     certificates.set(url, certificate);

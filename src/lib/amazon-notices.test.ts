@@ -90,6 +90,21 @@ describe("an email in Amazon's store", () => {
     });
   });
 
+  it("leaves out its files, a text file or another email shown inline too", async () => {
+    const part = (headers: string, body: string) => `--b\r\n${headers}\r\n\r\n${body}\r\n`;
+    const raw = [
+      'From: tom@example.com\r\nContent-Type: multipart/mixed; boundary="b"\r\n\r\n',
+      part("Content-Type: text/plain", "Hello"),
+      part("Content-Type: text/plain\r\nContent-Disposition: inline; filename=log.txt", "LOG"),
+      part('Content-Type: text/html; name="page.html"', "<p>PAGE</p>"),
+      part("Content-Type: message/rfc822", "From: ana@example.com\r\nSubject: Old\r\n\r\nFORWARDED"),
+      "--b--",
+    ].join("");
+    const email = await emailOf(received(), {}, raw);
+    expect(email.text.trim()).toBe("Hello");
+    expect(email.html).toBe("");
+  });
+
   it("can have gaps: then it is known by Amazon's ID", async () => {
     expect(await emailOf(received(), {}, "\r\n")).toMatchObject({
       messageId: "d6iitobk75ur44p8kdnnp7g2n800",
@@ -185,6 +200,18 @@ describe("a call to the webhook under Amazon", () => {
     const { answer, asked } = await read(message, call);
     expect(answer).toEqual({ state: "refused" });
     expect(asked).toEqual([]);
+  });
+
+  it("is refused when Amazon has no such certificate, and tried again when Amazon can't say", async () => {
+    const values = { SigningCertURL: url.replace("f3ecfb7224c7233fe7bb5f59f96de52f", "0000") };
+    const answered = (status: number) => {
+      const { options } = amazonNetwork("");
+      return readWebhook(amazonCall(received(), { at: NOW, values }), { ...options, fetch: async () => new Response("", { status }), now: NOW });
+    };
+    expect(await answered(403)).toEqual({ state: "refused" });
+    expect(await answered(404)).toEqual({ state: "refused" });
+    await expect(answered(503)).rejects.toThrow(/certificate/);
+    await expect(answered(429)).rejects.toThrow(/certificate/);
   });
 
   it("is let in up to two hours late, as Amazon tries for an hour", async () => {

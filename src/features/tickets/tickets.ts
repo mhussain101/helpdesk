@@ -250,19 +250,19 @@ export async function answeredTicket(
   if (ids.length === 0 && numbers.length === 0) return null;
   // A ticket's emails are its customer's own (message) and those they were sent (outgoing_email). A mail service that writes
   // its own Message-ID on ours puts its ID for the email before the @ (#189), and that is what the customer's answer names.
-  const before = (id: string) => /^<([^<>@\s]+)@/.exec(id)?.[1] ?? id;
+  const serviceIdIn = (id: string) => /^<([^<>@\s]+)@/.exec(id)?.[1] ?? id;
   const [theirs, ours] = ids.length
     ? await Promise.all([
         db.select({ mailMessageId: message.mailMessageId, ticketId: message.ticketId }).from(message).where(inArray(message.mailMessageId, ids)),
         db
           .select({ mailMessageId: outgoingEmail.mailMessageId, serviceId: outgoingEmail.serviceId, ticketId: outgoingEmail.ticketId })
           .from(outgoingEmail)
-          .where(or(inArray(outgoingEmail.mailMessageId, ids), inArray(outgoingEmail.serviceId, ids.map(before)))),
+          .where(or(inArray(outgoingEmail.mailMessageId, ids), inArray(outgoingEmail.serviceId, ids.map(serviceIdIn)))),
       ])
     : [[], []];
   const known = new Map([...theirs, ...ours].map((email) => [email.mailMessageId, email.ticketId]));
   const byService = new Map(ours.map((email) => [email.serviceId, email.ticketId]));
-  const ticketOf = (id: string) => known.get(id) ?? byService.get(before(id));
+  const ticketOf = (id: string) => known.get(id) ?? byService.get(serviceIdIn(id));
   const ticketIds = ids.map(ticketOf).filter((id) => id != null);
   const found = await db
     .select({ id: ticket.id, number: ticket.number, deletedAt: ticket.deletedAt, email: customer.email })

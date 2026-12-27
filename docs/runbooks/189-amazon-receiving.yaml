@@ -21,7 +21,7 @@ Mappings:
 Resources:
   Store:
     Type: AWS::S3::Bucket
-    DeletionPolicy: Retain
+    DeletionPolicy: RetainExceptOnCreate
     UpdateReplacePolicy: Retain
     Properties:
       BucketName: !Sub chatnow-store-${AWS::AccountId}-${AWS::Region}
