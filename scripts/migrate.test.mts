@@ -12,6 +12,8 @@ function deploy(env: Record<string, string>) {
     // Nothing of this machine's own settings but PATH.
     env: { PATH: process.env.PATH, ...env } as unknown as NodeJS.ProcessEnv,
     encoding: "utf8",
+    // Vitest can't stop a test that waits here, so a deploy that hangs would hang the whole run.
+    timeout: 15_000,
   });
   return { status, output: stdout + stderr };
 }

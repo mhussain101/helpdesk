@@ -1,7 +1,7 @@
 // Mark as spam and its Undo (#187, baseline §1l) against real Postgres: PGlite in memory.
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
+import { createPgliteMainDb, type MainDb } from "@/db/client";
 import { customer, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { suspendCustomer } from "@/features/customers/customers";
@@ -15,16 +15,16 @@ const priya = { staffId: "u-priya", role: "owner" };
 const staff = [{ id: "u-priya", name: "Priya Shah" }];
 const DAY = 24 * 60 * 60 * 1000;
 
-let accounts: Db;
+let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
 
 beforeAll(async () => {
-  accounts = await createPgliteDb("memory://");
-  workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
-  acme = await makeWorkspace({ accounts, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
-  bolt = await makeWorkspace({ accounts, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
+  main = await createPgliteMainDb("memory://");
+  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
+  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
 });
 
 beforeEach(async () => {
@@ -44,7 +44,7 @@ let sent = 0;
 /** An email from Tom arrives at Acme; answers: the number of the ticket it answers. */
 const email = (subject: string, answers: number[] = []) =>
   receiveEmail(
-    { accounts, workspaces },
+    { main, workspaces },
     {
       messageId: `<spam-${++sent}@example.com>`,
       to: ["acme@mail.chatnow.help"],
@@ -58,6 +58,8 @@ const email = (subject: string, answers: number[] = []) =>
   );
 
 const tom = async () => (await acme.select().from(customer).where(eq(customer.email, "tom@example.com")))[0];
+/** Two clicks are never in the same millisecond, but two calls here can be, and "this suspended them" is told by equal times. */
+const nextClick = () => new Promise((resolve) => setTimeout(resolve, 5));
 const deletedRows = async () => (await inboxList(acme, staff, { status: "deleted" })).rows;
 const subjects = async () => (await inboxList(acme, staff)).rows.map((row) => row.subject).sort();
 
@@ -87,6 +89,7 @@ describe("marking a ticket as spam", () => {
   it("leaves one who was suspended already as they were, and doesn't say it suspended them", async () => {
     const { id } = await create(acme);
     await suspendCustomer(acme, priya, (await tom()).id);
+    await nextClick();
     const { suspendedAt } = await tom();
     expect(await markAsSpam(acme, priya, id)).toEqual({ ok: true });
     expect((await tom()).suspendedAt).toEqual(suspendedAt);
@@ -170,6 +173,7 @@ describe("Undo after marking as spam", () => {
   it("leaves a customer suspended who was before, or who was lifted and suspended again since", async () => {
     const first = await create(acme);
     await suspendCustomer(acme, priya, (await tom()).id);
+    await nextClick();
     await markAsSpam(acme, priya, first.id);
     await email("Refund");
     expect(await undoDelete(acme, priya, first.id)).toEqual({ ok: true, receipts: [], news: [] });
@@ -180,6 +184,7 @@ describe("Undo after marking as spam", () => {
     await liftSuspension(acme, priya, (await tom()).id);
     await markAsSpam(acme, priya, first.id);
     await liftSuspension(acme, priya, (await tom()).id);
+    await nextClick();
     await suspendCustomer(acme, priya, (await tom()).id);
     await undoDelete(acme, priya, first.id);
     expect((await tom()).suspendedAt).not.toBeNull();
