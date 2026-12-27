@@ -6,6 +6,9 @@ For the owner, once. About an hour of clicking, then up to a few days of waiting
 **The live site keeps sending through Resend.** Don't set `MAIL_SERVICE` for Production: addresses at Amazon can't receive
 email until #189, so a customer's answer would be lost. The switch-over ticket (#191) moves the live site.
 
+**Not done for #188.** The owner moved this setup, and TC-188-02, to #189 (27 Dec 2026). Until then nothing is sent through
+Amazon.
+
 Amazon keeps its two regions apart, so parts 2 and 3 are done twice. The region is picked at the top right of Amazon's console:
 
 | Data region | In Amazon's menu | Domains to verify there |
@@ -73,10 +76,10 @@ The key can send email from our own addresses, and do nothing else.
 3. Open the user → Security credentials → Create access key → "Application running outside AWS". Keep the page open for part 5:
    the secret is shown only once. Don't paste it into a chat.
 
-## 5. Vercel, for this PR's preview only
+## 5. Vercel, for the preview of #189's PR only
 
 1. The `helpdesk` project → Settings → Environment Variables. Add these three for **Preview**, and pick the branch
-   `feat/188-send-through-amazon`, so other previews stay as they are:
+   of #189's PR, so other previews stay as they are:
 
    | Name | Value |
    | --- | --- |
@@ -87,7 +90,7 @@ The key can send email from our own addresses, and do nothing else.
 2. Check that `EMAIL_FROM` exists for Preview, and that its address is `accounts@chatnow.help`.
 3. Redeploy the PR's preview, then follow TC-188-02.
 
-## 6. Before merging
+## 6. Before merging #189
 
 1. Add `AMAZON_ACCESS_KEY_ID` and `AMAZON_SECRET_ACCESS_KEY` for **Production** and for all of **Preview**. They do nothing
    until `MAIL_SERVICE` is `amazon`.
