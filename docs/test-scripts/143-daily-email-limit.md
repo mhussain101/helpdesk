@@ -21,15 +21,14 @@ Steps:
 1. Sign in. Create a ticket for the customer's address (Customer name Tom Baker) with Subject `Where is my parcel` and
    any message.
 2. Send 99 short replies, one after another. Look under the reply box.
-3. Send one more, the 100th. Look at its last line and under the reply box.
+3. Send one more, the 100th. Look at its mark and under the reply box.
 4. Send `One too many`. Look at its last line, then check the customer's mailbox.
 5. Click "Send again" on it.
 6. Click "Internal note" and look under the box.
 7. Open the ticket "SAMPLE: Unable to sign in after a password reset" and look under the reply box.
 
-Expected: Step 2 shows "Emailed to <the customer's address>" with an envelope. Step 3: the reply says "Emailed to <the
-customer's address>"; under the box, in red with an alert icon, "Today's limit of 100 emails is used up. Your reply is
-saved, and you can send it again tomorrow." in place of "Emailed to …". Step 4: the reply is added, and its line says "Not
+Expected: Step 2 shows nothing under the button. Step 3: the reply's mark is a tick and there is no line under it; under the box, in red with an alert icon, "Today's limit of 100 emails is used up. Your reply is
+saved, and you can send it again tomorrow." Step 4: the reply is added, and its line says "Not
 sent: today's limit of 100 emails is used up · Send again" in red; it isn't in the mailbox. Step 5: the line says the
 same again, and still nothing arrives. Step 6: the warning goes. Step 7 shows only "Replies to the sample customer aren't
 emailed."
@@ -43,8 +42,8 @@ Steps:
 1. Sign in and open the ticket. Look under the reply box.
 2. Click "Send again" on `One too many`. Check the customer's mailbox.
 
-Expected: Step 1 shows "Emailed to <the customer's address>" with no warning. Step 2: the line says "Sending", then
-"Emailed to <the customer's address>", and the reply arrives once.
+Expected: Step 1 shows no warning. Step 2: the line goes, a toast says "Emailed to <the customer's address>", and the reply
+arrives once.
 
 ## TC-143-03 — The limit's words on a phone, and in dark mode
 Type: Manual only

@@ -1077,10 +1077,14 @@ below stay. *(Held on 24 Dec: `docs/DESIGN.md` "Release 3a screens", and the blo
   button.
 - **The subdomain's page**: title "Acme", the line "How can we help?", a "Contact us" button, "Sign in" at the top
   right, "Powered by ChatNow" in the footer.
-- **On the ticket**, under each public reply, one of: "Sending"; "Emailed to tom@example.com"; "Not sent" with
-  "Send again"; "Not sent: today's limit of 100 emails is used up" with "Send again"; "Couldn't be delivered to
-  tom@example.com"; "Not emailed" (replies from before Release 3, and the sample customer). Under the reply box:
-  "Emailed to tom@example.com". The first message is labelled "By email" or "From the web form". History lines:
+- **On the ticket** *(changed by the owner, 27 Dec, #250)*, beside each public reply's date and time, a mark whose
+  details say one of: "Sending"; "Emailed to tom@example.com" (a grey tick); "Delivered to tom@example.com" (the tick
+  turned green: their mail server took it); "Not sent"; "Not sent: today's limit of 100 emails is used up"; "Couldn't be
+  delivered to tom@example.com"; "Not emailed" (replies from before Release 3, and the sample customer). Only a reply that
+  wasn't sent also has a line under it, in the same words, with "Send again". Toasts, gone after 5 seconds, say "Emailed
+  to tom@example.com", "Not sent" with its reason, and "Couldn't be delivered to tom@example.com" (several: "… to
+  tom@example.com and sam@example.com"); none when the tick turns green. Nothing stands under the reply box unless the
+  reply won't be emailed. The first message is labelled "By email" or "From the web form". History lines:
   "Tom Baker replied, so status changed from Pending to Open" and "A reply couldn't be delivered, so status changed
   from Pending to Open".
 - **The Held list**: called "Held" (in the Status menu, see "Where Held sits"); buttons "Make a ticket" and "Delete"; each row ends "Deleted for good in N
@@ -1148,7 +1152,7 @@ below stay. *(Held on 24 Dec: `docs/DESIGN.md` "Release 3a screens", and the blo
   "Tom Baker created the ticket by email".
 - **A reply from someone who isn't the ticket's customer** becomes a new ticket with the history line "Sam Lee sent
   this in reply to ticket #101", the number a link to that ticket.
-- **Under the reply box**: "Emailed to tom@example.com", as above. When today's 100 are used up, in its place:
+- **Under the reply box**: nothing as a rule *(owner, 27 Dec, #250; it said "Emailed to tom@example.com")*. When today's 100 are used up:
   "Today's limit of 100 emails is used up. Your reply is saved, and you can send it again tomorrow." On the sample
   ticket: "Replies to the sample customer aren't emailed."
 - **Small wording**: Sender name errors "Enter a sender name" and "Use 60 characters or fewer". After "Copy" the
@@ -1435,11 +1439,16 @@ support addresses `support@acme.com` and `billing@acme.com`), the owner Priya Sh
   address", "Tom Baker is this ticket's customer", "Sam Lee is already a CC", "A ticket can have at most 10 CCs", "A
   staff member can't be a CC", "That's one of your helpdesk's own addresses", "Ana Diaz is suspended, so they can't
   be a CC".
-- **CCs under the reply box**: "Emailed to tom@example.com and 1 CC" ("… and 2 CCs"). When fewer of the day's
+- **CCs under the reply box** *(changed by the owner, 27 Dec, #250)*: only a warning. When fewer of the day's
   emails are left than the reply needs: "This reply needs 3 emails and only 2 of today's 100 are left. Your reply is
-  saved, and you can send it again tomorrow."
-- **CCs on a reply's line**: "Emailed to tom@example.com and 2 CCs"; "Couldn't be delivered to sam@example.com";
-  "Not sent: it needs 3 emails and only 2 of today's 100 are left" with "Send again".
+  saved, and you can send it again tomorrow." With one left: "… only 1 of today's 100 is left. …"; with none, §1k's
+  sentence.
+- **CCs on a reply** *(changed by the owner, 27 Dec, #250)*: the mark's details have a line per person ("Delivered to
+  tom@example.com", "Couldn't be delivered to sam@example.com"), and the toast says "Emailed to tom@example.com and 2 CCs"
+  ("… and 1 CC"). The line of one that wasn't sent: "Not sent: it needs 3 emails and only 2 of today's 100 are left" ("only 1
+  of today's 100 is left") with "Send again".
+- **More for CCs** *(owner, 27 Dec, #192)*: the sample customer's address is refused with "The sample customer can't be a
+  CC"; Add CC says "Adding CC" while it saves; screen readers hear the chips as a list named "CCs".
 - **CCs in the ticket**: a CC's message carries a "CC" tag beside their name, and "By email". History: "Tom Baker
   copied in Sam Lee and Ana Diaz"; "Priya Shah added Sam Lee as a CC"; "Priya Shah removed Sam Lee from the CCs";
   "Lee Wong wasn't added as a CC: a ticket can have at most 10"; "Sam Lee replied, so status changed from Pending to
@@ -1452,7 +1461,7 @@ support addresses `support@acme.com` and `billing@acme.com`), the owner Priya Sh
   one message.", "lid-photo.jpg couldn't be uploaded. Try again.", "Your helpdesk's 1 GB of file storage is full, so
   files can't be attached."
 - **A reply whose files are over 20 MB together**. Under the reply box: "These files are over 20 MB together, so
-  Tom Baker gets links to them, not attachments. The links work for 30 days." The reply's line: "Emailed to
+  Tom Baker gets links to them, not attachments. The links work for 30 days." The reply's toast and details (#250): "Emailed to
   tom@example.com, with its files as links". In the email, under the sign-off: the heading "Files", each file's name
   as a link with its size, "fitting-the-lid.mp4 (18 MB)", then "The links work for 30 days, until 25 Jan 2027." An
   email whose files travel as real attachments says nothing more.

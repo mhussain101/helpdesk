@@ -1,4 +1,4 @@
-# Hear about bounces from Amazon (#190)
+# Hear about bounces and deliveries from Amazon (#190, #250)
 
 For the owner, once, as part of #191. About five minutes, after [the receiving guide](189-amazon-receiving.md): its template
 already makes everything Amazon needs to tell the app about a bounce. What is left is to say which emails it is about.
@@ -25,6 +25,21 @@ Leave `chatnow.help` as it is: sign-in emails and emails to staff come from it, 
 **Don't delete the configuration set `chatnow` afterwards**: Amazon then refuses every email from that domain.
 
 Then follow TC-190-02.
+
+## 3. Deliveries too (#250; in London, then in Frankfurt)
+
+A stack made before #250 tells the app of bounces only, so a reply's tick stays grey. To turn it green once delivered:
+
+1. Open <https://console.aws.amazon.com/cloudformation/> and pick the region at the top right → `chatnow-receiving` → Update.
+2. Replace the existing template → Upload a template file: [`189-amazon-receiving.yaml`](189-amazon-receiving.yaml), as it is
+   in #250's PR. Next.
+3. Keep the WebhookUrl as it is. Next, Next.
+4. The list of changes must have one line, `Bounces`, "Modify", with Replacement "False". If it has more, stop and ask. Submit,
+   and wait for `UPDATE_COMPLETE`.
+
+Nothing stops while it updates, and until it is done everything else works as before. Then follow TC-250-02.
+
+On Resend, which the live site uses, the same is one tick: Webhooks → the app's webhook → add the event `email.delivered`.
 
 ## If a bounce doesn't show
 

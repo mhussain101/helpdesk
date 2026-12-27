@@ -1,7 +1,7 @@
 // An email that came in through Amazon (#189): its notice, checked, then the raw email from its region's store, read into our
 // own values. The emails are written as Gmail, Apple Mail and Outlook write theirs.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { amazonCall, amazonEnv, amazonNetwork, bounced, bounceTopicIn, received, sampleEmail, storeIn, topicIn } from "@/test/amazon";
+import { amazonCall, amazonEnv, amazonNetwork, bounced, delivered, bounceTopicIn, received, sampleEmail, storeIn, topicIn } from "@/test/amazon";
 import { readWebhook } from "./mail-service";
 
 beforeEach(() => void vi.spyOn(console, "error").mockImplementation(() => {}));
@@ -282,5 +282,22 @@ describe("an email of ours that Amazon says bounced", () => {
     ["Undetermined", "Undetermined"],
   ])("is ignored when it isn't for good: %s, %s", async (type, subType) => {
     expect(await told({ type, subType })).toEqual({ state: "ignored" });
+  });
+});
+
+describe("an email of ours that Amazon says was delivered (#250)", () => {
+  const told = async (values: Parameters<typeof delivered>[0] = {}, more: object = {}) =>
+    (await read(delivered(values), { values: { TopicArn: bounceTopicIn("uk"), Subject: "Amazon SES Email Event Notification" }, ...more })).answer;
+
+  it("is known by Amazon's ID, the address it came from and those it was delivered to, once each", async () => {
+    expect(await told({ to: ["Tom@Example.com", "ana@example.com", "tom@example.com"] })).toEqual({
+      state: "delivered",
+      email: { serviceId: "0107018dc83ba7e0-7b3149d7-3616-49c2-92b6-00e7d574f567-000000", from: "acme@uk.mail.chatnow.help", delivered: ["tom@example.com", "ana@example.com"] },
+    });
+  });
+
+  it("is refused when someone else signed it, and ignored on the topic of incoming email", async () => {
+    expect(await told({}, { forged: true })).toEqual({ state: "refused" });
+    expect((await read(delivered())).answer).toEqual({ state: "ignored" });
   });
 });

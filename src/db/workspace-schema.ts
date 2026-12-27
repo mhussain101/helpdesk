@@ -378,6 +378,8 @@ export const outgoingEmail = pgTable(
     serviceId: text("service_id"),
     /** Each address it couldn't be delivered to (#190), once it has bounced. */
     failed: text("failed").array().notNull().default(sql`'{}'`),
+    /** Each address whose mail server took it (#250). One that then bounced is in failed too, which counts. */
+    delivered: text("delivered").array().notNull().default(sql`'{}'`),
     state: text("state", { enum: EMAIL_STATES }).notNull().default("sending"),
     /** 1 for the first send, one more for each later one ("Send again"): only the latest may send it or say what became of it. */
     attempt: integer("attempt").notNull().default(1),

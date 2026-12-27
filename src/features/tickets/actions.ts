@@ -117,7 +117,7 @@ export async function changeCustomerAction(id: string, to: ChosenCustomer): Prom
 /**
  * Adds a public reply (with the status to set) or an internal note to a ticket in the signed-in staff member's own
  * workspace, as them (#87), then redraws the screen. A reply is emailed once that is done (#142), so nobody waits for
- * the mail service; its delivery line shows what became of it. A text refused in place comes back as its error. A status the
+ * the mail service; its mark shows what became of it. A text refused in place comes back as its error. A status the
  * composer doesn't offer, or another workspace's ticket, is a bad request: it is refused and nothing is saved.
  */
 export async function addMessageAction(id: string, input: NewMessage): Promise<{ error?: string }> {

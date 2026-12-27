@@ -137,7 +137,9 @@ describe("a reply that couldn't be delivered", () => {
     const before = await open(id);
     expect(await bounce(sent, undefined, ["ana@example.com", "sam@example.com"])).toMatchObject({ again: true, news: null });
     expect(await failedOf(sent)).toEqual(["tom@example.com", "ana@example.com", "sam@example.com"]);
-    expect(await open(id)).toEqual(before);
+    const after = await open(id);
+    expect(after).toMatchObject({ status: "solved", updatedAt: before.updatedAt });
+    expect(after.thread).toHaveLength(before.thread.length);
   });
 
   it("records addresses told of at once, none of them lost", async () => {

@@ -31,7 +31,7 @@ Steps:
 5. In the private window, click "Start a new email". Fill in From and To as in step 1, `Any news?` as Message and 3 as "In
    reply to ticket #". Click "Send". Check your own mailbox.
 6. In the first window, close "Your details", reload the inbox, open "Where is my parcel" and send the reply
-   `It's on its way.`. Wait for "Emailed to". Check your own mailbox.
+   `It's on its way.`. Wait for the tick by its time. Check your own mailbox.
 7. In the private window, go down to "Bounce a reply". Type qa-r{N}-tc15401@mail.chatnow.help as "Workspace's address" and
    3 as "Bounce the last reply on ticket #", and click "Bounce". Check your own mailbox.
 8. In the last email, right-click "Open ticket", copy the link, and open it in the private window. If it asks for a

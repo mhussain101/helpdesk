@@ -6,13 +6,14 @@
 import { createPublicKey, verify } from "node:crypto";
 import { GetObjectCommand, S3Client, type S3ClientConfig } from "@aws-sdk/client-s3";
 import { z } from "zod";
-import { failedAddresses, parseSender } from "./email-address";
-import type { UndeliveredEmail, Verdict } from "./mailer";
+import { listedAddresses, parseSender } from "./email-address";
+import type { DeliveredEmail, UndeliveredEmail, Verdict } from "./mailer";
 import { REGIONS } from "./regions";
 
 /** What each topic tells us of. */
 const INCOMING = "chatnow-incoming-email";
-const BOUNCES = "chatnow-bounces";
+/** Bounces, and since #250 deliveries: Amazon can't rename a topic. */
+const OUTCOMES = "chatnow-bounces";
 
 /** Amazon gives a call 15 seconds to be answered. An email can be 40 MB, files and all. */
 const STORE_TIMEOUT_MS = 8_000;
@@ -26,6 +27,7 @@ export type Notice =
   | { state: "refused" }
   | { state: "ignored" }
   | { state: "undelivered"; email: UndeliveredEmail }
+  | { state: "delivered"; email: DeliveredEmail }
   | { state: "stored"; id: string; to: string[]; verdict: Verdict | null; raw: Uint8Array };
 
 export type NoticeDeps = {
@@ -74,6 +76,13 @@ const bounced = z.object({
   mail: z.object({ messageId: z.string().min(1), source: z.string() }),
 });
 
+/** An email of ours that the mail servers of these addresses took. */
+const delivered = z.object({
+  eventType: z.literal("Delivery"),
+  delivery: z.object({ recipients: z.array(z.string()) }),
+  mail: z.object({ messageId: z.string().min(1), source: z.string() }),
+});
+
 function json(text: string): unknown {
   try {
     return JSON.parse(text);
@@ -93,8 +102,8 @@ export async function readNotice(body: string, deps: NoticeDeps): Promise<Notice
   if (!parsed.success) return { state: "refused" };
   const notice = parsed.data;
   const from = (topic: string) => REGIONS.map(({ mail }) => mail.place).find((name) => notice.TopicArn === `arn:aws:sns:${name}:${account}:${topic}`);
-  const bouncesAt = from(BOUNCES);
-  const place = bouncesAt ?? from(INCOMING);
+  const outcomesAt = from(OUTCOMES);
+  const place = outcomesAt ?? from(INCOMING);
   if (!place || !isRecent(notice.Timestamp, deps.now) || !(await isSigned(notice, place, deps.fetch))) return { state: "refused" };
 
   if (notice.Type === "SubscriptionConfirmation") {
@@ -102,7 +111,7 @@ export async function readNotice(body: string, deps: NoticeDeps): Promise<Notice
     return { state: "ignored" };
   }
   if (notice.Type !== "Notification") return { state: "ignored" };
-  if (bouncesAt) return bounceIn(notice.Message);
+  if (outcomesAt) return outcomeIn(notice.Message);
   const about = stored.safeParse(json(notice.Message));
   if (!about.success) return { state: "ignored" };
   const { receipt, mail } = about.data;
@@ -117,12 +126,18 @@ export async function readNotice(body: string, deps: NoticeDeps): Promise<Notice
   };
 }
 
-function bounceIn(message: string): Notice {
-  const about = bounced.safeParse(json(message));
+function outcomeIn(message: string): Notice {
+  const notice = json(message);
+  const arrived = delivered.safeParse(notice);
+  if (arrived.success) {
+    const { delivery, mail } = arrived.data;
+    return { state: "delivered", email: { serviceId: mail.messageId, from: parseSender(mail.source).address, delivered: listedAddresses(delivery.recipients) } };
+  }
+  const about = bounced.safeParse(notice);
   if (!about.success) return { state: "ignored" };
   const { bounce, mail } = about.data;
   const failed = bounce.bouncedRecipients.map(({ emailAddress }) => emailAddress);
-  return { state: "undelivered", email: { serviceId: mail.messageId, from: parseSender(mail.source).address, failed: failedAddresses(failed) } };
+  return { state: "undelivered", email: { serviceId: mail.messageId, from: parseSender(mail.source).address, failed: listedAddresses(failed) } };
 }
 
 function isRecent(timestamp: string, now: Date): boolean {

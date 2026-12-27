@@ -45,8 +45,8 @@ const UNSENT: Delivery["state"][] = ["failed", "limit", "suspended"];
 /** An email to send now. attempt: which send of it this is (Send reply, each Send again, the daily job's); only the latest one sends. */
 export type EmailToSend = { id: string; attempt: number };
 
-/** What a public reply's delivery line says, and the address the email was for. */
-export type Delivery = { state: (typeof EMAIL_STATES)[number]; to: string };
+/** What a public reply's mark says: its state, the address its email was for, and those it was delivered to (#250) or couldn't be. */
+export type Delivery = { state: (typeof EMAIL_STATES)[number]; to: string; delivered: string[]; failed: string[] };
 
 const sendingSince = (now: Date) => new Date(now.getTime() - SENDING_FOR_MS);
 
@@ -182,7 +182,8 @@ export async function replyDeliveries(
     const state = lost ? "failed" : email.state;
     // Moved to the sample customer since: it can't be sent again.
     if (UNSENT.includes(state) && isSampleCustomer(of.customerEmail)) continue;
-    found.set(email.messageId!, { state, to: email.to });
+    const { to, failed } = email;
+    found.set(email.messageId!, { state, to, failed, delivered: email.delivered.filter((address) => !failed.includes(address)) });
   }
   return found;
 }
@@ -278,6 +279,16 @@ export async function markBounced(tx: Pick<WorkspaceDb, "select" | "update">, id
   if (email.state === "bounced" && all.length === email.failed.length) return false;
   await tx.update(outgoingEmail).set({ state: "bounced", failed: all, updatedAt: sql`clock_timestamp()` }).where(eq(outgoingEmail.id, id));
   return email.state === "sent";
+}
+
+/** Records the addresses that an email the mail service took was delivered to (#250): the one it was for, when the service names none. */
+export async function markDelivered(db: Pick<WorkspaceDb, "transaction">, id: string, delivered: string[]): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [email] = await tx.select().from(outgoingEmail).where(eq(outgoingEmail.id, id)).for("update");
+    if (!email) return;
+    const all = [...new Set([...email.delivered, ...(delivered.length > 0 ? delivered : [email.to])])];
+    if (all.length > email.delivered.length) await tx.update(outgoingEmail).set({ delivered: all }).where(eq(outgoingEmail.id, id));
+  });
 }
 
 type Automatic = { to: string } & ({ heldMessageId: string } | { ticketId: string });

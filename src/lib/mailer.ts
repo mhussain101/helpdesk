@@ -56,6 +56,9 @@ export type IncomingEmail = {
  */
 export type UndeliveredEmail = { serviceId: string; from: string; failed: string[] };
 
+/** An email of ours that was delivered (#250): the same, with each address whose mail server took it. That it was read, nobody can tell. */
+export type DeliveredEmail = { serviceId: string; from: string; delivered: string[] };
+
 /** Hands an email to the mail service, or throws. id: the service's own ID for it, when it gave one. */
 export type Mailer = { send(mail: Mail): Promise<{ id: string | null }> };
 

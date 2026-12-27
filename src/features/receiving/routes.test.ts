@@ -122,9 +122,21 @@ describe("the webhook", () => {
     const event = { type, data: { email_id: "sent-1", from: "Acme Support <acme@mail.chatnow.help>", to: ["tom@example.com"] } };
     expect((await call(event)).status).toBe(200);
     expect((await call(event)).status).toBe(200);
-    expect(await replyOn(id)).toEqual({ status: "open", delivery: { state: "bounced", to: "tom@example.com" }, undelivered: 1 });
+    expect(await replyOn(id)).toEqual({ status: "open", delivery: { state: "bounced", to: "tom@example.com", delivered: [], failed: ["tom@example.com"] }, undelivered: 1 });
     for (const task of later) await task();
     expect(taken).toMatchObject([{ to: ["priya@example.com"], subject: "Your reply on #1 couldn't be delivered" }]);
+  });
+
+  it("says on a reply that it was delivered, however often it is told, and emails nobody", async () => {
+    await acme.update(user).set({ ticketEmails: true });
+    const id = await repliedTicket();
+    taken = [];
+    const event = { type: "email.delivered", data: { email_id: "sent-1", from: "Acme Support <acme@mail.chatnow.help>", to: ["tom@example.com"] } };
+    expect((await call(event)).status).toBe(200);
+    expect((await call(event)).status).toBe(200);
+    expect(await replyOn(id)).toEqual({ status: "pending", delivery: { state: "sent", to: "tom@example.com", delivered: ["tom@example.com"], failed: [] }, undelivered: 0 });
+    for (const task of later) await task();
+    expect(taken).toEqual([]);
   });
 
   it("answers with an error to a bounce that comes before its email's ID is saved, so that it is sent again", async () => {
@@ -228,6 +240,32 @@ describe("the test page", () => {
     expect(await tickets()).toEqual([]);
   });
 
+  describe("Deliver a reply", () => {
+    const deliver = (ticket: string, address = "acme@mail.chatnow.help") => {
+      const body = new FormData();
+      body.set("deliverAddress", address);
+      body.set("deliverTicket", ticket);
+      return testSend(new Request("http://localhost/test-email", { method: "POST", body }));
+    };
+
+    it("does what the mail service does when the ticket's last reply is delivered", async () => {
+      const id = await repliedTicket();
+      vi.stubEnv("VERCEL_ENV", "preview");
+      expect(await (await deliver(" 1 ")).text()).toContain("The last reply on ticket #1 in Acme was delivered to tom@example.com.");
+      expect(await replyOn(id)).toMatchObject({ status: "pending", delivery: { state: "sent", delivered: ["tom@example.com"] } });
+    });
+
+    it("delivers nothing without an emailed reply, a ticket or a workspace, or on the live site", async () => {
+      const id = await repliedTicket();
+      expect((await deliver("1")).status).toBe(404);
+      expect((await replyOn(id)).delivery).toMatchObject({ delivered: [] });
+      vi.stubEnv("VERCEL_ENV", "preview");
+      for (const asked of [await deliver("7"), await deliver("x"), await deliver("1", "nobody@mail.chatnow.help")]) {
+        expect(await asked.text()).toContain("Nothing delivered: that workspace has no such ticket, or no reply on it was emailed.");
+      }
+    });
+  });
+
   describe("Bounce a reply", () => {
     const NOTHING = "Nothing bounced: that workspace has no such ticket, or no reply on it was emailed.";
     async function bounce(ticket: string, address = "acme@mail.chatnow.help") {
@@ -241,7 +279,7 @@ describe("the test page", () => {
       const id = await repliedTicket();
       vi.stubEnv("VERCEL_ENV", "preview");
       expect(await (await bounce("1")).text()).toContain("The last reply on ticket #1 in Acme couldn&#39;t be delivered to tom@example.com.");
-      expect(await replyOn(id)).toEqual({ status: "open", delivery: { state: "bounced", to: "tom@example.com" }, undelivered: 1 });
+      expect(await replyOn(id)).toEqual({ status: "open", delivery: { state: "bounced", to: "tom@example.com", delivered: [], failed: ["tom@example.com"] }, undelivered: 1 });
       expect(await (await bounce(" 1 ")).text()).toContain("The last reply on ticket #1 in Acme had already bounced. Nothing changed.");
       expect((await replyOn(id)).undelivered).toBe(1);
     });

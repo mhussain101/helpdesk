@@ -74,6 +74,15 @@ export function bounced({
   };
 }
 
+/** What Amazon says once the customer's mail server took an email of ours (#250): its documentation's example, for one from Acme to Tom. */
+export function delivered({ id = "0107018dc83ba7e0-7b3149d7-3616-49c2-92b6-00e7d574f567-000000", from = `Acme Support <acme@${LONDON.mail.domain}>`, to = ["tom@example.com"] } = {}) {
+  return {
+    eventType: "Delivery",
+    mail: { timestamp: "2026-12-27T09:00:00.000Z", source: from, sendingAccountId: ACCOUNT, messageId: id, destination: to, headersTruncated: false, headers: [], tags: {} },
+    delivery: { timestamp: "2026-12-27T09:00:01.000Z", processingTimeMillis: 1000, recipients: to, smtpResponse: "250 2.6.0 Message received", reportingMTA: "mta.example.com" },
+  };
+}
+
 const SIGNED = { Notification: ["Message", "MessageId", "Subject", "Timestamp", "TopicArn", "Type"], other: ["Message", "MessageId", "SubscribeURL", "Timestamp", "Token", "TopicArn", "Type"] };
 
 type Envelope = Record<string, string | undefined>;

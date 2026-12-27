@@ -11,7 +11,7 @@ export function parseSender(from: string): { name: string | null; address: strin
 }
 
 /** The addresses that failed, as a mail service lists them: once each, in small letters, without what isn't an address. */
-export const failedAddresses = (listed: string[]): string[] => [
+export const listedAddresses = (listed: string[]): string[] => [
   ...new Set(listed.map((one) => parseSender(one).address.toLowerCase()).filter((address) => address.includes("@"))),
 ];
 

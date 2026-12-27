@@ -9,8 +9,8 @@ import { SendEmailCommand, SESv2Client, type SESv2ClientConfig } from "@aws-sdk/
 import { z } from "zod";
 import { readNotice, type NoticeDeps } from "./amazon-notices";
 import { automaticKind, headerValues } from "./automatic-mail";
-import { failedAddresses, parseSender } from "./email-address";
-import type { IncomingEmail, Mailer, UndeliveredEmail } from "./mailer";
+import { listedAddresses, parseSender } from "./email-address";
+import type { DeliveredEmail, IncomingEmail, Mailer, UndeliveredEmail } from "./mailer";
 import { readRawEmail } from "./raw-email";
 import { REGIONS, regionOf } from "./regions";
 
@@ -152,13 +152,14 @@ const SIGNED_WITHIN_MS = 5 * 60_000;
 
 /**
  * What a call to our webhook is: refused, when the service didn't sign it, or not lately; an email that was sent to us;
- * one of ours that couldn't be delivered; or something else, to ignore.
+ * one of ours that couldn't be delivered, or that was; or something else, to ignore.
  */
 export type WebhookCall =
   | { state: "refused" }
   | { state: "ignored" }
   | { state: "received"; email: IncomingEmail }
-  | { state: "undelivered"; email: UndeliveredEmail };
+  | { state: "undelivered"; email: UndeliveredEmail }
+  | { state: "delivered"; email: DeliveredEmail };
 
 /** What may be missing or null is taken as empty. */
 const text = z.string().nullish().transform((value) => value ?? "");
@@ -170,10 +171,9 @@ const receivedEvent = z.object({ type: z.literal("email.received"), data: z.obje
  * bounced: the customer's mail server refused it for good. suppressed: the service didn't send it, as it no longer sends to an
  * address that bounced before (owner, 25 Dec 2026: the same to us).
  */
-const undeliveredEvent = z.object({
-  type: z.enum(["email.bounced", "email.suppressed"]),
-  data: z.object({ email_id: z.string().min(1), from: z.string(), to: addresses }),
-});
+const sentEmail = z.object({ email_id: z.string().min(1), from: z.string(), to: addresses });
+const undeliveredEvent = z.object({ type: z.enum(["email.bounced", "email.suppressed"]), data: sentEmail });
+const deliveredEvent = z.object({ type: z.literal("email.delivered"), data: sentEmail });
 const receivedContent = z.object({
   from: z.string(),
   subject: text,
@@ -200,7 +200,12 @@ export async function readWebhook(
   const undelivered = undeliveredEvent.safeParse(call);
   if (undelivered.success) {
     const { email_id: serviceId, from, to } = undelivered.data.data;
-    return { state: "undelivered", email: { serviceId, from: parseSender(from).address, failed: failedAddresses(to) } };
+    return { state: "undelivered", email: { serviceId, from: parseSender(from).address, failed: listedAddresses(to) } };
+  }
+  const delivered = deliveredEvent.safeParse(call);
+  if (delivered.success) {
+    const { email_id: serviceId, from, to } = delivered.data.data;
+    return { state: "delivered", email: { serviceId, from: parseSender(from).address, delivered: listedAddresses(to) } };
   }
   const event = receivedEvent.safeParse(call);
   if (!event.success) return { state: "ignored" };
