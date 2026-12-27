@@ -50,7 +50,8 @@ export async function resetPassword(
   if (!userId) return { ok: false, reason: "invalid-link" };
   const parsed = newPassword.safeParse(input.password);
   if (!parsed.success) return { ok: false, fieldErrors: { password: parsed.error.issues[0].message } };
-  const leaked = await leakedPasswordError(deps.auth, parsed.data);
+  const isLeaked = async (password: string) => (await deps.auth.api.isLeakedPassword({ body: { password } })).leaked;
+  const leaked = await leakedPasswordError({ isLeaked }, parsed.data);
   if (leaked) return { ok: false, fieldErrors: { password: leaked } };
 
   const [person] = await deps.db.select({ email: user.email }).from(user).where(eq(user.id, userId));

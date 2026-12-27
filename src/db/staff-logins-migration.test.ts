@@ -1,5 +1,5 @@
-// Migration 0024 (#215) over a database from before it: every workspace joins the new list under its own ID, what refers
-// to a workspace refers to that list, and unfinished sign-ups can still be finished. PGlite, in memory.
+// Migrations 0024 (#215) to 0026 (#216) over a database from before them: every workspace joins the new list under its own
+// ID, what refers to a workspace refers to that list, and logins from before stay until they are moved (#220). PGlite, in memory.
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
@@ -22,7 +22,7 @@ function earlier(): string {
   return folder;
 }
 
-it("carries over every workspace, its database and old subdomains, and which one an unfinished sign-up holds", async () => {
+it("carries over every workspace, its database and old subdomains", async () => {
   const client = new PGlite("memory://");
   const db = drizzle({ client, schema });
   await migrate(db, { migrationsFolder: earlier() });
@@ -40,16 +40,12 @@ it("carries over every workspace, its database and old subdomains, and which one
   await migrate(db, { migrationsFolder: all });
 
   expect(await db.select().from(schema.workspaceList).orderBy(schema.workspaceList.id)).toMatchObject([
-    { id: "w-acme", slug: "acme", name: null, timezone: null, dataRegion: "uk" },
-    { id: "w-held", slug: "held", name: "Held", dataRegion: "eu" },
-    { id: "w-new", slug: "new-co", name: "New Co", timezone: "Europe/Berlin", dataRegion: "eu" },
+    { id: "w-acme", slug: "acme", dataRegion: "uk" },
+    { id: "w-held", slug: "held", dataRegion: "eu" },
+    { id: "w-new", slug: "new-co", dataRegion: "eu" },
   ]);
-  expect(await db.select({ id: schema.user.id, workspaceId: schema.user.workspaceId }).from(schema.user).orderBy(schema.user.id)).toEqual([
-    // A login from before stays as it was, until it is moved (#220).
-    { id: "u-priya", workspaceId: null },
-    { id: "u-tom", workspaceId: "w-new" },
-  ]);
-  for (const table of [schema.workspaceDatabase, schema.subdomainChange, schema.keptSignUpForm]) expect(await db.$count(table)).toBe(1);
+  expect(await db.select({ id: schema.user.id }).from(schema.user).orderBy(schema.user.id)).toEqual([{ id: "u-priya" }, { id: "u-tom" }]);
+  for (const table of [schema.workspaceDatabase, schema.subdomainChange]) expect(await db.$count(table)).toBe(1);
   await expect(client.exec(`INSERT INTO "workspace_database" ("workspace_id", "region", "database_name") VALUES ('nobody', 'eu', 'ws_x')`)).rejects.toThrow(
     /workspace_database_workspace_id_workspace_id_fk/,
   );

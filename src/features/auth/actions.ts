@@ -3,11 +3,11 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
-import { getSignUpAuth, getStaffAuth, requestIp } from "@/lib/auth";
+import { getStaffAuth, requestIp } from "@/lib/auth";
 import { afterSignIn, ticketAsked } from "./after-sign-in";
 import { requestPasswordReset, resetPassword } from "./password-reset";
 import { createMailer } from "@/lib/mailer";
-import { holdingPagePerson, signOutHere } from "./current-user";
+import { signOutHere, waitingSignUp } from "./current-user";
 import { signIn } from "./sign-in";
 import { changeEmail, resendFromHoldingPage } from "./change-email";
 import { addressAvailability } from "./address-availability";
@@ -15,6 +15,7 @@ import { signUpOwner, type FieldErrors } from "./sign-up";
 import { sendSubdomainReminder } from "./subdomain-reminder";
 import { TAKEN, checkAddress } from "./workspace-address";
 import type { ResendStatus } from "./verification-email";
+import { SIGNING_UP_BROWSER_MS } from "./unfinished-sign-ups";
 import { PENDING_COOKIE } from "./verification";
 import { currentSite, helpdeskExists, NO_HELPDESK } from "@/features/tenancy/current-site";
 import { helpdeskAt } from "@/features/tenancy/old-subdomains";
@@ -36,20 +37,23 @@ export async function signUpAction(_prev: SignUpState, formData: FormData): Prom
     dataRegion: String(formData.get("dataRegion") ?? ""),
   };
   const result = await signUpOwner(
-    { auth: await getSignUpAuth(), db: await getDb(), mailer: createMailer(), headers: await headers() },
+    { db: await getDb(), mailer: createMailer() },
     { ...values, password: String(formData.get("password") ?? "") },
   );
   if (!result.ok) return { fieldErrors: result.fieldErrors, values };
-  // The same for an email that already had an unfinished sign-up (#6): nothing here may tell the two apart.
-  // Remember this browser, so the emailed link can sign it straight in. Only a random secret goes in the cookie.
-  (await cookies()).set(PENDING_COOKIE, result.pendingSecret, {
+  return toHoldingPage(result);
+}
+
+/** Remembers this browser, so the emailed link can sign it straight in. Only a random secret goes in the cookie. */
+async function toHoldingPage({ email, pendingSecret }: { email: string; pendingSecret: string }): Promise<never> {
+  (await cookies()).set(PENDING_COOKIE, pendingSecret, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
-    maxAge: 24 * 60 * 60,
+    maxAge: SIGNING_UP_BROWSER_MS / 1000,
     path: "/",
   });
-  redirect(`/check-email?email=${encodeURIComponent(result.email)}`);
+  redirect(`/check-email?email=${encodeURIComponent(email)}`);
 }
 
 /** The sign-up form's live check of the workspace address: why it can't be used, or null if it's free. */
@@ -76,7 +80,7 @@ export async function signInAction(_prev: SignInState, formData: FormData): Prom
   const workspace = await staffWorkspaceHere();
   const staffAuth = workspace && (await getStaffAuth(workspace));
   const result = await signIn(
-    { accounts, signUpAuth: await getSignUpAuth(), staffAuth, subdomain: site.subdomain, headers: await headers() },
+    { accounts, staffAuth, subdomain: site.subdomain, headers: await headers() },
     { email, password },
   );
   if (!result.ok) {
@@ -86,8 +90,8 @@ export async function signInAction(_prev: SignInState, formData: FormData): Prom
     if (result.error === "too-many") return { error: null, tooManyTries: true, email };
     return { error: "Email or password is wrong", email };
   }
-  // The password was right, so a session is open. Until verified it reaches only the holding page.
-  redirect(result.verified ? afterSignIn(ticket) : `/check-email?email=${encodeURIComponent(email)}`);
+  if (!result.verified) return toHoldingPage({ email, pendingSecret: result.pendingSecret });
+  redirect(afterSignIn(ticket));
 }
 
 export type ChooseSubdomainState = { subdomain: string; error?: string };
@@ -110,7 +114,6 @@ export async function forgetPreviewWorkspaceAction(): Promise<void> {
 
 export async function signOutAction(): Promise<void> {
   await signOutHere();
-  (await cookies()).delete(PENDING_COOKIE);
   redirect("/sign-in");
 }
 
@@ -122,16 +125,15 @@ export type ResendState = { state: ResendStatus["state"]; until?: string; sent?:
 
 /** The holding page's dependencies, with the client's IP address for the per-IP limit (#45). */
 async function holdingPageDeps() {
-  return { auth: await getSignUpAuth(), db: await getDb(), mailer: createMailer(), ip: requestIp(await headers()) };
+  return { db: await getDb(), mailer: createMailer(), ip: requestIp(await headers()) };
 }
 
 export async function resendVerificationAction(): Promise<ResendState> {
-  const person = await holdingPagePerson();
+  const signUp = await waitingSignUp();
   // Verified meanwhile, or signed out in another tab: the inbox sends them where they now belong.
-  if (!person) redirect("/inbox");
-  // To the address the page shows, under that address's wait and limit: "You already have an account" when it has
-  // one (#6, #42).
-  const result = await resendFromHoldingPage(await holdingPageDeps(), person);
+  if (!signUp) redirect("/inbox");
+  // To the address the page shows, under that address's wait and limit.
+  const result = await resendFromHoldingPage(await holdingPageDeps(), signUp.id);
   switch (result.status) {
     case "verified":
       redirect("/inbox");
@@ -151,10 +153,10 @@ export type ChangeEmailState = { email: string; error?: string; tooManyTries?: b
 /** The change-email page (#42). On success, back to the holding page, which shows the new address. */
 export async function changeEmailAction(_prev: ChangeEmailState, formData: FormData): Promise<ChangeEmailState> {
   const email = String(formData.get("email") ?? "");
-  const person = await holdingPagePerson();
+  const signUp = await waitingSignUp();
   // Signed out meanwhile: the holding page sends them to sign in. Verified: on to the inbox.
-  if (!person) redirect("/check-email");
-  const result = await changeEmail(await holdingPageDeps(), person, { email });
+  if (!signUp) redirect("/check-email");
+  const result = await changeEmail(await holdingPageDeps(), signUp.id, { email });
   if (result.ok) redirect(`/check-email?email=${encodeURIComponent(result.email)}`);
   // Too many presses from this IP (#45): the form says so and keeps what was typed.
   if ("reason" in result && result.reason === "too-many") return { email, tooManyTries: true };

@@ -5,7 +5,6 @@ import { createPgliteDb, type Db } from "@/db/client";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import type { Mailer } from "@/lib/mailer";
 import { signUpOwner } from "@/features/auth/sign-up";
-import { createSignUpAuth } from "@/lib/auth";
 import { verifiedOwner } from "@/test/workspaces";
 import { GET, POST } from "./route";
 
@@ -26,7 +25,7 @@ beforeEach(async () => {
   await verifiedOwner({ accounts, workspaces, mailer }, { email, workspaceAddress: "acme", password: "acme-password-1" });
   await verifiedOwner({ accounts, workspaces, mailer }, { email, workspaceAddress: "beta", password: "beta-password-1" });
   await signUpOwner(
-    { auth: createSignUpAuth(accounts, { mailer, nextjs: false }), db: accounts, mailer },
+    { db: accounts, mailer },
     { email: "tom@example.com", password: "toms-password-1", workspaceName: "New", workspaceAddress: "unfinished", timezone: "Europe/London", dataRegion: "eu" },
   );
 });

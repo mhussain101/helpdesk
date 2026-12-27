@@ -36,7 +36,7 @@ Steps:
 5. In the private window, go to /inbox again, and sign in with the same email and password.
 
 Expected: Step 2 shows "Check your email", not the inbox. Step 3 stays on "Check your email", showing the address.
-Step 5 shows the sign-in page: verifying ended the first sign-in (#215). Signing in opens "Set up your helpdesk"
+Step 5 shows the sign-in page: the sign-up it waited on is finished (#216). Signing in opens "Set up your helpdesk"
 (onboarding, #77).
 
 ## TC-4-03 — The holding page asks a signed-out visitor to sign in to continue

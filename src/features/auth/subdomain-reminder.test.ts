@@ -2,7 +2,7 @@
 // sign-in page. Every well-formed email gets the same answer, so nobody learns who has an account. Per address: a
 // one-minute wait and 3 reminders in 24 hours. Per IP: 5 presses an hour with a well-formed email, known or not.
 // Both counts are the reminder's own, apart from the holding page's. Real Postgres (PGlite, in memory), the
-// file-capturing mailer, a real auth instance and a fake clock.
+// file-capturing mailer and a fake clock.
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -10,7 +10,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
 import { subdomainReminderPressByIp, subdomainReminderSent } from "@/db/schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
-import { createSignUpAuth, type SignUpAuth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
 import { verifiedOwner } from "@/test/workspaces";
@@ -20,7 +19,6 @@ import { signUpOwner } from "./sign-up";
 import { sendSubdomainReminder } from "./subdomain-reminder";
 
 let db: Db;
-let auth: SignUpAuth;
 let workspaces: WorkspaceDirectory;
 let mailer: Mailer;
 let emailDir: string;
@@ -38,7 +36,6 @@ beforeEach(async () => {
   db = await createPgliteDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
-  auth = createSignUpAuth(db, { mailer, nextjs: false });
   workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu: memoryServer() } });
 });
 afterEach(() => {
@@ -55,7 +52,7 @@ const emailCount = async () => (await readCapturedEmails(emailDir)).length;
 
 async function signUp(email: string, subdomain: string) {
   const result = await signUpOwner(
-    { auth, db, mailer },
+    { db, mailer },
     { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: subdomain, timezone: "Europe/London", dataRegion: "eu" },
   );
   if (!result.ok) throw new Error("sign-up failed");

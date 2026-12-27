@@ -8,11 +8,12 @@ import { user as staffLogin } from "@/db/workspace-schema";
 import { getOnboarding, onboardingPath } from "@/features/onboarding/onboarding";
 import { staffWorkspaceHere } from "@/features/workspaces/staff-workspace";
 import type { OpenWorkspace } from "@/features/workspaces/workspaces";
-import { getSignUpAuth, getStaffAuth } from "@/lib/auth";
+import { getStaffAuth } from "@/lib/auth";
 import { signInPath } from "./after-sign-in";
-import { changeEmailOffer, holdingPageEmail, type ChangeEmailOffer, type HoldingPagePerson } from "./change-email";
+import { changeEmailOffer, type ChangeEmailOffer } from "./change-email";
+import { forgetBrowser, signUpOfBrowser, type UnfinishedSignUp } from "./unfinished-sign-ups";
 import { getResendStatus, type ResendStatus } from "./verification-email";
-import { PENDING_COOKIE, holdingPageView, pendingUser, type HoldingPageView } from "./verification";
+import { PENDING_COOKIE, holdingPageView, type HoldingPageView } from "./verification";
 
 /** A signed-in staff member of the workspace at this subdomain, with the name they gave in onboarding (#77). */
 export type CurrentUser = {
@@ -63,8 +64,8 @@ async function requireStaff(ticketId?: string) {
   await connection();
   const staff = await signedInStaff();
   if (staff) return staff;
-  // Signed up in this browser, or signed in, but not verified yet: the holding page, not the sign-in form.
-  const waiting = await holdingPagePerson();
+  // Signed up in this browser, or signed in here, but not verified yet: the holding page, not the sign-in form.
+  const waiting = await waitingSignUp();
   redirect(waiting ? `/check-email?email=${encodeURIComponent(waiting.email)}` : signInPath(ticketId));
 }
 
@@ -78,41 +79,36 @@ export async function isStaffHere(): Promise<boolean> {
 export async function holdingPageForRequest(emailParam: string | undefined): Promise<HoldingPageView> {
   await connection();
   if (await signedInStaff()) return { redirect: "/inbox" };
-  return holdingPageView({ waitingEmail: (await holdingPagePerson())?.email ?? null, emailParam });
+  return holdingPageView({ waitingEmail: (await waitingSignUp())?.email ?? null, emailParam });
 }
 
 /**
- * The person on the holding page who may ask for the email again or change the address: signed in but unverified,
- * or the browser that signed up (existingAccount when it signed up with an email that already had an unfinished
- * sign-up). email: the address the page shows, which their sign-up may have changed to (#42). Null for anyone else, who
- * must sign in first.
+ * The unfinished sign-up this browser waits on, whose email it may ask for again or change: it signed up here, or signed in
+ * at the subdomain it holds. Null for anyone else, who must sign in first.
  */
-export async function holdingPagePerson(): Promise<(HoldingPagePerson & { email: string }) | null> {
+export async function waitingSignUp(): Promise<UnfinishedSignUp | null> {
   await connection();
-  const session = await (await getSignUpAuth()).api.getSession({ headers: await headers() });
-  const db = await getDb();
-  if (session) return { userId: session.user.id, existingAccount: false, email: await holdingPageEmail(db, session.user.id) };
-  const pending = await pendingUser(db, (await cookies()).get(PENDING_COOKIE)?.value);
-  return pending
-    ? { userId: pending.id, existingAccount: pending.existingAccount, keptFormId: pending.keptFormId, email: pending.email }
-    : null;
+  return signUpOfBrowser(await getDb(), (await cookies()).get(PENDING_COOKIE)?.value);
 }
 
-/** Signs this browser out: of the workspace at this subdomain, and of an unfinished sign-up's restricted session. */
+/** Signs this browser out: of the workspace at this subdomain, and of the holding page of an unfinished sign-up. */
 export async function signOutHere(): Promise<void> {
   const requestHeaders = await headers();
   const workspace = await staffWorkspaceHere();
   if (workspace) await (await getStaffAuth(workspace)).api.signOut({ headers: requestHeaders }).catch(() => undefined);
-  await (await getSignUpAuth()).api.signOut({ headers: requestHeaders }).catch(() => undefined);
+  const jar = await cookies();
+  const waiting = jar.get(PENDING_COOKIE)?.value;
+  if (waiting) await forgetBrowser(await getDb(), waiting);
+  jar.delete(PENDING_COOKIE);
 }
 
 /** Whether "Send the email again" is available to this request, or null when it isn't offered. */
 export async function resendStatusForRequest(): Promise<ResendStatus | null> {
-  const person = await holdingPagePerson();
-  return person ? getResendStatus(await getDb(), person.email) : null;
+  const signUp = await waitingSignUp();
+  return signUp ? getResendStatus(await getDb(), signUp.email) : null;
 }
 
 /** Whether this request is offered "Change email address" (#42). */
 export async function changeEmailOfferForRequest(): Promise<ChangeEmailOffer> {
-  return changeEmailOffer(await getDb(), await holdingPagePerson());
+  return changeEmailOffer(await waitingSignUp());
 }

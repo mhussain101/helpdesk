@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
-import { subdomainChange, workspaceDatabase, workspaceList } from "@/db/schema";
+import { subdomainChange, unfinishedSignUp, workspaceDatabase, workspaceList } from "@/db/schema";
 import { user, workspaceIdentity } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { deleteUnfinishedSignUps } from "@/features/auth/daily-cleanup";
@@ -14,13 +14,11 @@ import { signUpOwner } from "@/features/auth/sign-up";
 import { verifyLink } from "@/features/auth/verification";
 import { saveEmailSettings } from "@/features/settings/email-settings";
 import { saveWorkspaceSettings } from "@/features/settings/workspace-settings";
-import { createSignUpAuth, type SignUpAuth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
 import { findPublicWorkspace, findWorkspace, openStaffWorkspace, settingsOf } from "./workspaces";
 
 let db: Db;
-let auth: SignUpAuth;
 let mailer: Mailer;
 let emailDir: string;
 let eu: ReturnType<typeof memoryServer>;
@@ -36,7 +34,6 @@ beforeEach(async () => {
   db = await createPgliteDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
-  auth = createSignUpAuth(db, { mailer, nextjs: false });
   eu = memoryServer();
   uk = memoryServer();
   workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu, uk } });
@@ -45,7 +42,7 @@ afterEach(() => vi.useRealTimers());
 
 async function signUp(email: string, workspaceAddress: string, dataRegion = "eu", { name = workspaceAddress, timezone = "Europe/London" } = {}) {
   const result = await signUpOwner(
-    { auth, db, mailer },
+    { db, mailer },
     { email, password, workspaceName: name, workspaceAddress, timezone, dataRegion },
   );
   if (!result.ok) throw new Error("sign-up failed");
@@ -99,10 +96,9 @@ describe("verifying the email", () => {
 });
 
 describe("a workspace's name and settings (#214)", () => {
-  it("move into its own database when its email is verified, and leave the shared one", async () => {
+  it("move into its own database when its email is verified, and leave nothing of them in the shared one", async () => {
     const owner = await signUp("priya@example.com", "acme", "uk", { name: "Acme Ltd", timezone: "Europe/Berlin" });
-    const shared = async () => (await db.select().from(workspaceList).where(eq(workspaceList.id, owner.workspaceId)))[0];
-    expect(await shared()).toMatchObject({ name: "Acme Ltd", timezone: "Europe/Berlin" });
+    expect(await db.select().from(unfinishedSignUp)).toMatchObject([{ workspaceName: "Acme Ltd", timezone: "Europe/Berlin" }]);
 
     await verifyLink({ db, workspaces }, { token: owner.token });
 
@@ -115,7 +111,8 @@ describe("a workspace's name and settings (#214)", () => {
       poweredByOnEmails: true,
     });
     expect(staff.workspace).toMatchObject({ name: "Acme Ltd", slug: "acme", timezone: "Europe/Berlin" });
-    expect(await shared()).toMatchObject({ name: null, timezone: null, slug: "acme", dataRegion: "uk" });
+    expect(await db.$count(unfinishedSignUp)).toBe(0);
+    expect(await db.select().from(workspaceList)).toEqual([{ id: owner.workspaceId, slug: "acme", dataRegion: "uk", createdAt: expect.any(Date) }]);
   });
 
   it("are each workspace's own: a change in one shows to its staff and customers, and never in the other", async () => {
@@ -197,12 +194,6 @@ describe("the public way in, for a visitor with no staff session (#141)", () => 
 
     await verifyLink({ db, workspaces }, { token: owner.token });
     expect(await findPublicWorkspace({ db, workspaces }, "acme")).toMatchObject({ workspace: { id: owner.workspaceId } });
-  });
-
-  it("finds nothing at a subdomain held by a sign-up whose email already has an unfinished one (#44)", async () => {
-    await signUp("priya@example.com", "acme");
-    await signUp("priya@example.com", "bolt");
-    expect(await findPublicWorkspace({ db, workspaces }, "bolt")).toBeNull();
   });
 
   it("finds the workspace at the subdomain it left, for 90 days, so a form opened before the change can still be sent (#152)", async () => {

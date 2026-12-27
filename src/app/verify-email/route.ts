@@ -24,7 +24,8 @@ export async function GET(request: NextRequest) {
   }
   const response = NextResponse.redirect(target);
   if ("subdomain" in result) {
-    response.cookies.delete(PENDING_COOKIE);
+    // Only when this link was what the browser waited for: it may still wait on another sign-up (#216).
+    if (result.status === "hand-over") response.cookies.delete(PENDING_COOKIE);
     // A preview has no subdomains: it remembers the workspace instead, on its own address.
     if (here.preview) response.cookies.set(previewWorkspaceCookie(result.subdomain));
   }

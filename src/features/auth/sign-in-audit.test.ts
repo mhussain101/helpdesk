@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
 import { account, signInEvent, user } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
-import { createAuth, createSignUpAuth, type Auth, type SignUpAuth } from "@/lib/auth";
+import { createAuth, type Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
 import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
@@ -23,7 +23,6 @@ let db: Db;
 /** The logins and the database of the workspace signed in at. */
 let auth: Auth;
 let own: WorkspaceDb;
-let signUpAuth: SignUpAuth;
 let workspaces: WorkspaceDirectory;
 let mailer: Mailer;
 let emailDir: string;
@@ -38,7 +37,6 @@ beforeEach(async () => {
   db = await createPgliteDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
-  signUpAuth = createSignUpAuth(db, { mailer, nextjs: false });
   workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu: memoryServer() } });
 });
 afterEach(() => vi.useRealTimers());
@@ -62,7 +60,7 @@ async function newOwner(who = email): Promise<VerifiedOwner> {
   return made;
 }
 const signIn = ({ headers }: { headers: Headers }, input: { email: string; password: string }) =>
-  signInAt({ accounts: db, signUpAuth, staffAuth: auth, subdomain: "priya", headers }, input);
+  signInAt({ accounts: db, staffAuth: auth, subdomain: "priya", headers }, input);
 
 describe("signing in with the right password", () => {
   it("writes Signed in with its time, IP address and browser", async () => {
@@ -188,7 +186,7 @@ describe("a password reset", () => {
 describe("the verification link", () => {
   it("writes Signed in when it signs in the browser that signed up, with that browser's IP address", async () => {
     const result = await signUpOwner(
-      { auth: signUpAuth, db, mailer },
+      { db, mailer },
       { email, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" },
     );
     if (!result.ok) throw new Error("sign-up failed");
@@ -206,7 +204,7 @@ describe("the verification link", () => {
     const handover = verified.status === "hand-over" ? verified.handover : "";
     expect(await takeHandover({ auth, db: own, headers: browserAt("203.0.113.7") }, { token: handover })).toBe(true);
 
-    expect(await recentSignIns(own, result.userId)).toEqual([
+    expect(await recentSignIns(own, result.workspaceId)).toEqual([
       { at: new Date(start.getTime() + 3 * MINUTE), event: "Signed in", ipAddress: "203.0.113.7", browser: "Chrome on macOS" },
     ]);
   });

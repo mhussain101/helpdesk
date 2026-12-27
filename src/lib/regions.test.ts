@@ -13,7 +13,6 @@ import { workspaceDatabase } from "@/db/schema";
 import { createWorkspaceDirectory, serversFromEnv } from "@/db/workspaces";
 import { signUpOwner } from "@/features/auth/sign-up";
 import { verifyLink } from "@/features/auth/verification";
-import { createSignUpAuth } from "./auth";
 import { readCapturedEmails } from "./captured-emails";
 import { fileMailer } from "./mailer";
 import { isRegion, REGIONS, regionLabel, suggestedRegion, type Region } from "./regions";
@@ -98,10 +97,9 @@ describe("a third region added to the list", () => {
     const emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
     const db = await createPgliteDb("memory://");
     const mailer = fileMailer(emailDir);
-    const auth = createSignUpAuth(db, { mailer, nextjs: false });
     const workspaces = createWorkspaceDirectory({ accounts: db, servers: serversFromEnv({}, cwd) });
     const result = await signUpOwner(
-      { auth, db, mailer },
+      { db, mailer },
       { email: "sam@example.com", password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "America/New_York", dataRegion: "us" },
     );
     if (!result.ok) throw new Error("sign-up failed");

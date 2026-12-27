@@ -1,7 +1,8 @@
 // Daily cleanup (#47, D65, baseline §1b), run once a day by Vercel Cron through /api/cron/daily-cleanup.
 // - An unfinished sign-up is deleted 7 days after it was first submitted, whatever resends or changes happened since:
-//   the person, their workspace, their waiting rows and a kept sign-up form (#44). Its workspace address is freed. No
-//   email is sent. Verified logins, each in its workspace's own database, are never touched.
+//   the sign-up, the browsers waiting on it and the subdomain it holds, which is free again. No email is sent. Verified
+//   workspaces are never touched.
+// - A subdomain held for over 8 days with no sign-up behind it (one that failed half way) is let go (#216).
 // - Addresses with no email, or no subdomain reminder (#79), in the last 24 hours are forgotten.
 // - A subdomain that its workspace left 90 days ago is released (#152).
 // - In every workspace's own database, every expired session gets its "Signed out after 12 hours idle" row and is closed
@@ -9,7 +10,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { and, eq, inArray, lte, notExists } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { emailsSentToAddress, keptSignUpForm, pendingVerification, user, workspaceDatabase, workspaceList } from "@/db/schema";
+import { emailsSentToAddress, organization, unfinishedSignUp, workspaceDatabase, workspaceList } from "@/db/schema";
 import type { WorkspaceDirectory } from "@/db/workspaces";
 import { deleteExpiredHeldMessages } from "@/features/held-messages/held-messages";
 import { releaseOldSubdomains } from "@/features/tenancy/old-subdomains";
@@ -19,54 +20,47 @@ import { forgetQuietReminders } from "./subdomain-reminder";
 import { forgetQuietAddresses } from "./verification-email";
 
 export const UNFINISHED_SIGN_UP_DAYS = 7;
+/** A day more than a sign-up lives, so its own cleanup always comes first. */
+export const EMPTY_HOLD_DAYS = 8;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/**
- * Deletes every unfinished sign-up first submitted 7 or more days ago, and returns how many. A person's createdAt is
- * their first submit, even for a sign-up made by changing away from a known email (#44), which starts at its form's.
- * A kept form is the sign-up of a browser that typed a known email: only the form, its waiting row and its held
- * workspace go, never the account it pointed at.
- */
+/** Deletes every unfinished sign-up first submitted 7 or more days ago, with the subdomain it holds, and returns how many. */
 export async function deleteUnfinishedSignUps(db: Db): Promise<number> {
-  const cutoff = new Date(Date.now() - UNFINISHED_SIGN_UP_DAYS * DAY_MS);
+  const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS);
   const deleted = await db.transaction(async (tx) => {
-    // Locked, so a verification at this moment waits for the cleanup and then finds the sign-up gone, rather than
-    // verifying a person whose workspace is being deleted.
-    const people = await tx
-      .select({ id: user.id, email: user.email, workspaceId: user.workspaceId })
-      .from(user)
-      .where(and(eq(user.emailVerified, false), lte(user.createdAt, cutoff)))
-      .for("update");
-    const forms = await tx
-      .select({ id: keptSignUpForm.pendingVerificationId, organizationId: keptSignUpForm.organizationId })
-      .from(keptSignUpForm)
-      .where(lte(keptSignUpForm.createdAt, cutoff))
-      .for("update");
+    // A verification at this moment holds its sign-up's row: this waits, then finds it gone and leaves its workspace alone.
+    const signUps = await tx
+      .delete(unfinishedSignUp)
+      .where(lte(unfinishedSignUp.firstSubmittedAt, daysAgo(UNFINISHED_SIGN_UP_DAYS)))
+      .returning({ id: unfinishedSignUp.id, email: unfinishedSignUp.email });
 
-    const userIds = people.map((p) => p.id);
-    const workspaceIds = forms.map((f) => f.organizationId);
-    if (userIds.length > 0) {
-      workspaceIds.push(...people.flatMap((p) => p.workspaceId ?? []));
-      // The rest goes with the person: sessions, password, waiting rows and link record.
-      await tx.delete(user).where(and(inArray(user.id, userIds), eq(user.emailVerified, false)));
-      // The record of emails to their own address goes too, even from the last 24 hours.
-      await tx.delete(emailsSentToAddress).where(inArray(emailsSentToAddress.email, people.map((p) => p.email)));
-    }
-    // The kept form goes with its waiting row.
-    if (forms.length > 0) await tx.delete(pendingVerification).where(inArray(pendingVerification.id, forms.map((f) => f.id)));
-    // A workspace goes once no sign-up holds it, which frees its address. One with a database has staff: never.
-    if (workspaceIds.length > 0) {
+    // No workspace behind the subdomain: neither its database, nor (until #221) a workspace from before each had its own.
+    const isHold = and(
+      notExists(tx.select({ id: workspaceDatabase.workspaceId }).from(workspaceDatabase).where(eq(workspaceDatabase.workspaceId, workspaceList.id))),
+      notExists(tx.select({ id: organization.id }).from(organization).where(eq(organization.id, workspaceList.id))),
+    );
+    if (signUps.length > 0) {
+      await tx.delete(workspaceList).where(and(inArray(workspaceList.id, signUps.map((s) => s.id)), isHold));
+      // The record of emails to their own address goes too, even from the last 24 hours, unless another sign-up waits on it.
       await tx
-        .delete(workspaceList)
+        .delete(emailsSentToAddress)
         .where(
           and(
-            inArray(workspaceList.id, workspaceIds),
-            notExists(tx.select({ id: user.id }).from(user).where(eq(user.workspaceId, workspaceList.id))),
-            notExists(tx.select({ id: workspaceDatabase.workspaceId }).from(workspaceDatabase).where(eq(workspaceDatabase.workspaceId, workspaceList.id))),
+            inArray(emailsSentToAddress.email, signUps.map((s) => s.email)),
+            notExists(tx.select({ id: unfinishedSignUp.id }).from(unfinishedSignUp).where(eq(unfinishedSignUp.email, emailsSentToAddress.email))),
           ),
         );
     }
-    return people.length + forms.length;
+    await tx
+      .delete(workspaceList)
+      .where(
+        and(
+          lte(workspaceList.createdAt, daysAgo(EMPTY_HOLD_DAYS)),
+          notExists(tx.select({ id: unfinishedSignUp.id }).from(unfinishedSignUp).where(eq(unfinishedSignUp.id, workspaceList.id))),
+          isHold,
+        ),
+      );
+    return signUps.length;
   });
   await forgetQuietAddresses(db);
   await forgetQuietReminders(db);

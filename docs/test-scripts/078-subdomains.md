@@ -5,8 +5,8 @@ Each workspace works at its own address, its subdomain: acme.chatnow.help (local
 holding page and the landing page stay on chatnow.help. Verifying in the browser that signed up opens the workspace
 there, signed in, through a one-time hand-over link that works for 60 seconds in that browser only. "Sign in" on
 chatnow.help asks for the subdomain first. A session belongs to one subdomain, and only that workspace's staff can
-sign in there: anyone else gets "Email or password is wrong", which counts as a failed sign-in. Password reset,
-account locked and "You already have an account" emails link to the person's own subdomain.
+sign in there: anyone else gets "Email or password is wrong", which counts as a failed sign-in. Password reset
+and account locked emails link to the person's own subdomain.
 
 A preview has no subdomains: there "Sign in" remembers the chosen subdomain in the browser, and the workspace opens
 on the preview's own address. Production ignores that.
@@ -76,4 +76,4 @@ Steps:
    locked" email.
 
 Expected: Every link in the two emails starts with https://qa-r{N}-tc7803.chatnow.help: Step 2 opens its new password
-page there; Step 3's opens its Forgot password page. (TC-6-01 covers the "You already have an account" email.)
+page there; Step 3's opens its Forgot password page.

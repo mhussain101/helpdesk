@@ -2,7 +2,8 @@
 Release: R1 · Requirements: D82
 
 "Send the email again" on the holding page sends a fresh link a minute after each email, at most 3 emails
-per address in 24 hours (counting the first). Only the newest link works.
+per address in 24 hours (counting the first). Only the newest link works. Sign-ups with
+the same address share its 3 emails, and each has its own newest link (#216).
 
 ## TC-5-01 — The owner can send the email again after a minute, and only the newest link works
 Type: Playwright

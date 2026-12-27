@@ -257,23 +257,23 @@ export function createWorkspaceDirectory({
 
   /**
    * Make, migrate and record the workspace's database in its data region, unless it has one. The name and timezone typed
-   * at sign-up move into it (#214), and fill writes its first login (#215). fill runs in the transaction that records the
+   * at sign-up go into it (#214), and fill writes its first login (#215). fill runs in the transaction that records the
    * database: what it does in the shared database must go through tx, and is undone when anything here fails. What it
    * writes in the workspace's database stays then, so it must be able to run again. Returns the map row.
    */
-  async function provision(workspaceId: string, fill?: (db: WorkspaceDb, tx: Tx) => Promise<void>): Promise<WorkspaceRecord> {
+  async function provision(
+    workspaceId: string,
+    { name, timezone }: { name: string; timezone: string | null },
+    fill?: (db: WorkspaceDb, tx: Tx) => Promise<void>,
+  ): Promise<WorkspaceRecord> {
     return (
       (await find(accounts, workspaceId)) ??
       locked(workspaceId, async (tx) => {
         const existing = await find(tx, workspaceId);
         if (existing) return existing;
-        const [workspace] = await tx
-          .select({ region: workspaceList.dataRegion, name: workspaceList.name, timezone: workspaceList.timezone })
-          .from(workspaceList)
-          .where(eq(workspaceList.id, workspaceId));
+        const [workspace] = await tx.select({ region: workspaceList.dataRegion }).from(workspaceList).where(eq(workspaceList.id, workspaceId));
         if (!workspace) throw new Error(`No workspace ${workspaceId}.`);
-        const { region, name, timezone } = workspace;
-        if (name === null) throw new Error(`Workspace ${workspaceId} has no name to make its database with.`);
+        const { region } = workspace;
         const databaseName = databaseNameFor(workspaceId);
         const server = serverFor(region);
         await server.createDatabase(databaseName);
@@ -283,8 +283,6 @@ export function createWorkspaceDirectory({
         await checkIdentity(db, workspaceId, databaseName);
         await db.insert(settings).values({ name, timezone }).onConflictDoNothing();
         await fill?.(db, tx);
-        // With the map row, so a try that fails before it still has them for the next one.
-        await tx.update(workspaceList).set({ name: null, timezone: null }).where(eq(workspaceList.id, workspaceId));
         const [record] = await tx.insert(workspaceDatabase).values({ workspaceId, region, databaseName }).returning();
         return record;
       })

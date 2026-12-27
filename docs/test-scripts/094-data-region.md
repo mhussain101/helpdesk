@@ -15,7 +15,7 @@ branch there, as in Frankfurt. A deployment without that setting, or with it poi
 while building, so UK data never goes to the EU instead. Locally a UK workspace is a folder in `.data/workspaces-uk`.
 
 The integration tests cover the rest: any other region is refused with "Choose a data region from the list" and
-creates nothing; a sign-up with an email that already has an unfinished one keeps its region when changed to a new address;
+creates nothing; a sign-up keeps its region when its address is changed;
 a missing UK connection makes nothing in EU, and stops the deployment. They also cover every country on the two lists, a
 third region added to the list of regions, and that no other source file names a region.
 

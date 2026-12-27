@@ -5,7 +5,7 @@ import { user } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { signUpOwner, type SignUpInput } from "@/features/auth/sign-up";
 import { verifyLink } from "@/features/auth/verification";
-import { createAuth, createSignUpAuth, type Auth } from "@/lib/auth";
+import { createAuth, type Auth } from "@/lib/auth";
 import type { Mailer } from "@/lib/mailer";
 import { FIRST_REGION } from "@/lib/regions";
 
@@ -17,8 +17,8 @@ export async function makeWorkspace(
   { id, name, slug, timezone = null, dataRegion = FIRST_REGION }: { id: string; name: string; slug: string; timezone?: string | null; dataRegion?: string },
   staff: Staff[] = [],
 ): Promise<WorkspaceDb> {
-  await accounts.insert(workspaceList).values({ id, name, slug, timezone, dataRegion });
-  await workspaces.provision(id, async (db, tx) => {
+  await accounts.insert(workspaceList).values({ id, slug, dataRegion });
+  await workspaces.provision(id, { name, timezone }, async (db, tx) => {
     for (const person of staff) {
       await db.insert(user).values({ role: "owner", emailVerified: true, ...person });
       await tx.insert(verifiedStaffEmail).values({ email: person.email, workspaceId: id });
@@ -45,13 +45,13 @@ export async function verifiedOwner(
     },
   };
   const signedUp = await signUpOwner(
-    { auth: createSignUpAuth(accounts, { mailer: reading, nextjs: false }), db: accounts, mailer: reading },
+    { db: accounts, mailer: reading },
     { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: email.split("@")[0], timezone: "Europe/London", dataRegion: FIRST_REGION, ...values },
   );
   if (!signedUp.ok) throw new Error(`Sign-up refused: ${JSON.stringify(signedUp.fieldErrors)}`);
   const verified = await verifyLink({ db: accounts, workspaces }, { token: decodeURIComponent(token ?? "") });
   if (verified.status !== "verified") throw new Error(`Not verified: ${verified.status}`);
-  const { userId, workspaceId, workspaceSlug: subdomain } = signedUp;
+  const { workspaceId, workspaceSlug: subdomain } = signedUp;
   const db = await workspaces.open(workspaceId);
-  return { userId, workspaceId, subdomain, db, auth: createAuth(db, { accounts, workspaceId, mailer, nextjs: false }) };
+  return { userId: workspaceId, workspaceId, subdomain, db, auth: createAuth(db, { accounts, workspaceId, mailer, nextjs: false }) };
 }

@@ -8,15 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
-import {
-  account,
-  emailsSentToAddress,
-  pendingVerification,
-  user,
-  verificationEmail,
-  verifiedStaffEmail,
-  workspaceList,
-} from "@/db/schema";
+import { emailsSentToAddress, organization, signingUpBrowser, unfinishedSignUp, verifiedStaffEmail, workspaceDatabase, workspaceList } from "@/db/schema";
 import { customer, heldMessage, message, session, signInEvent, ticket, ticketEvent, user as staffLogin } from "@/db/workspace-schema";
 import {
   createWorkspaceDirectory,
@@ -27,8 +19,6 @@ import {
   type WorkspaceDirectory,
 } from "@/db/workspaces";
 import { createTicket, deleteTicket, restoreTicket } from "@/features/tickets/tickets";
-import { createSignUpAuth, type SignUpAuth } from "@/lib/auth";
-import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
 import { makeWorkspace, verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
 import { changeEmail, resendFromHoldingPage } from "./change-email";
@@ -36,10 +26,8 @@ import { deleteUnfinishedSignUps, runDailyCleanup } from "./daily-cleanup";
 import { closeEveryExpiredSession } from "./sign-in-audit";
 import { signIn } from "./sign-in";
 import { signUpOwner } from "./sign-up";
-import { pendingUser, verifyLink } from "./verification";
 
 let db: Db;
-let auth: SignUpAuth;
 let eu: ReturnType<typeof memoryServer>;
 let workspaces: WorkspaceDirectory;
 let emailDir: string;
@@ -56,29 +44,22 @@ beforeEach(async () => {
   db = await createPgliteDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
-  auth = createSignUpAuth(db, { mailer, nextjs: false });
   eu = memoryServer();
   workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu, uk: memoryServer() } });
 });
 afterEach(() => vi.useRealTimers());
 
 const password = "correct-horse-1";
-const deps = () => ({ auth, db, mailer });
+const deps = () => ({ db, mailer });
 
 async function signUp(email: string, workspaceAddress: string) {
   const result = await signUpOwner(deps(), { email, password, workspaceName: "Acme", workspaceAddress, timezone: "Europe/London", dataRegion: "eu" });
   if (!result.ok) throw new Error(`sign-up failed: ${JSON.stringify(result.fieldErrors)}`);
-  return result;
+  return { ...result, signUpId: result.workspaceId };
 }
 
 const newOwner = (email: string, workspaceAddress: string) =>
   verifiedOwner({ accounts: db, workspaces, mailer }, { email, password, workspaceAddress });
-
-/** The link in the newest "Confirm your email address" to this address. */
-async function newestLink(to: string) {
-  const mail = (await readCapturedEmails(emailDir)).filter((m) => m.to === to && m.subject === "Confirm your email address").at(-1)!;
-  return { token: new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")! };
-}
 
 /** Whether a new sign-up can take this workspace address. */
 async function addressIsFree(workspaceAddress: string): Promise<boolean> {
@@ -93,57 +74,45 @@ async function addressIsFree(workspaceAddress: string): Promise<boolean> {
   return result.ok;
 }
 
-/** Every row the cleanup should leave behind for this person and workspace address: none, once deleted. */
-async function rowsOf(userId: string, email: string, workspaceAddress: string) {
-  const [people, accounts, pending, links, sent, held] = await Promise.all([
-    db.select().from(user).where(eq(user.id, userId)),
-    db.select().from(account).where(eq(account.userId, userId)),
-    db.select().from(pendingVerification).where(eq(pendingVerification.userId, userId)),
-    db.select().from(verificationEmail).where(eq(verificationEmail.userId, userId)),
-    db.select().from(emailsSentToAddress).where(eq(emailsSentToAddress.email, email)),
-    db.select().from(workspaceList).where(eq(workspaceList.slug, workspaceAddress)),
-  ]);
-  return {
-    people: people.length,
-    accounts: accounts.length,
-    pending: pending.length,
-    links: links.length,
-    sent: sent.length,
-    workspaces: held.length,
-  };
-}
+/** Every row the cleanup should leave behind for this sign-up: none, once deleted. */
+const rowsOf = async (signUpId: string, email: string) => ({
+  signUps: await db.$count(unfinishedSignUp, eq(unfinishedSignUp.id, signUpId)),
+  browsers: await db.$count(signingUpBrowser, eq(signingUpBrowser.signUpId, signUpId)),
+  sent: await db.$count(emailsSentToAddress, eq(emailsSentToAddress.email, email)),
+  holds: await db.$count(workspaceList, eq(workspaceList.id, signUpId)),
+});
 
-const none = { people: 0, accounts: 0, pending: 0, links: 0, sent: 0, workspaces: 0 };
+const none = { signUps: 0, browsers: 0, sent: 0, holds: 0 };
 
 describe("an unfinished sign-up", () => {
   it("is deleted 7 days after it was first submitted, with everything it left, and its address is freed", async () => {
     const email = "priya@example.com";
-    const { userId } = await signUp(email, "acme");
+    const { signUpId } = await signUp(email, "acme");
     at(2 * MINUTE);
-    await resendFromHoldingPage(deps(), { userId, existingAccount: false });
-    expect(await rowsOf(userId, email, "acme")).toMatchObject({ people: 1, workspaces: 1, sent: 1, pending: 1 });
+    await resendFromHoldingPage(deps(), signUpId);
+    expect(await rowsOf(signUpId, email)).toMatchObject({ signUps: 1, browsers: 1, sent: 1, holds: 1 });
 
     at(7 * DAY + MINUTE);
     expect(await deleteUnfinishedSignUps(db)).toBe(1);
 
-    expect(await rowsOf(userId, email, "acme")).toEqual(none);
+    expect(await rowsOf(signUpId, email)).toEqual(none);
     expect(await addressIsFree("acme")).toBe(true);
   });
 
   it("survives until 7 days have passed, even if its address was changed and the email resent since", async () => {
-    const { userId } = await signUp("priya@exmaple.com", "acme");
+    const { signUpId } = await signUp("priya@exmaple.com", "acme");
     at(6 * DAY);
-    await changeEmail(deps(), { userId, existingAccount: false }, { email: "priya@example.com" });
+    await changeEmail(deps(), signUpId, { email: "priya@example.com" });
     at(6 * DAY + 2 * MINUTE);
-    await resendFromHoldingPage(deps(), { userId, existingAccount: false });
+    await resendFromHoldingPage(deps(), signUpId);
 
     at(7 * DAY - MINUTE);
     expect(await deleteUnfinishedSignUps(db)).toBe(0);
-    expect(await rowsOf(userId, "priya@example.com", "acme")).toMatchObject({ people: 1, workspaces: 1 });
+    expect(await rowsOf(signUpId, "priya@example.com")).toMatchObject({ signUps: 1, holds: 1 });
 
     at(7 * DAY + MINUTE);
     expect(await deleteUnfinishedSignUps(db)).toBe(1);
-    expect(await rowsOf(userId, "priya@example.com", "acme")).toEqual(none);
+    expect(await rowsOf(signUpId, "priya@example.com")).toEqual(none);
     // The address it changed away from has no record of its emails left either.
     expect(await db.select().from(emailsSentToAddress)).toEqual([]);
   });
@@ -158,60 +127,56 @@ describe("an unfinished sign-up", () => {
   });
 
   it("leaves other people's sign-ups alone", async () => {
-    const { userId: early } = await signUp("early@example.com", "early");
+    const { signUpId: early } = await signUp("early@example.com", "early");
     at(3 * DAY);
-    const { userId: late } = await signUp("late@example.com", "late");
+    const { signUpId: late } = await signUp("late@example.com", "late");
 
     at(7 * DAY + MINUTE);
     expect(await deleteUnfinishedSignUps(db)).toBe(1);
-    expect((await rowsOf(early, "early@example.com", "early")).people).toBe(0);
-    expect(await rowsOf(late, "late@example.com", "late")).toMatchObject({ people: 1, workspaces: 1 });
+    expect((await rowsOf(early, "early@example.com")).signUps).toBe(0);
+    expect(await rowsOf(late, "late@example.com")).toMatchObject({ signUps: 1, holds: 1 });
   });
 });
 
-describe("a sign-up with an email that already had an unfinished one (#44)", () => {
-  const known = "priya@example.com";
+describe("two unfinished sign-ups with one email (#216)", () => {
+  it("each go 7 days after their own first submit, and the address's record of emails with the last", async () => {
+    const email = "priya@example.com";
+    const { signUpId: first } = await signUp(email, "acme");
+    at(7 * DAY - HOUR);
+    const { signUpId: second } = await signUp(email, "beta");
 
-  async function keptForm() {
-    const { userId: firstId } = await signUp(known, "priya-co");
-    at(HOUR);
-    const { pendingSecret } = await signUp(known, "acme");
-    const person = await pendingUser(db, pendingSecret);
-    if (!person?.keptFormId) throw new Error("no kept form");
-    return { firstId, pendingSecret, person: { userId: person.id, existingAccount: true, keptFormId: person.keptFormId } };
-  }
-
-  it("frees its held address 7 days after it was submitted, when the first one was verified meanwhile (#215)", async () => {
-    await keptForm();
-    const { token } = await newestLink(known);
-    expect(await verifyLink({ db, workspaces }, { token })).toMatchObject({ status: "verified", subdomain: "priya-co" });
-    // Its form is the email's unfinished sign-up now, still counted from its own first submit.
-    const [next] = await db.select().from(user);
-    expect(next).toMatchObject({ email: known, createdAt: new Date(start.getTime() + HOUR) });
-
-    at(HOUR + 7 * DAY - MINUTE);
-    expect(await deleteUnfinishedSignUps(db)).toBe(0);
-    at(HOUR + 7 * DAY + MINUTE);
-    expect(await deleteUnfinishedSignUps(db)).toBe(1);
-    expect(await rowsOf(next.id, known, "acme")).toEqual(none);
-    expect(await addressIsFree("acme")).toBe(true);
-    expect(await db.$count(workspaceList, eq(workspaceList.slug, "priya-co"))).toBe(1);
-  });
-
-  it("changed to a new address, still counts its 7 days from the first submit", async () => {
-    const { person } = await keptForm();
-    at(5 * DAY);
-    expect(await changeEmail(deps(), person, { email: "priya@newco.example" })).toEqual({ ok: true, email: "priya@newco.example" });
-    const [made] = await db.select().from(user).where(eq(user.email, "priya@newco.example"));
-
-    // The first sign-up is an hour older.
     at(7 * DAY + MINUTE);
     expect(await deleteUnfinishedSignUps(db)).toBe(1);
-    expect(await rowsOf(made.id, "priya@newco.example", "acme")).toMatchObject({ people: 1, workspaces: 1 });
+    expect(await rowsOf(first, email)).toMatchObject({ signUps: 0, holds: 0 });
+    expect(await rowsOf(second, email)).toEqual({ signUps: 1, browsers: 1, sent: 1, holds: 1 });
 
-    at(HOUR + 7 * DAY + MINUTE);
+    at(14 * DAY);
     expect(await deleteUnfinishedSignUps(db)).toBe(1);
-    expect(await rowsOf(made.id, "priya@newco.example", "acme")).toEqual(none);
+    expect(await rowsOf(second, email)).toEqual(none);
+  });
+});
+
+describe("a subdomain held with no sign-up behind it (#216)", () => {
+  const hold = (id: string) => db.insert(workspaceList).values({ id, slug: id, dataRegion: "eu", createdAt: new Date() });
+
+  it("is let go after 8 days", async () => {
+    await hold("half-way");
+    at(8 * DAY - MINUTE);
+    await deleteUnfinishedSignUps(db);
+    expect(await db.$count(workspaceList)).toBe(1);
+    at(8 * DAY + MINUTE);
+    await deleteUnfinishedSignUps(db);
+    expect(await addressIsFree("half-way")).toBe(true);
+  });
+
+  it("is never one with a workspace: with its database, or from before each had its own", async () => {
+    await makeWorkspace({ accounts: db, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" });
+    await hold("w-old");
+    await db.insert(organization).values({ id: "w-old", slug: "w-old", name: "Old", dataRegion: "eu" });
+    at(100 * DAY);
+    await deleteUnfinishedSignUps(db);
+    expect((await db.select({ id: workspaceList.id }).from(workspaceList)).map((w) => w.id).sort()).toEqual(["w-acme", "w-old"]);
+    expect(await db.$count(workspaceDatabase)).toBe(1);
   });
 });
 
@@ -222,7 +187,7 @@ describe("expired sessions", () => {
   const browser = new Headers({ "x-forwarded-for": "203.0.113.7", "user-agent": CHROME_MAC });
 
   const signInAt = (owner: VerifiedOwner) =>
-    signIn({ accounts: db, signUpAuth: auth, staffAuth: owner.auth, subdomain: owner.subdomain, headers: browser }, { email, password });
+    signIn({ accounts: db, staffAuth: owner.auth, subdomain: owner.subdomain, headers: browser }, { email, password });
   const idleRows = ({ db: own, userId }: VerifiedOwner) =>
     own.select().from(signInEvent).where(eq(signInEvent.userId, userId)).then((rows) => rows.filter((r) => r.event === "idle"));
 

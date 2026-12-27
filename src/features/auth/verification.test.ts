@@ -1,23 +1,24 @@
 // Email verification against a real Postgres (PGlite, in memory) and the file-capturing mailer.
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
-import { account, pendingVerification, session, user, verifiedStaffEmail, workspaceDatabase, workspaceList } from "@/db/schema";
+import { account, session, signingUpBrowser, unfinishedSignUp, user, verifiedStaffEmail, workspaceDatabase, workspaceList } from "@/db/schema";
 import { account as staffAccount, session as staffSession, user as staffLogin } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type DatabaseServer, type WorkspaceDirectory } from "@/db/workspaces";
-import { createAuth, createSignUpAuth, type SignUpAuth } from "@/lib/auth";
+import { createWorkspaceDirectory, databaseNameFor, memoryServer, type DatabaseServer, type WorkspaceDirectory } from "@/db/workspaces";
+import { createAuth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
 import { verifiedOwner } from "@/test/workspaces";
+import { changeEmail } from "./change-email";
 import { signUpOwner } from "./sign-up";
 import { takeHandover } from "./handover";
-import { holdingPageView, pendingUser, verifyLink } from "./verification";
+import { signUpOfBrowser } from "./unfinished-sign-ups";
+import { holdingPageView, verifyLink } from "./verification";
 
 let db: Db;
-let auth: SignUpAuth;
 let eu: ReturnType<typeof memoryServer>;
 let workspaces: WorkspaceDirectory;
 let emailDir: string;
@@ -27,7 +28,6 @@ beforeEach(async () => {
   db = await createPgliteDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
-  auth = createSignUpAuth(db, { mailer, nextjs: false });
   eu = memoryServer();
   workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu } });
 });
@@ -36,42 +36,26 @@ afterEach(() => vi.useRealTimers());
 const input = { email: "priya@example.com", password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" };
 
 async function signUp(overrides: Partial<typeof input> = {}) {
-  const result = await signUpOwner({ auth, db, mailer }, { ...input, ...overrides });
+  const result = await signUpOwner({ db, mailer }, { ...input, ...overrides });
   if (!result.ok) throw new Error("sign-up failed");
   const emails = await readCapturedEmails(emailDir);
   const mail = emails.filter((m) => m.to === result.email).at(-1)!;
   const token = new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
-  return { ...result, mail, token };
+  // The owner's login gets the sign-up's ID.
+  return { ...result, userId: result.workspaceId, mail, token };
 }
 /** The workspace a sign-up made, once verified: its own database and logins. */
 async function opened(workspaceId: string) {
   const own = await workspaces.open(workspaceId);
   return { db: own, auth: createAuth(own, { accounts: db, workspaceId, mailer, nextjs: false }) };
 }
-/** Unfinished sign-ups' restricted sessions, in the shared database. */
-const sessionsFor = async (userId: string) => db.select().from(session).where(eq(session.userId, userId));
 
 describe("sign-up", () => {
-  it("opens no session and emails one link that works for 24 hours", async () => {
-    const { userId, mail } = await signUp();
-    expect(await sessionsFor(userId)).toHaveLength(0);
+  it("emails one link that works for 24 hours", async () => {
+    const { mail } = await signUp();
     expect(await readCapturedEmails(emailDir)).toHaveLength(1);
-    expect(mail.to).toBe("priya@example.com");
+    expect(mail).toMatchObject({ to: "priya@example.com", subject: "Confirm your email address" });
     expect(mail.text).toContain("The link works for 24 hours.");
-    const [row] = await db.select().from(user).where(eq(user.id, userId));
-    expect(row.emailVerified).toBe(false);
-  });
-
-  it("signs in to a restricted session before verifying, in the shared database, and not at all there after", async () => {
-    const { userId, token } = await signUp();
-    await expect(auth.api.signInEmail({ body: { email: input.email, password: "wrong-password" } })).rejects.toThrow();
-    expect(await sessionsFor(userId)).toHaveLength(0);
-    await auth.api.signInEmail({ body: { email: input.email, password: input.password } });
-    expect(await sessionsFor(userId)).toHaveLength(1);
-
-    await verifyLink({ db, workspaces }, { token });
-    expect(await db.select().from(session)).toEqual([]);
-    await expect(auth.api.signInEmail({ body: { email: input.email, password: input.password } })).rejects.toThrow();
   });
 });
 
@@ -144,14 +128,14 @@ describe("the holding page", () => {
 describe("verifyLink", () => {
   it("hands the browser that signed up over to its subdomain, which signs it in there", async () => {
     const { userId, workspaceId, token, pendingSecret } = await signUp();
-    expect((await pendingUser(db, pendingSecret))?.email).toBe(input.email);
+    expect((await signUpOfBrowser(db, pendingSecret))?.email).toBe(input.email);
     const headers = new Headers({ "user-agent": "Chrome" });
     const result = await verifyLink({ db, workspaces, headers }, { token, secret: pendingSecret });
     expect(result).toMatchObject({ status: "hand-over", email: input.email, subdomain: "acme" });
     // No session on the root site: the subdomain opens it.
     const acme = await opened(workspaceId);
     expect(await acme.db.$count(staffSession)).toBe(0);
-    expect(await pendingUser(db, pendingSecret)).toBeNull();
+    expect(await signUpOfBrowser(db, pendingSecret)).toBeNull();
     const handover = result.status === "hand-over" ? result.handover : "";
     expect(await takeHandover({ ...acme, headers }, { token: handover })).toBe(true);
     expect(await acme.db.select({ userId: staffSession.userId }).from(staffSession)).toEqual([{ userId }]);
@@ -179,11 +163,11 @@ describe("verifyLink", () => {
   });
 
   it("uses up the secret: the same link a second time signs nobody in", async () => {
-    const { userId, token, pendingSecret } = await signUp();
+    const { token, pendingSecret } = await signUp();
     await verifyLink({ db, workspaces }, { token, secret: pendingSecret });
     const again = await verifyLink({ db, workspaces }, { token, secret: pendingSecret });
     expect(again.status).toBe("verified");
-    expect(await db.select().from(pendingVerification).where(eq(pendingVerification.userId, userId))).toHaveLength(0);
+    expect(await db.select().from(signingUpBrowser)).toHaveLength(0);
   });
 
   it("works just before 24 hours and not after", async () => {
@@ -197,22 +181,25 @@ describe("verifyLink", () => {
     const late = await signUp({ email: "late@example.com", workspaceName: "Late", workspaceAddress: "late", timezone: "Europe/London", dataRegion: "eu" });
     vi.setSystemTime(new Date(start.getTime() + 24 * 3600_000 + 60_000));
     expect(await verifyLink({ db, workspaces }, { token: late.token, secret: late.pendingSecret })).toEqual({ status: "invalid" });
-    expect(await sessionsFor(late.userId)).toHaveLength(0);
   });
 
   it("rejects a garbage link", async () => {
-    expect(await verifyLink({ db, workspaces }, { token: "nonsense" })).toEqual({ status: "invalid" });
+    const { workspaceId, token } = await signUp();
+    for (const bad of ["nonsense", "", workspaceId, `${workspaceId}.guess`, `${token}x`]) {
+      expect(await verifyLink({ db, workspaces }, { token: bad })).toEqual({ status: "invalid" });
+    }
+    await verifyLink({ db, workspaces }, { token });
+    expect(await verifyLink({ db, workspaces }, { token: `${workspaceId}.guess` })).toEqual({ status: "invalid" });
   });
 });
 
 describe("a finished sign-up (#215)", () => {
   it("leaves the login in the workspace's own database and nowhere else: the shared one keeps only its email", async () => {
     const { userId, workspaceId, token } = await signUp();
-    await auth.api.signInEmail({ body: { email: input.email, password: input.password } });
-    const [{ password }] = await db.select().from(account);
+    const [{ passwordHash: password }] = await db.select().from(unfinishedSignUp);
     await verifyLink({ db, workspaces }, { token });
 
-    for (const table of [user, account, session, pendingVerification]) expect(await db.select().from(table)).toEqual([]);
+    for (const table of [unfinishedSignUp, signingUpBrowser, user, account, session]) expect(await db.select().from(table)).toEqual([]);
     expect(await db.select().from(verifiedStaffEmail)).toEqual([{ email: input.email, workspaceId }]);
     const own = await workspaces.open(workspaceId);
     expect(await own.select().from(staffLogin)).toMatchObject([{ id: userId, email: input.email, emailVerified: true, role: "owner" }]);
@@ -227,6 +214,20 @@ describe("a finished sign-up (#215)", () => {
       expect((await at.auth.api.signInEmail({ body: { email: input.email, password: right } })).user.id).toBe(at.userId);
       await expect(at.auth.api.signInEmail({ body: { email: input.email, password: wrong } })).rejects.toThrow();
     }
+  });
+
+  it("two at once with one email each finish into their own workspace, from their own link and browser (#216)", async () => {
+    const acme = await signUp();
+    const beta = await signUp({ workspaceName: "Beta", workspaceAddress: "beta", password: "battery-staple-2" });
+    // Acme's link opened where Beta signed up: not that browser's sign-up.
+    expect(await verifyLink({ db, workspaces }, { token: acme.token, secret: beta.pendingSecret })).toEqual({ status: "verified", email: input.email, subdomain: "acme" });
+    expect((await signUpOfBrowser(db, beta.pendingSecret))?.id).toBe(beta.workspaceId);
+    expect(await verifyLink({ db, workspaces }, { token: beta.token, secret: beta.pendingSecret })).toMatchObject({ status: "hand-over", subdomain: "beta" });
+    for (const [made, password] of [[acme, input.password], [beta, "battery-staple-2"]] as const) {
+      const own = await opened(made.workspaceId);
+      expect((await own.auth.api.signInEmail({ body: { email: input.email, password } })).user.id).toBe(made.workspaceId);
+    }
+    expect(await db.$count(verifiedStaffEmail)).toBe(2);
   });
 
   it("pressed at the same moment from two browsers still makes one login", async () => {
@@ -247,22 +248,69 @@ describe("when the workspace's database can't be made (#215)", () => {
     expect(error).toHaveBeenCalledExactlyOnceWith(expect.any(String), workspaceId, expect.stringContaining("Neon is down"));
     error.mockRestore();
 
-    expect(await db.select().from(user)).toMatchObject([{ id: userId, emailVerified: false }]);
+    expect(await db.select().from(unfinishedSignUp)).toMatchObject([{ id: userId, workspaceName: "Acme", timezone: "Europe/London" }]);
     expect(await db.select().from(workspaceDatabase)).toEqual([]);
     expect(await db.select().from(verifiedStaffEmail)).toEqual([]);
-    expect(await db.select().from(workspaceList)).toMatchObject([{ id: workspaceId, name: "Acme", timezone: "Europe/London" }]);
-    expect((await pendingUser(db, pendingSecret))?.id).toBe(userId);
+    expect(await db.select().from(workspaceList)).toMatchObject([{ id: workspaceId, slug: "acme" }]);
+    expect((await signUpOfBrowser(db, pendingSecret))?.id).toBe(userId);
 
     expect(await verifyLink({ db, workspaces }, { token, secret: pendingSecret })).toMatchObject({ status: "hand-over", subdomain: "acme" });
+  });
+
+  /** Fails while the map row or the shared list of emails is written: after the login is in the workspace's database. */
+  async function failAtTheEnd<T>(run: () => Promise<T>): Promise<T> {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await db.execute(sql`alter table "verified_staff_email" rename to "away"`);
+    try {
+      return await run();
+    } finally {
+      await db.execute(sql`alter table "away" rename to "verified_staff_email"`);
+      error.mockRestore();
+    }
+  }
+
+  it.each(["migrate", "open"] as const)("does the same when it fails at %s (#216)", async (step) => {
+    const { token } = await signUp();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const broken = createWorkspaceDirectory({ accounts: db, servers: { eu: { ...eu, [step]: () => Promise.reject(new Error("lost")) } } });
+    expect(await verifyLink({ db, workspaces: broken }, { token })).toEqual({ status: "not-set-up" });
+    error.mockRestore();
+    expect(await db.$count(unfinishedSignUp)).toBe(1);
+    expect(await verifyLink({ db, workspaces }, { token })).toMatchObject({ status: "verified", subdomain: "acme" });
+  });
+
+  it("can fail after the login is written, and be finished with one login (#216)", async () => {
+    const { workspaceId, token } = await signUp();
+    expect(await failAtTheEnd(() => verifyLink({ db, workspaces }, { token }))).toEqual({ status: "not-set-up" });
+    expect([await db.$count(unfinishedSignUp), await db.$count(workspaceDatabase)]).toEqual([1, 0]);
+    expect(await (await eu.open(databaseNameFor(workspaceId))).$count(staffLogin)).toBe(1);
+
+    expect(await verifyLink({ db, workspaces }, { token })).toMatchObject({ status: "verified", subdomain: "acme" });
+    const own = await opened(workspaceId);
+    expect([await own.db.$count(staffLogin), await own.db.$count(staffAccount)]).toEqual([1, 1]);
+    expect((await own.auth.api.signInEmail({ body: { email: input.email, password: input.password } })).user.id).toBe(workspaceId);
+  });
+
+  it("then a change of address: the login gets the address verified in the end (#216)", async () => {
+    const { workspaceId, token } = await signUp();
+    await failAtTheEnd(() => verifyLink({ db, workspaces }, { token }));
+    expect(await changeEmail({ db, mailer }, workspaceId, { email: "new@example.com" })).toMatchObject({ ok: true });
+    const mail = (await readCapturedEmails(emailDir)).find((m) => m.to === "new@example.com")!;
+    const newToken = new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
+    expect(await verifyLink({ db, workspaces }, { token: newToken })).toMatchObject({ status: "verified", email: "new@example.com" });
+    const own = await workspaces.open(workspaceId);
+    expect(await own.select({ email: staffLogin.email }).from(staffLogin)).toEqual([{ email: "new@example.com" }]);
+    // The link to the old address stays dead.
+    expect(await verifyLink({ db, workspaces }, { token })).toEqual({ status: "invalid" });
   });
 });
 
 describe("migration 0002", () => {
   it("marks accounts that existed before as verified", async () => {
     const { readFile } = await import("node:fs/promises");
-    await signUp();
-    const sql = await readFile(path.join(process.cwd(), "drizzle", "0002_verify_existing_users.sql"), "utf8");
-    await db.execute(sql.replace(/^--.*$/gm, ""));
+    await db.insert(user).values({ id: "u-1", name: "Priya", email: "priya@example.com" });
+    const statements = await readFile(path.join(process.cwd(), "drizzle", "0002_verify_existing_users.sql"), "utf8");
+    await db.execute(statements.replace(/^--.*$/gm, ""));
     const [row] = await db.select().from(user);
     expect(row.emailVerified).toBe(true);
   });

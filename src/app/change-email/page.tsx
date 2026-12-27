@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { changeEmailOfferForRequest, holdingPagePerson } from "@/features/auth/current-user";
+import { changeEmailOfferForRequest, waitingSignUp } from "@/features/auth/current-user";
 import { ChangeEmailForm } from "./change-email-form";
 
 export const metadata: Metadata = { title: "Change email address · ChatNow" };
@@ -19,6 +19,6 @@ export default function ChangeEmailPage() {
 async function ChangeEmail() {
   const offer = await changeEmailOfferForRequest();
   if (offer?.state !== "offered") redirect("/check-email");
-  const person = await holdingPagePerson();
-  return <ChangeEmailForm email={person!.email} />;
+  const signUp = await waitingSignUp();
+  return <ChangeEmailForm email={signUp!.email} />;
 }

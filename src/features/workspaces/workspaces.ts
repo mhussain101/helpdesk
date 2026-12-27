@@ -48,9 +48,8 @@ export async function openStaffWorkspace(user: {
 export type OpenWorkspace = { id: string; slug: string; db: WorkspaceDb };
 
 /**
- * The workspace a subdomain belongs to, in its own database. Null when no workspace has it, and for an unfinished
- * sign-up's, which nobody has verified and so has no database (nor has one held by a sign-up with a known email, #44). A
- * subdomain that its workspace left in the last 90 days still finds it (#152), at its slug of the day.
+ * The workspace a subdomain belongs to, in its own database. Null when no workspace has it, and for one an
+ * unfinished sign-up holds, which nobody has verified and so has no database. A subdomain that its workspace left in the last 90 days still finds it (#152), at its slug of the day.
  */
 export async function findWorkspace(
   deps: { db: Db; workspaces: WorkspaceDirectory },
