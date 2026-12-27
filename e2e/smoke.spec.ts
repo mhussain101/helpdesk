@@ -4693,3 +4693,42 @@ test("a UK and an EU workspace's emails are each sent from their own data region
     ]);
   }
 });
+
+// The mail service's verdicts (#189): an email with a virus, or that looks like spam, waits in Held until the owner lets it through.
+test("an email that may contain a virus and one that looks like spam are held, and each can be made a ticket", { tag: "@TC-189-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(120_000);
+  const email = `verdicts-${Date.now()}@example.com`;
+  const tom = `tom-verdicts-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email)); // the owner is Priya Shah, of Smoke Test Co
+
+  const context = await browser.newContext();
+  const mail = await context.newPage();
+  for (const [subject, kind] of [["Your invoice", "May contain a virus"], ["Cheap watches", "Looks like spam"]]) {
+    await mail.goto("/test-email");
+    await mail.getByLabel("From").fill(`Tom Baker <${tom}>`);
+    await mail.getByLabel("To", { exact: true }).fill(`${subdomain}@mail.chatnow.help`);
+    await mail.getByLabel("Subject").fill(subject);
+    await mail.getByLabel("Message", { exact: true }).fill("Please have a look.");
+    await mail.getByLabel("Kind of email").selectOption({ label: kind });
+    await mail.getByRole("button", { name: "Send" }).click();
+    await expect(mail.getByRole("status")).toHaveText(`Held in Smoke Test Co: ${kind}. Nothing was sent.`);
+  }
+  await context.close();
+
+  // Both wait in Held with their reasons, the newest first.
+  await openHere(page, "/inbox?status=held");
+  const rows = page.getByRole("region", { name: "Inbox", exact: true }).getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText(/^Cheap watches.*Looks like spamDeleted for good in 14 days/);
+  await expect(rows.nth(1)).toContainText(/^Your invoice.*May contain a virusDeleted for good in 14 days/);
+
+  // Make a ticket recovers each, and its sender is sent nothing.
+  for (const [subject, number] of [["Your invoice", 2], ["Cheap watches", 3]] as const) {
+    await rows.filter({ hasText: subject }).getByRole("button", { name: "Make a ticket" }).click();
+    await expect(page.getByRole("region", { name: subject }).getByText(new RegExp(`^#${number} · created .+ by email$`))).toBeVisible();
+  }
+  await expect(rows).toHaveCount(0);
+  expect((await readCapturedEmails()).filter((m) => m.to === tom)).toHaveLength(0);
+});

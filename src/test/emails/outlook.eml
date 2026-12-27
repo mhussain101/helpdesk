@@ -1,0 +1,58 @@
+Return-Path: <sam.lee@contoso.example>
+Received: from LO0P265CU003.outbound.protection.outlook.com (mail-uksouthazon11022097.outbound.protection.outlook.com [52.101.96.97])
+ by inbound-smtp.eu-west-2.amazonaws.com with SMTP id p8kdnnp7g2n800d6iitobk75ur44
+ for acme@uk.mail.chatnow.help;
+ Sun, 27 Dec 2026 09:20:01 +0000 (UTC)
+X-SES-Spam-Verdict: PASS
+X-SES-Virus-Verdict: PASS
+From: "Lee, Sam" <Sam.Lee@contoso.example>
+To: "acme@uk.mail.chatnow.help" <acme@uk.mail.chatnow.help>, "Baker, Tom"
+	<tom@example.com>
+CC: Purchasing <purchasing@contoso.example>, "O'Neil, Ana (London)"
+	<ana.oneil@contoso.example>
+Subject: Invoice 1042 - wrong total
+Thread-Topic: Invoice 1042 - wrong total
+Thread-Index: AQHbWDk0c2FtcGxlLXRocmVhZC1pbmRleA==
+Date: Sun, 27 Dec 2026 09:20:00 +0000
+Message-ID:
+ <LO2P265MB1234ABCDEF0123456789ABCDEF012@LO2P265MB1234.GBRP265.PROD.OUTLOOK.COM>
+Accept-Language: en-GB, en-US
+Content-Language: en-GB
+X-MS-Has-Attach: yes
+Content-Type: multipart/mixed;
+	boundary="_004_LO2P265MB1234ABCDEF0123456789_"
+MIME-Version: 1.0
+
+--_004_LO2P265MB1234ABCDEF0123456789_
+Content-Type: multipart/alternative;
+	boundary="_000_LO2P265MB1234ABCDEF0123456789_"
+
+--_000_LO2P265MB1234ABCDEF0123456789_
+Content-Type: text/plain; charset="Windows-1252"
+Content-Transfer-Encoding: quoted-printable
+
+Hello,
+
+The total says =8042, not =8024 =96 see the =93Total=94 line.
+
+Sam
+
+--_000_LO2P265MB1234ABCDEF0123456789_
+Content-Type: text/html; charset="Windows-1252"
+Content-Transfer-Encoding: quoted-printable
+
+<html><head><style>P {margin-top:0;margin-bottom:0;}</style></head><body dir=
+=3D"ltr"><div class=3D"elementToProof">Hello,</div></body></html>
+
+--_000_LO2P265MB1234ABCDEF0123456789_--
+
+--_004_LO2P265MB1234ABCDEF0123456789_
+Content-Type: application/pdf; name="invoice-1042.pdf"
+Content-Description: invoice-1042.pdf
+Content-Disposition: attachment; filename="invoice-1042.pdf"; size=9;
+	creation-date="Sun, 27 Dec 2026 09:19:00 GMT"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjcK
+
+--_004_LO2P265MB1234ABCDEF0123456789_--

@@ -5,6 +5,7 @@ import { bounceLastReplyNow, lastEmailNow, receiveNow } from "@/features/receivi
 import { builtInAddress, escapeHtml } from "@/features/workspace-mail/workspace-mail";
 import { automaticKind } from "@/lib/automatic-mail";
 import { parseSender } from "@/lib/email-address";
+import type { Verdict } from "@/lib/mailer";
 import { REGIONS } from "@/lib/regions";
 
 // The test page (#148): sends an email in without the mail service, which only calls production. What it sends is
@@ -20,9 +21,11 @@ type Fields = { from: string; to: string; subject: string; message: string; mess
 /** The second form's: a workspace's address, and the ticket whose last reply bounces. */
 type BounceFields = { bounceAddress: string; bounceTicket: string };
 
-/** The kinds of email it can send (#150), each with the header that marks a real one. */
-const KINDS: { value: string; label: string; headers: Record<string, string> }[] = [
-  { value: "", label: "Ordinary email", headers: {} },
+/** The kinds of email it can send (#150), each with what marks a real one: a header, or the mail service's verdict (#189). */
+const KINDS: { value: string; label: string; headers?: Record<string, string>; verdict?: Verdict }[] = [
+  { value: "", label: "Ordinary email" },
+  { value: "virus", label: HELD_REASON_LABELS.virus, verdict: "virus" },
+  { value: "spam", label: HELD_REASON_LABELS.spam, verdict: "spam" },
   { value: "automatic_reply", label: HELD_REASON_LABELS.automatic_reply, headers: { "Auto-Submitted": "auto-replied" } },
   { value: "delivery_failure", label: HELD_REASON_LABELS.delivery_failure, headers: { "Content-Type": "multipart/report; report-type=delivery-status" } },
 ];
@@ -81,16 +84,19 @@ export async function POST(request: Request) {
     return page(fields, ["Not sent: that workspace has no such ticket, or it has no email to reply to."]);
   }
   const from = parseSender(fields.from);
-  const headers = KINDS.find(({ value }) => value === fields.kind)?.headers ?? {};
+  const { headers = {}, verdict = null } = KINDS.find(({ value }) => value === fields.kind) ?? {};
   const received = await receiveNow({
     messageId: fields.messageId,
     to,
+    toList: to.map(parseSender),
+    ccList: [],
     from,
     subject: fields.subject,
     text: fields.message,
     html: "",
     answers,
     automatic: automaticKind({ headers, address: from.address, attachmentTypes: [] }),
+    verdict,
   });
   const outcomes = received.map((email) => {
     const { workspace, again, receipt } = email;

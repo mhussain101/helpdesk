@@ -127,7 +127,7 @@ describe.each([
   });
 
   it("an email to the regional address reaches it, and one to the old address reaches nobody", async () => {
-    const incoming = { messageId: "<1@example.com>", from: { name: "Tom Baker", address: "tom@example.com" }, subject: "Hi", text: "Hello", html: "", answers: [], automatic: null };
+    const incoming = { messageId: "<1@example.com>", from: { name: "Tom Baker", address: "tom@example.com" }, subject: "Hi", text: "Hello", html: "", answers: [], automatic: null, toList: [], ccList: [], verdict: null };
     expect(await receiveEmail({ main, workspaces }, { ...incoming, to: [address] })).toMatchObject([{ workspace: { slug }, number: 1 }]);
     expect(await receiveEmail({ main, workspaces }, { ...incoming, messageId: "<2@example.com>", to: [`${slug}@mail.chatnow.help`] })).toEqual([]);
   });

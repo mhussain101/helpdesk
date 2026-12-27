@@ -36,7 +36,7 @@ the confirm email, the receipt and the reply arrive, each from "<workspace name>
 ## TC-188-02 — Real emails through Amazon, from London and from Frankfurt
 Type: Manual only
 
-Preconditions: The Vercel preview of #189's PR, after parts 1 to 5 of docs/runbooks/188-amazon-email.md. Two fresh addresses, one for each
+Preconditions: The Vercel preview of #191's PR, after parts 1 to 5 of docs/runbooks/188-amazon-email.md. Two fresh addresses, one for each
 workspace, and a customer's address, all in Gmail. While Amazon hasn't approved a region yet, all of them must be verified there as
 "Email address" identities.
 

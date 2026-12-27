@@ -1,0 +1,153 @@
+// The receiving half of the mail service's adapter under Amazon (#189, baseline §1l); mail-service.ts is the rest. Amazon
+// keeps each incoming email, raw, in its region's private store for 7 days, and calls our webhook with a notice that names
+// it. Anyone with an Amazon account can have Amazon sign a notice to us, so only our own account's topics count, and only
+// for the store beside each. The names below are those that docs/runbooks/189-amazon-receiving.yaml gives them.
+import { createPublicKey, verify } from "node:crypto";
+import { GetObjectCommand, S3Client, type S3ClientConfig } from "@aws-sdk/client-s3";
+import { z } from "zod";
+import type { Verdict } from "./mailer";
+import { REGIONS } from "./regions";
+
+const TOPIC = "chatnow-incoming-email";
+
+/** Amazon gives a call 15 seconds to be answered. An email can be 40 MB, files and all. */
+const STORE_TIMEOUT_MS = 8_000;
+const SNS_TIMEOUT_MS = 3_000;
+/** Amazon tries a call again for an hour or a little more, always with the time of the first try. */
+const OLDEST_MS = 2 * 60 * 60_000;
+const NEWEST_MS = 5 * 60_000;
+
+/** What a call about an incoming email comes to. to: the addresses it was delivered for. id: Amazon's own for it. */
+export type Notice =
+  | { state: "refused" }
+  | { state: "ignored" }
+  | { state: "stored"; id: string; to: string[]; verdict: Verdict | null; raw: Uint8Array };
+
+export type NoticeDeps = {
+  env: Record<string, string | undefined>;
+  fetch: typeof fetch;
+  now: Date;
+  /** The network under the store's client, for tests. */
+  requestHandler?: S3ClientConfig["requestHandler"];
+};
+
+const call = z.object({
+  Type: z.string(),
+  MessageId: z.string(),
+  TopicArn: z.string(),
+  Message: z.string(),
+  Timestamp: z.string(),
+  SignatureVersion: z.string(),
+  Signature: z.string(),
+  SigningCertURL: z.string(),
+  Subject: z.string().nullish(),
+  Token: z.string().optional(),
+  SubscribeURL: z.string().optional(),
+});
+type Call = z.infer<typeof call>;
+
+/** "FAIL" is the only one of its answers that says it is spam, or has a virus: the others are no, not sure and not checked. */
+const verdict = z.object({ status: z.string() }).optional();
+const stored = z.object({
+  notificationType: z.literal("Received"),
+  receipt: z.object({
+    recipients: z.array(z.string()),
+    spamVerdict: verdict,
+    virusVerdict: verdict,
+    action: z.object({ type: z.literal("S3"), bucketName: z.string(), objectKey: z.string().min(1) }),
+  }),
+  mail: z.object({ messageId: z.string().min(1) }),
+});
+
+function json(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/** Reads a call, and fetches the email it is about. Throws when that can't be done now: answer with an error, and Amazon calls again. */
+export async function readNotice(body: string, deps: NoticeDeps): Promise<Notice> {
+  const account = deps.env.AMAZON_ACCOUNT_ID;
+  if (!account) {
+    console.error("AMAZON_ACCOUNT_ID is not set, so received email is refused. Add it in Vercel > Settings > Environment Variables.");
+    return { state: "refused" };
+  }
+  const parsed = call.safeParse(json(body));
+  if (!parsed.success) return { state: "refused" };
+  const notice = parsed.data;
+  const place = REGIONS.map(({ mail }) => mail.place).find((name) => notice.TopicArn === `arn:aws:sns:${name}:${account}:${TOPIC}`);
+  if (!place || !isRecent(notice.Timestamp, deps.now) || !(await isSigned(notice, place, deps.fetch))) return { state: "refused" };
+
+  if (notice.Type === "SubscriptionConfirmation") {
+    await confirmSubscription(notice, place, deps.fetch);
+    return { state: "ignored" };
+  }
+  const about = notice.Type === "Notification" ? stored.safeParse(json(notice.Message)) : null;
+  if (!about?.success) return { state: "ignored" };
+  const { receipt, mail } = about.data;
+  const store = `chatnow-store-${account}-${place}`;
+  if (receipt.action.bucketName !== store) return { state: "refused" };
+  return {
+    state: "stored",
+    id: mail.messageId,
+    to: receipt.recipients,
+    verdict: receipt.virusVerdict?.status === "FAIL" ? "virus" : receipt.spamVerdict?.status === "FAIL" ? "spam" : null,
+    raw: await rawEmail({ place, account, store, key: receipt.action.objectKey }, deps),
+  };
+}
+
+function isRecent(timestamp: string, now: Date): boolean {
+  const age = now.getTime() - Date.parse(timestamp);
+  return age <= OLDEST_MS && age >= -NEWEST_MS;
+}
+
+/** The fields Amazon signs, in its order. A subject is only there when the notice has one. */
+const SIGNED_NOTICE = ["Message", "MessageId", "Subject", "Timestamp", "TopicArn", "Type"] as const;
+const SIGNED_SUBSCRIPTION = ["Message", "MessageId", "SubscribeURL", "Timestamp", "Token", "TopicArn", "Type"] as const;
+
+/** Amazon's certificates by their address, which has a new name whenever it changes one. */
+const certificates = new Map<string, string>();
+
+/** Whether Amazon signed this call, with the certificate it publishes in that region. Version 1, its default, is the weaker SHA-1. */
+async function isSigned(notice: Call, place: string, doFetch: typeof fetch): Promise<boolean> {
+  const url = notice.SigningCertURL;
+  const named = url.startsWith(`https://sns.${place}.amazonaws.com/`) && /\/SimpleNotificationService-[0-9a-f]+\.pem$/.test(url) && url.split("/").length === 4;
+  if (notice.SignatureVersion !== "2" || !named) return false;
+  let certificate = certificates.get(url);
+  if (!certificate) {
+    const response = await doFetch(url, { signal: AbortSignal.timeout(SNS_TIMEOUT_MS) });
+    // A name it never gave one: the call isn't Amazon's.
+    if (response.status >= 400 && response.status < 500 && response.status !== 429) return false;
+    if (!response.ok) throw new Error(`Amazon didn't give its certificate (${response.status}).`);
+    certificate = await response.text();
+    certificates.set(url, certificate);
+  }
+  const fields = notice.Type === "Notification" ? SIGNED_NOTICE : SIGNED_SUBSCRIPTION;
+  const text = fields.flatMap((name) => (notice[name] == null ? [] : [`${name}\n${notice[name]}\n`])).join("");
+  return verify("sha256", Buffer.from(text), createPublicKey(certificate), Buffer.from(notice.Signature, "base64"));
+}
+
+/** Says yes to a topic of ours that asks whether to call us. The address is made here, not taken from the call. */
+async function confirmSubscription({ TopicArn, Token = "" }: Call, place: string, doFetch: typeof fetch): Promise<void> {
+  const asked = new URLSearchParams({ Action: "ConfirmSubscription", TopicArn, Token });
+  const response = await doFetch(`https://sns.${place}.amazonaws.com/?${asked}`, { signal: AbortSignal.timeout(SNS_TIMEOUT_MS) });
+  if (!response.ok) throw new Error(`Amazon didn't take our yes to its notices (${response.status}).`);
+}
+
+type Stored = { place: string; account: string; store: string; key: string };
+
+async function rawEmail({ place, account, store, key }: Stored, { env, requestHandler }: NoticeDeps): Promise<Uint8Array> {
+  const { AMAZON_ACCESS_KEY_ID: accessKeyId, AMAZON_SECRET_ACCESS_KEY: secretAccessKey } = env;
+  if (!accessKeyId || !secretAccessKey) throw new Error("AMAZON_ACCESS_KEY_ID and AMAZON_SECRET_ACCESS_KEY must both be set to receive email.");
+  const client = new S3Client({ region: place, credentials: { accessKeyId, secretAccessKey }, maxAttempts: 1, requestHandler });
+  try {
+    const found = await client.send(new GetObjectCommand({ Bucket: store, Key: key, ExpectedBucketOwner: account }), {
+      abortSignal: AbortSignal.timeout(STORE_TIMEOUT_MS),
+    });
+    return await found.Body!.transformToByteArray();
+  } catch (error) {
+    throw new Error(`Amazon's store in ${place} didn't give a received email (${(error as Error).name}). The access key must be allowed to read it.`);
+  }
+}

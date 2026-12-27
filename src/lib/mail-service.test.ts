@@ -341,12 +341,15 @@ describe("a received email", () => {
       email: {
         messageId: "<111-222-333@email.example.com>",
         to: ["acme@mail.chatnow.help", "Copy@example.com", "forwarded@example.com"],
+        toList: [{ name: null, address: "acme@mail.chatnow.help" }],
+        ccList: [{ name: null, address: "Copy@example.com" }],
         from: { name: "Tom Baker", address: "tom@example.com" },
         subject: "Where is my parcel",
         text: "It was due on Monday.",
         html: "<p>It was due on <strong>Monday</strong>.</p>",
         answers: [],
         automatic: null,
+        verdict: null,
       },
     });
     const [url, init] = fetchMock.mock.calls[0];

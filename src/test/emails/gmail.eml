@@ -1,0 +1,35 @@
+Return-Path: <zoe.baker@gmail.com>
+Received: from mail-lf1-f45.google.com (mail-lf1-f45.google.com [209.85.167.45])
+ by inbound-smtp.eu-west-2.amazonaws.com with SMTP id d6iitobk75ur44p8kdnnp7g2n800
+ for acme@uk.mail.chatnow.help;
+ Sun, 27 Dec 2026 09:00:01 +0000 (UTC)
+X-SES-Spam-Verdict: PASS
+X-SES-Virus-Verdict: PASS
+Received: by mail-lf1-f45.google.com with SMTP id 2adb3069b0e04-5401bd6cdb4so1234567e87.1
+        for <acme@uk.mail.chatnow.help>; Sun, 27 Dec 2026 01:00:01 -0800 (PST)
+MIME-Version: 1.0
+From: =?UTF-8?Q?Zo=C3=AB_Baker?= <zoe.baker@gmail.com>
+Date: Sun, 27 Dec 2026 09:00:00 +0000
+Message-ID: <CAKx9f1=parcel+1@mail.gmail.com>
+Subject: =?UTF-8?Q?Where_is_my_parcel=3F_It_was_=C2=A320?=
+To: Acme Support <acme@uk.mail.chatnow.help>, orders@acme.example
+Cc: =?UTF-8?B?U8O4cmVuIExlZQ==?= <soren@example.com>
+Content-Type: multipart/alternative; boundary="000000000000a1b2c3062a1b2c3d"
+
+--000000000000a1b2c3062a1b2c3d
+Content-Type: text/plain; charset="UTF-8"
+Content-Transfer-Encoding: quoted-printable
+
+It was due on Monday, and I paid =C2=A320 for next-day delivery to a very lon=
+g address.
+
+Zo=C3=AB
+
+--000000000000a1b2c3062a1b2c3d
+Content-Type: text/html; charset="UTF-8"
+Content-Transfer-Encoding: quoted-printable
+
+<div dir=3D"ltr"><div>It was due on Monday, and I paid =C2=A320 for next-day =
+delivery to a very long address.</div><div><br></div><div>Zo=C3=AB</div></div>
+
+--000000000000a1b2c3062a1b2c3d--
