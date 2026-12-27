@@ -31,6 +31,12 @@ async function signUp(page: Page, email: string, withPassword = password, region
   return subdomain;
 }
 
+/**
+ * Text the person can see. Next keeps a page mounted, hidden, after leaving it, and an email field there can still hold
+ * the address the new page shows, so a plain getByText may find it twice.
+ */
+const shown = (page: Page, text: string) => page.getByText(text).filter({ visible: true });
+
 /** The verification link from the email captured for this address. */
 async function linkFor(email: string): Promise<string> {
   await expect.poll(async () => (await readCapturedEmails()).some((m) => m.to === email)).toBe(true);
@@ -125,7 +131,7 @@ test("a new owner can sign up, verify, sign out and sign back in", { tag: ["@TC-
   const email = `owner-${Date.now()}@example.com`;
   const databasesBefore = workspaceDatabases();
   await signUp(page, email);
-  await expect(page.getByText(email)).toBeVisible();
+  await expect(shown(page, email)).toBeVisible();
   await expect(page.getByText("The link works for 24 hours.")).toBeVisible();
 
   // The inbox is closed until verified, and an unfinished sign-up has no workspace database.
@@ -277,7 +283,7 @@ test("signing in before verifying shows the holding page", { tag: "@TC-4-02" }, 
   await openHere(other, "/inbox");
   await expect(other).toHaveURL(/\/check-email/);
   await expect(other.getByRole("heading", { name: "Check your email" })).toBeVisible();
-  await expect(other.getByText(email)).toBeVisible();
+  await expect(shown(other, email)).toBeVisible();
 
   // Verifying (here in the sign-up browser) ends that: the second browser signs in, at onboarding.
   await page.goto(await linkFor(email));
@@ -339,13 +345,13 @@ test("a new owner who mistyped their email can change it on the holding page and
   // Back returns to the holding page unchanged.
   await page.getByRole("link", { name: "Back" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
-  await expect(page.getByText(typo)).toBeVisible();
+  await expect(shown(page, typo)).toBeVisible();
 
   await page.getByRole("link", { name: "Change email address" }).click();
   await page.getByLabel("Email address").fill(fixed);
   await page.getByRole("button", { name: "Save and send email" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
-  await expect(page.getByText(fixed)).toBeVisible();
+  await expect(shown(page, fixed)).toBeVisible();
 
   // The mistyped address's link no longer works; the new address's link signs this browser in.
   const newLink = await linkFor(fixed);
@@ -497,7 +503,7 @@ test("one email signs up for two workspaces before verifying either, and each is
   // The same email again, in another browser: the usual holding page and its own link, straight away.
   const other = await (await browser.newContext()).newPage();
   const second = await signUp(other, email, passwords[1]);
-  await expect(other.getByText(email)).toBeVisible();
+  await expect(shown(other, email)).toBeVisible();
   await expect(other.getByText("The link works for 24 hours.")).toBeVisible();
   await expect(other.getByRole("button", { name: "Send the email again" })).toBeDisabled();
   await expect.poll(() => linkFor(email)).not.toBe(firstLink);
@@ -543,7 +549,7 @@ test("the holding page asks a signed-out visitor to sign in to continue", { tag:
   const email = "someone@example.com";
   await page.goto(`/check-email?email=${encodeURIComponent(email)}`);
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
-  await expect(page.getByText(email)).toBeVisible();
+  await expect(shown(page, email)).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
   await page.getByRole("link", { name: "Sign in to continue" }).click();
   // On chatnow.help itself, sign-in first asks which helpdesk (#78).
@@ -1083,11 +1089,11 @@ test("from one IP address, the holding page's 6th email-sending press in an hour
   // Five counted presses: three new addresses in the first browser, two in the second.
   for (let i = 1; i <= 3; i++) {
     await changeTo(first, `ip-a${i}-${stamp}@example.com`);
-    await expect(first.getByText(`ip-a${i}-${stamp}@example.com`)).toBeVisible();
+    await expect(shown(first, `ip-a${i}-${stamp}@example.com`)).toBeVisible();
   }
   for (let i = 1; i <= 2; i++) {
     await changeTo(second, `ip-b${i}-${stamp}@example.com`);
-    await expect(second.getByText(`ip-b${i}-${stamp}@example.com`)).toBeVisible();
+    await expect(shown(second, `ip-b${i}-${stamp}@example.com`)).toBeVisible();
   }
   const sent = (await readCapturedEmails()).length;
 
@@ -1099,7 +1105,7 @@ test("from one IP address, the holding page's 6th email-sending press in an hour
   );
   await expect(second.getByLabel("Email address")).toHaveValue(`ip-b3-${stamp}@example.com`);
   await second.getByRole("link", { name: "Back" }).click();
-  await expect(second.getByText(`ip-b2-${stamp}@example.com`)).toBeVisible();
+  await expect(shown(second, `ip-b2-${stamp}@example.com`)).toBeVisible();
 
   // "Send the email again" is refused too, once its minute is up.
   const resend = first.getByRole("button", { name: "Send the email again" });
@@ -1115,7 +1121,7 @@ test("from one IP address, the holding page's 6th email-sending press in an hour
   await signUp(elsewhere, `ip-c-${stamp}@example.com`);
   await changeTo(elsewhere, `ip-c1-${stamp}@example.com`);
   await expect(elsewhere.getByRole("heading", { name: "Check your email" })).toBeVisible();
-  await expect(elsewhere.getByText(`ip-c1-${stamp}@example.com`)).toBeVisible();
+  await expect(shown(elsewhere, `ip-c1-${stamp}@example.com`)).toBeVisible();
 });
 
 test("the email field finishes a provider's domain and offers to fix a typo, on sign-up and change email, without blocking", { tag: "@TC-46-01" }, async ({
@@ -1155,7 +1161,7 @@ test("the email field finishes a provider's domain and offers to fix a typo, on 
   await page.getByLabel("Subdomain").fill(`smoke-${Math.random().toString(36).slice(2, 10)}`);
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
-  await expect(page.getByText(typo)).toBeVisible();
+  await expect(shown(page, typo)).toBeVisible();
 
   // Change email offers the same fix for the address it opens with.
   await page.getByRole("link", { name: "Change email address" }).click();
@@ -1165,7 +1171,7 @@ test("the email field finishes a provider's domain and offers to fix a typo, on 
   await expect(changeField).toHaveValue(fixed);
   await page.getByRole("button", { name: "Save and send email" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
-  await expect(page.getByText(fixed)).toBeVisible();
+  await expect(shown(page, fixed)).toBeVisible();
 });
 
 test("the sign-up page shows the violet panel beside the form on a desktop and above it on a phone, with an Available pill", { tag: "@TC-50-01" }, async ({
@@ -2737,7 +2743,7 @@ test("sign-up pre-selects the data region from the visitor's country, else asks 
   await page.getByRole("link", { name: "Change email address" }).click();
   await page.getByLabel("Email address").fill(email);
   await page.getByRole("button", { name: "Save and send email" }).click();
-  await expect(page.getByText(email)).toBeVisible();
+  await expect(shown(page, email)).toBeVisible();
   const before = { eu: databasesIn("eu"), uk: databasesIn("uk") };
   await verify(page, await linkFor(email));
   await expectInboxOf(page, "Region Co");
