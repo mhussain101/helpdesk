@@ -286,9 +286,9 @@ export const message = pgTable(
 
 /**
  * Why a message is held (EML-04). "unconfirmed": a web form request whose sender hasn't opened the emailed link yet. The
- * rest are an email's (#150), of which it has the first that applies, in this order.
+ * rest are an email's (#150), of which it has the first that applies, in this order; a request has "suspended_customer" too (#186).
  */
-export const HELD_REASONS = ["unconfirmed", "delivery_failure", "automatic_reply", "own_address", "staff", "too_many"] as const;
+export const HELD_REASONS = ["unconfirmed", "delivery_failure", "automatic_reply", "own_address", "staff", "suspended_customer", "too_many"] as const;
 
 /** An email as it came in, all that receiving it again needs (#150). */
 export type HeldEmail = Omit<IncomingEmail, "to" | "automatic">;
@@ -315,6 +315,8 @@ export const heldMessage = pgTable(
     tokenHash: text("token_hash").unique(),
     /** The same for the link the daily job sent, when the first couldn't go. Both work: the first may have arrived after all. */
     lateTokenHash: text("late_token_hash").unique(),
+    /** The suspended customer it is from (#186): lifting their suspension lets it through, even if their address has changed. */
+    suspendedCustomerId: uuid("suspended_customer_id").references(() => customer.id),
     /** The ticket it became, or none while it waits. */
     ticketId: uuid("ticket_id").references(() => ticket.id, { onDelete: "cascade" }),
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
@@ -327,9 +329,12 @@ export const heldMessage = pgTable(
       "held_message_source",
       sql`case ${t.reason}
         when 'unconfirmed' then ${t.tokenHash} is not null and ${t.email} is null and ${t.mailMessageId} is null
+        when 'suspended_customer' then (${t.email} is null) = (${t.mailMessageId} is null) and (${t.tokenHash} is null or ${t.email} is null)
         else ${t.tokenHash} is null and ${t.email} is not null and ${t.mailMessageId} is not null end`,
     ),
+    check("held_message_suspended", sql`(${t.reason} = 'suspended_customer') = (${t.suspendedCustomerId} is not null)`),
     index("held_message_ticket_id_idx").on(t.ticketId),
+    index("held_message_suspended_customer_id_idx").on(t.suspendedCustomerId),
   ],
 );
 

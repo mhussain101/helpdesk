@@ -6,7 +6,7 @@
 // (#145): 200 a day together, and 3 confirm emails to one address in 24 hours. ChatNow's own emails (verification,
 // reminders, those to staff about tickets, #154) don't go through here: they use the mailer directly.
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, notExists, or, sql, type SQL } from "drizzle-orm";
 import { customer, heldMessage, message, outgoingEmail, ticket, workspaceIdentity, type EMAIL_STATES, user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isId } from "@/features/customers/customers";
@@ -330,14 +330,27 @@ export async function sendConfirmEmail(deps: MailDeps, email: EmailToSend, link:
 
 /**
  * The held requests, still waiting and in time, whose confirm email couldn't be sent: the longest untried first. Not
- * those past a limit (#145), whose email never goes.
+ * those past a limit (#145), whose email never goes, nor a suspended customer's, until that is lifted (#186).
  */
 export async function unsentConfirmEmails(db: WorkspaceDb, now: Date): Promise<{ id: string; heldMessageId: string; to: string }[]> {
+  const suspended = db
+    .select({ id: customer.id })
+    .from(customer)
+    .where(and(eq(sql`lower(${customer.email})`, outgoingEmail.to), isNotNull(customer.suspendedAt)));
   return db
     .select({ id: outgoingEmail.id, heldMessageId: heldMessage.id, to: outgoingEmail.to })
     .from(outgoingEmail)
     .innerJoin(heldMessage, eq(outgoingEmail.heldMessageId, heldMessage.id))
-    .where(and(isNull(heldMessage.ticketId), gt(heldMessage.expiresAt, now), unsent(now), notPastLimit()))
+    .where(
+      and(
+        eq(heldMessage.reason, "unconfirmed"),
+        isNull(heldMessage.ticketId),
+        gt(heldMessage.expiresAt, now),
+        unsent(now),
+        notPastLimit(),
+        notExists(suspended),
+      ),
+    )
     .orderBy(asc(outgoingEmail.updatedAt));
 }
 

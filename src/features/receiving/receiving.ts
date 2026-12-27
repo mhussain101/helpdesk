@@ -1,14 +1,14 @@
 // Receiving email (#148, EML-01, baseline §1k): the one function that decides what an email sent to us becomes. Its
 // workspace is the one whose built-in address it was sent to. There it joins the ticket it answers, when its sender is
 // that ticket's customer (#149, EML-02), or else becomes a new ticket from its sender. One that a machine, the business
-// itself or a loop sent waits in the Held list instead (#150, EML-04), and nothing is ever sent in answer to it. One to an
+// itself, a suspended customer (#186) or a loop sent waits in the Held list instead (#150, EML-04), and nothing is ever sent in answer to it. One to an
 // address no workspace has is dropped with no answer, so nobody can use ChatNow to send mail to forged senders.
 import { createHash } from "node:crypto";
 import { and, count, desc, eq, gt, isNotNull, notExists, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { customer, heldMessage, message, outgoingEmail, ticket, type HELD_REASONS, type HeldEmail, user } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
-import { NAME_MAX } from "@/features/customers/customers";
+import { NAME_MAX, suspendedSender } from "@/features/customers/customers";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { helpdeskAt } from "@/features/tenancy/old-subdomains";
 import { addCustomerReply, answeredTicket, emailOf, SUBJECT_MAX, ticketFromEmail, type Answering } from "@/features/tickets/tickets";
@@ -35,8 +35,8 @@ const NAMED_MAX = 100;
 const HOUR_MS = 60 * 60 * 1000;
 /** How many emails one sender can send a workspace in any hour before the rest are held: more is a mail loop (EML-04). */
 const EMAILS_PER_HOUR = 20;
-/** How long an email is held (baseline §1k). */
-const HELD_FOR_MS = 14 * 24 * HOUR_MS;
+/** How long an email, or anything from a suspended customer, is held (baseline §1k, §1l). */
+export const HELD_FOR_MS = 14 * 24 * HOUR_MS;
 
 /** A ticket's number as our emails' subjects have it: "[#101]". Nine digits fit the database's integers. */
 const TICKET_TAG = /\[#(\d{1,9})\]/g;
@@ -80,7 +80,7 @@ export async function receiveEmail(deps: ReceivingDeps, email: IncomingEmail, no
   return received;
 }
 
-/** Why the email is held, the first reason that applies, but for too many from its sender: only its workspace knows how many. */
+/** Why the email is held, the first reason that applies, but for the last two, which take() finds in its transaction: a suspended customer, and too many from its sender. */
 async function reasonOf(
   accounts: Db,
   { workspace, db }: PublicWorkspace,
@@ -116,9 +116,11 @@ async function take(db: WorkspaceDb, email: IncomingEmail, from: Sender, reason:
 
     // One sender's emails at once are counted one after another.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`sender:${from.address}`}, 0))`);
-    const held = reason ?? ((await emailsInLastHour(tx, from.address, now)) >= EMAILS_PER_HOUR ? "too_many" : null);
+    const suspended = reason ? null : await suspendedSender(tx, from.address);
+    const tooMany = async () => (await emailsInLastHour(tx, from.address, now)) >= EMAILS_PER_HOUR;
+    const held = reason ?? (suspended ? "suspended_customer" : (await tooMany()) ? "too_many" : null);
     if (held) {
-      await hold(tx, email, from, held, now);
+      await hold(tx, email, from, held, suspended, now);
       return { held, again: false, receipt: null, news: null };
     }
     const placed = await place(tx, email, from, now);
@@ -144,7 +146,7 @@ async function emailsInLastHour(tx: Tx, address: string, now: Date): Promise<num
 }
 
 /** Keeps the email for the Held list, which shows it whole, as a new ticket would. */
-async function hold(tx: Tx, email: IncomingEmail, from: Sender, reason: EmailHeldReason, now: Date): Promise<void> {
+async function hold(tx: Tx, email: IncomingEmail, from: Sender, reason: EmailHeldReason, suspendedCustomerId: string | null, now: Date): Promise<void> {
   const { subject, body } = asTicket(email, from, false);
   const mailMessageId = storedMessageId(email.messageId);
   // JSON in Postgres takes neither the null character nor half an emoji.
@@ -166,6 +168,7 @@ async function hold(tx: Tx, email: IncomingEmail, from: Sender, reason: EmailHel
       answers: email.answers.slice(0, NAMED_MAX).map(kept),
     },
     mailMessageId,
+    suspendedCustomerId,
     receivedAt: now,
     expiresAt: new Date(now.getTime() + HELD_FOR_MS),
   });

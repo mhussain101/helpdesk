@@ -117,8 +117,8 @@ export async function saveCustomer(db: WorkspaceDb, id: string, raw: CustomerInp
 export type SuspendResult = { ok: true } | { ok: false; status: 400 | 403 | 404 };
 
 /**
- * Suspends a customer (#185, baseline §1l): replies to them are saved but not emailed, until it is lifted. Their tickets
- * and details stay as they are. One who is suspended already stays so, since when they first were.
+ * Suspends a customer (#185, baseline §1l): replies to them are saved but not emailed, and what they send is held (#186),
+ * until it is lifted (liftSuspension, src/features/held-messages). Their tickets and details stay as they are. One who is suspended already stays so, since when they first were.
  */
 export async function suspendCustomer(db: WorkspaceDb, by: { role: string }, id: string): Promise<SuspendResult> {
   if (!isOwner(by)) return { ok: false, status: 403 };
@@ -132,12 +132,18 @@ export async function suspendCustomer(db: WorkspaceDb, by: { role: string }, id:
   return { ok: true };
 }
 
-/** Lifts a customer's suspension. One who isn't suspended stays as they are. */
-export async function liftSuspension(db: WorkspaceDb, by: { role: string }, id: string): Promise<SuspendResult> {
-  if (!isOwner(by)) return { ok: false, status: 403 };
-  if (!isId(id)) return { ok: false, status: 404 };
-  const lifted = await db.update(customer).set({ suspendedAt: null }).where(eq(customer.id, id)).returning({ id: customer.id });
-  return lifted.length ? { ok: true } : { ok: false, status: 404 };
+/**
+ * The ID of the suspended customer with this address (in lower case), or null when they aren't suspended or aren't a
+ * customer. Their row stays locked until the transaction ends, so what they send is either held before a suspension is
+ * lifted, which then lets it through, or handled after. Take it before a held message's lock, as liftSuspension does.
+ */
+export async function suspendedSender(tx: Pick<WorkspaceDb, "select">, address: string): Promise<string | null> {
+  const [found] = await tx
+    .select({ id: customer.id, suspendedAt: customer.suspendedAt })
+    .from(customer)
+    .where(eq(sql`lower(${customer.email})`, address))
+    .for("no key update");
+  return found?.suspendedAt ? found.id : null;
 }
 
 // The list's order: by name, ignoring case, the email standing in for a missing name; then by email and ID, so the

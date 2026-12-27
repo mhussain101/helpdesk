@@ -5,7 +5,7 @@ Release: R3 · Requirements: baseline §1e, §1k, §1l "Suspending"
 its status, but not emailed. The "Suspended" pill shows beside their name on their page, in the ticket's customer panel
 and in the Customers list. **Lift suspension** undoes it, and each reply that wasn't emailed then has **Send again**. Only
 whoever may delete tickets (the owner, until Release 4) has the buttons, and the sample customer can't be suspended.
-What a suspended customer sends is held from #186: until then it still becomes a ticket, with its receipt.
+What a suspended customer sends is held (#186, `186-hold-a-suspended-customer.md`).
 
 The integration tests cover the rules: pressed twice; anyone but the owner, another workspace's customer and the sample
 customer refused; a reply that failed before the suspension can't be sent again until it is lifted; none of it counts
