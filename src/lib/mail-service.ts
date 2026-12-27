@@ -1,15 +1,17 @@
 // The mail service's adapter (baseline §1k, §1l). MAIL_SERVICE picks who sends: Resend, as now, or Amazon, each email from
-// its own data region (#188). Production stays on Resend, which still does the receiving, until the switch-over (#191).
-// Resend is called over plain HTTPS; Amazon through its own client, which signs each call. Only this file knows which
-// service it is, its settings and its formats, so that another can take its place; regions.ts holds the names of the places
-// it sends from. The rest of the app has a Mailer, an IncomingEmail for each email that was sent to us (#148), and an
+// its own data region (#188). It picks who receives too (#189). Production stays on Resend until the switch-over (#191).
+// Resend is called over plain HTTPS; Amazon through its own clients, which sign each call. Only this file and
+// amazon-notices.ts, which checks and fetches what Amazon received, know which service it is, its settings and its formats,
+// so that another can take its place; regions.ts holds the names of the places it is in. The rest of the app has a Mailer, an IncomingEmail for each email that was sent to us (#148), and an
 // UndeliveredEmail for each of ours that couldn't be delivered (#151).
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { SendEmailCommand, SESv2Client, type SESv2ClientConfig } from "@aws-sdk/client-sesv2";
 import { z } from "zod";
+import { readNotice, type NoticeDeps } from "./amazon-notices";
 import { automaticKind, headerValues } from "./automatic-mail";
 import { parseSender } from "./email-address";
 import type { IncomingEmail, Mailer, UndeliveredEmail } from "./mailer";
+import { readRawEmail } from "./raw-email";
 import { REGIONS, regionOf } from "./regions";
 
 const API = "https://api.resend.com";
@@ -189,9 +191,10 @@ const receivedContent = z.object({
  */
 export async function readWebhook(
   request: Request,
-  { env = process.env, fetch: doFetch = fetch, now = new Date() }: { env?: Env; fetch?: typeof fetch; now?: Date } = {},
+  { env = process.env, fetch: doFetch = fetch, now = new Date(), requestHandler }: Partial<NoticeDeps> = {},
 ): Promise<WebhookCall> {
   const body = await request.text();
+  if (usesAmazon(env)) return readAmazonCall(body, { env, fetch: doFetch, now, requestHandler });
   if (!isSigned(request.headers, body, env.RESEND_WEBHOOK_SECRET, now)) return { state: "refused" };
   const call: unknown = JSON.parse(body);
   const undelivered = undeliveredEvent.safeParse(call);
@@ -222,12 +225,38 @@ export async function readWebhook(
     email: {
       messageId: content.message_id.trim() || id,
       to: [...new Set(all.map((address) => parseSender(address).address))],
+      toList: content.to.map(parseSender),
+      ccList: content.cc.map(parseSender),
       from: { name: header === undefined ? null : parseSender(header).name, address },
       subject: content.subject,
       text: content.text,
       html: content.html,
       answers: answeredBy(content.headers),
       automatic: automaticKind({ headers: content.headers, address, attachmentTypes: content.attachments.map((part) => part.content_type) }),
+      verdict: null,
+    },
+  };
+}
+
+/** Amazon names an email it received and gives it raw, so it is read here. */
+async function readAmazonCall(body: string, deps: NoticeDeps): Promise<WebhookCall> {
+  const notice = await readNotice(body, deps);
+  if (notice.state !== "stored") return notice;
+  const { messageId, from, to, cc, subject, text, html, headers, attachmentTypes } = await readRawEmail(notice.raw);
+  return {
+    state: "received",
+    email: {
+      messageId: messageId || notice.id,
+      to: notice.to,
+      toList: to,
+      ccList: cc,
+      from,
+      subject,
+      text,
+      html,
+      answers: answeredBy(headers),
+      automatic: automaticKind({ headers, address: from.address, attachmentTypes }),
+      verdict: notice.verdict,
     },
   };
 }

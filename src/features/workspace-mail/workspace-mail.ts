@@ -32,10 +32,11 @@ const SENDING_FOR_MS = 60_000;
 /** The workspace's built-in address: its subdomain, at the mail domain that its data region has with the mail service in use (#188). */
 export const builtInAddress = ({ slug, region }: Pick<MailingWorkspace, "slug" | "region">) => `${slug}@${mailDomain(region)}`;
 
-/** The subdomain a built-in address belongs to, or null for an address that isn't one. */
-export function subdomainOfAddress(address: string): string | null {
+/** The subdomain a built-in address belongs to, or null for an address that isn't one, or not one of this data region's. */
+export function subdomainOfAddress(address: string, region?: string): string | null {
   const [, subdomain, domain] = address.trim().toLowerCase().match(/^([^@]+)@([^@]+)$/) ?? [];
-  return domain && mailDomains().includes(domain) ? subdomain : null;
+  const domains = region === undefined ? mailDomains() : [mailDomain(region)];
+  return domain && domains.includes(domain) ? subdomain : null;
 }
 
 /** The states "Send again" can start from; a "sending" one left too long shows as failed. */

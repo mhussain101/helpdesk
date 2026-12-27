@@ -53,7 +53,7 @@ const email = (subject: string, answers: number[] = []) =>
       text: `About ${subject}.`,
       html: "",
       answers: [],
-      automatic: null,
+      automatic: null, toList: [], ccList: [], verdict: null,
     },
   );
 

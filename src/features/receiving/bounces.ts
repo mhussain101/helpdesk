@@ -7,10 +7,9 @@ import { outgoingEmail, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { reopenUndelivered } from "@/features/tickets/tickets";
-import { isSendingNow, markBounced, subdomainOfAddress } from "@/features/workspace-mail/workspace-mail";
-import { findPublicWorkspace } from "@/features/workspaces/workspaces";
+import { isSendingNow, markBounced } from "@/features/workspace-mail/workspace-mail";
 import type { UndeliveredEmail } from "@/lib/mailer";
-import type { ReceivingDeps } from "./receiving";
+import { workspaceWithAddress, type ReceivingDeps } from "./receiving";
 
 /**
  * The workspace whose email it was, and the address it was for. again: it was known before, and nothing changed. news: to
@@ -18,18 +17,12 @@ import type { ReceivingDeps } from "./receiving";
  */
 export type Bounced = { workspace: { id: string; name: string; region: string }; db: WorkspaceDb; to: string; again: boolean; news: TicketNews | null };
 
-/** The workspace with this built-in address, or null. */
-async function workspaceOf({ main, workspaces }: ReceivingDeps, address: string) {
-  const subdomain = subdomainOfAddress(address);
-  return subdomain ? findPublicWorkspace({ main, workspaces }, subdomain) : null;
-}
-
 /**
  * Records that an email couldn't be delivered. Null, with nothing changed, for one that this workspace never sent. Throws
  * when that can't be told yet, as an email is being sent whose ID isn't saved: the mail service then tells us again.
  */
 export async function receiveBounce(deps: ReceivingDeps, { serviceId, from }: UndeliveredEmail): Promise<Bounced | null> {
-  const found = await workspaceOf(deps, from);
+  const found = await workspaceWithAddress(deps, from);
   if (!found) return null;
   const { db } = found;
   const [email] = await db.select().from(outgoingEmail).where(eq(outgoingEmail.serviceId, serviceId));
@@ -53,7 +46,7 @@ export async function receiveBounce(deps: ReceivingDeps, { serviceId, from }: Un
  * the workspace with this address, couldn't be delivered. Null when there is none.
  */
 export async function bounceLastReply(deps: ReceivingDeps, address: string, number: number): Promise<Bounced | null> {
-  const found = await workspaceOf(deps, address);
+  const found = await workspaceWithAddress(deps, address);
   if (!found) return null;
   const { db } = found;
   const [last] = await db

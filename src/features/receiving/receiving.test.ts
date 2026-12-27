@@ -65,7 +65,7 @@ const fromTom = (values: Partial<IncomingEmail> = {}): IncomingEmail => ({
   text: "It was due on Monday.",
   html: "",
   answers: [],
-  automatic: null,
+  automatic: null, toList: [], ccList: [], verdict: null,
   ...values,
 });
 
@@ -529,6 +529,8 @@ const heldRows = async (db = acme, now = start) => (await heldList(db, owner, un
 
 describe("an email that is held", () => {
   it.each([
+    ["one that carries a virus", { verdict: "virus" }, "virus"],
+    ["spam", { verdict: "spam" }, "spam"],
     ["a delivery failure notice", { automatic: "delivery_failure" }, "delivery_failure"],
     ["an automatic reply", { automatic: "automatic_reply" }, "automatic_reply"],
     ["one from the workspace's own address", { from: { name: "Acme Support", address: "Acme@Mail.ChatNow.help" } }, "own_address"],
@@ -552,6 +554,8 @@ describe("an email that is held", () => {
     expect(await receive({ from: staff, automatic: "automatic_reply" })).toMatchObject([{ held: "automatic_reply" }]);
     expect(await receive({ from: own, automatic: "automatic_reply" })).toMatchObject([{ held: "automatic_reply" }]);
     expect(await receive({ from: own, automatic: "delivery_failure" })).toMatchObject([{ held: "delivery_failure" }]);
+    expect(await receive({ from: own, automatic: "delivery_failure", verdict: "spam" })).toMatchObject([{ held: "spam" }]);
+    expect(await receive({ from: staff, automatic: "delivery_failure", verdict: "virus" })).toMatchObject([{ held: "virus" }]);
   });
 
   it("is held when it answers a ticket too: an out-of-office message doesn't reopen it", async () => {
@@ -583,6 +587,19 @@ describe("an email that is held", () => {
     expect(await openHeldMessage(acme, owner, second.id, start)).toMatchObject({
       message: { subject: "(No subject)", senderName: "", senderEmail: "sam@example.com", body: "(No message)" },
     });
+  });
+});
+
+describe("Make a ticket on a held email with a verdict", () => {
+  it.each(["virus", "spam"] as const)("(%s) does what the email would have done: a new ticket, or a reply on its own", async (verdict) => {
+    await receive({ verdict });
+    const [first] = await heldRows();
+    expect(await ticketFromHeldMessage(acme, owner, first.id, start)).toMatchObject({ ok: true, ticketId: expect.any(String), receipt: null });
+    await receive({ verdict, subject: "Re: Where is my parcel [#1]", text: "Any news?" });
+    const [second] = await heldRows();
+    const [{ id }] = await tickets();
+    expect(await ticketFromHeldMessage(acme, owner, second.id, start)).toMatchObject({ ok: true, ticketId: id });
+    expect([(await tickets()).length, await heldRows(), mails]).toEqual([1, [], []]);
   });
 });
 

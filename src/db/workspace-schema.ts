@@ -286,12 +286,13 @@ export const message = pgTable(
 
 /**
  * Why a message is held (EML-04). "unconfirmed": a web form request whose sender hasn't opened the emailed link yet. The
- * rest are an email's (#150), of which it has the first that applies, in this order; a request has "suspended_customer" too (#186).
+ * rest are an email's (#150), of which it has the first that applies, in this order; a request has "suspended_customer" too
+ * (#186). "virus" and "spam" are the mail service's own judgement of it (#189).
  */
-export const HELD_REASONS = ["unconfirmed", "delivery_failure", "automatic_reply", "own_address", "staff", "suspended_customer", "too_many"] as const;
+export const HELD_REASONS = ["unconfirmed", "virus", "spam", "delivery_failure", "automatic_reply", "own_address", "staff", "suspended_customer", "too_many"] as const;
 
 /** An email as it came in, all that receiving it again needs (#150). */
-export type HeldEmail = Omit<IncomingEmail, "to" | "automatic">;
+export type HeldEmail = Omit<IncomingEmail, "to" | "toList" | "ccList" | "automatic" | "verdict">;
 
 // Messages that haven't become a ticket (#144, "Held message" in CONTEXT.md): web form requests, and emails (#150). A confirmed
 // one keeps its row, naming its ticket, so its link can still say what became of it. The owner reads the waiting ones in

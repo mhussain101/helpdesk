@@ -85,7 +85,7 @@ async function email(values: Partial<IncomingEmail> = {}, now = start) {
       text: "It was due on Monday.",
       html: "",
       answers: [],
-      automatic: null,
+      automatic: null, toList: [], ccList: [], verdict: null,
       ...values,
     },
     now,

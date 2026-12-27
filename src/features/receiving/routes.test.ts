@@ -208,6 +208,8 @@ describe("the test page", () => {
   });
 
   it.each([
+    ["virus", "May contain a virus"],
+    ["spam", "Looks like spam"],
     ["automatic_reply", "Automatic reply"],
     ["delivery_failure", "Delivery failure notice"],
   ])("sends an %s in, which is held with its reason", async (kind, reason) => {

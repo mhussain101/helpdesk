@@ -1,0 +1,109 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  ChatNow, receiving email in one region (#189). A private store that deletes raw emails after 7 days, and the rule that
+  keeps each incoming email there and calls the app. Create it once in London and once in Frankfurt.
+  The app looks for these names (src/lib/amazon-notices.ts), so change both together.
+
+Parameters:
+  WebhookUrl:
+    Type: String
+    Description: The app's address for incoming email. It ends /api/email/webhook
+    AllowedPattern: ^https://[^/]+/api/email/webhook(\?.*)?$
+    NoEcho: true
+
+Mappings:
+  MailDomain:
+    eu-west-2:
+      Name: uk.mail.chatnow.help
+    eu-central-1:
+      Name: eu.mail.chatnow.help
+
+Resources:
+  Store:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub chatnow-store-${AWS::AccountId}-${AWS::Region}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          # Only this folder: customers' files will be in the same store (#195).
+          - Id: delete-raw-emails-after-7-days
+            Status: Enabled
+            Prefix: incoming-email/
+            ExpirationInDays: 7
+
+  StorePolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Store
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: OurRuleStoresIncomingEmail
+            Effect: Allow
+            Principal:
+              Service: ses.amazonaws.com
+            Action: s3:PutObject
+            Resource: !Sub ${Store.Arn}/incoming-email/*
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+                aws:SourceArn: !Sub arn:aws:ses:${AWS::Region}:${AWS::AccountId}:receipt-rule-set/chatnow:receipt-rule/chatnow-incoming-email
+
+  Topic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: chatnow-incoming-email
+      # The app takes only version 2: Amazon's default, 1, signs with the weaker SHA-1.
+      SignatureVersion: "2"
+
+  Webhook:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref Topic
+      Protocol: https
+      Endpoint: !Ref WebhookUrl
+      # When the app answers with an error: 2 more tries 20 seconds apart, then 10 tries 5 minutes apart. Amazon allows an
+      # hour in all, and the app refuses a call more than 2 hours old.
+      DeliveryPolicy:
+        healthyRetryPolicy:
+          numRetries: 12
+          numNoDelayRetries: 0
+          numMinDelayRetries: 2
+          numMaxDelayRetries: 10
+          minDelayTarget: 20
+          maxDelayTarget: 300
+          backoffFunction: linear
+
+  Rules:
+    Type: AWS::SES::ReceiptRuleSet
+    Properties:
+      RuleSetName: chatnow
+
+  IncomingEmail:
+    Type: AWS::SES::ReceiptRule
+    DependsOn: StorePolicy
+    Properties:
+      RuleSetName: !Ref Rules
+      Rule:
+        Name: chatnow-incoming-email
+        Enabled: true
+        ScanEnabled: true
+        Recipients:
+          - !FindInMap [MailDomain, !Ref AWS::Region, Name]
+        Actions:
+          - S3Action:
+              BucketName: !Ref Store
+              ObjectKeyPrefix: incoming-email/
+              TopicArn: !Ref Topic
+
+Outputs:
+  AccountId:
+    Description: For AMAZON_ACCOUNT_ID in Vercel
+    Value: !Ref AWS::AccountId

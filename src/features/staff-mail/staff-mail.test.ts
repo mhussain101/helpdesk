@@ -100,7 +100,7 @@ async function emailIn(values: Partial<IncomingEmail> = {}) {
       text: "It was due on Monday.\n\nIs it lost?",
       html: "",
       answers: [],
-      automatic: null,
+      automatic: null, toList: [], ccList: [], verdict: null,
       ...values,
     },
   );

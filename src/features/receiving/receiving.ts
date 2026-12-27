@@ -1,8 +1,9 @@
 // Receiving email (#148, EML-01, baseline §1k): the one function that decides what an email sent to us becomes. Its
 // workspace is the one whose built-in address it was sent to. There it joins the ticket it answers, when its sender is
-// that ticket's customer (#149, EML-02), or else becomes a new ticket from its sender. One that a machine, the business
-// itself, a suspended customer (#186) or a loop sent waits in the Held list instead (#150, EML-04), and nothing is ever sent in answer to it. One to an
-// address no workspace has is dropped with no answer, so nobody can use ChatNow to send mail to forged senders.
+// that ticket's customer (#149, EML-02), or else becomes a new ticket from its sender. One that the mail service judges
+// to be spam or to carry a virus (#189), or that a machine, the business itself, a suspended customer (#186) or a loop
+// sent, waits in the Held list instead (#150, EML-04), and nothing is ever sent in answer to it. One to an address no
+// workspace has is dropped with no answer, so nobody can use ChatNow to send mail to forged senders.
 import { createHash } from "node:crypto";
 import { and, count, desc, eq, gt, isNotNull, notExists, sql } from "drizzle-orm";
 import type { MainDb } from "@/db/client";
@@ -64,13 +65,23 @@ type Outcome =
 /** What a transaction on a workspace database gives, as far as receiving needs it. */
 type Tx = Pick<WorkspaceDb, "select" | "insert" | "update" | "$count" | "execute">;
 
+/**
+ * The workspace with this built-in address, or null: nobody's, or one at another data region's mail domain (#189), such as
+ * a UK workspace's subdomain at the EU's.
+ */
+export async function workspaceWithAddress(deps: ReceivingDeps, address: string, now = new Date()): Promise<PublicWorkspace | null> {
+  const subdomain = subdomainOfAddress(address);
+  const found = subdomain ? await findPublicWorkspace(deps, subdomain, now) : null;
+  return found && subdomainOfAddress(address, found.workspace.region) ? found : null;
+}
+
 /** Makes the email a ticket, or a reply on one, or holds it, in each workspace it was sent to, nearly always one. None: it is dropped. */
 export async function receiveEmail(deps: ReceivingDeps, email: IncomingEmail, now = new Date()): Promise<Received[]> {
   const from = senderOf(email);
   if (!from) return [];
   const received: Received[] = [];
-  for (const subdomain of new Set(email.to.map(subdomainOfAddress))) {
-    const found = subdomain && (await findPublicWorkspace(deps, subdomain, now));
+  for (const address of new Set(email.to)) {
+    const found = await workspaceWithAddress(deps, address, now);
     // One sent to a workspace's old and new address alike (#152) is one email.
     if (!found || received.some(({ workspace }) => workspace.id === found.workspace.id)) continue;
     const { db } = found;
@@ -88,8 +99,8 @@ async function reasonOf(
   from: Sender,
   now: Date,
 ): Promise<EmailHeldReason | null> {
-  if (email.automatic) return email.automatic;
-  const sentFrom = subdomainOfAddress(from.address);
+  if (email.verdict ?? email.automatic) return email.verdict ?? email.automatic;
+  const sentFrom = subdomainOfAddress(from.address, workspace.region);
   if (sentFrom && (await helpdeskAt(main, sentFrom, now)) === workspace.slug) return "own_address";
   const [staff] = await db
     .select({ id: user.id })
@@ -212,8 +223,8 @@ function namedIn({ answers, subject }: HeldEmail): Answering {
  */
 export async function lastEmailOf(deps: ReceivingDeps, to: string[], number: number): Promise<string[]> {
   const last: string[] = [];
-  for (const subdomain of new Set(to.map(subdomainOfAddress))) {
-    const found = subdomain && (await findPublicWorkspace(deps, subdomain));
+  for (const address of new Set(to)) {
+    const found = await workspaceWithAddress(deps, address);
     if (!found) continue;
     const { db } = found;
     const [received] = await db

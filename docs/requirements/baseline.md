@@ -1254,6 +1254,12 @@ What Resend and Vercel Blob allow was checked against their own documentation on
   filter in Release 3")*: an email it marks as spam, or as carrying a virus, is held, each with its own reason, for
   14 days. "Make a ticket" recovers a mistake.
 - Recorded in ADR-0008.
+- **Not live until later, and Resend stays the main sender** *(owner, 27 Dec 2026, on #189)*: the Amazon setup moves to #191.
+  "But let's not go live. Until later. We can test on SES to make sure that it works. But when we do switch over, I keep the
+  primary email sender as resend." This goes against "Email moves from Resend to Amazon SES now" above and ADR-0008.
+  **Open, to settle with the owner before #191 is built**: which emails Amazon sends then, if any; whether Amazon receives; and
+  so whether the addresses that name a region, and removing Resend, still stand.
+- **Only Amazon's plain "fail" holds an email** *(#189)*: a verdict it isn't sure of, or couldn't reach, doesn't.
 
 **The own domain** (extends §1k "Addresses" and "The business's own address and domain")
 
