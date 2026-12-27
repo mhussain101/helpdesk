@@ -7,8 +7,9 @@ export default defineConfig({
     include: ["src/**/*.test.ts", "scripts/**/*.test.mts"],
     environment: "node",
     setupFiles: ["src/test/close-databases.ts"],
-    testTimeout: 20_000,
+    // The slowest take 11 seconds on CI's usual machine and over 20 on its slow ones, about half as fast.
+    testTimeout: 40_000,
     // Set-up makes several databases, which takes a busy CI machine longer than the usual 10 seconds.
-    hookTimeout: 30_000,
+    hookTimeout: 40_000,
   },
 });

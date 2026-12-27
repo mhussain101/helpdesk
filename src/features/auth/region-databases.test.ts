@@ -14,6 +14,7 @@ import { memoryRegionDbs } from "@/test/region-dbs";
 import { verifiedOwner } from "@/test/workspaces";
 import { changeEmail, resendFromHoldingPage } from "./change-email";
 import { runDailyCleanup } from "./daily-cleanup";
+import { countFailedSignIn } from "./ip-limit";
 import { requestPasswordReset } from "./password-reset";
 import { signIn } from "./sign-in";
 import { signUpOwner } from "./sign-up";
@@ -239,7 +240,9 @@ describe("a limit for each IP address", () => {
     await signUp("uk", "waiting");
     const attempt = (at: { auth: typeof acme.auth; subdomain: string }, pw: string, who = email) =>
       signIn({ regionDbs, main, staffAuth: at.auth, subdomain: at.subdomain, headers: from(IP) }, { email: who, password: pw });
-    for (let i = 0; i < 20; i++) expect(await attempt(i % 2 ? acme : bolt, wrong, `nobody-${i}@example.com`)).toEqual({ ok: false, error: "wrong" });
+    // One at each workspace, and the rest straight into the region's count: each real one is a slow password check.
+    for (let i = 0; i < 18; i++) await countFailedSignIn(await regionDbs("uk"), IP);
+    for (const at of [acme, bolt]) expect(await attempt(at, wrong, "nobody@example.com")).toEqual({ ok: false, error: "wrong" });
     const blocked = { ok: false, error: "too-many" };
     expect(await attempt(acme, password)).toEqual(blocked);
     expect(await attempt(bolt, password)).toEqual(blocked);
