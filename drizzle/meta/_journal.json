@@ -197,6 +197,13 @@
       "when": 1798336782016,
       "tag": "0027_workspace_list_leaves",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798387093804,
+      "tag": "0028_old_accounts_tables_leave",
+      "breakpoints": true
     }
   ]
 }

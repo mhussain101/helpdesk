@@ -8,8 +8,6 @@ subdomain only that workspace's staff can sign in. If the workspace's database c
 sign-in page says "We couldn't set up your helpdesk just now. Open the link in your email again in a few minutes.", the
 sign-up stays as it was and the same link finishes it later.
 
-Logins made before this ticket aren't carried over until #220: those workspaces can't be signed in to until then.
-
 The integration tests cover the rest: what is left in the region's database (only the email), a lock and a reset at one
 workspace leaving the other alone, the same answer and the same password work for another workspace's staff and an
 unknown email, counted per IP address, a database that can't be made and then can, sessions idle for 12 hours closed in

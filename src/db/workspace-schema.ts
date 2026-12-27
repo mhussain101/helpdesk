@@ -218,7 +218,7 @@ export const wordsOf = (column: unknown): SQL =>
   sql`to_tsvector('simple', regexp_replace(${column}, ${sql.raw(`'${SYMBOLS}'`)}, ' ', 'g'))`;
 
 // A customer's request (#84, baseline §1d). The assignee and the staff member who made it are IDs of staff logins (user),
-// with no foreign key yet: a workspace from before #215 has its tickets here before its logins (#220). The app checks
+// with no foreign key: the app checks
 // that they belong to this workspace. Where a staff member's ID says who did something (created by, added by, a history line's actor),
 // none means ChatNow itself, for the sample ticket (#90), or the customer, for a ticket they sent themselves (#144).
 export const ticket = pgTable(

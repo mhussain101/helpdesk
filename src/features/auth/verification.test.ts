@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
 import { workspaceList } from "@/db/main-schema";
-import { account, session, signingUpBrowser, unfinishedSignUp, user, verifiedStaffEmail } from "@/db/schema";
+import { signingUpBrowser, unfinishedSignUp, verifiedStaffEmail } from "@/db/schema";
 import { account as staffAccount, session as staffSession, user as staffLogin } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, databaseNameFor, memoryServer, type DatabaseServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { createAuth } from "@/lib/auth";
@@ -206,7 +206,7 @@ describe("a finished sign-up (#215)", () => {
     const [{ passwordHash: password }] = await db.select().from(unfinishedSignUp);
     await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token });
 
-    for (const table of [unfinishedSignUp, signingUpBrowser, user, account, session]) expect(await db.select().from(table)).toEqual([]);
+    for (const table of [unfinishedSignUp, signingUpBrowser]) expect(await db.select().from(table)).toEqual([]);
     expect(await db.select().from(verifiedStaffEmail)).toEqual([{ email: input.email, workspaceId }]);
     const own = await workspaces.open(workspaceId);
     expect(await own.select().from(staffLogin)).toMatchObject([{ id: userId, email: input.email, emailVerified: true, role: "owner" }]);
@@ -309,16 +309,5 @@ describe("when the workspace's database can't be made (#215)", () => {
     expect(await own.select({ email: staffLogin.email }).from(staffLogin)).toEqual([{ email: "new@example.com" }]);
     // The link to the old address stays dead.
     expect(await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token })).toEqual({ status: "invalid" });
-  });
-});
-
-describe("migration 0002", () => {
-  it("marks accounts that existed before as verified", async () => {
-    const { readFile } = await import("node:fs/promises");
-    await db.insert(user).values({ id: "u-1", name: "Priya", email: "priya@example.com" });
-    const statements = await readFile(path.join(process.cwd(), "drizzle", "0002_verify_existing_users.sql"), "utf8");
-    await db.execute(statements.replace(/^--.*$/gm, ""));
-    const [row] = await db.select().from(user);
-    expect(row.emailVerified).toBe(true);
   });
 });

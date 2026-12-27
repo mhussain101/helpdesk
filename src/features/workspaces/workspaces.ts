@@ -15,7 +15,7 @@ export type WorkspaceSettingsRow = Omit<typeof settings.$inferSelect, "one">;
 export async function settingsOf(db: WorkspaceDb): Promise<WorkspaceSettingsRow> {
   const { name, timezone, teamSize, senderName, poweredByOnEmails } = settings;
   const [row] = await db.select({ name, timezone, teamSize, senderName, poweredByOnEmails }).from(settings);
-  if (!row) throw new Error("This workspace database has no settings. A workspace from before #214 gets them from the move (#220).");
+  if (!row) throw new Error("This workspace database has no settings.");
   return row;
 }
 

@@ -124,9 +124,9 @@ decisions are in `docs/DESIGN.md` ("The app (Release 2)") and change the points 
 
 **Data separation and region** (ADR-0002, replaces §4's shared database with row-level security)
 
-- Each workspace has its own database, made when its email is verified, in one Neon project per region. A shared
+- Each workspace has its own database, made when its email is verified, in one Neon project per region. ~~A shared
   accounts database in Frankfurt keeps logins, workspaces, addresses, unfinished sign-ups, sign-in audit rows,
-  rate limits and the map from each workspace to its database. *(Replaced, §1m: no accounts database. Staff
+  rate limits and the map from each workspace to its database.~~ *(Replaced, §1m: no accounts database. Staff
   logins are in the workspace's database, the map is the workspace list in the main database, and the rest is in
   a region database.)*
 - **Data region** is chosen at sign-up: EU (Frankfurt) or UK (London) for now. The field says "Data region", with
@@ -250,7 +250,7 @@ differ. Each later release still has its own grilling; these are the starting po
      `+ ( ) -`, 7 to 20 characters; otherwise "Enter a phone number, like +44 20 7946 0000".~~ *(A country and a
      number checked for it, §1j.)* Kept on the staff member's login.
   3. **"How many people will answer customers at <workspace name>?"**: one of 1, 2–5, 6–10, 11–25, 26+, as
-     buttons; Next stays disabled until one is chosen. Stored on the workspace in the accounts database, for the
+     buttons; Next stays disabled until one is chosen. Stored in the workspace's own database, for the
      operator only: not shown or changeable in the app. The button reads "Go to your inbox".
 - Not asked: company name (the workspace name is asked at sign-up), "customers or employees" (we only do customer
   support), and a business description for an AI agent (waits for Release 9).
