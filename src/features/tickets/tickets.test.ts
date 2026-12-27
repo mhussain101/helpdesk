@@ -1,8 +1,8 @@
-// Tickets (#84, baseline §1d) against real Postgres: PGlite in memory for the accounts database and for each
+// Tickets (#84, baseline §1d) against real Postgres: PGlite in memory for the main database and for each
 // workspace's own database, as the app makes them (ADR-0002). No mocks.
 import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
+import { createPgliteMainDb, type MainDb } from "@/db/client";
 import { customer, message, ticket, ticketCounter, ticketEvent } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
 import { makeWorkspace } from "@/test/workspaces";
@@ -35,19 +35,19 @@ import {
 import { inboxHref, inboxView } from "./inbox-view";
 import { statusChoices } from "./labels";
 
-let accounts: Db;
+let main: MainDb;
 let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
 let staff: StaffMember[];
 
 beforeEach(async () => {
-  accounts = await createPgliteDb("memory://");
-  const workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
-  acme = await makeWorkspace({ accounts, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [
+  main = await createPgliteMainDb("memory://");
+  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [
     { id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" },
     { id: "u-ben", name: "Ben Ode", email: "ben@example.com", firstName: "Ben", surname: "Ode", role: "member" },
   ]);
-  bolt = await makeWorkspace({ accounts, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-bolt", name: "Bo Lt", email: "bo@example.com", firstName: "Bo", surname: "Lt" }]);
+  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-bolt", name: "Bo Lt", email: "bo@example.com", firstName: "Bo", surname: "Lt" }]);
   staff = await workspaceStaff(acme);
 });
 

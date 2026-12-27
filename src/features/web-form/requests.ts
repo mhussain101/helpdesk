@@ -4,8 +4,8 @@
 // workspace of the subdomain the page is at (requirePublicWorkspace), so a link works only there.
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
-import type { Db } from "@/db/client";
-import { workspaceList } from "@/db/schema";
+import type { Db, MainDb } from "@/db/client";
+import { workspaceList } from "@/db/main-schema";
 import { customer, heldMessage, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { suspendedSender } from "@/features/customers/customers";
@@ -36,7 +36,7 @@ export type RequestInput = { firstName: string; surname: string; email: string; 
 export type Submission = RequestInput & { botCheck: string; trap: string };
 export type RequestErrors = Partial<Record<keyof RequestInput | "botCheck", string>>;
 
-/** accounts: the accounts database, for the limit per IP. ip: the sender's, or null if unknown: then that limit doesn't apply. */
+/** accounts: the shared database, for the limit per IP. ip: the sender's, or null if unknown: then that limit doesn't apply. */
 export type RequestDeps = MailDeps & { accounts: Db; ip: string | null; botCheck: BotCheck };
 
 const NOT_TICKED = "Tick the box to show you're not a robot";
@@ -209,7 +209,7 @@ const LATE_EMAILS_FOR_MS = 60_000;
  * waits for the next day's job, until its request's own 7 days are up.
  */
 export async function sendLateConfirmEmails(
-  deps: Pick<MailDeps, "mailer" | "pause"> & { accounts: Db; workspaces: WorkspaceDirectory },
+  deps: Pick<MailDeps, "mailer" | "pause"> & { main: MainDb; workspaces: WorkspaceDirectory },
   now = new Date(),
   forMs = LATE_EMAILS_FOR_MS,
 ): Promise<number> {
@@ -217,7 +217,7 @@ export async function sendLateConfirmEmails(
   let sent = 0;
   const ids = (await deps.workspaces.all()).map(({ workspaceId }) => workspaceId);
   if (ids.length === 0) return 0;
-  const found = await deps.accounts
+  const found = await deps.main
     .select({ id: workspaceList.id, slug: workspaceList.slug })
     .from(workspaceList)
     .where(inArray(workspaceList.id, ids));

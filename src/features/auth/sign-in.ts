@@ -8,7 +8,7 @@
 // holding page, as the browser that signed up has (#216); everyone else gets the same answer, as slowly (#104). It has no
 // lockout, lock email or sign-in history: failures count for the IP address only (baseline §1m).
 import { isAPIError } from "better-auth/api";
-import type { Db } from "@/db/client";
+import type { Db, MainDb } from "@/db/client";
 import { requestIp, type Auth } from "@/lib/auth";
 import { TOO_MANY_TRIES_CODE, countFailedSignIn, isIpBlocked } from "./ip-limit";
 import { LOCKED_CODE } from "./lockout";
@@ -17,8 +17,8 @@ import { rememberBrowser, signUpFor } from "./unfinished-sign-ups";
 /** verified: false at an unfinished sign-up, where no session opens; pendingSecret is for the browser's holding page cookie. */
 export type SignInResult = { ok: true; verified: true } | { ok: true; verified: false; pendingSecret: string } | { ok: false; error: "wrong" | "locked" | "too-many" };
 
-/** accounts: the shared database. staffAuth: the logins of the workspace at this subdomain, or null when it has no database. */
-type Deps = { accounts: Db; staffAuth: Auth | null; subdomain: string; headers?: Headers };
+/** accounts: the shared database. main: the main one. staffAuth: the logins of the workspace at this subdomain, or null when it has no database. */
+type Deps = { accounts: Db; main: MainDb; staffAuth: Auth | null; subdomain: string; headers?: Headers };
 
 export async function signIn(deps: Deps, input: { email: string; password: string }): Promise<SignInResult> {
   const { staffAuth, headers } = deps;
@@ -35,12 +35,12 @@ export async function signIn(deps: Deps, input: { email: string; password: strin
 }
 
 async function signInUnfinished(
-  { accounts, subdomain, headers }: Deps,
+  { accounts, main, subdomain, headers }: Deps,
   body: { email: string; password: string },
 ): Promise<SignInResult> {
   const ip = headers ? requestIp(headers) : null;
   if (ip && (await isIpBlocked(accounts, ip))) return { ok: false, error: "too-many" };
-  const signUp = await signUpFor(accounts, subdomain, body);
+  const signUp = await signUpFor({ db: accounts, main }, subdomain, body);
   if (signUp) return { ok: true, verified: false, pendingSecret: await rememberBrowser(accounts, signUp.id) };
   if (ip) await countFailedSignIn(accounts, ip);
   return { ok: false, error: "wrong" };

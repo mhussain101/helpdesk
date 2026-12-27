@@ -2,7 +2,7 @@
 // it is given and can be told to fail.
 import { desc, eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb } from "@/db/client";
+import { createPgliteMainDb } from "@/db/client";
 import { customer, message, outgoingEmail, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
 import { getCustomer, suspendCustomer } from "@/features/customers/customers";
@@ -25,13 +25,13 @@ let deps: MailDeps;
 
 // Starting databases is the slow part, so they are opened once and the workspace is emptied before each test.
 beforeAll(async () => {
-  const accounts = await createPgliteDb("memory://");
-  const workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
-  acme = await makeWorkspace({ accounts, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [
+  const main = await createPgliteMainDb("memory://");
+  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [
     { id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" },
     { id: "u-ben", name: "Ben Ode", email: "ben@example.com", firstName: "Ben", surname: "Ode" },
   ]);
-  await makeWorkspace({ accounts, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
+  await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
   openBolt = () => workspaces.open("w-bolt");
 });
 

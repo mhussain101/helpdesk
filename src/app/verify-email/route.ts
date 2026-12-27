@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getDb } from "@/db/client";
+import { getDb, getMainDb } from "@/db/client";
 import { verifyLink, PENDING_COOKIE } from "@/features/auth/verification";
 import { deployment, previewWorkspaceCookie, workspaceOrigin } from "@/features/tenancy/site";
 import { getWorkspaceDirectory } from "@/features/workspaces/directory";
@@ -10,7 +10,7 @@ import { getWorkspaceDirectory } from "@/features/workspaces/directory";
 export async function GET(request: NextRequest) {
   const token = request.nextUrl.searchParams.get("token") ?? "";
   const result = await verifyLink(
-    { db: await getDb(), workspaces: await getWorkspaceDirectory(), headers: request.headers },
+    { db: await getDb(), main: await getMainDb(), workspaces: await getWorkspaceDirectory(), headers: request.headers },
     { token, secret: request.cookies.get(PENDING_COOKIE)?.value },
   );
   const here = deployment();

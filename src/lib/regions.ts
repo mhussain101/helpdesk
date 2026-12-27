@@ -25,8 +25,7 @@ export const REGIONS: Region[] = [
       ...["AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GR", "HR", "HU", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK"],
       ...["IS", "LI", "NO", "CH"],
     ],
-    // Also the accounts database's, until #218 renames this one.
-    connection: { url: "DATABASE_URL", unpooled: "DATABASE_URL_UNPOOLED" },
+    connection: { url: "EU_DATABASE_URL", unpooled: "EU_DATABASE_URL_UNPOOLED" },
     folder: "workspaces",
   },
   {
@@ -41,6 +40,9 @@ export const REGIONS: Region[] = [
 
 /** Where workspaces from before sign-up asked for a region (#94) are. */
 export const FIRST_REGION = "eu";
+
+/** The shared database's connection (src/db/schema.ts): on the first region's server, beside its workspace databases. */
+export const SHARED_CONNECTION = REGIONS.find((region) => region.code === FIRST_REGION)!.connection;
 
 export const isRegion = (code: string) => REGIONS.some((region) => region.code === code);
 

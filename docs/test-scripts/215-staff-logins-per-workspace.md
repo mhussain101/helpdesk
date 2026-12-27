@@ -61,11 +61,13 @@ Preconditions: Owner only, with access to the Neon projects. The PR's Vercel pre
 made on it. (How to look in Neon: see 075.)
 
 Steps:
-1. In Neon's Frankfurt project, on the preview's branch, on `neondb`, run
-   `select w.slug, d.region, d.database_name, v.email from workspace w join workspace_database d on d.workspace_id = w.id join verified_staff_email v on v.workspace_id = w.id where w.slug = 'qa-r{N}-tc21501a';`
-2. There, run `select count(*) from "user" where email = '<the address>';`
+1. In Neon's `helpdesk-main` project, on the preview's branch, on `neondb`, run
+   `select id, data_region, database_name from workspace where subdomain = 'qa-r{N}-tc21501a';`
+2. In the Frankfurt project, on the preview's branch, on `neondb`, run
+   `select email from verified_staff_email where workspace_id = '<the id from step 1>';` and
+   `select count(*) from "user" where email = '<the address>';`
 3. In the project of that region (Frankfurt for `eu`, London for `uk`), on the preview's branch, choose the database named
    in step 1 and run `select email, role from "user";`
 
-Expected: Step 1 shows one row, with the address as `email`. Step 2 shows 0. Step 3 shows one row: the address, with role
+Expected: Step 1 shows one row. Step 2 shows the address, then 0. Step 3 shows one row: the address, with role
 `owner`.

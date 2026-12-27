@@ -2,7 +2,7 @@ import "server-only";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
-import { getDb } from "@/db/client";
+import { getMainDb } from "@/db/client";
 import { currentSite } from "@/features/tenancy/current-site";
 import { getWorkspaceDirectory } from "./directory";
 import { findPublicWorkspace, type PublicWorkspace } from "./workspaces";
@@ -13,7 +13,7 @@ export const publicWorkspace = cache(async (): Promise<PublicWorkspace | null> =
   await connection();
   const site = await currentSite();
   if (site.kind === "root") return null;
-  return findPublicWorkspace({ db: await getDb(), workspaces: await getWorkspaceDirectory() }, site.subdomain);
+  return findPublicWorkspace({ main: await getMainDb(), workspaces: await getWorkspaceDirectory() }, site.subdomain);
 });
 
 /**

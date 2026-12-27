@@ -1,10 +1,10 @@
 // Settings, Workspace (#140, baseline §1g, §1k): the owner changes the workspace's name and timezone, with sign-up's
 // rules and words, in the workspace's own database (#214). The subdomain and the data region are only shown, from the
-// accounts database. Each function takes the signed-in staff member
+// main database. Each function takes the signed-in staff member
 // as requireWorkspace() gives them, and answers null to anyone but the workspace's owner: to them there is no such page.
 import { eq } from "drizzle-orm";
-import type { Db } from "@/db/client";
-import { workspaceList } from "@/db/schema";
+import type { MainDb } from "@/db/client";
+import { workspaceList } from "@/db/main-schema";
 import { settings } from "@/db/workspace-schema";
 import { signUpInput } from "@/features/auth/sign-up";
 import { senderNameOf } from "@/features/workspace-mail/workspace-mail";
@@ -23,11 +23,11 @@ export type WorkspaceSettings = {
 };
 
 export async function workspaceSettings(
-  accounts: Db,
+  main: MainDb,
   { staff, workspace, db }: Asking & { workspace: Pick<StaffInWorkspace["workspace"], "id"> },
 ): Promise<WorkspaceSettings | null> {
   if (!isOwner(staff)) return null;
-  const [found] = await accounts
+  const [found] = await main
     .select({ subdomain: workspaceList.slug, dataRegion: workspaceList.dataRegion })
     .from(workspaceList)
     .where(eq(workspaceList.id, workspace.id))

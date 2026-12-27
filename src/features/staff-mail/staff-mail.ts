@@ -3,7 +3,7 @@
 // (sendTicketNews), so a mail problem never loses a ticket. They come from ChatNow itself, not from the workspace, so
 // they are in no outgoing_email row and use up none of its daily emails (#143, #145).
 import { and, asc, eq, isNull, ne } from "drizzle-orm";
-import type { Db } from "@/db/client";
+import type { MainDb } from "@/db/client";
 import { customer, message, outgoingEmail, ticket, user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { customerName } from "@/features/customers/customers";
@@ -19,8 +19,8 @@ export type TicketNews = { ticketId: string } & (
   | { kind: "undelivered"; emailId: string; reopened: boolean }
 );
 
-/** accounts: the shared database, which knows the workspace's subdomain now. */
-type StaffMailDeps = Pick<MailDeps, "mailer" | "pause"> & { accounts: Db; db: WorkspaceDb; workspace: { id: string } };
+/** main: the main database, which knows the workspace's subdomain now. */
+type StaffMailDeps = Pick<MailDeps, "mailer" | "pause"> & { main: MainDb; db: WorkspaceDb; workspace: { id: string } };
 
 const LAST_LINE = "You can't answer by replying to this email. To stop these emails, open Your details.";
 
@@ -50,7 +50,7 @@ export async function sendTicketNews(deps: StaffMailDeps, news: TicketNews): Pro
   const written = await write(deps.db, news, about);
   if (!written) return;
 
-  const link = await workspaceLink(deps.accounts, deps.workspace.id, `/inbox/${news.ticketId}`);
+  const link = await workspaceLink(deps.main, deps.workspace.id, `/inbox/${news.ticketId}`);
   const content = {
     subject: written.subject,
     ...emailBody([...written.parts, { button: "Open ticket", link }, LAST_LINE]),

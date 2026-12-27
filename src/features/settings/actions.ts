@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { after } from "next/server";
-import { getDb } from "@/db/client";
+import { getMainDb } from "@/db/client";
 import { openSignIn } from "@/features/tenancy/open-sign-in";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import { getStaffAuth } from "@/lib/auth";
@@ -53,7 +53,7 @@ export async function saveEmailSettingsAction(_prev: EmailSettingsState, formDat
 
 /** The dialog's live check of the new subdomain (#152): why it can't be used, or null if it can. */
 export async function checkNewSubdomainAction(subdomain: string): Promise<{ error: string | null }> {
-  return { error: await newSubdomainError(await getDb(), await requireWorkspace(), subdomain) };
+  return { error: await newSubdomainError(await getMainDb(), await requireWorkspace(), subdomain) };
 }
 
 /** subdomain: the one these errors are about. problem: a refusal that isn't about one field. changeableOn: both changes are used up until then. */
@@ -65,7 +65,7 @@ export async function changeSubdomainAction(_prev: ChangeSubdomainState, formDat
   const subdomain = String(formData.get("subdomain") ?? "");
   const requestHeaders = await headers();
   const auth = await getStaffAuth({ id: inWorkspace.workspace.id, db: inWorkspace.db });
-  const deps = { auth, accounts: await getDb(), mailer: createMailer(), headers: requestHeaders };
+  const deps = { auth, main: await getMainDb(), mailer: createMailer(), headers: requestHeaders };
   const result = await changeSubdomain(deps, inWorkspace, { subdomain, password: String(formData.get("password") ?? "") });
   if (!result) notFound();
   if (!result.ok) return { subdomain, fieldErrors: {}, ...result };

@@ -8,8 +8,9 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
-import { subdomainReminderPressByIp, subdomainReminderSent } from "@/db/schema";
+import { createPgliteDb, createPgliteMainDb, type Db, type MainDb } from "@/db/client";
+import { reminderPressByIp } from "@/db/main-schema";
+import { subdomainReminderSent } from "@/db/schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
@@ -20,6 +21,7 @@ import { signUpOwner } from "./sign-up";
 import { sendSubdomainReminder } from "./subdomain-reminder";
 
 let db: Db;
+let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let mailer: Mailer;
 let emailDir: string;
@@ -35,9 +37,10 @@ beforeEach(async () => {
   vi.stubEnv("BETTER_AUTH_URL", "https://chatnow.help");
   vi.stubEnv("VERCEL_ENV", "");
   db = await createPgliteDb("memory://");
+  main = await createPgliteMainDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
-  workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu: memoryServer() } });
+  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -53,7 +56,7 @@ const emailCount = async () => (await readCapturedEmails(emailDir)).length;
 
 async function signUp(email: string, subdomain: string) {
   const result = await signUpOwner(
-    { db, mailer },
+    { db, main, mailer },
     { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: subdomain, timezone: "Europe/London", dataRegion: "eu" },
   );
   if (!result.ok) throw new Error("sign-up failed");
@@ -61,9 +64,9 @@ async function signUp(email: string, subdomain: string) {
 }
 
 const owner = (email = "priya@example.com", subdomain = "acme") =>
-  verifiedOwner({ accounts: db, workspaces, mailer }, { email, workspaceAddress: subdomain });
+  verifiedOwner({ accounts: db, main, workspaces, mailer }, { email, workspaceAddress: subdomain });
 
-const remind = (email: string, ip: string | null = HOME) => sendSubdomainReminder({ db, mailer, ip }, { email });
+const remind = (email: string, ip: string | null = HOME) => sendSubdomainReminder({ db, main, mailer, ip }, { email });
 const SENT = { ok: true };
 const TOO_MANY = { ok: false, reason: "too-many" };
 
@@ -206,7 +209,7 @@ describe("the same answer, and no email,", () => {
 
 it("refuses a badly formed email, and doesn't count it", async () => {
   expect(await remind("not-an-email")).toEqual({ ok: false, fieldErrors: { email: "Enter a valid email address" } });
-  expect(await db.select().from(subdomainReminderPressByIp)).toHaveLength(0);
+  expect(await main.select().from(reminderPressByIp)).toHaveLength(0);
 });
 
 describe("its counts are its own:", () => {
@@ -260,7 +263,8 @@ describe("from one IP address", () => {
     await remind("nobody@example.com", OTHER);
     at(2 * HOUR + MINUTE);
     await remind("nobody@example.com", "192.0.2.1");
-    expect((await db.select().from(subdomainReminderPressByIp)).map((r) => r.ip)).toEqual(["192.0.2.1"]);
+    // Only the last press's row, begun just now.
+    expect((await main.select().from(reminderPressByIp)).map((r) => [r.presses, r.windowStartedAt])).toEqual([[1, new Date()]]);
   });
 
   it("with no known IP address, the limit doesn't apply", async () => {
@@ -275,6 +279,6 @@ it("the daily cleanup forgets addresses with no reminder in the last 24 hours", 
   at(12 * HOUR);
   await remind("sam@example.com");
   at(25 * HOUR);
-  await runDailyCleanup({ db, workspaces });
+  await runDailyCleanup({ db, main, workspaces });
   expect((await db.select().from(subdomainReminderSent)).map((r) => r.email)).toEqual(["sam@example.com"]);
 });

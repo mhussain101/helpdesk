@@ -3,8 +3,8 @@
 // an email in, a ticket typed in, a held message let through, or a bounce.
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
-import { workspaceList } from "@/db/schema";
+import { createPgliteDb, createPgliteMainDb, type Db, type MainDb } from "@/db/client";
+import { workspaceList } from "@/db/main-schema";
 import { customer, heldMessage, outgoingEmail, ticket, user } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { ticketFromHeldMessage } from "@/features/held-messages/held-messages";
@@ -18,6 +18,7 @@ import { makeWorkspace } from "@/test/workspaces";
 import { sendTicketNews, type TicketNews } from "./staff-mail";
 
 let accounts: Db;
+let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let acme: WorkspaceDb;
 /** The emails the mail service took, and how many more tries it fails. */
@@ -48,21 +49,22 @@ const everyone = ["aisha@example.com", "priya@example.com", "sam@example.com"];
 
 beforeAll(async () => {
   accounts = await createPgliteDb("memory://");
-  workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
+  main = await createPgliteMainDb("memory://");
+  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
   acme = await makeWorkspace(
-    { accounts, workspaces },
+    { main, workspaces },
     { id: "w-acme", name: "Acme", slug: "acme" },
     staff.map(({ id, name }) => ({ id, name, email: `${id.slice(2)}@example.com`, role: id === "u-priya" ? "owner" : "member" })),
   );
   // Another workspace's: never emailed about Acme's.
-  await makeWorkspace({ accounts, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-bo", name: "Bo Lt", email: "bo@example.com", ticketEmails: true }]);
+  await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-bo", name: "Bo Lt", email: "bo@example.com", ticketEmails: true }]);
 });
 
 beforeEach(async () => {
   vi.stubEnv("BETTER_AUTH_URL", "https://chatnow.help");
   vi.stubEnv("VERCEL_ENV", "production");
   await acme.execute(sql`truncate customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
-  await accounts.update(workspaceList).set({ slug: "acme" }).where(eq(workspaceList.id, "w-acme"));
+  await main.update(workspaceList).set({ slug: "acme" }).where(eq(workspaceList.id, "w-acme"));
   mails = [];
   failures = 0;
   tries = 0;
@@ -81,7 +83,7 @@ async function switchOn(...ids: string[]) {
 /** Sends the news as the actions do, and returns the emails that staff were sent, by address. */
 async function tell(news: TicketNews | null): Promise<Mail[]> {
   mails = [];
-  if (news) await sendTicketNews({ accounts, db: acme, workspace: acmeWorkspace, mailer, pause: async () => {} }, news);
+  if (news) await sendTicketNews({ main, db: acme, workspace: acmeWorkspace, mailer, pause: async () => {} }, news);
   return mails.sort((a, b) => a.to.localeCompare(b.to));
 }
 const to = (sent: Mail[]) => sent.map((mail) => mail.to);
@@ -89,7 +91,7 @@ const to = (sent: Mail[]) => sent.map((mail) => mail.to);
 let count = 0;
 async function emailIn(values: Partial<IncomingEmail> = {}) {
   const [received] = await receiveEmail(
-    { accounts, workspaces },
+    { main, workspaces },
     {
       messageId: `<tom-${++count}@example.com>`,
       to: ["acme@mail.chatnow.help"],
@@ -127,7 +129,7 @@ async function bouncedReply(id: string, status = "pending", deleted = false) {
   await sendReply({ db: acme, workspace: acmeWorkspace, mailer }, added.email);
   if (deleted) await deleteTicket(acme, priya, id);
   const [email] = await acme.select().from(outgoingEmail).where(eq(outgoingEmail.id, added.email.id));
-  const bounce = () => receiveBounce({ accounts, workspaces }, { serviceId: email.serviceId!, from: "acme@mail.chatnow.help" });
+  const bounce = () => receiveBounce({ main, workspaces }, { serviceId: email.serviceId!, from: "acme@mail.chatnow.help" });
   return { news: (await bounce())!.news, again: bounce };
 }
 
@@ -252,7 +254,7 @@ describe("a reply that couldn't be delivered", () => {
   it("tells nobody about a receipt's bounce", async () => {
     await emailIn();
     await acme.update(outgoingEmail).set({ state: "sent", serviceId: "receipt-1" });
-    expect(await receiveBounce({ accounts, workspaces }, { serviceId: "receipt-1", from: "acme@mail.chatnow.help" })).toMatchObject({ again: false, news: null });
+    expect(await receiveBounce({ main, workspaces }, { serviceId: "receipt-1", from: "acme@mail.chatnow.help" })).toMatchObject({ again: false, news: null });
   });
 });
 
@@ -279,7 +281,7 @@ describe("every email to staff", () => {
 
   it("opens the ticket at the subdomain the workspace has by then", async () => {
     const { news } = await emailIn();
-    await accounts.update(workspaceList).set({ slug: "acme-help" }).where(eq(workspaceList.id, "w-acme"));
+    await main.update(workspaceList).set({ slug: "acme-help" }).where(eq(workspaceList.id, "w-acme"));
     expect((await tell(news))[0].text).toContain("https://acme-help.chatnow.help/inbox/");
   });
 

@@ -1,7 +1,7 @@
 import "server-only";
 import { connection } from "next/server";
 import { cache } from "react";
-import { getDb } from "@/db/client";
+import { getMainDb } from "@/db/client";
 import { currentSite } from "@/features/tenancy/current-site";
 import { getWorkspaceDirectory } from "./directory";
 import { findWorkspace, type OpenWorkspace } from "./workspaces";
@@ -15,6 +15,6 @@ export const staffWorkspaceHere = cache(async (): Promise<OpenWorkspace | null> 
   await connection();
   const site = await currentSite();
   if (site.kind === "root") return null;
-  const found = await findWorkspace({ db: await getDb(), workspaces: await getWorkspaceDirectory() }, site.subdomain);
+  const found = await findWorkspace({ main: await getMainDb(), workspaces: await getWorkspaceDirectory() }, site.subdomain);
   return found?.slug === site.subdomain ? found : null;
 });

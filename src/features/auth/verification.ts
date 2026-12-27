@@ -1,11 +1,12 @@
 // Finishing a sign-up: the link in the verification email, and what the holding page shows until it is opened.
-import { and, eq, gt } from "drizzle-orm";
-import type { Db } from "@/db/client";
-import { unfinishedSignUp, verifiedStaffEmail, workspaceDatabase, workspaceList } from "@/db/schema";
+import { and, eq, gt, isNotNull } from "drizzle-orm";
+import type { Db, MainDb } from "@/db/client";
+import { workspaceList } from "@/db/main-schema";
+import { unfinishedSignUp, verifiedStaffEmail } from "@/db/schema";
 import { account, user as staffLogin, verification } from "@/db/workspace-schema";
-import type { Tx, WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
+import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { startHandover } from "./handover";
-import { findSignUp, hashToken, linkWorks, signUpIdIn, signUpOfBrowser } from "./unfinished-sign-ups";
+import { findSignUp, hashToken, linkWorks, signUpIdIn, signUpOfBrowser, type UnfinishedSignUp } from "./unfinished-sign-ups";
 
 export const PENDING_COOKIE = "helpdesk_pending_verification";
 
@@ -37,55 +38,77 @@ export type VerifyResult =
   | { status: "verified"; email: string; subdomain: string }
   | { status: "hand-over"; email: string; subdomain: string; handover: string };
 
-/** The sign-up went, or its link was replaced, since it was looked up. */
-class NoLongerWaiting extends Error {}
+type Deps = { db: Db; main: MainDb; workspaces: WorkspaceDirectory };
 
 /**
- * Finishes the sign-up the link is for (#215, #216, ADR-0010): turns the subdomain it holds into a workspace with a database
- * of its own (#75), with the person's login in it as its owner, and leaves nothing of them in the shared database but the
- * email, for "Forgot your subdomain?". When a step fails the sign-up, its hold and its link stay as they were, and every
- * step can be done again.
+ * Finishes the sign-up the link is for (#215, #216, ADR-0010): turns the subdomain it holds in the main database into a
+ * workspace with a database of its own (#75), with the person's login in it as its owner, and leaves nothing of them in the
+ * shared database but the email, for "Forgot your subdomain?". When a step fails, the sign-up and its link stay as they were,
+ * and every step can be done again.
  * headers: the browser's request; its user agent binds the hand-over to it.
  */
 export async function verifyLink(
-  { db, workspaces, headers }: { db: Db; workspaces: WorkspaceDirectory; headers?: Headers },
+  { headers, ...deps }: Deps & { headers?: Headers },
   { token, secret }: { token: string; secret?: string },
 ): Promise<VerifyResult> {
+  const { db, main, workspaces } = deps;
   // Say why in the server log (never the token or the email address).
   const refuse = (why: string): VerifyResult => {
     console.warn("Verification link refused:", why);
     return { status: "invalid" };
   };
   const signUp = await findSignUp(db, signUpIdIn(token));
-  if (!signUp) return (await alreadyFinished({ db, workspaces }, token)) ?? refuse("no such sign-up");
+  if (!signUp) return (await alreadyFinished(deps, token)) ?? refuse("no such sign-up");
   if (!linkWorks(signUp, token)) return refuse("expired, or a newer link was sent");
 
-  const { id, email, workspaceName: name, timezone } = signUp;
+  const { id, email } = signUp;
   const sameBrowser = (await signUpOfBrowser(db, secret))?.id === id;
+  let finished: boolean;
   try {
-    await workspaces.provision(id, { name, timezone }, (own, tx) => finish(own, tx, id, token));
+    finished = await finish(deps, id, token);
   } catch (error) {
-    if (error instanceof NoLongerWaiting) return refuse("the sign-up changed meanwhile");
     console.error("Workspace not set up at verification; the same link tries again:", id, String(error));
     return { status: "not-set-up" };
   }
-  const [{ subdomain }] = await db.select({ subdomain: workspaceList.slug }).from(workspaceList).where(eq(workspaceList.id, id));
+  // The same link pressed twice at once: the other press has just finished it.
+  if (!finished && !(await alreadyFinished(deps, token))) return refuse("the sign-up changed meanwhile");
+  const [{ subdomain }] = await main.select({ subdomain: workspaceList.slug }).from(workspaceList).where(eq(workspaceList.id, id));
   if (!sameBrowser) return { status: "verified", email, subdomain };
   const handover = await startHandover(await workspaces.open(id), { userId: id, userAgent: headers?.get("user-agent") ?? null });
   return { status: "hand-over", email, subdomain, handover };
 }
 
+/**
+ * Makes the workspace and takes the sign-up out of the shared database, all while holding the sign-up's row, so a change of
+ * address or the daily cleanup at this moment waits, and then finds it gone. False, with nothing done, when the sign-up went
+ * or its link was replaced since it was looked up.
+ * The main database records the workspace before the shared one lets go of the sign-up. If the second step is lost, the
+ * sign-up is still waiting and its link does all this again.
+ */
+async function finish({ db, workspaces }: Deps, id: string, token: string): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [signUp] = await tx.select().from(unfinishedSignUp).where(eq(unfinishedSignUp.id, id)).for("update");
+    if (!signUp || !linkWorks(signUp, token)) return false;
+    const { email, workspaceName: name, timezone } = signUp;
+    let written = false;
+    await workspaces.provision(id, { name, timezone }, async (own) => {
+      await writeLogin(own, signUp, token);
+      written = true;
+    });
+    // Recorded by an earlier try, perhaps before a change of address.
+    if (!written) await writeLogin(await workspaces.open(id), signUp, token);
+    await tx.insert(verifiedStaffEmail).values({ email, workspaceId: id }).onConflictDoNothing();
+    // Its browsers go with it.
+    await tx.delete(unfinishedSignUp).where(eq(unfinishedSignUp.id, id));
+    return true;
+  });
+}
+
 const finishedLink = (token: string) => `sign-up-link:${hashToken(token)}`;
 
-/**
- * Writes the owner's login into the workspace's own database, then takes the sign-up out of the shared one (tx). The login
- * has the sign-up's ID, so a second try, even after a change of address, writes the same one.
- */
-async function finish(own: WorkspaceDb, tx: Tx, id: string, token: string) {
-  // Locked, so a change of address or the daily cleanup at this moment waits, and then finds the sign-up gone.
-  const [signUp] = await tx.select().from(unfinishedSignUp).where(eq(unfinishedSignUp.id, id)).for("update");
-  if (!signUp || !linkWorks(signUp, token)) throw new NoLongerWaiting();
-  const { email, passwordHash: password } = signUp;
+/** Writes the owner's login into the workspace's own database. It has the sign-up's ID, so a second try writes the same one. */
+async function writeLogin(own: WorkspaceDb, signUp: UnfinishedSignUp, token: string) {
+  const { id, email, passwordHash: password } = signUp;
   const name = email.split("@")[0];
   await own.transaction(async (to) => {
     await to
@@ -97,18 +120,14 @@ async function finish(own: WorkspaceDb, tx: Tx, id: string, token: string) {
     const link = { identifier: finishedLink(token), value: id, expiresAt: signUp.linkExpiresAt! };
     await to.insert(verification).values({ id, ...link }).onConflictDoUpdate({ target: verification.id, set: link });
   });
-  await tx.insert(verifiedStaffEmail).values({ email, workspaceId: id }).onConflictDoNothing();
-  // Its browsers go with it.
-  await tx.delete(unfinishedSignUp).where(eq(unfinishedSignUp.id, id));
 }
 
 /** The link that finished a sign-up, pressed again: on to its workspace's sign-in page. Null if it isn't one, or is over 24 hours old. */
-async function alreadyFinished({ db, workspaces }: { db: Db; workspaces: WorkspaceDirectory }, token: string): Promise<VerifyResult | null> {
-  const [workspace] = await db
+async function alreadyFinished({ main, workspaces }: Deps, token: string): Promise<VerifyResult | null> {
+  const [workspace] = await main
     .select({ id: workspaceList.id, subdomain: workspaceList.slug })
     .from(workspaceList)
-    .innerJoin(workspaceDatabase, eq(workspaceDatabase.workspaceId, workspaceList.id))
-    .where(eq(workspaceList.id, signUpIdIn(token)));
+    .where(and(eq(workspaceList.id, signUpIdIn(token)), isNotNull(workspaceList.databaseName)));
   if (!workspace) return null;
   const own = await workspaces.open(workspace.id);
   const [login] = await own

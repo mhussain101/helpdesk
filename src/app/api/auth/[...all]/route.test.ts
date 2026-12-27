@@ -1,7 +1,7 @@
 // /api/auth/* (#215): the logins of the workspace at the request's subdomain, and nothing on the root site. The handler is
 // called directly, on a real Postgres (PGlite, in memory).
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
+import { createPgliteDb, createPgliteMainDb, type Db, type MainDb } from "@/db/client";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import type { Mailer } from "@/lib/mailer";
 import { signUpOwner } from "@/features/auth/sign-up";
@@ -13,24 +13,27 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), connection: async () => {} }));
 vi.mock("next/headers", () => ({ headers: async () => request.headers, cookies: async () => ({ get: () => undefined, set: () => {} }) }));
 
-const app = globalThis as unknown as { helpdeskDb?: Promise<Db>; helpdeskWorkspaces?: Promise<WorkspaceDirectory> };
+const app = globalThis as unknown as { helpdeskDb?: Promise<Db>; helpdeskMainDb?: Promise<MainDb>; helpdeskWorkspaces?: Promise<WorkspaceDirectory> };
 const mailer: Mailer = { send: async () => ({ id: "sent" }) };
 const email = "priya@example.com";
 
 beforeEach(async () => {
   const accounts = await createPgliteDb("memory://");
-  const workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
+  const main = await createPgliteMainDb("memory://");
+  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
   app.helpdeskDb = Promise.resolve(accounts);
+  app.helpdeskMainDb = Promise.resolve(main);
   app.helpdeskWorkspaces = Promise.resolve(workspaces);
-  await verifiedOwner({ accounts, workspaces, mailer }, { email, workspaceAddress: "acme", password: "acme-password-1" });
-  await verifiedOwner({ accounts, workspaces, mailer }, { email, workspaceAddress: "beta", password: "beta-password-1" });
+  await verifiedOwner({ accounts, main, workspaces, mailer }, { email, workspaceAddress: "acme", password: "acme-password-1" });
+  await verifiedOwner({ accounts, main, workspaces, mailer }, { email, workspaceAddress: "beta", password: "beta-password-1" });
   await signUpOwner(
-    { db: accounts, mailer },
+    { db: accounts, main, mailer },
     { email: "tom@example.com", password: "toms-password-1", workspaceName: "New", workspaceAddress: "unfinished", timezone: "Europe/London", dataRegion: "eu" },
   );
 });
 afterEach(() => {
   delete app.helpdeskDb;
+  delete app.helpdeskMainDb;
   delete app.helpdeskWorkspaces;
 });
 

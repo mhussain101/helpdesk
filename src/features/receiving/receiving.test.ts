@@ -2,8 +2,8 @@
 // what it is given.
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
-import { workspaceList, subdomainChange } from "@/db/schema";
+import { createPgliteMainDb, type MainDb } from "@/db/client";
+import { subdomainChange, workspaceList } from "@/db/main-schema";
 import { customer, heldMessage, message, outgoingEmail, settings, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { deleteExpiredHeldMessages, deleteHeldMessage, heldList, openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
@@ -24,7 +24,7 @@ import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
 import { makeWorkspace } from "@/test/workspaces";
 import { receiveEmail } from "./receiving";
 
-let accounts: Db;
+let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
@@ -40,12 +40,12 @@ const mailer: Mailer = {
 const start = new Date("2026-12-24T09:00:00Z");
 
 beforeAll(async () => {
-  accounts = await createPgliteDb("memory://");
-  workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
+  main = await createPgliteMainDb("memory://");
+  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
   // An unfinished sign-up, whose subdomain receives nothing.
-  await accounts.insert(workspaceList).values({ id: "w-new", slug: "newco", dataRegion: "eu" });
-  acme = await makeWorkspace({ accounts, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
-  bolt = await makeWorkspace({ accounts, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-bo", name: "Bo Lt", email: "bo@example.com" }]);
+  await main.insert(workspaceList).values({ id: "w-new", slug: "newco", dataRegion: "eu" });
+  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
+  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-bo", name: "Bo Lt", email: "bo@example.com" }]);
 });
 
 beforeEach(async () => {
@@ -71,7 +71,7 @@ const fromTom = (values: Partial<IncomingEmail> = {}): IncomingEmail => ({
 
 /** The mail service delivers it: it is received, then its receipt is sent, as the webhook does. */
 async function receive(values: Partial<IncomingEmail> = {}, now = start) {
-  const received = await receiveEmail({ accounts, workspaces }, fromTom(values), now);
+  const received = await receiveEmail({ main, workspaces }, fromTom(values), now);
   for (const { db, workspace, receipt } of received) if (receipt) await sendReceipt({ db, workspace, mailer, pause: async () => {} }, receipt);
   return received;
 }
@@ -754,12 +754,12 @@ it("the receipt of an email has the sender name and the switch saved in Settings
 describe("after a change of subdomain (#152)", () => {
   // Acme left "acme" for "acme-help" at the start.
   beforeAll(async () => {
-    await accounts.update(workspaceList).set({ slug: "acme-help" }).where(eq(workspaceList.id, "w-acme"));
-    await accounts.insert(subdomainChange).values({ workspaceId: "w-acme", oldSubdomain: "acme", changedAt: start });
+    await main.update(workspaceList).set({ slug: "acme-help" }).where(eq(workspaceList.id, "w-acme"));
+    await main.insert(subdomainChange).values({ workspaceId: "w-acme", oldSubdomain: "acme", changedAt: start });
   });
   afterAll(async () => {
-    await accounts.delete(subdomainChange);
-    await accounts.update(workspaceList).set({ slug: "acme" }).where(eq(workspaceList.id, "w-acme"));
+    await main.delete(subdomainChange);
+    await main.update(workspaceList).set({ slug: "acme" }).where(eq(workspaceList.id, "w-acme"));
   });
   const oldAddress = "acme@mail.chatnow.help";
   const newAddress = "acme-help@mail.chatnow.help";

@@ -1,22 +1,22 @@
-// Settings, Workspace (#140, baseline §1g, §1k) against real Postgres (PGlite, in memory): the accounts database and
+// Settings, Workspace (#140, baseline §1g, §1k) against real Postgres (PGlite, in memory): the main database and
 // each workspace's own. No mocks.
 import { beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
+import { createPgliteMainDb, type MainDb } from "@/db/client";
 import { settings } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { settingsOf } from "@/features/workspaces/workspaces";
 import { makeWorkspace } from "@/test/workspaces";
 import { saveWorkspaceSettings, workspaceSettings } from "./workspace-settings";
 
-let accounts: Db;
+let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let owner: Awaited<ReturnType<typeof as>>;
 
 beforeEach(async () => {
-  accounts = await createPgliteDb("memory://");
-  workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer(), uk: memoryServer() } });
-  await makeWorkspace({ accounts, workspaces }, { id: "w1", name: "Acme", slug: "acme", timezone: "Europe/London", dataRegion: "uk" });
-  await makeWorkspace({ accounts, workspaces }, { id: "w2", name: "Bolt", slug: "bolt", timezone: "Europe/Paris", dataRegion: "eu" });
+  main = await createPgliteMainDb("memory://");
+  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer(), uk: memoryServer() } });
+  await makeWorkspace({ main, workspaces }, { id: "w1", name: "Acme", slug: "acme", timezone: "Europe/London", dataRegion: "uk" });
+  await makeWorkspace({ main, workspaces }, { id: "w2", name: "Bolt", slug: "bolt", timezone: "Europe/Paris", dataRegion: "eu" });
   owner = await as("owner");
   await owner.db.update(settings).set({ teamSize: "2-5" });
 });
@@ -27,16 +27,16 @@ const row = async (id: string) => settingsOf(await workspaces.open(id));
 
 describe("opening the Workspace page", () => {
   it("shows the owner their own workspace's name, subdomain, data region and timezone", async () => {
-    expect(await workspaceSettings(accounts, owner)).toEqual({ name: "Acme", subdomain: "acme", dataRegion: "uk", timezone: "Europe/London" });
+    expect(await workspaceSettings(main, owner)).toEqual({ name: "Acme", subdomain: "acme", dataRegion: "uk", timezone: "Europe/London" });
   });
 
   it("shows no timezone for a workspace from before sign-up asked for one", async () => {
     await owner.db.update(settings).set({ timezone: null });
-    expect(await workspaceSettings(accounts, owner)).toMatchObject({ timezone: "" });
+    expect(await workspaceSettings(main, owner)).toMatchObject({ timezone: "" });
   });
 
   it.each(["admin", "agent", "member"])("refuses a staff member whose role is %s", async (role) => {
-    expect(await workspaceSettings(accounts, await as(role))).toBeNull();
+    expect(await workspaceSettings(main, await as(role))).toBeNull();
   });
 });
 

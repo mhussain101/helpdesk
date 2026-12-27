@@ -1,7 +1,7 @@
 // Onboarding (#77, baseline §1e) against a real Postgres (PGlite, in memory). No mocks.
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDb } from "@/db/client";
+import { createPgliteMainDb } from "@/db/client";
 import { user } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
 import { settingsOf } from "@/features/workspaces/workspaces";
@@ -11,9 +11,9 @@ import { getOnboarding, saveName, savePhone, saveTeamSize } from "./onboarding";
 let db: WorkspaceDb;
 
 beforeEach(async () => {
-  const accounts = await createPgliteDb("memory://");
-  const workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
-  db = await makeWorkspace({ accounts, workspaces }, { id: "w1", name: "Acme Support", slug: "acme" });
+  const main = await createPgliteMainDb("memory://");
+  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  db = await makeWorkspace({ main, workspaces }, { id: "w1", name: "Acme Support", slug: "acme" });
 });
 
 /** A verified person in Acme, as sign-up leaves them: no names yet, nothing answered. */

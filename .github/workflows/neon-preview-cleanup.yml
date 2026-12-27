@@ -1,5 +1,5 @@
 # When a pull request closes, merged or not, delete the Neon branches Vercel's Neon integration made for its
-# previews, in both Neon projects (scripts/neon-preview-cleanup.sh says why).
+# previews, in each of our Neon projects (scripts/neon-preview-cleanup.sh says why).
 # Needs the NEON_API_KEY secret (a Neon API key) and the NEON_PROJECT_IDS variable (the project IDs, separated by
 # spaces). A closed PR's preview stops working, as its database is gone.
 name: Neon preview cleanup

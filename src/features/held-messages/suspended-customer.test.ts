@@ -2,7 +2,7 @@
 // a mail service that records what it is given.
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
+import { createPgliteDb, createPgliteMainDb, type Db, type MainDb } from "@/db/client";
 import { customer, heldMessage, outgoingEmail, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { saveCustomer, suspendCustomer } from "@/features/customers/customers";
@@ -22,6 +22,7 @@ const priya = { staffId: "u-priya", role: "owner" };
 const staff = [{ id: "u-priya", name: "Priya Shah" }];
 
 let accounts: Db;
+let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
@@ -31,9 +32,10 @@ let deps: RequestDeps;
 
 beforeAll(async () => {
   accounts = await createPgliteDb("memory://");
-  workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
-  acme = await makeWorkspace({ accounts, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
-  bolt = await makeWorkspace({ accounts, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
+  main = await createPgliteMainDb("memory://");
+  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
+  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
 });
 
 beforeEach(async () => {
@@ -74,7 +76,7 @@ let sent = 0;
 /** Tom's email to Acme arrives, and its receipt, if any, goes. */
 async function email(values: Partial<IncomingEmail> = {}, now = start) {
   const received = await receiveEmail(
-    { accounts, workspaces },
+    { main, workspaces },
     {
       messageId: `<tom-${++sent}@example.com>`,
       to: ["acme@mail.chatnow.help"],
@@ -184,7 +186,7 @@ describe("a web form request from a suspended customer", () => {
     await sendRequest(deps, form, start);
     down = false;
     const id = await suspendTom();
-    const job = () => sendLateConfirmEmails({ ...deps, workspaces }, after(DAY));
+    const job = () => sendLateConfirmEmails({ ...deps, main, workspaces }, after(DAY));
     expect(await job()).toBe(0);
     expect(mails).toEqual([]);
     await lift(id);

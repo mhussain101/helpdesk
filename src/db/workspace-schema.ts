@@ -1,5 +1,5 @@
 // Tables of a workspace database (ADR-0002): one Postgres database per workspace, for its name and settings, its
-// staff's logins, its customers, tickets, messages and history. The shared database's tables are in schema.ts. After changing this file run
+// staff's logins, its customers, tickets, messages and history. The shared database's tables are in schema.ts, the main one's in main-schema.ts. After changing this file run
 // `npm run db:generate:workspace` and commit the new file in drizzle-workspace/.
 // Imports here carry their .ts extension: scripts/migrate.mts loads this file with plain Node.
 import { sql, type SQL } from "drizzle-orm";
@@ -7,7 +7,7 @@ import { boolean, check, index, integer, jsonb, pgTable, text, timestamp, unique
 import type { IncomingEmail } from "../lib/mailer.ts";
 
 // Which workspace this database belongs to: exactly one row, written when the database is made. Opening a workspace
-// checks it, so a map row pointing at the wrong database is refused instead of showing one business another's data.
+// checks it, so a row of the workspace list pointing at the wrong database is refused instead of showing one business another's data.
 export const workspaceIdentity = pgTable(
   "workspace_identity",
   {
@@ -19,7 +19,7 @@ export const workspaceIdentity = pgTable(
 );
 
 // The workspace's name and settings (#214, baseline §1m): exactly one row, written when the database is made, with the
-// name and timezone typed at sign-up. The subdomain and the data region are in the shared database, not here.
+// name and timezone typed at sign-up. The subdomain and the data region are in the main database, not here.
 export const settings = pgTable(
   "settings",
   {

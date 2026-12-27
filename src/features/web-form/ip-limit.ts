@@ -1,6 +1,6 @@
 // The web form's limit per IP (#145, baseline §1k): one internet address may send at most 10 requests a minute, to all
 // the forms together. The minute starts at its first, as the other per-IP limits do (features/auth/ip-limit). Only sends
-// whose fields are all right count. Stored in the accounts database, so the limit holds across serverless instances.
+// whose fields are all right count. Stored in the shared database, so the limit holds across serverless instances.
 import { lte, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { webFormSendByIp } from "@/db/schema";

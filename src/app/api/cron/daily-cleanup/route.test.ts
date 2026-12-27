@@ -4,7 +4,7 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
+import { createPgliteDb, createPgliteMainDb, type Db, type MainDb } from "@/db/client";
 import { unfinishedSignUp } from "@/db/schema";
 import { ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type DatabaseServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
@@ -17,9 +17,10 @@ import { GET } from "./route";
 // The package that keeps server code out of the browser refuses to load outside Next.js.
 vi.mock("server-only", () => ({}));
 
-const app = globalThis as unknown as { helpdeskDb?: Promise<Db>; helpdeskWorkspaces?: Promise<WorkspaceDirectory> };
+const app = globalThis as unknown as { helpdeskDb?: Promise<Db>; helpdeskMainDb?: Promise<MainDb>; helpdeskWorkspaces?: Promise<WorkspaceDirectory> };
 
 let db: Db;
+let main: MainDb;
 let eu: ReturnType<typeof memoryServer>;
 let bolt: WorkspaceDb;
 const start = new Date("2026-12-20T09:00:00Z");
@@ -29,15 +30,17 @@ const SECRET = "test-cron-secret-0123456789";
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
   db = await createPgliteDb("memory://");
+  main = await createPgliteMainDb("memory://");
   // The app's shared database (getDb) and workspace databases (getWorkspaceDirectory) are these.
   app.helpdeskDb = Promise.resolve(db);
+  app.helpdeskMainDb = Promise.resolve(main);
   eu = memoryServer();
-  const workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu } });
+  const workspaces = createWorkspaceDirectory({ main, servers: { eu } });
   app.helpdeskWorkspaces = Promise.resolve(workspaces);
   vi.stubEnv("CRON_SECRET", SECRET);
 
   // A ticket, deleted 31 days before the job is called.
-  bolt = await makeWorkspace({ accounts: db, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
+  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
   const made = await createTicket(
     bolt,
     { staffId: "u-bo", staff: [] },
@@ -50,7 +53,7 @@ beforeEach(async () => {
   // An unfinished sign-up, 8 days old by then.
   const mailer = fileMailer(await mkdtemp(path.join(tmpdir(), "mail-")));
   const signedUp = await signUpOwner(
-    { db, mailer },
+    { db, main, mailer },
     { email: "priya@example.com", password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" },
   );
   if (!signedUp.ok) throw new Error("sign-up failed");
@@ -60,6 +63,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
   delete app.helpdeskDb;
+  delete app.helpdeskMainDb;
   delete app.helpdeskWorkspaces;
 });
 
@@ -95,7 +99,7 @@ describe("the daily cleanup route", () => {
 
   it("answers 500 when a workspace's database failed, with the rest of the work done", async () => {
     const down: DatabaseServer = { ...eu, open: () => Promise.reject(new Error("Neon is down")) };
-    app.helpdeskWorkspaces = Promise.resolve(createWorkspaceDirectory({ accounts: db, servers: { eu: down } }));
+    app.helpdeskWorkspaces = Promise.resolve(createWorkspaceDirectory({ main, servers: { eu: down } }));
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const response = await call(`Bearer ${SECRET}`);
     error.mockRestore();

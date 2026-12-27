@@ -3,6 +3,7 @@ import { APIError, createAuthEndpoint, createAuthMiddleware, getIP, isAPIError }
 import { setSessionCookie } from "better-auth/cookies";
 import * as z from "zod";
 import { createMailer, type Mailer } from "@/lib/mailer";
+import { appSecret } from "@/lib/secret";
 import { deployment } from "@/features/tenancy/site";
 import { workspaceLink } from "@/features/tenancy/links";
 import { createLeakedPasswords, fixedLeakedPasswords, LOCAL_LEAKED_PASSWORDS, type LeakedPasswords } from "@/lib/leaked-passwords";
@@ -12,11 +13,9 @@ import { countFailedSignIn, isIpBlocked, TOO_MANY_TRIES_CODE } from "@/features/
 import { closeExpiredSessions, recordFailedSignIn, recordSessionEnd, recordSignIn, type RequestOrigin } from "@/features/auth/sign-in-audit";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
-import type { Db } from "@/db/client";
+import type { Db, MainDb } from "@/db/client";
 import * as workspaceSchema from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
-
-const DEV_SECRET = "dev-only-secret-change-me-in-production-0123456789";
 
 /** Where the app is served: its root site (chatnow.help). Vercel gives each deployment its own address. */
 function appUrl(): string {
@@ -32,15 +31,6 @@ function trustedOrigins(): string[] {
   // Each workspace's subdomain too (#78).
   const root = new URL(appUrl());
   return [appUrl(), `${root.protocol}//*.${root.host}`, ...hosts.map((h) => `https://${h}`)];
-}
-
-function secret(): string {
-  const value = process.env.BETTER_AUTH_SECRET;
-  if (value) return value;
-  if (process.env.VERCEL) {
-    throw new Error("BETTER_AUTH_SECRET is not set. Add it in Vercel > Settings > Environment Variables.");
-  }
-  return DEV_SECRET;
 }
 
 export const RESET_LINK_SECONDS = 60 * 60;
@@ -106,21 +96,22 @@ type Options = { mailer: Mailer; nextjs?: boolean; leakedPasswords?: LeakedPassw
 /**
  * The staff logins of one workspace, in its own database (#215, ADR-0010): sign-in, lockout, password reset, sessions and
  * their history. A login is only ever made by verifying a sign-up (features/auth/verification), never here.
- * accounts: the shared database, for the limit per IP and the workspace's subdomain of the day.
+ * accounts: the shared database, for the limit per IP. main: the main one, for the workspace's subdomain of the day.
  */
 export function createAuth(
   db: WorkspaceDb,
   {
     accounts,
+    main,
     workspaceId,
     mailer,
     nextjs = true,
     leakedPasswords = fixedLeakedPasswords(LOCAL_LEAKED_PASSWORDS),
-  }: Options & { accounts: Db; workspaceId: string },
+  }: Options & { accounts: Db; main: MainDb; workspaceId: string },
 ) {
   return betterAuth({
     baseURL: appUrl(),
-    secret: secret(),
+    secret: appSecret(),
     trustedOrigins: trustedOrigins(),
     // Idle sign-out (#13): each request at least 5 minutes after the last refresh restarts the 12 hours, so a
     // session ends between 11h55m and 12h after its last activity. src/proxy.ts rolls the browser's cookie too.
@@ -159,7 +150,7 @@ export function createAuth(
       revokeSessionsOnPasswordReset: true,
       async sendResetPassword({ user, token }) {
         // At the workspace's own subdomain (#78).
-        const link = await workspaceLink(accounts, workspaceId, `/reset-password?token=${encodeURIComponent(token)}`);
+        const link = await workspaceLink(main, workspaceId, `/reset-password?token=${encodeURIComponent(token)}`);
         await mailer.send({
           to: user.email,
           subject: "Reset your password",
@@ -195,7 +186,7 @@ export function createAuth(
         if (origin.ipAddress) await countFailedSignIn(accounts, origin.ipAddress);
         await recordFailedSignIn(db, { email, event: "wrong-password", ...origin });
         // The 5th wrong password in a row locks the account, and already says so.
-        const resetPageLink = await workspaceLink(accounts, workspaceId, "/forgot-password");
+        const resetPageLink = await workspaceLink(main, workspaceId, "/forgot-password");
         if (await countWrongPassword({ db, mailer, resetPageLink }, email)) throw lockedError();
       }),
     },
@@ -217,8 +208,9 @@ export async function getStaffAuth(workspace: { id: string; db: WorkspaceDb }): 
   const kept = (globalForAuth.helpdeskStaffAuth ??= new WeakMap());
   let auth = kept.get(workspace.db);
   if (!auth) {
-    const accounts = await import("@/db/client").then(({ getDb }) => getDb());
-    auth = createAuth(workspace.db, { accounts, workspaceId: workspace.id, mailer: createMailer(), leakedPasswords: createLeakedPasswords() });
+    const { getDb, getMainDb } = await import("@/db/client");
+    const [accounts, main] = await Promise.all([getDb(), getMainDb()]);
+    auth = createAuth(workspace.db, { accounts, main, workspaceId: workspace.id, mailer: createMailer(), leakedPasswords: createLeakedPasswords() });
     kept.set(workspace.db, auth);
   }
   return auth;
