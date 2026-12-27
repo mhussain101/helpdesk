@@ -23,7 +23,7 @@ Amazon keeps its two regions apart, so parts 2 and 3 are done twice. The region 
 
 1. Open <https://console.aws.amazon.com/ses/> and pick the region at the top right.
 2. Configuration → Identities → Create identity → **Domain**. Type the first domain from the table. Leave "Use a custom MAIL
-   FROM domain" off, and leave Easy DKIM as it is. Create identity.
+   FROM domain" off (the DKIM records prove the email is ours without it), and leave Easy DKIM as it is. Create identity.
 3. The page lists 3 CNAME records. Add each one where the DNS of `chatnow.help` is managed. If that place adds
    `chatnow.help` to the name by itself, leave that ending off.
 4. Do the same for `chatnow.help`. Its 3 records are different in each region: in the end it has 6. Resend's records
@@ -34,7 +34,7 @@ In the end there are four verified domains and 12 new records.
 
 ## 3. Approval to email anyone (in London, then in Frankfurt)
 
-Until Amazon approves a region, it only sends to addresses that are verified there. It answers within 96 hours, and may ask
+Until Amazon approves a region, it only sends to addresses and domains that are verified there. It answers within 96 hours, and may ask
 questions first.
 
 1. In the same console: Account dashboard → View Get set up page → **Request production access**.
@@ -57,7 +57,7 @@ The key can send email from our own addresses, and do nothing else.
      "Statement": [
        {
          "Effect": "Allow",
-         "Action": ["ses:SendEmail", "ses:SendRawEmail"],
+         "Action": "ses:SendEmail",
          "Resource": "*",
          "Condition": {
            "StringLike": {

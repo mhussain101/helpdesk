@@ -1,8 +1,9 @@
 // The mail service's adapter (baseline §1k, §1l). MAIL_SERVICE picks who sends: Resend, as now, or Amazon, each email from
 // its own data region (#188). Production stays on Resend, which still does the receiving, until the switch-over (#191).
-// Resend is called over plain HTTPS; Amazon through its own client, which signs each call. Only this file knows which service it is, its settings and its formats, so that another can take its place. The rest
-// of the app has a Mailer, an IncomingEmail for each email that was sent to us (#148), and an UndeliveredEmail for each of
-// ours that couldn't be delivered (#151).
+// Resend is called over plain HTTPS; Amazon through its own client, which signs each call. Only this file knows which
+// service it is, its settings and its formats, so that another can take its place; regions.ts holds the names of the places
+// it sends from. The rest of the app has a Mailer, an IncomingEmail for each email that was sent to us (#148), and an
+// UndeliveredEmail for each of ours that couldn't be delivered (#151).
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { SendEmailCommand, SESv2Client, type SESv2ClientConfig } from "@aws-sdk/client-sesv2";
 import { z } from "zod";
@@ -17,7 +18,7 @@ type Env = Record<string, string | undefined>;
 /** How long one try may take, so that three tries fit well inside a minute. */
 const SEND_TIMEOUT_MS = 10_000;
 
-export function serviceMailer(opts: { apiKey: string; from: string; fetch?: typeof fetch }): Mailer {
+export function resendMailer(opts: { apiKey: string; from: string; fetch?: typeof fetch }): Mailer {
   const doFetch = opts.fetch ?? fetch;
   return {
     async send(mail) {
@@ -100,8 +101,15 @@ export function amazonMailer(opts: {
           },
         },
       });
-      const { MessageId } = await clientIn(regionOf(mail.region).mail.place).send(command, { abortSignal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
-      return { id: MessageId ?? null };
+      const client = clientIn(regionOf(mail.region).mail.place);
+      try {
+        const { MessageId } = await client.send(command, { abortSignal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
+        return { id: MessageId ?? null };
+      } catch (error) {
+        // Its reason can name the customer's address, and the caller logs what we throw.
+        const { name, message } = error as Error;
+        throw new Error(`Amazon didn't take the email (${name}): ${message.replace(/[^\s<>",]+@[^\s<>",]+/g, "(address)")}`);
+      }
     },
   };
 }
@@ -123,7 +131,7 @@ export function createServiceMailer(env: Env): Mailer {
     return amazonMailer({ accessKeyId, secretAccessKey, from });
   }
   if (!apiKey || !from) throw new Error(`RESEND_API_KEY and EMAIL_FROM must both be set. ${IN_VERCEL}`);
-  return serviceMailer({ apiKey, from });
+  return resendMailer({ apiKey, from });
 }
 
 /** Where built-in addresses were before each region had a mail domain of its own, and are until the switch-over (#191). */

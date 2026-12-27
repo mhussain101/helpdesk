@@ -2,14 +2,14 @@
 import { createHmac } from "node:crypto";
 import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
-import { amazonMailer, createServiceMailer, mailDomain, mailDomains, readWebhook, serviceMailer } from "./mail-service";
+import { amazonMailer, createServiceMailer, mailDomain, mailDomains, readWebhook, resendMailer } from "./mail-service";
 
 const mail = { to: "a@example.com", subject: "Hi", text: "Body", html: "<p>Body</p>", region: "uk" };
 
 describe("sending", () => {
   it("makes one authenticated call from EMAIL_FROM", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
-    await serviceMailer({ apiKey: "re_key", from: "Help <help@x.com>", fetch: fetchMock }).send(mail);
+    await resendMailer({ apiKey: "re_key", from: "Help <help@x.com>", fetch: fetchMock }).send(mail);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("https://api.resend.com/emails");
@@ -25,7 +25,7 @@ describe("sending", () => {
 
   it("sends an email from its own sender, with its reply address, headers and key, and returns Resend's ID", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ id: "49a3999c" }), { status: 200 }));
-    const sent = await serviceMailer({ apiKey: "re_key", from: "Help <help@x.com>", fetch: fetchMock }).send({
+    const sent = await resendMailer({ apiKey: "re_key", from: "Help <help@x.com>", fetch: fetchMock }).send({
       ...mail,
       from: "Acme Support <acme@mail.chatnow.help>",
       replyTo: "acme@mail.chatnow.help",
@@ -44,12 +44,12 @@ describe("sending", () => {
 
   it("counts an email Resend took as sent even when its answer can't be read", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response("not json", { status: 200 }));
-    expect(await serviceMailer({ apiKey: "k", from: "f", fetch: fetchMock }).send(mail)).toEqual({ id: null });
+    expect(await resendMailer({ apiKey: "k", from: "f", fetch: fetchMock }).send(mail)).toEqual({ id: null });
   });
 
   it("fails loudly when Resend refuses", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response("no", { status: 403 }));
-    await expect(serviceMailer({ apiKey: "k", from: "f", fetch: fetchMock }).send(mail)).rejects.toThrow(/403/);
+    await expect(resendMailer({ apiKey: "k", from: "f", fetch: fetchMock }).send(mail)).rejects.toThrow(/403/);
   });
 
   it("refuses to start without both settings", () => {
@@ -149,11 +149,18 @@ describe("sending through Amazon", () => {
 
   it("fails loudly after one call when Amazon refuses: the three tries are the caller's", async () => {
     const { calls, mailer } = amazon(REFUSED);
-    await expect(mailer.send(mail)).rejects.toThrow(/not verified/);
+    await expect(mailer.send(mail)).rejects.toThrow(/MessageRejected.*not verified/);
     expect(calls).toHaveLength(1);
     const busy = amazon({ status: 500, body: {} });
     await expect(busy.mailer.send(mail)).rejects.toThrow();
     expect(busy.calls).toHaveLength(1);
+  });
+
+  it("keeps people's addresses out of the reason it throws, which is logged", async () => {
+    const message = "Email address is not verified. The following identities failed the check in region EU-WEST-2: a@example.com, Acme <acme@uk.mail.chatnow.help>";
+    const thrown: Error = await amazon({ ...REFUSED, body: { message } }).mailer.send(mail).then(() => expect.fail("taken"), (error) => error);
+    expect(thrown.message).toContain("in region EU-WEST-2: (address), Acme <(address)>");
+    expect(String(thrown.cause ?? "")).toBe("");
   });
 
   it("refuses a region that isn't on the list", async () => {
