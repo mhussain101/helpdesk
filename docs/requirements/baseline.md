@@ -1412,6 +1412,7 @@ support addresses `support@acme.com` and `billing@acme.com`), the owner Priya Sh
   When the customer was suspended already: "Ticket #101 marked as spam and deleted. It's deleted for good in 30 days,
   on 25 Jan 2027, 14:05." Its row in Deleted tickets: "#101 · Tom Baker · Marked as spam". History: "Priya Shah
   marked the ticket as spam", then "Priya Shah restored the ticket" as now.
+  After Undo the ticket is back and nothing more is said, even when held messages became tickets *(owner, 27 Dec, #187)*.
 - **Suspending**: the pill "Suspended". Buttons "Suspend customer" ("Suspending" while busy) and "Lift suspension"
   ("Lifting suspension"). On a suspended customer's page: "**Tom Baker is suspended.** Anything new they send is
   held, and they are emailed nothing." After lifting: "Suspension lifted. 2 held messages from Tom Baker are now

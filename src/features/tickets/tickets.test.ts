@@ -750,7 +750,7 @@ describe("deleting and restoring a ticket (#92)", () => {
     const [{ deletedAt }] = await acme.select({ deletedAt: ticket.deletedAt }).from(ticket);
     const goneAt = new Date(deletedAt!.getTime() + 30 * 24 * 60 * 60 * 1000);
     for (const [day, daysLeft] of [[0, 30], [1, 29], [29, 1]]) {
-      expect(await deletedTicket(acme, id, days(day)), `day ${day}`).toEqual({ id, number, daysLeft, goneAt });
+      expect(await deletedTicket(acme, id, days(day)), `day ${day}`).toEqual({ id, number, daysLeft, goneAt, spam: false, suspended: null });
       expect((await inboxList(acme, staff, { status: "deleted" }, days(day))).rows[0].goneAt, `day ${day}`).toEqual(goneAt);
     }
   });

@@ -53,10 +53,10 @@ export function TicketRow({ row, href, selected, timezone, children }: { row: In
 }
 
 /**
- * A deleted ticket (#92): the subject, then "#120 · Priya Shah", then "Deleted for good on 23 Jan 2027, 14:05" on a line
+ * A deleted ticket (#92): the subject, then "#120 · Priya Shah" (and "· Marked as spam", #187), then "Deleted for good on 23 Jan 2027, 14:05" on a line
  * of its own (owner, 24 Dec 2026), and Restore. It can't be opened until it is restored. href: where it opens once it is.
  */
-export function DeletedRow({ row, goneAt, timezone, href }: { row: InboxRow; goneAt: Date; timezone: string; href: string }) {
+export function DeletedRow({ row, goneAt, timezone, href }: { row: InboxRow & { spam: boolean }; goneAt: Date; timezone: string; href: string }) {
   const subjectId = useId();
   return (
     <li className="flex min-h-19 items-center justify-between gap-3 px-4 py-2.5">
@@ -66,6 +66,7 @@ export function DeletedRow({ row, goneAt, timezone, href }: { row: InboxRow; gon
         </span>
         <span className="text-[13px] text-muted [overflow-wrap:anywhere]">
           #{row.number} · {customerName(row.customer)}
+          {row.spam && " · Marked as spam"}
         </span>
         {/* The widest dates are a few pixels too long for the 380 px pane: they use the gap before Restore, not a second line. */}
         <span className="text-[13px] text-muted lg:whitespace-nowrap">
