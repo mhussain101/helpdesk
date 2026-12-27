@@ -698,6 +698,52 @@ test("a forgotten subdomain is emailed to its staff, with one answer for every e
   await expect(reader).toHaveURL(`${site(subdomain)}/inbox`);
 });
 
+test("an email with two workspaces asks for a reminder and one email names both", { tag: "@TC-79-03" }, async ({
+  page,
+  browser,
+}: {
+  page: Page;
+  browser: Browser;
+}) => {
+  test.setTimeout(90_000);
+  const email = `remind-both-${Date.now()}@example.com`;
+  const first = await signUp(page, email);
+  const firstLink = await linkFor(email);
+  await verify(page, firstLink);
+  const second = await signUp(page, email);
+  await expect.poll(() => linkFor(email)).not.toBe(firstLink);
+  await verify(page, await linkFor(email));
+
+  // A visitor at one fresh IP address (locally the app reads it from x-forwarded-for).
+  const ip = `198.18.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}`;
+  const visitor = await (await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": ip } })).newPage();
+  await visitor.goto("/forgot-subdomain");
+  await visitor.getByLabel("Work email").fill(email);
+  await visitor.getByRole("button", { name: "Remind me" }).click();
+  await expect(visitor.getByRole("status").filter({ hasText: "we've sent a reminder" })).toHaveText(
+    "If that email has a workspace, we've sent a reminder",
+  );
+
+  // One email, naming both from A to Z, each with its own sign-in link.
+  const reminders = async () => (await readCapturedEmails()).filter((m) => m.to === email && /^Your helpdesk/.test(m.subject));
+  await expect.poll(async () => (await reminders()).map((m) => m.subject)).toEqual(["Your helpdesks' addresses"]);
+  const [reminder] = await reminders();
+  expect(reminder.text).toContain("This email address signs in at 2 helpdesks.");
+  const inOrder = [first, second].sort();
+  const links = reminder.text.match(/https?:\/\/\S+/g)!;
+  expect(links.map((link) => new URL(link).origin)).toEqual(inOrder.map(site));
+  for (const subdomain of inOrder) expect(reminder.text).toContain(`\n\n${new URL(site(subdomain)).host}\nSign in:\n`);
+
+  // Each link opens its own helpdesk's sign-in page with the email filled in, and signs in there.
+  for (const [i, subdomain] of inOrder.entries()) {
+    await visitor.goto(links[i]);
+    await expect(visitor.getByLabel("Email")).toHaveValue(email);
+    await visitor.getByLabel("Password").fill(password);
+    await visitor.getByRole("button", { name: "Sign in" }).click();
+    await expect(visitor).toHaveURL(`${site(subdomain)}/inbox`);
+  }
+});
+
 test("the owner chooses their subdomain and sees it in the inbox",{ tag: ["@TC-7-01", "@TC-76-01"] }, async ({
   page,
   browser,

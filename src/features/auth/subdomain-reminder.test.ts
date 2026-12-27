@@ -1,6 +1,7 @@
-// "Forgot your subdomain?" (#79, baseline §1g): a verified staff login is emailed its one subdomain, linking to its
-// sign-in page. Every well-formed email gets the same answer, so nobody learns who has an account. Per address: a
-// one-minute wait and 3 reminders in 24 hours. Per IP: 5 presses an hour with a well-formed email, known or not.
+// "Forgot your subdomain?" (#79, baseline §1g): a verified staff login is emailed its subdomain, linking to its
+// sign-in page, or every helpdesk it signs in at (#217). Every well-formed email gets the same answer, so nobody
+// learns who has an account. Per address: a one-minute wait and 3 reminders in 24 hours. Per IP: 5 presses an hour
+// with a well-formed email, known or not.
 // Both counts are the reminder's own, apart from the holding page's. Real Postgres (PGlite, in memory), the
 // file-capturing mailer and a fake clock.
 import { mkdtemp } from "node:fs/promises";
@@ -72,8 +73,12 @@ describe("a verified staff login", () => {
     at(MINUTE);
     expect(await remind("priya@example.com")).toEqual(SENT);
     const reminder = await reminderTo("priya@example.com");
-    expect(reminder.text).toContain("Your subdomain is acme, so your helpdesk is at acme.chatnow.help.");
-    expect(reminder.text).toContain("https://acme.chatnow.help/sign-in?email=priya%40example.com");
+    expect(reminder.text).toBe(
+      "You asked for a reminder of your helpdesk's address.\n\n" +
+        "Your subdomain is acme, so your helpdesk is at acme.chatnow.help.\n\n" +
+        "Sign in:\nhttps://acme.chatnow.help/sign-in?email=priya%40example.com\n\n" +
+        "If this wasn't you, you can ignore this email. Nothing has changed.",
+    );
     expect(reminder.html).toContain('href="https://acme.chatnow.help/sign-in?email=priya%40example.com"');
   });
 
@@ -95,15 +100,68 @@ describe("a verified staff login", () => {
   });
 });
 
-describe("an email with logins at several helpdesks (#215)", () => {
-  it("is reminded of the first from A to Z, and an unfinished sign-up with it changes nothing", async () => {
+describe("an email with logins at several helpdesks (#217)", () => {
+  const several = (to: string) => emailsTo(to).then((all) => all.filter((m) => m.subject === "Your helpdesks' addresses"));
+
+  it("gets one email naming each, A to Z, with its address and its own sign-in link", async () => {
     await owner("priya@example.com", "bolt");
     at(2 * MINUTE);
     await owner("priya@example.com", "acme");
     at(4 * MINUTE);
-    await signUp("priya@example.com", "aardvark");
+    await owner("sam@example.com", "someone-elses");
+    await signUp("priya@example.com", "aardvark"); // unfinished: not a login, so not named or counted
+    const before = await emailCount();
+    expect(await remind("priya@example.com")).toEqual(SENT);
+    expect(await emailCount()).toBe(before + 1);
+    const [reminder] = await several("priya@example.com");
+    expect(reminder.text).toBe(
+      "You asked for a reminder of your helpdesk's address. This email address signs in at 2 helpdesks.\n\n" +
+        "acme.chatnow.help\nSign in:\nhttps://acme.chatnow.help/sign-in?email=priya%40example.com\n\n" +
+        "bolt.chatnow.help\nSign in:\nhttps://bolt.chatnow.help/sign-in?email=priya%40example.com\n\n" +
+        "If this wasn't you, you can ignore this email. Nothing has changed.",
+    );
+    expect(reminder.html).toBe(
+      "<p>You asked for a reminder of your helpdesk's address. This email address signs in at 2 helpdesks.</p>" +
+        '<p><strong>acme.chatnow.help</strong><br><a href="https://acme.chatnow.help/sign-in?email=priya%40example.com">Sign in</a></p>' +
+        '<p><strong>bolt.chatnow.help</strong><br><a href="https://bolt.chatnow.help/sign-in?email=priya%40example.com">Sign in</a></p>' +
+        "<p>If this wasn't you, you can ignore this email. Nothing has changed.</p>",
+    );
+  });
+
+  it("gives the real number of helpdesks", async () => {
+    for (const [i, subdomain] of ["cobalt", "acme", "bolt"].entries()) {
+      at(i * 2 * MINUTE);
+      await owner("priya@example.com", subdomain);
+    }
     await remind("priya@example.com");
-    expect((await reminderTo("priya@example.com")).text).toContain("Your subdomain is acme,");
+    const [reminder] = await several("priya@example.com");
+    expect(reminder.text).toContain("signs in at 3 helpdesks.");
+    expect(reminder.text.match(/^\w+\.chatnow\.help$/gm)).toEqual(["acme.chatnow.help", "bolt.chatnow.help", "cobalt.chatnow.help"]);
+  });
+
+  it("is counted once against the minute's wait and the 3 in 24 hours", async () => {
+    await owner("priya@example.com", "bolt");
+    at(2 * MINUTE);
+    await owner("priya@example.com", "acme");
+    for (const [i, sent] of [1, 2, 3, 3].entries()) {
+      at((10 + i) * MINUTE);
+      await remind("priya@example.com");
+      at((10 + i) * MINUTE + 30 * SECOND);
+      await remind("priya@example.com"); // within the minute: nothing
+      expect(await several("priya@example.com")).toHaveLength(sent);
+    }
+  });
+
+  it("on a preview, names each by its subdomain and links to the preview's own sign-in page", async () => {
+    vi.stubEnv("BETTER_AUTH_URL", "https://helpdesk-git-x.vercel.app");
+    vi.stubEnv("VERCEL_ENV", "preview");
+    await owner("priya@example.com", "bolt");
+    at(2 * MINUTE);
+    await owner("priya@example.com", "acme");
+    await remind("priya@example.com");
+    const [reminder] = await several("priya@example.com");
+    const link = "https://helpdesk-git-x.vercel.app/sign-in?email=priya%40example.com";
+    expect(reminder.text).toContain(`\n\nacme\nSign in:\n${link}\n\nbolt\nSign in:\n${link}\n\n`);
   });
 });
 
