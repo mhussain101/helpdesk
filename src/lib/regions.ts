@@ -38,9 +38,6 @@ export const REGIONS: Region[] = [
   },
 ];
 
-/** Where workspaces from before sign-up asked for a region (#94) are. */
-export const FIRST_REGION = "eu";
-
 export const isRegion = (code: string) => REGIONS.some((region) => region.code === code);
 
 /** The region with this code. Throws for one that isn't on the list. */

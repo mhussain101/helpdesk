@@ -55,8 +55,8 @@ Frankfurt.
 3. Check that Production has all six settings, and that `DATABASE_URL` is `helpdesk-main`'s.
 4. Merge the batch. The deployment's build log has the four lines from part 1, step 7.
 
-The new workspace list starts empty. Today's test workspaces answer "There's no helpdesk at this address" until the move
-([its guide](220-move-test-logins.md), straight after this) has run, and a sign-up from before that wasn't verified has to be made again. Nothing of them is deleted.
+The new workspace list started empty. The test workspaces of the day answered "There's no helpdesk at this address" until their
+logins were moved (#220, 27 Dec 2026), and a sign-up from before that wasn't verified had to be made again.
 
 If the deployment fails, the site keeps running on the old code and settings. Fix the setting it names and redeploy.
 

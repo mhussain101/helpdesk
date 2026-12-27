@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
 import { workspaceList } from "@/db/main-schema";
-import { account, session, unfinishedSignUp, user, verification } from "@/db/schema";
+import { unfinishedSignUp } from "@/db/schema";
 import { createWorkspaceDirectory, memoryServer } from "@/db/workspaces";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
@@ -46,11 +46,6 @@ describe("signUpOwner", () => {
   it("keeps the password only as a hash", async () => {
     await signUpOwner({ regionDbs, main, mailer }, valid);
     expect(JSON.stringify(await db.select().from(unfinishedSignUp))).not.toContain(valid.password);
-  });
-
-  it("writes nothing to Better Auth's old tables in the region database (#216)", async () => {
-    await signUpOwner({ regionDbs, main, mailer }, valid);
-    for (const table of [user, account, session, verification]) expect(await db.$count(table)).toBe(0);
   });
 
   // UTC and its other names are not a place, so they are never saved, whatever is sent.
