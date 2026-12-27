@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Builds and starts the real app on a throwaway in-process database (.data/pglite).
+// Builds and starts the real app on throwaway in-process databases (in .data).
 // Browsers pose as a fresh client IP address each run (the app reads it from x-forwarded-for locally, in the
 // 198.18.0.0/15 benchmarking range): the per-IP limits (#12, #45) are kept in a database that outlives a run.
 const runIp = `198.18.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}`;

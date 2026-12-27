@@ -2,15 +2,15 @@
 Release: R2 · Requirements: baseline §1m, §1a, ADR-0010, D8, D9, D65, D71
 
 Opening the verification link moves the new owner's login, with its password, into their workspace's own database, in the
-data region they chose, and out of the shared one. Someone with a verified login can sign up again with the same email:
-that makes a second login, at the new workspace, with its own password, lockout, reset and "Your recent sign-ins". At a
+data region they chose, and out of that region's region database (#219). Someone with a verified login can sign up again with
+the same email: that makes a second login, at the new workspace, with its own password, lockout, reset and "Your recent sign-ins". At a
 subdomain only that workspace's staff can sign in. If the workspace's database can't be made when the link is opened, the
 sign-in page says "We couldn't set up your helpdesk just now. Open the link in your email again in a few minutes.", the
 sign-up stays as it was and the same link finishes it later.
 
 Logins made before this ticket aren't carried over until #220: those workspaces can't be signed in to until then.
 
-The integration tests cover the rest: what is left in the shared database (only the email), a lock and a reset at one
+The integration tests cover the rest: what is left in the region's database (only the email), a lock and a reset at one
 workspace leaving the other alone, the same answer and the same password work for another workspace's staff and an
 unknown email, counted per IP address, a database that can't be made and then can, sessions idle for 12 hours closed in
 every workspace, "Forgot your subdomain?" for an email with several helpdesks, and `/api/auth` at a subdomain and on the
@@ -54,7 +54,7 @@ Steps:
 Expected: Step 1 locks the login, with one email. Step 2 opens the inbox. Step 3 opens qa-r{N}-tc21501a's inbox: the
 reset ended its lock. Step 4 opens qa-r{N}-tc21501b's inbox: its password is still B.
 
-## TC-215-03 — The login is in the workspace's own database and gone from the shared one
+## TC-215-03 — The login is in the workspace's own database and gone from the region database
 Type: Manual only
 
 Preconditions: Owner only, with access to the Neon projects. The PR's Vercel preview, and qa-r{N}-tc21501a from TC-215-01
@@ -63,11 +63,10 @@ made on it. (How to look in Neon: see 075.)
 Steps:
 1. In Neon's `helpdesk-main` project, on the preview's branch, on `neondb`, run
    `select id, data_region, database_name from workspace where subdomain = 'qa-r{N}-tc21501a';`
-2. In the Frankfurt project, on the preview's branch, on `neondb`, run
+2. In the project of that region (Frankfurt for `eu`, London for `uk`), on the preview's branch, on `neondb`, run
    `select email from verified_staff_email where workspace_id = '<the id from step 1>';` and
    `select count(*) from "user" where email = '<the address>';`
-3. In the project of that region (Frankfurt for `eu`, London for `uk`), on the preview's branch, choose the database named
-   in step 1 and run `select email, role from "user";`
+3. In the same project and branch, choose the database named in step 1 and run `select email, role from "user";`
 
 Expected: Step 1 shows one row. Step 2 shows the address, then 0. Step 3 shows one row: the address, with role
 `owner`.

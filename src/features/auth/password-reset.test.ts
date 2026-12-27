@@ -6,16 +6,17 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, createPgliteMainDb, type Db, type MainDb } from "@/db/client";
+import { createPgliteMainDb, type MainDb, type RegionDbs } from "@/db/client";
 import { session } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import type { Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
 import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
+import { memoryRegionDbs } from "@/test/region-dbs";
 import { requestPasswordReset, resetLinkWorks, resetPassword } from "./password-reset";
 
-let db: Db;
+let regionDbs: RegionDbs;
 let main: MainDb;
 /** The staff logins of Acme, once its owner has verified. */
 let auth: Auth;
@@ -32,7 +33,7 @@ const MINUTE = 60 * SECOND;
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
-  db = await createPgliteDb("memory://");
+  regionDbs = memoryRegionDbs();
   main = await createPgliteMainDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
@@ -45,7 +46,7 @@ const password = "correct-horse-1";
 const newPassword = "brand-new-horse-2";
 
 async function acmeOwner(): Promise<VerifiedOwner> {
-  const acme = await verifiedOwner({ accounts: db, main, workspaces, mailer }, { email, password, workspaceAddress: "acme" });
+  const acme = await verifiedOwner({ regionDbs, main, workspaces, mailer }, { email, password, workspaceAddress: "acme" });
   auth = acme.auth;
   own = acme.db;
   return acme;
@@ -190,7 +191,7 @@ describe("a successful reset", () => {
   });
 
   it("at one workspace leaves the same email's login at another as it was (#215)", async () => {
-    const beta = await verifiedOwner({ accounts: db, main, workspaces, mailer }, { email, password, workspaceAddress: "beta" });
+    const beta = await verifiedOwner({ regionDbs, main, workspaces, mailer }, { email, password, workspaceAddress: "beta" });
     await beta.auth.api.signInEmail({ body: { email, password } });
     await acmeOwner();
     await requestPasswordReset({ auth }, { email });

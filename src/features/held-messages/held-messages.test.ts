@@ -2,7 +2,7 @@
 // holds them, with a mail service that records what it is given.
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDb, createPgliteMainDb, type Db, type MainDb } from "@/db/client";
+import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "@/db/client";
 import { customer, heldMessage, outgoingEmail, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
 import { deleteTicket, getTicket } from "@/features/tickets/tickets";
@@ -20,7 +20,7 @@ const after = (ms: number) => new Date(start.getTime() + ms);
 const priya = { staffId: "u-priya", role: "owner" };
 const agent = { staffId: "u-sam", role: "member" };
 
-let accounts: Db;
+let regionDb: RegionDb;
 let main: MainDb;
 let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
@@ -28,7 +28,7 @@ let mails: Mail[];
 let deps: RequestDeps;
 
 beforeAll(async () => {
-  accounts = await createPgliteDb("memory://");
+  regionDb = await createPgliteDb("memory://");
   main = await createPgliteMainDb("memory://");
   const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" });
@@ -41,7 +41,7 @@ beforeEach(async () => {
   }
   mails = [];
   deps = {
-    accounts,
+    regionDb,
     ip: null,
     botCheck: async () => "passed",
     db: acme,

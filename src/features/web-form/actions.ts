@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getDb } from "@/db/client";
+import { getRegionDb } from "@/db/client";
 import { deployment } from "@/features/tenancy/site";
 import { requirePublicWorkspace } from "@/features/workspaces/public-workspace";
 import { requestIp } from "@/lib/auth";
@@ -24,7 +24,7 @@ export type RequestState = { values: RequestInput; fieldErrors: RequestErrors; p
  * with what was typed: a bad field, too many sends from one internet address, or a bot check that didn't pass (#145).
  */
 export async function sendRequestAction(prev: RequestState, formData: FormData): Promise<RequestState> {
-  const { workspace, db } = await requirePublicWorkspace();
+  const { workspace, region, db } = await requirePublicWorkspace();
   const field = (name: string) => String(formData.get(name) ?? "");
   const values: RequestInput = {
     firstName: field("firstName"),
@@ -37,7 +37,7 @@ export async function sendRequestAction(prev: RequestState, formData: FormData):
     db,
     workspace,
     mailer: createMailer(),
-    accounts: await getDb(),
+    regionDb: await getRegionDb(region),
     ip: requestIp(await headers()),
     botCheck: createBotCheck(),
   };

@@ -13,9 +13,10 @@ import { countFailedSignIn, isIpBlocked, TOO_MANY_TRIES_CODE } from "@/features/
 import { closeExpiredSessions, recordFailedSignIn, recordSessionEnd, recordSignIn, type RequestOrigin } from "@/features/auth/sign-in-audit";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
-import type { Db, MainDb } from "@/db/client";
+import type { MainDb, RegionDb } from "@/db/client";
 import * as workspaceSchema from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
+import type { OpenWorkspace } from "@/features/workspaces/workspaces";
 
 /** Where the app is served: its root site (chatnow.help). Vercel gives each deployment its own address. */
 function appUrl(): string {
@@ -96,18 +97,19 @@ type Options = { mailer: Mailer; nextjs?: boolean; leakedPasswords?: LeakedPassw
 /**
  * The staff logins of one workspace, in its own database (#215, ADR-0010): sign-in, lockout, password reset, sessions and
  * their history. A login is only ever made by verifying a sign-up (features/auth/verification), never here.
- * accounts: the shared database, for the limit per IP. main: the main one, for the workspace's subdomain of the day.
+ * region: its data region, for its emails. regionDb: that region's database, for the limit per IP. main: the main one, for the workspace's subdomain of the day.
  */
 export function createAuth(
   db: WorkspaceDb,
   {
-    accounts,
+    regionDb,
     main,
     workspaceId,
+    region,
     mailer,
     nextjs = true,
     leakedPasswords = fixedLeakedPasswords(LOCAL_LEAKED_PASSWORDS),
-  }: Options & { accounts: Db; main: MainDb; workspaceId: string },
+  }: Options & { regionDb: RegionDb; main: MainDb; workspaceId: string; region: string },
 ) {
   return betterAuth({
     baseURL: appUrl(),
@@ -153,6 +155,7 @@ export function createAuth(
         const link = await workspaceLink(main, workspaceId, `/reset-password?token=${encodeURIComponent(token)}`);
         await mailer.send({
           to: user.email,
+          region,
           subject: "Reset your password",
           text: `Choose a new password with this link:\n\n${link}\n\nThe link works for 60 minutes, once. If you didn't ask for this, you can ignore this email: your password stays the same.`,
           html: `<p>Choose a new password with this link:</p><p><a href="${link}">Reset your password</a></p><p>The link works for 60 minutes, once. If you didn't ask for this, you can ignore this email: your password stays the same.</p>`,
@@ -167,7 +170,7 @@ export function createAuth(
         if (ctx.path !== "/sign-in/email") return;
         const origin = requestOrigin(ctx);
         // Per-IP limit (#12): an IP with 20 failures in its window is refused, whatever the account.
-        if (origin.ipAddress && (await isIpBlocked(accounts, origin.ipAddress))) throw tooManyTriesError();
+        if (origin.ipAddress && (await isIpBlocked(regionDb, origin.ipAddress))) throw tooManyTriesError();
         // Lockout (#11): a locked account is refused before the password is even checked.
         if (typeof ctx.body?.email === "string" && (await isLocked(db, ctx.body.email.toLowerCase()))) {
           await recordFailedSignIn(db, { email: ctx.body.email.toLowerCase(), event: "locked", ...origin });
@@ -183,11 +186,11 @@ export function createAuth(
         }
         // A wrong email or password. (Attempts refused by the before hook never get here, so aren't counted.)
         const origin = requestOrigin(ctx);
-        if (origin.ipAddress) await countFailedSignIn(accounts, origin.ipAddress);
+        if (origin.ipAddress) await countFailedSignIn(regionDb, origin.ipAddress);
         await recordFailedSignIn(db, { email, event: "wrong-password", ...origin });
         // The 5th wrong password in a row locks the account, and already says so.
         const resetPageLink = await workspaceLink(main, workspaceId, "/forgot-password");
-        if (await countWrongPassword({ db, mailer, resetPageLink }, email)) throw lockedError();
+        if (await countWrongPassword({ db, region, mailer, resetPageLink }, email)) throw lockedError();
       }),
     },
     plugins: [
@@ -204,13 +207,14 @@ export type Auth = ReturnType<typeof createAuth>;
 const globalForAuth = globalThis as unknown as { helpdeskStaffAuth?: WeakMap<WorkspaceDb, Auth> };
 
 /** This workspace's staff logins: one instance per workspace, kept for as long as its open database is. */
-export async function getStaffAuth(workspace: { id: string; db: WorkspaceDb }): Promise<Auth> {
+export async function getStaffAuth(workspace: Pick<OpenWorkspace, "id" | "region" | "db">): Promise<Auth> {
   const kept = (globalForAuth.helpdeskStaffAuth ??= new WeakMap());
   let auth = kept.get(workspace.db);
   if (!auth) {
-    const { getDb, getMainDb } = await import("@/db/client");
-    const [accounts, main] = await Promise.all([getDb(), getMainDb()]);
-    auth = createAuth(workspace.db, { accounts, main, workspaceId: workspace.id, mailer: createMailer(), leakedPasswords: createLeakedPasswords() });
+    const { getMainDb, getRegionDb } = await import("@/db/client");
+    const { id: workspaceId, region } = workspace;
+    const [regionDb, main] = await Promise.all([getRegionDb(region), getMainDb()]);
+    auth = createAuth(workspace.db, { regionDb, main, workspaceId, region, mailer: createMailer(), leakedPasswords: createLeakedPasswords() });
     kept.set(workspace.db, auth);
   }
   return auth;

@@ -6,12 +6,13 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, createPgliteMainDb, type Db, type MainDb } from "@/db/client";
+import { createPgliteMainDb, type MainDb, type RegionDbs } from "@/db/client";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { type Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
 import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
+import { memoryRegionDbs } from "@/test/region-dbs";
 import { requestPasswordReset } from "./password-reset";
 import { signIn } from "./sign-in";
 import { recentSignIns } from "./sign-in-audit";
@@ -21,7 +22,7 @@ import { signUpOfBrowser } from "./unfinished-sign-ups";
 // Only watched: the real hashing still runs.
 vi.mock("better-auth/crypto", { spy: true });
 
-let db: Db;
+let regionDbs: RegionDbs;
 let main: MainDb;
 /** The staff logins of Acme, once its owner has verified. */
 let auth: Auth;
@@ -35,7 +36,7 @@ const MINUTE = 60 * 1000;
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
-  db = await createPgliteDb("memory://");
+  regionDbs = memoryRegionDbs();
   main = await createPgliteMainDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
@@ -48,11 +49,11 @@ const password = "correct-horse-1";
 const wrong = "wrong-horse-9";
 
 async function acmeOwner(): Promise<VerifiedOwner> {
-  const acme = await verifiedOwner({ accounts: db, main, workspaces, mailer }, { email, password, workspaceAddress: "acme" });
+  const acme = await verifiedOwner({ regionDbs, main, workspaces, mailer }, { email, password, workspaceAddress: "acme" });
   auth = acme.auth;
   return acme;
 }
-const attempt = (pw: string, who = email) => signIn({ accounts: db, main, staffAuth: auth, subdomain: "acme" }, { email: who, password: pw });
+const attempt = (pw: string, who = email) => signIn({ regionDbs, main, staffAuth: auth, subdomain: "acme" }, { email: who, password: pw });
 async function wrongTimes(n: number) {
   for (let i = 0; i < n; i++) await attempt(wrong);
 }
@@ -139,9 +140,9 @@ describe("an unknown email", () => {
 describe("at a workspace's subdomain (#78, #215)", () => {
   const IP = "198.18.0.1";
   const at = (subdomain: string, staffAuth: Auth | null, pw = password, who = email) =>
-    signIn({ accounts: db, main, staffAuth, subdomain, headers: new Headers({ "x-forwarded-for": IP }) }, { email: who, password: pw });
+    signIn({ regionDbs, main, staffAuth, subdomain, headers: new Headers({ "x-forwarded-for": IP }) }, { email: who, password: pw });
   const betaOwner = (values: Partial<SignUpInput> = {}) =>
-    verifiedOwner({ accounts: db, main, workspaces, mailer }, { email: "tom@example.com", password, workspaceName: "Beta", workspaceAddress: "beta", ...values });
+    verifiedOwner({ regionDbs, main, workspaces, mailer }, { email: "tom@example.com", password, workspaceName: "Beta", workspaceAddress: "beta", ...values });
 
   it("signs in someone who belongs to that workspace", async () => {
     await acmeOwner();
@@ -189,10 +190,10 @@ describe("at a workspace's subdomain (#78, #215)", () => {
 
 describe("at an unfinished sign-up's subdomain (#215)", () => {
   const at = (pw: string, who = email, headers = new Headers({ "x-forwarded-for": "198.18.0.2" })) =>
-    signIn({ accounts: db, main, staffAuth: null, subdomain: "acme", headers }, { email: who, password: pw });
+    signIn({ regionDbs, main, staffAuth: null, subdomain: "acme", headers }, { email: who, password: pw });
   beforeEach(async () => {
     const result = await signUpOwner(
-      { db, main, mailer },
+      { regionDbs, main, mailer },
       { email, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" },
     );
     if (!result.ok) throw new Error("sign-up failed");
@@ -200,16 +201,16 @@ describe("at an unfinished sign-up's subdomain (#215)", () => {
 
   it("gives the holding page only to that sign-up's email and password (#216)", async () => {
     const result = await at(password);
-    expect(result).toEqual({ ok: true, verified: false, pendingSecret: expect.any(String) });
+    expect(result).toEqual({ ok: true, verified: false, pendingCookie: expect.any(String) });
     // That browser gets the holding page, as the one that signed up has.
-    expect(await signUpOfBrowser(db, result.ok && !result.verified ? result.pendingSecret : "")).toMatchObject({ email });
+    expect(await signUpOfBrowser(regionDbs, result.ok && !result.verified ? result.pendingCookie : "")).toMatchObject({ email });
     expect(await at(wrong)).toEqual({ ok: false, error: "wrong" });
     expect(await at(password, "nobody@example.com")).toEqual({ ok: false, error: "wrong" });
   });
 
   it("gives another unfinished sign-up, with its right password, the same answer after the same password work", async () => {
     await signUpOwner(
-      { db, main, mailer },
+      { regionDbs, main, mailer },
       { email: "tom@example.com", password, workspaceName: "Beta", workspaceAddress: "beta", timezone: "Europe/London", dataRegion: "eu" },
     );
     for (const [pw, who] of [[password, "tom@example.com"], [password, "nobody@example.com"], [wrong, email]]) {
@@ -238,11 +239,11 @@ describe("at an unfinished sign-up's subdomain (#215)", () => {
 
   it("opens the sign-up at that subdomain, of two with one email (#216)", async () => {
     const beta = await signUpOwner(
-      { db, main, mailer },
+      { regionDbs, main, mailer },
       { email, password: "battery-staple-2", workspaceName: "Beta", workspaceAddress: "beta", timezone: "Europe/London", dataRegion: "eu" },
     );
     expect(await at("battery-staple-2")).toEqual({ ok: false, error: "wrong" });
-    const result = await signIn({ accounts: db, main, staffAuth: null, subdomain: "beta" }, { email, password: "battery-staple-2" });
-    expect(await signUpOfBrowser(db, result.ok && !result.verified ? result.pendingSecret : "")).toMatchObject({ id: beta.ok && beta.workspaceId });
+    const result = await signIn({ regionDbs, main, staffAuth: null, subdomain: "beta" }, { email, password: "battery-staple-2" });
+    expect(await signUpOfBrowser(regionDbs, result.ok && !result.verified ? result.pendingCookie : "")).toMatchObject({ id: beta.ok && beta.workspaceId });
   });
 });

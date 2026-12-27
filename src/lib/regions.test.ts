@@ -1,6 +1,6 @@
 // The one list of data regions (#213, baseline §1m): what each entry decides, that a new entry is all a new region
 // needs, and that no other source file names one.
-import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -8,13 +8,15 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SignUpForm } from "@/app/sign-up/sign-up-form";
-import { createPgliteDb, createPgliteMainDb } from "@/db/client";
-
+import { createPgliteMainDb, getRegionDb } from "@/db/client";
 import { workspaceList } from "@/db/main-schema";
+import { unfinishedSignUp } from "@/db/schema";
 import { createWorkspaceDirectory, serversFromEnv } from "@/db/workspaces";
 import { signUpOwner } from "@/features/auth/sign-up";
 import { verifyLink } from "@/features/auth/verification";
 import { readCapturedEmails } from "./captured-emails";
+import { memoryRegionDbs } from "@/test/region-dbs";
+import { linkIn } from "@/test/workspaces";
 import { fileMailer } from "./mailer";
 import { isRegion, REGIONS, regionLabel, suggestedRegion, type Region } from "./regions";
 
@@ -96,23 +98,41 @@ describe("a third region added to the list", () => {
 
     const cwd = mkdtempSync(path.join(tmpdir(), "regions-"));
     const emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
-    const db = await createPgliteDb("memory://");
+    const regionDbs = memoryRegionDbs();
     const main = await createPgliteMainDb("memory://");
     const mailer = fileMailer(emailDir);
     const workspaces = createWorkspaceDirectory({ main, servers: serversFromEnv({}, cwd) });
     const result = await signUpOwner(
-      { db, main, mailer },
+      { regionDbs, main, mailer },
       { email: "sam@example.com", password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "America/New_York", dataRegion: "us" },
     );
     if (!result.ok) throw new Error("sign-up failed");
     const [mail] = await readCapturedEmails(emailDir);
-    const token = new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
-    await verifyLink({ db, main, workspaces }, { token, secret: result.pendingSecret });
+    await verifyLink({ regionDbs, main, workspaces }, { ...linkIn(mail.text), cookie: result.pendingCookie });
 
     const [row] = await main.select().from(workspaceList);
     expect(row.dataRegion).toBe("us");
     expect(readdirSync(path.join(cwd, ".data"))).toEqual(["workspaces-us"]);
     expect(readdirSync(path.join(cwd, ".data", "workspaces-us"))).toEqual([row.databaseName]);
+  });
+
+  it("gets a region database of its own, in a local folder named by its code", async () => {
+    await expect(getRegionDb("us")).rejects.toThrow('No data region "us".');
+    REGIONS.push(third);
+    const cwd = mkdtempSync(path.join(tmpdir(), "regions-"));
+    cpSync("drizzle", path.join(cwd, "drizzle"), { recursive: true });
+    vi.stubEnv("DATABASE_URL", "");
+    vi.stubEnv("VERCEL", "");
+    const here = vi.spyOn(process, "cwd").mockReturnValue(cwd);
+    try {
+      const db = await getRegionDb("us");
+      expect(await db.select().from(unfinishedSignUp)).toEqual([]);
+      expect(await getRegionDb("us")).toBe(db);
+      expect(readdirSync(path.join(cwd, ".data"))).toEqual(["region-us"]);
+    } finally {
+      here.mockRestore();
+      vi.unstubAllEnvs();
+    }
   });
 
   it("stops a deploy that has no connection for it, naming the setting", () => {

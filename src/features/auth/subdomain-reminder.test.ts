@@ -8,19 +8,22 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, createPgliteMainDb, type Db, type MainDb } from "@/db/client";
+import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
 import { reminderPressByIp } from "@/db/main-schema";
 import { subdomainReminderSent } from "@/db/schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
 import { verifiedOwner } from "@/test/workspaces";
+import { memoryRegionDbs } from "@/test/region-dbs";
 import { runDailyCleanup } from "./daily-cleanup";
 import { getResendStatus } from "./verification-email";
 import { signUpOwner } from "./sign-up";
 import { sendSubdomainReminder } from "./subdomain-reminder";
 
-let db: Db;
+let regionDbs: RegionDbs;
+/** The EU's region database, where these sign-ups are. */
+let db: RegionDb;
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let mailer: Mailer;
@@ -36,7 +39,8 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
   vi.stubEnv("BETTER_AUTH_URL", "https://chatnow.help");
   vi.stubEnv("VERCEL_ENV", "");
-  db = await createPgliteDb("memory://");
+  regionDbs = memoryRegionDbs();
+  db = await regionDbs("eu");
   main = await createPgliteMainDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
@@ -56,7 +60,7 @@ const emailCount = async () => (await readCapturedEmails(emailDir)).length;
 
 async function signUp(email: string, subdomain: string) {
   const result = await signUpOwner(
-    { db, main, mailer },
+    { regionDbs, main, mailer },
     { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: subdomain, timezone: "Europe/London", dataRegion: "eu" },
   );
   if (!result.ok) throw new Error("sign-up failed");
@@ -64,9 +68,9 @@ async function signUp(email: string, subdomain: string) {
 }
 
 const owner = (email = "priya@example.com", subdomain = "acme") =>
-  verifiedOwner({ accounts: db, main, workspaces, mailer }, { email, workspaceAddress: subdomain });
+  verifiedOwner({ regionDbs, main, workspaces, mailer }, { email, workspaceAddress: subdomain });
 
-const remind = (email: string, ip: string | null = HOME) => sendSubdomainReminder({ db, main, mailer, ip }, { email });
+const remind = (email: string, ip: string | null = HOME) => sendSubdomainReminder({ regionDbs, main, mailer, ip }, { email });
 const SENT = { ok: true };
 const TOO_MANY = { ok: false, reason: "too-many" };
 
@@ -279,6 +283,6 @@ it("the daily cleanup forgets addresses with no reminder in the last 24 hours", 
   at(12 * HOUR);
   await remind("sam@example.com");
   at(25 * HOUR);
-  await runDailyCleanup({ db, main, workspaces });
+  await runDailyCleanup({ regionDbs, main, workspaces });
   expect((await db.select().from(subdomainReminderSent)).map((r) => r.email)).toEqual(["sam@example.com"]);
 });

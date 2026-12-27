@@ -2,7 +2,7 @@
 Release: R1b · Requirements: D65, D8, D9, baseline §1b (deleting unfinished sign-ups, sign-in audit rows)
 
 Once a day, at 03:00 UTC, Vercel Cron calls `/api/cron/daily-cleanup` with the `CRON_SECRET` setting; any other
-request gets 401 and changes nothing. The job deletes every unfinished sign-up first submitted 7 or more days ago,
+request gets 401 and changes nothing. The job deletes every unfinished sign-up first submitted 7 or more days ago, in every data region (#219),
 whatever resends or address changes happened since, and the subdomain it holds is
 free again. A subdomain held for over 8 days with no sign-up behind it, one that failed half way, is let go too (#216). No email
 is sent, and verified workspaces are never touched. It also closes, in every workspace's own database (#215), every expired session with its

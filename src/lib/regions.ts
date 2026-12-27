@@ -41,16 +41,16 @@ export const REGIONS: Region[] = [
 /** Where workspaces from before sign-up asked for a region (#94) are. */
 export const FIRST_REGION = "eu";
 
-/** The shared database's connection (src/db/schema.ts): on the first region's server, beside its workspace databases. */
-export const SHARED_CONNECTION = REGIONS.find((region) => region.code === FIRST_REGION)!.connection;
-
 export const isRegion = (code: string) => REGIONS.some((region) => region.code === code);
 
-export function regionLabel(code: string): string {
+/** The region with this code. Throws for one that isn't on the list. */
+export function regionOf(code: string): Region {
   const region = REGIONS.find((r) => r.code === code);
   if (!region) throw new Error(`No data region "${code}".`);
-  return region.label;
+  return region;
 }
+
+export const regionLabel = (code: string) => regionOf(code).label;
 
 /**
  * The region sign-up selects for a visitor from this country (Vercel's x-vercel-ip-country), or null when the country

@@ -12,11 +12,11 @@ import type { Mailer } from "@/lib/mailer";
 import { clearWrongPasswords, countWrongPassword, isLocked } from "./lockout";
 import { recordFailedSignIn } from "./sign-in-audit";
 
-/** auth: the workspace's own. main: the main database, for the subdomain of the day. headers: the request's, for the line in "Your recent sign-ins". */
-export type ConfirmPasswordDeps = { auth: Auth; main: MainDb; mailer: Mailer; headers?: Headers };
+/** auth: the workspace's own. region: its data region, for the lock email. main: the main database, for the subdomain of the day. headers: the request's, for the line in "Your recent sign-ins". */
+export type ConfirmPasswordDeps = { auth: Auth; region: string; main: MainDb; mailer: Mailer; headers?: Headers };
 
 export async function confirmPassword(
-  { auth, main, mailer, headers }: ConfirmPasswordDeps,
+  { auth, region, main, mailer, headers }: ConfirmPasswordDeps,
   { staff: person, workspace, db }: { staff: { id: string; email: string }; workspace: { id: string }; db: WorkspaceDb },
   password: string,
 ): Promise<"right" | "wrong" | "locked"> {
@@ -36,5 +36,5 @@ export async function confirmPassword(
     userAgent: headers?.get("user-agent") || null,
   });
   const resetPageLink = await workspaceLink(main, workspace.id, "/forgot-password");
-  return (await countWrongPassword({ db, mailer, resetPageLink }, person.email)) ? "locked" : "wrong";
+  return (await countWrongPassword({ db, region, mailer, resetPageLink }, person.email)) ? "locked" : "wrong";
 }

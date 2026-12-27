@@ -8,17 +8,17 @@
 // holding page, as the browser that signed up has (#216); everyone else gets the same answer, as slowly (#104). It has no
 // lockout, lock email or sign-in history: failures count for the IP address only (baseline §1m).
 import { isAPIError } from "better-auth/api";
-import type { Db, MainDb } from "@/db/client";
+import type { MainDb, RegionDbs } from "@/db/client";
 import { requestIp, type Auth } from "@/lib/auth";
 import { TOO_MANY_TRIES_CODE, countFailedSignIn, isIpBlocked } from "./ip-limit";
 import { LOCKED_CODE } from "./lockout";
-import { rememberBrowser, signUpFor } from "./unfinished-sign-ups";
+import { checkSignUpPassword, heldAt, rememberBrowser } from "./unfinished-sign-ups";
 
-/** verified: false at an unfinished sign-up, where no session opens; pendingSecret is for the browser's holding page cookie. */
-export type SignInResult = { ok: true; verified: true } | { ok: true; verified: false; pendingSecret: string } | { ok: false; error: "wrong" | "locked" | "too-many" };
+/** verified: false at an unfinished sign-up, where no session opens; pendingCookie is the value of the browser's holding page cookie. */
+export type SignInResult = { ok: true; verified: true } | { ok: true; verified: false; pendingCookie: string } | { ok: false; error: "wrong" | "locked" | "too-many" };
 
-/** accounts: the shared database. main: the main one. staffAuth: the logins of the workspace at this subdomain, or null when it has no database. */
-type Deps = { accounts: Db; main: MainDb; staffAuth: Auth | null; subdomain: string; headers?: Headers };
+/** regionDbs: for an unfinished sign-up, which is in its data region's. main: the main database. staffAuth: the logins of the workspace at this subdomain, or null when it has no database. */
+type Deps = { regionDbs: RegionDbs; main: MainDb; staffAuth: Auth | null; subdomain: string; headers?: Headers };
 
 export async function signIn(deps: Deps, input: { email: string; password: string }): Promise<SignInResult> {
   const { staffAuth, headers } = deps;
@@ -35,13 +35,20 @@ export async function signIn(deps: Deps, input: { email: string; password: strin
 }
 
 async function signInUnfinished(
-  { accounts, main, subdomain, headers }: Deps,
+  { regionDbs, main, subdomain, headers }: Deps,
   body: { email: string; password: string },
 ): Promise<SignInResult> {
   const ip = headers ? requestIp(headers) : null;
-  if (ip && (await isIpBlocked(accounts, ip))) return { ok: false, error: "too-many" };
-  const signUp = await signUpFor({ db: accounts, main }, subdomain, body);
-  if (signUp) return { ok: true, verified: false, pendingSecret: await rememberBrowser(accounts, signUp.id) };
-  if (ip) await countFailedSignIn(accounts, ip);
+  const held = await heldAt(main, subdomain);
+  // Nothing is held here (it was let go while the page was open): the same answer, with no region to count it in.
+  if (!held) {
+    await checkSignUpPassword(null, null, body);
+    return { ok: false, error: "wrong" };
+  }
+  const { id, region } = held;
+  const db = await regionDbs(region);
+  if (ip && (await isIpBlocked(db, ip))) return { ok: false, error: "too-many" };
+  if (await checkSignUpPassword(db, id, body)) return { ok: true, verified: false, pendingCookie: await rememberBrowser({ db, region }, id) };
+  if (ip) await countFailedSignIn(db, ip);
   return { ok: false, error: "wrong" };
 }

@@ -18,13 +18,13 @@ let auth: Auth;
 let beta: { auth: Auth; db: WorkspaceDb };
 
 beforeEach(async () => {
-  const accounts = await createPgliteDb("memory://");
+  const regionDb = await createPgliteDb("memory://");
   const main = await createPgliteMainDb("memory://");
   const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
   const mailer = fileMailer(await mkdtemp(path.join(tmpdir(), "mail-")));
   const open = async (id: string, slug: string) => {
     const db = await makeWorkspace({ main, workspaces }, { id, name: slug, slug }, [{ id: "u1", name: "priya", email: "priya@example.com" }]);
-    return { db, auth: createAuth(db, { accounts, main, workspaceId: id, mailer, nextjs: false }) };
+    return { db, auth: createAuth(db, { regionDb, main, workspaceId: id, region: "eu", mailer, nextjs: false }) };
   };
   ({ db, auth } = await open("w1", "acme"));
   beta = await open("w2", "beta");

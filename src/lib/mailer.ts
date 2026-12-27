@@ -16,6 +16,8 @@ export type Mail = {
   /** Where an answer goes: the sender, unless this says otherwise. */
   replyTo?: string;
   headers?: Record<string, string>;
+  /** The data region of the staff login it is about (#219), by its code: where it is to be sent from (#188). */
+  region?: string;
   /** The same for every try at one email. A mail service that knows such keys delivers it once; nothing relies on it. */
   idempotencyKey?: string;
 };

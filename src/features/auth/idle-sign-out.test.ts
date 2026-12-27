@@ -4,13 +4,14 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, createPgliteMainDb, type Db, type MainDb } from "@/db/client";
+import { createPgliteMainDb, type MainDb, type RegionDbs } from "@/db/client";
 import { createWorkspaceDirectory, memoryServer } from "@/db/workspaces";
 import type { Auth } from "@/lib/auth";
 import { fileMailer, type Mailer } from "@/lib/mailer";
 import { verifiedOwner } from "@/test/workspaces";
+import { memoryRegionDbs } from "@/test/region-dbs";
 
-let db: Db;
+let regionDbs: RegionDbs;
 let main: MainDb;
 let auth: Auth;
 let mailer: Mailer;
@@ -23,7 +24,7 @@ const HOUR = 60 * MINUTE;
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
-  db = await createPgliteDb("memory://");
+  regionDbs = memoryRegionDbs();
   main = await createPgliteMainDb("memory://");
   mailer = fileMailer(await mkdtemp(path.join(tmpdir(), "mail-")));
 });
@@ -35,7 +36,7 @@ const password = "correct-horse-1";
 /** A verified owner, signed in: the Cookie header their browser now sends. */
 async function signedIn(): Promise<Headers> {
   const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
-  ({ auth } = await verifiedOwner({ accounts: db, main, workspaces, mailer }, { email, password }));
+  ({ auth } = await verifiedOwner({ regionDbs, main, workspaces, mailer }, { email, password }));
   const { headers } = await auth.api.signInEmail({ body: { email, password }, returnHeaders: true });
   const token = headers.getSetCookie().find((c) => c.includes("session_token="));
   if (!token) throw new Error("no session cookie");

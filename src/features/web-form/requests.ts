@@ -4,7 +4,7 @@
 // workspace of the subdomain the page is at (requirePublicWorkspace), so a link works only there.
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
-import type { Db, MainDb } from "@/db/client";
+import type { MainDb, RegionDb } from "@/db/client";
 import { workspaceList } from "@/db/main-schema";
 import { customer, heldMessage, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
@@ -36,8 +36,8 @@ export type RequestInput = { firstName: string; surname: string; email: string; 
 export type Submission = RequestInput & { botCheck: string; trap: string };
 export type RequestErrors = Partial<Record<keyof RequestInput | "botCheck", string>>;
 
-/** accounts: the shared database, for the limit per IP. ip: the sender's, or null if unknown: then that limit doesn't apply. */
-export type RequestDeps = MailDeps & { accounts: Db; ip: string | null; botCheck: BotCheck };
+/** regionDb: of the workspace's data region, for the limit per IP. ip: the sender's, or null if unknown: then that limit doesn't apply. */
+export type RequestDeps = MailDeps & { regionDb: RegionDb; ip: string | null; botCheck: BotCheck };
 
 const NOT_TICKED = "Tick the box to show you're not a robot";
 const NOT_CHECKED = "We couldn't check you're not a robot. Try again in a moment.";
@@ -85,7 +85,7 @@ export async function sendRequest(deps: RequestDeps, raw: Submission, now = new 
     return { ok: false, fieldErrors };
   }
 
-  if (deps.ip && !(await countSend(deps.accounts, deps.ip, now))) return { ok: false, problem: TOO_MANY_SENDS };
+  if (deps.ip && !(await countSend(deps.regionDb, deps.ip, now))) return { ok: false, problem: TOO_MANY_SENDS };
   const checked = await deps.botCheck(raw.botCheck, deps.ip);
   if (checked === "refused") return { ok: false, fieldErrors: { botCheck: NOT_TICKED } };
   if (checked === "unreachable") return { ok: false, problem: NOT_CHECKED };

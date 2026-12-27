@@ -1,17 +1,22 @@
 // "Forgot your subdomain?" (#79, baseline §1g). On the root site, a work email gets a reminder of the subdomain its
-// staff login works at, with a link to that subdomain's sign-in page, or of every one if it has several (#217, §1m). Only a verified staff login is emailed. Every
-// well-formed email gets the same answer, so the page never tells who has an account (§1a).
+// staff login works at, with a link to that subdomain's sign-in page, or of every one if it has several (#217, §1m). Only a
+// verified staff login is emailed. Every well-formed email gets the same answer, so the page never tells who has an
+// account (§1a).
+// Every data region is asked, and each that finds the address sends a reminder of its own, naming the helpdesks there
+// (#219): someone with helpdesks in two regions gets two.
 // Limits (owner, 22 Dec 2026), as the holding page's but counted apart from it:
 // - Per address: a one-minute wait and at most 3 reminders in any 24 hours. Past either, nothing is sent.
+//   Counted in each region apart, by that region's reminders.
 // - Per IP: at most 5 presses an hour, the hour starting at the first. Every press with a well-formed email counts,
-//   whether or not it sends: counting only the ones that send would tell who has an account. Counted in the main database,
-//   by the address scrambled (#218).
+//   whether or not it sends: counting only the ones that send would tell who has an account. Counted once, in the main
+//   database, by the address scrambled (#218).
 import { asc, eq, inArray, lte, sql } from "drizzle-orm";
-import type { Db, MainDb } from "@/db/client";
+import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { reminderPressByIp, workspaceList } from "@/db/main-schema";
 import { subdomainReminderSent, verifiedStaffEmail } from "@/db/schema";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import type { Mail, Mailer } from "@/lib/mailer";
+import { REGIONS } from "@/lib/regions";
 import { scramble } from "@/lib/secret";
 import { signUpInput } from "./sign-up";
 import { EMAILS_PER_DAY, RESEND_WAIT_MS } from "./verification-email";
@@ -24,7 +29,7 @@ const DAY_MS = 24 * HOUR_MS;
 export type ReminderResult = { ok: true } | { ok: false; fieldErrors: { email: string } } | { ok: false; reason: "too-many" };
 
 /** ip: the client's IP address, for the per-IP limit. Null if unknown: then that limit doesn't apply. */
-type Deps = { db: Db; main: MainDb; mailer: Mailer; ip?: string | null };
+type Deps = { regionDbs: RegionDbs; main: MainDb; mailer: Mailer; ip?: string | null };
 
 export async function sendSubdomainReminder(deps: Deps, raw: { email: string }): Promise<ReminderResult> {
   // The sign-up form's check and message. Trimmed first, so a pasted address with spaces is still well formed.
@@ -34,13 +39,22 @@ export async function sendSubdomainReminder(deps: Deps, raw: { email: string }):
 
   if (deps.ip && (await countPress(deps.main, deps.ip)) > REMINDER_PRESSES_PER_IP) return { ok: false, reason: "too-many" };
 
-  const subdomains = await staffSubdomains(deps, email);
-  if (subdomains.length > 0 && (await claimReminder(deps.db, email))) await deps.mailer.send(reminderEmail(email, subdomains));
+  // One region that can't be reached doesn't keep the others from sending; then the page says that something went wrong.
+  const regions = await Promise.allSettled(REGIONS.map(({ code }) => remindFrom(deps, code, email)));
+  const failed = regions.find((region) => region.status === "rejected");
+  if (failed) throw failed.reason;
   return { ok: true };
 }
 
-/** The subdomain of each workspace where this email has a verified staff login, A to Z. */
-async function staffSubdomains({ db, main }: Pick<Deps, "db" | "main">, email: string): Promise<string[]> {
+/** One region's reminder, if it has helpdesks where this email signs in, and its wait and daily limit allow. */
+async function remindFrom({ regionDbs, main, mailer }: Deps, region: string, email: string): Promise<void> {
+  const db = await regionDbs(region);
+  const subdomains = await staffSubdomains({ db, main }, email);
+  if (subdomains.length > 0 && (await claimReminder(db, email))) await mailer.send({ ...reminderEmail(email, subdomains), region });
+}
+
+/** The subdomain of each of a region's workspaces where this email has a verified staff login, A to Z. */
+async function staffSubdomains({ db, main }: { db: RegionDb; main: MainDb }, email: string): Promise<string[]> {
   const theirs = await db.select({ id: verifiedStaffEmail.workspaceId }).from(verifiedStaffEmail).where(eq(verifiedStaffEmail.email, email));
   if (theirs.length === 0) return [];
   const found = await main
@@ -125,7 +139,7 @@ const ago = (now: Date, ms: number) => sql`${new Date(now.getTime() - ms).toISOS
  * Records one more reminder to this address if its wait and daily limit allow it, and says whether it may go. One
  * statement, so two presses at once can't both pass.
  */
-async function claimReminder(db: Db, email: string): Promise<boolean> {
+async function claimReminder(db: RegionDb, email: string): Promise<boolean> {
   const now = new Date();
   const dayAgo = ago(now, DAY_MS);
   const claimed = await db
@@ -142,6 +156,6 @@ async function claimReminder(db: Db, email: string): Promise<boolean> {
 }
 
 /** The daily cleanup (#47): forgets every address with no reminder in the last 24 hours. */
-export async function forgetQuietReminders(db: Db): Promise<void> {
+export async function forgetQuietReminders(db: RegionDb): Promise<void> {
   await db.delete(subdomainReminderSent).where(sql`not (${ago(new Date(), DAY_MS)} < any(${SENT_AT}))`);
 }

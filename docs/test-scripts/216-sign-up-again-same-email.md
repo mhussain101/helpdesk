@@ -4,11 +4,11 @@ Release: R2 · Requirements: baseline §1m (One email, several workspaces; Signi
 Every sign-up stands alone. An email that already has a workspace, or another sign-up waiting on its link, signs up again
 like any new one: the usual "Confirm your email address" email, its own "Check your email" page, subdomain and link, and in
 the end its own workspace, login and password. "Change email address" takes any address the same way. The sign-ups of one
-address share its 3 emails a day; the email sent at sign-up doesn't wait for the minute between emails.
+address in one data region share its 3 emails a day; the email sent at sign-up doesn't wait for the minute between emails.
 
 Until it is verified a sign-up isn't a login: its email and password, at the subdomain it holds, only open "Check your
 email". Wrong passwords there never lock it and send no email, and "Forgot password?" there sends nothing. When the link is
-opened, everything about the sign-up leaves the shared database but its email.
+opened, everything about the sign-up leaves its region's database (#219) but its email.
 
 The integration tests cover the rest: a finishing step that fails and is done again, with one login in the end; an address
 changed while an email is on its way; the same password work for a wrong email and a wrong password, counted per IP address;

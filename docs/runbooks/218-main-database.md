@@ -1,15 +1,15 @@
 # Give the app its main database (#218)
 
 For the owner, once. About 20 minutes, in two sittings. The workspace list moves to a database of its own in London, the
-**main database**; what names people stays in Frankfurt. Why: [ADR 0010](../adr/0010-staff-logins-live-in-the-workspace-database.md).
+**main database**; what names people stays in the data regions' projects. Why: [ADR 0010](../adr/0010-staff-logins-live-in-the-workspace-database.md).
 
 Afterwards there are three Neon databases in Vercel:
 
 | Database in Vercel | Holds | Prefix | Settings |
 | --- | --- | --- | --- |
 | `helpdesk-main`, London | The workspace list; nobody's details | none | `DATABASE_URL`, `DATABASE_URL_UNPOOLED` |
-| Frankfurt | Unfinished sign-ups, verified staff emails, limit counts, EU workspaces' databases | `EU` | `EU_DATABASE_URL`, `EU_DATABASE_URL_UNPOOLED` |
-| London | UK workspaces' databases | `UK` | `UK_DATABASE_URL`, `UK_DATABASE_URL_UNPOOLED` |
+| Frankfurt | EU sign-ups not verified yet, verified staff emails and limit counts (#219), EU workspaces' databases | `EU` | `EU_DATABASE_URL`, `EU_DATABASE_URL_UNPOOLED` |
+| London | The same for the UK, UK workspaces' databases | `UK` | `UK_DATABASE_URL`, `UK_DATABASE_URL_UNPOOLED` |
 
 **Never press "Delete Database" in this guide.** "Remove Project Connection" is safe: it only takes settings out of Vercel.
 Don't paste a connection string into a chat.
@@ -38,8 +38,8 @@ production.** The site itself keeps running: a deployment keeps the settings it 
 5. Storage → `helpdesk-main` → Connect Project → `helpdesk`: **Preview only**, a database branch for Preview, no prefix.
 6. Check the Environment Variables. For Preview: `DATABASE_URL`, `EU_DATABASE_URL` and `UK_DATABASE_URL`, each with its
    `_UNPOOLED`. For Production the same six, the first two being yours from step 4.
-7. Redeploy the PR's preview. Its build log says "Main database migrations applied.", "Shared database migrations applied."
-   and "Workspace database migrations applied to N workspace(s)."
+7. Redeploy the PR's preview. Its build log says "Main database migrations applied.", "EU (Frankfurt) region
+   database migrations applied.", "UK (London) region database migrations applied." and "Workspace database migrations applied to N workspace(s)."
 
 From now on a branch without this change can't have a working preview: it would treat `helpdesk-main` as Frankfurt. Bring such
 a branch up to date with the batch. If its build then fails with a table that already exists, its first try left the old
@@ -53,7 +53,7 @@ Frankfurt.
 1. In Environment Variables, delete the two Production-only settings you added in part 1, step 4.
 2. Storage → `helpdesk-main` → its Projects tab → ⋮ → Update Project Connection, and add **Production**.
 3. Check that Production has all six settings, and that `DATABASE_URL` is `helpdesk-main`'s.
-4. Merge the batch. The deployment's build log has the three lines from part 1, step 7.
+4. Merge the batch. The deployment's build log has the four lines from part 1, step 7.
 
 The new workspace list starts empty. Today's test workspaces answer "There's no helpdesk at this address" until the move
 (#220) has run, and a sign-up from before that wasn't verified has to be made again. Nothing of them is deleted.
@@ -62,5 +62,6 @@ If the deployment fails, the site keeps running on the old code and settings. Fi
 
 ## On your Mac
 
-Nothing to set. The main database is a new folder, `.data/main`, and starts empty, so sign up again for a local workspace.
+Nothing to set. The main database is a new folder, `.data/main`, and the data regions' are `.data/region-eu` and
+`.data/region-uk` (#219). They start empty, so sign up again for a local workspace.
 Delete the whole `.data` folder if you'd like to start clean.

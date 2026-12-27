@@ -2,7 +2,7 @@
 // records what it is given and can be told to be down.
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, createPgliteMainDb, type Db, type MainDb } from "@/db/client";
+import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "@/db/client";
 import { webFormSendByIp } from "@/db/schema";
 import { customer, heldMessage, outgoingEmail, settings, ticket, ticketEvent } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
@@ -19,7 +19,7 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const after = (ms: number) => new Date(start.getTime() + ms);
 
-let accounts: Db;
+let regionDb: RegionDb;
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let acme: WorkspaceDb;
@@ -33,7 +33,7 @@ let botCheck: BotCheckResult;
 let checked: string[];
 
 beforeAll(async () => {
-  accounts = await createPgliteDb("memory://");
+  regionDb = await createPgliteDb("memory://");
   main = await createPgliteMainDb("memory://");
   workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [
@@ -47,13 +47,13 @@ beforeEach(async () => {
   for (const db of [acme, bolt]) {
     await db.execute(sql`truncate customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
   }
-  await accounts.delete(webFormSendByIp);
+  await regionDb.delete(webFormSendByIp);
   mails = [];
   down = false;
   botCheck = "passed";
   checked = [];
   deps = {
-    accounts,
+    regionDb,
     ip: null,
     botCheck: async (token) => {
       checked.push(token);
@@ -281,7 +281,7 @@ describe("the limit of 10 sends a minute from one internet address", () => {
     const results = await Promise.all(Array.from({ length: 12 }, (_, n) => from("203.0.113.7", 0, n)));
     expect(results.filter((r) => r.ok)).toHaveLength(10);
     await from("198.51.100.20", MINUTE);
-    expect((await accounts.select().from(webFormSendByIp)).map((row) => row.ip)).toEqual(["198.51.100.20"]);
+    expect((await regionDb.select().from(webFormSendByIp)).map((row) => row.ip)).toEqual(["198.51.100.20"]);
   });
 });
 

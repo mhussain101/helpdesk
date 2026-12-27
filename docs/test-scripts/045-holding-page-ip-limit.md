@@ -5,7 +5,8 @@ From one IP address, the holding page allows at most 5 presses an hour that send
 and submitting a new address on "Change email address". Presses refused for another reason (the one-minute wait,
 3 emails a day, 3 changes, an invalid or unchanged address) don't count. The hour starts at the first counted press.
 The 6th is refused with "That's too many tries for now. Try again in an hour." and no email goes. Other IP addresses
-are unaffected. The integration tests cover the end of the hour, each kind of refused press, and that no row for an
+are unaffected. One count covers every sign-up in a data region, and each region has its own (#219). The integration tests
+cover the end of the hour, each kind of refused press, and that no row for an
 IP address is kept past its hour.
 
 ## TC-45-01 — From one IP address, the 6th email-sending press in an hour is refused, but not elsewhere

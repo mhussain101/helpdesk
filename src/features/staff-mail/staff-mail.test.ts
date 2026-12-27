@@ -3,7 +3,7 @@
 // an email in, a ticket typed in, a held message let through, or a bounce.
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, createPgliteMainDb, type Db, type MainDb } from "@/db/client";
+import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "@/db/client";
 import { workspaceList } from "@/db/main-schema";
 import { customer, heldMessage, outgoingEmail, ticket, user } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
@@ -17,7 +17,7 @@ import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
 import { makeWorkspace } from "@/test/workspaces";
 import { sendTicketNews, type TicketNews } from "./staff-mail";
 
-let accounts: Db;
+let regionDb: RegionDb;
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let acme: WorkspaceDb;
@@ -48,7 +48,7 @@ const priya = { staffId: "u-priya", role: "owner", staff };
 const everyone = ["aisha@example.com", "priya@example.com", "sam@example.com"];
 
 beforeAll(async () => {
-  accounts = await createPgliteDb("memory://");
+  regionDb = await createPgliteDb("memory://");
   main = await createPgliteMainDb("memory://");
   workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
   acme = await makeWorkspace(
@@ -110,7 +110,7 @@ async function emailIn(values: Partial<IncomingEmail> = {}) {
 const form = { firstName: "Tom", surname: "Baker", email: "tom@example.com", subject: "Where is my parcel", message: "It was due on Monday.", botCheck: "a-token", trap: "" };
 /** Holds a web form request, and returns its link's token. */
 async function requestIn(): Promise<string> {
-  await sendRequest({ accounts, ip: null, botCheck: async () => "passed", db: acme, workspace: acmeWorkspace, mailer, pause: async () => {} }, form);
+  await sendRequest({ regionDb, ip: null, botCheck: async () => "passed", db: acme, workspace: acmeWorkspace, mailer, pause: async () => {} }, form);
   return mails.at(-1)!.text.match(/token=(\S+)/)![1];
 }
 

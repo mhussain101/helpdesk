@@ -2,7 +2,7 @@
 // service that takes every email and gives each its own ID.
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDb, createPgliteMainDb, type Db, type MainDb } from "@/db/client";
+import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "@/db/client";
 import { subdomainChange, workspaceList } from "@/db/main-schema";
 import { outgoingEmail } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
@@ -15,7 +15,7 @@ import { makeWorkspace } from "@/test/workspaces";
 import { receiveBounce } from "./bounces";
 import { receiveEmail } from "./receiving";
 
-let accounts: Db;
+let regionDb: RegionDb;
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let acme: WorkspaceDb;
@@ -26,7 +26,7 @@ const lastId = () => `service-${emails}`;
 const mailer: Mailer = { send: async () => ({ id: `service-${++emails}` }) };
 
 beforeAll(async () => {
-  accounts = await createPgliteDb("memory://");
+  regionDb = await createPgliteDb("memory://");
   main = await createPgliteMainDb("memory://");
   workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
@@ -193,7 +193,7 @@ describe("an email that went by itself and couldn't be delivered", () => {
       },
     };
     const form = { firstName: "Tom", surname: "Baker", email: "tom@example.com", subject: "Where is my parcel", message: "Hello", botCheck: "a-token", trap: "" };
-    await sendRequest({ accounts, ip: null, botCheck: async () => "passed", db: acme, workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true }, mailer: reading }, form);
+    await sendRequest({ regionDb, ip: null, botCheck: async () => "passed", db: acme, workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true }, mailer: reading }, form);
     const held = () => heldList(acme, { staffId: "u-priya", role: "owner" }, undefined);
     const before = (await held())!.rows;
     expect(await bounce(lastId())).toMatchObject({ to: "tom@example.com", again: false });

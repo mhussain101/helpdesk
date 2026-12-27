@@ -15,8 +15,8 @@ const site = (subdomain: string) => `http://${subdomain}.localhost:3000`;
 /** Opens a path on the site the page is on now: page.goto("/…") would open the root site (Playwright's baseURL). */
 const openHere = (page: Page, path: string) => page.goto(new URL(path, page.url()).href);
 
-/** Signs up a new owner with a fresh subdomain, and returns the subdomain. */
-async function signUp(page: Page, email: string, withPassword = password): Promise<string> {
+/** Signs up a new owner with a fresh subdomain, and returns the subdomain. region: a line of the "Data region" menu, else the one selected (UK). */
+async function signUp(page: Page, email: string, withPassword = password, region?: "EU (Frankfurt)" | "UK (London)"): Promise<string> {
   // A fresh address each time: the app and its database outlive a single run.
   const subdomain = `smoke-${Math.random().toString(36).slice(2, 10)}`;
   await page.goto("/");
@@ -25,6 +25,7 @@ async function signUp(page: Page, email: string, withPassword = password): Promi
   await page.getByLabel("Password").fill(withPassword);
   await page.getByLabel("Workspace name").fill("Smoke Test Co");
   await page.getByLabel("Subdomain").fill(subdomain);
+  if (region) await page.getByLabel("Data region").selectOption(region);
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
   return subdomain;
@@ -4432,6 +4433,57 @@ test("one email signs up at two workspaces, and each has its own password and it
     await expect(rows).toHaveCount(4);
     for (const [i, event] of ["Signed in", "Wrong password", "Signed out", "Signed in"].entries()) await expect(rows.nth(i)).toContainText(event);
   }
+});
+
+test("one email signs up in the UK and in the EU, each verified through its own link, and a reminder comes from each region", { tag: "@TC-219-01" }, async ({
+  page,
+  browser,
+}: {
+  page: Page;
+  browser: Browser;
+}) => {
+  test.setTimeout(90_000);
+  const email = `regions-${Date.now()}@example.com`;
+  const uk = await signUp(page, email, password, "UK (London)");
+  const ukLink = await linkFor(email);
+  const other = await (await browser.newContext()).newPage();
+  const eu = await signUp(other, email, password, "EU (Frankfurt)");
+  await expect.poll(() => linkFor(email)).not.toBe(ukLink);
+  const euLink = await linkFor(email);
+  expect([ukLink, euLink].map((link) => new URL(link).searchParams.get("region"))).toEqual(["uk", "eu"]);
+
+  // A link with its region changed or removed is a bad link, and verifies nothing.
+  const visitor = await (await browser.newContext()).newPage();
+  for (const bad of [ukLink.replace("region=uk", "region=eu"), ukLink.replace("region=uk&", "")]) {
+    expect(bad).not.toBe(ukLink);
+    await visitor.goto(bad);
+    await expect(visitor.getByText("That link has expired or is no longer valid.")).toBeVisible();
+  }
+  // Signing in before verifying opens "Check your email", whichever region the sign-up is in.
+  for (const subdomain of [uk, eu]) {
+    await visitor.goto(`${site(subdomain)}/sign-in`);
+    await signIn(visitor, email);
+    await expect(visitor.getByRole("heading", { name: "Check your email" })).toBeVisible();
+    await expect(visitor.getByRole("button", { name: "Send the email again" })).toBeVisible();
+  }
+
+  // Each link opens its own workspace, in the browser that signed up for it.
+  await verify(page, ukLink);
+  expect(new URL(page.url()).origin).toBe(site(uk));
+  await verify(other, euLink);
+  expect(new URL(other.url()).origin).toBe(site(eu));
+
+  // One press of "Remind me": an email from each region, naming the helpdesk there.
+  await visitor.goto("/forgot-subdomain");
+  await visitor.getByLabel("Work email").fill(email);
+  await visitor.getByRole("button", { name: "Remind me" }).click();
+  await expect(visitor.getByRole("status").filter({ hasText: "we've sent a reminder" })).toHaveText(
+    "If that email has a workspace, we've sent a reminder",
+  );
+  const reminders = async () => (await readCapturedEmails()).filter((m) => m.to === email && /^Your helpdesk/.test(m.subject));
+  await expect.poll(async () => (await reminders()).map((m) => m.subject)).toEqual(["Your helpdesk's address", "Your helpdesk's address"]);
+  const texts = (await reminders()).map((m) => m.text);
+  for (const subdomain of [uk, eu]) expect(texts.filter((text) => text.includes(`Your subdomain is ${subdomain}`))).toHaveLength(1);
 });
 
 test("the components page shows every form field in each of its states, without signing in", { tag: "@TC-223-01" }, async ({ page }) => {

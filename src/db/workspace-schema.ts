@@ -1,5 +1,5 @@
 // Tables of a workspace database (ADR-0002): one Postgres database per workspace, for its name and settings, its
-// staff's logins, its customers, tickets, messages and history. The shared database's tables are in schema.ts, the main one's in main-schema.ts. After changing this file run
+// staff's logins, its customers, tickets, messages and history. A region database's tables are in schema.ts, the main one's in main-schema.ts. After changing this file run
 // `npm run db:generate:workspace` and commit the new file in drizzle-workspace/.
 // Imports here carry their .ts extension: scripts/migrate.mts loads this file with plain Node.
 import { sql, type SQL } from "drizzle-orm";

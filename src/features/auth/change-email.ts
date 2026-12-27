@@ -4,7 +4,7 @@
 // whether it is known (#216).
 // Both of the holding page's email-sending presses fall under the per-IP limit of 5 an hour (#45, D87).
 import { and, eq, lt, sql } from "drizzle-orm";
-import type { Db } from "@/db/client";
+import type { RegionDb } from "@/db/client";
 import { unfinishedSignUp } from "@/db/schema";
 import type { Mailer } from "@/lib/mailer";
 import { countHoldingPagePress, isHoldingPageIpBlocked } from "./holding-page-ip-limit";
@@ -15,8 +15,8 @@ import { claimEmailSend, type ClaimResult } from "./verification-email";
 export const EMAIL_CHANGES_ALLOWED = 3;
 export const SAME_ADDRESS = "This is the address we already have. Change it, or go back and send the email again.";
 
-/** ip: the client's IP address, for the per-IP limit (#45). Null if unknown: then the limit doesn't apply. */
-type Deps = { db: Db; mailer: Mailer; ip?: string | null };
+/** db: the database of the sign-up's data region (region). ip: the client's IP address, for the per-IP limit (#45). Null if unknown: then the limit doesn't apply. */
+type Deps = { db: RegionDb; region: string; mailer: Mailer; ip?: string | null };
 
 const ipBlocked = (deps: Deps) => (deps.ip ? isHoldingPageIpBlocked(deps.db, deps.ip) : Promise.resolve(false));
 const countPress = async (deps: Deps) => {

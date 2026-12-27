@@ -1,10 +1,10 @@
 // The daily cleanup's route (#47, #93): only Vercel Cron, with the secret, may run it. The handler is called directly
-// with a Request, on a real Postgres (PGlite, in memory, for the accounts and each workspace) and a fake clock.
+// with a Request, on a real Postgres (PGlite, in memory, for each region and each workspace) and a fake clock.
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, createPgliteMainDb, type Db, type MainDb } from "@/db/client";
+import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
 import { unfinishedSignUp } from "@/db/schema";
 import { ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type DatabaseServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
@@ -12,14 +12,17 @@ import { signUpOwner } from "@/features/auth/sign-up";
 import { createTicket, deleteTicket } from "@/features/tickets/tickets";
 import { fileMailer } from "@/lib/mailer";
 import { makeWorkspace } from "@/test/workspaces";
+import { memoryRegionDbs } from "@/test/region-dbs";
 import { GET } from "./route";
 
 // The package that keeps server code out of the browser refuses to load outside Next.js.
 vi.mock("server-only", () => ({}));
 
-const app = globalThis as unknown as { helpdeskDb?: Promise<Db>; helpdeskMainDb?: Promise<MainDb>; helpdeskWorkspaces?: Promise<WorkspaceDirectory> };
+const app = globalThis as unknown as { helpdeskRegionDbs?: Map<string, Promise<RegionDb>>; helpdeskMainDb?: Promise<MainDb>; helpdeskWorkspaces?: Promise<WorkspaceDirectory> };
 
-let db: Db;
+let regionDbs: RegionDbs;
+/** The EU's region database, where these sign-ups are. */
+let db: RegionDb;
 let main: MainDb;
 let eu: ReturnType<typeof memoryServer>;
 let bolt: WorkspaceDb;
@@ -29,10 +32,11 @@ const SECRET = "test-cron-secret-0123456789";
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
-  db = await createPgliteDb("memory://");
+  regionDbs = memoryRegionDbs();
+  db = await regionDbs("eu");
   main = await createPgliteMainDb("memory://");
-  // The app's shared database (getDb) and workspace databases (getWorkspaceDirectory) are these.
-  app.helpdeskDb = Promise.resolve(db);
+  // The app's region databases (getRegionDb) and workspace databases (getWorkspaceDirectory) are these.
+  app.helpdeskRegionDbs = new Map(["eu", "uk"].map((region) => [region, regionDbs(region)]));
   app.helpdeskMainDb = Promise.resolve(main);
   eu = memoryServer();
   const workspaces = createWorkspaceDirectory({ main, servers: { eu } });
@@ -53,7 +57,7 @@ beforeEach(async () => {
   // An unfinished sign-up, 8 days old by then.
   const mailer = fileMailer(await mkdtemp(path.join(tmpdir(), "mail-")));
   const signedUp = await signUpOwner(
-    { db, main, mailer },
+    { regionDbs, main, mailer },
     { email: "priya@example.com", password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" },
   );
   if (!signedUp.ok) throw new Error("sign-up failed");
@@ -62,7 +66,7 @@ beforeEach(async () => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
-  delete app.helpdeskDb;
+  delete app.helpdeskRegionDbs;
   delete app.helpdeskMainDb;
   delete app.helpdeskWorkspaces;
 });
@@ -92,7 +96,7 @@ describe("the daily cleanup route", () => {
   it("runs the cleanup with the secret, and says what it did", async () => {
     const response = await call(`Bearer ${SECRET}`);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ deletedSignUps: 1, releasedSubdomains: 0, idleSignOuts: 0, erasedTickets: 1, deletedHeldMessages: 0, failedWorkspaces: 0, lateEmails: 0 });
+    expect(await response.json()).toEqual({ deletedSignUps: 1, failedRegions: 0, releasedSubdomains: 0, idleSignOuts: 0, erasedTickets: 1, deletedHeldMessages: 0, failedWorkspaces: 0, lateEmails: 0 });
     expect(await db.select().from(unfinishedSignUp)).toEqual([]);
     expect(await bolt.select().from(ticket)).toEqual([]);
   });
@@ -104,8 +108,17 @@ describe("the daily cleanup route", () => {
     const response = await call(`Bearer ${SECRET}`);
     error.mockRestore();
     expect(response.status).toBe(500);
-    expect(await response.json()).toEqual({ deletedSignUps: 1, releasedSubdomains: 0, idleSignOuts: 0, erasedTickets: 0, deletedHeldMessages: 0, failedWorkspaces: 1, lateEmails: 0 });
+    expect(await response.json()).toEqual({ deletedSignUps: 1, failedRegions: 0, releasedSubdomains: 0, idleSignOuts: 0, erasedTickets: 0, deletedHeldMessages: 0, failedWorkspaces: 1, lateEmails: 0 });
     expect(await db.select().from(unfinishedSignUp)).toEqual([]);
+  });
+
+  it("answers 500 when a region's database failed, with the rest of the work done", async () => {
+    app.helpdeskRegionDbs!.set("uk", Promise.reject(new Error("Neon is down")));
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const response = await call(`Bearer ${SECRET}`);
+    error.mockRestore();
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({ deletedSignUps: 1, failedRegions: 1, erasedTickets: 1, failedWorkspaces: 0 });
   });
 });
 
