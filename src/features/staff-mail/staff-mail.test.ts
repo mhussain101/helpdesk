@@ -129,7 +129,7 @@ async function bouncedReply(id: string, status = "pending", deleted = false) {
   await sendReply({ db: acme, workspace: acmeWorkspace, mailer }, added.email);
   if (deleted) await deleteTicket(acme, priya, id);
   const [email] = await acme.select().from(outgoingEmail).where(eq(outgoingEmail.id, added.email.id));
-  const bounce = () => receiveBounce({ main, workspaces }, { serviceId: email.serviceId!, from: "acme@mail.chatnow.help" });
+  const bounce = () => receiveBounce({ main, workspaces }, { serviceId: email.serviceId!, from: "acme@mail.chatnow.help", failed: [email.to] });
   return { news: (await bounce())!.news, again: bounce };
 }
 
@@ -254,7 +254,7 @@ describe("a reply that couldn't be delivered", () => {
   it("tells nobody about a receipt's bounce", async () => {
     await emailIn();
     await acme.update(outgoingEmail).set({ state: "sent", serviceId: "receipt-1" });
-    expect(await receiveBounce({ main, workspaces }, { serviceId: "receipt-1", from: "acme@mail.chatnow.help" })).toMatchObject({ again: false, news: null });
+    expect(await receiveBounce({ main, workspaces }, { serviceId: "receipt-1", from: "acme@mail.chatnow.help", failed: [] })).toMatchObject({ again: false, news: null });
   });
 });
 

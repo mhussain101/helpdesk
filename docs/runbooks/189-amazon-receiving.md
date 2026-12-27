@@ -34,8 +34,9 @@ Do this first: the app says yes to Amazon's first call by itself, and can only d
 2. Create stack → With new resources → Upload a template file: [`189-amazon-receiving.yaml`](189-amazon-receiving.yaml), from
    this folder. Next.
 3. Stack name `chatnow-receiving`. As WebhookUrl, the address from part 1. Next, Next, Submit. Wait for `CREATE_COMPLETE`.
-4. Open <https://console.aws.amazon.com/sns/> in the same region → Subscriptions. The one to your address must say
-   **Confirmed**. If it says "Pending confirmation", check part 1, then select it and click "Request confirmation".
+4. Open <https://console.aws.amazon.com/sns/> in the same region → Subscriptions. The two to your address, for incoming
+   email and for bounces (#190), must say **Confirmed**. If one says "Pending confirmation", check part 1, then select it and
+   click "Request confirmation".
 5. Open <https://console.aws.amazon.com/ses/> in the same region → Email receiving. Select the rule set `chatnow` and click
    **Set as active**. Until then Amazon takes no email.
 
@@ -65,7 +66,7 @@ both `ACCOUNT_ID`, name it `chatnow-read-incoming-email`, then attach it to the 
 Where the DNS of `chatnow.help` is managed, add an MX record for each mail domain in the table: its value from the last column,
 priority `10`. Leave the record of `mail.chatnow.help` as it is.
 
-Then follow TC-189-02.
+Then follow TC-189-02, and go on to [bounces](190-amazon-bounces.md).
 
 ## If an email doesn't arrive
 

@@ -1,14 +1,18 @@
 // The receiving half of the mail service's adapter under Amazon (#189, baseline §1l); mail-service.ts is the rest. Amazon
 // keeps each incoming email, raw, in its region's private store for 7 days, and calls our webhook with a notice that names
-// it. Anyone with an Amazon account can have Amazon sign a notice to us, so only our own account's topics count, and only
-// for the store beside each. The names below are those that docs/runbooks/189-amazon-receiving.yaml gives them.
+// it. It tells us the same way, by a topic of its own, of an email of ours that bounced (#190). Anyone with an Amazon
+// account can have Amazon sign a notice to us, so only our own account's topics count, and only for the store beside each.
+// The names below are those that docs/runbooks/189-amazon-receiving.yaml gives them.
 import { createPublicKey, verify } from "node:crypto";
 import { GetObjectCommand, S3Client, type S3ClientConfig } from "@aws-sdk/client-s3";
 import { z } from "zod";
-import type { Verdict } from "./mailer";
+import { failedAddresses, parseSender } from "./email-address";
+import type { UndeliveredEmail, Verdict } from "./mailer";
 import { REGIONS } from "./regions";
 
-const TOPIC = "chatnow-incoming-email";
+/** What each topic tells us of. */
+const INCOMING = "chatnow-incoming-email";
+const BOUNCES = "chatnow-bounces";
 
 /** Amazon gives a call 15 seconds to be answered. An email can be 40 MB, files and all. */
 const STORE_TIMEOUT_MS = 8_000;
@@ -17,10 +21,11 @@ const SNS_TIMEOUT_MS = 3_000;
 const OLDEST_MS = 2 * 60 * 60_000;
 const NEWEST_MS = 5 * 60_000;
 
-/** What a call about an incoming email comes to. to: the addresses it was delivered for. id: Amazon's own for it. */
+/** What a call comes to. stored: an incoming email. to: the addresses it was delivered for. id: Amazon's own for it. */
 export type Notice =
   | { state: "refused" }
   | { state: "ignored" }
+  | { state: "undelivered"; email: UndeliveredEmail }
   | { state: "stored"; id: string; to: string[]; verdict: Verdict | null; raw: Uint8Array };
 
 export type NoticeDeps = {
@@ -59,6 +64,16 @@ const stored = z.object({
   mail: z.object({ messageId: z.string().min(1) }),
 });
 
+/**
+ * An email of ours that bounced for good, which includes one that Amazon didn't send, as its address bounced before.
+ * "Transient" (a full mailbox, try later) and "Undetermined" (Amazon can't tell) aren't.
+ */
+const bounced = z.object({
+  eventType: z.literal("Bounce"),
+  bounce: z.object({ bounceType: z.literal("Permanent"), bouncedRecipients: z.array(z.object({ emailAddress: z.string() })) }),
+  mail: z.object({ messageId: z.string().min(1), source: z.string() }),
+});
+
 function json(text: string): unknown {
   try {
     return JSON.parse(text);
@@ -67,7 +82,7 @@ function json(text: string): unknown {
   }
 }
 
-/** Reads a call, and fetches the email it is about. Throws when that can't be done now: answer with an error, and Amazon calls again. */
+/** Reads a call, and fetches the email that came in, if it is about one. Throws when that can't be done now: answer with an error, and Amazon calls again. */
 export async function readNotice(body: string, deps: NoticeDeps): Promise<Notice> {
   const account = deps.env.AMAZON_ACCOUNT_ID;
   if (!account) {
@@ -77,15 +92,19 @@ export async function readNotice(body: string, deps: NoticeDeps): Promise<Notice
   const parsed = call.safeParse(json(body));
   if (!parsed.success) return { state: "refused" };
   const notice = parsed.data;
-  const place = REGIONS.map(({ mail }) => mail.place).find((name) => notice.TopicArn === `arn:aws:sns:${name}:${account}:${TOPIC}`);
+  const from = (topic: string) => REGIONS.map(({ mail }) => mail.place).find((name) => notice.TopicArn === `arn:aws:sns:${name}:${account}:${topic}`);
+  const bouncesAt = from(BOUNCES);
+  const place = bouncesAt ?? from(INCOMING);
   if (!place || !isRecent(notice.Timestamp, deps.now) || !(await isSigned(notice, place, deps.fetch))) return { state: "refused" };
 
   if (notice.Type === "SubscriptionConfirmation") {
     await confirmSubscription(notice, place, deps.fetch);
     return { state: "ignored" };
   }
-  const about = notice.Type === "Notification" ? stored.safeParse(json(notice.Message)) : null;
-  if (!about?.success) return { state: "ignored" };
+  if (notice.Type !== "Notification") return { state: "ignored" };
+  if (bouncesAt) return bounceIn(notice.Message);
+  const about = stored.safeParse(json(notice.Message));
+  if (!about.success) return { state: "ignored" };
   const { receipt, mail } = about.data;
   const store = `chatnow-store-${account}-${place}`;
   if (receipt.action.bucketName !== store) return { state: "refused" };
@@ -96,6 +115,14 @@ export async function readNotice(body: string, deps: NoticeDeps): Promise<Notice
     verdict: receipt.virusVerdict?.status === "FAIL" ? "virus" : receipt.spamVerdict?.status === "FAIL" ? "spam" : null,
     raw: await rawEmail({ place, account, store, key: receipt.action.objectKey }, deps),
   };
+}
+
+function bounceIn(message: string): Notice {
+  const about = bounced.safeParse(json(message));
+  if (!about.success) return { state: "ignored" };
+  const { bounce, mail } = about.data;
+  const failed = bounce.bouncedRecipients.map(({ emailAddress }) => emailAddress);
+  return { state: "undelivered", email: { serviceId: mail.messageId, from: parseSender(mail.source).address, failed: failedAddresses(failed) } };
 }
 
 function isRecent(timestamp: string, now: Date): boolean {

@@ -50,8 +50,11 @@ export type IncomingEmail = {
   verdict: Verdict | null;
 };
 
-/** An email of ours that couldn't be delivered (#151): the mail service's ID for it, and the address it came from. */
-export type UndeliveredEmail = { serviceId: string; from: string };
+/**
+ * An email of ours that couldn't be delivered (#151): the mail service's ID for it, the address it came from, and each
+ * address that failed (#190), or none when the service doesn't say.
+ */
+export type UndeliveredEmail = { serviceId: string; from: string; failed: string[] };
 
 /** Hands an email to the mail service, or throws. id: the service's own ID for it, when it gave one. */
 export type Mailer = { send(mail: Mail): Promise<{ id: string | null }> };

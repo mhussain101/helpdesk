@@ -4732,3 +4732,57 @@ test("an email that may contain a virus and one that looks like spam are held, a
   await expect(rows).toHaveCount(0);
   expect((await readCapturedEmails()).filter((m) => m.to === tom)).toHaveLength(0);
 });
+
+// A bounce (#190) of the last reply on a solved ticket of a UK workspace: only that ticket comes back.
+test("a reply on a solved ticket that bounces brings that ticket back to Open and names the address, and no other ticket changes", { tag: "@TC-190-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(120_000);
+  const email = `failed-${Date.now()}@example.com`;
+  const customerOf = (name: string) => `${name}-failed-${Date.now()}@example.com`;
+  const [tom, ana] = [customerOf("tom"), customerOf("ana")];
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const subdomain = await signUp(page, email, password, "UK (London)");
+  await verify(page, await linkFor(email));
+
+  const context = await browser.newContext();
+  const mail = await context.newPage();
+  const address = `${subdomain}@mail.chatnow.help`;
+  for (const [from, subject, number] of [[tom, "Where is my parcel", 2], [ana, "Wrong size", 3]] as const) {
+    await mail.goto("/test-email");
+    await mail.getByLabel("From").fill(from);
+    await mail.getByLabel("To", { exact: true }).fill(address);
+    await mail.getByLabel("Subject").fill(subject);
+    await mail.getByRole("button", { name: "Send" }).click();
+    await expect(mail.getByRole("status")).toContainText(`Ticket #${number} made`);
+  }
+
+  // A reply on each leaves it Solved.
+  for (const [subject, to] of [["Where is my parcel", tom], ["Wrong size", ana]]) {
+    await openHere(page, "/inbox");
+    await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: new RegExp(`^${subject}`) }).click();
+    const ticket = page.getByRole("region", { name: subject });
+    await ticket.getByLabel("Your reply").fill("It's sorted.");
+    await ticket.getByLabel("Then set status to").selectOption("Solved");
+    await ticket.getByRole("button", { name: "Send reply" }).click();
+    await expect(ticket.getByRole("list", { name: "Conversation" })).toContainText(`Emailed to ${to}`);
+    await expect(ticket.getByLabel("Status", { exact: true })).toHaveValue("solved");
+  }
+
+  await mail.goto("/test-email");
+  await mail.getByLabel("Workspace's address").fill(address);
+  await mail.getByLabel("Bounce the last reply on ticket #").fill("2");
+  await mail.getByRole("button", { name: "Bounce" }).click();
+  await expect(mail.getByRole("status")).toHaveText(`The last reply on ticket #2 in Smoke Test Co couldn't be delivered to ${tom}.`);
+  await context.close();
+
+  // Only the first is back in the inbox, which shows no solved ticket.
+  await openHere(page, "/inbox");
+  const list = page.getByRole("region", { name: "Inbox", exact: true });
+  await expect(list.getByRole("link", { name: /^Where is my parcel/ })).toBeVisible();
+  await expect(list.getByRole("link", { name: /^Wrong size/ })).toHaveCount(0);
+  await list.getByRole("link", { name: /^Where is my parcel/ }).click();
+  const back = page.getByRole("region", { name: "Where is my parcel" });
+  await expect(back.getByLabel("Status", { exact: true })).toHaveValue("open");
+  const conversation = back.getByRole("list", { name: "Conversation" });
+  await expect(conversation).toContainText(`Couldn't be delivered to ${tom}`);
+  await expect(conversation).toContainText("A reply couldn't be delivered, so status changed from Solved to Open");
+});

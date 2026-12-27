@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   ChatNow, receiving email in one region (#189). A private store that deletes raw emails after 7 days, and the rule that
-  keeps each incoming email there and calls the app. Create it once in London and once in Frankfurt.
+  keeps each incoming email there and calls the app. Also calls the app when an email it sent bounces (#190). Create it once in London and once in Frankfurt.
   The app looks for these names (src/lib/amazon-notices.ts), so change both together.
 
 Parameters:
@@ -102,6 +102,68 @@ Resources:
               BucketName: !Ref Store
               ObjectKeyPrefix: incoming-email/
               TopicArn: !Ref Topic
+
+  # Bounces (#190): an email sent with this configuration set that bounces is told of on a topic of its own. Each region's
+  # mail domain has it as its default, which docs/runbooks/190-amazon-bounces.md sets by hand.
+  BounceTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: chatnow-bounces
+      SignatureVersion: "2"
+
+  BounceTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics:
+        - !Ref BounceTopic
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: OurSentEmailTellsOfBounces
+            Effect: Allow
+            Principal:
+              Service: ses.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref BounceTopic
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+                aws:SourceArn: !Sub arn:aws:ses:${AWS::Region}:${AWS::AccountId}:configuration-set/chatnow
+
+  BounceWebhook:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref BounceTopic
+      Protocol: https
+      Endpoint: !Ref WebhookUrl
+      # As for incoming email, above.
+      DeliveryPolicy:
+        healthyRetryPolicy:
+          numRetries: 12
+          numNoDelayRetries: 0
+          numMinDelayRetries: 2
+          numMaxDelayRetries: 10
+          minDelayTarget: 20
+          maxDelayTarget: 300
+          backoffFunction: linear
+
+  SentEmail:
+    Type: AWS::SES::ConfigurationSet
+    Properties:
+      Name: chatnow
+
+  Bounces:
+    Type: AWS::SES::ConfigurationSetEventDestination
+    DependsOn: BounceTopicPolicy
+    Properties:
+      ConfigurationSetName: !Ref SentEmail
+      EventDestination:
+        Name: chatnow-bounces
+        Enabled: true
+        MatchingEventTypes:
+          - BOUNCE
+        SnsDestination:
+          TopicARN: !Ref BounceTopic
 
 Outputs:
   AccountId:

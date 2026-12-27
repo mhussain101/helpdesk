@@ -1,7 +1,7 @@
 // An email that came in through Amazon (#189): its notice, checked, then the raw email from its region's store, read into our
 // own values. The emails are written as Gmail, Apple Mail and Outlook write theirs.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { amazonCall, amazonEnv, amazonNetwork, received, sampleEmail, storeIn, topicIn } from "@/test/amazon";
+import { amazonCall, amazonEnv, amazonNetwork, bounced, bounceTopicIn, received, sampleEmail, storeIn, topicIn } from "@/test/amazon";
 import { readWebhook } from "./mail-service";
 
 beforeEach(() => void vi.spyOn(console, "error").mockImplementation(() => {}));
@@ -189,6 +189,8 @@ describe("a call to the webhook under Amazon", () => {
     ["from another account", received(), { values: { TopicArn: topicIn("uk", "999999999999") } }],
     ["from a region that isn't ours", received(), { values: { TopicArn: topicIn("uk").replace("eu-west-2", "us-east-1") } }],
     ["from another topic of ours", received(), { values: { TopicArn: `${topicIn("uk")}-2` } }],
+    ["about a bounce, signed by someone else", bounced(), { forged: true, values: { TopicArn: bounceTopicIn("uk") } }],
+    ["about a bounce, from another account", bounced(), { values: { TopicArn: bounceTopicIn("uk").replace("111122223333", "999999999999") } }],
     ["about another store", received({ store: "someone-elses-store" }), {}],
     ["about the other region's store", received({ store: storeIn("eu") }), {}],
     ["whose certificate is elsewhere", received(), { values: { SigningCertURL: "https://example.com/SimpleNotificationService-f3ecfb7224c7233fe7bb5f59f96de52f.pem" } }],
@@ -246,6 +248,39 @@ describe("a call to the webhook under Amazon", () => {
   it("about anything else is let in and ignored", async () => {
     expect((await read("Successfully validated SNS topic for Amazon SES event publishing.")).answer).toEqual({ state: "ignored" });
     expect((await read({ notificationType: "Bounce" })).answer).toEqual({ state: "ignored" });
+    // Each topic has its own kind of news.
+    expect((await read(bounced())).answer).toEqual({ state: "ignored" });
+    expect((await read(received(), { values: { TopicArn: bounceTopicIn("uk") } })).answer).toEqual({ state: "ignored" });
     expect((await read("Goodbye", { values: { Type: "UnsubscribeConfirmation", Token: "1", Subject: undefined, SubscribeURL: "https://example.com" } })).answer).toEqual({ state: "ignored" });
+  });
+});
+
+describe("an email of ours that Amazon says bounced", () => {
+  const told = async (values: Parameters<typeof bounced>[0] = {}, region = "uk") =>
+    (await read(bounced(values), { region, values: { TopicArn: bounceTopicIn(region), Subject: "Amazon SES Email Event Notification" } })).answer;
+  const id = "0107018dc83ba7e0-7b3149d7-3616-49c2-92b6-00e7d574f567-000000";
+
+  it("is known by Amazon's ID, the address it came from and the one that failed", async () => {
+    expect(await told()).toEqual({ state: "undelivered", email: { serviceId: id, from: "acme@uk.mail.chatnow.help", failed: ["tom@example.com"] } });
+    expect(await told({ from: "=?UTF-8?B?Wm/DqyBTdXBwb3J0?= <bolt@eu.mail.chatnow.help>" }, "eu")).toMatchObject({ email: { from: "bolt@eu.mail.chatnow.help" } });
+    expect(await told({ from: "acme@uk.mail.chatnow.help" })).toMatchObject({ email: { from: "acme@uk.mail.chatnow.help" } });
+  });
+
+  it("names every address that failed, once each, however Amazon writes them", async () => {
+    const failed = ["Tom@Example.com", "<ana@example.com>", "tom@example.com", "unknown"];
+    expect(await told({ failed })).toMatchObject({ email: { failed: ["tom@example.com", "ana@example.com"] } });
+  });
+
+  it("counts too when Amazon didn't send it, as the address bounced before", async () => {
+    expect((await told({ subType: "OnAccountSuppressionList" })).state).toBe("undelivered");
+    expect((await told({ subType: "Suppressed" })).state).toBe("undelivered");
+  });
+
+  it.each([
+    ["Transient", "MailboxFull"],
+    ["Transient", "General"],
+    ["Undetermined", "Undetermined"],
+  ])("is ignored when it isn't for good: %s, %s", async (type, subType) => {
+    expect(await told({ type, subType })).toEqual({ state: "ignored" });
   });
 });

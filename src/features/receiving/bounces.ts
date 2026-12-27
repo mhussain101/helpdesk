@@ -12,8 +12,9 @@ import type { UndeliveredEmail } from "@/lib/mailer";
 import { workspaceWithAddress, type ReceivingDeps } from "./receiving";
 
 /**
- * The workspace whose email it was, and the address it was for. again: it was known before, and nothing changed. news: to
- * email staff now (sendTicketNews, #154), or null when it was known, wasn't a reply, or its ticket is deleted.
+ * The workspace whose email it was, and the address it was for. again: it was known to have bounced, and nothing that shows
+ * changed. news: to email staff now (sendTicketNews, #154), or null when it was known, wasn't a reply, or its ticket is
+ * deleted.
  */
 export type Bounced = { workspace: { id: string; name: string; region: string }; db: WorkspaceDb; to: string; again: boolean; news: TicketNews | null };
 
@@ -21,7 +22,7 @@ export type Bounced = { workspace: { id: string; name: string; region: string };
  * Records that an email couldn't be delivered. Null, with nothing changed, for one that this workspace never sent. Throws
  * when that can't be told yet, as an email is being sent whose ID isn't saved: the mail service then tells us again.
  */
-export async function receiveBounce(deps: ReceivingDeps, { serviceId, from }: UndeliveredEmail): Promise<Bounced | null> {
+export async function receiveBounce(deps: ReceivingDeps, { serviceId, from, failed }: UndeliveredEmail): Promise<Bounced | null> {
   const found = await workspaceWithAddress(deps, from);
   if (!found) return null;
   const { db } = found;
@@ -33,7 +34,7 @@ export async function receiveBounce(deps: ReceivingDeps, { serviceId, from }: Un
   const outcome = await db.transaction(async (tx): Promise<Pick<Bounced, "again" | "news">> => {
     // The ticket before its email, the order everything else locks them in.
     if (email.ticketId) await tx.select({ id: ticket.id }).from(ticket).where(eq(ticket.id, email.ticketId)).for("update");
-    if (!(await markBounced(tx, email.id))) return { again: true, news: null };
+    if (!(await markBounced(tx, email.id, failed))) return { again: true, news: null };
     const ticketId = email.kind === "reply" ? email.ticketId : null;
     const undelivered = ticketId && (await reopenUndelivered(tx, ticketId));
     return { again: false, news: ticketId && undelivered ? { kind: "undelivered", ticketId, emailId: email.id, ...undelivered } : null };
@@ -50,11 +51,11 @@ export async function bounceLastReply(deps: ReceivingDeps, address: string, numb
   if (!found) return null;
   const { db } = found;
   const [last] = await db
-    .select({ serviceId: outgoingEmail.serviceId })
+    .select({ serviceId: outgoingEmail.serviceId, to: outgoingEmail.to })
     .from(outgoingEmail)
     .innerJoin(ticket, eq(outgoingEmail.ticketId, ticket.id))
     .where(and(eq(ticket.number, number), eq(outgoingEmail.kind, "reply"), inArray(outgoingEmail.state, ["sent", "bounced"]), isNotNull(outgoingEmail.serviceId)))
     .orderBy(desc(outgoingEmail.createdAt))
     .limit(1);
-  return last?.serviceId ? receiveBounce(deps, { serviceId: last.serviceId, from: address }) : null;
+  return last?.serviceId ? receiveBounce(deps, { serviceId: last.serviceId, from: address, failed: [last.to] }) : null;
 }

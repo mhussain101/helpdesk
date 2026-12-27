@@ -117,7 +117,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] #187 Mark as spam (§1k, §1l). *After #186.*
 - [ ] #188 Emails go out through Amazon SES, in the workspace's own region (EML-03, §1l, ADR-0008). *After #184.*
 - [ ] #189 Emails come in through Amazon SES, and spam and viruses are held (EML-01, EML-02, EML-04, §1l, ADR-0008). *After #188, #186.*
-- [ ] #190 A bounce from Amazon names the address that failed (EML-03, §1l). *After #189.* *Owner: in each region, switch on bounce notices to the app for the emails ChatNow sends. The PR's guide has each step.*
+- [ ] #190 A bounce from Amazon names the address that failed (EML-03, §1l). *After #189.* *Owner: in each region, switch on bounce notices to the app for the emails ChatNow sends (guide: `docs/runbooks/190-amazon-bounces.md`), then TC-190-02, both as part of #191.*
 - [ ] #191 Switch over to Amazon: regional addresses for everyone, Resend removed (§1l, ADR-0008). *After #188, #189, #190.* *Not live until later, and Resend stays the main sender at the switch (owner, 27 Dec, §1l): settle what that leaves of this ticket before building it.* *Owner: first the Amazon setup moved here from #188 and #189 (guides: `docs/runbooks/188-amazon-email.md`, then `docs/runbooks/189-amazon-receiving.md`), then TC-188-02 and TC-189-02 on this ticket's preview. Once it is on production: remove the DNS records of `mail.chatnow.help` and Resend's records, delete Resend's webhook, and remove its key from Vercel.*
 - [ ] #192 CCs: add and remove them in the reply box, and a reply goes to everyone (TKT-05, §1k, §1l). *After #191, #185.*
 - [ ] #193 People copied in on an email become CCs, and a CC's reply joins the ticket (TKT-05, EML-01, EML-02, §1l). *After #192.*
