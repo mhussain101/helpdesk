@@ -9,7 +9,7 @@ import { SendEmailCommand, SESv2Client, type SESv2ClientConfig } from "@aws-sdk/
 import { z } from "zod";
 import { readNotice, type NoticeDeps } from "./amazon-notices";
 import { automaticKind, headerValues } from "./automatic-mail";
-import { parseSender } from "./email-address";
+import { failedAddresses, parseSender } from "./email-address";
 import type { IncomingEmail, Mailer, UndeliveredEmail } from "./mailer";
 import { readRawEmail } from "./raw-email";
 import { REGIONS, regionOf } from "./regions";
@@ -172,7 +172,7 @@ const receivedEvent = z.object({ type: z.literal("email.received"), data: z.obje
  */
 const undeliveredEvent = z.object({
   type: z.enum(["email.bounced", "email.suppressed"]),
-  data: z.object({ email_id: z.string().min(1), from: z.string() }),
+  data: z.object({ email_id: z.string().min(1), from: z.string(), to: addresses }),
 });
 const receivedContent = z.object({
   from: z.string(),
@@ -199,8 +199,8 @@ export async function readWebhook(
   const call: unknown = JSON.parse(body);
   const undelivered = undeliveredEvent.safeParse(call);
   if (undelivered.success) {
-    const { email_id: serviceId, from } = undelivered.data.data;
-    return { state: "undelivered", email: { serviceId, from: parseSender(from).address } };
+    const { email_id: serviceId, from, to } = undelivered.data.data;
+    return { state: "undelivered", email: { serviceId, from: parseSender(from).address, failed: failedAddresses(to) } };
   }
   const event = receivedEvent.safeParse(call);
   if (!event.success) return { state: "ignored" };
@@ -238,7 +238,7 @@ export async function readWebhook(
   };
 }
 
-/** Amazon names an email it received and gives it raw, so it is read here. */
+/** Amazon names an email it received and gives it raw, so it is read here. Of one that bounced, the notice says all. */
 async function readAmazonCall(body: string, deps: NoticeDeps): Promise<WebhookCall> {
   const notice = await readNotice(body, deps);
   if (notice.state !== "stored") return notice;

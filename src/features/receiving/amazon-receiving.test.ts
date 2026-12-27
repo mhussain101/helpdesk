@@ -1,18 +1,18 @@
 // Emails that come in through Amazon (#189), from the notice it calls us with to what becomes of them, against real Postgres:
 // one UK and one EU workspace. Amazon itself is stood in for (src/test/amazon.ts).
-import { sql } from "drizzle-orm";
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { eq, sql } from "drizzle-orm";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteMainDb, type MainDb } from "@/db/client";
 import { subdomainChange } from "@/db/main-schema";
 import { outgoingEmail, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { heldList } from "@/features/held-messages/held-messages";
-import { addMessage, getTicket } from "@/features/tickets/tickets";
+import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
 import { sendReply } from "@/features/workspace-mail/workspace-mail";
 import { findPublicWorkspace } from "@/features/workspaces/workspaces";
 import { readWebhook } from "@/lib/mail-service";
 import type { Mail } from "@/lib/mailer";
-import { amazonCall, amazonNetwork, received, sampleEmail } from "@/test/amazon";
+import { amazonCall, amazonNetwork, bounced, bounceTopicIn, received, sampleEmail } from "@/test/amazon";
 import { makeWorkspace } from "@/test/workspaces";
 import { receiveBounce } from "./bounces";
 import { receiveEmail } from "./receiving";
@@ -104,8 +104,8 @@ it("a sender at another region's mail domain isn't the workspace itself", async 
 
 it("a bounce is a workspace's only at its own region's domain", async () => {
   await acme.insert(outgoingEmail).values({ kind: "confirm", to: "tom@example.com", mailMessageId: "<1@x>", serviceId: "s-1", state: "sent" });
-  expect(await receiveBounce({ main, workspaces }, { serviceId: "s-1", from: `acme@${EU}` })).toBeNull();
-  expect(await receiveBounce({ main, workspaces }, { serviceId: "s-1", from: `acme@${UK}` })).toMatchObject({ again: false });
+  expect(await receiveBounce({ main, workspaces }, { serviceId: "s-1", from: `acme@${EU}`, failed: [] })).toBeNull();
+  expect(await receiveBounce({ main, workspaces }, { serviceId: "s-1", from: `acme@${UK}`, failed: [] })).toMatchObject({ again: false });
 });
 
 it.each([
@@ -117,4 +117,45 @@ it.each([
   expect(await comesIn(verdict)).toMatchObject([{ held: reason, again: true }]);
   expect(await tickets(acme)).toEqual([]);
   expect((await heldList(acme, { staffId: "u-acme", role: "owner" }, undefined))!.rows).toMatchObject([{ reason, senderEmail: "zoe.baker@gmail.com", daysLeft: 14 }]);
+});
+
+describe("a bounce that Amazon tells of", () => {
+  const ID = "0107018dc83ba7e0-7b3149d7-3616-49c2-92b6-00e7d574f567-000000";
+
+  /** Ticket #1 in Acme, left Pending by a reply that Amazon took. */
+  async function replied(): Promise<string> {
+    const made = await createTicket(acme, { staffId: "u-acme", staff: [{ id: "u-acme", name: "Priya Shah" }] }, { email: "tom@example.com", name: "Tom Baker", subject: "Where is my parcel", message: "Hello", priority: "normal", assignee: "u-acme" });
+    if (!made.ok) throw new Error("refused");
+    const { id } = made;
+    const added = await addMessage(acme, { staffId: "u-acme" }, id, { kind: "reply", body: "It's on its way.", status: "pending" });
+    if (!added.ok || !added.email) throw new Error("not emailed");
+    const { workspace } = (await findPublicWorkspace({ main, workspaces }, "acme"))!;
+    await sendReply({ db: acme, workspace, mailer: { send: async () => ({ id: ID }) } }, added.email);
+    return id;
+  }
+  const comesBack = (values: Parameters<typeof bounced>[0] = {}) =>
+    readWebhook(amazonCall(bounced(values), { values: { TopicArn: bounceTopicIn("uk") } }), amazonNetwork("").options);
+
+  it("marks the reply, reopens the ticket and is news for its assignee, once", async () => {
+    const id = await replied();
+    const call = await comesBack({ failed: ["tom@example.com", "ana@example.com"] });
+    if (call.state !== "undelivered") throw new Error(call.state);
+    expect(await receiveBounce({ main, workspaces }, call.email)).toMatchObject({ to: "tom@example.com", again: false, news: { kind: "undelivered", ticketId: id, reopened: true } });
+    expect(await receiveBounce({ main, workspaces }, call.email)).toMatchObject({ again: true, news: null });
+    const { status, thread } = (await getTicket(acme, id))!;
+    expect(status).toBe("open");
+    expect(thread.filter((entry) => entry.kind === "undelivered")).toMatchObject([{ from: "pending", to: "open" }]);
+    expect(thread).toContainEqual(expect.objectContaining({ body: "It's on its way.", delivery: { state: "bounced", to: "tom@example.com" } }));
+    expect(await acme.select({ failed: outgoingEmail.failed }).from(outgoingEmail).where(eq(outgoingEmail.serviceId, ID))).toEqual([{ failed: ["tom@example.com", "ana@example.com"] }]);
+  });
+
+  it("changes nothing when it isn't for good, or isn't of an email we sent", async () => {
+    const id = await replied();
+    const before = await getTicket(acme, id);
+    expect((await comesBack({ type: "Transient", subType: "MailboxFull" })).state).toBe("ignored");
+    const call = await comesBack({ id: "someone-elses" });
+    if (call.state !== "undelivered") throw new Error(call.state);
+    expect(await receiveBounce({ main, workspaces }, call.email)).toBeNull();
+    expect(await getTicket(acme, id)).toEqual(before);
+  });
 });

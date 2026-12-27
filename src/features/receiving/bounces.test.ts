@@ -63,7 +63,10 @@ const lines = (ticket: OpenTicket) =>
   ticket.thread.flatMap((entry) => (entry.kind === "message" && entry.type === "reply" ? [`${entry.body} ${entry.delivery?.state} ${entry.delivery?.to}`] : []));
 
 /** The mail service says that this email, from Acme's address, couldn't be delivered. */
-const bounce = (serviceId: string, from = "acme@mail.chatnow.help") => receiveBounce({ main, workspaces }, { serviceId, from });
+const bounce = (serviceId: string, from = "acme@mail.chatnow.help", failed = ["tom@example.com"]) =>
+  receiveBounce({ main, workspaces }, { serviceId, from, failed });
+const failedOf = async (serviceId: string) =>
+  (await acme.select({ failed: outgoingEmail.failed }).from(outgoingEmail).where(eq(outgoingEmail.serviceId, serviceId)))[0].failed;
 
 describe("a reply that couldn't be delivered", () => {
   it("says so on its own line and no other, and reopens the ticket", async () => {
@@ -122,6 +125,31 @@ describe("a reply that couldn't be delivered", () => {
     const solved = await open(id);
     expect(await bounce(sent)).toMatchObject({ again: true });
     expect(await open(id)).toEqual(solved);
+  });
+
+  it("records each address that failed, in one notice or in several, and only the first notice is news", async () => {
+    const id = await newTicket();
+    const sent = await reply(id);
+    expect(await failedOf(sent)).toEqual([]);
+    expect(await bounce(sent, undefined, ["tom@example.com", "ana@example.com"])).toMatchObject({ again: false, news: { kind: "undelivered" } });
+    expect(await failedOf(sent)).toEqual(["tom@example.com", "ana@example.com"]);
+    await setStatus(id, "solved");
+    const before = await open(id);
+    expect(await bounce(sent, undefined, ["ana@example.com", "sam@example.com"])).toMatchObject({ again: true, news: null });
+    expect(await failedOf(sent)).toEqual(["tom@example.com", "ana@example.com", "sam@example.com"]);
+    expect(await open(id)).toEqual(before);
+  });
+
+  it("records addresses told of at once, none of them lost", async () => {
+    const sent = await reply(await newTicket());
+    await Promise.all([bounce(sent, undefined, ["tom@example.com"]), bounce(sent, undefined, ["ana@example.com"])]);
+    expect((await failedOf(sent)).sort()).toEqual(["ana@example.com", "tom@example.com"]);
+  });
+
+  it("records the address it was for when the mail service names none", async () => {
+    const sent = await reply(await newTicket());
+    await bounce(sent, undefined, []);
+    expect(await failedOf(sent)).toEqual(["tom@example.com"]);
   });
 
   it("can't be sent again, and still counts towards the day's 100", async () => {

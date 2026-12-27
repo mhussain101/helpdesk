@@ -1,4 +1,4 @@
-// Stands in for Amazon when an email comes in (#189): signs a notice as its notification service does, gives the
+// Stands in for Amazon when an email comes in (#189), or one of ours bounces (#190): signs a notice as its notification service does, gives the
 // certificate that checks it, and keeps the raw emails of its store.
 import { generateKeyPairSync, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -46,6 +46,31 @@ export function received({ region = LONDON.code, to = [`acme@${LONDON.mail.domai
       action: { type: "S3", topicArn: topicIn(region), bucketName: store, objectKey: "incoming-email/d6iitobk75ur44p8kdnnp7g2n800" },
     },
     mail: { timestamp: "2026-12-27T09:00:01.936Z", source: "tom@example.com", messageId: "d6iitobk75ur44p8kdnnp7g2n800", destination: to, headersTruncated: false, headers: [] },
+  };
+}
+
+/** Where it calls from about our emails that bounced. */
+export const bounceTopicIn = (region: string) => topicIn(region).replace("chatnow-incoming-email", "chatnow-bounces");
+
+/** What Amazon says about an email of ours that bounced: its documentation's example, for one from Acme to Tom. */
+export function bounced({
+  id = "0107018dc83ba7e0-7b3149d7-3616-49c2-92b6-00e7d574f567-000000",
+  from = `Acme Support <acme@${LONDON.mail.domain}>`,
+  failed = ["tom@example.com"],
+  type = "Permanent",
+  subType = "General",
+} = {}) {
+  return {
+    eventType: "Bounce",
+    bounce: {
+      feedbackId: "0107018dc83bafd1-1a2b3c4d-0000-4000-8000-1a2b3c4d5e6f-000000",
+      bounceType: type,
+      bounceSubType: subType,
+      bouncedRecipients: failed.map((emailAddress) => ({ emailAddress, action: "failed", status: "5.1.1", diagnosticCode: "smtp; 550 5.1.1 user unknown" })),
+      timestamp: "2026-12-27T09:00:01.000Z",
+      reportingMTA: "dsn; mta.example.com",
+    },
+    mail: { timestamp: "2026-12-27T09:00:00.000Z", source: from, sendingAccountId: ACCOUNT, messageId: id, destination: failed, headersTruncated: false, headers: [], tags: {} },
   };
 }
 

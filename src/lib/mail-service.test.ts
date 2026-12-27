@@ -327,7 +327,7 @@ describe("an email that couldn't be delivered", () => {
     const fetchMock = answers(CONTENT);
     expect(await read(webhook({ type, created_at: "2026-02-22T23:41:12.126Z", data: { ...data, ...more } }), fetchMock)).toEqual({
       state: "undelivered",
-      email: { serviceId: "56761188-7520-42d8-8898-ff6fc54ce618", from: "acme@mail.chatnow.help" },
+      email: { serviceId: "56761188-7520-42d8-8898-ff6fc54ce618", from: "acme@mail.chatnow.help", failed: ["tom@example.com"] },
     });
     expect(fetchMock).not.toHaveBeenCalled();
   });

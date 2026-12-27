@@ -266,14 +266,18 @@ export async function sendReply(deps: MailDeps, email: EmailToSend): Promise<voi
 /** Whether an email is being sent at this moment: the mail service may have it, though its ID isn't saved yet. */
 export const isSendingNow = async (db: WorkspaceDb, now = new Date()): Promise<boolean> => (await db.$count(outgoingEmail, going(now))) > 0;
 
-/** Records that an email the mail service took couldn't be delivered (#151). False when that is known already. */
-export async function markBounced(tx: Pick<WorkspaceDb, "update">, id: string): Promise<boolean> {
-  const marked = await tx
-    .update(outgoingEmail)
-    .set({ state: "bounced", updatedAt: sql`clock_timestamp()` })
-    .where(and(eq(outgoingEmail.id, id), eq(outgoingEmail.state, "sent")))
-    .returning({ id: outgoingEmail.id });
-  return marked.length > 0;
+/**
+ * Records, in a transaction, that an email the mail service took couldn't be delivered (#151), and to which addresses
+ * (#190): the one it was for, when the service names none. False when it was known to have bounced already. The service can
+ * tell of each address on its own, so one it names later is still added.
+ */
+export async function markBounced(tx: Pick<WorkspaceDb, "select" | "update">, id: string, failed: string[]): Promise<boolean> {
+  const [email] = await tx.select().from(outgoingEmail).where(eq(outgoingEmail.id, id)).for("update");
+  if (email?.state !== "sent" && email?.state !== "bounced") return false;
+  const all = [...new Set([...email.failed, ...(failed.length > 0 ? failed : [email.to])])];
+  if (email.state === "bounced" && all.length === email.failed.length) return false;
+  await tx.update(outgoingEmail).set({ state: "bounced", failed: all, updatedAt: sql`clock_timestamp()` }).where(eq(outgoingEmail.id, id));
+  return email.state === "sent";
 }
 
 type Automatic = { to: string } & ({ heldMessageId: string } | { ticketId: string });
