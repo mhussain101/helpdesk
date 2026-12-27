@@ -45,6 +45,7 @@ const third: Region = {
   label: "US (Virginia)",
   countries: ["US"],
   connection: { url: "US_DATABASE_URL", unpooled: "US_DATABASE_URL_UNPOOLED" },
+  mail: { place: "us-east-1", domain: "us.mail.chatnow.help" },
   folder: "workspaces-us",
 };
 
@@ -147,11 +148,11 @@ describe("a third region added to the list", () => {
 
 describe("no region is hard-coded", () => {
   const root = path.resolve(import.meta.dirname, "../..");
-  /** What a source file says of a region: its code in quotes or as a key, its label, its settings or its folder. */
+  /** What a source file says of a region: its code in quotes or as a key, its label, its settings, its mail or its folder. */
   function named(text: string): string[] {
-    return REGIONS.flatMap(({ code, label, connection, folder }) => [
+    return REGIONS.flatMap(({ code, label, connection, mail, folder }) => [
       ...(new RegExp(`(["'\`])${code}\\1|(?<![\\w.-])${code}\\s*:`).test(text) ? [code] : []),
-      ...(text.includes(label) ? [label] : []),
+      ...[label, mail.place, mail.domain].filter((name) => text.includes(name)),
       ...[connection.url, connection.unpooled].filter((setting) => new RegExp(`\\b${setting}\\b`).test(text)),
       ...(new RegExp(`(["'\`])${folder}\\1|\\.data/${folder}(?![\\w-])`).test(text) ? [folder] : []),
     ]);
@@ -167,7 +168,7 @@ describe("no region is hard-coded", () => {
   });
 
   it("is a check that notices each way of naming one", () => {
-    for (const text of ['region === "uk"', "{ uk: server }", "UK (London)", "env.UK_DATABASE_URL", "env.UK_DATABASE_URL_UNPOOLED", "in .data/workspaces-uk.", '"workspaces-uk"', "env.EU_DATABASE_URL"]) {
+    for (const text of ['region === "uk"', "{ uk: server }", "UK (London)", "env.UK_DATABASE_URL", "env.UK_DATABASE_URL_UNPOOLED", "in .data/workspaces-uk.", '"workspaces-uk"', "env.EU_DATABASE_URL", '"eu-west-2"', "acme@uk.mail.chatnow.help"]) {
       expect(named(text), text).not.toEqual([]);
     }
     expect(named('hotmail.co.uk, "Europe/London", @/features/workspaces/workspaces')).toEqual([]);

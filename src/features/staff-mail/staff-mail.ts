@@ -19,8 +19,8 @@ export type TicketNews = { ticketId: string } & (
   | { kind: "undelivered"; emailId: string; reopened: boolean }
 );
 
-/** main: the main database, which knows the workspace's subdomain now. */
-type StaffMailDeps = Pick<MailDeps, "mailer" | "pause"> & { main: MainDb; db: WorkspaceDb; workspace: { id: string } };
+/** main: the main database, which knows the workspace's subdomain now. workspace.region: its data region, where these are sent from (#188), as they carry what a customer wrote. */
+type StaffMailDeps = Pick<MailDeps, "mailer" | "pause"> & { main: MainDb; db: WorkspaceDb; workspace: { id: string; region: string } };
 
 const LAST_LINE = "You can't answer by replying to this email. To stop these emails, open Your details.";
 
@@ -52,6 +52,7 @@ export async function sendTicketNews(deps: StaffMailDeps, news: TicketNews): Pro
 
   const link = await workspaceLink(deps.main, deps.workspace.id, `/inbox/${news.ticketId}`);
   const content = {
+    region: deps.workspace.region,
     subject: written.subject,
     ...emailBody([...written.parts, { button: "Open ticket", link }, LAST_LINE]),
     // Other systems don't answer it, and one forwarded to a helpdesk's address is held there, so no loop starts (#150).

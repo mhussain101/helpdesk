@@ -19,7 +19,7 @@ import { isOwner, type StaffInWorkspace } from "@/features/workspaces/workspaces
 import type { Mailer } from "@/lib/mailer";
 
 /** Who is asking, and in which workspace: what these functions need of a StaffInWorkspace. */
-type Asking = Pick<StaffInWorkspace, "staff" | "db"> & { workspace: Pick<StaffInWorkspace["workspace"], "id" | "name" | "timezone"> };
+type Asking = Pick<StaffInWorkspace, "staff" | "db"> & { workspace: Pick<StaffInWorkspace["workspace"], "id" | "name" | "region" | "timezone"> };
 
 const CHANGES = 2;
 const CHANGES_WITHIN_MS = 30 * 24 * 60 * 60 * 1000;
@@ -33,7 +33,7 @@ export type ChangeSubdomainInput = { subdomain: string; password: string };
 export type ChangeSubdomainErrors = Partial<Record<keyof ChangeSubdomainInput, string>>;
 
 /** A change that was made, for the email to staff. by: the owner's name. */
-export type SubdomainChanged = { workspaceId: string; workspaceName: string; from: string; to: string; by: string };
+export type SubdomainChanged = { workspaceId: string; workspaceName: string; region: string; from: string; to: string; by: string };
 
 export type ChangeSubdomainResult =
   | { ok: true; changed: SubdomainChanged }
@@ -105,7 +105,7 @@ export async function changeSubdomain(
       if (error) return { ok: false, fieldErrors: { subdomain: error } };
       await tx.update(workspaceList).set({ slug: to }).where(eq(workspaceList.id, workspace.id));
       await tx.insert(subdomainChange).values({ workspaceId: workspace.id, oldSubdomain: current.slug, changedAt: now });
-      return { ok: true, changed: { workspaceId: workspace.id, workspaceName: workspace.name, from: current.slug, to, by: staffName(staff) } };
+      return { ok: true, changed: { workspaceId: workspace.id, workspaceName: workspace.name, region: workspace.region, from: current.slug, to, by: staffName(staff) } };
     });
   } catch (error) {
     // Someone else took it at the same moment.
@@ -124,19 +124,19 @@ export async function sendSubdomainChanged({ db, mailer }: { db: WorkspaceDb; ma
   const content = changedEmail(changed);
   for (const { email } of staff) {
     try {
-      await mailer.send({ to: email, ...content });
+      await mailer.send({ to: email, region: changed.region, ...content });
     } catch (error) {
       console.error("Email about a changed subdomain not sent. Workspace:", changed.workspaceId, String(error));
     }
   }
 }
 
-function changedEmail({ workspaceName, from, to, by }: SubdomainChanged) {
+function changedEmail({ workspaceName, region, from, to, by }: SubdomainChanged) {
   const address = `${to}.${addressDomain()}`;
   const lines = (who: string, signIn: string) => [
     `${who} changed the subdomain from ${from} to ${to}.`,
     `Sign in at ${signIn}. The old address takes you there for 90 days.`,
-    `Your helpdesk's email address is now ${builtInAddress(to)}. The old one keeps receiving for 90 days.`,
+    `Your helpdesk's email address is now ${builtInAddress({ slug: to, region })}. The old one keeps receiving for 90 days.`,
   ];
   const link = `<a href="${workspaceOrigin(to, deployment())}/sign-in">${address}</a>`;
   return {

@@ -45,7 +45,7 @@ beforeEach(async () => {
     ip: null,
     botCheck: async () => "passed",
     db: acme,
-    workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true },
+    workspace: { name: "Acme", slug: "acme", region: "eu", senderName: null, poweredByOnEmails: true },
     mailer: {
       async send(mail) {
         mails.push(mail);

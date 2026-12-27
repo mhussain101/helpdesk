@@ -218,15 +218,15 @@ export async function sendLateConfirmEmails(
   const ids = (await deps.workspaces.all()).map(({ workspaceId }) => workspaceId);
   if (ids.length === 0) return 0;
   const found = await deps.main
-    .select({ id: workspaceList.id, slug: workspaceList.slug })
+    .select({ id: workspaceList.id, slug: workspaceList.slug, region: workspaceList.dataRegion })
     .from(workspaceList)
     .where(inArray(workspaceList.id, ids));
-  for (const { id: workspaceId, slug } of found) {
+  for (const { id: workspaceId, slug, region } of found) {
     try {
       const db = await deps.workspaces.open(workspaceId);
       const unsent = await unsentConfirmEmails(db, now);
       if (unsent.length === 0) continue;
-      const workspace = { ...(await settingsOf(db)), slug };
+      const workspace = { ...(await settingsOf(db)), slug, region };
       for (const late of unsent) {
         if (performance.now() >= until) {
           console.error("Late confirm emails: out of time; tomorrow's job sends the rest. Sent:", sent);

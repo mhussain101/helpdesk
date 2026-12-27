@@ -368,7 +368,10 @@ export const outgoingEmail = pgTable(
       .references(() => heldMessage.id, { onDelete: "set null" }),
     /** The address it was last sent to. */
     to: text("to").notNull(),
-    /** The email's own Message-ID header, the same each time it is sent, for matching the customer's answer to it. */
+    /**
+     * The Message-ID we give the email, the same each time it is sent, for matching the customer's answer to it. A mail
+     * service that writes its own instead (#188) is matched by serviceId.
+     */
     mailMessageId: text("mail_message_id").notNull().unique(),
     /** The mail service's ID for it, once taken. */
     serviceId: text("service_id"),

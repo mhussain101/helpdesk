@@ -11,11 +11,12 @@ import { customer, heldMessage, message, outgoingEmail, ticket, workspaceIdentit
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isId } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
+import { mailDomain, mailDomains } from "@/lib/mail-service";
 import type { Mail, Mailer } from "@/lib/mailer";
 import { DAILY_EMAIL_LIMIT } from "./daily-limit";
 
-/** Where built-in addresses are: Acme's is acme@mail.chatnow.help. */
-const MAIL_DOMAIN = "mail.chatnow.help";
+/** What our own Message-IDs end in. Only a name for the email: a mail service may give it another when it sends it. */
+const MESSAGE_ID_DOMAIN = "mail.chatnow.help";
 const CHATNOW_URL = "https://chatnow.help";
 /** How many confirm emails and receipts together go in a day (#145), apart from the replies. */
 const AUTOMATIC_EMAIL_LIMIT = 200;
@@ -28,13 +29,13 @@ const WAITS_MS = [500, 1500];
 /** Past this, a "sending" email counts as failed: whatever was sending it has stopped. */
 const SENDING_FOR_MS = 60_000;
 
-/** The workspace's built-in address. */
-export const builtInAddress = (subdomain: string) => `${subdomain}@${MAIL_DOMAIN}`;
+/** The workspace's built-in address: its subdomain, at the mail domain that its data region has with the mail service in use (#188). */
+export const builtInAddress = ({ slug, region }: Pick<MailingWorkspace, "slug" | "region">) => `${slug}@${mailDomain(region)}`;
 
 /** The subdomain a built-in address belongs to, or null for an address that isn't one. */
 export function subdomainOfAddress(address: string): string | null {
   const [, subdomain, domain] = address.trim().toLowerCase().match(/^([^@]+)@([^@]+)$/) ?? [];
-  return domain === MAIL_DOMAIN ? subdomain : null;
+  return domain && mailDomains().includes(domain) ? subdomain : null;
 }
 
 /** The states "Send again" can start from; a "sending" one left too long shows as failed. */
@@ -52,7 +53,7 @@ const sendingSince = (now: Date) => new Date(now.getTime() - SENDING_FOR_MS);
 const unsent = (now: Date) =>
   or(inArray(outgoingEmail.state, UNSENT), and(eq(outgoingEmail.state, "sending"), lt(outgoingEmail.updatedAt, sendingSince(now))));
 
-const newMailMessageId = () => `<${randomUUID()}@${MAIL_DOMAIN}>`;
+const newMailMessageId = () => `<${randomUUID()}@${MESSAGE_ID_DOMAIN}>`;
 
 type EmailKind = (typeof outgoingEmail.$inferSelect)["kind"];
 const AUTOMATIC: EmailKind[] = ["confirm", "receipt"];
@@ -185,11 +186,11 @@ export async function replyDeliveries(
   return found;
 }
 
-/** The workspace an email comes from. senderName: the owner's own, or null (senderNameOf). poweredByOnEmails: the switch in Settings, Email (#153). */
-export type MailingWorkspace = { name: string; slug: string; senderName: string | null; poweredByOnEmails: boolean };
+/** The workspace an email comes from. region: its data region's code, where its email is sent from (#188). senderName: the owner's own, or null (senderNameOf). poweredByOnEmails: the switch in Settings, Email (#153). */
+export type MailingWorkspace = { name: string; slug: string; region: string; senderName: string | null; poweredByOnEmails: boolean };
 
 export type MailDeps = {
-  /** The workspace's own database, and its name and subdomain. */
+  /** The workspace's own database, and what its emails say and where they are sent from. */
   db: WorkspaceDb;
   workspace: MailingWorkspace;
   mailer: Mailer;
@@ -438,10 +439,11 @@ function customerEmail(
   workspace: MailingWorkspace,
   email: { to: string; mailMessageId: string; subject: string; parts: Part[]; answers?: string | null; automatic?: "auto-replied" | "auto-generated" },
 ): Mail {
-  const address = builtInAddress(workspace.slug);
+  const address = builtInAddress(workspace);
   const poweredBy = { text: `Powered by ChatNow: ${CHATNOW_URL}`, html: `Powered by <a href="${CHATNOW_URL}">ChatNow</a>` };
   return {
     to: email.to,
+    region: workspace.region,
     from: sender(senderNameOf(workspace), address),
     replyTo: address,
     subject: email.subject,

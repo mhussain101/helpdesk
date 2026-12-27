@@ -1,12 +1,16 @@
-// The mail service's adapter (baseline §1k): Resend, for sending and for receiving, with plain HTTPS calls and no SDK.
-// Only this file knows which service it is, its settings and its formats, so that another can take its place. The rest
-// of the app has a Mailer, an IncomingEmail for each email that was sent to us (#148), and an UndeliveredEmail for each of
-// ours that couldn't be delivered (#151).
+// The mail service's adapter (baseline §1k, §1l). MAIL_SERVICE picks who sends: Resend, as now, or Amazon, each email from
+// its own data region (#188). Production stays on Resend, which still does the receiving, until the switch-over (#191).
+// Resend is called over plain HTTPS; Amazon through its own client, which signs each call. Only this file knows which
+// service it is, its settings and its formats, so that another can take its place; regions.ts holds the names of the places
+// it sends from. The rest of the app has a Mailer, an IncomingEmail for each email that was sent to us (#148), and an
+// UndeliveredEmail for each of ours that couldn't be delivered (#151).
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { SendEmailCommand, SESv2Client, type SESv2ClientConfig } from "@aws-sdk/client-sesv2";
 import { z } from "zod";
 import { automaticKind, headerValues } from "./automatic-mail";
 import { parseSender } from "./email-address";
 import type { IncomingEmail, Mailer, UndeliveredEmail } from "./mailer";
+import { REGIONS, regionOf } from "./regions";
 
 const API = "https://api.resend.com";
 type Env = Record<string, string | undefined>;
@@ -14,7 +18,7 @@ type Env = Record<string, string | undefined>;
 /** How long one try may take, so that three tries fit well inside a minute. */
 const SEND_TIMEOUT_MS = 10_000;
 
-export function serviceMailer(opts: { apiKey: string; from: string; fetch?: typeof fetch }): Mailer {
+export function resendMailer(opts: { apiKey: string; from: string; fetch?: typeof fetch }): Mailer {
   const doFetch = opts.fetch ?? fetch;
   return {
     async send(mail) {
@@ -44,12 +48,100 @@ export function serviceMailer(opts: { apiKey: string; from: string; fetch?: type
   };
 }
 
-export function createServiceMailer({ RESEND_API_KEY: apiKey, EMAIL_FROM: from }: Env): Mailer {
-  if (!apiKey || !from) {
-    throw new Error("RESEND_API_KEY and EMAIL_FROM must both be set. Add them in Vercel > Settings > Environment Variables.");
+/** The longest an encoded word can be (RFC 2047) holds this many bytes of text. */
+const ENCODED_WORD_BYTES = 45;
+/** The longest a header can be, its name and its value together. */
+const AMAZON_HEADER_MAX = 996;
+
+/** "Zoë Support <…>" with the name in encoded words, as Amazon takes only ASCII there. One in ASCII stays as it is. */
+function asciiSender(from: string): string {
+  const { name, address } = parseSender(from);
+  if (!name || /^[ -~]*$/.test(from)) return from;
+  const words = [""];
+  for (const letter of name) {
+    if (Buffer.byteLength(words[words.length - 1] + letter) > ENCODED_WORD_BYTES) words.push("");
+    words[words.length - 1] += letter;
   }
-  return serviceMailer({ apiKey, from });
+  return `${words.map((word) => `=?UTF-8?B?${Buffer.from(word).toString("base64")}?=`).join(" ")} <${address}>`;
 }
+
+/**
+ * Sends each email from its own data region. Amazon gives every email a Message-ID of its own and refuses one that names
+ * another, so ours is left out. It knows no idempotency keys. requestHandler: the network, for tests.
+ */
+export function amazonMailer(opts: {
+  accessKeyId: string;
+  secretAccessKey: string;
+  from: string;
+  requestHandler?: SESv2ClientConfig["requestHandler"];
+}): Mailer {
+  const { accessKeyId, secretAccessKey, requestHandler } = opts;
+  const clients = new Map<string, SESv2Client>();
+  const clientIn = (place: string) => {
+    // One try: the three tries are the caller's.
+    const client = clients.get(place) ?? new SESv2Client({ region: place, credentials: { accessKeyId, secretAccessKey }, maxAttempts: 1, requestHandler });
+    clients.set(place, client);
+    return client;
+  };
+  const utf8 = (Data: string) => ({ Data, Charset: "UTF-8" });
+  return {
+    async send(mail) {
+      const headers = Object.entries(mail.headers ?? {}).filter(
+        ([name, value]) => name.toLowerCase() !== "message-id" && name.length + value.length <= AMAZON_HEADER_MAX,
+      );
+      const command = new SendEmailCommand({
+        FromEmailAddress: asciiSender(mail.from ?? opts.from),
+        Destination: { ToAddresses: [mail.to] },
+        ReplyToAddresses: mail.replyTo ? [mail.replyTo] : undefined,
+        Content: {
+          Simple: {
+            Subject: utf8(mail.subject),
+            Body: { Text: utf8(mail.text), Html: utf8(mail.html) },
+            Headers: headers.map(([Name, Value]) => ({ Name, Value })),
+          },
+        },
+      });
+      const client = clientIn(regionOf(mail.region).mail.place);
+      try {
+        const { MessageId } = await client.send(command, { abortSignal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
+        return { id: MessageId ?? null };
+      } catch (error) {
+        // Its reason can name the customer's address, and the caller logs what we throw.
+        const { name, message } = error as Error;
+        throw new Error(`Amazon didn't take the email (${name}): ${message.replace(/[^\s<>",]+@[^\s<>",]+/g, "(address)")}`);
+      }
+    },
+  };
+}
+
+const IN_VERCEL = "Add them in Vercel > Settings > Environment Variables.";
+
+/** Whether MAIL_SERVICE picks Amazon. Left empty, or "resend", it picks Resend; anything else is a mistake to stop at. */
+function usesAmazon({ MAIL_SERVICE: service }: Env): boolean {
+  if (service && service !== "resend" && service !== "amazon") throw new Error('MAIL_SERVICE must be "resend" or "amazon".');
+  return service === "amazon";
+}
+
+export function createServiceMailer(env: Env): Mailer {
+  const { RESEND_API_KEY: apiKey, AMAZON_ACCESS_KEY_ID: accessKeyId, AMAZON_SECRET_ACCESS_KEY: secretAccessKey, EMAIL_FROM: from } = env;
+  if (usesAmazon(env)) {
+    if (!accessKeyId || !secretAccessKey || !from) {
+      throw new Error(`AMAZON_ACCESS_KEY_ID, AMAZON_SECRET_ACCESS_KEY and EMAIL_FROM must all be set. ${IN_VERCEL}`);
+    }
+    return amazonMailer({ accessKeyId, secretAccessKey, from });
+  }
+  if (!apiKey || !from) throw new Error(`RESEND_API_KEY and EMAIL_FROM must both be set. ${IN_VERCEL}`);
+  return resendMailer({ apiKey, from });
+}
+
+/** Where built-in addresses were before each region had a mail domain of its own, and are until the switch-over (#191). */
+const ONE_MAIL_DOMAIN = "mail.chatnow.help";
+
+/** The domain of a workspace's built-in address, by its data region: Acme's is acme@mail.chatnow.help, or acme@ its region's own under Amazon. */
+export const mailDomain = (region: string, env: Env = process.env): string => (usesAmazon(env) ? regionOf(region).mail.domain : ONE_MAIL_DOMAIN);
+
+/** Every domain built-in addresses are at. */
+export const mailDomains = (env: Env = process.env): string[] => [...new Set(REGIONS.map(({ code }) => mailDomain(code, env)))];
 
 /** A ticket must be there within 10 seconds of the service's call, and the content is fetched first. */
 const FETCH_TIMEOUT_MS = 5_000;

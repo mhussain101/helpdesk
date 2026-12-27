@@ -60,7 +60,7 @@ beforeEach(async () => {
       return botCheck;
     },
     db: acme,
-    workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true },
+    workspace: { name: "Acme", slug: "acme", region: "eu", senderName: null, poweredByOnEmails: true },
     mailer: {
       async send(mail) {
         if (down) throw new Error("The mail service is down");
@@ -385,7 +385,7 @@ describe("the limit of 200 automatic emails a day", () => {
     await used(200);
     await sendRequest(deps, tom, noon);
     expect(mails).toHaveLength(0);
-    await sendRequest({ ...deps, db: bolt, workspace: { name: "Bolt", slug: "bolt", senderName: null, poweredByOnEmails: true } }, tom, noon);
+    await sendRequest({ ...deps, db: bolt, workspace: { name: "Bolt", slug: "bolt", region: "eu", senderName: null, poweredByOnEmails: true } }, tom, noon);
     expect(mails).toHaveLength(1);
   });
 
@@ -624,7 +624,7 @@ describe("when the mail service can't be reached", () => {
   it("the daily job sends for every workspace, from its own address, and stops when its time is up", async () => {
     down = true;
     await sendRequest(deps, tom, start);
-    await sendRequest({ ...deps, db: bolt, workspace: { name: "Bolt", slug: "bolt", senderName: null, poweredByOnEmails: true } }, tom, start);
+    await sendRequest({ ...deps, db: bolt, workspace: { name: "Bolt", slug: "bolt", region: "eu", senderName: null, poweredByOnEmails: true } }, tom, start);
     down = false;
     expect(await late(after(DAY), 0)).toBe(0);
     expect(await late(after(DAY))).toBe(2);

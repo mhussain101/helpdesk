@@ -38,7 +38,7 @@ const mailer: Mailer = {
 };
 let taken = 0;
 
-const acmeWorkspace = { id: "w-acme", name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true };
+const acmeWorkspace = { id: "w-acme", name: "Acme", slug: "acme", region: "eu", senderName: null, poweredByOnEmails: true };
 const staff = [
   { id: "u-priya", name: "Priya Shah" },
   { id: "u-sam", name: "Sam Lee" },
