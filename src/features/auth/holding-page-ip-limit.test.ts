@@ -7,7 +7,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
+import { createPgliteDb, createPgliteMainDb, type Db, type MainDb } from "@/db/client";
 import { holdingPagePressByIp, unfinishedSignUp } from "@/db/schema";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
@@ -16,6 +16,7 @@ import { signUpOwner } from "./sign-up";
 import { findSignUp } from "./unfinished-sign-ups";
 
 let db: Db;
+let main: MainDb;
 let mailer: Mailer;
 let emailDir: string;
 
@@ -28,6 +29,7 @@ const HOUR = 60 * MINUTE;
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
   db = await createPgliteDb("memory://");
+  main = await createPgliteMainDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
 });
@@ -42,7 +44,7 @@ async function signUp() {
   signUps++;
   const email = `owner-${signUps}@example.com`;
   const result = await signUpOwner(
-    { db, mailer },
+    { db, main, mailer },
     { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: `acme-${signUps}`, timezone: "Europe/London", dataRegion: "eu" },
   );
   if (!result.ok) throw new Error("sign-up failed");

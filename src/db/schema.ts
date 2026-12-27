@@ -1,8 +1,10 @@
-// The shared database's tables: the workspace list, unfinished sign-ups, the verified staff emails and the limit counts.
-// Staff logins are not here but each in its own workspace's database (workspace-schema.ts, #215, ADR-0010).
-// What logins from before #215 left behind is kept for the move (#220) to read, and #221 drops it: Better Auth's user,
-// session, account, verification, organization, member and invitation, and sign_in_event and sign_in_handover. Nothing reads
-// or writes any of it but the daily job, which asks organization which holds are not its to let go.
+// The shared database's tables: unfinished sign-ups, the verified staff emails and the limit counts. The workspace list is
+// in the main database (main-schema.ts, #218), and staff logins each in their own workspace's (workspace-schema.ts, #215,
+// ADR-0010).
+// What is left from before is kept for the move (#220) to read, and #221 drops it. Nothing else reads or writes any of it:
+// - from before #218: oldWorkspaceList, oldWorkspaceDatabase and oldSubdomainChange;
+// - from before #215: Better Auth's user, session, account, verification, organization, member and invitation, and
+//   sign_in_event and sign_in_handover.
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { FIRST_REGION } from "../lib/regions.ts";
@@ -85,30 +87,22 @@ export const verification = pgTable(
   (t) => [index("verification_identifier_idx").on(t.identifier)],
 );
 
-// The workspace list (#215, ADR-0010): every workspace's ID, subdomain and data region, an unfinished sign-up's too, which
-// holds its subdomain until it is finished. Its name and settings are in its own database (settings in workspace-schema.ts,
-// #214), and until then in the unfinished sign-up.
-export const workspaceList = pgTable("workspace", {
+// From before #218, for the move (#220): the workspace list is in the main database (main-schema.ts).
+export const oldWorkspaceList = pgTable("workspace", {
   id: text("id").primaryKey(),
-  /** Its subdomain. */
   slug: text("slug").notNull().unique(),
-  /**
-   * Where the workspace's own database is made when its email is verified (ADR-0002, #94), chosen at sign-up; no
-   * screen changes it. A region's code from src/lib/regions.ts. Where a database actually is, is workspaceDatabase.region.
-   */
   dataRegion: text("data_region").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 // The email of every verified staff login, with its workspace (#215): what "Forgot your subdomain?" looks in. A copy,
-// written when a sign-up is finished; the login itself is in the workspace's own database.
+// written when a sign-up is finished; the login itself is in the workspace's own database. workspaceId: in the main
+// database's list, so no foreign key can check it.
 export const verifiedStaffEmail = pgTable(
   "verified_staff_email",
   {
     email: text("email").notNull(),
-    workspaceId: text("workspace_id")
-      .notNull()
-      .references(() => workspaceList.id, { onDelete: "cascade" }),
+    workspaceId: text("workspace_id").notNull(),
   },
   (t) => [primaryKey({ columns: [t.email, t.workspaceId] })],
 );
@@ -122,7 +116,7 @@ export const organization = pgTable("organization", {
   /**
    * Where the workspace's own database is made when its email is verified (ADR-0002, #94), chosen at sign-up; no
    * screen changes it. A region's code from src/lib/regions.ts; workspaces from before sign-up asked are in the
-   * first. Where a database actually is, is workspaceDatabase.region.
+   * first.
    */
   dataRegion: text("data_region").notNull().default(FIRST_REGION),
   teamSize: text("team_size"),
@@ -174,31 +168,24 @@ export const invitation = pgTable(
   ],
 );
 
-// The workspace directory (ADR-0002, #75): where each workspace's own database is. One row per workspace, written
-// once its database is made and migrated, at email verification. Unfinished
-// sign-ups have none. region: its code (src/lib/regions.ts). databaseName: its name on that region's Postgres; the connection
-// itself comes from the environment, never from this row, so a preview can't reach production.
-// No cascade: deleting a workspace that has a database must not leave that database behind unnoticed.
-export const workspaceDatabase = pgTable("workspace_database", {
+// From before #218, for the move (#220): where each workspace's own database is, now in the main database's workspace list.
+export const oldWorkspaceDatabase = pgTable("workspace_database", {
   workspaceId: text("workspace_id")
     .primaryKey()
-    .references(() => workspaceList.id),
+    .references(() => oldWorkspaceList.id),
   region: text("region").notNull(),
   databaseName: text("database_name").notNull().unique(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-// Each change of a workspace's subdomain (#152, baseline §1g, §1k), kept by features/tenancy/old-subdomains. For 90 days
-// from changedAt, oldSubdomain takes people to the workspace's subdomain of the day, receives its email and is nobody
-// else's to take; then the daily cleanup deletes the row. The rows of the last 30 days are also the count of changes, so
-// a switch back leaves the older row where it is.
-export const subdomainChange = pgTable(
+// From before #218, for the move (#220): each change of a subdomain, now in the main database.
+export const oldSubdomainChange = pgTable(
   "subdomain_change",
   {
     id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
     workspaceId: text("workspace_id")
       .notNull()
-      .references(() => workspaceList.id, { onDelete: "cascade" }),
+      .references(() => oldWorkspaceList.id, { onDelete: "cascade" }),
     oldSubdomain: text("old_subdomain").notNull(),
     changedAt: timestamp("changed_at", { withTimezone: true }).notNull(),
   },
@@ -207,8 +194,8 @@ export const subdomainChange = pgTable(
 
 // An unfinished sign-up (#216, baseline §1m): someone who has signed up and not verified their email yet. Kept by
 // features/auth/unfinished-sign-ups until the emailed link finishes it, or for 7 days (D65). Two with one email are two
-// sign-ups, so the email is not unique. id: the ID its workspace gets, and its owner's login; workspaceList holds its
-// subdomain and data region under it. No foreign key to that list: the two will be in different databases (#218).
+// sign-ups, so the email is not unique. id: the ID its workspace gets, and its owner's login; the main database's
+// workspace list holds its subdomain and data region under it.
 export const unfinishedSignUp = pgTable(
   "unfinished_sign_up",
   {
@@ -291,20 +278,12 @@ export const holdingPagePressByIp = pgTable("holding_page_press_by_ip", {
   windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
 });
 
-// "Forgot your subdomain?" (#79, baseline §1g): its own counts, apart from the holding page's. Kept by
-// features/auth/subdomain-reminder. subdomainReminderSent: when reminders went to a staff login's address in the last
-// 24 hours; the daily cleanup forgets an address with none. subdomainReminderPressByIp: presses with a well-formed
-// email from one IP address in its current hour, which starts at its first press; a row is deleted once its hour has
-// passed.
+// "Forgot your subdomain?" (#79, baseline §1g): when reminders went to a staff login's address in the last 24 hours, apart
+// from the holding page's emails. Kept by features/auth/subdomain-reminder; the daily cleanup forgets an address with none.
+// Its limit per IP is counted in the main database.
 export const subdomainReminderSent = pgTable("subdomain_reminder_sent", {
   email: text("email").primaryKey(),
   sentAt: timestamp("sent_at", { withTimezone: true }).array().notNull().default(sql`'{}'`),
-});
-
-export const subdomainReminderPressByIp = pgTable("subdomain_reminder_press_by_ip", {
-  ip: text("ip").primaryKey(),
-  presses: integer("presses").notNull(),
-  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
 });
 
 // Web form limit per IP (#145, baseline §1k): sends from one IP address, to any workspace's form, in its current minute,

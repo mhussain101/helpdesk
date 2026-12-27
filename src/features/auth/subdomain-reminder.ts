@@ -4,12 +4,15 @@
 // Limits (owner, 22 Dec 2026), as the holding page's but counted apart from it:
 // - Per address: a one-minute wait and at most 3 reminders in any 24 hours. Past either, nothing is sent.
 // - Per IP: at most 5 presses an hour, the hour starting at the first. Every press with a well-formed email counts,
-//   whether or not it sends: counting only the ones that send would tell who has an account.
-import { asc, eq, lte, sql } from "drizzle-orm";
-import type { Db } from "@/db/client";
-import { subdomainReminderPressByIp, subdomainReminderSent, verifiedStaffEmail, workspaceList } from "@/db/schema";
+//   whether or not it sends: counting only the ones that send would tell who has an account. Counted in the main database,
+//   by the address scrambled (#218).
+import { asc, eq, inArray, lte, sql } from "drizzle-orm";
+import type { Db, MainDb } from "@/db/client";
+import { reminderPressByIp, workspaceList } from "@/db/main-schema";
+import { subdomainReminderSent, verifiedStaffEmail } from "@/db/schema";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import type { Mail, Mailer } from "@/lib/mailer";
+import { scramble } from "@/lib/secret";
 import { signUpInput } from "./sign-up";
 import { EMAILS_PER_DAY, RESEND_WAIT_MS } from "./verification-email";
 
@@ -21,7 +24,7 @@ const DAY_MS = 24 * HOUR_MS;
 export type ReminderResult = { ok: true } | { ok: false; fieldErrors: { email: string } } | { ok: false; reason: "too-many" };
 
 /** ip: the client's IP address, for the per-IP limit. Null if unknown: then that limit doesn't apply. */
-type Deps = { db: Db; mailer: Mailer; ip?: string | null };
+type Deps = { db: Db; main: MainDb; mailer: Mailer; ip?: string | null };
 
 export async function sendSubdomainReminder(deps: Deps, raw: { email: string }): Promise<ReminderResult> {
   // The sign-up form's check and message. Trimmed first, so a pasted address with spaces is still well formed.
@@ -29,20 +32,21 @@ export async function sendSubdomainReminder(deps: Deps, raw: { email: string }):
   if (!parsed.success) return { ok: false, fieldErrors: { email: parsed.error.issues[0].message } };
   const email = parsed.data;
 
-  if (deps.ip && (await countPress(deps.db, deps.ip)) > REMINDER_PRESSES_PER_IP) return { ok: false, reason: "too-many" };
+  if (deps.ip && (await countPress(deps.main, deps.ip)) > REMINDER_PRESSES_PER_IP) return { ok: false, reason: "too-many" };
 
-  const subdomains = await staffSubdomains(deps.db, email);
+  const subdomains = await staffSubdomains(deps, email);
   if (subdomains.length > 0 && (await claimReminder(deps.db, email))) await deps.mailer.send(reminderEmail(email, subdomains));
   return { ok: true };
 }
 
 /** The subdomain of each workspace where this email has a verified staff login, A to Z. */
-async function staffSubdomains(db: Db, email: string): Promise<string[]> {
-  const found = await db
+async function staffSubdomains({ db, main }: Pick<Deps, "db" | "main">, email: string): Promise<string[]> {
+  const theirs = await db.select({ id: verifiedStaffEmail.workspaceId }).from(verifiedStaffEmail).where(eq(verifiedStaffEmail.email, email));
+  if (theirs.length === 0) return [];
+  const found = await main
     .select({ slug: workspaceList.slug })
-    .from(verifiedStaffEmail)
-    .innerJoin(workspaceList, eq(workspaceList.id, verifiedStaffEmail.workspaceId))
-    .where(eq(verifiedStaffEmail.email, email))
+    .from(workspaceList)
+    .where(inArray(workspaceList.id, theirs.map(({ id }) => id)))
     .orderBy(asc(workspaceList.slug));
   return found.map(({ slug }) => slug);
 }
@@ -89,24 +93,29 @@ function reminderEmail(to: string, subdomains: string[]): Mail {
  * Counts one press from this IP and returns its presses this hour, this one included. One atomic upsert, so two
  * presses at once are both counted. A new hour starts once the last one has passed.
  */
-async function countPress(db: Db, ip: string): Promise<number> {
+async function countPress(main: MainDb, ipAddress: string): Promise<number> {
+  const ip = scramble("subdomain reminder: IP address", ipAddress);
   const now = new Date();
   const hourAgo = new Date(now.getTime() - HOUR_MS);
-  const expired = sql`${subdomainReminderPressByIp.windowStartedAt} <= ${hourAgo.toISOString()}::timestamptz`;
-  const [row] = await db
-    .insert(subdomainReminderPressByIp)
+  const expired = sql`${reminderPressByIp.windowStartedAt} <= ${hourAgo.toISOString()}::timestamptz`;
+  const [row] = await main
+    .insert(reminderPressByIp)
     .values({ ip, presses: 1, windowStartedAt: now })
     .onConflictDoUpdate({
-      target: subdomainReminderPressByIp.ip,
+      target: reminderPressByIp.ip,
       set: {
-        presses: sql`case when ${expired} then 1 else ${subdomainReminderPressByIp.presses} + 1 end`,
-        windowStartedAt: sql`case when ${expired} then ${now.toISOString()}::timestamptz else ${subdomainReminderPressByIp.windowStartedAt} end`,
+        presses: sql`case when ${expired} then 1 else ${reminderPressByIp.presses} + 1 end`,
+        windowStartedAt: sql`case when ${expired} then ${now.toISOString()}::timestamptz else ${reminderPressByIp.windowStartedAt} end`,
       },
     })
-    .returning({ presses: subdomainReminderPressByIp.presses });
-  // IP addresses are personal data: keep none past its hour.
-  await db.delete(subdomainReminderPressByIp).where(lte(subdomainReminderPressByIp.windowStartedAt, hourAgo));
+    .returning({ presses: reminderPressByIp.presses });
+  await forgetOldPresses(main);
   return row.presses;
+}
+
+/** IP addresses are personal data: every press clears out those whose hour has passed, and the daily cleanup any left. */
+export async function forgetOldPresses(main: MainDb): Promise<void> {
+  await main.delete(reminderPressByIp).where(lte(reminderPressByIp.windowStartedAt, new Date(Date.now() - HOUR_MS)));
 }
 
 const SENT_AT = sql.raw(`"subdomain_reminder_sent"."sent_at"`);

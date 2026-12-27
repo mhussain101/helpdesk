@@ -1,7 +1,7 @@
 // Settings, Email (#153, baseline §1k) against real Postgres (PGlite, in memory): Acme's own database, and Bolt's, which must not change.
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDb } from "@/db/client";
+import { createPgliteMainDb } from "@/db/client";
 import { outgoingEmail, settings } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
 import { addMessage, createTicket } from "@/features/tickets/tickets";
@@ -13,10 +13,10 @@ let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
 
 beforeAll(async () => {
-  const accounts = await createPgliteDb("memory://");
-  const workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
-  acme = await makeWorkspace({ accounts, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" });
-  bolt = await makeWorkspace({ accounts, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
+  const main = await createPgliteMainDb("memory://");
+  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" });
+  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
 });
 
 beforeEach(async () => {

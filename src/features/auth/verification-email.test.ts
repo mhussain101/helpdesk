@@ -5,7 +5,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
+import { createPgliteDb, createPgliteMainDb, type Db, type MainDb } from "@/db/client";
 import { unfinishedSignUp } from "@/db/schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { readCapturedEmails } from "@/lib/captured-emails";
@@ -16,6 +16,7 @@ import { signUpOwner } from "./sign-up";
 import { verifyLink } from "./verification";
 
 let db: Db;
+let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let emailDir: string;
 let mailer: Mailer;
@@ -29,16 +30,17 @@ const HOUR = 60 * MINUTE;
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
   db = await createPgliteDb("memory://");
+  main = await createPgliteMainDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
-  workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu: memoryServer() } });
+  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
 });
 afterEach(() => vi.useRealTimers());
 
 const email = "priya@example.com";
 
 async function signUp(workspaceAddress = "acme") {
-  const result = await signUpOwner({ db, mailer }, { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress, timezone: "Europe/London", dataRegion: "eu" });
+  const result = await signUpOwner({ db, main, mailer }, { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress, timezone: "Europe/London", dataRegion: "eu" });
   if (!result.ok) throw new Error("sign-up failed");
   return result.workspaceId;
 }
@@ -119,11 +121,11 @@ describe("only the newest link works", () => {
     expect(new Set([first, second, third]).size).toBe(3);
 
     for (const old of [first, second]) {
-      expect(await verifyLink({ db, workspaces }, { token: old })).toEqual({ status: "invalid" });
+      expect(await verifyLink({ db, main, workspaces }, { token: old })).toEqual({ status: "invalid" });
     }
     expect(await isWaiting(signUpId)).toBe(true);
 
-    expect(await verifyLink({ db, workspaces }, { token: third })).toMatchObject({ status: "verified", email });
+    expect(await verifyLink({ db, main, workspaces }, { token: third })).toMatchObject({ status: "verified", email });
     expect(await isWaiting(signUpId)).toBe(false);
   });
 });
@@ -131,7 +133,7 @@ describe("only the newest link works", () => {
 describe("after verifying", () => {
   it("sends nothing more", async () => {
     const signUpId = await signUp();
-    await verifyLink({ db, workspaces }, { token: await latestToken() });
+    await verifyLink({ db, main, workspaces }, { token: await latestToken() });
     at(MINUTE);
     expect(await resend(signUpId)).toMatchObject({ status: "verified" });
     expect(await emailsTo(email)).toHaveLength(1);
@@ -153,8 +155,8 @@ describe("two sign-ups with one email (#216)", () => {
     expect([await resend(acme), await resend(beta)]).toEqual([{ status: "limit" }, { status: "limit" }]);
     expect(await emailsTo(email)).toHaveLength(3);
 
-    expect(await verifyLink({ db, workspaces }, { token: betaLink })).toEqual({ status: "invalid" });
-    expect(await verifyLink({ db, workspaces }, { token: acmeLink })).toMatchObject({ status: "verified", subdomain: "acme" });
-    expect(await verifyLink({ db, workspaces }, { token: betaNewest })).toMatchObject({ status: "verified", subdomain: "beta" });
+    expect(await verifyLink({ db, main, workspaces }, { token: betaLink })).toEqual({ status: "invalid" });
+    expect(await verifyLink({ db, main, workspaces }, { token: acmeLink })).toMatchObject({ status: "verified", subdomain: "acme" });
+    expect(await verifyLink({ db, main, workspaces }, { token: betaNewest })).toMatchObject({ status: "verified", subdomain: "beta" });
   });
 });

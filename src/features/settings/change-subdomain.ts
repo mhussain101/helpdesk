@@ -3,8 +3,8 @@
 // the subdomain left behind is in features/tenancy/old-subdomains. As workspace-settings, each function that takes the
 // signed-in staff member answers null to anyone but the owner.
 import { eq } from "drizzle-orm";
-import type { Db } from "@/db/client";
-import { subdomainChange, workspaceList } from "@/db/schema";
+import type { MainDb } from "@/db/client";
+import { subdomainChange, workspaceList } from "@/db/main-schema";
 import { user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { staffName } from "@/features/app-frame/staff-name";
@@ -44,21 +44,21 @@ export type ChangeSubdomainResult =
   | { ok: false; changeableOn: string };
 
 /** Why the workspace can't have this subdomain, in the words shown under the field; null if it can, and to anyone but the owner. */
-export async function newSubdomainError(db: Db, { staff, workspace }: Asking, subdomain: string): Promise<string | null> {
-  return isOwner(staff) ? subdomainError(db, workspace.id, subdomain) : null;
+export async function newSubdomainError(main: MainDb, { staff, workspace }: Asking, subdomain: string): Promise<string | null> {
+  return isOwner(staff) ? subdomainError(main, workspace.id, subdomain) : null;
 }
 
-async function subdomainError(db: Db, workspaceId: string, subdomain: string): Promise<string | null> {
+async function subdomainError(main: MainDb, workspaceId: string, subdomain: string): Promise<string | null> {
   const problem = checkAddress(subdomain);
   if (problem) return problem;
-  const [own] = await db.select({ slug: workspaceList.slug }).from(workspaceList).where(eq(workspaceList.id, workspaceId));
+  const [own] = await main.select({ slug: workspaceList.slug }).from(workspaceList).where(eq(workspaceList.id, workspaceId));
   if (own?.slug === subdomain) return SAME_SUBDOMAIN;
-  return (await addressAvailability(db, subdomain, workspaceId)) === "taken" ? TAKEN : null;
+  return (await addressAvailability(main, subdomain, workspaceId)) === "taken" ? TAKEN : null;
 }
 
 /** The day the subdomain can be changed again, "23 Jan 2027", in the workspace's timezone; null when it can be now. */
-export async function subdomainChangeableOn(db: Db, { workspace }: Pick<Asking, "workspace">, now = new Date()): Promise<string | null> {
-  const changes = await subdomainChangesSince(db, workspace.id, new Date(now.getTime() - CHANGES_WITHIN_MS));
+export async function subdomainChangeableOn(main: MainDb, { workspace }: Pick<Asking, "workspace">, now = new Date()): Promise<string | null> {
+  const changes = await subdomainChangesSince(main, workspace.id, new Date(now.getTime() - CHANGES_WITHIN_MS));
   if (changes.length < CHANGES) return null;
   const freeAt = new Date(changes[CHANGES - 1].getTime() + CHANGES_WITHIN_MS);
   // Workspaces from before sign-up asked for a timezone (#8) have none.
@@ -75,12 +75,12 @@ export async function changeSubdomain(
 ): Promise<ChangeSubdomainResult | null> {
   const { staff, workspace } = asking;
   if (!isOwner(staff)) return null;
-  const changeableOn = await subdomainChangeableOn(deps.accounts, asking, now);
+  const changeableOn = await subdomainChangeableOn(deps.main, asking, now);
   if (changeableOn) return { ok: false, changeableOn };
 
   const to = raw.subdomain.trim();
   const fieldErrors: ChangeSubdomainErrors = {};
-  const badSubdomain = await subdomainError(deps.accounts, workspace.id, to);
+  const badSubdomain = await subdomainError(deps.main, workspace.id, to);
   if (badSubdomain) fieldErrors.subdomain = badSubdomain;
   if (!raw.password) fieldErrors.password = NO_PASSWORD;
   else {
@@ -92,7 +92,7 @@ export async function changeSubdomain(
 
   let result: ChangeSubdomainResult;
   try {
-    result = await deps.accounts.transaction(async (tx): Promise<ChangeSubdomainResult> => {
+    result = await deps.main.transaction(async (tx): Promise<ChangeSubdomainResult> => {
       // Locked, so of two changes at once the second waits and is counted against the first.
       const [current] = await tx
         .select({ slug: workspaceList.slug })

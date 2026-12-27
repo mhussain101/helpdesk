@@ -3,7 +3,7 @@
 // "Wrong password" line in "Your recent sign-ins", so an unlocked computer can't be used to guess it. The person stays
 // signed in either way.
 import { and, eq } from "drizzle-orm";
-import type { Db } from "@/db/client";
+import type { MainDb } from "@/db/client";
 import { account } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { workspaceLink } from "@/features/tenancy/links";
@@ -12,11 +12,11 @@ import type { Mailer } from "@/lib/mailer";
 import { clearWrongPasswords, countWrongPassword, isLocked } from "./lockout";
 import { recordFailedSignIn } from "./sign-in-audit";
 
-/** auth: the workspace's own. accounts: the shared database. headers: the request's, for the line in "Your recent sign-ins". */
-export type ConfirmPasswordDeps = { auth: Auth; accounts: Db; mailer: Mailer; headers?: Headers };
+/** auth: the workspace's own. main: the main database, for the subdomain of the day. headers: the request's, for the line in "Your recent sign-ins". */
+export type ConfirmPasswordDeps = { auth: Auth; main: MainDb; mailer: Mailer; headers?: Headers };
 
 export async function confirmPassword(
-  { auth, accounts, mailer, headers }: ConfirmPasswordDeps,
+  { auth, main, mailer, headers }: ConfirmPasswordDeps,
   { staff: person, workspace, db }: { staff: { id: string; email: string }; workspace: { id: string }; db: WorkspaceDb },
   password: string,
 ): Promise<"right" | "wrong" | "locked"> {
@@ -35,6 +35,6 @@ export async function confirmPassword(
     ipAddress: headers ? requestIp(headers) : null,
     userAgent: headers?.get("user-agent") || null,
   });
-  const resetPageLink = await workspaceLink(accounts, workspace.id, "/forgot-password");
+  const resetPageLink = await workspaceLink(main, workspace.id, "/forgot-password");
   return (await countWrongPassword({ db, mailer, resetPageLink }, person.email)) ? "locked" : "wrong";
 }

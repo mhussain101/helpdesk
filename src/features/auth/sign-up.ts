@@ -1,8 +1,8 @@
 // Sign-up: one owner, one new workspace. Used by the sign-up page's server action and by tests.
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import type { Db } from "@/db/client";
-import { workspaceList } from "@/db/schema";
+import type { Db, MainDb } from "@/db/client";
+import { workspaceList } from "@/db/main-schema";
 import { createLeakedPasswords, type LeakedPasswords } from "@/lib/leaked-passwords";
 import { isRegion } from "@/lib/regions";
 import { leakedPasswordError, newPassword } from "./password-rule";
@@ -47,11 +47,11 @@ export type SignUpResult =
   | { ok: false; fieldErrors: FieldErrors };
 
 /**
- * Holds the subdomain, makes the unfinished sign-up and emails its link. It looks no email up (#216): one that already has
+ * Holds the subdomain in the main database, makes the unfinished sign-up in the shared one and emails its link. It looks no email up (#216): one that already has
  * a workspace, or another sign-up, simply makes another.
  */
 export async function signUpOwner(
-  { db, mailer, leakedPasswords = createLeakedPasswords() }: { db: Db; mailer: Mailer; leakedPasswords?: LeakedPasswords },
+  { db, main, mailer, leakedPasswords = createLeakedPasswords() }: { db: Db; main: MainDb; mailer: Mailer; leakedPasswords?: LeakedPasswords },
   raw: SignUpInput,
 ): Promise<SignUpResult> {
   const parsed = signUpInput.safeParse(raw);
@@ -68,13 +68,13 @@ export async function signUpOwner(
   const leaked = await leakedPasswordError(leakedPasswords, password);
   if (leaked) return { ok: false, fieldErrors: { password: leaked } };
 
-  if ((await addressAvailability(db, workspaceAddress)) === "taken") return taken();
+  if ((await addressAvailability(main, workspaceAddress)) === "taken") return taken();
 
-  // Hold the subdomain first: the unique constraint picks one winner of a race, before any sign-up or email exists.
+  // Hold the subdomain first, in the main database: the unique constraint picks one winner of a race, before any sign-up or email exists.
   const id = crypto.randomUUID();
   const now = new Date();
   try {
-    await db.insert(workspaceList).values({ id, slug: workspaceAddress, dataRegion, createdAt: now });
+    await main.insert(workspaceList).values({ id, slug: workspaceAddress, dataRegion, createdAt: now });
   } catch (error) {
     if (isUniqueViolation(error)) return taken();
     throw error;
@@ -82,7 +82,8 @@ export async function signUpOwner(
   try {
     await makeSignUp(db, { id, email, password, workspaceName, timezone, firstSubmittedAt: now });
   } catch (error) {
-    await db.delete(workspaceList).where(eq(workspaceList.id, id));
+    // Two databases, so no transaction undoes the hold. If this fails too, the daily cleanup lets go of it.
+    await main.delete(workspaceList).where(eq(workspaceList.id, id));
     throw error;
   }
 

@@ -190,6 +190,13 @@
       "when": 1798331489770,
       "tag": "0026_sign_ups_leave_better_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798336782016,
+      "tag": "0027_workspace_list_leaves",
+      "breakpoints": true
     }
   ]
 }

@@ -19,9 +19,9 @@ import type { ReceivingDeps } from "./receiving";
 export type Bounced = { workspace: { id: string; name: string }; db: WorkspaceDb; to: string; again: boolean; news: TicketNews | null };
 
 /** The workspace with this built-in address, or null. */
-async function workspaceOf({ accounts, workspaces }: ReceivingDeps, address: string) {
+async function workspaceOf({ main, workspaces }: ReceivingDeps, address: string) {
   const subdomain = subdomainOfAddress(address);
-  return subdomain ? findPublicWorkspace({ db: accounts, workspaces }, subdomain) : null;
+  return subdomain ? findPublicWorkspace({ main, workspaces }, subdomain) : null;
 }
 
 /**

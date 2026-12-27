@@ -1,5 +1,5 @@
-// Migrations 0024 (#215) to 0026 (#216) over a database from before them: every workspace joins the new list under its own
-// ID, what refers to a workspace refers to that list, and logins from before stay until they are moved (#220). PGlite, in memory.
+// Migrations 0024 (#215) to 0027 (#218) over a database from before them: every workspace joined a new list under its own
+// ID, which stays, as logins from before do, until they are moved (#220). PGlite, in memory.
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
@@ -39,13 +39,13 @@ it("carries over every workspace, its database and old subdomains", async () => 
 
   await migrate(db, { migrationsFolder: all });
 
-  expect(await db.select().from(schema.workspaceList).orderBy(schema.workspaceList.id)).toMatchObject([
+  expect(await db.select().from(schema.oldWorkspaceList).orderBy(schema.oldWorkspaceList.id)).toMatchObject([
     { id: "w-acme", slug: "acme", dataRegion: "uk" },
     { id: "w-held", slug: "held", dataRegion: "eu" },
     { id: "w-new", slug: "new-co", dataRegion: "eu" },
   ]);
   expect(await db.select({ id: schema.user.id }).from(schema.user).orderBy(schema.user.id)).toEqual([{ id: "u-priya" }, { id: "u-tom" }]);
-  for (const table of [schema.workspaceDatabase, schema.subdomainChange]) expect(await db.$count(table)).toBe(1);
+  for (const table of [schema.oldWorkspaceDatabase, schema.oldSubdomainChange]) expect(await db.$count(table)).toBe(1);
   await expect(client.exec(`INSERT INTO "workspace_database" ("workspace_id", "region", "database_name") VALUES ('nobody', 'eu', 'ws_x')`)).rejects.toThrow(
     /workspace_database_workspace_id_workspace_id_fk/,
   );

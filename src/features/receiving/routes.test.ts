@@ -2,7 +2,7 @@
 // on previews. Their handlers are called directly with a Request, on a real Postgres (PGlite, in memory).
 import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
+import { createPgliteDb, createPgliteMainDb, type Db, type MainDb } from "@/db/client";
 import { heldMessage, message, outgoingEmail, ticket, user } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
@@ -21,7 +21,7 @@ vi.mock("next/server", async (original) => ({
   connection: async () => {},
 }));
 
-const app = globalThis as unknown as { helpdeskDb?: Promise<Db>; helpdeskWorkspaces?: Promise<WorkspaceDirectory> };
+const app = globalThis as unknown as { helpdeskDb?: Promise<Db>; helpdeskMainDb?: Promise<MainDb>; helpdeskWorkspaces?: Promise<WorkspaceDirectory> };
 let acme: WorkspaceDb;
 
 const SECRET = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
@@ -37,10 +37,12 @@ beforeEach(async () => {
   taken = [];
   headers = { from: "Tom Baker <tom@example.com>" };
   const accounts = await createPgliteDb("memory://");
-  const workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
+  const main = await createPgliteMainDb("memory://");
+  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
   app.helpdeskDb = Promise.resolve(accounts);
+  app.helpdeskMainDb = Promise.resolve(main);
   app.helpdeskWorkspaces = Promise.resolve(workspaces);
-  acme = await makeWorkspace({ accounts, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
+  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
   vi.stubEnv("RESEND_WEBHOOK_SECRET", SECRET);
   vi.stubEnv("RESEND_API_KEY", "re_key");
   vi.stubEnv("EMAIL_FROM", "ChatNow <accounts@chatnow.help>");
@@ -60,6 +62,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   delete app.helpdeskDb;
+  delete app.helpdeskMainDb;
   delete app.helpdeskWorkspaces;
 });
 

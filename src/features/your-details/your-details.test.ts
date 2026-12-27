@@ -1,7 +1,7 @@
 // "Your details" (#81, baseline §1e) against a real Postgres (PGlite, in memory). No mocks.
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDb } from "@/db/client";
+import { createPgliteMainDb } from "@/db/client";
 import { user } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
 import { makeWorkspace } from "@/test/workspaces";
@@ -11,9 +11,9 @@ let db: WorkspaceDb;
 const onboardedAt = new Date("2026-12-20T09:00:00Z");
 
 beforeEach(async () => {
-  const accounts = await createPgliteDb("memory://");
-  const workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
-  db = await makeWorkspace({ accounts, workspaces }, { id: "w1", name: "Acme Support", slug: "acme" });
+  const main = await createPgliteMainDb("memory://");
+  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  db = await makeWorkspace({ main, workspaces }, { id: "w1", name: "Acme Support", slug: "acme" });
 });
 
 /** An onboarded staff member of Acme, as onboarding leaves them. */

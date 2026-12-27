@@ -1,9 +1,9 @@
 // Workspace routing (#75, ADR-0002): the one place that turns a subdomain into "this workspace, in its own
 // database", and its signed-in person into one of its staff (#215). Pages and actions call requireWorkspace() (require-workspace.ts), which uses this. A public
 // page's visitor has no staff session: they get the subdomain's workspace, through public-workspace.ts (#141).
-import { eq } from "drizzle-orm";
-import type { Db } from "@/db/client";
-import { workspaceDatabase, workspaceList } from "@/db/schema";
+import { and, eq, isNotNull } from "drizzle-orm";
+import type { MainDb } from "@/db/client";
+import { workspaceList } from "@/db/main-schema";
 import { settings } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { helpdeskAt } from "@/features/tenancy/old-subdomains";
@@ -52,17 +52,16 @@ export type OpenWorkspace = { id: string; slug: string; db: WorkspaceDb };
  * unfinished sign-up holds, which nobody has verified and so has no database. A subdomain that its workspace left in the last 90 days still finds it (#152), at its slug of the day.
  */
 export async function findWorkspace(
-  deps: { db: Db; workspaces: WorkspaceDirectory },
+  deps: { main: MainDb; workspaces: WorkspaceDirectory },
   subdomain: string,
   now = new Date(),
 ): Promise<OpenWorkspace | null> {
-  const current = await helpdeskAt(deps.db, subdomain, now);
+  const current = await helpdeskAt(deps.main, subdomain, now);
   if (!current) return null;
-  const [found] = await deps.db
+  const [found] = await deps.main
     .select({ id: workspaceList.id, slug: workspaceList.slug })
     .from(workspaceList)
-    .innerJoin(workspaceDatabase, eq(workspaceDatabase.workspaceId, workspaceList.id))
-    .where(eq(workspaceList.slug, current));
+    .where(and(eq(workspaceList.slug, current), isNotNull(workspaceList.databaseName)));
   return found ? { ...found, db: await deps.workspaces.open(found.id) } : null;
 }
 

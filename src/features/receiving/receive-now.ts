@@ -1,6 +1,6 @@
 import "server-only";
 import { after } from "next/server";
-import { getDb } from "@/db/client";
+import { getMainDb } from "@/db/client";
 import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
 import { sendReceipt } from "@/features/workspace-mail/workspace-mail";
 import { getWorkspaceDirectory } from "@/features/workspaces/directory";
@@ -8,7 +8,7 @@ import { createMailer, type IncomingEmail, type UndeliveredEmail } from "@/lib/m
 import { bounceLastReply, receiveBounce, type Bounced } from "./bounces";
 import { lastEmailOf, receiveEmail, type Received } from "./receiving";
 
-const deps = async () => ({ accounts: await getDb(), workspaces: await getWorkspaceDirectory() });
+const deps = async () => ({ main: await getMainDb(), workspaces: await getWorkspaceDirectory() });
 
 /** The Message-ID of ticket #number's last email, for the test page to answer (#149). */
 export const lastEmailNow = async (to: string[], number: number) => lastEmailOf(await deps(), to, number);

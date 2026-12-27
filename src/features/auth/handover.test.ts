@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb } from "@/db/client";
+import { createPgliteDb, createPgliteMainDb } from "@/db/client";
 import { session } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
 import { createAuth, type Auth } from "@/lib/auth";
@@ -19,11 +19,12 @@ let beta: { auth: Auth; db: WorkspaceDb };
 
 beforeEach(async () => {
   const accounts = await createPgliteDb("memory://");
-  const workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
+  const main = await createPgliteMainDb("memory://");
+  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
   const mailer = fileMailer(await mkdtemp(path.join(tmpdir(), "mail-")));
   const open = async (id: string, slug: string) => {
-    const db = await makeWorkspace({ accounts, workspaces }, { id, name: slug, slug }, [{ id: "u1", name: "priya", email: "priya@example.com" }]);
-    return { db, auth: createAuth(db, { accounts, workspaceId: id, mailer, nextjs: false }) };
+    const db = await makeWorkspace({ main, workspaces }, { id, name: slug, slug }, [{ id: "u1", name: "priya", email: "priya@example.com" }]);
+    return { db, auth: createAuth(db, { accounts, main, workspaceId: id, mailer, nextjs: false }) };
   };
   ({ db, auth } = await open("w1", "acme"));
   beta = await open("w2", "beta");

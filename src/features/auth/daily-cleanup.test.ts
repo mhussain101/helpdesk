@@ -7,8 +7,9 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
-import { emailsSentToAddress, organization, signingUpBrowser, unfinishedSignUp, verifiedStaffEmail, workspaceDatabase, workspaceList } from "@/db/schema";
+import { createPgliteDb, createPgliteMainDb, type Db, type MainDb } from "@/db/client";
+import { workspaceList } from "@/db/main-schema";
+import { emailsSentToAddress, signingUpBrowser, unfinishedSignUp, verifiedStaffEmail } from "@/db/schema";
 import { customer, heldMessage, message, session, signInEvent, ticket, ticketEvent, user as staffLogin } from "@/db/workspace-schema";
 import {
   createWorkspaceDirectory,
@@ -28,6 +29,7 @@ import { signIn } from "./sign-in";
 import { signUpOwner } from "./sign-up";
 
 let db: Db;
+let main: MainDb;
 let eu: ReturnType<typeof memoryServer>;
 let workspaces: WorkspaceDirectory;
 let emailDir: string;
@@ -42,15 +44,16 @@ const DAY = 24 * HOUR;
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
   db = await createPgliteDb("memory://");
+  main = await createPgliteMainDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
   eu = memoryServer();
-  workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu, uk: memoryServer() } });
+  workspaces = createWorkspaceDirectory({ main, servers: { eu, uk: memoryServer() } });
 });
 afterEach(() => vi.useRealTimers());
 
 const password = "correct-horse-1";
-const deps = () => ({ db, mailer });
+const deps = () => ({ db, main, mailer });
 
 async function signUp(email: string, workspaceAddress: string) {
   const result = await signUpOwner(deps(), { email, password, workspaceName: "Acme", workspaceAddress, timezone: "Europe/London", dataRegion: "eu" });
@@ -59,7 +62,7 @@ async function signUp(email: string, workspaceAddress: string) {
 }
 
 const newOwner = (email: string, workspaceAddress: string) =>
-  verifiedOwner({ accounts: db, workspaces, mailer }, { email, password, workspaceAddress });
+  verifiedOwner({ accounts: db, main, workspaces, mailer }, { email, password, workspaceAddress });
 
 /** Whether a new sign-up can take this workspace address. */
 async function addressIsFree(workspaceAddress: string): Promise<boolean> {
@@ -79,7 +82,7 @@ const rowsOf = async (signUpId: string, email: string) => ({
   signUps: await db.$count(unfinishedSignUp, eq(unfinishedSignUp.id, signUpId)),
   browsers: await db.$count(signingUpBrowser, eq(signingUpBrowser.signUpId, signUpId)),
   sent: await db.$count(emailsSentToAddress, eq(emailsSentToAddress.email, email)),
-  holds: await db.$count(workspaceList, eq(workspaceList.id, signUpId)),
+  holds: await main.$count(workspaceList, eq(workspaceList.id, signUpId)),
 });
 
 const none = { signUps: 0, browsers: 0, sent: 0, holds: 0 };
@@ -93,7 +96,7 @@ describe("an unfinished sign-up", () => {
     expect(await rowsOf(signUpId, email)).toMatchObject({ signUps: 1, browsers: 1, sent: 1, holds: 1 });
 
     at(7 * DAY + MINUTE);
-    expect(await deleteUnfinishedSignUps(db)).toBe(1);
+    expect(await deleteUnfinishedSignUps({ db, main })).toBe(1);
 
     expect(await rowsOf(signUpId, email)).toEqual(none);
     expect(await addressIsFree("acme")).toBe(true);
@@ -107,11 +110,11 @@ describe("an unfinished sign-up", () => {
     await resendFromHoldingPage(deps(), signUpId);
 
     at(7 * DAY - MINUTE);
-    expect(await deleteUnfinishedSignUps(db)).toBe(0);
+    expect(await deleteUnfinishedSignUps({ db, main })).toBe(0);
     expect(await rowsOf(signUpId, "priya@example.com")).toMatchObject({ signUps: 1, holds: 1 });
 
     at(7 * DAY + MINUTE);
-    expect(await deleteUnfinishedSignUps(db)).toBe(1);
+    expect(await deleteUnfinishedSignUps({ db, main })).toBe(1);
     expect(await rowsOf(signUpId, "priya@example.com")).toEqual(none);
     // The address it changed away from has no record of its emails left either.
     expect(await db.select().from(emailsSentToAddress)).toEqual([]);
@@ -120,8 +123,8 @@ describe("an unfinished sign-up", () => {
   it("is never deleted once verified, nor is its workspace", async () => {
     const { db: own } = await newOwner("priya@example.com", "acme");
     at(30 * DAY);
-    expect(await deleteUnfinishedSignUps(db)).toBe(0);
-    expect(await db.$count(workspaceList, eq(workspaceList.slug, "acme"))).toBe(1);
+    expect(await deleteUnfinishedSignUps({ db, main })).toBe(0);
+    expect(await main.$count(workspaceList, eq(workspaceList.slug, "acme"))).toBe(1);
     expect(await db.select({ email: verifiedStaffEmail.email }).from(verifiedStaffEmail)).toEqual([{ email: "priya@example.com" }]);
     expect(await own.select({ email: staffLogin.email }).from(staffLogin)).toEqual([{ email: "priya@example.com" }]);
   });
@@ -132,7 +135,7 @@ describe("an unfinished sign-up", () => {
     const { signUpId: late } = await signUp("late@example.com", "late");
 
     at(7 * DAY + MINUTE);
-    expect(await deleteUnfinishedSignUps(db)).toBe(1);
+    expect(await deleteUnfinishedSignUps({ db, main })).toBe(1);
     expect((await rowsOf(early, "early@example.com")).signUps).toBe(0);
     expect(await rowsOf(late, "late@example.com")).toMatchObject({ signUps: 1, holds: 1 });
   });
@@ -146,37 +149,34 @@ describe("two unfinished sign-ups with one email (#216)", () => {
     const { signUpId: second } = await signUp(email, "beta");
 
     at(7 * DAY + MINUTE);
-    expect(await deleteUnfinishedSignUps(db)).toBe(1);
+    expect(await deleteUnfinishedSignUps({ db, main })).toBe(1);
     expect(await rowsOf(first, email)).toMatchObject({ signUps: 0, holds: 0 });
     expect(await rowsOf(second, email)).toEqual({ signUps: 1, browsers: 1, sent: 1, holds: 1 });
 
     at(14 * DAY);
-    expect(await deleteUnfinishedSignUps(db)).toBe(1);
+    expect(await deleteUnfinishedSignUps({ db, main })).toBe(1);
     expect(await rowsOf(second, email)).toEqual(none);
   });
 });
 
 describe("a subdomain held with no sign-up behind it (#216)", () => {
-  const hold = (id: string) => db.insert(workspaceList).values({ id, slug: id, dataRegion: "eu", createdAt: new Date() });
+  const hold = (id: string) => main.insert(workspaceList).values({ id, slug: id, dataRegion: "eu", createdAt: new Date() });
 
   it("is let go after 8 days", async () => {
     await hold("half-way");
     at(8 * DAY - MINUTE);
-    await deleteUnfinishedSignUps(db);
-    expect(await db.$count(workspaceList)).toBe(1);
+    await deleteUnfinishedSignUps({ db, main });
+    expect(await main.$count(workspaceList)).toBe(1);
     at(8 * DAY + MINUTE);
-    await deleteUnfinishedSignUps(db);
+    await deleteUnfinishedSignUps({ db, main });
     expect(await addressIsFree("half-way")).toBe(true);
   });
 
-  it("is never one with a workspace: with its database, or from before each had its own", async () => {
-    await makeWorkspace({ accounts: db, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" });
-    await hold("w-old");
-    await db.insert(organization).values({ id: "w-old", slug: "w-old", name: "Old", dataRegion: "eu" });
+  it("is never one with a workspace", async () => {
+    await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" });
     at(100 * DAY);
-    await deleteUnfinishedSignUps(db);
-    expect((await db.select({ id: workspaceList.id }).from(workspaceList)).map((w) => w.id).sort()).toEqual(["w-acme", "w-old"]);
-    expect(await db.$count(workspaceDatabase)).toBe(1);
+    await deleteUnfinishedSignUps({ db, main });
+    expect(await main.select({ id: workspaceList.id }).from(workspaceList)).toEqual([{ id: "w-acme" }]);
   });
 });
 
@@ -187,7 +187,7 @@ describe("expired sessions", () => {
   const browser = new Headers({ "x-forwarded-for": "203.0.113.7", "user-agent": CHROME_MAC });
 
   const signInAt = (owner: VerifiedOwner) =>
-    signIn({ accounts: db, staffAuth: owner.auth, subdomain: owner.subdomain, headers: browser }, { email, password });
+    signIn({ accounts: db, main, staffAuth: owner.auth, subdomain: owner.subdomain, headers: browser }, { email, password });
   const idleRows = ({ db: own, userId }: VerifiedOwner) =>
     own.select().from(signInEvent).where(eq(signInEvent.userId, userId)).then((rows) => rows.filter((r) => r.event === "idle"));
 
@@ -239,7 +239,7 @@ describe("deleted tickets (#93)", () => {
 
   /** A new workspace's own database. Each is made a second after the last, so the job visits them in this order. */
   async function workspace(id: string, dataRegion: "eu" | "uk" = "eu"): Promise<WorkspaceDb> {
-    const opened = await makeWorkspace({ accounts: db, workspaces }, { id, name: id, slug: id, dataRegion });
+    const opened = await makeWorkspace({ main, workspaces }, { id, name: id, slug: id, dataRegion });
     vi.setSystemTime(Date.now() + 1000);
     return opened;
   }
@@ -274,7 +274,7 @@ describe("deleted tickets (#93)", () => {
     }
 
     at(30 * DAY + MINUTE);
-    expect(await runDailyCleanup({ db, workspaces })).toMatchObject({ erasedTickets: 2, failedWorkspaces: 0 });
+    expect(await runDailyCleanup({ db, main, workspaces })).toMatchObject({ erasedTickets: 2, failedWorkspaces: 0 });
     for (const [i, its] of own.entries()) {
       // Recent's message, and its "created" and "deleted" lines.
       expect(await left(its)).toEqual({ tickets: ["Recent"], messages: 1, events: 2, customers: 1 });
@@ -296,7 +296,7 @@ describe("deleted tickets (#93)", () => {
     at(7 * DAY);
     const now = Date.now();
     for (const its of own) await its.insert(heldMessage).values([held("Old", new Date(now)), held("Recent", new Date(now + DAY))]);
-    expect(await runDailyCleanup({ db, workspaces })).toMatchObject({ deletedHeldMessages: 2, failedWorkspaces: 0 });
+    expect(await runDailyCleanup({ db, main, workspaces })).toMatchObject({ deletedHeldMessages: 2, failedWorkspaces: 0 });
     for (const its of own) expect((await its.select().from(heldMessage)).map((row) => row.subject)).toEqual(["Recent"]);
   });
 
@@ -310,14 +310,14 @@ describe("deleted tickets (#93)", () => {
     const down = databaseNameFor("w-bolt");
     const server: DatabaseServer = { ...eu, open: (name) => (name === down ? Promise.reject(new Error("Neon is down")) : eu.open(name)) };
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const result = await runDailyCleanup({ db, workspaces: createWorkspaceDirectory({ accounts: db, servers: { eu: server } }) });
+    const result = await runDailyCleanup({ db, main, workspaces: createWorkspaceDirectory({ main, servers: { eu: server } }) });
 
     expect(result).toEqual({ deletedSignUps: 1, releasedSubdomains: 0, idleSignOuts: 0, erasedTickets: 2, deletedHeldMessages: 0, failedWorkspaces: 1 });
     expect((await Promise.all(own.map(left))).map((l) => l.tickets)).toEqual([[], ["Old"], []]);
     expect(error).toHaveBeenCalledExactlyOnceWith(expect.any(String), "w-bolt", expect.stringContaining("Neon is down"));
     error.mockRestore();
     // The next day's job gets the one that was missed.
-    expect(await runDailyCleanup({ db, workspaces })).toMatchObject({ erasedTickets: 1, failedWorkspaces: 0 });
+    expect(await runDailyCleanup({ db, main, workspaces })).toMatchObject({ erasedTickets: 1, failedWorkspaces: 0 });
   });
 });
 
@@ -326,11 +326,11 @@ describe("the daily cleanup", () => {
     await signUp("unfinished@example.com", "unfinished");
     // The same email's session at each of two workspaces, in two data regions (#215).
     for (const [workspaceAddress, dataRegion] of [["acme", "eu"], ["bolt", "uk"]]) {
-      const owner = await verifiedOwner({ accounts: db, workspaces, mailer }, { email: "priya@example.com", password, workspaceAddress, dataRegion });
+      const owner = await verifiedOwner({ accounts: db, main, workspaces, mailer }, { email: "priya@example.com", password, workspaceAddress, dataRegion });
       await owner.auth.api.signInEmail({ body: { email: "priya@example.com", password } });
     }
 
     at(7 * DAY + MINUTE);
-    expect(await runDailyCleanup({ db, workspaces })).toEqual({ deletedSignUps: 1, releasedSubdomains: 0, idleSignOuts: 2, erasedTickets: 0, deletedHeldMessages: 0, failedWorkspaces: 0 });
+    expect(await runDailyCleanup({ db, main, workspaces })).toEqual({ deletedSignUps: 1, releasedSubdomains: 0, idleSignOuts: 2, erasedTickets: 0, deletedHeldMessages: 0, failedWorkspaces: 0 });
   });
 });

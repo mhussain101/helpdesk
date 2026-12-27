@@ -2,8 +2,8 @@
 // passwords and sessions, a mail service that records what it is given, and a fake clock.
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
-import { workspaceList } from "@/db/schema";
+import { createPgliteDb, createPgliteMainDb, type Db, type MainDb } from "@/db/client";
+import { workspaceList } from "@/db/main-schema";
 import { account, user } from "@/db/workspace-schema";
 import { runDailyCleanup } from "@/features/auth/daily-cleanup";
 import { signIn } from "@/features/auth/sign-in";
@@ -20,6 +20,7 @@ import { changeSubdomain, newSubdomainError, sendSubdomainChanged, subdomainChan
 type Asking = Parameters<typeof changeSubdomain>[1];
 
 let db: Db;
+let main: MainDb;
 let workspaces: WorkspaceDirectory;
 /** Acme's own logins, and the unfinished sign-ups'. */
 let auth: Auth;
@@ -43,7 +44,7 @@ let priya: Asking;
 
 /** A verified owner of a workspace, and what these functions ask of them there. */
 async function owner(email: string, name: string, subdomain: string) {
-  const made = await verifiedOwner({ accounts: db, workspaces, mailer }, { email, password, workspaceName: name, workspaceAddress: subdomain });
+  const made = await verifiedOwner({ accounts: db, main, workspaces, mailer }, { email, password, workspaceName: name, workspaceAddress: subdomain });
   const asking: Asking = {
     staff: { id: made.userId, email, role: "owner", firstName: "Priya", surname: "Shah" },
     workspace: { id: made.workspaceId, name, timezone: "Europe/London" },
@@ -63,7 +64,8 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
   mails = [];
   db = await createPgliteDb("memory://");
-  workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu: memoryServer() } });
+  main = await createPgliteMainDb("memory://");
+  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
   const acme = await owner("priya@example.com", "Acme", "acme");
   auth = acme.auth;
   priya = acme.asking;
@@ -75,16 +77,16 @@ afterEach(() => {
 });
 
 const change = (values: Partial<ChangeSubdomainInput> = {}, who = priya, theirAuth = auth) =>
-  changeSubdomain({ auth: theirAuth, accounts: db, mailer }, who, { subdomain: "acme-help", password, ...values });
+  changeSubdomain({ auth: theirAuth, main, mailer }, who, { subdomain: "acme-help", password, ...values });
 
 const subdomainNow = async () =>
-  (await db.select({ slug: workspaceList.slug }).from(workspaceList).where(eq(workspaceList.id, priya.workspace.id)))[0].slug;
+  (await main.select({ slug: workspaceList.slug }).from(workspaceList).where(eq(workspaceList.id, priya.workspace.id)))[0].slug;
 
 /** Signs in as the action does at a subdomain: with the logins of the workspace that is there now, if any. */
 async function signInAt(subdomain: string, given: string) {
-  const found = await findWorkspace({ db, workspaces }, subdomain);
+  const found = await findWorkspace({ main, workspaces }, subdomain);
   const staffAuth = found?.slug === subdomain ? auth : null;
-  return signIn({ accounts: db, staffAuth, subdomain }, { email: "priya@example.com", password: given });
+  return signIn({ accounts: db, main, staffAuth, subdomain }, { email: "priya@example.com", password: given });
 }
 
 /** Signs in, and returns the request headers of the browser's new session. */
@@ -122,7 +124,7 @@ describe("a change of subdomain", () => {
   it.each(["admin", "agent", "member"])("isn't for a staff member whose role is %s", async (role) => {
     const agent = { ...priya, staff: { ...priya.staff, role } };
     expect(await change({}, agent)).toBeNull();
-    expect(await newSubdomainError(db, agent, "acme-help")).toBeNull();
+    expect(await newSubdomainError(main, agent, "acme-help")).toBeNull();
     expect(await subdomainNow()).toBe("acme");
   });
 });
@@ -140,11 +142,11 @@ describe("the new subdomain", () => {
     };
     for (const [subdomain, message] of Object.entries(refusals)) {
       expect(await change({ subdomain })).toEqual({ ok: false, fieldErrors: { subdomain: message } });
-      expect(await newSubdomainError(db, priya, subdomain)).toBe(message);
+      expect(await newSubdomainError(main, priya, subdomain)).toBe(message);
     }
-    expect(await newSubdomainError(db, priya, "acme-help")).toBeNull();
+    expect(await newSubdomainError(main, priya, "acme-help")).toBeNull();
     expect(await subdomainNow()).toBe("acme");
-    expect(await subdomainChangeableOn(db, priya)).toBeNull();
+    expect(await subdomainChangeableOn(main, priya)).toBeNull();
   });
 
   it("is taken for the loser when two workspaces want it at the same moment", async () => {
@@ -192,21 +194,21 @@ describe("the limit of 2 changes in any 30 days", () => {
   it("refuses the third, a switch back included, until the oldest of the two is 30 days old", async () => {
     expect(await change()).toMatchObject({ ok: true });
     day(10);
-    expect(await subdomainChangeableOn(db, priya)).toBeNull();
+    expect(await subdomainChangeableOn(main, priya)).toBeNull();
     expect(await change({ subdomain: "acme" })).toMatchObject({ ok: true });
 
     // 24 December and 30 days.
     day(29);
-    expect(await subdomainChangeableOn(db, priya)).toBe("23 Jan 2027");
+    expect(await subdomainChangeableOn(main, priya)).toBe("23 Jan 2027");
     // Before anything else: a wrong password here isn't a try.
     expect(await change({ subdomain: "acme-3", password: wrong })).toEqual({ ok: false, changeableOn: "23 Jan 2027" });
     expect(await subdomainNow()).toBe("acme");
 
     day(30);
-    expect(await subdomainChangeableOn(db, priya)).toBeNull();
+    expect(await subdomainChangeableOn(main, priya)).toBeNull();
     expect(await change({ subdomain: "acme-3" })).toMatchObject({ ok: true });
     // The two are now of day 10 and day 30.
-    expect(await subdomainChangeableOn(db, priya)).toBe("2 Feb 2027");
+    expect(await subdomainChangeableOn(main, priya)).toBe("2 Feb 2027");
   });
 
   it("holds for two changes at the same moment", async () => {
@@ -220,7 +222,7 @@ describe("the limit of 2 changes in any 30 days", () => {
 describe("the old subdomain", () => {
   const signUpAt = (subdomain: string) =>
     signUpOwner(
-      { db, mailer },
+      { db, main, mailer },
       { email: `new-${subdomain}@example.com`, password, workspaceName: "New", workspaceAddress: subdomain, timezone: "Europe/London", dataRegion: "eu" },
     );
 
@@ -228,16 +230,16 @@ describe("the old subdomain", () => {
     await change();
     day(20);
     await change({ subdomain: "acme-3" });
-    expect(await helpdeskAt(db, "acme")).toBe("acme-3");
-    expect(await helpdeskAt(db, "acme-help")).toBe("acme-3");
-    expect(await helpdeskAt(db, "acme-3")).toBe("acme-3");
+    expect(await helpdeskAt(main, "acme")).toBe("acme-3");
+    expect(await helpdeskAt(main, "acme-help")).toBe("acme-3");
+    expect(await helpdeskAt(main, "acme-3")).toBe("acme-3");
 
     day(89.9);
-    expect(await helpdeskAt(db, "acme")).toBe("acme-3");
+    expect(await helpdeskAt(main, "acme")).toBe("acme-3");
     day(90);
-    expect(await helpdeskAt(db, "acme")).toBeNull();
+    expect(await helpdeskAt(main, "acme")).toBeNull();
     // Its own 90 days count from when it was left.
-    expect(await helpdeskAt(db, "acme-help")).toBe("acme-3");
+    expect(await helpdeskAt(main, "acme-help")).toBe("acme-3");
   });
 
   it("is nobody else's to take for 90 days, by a sign-up or a change, and its own workspace's all along", async () => {
@@ -246,29 +248,29 @@ describe("the old subdomain", () => {
     day(89.9);
     expect(await signUpAt("acme")).toEqual({ ok: false, fieldErrors: { workspaceAddress: "That subdomain is taken" } });
     expect(await change({ subdomain: "acme" }, bo.asking, bo.auth)).toEqual({ ok: false, fieldErrors: { subdomain: "That subdomain is taken" } });
-    expect(await newSubdomainError(db, priya, "acme")).toBeNull();
+    expect(await newSubdomainError(main, priya, "acme")).toBeNull();
 
     day(90);
     expect(await signUpAt("acme")).toMatchObject({ ok: true });
-    expect(await helpdeskAt(db, "acme")).toBe("acme");
-    expect(await newSubdomainError(db, priya, "acme")).toBe("That subdomain is taken");
+    expect(await helpdeskAt(main, "acme")).toBe("acme");
+    expect(await newSubdomainError(main, priya, "acme")).toBe("That subdomain is taken");
   });
 
   it("is the workspace's own again after a switch back, and the one left behind leads there", async () => {
     await change();
     day(1);
     await change({ subdomain: "acme" });
-    expect(await helpdeskAt(db, "acme")).toBe("acme");
-    expect(await helpdeskAt(db, "acme-help")).toBe("acme");
+    expect(await helpdeskAt(main, "acme")).toBe("acme");
+    expect(await helpdeskAt(main, "acme-help")).toBe("acme");
   });
 
   it("is released by the daily job after 90 days", async () => {
     await change();
     day(89.9);
-    expect(await runDailyCleanup({ db, workspaces })).toMatchObject({ releasedSubdomains: 0 });
+    expect(await runDailyCleanup({ db, main, workspaces })).toMatchObject({ releasedSubdomains: 0 });
     day(90);
-    expect(await runDailyCleanup({ db, workspaces })).toMatchObject({ releasedSubdomains: 1 });
-    expect(await runDailyCleanup({ db, workspaces })).toMatchObject({ releasedSubdomains: 0 });
+    expect(await runDailyCleanup({ db, main, workspaces })).toMatchObject({ releasedSubdomains: 1 });
+    expect(await runDailyCleanup({ db, main, workspaces })).toMatchObject({ releasedSubdomains: 0 });
   });
 });
 

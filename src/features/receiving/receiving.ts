@@ -5,7 +5,7 @@
 // address no workspace has is dropped with no answer, so nobody can use ChatNow to send mail to forged senders.
 import { createHash } from "node:crypto";
 import { and, count, desc, eq, gt, isNotNull, notExists, sql } from "drizzle-orm";
-import type { Db } from "@/db/client";
+import type { MainDb } from "@/db/client";
 import { customer, heldMessage, message, outgoingEmail, ticket, type HELD_REASONS, type HeldEmail, user } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { NAME_MAX, suspendedSender } from "@/features/customers/customers";
@@ -45,8 +45,8 @@ const RE = /^(?:(?:re|aw|sv|antw)\s*:\s*)+/i;
 /** "Fwd:", likewise: what it quotes is what its sender wants to show. */
 const FORWARD = /^(?:fwd?|wg|tr|rv|vb|doorst|enc)\s*:/i;
 
-/** accounts: the shared database, which knows which workspace has a subdomain. */
-export type ReceivingDeps = { accounts: Db; workspaces: WorkspaceDirectory };
+/** main: the main database, which knows which workspace has a subdomain. */
+export type ReceivingDeps = { main: MainDb; workspaces: WorkspaceDirectory };
 
 export type EmailHeldReason = Exclude<(typeof HELD_REASONS)[number], "unconfirmed">;
 
@@ -70,11 +70,11 @@ export async function receiveEmail(deps: ReceivingDeps, email: IncomingEmail, no
   if (!from) return [];
   const received: Received[] = [];
   for (const subdomain of new Set(email.to.map(subdomainOfAddress))) {
-    const found = subdomain && (await findPublicWorkspace({ db: deps.accounts, workspaces: deps.workspaces }, subdomain, now));
+    const found = subdomain && (await findPublicWorkspace(deps, subdomain, now));
     // One sent to a workspace's old and new address alike (#152) is one email.
     if (!found || received.some(({ workspace }) => workspace.id === found.workspace.id)) continue;
     const { db } = found;
-    const reason = await reasonOf(deps.accounts, found, email, from, now);
+    const reason = await reasonOf(deps.main, found, email, from, now);
     received.push({ workspace: found.workspace, db, ...(await take(db, email, from, reason, now)) });
   }
   return received;
@@ -82,7 +82,7 @@ export async function receiveEmail(deps: ReceivingDeps, email: IncomingEmail, no
 
 /** Why the email is held, the first reason that applies, but for the last two, which take() finds in its transaction: a suspended customer, and too many from its sender. */
 async function reasonOf(
-  accounts: Db,
+  main: MainDb,
   { workspace, db }: PublicWorkspace,
   email: IncomingEmail,
   from: Sender,
@@ -90,7 +90,7 @@ async function reasonOf(
 ): Promise<EmailHeldReason | null> {
   if (email.automatic) return email.automatic;
   const sentFrom = subdomainOfAddress(from.address);
-  if (sentFrom && (await helpdeskAt(accounts, sentFrom, now)) === workspace.slug) return "own_address";
+  if (sentFrom && (await helpdeskAt(main, sentFrom, now)) === workspace.slug) return "own_address";
   const [staff] = await db
     .select({ id: user.id })
     .from(user)
@@ -213,7 +213,7 @@ function namedIn({ answers, subject }: HeldEmail): Answering {
 export async function lastEmailOf(deps: ReceivingDeps, to: string[], number: number): Promise<string[]> {
   const last: string[] = [];
   for (const subdomain of new Set(to.map(subdomainOfAddress))) {
-    const found = subdomain && (await findPublicWorkspace({ db: deps.accounts, workspaces: deps.workspaces }, subdomain));
+    const found = subdomain && (await findPublicWorkspace(deps, subdomain));
     if (!found) continue;
     const { db } = found;
     const [received] = await db

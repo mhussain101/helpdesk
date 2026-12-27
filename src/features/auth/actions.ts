@@ -2,7 +2,7 @@
 
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getDb } from "@/db/client";
+import { getDb, getMainDb } from "@/db/client";
 import { getStaffAuth, requestIp } from "@/lib/auth";
 import { afterSignIn, ticketAsked } from "./after-sign-in";
 import { requestPasswordReset, resetPassword } from "./password-reset";
@@ -37,7 +37,7 @@ export async function signUpAction(_prev: SignUpState, formData: FormData): Prom
     dataRegion: String(formData.get("dataRegion") ?? ""),
   };
   const result = await signUpOwner(
-    { db: await getDb(), mailer: createMailer() },
+    { db: await getDb(), main: await getMainDb(), mailer: createMailer() },
     { ...values, password: String(formData.get("password") ?? "") },
   );
   if (!result.ok) return { fieldErrors: result.fieldErrors, values };
@@ -60,7 +60,7 @@ async function toHoldingPage({ email, pendingSecret }: { email: string; pendingS
 export async function checkAddressAction(address: string): Promise<{ error: string | null }> {
   const problem = checkAddress(address);
   if (problem) return { error: problem };
-  return { error: (await addressAvailability(await getDb(), address)) === "taken" ? TAKEN : null };
+  return { error: (await addressAvailability(await getMainDb(), address)) === "taken" ? TAKEN : null };
 }
 
 export type SignInState = { error: string | null; locked?: boolean; tooManyTries?: boolean; email: string };
@@ -74,13 +74,13 @@ export async function signInAction(_prev: SignInState, formData: FormData): Prom
   const site = await currentSite();
   if (site.kind !== "workspace") redirect("/sign-in");
   // The workspace moved while this page was open (#152): on to its sign-in page, rather than a wrong password.
-  const accounts = await getDb();
-  const current = await helpdeskAt(accounts, site.subdomain);
+  const main = await getMainDb();
+  const current = await helpdeskAt(main, site.subdomain);
   if (current && current !== site.subdomain) return openSignIn(current, { email, ...(ticket && { ticket }) });
   const workspace = await staffWorkspaceHere();
   const staffAuth = workspace && (await getStaffAuth(workspace));
   const result = await signIn(
-    { accounts, staffAuth, subdomain: site.subdomain, headers: await headers() },
+    { accounts: await getDb(), main, staffAuth, subdomain: site.subdomain, headers: await headers() },
     { email, password },
   );
   if (!result.ok) {
@@ -100,7 +100,7 @@ export type ChooseSubdomainState = { subdomain: string; error?: string };
 export async function chooseSubdomainAction(_prev: ChooseSubdomainState, formData: FormData): Promise<ChooseSubdomainState> {
   const subdomain = String(formData.get("subdomain") ?? "").trim().toLowerCase();
   const email = String(formData.get("email") ?? "").trim();
-  if (!(await helpdeskExists(await getDb(), subdomain))) return { subdomain, error: NO_HELPDESK };
+  if (!(await helpdeskExists(await getMainDb(), subdomain))) return { subdomain, error: NO_HELPDESK };
   const ticket = ticketAsked(formData.get("ticket"));
   return openSignIn(subdomain, { ...(email && { email }), ...(ticket && { ticket }) });
 }
@@ -181,7 +181,7 @@ export type SubdomainReminderState = { email: string; answered?: boolean; error?
 export async function subdomainReminderAction(_prev: SubdomainReminderState, formData: FormData): Promise<SubdomainReminderState> {
   const email = String(formData.get("email") ?? "");
   const result = await sendSubdomainReminder(
-    { db: await getDb(), mailer: createMailer(), ip: requestIp(await headers()) },
+    { db: await getDb(), main: await getMainDb(), mailer: createMailer(), ip: requestIp(await headers()) },
     { email },
   );
   if (result.ok) return { email, answered: true };

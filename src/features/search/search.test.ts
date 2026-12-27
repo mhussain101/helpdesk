@@ -1,8 +1,8 @@
-// Search (#91, TKT-08, baseline §1d) against real Postgres: PGlite in memory for the accounts database and for each
+// Search (#91, TKT-08, baseline §1d) against real Postgres: PGlite in memory for the main database and for each
 // workspace's own database, as the app makes them (ADR-0002). No mocks.
 import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDb } from "@/db/client";
+import { createPgliteMainDb } from "@/db/client";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
 import { addCustomer } from "@/features/customers/customers";
 import { addMessage, changeTicket, createTicket, deleteTicket, restoreTicket } from "@/features/tickets/tickets";
@@ -14,10 +14,10 @@ let bolt: WorkspaceDb;
 
 // Starting databases is the slow part, so the two workspaces are opened once and emptied before each test.
 beforeAll(async () => {
-  const accounts = await createPgliteDb("memory://");
-  const workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
-  acme = await makeWorkspace({ accounts, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" });
-  bolt = await makeWorkspace({ accounts, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
+  const main = await createPgliteMainDb("memory://");
+  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" });
+  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
 });
 
 beforeEach(async () => {

@@ -5,8 +5,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { and, eq, gt } from "drizzle-orm";
-import type { Db } from "@/db/client";
-import { signingUpBrowser, unfinishedSignUp, workspaceList } from "@/db/schema";
+import type { Db, MainDb } from "@/db/client";
+import { workspaceList } from "@/db/main-schema";
+import { signingUpBrowser, unfinishedSignUp } from "@/db/schema";
 import { deployment } from "@/features/tenancy/site";
 import type { Mail, Mailer } from "@/lib/mailer";
 
@@ -60,17 +61,18 @@ export async function signUpOfBrowser(db: Db, secret: string | undefined): Promi
  * The unfinished sign-up that holds this subdomain, if the email and password are its own; else null. Always one password's
  * work, so the time taken doesn't tell a wrong email from a wrong password (#104).
  */
-export async function signUpFor(db: Db, subdomain: string, { email, password }: { email: string; password: string }): Promise<UnfinishedSignUp | null> {
-  const [found] = await db
-    .select({ signUp: unfinishedSignUp })
-    .from(unfinishedSignUp)
-    .innerJoin(workspaceList, eq(workspaceList.id, unfinishedSignUp.id))
-    .where(and(eq(workspaceList.slug, subdomain), eq(unfinishedSignUp.email, email)));
-  if (!found) {
+export async function signUpFor(
+  { db, main }: { db: Db; main: MainDb },
+  subdomain: string,
+  { email, password }: { email: string; password: string },
+): Promise<UnfinishedSignUp | null> {
+  const [held] = await main.select({ id: workspaceList.id }).from(workspaceList).where(eq(workspaceList.slug, subdomain));
+  const signUp = held && (await findSignUp(db, held.id));
+  if (signUp?.email !== email) {
     await hashPassword(password);
     return null;
   }
-  return (await verifyPassword({ hash: found.signUp.passwordHash, password })) ? found.signUp : null;
+  return (await verifyPassword({ hash: signUp.passwordHash, password })) ? signUp : null;
 }
 
 // Its link.

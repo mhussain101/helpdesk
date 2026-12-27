@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { getDb } from "@/db/client";
+import { getMainDb } from "@/db/client";
 import { addressDomain } from "@/features/auth/address-availability";
 import { ticketAsked } from "@/features/auth/after-sign-in";
 import { currentSite, helpdeskExists } from "@/features/tenancy/current-site";
@@ -39,7 +39,7 @@ async function SignIn({ searchParams }: { searchParams: Search }) {
     error === "not-set-up" ? "We couldn't set up your helpdesk just now. Open the link in your email again in a few minutes." : undefined;
   const site = await currentSite();
   if (site.kind === "root") return <SubdomainForm domain={addressDomain()} email={email ?? ""} ticket={ticket} notice={notice} problem={problem} />;
-  if (!(await helpdeskExists(await getDb(), site.subdomain))) redirect("/no-helpdesk");
+  if (!(await helpdeskExists(await getMainDb(), site.subdomain))) redirect("/no-helpdesk");
   // Straight after a change of subdomain (#152), which signed everyone out.
   const movedNotice = moved === "1" ? `Your subdomain is now ${site.subdomain}. Sign in to carry on.` : undefined;
   return <SignInForm email={email ?? ""} ticket={ticket} notice={movedNotice ?? notice} problem={problem} preview={deployment().preview} />;

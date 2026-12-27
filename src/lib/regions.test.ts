@@ -8,8 +8,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SignUpForm } from "@/app/sign-up/sign-up-form";
-import { createPgliteDb } from "@/db/client";
-import { workspaceDatabase } from "@/db/schema";
+import { createPgliteDb, createPgliteMainDb } from "@/db/client";
+
+import { workspaceList } from "@/db/main-schema";
 import { createWorkspaceDirectory, serversFromEnv } from "@/db/workspaces";
 import { signUpOwner } from "@/features/auth/sign-up";
 import { verifyLink } from "@/features/auth/verification";
@@ -96,25 +97,26 @@ describe("a third region added to the list", () => {
     const cwd = mkdtempSync(path.join(tmpdir(), "regions-"));
     const emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
     const db = await createPgliteDb("memory://");
+    const main = await createPgliteMainDb("memory://");
     const mailer = fileMailer(emailDir);
-    const workspaces = createWorkspaceDirectory({ accounts: db, servers: serversFromEnv({}, cwd) });
+    const workspaces = createWorkspaceDirectory({ main, servers: serversFromEnv({}, cwd) });
     const result = await signUpOwner(
-      { db, mailer },
+      { db, main, mailer },
       { email: "sam@example.com", password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "America/New_York", dataRegion: "us" },
     );
     if (!result.ok) throw new Error("sign-up failed");
     const [mail] = await readCapturedEmails(emailDir);
     const token = new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
-    await verifyLink({ db, workspaces }, { token, secret: result.pendingSecret });
+    await verifyLink({ db, main, workspaces }, { token, secret: result.pendingSecret });
 
-    const [row] = await db.select().from(workspaceDatabase);
-    expect(row.region).toBe("us");
+    const [row] = await main.select().from(workspaceList);
+    expect(row.dataRegion).toBe("us");
     expect(readdirSync(path.join(cwd, ".data"))).toEqual(["workspaces-us"]);
     expect(readdirSync(path.join(cwd, ".data", "workspaces-us"))).toEqual([row.databaseName]);
   });
 
   it("stops a deploy that has no connection for it, naming the setting", () => {
-    const env = { VERCEL: "1", DATABASE_URL: "postgresql://a:b@frankfurt.example/db", UK_DATABASE_URL: "postgresql://a:b@london.example/db" };
+    const env = { VERCEL: "1", DATABASE_URL: "postgresql://a:b@main.example/db", EU_DATABASE_URL: "postgresql://a:b@frankfurt.example/db", UK_DATABASE_URL: "postgresql://a:b@london.example/db" };
     expect(Object.keys(serversFromEnv(env))).toEqual(["eu", "uk"]);
     REGIONS.push(third);
     expect(() => serversFromEnv(env)).toThrow(/^US_DATABASE_URL is not set/);
@@ -125,18 +127,12 @@ describe("a third region added to the list", () => {
 
 describe("no region is hard-coded", () => {
   const root = path.resolve(import.meta.dirname, "../..");
-  // The accounts database is reached with the same setting as EU's workspaces until #218 gives EU's its own name.
-  const ACCOUNTS_SETTING = "DATABASE_URL";
-  const readsAccountsSetting = ["src/db/client.ts", "src/db/workspaces.ts", "scripts/migrate.mts"];
-
   /** What a source file says of a region: its code in quotes or as a key, its label, its settings or its folder. */
-  function named(file: string, text: string): string[] {
+  function named(text: string): string[] {
     return REGIONS.flatMap(({ code, label, connection, folder }) => [
       ...(new RegExp(`(["'\`])${code}\\1|(?<![\\w.-])${code}\\s*:`).test(text) ? [code] : []),
       ...(text.includes(label) ? [label] : []),
-      ...[connection.url, connection.unpooled].filter(
-        (setting) => new RegExp(`\\b${setting}\\b`).test(text) && !(setting === ACCOUNTS_SETTING && readsAccountsSetting.includes(file)),
-      ),
+      ...[connection.url, connection.unpooled].filter((setting) => new RegExp(`\\b${setting}\\b`).test(text)),
       ...(new RegExp(`(["'\`])${folder}\\1|\\.data/${folder}(?![\\w-])`).test(text) ? [folder] : []),
     ]);
   }
@@ -146,14 +142,14 @@ describe("no region is hard-coded", () => {
       .flatMap((dir) => readdirSync(path.join(root, dir), { recursive: true, encoding: "utf8" }).map((file) => path.posix.join(dir, file)))
       .filter((file) => /\.(ts|tsx|mts|mjs|js|sh)$/.test(file) && !/\.test\.\w+$/.test(file) && file !== "src/lib/regions.ts");
     expect(files.length).toBeGreaterThan(100);
-    const found = files.map((file) => [file, named(file, readFileSync(path.join(root, file), "utf8"))] as const).filter(([, names]) => names.length > 0);
+    const found = files.map((file) => [file, named(readFileSync(path.join(root, file), "utf8"))] as const).filter(([, names]) => names.length > 0);
     expect(found).toEqual([]);
   });
 
   it("is a check that notices each way of naming one", () => {
-    for (const text of ['region === "uk"', "{ uk: server }", "UK (London)", "env.UK_DATABASE_URL", "env.UK_DATABASE_URL_UNPOOLED", "in .data/workspaces-uk.", '"workspaces-uk"', "env.DATABASE_URL"]) {
-      expect(named("src/app/page.tsx", text), text).not.toEqual([]);
+    for (const text of ['region === "uk"', "{ uk: server }", "UK (London)", "env.UK_DATABASE_URL", "env.UK_DATABASE_URL_UNPOOLED", "in .data/workspaces-uk.", '"workspaces-uk"', "env.EU_DATABASE_URL"]) {
+      expect(named(text), text).not.toEqual([]);
     }
-    expect(named("src/app/page.tsx", 'hotmail.co.uk, "Europe/London", @/features/workspaces/workspaces')).toEqual([]);
+    expect(named('hotmail.co.uk, "Europe/London", @/features/workspaces/workspaces')).toEqual([]);
   });
 });

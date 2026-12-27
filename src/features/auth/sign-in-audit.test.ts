@@ -5,7 +5,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, type Db } from "@/db/client";
+import { createPgliteDb, createPgliteMainDb, type Db, type MainDb } from "@/db/client";
 import { account, signInEvent, user } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { createAuth, type Auth } from "@/lib/auth";
@@ -20,6 +20,7 @@ import { takeHandover } from "./handover";
 import { verifyLink } from "./verification";
 
 let db: Db;
+let main: MainDb;
 /** The logins and the database of the workspace signed in at. */
 let auth: Auth;
 let own: WorkspaceDb;
@@ -35,9 +36,10 @@ const HOUR = 60 * MINUTE;
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
   db = await createPgliteDb("memory://");
+  main = await createPgliteMainDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
-  workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu: memoryServer() } });
+  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -55,12 +57,12 @@ const allRows = () => own.select().from(signInEvent);
 
 /** A verified owner of their own workspace. The first one's is where the sign-ins below happen, unless they say otherwise. */
 async function newOwner(who = email): Promise<VerifiedOwner> {
-  const made = await verifiedOwner({ accounts: db, workspaces, mailer }, { email: who, password });
+  const made = await verifiedOwner({ accounts: db, main, workspaces, mailer }, { email: who, password });
   if (who === email) ({ auth, db: own } = made);
   return made;
 }
 const signIn = ({ headers }: { headers: Headers }, input: { email: string; password: string }) =>
-  signInAt({ accounts: db, staffAuth: auth, subdomain: "priya", headers }, input);
+  signInAt({ accounts: db, main, staffAuth: auth, subdomain: "priya", headers }, input);
 
 describe("signing in with the right password", () => {
   it("writes Signed in with its time, IP address and browser", async () => {
@@ -186,7 +188,7 @@ describe("a password reset", () => {
 describe("the verification link", () => {
   it("writes Signed in when it signs in the browser that signed up, with that browser's IP address", async () => {
     const result = await signUpOwner(
-      { db, mailer },
+      { db, main, mailer },
       { email, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" },
     );
     if (!result.ok) throw new Error("sign-up failed");
@@ -194,13 +196,13 @@ describe("the verification link", () => {
     const token = new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
     at(3 * MINUTE);
     const verified = await verifyLink(
-      { db, workspaces, headers: browserAt("203.0.113.7") },
+      { db, main, workspaces, headers: browserAt("203.0.113.7") },
       { token, secret: result.pendingSecret },
     );
     expect(verified.status).toBe("hand-over");
     // The session opens at the subdomain, through the hand-over (#78).
     own = await workspaces.open(result.workspaceId);
-    auth = createAuth(own, { accounts: db, workspaceId: result.workspaceId, mailer, nextjs: false });
+    auth = createAuth(own, { accounts: db, main, workspaceId: result.workspaceId, mailer, nextjs: false });
     const handover = verified.status === "hand-over" ? verified.handover : "";
     expect(await takeHandover({ auth, db: own, headers: browserAt("203.0.113.7") }, { token: handover })).toBe(true);
 
@@ -253,7 +255,7 @@ describe("Your recent sign-ins", () => {
     const [hers] = await own.select().from(account);
     await own.insert(user).values({ id: "u-sam", name: "Sam", email: "sam@example.com", emailVerified: true, role: "member" });
     await own.insert(account).values({ ...hers, id: "a-sam", accountId: "u-sam", userId: "u-sam" });
-    const elsewhere = await verifiedOwner({ accounts: db, workspaces, mailer }, { email, password, workspaceAddress: "elsewhere" });
+    const elsewhere = await verifiedOwner({ accounts: db, main, workspaces, mailer }, { email, password, workspaceAddress: "elsewhere" });
     await elsewhere.auth.api.signInEmail({ body: { email, password }, headers: browserAt("192.0.2.77") });
     for (let i = 1; i <= 12; i++) {
       at(i * MINUTE);

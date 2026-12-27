@@ -1,4 +1,4 @@
-import { getDb } from "@/db/client";
+import { getDb, getMainDb } from "@/db/client";
 import { isCronRequest, runDailyCleanup } from "@/features/auth/daily-cleanup";
 import { sendLateConfirmEmails } from "@/features/web-form/requests";
 import { getWorkspaceDirectory } from "@/features/workspaces/directory";
@@ -10,8 +10,8 @@ import { createMailer } from "@/lib/mailer";
 // Last, it sends the web form's confirm emails that couldn't go when their request was sent (#144).
 export async function GET(request: Request) {
   if (!isCronRequest(request, process.env.CRON_SECRET)) return new Response("Unauthorized", { status: 401 });
-  const [db, workspaces] = [await getDb(), await getWorkspaceDirectory()];
-  const result = await runDailyCleanup({ db, workspaces });
-  const lateEmails = await sendLateConfirmEmails({ accounts: db, workspaces, mailer: createMailer() });
+  const [db, main, workspaces] = [await getDb(), await getMainDb(), await getWorkspaceDirectory()];
+  const result = await runDailyCleanup({ db, main, workspaces });
+  const lateEmails = await sendLateConfirmEmails({ main, workspaces, mailer: createMailer() });
   return Response.json({ ...result, lateEmails }, { status: result.failedWorkspaces > 0 ? 500 : 200 });
 }
