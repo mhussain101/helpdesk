@@ -3,7 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { eq } from "drizzle-orm";
-import { getDb } from "@/db/client";
+import { getRegionDb } from "@/db/client";
 import { user as staffLogin } from "@/db/workspace-schema";
 import { getOnboarding, onboardingPath } from "@/features/onboarding/onboarding";
 import { staffWorkspaceHere } from "@/features/workspaces/staff-workspace";
@@ -11,7 +11,7 @@ import type { OpenWorkspace } from "@/features/workspaces/workspaces";
 import { getStaffAuth } from "@/lib/auth";
 import { signInPath } from "./after-sign-in";
 import { changeEmailOffer, type ChangeEmailOffer } from "./change-email";
-import { forgetBrowser, signUpOfBrowser, type UnfinishedSignUp } from "./unfinished-sign-ups";
+import { forgetBrowser, signUpOfBrowser, type SignUpInRegion } from "./unfinished-sign-ups";
 import { getResendStatus, type ResendStatus } from "./verification-email";
 import { PENDING_COOKIE, holdingPageView, type HoldingPageView } from "./verification";
 
@@ -86,9 +86,9 @@ export async function holdingPageForRequest(emailParam: string | undefined): Pro
  * The unfinished sign-up this browser waits on, whose email it may ask for again or change: it signed up here, or signed in
  * at the subdomain it holds. Null for anyone else, who must sign in first.
  */
-export async function waitingSignUp(): Promise<UnfinishedSignUp | null> {
+export async function waitingSignUp(): Promise<SignUpInRegion | null> {
   await connection();
-  return signUpOfBrowser(await getDb(), (await cookies()).get(PENDING_COOKIE)?.value);
+  return signUpOfBrowser(getRegionDb, (await cookies()).get(PENDING_COOKIE)?.value);
 }
 
 /** Signs this browser out: of the workspace at this subdomain, and of the holding page of an unfinished sign-up. */
@@ -98,14 +98,14 @@ export async function signOutHere(): Promise<void> {
   if (workspace) await (await getStaffAuth(workspace)).api.signOut({ headers: requestHeaders }).catch(() => undefined);
   const jar = await cookies();
   const waiting = jar.get(PENDING_COOKIE)?.value;
-  if (waiting) await forgetBrowser(await getDb(), waiting);
+  if (waiting) await forgetBrowser(getRegionDb, waiting);
   jar.delete(PENDING_COOKIE);
 }
 
 /** Whether "Send the email again" is available to this request, or null when it isn't offered. */
 export async function resendStatusForRequest(): Promise<ResendStatus | null> {
   const signUp = await waitingSignUp();
-  return signUp ? getResendStatus(await getDb(), signUp.email) : null;
+  return signUp ? getResendStatus(await getRegionDb(signUp.region), signUp.email) : null;
 }
 
 /** Whether this request is offered "Change email address" (#42). */

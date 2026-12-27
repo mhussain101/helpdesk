@@ -44,8 +44,8 @@ export async function openStaffWorkspace(user: {
   return { staff, workspace: { id, name, slug, timezone, senderName, poweredByOnEmails }, db };
 }
 
-/** A workspace with its own database, and no other's. */
-export type OpenWorkspace = { id: string; slug: string; db: WorkspaceDb };
+/** A workspace with its own database, and no other's. region: its data region's code. */
+export type OpenWorkspace = { id: string; slug: string; region: string; db: WorkspaceDb };
 
 /**
  * The workspace a subdomain belongs to, in its own database. Null when no workspace has it, and for one an
@@ -59,7 +59,7 @@ export async function findWorkspace(
   const current = await helpdeskAt(deps.main, subdomain, now);
   if (!current) return null;
   const [found] = await deps.main
-    .select({ id: workspaceList.id, slug: workspaceList.slug })
+    .select({ id: workspaceList.id, slug: workspaceList.slug, region: workspaceList.dataRegion })
     .from(workspaceList)
     .where(and(eq(workspaceList.slug, current), isNotNull(workspaceList.databaseName)));
   return found ? { ...found, db: await deps.workspaces.open(found.id) } : null;
@@ -67,6 +67,8 @@ export async function findWorkspace(
 
 export type PublicWorkspace = {
   workspace: MailingWorkspace & { id: string };
+  /** Its data region's code. */
+  region: string;
   /** This workspace's own database, and no other. */
   db: WorkspaceDb;
 };
@@ -75,7 +77,7 @@ export type PublicWorkspace = {
 export async function findPublicWorkspace(...asked: Parameters<typeof findWorkspace>): Promise<PublicWorkspace | null> {
   const found = await findWorkspace(...asked);
   if (!found) return null;
-  const { id, slug, db } = found;
+  const { id, slug, region, db } = found;
   const { name, senderName, poweredByOnEmails } = await settingsOf(db);
-  return { workspace: { id, slug, name, senderName, poweredByOnEmails }, db };
+  return { workspace: { id, slug, name, senderName, poweredByOnEmails }, region, db };
 }

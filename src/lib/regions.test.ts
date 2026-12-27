@@ -8,13 +8,15 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SignUpForm } from "@/app/sign-up/sign-up-form";
-import { createPgliteDb, createPgliteMainDb } from "@/db/client";
+import { createPgliteMainDb } from "@/db/client";
 
 import { workspaceList } from "@/db/main-schema";
 import { createWorkspaceDirectory, serversFromEnv } from "@/db/workspaces";
 import { signUpOwner } from "@/features/auth/sign-up";
 import { verifyLink } from "@/features/auth/verification";
 import { readCapturedEmails } from "./captured-emails";
+import { memoryRegionDbs } from "@/test/region-dbs";
+import { linkIn } from "@/test/workspaces";
 import { fileMailer } from "./mailer";
 import { isRegion, REGIONS, regionLabel, suggestedRegion, type Region } from "./regions";
 
@@ -96,18 +98,17 @@ describe("a third region added to the list", () => {
 
     const cwd = mkdtempSync(path.join(tmpdir(), "regions-"));
     const emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
-    const db = await createPgliteDb("memory://");
+    const regionDbs = memoryRegionDbs();
     const main = await createPgliteMainDb("memory://");
     const mailer = fileMailer(emailDir);
     const workspaces = createWorkspaceDirectory({ main, servers: serversFromEnv({}, cwd) });
     const result = await signUpOwner(
-      { db, main, mailer },
+      { regionDbs, main, mailer },
       { email: "sam@example.com", password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "America/New_York", dataRegion: "us" },
     );
     if (!result.ok) throw new Error("sign-up failed");
     const [mail] = await readCapturedEmails(emailDir);
-    const token = new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
-    await verifyLink({ db, main, workspaces }, { token, secret: result.pendingSecret });
+    await verifyLink({ regionDbs, main, workspaces }, { ...linkIn(mail.text), cookie: result.pendingCookie });
 
     const [row] = await main.select().from(workspaceList);
     expect(row.dataRegion).toBe("us");

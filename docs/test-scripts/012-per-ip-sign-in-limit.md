@@ -4,7 +4,8 @@ Release: R1 · Requirements: baseline §1a (lockout: per-IP limit)
 One IP address may make at most 20 failed sign-ins (wrong email or password) in 15 minutes, counted from its first
 failure. The 21st sign-in from it, even with the right password, is refused with "That's too many tries for now. Try
 again in 15 minutes." until those 15 minutes pass. A success doesn't restart the count, and refused attempts aren't
-counted. Other IP addresses are unaffected. The integration tests cover the 15-minute window, the count surviving a
+counted. Other IP addresses are unaffected. One count covers every workspace in a data region, and each region has its own
+(#219). The integration tests cover the 15-minute window, the count surviving a
 success and Better Auth's own sign-in address.
 
 ## TC-12-01 — Twenty failed sign-ins from one IP refuse the next, but not other addresses

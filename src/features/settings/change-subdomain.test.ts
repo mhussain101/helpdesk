@@ -2,7 +2,7 @@
 // passwords and sessions, a mail service that records what it is given, and a fake clock.
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, createPgliteMainDb, type Db, type MainDb } from "@/db/client";
+import { createPgliteMainDb, type MainDb, type RegionDbs } from "@/db/client";
 import { workspaceList } from "@/db/main-schema";
 import { account, user } from "@/db/workspace-schema";
 import { runDailyCleanup } from "@/features/auth/daily-cleanup";
@@ -15,11 +15,12 @@ import { findWorkspace } from "@/features/workspaces/workspaces";
 import { type Auth } from "@/lib/auth";
 import type { Mail, Mailer } from "@/lib/mailer";
 import { verifiedOwner } from "@/test/workspaces";
+import { memoryRegionDbs } from "@/test/region-dbs";
 import { changeSubdomain, newSubdomainError, sendSubdomainChanged, subdomainChangeableOn, type ChangeSubdomainInput } from "./change-subdomain";
 
 type Asking = Parameters<typeof changeSubdomain>[1];
 
-let db: Db;
+let regionDbs: RegionDbs;
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
 /** Acme's own logins, and the unfinished sign-ups'. */
@@ -44,7 +45,7 @@ let priya: Asking;
 
 /** A verified owner of a workspace, and what these functions ask of them there. */
 async function owner(email: string, name: string, subdomain: string) {
-  const made = await verifiedOwner({ accounts: db, main, workspaces, mailer }, { email, password, workspaceName: name, workspaceAddress: subdomain });
+  const made = await verifiedOwner({ regionDbs, main, workspaces, mailer }, { email, password, workspaceName: name, workspaceAddress: subdomain });
   const asking: Asking = {
     staff: { id: made.userId, email, role: "owner", firstName: "Priya", surname: "Shah" },
     workspace: { id: made.workspaceId, name, timezone: "Europe/London" },
@@ -63,7 +64,7 @@ async function addSam() {
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
   mails = [];
-  db = await createPgliteDb("memory://");
+  regionDbs = memoryRegionDbs();
   main = await createPgliteMainDb("memory://");
   workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
   const acme = await owner("priya@example.com", "Acme", "acme");
@@ -77,7 +78,7 @@ afterEach(() => {
 });
 
 const change = (values: Partial<ChangeSubdomainInput> = {}, who = priya, theirAuth = auth) =>
-  changeSubdomain({ auth: theirAuth, main, mailer }, who, { subdomain: "acme-help", password, ...values });
+  changeSubdomain({ auth: theirAuth, region: "eu", main, mailer }, who, { subdomain: "acme-help", password, ...values });
 
 const subdomainNow = async () =>
   (await main.select({ slug: workspaceList.slug }).from(workspaceList).where(eq(workspaceList.id, priya.workspace.id)))[0].slug;
@@ -86,7 +87,7 @@ const subdomainNow = async () =>
 async function signInAt(subdomain: string, given: string) {
   const found = await findWorkspace({ main, workspaces }, subdomain);
   const staffAuth = found?.slug === subdomain ? auth : null;
-  return signIn({ accounts: db, main, staffAuth, subdomain }, { email: "priya@example.com", password: given });
+  return signIn({ regionDbs, main, staffAuth, subdomain }, { email: "priya@example.com", password: given });
 }
 
 /** Signs in, and returns the request headers of the browser's new session. */
@@ -175,7 +176,7 @@ describe("the owner's password", () => {
     const locked = { ok: false, problem: "This account is locked for 15 minutes after too many wrong passwords." };
     expect(await change({ password: wrong })).toEqual(locked);
     expect(await change()).toEqual(locked);
-    expect(mails.map(({ to, subject }) => [to, subject])).toEqual([["priya@example.com", "Your account was locked"]]);
+    expect(mails.map(({ to, subject, region }) => [to, subject, region])).toEqual([["priya@example.com", "Your account was locked", "eu"]]);
     expect(await signInAt("acme", password)).toEqual({ ok: false, error: "locked" });
 
     vi.setSystemTime(new Date(start.getTime() + 16 * 60 * 1000));
@@ -222,7 +223,7 @@ describe("the limit of 2 changes in any 30 days", () => {
 describe("the old subdomain", () => {
   const signUpAt = (subdomain: string) =>
     signUpOwner(
-      { db, main, mailer },
+      { regionDbs, main, mailer },
       { email: `new-${subdomain}@example.com`, password, workspaceName: "New", workspaceAddress: subdomain, timezone: "Europe/London", dataRegion: "eu" },
     );
 
@@ -267,10 +268,10 @@ describe("the old subdomain", () => {
   it("is released by the daily job after 90 days", async () => {
     await change();
     day(89.9);
-    expect(await runDailyCleanup({ db, main, workspaces })).toMatchObject({ releasedSubdomains: 0 });
+    expect(await runDailyCleanup({ regionDbs, main, workspaces })).toMatchObject({ releasedSubdomains: 0 });
     day(90);
-    expect(await runDailyCleanup({ db, main, workspaces })).toMatchObject({ releasedSubdomains: 1 });
-    expect(await runDailyCleanup({ db, main, workspaces })).toMatchObject({ releasedSubdomains: 0 });
+    expect(await runDailyCleanup({ regionDbs, main, workspaces })).toMatchObject({ releasedSubdomains: 1 });
+    expect(await runDailyCleanup({ regionDbs, main, workspaces })).toMatchObject({ releasedSubdomains: 0 });
   });
 });
 

@@ -5,17 +5,20 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, createPgliteMainDb, type Db, type MainDb } from "@/db/client";
+import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
 import { unfinishedSignUp } from "@/db/schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
+import { memoryRegionDbs } from "@/test/region-dbs";
 import { resendFromHoldingPage } from "./change-email";
 import { getResendStatus } from "./verification-email";
 import { signUpOwner } from "./sign-up";
 import { verifyLink } from "./verification";
 
-let db: Db;
+let regionDbs: RegionDbs;
+/** The EU's region database, where these sign-ups are. */
+let db: RegionDb;
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let emailDir: string;
@@ -29,7 +32,8 @@ const HOUR = 60 * MINUTE;
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
-  db = await createPgliteDb("memory://");
+  regionDbs = memoryRegionDbs();
+  db = await regionDbs("eu");
   main = await createPgliteMainDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
@@ -40,15 +44,15 @@ afterEach(() => vi.useRealTimers());
 const email = "priya@example.com";
 
 async function signUp(workspaceAddress = "acme") {
-  const result = await signUpOwner({ db, main, mailer }, { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress, timezone: "Europe/London", dataRegion: "eu" });
+  const result = await signUpOwner({ regionDbs, main, mailer }, { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress, timezone: "Europe/London", dataRegion: "eu" });
   if (!result.ok) throw new Error("sign-up failed");
   return result.workspaceId;
 }
 const emailsTo = async (to: string) => (await readCapturedEmails(emailDir)).filter((m) => m.to === to);
 const tokenIn = (text: string) => new URL(text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
 const latestToken = async () => tokenIn((await emailsTo(email)).at(-1)!.text);
-const resend = (signUpId: string) => resendFromHoldingPage({ db, mailer }, signUpId);
-/** Whether the sign-up still waits in the shared database: verifying takes it out (#215). */
+const resend = (signUpId: string) => resendFromHoldingPage({ db, region: "eu", mailer }, signUpId);
+/** Whether the sign-up still waits in the region database: verifying takes it out (#215). */
 const isWaiting = async (signUpId: string) => (await db.$count(unfinishedSignUp, eq(unfinishedSignUp.id, signUpId))) === 1;
 
 describe("the one-minute wait", () => {
@@ -121,11 +125,11 @@ describe("only the newest link works", () => {
     expect(new Set([first, second, third]).size).toBe(3);
 
     for (const old of [first, second]) {
-      expect(await verifyLink({ db, main, workspaces }, { token: old })).toEqual({ status: "invalid" });
+      expect(await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: old })).toEqual({ status: "invalid" });
     }
     expect(await isWaiting(signUpId)).toBe(true);
 
-    expect(await verifyLink({ db, main, workspaces }, { token: third })).toMatchObject({ status: "verified", email });
+    expect(await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: third })).toMatchObject({ status: "verified", email });
     expect(await isWaiting(signUpId)).toBe(false);
   });
 });
@@ -133,7 +137,7 @@ describe("only the newest link works", () => {
 describe("after verifying", () => {
   it("sends nothing more", async () => {
     const signUpId = await signUp();
-    await verifyLink({ db, main, workspaces }, { token: await latestToken() });
+    await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: await latestToken() });
     at(MINUTE);
     expect(await resend(signUpId)).toMatchObject({ status: "verified" });
     expect(await emailsTo(email)).toHaveLength(1);
@@ -155,8 +159,8 @@ describe("two sign-ups with one email (#216)", () => {
     expect([await resend(acme), await resend(beta)]).toEqual([{ status: "limit" }, { status: "limit" }]);
     expect(await emailsTo(email)).toHaveLength(3);
 
-    expect(await verifyLink({ db, main, workspaces }, { token: betaLink })).toEqual({ status: "invalid" });
-    expect(await verifyLink({ db, main, workspaces }, { token: acmeLink })).toMatchObject({ status: "verified", subdomain: "acme" });
-    expect(await verifyLink({ db, main, workspaces }, { token: betaNewest })).toMatchObject({ status: "verified", subdomain: "beta" });
+    expect(await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: betaLink })).toEqual({ status: "invalid" });
+    expect(await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: acmeLink })).toMatchObject({ status: "verified", subdomain: "acme" });
+    expect(await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: betaNewest })).toMatchObject({ status: "verified", subdomain: "beta" });
   });
 });

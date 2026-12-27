@@ -1,6 +1,6 @@
 // The main database's tables (#218, ADR-0010), in London, reached with DATABASE_URL: the workspace list, the subdomains
 // workspaces have left, and one limit count. It never holds a person's details: no name, email or readable IP address
-// (features/auth/main-database.test.ts reads every table and checks). What names people is in the shared database
+// (features/auth/main-database.test.ts reads every table and checks). What names people is in the region databases
 // (schema.ts) and in each workspace's own (workspace-schema.ts).
 import { index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 

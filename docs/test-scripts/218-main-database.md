@@ -4,7 +4,7 @@ Release: R2 · Requirements: TEN-01, baseline §1m (Where logins are stored; The
 The main database, in London, holds the workspace list: each workspace's ID, subdomain, data region, database name and the
 date it was made. It also holds the subdomains left in the last 90 days, and how often "Forgot your subdomain?" was pressed
 from each internet address, with the address scrambled. It holds nobody's name, email or readable internet address. Unfinished
-sign-ups, verified staff emails and the other counts stay in Frankfurt. Nothing changes on screen, so the click-throughs of
+sign-ups, verified staff emails and the other counts are in each data region's database (219). Nothing changes on screen, so the click-throughs of
 earlier tickets cover it: signing up and in (0, 078, 215, 216), a customer's pages (141, 144), an email coming in (148),
 changing the subdomain (152) and the reminder (079).
 

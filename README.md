@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. No database setup: locally the app runs Postgres inside Node (PGlite, data in `.data/`: the main database in `.data/main`, the shared one in `.data/pglite`, each workspace's own database in `.data/workspaces`, or `.data/workspaces-uk` for the UK data region).
+Open http://localhost:3000. No database setup: locally the app runs Postgres inside Node (PGlite, data in `.data/`: the main database in `.data/main`, each data region's in `.data/region-eu` and `.data/region-uk`, each workspace's own database in `.data/workspaces`, or `.data/workspaces-uk` for the UK data region).
 To use a real Postgres instead, copy `.env.example` to `.env.local` and set `DATABASE_URL`, `EU_DATABASE_URL` and `UK_DATABASE_URL`, on three different servers.
 
 ## Check it

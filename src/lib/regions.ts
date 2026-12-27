@@ -41,9 +41,6 @@ export const REGIONS: Region[] = [
 /** Where workspaces from before sign-up asked for a region (#94) are. */
 export const FIRST_REGION = "eu";
 
-/** The shared database's connection (src/db/schema.ts): on the first region's server, beside its workspace databases. */
-export const SHARED_CONNECTION = REGIONS.find((region) => region.code === FIRST_REGION)!.connection;
-
 export const isRegion = (code: string) => REGIONS.some((region) => region.code === code);
 
 export function regionLabel(code: string): string {

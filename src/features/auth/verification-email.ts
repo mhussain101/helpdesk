@@ -1,7 +1,8 @@
 // When the holding page's emails may go (#5, D82): "Send the email again" is enabled one minute after each email, and an
 // address gets at most 3 in any 24 hours, counting the sign-up email and whichever sign-up each was for (#42, #216).
+// Counted in the sign-up's region database: an address that signs up in two regions has a count in each (#219).
 import { eq, sql } from "drizzle-orm";
-import type { Db } from "@/db/client";
+import type { RegionDb } from "@/db/client";
 import { emailsSentToAddress } from "@/db/schema";
 
 export const RESEND_WAIT_MS = 60 * 1000;
@@ -20,7 +21,7 @@ export function resendStatusFrom(sentAt: Date[], now: Date): ResendStatus {
 }
 
 /** Whether another email may go to this address now. */
-export async function getResendStatus(db: Db, address: string): Promise<ResendStatus> {
+export async function getResendStatus(db: RegionDb, address: string): Promise<ResendStatus> {
   const [row] = await db
     .select({ sentAt: emailsSentToAddress.sentAt })
     .from(emailsSentToAddress)
@@ -38,7 +39,7 @@ const SENT_AT = sql.raw(`"emails_sent_to_address"."sent_at"`);
  * wait: false for the email sign-up itself sends, which has only the daily limit: someone who signs up twice within a
  * minute gets both links.
  */
-export async function claimEmailSend(db: Db, address: string, { wait = true }: { wait?: boolean } = {}): Promise<ClaimResult> {
+export async function claimEmailSend(db: RegionDb, address: string, { wait = true }: { wait?: boolean } = {}): Promise<ClaimResult> {
   // One statement, so two presses at once can't both pass the wait or the limit.
   // The conditions are resendStatusFrom's, in SQL.
   const now = new Date();
@@ -68,6 +69,6 @@ export async function claimEmailSend(db: Db, address: string, { wait = true }: {
  * The daily cleanup (#47): forgets every address with no email in the last 24 hours, since its record no longer
  * limits anything. That takes away the addresses a deleted sign-up used, including ones it changed away from.
  */
-export async function forgetQuietAddresses(db: Db): Promise<void> {
+export async function forgetQuietAddresses(db: RegionDb): Promise<void> {
   await db.delete(emailsSentToAddress).where(sql`not (${DAY_AGO(new Date())} < any(${SENT_AT}))`);
 }

@@ -1,7 +1,7 @@
 // Sign-up: one owner, one new workspace. Used by the sign-up page's server action and by tests.
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import type { Db, MainDb } from "@/db/client";
+import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { workspaceList } from "@/db/main-schema";
 import { createLeakedPasswords, type LeakedPasswords } from "@/lib/leaked-passwords";
 import { isRegion } from "@/lib/regions";
@@ -41,17 +41,22 @@ export const signUpInput = z.object({
 export type SignUpInput = z.input<typeof signUpInput>;
 export type FieldErrors = Partial<Record<keyof SignUpInput, string>>;
 
-/** workspaceId: the sign-up's own ID too, and its owner's once verified. pendingSecret: for this browser's cookie. */
+/** workspaceId: the sign-up's own ID too, and its owner's once verified. pendingCookie: the value of this browser's cookie. */
 export type SignUpResult =
-  | { ok: true; email: string; workspaceId: string; workspaceSlug: string; pendingSecret: string }
+  | { ok: true; email: string; workspaceId: string; workspaceSlug: string; pendingCookie: string }
   | { ok: false; fieldErrors: FieldErrors };
 
 /**
- * Holds the subdomain in the main database, makes the unfinished sign-up in the shared one and emails its link. It looks no email up (#216): one that already has
- * a workspace, or another sign-up, simply makes another.
+ * Holds the subdomain in the main database, makes the unfinished sign-up in the region picked (#219) and emails its link.
+ * It looks no email up (#216): one that already has a workspace, or another sign-up, simply makes another.
  */
 export async function signUpOwner(
-  { db, main, mailer, leakedPasswords = createLeakedPasswords() }: { db: Db; main: MainDb; mailer: Mailer; leakedPasswords?: LeakedPasswords },
+  {
+    regionDbs,
+    main,
+    mailer,
+    leakedPasswords = createLeakedPasswords(),
+  }: { regionDbs: RegionDbs; main: MainDb; mailer: Mailer; leakedPasswords?: LeakedPasswords },
   raw: SignUpInput,
 ): Promise<SignUpResult> {
   const parsed = signUpInput.safeParse(raw);
@@ -63,7 +68,7 @@ export async function signUpOwner(
     }
     return { ok: false, fieldErrors };
   }
-  const { email, password, workspaceName, workspaceAddress, timezone, dataRegion } = parsed.data;
+  const { email, password, workspaceName, workspaceAddress, timezone, dataRegion: region } = parsed.data;
 
   const leaked = await leakedPasswordError(leakedPasswords, password);
   if (leaked) return { ok: false, fieldErrors: { password: leaked } };
@@ -74,12 +79,14 @@ export async function signUpOwner(
   const id = crypto.randomUUID();
   const now = new Date();
   try {
-    await main.insert(workspaceList).values({ id, slug: workspaceAddress, dataRegion, createdAt: now });
+    await main.insert(workspaceList).values({ id, slug: workspaceAddress, dataRegion: region, createdAt: now });
   } catch (error) {
     if (isUniqueViolation(error)) return taken();
     throw error;
   }
+  let db: RegionDb;
   try {
+    db = await regionDbs(region);
     await makeSignUp(db, { id, email, password, workspaceName, timezone, firstSubmittedAt: now });
   } catch (error) {
     // Two databases, so no transaction undoes the hold. If this fails too, the daily cleanup lets go of it.
@@ -88,8 +95,8 @@ export async function signUpOwner(
   }
 
   // An address that has had its 3 emails today gets no more: the holding page says so.
-  if ((await claimEmailSend(db, email, { wait: false })).status === "sent") await sendVerificationEmail({ db, mailer }, { id, email });
-  return { ok: true, email, workspaceId: id, workspaceSlug: workspaceAddress, pendingSecret: await rememberBrowser(db, id) };
+  if ((await claimEmailSend(db, email, { wait: false })).status === "sent") await sendVerificationEmail({ db, region, mailer }, { id, email });
+  return { ok: true, email, workspaceId: id, workspaceSlug: workspaceAddress, pendingCookie: await rememberBrowser({ db, region }, id) };
 }
 
 function taken(): SignUpResult {

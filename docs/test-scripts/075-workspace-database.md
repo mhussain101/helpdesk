@@ -71,6 +71,6 @@ Steps:
 1. In Vercel, open the preview deployment's build logs.
 2. Find the lines from the database migrations, near the top.
 
-Expected: Step 2 shows "Main database migrations applied.", "Shared database migrations applied." and "Workspace database migrations applied to N
-workspace(s).", where N is the number of rows with a `database_name` in the `workspace` table of `helpdesk-main`'s branch, and no line saying a
+Expected: Step 2 shows "Main database migrations applied.", "EU (Frankfurt) region database migrations applied.", "UK (London) region
+database migrations applied." and "Workspace database migrations applied to N workspace(s).", where N is the number of rows with a `database_name` in the `workspace` table of `helpdesk-main`'s branch, and no line saying a
 workspace database could not be migrated.

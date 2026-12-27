@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getDb, getMainDb } from "@/db/client";
+import { getMainDb, getRegionDb } from "@/db/client";
 import { verifyLink, PENDING_COOKIE } from "@/features/auth/verification";
 import { deployment, previewWorkspaceCookie, workspaceOrigin } from "@/features/tenancy/site";
 import { getWorkspaceDirectory } from "@/features/workspaces/directory";
@@ -8,10 +8,10 @@ import { getWorkspaceDirectory } from "@/features/workspaces/directory";
 // (#215). The browser that signed up is handed over to its subdomain, which signs it in (#78); any other browser gets the
 // subdomain's sign-in page. When the database can't be made, the root sign-in page says so and the link works again later.
 export async function GET(request: NextRequest) {
-  const token = request.nextUrl.searchParams.get("token") ?? "";
+  const { searchParams } = request.nextUrl;
   const result = await verifyLink(
-    { db: await getDb(), main: await getMainDb(), workspaces: await getWorkspaceDirectory(), headers: request.headers },
-    { token, secret: request.cookies.get(PENDING_COOKIE)?.value },
+    { regionDbs: getRegionDb, main: await getMainDb(), workspaces: await getWorkspaceDirectory(), headers: request.headers },
+    { region: searchParams.get("region"), token: searchParams.get("token") ?? "", cookie: request.cookies.get(PENDING_COOKIE)?.value },
   );
   const here = deployment();
   let target: URL;

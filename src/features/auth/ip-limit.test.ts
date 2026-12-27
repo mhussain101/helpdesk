@@ -6,14 +6,15 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, createPgliteMainDb, type Db, type MainDb } from "@/db/client";
+import { createPgliteMainDb, type MainDb, type RegionDbs } from "@/db/client";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { type Auth } from "@/lib/auth";
 import { fileMailer, type Mailer } from "@/lib/mailer";
 import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
+import { memoryRegionDbs } from "@/test/region-dbs";
 import { signIn } from "./sign-in";
 
-let db: Db;
+let regionDbs: RegionDbs;
 let main: MainDb;
 /** The staff logins of Acme, once its owner has verified. */
 let auth: Auth;
@@ -26,7 +27,7 @@ const MINUTE = 60 * 1000;
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
-  db = await createPgliteDb("memory://");
+  regionDbs = memoryRegionDbs();
   main = await createPgliteMainDb("memory://");
   mailer = fileMailer(await mkdtemp(path.join(tmpdir(), "mail-")));
   workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
@@ -40,13 +41,13 @@ const HOME = "203.0.113.7";
 const OTHER = "198.51.100.20";
 
 async function acmeOwner(): Promise<VerifiedOwner> {
-  const acme = await verifiedOwner({ accounts: db, main, workspaces, mailer }, { email, password, workspaceAddress: "acme" });
+  const acme = await verifiedOwner({ regionDbs, main, workspaces, mailer }, { email, password, workspaceAddress: "acme" });
   auth = acme.auth;
   return acme;
 }
 
 const from = (ip: string) => new Headers({ "x-forwarded-for": ip });
-const attempt = (ip: string, pw: string, who = email) => signIn({ accounts: db, main, staffAuth: auth, subdomain: "acme", headers: from(ip) }, { email: who, password: pw });
+const attempt = (ip: string, pw: string, who = email) => signIn({ regionDbs, main, staffAuth: auth, subdomain: "acme", headers: from(ip) }, { email: who, password: pw });
 // Wrong passwords for addresses with no account, so the per-account lock (#11) never gets in the way.
 async function failures(ip: string, n: number) {
   for (let i = 0; i < n; i++) expect(await attempt(ip, wrong, `nobody-${i}@example.com`)).toEqual({ ok: false, error: "wrong" });

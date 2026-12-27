@@ -1,5 +1,5 @@
 // For tests: workspaces with their own database and staff logins (#215), without a mail to read or a page to click.
-import type { Db, MainDb } from "@/db/client";
+import type { MainDb, RegionDbs } from "@/db/client";
 import { workspaceList } from "@/db/main-schema";
 import { user } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
@@ -24,6 +24,12 @@ export async function makeWorkspace(
   return workspaces.open(id);
 }
 
+/** What a verification link says, or the first one in this text: the data region and the token, for verifyLink. */
+export function linkIn(text: string): { region: string | null; token: string } {
+  const { searchParams } = new URL(text.match(/https?:\/\/\S+\/verify-email\?\S+/)![0]);
+  return { region: searchParams.get("region"), token: searchParams.get("token")! };
+}
+
 export type VerifiedOwner = { userId: string; workspaceId: string; subdomain: string; db: WorkspaceDb; auth: Auth };
 
 /**
@@ -31,24 +37,27 @@ export type VerifiedOwner = { userId: string; workspaceId: string; subdomain: st
  * Every email goes to mailer, the sign-up's too.
  */
 export async function verifiedOwner(
-  { accounts, main, workspaces, mailer }: { accounts: Db; main: MainDb; workspaces: WorkspaceDirectory; mailer: Mailer },
+  { regionDbs, main, workspaces, mailer }: { regionDbs: RegionDbs; main: MainDb; workspaces: WorkspaceDirectory; mailer: Mailer },
   { email, ...values }: { email: string } & Partial<SignUpInput>,
 ): Promise<VerifiedOwner> {
-  let token: string | undefined;
+  let link: string | undefined;
   const reading: Mailer = {
     send(mail) {
-      token = mail.text.match(/verify-email\?token=(\S+)/)?.[1] ?? token;
+      link = mail.text.match(/\S+\/verify-email\?\S+/)?.[0] ?? link;
       return mailer.send(mail);
     },
   };
   const signedUp = await signUpOwner(
-    { db: accounts, main, mailer: reading },
+    { regionDbs, main, mailer: reading },
     { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: email.split("@")[0], timezone: "Europe/London", dataRegion: FIRST_REGION, ...values },
   );
   if (!signedUp.ok) throw new Error(`Sign-up refused: ${JSON.stringify(signedUp.fieldErrors)}`);
-  const verified = await verifyLink({ db: accounts, main, workspaces }, { token: decodeURIComponent(token ?? "") });
+  if (!link) throw new Error("No verification email.");
+  const verified = await verifyLink({ regionDbs, main, workspaces }, linkIn(link));
   if (verified.status !== "verified") throw new Error(`Not verified: ${verified.status}`);
   const { workspaceId, workspaceSlug: subdomain } = signedUp;
   const db = await workspaces.open(workspaceId);
-  return { userId: workspaceId, workspaceId, subdomain, db, auth: createAuth(db, { accounts, main, workspaceId, mailer, nextjs: false }) };
+  const region = values.dataRegion ?? FIRST_REGION;
+  const auth = createAuth(db, { regionDb: await regionDbs(region), main, workspaceId, region, mailer, nextjs: false });
+  return { userId: workspaceId, workspaceId, subdomain, db, auth };
 }

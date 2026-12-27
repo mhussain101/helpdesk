@@ -2,7 +2,7 @@
 Release: R3 · Requirements: WEB-01, baseline §1k
 
 The web form is protected from bots and floods: a box to tick, checked on the server; at most 10 sends a minute from one
-internet address; at most 3 confirm emails to one address in 24 hours; at most 200 confirm emails and receipts together a
+internet address, to all the forms of one data region's workspaces (#219); at most 3 confirm emails to one address in 24 hours; at most 200 confirm emails and receipts together a
 day for a workspace, counted from midnight UTC, apart from its 100 replies; and a hidden field that only a bot fills in.
 Past an email limit the sender sees the usual page, the request is held, and its email never goes. Cloudflare's own box is
 on the live site only; on a preview a plain "I'm not a robot" box stands in for it.

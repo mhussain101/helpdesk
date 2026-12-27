@@ -1,20 +1,23 @@
 // Daily cleanup (#47, D65, baseline §1b), run once a day by Vercel Cron through /api/cron/daily-cleanup.
+// In every data region's database (#219), and for the subdomains held there, in the main one:
 // - An unfinished sign-up is deleted 7 days after it was first submitted, whatever resends or changes happened since:
 //   the sign-up, the browsers waiting on it and the subdomain it holds, which is free again. No email is sent. Verified
 //   workspaces are never touched.
 // - A subdomain held for over 8 days with no sign-up behind it (one that failed half way) is let go (#216).
 // - Addresses with no email, or no subdomain reminder (#79), in the last 24 hours are forgotten.
+// In the main database:
 // - A subdomain that its workspace left 90 days ago is released (#152).
 // - The scrambled IP addresses of "Forgot your subdomain?" whose hour has passed are forgotten, if no press has done it (#218).
-// - In every workspace's own database, every expired session gets its "Signed out after 12 hours idle" row and is closed
+// In every workspace's own database, every expired session gets its "Signed out after 12 hours idle" row and is closed
 //   (#43), a ticket deleted 30 days ago is erased (#93, TKT-09), and so is a held message whose days are up (#147, EML-04): 7 for an unconfirmed web form request.
 import { timingSafeEqual } from "node:crypto";
 import { and, eq, inArray, isNull, lte, notExists } from "drizzle-orm";
-import type { Db, MainDb } from "@/db/client";
+import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { workspaceList } from "@/db/main-schema";
 import { emailsSentToAddress, unfinishedSignUp } from "@/db/schema";
 import type { WorkspaceDirectory } from "@/db/workspaces";
 import { deleteExpiredHeldMessages } from "@/features/held-messages/held-messages";
+import { REGIONS } from "@/lib/regions";
 import { releaseOldSubdomains } from "@/features/tenancy/old-subdomains";
 import { eraseDeletedTickets } from "@/features/tickets/tickets";
 import { closeEveryExpiredSession } from "./sign-in-audit";
@@ -26,8 +29,29 @@ export const UNFINISHED_SIGN_UP_DAYS = 7;
 export const EMPTY_HOLD_DAYS = 8;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Deletes every unfinished sign-up first submitted 7 or more days ago, with the subdomain it holds, and returns how many. */
-export async function deleteUnfinishedSignUps({ db, main }: { db: Db; main: MainDb }): Promise<number> {
+/**
+ * In every data region, one after another. One whose database fails is logged and counted, and doesn't stop the rest; its
+ * sign-ups and the subdomains they hold wait for the next day's job.
+ */
+export async function cleanUpRegions(regionDbs: RegionDbs, main: MainDb) {
+  let deletedSignUps = 0;
+  let failedRegions = 0;
+  for (const { code } of REGIONS) {
+    try {
+      const db = await regionDbs(code);
+      deletedSignUps += await deleteUnfinishedSignUps({ db, main }, code);
+      await forgetQuietAddresses(db);
+      await forgetQuietReminders(db);
+    } catch (error) {
+      failedRegions += 1;
+      console.error("Daily cleanup: a data region not all cleaned up; tomorrow's job tries again. Region:", code, String(error));
+    }
+  }
+  return { deletedSignUps, failedRegions };
+}
+
+/** Deletes the region's unfinished sign-ups first submitted 7 or more days ago, with the subdomains they hold, and returns how many. */
+async function deleteUnfinishedSignUps({ db, main }: { db: RegionDb; main: MainDb }, region: string): Promise<number> {
   const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS);
   const deleted = await db.transaction(async (tx) => {
     // A verification at this moment holds its sign-up's row: this waits, then finds it gone and leaves its workspace alone.
@@ -53,14 +77,11 @@ export async function deleteUnfinishedSignUps({ db, main }: { db: Db; main: Main
   const held = await main
     .select({ id: workspaceList.id })
     .from(workspaceList)
-    .where(and(isHold, lte(workspaceList.createdAt, daysAgo(EMPTY_HOLD_DAYS))));
+    .where(and(isHold, eq(workspaceList.dataRegion, region), lte(workspaceList.createdAt, daysAgo(EMPTY_HOLD_DAYS))));
   const oldIds = held.map(({ id }) => id);
   const waiting = await db.select({ id: unfinishedSignUp.id }).from(unfinishedSignUp).where(inArray(unfinishedSignUp.id, oldIds));
   const stillWaiting = new Set(waiting.map(({ id }) => id));
   await letGo(main, oldIds.filter((id) => !stillWaiting.has(id)));
-  await forgetQuietAddresses(db);
-  await forgetQuietReminders(db);
-  await forgetOldPresses(main);
   return deleted.length;
 }
 
@@ -96,6 +117,7 @@ async function cleanUpWorkspaces(workspaces: WorkspaceDirectory) {
 
 export type DailyCleanupResult = {
   deletedSignUps: number;
+  failedRegions: number;
   releasedSubdomains: number;
   idleSignOuts: number;
   erasedTickets: number;
@@ -103,10 +125,19 @@ export type DailyCleanupResult = {
   failedWorkspaces: number;
 };
 
-export async function runDailyCleanup({ db, main, workspaces }: { db: Db; main: MainDb; workspaces: WorkspaceDirectory }): Promise<DailyCleanupResult> {
-  const deletedSignUps = await deleteUnfinishedSignUps({ db, main });
+export async function runDailyCleanup({
+  regionDbs,
+  main,
+  workspaces,
+}: {
+  regionDbs: RegionDbs;
+  main: MainDb;
+  workspaces: WorkspaceDirectory;
+}): Promise<DailyCleanupResult> {
+  const regions = await cleanUpRegions(regionDbs, main);
+  await forgetOldPresses(main);
   const releasedSubdomains = await releaseOldSubdomains(main);
-  return { deletedSignUps, releasedSubdomains, ...(await cleanUpWorkspaces(workspaces)) };
+  return { ...regions, releasedSubdomains, ...(await cleanUpWorkspaces(workspaces)) };
 }
 
 /**

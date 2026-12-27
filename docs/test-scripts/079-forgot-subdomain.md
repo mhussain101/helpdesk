@@ -9,10 +9,10 @@ the link opens the preview's "Sign in", which asks for the subdomain.
 
 An email that signs in at several helpdesks (#217) gets one email, "Your helpdesks' addresses", which names each, A to
 Z, with its address and its own "Sign in" link. It counts once against the limits below. An unfinished sign-up isn't
-named.
+named. With helpdesks in both data regions, each region sends its own email, naming the helpdesks there (#219, TC-219-01).
 
-Limits, the reminder's own and apart from the holding page's: per address a one-minute wait and at most 3 reminders in
-24 hours, past which nothing is sent and the answer is the same; per IP address at most 5 presses an hour with a
+Limits, the reminder's own and apart from the holding page's: per address, in each data region, a one-minute wait and at
+most 3 reminders in 24 hours, past which nothing is sent and the answer is the same; per IP address, once for all regions, at most 5 presses an hour with a
 well-formed email, known or not, then "That's too many tries for now. Try again in an hour." The integration tests
 cover the 3-a-day limit, an unfinished sign-up's email, the end of the hour, and that no IP address is kept past its
 hour.
@@ -63,7 +63,7 @@ Type: Playwright
 Playwright: an email with two workspaces asks for a reminder and one email names both
 
 Preconditions: Two verified accounts with the same email, qa+r{N}-tc7903@<test mailbox>, each with its own password
-that you note: sign up twice, with subdomains qa-r{N}-tc7903b first and qa-r{N}-tc7903a second. Signed out. Fewer
+that you note: sign up twice with the same data region, with subdomains qa-r{N}-tc7903b first and qa-r{N}-tc7903a second. Signed out. Fewer
 than 5 presses of "Remind me" on your network in the last hour.
 
 Steps:
@@ -83,7 +83,7 @@ subdomain's sign-in page with the email filled in, and signing in opens its inbo
 Type: Manual only
 
 Preconditions: The PR's Vercel preview. Two verified accounts on it with one address you can read, each with its own
-password that you note: sign up twice, with subdomains such as qa-tc7904b first and qa-tc7904a second. A private window.
+password that you note: sign up twice with the same data region, with subdomains such as qa-tc7904b first and qa-tc7904a second. A private window.
 
 Steps:
 1. On the preview, in the private window, click "Sign in", then "Forgot your subdomain?". Enter the email and click

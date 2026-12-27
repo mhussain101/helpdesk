@@ -7,15 +7,18 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, createPgliteMainDb, type Db, type MainDb } from "@/db/client";
+import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
 import { holdingPagePressByIp, unfinishedSignUp } from "@/db/schema";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
+import { memoryRegionDbs } from "@/test/region-dbs";
 import { changeEmail, changeEmailOffer, resendFromHoldingPage } from "./change-email";
 import { signUpOwner } from "./sign-up";
 import { findSignUp } from "./unfinished-sign-ups";
 
-let db: Db;
+let regionDbs: RegionDbs;
+/** The EU's region database, where these sign-ups are. */
+let db: RegionDb;
 let main: MainDb;
 let mailer: Mailer;
 let emailDir: string;
@@ -28,7 +31,8 @@ const HOUR = 60 * MINUTE;
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
-  db = await createPgliteDb("memory://");
+  regionDbs = memoryRegionDbs();
+  db = await regionDbs("eu");
   main = await createPgliteMainDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
@@ -44,14 +48,14 @@ async function signUp() {
   signUps++;
   const email = `owner-${signUps}@example.com`;
   const result = await signUpOwner(
-    { db, main, mailer },
+    { regionDbs, main, mailer },
     { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: `acme-${signUps}`, timezone: "Europe/London", dataRegion: "eu" },
   );
   if (!result.ok) throw new Error("sign-up failed");
   return { signUpId: result.workspaceId, email };
 }
 
-const deps = (ip: string | null) => ({ db, mailer, ip });
+const deps = (ip: string | null) => ({ db, region: "eu", mailer, ip });
 const resend = (ip: string, signUpId: string) => resendFromHoldingPage(deps(ip), signUpId);
 const change = (ip: string, signUpId: string, email: string) => changeEmail(deps(ip), signUpId, { email });
 const emailCount = async () => (await readCapturedEmails(emailDir)).length;

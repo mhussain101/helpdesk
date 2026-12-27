@@ -1,7 +1,8 @@
-// The shared database's tables: unfinished sign-ups, the verified staff emails and the limit counts. The workspace list is
-// in the main database (main-schema.ts, #218), and staff logins each in their own workspace's (workspace-schema.ts, #215,
-// ADR-0010).
-// What is left from before is kept for the move (#220) to read, and #221 drops it. Nothing else reads or writes any of it:
+// A region database's tables (#219, ADR-0010): one database in each data region, shared by that region's workspaces. It holds
+// their unfinished sign-ups, verified staff emails and limit counts. The workspace list is in the main database
+// (main-schema.ts, #218), and staff logins each in their own workspace's (workspace-schema.ts, #215).
+// Every region's has the same tables and history. The first region's was the database all workspaces shared before, and what
+// is left there from then is kept for the move (#220) to read; #221 drops it. Nothing else reads or writes any of it:
 // - from before #218: oldWorkspaceList, oldWorkspaceDatabase and oldSubdomainChange;
 // - from before #215: Better Auth's user, session, account, verification, organization, member and invitation, and
 //   sign_in_event and sign_in_handover.
@@ -286,7 +287,7 @@ export const subdomainReminderSent = pgTable("subdomain_reminder_sent", {
   sentAt: timestamp("sent_at", { withTimezone: true }).array().notNull().default(sql`'{}'`),
 });
 
-// Web form limit per IP (#145, baseline §1k): sends from one IP address, to any workspace's form, in its current minute,
+// Web form limit per IP (#145, baseline §1k, §1m): sends from one IP address, to any form of the region's workspaces, in its current minute,
 // which starts at its first. Kept by features/web-form/ip-limit; a row is deleted once its minute has passed.
 export const webFormSendByIp = pgTable("web_form_send_by_ip", {
   ip: text("ip").primaryKey(),

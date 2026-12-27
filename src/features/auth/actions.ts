@@ -2,7 +2,7 @@
 
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getDb, getMainDb } from "@/db/client";
+import { getMainDb, getRegionDb } from "@/db/client";
 import { getStaffAuth, requestIp } from "@/lib/auth";
 import { afterSignIn, ticketAsked } from "./after-sign-in";
 import { requestPasswordReset, resetPassword } from "./password-reset";
@@ -37,16 +37,16 @@ export async function signUpAction(_prev: SignUpState, formData: FormData): Prom
     dataRegion: String(formData.get("dataRegion") ?? ""),
   };
   const result = await signUpOwner(
-    { db: await getDb(), main: await getMainDb(), mailer: createMailer() },
+    { regionDbs: getRegionDb, main: await getMainDb(), mailer: createMailer() },
     { ...values, password: String(formData.get("password") ?? "") },
   );
   if (!result.ok) return { fieldErrors: result.fieldErrors, values };
   return toHoldingPage(result);
 }
 
-/** Remembers this browser, so the emailed link can sign it straight in. Only a random secret goes in the cookie. */
-async function toHoldingPage({ email, pendingSecret }: { email: string; pendingSecret: string }): Promise<never> {
-  (await cookies()).set(PENDING_COOKIE, pendingSecret, {
+/** Remembers this browser, so the emailed link can sign it straight in. Only its data region and a random secret go in the cookie. */
+async function toHoldingPage({ email, pendingCookie }: { email: string; pendingCookie: string }): Promise<never> {
+  (await cookies()).set(PENDING_COOKIE, pendingCookie, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -80,7 +80,7 @@ export async function signInAction(_prev: SignInState, formData: FormData): Prom
   const workspace = await staffWorkspaceHere();
   const staffAuth = workspace && (await getStaffAuth(workspace));
   const result = await signIn(
-    { accounts: await getDb(), main, staffAuth, subdomain: site.subdomain, headers: await headers() },
+    { regionDbs: getRegionDb, main, staffAuth, subdomain: site.subdomain, headers: await headers() },
     { email, password },
   );
   if (!result.ok) {
@@ -90,7 +90,7 @@ export async function signInAction(_prev: SignInState, formData: FormData): Prom
     if (result.error === "too-many") return { error: null, tooManyTries: true, email };
     return { error: "Email or password is wrong", email };
   }
-  if (!result.verified) return toHoldingPage({ email, pendingSecret: result.pendingSecret });
+  if (!result.verified) return toHoldingPage({ email, pendingCookie: result.pendingCookie });
   redirect(afterSignIn(ticket));
 }
 
@@ -123,9 +123,9 @@ export async function signOutAction(): Promise<void> {
  */
 export type ResendState = { state: ResendStatus["state"]; until?: string; sent?: boolean; tooManyTries?: boolean };
 
-/** The holding page's dependencies, with the client's IP address for the per-IP limit (#45). */
-async function holdingPageDeps() {
-  return { db: await getDb(), mailer: createMailer(), ip: requestIp(await headers()) };
+/** The holding page's dependencies in its sign-up's data region, with the client's IP address for the per-IP limit (#45). */
+async function holdingPageDeps({ region }: { region: string }) {
+  return { db: await getRegionDb(region), region, mailer: createMailer(), ip: requestIp(await headers()) };
 }
 
 export async function resendVerificationAction(): Promise<ResendState> {
@@ -133,7 +133,7 @@ export async function resendVerificationAction(): Promise<ResendState> {
   // Verified meanwhile, or signed out in another tab: the inbox sends them where they now belong.
   if (!signUp) redirect("/inbox");
   // To the address the page shows, under that address's wait and limit.
-  const result = await resendFromHoldingPage(await holdingPageDeps(), signUp.id);
+  const result = await resendFromHoldingPage(await holdingPageDeps(signUp), signUp.id);
   switch (result.status) {
     case "verified":
       redirect("/inbox");
@@ -156,7 +156,7 @@ export async function changeEmailAction(_prev: ChangeEmailState, formData: FormD
   const signUp = await waitingSignUp();
   // Signed out meanwhile: the holding page sends them to sign in. Verified: on to the inbox.
   if (!signUp) redirect("/check-email");
-  const result = await changeEmail(await holdingPageDeps(), signUp.id, { email });
+  const result = await changeEmail(await holdingPageDeps(signUp), signUp.id, { email });
   if (result.ok) redirect(`/check-email?email=${encodeURIComponent(result.email)}`);
   // Too many presses from this IP (#45): the form says so and keeps what was typed.
   if ("reason" in result && result.reason === "too-many") return { email, tooManyTries: true };
@@ -181,7 +181,7 @@ export type SubdomainReminderState = { email: string; answered?: boolean; error?
 export async function subdomainReminderAction(_prev: SubdomainReminderState, formData: FormData): Promise<SubdomainReminderState> {
   const email = String(formData.get("email") ?? "");
   const result = await sendSubdomainReminder(
-    { db: await getDb(), main: await getMainDb(), mailer: createMailer(), ip: requestIp(await headers()) },
+    { regionDbs: getRegionDb, main: await getMainDb(), mailer: createMailer(), ip: requestIp(await headers()) },
     { email },
   );
   if (result.ok) return { email, answered: true };
