@@ -41,6 +41,7 @@ import { goneIn, PRIORITY_LABELS, STATUS_LABELS } from "@/features/tickets/label
 import { messageParts } from "@/features/tickets/message-text";
 import { SAMPLE_SHEET_COOKIE } from "@/features/tickets/sample-sheet";
 import {
+  canBeSpam,
   deletedTicket,
   getTicket,
   inboxList,
@@ -241,7 +242,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
         ) : openCustomer ? (
           <CustomerPage customer={openCustomer} inWorkspace={inWorkspace} staff={staff} back={{ label: "Back to inbox", href: inboxHref(view) }} />
         ) : open && panel ? (
-          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} limitUsed={emailsUsed >= DAILY_EMAIL_LIMIT} maySpam={isOwner(you) && !isSampleCustomer(open.customer.email)} back={backToInbox} ticketHref={(ticketId) => listHref({}, ticketId)} />
+          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} limitUsed={emailsUsed >= DAILY_EMAIL_LIMIT} maySpam={isOwner(you) && canBeSpam(open, open.customer)} back={backToInbox} ticketHref={(ticketId) => listHref({}, ticketId)} />
         ) : (
           <EmptyState title={held && !deleted ? "No message open." : "No ticket open."}>Choose one from the list.</EmptyState>
         )}

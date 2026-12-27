@@ -4336,11 +4336,12 @@ test("an owner marks a ticket as spam, undoes it, and restores one from Deleted 
     await sheet.getByLabel("Customer's message").fill("Hello.");
     await sheet.getByRole("button", { name: "Create ticket" }).click();
     await expect(sheet).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1, name: subject })).toBeVisible();
   }
   const ticket = page.getByRole("region", { name: "Cheap watches" });
   const lines = ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem");
   const bar = page.getByRole("status").filter({ hasText: "Ticket #3" });
-  const goneAt = /It's deleted for good in 30 days, on \d{1,2} \w{3} \d{4}, \d{2}:\d{2}\./;
+  const goneAt = /It's deleted for good in 30 days, on \d{1,2} [A-Z][a-z]+ \d{4}, \d{2}:\d{2}\./;
 
   // One click, no dialog: the ticket goes and its customer is suspended, so what they send next is held.
   await expect(ticket).toBeVisible();

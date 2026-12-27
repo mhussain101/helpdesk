@@ -20,7 +20,7 @@ import type { WorkspaceDb } from "@/db/workspaces";
 import { staffName } from "@/features/app-frame/staff-name";
 import { signInTime } from "@/features/auth/sign-in-audit";
 import { customerName, isId, NAME_MAX } from "@/features/customers/customers";
-import { SAMPLE_CUSTOMER_EMAIL } from "@/features/customers/sample-customer";
+import { isSampleCustomer, SAMPLE_CUSTOMER_EMAIL } from "@/features/customers/sample-customer";
 import { recordReplyEmail, replyDeliveries, type Delivery, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
 import { askedPage, inboxView, type InboxSort, type TicketsView } from "./inbox-view";
 import { statusChoices, type TicketPriority, type TicketStatus } from "./labels";
@@ -619,7 +619,7 @@ export type DeleteResult = { ok: true } | { ok: false; status: 403 | 404 };
 export const deleteTicket = (db: WorkspaceDb, by: { staffId: string; role: string }, id: string) => setDeleted(db, by, id, true);
 
 /**
- * Undo and Restore: puts a deleted ticket back as it was, with a "restored" line. One that isn't deleted stays as it
+ * Restore: puts a deleted ticket back as it was, with a "restored" line. One that isn't deleted stays as it
  * is; one whose 30 days are up isn't found, whether or not the daily job has erased it yet.
  */
 export const restoreTicket = (db: WorkspaceDb, by: { staffId: string; role: string }, id: string, now = new Date()) =>
@@ -932,11 +932,17 @@ export type ThreadMessage = Extract<ThreadEntry, { kind: "message" }>;
 /** What "Reply to a sample ticket" shows of the sample ticket: who wrote, and their message as its thread has it. */
 export type SampleToReply = { id: string; customer: string; message: ThreadMessage };
 
+/** Whether this is the sample ticket (#90): the one ChatNow itself made. */
+const isSampleTicket = ({ source, createdBy }: Pick<OpenTicket, "source" | "createdBy">) => source === "staff" && createdBy === null;
+
+/** Whether a ticket of this customer can be marked as spam (#187): not the sample ticket, whoever it was moved to, nor one of the sample customer's, who can't be suspended. */
+export const canBeSpam = (open: Pick<OpenTicket, "source" | "createdBy">, sender: { email: string }) => !isSampleTicket(open) && !isSampleCustomer(sender.email);
+
 /** The sample ticket with this ID, for its sheet (#90); null for any other ticket, or an ID this workspace hasn't got. */
 export async function sampleToReply(db: WorkspaceDb, id: string): Promise<SampleToReply | null> {
   const found = await getTicket(db, id);
   const message = found?.thread.find((entry) => entry.kind === "message");
-  if (!found || found.source !== "staff" || found.createdBy !== null || !message) return null;
+  if (!found || !isSampleTicket(found) || !message) return null;
   return { id: found.id, customer: customerName(found.customer), message };
 }
 

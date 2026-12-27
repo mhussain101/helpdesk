@@ -9,7 +9,7 @@ import { heldList, liftSuspension } from "@/features/held-messages/held-messages
 import { receiveEmail } from "@/features/receiving/receiving";
 import { makeWorkspace } from "@/test/workspaces";
 import { markAsSpam, undoDelete } from "./spam";
-import { changeTicket, createTicket, deletedTicket, deleteTicket, getTicket, inboxList, makeSampleTicket, restoreTicket } from "./tickets";
+import { changeCustomer, changeTicket, createTicket, deletedTicket, deleteTicket, getTicket, inboxList, makeSampleTicket, restoreTicket } from "./tickets";
 
 const priya = { staffId: "u-priya", role: "owner" };
 const staff = [{ id: "u-priya", name: "Priya Shah" }];
@@ -116,6 +116,13 @@ describe("marking a ticket as spam", () => {
       expect(await markAsSpam(acme, { staffId: "u-ben", role }, id)).toEqual({ ok: false, status: 403 });
     }
     expect(await markAsSpam(acme, priya, sample.id)).toEqual({ ok: false, status: 400 });
+    // Nor once it is moved to a real customer, nor another ticket moved to the sample customer.
+    const { customerId } = (await getTicket(acme, sample.id))!;
+    await changeCustomer(acme, priya, sample.id, { customerId: (await tom()).id });
+    expect(await markAsSpam(acme, priya, sample.id)).toEqual({ ok: false, status: 400 });
+    const moved = await create(acme, "Moved");
+    await changeCustomer(acme, priya, moved.id, { customerId });
+    expect(await markAsSpam(acme, priya, moved.id)).toEqual({ ok: false, status: 400 });
     const theirs = await create(bolt);
     for (const wrong of [theirs.id, "nope"]) expect(await markAsSpam(acme, priya, wrong)).toEqual({ ok: false, status: 404 });
 
