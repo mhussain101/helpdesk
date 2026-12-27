@@ -5,8 +5,8 @@ For the owner, once, as part of #191. About twenty minutes, after [the sending g
 
 **The live site stays on Resend** until go-live. Nothing here touches `mail.chatnow.help`.
 
-**Already done (27 Dec 2026)**: the MX records of both mail domains, and the access key's right to read the stores (the policy
-`chatnow-read-incoming-email`).
+**Already done (27 Dec 2026)**: the MX records of both mail domains, and the access key's right to read the stores: the
+policy `chatnow-read-incoming-email` allows `s3:GetObject` on `incoming-email/*` in both stores, and nothing else.
 
 In each region Amazon keeps every incoming email in a private store for 7 days, checks it for spam and viruses, and calls the
 app, which fetches it. Part 2 is done twice, once in each region (the menu at the top right of Amazon's console):

@@ -18,8 +18,7 @@ Playwright: the owner reads held messages, makes a ticket of one and deletes ano
 
 Preconditions: A verified account at qa+r{N}-tc14701@<test mailbox> with workspace name and subdomain qa-r{N}-tc14701. An
 address you can read, qa+r{N}-tc14701c@<test mailbox>, for the customer. On a preview, use the same browser for both:
-sign out to use the web form, and sign in again for the inbox. The customer's emails arrive only if mail.chatnow.help is
-set up in Resend for the preview; without it, skip steps 5, 7 and 9 and expect no receipt.
+sign out to use the web form, and sign in again for the inbox.
 
 Steps:
 1. Sign in, click "Status: All" and choose Held.

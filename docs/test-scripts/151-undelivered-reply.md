@@ -17,7 +17,7 @@ Type: Playwright
 Playwright: a reply that couldn't be delivered says so and reopens the ticket, without a reload
 
 Preconditions: A verified account at qa+r{N}-tc15101@<test mailbox> with workspace name and subdomain qa-r{N}-tc15101, on a
-preview where replies can be emailed (mail.chatnow.help is set up in Resend). An address you can read,
+preview. An address you can read,
 qa+r{N}-tc15101c@<test mailbox>, for the customer.
 
 Steps:

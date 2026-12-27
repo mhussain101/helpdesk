@@ -59,7 +59,9 @@ Expected: …
   per-email sign-up and per-IP sign-in limits from blocking the run. On a preview, any fresh address you can read works.
 - **A workspace's own email address** (#191): previews use Amazon, where the address names the data region:
   <subdomain>@uk.mail.chatnow.help for "UK (London)", <subdomain>@eu.mail.chatnow.help for "EU (Frankfurt)". On a preview, wherever a
-  case says @mail.chatnow.help, use the address in Settings, Email instead. The live site has @mail.chatnow.help until go-live.
+  case says @mail.chatnow.help, use the address in Settings, Email instead. TC-188-02,
+  TC-189-02 and #191's cases name the address they mean, so type that one. Real emails come in on #191's own preview only: on any other,
+  send them in with /test-email. The live site has @mail.chatnow.help until go-live.
 - **Workspace names and subdomains** start with `qa-`, e.g. `qa-r{N}-tc401`.
 - **Password**: any password of 10 or more characters that you note for the case.
 - **"A private window"** means a new private or incognito window, which shares no sign-in with your other windows.

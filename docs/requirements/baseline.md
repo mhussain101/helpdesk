@@ -1199,7 +1199,8 @@ What Resend and Vercel Blob allow was checked against their own documentation on
 
 **Amazon for email and files** *(owner, round 2; amends §1k "Services"; prices checked 26 Dec 2026)*
 
-- **Email moves from Resend to Amazon SES now**, right after "Mark as spam and suspend" and before any other email
+- **Email moves from Resend to Amazon SES now** *(built now; the live site moves at go-live, "Built and tested now, live at
+  go-live" below)*, right after "Mark as spam and suspend" and before any other email
   work in 3b, so that CCs, incoming files, support addresses and the own domain are each built once and no business
   ever redoes its DNS records. About four tickets: send, receive, bounces, switch over. Resend's paid plan is never
   bought.

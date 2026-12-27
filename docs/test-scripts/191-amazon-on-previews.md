@@ -19,8 +19,8 @@ Preconditions: The live site. A verified workspace in "UK (London)" and one in "
 qa-r{N}-tc19101eu. A customer's mailbox that you don't sign in with. The test uses /test-email, which the live site doesn't have.
 
 Steps:
-1. From the customer's mailbox, email qa-r{N}-tc19101uk@uk.mail.chatnow.help with Subject `Not this one`.
-2. From the same mailbox, email qa-r{N}-tc19101uk@mail.chatnow.help with Subject `Where is my parcel`.
+1. From the customer's mailbox, email qa-r{N}-tc19101uk@uk.mail.chatnow.help with Subject `Where is my parcel`.
+2. From the same mailbox, email qa-r{N}-tc19101uk@mail.chatnow.help with the same Subject.
 3. In the UK workspace, open the ticket "Where is my parcel" and reply `It's on its way.`
 4. In the customer's mailbox, press Reply on that reply, write `Thank you, it came.` and send. Reload the ticket.
 5. Do steps 1 to 4 again with the EU workspace: qa-r{N}-tc19101eu@eu.mail.chatnow.help in step 1 and
@@ -38,15 +38,17 @@ qa-r{N}-tc18802uk (UK) and qa-r{N}-tc18802eu (EU). A mailbox on Gmail that you d
 
 Steps:
 1. In the UK workspace, open Settings, Email. Click "Copy" beside the address and paste it somewhere.
-2. From Gmail, email qa-r{N}-tc18802uk@mail.chatnow.help, with no "uk", with Subject `Not this one`.
+2. In a private window, open the preview's address with /test-email at the end. As To type qa-r{N}-tc18802uk@mail.chatnow.help,
+   with no "uk" after the @, and click "Send".
 3. In the UK workspace, open Settings, Workspace. Click "Change subdomain", type `qa-r{N}-tc18802ukb` and your password, and click
    "Change subdomain". Open the email about it in your own mailbox. Sign in again.
 4. Open Settings, Email.
 5. From Gmail, email the old address, qa-r{N}-tc18802uk@uk.mail.chatnow.help, with Subject `To the old address`. Wait a minute, then
    reload the inbox.
-6. Do steps 1 to 5 again with the EU workspace, with `qa-r{N}-tc18802eub` and "eu" in place of "uk" in each address.
+6. In a second private window, do steps 1 to 5 again with the EU workspace, with `qa-r{N}-tc18802eub` and "eu" in place of "uk" in each address.
 
-Expected: Step 1 pastes qa-r{N}-tc18802uk@uk.mail.chatnow.help. Step 2 makes no ticket. Step 3: the email says "Your helpdesk's email
+Expected: Step 1 pastes qa-r{N}-tc18802uk@uk.mail.chatnow.help. Step 2 says "Dropped: no workspace has that
+address, or From has no email address. Nothing was made or sent." Step 3: the email says "Your helpdesk's email
 address is now qa-r{N}-tc18802ukb@uk.mail.chatnow.help. The old one keeps receiving for 90 days." Step 4 shows that new address. Step 5
 makes a ticket, and its receipt in Gmail comes from the new address. Step 6 is the same, with addresses ending
 "@eu.mail.chatnow.help".

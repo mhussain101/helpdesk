@@ -247,6 +247,6 @@ Also after go-live, online seller integrations (added 24 Dec; not grilled yet). 
 | --- | --- | --- |
 | Product name and domain | Decided (24 Dec, baseline §1k) | **ChatNow** on `chatnow.help`. "Axon" was considered and dropped (trademark risk). |
 | Owner must set up two-factor before first use? | Decided | No. Two-factor arrives for everyone in Release 4. |
-| Hosting region | Decided (26 Dec, baseline §1l and §1m) | The app in London (ADR-0009). Workspace data and staff logins in EU or UK, chosen at sign-up (ADR-0002, ADR-0010), with its email through Amazon in the same region from go-live, and through Resend until then (ADR-0008). Until Release 3b ships: Vercel `fra1`, Neon Frankfurt, Resend. |
+| Hosting region | Decided (26 Dec, baseline §1l and §1m) | The app in London (ADR-0009). Workspace data and staff logins in EU or UK, chosen at sign-up (ADR-0002, ADR-0010), with its email through Amazon in the same region from go-live, and through Resend until then (ADR-0008). Until Release 3b ships: Vercel `fra1`, Neon Frankfurt. |
 | Pricing | Go-live release grilling | Not needed before it |
 | Chat open questions (baseline §8, items 5–7) | Decided (22 Dec, baseline §1h) | |
