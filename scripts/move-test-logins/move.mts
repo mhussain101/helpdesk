@@ -34,7 +34,7 @@ export async function moveTestLogins({ main, regionDbs, workspaces }: Deps): Pro
   const from = await regionDbs(FIRST_REGION);
   const toMove = await workspacesToMove(from);
   if (toMove.length === 0) throw new Error("No verified login in the old tables. Are the connections the right way round? Nothing was changed.");
-  await refuseTakenSubdomains(main, toMove);
+  await refuseTakenSubdomains({ main, from }, toMove);
   for (const workspace of toMove) await moveWorkspace({ main, regionDbs, workspaces, from }, workspace);
   return {
     counts: await countBothSides({ main, workspaces, from }, toMove),
@@ -67,13 +67,15 @@ async function workspacesToMove(from: RegionDb): Promise<OldWorkspace[]> {
   return from.select().from(old.organization).where(inArray(old.organization.id, verified)).orderBy(asc(old.organization.createdAt), asc(old.organization.id));
 }
 
-/** Someone may have signed up with one since the deployment, when the workspace list was empty. */
-async function refuseTakenSubdomains(main: MainDb, toMove: OldWorkspace[]) {
-  const moving = new Map(toMove.map(({ id, slug }) => [slug, id]));
-  const listed = await main.select({ id: workspaceList.id, slug: workspaceList.slug }).from(workspaceList).where(inArray(workspaceList.slug, [...moving.keys()]));
-  const recorded = new Set((await main.select({ id: workspaceList.id }).from(workspaceList)).map(({ id }) => id));
-  // One that is in the list already has a subdomain there, perhaps a newer one.
-  const taken = listed.filter(({ id, slug }) => moving.get(slug) !== id && !recorded.has(moving.get(slug)!));
+/** Someone may have signed up with a present or old subdomain of theirs since the deployment, when the workspace list was empty. */
+async function refuseTakenSubdomains({ main, from }: { main: MainDb; from: RegionDb }, workspaces: OldWorkspace[]) {
+  const listed = await main.select({ id: workspaceList.id, slug: workspaceList.slug }).from(workspaceList);
+  // One that is in the list from an earlier run has its subdomain there, perhaps a newer one.
+  const toAdd = workspaces.filter(({ id }) => !listed.some((there) => there.id === id));
+  const changes = await from.select().from(old.oldSubdomainChange).where(inArray(old.oldSubdomainChange.workspaceId, toAdd.map(({ id }) => id)));
+  const theirs = new Set([...toAdd.map(({ slug }) => slug), ...changes.map(({ oldSubdomain }) => oldSubdomain)]);
+  const moving = new Set(workspaces.map(({ id }) => id));
+  const taken = listed.filter(({ id, slug }) => theirs.has(slug) && !moving.has(id));
   if (taken.length > 0) throw new Error(`Now the subdomain of another workspace: ${taken.map(({ slug }) => slug).join(", ")}. Nothing was changed.`);
 }
 

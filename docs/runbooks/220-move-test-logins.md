@@ -61,7 +61,7 @@ If it says something else:
 | "… is not set", or "… is the … server" | Correct that line of the file, and run it again. |
 | "The … database can't be used: …" | The string is wrong, is for another project, or the batch isn't deployed yet. Nothing was changed. |
 | "No verified login in the old tables" | Two strings are probably swapped. Nothing was changed. |
-| "Now the subdomain of another workspace: …" | Someone signed up with it since the deployment. Nothing was changed. Change that new workspace's subdomain (Settings, Workspace), and run it again. |
+| "Now the subdomain of another workspace: …" | Someone signed up with it since the deployment. Nothing was changed. Change that new workspace's subdomain (Settings, Workspace; if its email isn't verified yet, open its link first), and run it again. |
 | "Not finished: …" with anything else | It stopped part way. Fix what it names and run it again: it goes on where it stopped. |
 | "THE COUNTS DIFFER: …" | Nothing is lost: the old tables are as they were. Don't merge #221, and show Claude the line. |
 

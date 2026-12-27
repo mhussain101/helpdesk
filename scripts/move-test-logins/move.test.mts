@@ -263,9 +263,9 @@ describe("moving today's test logins", () => {
     expect(await main.$count(workspaceList)).toBe(0);
   });
 
-  it("refuses, naming it, when a sign-up since the deployment has taken a subdomain", async () => {
-    await main.insert(workspaceList).values({ id: "new", slug: "gamma", dataRegion: "eu" });
-    await expect(move()).rejects.toThrow(/another workspace: gamma\. Nothing was changed/);
+  it.each(["gamma", "old-acme"])("refuses, naming it, when a sign-up since the deployment has taken a present or old subdomain: %s", async (slug) => {
+    await main.insert(workspaceList).values({ id: "new", slug, dataRegion: "eu" });
+    await expect(move()).rejects.toThrow(`another workspace: ${slug}. Nothing was changed`);
     expect(await main.$count(workspaceList)).toBe(1);
   });
 

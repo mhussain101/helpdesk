@@ -1,6 +1,7 @@
 // The one-off move of today's test logins (#220). For the owner, once, following docs/runbooks/220-move-test-logins.md:
 //   node --env-file=.env.move-test-logins scripts/move-test-logins/run.mts
-// DATABASE_URL (the main database), EU_DATABASE_URL and UK_DATABASE_URL: each Neon project's direct (unpooled) connection.
+// The file has DATABASE_URL (the main database) and each region's own setting (src/lib/regions.ts): every Neon project's
+// direct (unpooled) connection.
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import type { MainDb, RegionDb } from "../../src/db/client.ts";
