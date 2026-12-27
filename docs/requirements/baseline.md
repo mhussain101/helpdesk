@@ -1594,6 +1594,8 @@ down: ADR-0010. Spec: issue #212, tickets #213 to #221; #184 itself is now only 
   and the email reads: "You asked for a reminder of your helpdesk's address. This email address signs in at 2
   helpdesks." then, for each, A to Z by subdomain, its address on one line (`acme.chatnow.help`) and "Sign in:" with
   its link on the next; then "If this wasn't you, you can ignore this email. Nothing has changed."
+  In the formatted version the address is bold with a "Sign in" link under it. On a preview, which has no address per
+  workspace, the address line is the subdomain alone (`acme`) *(owner, 27 Dec, #217)*.
 - The page's answer stays "If that email has a workspace, we've sent a reminder".
 
 **The per-IP limits** *(rounds 1 and 2)*. The numbers don't change.

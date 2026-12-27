@@ -1,5 +1,5 @@
 // "Forgot your subdomain?" (#79, baseline §1g). On the root site, a work email gets a reminder of the subdomain its
-// staff login works at, with a link to that subdomain's sign-in page. Only a verified staff login is emailed. Every
+// staff login works at, with a link to that subdomain's sign-in page, or of every one if it has several (#217, §1m). Only a verified staff login is emailed. Every
 // well-formed email gets the same answer, so the page never tells who has an account (§1a).
 // Limits (owner, 22 Dec 2026), as the holding page's but counted apart from it:
 // - Per address: a one-minute wait and at most 3 reminders in any 24 hours. Past either, nothing is sent.
@@ -31,42 +31,57 @@ export async function sendSubdomainReminder(deps: Deps, raw: { email: string }):
 
   if (deps.ip && (await countPress(deps.db, deps.ip)) > REMINDER_PRESSES_PER_IP) return { ok: false, reason: "too-many" };
 
-  const subdomain = await staffSubdomain(deps.db, email);
-  if (subdomain && (await claimReminder(deps.db, email))) await deps.mailer.send(reminderEmail(email, subdomain));
+  const subdomains = await staffSubdomains(deps.db, email);
+  if (subdomains.length > 0 && (await claimReminder(deps.db, email))) await deps.mailer.send(reminderEmail(email, subdomains));
   return { ok: true };
 }
 
-/** The subdomain of the verified staff login with this email, or null. With several, the first from A to Z, until #217 lists them. */
-async function staffSubdomain(db: Db, email: string): Promise<string | null> {
-  const [found] = await db
+/** The subdomain of each workspace where this email has a verified staff login, A to Z. */
+async function staffSubdomains(db: Db, email: string): Promise<string[]> {
+  const found = await db
     .select({ slug: workspaceList.slug })
     .from(verifiedStaffEmail)
     .innerJoin(workspaceList, eq(workspaceList.id, verifiedStaffEmail.workspaceId))
     .where(eq(verifiedStaffEmail.email, email))
-    .orderBy(asc(workspaceList.slug))
-    .limit(1);
-  return found?.slug ?? null;
+    .orderBy(asc(workspaceList.slug));
+  return found.map(({ slug }) => slug);
 }
 
-export function reminderEmail(to: string, subdomain: string): Mail {
+/** One email, however many helpdesks (at least one). */
+function reminderEmail(to: string, subdomains: string[]): Mail {
   const here = deployment();
-  // On a preview there is no subdomain per workspace: the link opens the preview's sign-in, which asks for it.
-  const signIn = `${workspaceOrigin(subdomain, here)}/sign-in?email=${encodeURIComponent(to)}`;
-  // A preview has no address per workspace to name.
-  const at = here.preview ? "" : `, so your helpdesk is at ${subdomain}.${new URL(here.rootUrl).host}`;
+  const helpdesks = subdomains.map((subdomain) => ({
+    subdomain,
+    // A preview has no address per workspace to name.
+    address: here.preview ? null : `${subdomain}.${new URL(here.rootUrl).host}`,
+    // On a preview the link opens the preview's sign-in, which asks for the subdomain.
+    signIn: `${workspaceOrigin(subdomain, here)}/sign-in?email=${encodeURIComponent(to)}`,
+  }));
+  const asked = "You asked for a reminder of your helpdesk's address.";
+  const ignore = "If this wasn't you, you can ignore this email. Nothing has changed.";
+
+  if (helpdesks.length === 1) {
+    const [{ subdomain, address, signIn }] = helpdesks;
+    const at = address ? `, so your helpdesk is at ${address}` : "";
+    return {
+      to,
+      subject: "Your helpdesk's address",
+      text: `${asked}\n\nYour subdomain is ${subdomain}${at}.\n\nSign in:\n${signIn}\n\n${ignore}`,
+      html:
+        `<p>${asked}</p><p>Your subdomain is <strong>${subdomain}</strong>${at}.</p>` +
+        `<p><a href="${signIn}">Sign in</a></p><p>${ignore}</p>`,
+    };
+  }
+
+  const intro = `${asked} This email address signs in at ${helpdesks.length} helpdesks.`;
   return {
     to,
-    subject: "Your helpdesk's address",
-    text:
-      `You asked for a reminder of your helpdesk's address.\n\n` +
-      `Your subdomain is ${subdomain}${at}.\n\n` +
-      `Sign in:\n${signIn}\n\n` +
-      `If this wasn't you, you can ignore this email. Nothing has changed.`,
+    subject: "Your helpdesks' addresses",
+    text: [intro, ...helpdesks.map((h) => `${h.address ?? h.subdomain}\nSign in:\n${h.signIn}`), ignore].join("\n\n"),
     html:
-      `<p>You asked for a reminder of your helpdesk's address.</p>` +
-      `<p>Your subdomain is <strong>${subdomain}</strong>${at}.</p>` +
-      `<p><a href="${signIn}">Sign in</a></p>` +
-      `<p>If this wasn't you, you can ignore this email. Nothing has changed.</p>`,
+      `<p>${intro}</p>` +
+      helpdesks.map((h) => `<p><strong>${h.address ?? h.subdomain}</strong><br><a href="${h.signIn}">Sign in</a></p>`).join("") +
+      `<p>${ignore}</p>`,
   };
 }
 
