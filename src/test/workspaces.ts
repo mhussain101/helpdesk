@@ -7,14 +7,17 @@ import { signUpOwner, type SignUpInput } from "@/features/auth/sign-up";
 import { verifyLink } from "@/features/auth/verification";
 import { createAuth, type Auth } from "@/lib/auth";
 import type { Mailer } from "@/lib/mailer";
-import { FIRST_REGION } from "@/lib/regions";
+import { REGIONS } from "@/lib/regions";
+
+/** Where a test's workspace is unless it says otherwise. */
+const DEFAULT_REGION = REGIONS[0].code;
 
 type Staff = Pick<typeof user.$inferInsert, "id" | "email" | "name"> & Partial<typeof user.$inferInsert>;
 
 /** A workspace as a finished sign-up leaves it, with these staff: "owner" unless their role says otherwise. Returns its database. */
 export async function makeWorkspace(
   { main, workspaces }: { main: MainDb; workspaces: WorkspaceDirectory },
-  { id, name, slug, timezone = null, dataRegion = FIRST_REGION }: { id: string; name: string; slug: string; timezone?: string | null; dataRegion?: string },
+  { id, name, slug, timezone = null, dataRegion = DEFAULT_REGION }: { id: string; name: string; slug: string; timezone?: string | null; dataRegion?: string },
   staff: Staff[] = [],
 ): Promise<WorkspaceDb> {
   await main.insert(workspaceList).values({ id, slug, dataRegion });
@@ -49,7 +52,7 @@ export async function verifiedOwner(
   };
   const signedUp = await signUpOwner(
     { regionDbs, main, mailer: reading },
-    { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: email.split("@")[0], timezone: "Europe/London", dataRegion: FIRST_REGION, ...values },
+    { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: email.split("@")[0], timezone: "Europe/London", dataRegion: DEFAULT_REGION, ...values },
   );
   if (!signedUp.ok) throw new Error(`Sign-up refused: ${JSON.stringify(signedUp.fieldErrors)}`);
   if (!link) throw new Error("No verification email.");
@@ -57,7 +60,7 @@ export async function verifiedOwner(
   if (verified.status !== "verified") throw new Error(`Not verified: ${verified.status}`);
   const { workspaceId, workspaceSlug: subdomain } = signedUp;
   const db = await workspaces.open(workspaceId);
-  const region = values.dataRegion ?? FIRST_REGION;
+  const region = values.dataRegion ?? DEFAULT_REGION;
   const auth = createAuth(db, { regionDb: await regionDbs(region), main, workspaceId, region, mailer, nextjs: false });
   return { userId: workspaceId, workspaceId, subdomain, db, auth };
 }

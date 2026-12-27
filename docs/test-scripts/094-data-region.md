@@ -68,8 +68,7 @@ doesn't list that database. Step 4 lists it. Step 5 doesn't.
 Type: Manual only
 
 Preconditions: Owner only, with access to the Neon projects. The PR's Vercel preview, and the email and password
-of an owner whose workspace was made before this PR (the preview's branch holds a copy of production's accounts). Not before #220 has moved the workspaces and logins from before #218: until then they can't
-sign in.
+of an owner whose workspace was made before this PR (the preview's branch holds a copy of production's accounts).
 
 Steps:
 1. On the preview, sign in as that owner and open the inbox.

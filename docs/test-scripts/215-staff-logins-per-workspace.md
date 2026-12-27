@@ -8,8 +8,6 @@ subdomain only that workspace's staff can sign in. If the workspace's database c
 sign-in page says "We couldn't set up your helpdesk just now. Open the link in your email again in a few minutes.", the
 sign-up stays as it was and the same link finishes it later.
 
-Logins made before this ticket aren't carried over until #220: those workspaces can't be signed in to until then.
-
 The integration tests cover the rest: what is left in the region's database (only the email), a lock and a reset at one
 workspace leaving the other alone, the same answer and the same password work for another workspace's staff and an
 unknown email, counted per IP address, a database that can't be made and then can, sessions idle for 12 hours closed in
@@ -65,7 +63,7 @@ Steps:
    `select id, data_region, database_name from workspace where subdomain = 'qa-r{N}-tc21501a';`
 2. In the project of that region (Frankfurt for `eu`, London for `uk`), on the preview's branch, on `neondb`, run
    `select email from verified_staff_email where workspace_id = '<the id from step 1>';` and
-   `select count(*) from "user" where email = '<the address>';`
+   `select count(*) from unfinished_sign_up where id = '<the id from step 1>';`
 3. In the same project and branch, choose the database named in step 1 and run `select email, role from "user";`
 
 Expected: Step 1 shows one row. Step 2 shows the address, then 0. Step 3 shows one row: the address, with role

@@ -138,7 +138,7 @@ _Avoid_: Knowledge request, ticket
 
 ## Flagged ambiguities
 
-- "Organization" in code (the old `organization` table, unused since #215, and `organizationId`) means **Workspace**. In product talk **Organisation** means a customer's company. Never use one for the other.
+- "Organization" in old migrations and ADRs means **Workspace**; the code has no such name since #221. In product talk **Organisation** means a customer's company. Never use one for the other.
 - "Waiting" is a chat status (Release 6). A ticket that needs staff is **New**; don't call a ticket "waiting".
 - "Dashboard" is not a screen staff have: every staff member lands in the inbox, which shows each ticket with its assignee. The word is kept for the reports dashboard (Release 11) and the operator dashboard on the product's own site.
 - "Suspended" describes a **customer**, never a message. A message that is waiting is **held**. Older text says "suspended queue" for the Held list.
