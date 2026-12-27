@@ -140,5 +140,6 @@ Single-context: one `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/age
 
 ### AWS
 
-Before any AWS task or question, read `docs/agents/aws.md`. Region `eu-west-2`, AWS CLI profile `helpdesk`.
+Before any AWS task or question, read `docs/agents/aws.md`. Two Regions, London (`eu-west-2`) and Frankfurt
+(`eu-central-1`); AWS CLI profile `helpdesk`.
 This project's own rules win where the two conflict.
