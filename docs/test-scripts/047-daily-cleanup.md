@@ -3,16 +3,16 @@ Release: R1b · Requirements: D65, D8, D9, baseline §1b (deleting unfinished si
 
 Once a day, at 03:00 UTC, Vercel Cron calls `/api/cron/daily-cleanup` with the `CRON_SECRET` setting; any other
 request gets 401 and changes nothing. The job deletes every unfinished sign-up first submitted 7 or more days ago,
-whatever resends or address changes happened since: the person, the workspace, the waiting rows and
-a kept sign-up form (a sign-up with a known email, #44). The subdomain is
-free again. No email is sent, and verified accounts are never touched. It also closes, in every workspace's own database (#215), every expired session with its
+whatever resends or address changes happened since, and the subdomain it holds is
+free again. A subdomain held for over 8 days with no sign-up behind it, one that failed half way, is let go too (#216). No email
+is sent, and verified workspaces are never touched. It also closes, in every workspace's own database (#215), every expired session with its
 "Signed out after 12 hours idle" row, timed when the session expired: once per session, whether the job or the
 person's next sign-in gets there first. Then it erases tickets deleted 30 days ago, in every workspace (#93).
 
 No Playwright test: Playwright drives a running app on the real clock, where 7 days or 12 hours can't pass, and Vercel
 Cron runs only on production. The integration tests cover it with a fake clock at the feature functions (deleted just
-after 7 days, kept just before, counted from the first submit through changes and resends, kept forms, verified
-accounts untouched, one idle row per session either way round) and call the route's handler directly (401 without the
+after 7 days, kept just before, counted from the first submit through changes and resends, a subdomain
+held with no sign-up, verified workspaces untouched, one idle row per session either way round) and call the route's handler directly (401 without the
 right secret, or with none set; with it, the job runs). The cases below check it on the real deployment.
 
 ## TC-47-01 — The cleanup address refuses anyone without the secret

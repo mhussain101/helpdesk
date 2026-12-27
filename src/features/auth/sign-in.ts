@@ -4,21 +4,21 @@
 // At a workspace's subdomain only its own staff can sign in (#78): their logins are in its own database (#215), so anyone
 // else gets the wrong-password answer, even with the right password of another workspace's login, and in the same time:
 // Better Auth hashes the password for an unknown email too. It counts as a failed sign-in from their IP address.
-// A subdomain held by an unfinished sign-up has no database. Only that sign-up's email and password open a session
-// there, a restricted one that reaches only the holding page; everyone else gets the same answer, as slowly (#104).
+// A subdomain held by an unfinished sign-up has no database. That sign-up's email and password give the browser the
+// holding page, as the browser that signed up has (#216); everyone else gets the same answer, as slowly (#104). It has no
+// lockout, lock email or sign-in history: failures count for the IP address only (baseline §1m).
 import { isAPIError } from "better-auth/api";
-import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { user, workspaceList } from "@/db/schema";
-import { requestIp, type Auth, type SignUpAuth } from "@/lib/auth";
+import { requestIp, type Auth } from "@/lib/auth";
 import { TOO_MANY_TRIES_CODE, countFailedSignIn, isIpBlocked } from "./ip-limit";
 import { LOCKED_CODE } from "./lockout";
+import { rememberBrowser, signUpFor } from "./unfinished-sign-ups";
 
-/** verified: false for an unfinished sign-up's restricted session. */
-export type SignInResult = { ok: true; verified: boolean } | { ok: false; error: "wrong" | "locked" | "too-many" };
+/** verified: false at an unfinished sign-up, where no session opens; pendingSecret is for the browser's holding page cookie. */
+export type SignInResult = { ok: true; verified: true } | { ok: true; verified: false; pendingSecret: string } | { ok: false; error: "wrong" | "locked" | "too-many" };
 
 /** accounts: the shared database. staffAuth: the logins of the workspace at this subdomain, or null when it has no database. */
-type Deps = { accounts: Db; signUpAuth: SignUpAuth; staffAuth: Auth | null; subdomain: string; headers?: Headers };
+type Deps = { accounts: Db; staffAuth: Auth | null; subdomain: string; headers?: Headers };
 
 export async function signIn(deps: Deps, input: { email: string; password: string }): Promise<SignInResult> {
   const { staffAuth, headers } = deps;
@@ -35,26 +35,13 @@ export async function signIn(deps: Deps, input: { email: string; password: strin
 }
 
 async function signInUnfinished(
-  { accounts, signUpAuth, subdomain, headers }: Deps,
+  { accounts, subdomain, headers }: Deps,
   body: { email: string; password: string },
 ): Promise<SignInResult> {
   const ip = headers ? requestIp(headers) : null;
   if (ip && (await isIpBlocked(accounts, ip))) return { ok: false, error: "too-many" };
-  const [waiting] = await accounts
-    .select({ id: user.id })
-    .from(user)
-    .innerJoin(workspaceList, eq(workspaceList.id, user.workspaceId))
-    .where(and(eq(user.email, body.email), eq(user.emailVerified, false), eq(workspaceList.slug, subdomain)));
-  if (waiting) {
-    try {
-      await signUpAuth.api.signInEmail({ body, headers });
-      return { ok: true, verified: false };
-    } catch (error) {
-      if (!isAPIError(error)) throw error;
-    }
-  } else {
-    await (await signUpAuth.$context).password.hash(body.password);
-  }
+  const signUp = await signUpFor(accounts, subdomain, body);
+  if (signUp) return { ok: true, verified: false, pendingSecret: await rememberBrowser(accounts, signUp.id) };
   if (ip) await countFailedSignIn(accounts, ip);
   return { ok: false, error: "wrong" };
 }

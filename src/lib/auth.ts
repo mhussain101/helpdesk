@@ -1,21 +1,18 @@
 import { betterAuth } from "better-auth";
 import { APIError, createAuthEndpoint, createAuthMiddleware, getIP, isAPIError } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
-import { verifyJWT } from "better-auth/crypto";
 import * as z from "zod";
 import { createMailer, type Mailer } from "@/lib/mailer";
 import { deployment } from "@/features/tenancy/site";
 import { workspaceLink } from "@/features/tenancy/links";
 import { createLeakedPasswords, fixedLeakedPasswords, LOCAL_LEAKED_PASSWORDS, type LeakedPasswords } from "@/lib/leaked-passwords";
-import { rememberNewestLink } from "@/features/auth/verification-email";
-import { IDLE_SIGN_OUT_SECONDS, SIGN_UP_COOKIE_PREFIX } from "@/features/auth/session-cookie";
+import { IDLE_SIGN_OUT_SECONDS } from "@/features/auth/session-cookie";
 import { clearWrongPasswords, countWrongPassword, isLocked, LOCKED_CODE } from "@/features/auth/lockout";
 import { countFailedSignIn, isIpBlocked, TOO_MANY_TRIES_CODE } from "@/features/auth/ip-limit";
 import { closeExpiredSessions, recordFailedSignIn, recordSessionEnd, recordSignIn, type RequestOrigin } from "@/features/auth/sign-in-audit";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import type { Db } from "@/db/client";
-import * as schema from "@/db/schema";
 import * as workspaceSchema from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 
@@ -46,21 +43,9 @@ function secret(): string {
   return DEV_SECRET;
 }
 
-export const VERIFICATION_LINK_SECONDS = 24 * 60 * 60;
-
 export const RESET_LINK_SECONDS = 60 * 60;
 
 const SESSION_REFRESH_SECONDS = 5 * 60;
-
-/** A full web address of one of our pages on the root site, for links in emails. */
-export function appLink(pathAndQuery: string): string {
-  return `${appUrl()}${pathAndQuery}`;
-}
-
-/** Where the emailed link points. Our own route decides whether to sign the browser in. */
-export function verificationLink(token: string): string {
-  return `${appUrl()}/verify-email?token=${encodeURIComponent(token)}`;
-}
 
 // A server-only endpoint has no web address: only server code (auth.api.openSession) can call it.
 // It opens a session for a staff member whose email link was just verified in the browser that signed up.
@@ -77,8 +62,7 @@ const openSessionPlugin = {
   },
 };
 
-// Whether a new password is in a data breach (#9). Server-only, like openSession: sign-up and password reset ask
-// it before anything else, so the answer is the same whether or not the email has an account (#6).
+// Whether a new password is in a data breach (#9). Server-only, like openSession: password reset asks it.
 function leakedPasswordPlugin(leakedPasswords: LeakedPasswords) {
   return {
     id: "leaked-password",
@@ -119,16 +103,6 @@ function requestOrigin(ctx: { request?: Request; headers?: Headers }): RequestOr
  */
 type Options = { mailer: Mailer; nextjs?: boolean; leakedPasswords?: LeakedPasswords };
 
-/** What both kinds of login share. */
-const common = () => ({
-  baseURL: appUrl(),
-  secret: secret(),
-  trustedOrigins: trustedOrigins(),
-  // Idle sign-out (#13): each request at least 5 minutes after the last refresh restarts the 12 hours, so a
-  // session ends between 11h55m and 12h after its last activity. src/proxy.ts rolls the browser's cookie too.
-  session: { expiresIn: IDLE_SIGN_OUT_SECONDS, updateAge: SESSION_REFRESH_SECONDS },
-});
-
 /**
  * The staff logins of one workspace, in its own database (#215, ADR-0010): sign-in, lockout, password reset, sessions and
  * their history. A login is only ever made by verifying a sign-up (features/auth/verification), never here.
@@ -145,7 +119,12 @@ export function createAuth(
   }: Options & { accounts: Db; workspaceId: string },
 ) {
   return betterAuth({
-    ...common(),
+    baseURL: appUrl(),
+    secret: secret(),
+    trustedOrigins: trustedOrigins(),
+    // Idle sign-out (#13): each request at least 5 minutes after the last refresh restarts the 12 hours, so a
+    // session ends between 11h55m and 12h after its last activity. src/proxy.ts rolls the browser's cookie too.
+    session: { expiresIn: IDLE_SIGN_OUT_SECONDS, updateAge: SESSION_REFRESH_SECONDS },
     database: drizzleAdapter(db, { provider: "pg", schema: workspaceSchema }),
     // Sign-in audit rows (#43): every session opened, however it was opened, and every session ended.
     databaseHooks: {
@@ -190,7 +169,7 @@ export function createAuth(
       },
     },
     // Closed to browsers. Password reset goes through features/auth/password-reset, which applies our password rule.
-    // Signing up and verifying are the root site's (createSignUpAuth).
+    // Signing up and verifying are the root site's, without Better Auth (features/auth/unfinished-sign-ups).
     disabledPaths: ["/sign-up/email", "/verify-email", "/send-verification-email", "/request-password-reset", "/reset-password"],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
@@ -231,61 +210,7 @@ export function createAuth(
 
 export type Auth = ReturnType<typeof createAuth>;
 
-/**
- * Unfinished sign-ups, in the shared database until #216 makes them stand alone: the sign-up itself, its verification
- * email, and the restricted session that signing in before verifying opens, which reaches only the holding page. It has
- * no lockout, password reset or sign-in history (baseline §1m). Only server code calls it: no web address leads here.
- */
-export function createSignUpAuth(
-  db: Db,
-  { mailer, nextjs = true, leakedPasswords = fixedLeakedPasswords(LOCAL_LEAKED_PASSWORDS) }: Options,
-) {
-  return betterAuth({
-    ...common(),
-    database: drizzleAdapter(db, { provider: "pg", schema }),
-    // Its own cookie, so a restricted session and a staff member's never take each other's place in a browser.
-    advanced: { cookiePrefix: SIGN_UP_COOKIE_PREFIX },
-    // Which workspace the sign-up holds (features/auth/sign-up).
-    user: { additionalFields: { workspaceId: { type: "string", required: false } } },
-    // Sign-up itself opens no session.
-    emailAndPassword: { enabled: true, autoSignIn: false },
-    emailVerification: {
-      sendOnSignUp: true,
-      expiresIn: VERIFICATION_LINK_SECONDS,
-      async sendVerificationEmail({ user, token }) {
-        await mailer.send({
-          to: user.email,
-          subject: "Confirm your email address",
-          text: `Confirm your email address to open your helpdesk:\n\n${verificationLink(token)}\n\nThe link works for 24 hours.`,
-          html: `<p>Confirm your email address to open your helpdesk:</p><p><a href="${verificationLink(token)}">Confirm your email address</a></p><p>The link works for 24 hours.</p>`,
-        });
-        await rememberNewestLink(db, user, token);
-      },
-    },
-    plugins: [
-      leakedPasswordPlugin(leakedPasswords),
-      // Must stay last, as above.
-      ...(nextjs ? [nextCookies()] : []),
-    ],
-  });
-}
-
-export type SignUpAuth = ReturnType<typeof createSignUpAuth>;
-
-/** Who a verification link names, if we signed it and its 24 hours aren't over; else null. Using it up is verifyLink's. */
-export async function readVerificationToken(token: string): Promise<{ userId: string; email: string } | null> {
-  const payload = await verifyJWT<{ userId?: unknown; email?: unknown }>(token, secret());
-  return typeof payload?.userId === "string" && typeof payload.email === "string" ? { userId: payload.userId, email: payload.email } : null;
-}
-
-const globalForAuth = globalThis as unknown as { helpdeskSignUpAuth?: Promise<SignUpAuth>; helpdeskStaffAuth?: WeakMap<WorkspaceDb, Auth> };
-
-export function getSignUpAuth(): Promise<SignUpAuth> {
-  globalForAuth.helpdeskSignUpAuth ??= import("@/db/client").then(async ({ getDb }) =>
-    createSignUpAuth(await getDb(), { mailer: createMailer(), leakedPasswords: createLeakedPasswords() }),
-  );
-  return globalForAuth.helpdeskSignUpAuth;
-}
+const globalForAuth = globalThis as unknown as { helpdeskStaffAuth?: WeakMap<WorkspaceDb, Auth> };
 
 /** This workspace's staff logins: one instance per workspace, kept for as long as its open database is. */
 export async function getStaffAuth(workspace: { id: string; db: WorkspaceDb }): Promise<Auth> {

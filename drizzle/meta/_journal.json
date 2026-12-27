@@ -176,6 +176,20 @@
       "when": 1798323320803,
       "tag": "0024_staff_logins_leave",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798331489448,
+      "tag": "0025_unfinished_sign_ups",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798331489770,
+      "tag": "0026_sign_ups_leave_better_auth",
+      "breakpoints": true
     }
   ]
 }

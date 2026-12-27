@@ -1,13 +1,13 @@
 // The shared database's tables: the workspace list, unfinished sign-ups, the verified staff emails and the limit counts.
-// Staff logins are not here but each in its own workspace's database (workspace-schema.ts, #215, ADR-0010). Until #216 an
-// unfinished sign-up is still a person in Better Auth's four tables (user, session, account, verification).
-// What logins from before #215 left behind is kept for the move (#220) to read, and #221 drops it: the verified people in
-// those four tables, organization, member and invitation (Better Auth's organization plugin, no longer used),
-// sign_in_event and sign_in_handover. Nothing else reads or writes any of it.
+// Staff logins are not here but each in its own workspace's database (workspace-schema.ts, #215, ADR-0010).
+// What logins from before #215 left behind is kept for the move (#220) to read, and #221 drops it: Better Auth's user,
+// session, account, verification, organization, member and invitation, and sign_in_event and sign_in_handover. Nothing reads
+// or writes any of it but the daily job, which asks organization which holds are not its to let go.
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { boolean, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { FIRST_REGION } from "../lib/regions.ts";
 
+// From before #215, for the move (#220), like session, account and verification below.
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
@@ -28,8 +28,6 @@ export const user = pgTable("user", {
   onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
   /** The switch in "Your details" (#154): whether they are emailed about new tickets, customers' replies and bounces. */
   ticketEmails: boolean("ticket_emails").notNull().default(false),
-  /** The workspace an unfinished sign-up holds, whose owner they become (#215). None on a login from before #215. */
-  workspaceId: text("workspace_id").references((): AnyPgColumn => workspaceList.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -88,8 +86,8 @@ export const verification = pgTable(
 );
 
 // The workspace list (#215, ADR-0010): every workspace's ID, subdomain and data region, an unfinished sign-up's too, which
-// holds its subdomain. Its name and timezone are here only until its email is verified: they then move into the
-// workspace's own database (settings in workspace-schema.ts, #214).
+// holds its subdomain until it is finished. Its name and settings are in its own database (settings in workspace-schema.ts,
+// #214), and until then in the unfinished sign-up.
 export const workspaceList = pgTable("workspace", {
   id: text("id").primaryKey(),
   /** Its subdomain. */
@@ -99,8 +97,6 @@ export const workspaceList = pgTable("workspace", {
    * screen changes it. A region's code from src/lib/regions.ts. Where a database actually is, is workspaceDatabase.region.
    */
   dataRegion: text("data_region").notNull(),
-  name: text("name"),
-  timezone: text("timezone"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -209,62 +205,46 @@ export const subdomainChange = pgTable(
   (t) => [index("subdomain_change_old_subdomain_idx").on(t.oldSubdomain), index("subdomain_change_workspace_id_idx").on(t.workspaceId)],
 );
 
-// Which browser signed up. The cookie holds a random secret; only its SHA-256 hash is stored here.
-// The verification link signs a browser in only if its cookie matches a row for the user in the link.
-// existingAccount: this browser signed up with an email that already had an account (#6). It sees the same
-// holding page, but its "Send the email again" sends "You already have an account", and no link signs it in.
-export const pendingVerification = pgTable(
-  "pending_verification",
+// An unfinished sign-up (#216, baseline §1m): someone who has signed up and not verified their email yet. Kept by
+// features/auth/unfinished-sign-ups until the emailed link finishes it, or for 7 days (D65). Two with one email are two
+// sign-ups, so the email is not unique. id: the ID its workspace gets, and its owner's login; workspaceList holds its
+// subdomain and data region under it. No foreign key to that list: the two will be in different databases (#218).
+export const unfinishedSignUp = pgTable(
+  "unfinished_sign_up",
   {
     id: text("id").primaryKey(),
-    userId: text("user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    secretHash: text("secret_hash").notNull().unique(),
-    existingAccount: boolean("existing_account").notNull().default(false),
-    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    email: text("email").notNull(),
+    /** Made with the function Better Auth uses, so it becomes the login's password as it is. */
+    passwordHash: text("password_hash").notNull(),
+    workspaceName: text("workspace_name").notNull(),
+    timezone: text("timezone").notNull(),
+    /** The SHA-256 hash of the newest link's token, the only one that works, and when it stops. None: no link works. */
+    linkHash: text("link_hash"),
+    linkExpiresAt: timestamp("link_expires_at", { withTimezone: true }),
+    /** Address changes made from the holding page (#42), at most 3 for the sign-up's life. */
+    emailChanges: integer("email_changes").notNull().default(0),
+    firstSubmittedAt: timestamp("first_submitted_at", { withTimezone: true }).notNull(),
   },
-  (t) => [index("pending_verification_user_id_idx").on(t.userId)],
+  (t) => [index("unfinished_sign_up_email_idx").on(t.email), index("unfinished_sign_up_first_submitted_at_idx").on(t.firstSubmittedAt)],
 );
 
-// The form of a browser that signed up with an email that already had an account (#44, amends #6). Its workspace
-// (workspaceList, with nobody in it yet) holds the chosen address from the first submit, as any sign-up does. The
-// password is kept only as a hash. "Change email address" to a new address turns it into an ordinary unfinished
-// sign-up and deletes this row; a change to another account's address sets shownEmail. emailChanges: as for
-// verificationEmail, at most 3. createdAt: the first submit, from which the 7 days before deletion count (D65): the
-// cleanup deletes this row's workspace with it.
-export const keptSignUpForm = pgTable("kept_sign_up_form", {
-  pendingVerificationId: text("pending_verification_id")
-    .primaryKey()
-    .references(() => pendingVerification.id, { onDelete: "cascade" }),
-  organizationId: text("organization_id")
-    .notNull()
-    .unique()
-    .references(() => workspaceList.id, { onDelete: "cascade" }),
-  passwordHash: text("password_hash").notNull(),
-  emailChanges: integer("email_changes").notNull().default(0),
-  shownEmail: text("shown_email"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+// The browsers waiting on an unfinished sign-up: the one that signed up, and any that signed in to it since. Each holds a
+// random secret in a cookie; only its SHA-256 hash is here. They get the holding page, and the link signs them in.
+export const signingUpBrowser = pgTable(
+  "signing_up_browser",
+  {
+    secretHash: text("secret_hash").primaryKey(),
+    signUpId: text("sign_up_id")
+      .notNull()
+      .references(() => unfinishedSignUp.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("signing_up_browser_sign_up_id_idx").on(t.signUpId)],
+);
 
-// The newest verification link of a person, and their unfinished sign-up's address changes (#5, #42). Better Auth's
-// links can't be revoked, so we keep the SHA-256 hash of the newest one and refuse any other (a change sets a value
-// that matches no link). emailChanges: changes made from the holding page, at most 3 for the sign-up's life.
-// shownEmail: the address the holding page shows when the last change went to an address that already has an
-// account (#42); the person's own email stays as it was. Null otherwise.
-export const verificationEmail = pgTable("verification_email", {
-  userId: text("user_id")
-    .primaryKey()
-    .references(() => user.id, { onDelete: "cascade" }),
-  latestTokenHash: text("latest_token_hash"),
-  emailChanges: integer("email_changes").notNull().default(0),
-  shownEmail: text("shown_email"),
-});
-
-// The holding page's emails to each address in the last 24 hours (#5, #42, D82), whoever they were for: the
-// verification email and "You already have an account" alike. Keyed by address, so a new address starts its own
-// count of 3 a day, and the one-minute wait follows the address too.
+// The holding page's emails to each address in the last 24 hours (#5, #42, D82), whichever sign-up they
+// were for. Keyed by address, so a new address starts its own count of 3 a day, two sign-ups with one address share it, and
+// the one-minute wait follows the address too.
 export const emailsSentToAddress = pgTable("emails_sent_to_address", {
   email: text("email").primaryKey(),
   sentAt: timestamp("sent_at", { withTimezone: true }).array().notNull().default(sql`'{}'`),

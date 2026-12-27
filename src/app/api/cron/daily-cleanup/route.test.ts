@@ -5,12 +5,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
-import { user } from "@/db/schema";
+import { unfinishedSignUp } from "@/db/schema";
 import { ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type DatabaseServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { signUpOwner } from "@/features/auth/sign-up";
 import { createTicket, deleteTicket } from "@/features/tickets/tickets";
-import { createSignUpAuth } from "@/lib/auth";
 import { fileMailer } from "@/lib/mailer";
 import { makeWorkspace } from "@/test/workspaces";
 import { GET } from "./route";
@@ -50,9 +49,8 @@ beforeEach(async () => {
 
   // An unfinished sign-up, 8 days old by then.
   const mailer = fileMailer(await mkdtemp(path.join(tmpdir(), "mail-")));
-  const auth = createSignUpAuth(db, { mailer, nextjs: false });
   const signedUp = await signUpOwner(
-    { auth, db, mailer },
+    { db, mailer },
     { email: "priya@example.com", password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" },
   );
   if (!signedUp.ok) throw new Error("sign-up failed");
@@ -76,7 +74,7 @@ describe("the daily cleanup route", () => {
   ])("refuses a request with %s, and deletes nothing", async (_, authorization) => {
     const response = await call(authorization);
     expect(response.status).toBe(401);
-    expect(await db.select().from(user)).toHaveLength(1);
+    expect(await db.select().from(unfinishedSignUp)).toHaveLength(1);
     expect(await bolt.select().from(ticket)).toHaveLength(1);
   });
 
@@ -84,14 +82,14 @@ describe("the daily cleanup route", () => {
     vi.stubEnv("CRON_SECRET", "");
     expect((await call("Bearer ")).status).toBe(401);
     expect((await call(`Bearer ${SECRET}`)).status).toBe(401);
-    expect(await db.select().from(user)).toHaveLength(1);
+    expect(await db.select().from(unfinishedSignUp)).toHaveLength(1);
   });
 
   it("runs the cleanup with the secret, and says what it did", async () => {
     const response = await call(`Bearer ${SECRET}`);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ deletedSignUps: 1, releasedSubdomains: 0, idleSignOuts: 0, erasedTickets: 1, deletedHeldMessages: 0, failedWorkspaces: 0, lateEmails: 0 });
-    expect(await db.select().from(user)).toEqual([]);
+    expect(await db.select().from(unfinishedSignUp)).toEqual([]);
     expect(await bolt.select().from(ticket)).toEqual([]);
   });
 
@@ -103,7 +101,7 @@ describe("the daily cleanup route", () => {
     error.mockRestore();
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ deletedSignUps: 1, releasedSubdomains: 0, idleSignOuts: 0, erasedTickets: 0, deletedHeldMessages: 0, failedWorkspaces: 1, lateEmails: 0 });
-    expect(await db.select().from(user)).toEqual([]);
+    expect(await db.select().from(unfinishedSignUp)).toEqual([]);
   });
 });
 

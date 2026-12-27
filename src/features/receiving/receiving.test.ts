@@ -3,7 +3,7 @@
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
-import { workspaceList, subdomainChange, user } from "@/db/schema";
+import { workspaceList, subdomainChange } from "@/db/schema";
 import { customer, heldMessage, message, outgoingEmail, settings, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { deleteExpiredHeldMessages, deleteHeldMessage, heldList, openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
@@ -43,8 +43,7 @@ beforeAll(async () => {
   accounts = await createPgliteDb("memory://");
   workspaces = createWorkspaceDirectory({ accounts, servers: { eu: memoryServer() } });
   // An unfinished sign-up, whose subdomain receives nothing.
-  await accounts.insert(workspaceList).values({ id: "w-new", name: "Newco", slug: "newco", dataRegion: "eu" });
-  await accounts.insert(user).values({ id: "u-new", name: "New", email: "new@example.com", workspaceId: "w-new" });
+  await accounts.insert(workspaceList).values({ id: "w-new", slug: "newco", dataRegion: "eu" });
   acme = await makeWorkspace({ accounts, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
   bolt = await makeWorkspace({ accounts, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-bo", name: "Bo Lt", email: "bo@example.com" }]);
 });

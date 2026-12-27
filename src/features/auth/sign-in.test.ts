@@ -1,24 +1,29 @@
 // Signing in (#11): "Email or password is wrong" for any mistake; 5 wrong passwords in a row lock the account for
 // 15 minutes, with an email at each lock; a success or a reset restarts the count, a reset ends the lock.
 // Real Postgres (PGlite, in memory), the file-capturing mailer and a fake clock.
+import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, type Db } from "@/db/client";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
-import { createSignUpAuth, type Auth, type SignUpAuth } from "@/lib/auth";
+import { type Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
 import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
+import { requestPasswordReset } from "./password-reset";
 import { signIn } from "./sign-in";
 import { recentSignIns } from "./sign-in-audit";
 import { signUpOwner, type SignUpInput } from "./sign-up";
+import { signUpOfBrowser } from "./unfinished-sign-ups";
+
+// Only watched: the real hashing still runs.
+vi.mock("better-auth/crypto", { spy: true });
 
 let db: Db;
 /** The staff logins of Acme, once its owner has verified. */
 let auth: Auth;
-let signUpAuth: SignUpAuth;
 let workspaces: WorkspaceDirectory;
 let emailDir: string;
 let mailer: Mailer;
@@ -32,7 +37,6 @@ beforeEach(async () => {
   db = await createPgliteDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
-  signUpAuth = createSignUpAuth(db, { mailer, nextjs: false });
   workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu: memoryServer() } });
 });
 afterEach(() => vi.useRealTimers());
@@ -46,7 +50,7 @@ async function acmeOwner(): Promise<VerifiedOwner> {
   auth = acme.auth;
   return acme;
 }
-const attempt = (pw: string, who = email) => signIn({ accounts: db, signUpAuth, staffAuth: auth, subdomain: "acme" }, { email: who, password: pw });
+const attempt = (pw: string, who = email) => signIn({ accounts: db, staffAuth: auth, subdomain: "acme" }, { email: who, password: pw });
 async function wrongTimes(n: number) {
   for (let i = 0; i < n; i++) await attempt(wrong);
 }
@@ -133,7 +137,7 @@ describe("an unknown email", () => {
 describe("at a workspace's subdomain (#78, #215)", () => {
   const IP = "198.18.0.1";
   const at = (subdomain: string, staffAuth: Auth | null, pw = password, who = email) =>
-    signIn({ accounts: db, signUpAuth, staffAuth, subdomain, headers: new Headers({ "x-forwarded-for": IP }) }, { email: who, password: pw });
+    signIn({ accounts: db, staffAuth, subdomain, headers: new Headers({ "x-forwarded-for": IP }) }, { email: who, password: pw });
   const betaOwner = (values: Partial<SignUpInput> = {}) =>
     verifiedOwner({ accounts: db, workspaces, mailer }, { email: "tom@example.com", password, workspaceName: "Beta", workspaceAddress: "beta", ...values });
 
@@ -183,36 +187,60 @@ describe("at a workspace's subdomain (#78, #215)", () => {
 
 describe("at an unfinished sign-up's subdomain (#215)", () => {
   const at = (pw: string, who = email, headers = new Headers({ "x-forwarded-for": "198.18.0.2" })) =>
-    signIn({ accounts: db, signUpAuth, staffAuth: null, subdomain: "acme", headers }, { email: who, password: pw });
+    signIn({ accounts: db, staffAuth: null, subdomain: "acme", headers }, { email: who, password: pw });
   beforeEach(async () => {
     const result = await signUpOwner(
-      { auth: signUpAuth, db, mailer },
+      { db, mailer },
       { email, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" },
     );
     if (!result.ok) throw new Error("sign-up failed");
   });
 
-  it("lets only that sign-up in, unverified, so it reaches only the holding page", async () => {
-    expect(await at(password)).toEqual({ ok: true, verified: false });
+  it("gives the holding page only to that sign-up's email and password (#216)", async () => {
+    const result = await at(password);
+    expect(result).toEqual({ ok: true, verified: false, pendingSecret: expect.any(String) });
+    // That browser gets the holding page, as the one that signed up has.
+    expect(await signUpOfBrowser(db, result.ok && !result.verified ? result.pendingSecret : "")).toMatchObject({ email });
     expect(await at(wrong)).toEqual({ ok: false, error: "wrong" });
     expect(await at(password, "nobody@example.com")).toEqual({ ok: false, error: "wrong" });
   });
 
   it("gives another unfinished sign-up, with its right password, the same answer after the same password work", async () => {
     await signUpOwner(
-      { auth: signUpAuth, db, mailer },
+      { db, mailer },
       { email: "tom@example.com", password, workspaceName: "Beta", workspaceAddress: "beta", timezone: "Europe/London", dataRegion: "eu" },
     );
-    const { password: hashing } = await signUpAuth.$context;
-    const hash = vi.spyOn(hashing, "hash");
-    expect(await at(password, "tom@example.com")).toEqual({ ok: false, error: "wrong" });
-    expect(hash).toHaveBeenCalledTimes(1);
+    for (const [pw, who] of [[password, "tom@example.com"], [password, "nobody@example.com"], [wrong, email]]) {
+      vi.mocked(hashPassword).mockClear();
+      vi.mocked(verifyPassword).mockClear();
+      expect(await at(pw, who)).toEqual({ ok: false, error: "wrong" });
+      expect(vi.mocked(hashPassword).mock.calls.length + vi.mocked(verifyPassword).mock.calls.length).toBe(1);
+    }
   });
 
   it("never locks, and counts failures for the IP address", async () => {
     for (let i = 0; i < 20; i++) expect(await at(wrong)).toEqual({ ok: false, error: "wrong" });
     expect(await lockEmails()).toHaveLength(0);
     expect(await at(password)).toEqual({ ok: false, error: "too-many" });
-    expect(await at(password, email, new Headers({ "x-forwarded-for": "198.18.0.3" }))).toEqual({ ok: true, verified: false });
+    expect(await at(password, email, new Headers({ "x-forwarded-for": "198.18.0.3" }))).toMatchObject({ ok: true, verified: false });
+  });
+
+  it("sends nothing on a sixth wrong password, nor on \"Forgot password\" (#216)", async () => {
+    const before = (await readCapturedEmails(emailDir)).length;
+    for (let i = 0; i < 6; i++) expect(await at(wrong)).toEqual({ ok: false, error: "wrong" });
+    // No workspace is open there, so there are no staff logins to reset.
+    expect(await requestPasswordReset({ auth: null }, { email })).toMatchObject({ ok: true });
+    expect(await readCapturedEmails(emailDir)).toHaveLength(before);
+    expect(await at(password)).toMatchObject({ ok: true, verified: false });
+  });
+
+  it("opens the sign-up at that subdomain, of two with one email (#216)", async () => {
+    const beta = await signUpOwner(
+      { db, mailer },
+      { email, password: "battery-staple-2", workspaceName: "Beta", workspaceAddress: "beta", timezone: "Europe/London", dataRegion: "eu" },
+    );
+    expect(await at("battery-staple-2")).toEqual({ ok: false, error: "wrong" });
+    const result = await signIn({ accounts: db, staffAuth: null, subdomain: "beta" }, { email, password: "battery-staple-2" });
+    expect(await signUpOfBrowser(db, result.ok && !result.verified ? result.pendingSecret : "")).toMatchObject({ id: beta.ok && beta.workspaceId });
   });
 });

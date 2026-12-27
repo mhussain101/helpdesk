@@ -28,8 +28,9 @@ Next.js 16 App Router (`src/app`), TypeScript, Tailwind 4, Drizzle ORM on Postgr
   and their own workspace's database. A customer's page or action calls `requirePublicWorkspace()`
   (`public-workspace.ts` there), which gives the subdomain's workspace with no staff session. Tests use
   `createWorkspaceDirectory` with `memoryServer()`.
-- `src/lib/auth.ts`: `getStaffAuth(workspace)` / `createAuth(db, …)`, one workspace's staff logins, and `getSignUpAuth()` /
-  `createSignUpAuth(db, …)`, unfinished sign-ups. `src/features/auth/current-user.ts` says who is signed in. Tests make
+- `src/lib/auth.ts`: `getStaffAuth(workspace)` / `createAuth(db, …)`, one workspace's staff logins (Better Auth).
+  `src/features/auth/unfinished-sign-ups.ts`: sign-ups until their email is verified, in the accounts database, without Better
+  Auth. `src/features/auth/current-user.ts` says who is signed in. Tests make
   workspaces and verified owners with `src/test/workspaces.ts`.
 - `src/features/<area>/`: the logic for a feature, its server actions and its tests, kept together.
   Pages in `src/app` stay thin and call into `src/features`.

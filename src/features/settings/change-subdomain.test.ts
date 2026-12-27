@@ -12,7 +12,7 @@ import { signUpOwner } from "@/features/auth/sign-up";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { helpdeskAt } from "@/features/tenancy/old-subdomains";
 import { findWorkspace } from "@/features/workspaces/workspaces";
-import { createSignUpAuth, type Auth, type SignUpAuth } from "@/lib/auth";
+import { type Auth } from "@/lib/auth";
 import type { Mail, Mailer } from "@/lib/mailer";
 import { verifiedOwner } from "@/test/workspaces";
 import { changeSubdomain, newSubdomainError, sendSubdomainChanged, subdomainChangeableOn, type ChangeSubdomainInput } from "./change-subdomain";
@@ -23,7 +23,6 @@ let db: Db;
 let workspaces: WorkspaceDirectory;
 /** Acme's own logins, and the unfinished sign-ups'. */
 let auth: Auth;
-let signUpAuth: SignUpAuth;
 let mails: Mail[];
 const mailer: Mailer = {
   async send(mail) {
@@ -65,7 +64,6 @@ beforeEach(async () => {
   mails = [];
   db = await createPgliteDb("memory://");
   workspaces = createWorkspaceDirectory({ accounts: db, servers: { eu: memoryServer() } });
-  signUpAuth = createSignUpAuth(db, { mailer, nextjs: false });
   const acme = await owner("priya@example.com", "Acme", "acme");
   auth = acme.auth;
   priya = acme.asking;
@@ -86,7 +84,7 @@ const subdomainNow = async () =>
 async function signInAt(subdomain: string, given: string) {
   const found = await findWorkspace({ db, workspaces }, subdomain);
   const staffAuth = found?.slug === subdomain ? auth : null;
-  return signIn({ accounts: db, signUpAuth, staffAuth, subdomain }, { email: "priya@example.com", password: given });
+  return signIn({ accounts: db, staffAuth, subdomain }, { email: "priya@example.com", password: given });
 }
 
 /** Signs in, and returns the request headers of the browser's new session. */
@@ -222,7 +220,7 @@ describe("the limit of 2 changes in any 30 days", () => {
 describe("the old subdomain", () => {
   const signUpAt = (subdomain: string) =>
     signUpOwner(
-      { auth: signUpAuth, db, mailer },
+      { db, mailer },
       { email: `new-${subdomain}@example.com`, password, workspaceName: "New", workspaceAddress: subdomain, timezone: "Europe/London", dataRegion: "eu" },
     );
 
