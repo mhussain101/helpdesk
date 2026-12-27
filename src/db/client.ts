@@ -16,7 +16,7 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { Pool } from "pg";
-import { REGIONS } from "@/lib/regions";
+import { regionOf } from "@/lib/regions";
 import * as mainSchema from "./main-schema";
 import * as schema from "./schema";
 
@@ -60,8 +60,7 @@ const local = (folder: string) => path.join(process.cwd(), ".data", folder);
 
 /** The app's region databases. Each is created on first use, so `next build` never opens one. */
 export const getRegionDb: RegionDbs = async (code) => {
-  const region = REGIONS.find((r) => r.code === code);
-  if (!region) throw new Error(`No data region "${code}".`);
+  const region = regionOf(code);
   const opened = (globalForDb.helpdeskRegionDbs ??= new Map());
   let db = opened.get(code);
   if (!db) {

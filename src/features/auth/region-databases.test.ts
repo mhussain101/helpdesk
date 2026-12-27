@@ -118,6 +118,17 @@ describe.each([
     expect(await open(link)).toMatchObject({ status: "verified", subdomain: `acme-${region}` });
   });
 
+  it("is verified in a browser that waits on another region's sign-up, even when that region's database can't be reached", async () => {
+    const { pendingCookie } = await signUp(other);
+    const { link } = await signUp(region);
+    const reachable = regionDbs;
+    regionDbs = async (code) => {
+      if (code === other) throw new Error("unreachable");
+      return reachable(code);
+    };
+    expect(await open(link, pendingCookie)).toEqual({ status: "verified", email, subdomain: `acme-${region}` });
+  });
+
   it("isn't verified by its link with the region removed or changed, before or after it is finished", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const { link, workspaceId } = await signUp(region);

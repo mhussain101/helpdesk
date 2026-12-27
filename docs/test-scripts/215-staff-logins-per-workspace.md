@@ -2,7 +2,7 @@
 Release: R2 · Requirements: baseline §1m, §1a, ADR-0010, D8, D9, D65, D71
 
 Opening the verification link moves the new owner's login, with its password, into their workspace's own database, in the
-data region they chose, and out of that region's shared database (#219). Someone with a verified login can sign up again with
+data region they chose, and out of that region's region database (#219). Someone with a verified login can sign up again with
 the same email: that makes a second login, at the new workspace, with its own password, lockout, reset and "Your recent sign-ins". At a
 subdomain only that workspace's staff can sign in. If the workspace's database can't be made when the link is opened, the
 sign-in page says "We couldn't set up your helpdesk just now. Open the link in your email again in a few minutes.", the
@@ -54,7 +54,7 @@ Steps:
 Expected: Step 1 locks the login, with one email. Step 2 opens the inbox. Step 3 opens qa-r{N}-tc21501a's inbox: the
 reset ended its lock. Step 4 opens qa-r{N}-tc21501b's inbox: its password is still B.
 
-## TC-215-03 — The login is in the workspace's own database and gone from the region's shared one
+## TC-215-03 — The login is in the workspace's own database and gone from the region database
 Type: Manual only
 
 Preconditions: Owner only, with access to the Neon projects. The PR's Vercel preview, and qa-r{N}-tc21501a from TC-215-01

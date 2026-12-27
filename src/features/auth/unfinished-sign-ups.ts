@@ -62,13 +62,19 @@ export type SignUpInRegion = UnfinishedSignUp & { region: string };
 /** The unfinished sign-up this browser waits on, or null: none, too long ago, or finished or deleted since. */
 export async function signUpOfBrowser(regionDbs: RegionDbs, cookie: string | undefined): Promise<SignUpInRegion | null> {
   const waiting = readCookie(cookie);
-  if (!waiting) return null;
-  const [found] = await (await regionDbs(waiting.region))
+  return waiting && signUpOfBrowserIn({ db: await regionDbs(waiting.region), region: waiting.region }, cookie);
+}
+
+/** The same, when it is in this data region; null when it is in another, whose database isn't asked. */
+export async function signUpOfBrowserIn({ db, region }: { db: RegionDb; region: string }, cookie: string | undefined): Promise<SignUpInRegion | null> {
+  const waiting = readCookie(cookie);
+  if (waiting?.region !== region) return null;
+  const [found] = await db
     .select({ signUp: unfinishedSignUp })
     .from(signingUpBrowser)
     .innerJoin(unfinishedSignUp, eq(unfinishedSignUp.id, signingUpBrowser.signUpId))
     .where(and(eq(signingUpBrowser.secretHash, hashToken(waiting.secret)), gt(signingUpBrowser.expiresAt, new Date())));
-  return found ? { ...found.signUp, region: waiting.region } : null;
+  return found ? { ...found.signUp, region } : null;
 }
 
 /** The ID and data region of the unfinished sign-up that holds this subdomain, from the main database. */

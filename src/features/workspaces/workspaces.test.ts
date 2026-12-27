@@ -5,7 +5,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
+import { createPgliteMainDb, type MainDb, type RegionDbs } from "@/db/client";
 import { subdomainChange, workspaceList } from "@/db/main-schema";
 import { unfinishedSignUp } from "@/db/schema";
 import { user, workspaceIdentity } from "@/db/workspace-schema";
@@ -21,8 +21,6 @@ import { memoryRegionDbs } from "@/test/region-dbs";
 import { findPublicWorkspace, findWorkspace, openStaffWorkspace, settingsOf } from "./workspaces";
 
 let regionDbs: RegionDbs;
-/** The EU's region database, where these sign-ups are. */
-let db: RegionDb;
 let main: MainDb;
 let mailer: Mailer;
 let emailDir: string;
@@ -37,7 +35,6 @@ const password = "correct-horse-1";
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
   regionDbs = memoryRegionDbs();
-  db = await regionDbs("eu");
   main = await createPgliteMainDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);

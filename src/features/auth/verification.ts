@@ -7,7 +7,7 @@ import { account, user as staffLogin, verification } from "@/db/workspace-schema
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { isRegion } from "@/lib/regions";
 import { startHandover } from "./handover";
-import { findSignUp, hashToken, linkWorks, signUpIdIn, signUpOfBrowser, type UnfinishedSignUp } from "./unfinished-sign-ups";
+import { findSignUp, hashToken, linkWorks, signUpIdIn, signUpOfBrowserIn, type UnfinishedSignUp } from "./unfinished-sign-ups";
 
 export const PENDING_COOKIE = "helpdesk_pending_verification";
 
@@ -69,7 +69,7 @@ export async function verifyLink(
   if (!linkWorks(signUp, token)) return refuse("expired, or a newer link was sent");
 
   const { id, email } = signUp;
-  const sameBrowser = (await signUpOfBrowser(regionDbs, cookie))?.id === id;
+  const sameBrowser = (await signUpOfBrowserIn({ db, region }, cookie))?.id === id;
   let finished: boolean;
   try {
     finished = await finish({ db, workspaces }, id, token);
