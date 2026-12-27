@@ -5,7 +5,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb } from "@/db/client";
 import { customer, message, outgoingEmail, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
-import { getCustomer, liftSuspension, suspendCustomer } from "@/features/customers/customers";
+import { getCustomer, suspendCustomer } from "@/features/customers/customers";
+import { liftSuspension } from "@/features/held-messages/held-messages";
 import { addMessage, changeCustomer, createTicket, deleteTicket, getTicket, makeSampleTicket, type StaffMember } from "@/features/tickets/tickets";
 import type { Mail } from "@/lib/mailer";
 import { makeWorkspace } from "@/test/workspaces";
@@ -298,7 +299,7 @@ describe("what is never emailed", () => {
 });
 
 describe("a suspended customer (#185)", () => {
-  const owner = { role: "owner" };
+  const owner = { staffId: "u-priya", role: "owner" };
   const customerOf = async (id: string) => (await getTicket(acme, id))!.customer;
   const suspend = async (id: string) => suspendCustomer(acme, owner, (await customerOf(id)).id);
   const lift = async (id: string) => liftSuspension(acme, owner, (await customerOf(id)).id);

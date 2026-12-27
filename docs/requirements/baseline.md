@@ -1312,6 +1312,10 @@ What Resend and Vercel Blob allow was checked against their own documentation on
 - **A suspended customer's new mail**: an email, new or answering their own ticket, is held as "From a suspended
   customer" for 14 days. The web form looks the same to them ("Check your email"), but no confirm email goes and
   the request is held with that reason. "Make a ticket" lets that one message through and the suspension stays.
+- **A confirm link opened after its sender was suspended** *(owner, 27 Dec, #186)*: the request is held as "From a
+  suspended customer", for 14 days from then, and no receipt goes. The page looks sent: title "Request sent"; "We'll
+  reply by email to tom@example.com.", with no reference, as there is no ticket yet, and no "One more thing". Opened
+  again, it says the same.
 - **Lifting a suspension lets through everything held from that customer** *(owner, round 2)*, as if "Make a
   ticket" were pressed on each, oldest first. So does Undo after "Mark as spam". A suspension is nearly always lifted
   because it was a mistake.

@@ -127,6 +127,13 @@
       "when": 1798323321056,
       "tag": "0017_staff_logins",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798335942297,
+      "tag": "0018_suspended_senders",
+      "breakpoints": true
     }
   ]
 }

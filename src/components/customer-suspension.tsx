@@ -3,6 +3,7 @@
 // and the top of their page, with Suspend customer, or the box with Lift suspension. Neither has a dialog.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { liftSuspensionAction, suspendCustomerAction } from "@/features/customers/actions";
+import { suspensionLifted } from "@/features/customers/suspension-lifted";
 import { Button, pageTitleClass, Pill, Strong } from "./ui";
 import { useOnce } from "./use-once";
 
@@ -28,23 +29,23 @@ export function CustomerHeading({
   since: ReactNode;
   children: ReactNode;
 }) {
-  const [lifted, setLifted] = useState(false);
+  /** What the box says once the suspension is lifted here. */
+  const [lifted, setLifted] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   /** One of the two buttons was pressed here, not in another tab. */
   const pressed = useRef(false);
   const suspend = useOnce(async () => {
-    setLifted(false);
+    setLifted(null);
     pressed.current = true;
     await suspendCustomerAction(id);
   });
   const lift = useOnce(async () => {
     pressed.current = true;
-    await liftSuspensionAction(id);
-    setLifted(true);
+    setLifted(suspensionLifted(name, await liftSuspensionAction(id)));
   });
 
   // Next keeps a page you leave, hidden, with its state: coming back doesn't say it again.
-  useLayoutEffect(() => () => setLifted(false), []);
+  useLayoutEffect(() => () => setLifted(null), []);
 
   // The button just pressed is gone: the cursor goes to the box, so Tab reaches Lift suspension.
   useEffect(() => {
@@ -77,7 +78,7 @@ export function CustomerHeading({
           suspended
             ? "mt-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-field border border-field-border px-4 py-2.5 text-sm text-ink outline-none"
             : lifted
-              ? "mt-2.5 rounded-field border border-success px-4 py-3 text-sm text-success outline-none"
+              ? "mt-2.5 rounded-field border border-success px-4 py-3 text-sm text-success outline-none [overflow-wrap:anywhere]"
               : "outline-none"
         }
       >
@@ -93,7 +94,7 @@ export function CustomerHeading({
             )}
           </>
         ) : (
-          lifted && "Suspension lifted."
+          lifted
         )}
       </div>
     </div>

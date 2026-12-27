@@ -4170,6 +4170,99 @@ test("the owner suspends a customer, whose replies are then saved but not emaile
   await expect(customer.getByText("Suspension lifted.")).toHaveCount(0);
 });
 
+// What a suspended customer sends (#186) waits in Held, and nothing tells them.
+test("a suspended customer's email, reply and form request are held, and lifting the suspension lets them through", { tag: "@TC-186-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(120_000);
+  const email = `holder-${Date.now()}@example.com`;
+  const tom = `tom-held-back-${Date.now()}@example.com`;
+  const subjectsToTom = async () => (await readCapturedEmails()).filter((m) => m.to === tom).map((m) => m.subject);
+  await page.setViewportSize({ width: 1360, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email)); // the owner is Priya Shah, of Smoke Test Co
+
+  const context = await browser.newContext();
+  const outside = await context.newPage();
+  const heading = outside.getByRole("heading", { level: 1 });
+  const sendIn = async (values: { subject: string; message?: string; inReplyTo?: string }) => {
+    await outside.goto("/test-email");
+    await outside.getByLabel("From").fill(`Tom Baker <${tom}>`);
+    await outside.getByLabel("To", { exact: true }).fill(`${subdomain}@mail.chatnow.help`);
+    await outside.getByLabel("Subject").fill(values.subject);
+    await outside.getByLabel("Message", { exact: true }).fill(values.message ?? "Hello.");
+    await outside.getByLabel("In reply to ticket #").fill(values.inReplyTo ?? "");
+    await outside.getByRole("button", { name: "Send" }).click();
+    return outside.getByRole("status");
+  };
+  const sendForm = async (subject: string) => {
+    await outside.goto(`${site(subdomain)}/contact`);
+    await outside.getByLabel("First name").fill("Tom");
+    await outside.getByLabel("Surname").fill("Baker");
+    await outside.getByLabel("Email").fill(tom);
+    await outside.getByLabel("Subject").fill(subject);
+    await outside.getByLabel("Message").fill("Please help.");
+    await outside.getByLabel("I'm not a robot").check();
+    await outside.getByRole("button", { name: "Send request" }).click();
+    await expect(heading).toHaveText("Check your email to send your request");
+  };
+
+  // Tom's ticket, and a request whose link he hasn't opened when he is suspended.
+  await expect(await sendIn({ subject: "Where is my parcel" })).toContainText("Ticket #2 made");
+  await expect.poll(subjectsToTom).toEqual(["Where is my parcel [#2]"].map((subject) => `Re: ${subject}`));
+  await sendForm("Before");
+  await expect.poll(async () => (await subjectsToTom()).length).toBe(2);
+  const link = await linkFor(tom);
+  await page.reload();
+  const inbox = page.getByRole("region", { name: "Inbox", exact: true });
+  const panel = page.getByRole("region", { name: "Customer", exact: true });
+  await inbox.getByRole("link", { name: /^Where is my parcel/ }).click();
+  await panel.getByRole("link", { name: "Open customer" }).click();
+  const customer = page.getByRole("region", { name: "Tom Baker", exact: true });
+  const box = customer.getByRole("status").filter({ hasText: /suspen/i });
+  await customer.getByRole("button", { name: "Suspend customer" }).click();
+  await expect(box).toContainText("Tom Baker is suspended.");
+
+  // Everything he sends looks sent to him.
+  for (let opening = 1; opening <= 2; opening++) {
+    await outside.goto(link);
+    await expect(heading).toHaveText("Request sent");
+    await expect(outside.getByText(`We'll reply by email to ${tom}.`)).toBeVisible();
+    await expect(outside.getByText("reference")).toHaveCount(0);
+    await expect(outside.getByRole("heading", { name: "One more thing" })).toHaveCount(0);
+  }
+  const heldNow = "Held in Smoke Test Co: From a suspended customer. Nothing was sent.";
+  await expect(await sendIn({ subject: "Cheap watches" })).toHaveText(heldNow);
+  await expect(await sendIn({ subject: "Any news", message: "Any news on my parcel?", inReplyTo: "2" })).toHaveText(heldNow);
+  await sendForm("Refund");
+
+  // All four wait in Held.
+  await openHere(page, "/inbox?status=held");
+  const rows = inbox.getByRole("listitem");
+  await expect(rows).toHaveCount(4);
+  for (const subject of ["Before", "Cheap watches", "Any news", "Refund"]) {
+    await expect(rows.filter({ hasText: subject })).toContainText("From a suspended customerDeleted for good in 14 days");
+  }
+
+  // Make a ticket lets one through, and he stays suspended.
+  await rows.filter({ hasText: "Cheap watches" }).getByRole("button", { name: "Make a ticket" }).click();
+  await expect(page.getByRole("region", { name: "Cheap watches" }).getByText(/^#3 · created .+ by email$/)).toBeVisible();
+  await expect(rows).toHaveCount(3);
+  await expect(panel.getByText("Suspended", { exact: true })).toBeVisible();
+  expect(await subjectsToTom()).toHaveLength(2);
+
+  // Lifting lets the rest through: the requests' receipts go, and the reply is on its ticket.
+  await panel.getByRole("link", { name: "Open customer" }).click();
+  await box.getByRole("button", { name: "Lift suspension" }).click();
+  await expect(box).toHaveText("Suspension lifted. 3 held messages from Tom Baker are now tickets.");
+  await expect.poll(async () => (await subjectsToTom()).slice(2)).toEqual(["Before [#4]", "Refund [#5]"]);
+  await openHere(page, "/inbox?status=held");
+  await expect(inbox.getByText("Nothing is held.")).toBeVisible();
+  await openHere(page, "/inbox");
+  await inbox.getByRole("link", { name: /^Where is my parcel/ }).click();
+  const lines = page.getByRole("region", { name: "Where is my parcel" }).getByRole("list", { name: "Conversation" }).getByRole("listitem");
+  await expect(lines.last()).toContainText("Any news on my parcel?");
+  await context.close();
+});
+
 test("one email signs up at two workspaces, and each has its own password and its own sign-ins", { tag: "@TC-215-01" }, async ({ page }) => {
   test.setTimeout(90_000);
   const email = `twice-${Date.now()}@example.com`;

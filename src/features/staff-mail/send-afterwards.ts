@@ -5,7 +5,12 @@ import type { WorkspaceDb } from "@/db/workspaces";
 import { createMailer } from "@/lib/mailer";
 import { sendTicketNews, type TicketNews } from "./staff-mail";
 
-/** Emails staff the news, if there is any, once the response has gone (#154), so nobody waits for the mail service. */
-export function sendNewsAfterwards({ db, workspace }: { db: WorkspaceDb; workspace: { id: string } }, news: TicketNews | null): void {
-  if (news) after(async () => sendTicketNews({ accounts: await getDb(), db, workspace, mailer: createMailer() }, news));
+/** Emails staff the news, if there is any, one after another once the response has gone (#154), so nobody waits for the mail service. */
+export function sendNewsAfterwards({ db, workspace }: { db: WorkspaceDb; workspace: { id: string } }, news: TicketNews | TicketNews[] | null): void {
+  const all = [news ?? []].flat();
+  if (all.length === 0) return;
+  after(async () => {
+    const deps = { accounts: await getDb(), db, workspace, mailer: createMailer() };
+    for (const each of all) await sendTicketNews(deps, each);
+  });
 }

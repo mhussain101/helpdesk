@@ -1,12 +1,13 @@
 // Held messages (#147, EML-04, baseline §1k): what was sent in but hasn't become a ticket, which the owner reads, makes
 // a ticket of or deletes: web form requests whose sender hasn't confirmed them (src/features/web-form), and emails that
-// shouldn't become a ticket by themselves (#150, src/features/receiving).
+// shouldn't become a ticket by themselves (#150, src/features/receiving), and either from a suspended customer (#186),
+// until lifting the suspension lets them through.
 // Every function takes the signed-in staff member's own workspace database (requireWorkspace) and refuses anyone but
 // the owner. A message counts only until its days are up, whether or not the daily job has deleted it yet.
-import { and, count, desc, eq, gt, isNull, lte } from "drizzle-orm";
-import { heldMessage, outgoingEmail, type HELD_REASONS } from "@/db/workspace-schema";
+import { and, asc, count, desc, eq, gt, isNull, lte, type SQL } from "drizzle-orm";
+import { customer, heldMessage, outgoingEmail, type HELD_REASONS } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
-import { isId } from "@/features/customers/customers";
+import { isId, suspendedSender, type SuspendResult } from "@/features/customers/customers";
 import { placeHeldEmail } from "@/features/receiving/receiving";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { askedPage } from "@/features/tickets/inbox-view";
@@ -26,6 +27,7 @@ export const HELD_REASON_LABELS: Record<HeldReason, string> = {
   automatic_reply: "Automatic reply",
   own_address: "From one of your own addresses",
   staff: "From a staff member",
+  suspended_customer: "From a suspended customer",
   too_many: "Too many emails from this sender",
 };
 
@@ -106,27 +108,27 @@ export async function openHeldMessage(db: WorkspaceDb, by: By, id: string, now =
   if (!isOwner(by)) return null;
   if (!isId(id)) return { state: "gone" };
   const [found] = await db
-    .select({ ...rowColumns, body: heldMessage.body, ticketId: heldMessage.ticketId, expiresAt: heldMessage.expiresAt })
+    .select({ ...rowColumns, body: heldMessage.body, email: heldMessage.email, ticketId: heldMessage.ticketId, expiresAt: heldMessage.expiresAt })
     .from(heldMessage)
     .where(and(eq(heldMessage.id, id), gt(heldMessage.expiresAt, now)));
   if (!found) return { state: "gone" };
-  const { ticketId, expiresAt, ...message } = found;
+  const { ticketId, expiresAt, email, ...message } = found;
   if (ticketId) return { state: "ticket", ticketId };
-  return { state: "held", message: { ...message, byEmail: message.reason !== "unconfirmed", daysLeft: daysLeft(expiresAt, now) } };
+  return { state: "held", message: { ...message, byEmail: email !== null, daysLeft: daysLeft(expiresAt, now) } };
 }
 
 /**
  * Makes the ticket of a held message that is waiting, with its receipt, which the caller sends (sendReceipt): when its
  * sender confirms it, or, with `madeBy`, when that staff member lets it through, which the ticket's history then says.
  * An email (#150) can join the ticket it answers instead, and never gets a receipt.
- * Call it in a transaction that has the message's row locked, so it makes one ticket at most. receipt: null past the
- * day's limit (#145). news: to email the other staff (sendTicketNews, #154).
+ * Call it in a transaction that has the message's row locked (lockHeld), so it makes one ticket at most. suspended:
+ * whether its sender is a suspended customer, who is emailed nothing (#186). receipt: null then, and past the day's
+ * limit (#145). news: to email the other staff (sendTicketNews, #154).
  */
 export async function ticketFromHeld(
   tx: Pick<WorkspaceDb, "select" | "insert" | "update" | "$count" | "execute">,
   held: typeof heldMessage.$inferSelect,
-  now: Date,
-  madeBy: string | null = null,
+  { now, suspended, madeBy = null }: { now: Date; suspended: boolean; madeBy?: string | null },
 ): Promise<{ ticketId: string; number: number; receipt: EmailToSend | null; news: TicketNews }> {
   if (held.email) {
     const { id: ticketId, number, news } = await placeHeldEmail(tx, held.email, now, madeBy);
@@ -139,20 +141,24 @@ export async function ticketFromHeld(
     madeBy,
   );
   await tx.update(heldMessage).set({ ticketId }).where(eq(heldMessage.id, held.id));
-  const receipt = await recordAutomaticEmail(tx, { ticketId, to: held.senderEmail }, now);
+  const receipt = suspended ? null : await recordAutomaticEmail(tx, { ticketId, to: held.senderEmail }, now);
   return { ticketId, number, receipt, news: { kind: "new_ticket", ticketId, by: madeBy } };
 }
 
-/** The held message with this ID, locked until the transaction ends, so a confirm, a Make a ticket and a Delete at once take turns. */
-async function lockHeld(tx: Pick<WorkspaceDb, "select">, id: string, now: Date) {
-  if (!isId(id)) return null;
-  const [held] = await tx
-    .select()
-    .from(heldMessage)
-    .where(and(eq(heldMessage.id, id), gt(heldMessage.expiresAt, now)))
-    .for("update");
-  return held ?? null;
+/**
+ * This one held message, while its days last, locked until the transaction ends, so a confirm, a Make a ticket and a
+ * Delete at once take turns. suspendedCustomerId: its sender, if they are a suspended customer now.
+ */
+export async function lockHeld(tx: Pick<WorkspaceDb, "select">, which: SQL | undefined, now: Date) {
+  const inTime = and(which, gt(heldMessage.expiresAt, now));
+  const [sender] = await tx.select({ email: heldMessage.senderEmail }).from(heldMessage).where(inTime);
+  if (!sender) return null;
+  const suspendedCustomerId = await suspendedSender(tx, sender.email);
+  const [held] = await tx.select().from(heldMessage).where(inTime).for("update");
+  return held ? { held, suspendedCustomerId } : null;
 }
+
+const withId = (id: string) => eq(heldMessage.id, id);
 
 /** Only the owner decides what gets through (and admins from Release 4). */
 type Refused = { ok: false; status: 403 };
@@ -169,10 +175,12 @@ export async function ticketFromHeldMessage(
   now = new Date(),
 ): Promise<{ ok: true; ticketId: string | null; receipt: EmailToSend | null; news: TicketNews | null } | Refused> {
   if (!isOwner(by)) return refused;
+  if (!isId(id)) return { ok: true, ticketId: null, receipt: null, news: null };
   return db.transaction(async (tx) => {
-    const held = await lockHeld(tx, id, now);
-    if (!held || held.ticketId) return { ok: true as const, ticketId: held?.ticketId ?? null, receipt: null, news: null };
-    const { ticketId, receipt, news } = await ticketFromHeld(tx, held, now, by.staffId);
+    const found = await lockHeld(tx, withId(id), now);
+    if (!found || found.held.ticketId) return { ok: true as const, ticketId: found?.held.ticketId ?? null, receipt: null, news: null };
+    const suspended = found.suspendedCustomerId !== null;
+    const { ticketId, receipt, news } = await ticketFromHeld(tx, found.held, { now, suspended, madeBy: by.staffId });
     return { ok: true as const, ticketId, receipt, news };
   });
 }
@@ -188,10 +196,44 @@ export async function deleteHeldMessage(
   now = new Date(),
 ): Promise<{ ok: true; ticketId: string | null } | Refused> {
   if (!isOwner(by)) return refused;
+  if (!isId(id)) return { ok: true, ticketId: null };
   return db.transaction(async (tx) => {
-    const held = await lockHeld(tx, id, now);
+    const held = (await lockHeld(tx, withId(id), now))?.held;
     if (held && !held.ticketId) await tx.delete(heldMessage).where(eq(heldMessage.id, held.id));
     return { ok: true as const, ticketId: held?.ticketId ?? null };
+  });
+}
+
+/**
+ * Lifts a customer's suspension (#185) and, with it, lets through everything still held for it, oldest first, as if "Make
+ * a ticket" were pressed on each (#186, baseline §1l). tickets: how many messages that was. receipts, news: to send now, as
+ * ticketFromHeldMessage's. One who isn't suspended stays as they are.
+ */
+export async function liftSuspension(
+  db: WorkspaceDb,
+  by: By,
+  id: string,
+  now = new Date(),
+): Promise<{ ok: true; tickets: number; receipts: EmailToSend[]; news: TicketNews[] } | Extract<SuspendResult, { ok: false }>> {
+  if (!isOwner(by)) return refused;
+  if (!isId(id)) return { ok: false, status: 404 };
+  return db.transaction(async (tx) => {
+    const lifted = await tx.update(customer).set({ suspendedAt: null }).where(eq(customer.id, id)).returning({ id: customer.id });
+    if (lifted.length === 0) return { ok: false as const, status: 404 as const };
+    const waiting = await tx
+      .select()
+      .from(heldMessage)
+      .where(and(eq(heldMessage.suspendedCustomerId, id), isNull(heldMessage.ticketId), gt(heldMessage.expiresAt, now)))
+      .orderBy(asc(heldMessage.receivedAt), asc(heldMessage.id))
+      .for("update");
+    const receipts: EmailToSend[] = [];
+    const news: TicketNews[] = [];
+    for (const held of waiting) {
+      const made = await ticketFromHeld(tx, held, { now, suspended: false, madeBy: by.staffId });
+      if (made.receipt) receipts.push(made.receipt);
+      news.push(made.news);
+    }
+    return { ok: true as const, tickets: waiting.length, receipts, news };
   });
 }
 

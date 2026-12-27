@@ -1,8 +1,13 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { after } from "next/server";
+import { liftSuspension } from "@/features/held-messages/held-messages";
+import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
+import { sendReceipt } from "@/features/workspace-mail/workspace-mail";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
-import { addCustomer, customerForm, getCustomer, liftSuspension, saveCustomer, suspendCustomer, type CustomerErrors } from "./customers";
+import { createMailer } from "@/lib/mailer";
+import { addCustomer, customerForm, getCustomer, saveCustomer, suspendCustomer, type CustomerErrors } from "./customers";
 
 export type NewCustomerValues = { email: string; name: string; country: string; number: string };
 
@@ -64,17 +69,27 @@ export async function saveCustomerAction(id: string, _prev: CustomerDetailsState
  * delete tickets, the sample customer, or another workspace's customer is refused and nothing changes.
  */
 export async function suspendCustomerAction(id: string): Promise<void> {
-  await suspendOrLift(id, suspendCustomer);
-}
-
-/** "Lift suspension", refused as suspendCustomerAction is, then redraws the page. */
-export async function liftSuspensionAction(id: string): Promise<void> {
-  await suspendOrLift(id, liftSuspension);
-}
-
-async function suspendOrLift(id: string, act: typeof suspendCustomer): Promise<void> {
   const { db, staff } = await requireWorkspace();
-  const result = await act(db, { role: staff.role }, String(id));
-  if (!result.ok) throw new Error(`Refused (${result.status}): customer ${id} can't be suspended, or have it lifted, by ${staff.id}.`);
+  const result = await suspendCustomer(db, { role: staff.role }, String(id));
+  if (!result.ok) throw new Error(`Refused (${result.status}): customer ${id} can't be suspended by ${staff.id}.`);
   refresh();
+}
+
+/**
+ * "Lift suspension", refused as suspendCustomerAction is, then redraws the page. Returns how many messages held for it
+ * became tickets (#186): their receipts, and the emails to the other staff, are sent after that.
+ */
+export async function liftSuspensionAction(id: string): Promise<number> {
+  const { db, staff, workspace } = await requireWorkspace();
+  const result = await liftSuspension(db, { staffId: staff.id, role: staff.role }, String(id));
+  if (!result.ok) throw new Error(`Refused (${result.status}): customer ${id} can't have their suspension lifted by ${staff.id}.`);
+  const { tickets, receipts, news } = result;
+  if (receipts.length > 0) {
+    after(async () => {
+      for (const receipt of receipts) await sendReceipt({ db, workspace, mailer: createMailer() }, receipt);
+    });
+  }
+  sendNewsAfterwards({ db, workspace }, news);
+  refresh();
+  return tickets;
 }
