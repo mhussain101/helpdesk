@@ -5010,7 +5010,7 @@ test("people are copied in on a ticket and taken off, a reply goes to everyone, 
   await expect(ticket.getByLabel("Status", { exact: true })).toHaveValue("open");
 
   // Sam's page has both tickets, and says which one they are only copied in on.
-  await page.goto("/customers");
+  await openHere(page, "/customers");
   await page.getByRole("link", { name: /^Sam Lee/ }).click();
   const tickets = page.getByRole("table", { name: "Tickets" });
   await expect(tickets.getByRole("row", { name: /Where is my parcel/ }).getByText("CC", { exact: true })).toBeVisible();
