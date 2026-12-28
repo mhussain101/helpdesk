@@ -154,7 +154,7 @@ export async function removeCcAction(id: string, customerId: string): Promise<vo
  * workspace, as them (#87), then redraws the screen. A reply is emailed once that is done (#142), so nobody waits for
  * the mail service; its mark shows what became of it. A text refused in place comes back as its error. A status the
  * composer doesn't offer, or another workspace's ticket, is a bad request: it is refused and nothing is saved. chosen: the
- * files uploaded for a note (#195); when one can't be attached, nothing is saved either.
+ * files uploaded for it (#195, #197); when one can't be attached, nothing is saved either.
  */
 export async function addMessageAction(id: string, input: NewMessage, chosen: Chosen[] = []): Promise<{ error?: string; fileErrors?: FileRefusal[] }> {
   const inWorkspace = await requireWorkspace();
@@ -186,7 +186,7 @@ export async function sendReplyAgainAction(messageId: string): Promise<void> {
 
 /** Sends a reply's email once the response has gone. If this never finishes, the line says "Not sent" within a minute. */
 function sendAfterwards({ db, workspace }: StaffInWorkspace, email: EmailToSend) {
-  after(async () => sendReply({ db, workspace, mailer: createMailer() }, email));
+  after(async () => sendReply({ db, workspace, mailer: createMailer(), files: { store: createFileStore(), workspace } }, email));
 }
 
 /**

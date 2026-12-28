@@ -4,7 +4,7 @@ Release: R3 · Requirements: TKT-04, baseline §1h, §1k, §1l, ADR-0008
 "Attach files" is under the box of an internal note and under the message on New ticket. Files can also be dropped on the box, and a
 picture pasted into it. Up to 10 a message and 50 MB each: pictures (PNG, JPG, GIF, WebP, HEIC), PDF, TXT, CSV, Word, Excel,
 PowerPoint, MP4, MOV and WebM. In the ticket a picture is a thumbnail that opens in a new tab; any other file is its name and size, and
-downloads. A HEIC picture is a name and size too. A reply takes no files yet (#197).
+downloads. A HEIC picture is a name and size too. Files on a reply are #197.
 
 Files are kept in Amazon's private store of the workspace's data region. Only signed-in staff of the workspace can open one, by an
 address that works for 5 minutes, made afresh at each press.
@@ -22,15 +22,15 @@ computer: a photo, a PDF, a ZIP file, two text files and a video of 20 to 50 MB.
 Steps:
 1. Sign in. Click "New ticket" and fill it in for `tom@example.com` (Customer name Tom Baker), Subject `Where is my lid`. Click
    "Attach files", choose the photo and the PDF, and click "Create ticket".
-2. Look at the reply box with "Reply" chosen. Click "Internal note", then "Attach files", and choose the ZIP and both text files.
+2. Click "Internal note", then "Attach files", and choose the ZIP and both text files.
 3. Click "Reply", then "Internal note". Click the X on one text file.
 4. Type `See the lid.` Click "Attach files", choose the video, and click "Add note" at once.
 5. Click the photo on the first message. Go back to the ticket and click the PDF's name.
 6. Right-click the PDF's name and copy the link. Open it in a private window.
 
-Expected: Step 1: the first message has the photo as a thumbnail, and the PDF's name and size. Step 2: there is no "Attach files" on
-Reply; on the note, "<name>.zip wasn't attached: that type of file isn't allowed." and both text files. Step 3: the files are out of
-sight on Reply and back on the note; the X takes one off. Step 4: "Uploading <name>" and "Adding note", then the note with the other
+Expected: Step 1: the first message has the photo as a thumbnail, and the PDF's name and size. Step 2:
+"<name>.zip wasn't attached: that type of file isn't allowed." and both text files. Step 3: the
+files stay on Reply and on the note; the X takes one off. Step 4: "Uploading <name>" and "Adding note", then the note with the other
 text file and the video. Step 5: the photo opens in a new tab; the PDF downloads under its own name. Step 6: the sign-in page.
 
 ## TC-195-02 — Files in Amazon's stores, in both regions

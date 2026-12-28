@@ -5,7 +5,7 @@ import type { Delivery } from "./workspace-mail";
 const TOM = "tom@example.com";
 const SAM = "sam@example.com";
 const ANA = "ana@example.com";
-const about = (state: Delivery["state"], more: Partial<Delivery> = {}): Delivery => ({ state, attempt: 1, to: TOM, cc: [], left: null, delivered: [], failed: [], ...more });
+const about = (state: Delivery["state"], more: Partial<Delivery> = {}): Delivery => ({ state, attempt: 1, to: TOM, cc: [], left: null, delivered: [], failed: [], asLinks: false, ...more });
 const words = (delivery: Delivery | null) => deliveryDetails(delivery).map((line) => `${line.look}: ${line.words}`);
 
 describe("a reply's mark and its details", () => {
@@ -45,6 +45,16 @@ describe("a reply's mark and its details", () => {
     expect(deliveryLook(bounced)).toBe("failed");
   });
 
+  it("says so on every line that went when its files went as links (#197)", () => {
+    const sent = about("bounced", { cc: [SAM, ANA], delivered: [SAM], failed: [ANA], asLinks: true });
+    expect(words(sent)).toEqual([
+      "emailed: Emailed to tom@example.com, with its files as links",
+      "delivered: Delivered to sam@example.com, with its files as links",
+      "failed: Couldn't be delivered to ana@example.com",
+    ]);
+    expect(words(about("failed", { asLinks: true }))).toEqual(["failed: Not sent"]);
+  });
+
   it("matches addresses whatever their capitals", () => {
     expect(deliveryLook(about("sent", { to: "Tom@Example.com", delivered: [TOM] }))).toBe("delivered");
   });
@@ -71,6 +81,11 @@ describe("toasts", () => {
     expect(toasts({}, { a: about("sent", { cc: [SAM, ANA] }) })).toEqual(["Emailed to tom@example.com and 2 CCs"]);
     expect(toasts({}, { a: about("limit", { cc: [SAM, ANA], left: 2 }) })).toEqual(["Not sent: it needs 3 emails and only 2 of today's 100 are left"]);
     expect(toasts({ a: about("sent", { cc: [SAM] }) }, { a: about("bounced", { cc: [SAM], failed: [SAM] }) })).toEqual(["Couldn't be delivered to sam@example.com"]);
+  });
+
+  it("say when the files went as links (#197)", () => {
+    expect(toasts({}, { a: about("sent", { asLinks: true }) })).toEqual(["Emailed to tom@example.com, with its files as links"]);
+    expect(toasts({}, { a: about("sent", { cc: [SAM, ANA], asLinks: true }) })).toEqual(["Emailed to tom@example.com and 2 CCs, with its files as links"]);
   });
 
   it("say it again when Send again came to the same", () => {

@@ -16,6 +16,8 @@ export type FileStore = {
   uploadTarget(region: string, key: string, limits: { type: string; maxBytes: number }): Promise<UploadTarget>;
   /** Null when there is no such file. */
   look(region: string, key: string): Promise<StoredFile | null>;
+  /** All of it, to attach to an email (#197). Null when there is no such file. */
+  read(region: string, key: string): Promise<Buffer | null>;
   /** False when there is no such file to copy. */
   copy(region: string, from: string, to: string): Promise<boolean>;
   /** Keys with no file are no error. */

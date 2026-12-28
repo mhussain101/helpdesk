@@ -1,6 +1,7 @@
 // Files on tickets.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { readCapturedEmails } from "../src/lib/captured-emails";
 import { linkFor, signUp, verify } from "./helpers";
 
 // Attaching files (#195): on an internal note and on a new ticket, uploaded straight to the file store, and opened from the ticket.
@@ -40,14 +41,13 @@ test("files go on a new ticket and an internal note, and open for signed-in staf
   await expect(first.getByRole("link", { name: "invoice.pdf" })).toBeVisible();
   await expect(first.getByText("300 KB")).toBeVisible();
 
-  // A reply takes no files yet; a note does, and keeps them while Reply is chosen.
-  await expect(composer.getByRole("button", { name: "Attach files" })).toHaveCount(0);
+  // On a note. The files stay when Reply is chosen, as the text does (#197).
   await composer.getByRole("radio", { name: "Internal note" }).check();
   await composer.locator(chooser).setInputFiles([zip, text("order.txt"), text("spare.txt")]);
   await expect(composer.getByText("order.zip wasn't attached: that type of file isn't allowed.")).toBeVisible();
   await expect(composer.getByRole("status").filter({ hasText: "attached" })).toHaveCount(1);
   await composer.getByRole("radio", { name: "Reply" }).check();
-  await expect(composer.getByRole("list", { name: "Files" })).toHaveCount(0);
+  await expect(composer.getByRole("list", { name: "Files" }).getByRole("listitem")).toHaveCount(2);
   await composer.getByRole("radio", { name: "Internal note" }).check();
   await composer.getByRole("button", { name: "Remove spare.txt" }).click();
   await expect(composer.getByRole("button", { name: "Attach files" })).toBeFocused();
@@ -177,4 +177,87 @@ test("a ticket's files are in one sheet, where each is shown or downloaded", { t
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toHaveCount(0);
   await expect(button).toBeFocused();
+});
+
+test("a reply's files reach the customer attached, or as links when they are over 20 MB together", { tag: "@TC-197-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(120_000);
+  const email = `reply-files-${Date.now()}@example.com`;
+  const tom = `tom-${Date.now()}@example.com`;
+  const pdf = (name: string, megabytes: number) => ({ name, mimeType: "application/pdf", buffer: Buffer.concat([Buffer.from("%PDF-1.7 "), Buffer.alloc(megabytes * 1024 * 1024 - 9)]) });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signUp(page, email);
+  await verify(page, await linkFor(email)); // the owner is Priya Shah, of Smoke Test Co
+
+  const sheet = page.getByRole("dialog", { name: "New ticket" });
+  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("button", { name: "New ticket" }).first().click();
+  await sheet.getByLabel("Customer email").fill(tom);
+  await sheet.getByLabel("Customer name").fill("Tom Baker");
+  await sheet.getByLabel("Subject").fill("How do I fit the lid");
+  await sheet.getByLabel("Customer's message").fill("It won't go on.");
+  await sheet.getByRole("button", { name: "Create ticket" }).click();
+  const ticket = page.getByRole("region", { name: "How do I fit the lid" });
+  const composer = ticket.getByRole("form", { name: "Add to this ticket" });
+  const messages = ticket.getByRole("list", { name: "Conversation" }).locator(":scope > li");
+  const chooser = composer.locator('input[type="file"]');
+  const notice = composer.getByText("These files are over 20 MB together, so Tom Baker gets links to them, not attachments. The links work for 30 days.");
+  const mailTo = async (body: string) => {
+    await expect.poll(async () => (await readCapturedEmails()).filter((m) => m.to === tom && m.text.startsWith(body)).length).toBe(1);
+    return (await readCapturedEmails()).find((m) => m.to === tom && m.text.startsWith(body))!;
+  };
+
+  // A small file is attached, and the email says nothing of it.
+  await chooser.setInputFiles(pdf("invoice.pdf", 1));
+  await composer.getByLabel("Your reply").fill("Your invoice.");
+  await expect(notice).toHaveCount(0);
+  await composer.getByRole("button", { name: "Send reply" }).click();
+  await expect(messages.filter({ hasText: "Your invoice." }).getByRole("link", { name: "invoice.pdf" })).toBeVisible();
+  await expect(composer.getByRole("list", { name: "Files" })).toHaveCount(0);
+  await expect(page.locator("[data-toasts]").getByText(`Emailed to ${tom}`, { exact: true })).toBeVisible();
+  const small = await mailTo("Your invoice.");
+  expect(small.attachments).toEqual([{ name: "invoice.pdf", type: "application/pdf", size: 1024 * 1024 }]);
+  expect(small.text).not.toContain("invoice.pdf");
+
+  // Over 20 MB together: the notice, only on Reply, then links.
+  await chooser.setInputFiles([pdf("fitting-the-lid.pdf", 18), pdf("manual.pdf", 7)]);
+  await expect(notice).toBeVisible();
+  await composer.getByRole("radio", { name: "Internal note" }).check();
+  await expect(notice).toHaveCount(0);
+  await composer.getByRole("radio", { name: "Reply" }).check();
+  await composer.getByLabel("Your reply").fill("Follow these.");
+  await composer.getByRole("button", { name: "Send reply" }).click();
+  const sent = `Emailed to ${tom}, with its files as links`;
+  await expect(page.locator("[data-toasts]").getByText(sent)).toBeVisible({ timeout: 20_000 });
+  await expect(messages.filter({ hasText: "Follow these." }).getByRole("button", { name: sent })).toBeVisible();
+  const big = await mailTo("Follow these.");
+  expect(big.attachments).toBeUndefined();
+  expect(big.text).toMatch(/\n\nFiles\n\nfitting-the-lid\.pdf \(18 MB\)\nhttp\S+\n\nmanual\.pdf \(7 MB\)\nhttp\S+\n\nThe links work for 30 days, until \d{1,2} \w{3,4} \d{4}\./);
+  const link = big.text.match(/manual\.pdf \(7 MB\)\n(\S+)/)![1];
+
+  // The link opens the file for someone who isn't signed in.
+  const stranger = await browser.newContext({ viewport: { width: 390, height: 800 } });
+  const customer = await stranger.newPage();
+  const download = async () => {
+    const downloading = customer.waitForEvent("download");
+    // A download ends the visit, which Playwright reports as an error.
+    await customer.goto(link).catch(() => {});
+    return (await downloading).suggestedFilename();
+  };
+  expect(await download()).toBe("manual.pdf");
+
+  // Not while the ticket is deleted; again once it is restored.
+  await ticket.getByRole("button", { name: "Delete" }).click();
+  const undo = page.getByRole("region", { name: "No ticket open" }).getByRole("button", { name: "Undo" });
+  await expect(undo).toBeVisible();
+  await customer.goto(link);
+  await expect(customer.getByRole("heading", { level: 1 })).toHaveText("This link no longer works");
+  await expect(customer).toHaveTitle("This link no longer works · Smoke Test Co");
+  await expect(customer.getByText("Ask Smoke Test Co Support to send the file again.")).toBeVisible();
+  await undo.click();
+  await expect(ticket.getByRole("button", { name: "Delete" })).toBeVisible();
+  expect(await download()).toBe("manual.pdf");
+
+  await customer.goto(`${link}x`);
+  await customer.getByRole("main").getByRole("link", { name: "Contact us" }).click();
+  await expect(customer.getByRole("heading", { level: 1 })).toHaveText("Contact Smoke Test Co");
+  await stranger.close();
 });

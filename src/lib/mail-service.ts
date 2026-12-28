@@ -10,7 +10,7 @@ import { z } from "zod";
 import { readNotice, type NoticeDeps } from "./amazon-notices";
 import { automaticKind, headerValues } from "./automatic-mail";
 import { listedAddresses, parseSender } from "./email-address";
-import type { DeliveredEmail, IncomingEmail, Mailer, UndeliveredEmail } from "./mailer";
+import type { DeliveredEmail, IncomingEmail, Mail, Mailer, UndeliveredEmail } from "./mailer";
 import { readRawEmail } from "./raw-email";
 import { REGIONS, regionOf } from "./regions";
 
@@ -19,6 +19,9 @@ type Env = Record<string, string | undefined>;
 
 /** How long one try may take, so that three tries fit well inside a minute. */
 const SEND_TIMEOUT_MS = 10_000;
+/** Longer with files (#197), up to 27 MB once encoded; three tries still fit. */
+const SEND_FILES_TIMEOUT_MS = 15_000;
+const sendTimeout = (mail: Mail) => AbortSignal.timeout(mail.attachments ? SEND_FILES_TIMEOUT_MS : SEND_TIMEOUT_MS);
 
 export function resendMailer(opts: { apiKey: string; from: string; fetch?: typeof fetch }): Mailer {
   const doFetch = opts.fetch ?? fetch;
@@ -41,8 +44,10 @@ export function resendMailer(opts: { apiKey: string; from: string; fetch?: typeo
           text: mail.text,
           html: mail.html,
           headers: mail.headers,
+          // It tells each one's type by its name.
+          attachments: mail.attachments?.map(({ name, content }) => ({ filename: name, content: content.toString("base64") })),
         }),
-        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+        signal: sendTimeout(mail),
       });
       if (!response.ok) throw new Error(`Resend refused the email (${response.status})`);
       const answer = (await response.json().catch(() => null)) as { id?: string } | null;
@@ -101,12 +106,20 @@ export function amazonMailer(opts: {
             Subject: utf8(mail.subject),
             Body: { Text: utf8(mail.text), Html: utf8(mail.html) },
             Headers: headers.map(([Name, Value]) => ({ Name, Value })),
+            // Its default encoding is for plain ASCII only.
+            Attachments: mail.attachments?.map(({ name, type, content }) => ({
+              FileName: name,
+              ContentType: type,
+              RawContent: content,
+              ContentDisposition: "ATTACHMENT",
+              ContentTransferEncoding: "BASE64",
+            })),
           },
         },
       });
       const client = clientIn(regionOf(mail.region).mail.place);
       try {
-        const { MessageId } = await client.send(command, { abortSignal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
+        const { MessageId } = await client.send(command, { abortSignal: sendTimeout(mail) });
         return { id: MessageId ?? null };
       } catch (error) {
         // Its reason can name the customer's address, and the caller logs what we throw.

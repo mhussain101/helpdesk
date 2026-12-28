@@ -13,6 +13,7 @@ export const clockIcon = "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7.5V12l3 2";
 export const circledTickIcon = "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM8 12.5l2.8 2.8L16 9.5";
 export const alertIcon = "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7.5v5.5M12 16.5v.01";
 const envelopeIcon = "M4 6h16v12H4zM4 7l8 6 8-6";
+export const infoIcon = "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 11v5.5M12 7.5v.01";
 export const crossedEnvelopeIcon = `${envelopeIcon}M3 3l18 18`;
 
 /** Adding and removing a CC (#192). */

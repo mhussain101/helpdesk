@@ -36,6 +36,9 @@ export function notSentWords(delivery: Delivery | null): string | null {
   }
 }
 
+/** What follows the address when the files went as links (#197). */
+const withLinks = ({ asLinks }: Delivery) => (asLinks ? ", with its files as links" : "");
+
 /** The mark's details, one line per person once it went. delivery: null for a reply that is never emailed. */
 export function deliveryDetails(delivery: Delivery | null): Line[] {
   if (!delivery) return [{ look: "not_emailed", words: "Not emailed" }];
@@ -45,10 +48,11 @@ export function deliveryDetails(delivery: Delivery | null): Line[] {
   const failed = failedOf(delivery);
   const same = (one: string) => (other: string) => one.toLowerCase() === other.toLowerCase();
   const sentTo = [delivery.to, ...delivery.cc];
+  const how = withLinks(delivery);
   const people = [...sentTo, ...failed.filter((address) => !sentTo.some(same(address)))];
   return people.map((address) => {
     if (failed.some(same(address))) return { look: "failed", words: couldNot(address) };
-    return delivery.delivered.some(same(address)) ? { look: "delivered", words: `Delivered to ${address}` } : { look: "emailed", words: `Emailed to ${address}` };
+    return delivery.delivered.some(same(address)) ? { look: "delivered", words: `Delivered to ${address}${how}` } : { look: "emailed", words: `Emailed to ${address}${how}` };
   });
 }
 
@@ -79,7 +83,7 @@ export function deliveryToasts(before: Deliveries, after: Deliveries): DeliveryT
       return [toast("failed", couldNot(new Intl.ListFormat("en-GB").format(failed)))];
     }
     if (delivery.state === "sending" || (delivery.state === known?.state && delivery.attempt === known.attempt)) return [];
-    if (delivery.state === "sent") return [toast("emailed", `Emailed to ${delivery.to}${andCcs(delivery.cc.length)}`)];
+    if (delivery.state === "sent") return [toast("emailed", `Emailed to ${delivery.to}${andCcs(delivery.cc.length)}${withLinks(delivery)}`)];
     return deliveryDetails(delivery).map(({ look, words }) => toast(look, words));
   });
 }
