@@ -277,11 +277,21 @@ describe("an email of ours that Amazon says bounced", () => {
   });
 
   it.each([
-    ["Transient", "MailboxFull"],
     ["Transient", "General"],
     ["Undetermined", "Undetermined"],
-  ])("is ignored when it isn't for good: %s, %s", async (type, subType) => {
-    expect(await told({ type, subType })).toEqual({ state: "ignored" });
+  ])("is ignored when nothing says it failed, as with an out-of-office answer: %s, %s", async (type, subType) => {
+    expect(await told({ type, subType, action: null })).toEqual({ state: "ignored" });
+  });
+
+  it.each([
+    ["Transient", "ContentRejected"],
+    ["Transient", "General"],
+    ["Undetermined", "Undetermined"],
+  ])("is told apart when the mail server refused it but not for good (#274): %s, %s", async (type, subType) => {
+    expect(await told({ type, subType, from: "ChatNow <accounts@chatnow.help>" })).toEqual({
+      state: "undelivered-now",
+      email: { serviceId: id, from: "accounts@chatnow.help", failed: ["tom@example.com"] },
+    });
   });
 });
 

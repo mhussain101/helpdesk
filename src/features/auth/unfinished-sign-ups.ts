@@ -119,9 +119,10 @@ export async function sendVerificationEmail(
 ): Promise<void> {
   const token = `${id}.${randomBytes(32).toString("base64url")}`;
   const linkExpiresAt = new Date(Date.now() + VERIFICATION_LINK_MS);
+  let serviceId: string | null;
   try {
     const link = `${deployment().rootUrl}/verify-email?region=${region}&token=${encodeURIComponent(token)}`;
-    await mailer.send({ ...verificationEmail(email, link), region });
+    ({ id: serviceId } = await mailer.send({ ...verificationEmail(email, link), region }));
   } catch (error) {
     // The sign-up stands, and so does its last link: "Send the email again" is on the holding page.
     console.error("Verification email not sent for sign-up:", id, String(error));
@@ -130,7 +131,7 @@ export async function sendVerificationEmail(
   // Not if its address changed meanwhile: this link went to the old one.
   await db
     .update(unfinishedSignUp)
-    .set({ linkHash: hashToken(token), linkExpiresAt })
+    .set({ linkHash: hashToken(token), linkExpiresAt, emailServiceId: serviceId, emailBouncedAt: null })
     .where(and(eq(unfinishedSignUp.id, id), eq(unfinishedSignUp.email, email)));
 }
 

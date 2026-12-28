@@ -33,6 +33,9 @@ export const unfinishedSignUp = pgTable(
     /** The SHA-256 hash of the newest link's token, the only one that works, and when it stops. None: no link works. */
     linkHash: text("link_hash"),
     linkExpiresAt: timestamp("link_expires_at", { withTimezone: true }),
+    /** The mail service's ID for the newest email to its present address, and when we heard that it bounced (#274). */
+    emailServiceId: text("email_service_id"),
+    emailBouncedAt: timestamp("email_bounced_at", { withTimezone: true }),
     /** Address changes made from the holding page (#42), at most 3 for the sign-up's life. */
     emailChanges: integer("email_changes").notNull().default(0),
     firstSubmittedAt: timestamp("first_submitted_at", { withTimezone: true }).notNull(),
