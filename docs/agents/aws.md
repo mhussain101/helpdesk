@@ -1,12 +1,13 @@
 # AWS for Helpdesk
 
-- Helpdesk uses AWS for email (SES) and files (S3) only. Vercel hosts the app and Neon the databases.
+- Helpdesk uses AWS for email (SES) and files (S3) only, with what keeps those safe and their costs in view. Vercel hosts the app and Neon the databases.
 - It uses two Regions: London (`eu-west-2`) for UK workspaces and Frankfurt (`eu-central-1`) for EU ones. Set up each
   resource in both, and keep a workspace's email and files in its own Region. Why: `docs/adr/0008-amazon-for-email-and-files.md`.
 - The account is a standard ("advanced") AWS account, not a project in the "new AWS experience", which allows one Region only.
-- **Change AWS through a template, never by hand**
-  ([ADR 0014](../adr/0014-aws-is-built-from-templates.md)). Until #283 GitHub doesn't send templates yet: show the owner
-  AWS's list of changes, and send it only after their yes.
+- **Change AWS through a template** ([ADR 0014](../adr/0014-aws-is-built-from-templates.md)). From #283 GitHub sends it
+  when it reaches `main`. Show the owner AWS's list of changes, and send it yourself only after their yes: until #283,
+  when it deletes or replaces something, for a new stack or an import, or when a ticket's preview needs it early. The
+  console steps still in `docs/runbooks/` go with #283 and #284.
 - **Tags**, on every resource that takes them. Never a customer's or workspace's name, or an email address:
 
   | Tag | Value |
@@ -14,13 +15,14 @@
   | `project` | `chatnow` |
   | `purpose` | What it is for, in a few words: `email-and-files`, `email-sending`, `app-access`, `cost-alerts` |
   | `managed-by` | `cloudformation`, or `app` for what the app makes itself, such as a business's own domain (#205) |
-  | `environment` | `shared` until #281, then `live` or `preview` |
+  | `environment` | `shared`. From #281 `live` or `preview`, and `shared` only for what serves the whole account |
   | `region` | `eu-west-2`, `eu-central-1`, or `global` for what has no region |
 
 - **Descriptions**: fill the field wherever AWS has one, even if optional. Where it has none (stores, topics, email
   domains), `purpose` does that job. A policy's can't be changed later: replace the policy.
-- **The repository is public**: keep the account number, addresses, webhook URLs and lists of what is in the account out
-  of files, issues, PRs and workflow logs.
+- **The repository is public**: keep the account number, the owner's email address, webhook URLs, and what you read from the
+  live account (such as its users, keys and weak spots) out of files, issues, PRs and workflow logs. Templates, and the
+  settings a template can't hold, may be here.
 - AWS CLI profile: `helpdesk`, with London as its default Region. Pass `--region eu-central-1` for Frankfurt.
 
 The rules below are AWS's own, copied unchanged from

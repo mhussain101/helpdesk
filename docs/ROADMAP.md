@@ -142,8 +142,8 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 
 - [ ] #283 GitHub sends AWS template changes on merge (ADR-0014). *Owner: say yes to making GitHub's identity and role in AWS.*
 - [ ] #284 Everything in AWS has a template, a description and tags (ADR-0014). *After #283.* *Owner: say yes to the list of what is moved in and replaced.*
-- [ ] #285 Amazon sends email only from its own region, at the lower price (`email.md`).
-- [ ] #286 AWS cost alerts: a $10 monthly budget, and tags in cost reports (ADR-0014). *After #283, #284.*
+- [ ] #285 Amazon's account settings: email only from its own region, the lower price, and the locks (`email.md`, ADR-0014). *Owner: say yes before they are changed.*
+- [ ] #286 AWS cost alerts: a $10 monthly budget, and tags in cost reports (ADR-0014). *After #283, #284.* *Owner: confirm the alerts' email address.*
 - [ ] #287 Count each workspace's emails, day by day (EML-01, EML-03, `email.md`).
 
 **3c: Customer portal**
@@ -220,9 +220,9 @@ In that order unless customer conversations say otherwise. Release 11 also bring
 - [ ] Operator access to a workspace, granted by its owner for a limited time
 - [ ] Virus scanner for attachments
 - [ ] Vercel moves from Hobby to Pro (commercial use; jobs that run every minute, so failed emails are retried on a schedule). *(Email moves to Amazon SES at go-live, below.)*
-- [ ] #281 Previews and the live site each have their own AWS setup (ADR-0014). *After #284, #285, and before the next line.*
-- [ ] #282 Keep a record of changes made in AWS (ADR-0014). *After #283.*
-- [ ] The live site moves to Amazon for email (baseline §1l, ADR-0008): set `MAIL_SERVICE=amazon` and `AMAZON_ACCOUNT_ID` for Production, and point Amazon's calls at the live site (`WebhookUrl` of the stack `chatnow-receiving`, in both regions). Every workspace's address then names its region, and `mail.chatnow.help` stops receiving
+- [ ] #281 Previews and the live site each have their own AWS setup (ADR-0014). *After #284, and before the live site moves to Amazon.* *Owner: choose the previews' mail domains.*
+- [ ] #282 Keep a record of changes made in AWS (ADR-0014). *After #283.* *Owner: choose how long it is kept.*
+- [ ] The live site moves to Amazon for email (baseline §1l, ADR-0008): set `MAIL_SERVICE=amazon` and `AMAZON_ACCOUNT_ID` for Production, and point the calls of the live site's own AWS setup (#281) at it, in both regions. Every workspace's address then names its region, and `mail.chatnow.help` stops receiving
 - [ ] Then remove `MAIL_SERVICE` and all of Resend: its adapter, webhook handling and settings in the code, its DNS records and those of `mail.chatnow.help`, its webhook, and its key in Vercel
 - [x] ~~An automatic spam filter for incoming email~~ *(Amazon's spam and virus verdicts hold email once the live site is on Amazon, baseline §1l.)*
 - [ ] Must a paying business verify its own email domain before emailing customers? (optional until then, baseline §1k)

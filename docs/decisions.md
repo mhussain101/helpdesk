@@ -14,5 +14,3 @@ Newest last. Numbers are never reused.
 | 3 | 28 Dec 2026 | ADR 0013 | Once a batch is closed, only its own repairs merge into it by themselves; other low-risk PRs wait for the next one | Merging them, which starts the suite again and changes what you are testing | ADR 0013 |
 | 4 | 28 Dec 2026 | ADR 0013 | A ticket that was taken out comes back as high risk | Going by its files, so that a low-risk one could merge and fail the next batch the same way | ADR 0013 |
 | 5 | 28 Dec 2026 | ADR 0012 | When CI fails on `main`, the smoke test's workflow opens the issue, with the same `production-smoke` label | A workflow and label of its own, so two places to look | ADR 0012 |
-| 6 | 28 Dec 2026 | #249 | In the daily email totals each address counts as one, Cc's included | One for each email, which matches neither the daily limit nor Amazon's bill | `email.md`, #192 |
-| 7 | 28 Dec 2026 | #249 | Emails sent before a workspace exists, and "Forgot your subdomain?", are in no workspace's totals | Keeping totals outside the workspace databases for them | `email.md`, `workspaces.md` |
