@@ -44,6 +44,9 @@ export function localFileStore(folder: string): LocalFileStore {
         await file.close();
       }
     },
+    async read(region, key) {
+      return readFile(at(region, key)).catch((error) => (isMissing(error) ? null : Promise.reject(error)));
+    },
     async copy(region, from, to) {
       if (!(await stat(at(region, from)).catch(() => null))) return false;
       await mkdir(path.dirname(at(region, to)), { recursive: true });

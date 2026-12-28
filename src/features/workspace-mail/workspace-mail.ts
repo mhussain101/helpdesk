@@ -7,12 +7,15 @@
 // reminders, those to staff about tickets, #154) don't go through here: they use the mailer directly.
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, notExists, or, sql, type SQL } from "drizzle-orm";
-import { customer, heldMessage, message, outgoingEmail, ticket, ticketCc, workspaceIdentity, type EMAIL_STATES, user } from "@/db/workspace-schema";
+import { customer, heldMessage, message, outgoingEmail, settings, ticket, ticketCc, ticketFile, workspaceIdentity, type EMAIL_STATES, user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isId } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
+import { fileSize, goAsLinks, LINKS_WORK_FOR } from "@/features/files/file-rules";
+import { fileLinksEnd, filesToSend, readFiles, sharedFilePath, type FileDeps } from "@/features/files/files";
+import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import { mailDomain, mailDomains } from "@/lib/mail-service";
-import type { Mail, Mailer } from "@/lib/mailer";
+import type { Attachment, Mail, Mailer } from "@/lib/mailer";
 import { DAILY_EMAIL_LIMIT } from "./daily-limit";
 
 /** What our own Message-IDs end in. Only a name for the email: a mail service may give it another when it sends it. */
@@ -48,9 +51,9 @@ export type EmailToSend = { id: string; attempt: number };
 /**
  * What a public reply's mark says: its state, which send of it that is about (as in EmailToSend), the customer's address, the
  * CCs' (#192), and those it was delivered to (#250) or couldn't be. left: how many of the day's emails were left when that was
- * too few; null in any other state.
+ * too few; null in any other state. asLinks: its files are too big to attach, so its email has links to them (#197).
  */
-export type Delivery = { state: (typeof EMAIL_STATES)[number]; attempt: number; to: string; cc: string[]; left: number | null; delivered: string[]; failed: string[] };
+export type Delivery = { state: (typeof EMAIL_STATES)[number]; attempt: number; to: string; cc: string[]; left: number | null; delivered: string[]; failed: string[]; asLinks: boolean };
 
 const sendingSince = (now: Date) => new Date(now.getTime() - SENDING_FOR_MS);
 
@@ -205,6 +208,7 @@ export async function replyDeliveries(
     .select()
     .from(outgoingEmail)
     .where(and(eq(outgoingEmail.ticketId, of.ticketId), eq(outgoingEmail.kind, "reply")));
+  const files = await db.select({ messageId: ticketFile.messageId, size: ticketFile.size }).from(ticketFile).where(eq(ticketFile.ticketId, of.ticketId));
   const found = new Map<string, Delivery>();
   for (const email of emails) {
     const lost = email.state === "sending" && email.updatedAt < sendingSince(now);
@@ -212,7 +216,16 @@ export async function replyDeliveries(
     // Moved to the sample customer since: it can't be sent again.
     if (UNSENT.includes(state) && isSampleCustomer(of.customerEmail)) continue;
     const { attempt, to, cc, left, failed } = email;
-    found.set(email.messageId!, { state, attempt, to, cc, left, failed, delivered: email.delivered.filter((address) => !failed.includes(address)) });
+    found.set(email.messageId!, {
+      state,
+      attempt,
+      to,
+      cc,
+      left,
+      failed,
+      delivered: email.delivered.filter((address) => !failed.includes(address)),
+      asLinks: goAsLinks(files.filter(({ messageId }) => messageId === email.messageId)),
+    });
   }
   return found;
 }
@@ -225,6 +238,8 @@ export type MailDeps = {
   db: WorkspaceDb;
   workspace: MailingWorkspace;
   mailer: Mailer;
+  /** Where a reply's files are (#197): only sendReply needs it, and only for a reply that has some. */
+  files?: FileDeps;
   /** Waits between tries; tests don't. */
   pause?: (ms: number) => Promise<void>;
 };
@@ -258,14 +273,16 @@ async function deliver(deps: MailDeps, email: EmailToSend, kind: EmailKind, writ
  * Sends a public reply's email, as an answer to the latest email on the ticket, if there is one, and to the customer's own latest when
  * that one is a CC's (#193), which the customer may never have had: their next reply then names an email we know, even if the mail service gives ours another Message-ID (#149). When it isn't taken,
  * the reply says "Not sent", with "Send again". A customer suspended since the reply was saved isn't sent it (#185), nor is anyone
- * else then; a CC suspended since is left off (#192).
+ * else then; a CC suspended since is left off (#192). Its files go with it (#197): attached, or as links that work from now when they
+ * are too big together.
  */
-export async function sendReply(deps: MailDeps, email: EmailToSend): Promise<void> {
+export async function sendReply(deps: MailDeps, email: EmailToSend, now = new Date()): Promise<void> {
   const [reply] = await deps.db
     .select({
       to: outgoingEmail.to,
       cc: outgoingEmail.cc,
       mailMessageId: outgoingEmail.mailMessageId,
+      messageId: message.id,
       body: message.body,
       addedBy: message.addedBy,
       number: ticket.number,
@@ -299,8 +316,23 @@ export async function sendReply(deps: MailDeps, email: EmailToSend): Promise<voi
     };
     const answers = [await latestEmail(eq(message.customerId, reply.customerId)), await latestEmail()];
     const [author] = await deps.db.select({ firstName: user.firstName }).from(user).where(eq(user.id, reply.addedBy ?? ""));
-    return replyEmail(deps.workspace, { ...reply, cc, firstName: author?.firstName ?? null, answers });
+    return replyEmail(deps.workspace, { ...reply, cc, firstName: author?.firstName ?? null, answers, ...(await replyFiles(deps, reply.messageId, now)) });
   });
+}
+
+/** How a reply's files go with its email: attached, or as links with the last day they work. Nothing for one without files. */
+async function replyFiles({ db, workspace, files: deps }: MailDeps, messageId: string, now: Date): Promise<{ attachments?: Attachment[]; links?: FileLinks }> {
+  const files = await filesToSend(db, messageId);
+  if (files.length === 0) return {};
+  if (!deps) throw new Error("A reply with files needs the file store.");
+  if (!goAsLinks(files)) return { attachments: await readFiles(deps, files) };
+  const until = fileLinksEnd(now);
+  const [{ timezone }] = await db.select({ timezone: settings.timezone }).from(settings);
+  const date = new Intl.DateTimeFormat("en-GB", { timeZone: timezone ?? "UTC", day: "numeric", month: "short", year: "numeric" }).format(until);
+  const origin = workspaceOrigin(workspace.slug, deployment());
+  return {
+    links: { files: files.map(({ id, name, size }) => ({ name, size: fileSize(size), link: `${origin}${sharedFilePath(deps.workspace, id, until)}` })), until: `${LINKS_WORK_FOR}, until ${date}.` },
+  };
 }
 
 /** Whether an email is being sent at this moment: the mail service may have it, though its ID isn't saved yet. */
@@ -487,21 +519,36 @@ const htmlLines = (text: string) => escapeHtml(text).replace(/\r?\n/g, "<br>");
 const BUTTON_STYLE =
   "display: inline-block; padding: 14px 24px; border-radius: 999px; background: rgb(109, 40, 217); color: rgb(255, 255, 255); font-weight: 600; text-decoration: none";
 
-/** A part of an email's body: a paragraph, or a button, which the plain-text version writes as its bare link. */
-export type Part = string | { button: string; link: string };
+/** The light theme's muted, likewise. */
+const SMALL_MUTED_STYLE = "font-size: 13px; color: rgb(75, 67, 99)";
+
+/** Files as links (#197). until: the sentence that says how long they work. */
+type FileLinks = { files: { name: string; size: string; link: string }[]; until: string };
+
+/** A part of an email's body: a paragraph, a button, which the plain-text version writes as its bare link, or files as links. */
+export type Part = string | { button: string; link: string } | FileLinks;
+
+function partText(part: Part): string {
+  if (typeof part === "string") return part;
+  if ("button" in part) return part.link;
+  return ["Files", ...part.files.map(({ name, size, link }) => `${name} (${size})\n${link}`), part.until].join("\n\n");
+}
+
+function partHtml(part: Part): string {
+  const paragraph = (html: string) => `<p style="margin: 0 0 24px">${html}</p>`;
+  if (typeof part === "string") return paragraph(htmlLines(part));
+  if ("button" in part) return paragraph(`<a href="${escapeHtml(part.link)}" style="${BUTTON_STYLE}">${escapeHtml(part.button)}</a>`);
+  const files = part.files.map(({ name, size, link }) => `<a href="${escapeHtml(link)}">${escapeHtml(name)}</a> (${size})`);
+  return paragraph(['<span style="font-weight: 600">Files</span>', ...files].join("<br>")) + `<p style="margin: 0 0 24px; ${SMALL_MUTED_STYLE}">${escapeHtml(part.until)}</p>`;
+}
 
 /** An email's body in both its versions: its parts, then a small last line, if it has one. */
 export function emailBody(parts: Part[], last: { text: string; html: string } | null = null): Pick<Mail, "text" | "html"> {
-  const paragraph = (html: string) => `<p style="margin: 0 0 24px">${html}</p>`;
   return {
-    text: [...parts.map((part) => (typeof part === "string" ? part : part.link)), ...(last ? [last.text] : [])].join("\n\n"),
+    text: [...parts.map(partText), ...(last ? [last.text] : [])].join("\n\n"),
     html:
       `<div style="font-family: ${escapeHtml(EMAIL_FONT)}; font-size: 16px; line-height: 1.5; max-width: 600px">` +
-      parts
-        .map((part) =>
-          paragraph(typeof part === "string" ? htmlLines(part) : `<a href="${escapeHtml(part.link)}" style="${BUTTON_STYLE}">${escapeHtml(part.button)}</a>`),
-        )
-        .join("") +
+      parts.map(partHtml).join("") +
       (last ? `<p style="margin: 0; font-size: 12px">${last.html}</p>` : "") +
       `</div>`,
   };
@@ -525,7 +572,7 @@ export const senderNameOf = (workspace: Pick<MailingWorkspace, "name" | "senderN
  */
 function customerEmail(
   workspace: MailingWorkspace,
-  email: { to: string; cc?: string[]; mailMessageId: string; subject: string; parts: Part[]; answers?: (string | null)[]; automatic?: "auto-replied" | "auto-generated" },
+  email: { to: string; cc?: string[]; mailMessageId: string; subject: string; parts: Part[]; attachments?: Attachment[]; answers?: (string | null)[]; automatic?: "auto-replied" | "auto-generated" },
 ): Mail {
   const address = builtInAddress(workspace);
   const poweredBy = { text: `Powered by ChatNow: ${CHATNOW_URL}`, html: `Powered by <a href="${CHATNOW_URL}">ChatNow</a>` };
@@ -537,19 +584,20 @@ function customerEmail(
     replyTo: address,
     subject: email.subject,
     headers: { "Message-ID": email.mailMessageId, ...answering(email.answers ?? []), ...(email.automatic && { "Auto-Submitted": email.automatic }) },
+    ...(email.attachments && { attachments: email.attachments }),
     ...emailBody(email.parts, workspace.poweredByOnEmails ? poweredBy : null),
   };
 }
 
-/** The reply email: only the new reply, then who it is from. */
+/** The reply email: only the new reply, then who it is from, then the files that go as links. */
 function replyEmail(
   workspace: MailingWorkspace,
-  reply: { to: string; cc: string[]; mailMessageId: string; body: string; number: number; subject: string; firstName: string | null; answers: (string | null)[] },
+  reply: { to: string; cc: string[]; mailMessageId: string; body: string; number: number; subject: string; firstName: string | null; answers: (string | null)[]; attachments?: Attachment[]; links?: FileLinks },
 ): Mail {
   return customerEmail(workspace, {
     ...reply,
     subject: `Re: ${oneLine(reply.subject)} [#${reply.number}]`,
-    parts: [reply.body, [reply.firstName, senderNameOf(workspace)].filter(Boolean).join("\n")],
+    parts: [reply.body, [reply.firstName, senderNameOf(workspace)].filter(Boolean).join("\n"), ...(reply.links ? [reply.links] : [])],
   });
 }
 
