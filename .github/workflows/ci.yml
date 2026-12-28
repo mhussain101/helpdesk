@@ -10,6 +10,7 @@
 # - GitHub requires "checks" on main and batch/* (the rulesets, ADR 0012), so nothing merges until it passes. GitHub counts
 #   a skipped check as passed, so "checks" has another name on a draft, and always runs, even when the run is cancelled.
 # - Vercel requires "checks" on main's newest commit too, before that version goes live.
+# - A run started by hand or by the batch automation runs the full suite.
 # - Every other PR, and every push to main, runs the full suite, except a push to main of exactly the files a batch's
 #   suite passed on ("already-passed").
 #
@@ -22,6 +23,9 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
+  # The full suite on a branch's newest commit. The batch automation asks for it (scripts/batch), because GitHub starts
+  # nothing by itself on what a workflow pushes, merges or marks ready.
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -193,12 +197,13 @@ jobs:
           [ "$E2E" = success ] || { [ "$E2E" = skipped ] && [ "$SHARDS" = "[]" ]; }
       - name: Note the files this batch's full suite passed on
         if: >-
-          ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'batch/') &&
-          github.event.pull_request.head.repo.full_name == github.repository }}
+          ${{ (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/batch/')) ||
+          (github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'batch/') &&
+          github.event.pull_request.head.repo.full_name == github.repository) }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           tree=$(gh api "repos/$GH_REPO/git/commits/$GITHUB_SHA" --jq .tree.sha)
           gh api --silent -X POST "repos/$GH_REPO/statuses/$HEAD_SHA" \

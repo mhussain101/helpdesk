@@ -1,0 +1,61 @@
+# Runs the batches (docs/adr/0013-risk-levels-and-batches-that-run-themselves.md): labels every ticket PR high or low risk,
+# merges the low ones once CI and the review pass, fills in and closes the batch PR, mends a batch whose suite fails, and
+# opens the next one. What it does is in scripts/batch/tick.mts; it looks at everything each time, so runs may overlap,
+# come late or get lost.
+#
+# The AUTO_MERGE repository variable: "on" merges. Anything else is a dry run, which says "would have merged" on each PR.
+# Needs the repository setting "Allow GitHub Actions to create and approve pull requests".
+#
+# Safe to run with a write token: GitHub takes this file from main, and the scripts come from the open batch, never from the
+# PR being looked at. A change to either is high risk, so the owner has merged it.
+name: Batch
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, labeled, unlabeled, closed]
+  workflow_run:
+    workflows: [CI, Claude Code Review, Batch fix]
+    types: [completed]
+  schedule:
+    - cron: "5,35 * * * *" # for 18:00 in London, summer and winter, and in case GitHub didn't say something changed
+  workflow_dispatch:
+
+# One at a time. GitHub keeps only the newest of those waiting, which is enough.
+concurrency:
+  group: batch
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  tick:
+    if: ${{ github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # merge, and make branches
+      pull-requests: write
+      issues: write # labels and comments
+      actions: write # start CI and the review, and read failed logs
+      checks: read
+      statuses: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Find the open batch
+        id: batch
+        run: |
+          branch=$(gh pr list --base main --state open --json headRefName,isCrossRepository \
+            --jq '[.[] | select((.isCrossRepository | not) and (.headRefName | startswith("batch/"))) | .headRefName][0] // "main"')
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.batch.outputs.branch }}
+          fetch-depth: 0 # it undoes and remakes commits
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/batch/run.mts tick
+        env:
+          AUTO_MERGE: ${{ vars.AUTO_MERGE }}
