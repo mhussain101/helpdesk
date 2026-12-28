@@ -865,7 +865,8 @@ test("a ticket moves to another customer, and the old one stays as a CC only whi
     await composer.getByLabel("Your reply").fill(text);
     await composer.getByRole("button", { name: "Send reply" }).click();
   };
-  const emailWith = async (text: string) => (await readCapturedEmails()).filter((mail) => mail.text.includes(text));
+  // To this test's own addresses only: other tests' replies may say the same.
+  const emailWith = async (text: string) => (await readCapturedEmails()).filter((mail) => mail.to.endsWith(`-keep-cc-${now}@example.com`) && mail.text.includes(text));
 
   // Ticked to start with: Tom is a CC, his message stays his, and the reply goes to both.
   await change.click();

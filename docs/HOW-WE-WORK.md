@@ -43,7 +43,7 @@ Start on the [board](https://github.com/users/mhussain101/projects/1): the "Need
 4. Each ticket PR into the batch with green CI: open its Vercel preview, click through its cases, then
    **Squash and merge**, or comment with `@claude` saying what's wrong.
 5. Once enough tickets are in (Claude suggests it after 12), tell Claude "close the batch". The full suite runs,
-   about 15 minutes, and the batch PR shows as a draft until it passes. When Claude says it's green, press **Merge**
+   about 6 minutes, and the batch PR shows as a draft until it passes. When Claude says it's green, press **Merge**
    on the batch PR (a merge commit). Then "start a batch" again.
    Write one line in the milestone issue: what shipped.
 
