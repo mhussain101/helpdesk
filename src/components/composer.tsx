@@ -2,10 +2,12 @@
 // The composer (#87, docs/DESIGN.md "The open ticket"), pinned under the thread: Reply or Internal note, the text box,
 // and the one button that sends. The two can't be confused (WS-03): each has its own icon, words and button, and a
 // note turns the box the note colour. A reply also sets a status; a note has no status menu. Switching keeps the text.
+// Files (#195) go on a note only, until replies take them (#197): on Reply they are out of sight, kept for the note.
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { addMessageAction } from "@/features/tickets/actions";
 import { STATUS_LABELS, statusChoices, type TicketStatus } from "@/features/tickets/labels";
 import { tooFewLeft } from "@/features/workspace-mail/delivery-words";
+import { AttachButton, AttachedFiles, useAttachments, useFileDrop } from "./attachments";
 import type { ShownCc } from "./cc-chip";
 import { CcRow } from "./cc-row";
 import { alertIcon, Icon, lockIcon } from "./icon";
@@ -50,6 +52,8 @@ export function Composer({
   const sending = useRef(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const added = useRef(false);
+  const attachButton = useRef<HTMLButtonElement>(null);
+  const attachments = useAttachments();
   const fieldId = useId();
   useKeyboardRoom();
 
@@ -60,6 +64,7 @@ export function Composer({
   }, [latest, threadId]);
 
   const note = kind === "note";
+  const drop = useFileDrop(attachments, !note || saving);
   // Suspended CCs are left off a reply.
   const needed = 1 + (ccs ?? []).filter((cc) => !cc.suspended).length;
   const warning = sample ? null : customer.suspended ? `${customer.name} is suspended, so this reply won't be emailed.` : tooFewLeft(needed, emailsLeft);
@@ -73,7 +78,15 @@ export function Composer({
     sending.current = true;
     startSaving(async () => {
       try {
-        const result = await addMessageAction(id, note ? { kind, body: text } : { kind, body: text, status: setTo });
+        // With no text it is refused whatever its files, so that needn't wait for them.
+        const files = note && text.trim() ? await attachments.ready() : [];
+        if (!files) return;
+        const result = await addMessageAction(id, note ? { kind, body: text } : { kind, body: text, status: setTo }, files);
+        if (result.fileErrors) {
+          setError(undefined);
+          attachments.refuse(result.fileErrors);
+          return;
+        }
         if (result.error) {
           setError(result.error);
           box.current?.focus();
@@ -82,6 +95,7 @@ export function Composer({
         added.current = true;
         setError(undefined);
         setText("");
+        if (note) attachments.clear();
         setChosen("pending");
       } finally {
         sending.current = false;
@@ -91,7 +105,7 @@ export function Composer({
 
   // It scrolls once it is taller than the pane: many CCs (#192) on a phone with its keyboard up.
   return (
-    <form onSubmit={add} noValidate aria-label="Add to this ticket" className="flex max-h-full shrink-0 flex-col gap-2.5 overflow-y-auto border-t border-line px-4 py-3 md:px-6 md:py-4">
+    <form onSubmit={add} {...drop.form} noValidate aria-label="Add to this ticket" className="relative flex max-h-full shrink-0 flex-col gap-2.5 overflow-y-auto border-t border-line px-4 py-3 md:px-6 md:py-4">
       <fieldset disabled={saving} className="flex self-start rounded-full border-[1.5px] border-field-border p-0.5 max-md:self-stretch">
         <legend className="sr-only">Write a reply or an internal note</legend>
         {kinds.map((choice) => (
@@ -128,8 +142,12 @@ export function Composer({
         readOnly={saving}
         onChange={(event) => setText(event.currentTarget.value)}
         error={error}
+        dropping={drop.dropping}
+        onPaste={drop.paste}
       />
+      {note && <AttachedFiles attachments={attachments} button={attachButton} saving={saving} />}
       <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2.5">
+        {note && <AttachButton attachments={attachments} button={attachButton} saving={saving} className="-ml-2 mr-auto" />}
         {!note && (
           <SelectField
             label="Then set status to"

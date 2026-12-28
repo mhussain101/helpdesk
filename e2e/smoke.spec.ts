@@ -5176,3 +5176,90 @@ test("people copied in on an email become CCs, and a CC's reply joins the ticket
   }
   await context.close();
 });
+
+// Attaching files (#195): on an internal note and on a new ticket, uploaded straight to the file store, and opened from the ticket.
+test("files go on a new ticket and an internal note, and open for signed-in staff only", { tag: "@TC-195-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(120_000);
+  const email = `files-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signUp(page, email);
+  await verify(page, await linkFor(email)); // the owner is Priya Shah
+  // A real picture of one pixel, so that the browser can draw it.
+  const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  const photo = { name: "lid-photo.png", mimeType: "image/png", buffer: pixel };
+  const invoice = { name: "invoice.pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.7 ${"x".repeat(300 * 1024)}`) };
+  const zip = { name: "order.zip", mimeType: "application/zip", buffer: Buffer.from("PK\x03\x04 order") };
+  const text = (name: string) => ({ name, mimeType: "text/plain", buffer: Buffer.from("It was due on Monday.") });
+  const chooser = 'input[type="file"]';
+
+  // On a new ticket: two files, under the customer's first message.
+  const sheet = page.getByRole("dialog", { name: "New ticket" });
+  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("button", { name: "New ticket" }).first().click();
+  await sheet.getByLabel("Customer email").fill("tom@example.com");
+  await sheet.getByLabel("Customer name").fill("Tom Baker");
+  await sheet.getByLabel("Subject").fill("Where is my lid");
+  await sheet.getByLabel("Customer's message").fill("The lid came broken.");
+  await expect(sheet.getByRole("button", { name: "Attach files" })).toBeVisible();
+  await sheet.locator(chooser).setInputFiles([photo, invoice]);
+  await expect(sheet.getByRole("button", { name: "Remove lid-photo.png" })).toBeVisible();
+  await sheet.getByRole("button", { name: "Create ticket" }).click();
+  await expect(sheet).toHaveCount(0);
+
+  const ticket = page.getByRole("region", { name: "Where is my lid" });
+  const composer = ticket.getByRole("form", { name: "Add to this ticket" });
+  const messages = ticket.getByRole("list", { name: "Conversation" }).locator(":scope > li");
+  const first = messages.first();
+  await expect(first).toContainText("The lid came broken.");
+  await expect(first.getByRole("img", { name: "lid-photo.png" })).toBeVisible();
+  await expect(first.getByRole("link", { name: "invoice.pdf" })).toBeVisible();
+  await expect(first.getByText("300 KB")).toBeVisible();
+
+  // A reply takes no files yet; a note does, and keeps them while Reply is chosen.
+  await expect(composer.getByRole("button", { name: "Attach files" })).toHaveCount(0);
+  await composer.getByRole("radio", { name: "Internal note" }).check();
+  await composer.locator(chooser).setInputFiles([zip, text("order.txt"), text("spare.txt")]);
+  await expect(composer.getByText("order.zip wasn't attached: that type of file isn't allowed.")).toBeVisible();
+  await expect(composer.getByRole("status").filter({ hasText: "attached" })).toHaveCount(1);
+  await composer.getByRole("radio", { name: "Reply" }).check();
+  await expect(composer.getByRole("list", { name: "Files" })).toHaveCount(0);
+  await composer.getByRole("radio", { name: "Internal note" }).check();
+  await composer.getByRole("button", { name: "Remove spare.txt" }).click();
+  await expect(composer.getByRole("button", { name: "Attach files" })).toBeFocused();
+
+  // Added while a file uploads: the note waits for it.
+  let letThrough = () => {};
+  const held = new Promise<void>((resolve) => (letThrough = resolve));
+  await page.route("**/api/file-store", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await composer.getByLabel("Your internal note").fill("See the lid.");
+  await composer.locator(chooser).setInputFiles(photo);
+  await expect(composer.getByRole("list", { name: "Files" }).getByRole("listitem").last()).toContainText("Uploading lid-photo.png");
+  await composer.getByRole("button", { name: "Add note" }).click();
+  await expect(composer.getByRole("button", { name: "Adding note" })).toBeVisible();
+  await expect(messages.filter({ hasText: "See the lid." })).toHaveCount(0);
+  letThrough();
+  const note = messages.filter({ hasText: "See the lid." });
+  await expect(note.getByRole("listitem")).toHaveCount(2);
+  await expect(note.getByRole("link", { name: "order.txt" })).toBeVisible();
+  await expect(composer.getByRole("list", { name: "Files" })).toHaveCount(0);
+
+  // The picture opens in a new tab, the other file downloads.
+  const opening = page.waitForEvent("popup");
+  await note.getByRole("link", { name: "lid-photo.png" }).click();
+  const opened = await opening;
+  await opened.waitForURL(/\/api\/file-store\?/);
+  await opened.close();
+  const downloading = page.waitForEvent("download");
+  await first.getByRole("link", { name: "invoice.pdf" }).click();
+  expect((await downloading).suggestedFilename()).toBe("invoice.pdf");
+
+  // Its address opens nothing for someone who isn't signed in.
+  const address = new URL((await first.getByRole("link", { name: "invoice.pdf" }).getAttribute("href"))!, page.url()).href;
+  const stranger = await browser.newContext();
+  const visit = await stranger.newPage();
+  await visit.goto(address);
+  await expect(visit).toHaveURL(/\/sign-in/);
+  await stranger.close();
+});

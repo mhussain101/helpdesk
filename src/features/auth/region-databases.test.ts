@@ -12,6 +12,7 @@ import type { Mail, Mailer } from "@/lib/mailer";
 import { REGIONS, type Region } from "@/lib/regions";
 import { memoryRegionDbs } from "@/test/region-dbs";
 import { verifiedOwner } from "@/test/workspaces";
+import { testFileStore } from "@/test/files";
 import { changeEmail, resendFromHoldingPage } from "./change-email";
 import { runDailyCleanup } from "./daily-cleanup";
 import { countFailedSignIn } from "./ip-limit";
@@ -305,7 +306,7 @@ it("a third region on the list gets its sign-ups, logins, limits, reminders and 
 
   await signUp("us", "waiting");
   at(7 * DAY);
-  expect(await runDailyCleanup({ regionDbs, main, workspaces })).toMatchObject({ deletedSignUps: 1, failedRegions: 0 });
+  expect(await runDailyCleanup({ regionDbs, main, workspaces, store: testFileStore() })).toMatchObject({ deletedSignUps: 1, failedRegions: 0 });
   expect(await tablesNaming(await regionDbs("us"), email)).toEqual(["verified_staff_email"]);
 });
 
@@ -317,7 +318,7 @@ describe("the daily job", () => {
     }
     await sendSubdomainReminder({ regionDbs, main, mailer }, { email: "sam@example.com" });
     at(7 * DAY);
-    expect(await runDailyCleanup({ regionDbs, main, workspaces })).toMatchObject({ deletedSignUps: 2, failedRegions: 0, failedWorkspaces: 0 });
+    expect(await runDailyCleanup({ regionDbs, main, workspaces, store: testFileStore() })).toMatchObject({ deletedSignUps: 2, failedRegions: 0, failedWorkspaces: 0 });
     for (const region of ["eu", "uk"]) {
       expect(await tablesNaming(await regionDbs(region), email)).toEqual([]);
       expect(await tablesNaming(await regionDbs(region), "sam@example.com")).toEqual(["verified_staff_email"]);
@@ -331,10 +332,10 @@ describe("the daily job", () => {
     at(9 * DAY);
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const lost: RegionDbs = (region) => (region === "eu" ? Promise.reject(new Error("eu is down")) : regionDbs(region));
-    expect(await runDailyCleanup({ regionDbs: lost, main, workspaces })).toMatchObject({ deletedSignUps: 1, failedRegions: 1 });
+    expect(await runDailyCleanup({ regionDbs: lost, main, workspaces, store: testFileStore() })).toMatchObject({ deletedSignUps: 1, failedRegions: 1 });
     error.mockRestore();
     expect((await main.select({ slug: workspaceList.slug }).from(workspaceList)).map((row) => row.slug)).toEqual(["acme-eu"]);
-    expect(await runDailyCleanup({ regionDbs, main, workspaces })).toMatchObject({ deletedSignUps: 1, failedRegions: 0 });
+    expect(await runDailyCleanup({ regionDbs, main, workspaces, store: testFileStore() })).toMatchObject({ deletedSignUps: 1, failedRegions: 0 });
     expect(await main.$count(workspaceList)).toBe(0);
   });
 });

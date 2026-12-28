@@ -37,7 +37,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await acme.execute(sql`truncate ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
+  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
   mails = [];
 });
 
@@ -237,7 +237,7 @@ describe("a CC's reply", () => {
     await receive({ messageId: "<toms@example.com>", ccList: [sam, ana] });
     await reply(1, { from: sam, messageId: "<sams@example.com>" });
     mails = [];
-    const added = await addMessage(acme, priya, (await open()).id, { kind: "reply", body: "It's on its way.", status: "pending" }, start);
+    const added = await addMessage(acme, priya, (await open()).id, { kind: "reply", body: "It's on its way.", status: "pending" }, { now: start });
     if (!added.ok || !added.email) throw new Error("not to be sent");
     await sendReply({ db: acme, workspace: { name: "Acme", slug: "acme", region: "eu", senderName: null, poweredByOnEmails: true }, mailer }, added.email);
     expect(mails).toMatchObject([

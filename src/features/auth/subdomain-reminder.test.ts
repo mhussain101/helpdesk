@@ -16,6 +16,7 @@ import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
 import { verifiedOwner } from "@/test/workspaces";
 import { memoryRegionDbs } from "@/test/region-dbs";
+import { testFileStore } from "@/test/files";
 import { runDailyCleanup } from "./daily-cleanup";
 import { getResendStatus } from "./verification-email";
 import { signUpOwner } from "./sign-up";
@@ -283,6 +284,6 @@ it("the daily cleanup forgets addresses with no reminder in the last 24 hours", 
   at(12 * HOUR);
   await remind("sam@example.com");
   at(25 * HOUR);
-  await runDailyCleanup({ regionDbs, main, workspaces });
+  await runDailyCleanup({ regionDbs, main, workspaces, store: testFileStore() });
   expect((await db.select().from(subdomainReminderSent)).map((r) => r.email)).toEqual(["sam@example.com"]);
 });

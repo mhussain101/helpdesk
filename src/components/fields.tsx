@@ -38,14 +38,14 @@ export const tickBox = (error: ReactNode) =>
 
 export const labelClass = "text-sm font-semibold text-ink";
 
-export function FieldError({ id, children }: { id: string; children: ReactNode }) {
+export function FieldError({ id, children }: { id?: string; children: ReactNode }) {
   return (
     <p id={id} className="flex items-start gap-1.5 text-sm text-danger">
       <svg aria-hidden="true" viewBox="0 0 16 16" className="mt-0.5 size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8">
         <circle cx="8" cy="8" r="6.5" />
         <path d="M8 4.5v4M8 11.2v.1" strokeLinecap="round" />
       </svg>
-      <span>{children}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
     </p>
   );
 }
@@ -284,7 +284,10 @@ export function DateField({
   );
 }
 
-/** A box for longer text, such as a customer's message. look: "reply" and "note" are the composer's, whose label is for screen readers only. */
+/**
+ * A box for longer text, such as a customer's message. look: "reply" and "note" are the composer's, whose label is for screen
+ * readers only. dropping: files are being dragged over it (#195), so it has the ring it has with the cursor in it.
+ */
 export function TextAreaField({
   label,
   name,
@@ -292,16 +295,17 @@ export function TextAreaField({
   error,
   hint,
   look = "box",
+  dropping = false,
   "aria-describedby": describedBy,
   ...textarea
-}: Shared & { look?: "box" | "reply" | "note" } & ComponentProps<"textarea">) {
+}: Shared & { look?: "box" | "reply" | "note"; dropping?: boolean } & ComponentProps<"textarea">) {
   return (
     <FieldLayout id={id} label={label} place={look === "box" ? "above" : "hidden"} error={error} hint={hint}>
       <textarea
         id={id}
         name={name}
         {...describe({ id, error, hint, describedBy })}
-        className={`${box(error, look === "note")} ${look === "box" ? "min-h-36 resize-y" : "h-24 resize-none"} px-4 py-2.5 leading-normal`}
+        className={`${box(error, look === "note")} ${look === "box" ? "min-h-36 resize-y" : "h-24 resize-none"} ${dropping ? "outline-2 outline-offset-2 outline-accent-text" : ""} px-4 py-2.5 leading-normal`}
         {...textarea}
       />
     </FieldLayout>

@@ -5,15 +5,18 @@ import { CopyButton } from "@/components/copy-button";
 import { DeliveryMark } from "@/components/delivery-mark";
 import { ToastCard } from "@/components/delivery-news";
 import { EmptyState } from "@/components/empty-state";
+import { FileChip, FileList, MessageFiles } from "@/components/file-chip";
 import {
   alertIcon,
   circledTickIcon,
   clockIcon,
   crossedEnvelopeIcon,
   customersIcon,
+  fileIcon,
   Icon,
   inboxIcon,
   lockIcon,
+  paperclipIcon,
   settingsIcon,
 } from "@/components/icon";
 import { ListMenu } from "@/components/list-menu";
@@ -38,7 +41,7 @@ const deliveries = [
   ["Not emailed", null],
 ] as const;
 
-const icons = { inboxIcon, customersIcon, settingsIcon, lockIcon, clockIcon, circledTickIcon, alertIcon, crossedEnvelopeIcon };
+const icons = { inboxIcon, customersIcon, settingsIcon, lockIcon, clockIcon, circledTickIcon, alertIcon, crossedEnvelopeIcon, paperclipIcon, fileIcon };
 
 export function BadgeSamples() {
   return (
@@ -88,6 +91,20 @@ export function BadgeSamples() {
             </ul>
           </Sample>
         ))}
+      </ComponentSamples>
+      <ComponentSamples name="FileChip">
+        {(["Normal", "Uploading", "Long name"] as const).map((caption) => (
+          <Sample key={caption} caption={caption}>
+            <FileList>
+              <FileChip name={caption === "Long name" ? "Invoice for the replacement lid and its delivery, December 2026.pdf" : "lid-photo.jpg"} size={2.4 * 1024 * 1024} uploading={caption === "Uploading"} onRemove={() => {}} />
+            </FileList>
+          </Sample>
+        ))}
+      </ComponentSamples>
+      <ComponentSamples name="MessageFiles">
+        <Sample caption="Not a picture">
+          <MessageFiles files={[{ id: "sample", name: "invoice.pdf", size: 300 * 1024, picture: false }]} />
+        </Sample>
       </ComponentSamples>
       <ComponentSamples name="CcTag">
         <Sample caption="Normal">

@@ -3,7 +3,7 @@ Release: R2 · Requirements: TKT-09, baseline §1d
 
 A deleted ticket (#92) can be restored for 30 full days, until the date and time its bar and its row in Deleted tickets
 show. At that moment it leaves Deleted tickets, and its address, or Undo or Restore on a page left open, shows "404 This
-page could not be found." The next daily job (#47, 03:00 UTC) erases it with its messages and history, in every
+page could not be found." The next daily job (#47, 03:00 UTC) erases it with its messages, history and files (#195), in every
 workspace's own database. Its customer stays, and its number is never used again. If one workspace's database fails, the
 others are still done; the job then answers 500 with how many failed (`failedWorkspaces`), logs which, and tries it again
 the next day.

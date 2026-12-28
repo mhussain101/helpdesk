@@ -39,7 +39,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  await acme.execute(sql`truncate ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
+  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
   tries = [];
   refuse = 0;
   deps = {
@@ -75,7 +75,7 @@ async function newTicket(values: Partial<{ email: string; subject: string }> = {
 
 /** Adds a public reply, without sending its email yet. */
 async function reply(id: string, body = "It's on its way.", staffId = "u-aisha", now?: Date) {
-  const result = await addMessage(acme, { staffId }, id, { kind: "reply", body, status: "pending" }, now);
+  const result = await addMessage(acme, { staffId }, id, { kind: "reply", body, status: "pending" }, { now });
   if (!result.ok) throw new Error("refused");
   return result.email;
 }
@@ -462,7 +462,7 @@ describe("the limit of 100 a day (#143)", () => {
   it("doesn't count replies to the sample customer or internal notes", async () => {
     const { id: sample } = (await makeSampleTicket(acme, { ownerId: "u-aisha" }))!;
     await replies(sample, 1, noon);
-    await addMessage(acme, aisha, await newTicket(), { kind: "note", body: "Known bug" }, noon);
+    await addMessage(acme, aisha, await newTicket(), { kind: "note", body: "Known bug" }, { now: noon });
     expect(await emailsUsedToday(acme, noon)).toBe(0);
   });
 });

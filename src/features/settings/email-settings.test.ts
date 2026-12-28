@@ -21,7 +21,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await acme.update(settings).set({ name: "Acme", senderName: null, poweredByOnEmails: true });
-  await acme.execute(sql`truncate ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
+  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
 });
 
 const as = (role: string) => ({
@@ -57,7 +57,7 @@ describe("opening the Email page", () => {
     );
     if (!made.ok) throw new Error("refused");
     const reply = async (state: "sent" | "failed", now: Date) => {
-      const added = await addMessage(acme, { staffId: "u-aisha" }, made.id, { kind: "reply", body: "Hi", status: "pending" }, now);
+      const added = await addMessage(acme, { staffId: "u-aisha" }, made.id, { kind: "reply", body: "Hi", status: "pending" }, { now });
       if (!added.ok) throw new Error("refused");
       await acme.update(outgoingEmail).set({ state }).where(eq(outgoingEmail.id, added.email!.id));
     };

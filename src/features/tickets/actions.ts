@@ -2,14 +2,17 @@
 
 import { refresh } from "next/cache";
 import { after } from "next/server";
+import type { Chosen, FileDeps, FileRefusal, FilesToAttach } from "@/features/files/files";
 import { sendLetThrough } from "@/features/held-messages/send-let-through";
 import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
 import { claimReplyAgain, sendReply, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
 import { getMainDb } from "@/db/client";
+import { createFileStore } from "@/lib/file-store";
 import { createMailer } from "@/lib/mailer";
 import { addCc, removeCc } from "./ccs";
+import { newTicketValues } from "./new-ticket-values";
 import {
   addMessage,
   changeCustomer,
@@ -33,6 +36,8 @@ import { markAsSpam, undoDelete } from "./spam";
 export type NewTicketState = {
   values: NewTicketInput;
   fieldErrors: TicketErrors;
+  /** Files that can't be attached (#195): the ticket isn't made. */
+  fileErrors?: FileRefusal[];
   /** The ticket just made: the sheet shuts and it opens. */
   created?: string;
 };
@@ -41,20 +46,14 @@ export type NewTicketState = {
  * Makes a ticket in the signed-in staff member's own workspace, as them. An assignee from outside the workspace, or a
  * priority that doesn't exist, is a bad request: it is refused and nothing is saved. The browser's saved copies of
  * pages are dropped, so Back to a customer's page (#85) or the inbox lists the new ticket. The other staff it concerns are
- * emailed about it afterwards (#154).
+ * emailed about it afterwards (#154). chosen: the files uploaded for its message (#195).
  */
-export async function createTicketAction(_prev: NewTicketState, formData: FormData): Promise<NewTicketState> {
+export async function createTicketAction(_prev: NewTicketState, formData: FormData, chosen: Chosen[] = []): Promise<NewTicketState> {
   const { db, staff, workspace } = await requireWorkspace();
-  const values: NewTicketInput = {
-    email: String(formData.get("email") ?? ""),
-    name: String(formData.get("name") ?? ""),
-    subject: String(formData.get("subject") ?? ""),
-    message: String(formData.get("message") ?? ""),
-    priority: String(formData.get("priority") ?? ""),
-    assignee: String(formData.get("assignee") ?? ""),
-  };
-  const result = await createTicket(db, { staffId: staff.id, staff: await workspaceStaff(db) }, values);
+  const values = newTicketValues(formData);
+  const result = await createTicket(db, { staffId: staff.id, staff: await workspaceStaff(db) }, values, filesFor(workspace, chosen));
   if (!result.ok) {
+    if ("fileErrors" in result) return { values, fieldErrors: {}, fileErrors: result.fileErrors };
     if ("status" in result) throw new Error(`Bad request (${result.status}): an assignee or priority this workspace hasn't got.`);
     return { values, fieldErrors: result.fieldErrors };
   }
@@ -62,6 +61,13 @@ export async function createTicketAction(_prev: NewTicketState, formData: FormDa
   refresh();
   return { values, fieldErrors: {}, created: result.id };
 }
+
+/** What the browser says it uploaded, for the workspace whose store it can be in. */
+const filesFor = (workspace: FileDeps["workspace"], chosen: Chosen[]): FilesToAttach => ({
+  store: createFileStore(),
+  workspace,
+  chosen: chosen.map(({ uploadId, name }) => ({ uploadId: String(uploadId), name: String(name) })),
+});
 
 /** "Known customer: Priya Shah" under the email as it is typed, from the signed-in staff member's own workspace. */
 export async function knownCustomerAction(email: string): Promise<KnownCustomer | null> {
@@ -147,15 +153,17 @@ export async function removeCcAction(id: string, customerId: string): Promise<vo
  * Adds a public reply (with the status to set) or an internal note to a ticket in the signed-in staff member's own
  * workspace, as them (#87), then redraws the screen. A reply is emailed once that is done (#142), so nobody waits for
  * the mail service; its mark shows what became of it. A text refused in place comes back as its error. A status the
- * composer doesn't offer, or another workspace's ticket, is a bad request: it is refused and nothing is saved.
+ * composer doesn't offer, or another workspace's ticket, is a bad request: it is refused and nothing is saved. chosen: the
+ * files uploaded for a note (#195); when one can't be attached, nothing is saved either.
  */
-export async function addMessageAction(id: string, input: NewMessage): Promise<{ error?: string }> {
+export async function addMessageAction(id: string, input: NewMessage, chosen: Chosen[] = []): Promise<{ error?: string; fileErrors?: FileRefusal[] }> {
   const inWorkspace = await requireWorkspace();
   const { db, staff } = inWorkspace;
   const body = String(input.body);
   const message: NewMessage = input.kind === "reply" ? { kind: "reply", body, status: input.status } : { kind: input.kind, body };
-  const result = await addMessage(db, { staffId: staff.id }, id, message);
+  const result = await addMessage(db, { staffId: staff.id }, id, message, { files: filesFor(inWorkspace.workspace, chosen) });
   if (!result.ok) {
+    if ("fileErrors" in result) return { fileErrors: result.fileErrors };
     if ("status" in result) throw new Error(`Bad request (${result.status}): that message can't be added to ticket ${id}.`);
     return { error: result.error };
   }

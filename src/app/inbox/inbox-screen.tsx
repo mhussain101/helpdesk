@@ -21,6 +21,7 @@ import { DeliveryNews } from "@/components/delivery-news";
 import { NotSentLine } from "@/components/not-sent-line";
 import { EmptyState } from "@/components/empty-state";
 import { HeldListFocus, HeldMessageButtons } from "@/components/held-message";
+import { MessageFiles } from "@/components/file-chip";
 import { Icon, lockIcon } from "@/components/icon";
 import { ListMenu } from "@/components/list-menu";
 import { DeletedRow, HeldMessageRow, TicketRow } from "@/components/list-rows";
@@ -380,7 +381,7 @@ function HeldMessagePage({ message, place, authors, timezone, back }: { message:
       <div className="border-t border-line pt-5">
         <Message
           as="div"
-          entry={{ kind: "message", type: "customer", id: message.id, body: message.body, addedBy: null, at: message.receivedAt, delivery: null, byEmail: message.byEmail, cc: null }}
+          entry={{ kind: "message", type: "customer", id: message.id, body: message.body, addedBy: null, at: message.receivedAt, delivery: null, byEmail: message.byEmail, cc: null, files: [] }}
           customer={message.senderName || message.senderEmail}
           came={CAME.web_form}
           authors={authors}
@@ -504,6 +505,7 @@ const messageLook = {
 /**
  * A message in the thread. The customer's own says who typed it in, or how it came (CAME), and a CC's has their name with a "CC" tag (#193); a public reply has the mark of what became of its
  * email (#142, #250), and a line when it wasn't sent; an internal note has a lock and the words "Internal note", so the two never differ by colour alone (WS-03).
+ * Its files (#195) are under the text.
  * as: "div" for a message shown on its own, outside the thread's list (the sample ticket's sheet, #90; a held message, #147).
  */
 function Message({
@@ -542,6 +544,7 @@ function Message({
           {entry.type === "reply" && <DeliveryMark delivery={entry.delivery} />}
         </div>
         <MessageBody text={entry.body} />
+        <MessageFiles files={entry.files} />
         {entry.type === "customer" && (
           <p className="text-[13px] text-muted">{entry.byEmail ? CAME.email.label : came && entry.addedBy === null ? came.label : `Added by ${authors(entry.addedBy)}`}</p>
         )}

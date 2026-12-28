@@ -19,6 +19,10 @@ export const crossedEnvelopeIcon = `${envelopeIcon}M3 3l18 18`;
 export const plusIcon = "M12 5v14M5 12h14";
 export const crossIcon = "M7 7l10 10M17 7L7 17";
 
+/** Files on a ticket (#195): Attach files, and a file that isn't a picture. */
+export const paperclipIcon = "M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8";
+export const fileIcon = "M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7zM14 3v4h4";
+
 /** A line icon drawn as on the app-layout canvas: one 24 px path, in the text colour, hidden from screen readers. */
 export function Icon({ path, className = "size-5.5" }: { path: string; className?: string }) {
   return (

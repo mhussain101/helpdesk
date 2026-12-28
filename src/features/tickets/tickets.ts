@@ -1,6 +1,7 @@
 // Tickets (#84, baseline §1d, TKT-01, TKT-02): making one for a customer, the inbox's list and the open ticket. Every
 // function takes the signed-in staff member's own workspace database (requireWorkspace), so another workspace's
 // tickets can't be reached: an ID from there simply isn't found.
+import { randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, gt, inArray, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
@@ -24,6 +25,7 @@ import { staffName } from "@/features/app-frame/staff-name";
 import { signInTime } from "@/features/auth/sign-in-audit";
 import { customerName, isId, NAME_MAX } from "@/features/customers/customers";
 import { isSampleCustomer, SAMPLE_CUSTOMER_EMAIL } from "@/features/customers/sample-customer";
+import { attachFiles, deleteFilesOf, filesOn, recordFiles, type FileDeps, type FileRefusal, type FilesToAttach, type ShownFile } from "@/features/files/files";
 import { isOwnAddress, isStaffAddress } from "@/features/receiving/own-addresses";
 import { recordReplyEmail, replyDeliveries, ticketCcs, type Cc, type Delivery, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
 import { askedPage, inboxView, type InboxSort, type TicketsView } from "./inbox-view";
@@ -64,6 +66,8 @@ export type TicketErrors = Partial<Record<"email" | "name" | "subject" | "messag
 export type CustomerErrors = Pick<TicketErrors, "email" | "name">;
 
 export type CreateResult =
+  /** Files that can't be attached (#195): nothing is saved. */
+  | { ok: false; fileErrors: FileRefusal[] }
   | { ok: true; id: string; number: number }
   | { ok: false; fieldErrors: TicketErrors }
   /** Something the form never sends, such as an assignee from another workspace. Nothing is saved. */
@@ -129,12 +133,13 @@ export async function fillName(tx: Pick<WorkspaceDb, "update">, address: string,
  * Makes a ticket as the staff member `by.staffId`: the customer by their email (a known one, ignoring case, or a new
  * one with their name), the subject (1 to 250 characters), the customer's message (1 to 20,000), the priority
  * and the assignee (one of `by.staff`, or none). It starts as New. The customer, the ticket, its number, its first
- * message and its "created" line are saved together or not at all.
+ * message and its "created" line are saved together or not at all, and with them the files uploaded for the message (#195).
  */
 export async function createTicket(
   db: WorkspaceDb,
   by: { staffId: string; staff: StaffMember[] },
   raw: NewTicketInput,
+  files?: FilesToAttach,
 ): Promise<CreateResult> {
   const priority = TICKET_PRIORITIES.find((p) => p === raw.priority);
   const assignee = raw.assignee === "" ? null : by.staff.find((s) => s.id === raw.assignee)?.id;
@@ -152,15 +157,20 @@ export async function createTicket(
   if (!body.success) fieldErrors.message = body.error.issues[0].message;
   if (!email.success || !name.success || !subject.success || !body.success || fieldErrors.name) return { ok: false, fieldErrors };
 
-  return db.transaction(async (tx) => {
-    const customerId = await customerFor(tx, email.data, name.data);
-    const made = await insertTicket(
-      tx,
-      { subject: subject.data, priority, customerId, assigneeId: assignee, createdBy: by.staffId, source: "staff" },
-      body.data,
-    );
-    return { ok: true as const, ...made };
-  });
+  // Its ID is made here, as its files go in its own folder first.
+  const id = randomUUID();
+  return attachFiles(files, id, (kept) =>
+    db.transaction(async (tx) => {
+      const customerId = await customerFor(tx, email.data, name.data);
+      const { messageId, ...made } = await insertTicket(
+        tx,
+        { id, subject: subject.data, priority, customerId, assigneeId: assignee, createdBy: by.staffId, source: "staff" },
+        body.data,
+      );
+      await recordFiles(tx, { ticketId: id, messageId }, kept);
+      return { ok: true as const, ...made };
+    }),
+  );
 }
 
 type Writing = Pick<WorkspaceDb, "select" | "insert" | "update">;
@@ -171,10 +181,10 @@ type Writing = Pick<WorkspaceDb, "select" | "insert" | "update">;
  */
 async function insertTicket(
   tx: Writing,
-  values: Pick<typeof ticket.$inferSelect, "subject" | "priority" | "customerId" | "assigneeId" | "createdBy" | "source">,
+  values: Pick<typeof ticket.$inferSelect, "subject" | "priority" | "customerId" | "assigneeId" | "createdBy" | "source"> & { id?: string },
   body: string,
   mailMessageId: string | null = null,
-): Promise<{ id: string; number: number }> {
+): Promise<{ id: string; number: number; messageId: string }> {
   // The next number: the counter's row stays locked until this transaction ends, so numbers are gapless.
   const [{ number }] = await tx
     .insert(ticketCounter)
@@ -186,7 +196,10 @@ async function insertTicket(
     .values({ ...values, number })
     .returning({ id: ticket.id, createdAt: ticket.createdAt });
   const { customerId, createdBy } = values;
-  await tx.insert(message).values({ ticketId: made.id, customerId, addedBy: createdBy, body, mailMessageId, createdAt: made.createdAt });
+  const [first] = await tx
+    .insert(message)
+    .values({ ticketId: made.id, customerId, addedBy: createdBy, body, mailMessageId, createdAt: made.createdAt })
+    .returning({ id: message.id });
   await tx.insert(ticketEvent).values({
     ticketId: made.id,
     actorId: createdBy,
@@ -194,7 +207,7 @@ async function insertTicket(
     kind: "created",
     createdAt: made.createdAt,
   });
-  return { id: made.id, number };
+  return { id: made.id, number, messageId: first.id };
 }
 
 /**
@@ -567,6 +580,8 @@ export type NewMessage = { kind: "reply"; body: string; status: string } | { kin
 export type AddMessageResult =
   /** email: a public reply's, saved with it and now to be sent (sendReply). None for a note, or the sample or a suspended customer. */
   | { ok: true; email?: EmailToSend }
+  /** Files that can't be attached (#195): nothing is saved. */
+  | { ok: false; fileErrors: FileRefusal[] }
   /** Refused in place: the text, or because the ticket was deleted meanwhile, so what was typed is kept. */
   | { ok: false; error: string }
   /** 400: a kind or status the composer never sends. 404: no such ticket here. */
@@ -580,20 +595,22 @@ const TICKET_DELETED = "This ticket was deleted. Restore it to add this.";
  * characters. A reply also sets the chosen status, with a history line when that changes it; a note never touches the
  * status. The message, the status, its line and the ticket's updated time are saved together, all at the same time, and
  * with them a reply's email to the customer (#142), which the caller then sends: whatever becomes of it, the reply is saved.
+ * files: uploaded for a note (#195), and saved with it; a reply takes none until #197.
  */
 export async function addMessage(
   db: WorkspaceDb,
   by: { staffId: string },
   id: string,
   input: NewMessage,
-  now = new Date(),
+  { files, now = new Date() }: { files?: FilesToAttach; now?: Date } = {},
 ): Promise<AddMessageResult> {
   if (input.kind !== "reply" && input.kind !== "note") return { ok: false, status: 400 };
+  if (input.kind === "reply" && files?.chosen.length) return { ok: false, status: 400 };
   const body = messageInput(input.kind === "reply" ? "Enter a reply" : "Enter a note").safeParse(input.body.trim());
   if (!body.success) return { ok: false, error: body.error.issues[0].message };
   if (!isId(id)) return { ok: false, status: 404 };
 
-  return db.transaction(async (tx) => {
+  return attachFiles(files, id, (kept) => db.transaction(async (tx) => {
     const [current] = await tx
       .select({ status: ticket.status, deletedAt: ticket.deletedAt, customerId: ticket.customerId })
       .from(ticket)
@@ -614,6 +631,7 @@ export async function addMessage(
       .insert(message)
       .values({ ticketId: id, kind: input.kind, addedBy: by.staffId, body: body.data, createdAt })
       .returning({ id: message.id });
+    await recordFiles(tx, { ticketId: id, messageId: added.id }, kept);
     let email: EmailToSend | null = null;
     if (input.kind === "reply") {
       // Read after the lock, not joined to it: a join finds nothing if the ticket's customer changed while this waited.
@@ -635,7 +653,7 @@ export async function addMessage(
       });
     }
     return email ? { ok: true as const, email } : { ok: true as const };
-  });
+  }));
 }
 
 /** How many days a deleted ticket can be restored for, before it is deleted for good (baseline §1d). */
@@ -713,17 +731,32 @@ export async function setDeletedIn(
 }
 
 /**
- * Erases for good every ticket whose 30 days are up, with its messages and history, and returns how many (#93,
+ * Erases for good every ticket whose 30 days are up, with its messages, history and files, and returns how many (#93,
  * TKT-09; the daily job, src/features/auth/daily-cleanup.ts). Their customers stay, and the ticket counter doesn't
  * move, so their numbers are never given again. A ticket being restored at this moment is waited for, and then kept.
+ * One whose files can't be deleted now (#195) stays for the next day's job; this throws once the others are erased.
  */
-export async function eraseDeletedTickets(db: WorkspaceDb, now = new Date()): Promise<number> {
-  // Messages and history lines go with their ticket (on delete cascade).
-  const erased = await db
-    .delete(ticket)
-    .where(lte(ticket.deletedAt, goneIfDeletedBy(now)))
-    .returning({ id: ticket.id });
-  return erased.length;
+export async function eraseDeletedTickets(db: WorkspaceDb, files: FileDeps, now = new Date()): Promise<number> {
+  const isOver = lte(ticket.deletedAt, goneIfDeletedBy(now));
+  let erased = 0;
+  const failures: unknown[] = [];
+  for (const { id } of await db.select({ id: ticket.id }).from(ticket).where(isOver)) {
+    try {
+      await db.transaction(async (tx) => {
+        const [over] = await tx.select({ id: ticket.id }).from(ticket).where(and(eq(ticket.id, id), isOver)).for("update");
+        if (!over) return;
+        // The files first: once the ticket's rows are gone, nothing says where they are.
+        await deleteFilesOf(tx, files, id);
+        // Messages, history lines and the files' rows go with their ticket (on delete cascade).
+        await tx.delete(ticket).where(eq(ticket.id, id));
+        erased += 1;
+      });
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length > 0) throw failures[0];
+  return erased;
 }
 
 /** Whether a deleted ticket was deleted by "Mark as spam" (#187): the last line that deleted it says so. */
@@ -881,9 +914,9 @@ export type ThreadEntry =
   /**
    * delivery: what became of a public reply's email (#142); null for one that is never emailed, and for other messages.
    * byEmail: the customer sent it by email, however the ticket itself came (#149). cc: what its writer is called now, when
-   * they aren't the ticket's customer but were a CC (#193), still one or not; null for any other message.
+   * they aren't the ticket's customer but were a CC (#193), still one or not; null for any other message. files: those attached to it (#195), in order.
    */
-  | { kind: "message"; type: MessageKind; id: string; body: string; addedBy: string | null; at: Date; delivery: Delivery | null; byEmail: boolean; cc: string | null }
+  | { kind: "message"; type: MessageKind; id: string; body: string; addedBy: string | null; at: Date; delivery: Delivery | null; byEmail: boolean; cc: string | null; files: ShownFile[] }
   | { kind: "created"; id: string; actorId: string | null; customer: string | null; at: Date }
   | { kind: "deleted" | "marked_as_spam" | "restored" | "let_through"; id: string; actorId: string | null; at: Date }
   /** A staff member added or removed a CC (#192). cc: what they are called now. */
@@ -918,11 +951,12 @@ export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): 
     .innerJoin(customer, eq(ticket.customerId, customer.id))
     .where(and(eq(ticket.id, id), isNull(ticket.deletedAt)));
   if (!found) return null;
-  const [messages, events, deliveries, ccs] = await Promise.all([
+  const [messages, events, deliveries, ccs, files] = await Promise.all([
     db.select().from(message).where(eq(message.ticketId, id)).orderBy(asc(message.createdAt), asc(message.id)),
     db.select().from(ticketEvent).where(eq(ticketEvent.ticketId, id)).orderBy(asc(ticketEvent.createdAt), asc(ticketEvent.seq)),
     replyDeliveries(db, { ticketId: id, customerEmail: found.customer.email }, now),
     ticketCcs(db, id),
+    filesOn(db, id),
   ]);
   // A "changed customer" line stores the two customers' IDs, one about CCs theirs, and one a customer wrote their own.
   const isAboutCc = (e: (typeof events)[number]) => e.kind === "cc_added" || e.kind === "cc_removed";
@@ -953,6 +987,7 @@ export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): 
       delivery: deliveries.get(m.id) ?? null,
       byEmail: m.mailMessageId !== null,
       cc: m.customerId && m.customerId !== found.ticket.customerId ? called.get(m.customerId)! : null,
+      files: files.get(m.id) ?? [],
     })),
     ...events.map((e): ThreadEntry => {
       const { id: eventId, actorId, createdAt: at } = e;
