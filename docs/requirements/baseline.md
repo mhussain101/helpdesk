@@ -1449,6 +1449,13 @@ support addresses `support@acme.com` and `billing@acme.com`), the owner Priya Sh
   of today's 100 is left") with "Send again".
 - **More for CCs** *(owner, 27 Dec, #192)*: the sample customer's address is refused with "The sample customer can't be a
   CC"; Add CC says "Adding CC" while it saves; screen readers hear the chips as a list named "CCs".
+- **CCs, decided while building** *(owner, 28 Dec, #192)*: with no CCs the row reads "To **Tom Baker**" and "Add CC", without the
+  word "CC". A CC who is suspended stays on the ticket with "Suspended" on their chip; replies leave them out of the
+  email, the count and the details, and say nothing more. When a second address of the same reply bounces later, only the
+  mark and a toast say so: the ticket isn't reopened and the assignee isn't emailed again.
+- **Two more rules for CCs** *(proposed to the owner while building #192, 28 Dec, with no objection)*: the sample ticket never has
+  CCs, also once it is moved to a real customer, nor does any ticket of the sample customer; and changing a ticket's
+  customer to one of its CCs takes them off the CCs.
 - **CCs in the ticket**: a CC's message carries a "CC" tag beside their name, and "By email". History: "Tom Baker
   copied in Sam Lee and Ana Diaz"; "Priya Shah added Sam Lee as a CC"; "Priya Shah removed Sam Lee from the CCs";
   "Lee Wong wasn't added as a CC: a ticket can have at most 10"; "Sam Lee replied, so status changed from Pending to

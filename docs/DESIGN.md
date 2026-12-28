@@ -717,10 +717,12 @@ https://claude.ai/artifact/DYabQk6MrVGWcdDi9a8Smr. The words on these screens ar
   the customer's name in semibold, "CC" in `muted`, then each CC as a **chip** (28 px high, fully rounded, a 1 px
   `field-border` edge, the name in 13 px semibold, and a 24 px remove button with an X, labelled "Remove Sam Lee
   from the CCs"), then **Add CC** (a text button in `accent-text` with a plus). The row wraps. It is hidden on an
-  internal note and on the sample ticket. A CC with no name shows their address.
+  internal note and on the sample ticket. A CC with no name shows their address. With no CCs the word "CC" isn't shown. A
+  suspended CC's chip has the no-entry icon and "Suspended" after their name, in the "Suspended" pill's colours (owner, 28
+  Dec 2026, #192).
 - **Add CC** opens, in the row's place under the chips, the field "CC's email" (40 px) with **Add CC** (primary,
   40 px) and **Cancel** (text) on its line. Under the field: "Known customer: **Ana Diaz**" in `success`, or the
-  new-customer help in `muted`, or the error, as the Change customer sheet does. Adding saves at once, puts the chip
+  new-customer help in `muted`, or the error, as the Change customer sheet does. On a phone the two buttons go under all that. Adding saves at once, puts the chip
   in the row and the line in the history; Escape and Cancel shut the field. Removing a chip saves at once too, with
   no dialog.
 - **Under the reply box**: the "not enough emails left" sentence in `danger`, semibold, with the alert icon, and otherwise

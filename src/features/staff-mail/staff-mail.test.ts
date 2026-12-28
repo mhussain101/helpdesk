@@ -10,6 +10,7 @@ import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type Workspac
 import { ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { receiveBounce } from "@/features/receiving/bounces";
 import { receiveEmail } from "@/features/receiving/receiving";
+import { addCc } from "@/features/tickets/ccs";
 import { addMessage, changeTicket, createTicket, deleteTicket } from "@/features/tickets/tickets";
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
 import { emailsUsedToday, sendReply } from "@/features/workspace-mail/workspace-mail";
@@ -63,7 +64,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   vi.stubEnv("BETTER_AUTH_URL", "https://chatnow.help");
   vi.stubEnv("VERCEL_ENV", "production");
-  await acme.execute(sql`truncate customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
+  await acme.execute(sql`truncate ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
   await main.update(workspaceList).set({ slug: "acme" }).where(eq(workspaceList.id, "w-acme"));
   mails = [];
   failures = 0;
@@ -238,6 +239,17 @@ describe("a reply that couldn't be delivered", () => {
         `\n\nhttps://acme.chatnow.help/inbox/${id}\n\n${LAST_LINE}`,
     });
     expect(await again()).toMatchObject({ again: true, news: null });
+  });
+
+  it("names the CCs' addresses that failed, not the customer's (#192)", async () => {
+    const id = await typedIn("u-priya");
+    for (const email of ["lee@example.com", "ana@example.com"]) await addCc({ main, db: acme, workspace: acmeWorkspace }, priya, id, email);
+    const added = await addMessage(acme, priya, id, { kind: "reply", body: "It's on its way.", status: "pending" });
+    if (!added.ok || !added.email) throw new Error("not emailed");
+    await sendReply({ db: acme, workspace: acmeWorkspace, mailer }, added.email);
+    const bounced = await receiveBounce({ main, workspaces }, { serviceId: `service-${taken}`, from: "acme@mail.chatnow.help", failed: ["lee@example.com", "ana@example.com"] });
+    const [mail] = await tell(bounced!.news);
+    expect(mail.text).toContain("couldn't be delivered to lee@example.com and ana@example.com. Check the address is right. The ticket is Open again.");
   });
 
   it.each(["new", "open"])("doesn't say the ticket is Open again when it was %s (owner, 26 Dec 2026)", async (status) => {

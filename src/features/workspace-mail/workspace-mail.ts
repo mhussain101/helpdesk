@@ -1,13 +1,13 @@
 // Workspace mail (#142, EML-03, baseline §1k): the one place that emails a workspace's customers and records what became
 // of each email. A public reply's email is recorded with the reply (recordReplyEmail, in the same transaction), then
 // sent after it is saved (sendReply), so a mail problem never loses a reply. Every email comes from the workspace's
-// built-in address, and at most 100 replies are emailed a day (#143), which protects the shared domain from someone who
+// built-in address, and at most 100 emails of replies go in a day (#143), one for each person a reply goes to (#192), which protects the shared domain from someone who
 // signs up to send spam. The web form's confirm email and the receipt (#144) go by themselves and have their own limits
 // (#145): 200 a day together, and 3 confirm emails to one address in 24 hours. ChatNow's own emails (verification,
 // reminders, those to staff about tickets, #154) don't go through here: they use the mailer directly.
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, notExists, or, sql, type SQL } from "drizzle-orm";
-import { customer, heldMessage, message, outgoingEmail, ticket, workspaceIdentity, type EMAIL_STATES, user } from "@/db/workspace-schema";
+import { customer, heldMessage, message, outgoingEmail, ticket, ticketCc, workspaceIdentity, type EMAIL_STATES, user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isId } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
@@ -45,8 +45,12 @@ const UNSENT: Delivery["state"][] = ["failed", "limit", "suspended"];
 /** An email to send now. attempt: which send of it this is (Send reply, each Send again, the daily job's); only the latest one sends. */
 export type EmailToSend = { id: string; attempt: number };
 
-/** What a public reply's mark says: its state, which send of it that is about (as in EmailToSend), the address its email was for, and those it was delivered to (#250) or couldn't be. */
-export type Delivery = { state: (typeof EMAIL_STATES)[number]; attempt: number; to: string; delivered: string[]; failed: string[] };
+/**
+ * What a public reply's mark says: its state, which send of it that is about (as in EmailToSend), the customer's address, the
+ * CCs' (#192), and those it was delivered to (#250) or couldn't be. left: how many of the day's emails were left when that was
+ * too few; null in any other state.
+ */
+export type Delivery = { state: (typeof EMAIL_STATES)[number]; attempt: number; to: string; cc: string[]; left: number | null; delivered: string[]; failed: string[] };
 
 const sendingSince = (now: Date) => new Date(now.getTime() - SENDING_FOR_MS);
 
@@ -69,19 +73,23 @@ const wentOrGoing = (now: Date) => or(inArray(outgoingEmail.state, ["sent", "bou
 const notPastLimit = () => ne(outgoingEmail.state, "limit");
 
 /**
- * How many emails of these kinds were set to be sent since midnight UTC, of those worth counting (wentOrGoing or
+ * How many emails of these kinds, one for each person they are to, were set to be sent since midnight UTC, of those worth counting (wentOrGoing or
  * notPastLimit). One sent again counts once, on the day it went. UTC's day, not the
  * workspace's, so that a change of timezone in Settings can't start the count again, and the same day as the mail
  * service's own daily quota (owner, 25 Dec 2026).
  */
-function countToday(db: Pick<WorkspaceDb, "$count">, kinds: EmailKind[], counting: SQL | undefined, now: Date): Promise<number> {
+async function countToday(db: Pick<WorkspaceDb, "select">, kinds: EmailKind[], counting: SQL | undefined, now: Date): Promise<number> {
   const midnight = new Date(now);
   midnight.setUTCHours(0, 0, 0, 0);
-  return db.$count(outgoingEmail, and(inArray(outgoingEmail.kind, kinds), gte(outgoingEmail.attemptedAt, midnight), counting));
+  const [{ people }] = await db
+    .select({ people: sql<number>`coalesce(sum(1 + cardinality(${outgoingEmail.cc})), 0)::int` })
+    .from(outgoingEmail)
+    .where(and(inArray(outgoingEmail.kind, kinds), gte(outgoingEmail.attemptedAt, midnight), counting));
+  return people;
 }
 
 /** How many of today's 100 reply emails are used up. One that couldn't be sent doesn't count. */
-export async function emailsUsedToday(db: Pick<WorkspaceDb, "$count">, now = new Date()): Promise<number> {
+export async function emailsUsedToday(db: Pick<WorkspaceDb, "select">, now = new Date()): Promise<number> {
   return countToday(db, ["reply"], wentOrGoing(now), now);
 }
 
@@ -93,10 +101,11 @@ async function lockCounts(tx: Pick<WorkspaceDb, "select">): Promise<void> {
   await tx.select().from(workspaceIdentity).for("update");
 }
 
-/** Whether one more reply can be emailed today. */
-async function lockAndCheckRoom(tx: Pick<WorkspaceDb, "select" | "$count">, now: Date): Promise<boolean> {
+/** The state of a reply's email to this many people that is to be sent now: "limit" when fewer of today's emails are left, and then how many (#192). */
+async function lockAndCheckRoom(tx: Pick<WorkspaceDb, "select">, people: number, now: Date): Promise<{ state: "sending" | "limit"; left: number | null }> {
   await lockCounts(tx);
-  return (await emailsUsedToday(tx, now)) < DAILY_EMAIL_LIMIT;
+  const left = Math.max(0, DAILY_EMAIL_LIMIT - (await emailsUsedToday(tx, now)));
+  return left < people ? { state: "limit", left } : { state: "sending", left: null };
 }
 
 /**
@@ -119,50 +128,68 @@ async function lockAndCheckAutomaticRoom(
   return (await tx.$count(outgoingEmail, toAddress)) < CONFIRM_EMAILS_PER_ADDRESS;
 }
 
+/** Someone copied on a ticket (#192). suspended: they are now, so they are emailed nothing. */
+export type Cc = { id: string; name: string | null; email: string; suspended: boolean };
+
+/** The people copied on a ticket, in the order they were added. */
+export const ticketCcs = (db: Pick<WorkspaceDb, "select">, ticketId: string): Promise<Cc[]> =>
+  db
+    .select({ id: customer.id, name: customer.name, email: customer.email, suspended: sql<boolean>`${customer.suspendedAt} is not null` })
+    .from(ticketCc)
+    .innerJoin(customer, eq(ticketCc.customerId, customer.id))
+    .where(eq(ticketCc.ticketId, ticketId))
+    .orderBy(asc(ticketCc.seq));
+
+/** The addresses of the CCs a reply goes to now. */
+const ccAddresses = async (db: Pick<WorkspaceDb, "select">, ticketId: string): Promise<string[]> =>
+  (await ticketCcs(db, ticketId)).filter(({ suspended }) => !suspended).map(({ email }) => email);
+
 /**
- * Records a public reply's email, to be sent once the reply is saved. Null when it isn't to be sent: past today's
- * limit, or to a suspended customer (#185), which its line says, with "Send again" (once the suspension is lifted); or
+ * Records a public reply's email, one to the customer and the ticket's CCs (#192), to be sent once the reply is saved. Null
+ * when it isn't to be sent: more people than today's limit has room for, or to a suspended customer (#185), which its line says, with "Send again" (once the suspension is lifted); or
  * to the sample customer, who is never emailed: with no record, the reply says "Not emailed" for good.
  */
 export async function recordReplyEmail(
-  tx: Pick<WorkspaceDb, "insert" | "select" | "$count">,
+  tx: Pick<WorkspaceDb, "insert" | "select">,
   { suspended, ...reply }: { ticketId: string; messageId: string; to: string; suspended: boolean },
   now: Date,
 ): Promise<EmailToSend | null> {
   if (isSampleCustomer(reply.to)) return null;
-  const state = suspended ? "suspended" : (await lockAndCheckRoom(tx, now)) ? "sending" : "limit";
+  const cc = suspended ? [] : await ccAddresses(tx, reply.ticketId);
+  const room = suspended ? { state: "suspended" as const } : await lockAndCheckRoom(tx, 1 + cc.length, now);
   const [email] = await tx
     .insert(outgoingEmail)
-    .values({ ...reply, state, mailMessageId: newMailMessageId(), attemptedAt: now, updatedAt: now })
+    .values({ ...reply, cc, ...room, mailMessageId: newMailMessageId(), attemptedAt: now, updatedAt: now })
     .returning({ id: outgoingEmail.id, attempt: outgoingEmail.attempt });
-  return state === "sending" ? email : null;
+  return room.state === "sending" ? email : null;
 }
 
 /**
  * "Send again" on the public reply with this message ID: takes its unsent email back to "sending", for sendReply. It
- * goes to the address the ticket's customer has now (owner, 24 Dec 2026). Null when there is nothing to send: it was
+ * goes to the address the ticket's customer has now (owner, 24 Dec 2026), and the CCs it has now (#192). Null when there is nothing to send: it was
  * sent, is being sent, was never to be emailed, its ticket is deleted, the ticket's customer is suspended (#185), or
- * today's limit is used up, which its line then says. Two presses at once give one email.
+ * too few of today's emails are left, which its line then says. Two presses at once give one email.
  */
 export async function claimReplyAgain(db: WorkspaceDb, messageId: string, now = new Date()): Promise<EmailToSend | null> {
   if (!isId(messageId)) return null;
   return db.transaction(async (tx) => {
     const [reply] = await tx
-      .select({ emailId: outgoingEmail.id, to: customer.email, suspendedAt: customer.suspendedAt })
+      .select({ emailId: outgoingEmail.id, ticketId: ticket.id, to: customer.email, suspendedAt: customer.suspendedAt })
       .from(outgoingEmail)
       .innerJoin(ticket, eq(outgoingEmail.ticketId, ticket.id))
       .innerJoin(customer, eq(ticket.customerId, customer.id))
       .where(and(eq(outgoingEmail.messageId, messageId), isNull(ticket.deletedAt)));
     if (!reply || reply.suspendedAt || isSampleCustomer(reply.to)) return null;
-    const state = (await lockAndCheckRoom(tx, now)) ? "sending" : "limit";
+    const cc = await ccAddresses(tx, reply.ticketId);
+    const room = await lockAndCheckRoom(tx, 1 + cc.length, now);
     const [email] = await tx
       .update(outgoingEmail)
-      .set({ state, to: reply.to, attempt: sql`${outgoingEmail.attempt} + 1`, attemptedAt: now, updatedAt: now })
+      .set({ ...room, to: reply.to, cc, attempt: sql`${outgoingEmail.attempt} + 1`, attemptedAt: now, updatedAt: now })
       .where(
         and(eq(outgoingEmail.id, reply.emailId), unsent(now)),
       )
       .returning({ id: outgoingEmail.id, attempt: outgoingEmail.attempt });
-    return email && state === "sending" ? email : null;
+    return email && room.state === "sending" ? email : null;
   });
 }
 
@@ -182,8 +209,8 @@ export async function replyDeliveries(
     const state = lost ? "failed" : email.state;
     // Moved to the sample customer since: it can't be sent again.
     if (UNSENT.includes(state) && isSampleCustomer(of.customerEmail)) continue;
-    const { attempt, to, failed } = email;
-    found.set(email.messageId!, { state, attempt, to, failed, delivered: email.delivered.filter((address) => !failed.includes(address)) });
+    const { attempt, to, cc, left, failed } = email;
+    found.set(email.messageId!, { state, attempt, to, cc, left, failed, delivered: email.delivered.filter((address) => !failed.includes(address)) });
   }
   return found;
 }
@@ -228,12 +255,14 @@ async function deliver(deps: MailDeps, email: EmailToSend, kind: EmailKind, writ
 /**
  * Sends a public reply's email, as an answer to the customer's latest email on the ticket, if there is one: their next
  * reply then names an email we know, even if the mail service gives ours another Message-ID (#149). When it isn't taken,
- * the reply says "Not sent", with "Send again". A customer suspended since the reply was saved isn't sent it (#185).
+ * the reply says "Not sent", with "Send again". A customer suspended since the reply was saved isn't sent it (#185), nor is anyone
+ * else then; a CC suspended since is left off (#192).
  */
 export async function sendReply(deps: MailDeps, email: EmailToSend): Promise<void> {
   const [reply] = await deps.db
     .select({
       to: outgoingEmail.to,
+      cc: outgoingEmail.cc,
       mailMessageId: outgoingEmail.mailMessageId,
       body: message.body,
       addedBy: message.addedBy,
@@ -252,6 +281,9 @@ export async function sendReply(deps: MailDeps, email: EmailToSend): Promise<voi
     await deps.db.update(outgoingEmail).set({ state: "suspended", updatedAt: sql`clock_timestamp()` }).where(stillToSend(email));
     return;
   }
+  const suspended = (await ticketCcs(deps.db, reply.ticketId)).filter((copied) => copied.suspended).map((copied) => copied.email);
+  const cc = reply.cc.filter((address) => !suspended.includes(address));
+  if (cc.length < reply.cc.length) await deps.db.update(outgoingEmail).set({ cc }).where(stillToSend(email));
   await deliver(deps, email, "reply", async () => {
     const [latest] = await deps.db
       .select({ mailMessageId: message.mailMessageId })
@@ -260,7 +292,7 @@ export async function sendReply(deps: MailDeps, email: EmailToSend): Promise<voi
       .orderBy(desc(message.createdAt))
       .limit(1);
     const [author] = await deps.db.select({ firstName: user.firstName }).from(user).where(eq(user.id, reply.addedBy ?? ""));
-    return replyEmail(deps.workspace, { ...reply, firstName: author?.firstName ?? null, answers: latest?.mailMessageId ?? null });
+    return replyEmail(deps.workspace, { ...reply, cc, firstName: author?.firstName ?? null, answers: latest?.mailMessageId ?? null });
   });
 }
 
@@ -453,12 +485,13 @@ export const senderNameOf = (workspace: Pick<MailingWorkspace, "name" | "senderN
  */
 function customerEmail(
   workspace: MailingWorkspace,
-  email: { to: string; mailMessageId: string; subject: string; parts: Part[]; answers?: string | null; automatic?: "auto-replied" | "auto-generated" },
+  email: { to: string; cc?: string[]; mailMessageId: string; subject: string; parts: Part[]; answers?: string | null; automatic?: "auto-replied" | "auto-generated" },
 ): Mail {
   const address = builtInAddress(workspace);
   const poweredBy = { text: `Powered by ChatNow: ${CHATNOW_URL}`, html: `Powered by <a href="${CHATNOW_URL}">ChatNow</a>` };
   return {
     to: email.to,
+    ...(email.cc?.length && { cc: email.cc }),
     region: workspace.region,
     from: sender(senderNameOf(workspace), address),
     replyTo: address,
@@ -471,7 +504,7 @@ function customerEmail(
 /** The reply email: only the new reply, then who it is from. */
 function replyEmail(
   workspace: MailingWorkspace,
-  reply: { to: string; mailMessageId: string; body: string; number: number; subject: string; firstName: string | null; answers: string | null },
+  reply: { to: string; cc: string[]; mailMessageId: string; body: string; number: number; subject: string; firstName: string | null; answers: string | null },
 ): Mail {
   return customerEmail(workspace, {
     ...reply,

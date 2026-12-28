@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { deliveryDetails, deliveryLook, deliveryToasts, notSentWords } from "./delivery-words";
+import { deliveryDetails, deliveryLook, deliveryToasts, notSentWords, tooFewLeft } from "./delivery-words";
 import type { Delivery } from "./workspace-mail";
 
 const TOM = "tom@example.com";
-const about = (state: Delivery["state"], more: Partial<Delivery> = {}): Delivery => ({ state, attempt: 1, to: TOM, delivered: [], failed: [], ...more });
+const SAM = "sam@example.com";
+const ANA = "ana@example.com";
+const about = (state: Delivery["state"], more: Partial<Delivery> = {}): Delivery => ({ state, attempt: 1, to: TOM, cc: [], left: null, delivered: [], failed: [], ...more });
 const words = (delivery: Delivery | null) => deliveryDetails(delivery).map((line) => `${line.look}: ${line.words}`);
 
 describe("a reply's mark and its details", () => {
@@ -17,6 +19,9 @@ describe("a reply's mark and its details", () => {
     ["bounced, long ago", about("bounced"), "failed", "Couldn't be delivered to tom@example.com"],
     ["not sent", about("failed"), "failed", "Not sent"],
     ["over the limit", about("limit"), "failed", "Not sent: today's limit of 100 emails is used up"],
+    ["over the limit, none left", about("limit", { cc: [SAM, ANA], left: 0 }), "failed", "Not sent: today's limit of 100 emails is used up"],
+    ["needing more than are left", about("limit", { cc: [SAM, ANA], left: 2 }), "failed", "Not sent: it needs 3 emails and only 2 of today's 100 are left"],
+    ["with one left", about("limit", { cc: [SAM], left: 1 }), "failed", "Not sent: it needs 2 emails and only 1 of today's 100 is left"],
     ["to a suspended customer", about("suspended"), "not_emailed", "Not emailed: the customer was suspended"],
   ] as const)("%s", (_, delivery, look, line) => {
     expect(deliveryLook(delivery)).toBe(look);
@@ -28,6 +33,16 @@ describe("a reply's mark and its details", () => {
     expect(deliveryLook(delivery)).toBe("failed");
     expect(words(delivery)).toEqual(["delivered: Delivered to tom@example.com", "failed: Couldn't be delivered to sam@example.com"]);
     expect(words({ ...delivery, delivered: [] })[0]).toBe("emailed: Emailed to tom@example.com");
+  });
+
+  it("has a line for each person it went to, and is green only once delivered to all of them", () => {
+    const sent = about("sent", { cc: [SAM, ANA], delivered: [TOM, SAM] });
+    expect(words(sent)).toEqual(["delivered: Delivered to tom@example.com", "delivered: Delivered to sam@example.com", "emailed: Emailed to ana@example.com"]);
+    expect(deliveryLook(sent)).toBe("emailed");
+    expect(deliveryLook({ ...sent, delivered: [ANA, SAM, TOM] })).toBe("delivered");
+    const bounced = about("bounced", { cc: [SAM, ANA], delivered: [TOM], failed: ["Sam@example.com"] });
+    expect(words(bounced)).toEqual(["delivered: Delivered to tom@example.com", "failed: Couldn't be delivered to sam@example.com", "emailed: Emailed to ana@example.com"]);
+    expect(deliveryLook(bounced)).toBe("failed");
   });
 
   it("matches addresses whatever their capitals", () => {
@@ -51,6 +66,13 @@ describe("toasts", () => {
     expect(toasts({}, { a: about("limit") })).toEqual(["Not sent: today's limit of 100 emails is used up"]);
   });
 
+  it("count the CCs", () => {
+    expect(toasts({}, { a: about("sent", { cc: [SAM] }) })).toEqual(["Emailed to tom@example.com and 1 CC"]);
+    expect(toasts({}, { a: about("sent", { cc: [SAM, ANA] }) })).toEqual(["Emailed to tom@example.com and 2 CCs"]);
+    expect(toasts({}, { a: about("limit", { cc: [SAM, ANA], left: 2 }) })).toEqual(["Not sent: it needs 3 emails and only 2 of today's 100 are left"]);
+    expect(toasts({ a: about("sent", { cc: [SAM] }) }, { a: about("bounced", { cc: [SAM], failed: [SAM] }) })).toEqual(["Couldn't be delivered to sam@example.com"]);
+  });
+
   it("say it again when Send again came to the same", () => {
     for (const state of ["limit", "failed"] as const) {
       const again = deliveryToasts({ a: about(state) }, { a: about(state, { attempt: 2 }) });
@@ -71,4 +93,14 @@ describe("toasts", () => {
     expect(toasts({ a: about("sent") }, { a: one })).toEqual(["Couldn't be delivered to tom@example.com"]);
     expect(toasts({ a: one }, { a: about("bounced", { failed: [TOM, "sam@example.com", "ana@example.com"] }) })).toEqual(["Couldn't be delivered to sam@example.com and ana@example.com"]);
   });
+});
+
+it("under the reply box, warns only when fewer emails are left than the reply needs", () => {
+  const saved = "Your reply is saved, and you can send it again tomorrow.";
+  expect(tooFewLeft(1, 1)).toBeNull();
+  expect(tooFewLeft(3, 3)).toBeNull();
+  expect(tooFewLeft(3, 2)).toBe(`This reply needs 3 emails and only 2 of today's 100 are left. ${saved}`);
+  expect(tooFewLeft(3, 1)).toBe(`This reply needs 3 emails and only 1 of today's 100 is left. ${saved}`);
+  expect(tooFewLeft(3, 0)).toBe(`Today's limit of 100 emails is used up. ${saved}`);
+  expect(tooFewLeft(1, 0)).toBe(`Today's limit of 100 emails is used up. ${saved}`);
 });

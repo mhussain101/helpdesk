@@ -26,6 +26,11 @@ export function StatusBadge({ status }: { status: TicketStatus }) {
   );
 }
 
+/** After the subject of a ticket that a customer is only copied in on (#192). */
+export function CcTag() {
+  return <span className="inline-flex h-5 shrink-0 items-center rounded-md border border-field-border px-1.5 text-xs leading-none font-semibold text-muted">CC</span>;
+}
+
 /** High: a chevron and "High"; Urgent: a double chevron and "Urgent" in danger. Low and Normal show nothing. */
 export function PriorityMark({ priority }: { priority: TicketPriority }) {
   if (priority !== "high" && priority !== "urgent") return null;

@@ -8,6 +8,7 @@ import {
   message,
   outgoingEmail,
   ticket,
+  ticketCc,
   ticketCounter,
   ticketEvent,
   TICKET_PRIORITIES,
@@ -21,7 +22,7 @@ import { staffName } from "@/features/app-frame/staff-name";
 import { signInTime } from "@/features/auth/sign-in-audit";
 import { customerName, isId, NAME_MAX } from "@/features/customers/customers";
 import { isSampleCustomer, SAMPLE_CUSTOMER_EMAIL } from "@/features/customers/sample-customer";
-import { recordReplyEmail, replyDeliveries, type Delivery, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
+import { recordReplyEmail, replyDeliveries, ticketCcs, type Cc, type Delivery, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
 import { askedPage, inboxView, type InboxSort, type TicketsView } from "./inbox-view";
 import { statusChoices, type TicketPriority, type TicketStatus } from "./labels";
 
@@ -77,9 +78,9 @@ export const messageInput = (empty: string) => z.string().min(1, { error: empty 
 export const emailOf = (raw: string) => raw.trim().toLowerCase();
 
 /** The customer with this email, ignoring case, if there is one. */
-async function customerWithEmail(db: Pick<WorkspaceDb, "select">, email: string) {
+export async function customerWithEmail(db: Pick<WorkspaceDb, "select">, email: string) {
   const [found] = await db
-    .select({ id: customer.id, name: customer.name, email: customer.email })
+    .select({ id: customer.id, name: customer.name, email: customer.email, suspendedAt: customer.suspendedAt })
     .from(customer)
     .where(sql`lower(${customer.email}) = ${email}`)
     .limit(1);
@@ -103,7 +104,7 @@ async function missingName(db: WorkspaceDb, email: string, name: string): Promis
 }
 
 /** The ID of the customer with this email: a new one, unless one has it; if another request adds them first, theirs. */
-async function customerFor(tx: Pick<WorkspaceDb, "select" | "insert">, email: string, name: string): Promise<string> {
+export async function customerFor(tx: Pick<WorkspaceDb, "select" | "insert">, email: string, name: string): Promise<string> {
   const [added] = await tx
     .insert(customer)
     .values({ email, name: name || null })
@@ -471,7 +472,7 @@ export type ChangeCustomerResult =
  * Moves a ticket that was logged under the wrong person to another customer, as the staff member `by.staffId` (#88):
  * a known one, by ID or by email ignoring case, or a new one made from the email and name. The customer's
  * messages on it become the new customer's too (owner, 23 Dec 2026). The move, any new customer, the ticket's updated
- * time and one history line are saved together. Its own customer again writes nothing. A deleted ticket can't be moved
+ * time and one history line are saved together. One who was a CC no longer is (#192). Its own customer again writes nothing. A deleted ticket can't be moved
  * (#92).
  */
 export async function changeCustomer(db: WorkspaceDb, by: { staffId: string }, id: string, to: ChosenCustomer): Promise<ChangeCustomerResult> {
@@ -509,6 +510,7 @@ export async function changeCustomer(db: WorkspaceDb, by: { staffId: string }, i
       .update(message)
       .set({ customerId })
       .where(and(eq(message.ticketId, id), eq(message.kind, "customer")));
+    await tx.delete(ticketCc).where(and(eq(ticketCc.ticketId, id), eq(ticketCc.customerId, customerId)));
     await tx.insert(ticketEvent).values({
       ticketId: id,
       actorId: by.staffId,
@@ -846,6 +848,8 @@ export type ThreadEntry =
   | { kind: "message"; type: MessageKind; id: string; body: string; addedBy: string | null; at: Date; delivery: Delivery | null; byEmail: boolean }
   | { kind: "created"; id: string; actorId: string | null; customer: string | null; at: Date }
   | { kind: "deleted" | "marked_as_spam" | "restored" | "let_through"; id: string; actorId: string | null; at: Date }
+  /** A staff member added or removed a CC (#192). cc: what they are called now. */
+  | { kind: "cc_added" | "cc_removed"; id: string; actorId: string | null; cc: string; at: Date }
   /** The customer's email answered this other ticket, but couldn't join it (#149). Its ID is null once it is gone for good. */
   | { kind: "in_reply_to"; id: string; customer: string; ticket: { number: number; id: string | null }; at: Date }
   /** A reply couldn't be delivered, which changed the ticket's status (#151). */
@@ -858,6 +862,8 @@ export type ThreadEntry =
 
 export type OpenTicket = typeof ticket.$inferSelect & {
   customer: { id: string; name: string | null; email: string; phone: string | null; suspendedAt: Date | null };
+  /** The people copied on it (#192), in the order they were added. */
+  ccs: Cc[];
   thread: ThreadEntry[];
 };
 
@@ -870,13 +876,15 @@ export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): 
     .innerJoin(customer, eq(ticket.customerId, customer.id))
     .where(and(eq(ticket.id, id), isNull(ticket.deletedAt)));
   if (!found) return null;
-  const [messages, events, deliveries] = await Promise.all([
+  const [messages, events, deliveries, ccs] = await Promise.all([
     db.select().from(message).where(eq(message.ticketId, id)).orderBy(asc(message.createdAt), asc(message.id)),
     db.select().from(ticketEvent).where(eq(ticketEvent.ticketId, id)).orderBy(asc(ticketEvent.createdAt), asc(ticketEvent.seq)),
     replyDeliveries(db, { ticketId: id, customerEmail: found.customer.email }, now),
+    ticketCcs(db, id),
   ]);
-  // A "changed customer" line stores the two customers' IDs, and one a customer wrote their own.
-  const ids = events.flatMap((e) => (e.field === "customer" ? [e.fromValue!, e.toValue!] : e.customerId ? [e.customerId] : []));
+  // A "changed customer" line stores the two customers' IDs, one about a CC theirs, and one a customer wrote their own.
+  const isAboutCc = (e: (typeof events)[number]) => e.kind === "cc_added" || e.kind === "cc_removed";
+  const ids = events.flatMap((e) => (e.field === "customer" ? [e.fromValue!, e.toValue!] : isAboutCc(e) ? [e.toValue!] : e.customerId ? [e.customerId] : []));
   const named = ids.length ? await db.select().from(customer).where(inArray(customer.id, ids)) : [];
   const called = new Map(named.map((c) => [c.id, customerName(c)]));
   const answered = events.flatMap((e) => (e.kind === "in_reply_to" ? [Number(e.toValue)] : []));
@@ -907,6 +915,9 @@ export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): 
           return { kind: e.kind, id: eventId, actorId, customer: by, field: e.field!, from: shown(e.field!, e.fromValue), to: shown(e.field!, e.toValue), at };
         case "created":
           return { kind: e.kind, id: eventId, actorId, customer: by, at };
+        case "cc_added":
+        case "cc_removed":
+          return { kind: e.kind, id: eventId, actorId, cc: called.get(e.toValue!)!, at };
         case "undelivered":
           return { kind: e.kind, id: eventId, from: e.fromValue as TicketStatus, to: e.toValue as TicketStatus, at };
         case "in_reply_to": {
@@ -918,7 +929,7 @@ export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): 
       }
     }),
   ].sort((a, b) => a.at.getTime() - b.at.getTime() || (a.kind === "message" ? 0 : 1) - (b.kind === "message" ? 0 : 1));
-  return { ...found.ticket, customer: found.customer, thread };
+  return { ...found.ticket, customer: found.customer, ccs, thread };
 }
 
 /**
@@ -944,8 +955,14 @@ export type SampleToReply = { id: string; customer: string; message: ThreadMessa
 /** Whether this is the sample ticket (#90): the one ChatNow itself made. */
 const isSampleTicket = ({ source, createdBy }: Pick<OpenTicket, "source" | "createdBy">) => source === "staff" && createdBy === null;
 
-/** Whether a ticket of this customer can be marked as spam (#187): not the sample ticket, whoever it was moved to, nor one of the sample customer's, who can't be suspended. */
-export const canBeSpam = (open: Pick<OpenTicket, "source" | "createdBy">, sender: { email: string }) => !isSampleTicket(open) && !isSampleCustomer(sender.email);
+/** Whether a ticket of this customer is only for trying things out: the sample ticket, whoever it was moved to, or one of the sample customer's. */
+const isSample = (open: Pick<OpenTicket, "source" | "createdBy">, sender: { email: string }) => isSampleTicket(open) || isSampleCustomer(sender.email);
+
+/** Whether a ticket of this customer can be marked as spam (#187): not a sample, whose customer can't be suspended. */
+export const canBeSpam = (open: Pick<OpenTicket, "source" | "createdBy">, sender: { email: string }) => !isSample(open, sender);
+
+/** Whether people can be copied on a ticket of this customer (#192): not on a sample. */
+export const canHaveCcs = (open: Pick<OpenTicket, "source" | "createdBy">, sender: { email: string }) => !isSample(open, sender);
 
 /** The sample ticket with this ID, for its sheet (#90); null for any other ticket, or an ID this workspace hasn't got. */
 export async function sampleToReply(db: WorkspaceDb, id: string): Promise<SampleToReply | null> {
@@ -959,9 +976,14 @@ export type CustomerTicket = Pick<InboxRow, "id" | "number" | "subject" | "statu
 
 const customerTicketColumns = { id: ticket.id, number: ticket.number, subject: ticket.subject, status: ticket.status, updatedAt: ticket.updatedAt };
 
-/** All of a customer's tickets but deleted ones, whatever their status, for their page (#85): the newest first, by number (owner, 23 Dec 2026). */
-export async function customerTickets(db: WorkspaceDb, customerId: string): Promise<CustomerTicket[]> {
-  return db.select(customerTicketColumns).from(ticket).where(and(eq(ticket.customerId, customerId), isNull(ticket.deletedAt))).orderBy(desc(ticket.number));
+/** All of a customer's tickets, and those they are a CC on (cc, #192), but deleted ones, whatever their status, for their page (#85): the newest first, by number (owner, 23 Dec 2026). */
+export async function customerTickets(db: WorkspaceDb, customerId: string): Promise<(CustomerTicket & { cc: boolean })[]> {
+  const copiedOn = db.select({ id: ticketCc.ticketId }).from(ticketCc).where(eq(ticketCc.customerId, customerId));
+  return db
+    .select({ ...customerTicketColumns, cc: sql<boolean>`${ticket.customerId} <> ${customerId}` })
+    .from(ticket)
+    .where(and(or(eq(ticket.customerId, customerId), inArray(ticket.id, copiedOn)), isNull(ticket.deletedAt)))
+    .orderBy(desc(ticket.number));
 }
 
 /** The open ticket's customer's other tickets but deleted ones, whatever their status, most recently updated first (#88). */

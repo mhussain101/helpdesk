@@ -666,9 +666,9 @@ describe("a customer's tickets", () => {
 
     const { customerId } = (await getTicket(acme, one.id))!;
     expect(await customerTickets(acme, customerId)).toEqual([
-      { id: four.id, number: 4, subject: "Fourth", status: "new", updatedAt: expect.any(Date) },
-      { id: three.id, number: 3, subject: "Third", status: "new", updatedAt: expect.any(Date) },
-      { id: one.id, number: 1, subject: "First", status: "solved", updatedAt: expect.any(Date) },
+      { id: four.id, number: 4, subject: "Fourth", status: "new", cc: false, updatedAt: expect.any(Date) },
+      { id: three.id, number: 3, subject: "Third", status: "new", cc: false, updatedAt: expect.any(Date) },
+      { id: one.id, number: 1, subject: "First", status: "solved", cc: false, updatedAt: expect.any(Date) },
     ]);
     // Another workspace's database hasn't got them.
     expect(await customerTickets(bolt, customerId)).toEqual([]);

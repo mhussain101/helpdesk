@@ -35,6 +35,7 @@ export function resendMailer(opts: { apiKey: string; from: string; fetch?: typeo
         body: JSON.stringify({
           from: mail.from ?? opts.from,
           to: [mail.to],
+          cc: mail.cc,
           reply_to: mail.replyTo,
           subject: mail.subject,
           text: mail.text,
@@ -93,7 +94,7 @@ export function amazonMailer(opts: {
       );
       const command = new SendEmailCommand({
         FromEmailAddress: asciiSender(mail.from ?? opts.from),
-        Destination: { ToAddresses: [mail.to] },
+        Destination: { ToAddresses: [mail.to], CcAddresses: mail.cc },
         ReplyToAddresses: mail.replyTo ? [mail.replyTo] : undefined,
         Content: {
           Simple: {

@@ -22,8 +22,8 @@ function tellOf(bounced: Bounced | null): Bounced | null {
 /** Records that an email of ours couldn't be delivered (#151), as the mail service says. */
 export const receiveBounceNow = async (email: UndeliveredEmail) => tellOf(await receiveBounce(await deps(), email));
 
-/** Bounces the last reply on ticket #number, for the test page (#151). */
-export const bounceLastReplyNow = async (address: string, number: number) => tellOf(await bounceLastReply(await deps(), address, number));
+/** Bounces the last reply on ticket #number, for this address or the customer's, for the test page (#151). */
+export const bounceLastReplyNow = async (address: string, number: number, failed?: string) => tellOf(await bounceLastReply(await deps(), address, number, failed));
 
 /** Records that an email of ours was delivered (#250), as the mail service says. */
 export const receiveDeliveryNow = async (email: DeliveredEmail) => receiveDelivery(await deps(), email);

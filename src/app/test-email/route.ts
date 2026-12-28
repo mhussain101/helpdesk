@@ -18,8 +18,8 @@ const notFound = () => new Response("Not found", { status: 404 });
 
 type Fields = { from: string; to: string; subject: string; message: string; messageId: string; inReplyTo: string; kind: string };
 
-/** The other forms': a workspace's address, and the ticket whose last reply is delivered, or bounces. */
-type OutcomeFields = { deliverAddress: string; deliverTicket: string; bounceAddress: string; bounceTicket: string };
+/** The other forms': a workspace's address, the ticket whose last reply is delivered, or bounces, and who it bounces for (#192). */
+type OutcomeFields = { deliverAddress: string; deliverTicket: string; bounceAddress: string; bounceTicket: string; bounceFor: string };
 
 /** The kinds of email it can send (#150), each with what marks a real one: a header, or the mail service's verdict (#189). */
 const KINDS: { value: string; label: string; headers?: Record<string, string>; verdict?: Verdict }[] = [
@@ -40,7 +40,7 @@ export async function GET() {
 /** What the forms start with, and their help names. */
 const exampleAddress = () => builtInAddress({ slug: "acme", region: REGIONS[0].code });
 
-const noOutcome = (): OutcomeFields => ({ deliverAddress: exampleAddress(), deliverTicket: "", bounceAddress: exampleAddress(), bounceTicket: "" });
+const noOutcome = (): OutcomeFields => ({ deliverAddress: exampleAddress(), deliverTicket: "", bounceAddress: exampleAddress(), bounceTicket: "", bounceFor: "" });
 
 const newEmail = (): Fields => ({
   from: "Tom Baker <tom@example.com>",
@@ -64,14 +64,14 @@ async function deliver(form: FormData): Promise<Response> {
 }
 
 async function bounce(form: FormData): Promise<Response> {
-  const [address, number] = ["bounceAddress", "bounceTicket"].map((name) => String(form.get(name) ?? "").trim());
-  const bounced = isTicketNumber(number) ? await bounceLastReplyNow(address, Number(number)) : null;
+  const [address, number, failed] = ["bounceAddress", "bounceTicket", "bounceFor"].map((name) => String(form.get(name) ?? "").trim());
+  const bounced = isTicketNumber(number) ? await bounceLastReplyNow(address, Number(number), failed.toLowerCase()) : null;
   const outcome = !bounced
-    ? "Nothing bounced: that workspace has no such ticket, or no reply on it was emailed."
+    ? `Nothing bounced: that workspace has no such ticket, or no reply on it was emailed${failed && " to that address"}.`
     : bounced.again
-      ? `The last reply on ticket #${number} in ${bounced.workspace.name} had already bounced. Nothing changed.`
-      : `The last reply on ticket #${number} in ${bounced.workspace.name} couldn't be delivered to ${bounced.to}.`;
-  return page(newEmail(), [outcome], { ...noOutcome(), bounceAddress: address, bounceTicket: number });
+      ? `The last reply on ticket #${number} in ${bounced.workspace.name} had already bounced. ${failed ? `Now ${failed} is among those it couldn't be delivered to; nothing else changed.` : "Nothing changed."}`
+      : `The last reply on ticket #${number} in ${bounced.workspace.name} couldn't be delivered to ${bounced.failed.join(", ")}.`;
+  return page(newEmail(), [outcome], { ...noOutcome(), bounceAddress: address, bounceTicket: number, bounceFor: failed });
 }
 
 export async function POST(request: Request) {
@@ -169,6 +169,7 @@ ${input("deliverTicket", "Deliver the last reply on ticket #", "A ticket's numbe
 <form method="post" enctype="multipart/form-data">
 ${input("bounceAddress", "Workspace's address", `Such as ${exampleAddress()}.`)}
 ${input("bounceTicket", "Bounce the last reply on ticket #", "A ticket's number, such as 2.")}
+${input("bounceFor", "Address it can't be delivered to", "The customer's or a CC's. Empty for the customer's.")}
 <p><button>Bounce</button></p>
 </form>
 </body>

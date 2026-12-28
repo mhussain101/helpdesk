@@ -160,18 +160,26 @@ export function Pill({ tone, children }: { tone: "available" | "taken" | "suspen
     taken,
     suspended: taken,
   };
-  const icons = {
-    available: "M4 10.5l4 4 8-9",
-    taken: "M5.5 5.5l9 9M14.5 5.5l-9 9",
-    suspended: "M10 2.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 0 0 0-15zM6 10h8",
-  };
   return (
     <span className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[13px] leading-none font-semibold ${colours[tone]}`}>
-      <svg aria-hidden="true" viewBox="0 0 20 20" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-        <path d={icons[tone]} />
-      </svg>
+      <PillIcon tone={tone} />
       {children}
     </span>
+  );
+}
+
+const pillIcons = {
+  available: "M4 10.5l4 4 8-9",
+  taken: "M5.5 5.5l9 9M14.5 5.5l-9 9",
+  suspended: "M10 2.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 0 0 0-15zM6 10h8",
+};
+
+/** A pill's icon, also for the same word inside something else, such as a CC's chip (#192). */
+export function PillIcon({ tone }: { tone: keyof typeof pillIcons }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d={pillIcons[tone]} />
+    </svg>
   );
 }
 
