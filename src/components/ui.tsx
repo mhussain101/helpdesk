@@ -127,6 +127,11 @@ export function ButtonLink({ look, size, className = "", ...link }: ButtonLook &
   return <Link {...link} className={buttonClass({ look, size } as ButtonLook, false, className)} />;
 }
 
+/** The same for an address that isn't a page, such as a file's: a plain link, so Next doesn't fetch it ahead. */
+export function FileButtonLink({ look, size, className = "", ...link }: ButtonLook & ComponentProps<"a">) {
+  return <a {...link} className={buttonClass({ look, size } as ButtonLook, false, className)} />;
+}
+
 /**
  * A message at the top of a card: a confirmation (success), a refusal (danger), or plain information.
  * role: left out when it is drawn inside a live region that is always on the page.

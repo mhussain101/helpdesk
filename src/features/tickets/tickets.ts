@@ -942,6 +942,21 @@ export type OpenTicket = typeof ticket.$inferSelect & {
   thread: ThreadEntry[];
 };
 
+/** Who a message is from: the customer, the CC who wrote it (#193), or the staff member, by the name authors gives their ID. */
+export const messageSender = (entry: ThreadMessage, customer: string, authors: (staffId: string | null) => string) =>
+  entry.type === "customer" ? (entry.cc ?? customer) : authors(entry.addedBy);
+
+/** A file in the Files sheet (#196): who sent it and when are its message's. */
+export type TicketFile = ShownFile & { from: string; at: Date };
+
+/** Every file on the ticket, the newest message's first; one message's stay in the order they were attached. */
+export function ticketFiles(open: Pick<OpenTicket, "customer" | "thread">, authors: (staffId: string | null) => string): TicketFile[] {
+  return open.thread
+    .flatMap((entry) => (entry.kind === "message" ? [entry] : []))
+    .reverse()
+    .flatMap((entry) => entry.files.map((file) => ({ ...file, from: messageSender(entry, customerName(open.customer), authors), at: entry.at })));
+}
+
 /** A ticket of this workspace with its customer and thread, or null: an unknown ID, one that isn't an ID at all, or a deleted ticket. */
 export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): Promise<OpenTicket | null> {
   if (!isId(id)) return null;

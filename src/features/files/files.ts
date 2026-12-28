@@ -9,7 +9,7 @@ import type { WorkspaceDb } from "@/db/workspaces";
 import { isId } from "@/features/customers/customers";
 import type { FileStore, UploadTarget } from "@/lib/file-store";
 import { isReally } from "./file-content";
-import { FILE_MAX_BYTES, FILES_MAX, isPicture, notUploaded, refusal, TOO_MANY_FILES, typeOf, typeRefused } from "./file-rules";
+import { FILE_MAX_BYTES, FILES_MAX, isPicture, notUploaded, refusal, shownAs, TOO_MANY_FILES, typeOf, typeRefused } from "./file-rules";
 
 /** The store, and whose files: a workspace and its data region. */
 export type FileDeps = { store: FileStore; workspace: { id: string; region: string } };
@@ -127,8 +127,11 @@ export async function filesOn(db: Pick<WorkspaceDb, "select">, ticketId: string)
   return byMessage;
 }
 
-/** An address that opens this file for 5 minutes, or null: no such file here, or its ticket is deleted. */
-export async function fileLink(db: WorkspaceDb, deps: FileDeps, id: string): Promise<string | null> {
+/**
+ * An address that opens this file for 5 minutes, or null: no such file here, or its ticket is deleted. as: "shown" or
+ * "download", as the Files sheet asks for it (#196); from a message a picture is shown and any other file downloaded.
+ */
+export async function fileLink(db: WorkspaceDb, deps: FileDeps, id: string, as?: "shown" | "download"): Promise<string | null> {
   if (!isId(id)) return null;
   const [file] = await db
     .select({ ticketId: ticketFile.ticketId, name: ticketFile.name, type: ticketFile.type })
@@ -137,7 +140,8 @@ export async function fileLink(db: WorkspaceDb, deps: FileDeps, id: string): Pro
     .where(and(eq(ticketFile.id, id), isNull(ticket.deletedAt)));
   if (!file) return null;
   const { name, type } = file;
-  return deps.store.link(deps.workspace.region, fileKey(deps, file.ticketId, id), { name, type, inline: isPicture(type) });
+  const inline = as === "shown" ? shownAs(type) !== null : as === undefined && isPicture(type);
+  return deps.store.link(deps.workspace.region, fileKey(deps, file.ticketId, id), { name, type, inline });
 }
 
 /** Deletes a ticket's files from the store, before its rows go. */

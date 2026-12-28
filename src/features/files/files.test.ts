@@ -1,10 +1,11 @@
 // Files on tickets (#195, TKT-04) against real Postgres, and a file store in a folder, as the app has locally. No mocks.
+import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteMainDb, type MainDb } from "@/db/client";
 import { customer, message, ticket, ticketFile } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
-import { addMessage, createTicket, deleteTicket, eraseDeletedTickets, getTicket, restoreTicket, workspaceStaff, type NewTicketInput, type StaffMember } from "@/features/tickets/tickets";
+import { addMessage, createTicket, deleteTicket, eraseDeletedTickets, getTicket, restoreTicket, staffNames, ticketFiles, workspaceStaff, type NewTicketInput, type StaffMember } from "@/features/tickets/tickets";
 import { readLocalFile } from "@/lib/local-file-store";
 import { bytes, CONTENT, post, testFiles, testFileStore, upload, zipOf, type TestFiles } from "@/test/files";
 import { makeWorkspace } from "@/test/workspaces";
@@ -241,6 +242,73 @@ describe("a file's link", () => {
     expect(await fileLink(acme, files, file.id)).toBeNull();
     await restoreTicket(acme, owner, id);
     expect(await fileLink(acme, files, file.id)).not.toBeNull();
+  });
+});
+
+describe("a file's link from the Files sheet (#196)", () => {
+  const disposition = async (id: string, as?: "shown" | "download") => (await open((await fileLink(acme, files, id, as))!)).headers.get("content-disposition")!.split(";")[0];
+
+  it("shows a picture, a PDF and a video in the browser, and downloads any of them with Download", async () => {
+    const id = await makeTicket();
+    const names = ["lid.png", "invoice.pdf", "fitting.mp4", "fitting.mov", "fitting.webm"] as const;
+    await addNote(id, await Promise.all(names.map((name) => upload(files, name, CONTENT[name.split(".")[1] as keyof typeof CONTENT]))));
+    for (const file of (await messagesOf(id))[1].files) {
+      expect(await disposition(file.id, "shown"), file.name).toBe("inline");
+      expect(await disposition(file.id, "download"), file.name).toBe("attachment");
+    }
+  });
+
+  it("never shows any other type, whatever is asked", async () => {
+    const id = await makeTicket();
+    const names = ["orders.xlsx", "order.csv", "notes.txt", "lid.heic"] as const;
+    await addNote(id, await Promise.all(names.map((name) => upload(files, name, CONTENT[name.split(".")[1] as keyof typeof CONTENT]))));
+    for (const file of (await messagesOf(id))[1].files) expect(await disposition(file.id, "shown"), file.name).toBe("attachment");
+  });
+
+  it("works for 5 minutes too", async () => {
+    const id = await makeTicket([await upload(files, "invoice.pdf", CONTENT.pdf)]);
+    const link = (await fileLink(acme, files, (await messagesOf(id))[0].files[0].id, "shown"))!;
+    expect((await open(link, new Date(Date.now() + 295_000))).status).toBe(200);
+    expect((await open(link, new Date(Date.now() + 305_000))).status).toBe(403);
+  });
+});
+
+describe("a ticket's files in one place (#196)", () => {
+  const listed = async (id: string) => ticketFiles((await getTicket(acme, id))!, staffNames(staff));
+
+  it("are every message's and note's, newest first, each with its sender and time", async () => {
+    const id = await makeTicket([await upload(files, "lid.png", CONTENT.png), await upload(files, "invoice.pdf", CONTENT.pdf)]);
+    await addMessage(acme, aisha, id, { kind: "note", body: "No files here." });
+    await addNote(id, [await upload(files, "orders.xlsx", CONTENT.xlsx)]);
+    const [first, , note] = await messagesOf(id);
+
+    expect(await listed(id)).toEqual([
+      { ...note.files[0], name: "orders.xlsx", from: "Aisha Khan", at: note.at },
+      { ...first.files[0], name: "lid.png", from: "Tom Baker", at: first.at },
+      { ...first.files[1], name: "invoice.pdf", from: "Tom Baker", at: first.at },
+    ]);
+  });
+
+  it("from a CC have the CC's name, and on a reply its writer's", async () => {
+    const id = await makeTicket();
+    const [sam] = await acme.insert(customer).values({ email: "sam@example.com", name: "Sam Lee" }).returning();
+    const at = new Date(Date.now() + 60_000);
+    const [fromCc] = await acme.insert(message).values({ ticketId: id, kind: "customer", body: "Here it is.", customerId: sam.id, createdAt: at }).returning();
+    const [reply] = await acme.insert(message).values({ ticketId: id, kind: "reply", body: "Thanks.", addedBy: "u-aisha", createdAt: new Date(at.getTime() + 60_000) }).returning();
+    // Neither can have files until #197 and #198.
+    const file = { ticketId: id, type: "application/pdf", size: 10 };
+    await acme.insert(ticketFile).values([
+      { ...file, id: randomUUID(), messageId: reply.id, name: "terms.pdf" },
+      { ...file, id: randomUUID(), messageId: fromCc.id, name: "receipt.pdf" },
+    ]);
+    expect((await listed(id)).map(({ name, from }) => [name, from])).toEqual([
+      ["terms.pdf", "Aisha Khan"],
+      ["receipt.pdf", "Sam Lee"],
+    ]);
+  });
+
+  it("are none on a ticket with no files", async () => {
+    expect(await listed(await makeTicket())).toEqual([]);
   });
 });
 

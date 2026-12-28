@@ -6,8 +6,10 @@ import { DeliveryMark } from "@/components/delivery-mark";
 import { ToastCard } from "@/components/delivery-news";
 import { EmptyState } from "@/components/empty-state";
 import { FileChip, FileList, MessageFiles } from "@/components/file-chip";
+import { FilesButton } from "@/components/files-sheet";
 import {
   alertIcon,
+  backIcon,
   circledTickIcon,
   clockIcon,
   crossedEnvelopeIcon,
@@ -41,7 +43,7 @@ const deliveries = [
   ["Not emailed", null],
 ] as const;
 
-const icons = { inboxIcon, customersIcon, settingsIcon, lockIcon, clockIcon, circledTickIcon, alertIcon, crossedEnvelopeIcon, paperclipIcon, fileIcon };
+const icons = { inboxIcon, customersIcon, settingsIcon, lockIcon, clockIcon, circledTickIcon, alertIcon, crossedEnvelopeIcon, paperclipIcon, fileIcon, backIcon };
 
 export function BadgeSamples() {
   return (
@@ -104,6 +106,18 @@ export function BadgeSamples() {
       <ComponentSamples name="MessageFiles">
         <Sample caption="Not a picture">
           <MessageFiles files={[{ id: "sample", name: "invoice.pdf", size: 300 * 1024, picture: false }]} />
+        </Sample>
+      </ComponentSamples>
+      <ComponentSamples name="FilesButton">
+        <Sample caption="Opens the Files sheet">
+          <div>
+            <FilesButton
+              files={[
+                { id: "sample", name: "orders.xlsx", size: 2.4 * 1024 * 1024, picture: false, from: "Tom Baker", at: { text: "26 Dec 2026, 09:14", iso: "2026-12-26T09:14:00Z" } },
+                { id: "sample-2", name: "Invoice for the replacement lid and its delivery, December 2026.docx", size: 300 * 1024, picture: false, from: "Priya Shah", at: { text: "26 Dec 2026, 08:50", iso: "2026-12-26T08:50:00Z" } },
+              ]}
+            />
+          </div>
         </Sample>
       </ComponentSamples>
       <ComponentSamples name="CcTag">

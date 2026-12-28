@@ -22,7 +22,8 @@ import { NotSentLine } from "@/components/not-sent-line";
 import { EmptyState } from "@/components/empty-state";
 import { HeldListFocus, HeldMessageButtons } from "@/components/held-message";
 import { MessageFiles } from "@/components/file-chip";
-import { Icon, lockIcon } from "@/components/icon";
+import { FilesButton } from "@/components/files-sheet";
+import { backIcon, Icon, lockIcon } from "@/components/icon";
 import { ListMenu } from "@/components/list-menu";
 import { DeletedRow, HeldMessageRow, TicketRow } from "@/components/list-rows";
 import { NewTicket } from "@/components/new-ticket";
@@ -54,10 +55,12 @@ import {
   deletedTicket,
   getTicket,
   inboxList,
+  messageSender,
   otherTickets,
   sampleToReply,
   staffNames,
   ticketDate,
+  ticketFiles,
   ticketTime,
   workspaceStaff,
   type InboxList,
@@ -400,7 +403,7 @@ function BackToInbox({ href }: { href: string }) {
   return (
     <p className="text-sm lg:hidden">
       <Link href={href} className={`inline-flex min-h-11 items-center gap-1 ${linkClass}`}>
-        <Icon path="M15 6l-6 6 6 6" className="size-4.5" />
+        <Icon path={backIcon} className="size-4.5" />
         Back to inbox
       </Link>
     </p>
@@ -444,6 +447,7 @@ function TicketPage({
       : [...staff, { id: ticket.assigneeId, name: names(ticket.assigneeId) }];
   const came = ticket.source === "staff" ? null : CAME[ticket.source];
   const deliveries = Object.fromEntries(ticket.thread.flatMap((entry) => (entry.kind === "message" && entry.type === "reply" ? [[entry.id, entry.delivery]] : [])));
+  const files = ticketFiles(ticket, authors).map(({ at, ...file }) => ({ ...file, at: { text: ticketTime(at, timezone), iso: at.toISOString() } }));
   const undelivered = ticket.thread.findLast((entry) => entry.kind === "undelivered");
   return (
     <>
@@ -462,6 +466,7 @@ function TicketPage({
           assigneeId={ticket.assigneeId}
           assignees={assignees}
           maySpam={maySpam}
+          files={files.length > 0 && <FilesButton key={ticket.id} files={files} />}
         >
           <CustomerButton key={ticket.id} {...panel} />
         </TicketHeader>
@@ -539,7 +544,7 @@ function Message({
           </p>
         )}
         <div className="relative flex flex-wrap items-baseline gap-x-2">
-          <span className="text-sm font-semibold text-ink">{entry.type === "customer" ? (entry.cc ?? customer) : authors(entry.addedBy)}</span>
+          <span className="text-sm font-semibold text-ink">{messageSender(entry, customer, authors)}</span>
           {entry.cc !== null && <CcTag />}
           <time dateTime={entry.at.toISOString()} className="text-[13px] text-muted">
             {ticketTime(entry.at, timezone)}

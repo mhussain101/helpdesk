@@ -10,7 +10,7 @@ import { linkClass } from "./ui";
 const chip = "relative flex h-9 max-w-full min-w-0 items-center gap-1.5 rounded-[10px] border border-field-border px-2.5 text-[13px] leading-none text-ink max-md:h-11";
 
 /** A name that is too long for its place is cut off in the middle, so that its end still says what it is. Screen readers get it whole. */
-function FileName({ name }: { name: string }) {
+export function FileName({ name }: { name: string }) {
   const end = name.length > 20 ? name.slice(-10) : "";
   return (
     <>
