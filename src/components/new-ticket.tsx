@@ -3,11 +3,13 @@
 // side sheet it opens, full screen on a phone. Customer email, with "Known customer: Priya Shah" or, for a new one, a
 // Customer name field; Subject; the Customer's message; Priority and Assignee side by side. Escape, Close and Cancel
 // shut it and save nothing. After creating, the sheet shuts and the ticket opens. On a customer's page (#85) the button
-// is an outline one, and the form opens with their email filled in and recognised.
+// is an outline one, and the form opens with their email filled in and recognised. Files (#195) go on the customer's message.
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { createTicketAction, type NewTicketState } from "@/features/tickets/actions";
 import { PRIORITY_LABELS } from "@/features/tickets/labels";
+import { newTicketValues } from "@/features/tickets/new-ticket-values";
+import { AttachButton, AttachedFiles, useAttachments, useFileDrop } from "./attachments";
 import { knownCustomerLine, useKnownCustomer } from "./known-customer";
 import { closeSheetOf, SideSheet } from "./side-sheet";
 import { Field, SelectField, TextAreaField } from "./fields";
@@ -48,12 +50,22 @@ export function NewTicket(props: NewTicketProps) {
 function NewTicketForm({ staff, you, customer }: NewTicketProps) {
   // The page behind has fields of these names too: these need IDs of their own.
   const formId = useId();
-  const [state, formAction, pending] = useActionState(createTicketAction, {
+  const attachments = useAttachments();
+  const attachButton = useRef<HTMLButtonElement>(null);
+  const create = async (prev: NewTicketState, formData: FormData): Promise<NewTicketState> => {
+    const files = await attachments.ready();
+    if (!files) return { values: newTicketValues(formData), fieldErrors: {} };
+    const next = await createTicketAction(prev, formData, files);
+    if (next.fileErrors) attachments.refuse(next.fileErrors);
+    return next;
+  };
+  const [state, formAction, pending] = useActionState(create, {
     values: { email: customer?.email ?? "", name: "", subject: "", message: "", priority: "normal", assignee: you.id },
     fieldErrors: {},
   } satisfies NewTicketState);
   const [email, setEmail] = useState(state.values.email);
   const known = useKnownCustomer(email, customer);
+  const drop = useFileDrop(attachments, pending);
   const form = useRef<HTMLFormElement>(null);
   const router = useRouter();
 
@@ -67,8 +79,8 @@ function NewTicketForm({ staff, you, customer }: NewTicketProps) {
   }, [state, router]);
 
   return (
-    <form ref={form} action={formAction} noValidate className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-1 flex-col gap-4.5 overflow-y-auto px-6 py-5">
+    <form ref={form} action={formAction} {...drop.form} noValidate className="flex min-h-0 flex-1 flex-col">
+      <div className="relative flex flex-1 flex-col gap-4.5 overflow-y-auto px-6 py-5">
         <Field
           label="Customer email"
           id={`${formId}-email`}
@@ -77,6 +89,7 @@ function NewTicketForm({ staff, you, customer }: NewTicketProps) {
           inputMode="email"
           autoComplete="off"
           required
+          readOnly={pending}
           defaultValue={state.values.email}
           onChange={(event) => setEmail(event.currentTarget.value)}
           hint={knownCustomerLine(known, "New customer: they're added when you create the ticket.")}
@@ -91,6 +104,7 @@ function NewTicketForm({ staff, you, customer }: NewTicketProps) {
             name="name"
             autoComplete="off"
             required
+            readOnly={pending}
             defaultValue={state.values.name}
             error={state.fieldErrors.name}
           />
@@ -101,6 +115,7 @@ function NewTicketForm({ staff, you, customer }: NewTicketProps) {
           name="subject"
           autoComplete="off"
           required
+          readOnly={pending}
           defaultValue={state.values.subject}
           error={state.fieldErrors.subject}
         />
@@ -112,12 +127,20 @@ function NewTicketForm({ staff, you, customer }: NewTicketProps) {
           defaultValue={state.values.message}
           hint={`In their words. It shows as their message, marked "Added by ${you.name}".`}
           error={state.fieldErrors.message}
+          readOnly={pending}
+          dropping={drop.dropping}
+          onPaste={drop.paste}
         />
+        <div className="-mt-2 flex flex-col gap-2">
+          <AttachButton attachments={attachments} button={attachButton} saving={pending} className="-ml-2 self-start" />
+          <AttachedFiles attachments={attachments} button={attachButton} saving={pending} />
+        </div>
         <div className="grid grid-cols-1 gap-4.5 sm:grid-cols-2 sm:gap-3">
           <SelectField
             label="Priority"
             id={`${formId}-priority`}
             name="priority"
+            disabled={pending}
             defaultValue={state.values.priority}
             options={Object.entries(PRIORITY_LABELS).map(([value, label]) => ({ value, label }))}
           />
@@ -125,6 +148,7 @@ function NewTicketForm({ staff, you, customer }: NewTicketProps) {
             label="Assignee"
             id={`${formId}-assignee`}
             name="assignee"
+            disabled={pending}
             defaultValue={state.values.assignee}
             options={[{ value: "", label: "Unassigned" }, ...staff.map((s) => ({ value: s.id, label: s.name }))]}
           />

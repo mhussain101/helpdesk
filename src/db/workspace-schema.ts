@@ -304,6 +304,32 @@ export const message = pgTable(
   ],
 );
 
+// The files attached to a ticket's messages (#195, TKT-04). The files themselves are in the private store of the workspace's
+// data region (src/lib/file-store.ts), in their ticket's own folder; features/files says where. A row is written only once
+// the stored file has been checked, and the daily job deletes the file before the ticket's rows go.
+export const ticketFile = pgTable(
+  "ticket_file",
+  {
+    id: uuid("id").primaryKey(),
+    ticketId: uuid("ticket_id")
+      .notNull()
+      .references(() => ticket.id, { onDelete: "cascade" }),
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => message.id, { onDelete: "cascade" }),
+    /** As its sender named it, such as lid-photo.jpg. */
+    name: text("name").notNull(),
+    /** Its content type, one of those allowed (features/files/file-rules.ts). */
+    type: text("type").notNull(),
+    /** In bytes, as the store has it. */
+    size: integer("size").notNull(),
+    /** The order they are shown in. */
+    seq: integer("seq").generatedAlwaysAsIdentity().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("ticket_file_ticket_id_idx").on(t.ticketId), index("ticket_file_message_id_idx").on(t.messageId)],
+);
+
 /**
  * Why a message is held (EML-04). "unconfirmed": a web form request whose sender hasn't opened the emailed link yet. The
  * rest are an email's (#150), of which it has the first that applies, in this order; a request has "suspended_customer" too

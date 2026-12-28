@@ -6,6 +6,7 @@ import { createPgliteMainDb, type MainDb } from "@/db/client";
 import { customer, message, ticket, ticketCounter, ticketEvent } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
 import { makeWorkspace } from "@/test/workspaces";
+import { testFiles } from "@/test/files";
 import {
   addMessage,
   changeCustomer,
@@ -770,9 +771,9 @@ describe("deleting and restoring a ticket (#92)", () => {
     await addMessage(acme, aisha, gone.id, { kind: "note", body: "Check the depot." });
     const kept = await create(acme);
     await deleteTicket(acme, owner, gone.id);
-    expect(await eraseDeletedTickets(acme, days(29))).toBe(0);
-    expect(await eraseDeletedTickets(acme, days(30))).toBe(1);
-    expect(await eraseDeletedTickets(acme, days(30))).toBe(0);
+    expect(await eraseDeletedTickets(acme, testFiles("w-acme"), days(29))).toBe(0);
+    expect(await eraseDeletedTickets(acme, testFiles("w-acme"), days(30))).toBe(1);
+    expect(await eraseDeletedTickets(acme, testFiles("w-acme"), days(30))).toBe(0);
 
     expect((await acme.select().from(ticket)).map((t) => t.id)).toEqual([kept.id]);
     expect((await acme.select().from(message)).map((m) => m.ticketId)).toEqual([kept.id]);
@@ -785,7 +786,7 @@ describe("deleting and restoring a ticket (#92)", () => {
     await create(acme);
     const { id } = await create(acme);
     await deleteTicket(acme, owner, id);
-    expect(await eraseDeletedTickets(acme, days(30))).toBe(1);
+    expect(await eraseDeletedTickets(acme, testFiles("w-acme"), days(30))).toBe(1);
     expect((await create(acme)).number).toBe(3);
   });
 

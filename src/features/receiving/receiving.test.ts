@@ -22,6 +22,7 @@ import {
 import { sendReceipt, sendReply } from "@/features/workspace-mail/workspace-mail";
 import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
 import { makeWorkspace } from "@/test/workspaces";
+import { testFiles } from "@/test/files";
 import { receiveEmail } from "./receiving";
 
 let main: MainDb;
@@ -50,7 +51,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   for (const db of [acme, bolt]) {
-    await db.execute(sql`truncate ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
+    await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
   }
   mails = [];
 });
@@ -299,7 +300,7 @@ const setStatus = async (number: number, status: string) =>
 
 /** Priya's public reply, emailed to the ticket's customer: the email's Message-ID. */
 async function priyaReplies(number: number, status = "pending"): Promise<string> {
-  const result = await addMessage(acme, priya, (await open(number)).id, { kind: "reply", body: "Is this the right address?", status }, start);
+  const result = await addMessage(acme, priya, (await open(number)).id, { kind: "reply", body: "Is this the right address?", status }, { now: start });
   if (!result.ok || !result.email) throw new Error("not emailed");
   await sendReply({ db: acme, workspace: { name: "Acme", slug: "acme", region: "eu", senderName: null, poweredByOnEmails: true }, mailer }, result.email);
   return mails.at(-1)!.headers!["Message-ID"];
@@ -449,7 +450,7 @@ describe("a reply that can't join the ticket it answers", () => {
     const gone = { kind: "in_reply_to", ticket: { number: 1, id: null } };
     const { id: second } = await open(2);
     expect((await getTicket(acme, second, later))!.thread.at(-1)).toMatchObject(gone);
-    await eraseDeletedTickets(acme, later);
+    await eraseDeletedTickets(acme, testFiles("w-acme"), later);
     expect((await getTicket(acme, second))!.thread.at(-1)).toMatchObject(gone);
   });
 

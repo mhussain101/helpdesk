@@ -1478,6 +1478,14 @@ support addresses `support@acme.com` and `billing@acme.com`), the owner Priya Sh
   type of file isn't allowed.", "unboxing.mov wasn't attached: it's over 50 MB.", "You can attach at most 10 files to
   one message.", "lid-photo.jpg couldn't be uploaded. Try again.", "Your helpdesk's 1 GB of file storage is full, so
   files can't be attached."
+- **Attaching files, decided before building** *(owner, 28 Dec, #195)*: a message with files still needs its text. "Add note" or
+  "Create ticket" pressed during an upload waits for it, with the button's usual busy words; if that upload fails nothing is
+  added and the text stays. Until replies take files (#197), "Attach files" and a note's files are out of sight while Reply is
+  chosen, and kept for the note; a file dropped or pasted there does nothing. Choosing 12 files attaches the first 10 and shows
+  the error about 10. A file that is empty, or isn't what its name says, gets "… that type of file isn't allowed." Each refused
+  file has its own line. A file whose upload fails goes from the row; trying again means choosing it again. Sizes read "1 KB" (the
+  least), "300 KB", "2.4 MB", "2 MB", "18 MB". Screen readers hear a list named "Files", and "lid-photo.jpg attached" when an
+  upload finishes.
 - **A reply whose files are over 20 MB together**. Under the reply box: "These files are over 20 MB together, so
   Tom Baker gets links to them, not attachments. The links work for 30 days." The reply's toast and details (#250): "Emailed to
   tom@example.com, with its files as links". In the email, under the sign-off: the heading "Files", each file's name

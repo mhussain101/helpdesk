@@ -11,6 +11,7 @@ import { addMessage, changeCustomer, eraseDeletedTickets, deleteTicket, getTicke
 import { emailsUsedToday, sendReceipt } from "@/features/workspace-mail/workspace-mail";
 import type { Mail } from "@/lib/mailer";
 import { makeWorkspace } from "@/test/workspaces";
+import { testFiles } from "@/test/files";
 import type { BotCheckResult } from "./bot-check";
 import { asksForPhone, confirmRequest, saveRequestPhone, sendLateConfirmEmails, sendRequest, type RequestDeps, type Submission } from "./requests";
 
@@ -45,7 +46,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   for (const db of [acme, bolt]) {
-    await db.execute(sql`truncate ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
+    await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
   }
   await regionDb.delete(webFormSendByIp);
   mails = [];
@@ -366,7 +367,7 @@ describe("the limit of 200 automatic emails a day", () => {
     expect(await open(second, noon)).toMatchObject({ state: "sent", number: 2, receipt: null });
     expect(mails).toHaveLength(3);
     const [{ id }] = await tickets();
-    expect(await addMessage(acme, { staffId: "u-aisha" }, id, { kind: "reply", body: "Hi", status: "open" }, noon)).toMatchObject({ ok: true, email: { attempt: 1 } });
+    expect(await addMessage(acme, { staffId: "u-aisha" }, id, { kind: "reply", body: "Hi", status: "open" }, { now: noon })).toMatchObject({ ok: true, email: { attempt: 1 } });
     expect(await emailsUsedToday(acme, noon)).toBe(1);
   });
 
@@ -459,7 +460,7 @@ describe("opening the link", () => {
     await open(token);
     await deleteTicket(acme, { staffId: "u-aisha", role: "owner" }, (await tickets())[0].id);
     expect(await open(token)).toEqual({ state: "already", number: 1 });
-    expect(await eraseDeletedTickets(acme, new Date(Date.now() + 31 * DAY))).toBe(1);
+    expect(await eraseDeletedTickets(acme, testFiles("w-acme"), new Date(Date.now() + 31 * DAY))).toBe(1);
     expect(await acme.select().from(heldMessage)).toEqual([]);
   });
 });
@@ -491,7 +492,7 @@ describe("the ticket", () => {
     expect(await emailsUsedToday(acme, now)).toBe(0);
     expect(await emailsUsedToday(acme, after(MINUTE))).toBe(0);
     const [{ id }] = await tickets();
-    const added = await addMessage(acme, { staffId: "u-aisha" }, id, { kind: "reply", body: "On its way", status: "open" }, now);
+    const added = await addMessage(acme, { staffId: "u-aisha" }, id, { kind: "reply", body: "On its way", status: "open" }, { now });
     expect(added).toMatchObject({ ok: true, email: { attempt: 1 } });
     expect(await emailsUsedToday(acme, now)).toBe(1);
   });

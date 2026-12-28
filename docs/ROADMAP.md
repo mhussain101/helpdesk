@@ -123,7 +123,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] #192 CCs: add and remove them in the reply box, and a reply goes to everyone (TKT-05, §1k, §1l). *After #191, #185, #250.*
 - [ ] #193 People copied in on an email become CCs, and a CC's reply joins the ticket (TKT-05, EML-01, EML-02, §1l). *After #192.*
 - [ ] #194 Change customer: keep the old customer as a CC (TKT-05, §1l). *After #192.*
-- [ ] #195 Attach files to an internal note or a new ticket, and open them on the ticket (TKT-04, §1h, §1k, §1l, ADR-0008). *After #191.* *Owner: on the two stores, add the rule that lets the app's pages upload to them, and give the access key the right to their files folder. The PR's guide has each step.*
+- [ ] #195 Attach files to an internal note or a new ticket, and open them on the ticket (TKT-04, §1h, §1k, §1l, ADR-0008). *After #191.* *Owner: on the two stores, add the rule that lets the app's pages upload to them, and give the access key the right to their files folder; then set `AMAZON_ACCOUNT_ID` for Production, so that files work on the live site too. Guide: `docs/runbooks/195-amazon-files.md`.*
 - [ ] #196 The Files sheet: every file on a ticket in one place (TKT-04, §1l). *After #195.*
 - [ ] #197 Files on a reply: the customer gets attachments, or links over 20 MB (TKT-04, EML-03, §1l). *After #195, #192.*
 - [ ] #198 Files on a customer's email are attached to their message (TKT-04, EML-01, EML-02, §1k, §1l). *After #195.*

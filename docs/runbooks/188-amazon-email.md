@@ -13,8 +13,8 @@ For the owner, once, as the first step of #191. About five minutes. Why Amazon:
 - **Approval to email anyone**, in both regions.
 - **The access key**, of the user `chatnow-app`. Its policy `chatnow-send-email` allows `ses:SendEmail` from `accounts@chatnow.help` and
   from any address at the two mail domains, and from nowhere else (a condition on `ses:FromAddress`).
-- **Vercel**: `AMAZON_ACCESS_KEY_ID` and `AMAZON_SECRET_ACCESS_KEY`, for Production and all of Preview. They do nothing until
-  `MAIL_SERVICE` is `amazon`.
+- **Vercel**: `AMAZON_ACCESS_KEY_ID` and `AMAZON_SECRET_ACCESS_KEY`, for Production and all of Preview. No email goes through them
+  until `MAIL_SERVICE` is `amazon`; files on tickets use them on the live site too ([#195's guide](195-amazon-files.md)).
 
 ## 1. Vercel, for the preview of #191's PR only
 

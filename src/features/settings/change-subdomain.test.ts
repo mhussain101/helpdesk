@@ -16,6 +16,7 @@ import { type Auth } from "@/lib/auth";
 import type { Mail, Mailer } from "@/lib/mailer";
 import { verifiedOwner } from "@/test/workspaces";
 import { memoryRegionDbs } from "@/test/region-dbs";
+import { testFileStore } from "@/test/files";
 import { changeSubdomain, newSubdomainError, sendSubdomainChanged, subdomainChangeableOn, type ChangeSubdomainInput } from "./change-subdomain";
 
 type Asking = Parameters<typeof changeSubdomain>[1];
@@ -268,10 +269,10 @@ describe("the old subdomain", () => {
   it("is released by the daily job after 90 days", async () => {
     await change();
     day(89.9);
-    expect(await runDailyCleanup({ regionDbs, main, workspaces })).toMatchObject({ releasedSubdomains: 0 });
+    expect(await runDailyCleanup({ regionDbs, main, workspaces, store: testFileStore() })).toMatchObject({ releasedSubdomains: 0 });
     day(90);
-    expect(await runDailyCleanup({ regionDbs, main, workspaces })).toMatchObject({ releasedSubdomains: 1 });
-    expect(await runDailyCleanup({ regionDbs, main, workspaces })).toMatchObject({ releasedSubdomains: 0 });
+    expect(await runDailyCleanup({ regionDbs, main, workspaces, store: testFileStore() })).toMatchObject({ releasedSubdomains: 1 });
+    expect(await runDailyCleanup({ regionDbs, main, workspaces, store: testFileStore() })).toMatchObject({ releasedSubdomains: 0 });
   });
 });
 

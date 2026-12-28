@@ -744,12 +744,13 @@ https://claude.ai/artifact/DYabQk6MrVGWcdDi9a8Smr. The words on these screens ar
 
 - **Attach files** is a text button in `accent-text` with a paperclip, 36 px, at the left of the reply box's bottom
   row, before the line under the box. Files can also be dropped on the box, and a picture pasted into it. The same
-  button sits under the message on New ticket and on an internal note.
+  button sits under the message on New ticket and on an internal note. While files are dragged over the box it has its focus
+  ring. Until #197 a reply has no Attach files: the button and the chosen files show on an internal note only.
 - **A chosen file** is a **file chip** in a wrapping row between the text box and the bottom row: 36 px high, 10 px
   corners, a 1 px `field-border` edge, a file icon, the name in 13 px semibold (cut off in the middle when long),
   the size in `muted`, and a remove button with an X ("Remove lid-photo.jpg"). While it uploads the chip has a
   dashed edge, a clock and "Uploading lid-photo.jpg" in `muted`. An error about a file is a field error under the
-  row.
+  row, one line for each file. On New ticket the row is under the button. On a phone a chip is 44 px high.
 - **The over-20 MB notice** is the info icon and its sentence in 13 px `muted` under the row of chips. It never
   stops the reply.
 - **In a message**, files sit under the text and above the line of a reply that wasn't sent, in one wrapping row, 8 px apart.

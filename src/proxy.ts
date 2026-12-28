@@ -14,6 +14,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Not for static files, images or /api/auth, which sets its own cookies.
-  matcher: ["/((?!api/auth|_next/static|_next/image|flags/|favicon.ico).*)"],
+  // Not for static files, images, /api/auth, which sets its own cookies, or /api/file-store, whose uploads are bigger than
+  // what a proxy lets through.
+  matcher: ["/((?!api/auth|api/file-store|_next/static|_next/image|flags/|favicon.ico).*)"],
 };
