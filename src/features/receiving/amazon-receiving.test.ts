@@ -155,7 +155,7 @@ describe("a bounce that Amazon tells of", () => {
   it("changes nothing when it isn't for good, or isn't of an email we sent", async () => {
     const id = await replied();
     const before = await getTicket(acme, id);
-    expect((await comesBack({ type: "Transient", subType: "MailboxFull" })).state).toBe("ignored");
+    expect((await comesBack({ type: "Transient", subType: "MailboxFull" })).state).toBe("undelivered-now");
     const call = await comesBack({ id: "someone-elses" });
     if (call.state !== "undelivered") throw new Error(call.state);
     expect(await receiveBounce({ main, workspaces }, call.email)).toBeNull();

@@ -21,6 +21,8 @@ const pillShape = "inline-flex items-center justify-center rounded-full leading-
 const pillSizes = {
   /** 50 px: sign-up and the other single-card pages, and a side sheet's own buttons. */
   page: "h-12.5 px-6 text-base",
+  /** 44 px: a button among a page's fields, such as Choose files. */
+  field: "h-11 px-5 text-base",
   /** 40 px, 44 px on a phone: the app's main button. */
   app: "h-10 px-5 text-sm max-md:h-11",
   /** 36 px, 44 px on a phone: list and pane headers, Previous and Next. */

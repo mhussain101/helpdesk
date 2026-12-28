@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type 
 import { checkUploadAction, startUploadAction } from "@/features/files/actions";
 import type { Chosen, FileRefusal } from "@/features/files/files";
 import { FILES_MAX, notUploaded, refusal, TOO_MANY_FILES } from "@/features/files/file-rules";
+import { postFile } from "@/features/files/post-file";
 import { FieldError } from "./fields";
 import { FileChip, FileList } from "./file-chip";
 import { Icon, paperclipIcon } from "./icon";
@@ -20,12 +21,7 @@ async function uploadFile(file: File, signal: AbortSignal): Promise<{ ok: true; 
   try {
     const target = await startUploadAction({ name: file.name, size: file.size });
     if (!target.ok) return target;
-    const form = new FormData();
-    for (const [name, value] of Object.entries(target.fields)) form.append(name, value);
-    // Last: Amazon ignores what comes after the file.
-    form.append("file", file);
-    const { ok } = await fetch(target.url, { method: "POST", body: form, signal });
-    if (!ok) return { ok: false, error: notUploaded(file.name) };
+    if (!(await postFile(target, file, signal))) return { ok: false, error: notUploaded(file.name) };
     const checked = await checkUploadAction({ uploadId: target.uploadId, name: file.name });
     return checked.ok ? { ok: true, uploadId: target.uploadId } : checked;
   } catch {

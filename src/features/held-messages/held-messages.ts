@@ -97,7 +97,7 @@ export async function heldList(db: WorkspaceDb, by: By, page: string | undefined
   };
 }
 
-/** byEmail: it came by email, not from the web form. files, leftOut: an email's (#198); nothing opens them until it is a ticket. */
+/** byEmail: it came by email, not from the web form. files: its own (#198, #199), which nothing opens until it is a ticket. leftOut: an email's. */
 export type OpenHeldMessage = HeldRow & { body: string; byEmail: boolean; files: { name: string; size: number }[]; leftOut: LeftOut[] };
 
 export type OpenHeldResult =
@@ -128,25 +128,25 @@ export async function openHeldMessage(db: WorkspaceDb, by: By, id: string, now =
  * An email (#150) can join the ticket it answers instead, and never gets a receipt.
  * Call it in a transaction that has the message's row locked (lockHeld), so it makes one ticket at most. suspended:
  * whether its sender is a suspended customer, who is emailed nothing (#186). receipt: null then, and past the day's
- * limit (#145). files: where an email's are, in storingFiles; null for a web form request, which has none. news: to email the other staff (sendTicketNews, #154).
+ * limit (#145). files: where its own are (#198, #199), in storingFiles. news: to email the other staff (sendTicketNews, #154).
  */
 export async function ticketFromHeld(
   tx: Pick<WorkspaceDb, "select" | "insert" | "update" | "$count" | "execute">,
   held: typeof heldMessage.$inferSelect,
-  { files, now, suspended, madeBy = null }: { files: FileDeps | null; now: Date; suspended: boolean; madeBy?: string | null },
+  { files, now, suspended, madeBy = null }: { files: FileDeps; now: Date; suspended: boolean; madeBy?: string | null },
 ): Promise<{ ticketId: string; number: number; receipt: EmailToSend | null; news: TicketNews }> {
   if (held.email) {
-    if (!files) throw new Error("A held email's files need the file store.");
     const { id: ticketId, number, messageId, news } = await placeHeldEmail(tx, held.email, now, madeBy);
     await copyHeldFiles(tx, files, held.id, { ticketId, messageId });
     await tx.update(heldMessage).set({ ticketId }).where(eq(heldMessage.id, held.id));
     return { ticketId, number, receipt: null, news };
   }
-  const { id: ticketId, number } = await ticketFromRequest(
+  const { id: ticketId, number, messageId } = await ticketFromRequest(
     tx,
     { email: held.senderEmail, name: held.senderName, subject: held.subject, body: held.body },
     madeBy,
   );
+  await copyHeldFiles(tx, files, held.id, { ticketId, messageId });
   await tx.update(heldMessage).set({ ticketId }).where(eq(heldMessage.id, held.id));
   const receipt = suspended ? null : await recordAutomaticEmail(tx, { ticketId, to: held.senderEmail }, now);
   return { ticketId, number, receipt, news: { kind: "new_ticket", ticketId, by: madeBy } };

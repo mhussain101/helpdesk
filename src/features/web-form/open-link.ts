@@ -4,6 +4,7 @@ import { cache } from "react";
 import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
 import { sendReceipt } from "@/features/workspace-mail/workspace-mail";
 import { requirePublicWorkspace } from "@/features/workspaces/public-workspace";
+import { createFileStore } from "@/lib/file-store";
 import { createMailer } from "@/lib/mailer";
 import { asksForPhone, confirmRequest } from "./requests";
 
@@ -13,7 +14,7 @@ import { asksForPhone, confirmRequest } from "./requests";
  */
 export const openLink = cache(async (token: string) => {
   const { workspace, db } = await requirePublicWorkspace();
-  const result = await confirmRequest(db, token);
+  const result = await confirmRequest(db, { store: createFileStore(), workspace }, token);
   const receipt = result.state === "sent" ? result.receipt : null;
   if (receipt) after(() => sendReceipt({ db, workspace, mailer: createMailer() }, receipt));
   sendNewsAfterwards({ db, workspace }, result.state === "sent" ? result.news : null);

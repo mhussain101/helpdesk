@@ -238,6 +238,40 @@ test("a new owner who mistyped their email can change it on the holding page and
   await expectInboxOf(page, "Smoke Test Co");
 });
 
+test("a sign-up email that bounces says so on the open page, until the address is changed", { tag: "@TC-274-01" }, async ({ page, browser }) => {
+  test.setTimeout(60_000);
+  const stamp = Date.now();
+  const wrong = `bounces-${stamp}@example.com`;
+  const right = `arrives-${stamp}@example.com`;
+  await signUp(page, wrong);
+  await linkFor(wrong);
+
+  // What the mail service does when it can't be delivered.
+  const other = await (await browser.newContext()).newPage();
+  await other.goto("/test-email");
+  await other.getByLabel("Email address of the sign-up").fill(wrong);
+  await other.getByRole("button", { name: "Bounce the sign-up email" }).click();
+  await expect(other.getByText(`The sign-up email to ${wrong} couldn't be delivered.`)).toBeVisible();
+
+  // By itself, without a reload.
+  const notice = page.getByRole("alert").filter({ hasText: `Our email to ${wrong} couldn't be delivered. Check the address is right, or use a different one.` });
+  await expect(notice).toBeVisible({ timeout: 20_000 });
+  await expect(shown(page, "The link works for 24 hours.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Send the email again" })).toBeVisible();
+
+  // Nobody else is told.
+  await other.goto(`/check-email?email=${encodeURIComponent(wrong)}`);
+  await expect(other.getByRole("link", { name: "Sign in to continue" })).toBeVisible();
+  await expect(other.getByText("couldn't be delivered")).toHaveCount(0);
+
+  await page.getByRole("link", { name: "Change email address" }).click();
+  await page.getByLabel("Email address").fill(right);
+  await page.getByRole("button", { name: "Save and send email" }).click();
+  await expect(shown(page, right)).toBeVisible();
+  await expect(shown(page, "The link works for 24 hours.")).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});
+
 test("one email signs up for two workspaces before verifying either, and each is its own", { tag: ["@TC-216-01", "@TC-76-02"] }, async ({
   page,
   browser,

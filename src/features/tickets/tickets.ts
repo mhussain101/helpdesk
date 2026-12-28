@@ -220,7 +220,7 @@ export async function ticketFromRequest(
   tx: Writing,
   request: { email: string; name: string; subject: string; body: string },
   madeBy: string | null = null,
-): Promise<{ id: string; number: number }> {
+): Promise<{ id: string; number: number; messageId: string }> {
   const customerId = await customerFor(tx, request.email, request.name);
   await fillName(tx, emailOf(request.email), request.name);
   const made = await insertTicket(

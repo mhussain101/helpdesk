@@ -111,7 +111,7 @@ describe("the Held list", () => {
 
   it("loses a request once its sender confirms it", async () => {
     const { token } = await hold();
-    await confirmRequest(acme, token, now);
+    await confirmRequest(acme, files, token, now);
     expect(await heldList(acme, priya, undefined, now)).toMatchObject({ rows: [], total: 0, from: 0, to: 0 });
   });
 
@@ -163,7 +163,7 @@ describe("opening a held message", () => {
     expect(await openHeldMessage(bolt, priya, id, now)).toEqual({ state: "gone" });
     expect(await openHeldMessage(acme, priya, id, after(7 * DAY))).toEqual({ state: "gone" });
     expect(await openHeldMessage(acme, priya, "nonsense", now)).toEqual({ state: "gone" });
-    await confirmRequest(acme, token, now);
+    await confirmRequest(acme, files, token, now);
     expect(await openHeldMessage(acme, priya, id, now)).toEqual({ state: "ticket", ticketId: (await tickets())[0].id });
     const other = await hold({}, after(MINUTE));
     await deleteHeldMessage(acme, files, priya, other.id, now);
@@ -198,7 +198,7 @@ describe("Make a ticket", () => {
 
     // It leaves the list, and its sender's link says so and makes nothing.
     expect((await heldList(acme, priya, undefined, now))!.total).toBe(0);
-    expect(await confirmRequest(acme, token, now)).toEqual({ state: "already", number: 1 });
+    expect(await confirmRequest(acme, files, token, now)).toEqual({ state: "already", number: 1 });
     expect(await tickets()).toHaveLength(1);
   });
 
@@ -207,7 +207,7 @@ describe("Make a ticket", () => {
     const [one, two] = await Promise.all([
       ticketFromHeldMessage(acme, files, priya, id, now),
       ticketFromHeldMessage(acme, files, priya, id, now),
-      confirmRequest(acme, token, now),
+      confirmRequest(acme, files, token, now),
     ]);
     const [{ id: ticketId }, ...others] = await tickets();
     expect(others).toEqual([]);
@@ -235,18 +235,18 @@ describe("Delete", () => {
     const other = await hold({ subject: "Refund" }, after(MINUTE));
     expect(await deleteHeldMessage(acme, files, priya, id, now)).toEqual({ ok: true, ticketId: null });
     expect((await held()).map((row) => row.id)).toEqual([other.id]);
-    expect(await confirmRequest(acme, token, now)).toEqual({ state: "gone" });
+    expect(await confirmRequest(acme, files, token, now)).toEqual({ state: "gone" });
     expect(await deleteHeldMessage(acme, files, priya, id, now)).toEqual({ ok: true, ticketId: null });
   });
 
   it("deletes nothing once the message is a ticket, and gives the ticket, even one deleted since", async () => {
     const { id, token } = await hold();
-    await confirmRequest(acme, token, now);
+    await confirmRequest(acme, files, token, now);
     const [{ id: ticketId }] = await tickets();
     expect(await deleteHeldMessage(acme, files, priya, id, now)).toEqual({ ok: true, ticketId });
     await deleteTicket(acme, priya, ticketId);
     expect(await deleteHeldMessage(acme, files, priya, id, now)).toEqual({ ok: true, ticketId });
-    expect(await confirmRequest(acme, token, now)).toEqual({ state: "already", number: 1 });
+    expect(await confirmRequest(acme, files, token, now)).toEqual({ state: "already", number: 1 });
   });
 
   it("doesn't free the 3 confirm emails an address gets in 24 hours", async () => {
@@ -296,7 +296,7 @@ describe("the daily job", () => {
 
   it("forgets a request that became a ticket after its 7 days too, and keeps the ticket", async () => {
     const { token } = await hold();
-    await confirmRequest(acme, token, now);
+    await confirmRequest(acme, files, token, now);
     expect(await deleteExpiredHeldMessages(acme, files, after(7 * DAY))).toBe(1);
     expect(await held()).toEqual([]);
     expect(await tickets()).toHaveLength(1);

@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { AuthCard, ButtonLink, linkClass, TextLink } from "@/components/ui";
+import { AuthCard, ButtonLink, linkClass, Notice, TextLink } from "@/components/ui";
 import { signOutAction } from "@/features/auth/actions";
-import { changeEmailOfferForRequest, holdingPageForRequest, resendStatusForRequest } from "@/features/auth/current-user";
+import { changeEmailOfferForRequest, emailBouncedForRequest, holdingPageForRequest, resendStatusForRequest } from "@/features/auth/current-user";
 import { supportEmail } from "@/features/auth/support-email";
+import { BounceWatch } from "./bounce-watch";
 import { ResendButton } from "./resend-button";
 
 export const metadata: Metadata = { title: "Check your email · ChatNow" };
@@ -24,15 +25,29 @@ async function CheckEmail({ searchParams }: { searchParams: Promise<{ email?: st
   // Offered only to the person the email is for: signed in, or in the browser that signed up.
   const resend = view.action === "sign-out" ? await resendStatusForRequest() : null;
   const change = view.action === "sign-out" ? await changeEmailOfferForRequest() : null;
+  // Said to nobody else, as it is news of someone's email (#274).
+  const bounced = view.action === "sign-out" && (await emailBouncedForRequest());
   // For everyone on this page, signed in or not (D82). Read per request, so a new SUPPORT_EMAIL needs no new build.
   const support = supportEmail();
   return (
     <AuthCard title="Check your email">
-      <p className="mb-1">We sent a link to</p>
-      <p className="mb-4 font-semibold break-all">{view.email}</p>
-      <p className="mb-6 text-muted">The link works for 24 hours.</p>
-      {resend && (
+      {bounced ? (
+        <Notice tone="danger" role="alert">
+          Our email to <span className="font-semibold break-all">{view.email}</span> couldn&apos;t be delivered.
+          {change?.state === "offered" && " Check the address is right, or use a different one."}
+        </Notice>
+      ) : (
+        <>
+          <p className="mb-1">We sent a link to</p>
+          <p className="mb-4 font-semibold break-all">{view.email}</p>
+          <p className="mb-6 text-muted">The link works for 24 hours.</p>
+        </>
+      )}
+      {resend && !bounced && <BounceWatch key={resend.state === "wait" ? resend.until.toISOString() : ""} />}
+      {/* After a bounce the 3-emails line goes: it says to look in the spam folder. */}
+      {resend && !(bounced && resend.state === "limit") && (
         <ResendButton
+          bounced={bounced}
           initial={resend.state === "wait" ? { state: "wait", until: resend.until.toISOString() } : { state: resend.state }}
         />
       )}
