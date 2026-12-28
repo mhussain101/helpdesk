@@ -40,7 +40,10 @@ On the Hobby plan only the version just before the live one can come back.
    This also turns automatic releases back on.
 4. Run the smoke test again (step 5 above) and close the issue.
 
-## If the smoke test says a new version isn't live
+## If an issue says a new version isn't live
+
+The smoke test opens it when CI failed on `main`, or when the version isn't live after 15 minutes. The version before it is still
+live, so there is nothing to roll back.
 
 1. Vercel → `helpdesk` → Deployments: open the newest Production one.
 2. **Error**: the build or a migration failed, and the previous version is still live. Give Claude the last lines of the build log.

@@ -118,8 +118,10 @@ Sheet: [Helpdesk — test scripts & results](https://docs.google.com/spreadsheet
   ([ADR 0012](adr/0012-production-needs-less-watching.md)). This is free because the repository is public. Only you merge a
   batch into `main`.
 - A new version goes live only once `checks` passes on `main`. Then a smoke test opens the live site and files an issue,
-  assigned to you, if something is wrong. Going back a version: [the runbook](runbooks/rollback.md).
+  assigned to you, if something is wrong. It files one too if `checks` fails on `main`. Going back a version: [the runbook](runbooks/rollback.md).
 - Database changes must work with the previous version too, so going back is safe.
+- Strangers can read this repository but can't start anything that has a secret, and GitHub asks you before it runs CI on their PRs
+  ([what they can start](adr/0012-production-needs-less-watching.md)).
 - GitHub looks for secrets in the repository, blocks a push that has one, and lists known holes in our packages.
 - A low-risk ticket needs green CI and a review that says pass; silence counts as a fail. Turning the GitHub variable
   `AUTO_MERGE` off stops all automatic merging.
