@@ -67,3 +67,8 @@ it("shows Claude's reviewer only what people with access and our own bots said",
   expect(bodies(kept.reviewThreads.nodes[0].comments.nodes)).toEqual(["owner", "ours", "claude"]);
   expect(code("claude-code-review.yml")).toContain("jq -f .github/scripts/said-by-us.jq .data/all.json > .data/said-before.json");
 });
+
+it("never lets CI failing on main cancel the smoke test of the version that is live", () => {
+  const group = code("production-smoke.yml").match(/^ {2}group: (.*)$/m)![1];
+  expect(group).toBe("production-smoke-${{ (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success') && 'release' || github.run_id }}");
+});
