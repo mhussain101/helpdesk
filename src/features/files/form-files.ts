@@ -9,8 +9,8 @@ import { FORM_FILES_NOT_UPLOADED, formFileErrors, formTypeRefused, typeOf } from
 import { nameOf, tidy, uploadKey, type FileDeps, type KeptFile } from "./files";
 import { heldKey } from "./incoming-files";
 
-/** How long a sender has to upload their files, on a slow phone too. */
-const PASS_FOR_MS = 60 * 60 * 1000;
+/** How long a sender has to upload their files, on a slow phone too (owner, 28 Dec 2026). */
+const PASS_FOR_MS = 30 * 60 * 1000;
 
 /** targets: where to put each file, in order. pass: what the second send needs, which only someone past the bot check has. */
 export type FormUploads = { pass: string; targets: UploadTarget[] };

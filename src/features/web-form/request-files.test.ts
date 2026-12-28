@@ -276,9 +276,9 @@ describe("the pass from the first send", () => {
     }
     const bolt = { ...deps, files: { ...files, workspace: { ...files.workspace, id: "w-bolt" } } };
     expect(await sendUploadedRequest(bolt, { ...tom, pass }, start)).toEqual(refused(NOT_UPLOADED));
-    expect(await sendUploadedRequest(deps, { ...tom, pass }, after(60 * MINUTE))).toEqual(refused(NOT_UPLOADED));
+    expect(await sendUploadedRequest(deps, { ...tom, pass }, after(30 * MINUTE))).toEqual(refused(NOT_UPLOADED));
     expect(await held()).toEqual([]);
-    expect(await sendUploadedRequest(deps, { ...tom, pass }, after(59 * MINUTE))).toMatchObject({ ok: true });
+    expect(await sendUploadedRequest(deps, { ...tom, pass }, after(29 * MINUTE))).toMatchObject({ ok: true });
   });
 });
 

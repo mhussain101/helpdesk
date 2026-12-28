@@ -44,6 +44,8 @@ from and what it replaced: `docs/requirements/archive/`.
 - **The web form**: files upload only when "Send request" is pressed, after the bot check passes. It allows **5 files
   and 20 MB in total**, because a stranger can send the form before confirming anything. A held request's files are
   deleted with it. A held email keeps its files, so "Make a ticket" brings them along. [§1l]
+- **Time to upload**: a passed bot check is good for uploading one request's files for 30 minutes. After that: "We
+  couldn't upload your files. Try again.", and the bot check starts again. (owner, 28 Dec 2026, #199)
 - **The web form's files**: the field "Files (optional)", the button "Choose files", the help "Up to 5 files, 20 MB in
   total. Photos, videos, PDFs and documents." Each chosen file has a remove button. Errors: "You can attach at most 5
   files", "Your files are over 20 MB in total. Remove one or more.", "order.zip can't be sent: that type of file isn't
