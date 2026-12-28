@@ -331,6 +331,7 @@ describe("the test page", () => {
     const priyas = () => ({ staff: { role: "owner" }, workspace: { id: "w-acme", slug: "acme", region: "eu" }, db: acme });
     const app = globalThis as unknown as { helpdeskRegionDbs?: Map<string, unknown> };
     beforeEach(async () => {
+      vi.stubEnv("BETTER_AUTH_SECRET", "a-secret-for-this-test");
       const regionDbs = memoryRegionDbs();
       app.helpdeskRegionDbs = new Map(["eu", "uk"].map((code) => [code, regionDbs(code)]));
       const main = await (globalThis as unknown as { helpdeskMainDb: Promise<MainDb> }).helpdeskMainDb;

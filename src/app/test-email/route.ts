@@ -11,8 +11,10 @@ import type { Verdict } from "@/lib/mailer";
 import { REGIONS } from "@/lib/regions";
 
 // The test page (#148): sends an email in without the mail service, which only calls production. What it sends is
-// handled exactly as a real email, receipt and all. Its other forms deliver a reply (#250), or bounce it (#151) or a sign-up email (#274), as the service would, and forward a support address's test email in (#203), as the business's own mail server would. Locally and on previews only: "not found" on the live site. It is a
-// tool for us, not a screen of the product, so it is one plain page of HTML.
+// handled exactly as a real email, receipt and all. Its other forms deliver a reply (#250), or bounce it (#151) or a sign-up
+// email (#274), as the service would, and forward a support address's test email in (#203), as the business's own email
+// provider would. Locally and on previews only: "not found" on the live site. It is a tool for us, not a screen of the
+// product, so it is one plain page of HTML.
 
 /** Off unless this is surely not the live site. */
 const isOn = (env = process.env) => !env.VERCEL || env.VERCEL_ENV === "preview";
