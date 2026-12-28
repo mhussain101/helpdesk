@@ -1,6 +1,6 @@
 # Running a batch
 
-Why: `docs/adr/0011-risk-levels-and-batches-that-run-themselves.md`. **Until its automation PR merges, every step here is
+Why: `docs/adr/0013-risk-levels-and-batches-that-run-themselves.md`. **Until its automation PR merges, every step here is
 done by hand, and the owner merges every ticket PR.**
 
 **The open batch** is the open draft PR from a `batch/*` branch into `main`

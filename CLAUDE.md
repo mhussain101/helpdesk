@@ -36,8 +36,9 @@ Neon. Pages in `src/app` stay thin; a feature's logic, server actions and tests 
 
 - Every ticket is a vertical slice: the table, logic and screen a user needs, and nothing for later tickets.
 - Test-first (`/tdd`), on a real database: `createPgliteDb("memory://")`. Don't mock the database.
-- Each slice adds or extends one Playwright test, tagged `@TC-<issue>-<nn>`, and its script in `docs/test-scripts/`. A PR
-  that changes a covered behaviour updates that script.
+- Each slice adds or extends one Playwright test in its feature's `e2e/<feature>.spec.ts`, tagged `@TC-<issue>-<nn>`, and
+  its script in `docs/test-scripts/`. No test may need another to run first. A PR that changes a covered behaviour
+  updates that script.
 - No new dependency, service, abstraction or infrastructure unless the ticket in hand needs it. Say why in the PR.
 - Work on a branch, open a PR into the open batch, never push to `main` or a batch branch. Never merge a PR yourself.
 - PR description: what a user can now do, how to check it on the preview, the requirement IDs, the decisions logged, and
@@ -55,7 +56,7 @@ Neon. Pages in `src/app` stay thin; a feature's logic, server actions and tests 
 - `npm run dev`: the app on http://localhost:3000, no setup needed.
 - `npm run check`: lint, typecheck, unit and integration tests. Before every commit.
 - `npm run test:e2e`: browser tests. **Never on the owner's Mac** unless they ask: CI runs them. If one fails, work from
-  the CI log and its `playwright-traces` artifact.
+  the CI log and its `playwright-traces-<n>` artifacts.
 - After changing a schema, generate and commit its migration: `npm run db:generate:main` (main database),
   `npm run db:generate` (region), `npm run db:generate:workspace` (workspace).
 

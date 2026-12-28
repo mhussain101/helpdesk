@@ -21,7 +21,7 @@ Three rules:
 | 8. Ship | **Merge** the batch PR | Test the unticked cases once on the batch's preview, read its decisions, then press Merge. That deploys it, and the next batch opens. |
 
 **Not switched on yet**: labels, low-risk merging, and batches that open and close themselves come with the automation PR
-([ADR 0011](adr/0011-risk-levels-and-batches-that-run-themselves.md)). Until it merges you still merge every ticket PR and
+([ADR 0013](adr/0013-risk-levels-and-batches-that-run-themselves.md)). Until it merges you still merge every ticket PR and
 say "start a batch" and "close the batch".
 
 Side tools: `/diagnosing-bugs` for a bug, `/prototype` when unsure what a screen should be, `/ask-matt` when unsure which skill fits.
