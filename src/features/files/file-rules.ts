@@ -32,6 +32,14 @@ export function typeOf(name: string): string | null {
 
 export const isPicture = (type: string) => Object.values(FILE_TYPES).some((known) => known.type === type && known.picture);
 
+/** How the Files sheet shows a file of this type (#196), or null: it can only be downloaded. A browser may still not play a video. */
+export function shownAs(type: string | null): "picture" | "pdf" | "video" | null {
+  if (type === null) return null;
+  if (isPicture(type)) return "picture";
+  if (type === "application/pdf") return "pdf";
+  return type.startsWith("video/") ? "video" : null;
+}
+
 export const typeRefused = (name: string) => `${name} wasn't attached: that type of file isn't allowed.`;
 export const tooBig = (name: string) => `${name} wasn't attached: it's over 50 MB.`;
 export const notUploaded = (name: string) => `${name} couldn't be uploaded. Try again.`;
