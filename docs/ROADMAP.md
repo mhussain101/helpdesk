@@ -137,6 +137,15 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] #206 Emails to customers come from your reply address (EML-03, §1k, §1l). *After #205, #202.*
 - [ ] #207 A domain that stops being verified falls back, and comes back by itself (§1k, §1l). *After #206.*
 
+**AWS setup**
+*Planned with the owner in #249 on 28 Dec: ADR-0014 and `docs/agents/aws.md`. Beside 3b, in any order the blockers allow. The rest is under Go-live.*
+
+- [ ] #283 GitHub sends AWS template changes on merge (ADR-0014). *Owner: say yes to making GitHub's identity and role in AWS.*
+- [ ] #284 Everything in AWS has a template, a description and tags (ADR-0014). *After #283.* *Owner: say yes to the list of what is moved in and replaced.*
+- [ ] #285 Amazon sends email only from its own region, at the lower price (`email.md`).
+- [ ] #286 AWS cost alerts: a $10 monthly budget, and tags in cost reports (ADR-0014). *After #283, #284.*
+- [ ] #287 Count each workspace's emails, day by day (EML-01, EML-03, `email.md`).
+
 **3c: Customer portal**
 - [ ] Customer logins: sign up, sign in, forgot password, with separate customer and agent sign-in pages (baseline §1g, §1k, ADR-0007)
 - [ ] My requests, reply, new request, mark one as solved, and a profile with a personal time zone (WEB-03, WEB-05, baseline §1g, §1i, §1k)
@@ -207,10 +216,12 @@ In that order unless customer conversations say otherwise. Release 11 also bring
 
 - [ ] Plans and payment, owner only; no trial, a business pays from day one; prices and any limits; legal pages. The Pro plan can remove "Powered by ChatNow" from the widget (baseline §1h)
 - [ ] Test workspaces deleted (30 days' notice); unpaid workspaces deleted 30 days after sign-up
-- [ ] Operator dashboard on `chatnow.help`: counts only
+- [ ] Operator dashboard on `chatnow.help`: counts only, each workspace's emails by month (#287) among them
 - [ ] Operator access to a workspace, granted by its owner for a limited time
 - [ ] Virus scanner for attachments
 - [ ] Vercel moves from Hobby to Pro (commercial use; jobs that run every minute, so failed emails are retried on a schedule). *(Email moves to Amazon SES at go-live, below.)*
+- [ ] #281 Previews and the live site each have their own AWS setup (ADR-0014). *After #284, #285, and before the next line.*
+- [ ] #282 Keep a record of changes made in AWS (ADR-0014). *After #283.*
 - [ ] The live site moves to Amazon for email (baseline §1l, ADR-0008): set `MAIL_SERVICE=amazon` and `AMAZON_ACCOUNT_ID` for Production, and point Amazon's calls at the live site (`WebhookUrl` of the stack `chatnow-receiving`, in both regions). Every workspace's address then names its region, and `mail.chatnow.help` stops receiving
 - [ ] Then remove `MAIL_SERVICE` and all of Resend: its adapter, webhook handling and settings in the code, its DNS records and those of `mail.chatnow.help`, its webhook, and its key in Vercel
 - [x] ~~An automatic spam filter for incoming email~~ *(Amazon's spam and virus verdicts hold email once the live site is on Amazon, baseline §1l.)*
