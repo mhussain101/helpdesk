@@ -1,5 +1,7 @@
 # Batches of up to 12 tickets
 
+**Replaced on 28 Dec 2026 by [ADR 0013](0013-risk-levels-and-batches-that-run-themselves.md).** Kept as history.
+
 Amends [ADR 0003](0003-a-daily-batch-into-main.md) and [ADR 0004](0004-several-batches-a-day.md). Decided by the
 owner on 23 Dec 2026.
 
