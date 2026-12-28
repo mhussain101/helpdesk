@@ -11,10 +11,8 @@
 name: Batch
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, labeled, unlabeled, closed]
   workflow_run:
-    workflows: [CI, Claude Code Review, Batch fix]
+    workflows: [PR changed, CI, Claude Code Review, Batch fix]
     types: [completed]
   schedule:
     - cron: "5,35 * * * *" # for 18:00 in London, summer and winter, and in case GitHub didn't say something changed
@@ -29,7 +27,7 @@ permissions: {}
 
 jobs:
   tick:
-    if: ${{ github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name == github.repository }}
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

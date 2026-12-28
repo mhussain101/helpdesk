@@ -19,3 +19,4 @@ Newest last. Numbers are never reused.
 | 8 | 28 Dec 2026 | #199 | A reload of the web form keeps what was typed but not the chosen files, which a browser can't give back | Uploading them before the bot check, or keeping them in the browser's storage | `web-form-and-held.md`, `files.md`, #199 |
 | 9 | 28 Dec 2026 | #274 | The open "Check your email" page asks every 10 seconds, for 3 minutes, whether its email bounced | Showing it only after a reload, which nobody would think of | `sign-in.md`, `DESIGN.md`, #274 |
 | 10 | 28 Dec 2026 | #274 | After a bounce, the "We've sent 3 emails … look in your spam" line is left out | Keeping it, though it contradicts the bounce | `sign-in.md`, #274 |
+| 11 | 28 Dec 2026 | ADR 0012 | A PR change reaches the batch automation through a small workflow with no permissions, "PR changed" | Allowing `pull_request_target` again in the repository's Actions policies, or waiting for the half-hourly look | ADR 0012, 0013, GitHub's docs |
