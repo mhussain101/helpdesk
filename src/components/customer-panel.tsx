@@ -6,7 +6,9 @@
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type KeyboardEvent } from "react";
 import { changeCustomerAction } from "@/features/tickets/actions";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
+import type { DetailsAsk } from "@/features/details-request/details-request";
 import type { CustomerErrors } from "@/features/tickets/tickets";
+import { AskForDetails } from "./ask-for-details";
 import { SuspendedPill } from "./customer-suspension";
 import { TicketList, type ShownTicket } from "./customer-tickets";
 import { knownCustomerLine, useKnownCustomer } from "./known-customer";
@@ -18,6 +20,8 @@ export type CustomerPanelProps = {
   ticketId: string;
   /** name: what they are called, their email when they have no name. phone: as it is read, or none. */
   customer: { id: string; name: string; email: string; phone: string | null; suspended: boolean };
+  /** "Ask for details" (#202), or null when they can't be asked. */
+  ask: DetailsAsk | null;
   /**
    * The box "Keep Tom Baker copied in as a CC" (#194): null when the customer can't be a CC. ccs: the ticket's CCs' customer
    * IDs. full: it has as many as it can, so there is room only when the new customer is one of them.
@@ -52,7 +56,7 @@ export function CustomerButton(props: CustomerPanelProps) {
 }
 
 /** What the pane and the sheet both show under their "Customer" title. */
-export function CustomerPanel({ ticketId, customer, keepAsCc, others }: CustomerPanelProps) {
+export function CustomerPanel({ ticketId, customer, ask, keepAsCc, others }: CustomerPanelProps) {
   const [changing, setChanging] = useState(false);
   const changeButton = useRef<HTMLButtonElement>(null);
   const backToButton = useRef(false);
@@ -83,6 +87,7 @@ export function CustomerPanel({ ticketId, customer, keepAsCc, others }: Customer
             {customer.email !== customer.name && <p>{customer.email}</p>}
             {customer.phone && <p>{customer.phone}</p>}
           </div>
+          {ask && <AskForDetails key={customer.id} customerId={customer.id} ask={ask} />}
           <div className="flex flex-wrap gap-2 *:flex-auto">
             <ButtonLink href={`/customers/${customer.id}`} look="outline" size="small">
               Open customer

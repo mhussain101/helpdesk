@@ -173,6 +173,11 @@ export const customer = pgTable(
     name: text("name"),
     /** International form (E.164, src/lib/phone.ts), or none. */
     phone: text("phone"),
+    /**
+     * The address we know is theirs, in lower case: an email came from it, or a web form link sent to it was opened (#202).
+     * None for one a staff member typed in who has never written. It counts only while it is still their email above.
+     */
+    knownEmail: text("known_email"),
     /** Since when they are suspended (#185), or none: a suspended customer is never emailed a reply. */
     suspendedAt: timestamp("suspended_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -385,8 +390,8 @@ export const heldMessage = pgTable(
   ],
 );
 
-/** What an outgoing email is: a public reply, or one that goes by itself (#144): the web form's confirm email, and the receipt. */
-export const EMAIL_KINDS = ["reply", "confirm", "receipt"] as const;
+/** What an outgoing email is: a public reply, "Ask for details" (#202), or one that goes by itself (#144): the web form's confirm email, and the receipt. */
+export const EMAIL_KINDS = ["reply", "confirm", "receipt", "details"] as const;
 
 /**
  * What became of an outgoing email: being handed to the mail service, taken by it, refused three times, not tried
@@ -413,6 +418,10 @@ export const outgoingEmail = pgTable(
     heldMessageId: uuid("held_message_id")
       .unique()
       .references(() => heldMessage.id, { onDelete: "set null" }),
+    /** The customer a "details" email asks for their details (#202). */
+    customerId: uuid("customer_id").references(() => customer.id),
+    /** SHA-256 of the token in that email's link, which is only in the email; none once their details are saved, which ends every link they have. */
+    detailsTokenHash: text("details_token_hash").unique(),
     /** The address it was last sent to. */
     to: text("to").notNull(),
     /** The addresses on its Cc line then (#192). Each counts as one more of the day's emails. */
@@ -447,11 +456,14 @@ export const outgoingEmail = pgTable(
         when 'reply' then ${t.ticketId} is not null and ${t.messageId} is not null and ${t.heldMessageId} is null
         when 'receipt' then ${t.ticketId} is not null and ${t.messageId} is null and ${t.heldMessageId} is null
         when 'confirm' then ${t.ticketId} is null and ${t.messageId} is null
+        when 'details' then ${t.ticketId} is null and ${t.messageId} is null and ${t.heldMessageId} is null
         else false end`,
     ),
+    check("outgoing_email_details", sql`(${t.kind} = 'details') = (${t.customerId} is not null) and (${t.kind} = 'details' or ${t.detailsTokenHash} is null)`),
     index("outgoing_email_ticket_id_idx").on(t.ticketId),
     index("outgoing_email_attempted_at_idx").on(t.attemptedAt),
     index("outgoing_email_service_id_idx").on(t.serviceId),
+    index("outgoing_email_customer_id_idx").on(t.customerId),
   ],
 );
 

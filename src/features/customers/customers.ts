@@ -149,6 +149,11 @@ export async function suspendedSender(tx: Pick<WorkspaceDb, "select">, address: 
   return found?.suspendedAt ? found.id : null;
 }
 
+/** Remembers that this address (in lower case) is really its customer's (#202): an email came from it, or they opened a link sent to it. */
+export async function rememberAddress(tx: Pick<WorkspaceDb, "update">, address: string): Promise<void> {
+  await tx.update(customer).set({ knownEmail: address }).where(eq(sql`lower(${customer.email})`, address));
+}
+
 // The list's order: by name, ignoring case, the email standing in for a missing name; then by email and ID, so the
 // order (and so each page) is the same every time.
 const sortKey = sql`lower(coalesce(${customer.name}, ${customer.email}))`;
