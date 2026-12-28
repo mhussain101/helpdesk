@@ -214,7 +214,7 @@ export async function markAsSpamAction(id: string): Promise<void> {
  */
 export async function undoDeleteAction(id: string): Promise<void> {
   const { db, staff, workspace } = await requireWorkspace();
-  const result = await undoDelete(db, { staffId: staff.id, role: staff.role }, String(id));
+  const result = await undoDelete(db, { store: createFileStore(), workspace }, { staffId: staff.id, role: staff.role }, String(id));
   if (result.ok) sendLetThrough({ db, workspace }, result);
   else if (result.status !== 404) throw new Error(`Refused (${result.status}): deleting ticket ${id} can't be undone by ${staff.id}.`);
   refresh();

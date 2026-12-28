@@ -149,7 +149,7 @@ export async function confirmRequest(db: WorkspaceDb, token: string, now = new D
       }
       return { state: "held" as const, email: held.senderEmail };
     }
-    const { number, receipt, news } = await ticketFromHeld(tx, held, { now, suspended: false });
+    const { number, receipt, news } = await ticketFromHeld(tx, held, { files: null, now, suspended: false });
     await rememberAddress(tx, held.senderEmail);
     return { state: "sent" as const, number, email: held.senderEmail, receipt, news };
   });

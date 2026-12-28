@@ -8,6 +8,7 @@ import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
 import { askedPage, inboxHref, inboxView } from "@/features/tickets/inbox-view";
 import { sendReceipt } from "@/features/workspace-mail/workspace-mail";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
+import { createFileStore } from "@/lib/file-store";
 import { createMailer } from "@/lib/mailer";
 import { deleteHeldMessage, ticketFromHeldMessage } from "./held-messages";
 
@@ -25,7 +26,7 @@ const heldHref = ({ sort, page, q }: HeldPlace, ticketId: string | null) =>
  */
 export async function makeTicketAction(id: string, place: HeldPlace): Promise<void> {
   const { db, staff, workspace } = await requireWorkspace();
-  const result = await ticketFromHeldMessage(db, { staffId: staff.id, role: staff.role }, String(id));
+  const result = await ticketFromHeldMessage(db, { store: createFileStore(), workspace }, { staffId: staff.id, role: staff.role }, String(id));
   if (!result.ok) throw new Error(`Refused (${result.status}): ${staff.id} can't make a ticket of held message ${id}.`);
   const { ticketId, receipt, news } = result;
   if (receipt) after(() => sendReceipt({ db, workspace, mailer: createMailer() }, receipt));
@@ -35,8 +36,8 @@ export async function makeTicketAction(id: string, place: HeldPlace): Promise<vo
 
 /** "Delete" on a held message in the signed-in owner's own workspace (#147): gone at once. One that became a ticket meanwhile opens it. */
 export async function deleteHeldMessageAction(id: string, place: HeldPlace): Promise<void> {
-  const { db, staff } = await requireWorkspace();
-  const result = await deleteHeldMessage(db, { staffId: staff.id, role: staff.role }, String(id));
+  const { db, staff, workspace } = await requireWorkspace();
+  const result = await deleteHeldMessage(db, { store: createFileStore(), workspace }, { staffId: staff.id, role: staff.role }, String(id));
   if (!result.ok) throw new Error(`Refused (${result.status}): ${staff.id} can't delete held message ${id}.`);
   leave(place, result.ticketId);
 }

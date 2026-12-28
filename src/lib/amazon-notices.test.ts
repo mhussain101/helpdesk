@@ -43,7 +43,7 @@ describe("an email in Amazon's store", () => {
       subject: "Where is my parcel? It was £20",
       answers: [],
       automatic: null,
-      verdict: null,
+      files: [], verdict: null,
     });
     expect(text.trim()).toBe("It was due on Monday, and I paid £20 for next-day delivery to a very long address.\n\nZoë");
     expect(html).toContain("<div>Zoë</div>");

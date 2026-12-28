@@ -630,3 +630,65 @@ test("people copied in on an email become CCs, and a CC's reply joins the ticket
   }
   await context.close();
 });
+
+// Files on a customer's email (#198): on their message, on a reply by email, and on a held email that becomes a ticket.
+test("files on a customer's email are on their message, one of another type is left out, and a held email keeps its files", { tag: "@TC-198-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(120_000);
+  const email = `email-files-${Date.now()}@example.com`;
+  const tom = `tom-email-files-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email));
+  const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  const photo = { name: "lid-photo.png", mimeType: "image/png", buffer: pixel };
+  const invoice = { name: "invoice.pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.7 ${"x".repeat(300 * 1024)}`) };
+  const zip = { name: "order.zip", mimeType: "application/zip", buffer: Buffer.from("PK\x03\x04 order") };
+  const leftOut = "Left out: order.zip (that type of file isn't allowed)";
+
+  const context = await browser.newContext();
+  const mail = await context.newPage();
+  const send = async (subject: string, files: (typeof photo)[], { inReplyTo = "", kind = "Ordinary email" } = {}) => {
+    await mail.goto("/test-email");
+    await mail.getByLabel("From").fill(`Tom Baker <${tom}>`);
+    await mail.getByLabel("To", { exact: true }).fill(`${subdomain}@mail.chatnow.help`);
+    await mail.getByLabel("Subject").fill(subject);
+    await mail.getByLabel("Files").setInputFiles(files);
+    await mail.getByLabel("In reply to ticket #").fill(inReplyTo);
+    await mail.getByLabel("Kind of email").selectOption({ label: kind });
+    await mail.getByRole("button", { name: "Send" }).click();
+  };
+  await send("Broken lid", [photo, zip]);
+  await expect(mail.getByRole("status")).toContainText("Ticket #2 made");
+  await send("Re: Broken lid", [invoice], { inReplyTo: "2" });
+  await expect(mail.getByRole("status")).toContainText("Reply added to ticket #2");
+  await send("Your invoice", [photo, invoice, zip], { kind: "May contain a virus" });
+  await expect(mail.getByRole("status")).toContainText("Held in Smoke Test Co: May contain a virus.");
+  await context.close();
+
+  // Each message has its own email's files.
+  await openHere(page, "/inbox");
+  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /^Broken lid/ }).click();
+  const ticket = page.getByRole("region", { name: "Broken lid" });
+  const messages = ticket.getByRole("list", { name: "Conversation" }).locator(":scope > li");
+  const [first, reply] = [messages.filter({ hasText: leftOut }), messages.filter({ hasText: "300 KB" })];
+  await expect(first.getByRole("img", { name: "lid-photo.png" })).toBeVisible();
+  await expect(first.getByRole("link", { name: "invoice.pdf" })).toHaveCount(0);
+  await expect(reply.getByRole("link", { name: "invoice.pdf" })).toBeVisible();
+  await expect(reply.getByText("Left out")).toHaveCount(0);
+  await expect(ticket.getByRole("button", { name: "Files (2)" })).toBeVisible();
+
+  // The held one names its files and opens none, until it is a ticket.
+  await openHere(page, "/inbox?status=held");
+  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /^Your invoice/ }).click();
+  const held = page.getByRole("region", { name: "Your invoice" });
+  await expect(held.getByText("2 files: lid-photo.png (1 KB), invoice.pdf (300 KB). Make a ticket to open them.")).toBeVisible();
+  await expect(held.getByText(leftOut)).toBeVisible();
+  await expect(held.getByRole("link", { name: "invoice.pdf" })).toHaveCount(0);
+  await held.getByRole("button", { name: "Make a ticket" }).click();
+  await expect(held.getByRole("button", { name: "Files (2)" })).toBeVisible();
+  await expect(held.getByRole("img", { name: "lid-photo.png" })).toBeVisible();
+  await expect(held.getByText(leftOut)).toBeVisible();
+  const downloading = page.waitForEvent("download");
+  await held.getByRole("link", { name: "invoice.pdf" }).click();
+  expect((await downloading).suggestedFilename()).toBe("invoice.pdf");
+});

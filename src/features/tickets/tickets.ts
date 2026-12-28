@@ -18,6 +18,7 @@ import {
   type MESSAGE_KINDS,
   type TICKET_FIELDS,
   user,
+  type LeftOut,
 } from "@/db/workspace-schema";
 import type { MainDb } from "@/db/client";
 import type { WorkspaceDb } from "@/db/workspaces";
@@ -243,7 +244,7 @@ export async function ticketFromEmail(
   email: { address: string; name: string; subject: string; body: string; mailMessageId: string },
   inReplyTo: number | null = null,
   madeBy: string | null = null,
-): Promise<{ id: string; number: number }> {
+): Promise<{ id: string; number: number; messageId: string }> {
   const customerId = await customerFor(tx, email.address, email.name);
   const made = await insertTicket(
     tx,
@@ -914,8 +915,9 @@ export type ThreadEntry =
    * delivery: what became of a public reply's email (#142); null for one that is never emailed, and for other messages.
    * byEmail: the customer sent it by email, however the ticket itself came (#149). cc: what its writer is called now, when
    * they aren't the ticket's customer but were a CC (#193), still one or not; null for any other message. files: those attached to it (#195), in order.
+   * leftOut: those on the customer's email that weren't kept (#198).
    */
-  | { kind: "message"; type: MessageKind; id: string; body: string; addedBy: string | null; at: Date; delivery: Delivery | null; byEmail: boolean; cc: string | null; files: ShownFile[] }
+  | { kind: "message"; type: MessageKind; id: string; body: string; addedBy: string | null; at: Date; delivery: Delivery | null; byEmail: boolean; cc: string | null; files: ShownFile[]; leftOut: LeftOut[] }
   | { kind: "created"; id: string; actorId: string | null; customer: string | null; at: Date }
   | { kind: "deleted" | "marked_as_spam" | "restored" | "let_through"; id: string; actorId: string | null; at: Date }
   /** A staff member added or removed a CC (#192). cc: what they are called now. */
@@ -1002,6 +1004,7 @@ export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): 
       byEmail: m.mailMessageId !== null,
       cc: m.customerId && m.customerId !== found.ticket.customerId ? called.get(m.customerId)! : null,
       files: files.get(m.id) ?? [],
+      leftOut: m.leftOut ?? [],
     })),
     ...events.map((e): ThreadEntry => {
       const { id: eventId, actorId, createdAt: at } = e;

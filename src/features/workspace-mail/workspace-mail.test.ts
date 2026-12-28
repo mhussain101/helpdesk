@@ -11,7 +11,10 @@ import { addCc, removeCc } from "@/features/tickets/ccs";
 import { addMessage, changeCustomer, createTicket, deleteTicket, getTicket, makeSampleTicket, type StaffMember } from "@/features/tickets/tickets";
 import type { Mail } from "@/lib/mailer";
 import { makeWorkspace } from "@/test/workspaces";
+import { testFiles } from "@/test/files";
 import { claimReplyAgain, emailsUsedToday, sendReply, type MailDeps } from "./workspace-mail";
+
+const files = testFiles("w-acme");
 
 const MINUTE = 60_000;
 const staff: StaffMember[] = [{ id: "u-aisha", name: "Aisha Khan" }];
@@ -39,7 +42,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
+  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
   tries = [];
   refuse = 0;
   deps = {
@@ -304,7 +307,7 @@ describe("a suspended customer (#185)", () => {
   const owner = { staffId: "u-priya", role: "owner" };
   const customerOf = async (id: string) => (await getTicket(acme, id))!.customer;
   const suspend = async (id: string) => suspendCustomer(acme, owner, (await customerOf(id)).id);
-  const lift = async (id: string) => liftSuspension(acme, owner, (await customerOf(id)).id);
+  const lift = async (id: string) => liftSuspension(acme, files, owner, (await customerOf(id)).id);
 
   it("is emailed nothing: the reply is saved, sets the status as chosen, and says why", async () => {
     const id = await newTicket();
@@ -541,7 +544,7 @@ describe("a reply on a ticket with CCs (#192)", () => {
     await sendReply(deps, (await reply(id))!);
     expect(tries[0].cc).toEqual(["ana@example.com"]);
     expect(await emailsUsedToday(acme)).toBe(2);
-    await liftSuspension(acme, owner, sam);
+    await liftSuspension(acme, files, owner, sam);
     await sendReply(deps, (await reply(id))!);
     expect(tries[1].cc).toEqual(["sam@example.com", "ana@example.com"]);
   });

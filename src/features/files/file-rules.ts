@@ -1,6 +1,8 @@
 // The rules for a file on a ticket (TKT-04, baseline §1h, §1l) and their words. Kept apart from files.ts, so that the browser
 // can refuse a file before it uploads it. The server checks everything again.
 
+import type { LeftOut } from "@/db/workspace-schema";
+
 export const FILE_MAX_BYTES = 50 * 1024 * 1024;
 /** How many files a note, a reply or a new ticket's message can have. */
 export const FILES_MAX = 10;
@@ -44,6 +46,9 @@ export function typeOf(name: string): string | null {
   return Object.hasOwn(FILE_TYPES, extension) ? FILE_TYPES[extension].type : null;
 }
 
+/** The usual ending of a name of this content type, or null when that type isn't allowed. */
+export const extensionOf = (type: string): string | null => Object.keys(FILE_TYPES).find((extension) => FILE_TYPES[extension].type === type) ?? null;
+
 export const isPicture = (type: string) => Object.values(FILE_TYPES).some((known) => known.type === type && known.picture);
 
 /** How the Files sheet shows a file of this type (#196), or null: it can only be downloaded. A browser may still not play a video. */
@@ -63,6 +68,17 @@ export const TOO_MANY_FILES = `You can attach at most ${FILES_MAX} files to one 
 export function refusal({ name, size }: { name: string; size: number }): string | null {
   if (typeOf(name) === null || size === 0) return typeRefused(name);
   return size > FILE_MAX_BYTES ? tooBig(name) : null;
+}
+
+const WHY_LEFT_OUT: Record<LeftOut["reason"], string> = { size: "over 50 MB", type: "that type of file isn't allowed" };
+
+/** The line under a customer's message about its files that weren't kept (#198). */
+export const leftOutLine = (leftOut: LeftOut[]) => `Left out: ${leftOut.map(({ name, reason }) => `${name} (${WHY_LEFT_OUT[reason]})`).join(", ")}`;
+
+/** "2 files: lid.jpg (2 MB), invoice.pdf (300 KB). Open the ticket to see them." what: how to see one, less its last word. */
+export function filesLine(files: { name: string; size: number }[], what: "Open the ticket to see" | "Make a ticket to open"): string {
+  const one = files.length === 1;
+  return `${one ? "1 file" : `${files.length} files`}: ${files.map(({ name, size }) => `${name} (${fileSize(size)})`).join(", ")}. ${what} ${one ? "it" : "them"}.`;
 }
 
 /** "300 KB", "2.4 MB", "18 MB" (baseline §1l); never less than "1 KB". */

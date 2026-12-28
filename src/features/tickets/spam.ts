@@ -5,6 +5,8 @@ import { and, eq, isNull } from "drizzle-orm";
 import { customer, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isId } from "@/features/customers/customers";
+import type { FileDeps } from "@/features/files/files";
+import { storingFiles } from "@/features/files/incoming-files";
 import { letThroughFrom, type LetThrough } from "@/features/held-messages/held-messages";
 import { isOwner } from "@/features/workspaces/workspaces";
 import { canBeSpam, setDeletedIn, suspendedWith, type DeleteResult } from "./tickets";
@@ -59,13 +61,14 @@ export async function markAsSpam(db: WorkspaceDb, by: By, id: string): Promise<{
  */
 export async function undoDelete(
   db: WorkspaceDb,
+  deps: FileDeps,
   by: By,
   id: string,
   now = new Date(),
 ): Promise<({ ok: true } & Pick<LetThrough, "receipts" | "news">) | Refused> {
   if (!isOwner(by)) return { ok: false, status: 403 };
   if (!isId(id)) return { ok: false, status: 404 };
-  return db.transaction(async (tx) => {
+  return storingFiles(deps, (files) => db.transaction(async (tx) => {
     const locked = await lockCustomerOf(tx, id);
     const changed = locked && (await setDeletedIn(tx, by, id, "restored", now));
     if (!changed) return { ok: false as const, status: 404 as const };
@@ -73,7 +76,7 @@ export async function undoDelete(
     checkStillTheirs(changed, sender);
     if (!suspendedWith(changed.before, sender.suspendedAt)) return { ok: true as const, receipts: [], news: [] };
     await tx.update(customer).set({ suspendedAt: null }).where(eq(customer.id, sender.id));
-    const { receipts, news } = await letThroughFrom(tx, by, sender.id, now);
+    const { receipts, news } = await letThroughFrom(tx, files, by, sender.id, now);
     return { ok: true as const, receipts, news };
-  });
+  }));
 }

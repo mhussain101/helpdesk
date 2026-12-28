@@ -37,6 +37,9 @@ export type Person = { name: string | null; address: string };
 /** What the mail service is sure an email is (#189): one that carries a virus, or spam. */
 export type Verdict = "virus" | "spam";
 
+/** A file on an email that was sent to us (#198). name: null when it has none. inline: it is shown in the text, not listed under it. */
+export type IncomingFile = { name: string | null; type: string; content: Uint8Array; inline: boolean };
+
 /** An email that was sent to us, in our own plain values, whichever mail service it came through (#148). */
 export type IncomingEmail = {
   /** Its own Message-ID header, or the mail service's ID for it when it has none. */
@@ -51,6 +54,7 @@ export type IncomingEmail = {
   /** Its plain-text version and its formatted one: either can be empty. */
   text: string;
   html: string;
+  files: IncomingFile[];
   /** The Message-IDs its reply headers name (#149), the email it answers first, then that one's own thread, latest first. */
   answers: string[];
   /** What it is when a machine sent it (#150), or null. */

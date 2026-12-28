@@ -39,7 +39,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
+  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
   files = testFiles("w-acme", { region: "eu" });
   sent = [];
   down = false;
@@ -219,7 +219,7 @@ it("a reply to a suspended customer is saved with its files, and they are sent o
   expect((await acme.select().from(outgoingEmail)).map(({ state }) => state)).toEqual(["suspended"]);
   expect(sent).toEqual([]);
 
-  await liftSuspension(acme, owner, customer.id);
+  await liftSuspension(acme, files, owner, customer.id);
   await sendReply(deps, (await claimReplyAgain(acme, (await theReply(id)).id))!, SENT);
   expect(sent[0].attachments).toHaveLength(1);
 });

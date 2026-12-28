@@ -12,7 +12,10 @@ import { asksForPhone, confirmRequest, sendLateConfirmEmails, sendRequest, type 
 import { sendReceipt } from "@/features/workspace-mail/workspace-mail";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
 import { makeWorkspace } from "@/test/workspaces";
+import { testFiles } from "@/test/files";
 import { deleteExpiredHeldMessages, heldList, liftSuspension, openHeldMessage, ticketFromHeldMessage } from "./held-messages";
+
+const files = testFiles("w-acme");
 
 const start = new Date("2026-12-24T09:00:00Z");
 const MINUTE = 60_000;
@@ -41,7 +44,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   for (const db of [acme, bolt]) {
-    await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
+    await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
   }
   mails = [];
   down = false;
@@ -76,7 +79,7 @@ let sent = 0;
 /** Tom's email to Acme arrives, and its receipt, if any, goes. */
 async function email(values: Partial<IncomingEmail> = {}, now = start) {
   const received = await receiveEmail(
-    { main, workspaces },
+    { main, workspaces, store: files.store },
     {
       messageId: `<tom-${++sent}@example.com>`,
       to: ["acme@mail.chatnow.help"],
@@ -85,7 +88,7 @@ async function email(values: Partial<IncomingEmail> = {}, now = start) {
       text: "It was due on Monday.",
       html: "",
       answers: [],
-      automatic: null, toList: [], ccList: [], verdict: null,
+      automatic: null, toList: [], ccList: [], files: [], verdict: null,
       ...values,
     },
     now,
@@ -107,7 +110,7 @@ const waiting = async (now = start) => (await heldList(acme, priya, undefined, n
 const tickets = () => acme.select().from(ticket).orderBy(ticket.number);
 const tokenOf = (mail: Mail) => mail.text.match(/token=(\S+)/)![1];
 const lift = async (id: string, now = after(MINUTE)) => {
-  const lifted = await liftSuspension(acme, priya, id, now);
+  const lifted = await liftSuspension(acme, files, priya, id, now);
   if (!lifted.ok) throw new Error(`refused: ${lifted.status}`);
   for (const receipt of lifted.receipts) await sendReceipt(deps, receipt);
   return lifted;
@@ -121,8 +124,8 @@ describe("an email from a suspended customer", () => {
     expect(row).toMatchObject({ subject: "Where is my parcel", reason: "suspended_customer", senderEmail: "tom@example.com", daysLeft: 14 });
     expect(await openHeldMessage(acme, priya, row.id, start)).toMatchObject({ message: { byEmail: true } });
     expect([await tickets(), mails, await acme.$count(outgoingEmail)]).toEqual([[], [], 0]);
-    expect(await deleteExpiredHeldMessages(acme, after(14 * DAY - 1))).toBe(0);
-    expect(await deleteExpiredHeldMessages(acme, after(14 * DAY))).toBe(1);
+    expect(await deleteExpiredHeldMessages(acme, files, after(14 * DAY - 1))).toBe(0);
+    expect(await deleteExpiredHeldMessages(acme, files, after(14 * DAY))).toBe(1);
   });
 
   it("answering their own ticket is held too, and the ticket stays as it was", async () => {
@@ -177,7 +180,7 @@ describe("a web form request from a suspended customer", () => {
 
     // Let through, its link says which ticket, as any other's.
     const [{ id }] = await waiting(after(7 * DAY));
-    await ticketFromHeldMessage(acme, priya, id, after(7 * DAY));
+    await ticketFromHeldMessage(acme, files, priya, id, after(7 * DAY));
     expect(await confirmRequest(acme, token, after(7 * DAY))).toEqual({ state: "already", number: 1 });
   });
 
@@ -200,7 +203,7 @@ describe("Make a ticket on what a suspended customer sent", () => {
     await sendRequest(deps, form, start);
     await email({}, after(MINUTE));
     const [, request] = await waiting(after(MINUTE));
-    const made = await ticketFromHeldMessage(acme, priya, request.id, after(MINUTE));
+    const made = await ticketFromHeldMessage(acme, files, priya, request.id, after(MINUTE));
     expect(made).toMatchObject({ ok: true, receipt: null, news: { kind: "new_ticket", by: "u-priya" } });
     expect(await tickets()).toMatchObject([{ subject: "Refund", source: "web_form", customerId: id }]);
     expect(await waiting(after(MINUTE))).toMatchObject([{ subject: "Where is my parcel" }]);
@@ -215,7 +218,7 @@ describe("Make a ticket on what a suspended customer sent", () => {
     await suspendTom();
     await email({ subject: "Re: [#1]", text: "Any news?" });
     const [{ id: heldId }] = await waiting();
-    expect(await ticketFromHeldMessage(acme, priya, heldId, start)).toMatchObject({ ticketId: id, receipt: null });
+    expect(await ticketFromHeldMessage(acme, files, priya, heldId, start)).toMatchObject({ ticketId: id, receipt: null });
     expect(await tickets()).toMatchObject([{ number: 1, status: "open" }]);
   });
 
@@ -224,7 +227,7 @@ describe("Make a ticket on what a suspended customer sent", () => {
     await suspendTom();
     const [{ id, reason }] = await waiting();
     expect(reason).toBe("unconfirmed");
-    expect(await ticketFromHeldMessage(acme, priya, id, start)).toMatchObject({ ticketId: expect.any(String), receipt: null });
+    expect(await ticketFromHeldMessage(acme, files, priya, id, start)).toMatchObject({ ticketId: expect.any(String), receipt: null });
     expect(mails).toHaveLength(1);
   });
 });
@@ -284,7 +287,7 @@ describe("lifting a suspension", () => {
   it("is refused for anyone but the owner, and lets nothing through", async () => {
     const id = await suspendTom();
     await email();
-    expect(await liftSuspension(acme, { staffId: "u-sam", role: "member" }, id, start)).toEqual({ ok: false, status: 403 });
+    expect(await liftSuspension(acme, files, { staffId: "u-sam", role: "member" }, id, start)).toEqual({ ok: false, status: 403 });
     expect(await isSuspended(id)).toBe(true);
     expect(await waiting()).toHaveLength(1);
   });

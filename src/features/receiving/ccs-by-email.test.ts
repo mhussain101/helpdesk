@@ -13,7 +13,10 @@ import { addMessage, changeCustomer, changeTicket, getTicket, makeSampleTicket }
 import { sendReceipt, sendReply } from "@/features/workspace-mail/workspace-mail";
 import type { IncomingEmail, Mail, Mailer, Person } from "@/lib/mailer";
 import { makeWorkspace } from "@/test/workspaces";
+import { testFiles } from "@/test/files";
 import { receiveEmail } from "./receiving";
+
+const files = testFiles("w-acme");
 
 const priya = { staffId: "u-priya", role: "owner", staff: [{ id: "u-priya", name: "Priya Shah" }] };
 const start = new Date("2026-12-24T09:00:00Z");
@@ -37,7 +40,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
+  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
   mails = [];
 });
 
@@ -53,7 +56,7 @@ let sent = 0;
 /** An email to Acme, from Tom unless it says otherwise, each with its own Message-ID; and its receipt, as the webhook does. */
 async function receive(values: Partial<IncomingEmail> = {}, now = start) {
   const [received] = await receiveEmail(
-    { main, workspaces },
+    { main, workspaces, store: files.store },
     {
       messageId: `<cc-${++sent}@example.com>`,
       to: ["acme@mail.chatnow.help"],
@@ -65,7 +68,7 @@ async function receive(values: Partial<IncomingEmail> = {}, now = start) {
       html: "",
       answers: [],
       automatic: null,
-      verdict: null,
+      files: [], verdict: null,
       ...values,
     },
     now,
@@ -295,7 +298,7 @@ describe("a held email that becomes a ticket", () => {
   it("brings the people it copied in, as if it had never been held", async () => {
     await receive({ verdict: "spam", ccList: [sam, { name: "Priya Shah", address: "priya@example.com" }, helpdesk] });
     const [{ id }] = (await heldList(acme, priya, undefined, start))!.rows;
-    await ticketFromHeldMessage(acme, priya, id, start);
+    await ticketFromHeldMessage(acme, files, priya, id, start);
     expect([await ccs(), await history()]).toEqual([["Sam Lee"], ["Tom Baker copied in Sam Lee"]]);
   });
 
@@ -304,7 +307,7 @@ describe("a held email that becomes a ticket", () => {
     const samId = await idOf("sam@example.com");
     await suspendCustomer(acme, priya, samId);
     expect(await reply(1, { from: sam })).toMatchObject({ held: "suspended_customer" });
-    await liftSuspension(acme, priya, samId, start);
+    await liftSuspension(acme, files, priya, samId, start);
     expect((await open()).thread.filter((entry) => entry.kind === "message")).toHaveLength(2);
   });
 });

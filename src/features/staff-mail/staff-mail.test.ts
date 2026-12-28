@@ -16,7 +16,10 @@ import { confirmRequest, sendRequest } from "@/features/web-form/requests";
 import { emailsUsedToday, sendReply } from "@/features/workspace-mail/workspace-mail";
 import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
 import { makeWorkspace } from "@/test/workspaces";
+import { testFiles } from "@/test/files";
 import { sendTicketNews, type TicketNews } from "./staff-mail";
+
+const files = testFiles("w-acme");
 
 let regionDb: RegionDb;
 let main: MainDb;
@@ -64,7 +67,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   vi.stubEnv("BETTER_AUTH_URL", "https://chatnow.help");
   vi.stubEnv("VERCEL_ENV", "production");
-  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
+  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
   await main.update(workspaceList).set({ slug: "acme" }).where(eq(workspaceList.id, "w-acme"));
   mails = [];
   failures = 0;
@@ -92,7 +95,7 @@ const to = (sent: Mail[]) => sent.map((mail) => mail.to);
 let count = 0;
 async function emailIn(values: Partial<IncomingEmail> = {}) {
   const [received] = await receiveEmail(
-    { main, workspaces },
+    { main, workspaces, store: files.store },
     {
       messageId: `<tom-${++count}@example.com>`,
       to: ["acme@mail.chatnow.help"],
@@ -101,7 +104,7 @@ async function emailIn(values: Partial<IncomingEmail> = {}) {
       text: "It was due on Monday.\n\nIs it lost?",
       html: "",
       answers: [],
-      automatic: null, toList: [], ccList: [], verdict: null,
+      automatic: null, toList: [], ccList: [], files: [], verdict: null,
       ...values,
     },
   );
@@ -207,11 +210,11 @@ describe("a held message", () => {
     await emailIn({ automatic: "automatic_reply" });
     await requestIn();
     for (const { id } of await acme.select({ id: heldMessage.id }).from(heldMessage)) {
-      const made = await ticketFromHeldMessage(acme, priya, id);
+      const made = await ticketFromHeldMessage(acme, files, priya, id);
       const sent = await tell(made.ok ? made.news : null);
       expect(to(sent)).toEqual(["aisha@example.com", "sam@example.com"]);
       expect(sent[0].subject).toMatch(/^New ticket #\d: Where is my parcel$/);
-      expect(await ticketFromHeldMessage(acme, priya, id)).toMatchObject({ ok: true, news: null });
+      expect(await ticketFromHeldMessage(acme, files, priya, id)).toMatchObject({ ok: true, news: null });
     }
   });
 
@@ -219,7 +222,7 @@ describe("a held message", () => {
     await typedIn();
     await emailIn({ automatic: "automatic_reply", subject: "Re: Where is my parcel [#1]", text: "I'm away." });
     const [{ id }] = await acme.select({ id: heldMessage.id }).from(heldMessage);
-    const made = await ticketFromHeldMessage(acme, priya, id);
+    const made = await ticketFromHeldMessage(acme, files, priya, id);
     const sent = await tell(made.ok ? made.news : null);
     expect(to(sent)).toEqual(["aisha@example.com", "sam@example.com"]);
     expect(sent[0]).toMatchObject({ subject: "Tom Baker replied on #1: Where is my parcel", text: expect.stringContaining("I'm away.") });

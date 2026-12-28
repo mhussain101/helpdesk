@@ -4,6 +4,7 @@ import { getMainDb } from "@/db/client";
 import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
 import { sendReceipt } from "@/features/workspace-mail/workspace-mail";
 import { getWorkspaceDirectory } from "@/features/workspaces/directory";
+import { createFileStore } from "@/lib/file-store";
 import { createMailer, type DeliveredEmail, type IncomingEmail, type UndeliveredEmail } from "@/lib/mailer";
 import { bounceLastReply, deliverLastReply, receiveBounce, receiveDelivery, type Bounced } from "./bounces";
 import { lastEmailOf, receiveEmail, type Received } from "./receiving";
@@ -33,7 +34,7 @@ export const deliverLastReplyNow = async (address: string, number: number) => de
 
 /** Receives an email that has just come in (#148), from the mail service or the test page alike. Its receipt, and the emails to staff (#154), are sent after the answer. */
 export async function receiveNow(email: IncomingEmail): Promise<Received[]> {
-  const received = await receiveEmail(await deps(), email);
+  const received = await receiveEmail({ ...(await deps()), store: createFileStore() }, email);
   for (const { db, workspace, receipt, news } of received) {
     if (receipt) after(() => sendReceipt({ db, workspace, mailer: createMailer() }, receipt));
     sendNewsAfterwards({ db, workspace }, news);

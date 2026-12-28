@@ -9,3 +9,4 @@ Newest last. Numbers are never reused.
 
 | No. | Date | Ticket | Chosen | Instead of | Looked in |
 | --- | --- | --- | --- | --- | --- |
+| 1 | 28 Dec 2026 | #198 | A file on an email whose name has no ending gets one from its type: "My lid" becomes "My lid.jpg" | Leaving it out as a type that isn't allowed | `files.md`, `DESIGN.md`, #198 |

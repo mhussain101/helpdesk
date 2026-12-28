@@ -100,6 +100,9 @@ export async function POST(request: Request) {
     return page(fields, ["Not sent: that workspace has no such ticket, or it has no email to reply to."]);
   }
   const from = parseSender(fields.from);
+  // With none chosen, a browser sends one empty file that has no name.
+  const chosen = form.getAll("files").filter((file) => file instanceof File && file.name !== "") as File[];
+  const files = await Promise.all(chosen.map(async (file) => ({ name: file.name, type: file.type, content: new Uint8Array(await file.arrayBuffer()), inline: false })));
   const { headers = {}, verdict = null } = KINDS.find(({ value }) => value === fields.kind) ?? {};
   const received = await receiveNow({
     messageId: fields.messageId,
@@ -110,6 +113,7 @@ export async function POST(request: Request) {
     subject: fields.subject,
     text: fields.message,
     html: "",
+    files,
     answers,
     automatic: automaticKind({ headers, address: from.address, attachmentTypes: [] }),
     verdict,
@@ -155,6 +159,7 @@ ${input("to", "To", `A workspace's address, such as ${exampleAddress()}, and any
 ${input("cc", "Cc", "People copied in, such as Sam Lee <sam@example.com>. Several: put commas between them.")}
 ${input("subject", "Subject")}
 <p><label for="message">Message</label><br><textarea id="message" name="message" rows="8">\n${escapeHtml(fields.message)}</textarea></p>
+<p><label for="files">Files</label><br><input id="files" name="files" type="file" multiple><br><small>Attached to the email. At most 4 MB together on a preview.</small></p>
 ${input("inReplyTo", "In reply to ticket #", "A ticket's number, such as 2, to answer its last email. Empty for a new email.")}
 <p><label for="kind">Kind of email</label><br><select id="kind" name="kind">${KINDS.map(
     ({ value, label }) => `<option value="${value}"${value === fields.kind ? " selected" : ""}>${label}</option>`,
