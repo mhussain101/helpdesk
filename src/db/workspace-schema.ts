@@ -463,6 +463,8 @@ export const ticketEvent = pgTable(
     field: text("field", { enum: TICKET_FIELDS }),
     fromValue: text("from_value"),
     toValue: text("to_value"),
+    /** On a "changed customer" line (#194): whether the staff member kept the old customer as a CC; null when they had no choice, or before there was one. */
+    keptAsCc: boolean("kept_as_cc"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("ticket_event_ticket_id_idx").on(t.ticketId)],

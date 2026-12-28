@@ -1,0 +1,1 @@
+ALTER TABLE "ticket_event" ADD COLUMN "kept_as_cc" boolean;

@@ -4,6 +4,7 @@
 import { and, asc, count, desc, eq, gt, inArray, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
+  CCS_MAX,
   customer,
   message,
   outgoingEmail,
@@ -17,11 +18,13 @@ import {
   type TICKET_FIELDS,
   user,
 } from "@/db/workspace-schema";
+import type { MainDb } from "@/db/client";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { staffName } from "@/features/app-frame/staff-name";
 import { signInTime } from "@/features/auth/sign-in-audit";
 import { customerName, isId, NAME_MAX } from "@/features/customers/customers";
 import { isSampleCustomer, SAMPLE_CUSTOMER_EMAIL } from "@/features/customers/sample-customer";
+import { isOwnAddress, isStaffAddress } from "@/features/receiving/own-addresses";
 import { recordReplyEmail, replyDeliveries, ticketCcs, type Cc, type Delivery, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
 import { askedPage, inboxView, type InboxSort, type TicketsView } from "./inbox-view";
 import { statusChoices, type TicketPriority, type TicketStatus } from "./labels";
@@ -475,6 +478,12 @@ export async function changeTicket(
 /** Who Change customer moves a ticket to (#88): the known customer the form found, or an email with a new one's name. */
 export type ChosenCustomer = { customerId: string } | { email: string; name: string };
 
+/** Whose addresses are the helpdesk's own: the main database, and the workspace. */
+type Helpdesk = { main: MainDb; workspace: { slug: string; region: string } };
+
+/** What becomes of the old customer (#194). keepAsCc: whether the box was ticked, or undefined when it wasn't there. */
+export type OldCustomer = Helpdesk & { keepAsCc: boolean | undefined };
+
 export type ChangeCustomerResult =
   /** changed: false when it is already their ticket, so nothing was written. */
   | { ok: true; changed: boolean }
@@ -487,9 +496,10 @@ export type ChangeCustomerResult =
  * a known one, by ID or by email ignoring case, or a new one made from the email and name. The customer's
  * messages on it become the new customer's too (owner, 23 Dec 2026), but a CC's stay theirs (#193). The move, any new customer, the ticket's updated
  * time and one history line are saved together. One who was a CC no longer is (#192). Its own customer again writes nothing. A deleted ticket can't be moved
- * (#92).
+ * (#92). old: with keepAsCc the old customer becomes a CC, whose messages stay theirs (#194), unless they can't be one by now: the
+ * ticket is then moved all the same.
  */
-export async function changeCustomer(db: WorkspaceDb, by: { staffId: string }, id: string, to: ChosenCustomer): Promise<ChangeCustomerResult> {
+export async function changeCustomer(db: WorkspaceDb, by: { staffId: string }, id: string, to: ChosenCustomer, old?: OldCustomer): Promise<ChangeCustomerResult> {
   let find: (tx: Pick<WorkspaceDb, "select" | "insert">) => Promise<string | undefined>;
   if ("customerId" in to) {
     const { customerId } = to;
@@ -508,23 +518,34 @@ export async function changeCustomer(db: WorkspaceDb, by: { staffId: string }, i
   if (!isId(id)) return { ok: false, status: 404 };
 
   return db.transaction(async (tx) => {
-    const [current] = await tx.select({ customerId: ticket.customerId, deletedAt: ticket.deletedAt }).from(ticket).where(eq(ticket.id, id)).for("update");
+    const [current] = await tx.select().from(ticket).where(eq(ticket.id, id)).for("update");
     if (!current) return { ok: false as const, status: 404 as const };
     if (current.deletedAt) return { ok: false as const, status: 410 as const };
     const customerId = await find(tx);
     if (!customerId) return { ok: false as const, status: 400 as const };
     if (customerId === current.customerId) return { ok: true as const, changed: false };
 
+    // First, so a new customer who was a CC leaves room for the old one.
+    await tx.delete(ticketCc).where(and(eq(ticketCc.ticketId, id), eq(ticketCc.customerId, customerId)));
+    const person = async (which: string) => (await tx.select().from(customer).where(eq(customer.id, which)))[0];
+    const kept =
+      old?.keepAsCc === true &&
+      canHaveCcs(current, await person(customerId)) &&
+      (await tx.$count(ticketCc, eq(ticketCc.ticketId, id))) < CCS_MAX &&
+      (await canStayAsCc(tx, old, current, await person(current.customerId)));
+
     // As in changeTicket: the clock now, after the lock, and the same time on the line.
     await tx
       .update(ticket)
       .set({ customerId, updatedAt: sql`clock_timestamp()` })
       .where(eq(ticket.id, id));
-    await tx
-      .update(message)
-      .set({ customerId })
-      .where(and(eq(message.ticketId, id), eq(message.customerId, current.customerId)));
-    await tx.delete(ticketCc).where(and(eq(ticketCc.ticketId, id), eq(ticketCc.customerId, customerId)));
+    if (kept) await tx.insert(ticketCc).values({ ticketId: id, customerId: current.customerId });
+    else {
+      await tx
+        .update(message)
+        .set({ customerId })
+        .where(and(eq(message.ticketId, id), eq(message.customerId, current.customerId)));
+    }
     await tx.insert(ticketEvent).values({
       ticketId: id,
       actorId: by.staffId,
@@ -532,6 +553,8 @@ export async function changeCustomer(db: WorkspaceDb, by: { staffId: string }, i
       field: "customer",
       fromValue: current.customerId,
       toValue: customerId,
+      // Null when it was asked for but couldn't be done: that isn't a staff member's no.
+      keptAsCc: kept || (old?.keepAsCc === false ? false : null),
       createdAt: sql`(select ${ticket.updatedAt} from ${ticket} where ${ticket.id} = ${id})`,
     });
     return { ok: true as const, changed: true };
@@ -875,9 +898,9 @@ export type ThreadEntry =
   | { kind: "undelivered"; id: string; from: TicketStatus; to: TicketStatus; at: Date }
   /**
    * from and to as stored: an assignee is a user ID, null for Unassigned. A customer is what they are called now.
-   * customer: whose reply caused it (#149), or null when a staff member did it.
+   * customer: whose reply caused it (#149), or null when a staff member did it. keptAsCc: the old customer became a CC (#194).
    */
-  | { kind: "changed"; id: string; actorId: string | null; customer: string | null; field: TicketField; from: string | null; to: string | null; at: Date };
+  | { kind: "changed"; id: string; actorId: string | null; customer: string | null; field: TicketField; from: string | null; to: string | null; keptAsCc: boolean; at: Date };
 
 export type OpenTicket = typeof ticket.$inferSelect & {
   customer: { id: string; name: string | null; email: string; phone: string | null; suspendedAt: Date | null };
@@ -936,7 +959,7 @@ export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): 
       const by = e.customerId && called.get(e.customerId)!;
       switch (e.kind) {
         case "changed":
-          return { kind: e.kind, id: eventId, actorId, customer: by, field: e.field!, from: shown(e.field!, e.fromValue), to: shown(e.field!, e.toValue), at };
+          return { kind: e.kind, id: eventId, actorId, customer: by, field: e.field!, from: shown(e.field!, e.fromValue), to: shown(e.field!, e.toValue), keptAsCc: e.keptAsCc === true, at };
         case "created":
           return { kind: e.kind, id: eventId, actorId, customer: by, at };
         case "cc_added":
@@ -991,6 +1014,20 @@ export const canBeSpam = (open: Pick<OpenTicket, "source" | "createdBy">, sender
 
 /** Whether people can be copied on a ticket of this customer (#192): not on a sample. */
 export const canHaveCcs = (open: Pick<OpenTicket, "source" | "createdBy">, sender: { email: string }) => !isSample(open, sender);
+
+/**
+ * Whether the ticket's customer can stay on it as a CC when it moves to another one (#194), if it has room: not on a sample,
+ * nor one whom Add CC would refuse as suspended, staff or the helpdesk's own address.
+ */
+export async function canStayAsCc(
+  db: Pick<WorkspaceDb, "select">,
+  { main, workspace }: Helpdesk,
+  open: Pick<OpenTicket, "source" | "createdBy">,
+  old: { email: string; suspendedAt: Date | null },
+): Promise<boolean> {
+  const address = emailOf(old.email);
+  return canHaveCcs(open, old) && old.suspendedAt === null && !(await isStaffAddress(db, address)) && !(await isOwnAddress(main, workspace, address));
+}
 
 /** The sample ticket with this ID, for its sheet (#90); null for any other ticket, or an ID this workspace hasn't got. */
 export async function sampleToReply(db: WorkspaceDb, id: string): Promise<SampleToReply | null> {

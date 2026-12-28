@@ -1468,6 +1468,11 @@ support addresses `support@acme.com` and `billing@acme.com`), the owner Priya Sh
   Open". On a customer's page, a ticket they are CC'd on carries the "CC" tag after its subject.
 - **Change customer**: the tick box "Keep Tom Baker copied in as a CC". History when it stays ticked: "Priya Shah
   changed customer from Tom Baker to Ana Diaz and kept Tom Baker as a CC".
+- **Change customer, decided before building** *(owner, 28 Dec, #194)*: there is no tick box either on the sample ticket, also once
+  it is moved to a real customer, when the ticket goes to the sample customer, or when the old customer's address is a staff
+  member's or the helpdesk's own. A ticket with 10 CCs shows it only when the new customer is one of them, which makes room. An old
+  customer who is kept keeps their messages on the ticket, with the "CC" tag; otherwise those become the new customer's, as before.
+  Once a staff member has unticked the box, an email never makes the old customer a CC of that ticket: only a staff member can.
 - **Attaching files** (reply, internal note, New ticket): the button "Attach files"; while one uploads, "Uploading
   lid-photo.jpg"; each file has a remove button ("Remove lid-photo.jpg"). Errors: "order.zip wasn't attached: that
   type of file isn't allowed.", "unboxing.mov wasn't attached: it's over 50 MB.", "You can attach at most 10 files to

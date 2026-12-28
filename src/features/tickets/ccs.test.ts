@@ -2,12 +2,12 @@
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createPgliteMainDb, type MainDb } from "@/db/client";
-import { customer } from "@/db/workspace-schema";
+import { customer, outgoingEmail, ticketCc } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
 import { suspendCustomer } from "@/features/customers/customers";
 import { makeWorkspace } from "@/test/workspaces";
 import { addCc, removeCc } from "./ccs";
-import { changeCustomer, createTicket, customerTickets, deleteTicket, getTicket, makeSampleTicket, otherTickets } from "./tickets";
+import { addMessage, canStayAsCc, changeCustomer, createTicket, customerTickets, deleteTicket, getTicket, makeSampleTicket, otherTickets, type ChosenCustomer } from "./tickets";
 
 const priya = { staffId: "u-priya", role: "owner", staff: [{ id: "u-priya", name: "Priya Shah" }] };
 
@@ -192,6 +192,120 @@ it("changing a ticket's customer to one of its CCs takes them off the CCs", asyn
   const after = await open(id);
   expect(after.customer.email).toBe("sam@example.com");
   expect(await ccs(id)).toEqual(["ana@example.com"]);
+});
+
+describe("keeping the old customer as a CC when a ticket's customer is changed (#194)", () => {
+  const workspace = { slug: "acme", region: "eu" };
+  const toAna: ChosenCustomer = { email: "ana@example.com", name: "Ana Diaz" };
+  /** Moves the ticket as Priya, with the box ticked, unticked, or not there at all. */
+  const move = (id: string, keepAsCc: boolean | undefined, to: ChosenCustomer = toAna) => changeCustomer(acme, priya, id, to, { main, workspace, keepAsCc });
+  /** Whether the Change customer form offers it, for a ticket with room. */
+  const offered = async (id: string) => {
+    const ticket = await open(id);
+    return canStayAsCc(acme, { main, workspace }, ticket, ticket.customer);
+  };
+  /** The "changed customer" lines, oldest first. */
+  const moves = async (id: string) =>
+    (await open(id)).thread.flatMap((entry) => (entry.kind === "changed" ? [`${entry.from} to ${entry.to}${entry.keptAsCc ? " and kept" : ""}`] : []));
+  /** Whose the customers' messages are: the ticket's customer's (null), or the name beside the "CC" tag. */
+  const writers = async (id: string) => (await open(id)).thread.flatMap((entry) => (entry.kind === "message" && entry.type === "customer" ? [entry.cc] : []));
+  const nextReply = async (id: string) => {
+    const added = await addMessage(acme, priya, id, { kind: "reply", body: "It's on its way.", status: "pending" });
+    if (!added.ok) throw new Error("refused");
+    return (await acme.select({ to: outgoingEmail.to, cc: outgoingEmail.cc }).from(outgoingEmail)).at(-1);
+  };
+
+  it("ticked: they are the last CC, one line says so, their messages stay theirs, and the next reply reaches them", async () => {
+    const id = await newTicket();
+    await add(id, "sam@example.com");
+    expect(await offered(id)).toBe(true);
+    expect(await move(id, true)).toEqual({ ok: true, changed: true });
+    expect((await open(id)).customer.name).toBe("Ana Diaz");
+    expect(await ccs(id)).toEqual(["sam@example.com", "Tom Baker"]);
+    expect(await moves(id)).toEqual(["Tom Baker to Ana Diaz and kept"]);
+    expect(await history(id)).toEqual(["u-priya cc_added sam@example.com"]);
+    expect(await writers(id)).toEqual(["Tom Baker"]);
+    expect(await nextReply(id)).toEqual({ to: "ana@example.com", cc: ["sam@example.com", "tom@example.com"] });
+  });
+
+  it("unticked: they are no CC, the line is as before, their messages move too, and the next reply doesn't reach them", async () => {
+    const id = await newTicket();
+    await move(id, false);
+    expect(await ccs(id)).toEqual([]);
+    expect(await moves(id)).toEqual(["Tom Baker to Ana Diaz"]);
+    expect(await writers(id)).toEqual([null]);
+    expect(await nextReply(id)).toMatchObject({ to: "ana@example.com", cc: [] });
+  });
+
+  it("to one of the CCs swaps the two", async () => {
+    const id = await newTicket();
+    await add(id, "sam@example.com");
+    await move(id, true, { customerId: await idOf("sam@example.com") });
+    expect((await open(id)).customer.email).toBe("sam@example.com");
+    expect(await ccs(id)).toEqual(["Tom Baker"]);
+  });
+
+  it("back again, their messages are the ticket's customer's once more", async () => {
+    const id = await newTicket();
+    await move(id, true);
+    await move(id, true, { email: "tom@example.com", name: "" });
+    expect([await ccs(id), await writers(id)]).toEqual([["Ana Diaz"], [null]]);
+  });
+
+  it("with 10 CCs only when the new customer is one of them, which makes room", async () => {
+    const id = await newTicket();
+    for (let i = 1; i <= 10; i++) await add(id, `cc${i}@example.com`);
+    const other = await newTicket();
+    for (let i = 1; i <= 10; i++) await add(other, `cc${i}@example.com`);
+
+    // Ticked all the same, as when the 10th is added meanwhile: the ticket moves, and that is all.
+    expect(await move(id, true)).toEqual({ ok: true, changed: true });
+    expect(await ccs(id)).toHaveLength(10);
+    expect(await ccs(id)).not.toContain("Tom Baker");
+    expect(await moves(id)).toEqual(["Tom Baker to Ana Diaz"]);
+    expect(await writers(id)).toEqual([null]);
+
+    await move(other, true, { customerId: await idOf("cc1@example.com") });
+    expect(await ccs(other)).toHaveLength(10);
+    expect((await ccs(other)).at(-1)).toBe("Tom Baker");
+    expect(await moves(other)).toEqual(["Tom Baker to cc1@example.com and kept"]);
+  });
+
+  it.each([
+    ["is suspended", async () => {
+      const id = await newTicket();
+      await suspendCustomer(acme, priya, await idOf("tom@example.com"));
+      return id;
+    }],
+    ["is the sample customer", () => newTicket("sample.customer@example.com", "Sample customer")],
+    ["is a staff member", () => newTicket("priya@example.com", "Priya Shah")],
+    ["has the helpdesk's own address", () => newTicket("acme@mail.chatnow.help", "Acme")],
+    ["was given the sample ticket", async () => {
+      const { id } = (await makeSampleTicket(acme, { ownerId: "u-priya" }))!;
+      await changeCustomer(acme, priya, id, { email: "tom@example.com", name: "Tom Baker" });
+      return id;
+    }],
+  ])("isn't offered for one who %s, nor done if asked", async (_, ticketOf) => {
+    const id = await ticketOf();
+    expect(await offered(id)).toBe(false);
+    expect(await move(id, true)).toEqual({ ok: true, changed: true });
+    expect((await acme.select().from(ticketCc).where(eq(ticketCc.ticketId, id)))).toEqual([]);
+    expect((await moves(id)).at(-1)).not.toContain("kept");
+    expect((await writers(id))[0]).toBeNull();
+  });
+
+  it("isn't done when the ticket goes to the sample customer", async () => {
+    const id = await newTicket();
+    await move(id, true, { email: "sample.customer@example.com", name: "Sample customer" });
+    expect(await acme.select().from(ticketCc).where(eq(ticketCc.ticketId, id))).toEqual([]);
+    expect((await moves(id))[0]).not.toContain("kept");
+  });
+
+  it("to the same customer changes nothing", async () => {
+    const id = await newTicket();
+    expect(await move(id, true, { email: "tom@example.com", name: "" })).toEqual({ ok: true, changed: false });
+    expect([await ccs(id), await moves(id)]).toEqual([[], []]);
+  });
 });
 
 it("a customer's page lists the tickets they are CC'd on among their own, and an open ticket's panel only their own", async () => {
