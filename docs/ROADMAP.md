@@ -1,6 +1,6 @@
 # Roadmap: releases a real team could use
 
-Source for every rule: [`docs/requirements/baseline.md`](requirements/baseline.md) (distilled from your old PRD and decisions D1–D90).
+Source for every rule: the area files listed in [`docs/requirements/baseline.md`](requirements/baseline.md), which also says where each § cited below went.
 Each release is a GitHub milestone. Each bullet is roughly one ticket: one PR, one preview link, at most a day.
 Before each release: `/grill-with-docs` → `/to-spec` → `/to-tickets`. The bullets below are a starting point for that grilling, not a fixed spec.
 

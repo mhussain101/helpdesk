@@ -1,5 +1,7 @@
 # Several batches a day, each closed when the owner says
 
+**Replaced on 28 Dec 2026 by [ADR 0011](0011-risk-levels-and-batches-that-run-themselves.md).** Kept as history.
+
 *Amended by [ADR 0006](0006-batches-of-up-to-12-tickets.md) (23 Dec 2026): up to 12 ticket PRs wait for the owner at once, and Claude suggests closing a batch once 12 have merged.*
 
 *Amended by [ADR 0005](0005-a-batch-stays-a-draft-until-green.md) (22 Dec 2026): CI keeps a closed batch PR a draft until its full suite passes.*
