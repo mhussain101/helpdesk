@@ -1,16 +1,15 @@
 # Runs on every pull request and every push to main.
 # No secrets and no database server needed: tests use PGlite (Postgres inside Node).
 #
-# Batches (docs/adr/0003-a-daily-batch-into-main.md, amended by 0004 and 0005):
+# Batches (docs/adr/0013-risk-levels-and-batches-that-run-themselves.md, and 0012 for the checks):
 # - A ticket PR into a batch/* branch runs lint, typecheck, unit tests and only the Playwright tests its
 #   diff adds or changes, picked by their @TC-… tags (scripts/test-scripts/changed-tags.mts). A change to a shared
 #   helper alone picks none. The full suite runs once per batch, on the batch PR.
 # - The batch PR into main is a draft until it is closed, and drafts skip these jobs. Marking it ready closes it and
 #   runs the full suite.
-# - A closed batch PR can't be merged until that suite passes (ADR 0005). GitHub won't require a check on a private
-#   repository on the free plan, so "hold" turns it back into a draft (GitHub never merges a draft) and labels it
-#   batch-closed, so later pushes to it still run the suite. "release" marks it ready again once "checks" passes on
-#   its newest commit. Ready and draft changes made with the job's token start no new run.
+# - GitHub requires "checks" on main and batch/* (the rulesets, ADR 0012), so nothing merges until it passes. GitHub counts
+#   a skipped check as passed, so "checks" has another name on a draft, and always runs, even when the run is cancelled.
+# - Vercel requires "checks" on main's newest commit too, before that version goes live.
 # - Every other PR, and every push to main, runs the full suite, except a push to main of exactly the files a batch's
 #   suite passed on ("already-passed").
 #
@@ -32,47 +31,6 @@ permissions:
   contents: read
 
 jobs:
-  hold:
-    if: >-
-      ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'batch/') &&
-      (!github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'batch-closed')) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    # No checkout and no PR code in these two jobs. GitHub refuses the token's draft and ready changes without
-    # contents: write, and the label needs issues: write.
-    permissions:
-      contents: write
-      pull-requests: write
-      issues: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      PR: ${{ github.event.pull_request.number }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-    steps:
-      # A batch merged in the seconds before this job starts (ADR 0005's gap) can't be held any more: warn, don't
-      # fail. "checks" still runs the full suite on that commit, and the push to main runs it again.
-      - name: Keep the batch PR a draft until the full suite passes
-        run: |
-          not_open() {
-            state=$(gh pr view "$PR" --json state --jq .state)
-            [ "$state" = OPEN ] && return 1
-            if [ "$state" = MERGED ]; then
-              msg="Batch PR #$PR was merged before its full suite ran. The checks job still runs it on ${HEAD_SHA::7}."
-              echo "::warning title=Batch merged before its suite ran::$msg"
-              echo "$msg" >> "$GITHUB_STEP_SUMMARY"
-            fi
-          }
-          not_open && exit 0
-          gh label create batch-closed --force --color 5319E7 \
-            --description "Closed batch: CI keeps it a draft until the full suite passes"
-          gh api --silent -X POST "repos/$GH_REPO/issues/$PR/labels" -f "labels[]=batch-closed"
-          if [ "$(gh pr view "$PR" --json isDraft --jq .isDraft)" = "false" ]; then
-            # Merged between the check above and here: same as above.
-            gh pr ready "$PR" --undo || { not_open && exit 0; exit 1; }
-          fi
-          echo "Batch PR #$PR stays a draft until the full suite passes on ${HEAD_SHA::7}." >> "$GITHUB_STEP_SUMMARY"
-
   # A batch's merge commit has the same files as the batch PR's own test merge, unless main moved in between. "checks" notes
   # the files (git's tree ID) a batch's full suite passed on as a commit status on the batch's newest commit, which only this
   # repository's own workflows and people can write. Anything else, or any doubt, runs everything.
@@ -104,8 +62,7 @@ jobs:
   lint:
     needs: already-passed
     if: &wanted >-
-      ${{ !cancelled() && needs.already-passed.outputs.passed != 'true' &&
-      (!github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'batch-closed')) }}
+      ${{ !cancelled() && needs.already-passed.outputs.passed != 'true' && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -207,10 +164,9 @@ jobs:
           retention-days: 7
 
   checks:
+    name: ${{ github.event.pull_request.draft && 'checks (not run on a draft)' || 'checks' }}
     needs: [already-passed, lint, unit, pick, e2e]
-    if: >-
-      ${{ !cancelled() &&
-      (!github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'batch-closed')) }}
+    if: ${{ always() && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # No checkout and no PR code here: this token may write a commit status.
@@ -247,26 +203,3 @@ jobs:
           tree=$(gh api "repos/$GH_REPO/git/commits/$GITHUB_SHA" --jq .tree.sha)
           gh api --silent -X POST "repos/$GH_REPO/statuses/$HEAD_SHA" \
             -f state=success -f context="full suite" -f description="Passed on tree $tree"
-
-  release:
-    needs: [hold, checks]
-    # Said in full: left out, GitHub also skips this when any job before "checks" was skipped, as "already-passed" is on a PR.
-    if: ${{ !cancelled() && needs.hold.result == 'success' && needs.checks.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-      pull-requests: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      PR: ${{ github.event.pull_request.number }}
-    steps:
-      - name: Mark the batch PR ready to merge
-        run: |
-          if [ "$(gh pr view "$PR" --json state --jq .state)" != OPEN ]; then
-            echo "Batch PR #$PR is no longer open: nothing to mark ready." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          gh pr ready "$PR"
-          echo "The full suite passed: batch PR #$PR is ready to merge." >> "$GITHUB_STEP_SUMMARY"

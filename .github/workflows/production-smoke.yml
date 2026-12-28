@@ -1,0 +1,69 @@
+# After each release, opens a few public pages of the live site (scripts/smoke.mts): read-only, no secrets. When one is wrong,
+# or the new version isn't live 15 minutes after CI passed on main, it opens an issue for the owner, or adds to the open one.
+# Then: docs/runbooks/rollback.md.
+#
+# The SMOKE_WORKSPACE variable is the subdomain of a workspace of ours, with no real customers. Without it only
+# chatnow.help's own pages are opened.
+# Run it by hand, on whatever is live: Actions → "Production smoke test" → Run workflow.
+name: Production smoke test
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: production-smoke
+  cancel-in-progress: true # a newer release is the one to test
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  smoke:
+    if: >-
+      ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SMOKE_COMMIT: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Open the live site
+        env:
+          SMOKE_URL: https://chatnow.help
+          SMOKE_WORKSPACE: ${{ vars.SMOKE_WORKSPACE }}
+        run: |
+          [ -n "$SMOKE_WORKSPACE" ] || echo "::warning::SMOKE_WORKSPACE is not set: no workspace's pages are tested."
+          set -o pipefail
+          node scripts/smoke.mts | tee smoke.md
+          cat smoke.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Tell the owner
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "The smoke test of https://chatnow.help failed${SMOKE_COMMIT:+ after ${SMOKE_COMMIT::7} was released}. [Its run]($RUN)."
+            echo
+            if [ -s smoke.md ]; then cat smoke.md; else echo "It stopped before it could test anything: see the run."; fi
+            echo
+            echo "If the site is broken for people, roll back first: [the runbook](https://github.com/$GH_REPO/blob/main/docs/runbooks/rollback.md)."
+          } > issue.md
+          gh label create production-smoke --force --color B60205 --description "The live site failed its smoke test"
+          open=$(gh issue list --label production-smoke --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body-file issue.md
+          else
+            gh issue create --title "The live site failed its smoke test" --label production-smoke --assignee "$OWNER" --body-file issue.md
+          fi

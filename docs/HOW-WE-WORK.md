@@ -18,7 +18,7 @@ Three rules:
 | 5. Build | `/implement #<issue>`, or comment `@claude implement this` on the issue | Test-first, self-review, then a PR into the open batch. The ticket's own browser tests run in CI once the PR is open, never on your Mac. |
 | 6. Check | — | CI labels the PR low or high risk. **Low**: nothing for you; it joins the batch once CI and the review pass. **High**: Claude gives you the preview and the cases; test them, tick them and press **Squash and merge**. |
 | 7. Batch | — | It closes itself at 12 tickets, or at 18:00 London time with at least one. The full suite runs and Claude fixes failures or pulls the ticket out. |
-| 8. Ship | **Merge** the batch PR | Test the unticked cases once on the batch's preview, read its decisions, then press Merge. That deploys it, and the next batch opens. |
+| 8. Ship | **Merge** the batch PR | Test the unticked cases once on the batch's preview, read its decisions, then press Merge. That deploys it, and the next batch opens. A smoke test then opens the live site, and files an issue assigned to you only if something is wrong. |
 
 **Not switched on yet**: labels, low-risk merging, and batches that open and close themselves come with the automation PR
 ([ADR 0013](adr/0013-risk-levels-and-batches-that-run-themselves.md)). Until it merges you still merge every ticket PR and
@@ -113,8 +113,13 @@ Sheet: [Helpdesk — test scripts & results](https://docs.google.com/spreadsheet
 
 ## The safety system (all of it)
 
-- Changes reach `main` only by a batch PR that you merge. CI keeps a closed batch a draft, which GitHub won't merge, until
-  its full suite passes.
+- GitHub takes changes to `main` and the batches only through a PR whose `checks` passed, from anyone
+  ([ADR 0012](adr/0012-production-needs-less-watching.md)). This is free because the repository is public. Only you merge a
+  batch into `main`.
+- A new version goes live only once `checks` passes on `main`. Then a smoke test opens the live site and files an issue,
+  assigned to you, if something is wrong. Going back a version: [the runbook](runbooks/rollback.md).
+- Database changes must work with the previous version too, so going back is safe.
+- GitHub looks for secrets in the repository, blocks a push that has one, and lists known holes in our packages.
 - A low-risk ticket needs green CI and a review that says pass; silence counts as a fail. Turning the GitHub variable
   `AUTO_MERGE` off stops all automatic merging.
 - Claude never sees your passwords or API keys. Keys live in Vercel and GitHub settings. It does setup through the AWS and
