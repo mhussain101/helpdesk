@@ -727,7 +727,7 @@ https://claude.ai/artifact/DYabQk6MrVGWcdDi9a8Smr. The words on these screens ar
   no dialog.
 - **Under the reply box**: the "not enough emails left" sentence in `danger`, semibold, with the alert icon, and otherwise
   nothing (#250).
-- **A CC's message** in the ticket is a customer's message (`message-fill`) with a **"CC" tag** after their name: 20
+- **A CC's message** in the ticket is a customer's message (`message-fill`) with a **"CC" tag** after their name, before the time: 20
   px high, 6 px corners, a 1 px `field-border` edge, 12 px semibold `muted`. The same tag follows the subject of a
   ticket the customer is CC'd on, in the Tickets list on their page.
 - **The delivery mark** (#250) covers everyone the reply was for: green once delivered to all, the alert icon if it failed for

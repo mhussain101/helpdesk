@@ -113,6 +113,15 @@ export async function customerFor(tx: Pick<WorkspaceDb, "select" | "insert">, em
   return added?.id ?? (await customerWithEmail(tx, email))!.id;
 }
 
+/** Gives the customer with this address (in lower case) this name, if one is given and they have none: a saved name is never replaced (#144, #193). */
+export async function fillName(tx: Pick<WorkspaceDb, "update">, address: string, name: string | null): Promise<void> {
+  if (!name) return;
+  await tx
+    .update(customer)
+    .set({ name, updatedAt: sql`now()` })
+    .where(and(eq(sql`lower(${customer.email})`, address), isNull(customer.name)));
+}
+
 /**
  * Makes a ticket as the staff member `by.staffId`: the customer by their email (a known one, ignoring case, or a new
  * one with their name), the subject (1 to 250 characters), the customer's message (1 to 20,000), the priority
@@ -196,10 +205,7 @@ export async function ticketFromRequest(
   madeBy: string | null = null,
 ): Promise<{ id: string; number: number }> {
   const customerId = await customerFor(tx, request.email, request.name);
-  await tx
-    .update(customer)
-    .set({ name: request.name, updatedAt: sql`now()` })
-    .where(and(eq(customer.id, customerId), isNull(customer.name)));
+  await fillName(tx, emailOf(request.email), request.name);
   const made = await insertTicket(
     tx,
     { subject: request.subject, priority: "normal", customerId, assigneeId: null, createdBy: null, source: "web_form" },
@@ -214,7 +220,7 @@ export async function ticketFromRequest(
  * Makes a ticket of a customer's email (#148): New, Normal and Unassigned, for the customer with this address (in lower
  * case), who stays as they are, or a new one with this name. inReplyTo: the number of the ticket it answered but
  * couldn't join (#149), which gets a history line. madeBy: the staff member who let it through from the Held list (#150),
- * who gets the last one. Call it in a transaction.
+ * who gets one after it. Call it in a transaction.
  */
 export async function ticketFromEmail(
   tx: Writing,
@@ -238,8 +244,8 @@ export async function ticketFromEmail(
 export type Answering = { mailMessageIds: string[]; numbers: number[] };
 
 /**
- * The ticket an email from this address (in lower case) answers (#149, EML-02): the first it names that is theirs and
- * isn't deleted, which it joins; or else the first it names at all, which it can't. Null when it names none there is, or
+ * The ticket an email from this address (in lower case) answers (#149, EML-02): the first it names that is theirs, or that
+ * they are a CC on (#193), and isn't deleted, which it joins; or else the first it names at all, which it can't. Null when it names none there is, or
  * only ones that are gone for good.
  */
 export async function answeredTicket(
@@ -249,7 +255,7 @@ export async function answeredTicket(
   now: Date,
 ): Promise<{ id: string; number: number; joins: boolean } | null> {
   if (ids.length === 0 && numbers.length === 0) return null;
-  // A ticket's emails are its customer's own (message) and those they were sent (outgoing_email). A mail service that writes
+  // A ticket's emails are its customer's and CCs' own (message) and those they were sent (outgoing_email). A mail service that writes
   // its own Message-ID on ours puts its ID for the email before the @ (#189), and that is what the customer's answer names.
   const serviceIdIn = (id: string) => /^<([^<>@\s]+)@/.exec(id)?.[1] ?? id;
   const [theirs, ours] = ids.length
@@ -270,9 +276,15 @@ export async function answeredTicket(
     .from(ticket)
     .innerJoin(customer, eq(ticket.customerId, customer.id))
     .where(and(or(inArray(ticket.id, ticketIds), inArray(ticket.number, numbers)), or(isNull(ticket.deletedAt), gt(ticket.deletedAt, goneIfDeletedBy(now)))));
+  const copiedOn = await db
+    .select({ id: ticketCc.ticketId })
+    .from(ticketCc)
+    .innerJoin(customer, eq(ticketCc.customerId, customer.id))
+    .where(and(inArray(ticketCc.ticketId, found.map(({ id }) => id)), eq(sql`lower(${customer.email})`, address)));
+  const isTheirs = (id: string, email: string) => emailOf(email) === address || copiedOn.some((cc) => cc.id === id);
   const named = [...ids.map((id) => found.find((t) => t.id === ticketOf(id))), ...numbers.map((number) => found.find((t) => t.number === number))]
     .filter((t) => t !== undefined)
-    .map(({ id, number, deletedAt, email }) => ({ id, number, joins: deletedAt === null && emailOf(email) === address }));
+    .map(({ id, number, deletedAt, email }) => ({ id, number, joins: deletedAt === null && isTheirs(id, email) }));
   return named.find((t) => t.joins) ?? named[0] ?? null;
 }
 
@@ -280,13 +292,13 @@ export async function answeredTicket(
 const REOPENED: TicketStatus[] = ["pending", "on_hold", "solved"];
 
 /**
- * Adds a customer's emailed reply to their ticket (#149): the message, the ticket's updated time and, when it was
+ * Adds a customer's emailed reply to their ticket (#149), or to one they are a CC on (#193): the message, the ticket's updated time and, when it was
  * Pending, On-hold or Solved, Open with a history line, all at the same time. The assignee stays. Returns the message's
  * ID, or null, with nothing
- * written, when it can't join after all: the ticket was deleted or moved to another customer meanwhile. Call it in a
+ * written, when it can't join after all: the ticket was deleted, moved to another customer or lost them as a CC meanwhile. Call it in a
  * transaction.
  */
-export async function addCustomerReply(tx: Writing, id: string, email: { address: string; body: string; mailMessageId: string }): Promise<string | null> {
+export async function addCustomerReply(tx: Writing & Pick<WorkspaceDb, "$count">, id: string, email: { address: string; body: string; mailMessageId: string }): Promise<string | null> {
   const [current] = await tx
     .select({ status: ticket.status, deletedAt: ticket.deletedAt, customerId: ticket.customerId })
     .from(ticket)
@@ -295,7 +307,9 @@ export async function addCustomerReply(tx: Writing, id: string, email: { address
   if (!current || current.deletedAt) return null;
   // Read after the lock, as in addMessage.
   const from = await customerWithEmail(tx, email.address);
-  if (from?.id !== current.customerId) return null;
+  if (!from) return null;
+  const isCc = async () => (await tx.$count(ticketCc, and(eq(ticketCc.ticketId, id), eq(ticketCc.customerId, from.id)))) > 0;
+  if (from.id !== current.customerId && !(await isCc())) return null;
 
   const reopens = REOPENED.includes(current.status);
   await tx
@@ -471,7 +485,7 @@ export type ChangeCustomerResult =
 /**
  * Moves a ticket that was logged under the wrong person to another customer, as the staff member `by.staffId` (#88):
  * a known one, by ID or by email ignoring case, or a new one made from the email and name. The customer's
- * messages on it become the new customer's too (owner, 23 Dec 2026). The move, any new customer, the ticket's updated
+ * messages on it become the new customer's too (owner, 23 Dec 2026), but a CC's stay theirs (#193). The move, any new customer, the ticket's updated
  * time and one history line are saved together. One who was a CC no longer is (#192). Its own customer again writes nothing. A deleted ticket can't be moved
  * (#92).
  */
@@ -509,7 +523,7 @@ export async function changeCustomer(db: WorkspaceDb, by: { staffId: string }, i
     await tx
       .update(message)
       .set({ customerId })
-      .where(and(eq(message.ticketId, id), eq(message.kind, "customer")));
+      .where(and(eq(message.ticketId, id), eq(message.customerId, current.customerId)));
     await tx.delete(ticketCc).where(and(eq(ticketCc.ticketId, id), eq(ticketCc.customerId, customerId)));
     await tx.insert(ticketEvent).values({
       ticketId: id,
@@ -843,13 +857,18 @@ export type ThreadEntry =
    */
   /**
    * delivery: what became of a public reply's email (#142); null for one that is never emailed, and for other messages.
-   * byEmail: the customer sent it by email, however the ticket itself came (#149).
+   * byEmail: the customer sent it by email, however the ticket itself came (#149). cc: what its writer is called now, when
+   * they aren't the ticket's customer but were a CC (#193), still one or not; null for any other message.
    */
-  | { kind: "message"; type: MessageKind; id: string; body: string; addedBy: string | null; at: Date; delivery: Delivery | null; byEmail: boolean }
+  | { kind: "message"; type: MessageKind; id: string; body: string; addedBy: string | null; at: Date; delivery: Delivery | null; byEmail: boolean; cc: string | null }
   | { kind: "created"; id: string; actorId: string | null; customer: string | null; at: Date }
   | { kind: "deleted" | "marked_as_spam" | "restored" | "let_through"; id: string; actorId: string | null; at: Date }
   /** A staff member added or removed a CC (#192). cc: what they are called now. */
   | { kind: "cc_added" | "cc_removed"; id: string; actorId: string | null; cc: string; at: Date }
+  /** The customer's email made these people CCs (#193). ccs: what they are called now, in the order written. */
+  | { kind: "copied_in"; id: string; customer: string; ccs: string[]; at: Date }
+  /** An email copied in this person, but the ticket had as many CCs as it can (#193). */
+  | { kind: "cc_left_out"; id: string; name: string; at: Date }
   /** The customer's email answered this other ticket, but couldn't join it (#149). Its ID is null once it is gone for good. */
   | { kind: "in_reply_to"; id: string; customer: string; ticket: { number: number; id: string | null }; at: Date }
   /** A reply couldn't be delivered, which changed the ticket's status (#151). */
@@ -882,9 +901,13 @@ export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): 
     replyDeliveries(db, { ticketId: id, customerEmail: found.customer.email }, now),
     ticketCcs(db, id),
   ]);
-  // A "changed customer" line stores the two customers' IDs, one about a CC theirs, and one a customer wrote their own.
+  // A "changed customer" line stores the two customers' IDs, one about CCs theirs, and one a customer wrote their own.
   const isAboutCc = (e: (typeof events)[number]) => e.kind === "cc_added" || e.kind === "cc_removed";
-  const ids = events.flatMap((e) => (e.field === "customer" ? [e.fromValue!, e.toValue!] : isAboutCc(e) ? [e.toValue!] : e.customerId ? [e.customerId] : []));
+  const copiedIn = (e: (typeof events)[number]) => (e.kind === "copied_in" ? e.toValue!.split(",") : []);
+  const ids = [
+    ...events.flatMap((e) => [...(e.field === "customer" ? [e.fromValue!, e.toValue!] : isAboutCc(e) ? [e.toValue!] : copiedIn(e)), ...(e.customerId ? [e.customerId] : [])]),
+    ...messages.flatMap((m) => m.customerId ?? []),
+  ];
   const named = ids.length ? await db.select().from(customer).where(inArray(customer.id, ids)) : [];
   const called = new Map(named.map((c) => [c.id, customerName(c)]));
   const answered = events.flatMap((e) => (e.kind === "in_reply_to" ? [Number(e.toValue)] : []));
@@ -906,6 +929,7 @@ export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): 
       at: m.createdAt,
       delivery: deliveries.get(m.id) ?? null,
       byEmail: m.mailMessageId !== null,
+      cc: m.customerId && m.customerId !== found.ticket.customerId ? called.get(m.customerId)! : null,
     })),
     ...events.map((e): ThreadEntry => {
       const { id: eventId, actorId, createdAt: at } = e;
@@ -918,6 +942,10 @@ export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): 
         case "cc_added":
         case "cc_removed":
           return { kind: e.kind, id: eventId, actorId, cc: called.get(e.toValue!)!, at };
+        case "copied_in":
+          return { kind: e.kind, id: eventId, customer: by!, ccs: copiedIn(e).map((cc) => called.get(cc)!), at };
+        case "cc_left_out":
+          return { kind: e.kind, id: eventId, name: e.toValue!, at };
         case "undelivered":
           return { kind: e.kind, id: eventId, from: e.fromValue as TicketStatus, to: e.toValue as TicketStatus, at };
         case "in_reply_to": {

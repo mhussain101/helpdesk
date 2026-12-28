@@ -1456,6 +1456,12 @@ support addresses `support@acme.com` and `billing@acme.com`), the owner Priya Sh
 - **Two more rules for CCs** *(proposed to the owner while building #192, 28 Dec, with no objection)*: the sample ticket never has
   CCs, also once it is moved to a real customer, nor does any ticket of the sample customer; and changing a ticket's
   customer to one of its CCs takes them off the CCs.
+- **CCs by email, decided before building** *(owner, 28 Dec, #193)*: an email never brings back a CC whom a staff member took off
+  that ticket: only a staff member can. Each person left out past 10 gets their own line, once per ticket however often emails
+  list them, and isn't made a customer for it; a later email that lists them adds them once there is room. A CC whose email gives
+  no name is shown by their address. A name given later, by an email that copies them in or comes from them, fills an empty saved
+  name and never replaces one; so for any email's sender. A CC's message keeps their name and the "CC" tag after they are taken
+  off the CCs, and when the ticket moves to another customer.
 - **CCs in the ticket**: a CC's message carries a "CC" tag beside their name, and "By email". History: "Tom Baker
   copied in Sam Lee and Ana Diaz"; "Priya Shah added Sam Lee as a CC"; "Priya Shah removed Sam Lee from the CCs";
   "Lee Wong wasn't added as a CC: a ticket can have at most 10"; "Sam Lee replied, so status changed from Pending to

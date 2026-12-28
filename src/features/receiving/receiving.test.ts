@@ -100,12 +100,12 @@ describe("an email to a built-in address", () => {
     expect(await tickets(bolt)).toEqual([]);
   });
 
-  it("joins a known customer, ignoring case, and leaves their saved name as it is", async () => {
+  it("joins a known customer, ignoring case, and leaves their saved name as it is, but fills in a missing one", async () => {
     await acme.insert(customer).values([{ email: "tom@example.com", name: "Thomas B." }, { email: "sam@example.com" }]);
     await receive({ from: { name: "Tom Baker", address: "Tom@Example.com" } });
     await receive({ from: { name: "Sam Lee", address: "sam@example.com" } });
     expect(await customers()).toEqual([
-      { email: "sam@example.com", name: null },
+      { email: "sam@example.com", name: "Sam Lee" },
       { email: "tom@example.com", name: "Thomas B." },
     ]);
     expect(await tickets()).toHaveLength(2);

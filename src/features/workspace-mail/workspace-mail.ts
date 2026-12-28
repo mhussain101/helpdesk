@@ -253,8 +253,8 @@ async function deliver(deps: MailDeps, email: EmailToSend, kind: EmailKind, writ
 }
 
 /**
- * Sends a public reply's email, as an answer to the customer's latest email on the ticket, if there is one: their next
- * reply then names an email we know, even if the mail service gives ours another Message-ID (#149). When it isn't taken,
+ * Sends a public reply's email, as an answer to the latest email on the ticket, if there is one, and to the customer's own latest when
+ * that one is a CC's (#193), which the customer may never have had: their next reply then names an email we know, even if the mail service gives ours another Message-ID (#149). When it isn't taken,
  * the reply says "Not sent", with "Send again". A customer suspended since the reply was saved isn't sent it (#185), nor is anyone
  * else then; a CC suspended since is left off (#192).
  */
@@ -269,6 +269,7 @@ export async function sendReply(deps: MailDeps, email: EmailToSend): Promise<voi
       number: ticket.number,
       subject: ticket.subject,
       ticketId: ticket.id,
+      customerId: ticket.customerId,
       suspendedAt: customer.suspendedAt,
     })
     .from(outgoingEmail)
@@ -285,14 +286,18 @@ export async function sendReply(deps: MailDeps, email: EmailToSend): Promise<voi
   const cc = reply.cc.filter((address) => !suspended.includes(address));
   if (cc.length < reply.cc.length) await deps.db.update(outgoingEmail).set({ cc }).where(stillToSend(email));
   await deliver(deps, email, "reply", async () => {
-    const [latest] = await deps.db
-      .select({ mailMessageId: message.mailMessageId })
-      .from(message)
-      .where(and(eq(message.ticketId, reply.ticketId), isNotNull(message.mailMessageId)))
-      .orderBy(desc(message.createdAt))
-      .limit(1);
+    const latestEmail = async (from?: SQL) => {
+      const [latest] = await deps.db
+        .select({ mailMessageId: message.mailMessageId })
+        .from(message)
+        .where(and(eq(message.ticketId, reply.ticketId), isNotNull(message.mailMessageId), from))
+        .orderBy(desc(message.createdAt))
+        .limit(1);
+      return latest?.mailMessageId ?? null;
+    };
+    const answers = [await latestEmail(eq(message.customerId, reply.customerId)), await latestEmail()];
     const [author] = await deps.db.select({ firstName: user.firstName }).from(user).where(eq(user.id, reply.addedBy ?? ""));
-    return replyEmail(deps.workspace, { ...reply, cc, firstName: author?.firstName ?? null, answers: latest?.mailMessageId ?? null });
+    return replyEmail(deps.workspace, { ...reply, cc, firstName: author?.firstName ?? null, answers });
   });
 }
 
@@ -469,9 +474,11 @@ export function emailBody(parts: Part[], last: { text: string; html: string } | 
   };
 }
 
-/** The headers that put an email under the one it answers. That one's Message-ID is its sender's to write: only a real one is used. */
-const answering = (messageId: string | null | undefined): Record<string, string> =>
-  messageId && /^<[!-;=?-~]+>$/.test(messageId) ? { "In-Reply-To": messageId, References: messageId } : {};
+/** The headers that put an email under those it answers, the latest last. A Message-ID is its sender's to write: only a real one is used. */
+function answering(messageIds: (string | null)[]): Record<string, string> {
+  const real = [...new Set(messageIds)].filter((id) => id !== null && /^<[!-;=?-~]+>$/.test(id));
+  return real.length > 0 ? { "In-Reply-To": real.at(-1)!, References: real.join(" ") } : {};
+}
 
 /** The sender name of a workspace whose owner hasn't typed their own. */
 export const defaultSenderName = (workspaceName: string) => oneLine(`${workspaceName} Support`);
@@ -485,7 +492,7 @@ export const senderNameOf = (workspace: Pick<MailingWorkspace, "name" | "senderN
  */
 function customerEmail(
   workspace: MailingWorkspace,
-  email: { to: string; cc?: string[]; mailMessageId: string; subject: string; parts: Part[]; answers?: string | null; automatic?: "auto-replied" | "auto-generated" },
+  email: { to: string; cc?: string[]; mailMessageId: string; subject: string; parts: Part[]; answers?: (string | null)[]; automatic?: "auto-replied" | "auto-generated" },
 ): Mail {
   const address = builtInAddress(workspace);
   const poweredBy = { text: `Powered by ChatNow: ${CHATNOW_URL}`, html: `Powered by <a href="${CHATNOW_URL}">ChatNow</a>` };
@@ -496,7 +503,7 @@ function customerEmail(
     from: sender(senderNameOf(workspace), address),
     replyTo: address,
     subject: email.subject,
-    headers: { "Message-ID": email.mailMessageId, ...answering(email.answers), ...(email.automatic && { "Auto-Submitted": email.automatic }) },
+    headers: { "Message-ID": email.mailMessageId, ...answering(email.answers ?? []), ...(email.automatic && { "Auto-Submitted": email.automatic }) },
     ...emailBody(email.parts, workspace.poweredByOnEmails ? poweredBy : null),
   };
 }
@@ -504,7 +511,7 @@ function customerEmail(
 /** The reply email: only the new reply, then who it is from. */
 function replyEmail(
   workspace: MailingWorkspace,
-  reply: { to: string; cc: string[]; mailMessageId: string; body: string; number: number; subject: string; firstName: string | null; answers: string | null },
+  reply: { to: string; cc: string[]; mailMessageId: string; body: string; number: number; subject: string; firstName: string | null; answers: (string | null)[] },
 ): Mail {
   return customerEmail(workspace, {
     ...reply,
@@ -537,6 +544,7 @@ function receiptEmail(
 ): Mail {
   return customerEmail(workspace, {
     ...about,
+    answers: [about.answers],
     automatic: "auto-replied",
     subject: `${about.source === "email" ? "Re: " : ""}${oneLine(about.subject)} [#${about.number}]`,
     parts: [

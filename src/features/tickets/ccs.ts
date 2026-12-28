@@ -1,14 +1,15 @@
-// The CCs of a ticket (#192, TKT-05, baseline §1k, §1l; "CC" in CONTEXT.md): a staff member adds and removes them above the
-// reply box. Each change is saved at once, with a line in the ticket's history, whether or not a reply follows. Who a
+// The CCs of a ticket (#192, TKT-05, baseline §1k, §1l; "CC" in CONTEXT.md): an email adds the people it copies in (#193), and
+// a staff member adds and removes them above the reply box. Each change is saved at once, with a line in the ticket's history, whether or not a reply follows. Who a
 // reply then goes to is src/features/workspace-mail's to say.
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { MainDb } from "@/db/client";
 import { CCS_MAX, customer, ticket, ticketCc, ticketEvent } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { customerName, isId } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
-import { isOwnAddress, isStaffAddress } from "@/features/receiving/receiving";
-import { canHaveCcs, customerFor, customerWithEmail, emailInput, emailOf } from "./tickets";
+import { isOwnAddress, isStaffAddress } from "@/features/receiving/own-addresses";
+import type { Person } from "@/lib/mailer";
+import { canHaveCcs, customerFor, customerWithEmail, emailInput, emailOf, fillName } from "./tickets";
 
 /** 400: a ticket that can't have CCs. 404: no such ticket here. 410: it is deleted. */
 type Refusal = { ok: false; status: 400 | 404 | 410 };
@@ -92,4 +93,54 @@ export async function removeCc(db: WorkspaceDb, by: { staffId: string }, id: str
     if (removed.length > 0) await writeLine(tx, by, id, "cc_removed", customerId);
     return { ok: true as const };
   });
+}
+
+/**
+ * Makes CCs of the people a customer's email copies in (#193), in the order given, with one history line: each a customer, new
+ * if need be, and named by the email if they had no name. Not the ticket's customer, the sender, staff, the sample customer
+ * or a suspended one, nor someone a staff member took off this ticket's CCs. Past CCS_MAX each other one gets a line, once per
+ * ticket. sender: the address (in lower case) of the customer who wrote. copied: without the helpdesk's own addresses. Call it in the transaction that
+ * wrote their message.
+ */
+export async function copyIn(tx: Pick<WorkspaceDb, "select" | "insert" | "update" | "$count">, ticketId: string, sender: string, copied: Person[]): Promise<void> {
+  if (copied.length === 0) return;
+  const [current] = await tx.select().from(ticket).where(eq(ticket.id, ticketId)).for("update");
+  const [theirs] = await tx.select({ id: customer.id, email: customer.email }).from(customer).where(eq(customer.id, current.customerId));
+  if (!canHaveCcs(current, theirs)) return;
+  const by = (await customerWithEmail(tx, sender))!.id;
+  const ccs = new Set((await tx.select({ id: ticketCc.customerId }).from(ticketCc).where(eq(ticketCc.ticketId, ticketId))).map(({ id }) => id));
+  const lines = await tx
+    .select({ kind: ticketEvent.kind, address: ticketEvent.fromValue, customerId: ticketEvent.toValue })
+    .from(ticketEvent)
+    .where(and(eq(ticketEvent.ticketId, ticketId), inArray(ticketEvent.kind, ["cc_removed", "cc_left_out"])));
+  const removed = new Set(lines.flatMap((line) => (line.kind === "cc_removed" ? [line.customerId] : [])));
+  const named = new Set(lines.flatMap((line) => (line.kind === "cc_left_out" ? [line.address] : [])));
+
+  const added: string[] = [];
+  const leftOut: { address: string; name: string }[] = [];
+  for (const { name, address } of copied) {
+    // As in addCc: one address that the mail service can't send to would stop the whole reply, the customer's too.
+    if (!emailInput.safeParse(address).success) continue;
+    if (isSampleCustomer(address) || (await isStaffAddress(tx, address))) continue;
+    const known = await customerWithEmail(tx, address);
+    if (known && (known.suspendedAt || known.id === by || known.id === current.customerId || removed.has(known.id))) continue;
+    const isCc = known !== null && ccs.has(known.id);
+    if (!isCc && ccs.size >= CCS_MAX) {
+      if (!named.has(address)) leftOut.push({ address, name: known ? customerName(known) : (name ?? address) });
+      continue;
+    }
+    if (known) await fillName(tx, address, name);
+    if (isCc) continue;
+    const customerId = known?.id ?? (await customerFor(tx, address, name ?? ""));
+    await tx.insert(ticketCc).values({ ticketId, customerId });
+    ccs.add(customerId);
+    added.push(customerId);
+  }
+  // At the time of the message that copied them in.
+  const line = { ticketId, createdAt: sql`(select ${ticket.updatedAt} from ${ticket} where ${ticket.id} = ${ticketId})` };
+  const written = [
+    ...(added.length > 0 ? [{ ...line, customerId: by, kind: "copied_in" as const, toValue: added.join(",") }] : []),
+    ...leftOut.map(({ address, name }) => ({ ...line, kind: "cc_left_out" as const, fromValue: address, toValue: name })),
+  ];
+  if (written.length > 0) await tx.insert(ticketEvent).values(written);
 }

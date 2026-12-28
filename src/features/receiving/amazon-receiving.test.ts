@@ -60,7 +60,7 @@ it("an ordinary email becomes a ticket in its own workspace, once, however often
     subject: "Where is my parcel? It was £20",
     source: "email",
     customer: { name: "Zoë Baker", email: "zoe.baker@gmail.com" },
-    thread: [{ body: "It was due on Monday, and I paid £20 for next-day delivery to a very long address.\n\nZoë" }, { kind: "created" }],
+    thread: [{ body: "It was due on Monday, and I paid £20 for next-day delivery to a very long address.\n\nZoë" }, { kind: "created" }, { kind: "copied_in", ccs: ["orders@acme.example", "Søren Lee"] }],
   });
 });
 
