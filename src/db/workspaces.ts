@@ -147,11 +147,14 @@ export function pgliteFolderServer(dir: string): DatabaseServer {
 
 /** Workspace databases in memory, for tests. databaseNames and created tell what was made. */
 export function memoryServer() {
-  const databases = new Map<string, PgliteDatabase<typeof workspaceSchema>>();
+  // Null until first used, when it is known which migrations it is for: tests start it from a copy that has had them
+  // (src/test/database-snapshots.ts).
+  const databases = new Map<string, PgliteDatabase<typeof workspaceSchema> | null>();
   let created = 0;
-  const get = (name: string) => {
-    const db = databases.get(name);
-    if (!db) throw new Error(`No workspace database ${name}`);
+  const get = (name: string, migrationsFolder = "") => {
+    let db = databases.get(name);
+    if (db === undefined) throw new Error(`No workspace database ${name}`);
+    if (!db) databases.set(name, (db = pgliteDb(new PGlite(`memory://${migrationsFolder}`))));
     return db;
   };
   return {
@@ -162,13 +165,13 @@ export function memoryServer() {
     async createDatabase(name: string) {
       if (databases.has(name)) return;
       created += 1;
-      databases.set(name, pgliteDb(new PGlite("memory://")));
+      databases.set(name, null);
     },
     async open(name: string) {
       return asWorkspaceDb(get(name));
     },
     async migrate(name: string, migrationsFolder: string) {
-      await migratePglite(get(name), { migrationsFolder });
+      await migratePglite(get(name, migrationsFolder), { migrationsFolder });
     },
   } satisfies DatabaseServer & Record<string, unknown>;
 }

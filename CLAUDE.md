@@ -49,7 +49,7 @@ Next.js 16 App Router (`src/app`), TypeScript, Tailwind 4, Drizzle ORM on Postgr
 - `npm run test:e2e`: browser tests. **Never run them on the owner's Mac** (they slow it down) unless the owner asks.
   CI runs them once the PR is open: a ticket PR runs the tests its diff adds or changes (not those that only use a
   shared helper it changed), and each batch PR runs the full suite when it is closed. If one fails, work from the CI
-  log and its `playwright-traces` artifact, push the fix and let CI rerun it. Don't call a ticket PR done until its CI
+  log and its `playwright-traces-<n>` artifacts, push the fix and let CI rerun it. Don't call a ticket PR done until its CI
   is green.
 
 Locally, Claude Code runs commands in a macOS sandbox. Use these forms so nothing fails and has to be run twice:
@@ -64,7 +64,8 @@ Locally, Claude Code runs commands in a macOS sandbox. Use these forms so nothin
 
 - Every ticket is a vertical slice: the table, logic and screen a user needs, and nothing for later tickets.
 - Test-first (`/tdd`). Integration tests use a real database: `createPgliteDb("memory://")`. Don't mock the database.
-- Each slice adds or extends one Playwright test that clicks through what the user can now do.
+- Each slice adds or extends one Playwright test that clicks through what the user can now do, in its feature's
+  `e2e/<feature>.spec.ts` (shared steps in `e2e/helpers.ts`). CI runs them on several machines, so no test may need another.
 - No new dependency, service, abstraction or infrastructure unless the ticket in hand needs it. Say why in the PR.
 - Product decisions belong to the owner: if a ticket leaves a rule open, ask. Don't invent one.
 - Wording is a product decision too. Before building, list every piece of text the screen will show (errors, labels,
