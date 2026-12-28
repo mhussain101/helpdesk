@@ -14,10 +14,14 @@ import { getTicket } from "@/features/tickets/tickets";
 import type { IncomingFile, Mail } from "@/lib/mailer";
 import { readRawEmail } from "@/lib/raw-email";
 import { bytes, CONTENT, testFiles } from "@/test/files";
+import { memoryRegionDbs } from "@/test/region-dbs";
 import { makeWorkspace } from "@/test/workspaces";
 import { filesLine, leftOutLine } from "./file-rules";
 import { fileLink, type FileDeps } from "./files";
 import { sortIncoming } from "./incoming-files";
+
+/** Asked only about a forwarding test (#203), of which there are none here. */
+const regionDbs = memoryRegionDbs();
 
 const files = testFiles("w-acme");
 const priya = { staffId: "u-priya", role: "owner" };
@@ -62,7 +66,7 @@ let sent = 0;
 async function comesIn(raw: Buffer, { answers = [] as string[], verdict = null as "virus" | null, deps = files as FileDeps, now = new Date(), messageId = `<tom-${++sent}@example.com>` } = {}) {
   const { from, subject, text, html, files: attached } = await readRawEmail(raw);
   const email = { messageId, to: ["acme@mail.chatnow.help"], toList: [], ccList: [], from, subject, text, html, files: attached, answers, automatic: null, verdict };
-  const [received] = await receiveEmail({ main, workspaces, store: deps.store }, email, now);
+  const [received] = await receiveEmail({ main, regionDbs, workspaces, store: deps.store }, email, now);
   return { ...received, messageId };
 }
 

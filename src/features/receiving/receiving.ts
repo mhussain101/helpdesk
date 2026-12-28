@@ -8,21 +8,22 @@
 // workspace has is dropped with no answer, so nobody can use ChatNow to send mail to forged senders.
 import { createHash } from "node:crypto";
 import { and, count, desc, eq, gt, isNotNull, notExists, sql } from "drizzle-orm";
-import type { MainDb } from "@/db/client";
+import type { MainDb, RegionDbs } from "@/db/client";
 import { customer, heldMessage, message, outgoingEmail, ticket, type HELD_REASONS, type HeldEmail, type LeftOut } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { NAME_MAX, rememberAddress, suspendedSender } from "@/features/customers/customers";
 import { recordLeftOut, sortIncoming, storeFiles, storeHeldFiles, storingFiles, type NewFile } from "@/features/files/incoming-files";
 import type { FileDeps } from "@/features/files/files";
+import { receiveForwardingTest } from "@/features/settings/support-addresses";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { copyIn } from "@/features/tickets/ccs";
 import { addCustomerReply, answeredTicket, emailOf, fillName, SUBJECT_MAX, ticketFromEmail, type Answering } from "@/features/tickets/tickets";
-import { recordAutomaticEmail, subdomainOfAddress, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
+import { builtInAddress, recordAutomaticEmail, subdomainOfAddress, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
 import { findPublicWorkspace, type PublicWorkspace } from "@/features/workspaces/workspaces";
 import type { FileStore } from "@/lib/file-store";
 import type { IncomingEmail, Person } from "@/lib/mailer";
 import { textOfHtml } from "./html-text";
-import { isOwnAddress, isStaffAddress } from "./own-addresses";
+import { isBuiltInAddress, isStaffAddress, supportAddressesOf } from "./own-addresses";
 import { withoutQuotes } from "./quotes";
 
 const NO_SUBJECT = "(No subject)";
@@ -68,8 +69,8 @@ type Outcome =
   | { held: EmailHeldReason; again: boolean; receipt: null; news: null }
   | { held: null; number: number; joined: boolean; again: boolean; receipt: EmailToSend | null; news: TicketNews | null };
 
-/** An email at one of the workspaces it was sent to. copied: who else it is to, as that workspace sees it (copiedOn). kept, leftOut: its files (sortIncoming). */
-type Arrived = Omit<IncomingEmail, "files"> & { copied: Person[]; kept: NewFile[]; leftOut: LeftOut[] };
+/** An email at one of the workspaces it was sent to. copied: who else it is to, as that workspace sees it (copiedOn). writtenTo: which of its addresses it is to (#203). kept, leftOut: its files (sortIncoming). */
+type Arrived = Omit<IncomingEmail, "files"> & { copied: Person[]; writtenTo: string; kept: NewFile[]; leftOut: LeftOut[] };
 
 /** What a transaction on a workspace database gives, as far as receiving needs it. */
 type Tx = Pick<WorkspaceDb, "select" | "insert" | "update" | "$count" | "execute">;
@@ -84,37 +85,43 @@ export async function workspaceWithAddress(deps: ReceivingDeps, address: string,
   return found && subdomainOfAddress(address, found.workspace.region) ? found : null;
 }
 
-/** Makes the email a ticket, or a reply on one, or holds it, in each workspace it was sent to, nearly always one. None: it is dropped. store: for its files. */
-export async function receiveEmail(deps: ReceivingDeps & { store: FileStore }, email: IncomingEmail, now = new Date()): Promise<Received[]> {
+/** Makes the email a ticket, or a reply on one, or holds it, in each workspace it was sent to, nearly always one. None: it is dropped, or it was a forwarding test of ours (#203), which is never anything else. store: for its files. */
+export async function receiveEmail(deps: ReceivingDeps & { regionDbs: RegionDbs; store: FileStore }, email: IncomingEmail, now = new Date()): Promise<Received[]> {
   const from = senderOf(email);
-  if (!from) return [];
   const received: Received[] = [];
   for (const address of new Set(email.to)) {
     const found = await workspaceWithAddress(deps, address, now);
     // One sent to a workspace's old and new address alike (#152) is one email.
     if (!found || received.some(({ workspace }) => workspace.id === found.workspace.id)) continue;
     const { db } = found;
-    const reason = await reasonOf(deps.main, found, email, from, now);
-    const copied = await copiedOn(deps.main, found, email, now);
+    if (await receiveForwardingTest(deps, found, email, now)) continue;
+    if (!from) continue;
+    const support = await supportAddressesOf(db);
+    const reason = await reasonOf(deps.main, found, support, email, from, now);
+    const copied = await copiedOn(deps.main, found, support, email, now);
     const { files: sentFiles, ...rest } = email;
     // Sorted for each workspace, as each keeps files of its own.
-    const arrived = { ...rest, copied, ...sortIncoming(sentFiles) };
+    const arrived = { ...rest, copied, writtenTo: writtenToOf(email, support) ?? builtInAddress(found.workspace), ...sortIncoming(sentFiles) };
     const outcome = await storingFiles({ store: deps.store, workspace: found.workspace }, (files) => take(db, files, arrived, from, reason, now));
     received.push({ workspace: found.workspace, db, ...outcome });
   }
   return received;
 }
 
+/** The first of the workspace's support addresses that the email's To line names, then its Cc line (#203), or null. */
+const writtenToOf = (email: IncomingEmail, support: Set<string>): string | null =>
+  [...email.toList, ...email.ccList].map(({ address }) => emailOf(address)).find((address) => support.has(address)) ?? null;
+
 /**
  * Who else the email is to (#193): everyone on its To and Cc lines, in the order written, once each, but the workspace's own
  * addresses. Which of them can be a CC is copyIn's to say, when the email reaches its ticket.
  */
-async function copiedOn(main: MainDb, { workspace }: PublicWorkspace, email: IncomingEmail, now: Date): Promise<Person[]> {
+async function copiedOn(main: MainDb, { workspace }: PublicWorkspace, support: Set<string>, email: IncomingEmail, now: Date): Promise<Person[]> {
   const copied = new Map<string, Person>();
   for (const { name, address: written } of [...email.toList, ...email.ccList]) {
     const address = addressOf(written);
     if (!address || copied.has(address) || copied.size === NAMED_MAX) continue;
-    if (await isOwnAddress(main, workspace, address, now)) continue;
+    if (support.has(address) || (await isBuiltInAddress(main, workspace, address, now))) continue;
     copied.set(address, { name: givenName({ name }), address: address.toWellFormed() });
   }
   return [...copied.values()];
@@ -124,12 +131,13 @@ async function copiedOn(main: MainDb, { workspace }: PublicWorkspace, email: Inc
 async function reasonOf(
   main: MainDb,
   { workspace, db }: PublicWorkspace,
+  support: Set<string>,
   email: IncomingEmail,
   from: Sender,
   now: Date,
 ): Promise<EmailHeldReason | null> {
   if (email.verdict ?? email.automatic) return email.verdict ?? email.automatic;
-  if (await isOwnAddress(main, workspace, from.address, now)) return "own_address";
+  if (support.has(from.address) || (await isBuiltInAddress(main, workspace, from.address, now))) return "own_address";
   return (await isStaffAddress(db, from.address)) ? "staff" : null;
 }
 
@@ -204,6 +212,7 @@ async function hold(tx: Tx, email: Arrived, from: Sender, reason: EmailHeldReaso
       answers: email.answers.slice(0, NAMED_MAX).map(kept),
       copied: email.copied,
       leftOut: email.leftOut,
+      writtenTo: email.writtenTo,
     },
     mailMessageId,
     suspendedCustomerId,
@@ -227,16 +236,16 @@ async function place(tx: Tx, email: HeldEmail, from: Sender, now: Date, madeBy: 
 }
 
 async function placeMessage(tx: Tx, email: HeldEmail, from: Sender, now: Date, madeBy: string | null): Promise<Placed> {
-  const mailMessageId = storedMessageId(email.messageId);
+  const came = { mailMessageId: storedMessageId(email.messageId), writtenTo: email.writtenTo ?? null };
   const answered = await answeredTicket(tx, from.address, namedIn(email), now);
   const messageId = answered?.joins
-    ? await addCustomerReply(tx, answered.id, { address: from.address, body: cut(newTextOf(email)), mailMessageId })
+    ? await addCustomerReply(tx, answered.id, { address: from.address, body: cut(newTextOf(email)), ...came })
     : null;
   if (answered && messageId) {
     const { id, number } = answered;
     return { id, number, messageId, joined: true, news: { kind: "customer_reply", ticketId: id, messageId, by: madeBy } };
   }
-  const made = await ticketFromEmail(tx, { ...asTicket(email, from, answered !== null), mailMessageId }, answered?.number, madeBy);
+  const made = await ticketFromEmail(tx, { ...asTicket(email, from, answered !== null), ...came }, answered?.number, madeBy);
   return { ...made, joined: false, news: { kind: "new_ticket", ticketId: made.id, by: madeBy } };
 }
 

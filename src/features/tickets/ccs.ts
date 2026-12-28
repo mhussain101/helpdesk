@@ -55,7 +55,7 @@ export async function addCc(
   if (!isId(id)) return { ok: false, status: 404 };
   const email = parsed.data;
   const refused = (error: string) => ({ ok: false as const, error });
-  const own = await isOwnAddress(main, workspace, email);
+  const own = await isOwnAddress(main, db, workspace, email);
 
   return db.transaction(async (tx): Promise<AddCcResult> => {
     const found = await lockTicket(tx, id);

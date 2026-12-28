@@ -177,14 +177,14 @@ export async function createTicket(
 type Writing = Pick<WorkspaceDb, "select" | "insert" | "update">;
 
 /**
- * Saves a ticket with the next number, the customer's first message and its "created" line. mailMessageId: the email the
- * message came in, if it did. Call it in a transaction.
+ * Saves a ticket with the next number, the customer's first message and its "created" line. from: the email the
+ * message came in, if it did, and which of the workspace's addresses that was written to (#203). Call it in a transaction.
  */
 async function insertTicket(
   tx: Writing,
   values: Pick<typeof ticket.$inferSelect, "subject" | "priority" | "customerId" | "assigneeId" | "createdBy" | "source"> & { id?: string },
   body: string,
-  mailMessageId: string | null = null,
+  from: { mailMessageId: string; writtenTo: string | null } | null = null,
 ): Promise<{ id: string; number: number; messageId: string }> {
   // The next number: the counter's row stays locked until this transaction ends, so numbers are gapless.
   const [{ number }] = await tx
@@ -199,7 +199,7 @@ async function insertTicket(
   const { customerId, createdBy } = values;
   const [first] = await tx
     .insert(message)
-    .values({ ticketId: made.id, customerId, addedBy: createdBy, body, mailMessageId, createdAt: made.createdAt })
+    .values({ ticketId: made.id, customerId, addedBy: createdBy, body, mailMessageId: from?.mailMessageId, writtenTo: from?.writtenTo, createdAt: made.createdAt })
     .returning({ id: message.id });
   await tx.insert(ticketEvent).values({
     ticketId: made.id,
@@ -241,7 +241,7 @@ export async function ticketFromRequest(
  */
 export async function ticketFromEmail(
   tx: Writing,
-  email: { address: string; name: string; subject: string; body: string; mailMessageId: string },
+  email: { address: string; name: string; subject: string; body: string; mailMessageId: string; writtenTo: string | null },
   inReplyTo: number | null = null,
   madeBy: string | null = null,
 ): Promise<{ id: string; number: number; messageId: string }> {
@@ -250,7 +250,7 @@ export async function ticketFromEmail(
     tx,
     { subject: email.subject, priority: "normal", customerId, assigneeId: null, createdBy: null, source: "email" },
     email.body,
-    email.mailMessageId,
+    email,
   );
   if (inReplyTo !== null) await tx.insert(ticketEvent).values({ ticketId: made.id, customerId, kind: "in_reply_to", toValue: String(inReplyTo) });
   if (madeBy) await tx.insert(ticketEvent).values({ ticketId: made.id, actorId: madeBy, kind: "let_through" });
@@ -315,7 +315,7 @@ const REOPENED: TicketStatus[] = ["pending", "on_hold", "solved"];
  * written, when it can't join after all: the ticket was deleted, moved to another customer or lost them as a CC meanwhile. Call it in a
  * transaction.
  */
-export async function addCustomerReply(tx: Writing & Pick<WorkspaceDb, "$count">, id: string, email: { address: string; body: string; mailMessageId: string }): Promise<string | null> {
+export async function addCustomerReply(tx: Writing & Pick<WorkspaceDb, "$count">, id: string, email: { address: string; body: string; mailMessageId: string; writtenTo: string | null }): Promise<string | null> {
   const [current] = await tx
     .select({ status: ticket.status, deletedAt: ticket.deletedAt, customerId: ticket.customerId })
     .from(ticket)
@@ -336,7 +336,7 @@ export async function addCustomerReply(tx: Writing & Pick<WorkspaceDb, "$count">
   const createdAt = sql`(select ${ticket.updatedAt} from ${ticket} where ${ticket.id} = ${id})`;
   const [added] = await tx
     .insert(message)
-    .values({ ticketId: id, customerId: from.id, body: email.body, mailMessageId: email.mailMessageId, createdAt })
+    .values({ ticketId: id, customerId: from.id, body: email.body, mailMessageId: email.mailMessageId, writtenTo: email.writtenTo, createdAt })
     .returning({ id: message.id });
   if (reopens) {
     await tx.insert(ticketEvent).values({
@@ -913,11 +913,11 @@ export type ThreadEntry =
    */
   /**
    * delivery: what became of a public reply's email (#142); null for one that is never emailed, and for other messages.
-   * byEmail: the customer sent it by email, however the ticket itself came (#149). cc: what its writer is called now, when
+   * byEmail: the customer sent it by email, however the ticket itself came (#149). writtenTo: which of the workspace's addresses that email was to (#203), or null when that wasn't recorded. cc: what its writer is called now, when
    * they aren't the ticket's customer but were a CC (#193), still one or not; null for any other message. files: those attached to it (#195), in order.
    * leftOut: those on the customer's email that weren't kept (#198).
    */
-  | { kind: "message"; type: MessageKind; id: string; body: string; addedBy: string | null; at: Date; delivery: Delivery | null; byEmail: boolean; cc: string | null; files: ShownFile[]; leftOut: LeftOut[] }
+  | { kind: "message"; type: MessageKind; id: string; body: string; addedBy: string | null; at: Date; delivery: Delivery | null; byEmail: boolean; writtenTo: string | null; cc: string | null; files: ShownFile[]; leftOut: LeftOut[] }
   | { kind: "created"; id: string; actorId: string | null; customer: string | null; at: Date }
   | { kind: "deleted" | "marked_as_spam" | "restored" | "let_through"; id: string; actorId: string | null; at: Date }
   /** A staff member added or removed a CC (#192). cc: what they are called now. */
@@ -1002,6 +1002,7 @@ export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): 
       at: m.createdAt,
       delivery: deliveries.get(m.id) ?? null,
       byEmail: m.mailMessageId !== null,
+      writtenTo: m.writtenTo,
       cc: m.customerId && m.customerId !== found.ticket.customerId ? called.get(m.customerId)! : null,
       files: files.get(m.id) ?? [],
       leftOut: m.leftOut ?? [],
@@ -1078,7 +1079,7 @@ export async function canStayAsCc(
   old: { email: string; suspendedAt: Date | null },
 ): Promise<boolean> {
   const address = emailOf(old.email);
-  return canHaveCcs(open, old) && old.suspendedAt === null && !(await isStaffAddress(db, address)) && !(await isOwnAddress(main, workspace, address));
+  return canHaveCcs(open, old) && old.suspendedAt === null && !(await isStaffAddress(db, address)) && !(await isOwnAddress(main, db, workspace, address));
 }
 
 /** The sample ticket with this ID, for its sheet (#90); null for any other ticket, or an ID this workspace hasn't got. */

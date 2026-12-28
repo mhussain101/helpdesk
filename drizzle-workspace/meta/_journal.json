@@ -190,6 +190,13 @@
       "when": 1798474224575,
       "tag": "0026_files_on_emails",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798496233611,
+      "tag": "0027_support_addresses",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 "use client";
 // The Email page of Settings (#153, docs/DESIGN.md "Settings"): the helpdesk's address to copy, the sender name and the
-// "Powered by ChatNow" switch to change, then how much of the day's email limit is used.
-import { useId, useState } from "react";
+// "Powered by ChatNow" switch to change, then the support addresses (#203), then how much of the day's email limit is used.
+import { useId, useState, type ReactNode } from "react";
 import { saveEmailSettingsAction, type EmailSettingsState } from "@/features/settings/actions";
 import type { EmailSettingsValues } from "@/features/settings/email-settings";
 import { DAILY_EMAIL_LIMIT } from "@/features/workspace-mail/daily-limit";
@@ -12,8 +12,8 @@ import { Field } from "./fields";
 import { Notice, SubmitButton } from "./ui";
 import { useSettingsForm } from "./use-settings-form";
 
-/** values: the sender name and the switch as they are stored. address: the built-in one. usedToday: how many of today's reply emails have gone. */
-export function EmailSettingsForm({ values, address, usedToday }: { values: EmailSettingsValues; address: string; usedToday: number }) {
+/** values: the sender name and the switch as they are stored. address: the built-in one. usedToday: how many of today's reply emails have gone. children: the page's parts between the form and the daily limit. */
+export function EmailSettingsForm({ values, address, usedToday, children }: { values: EmailSettingsValues; address: string; usedToday: number; children: ReactNode }) {
   const { state, pending, form, formAction, submit, answered } = useSettingsForm<EmailSettingsState>(saveEmailSettingsAction, {
     values,
     fieldErrors: {},
@@ -36,7 +36,7 @@ export function EmailSettingsForm({ values, address, usedToday }: { values: Emai
   }
 
   return (
-    <div className="max-w-140">
+    <div className="max-w-160">
       {/* Always on the page, so a screen reader announces the message when it appears, each time. */}
       <div role="status">{state.saved && answered && !pending && <Notice tone="success">Changes saved</Notice>}</div>
       <form ref={form} action={formAction} onSubmit={submit} noValidate className="flex flex-col gap-5">
@@ -66,6 +66,7 @@ export function EmailSettingsForm({ values, address, usedToday }: { values: Emai
           </SubmitButton>
         </div>
       </form>
+      {children}
       <div className="mt-6 border-t border-line pt-5">
         <Notice tone="info">
           You can email customers {DAILY_EMAIL_LIMIT} times a day. <b className="font-semibold">{usedToday} used today.</b>

@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteMainDb, type MainDb } from "@/db/client";
 import { heldMessage, message, outgoingEmail, ticket, user } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import { addSupportAddress, sendForwardingTest, supportAddresses } from "@/features/settings/support-addresses";
+import { memoryRegionDbs } from "@/test/region-dbs";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
 import { sendReply } from "@/features/workspace-mail/workspace-mail";
 import { createMailer } from "@/lib/mailer";
@@ -317,6 +319,41 @@ describe("the test page", () => {
       const id = await repliedTicket();
       expect((await bounce("1")).status).toBe(404);
       expect((await replyOn(id)).status).toBe("pending");
+    });
+  });
+
+  describe("Forward a test email (#203)", () => {
+    const forward = (forwardFrom: string, forwardAddress = "acme@mail.chatnow.help") => {
+      const body = new FormData();
+      for (const [name, value] of Object.entries({ forwardAddress, forwardFrom })) body.set(name, value);
+      return testSend(new Request("http://localhost/test-email", { method: "POST", body }));
+    };
+    const priyas = () => ({ staff: { role: "owner" }, workspace: { id: "w-acme", slug: "acme", region: "eu" }, db: acme });
+    const app = globalThis as unknown as { helpdeskRegionDbs?: Map<string, unknown> };
+    beforeEach(async () => {
+      const regionDbs = memoryRegionDbs();
+      app.helpdeskRegionDbs = new Map(["eu", "uk"].map((code) => [code, regionDbs(code)]));
+      const main = await (globalThis as unknown as { helpdeskMainDb: Promise<MainDb> }).helpdeskMainDb;
+      await addSupportAddress({ main, regionDbs }, priyas(), "support@acme.com");
+      const [{ id }] = (await supportAddresses(priyas()))!;
+      await sendForwardingTest({ regionDbs, mailer: { send: async () => ({ id: null }) } }, priyas(), id);
+    });
+    afterEach(() => void delete app.helpdeskRegionDbs);
+
+    it("does what the business's email provider does: the test passes, and is no ticket", async () => {
+      vi.stubEnv("VERCEL_ENV", "preview");
+      expect(await (await forward(" Support@acme.com ")).text()).toContain("The test email to Support@acme.com was forwarded to Acme.");
+      expect(await supportAddresses(priyas())).toMatchObject([{ status: "works" }]);
+      expect([await acme.$count(ticket), await acme.$count(heldMessage)]).toEqual([0, 0]);
+    });
+
+    it("forwards nothing for an address that was sent none, or at no workspace; and isn't there on the live site", async () => {
+      expect((await forward("support@acme.com")).status).toBe(404);
+      vi.stubEnv("VERCEL_ENV", "preview");
+      for (const asked of [await forward("billing@acme.com"), await forward("support@acme.com", "nobody@mail.chatnow.help")]) {
+        expect(await asked.text()).toContain("Nothing forwarded");
+      }
+      expect(await supportAddresses(priyas())).toMatchObject([{ status: "waiting" }]);
     });
   });
 

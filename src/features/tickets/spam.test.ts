@@ -7,10 +7,14 @@ import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type Workspac
 import { suspendCustomer } from "@/features/customers/customers";
 import { heldList, liftSuspension } from "@/features/held-messages/held-messages";
 import { receiveEmail } from "@/features/receiving/receiving";
+import { memoryRegionDbs } from "@/test/region-dbs";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { markAsSpam, undoDelete } from "./spam";
 import { changeCustomer, changeTicket, createTicket, deletedTicket, deleteTicket, getTicket, inboxList, makeSampleTicket, restoreTicket } from "./tickets";
+
+/** Asked only about a forwarding test (#203), of which there are none here. */
+const regionDbs = memoryRegionDbs();
 
 const files = testFiles("w-acme");
 
@@ -47,7 +51,7 @@ let sent = 0;
 /** An email from Tom arrives at Acme; answers: the number of the ticket it answers. */
 const email = (subject: string, answers: number[] = []) =>
   receiveEmail(
-    { main, workspaces, store: files.store },
+    { main, regionDbs, workspaces, store: files.store },
     {
       messageId: `<spam-${++sent}@example.com>`,
       to: ["acme@mail.chatnow.help"],

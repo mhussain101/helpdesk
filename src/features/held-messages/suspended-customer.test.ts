@@ -11,9 +11,13 @@ import { changeTicket, getTicket } from "@/features/tickets/tickets";
 import { asksForPhone, confirmRequest, sendLateConfirmEmails, sendRequest, type RequestDeps, type Submission } from "@/features/web-form/requests";
 import { sendReceipt } from "@/features/workspace-mail/workspace-mail";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
+import { memoryRegionDbs } from "@/test/region-dbs";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { deleteExpiredHeldMessages, heldList, liftSuspension, openHeldMessage, ticketFromHeldMessage } from "./held-messages";
+
+/** Asked only about a forwarding test (#203), of which there are none here. */
+const regionDbs = memoryRegionDbs();
 
 const files = testFiles("w-acme");
 
@@ -79,7 +83,7 @@ let sent = 0;
 /** Tom's email to Acme arrives, and its receipt, if any, goes. */
 async function email(values: Partial<IncomingEmail> = {}, now = start) {
   const received = await receiveEmail(
-    { main, workspaces, store: files.store },
+    { main, regionDbs, workspaces, store: files.store },
     {
       messageId: `<tom-${++sent}@example.com>`,
       to: ["acme@mail.chatnow.help"],

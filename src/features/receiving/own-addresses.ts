@@ -1,15 +1,24 @@
 // Whose an email address is: the helpdesk's own, or a staff member's. An email from one is held (#150), and neither is ever a CC (#192).
 import { eq, sql } from "drizzle-orm";
 import type { MainDb } from "@/db/client";
-import { user } from "@/db/workspace-schema";
+import { supportAddress, user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { helpdeskAt } from "@/features/tenancy/old-subdomains";
 import { subdomainOfAddress } from "@/features/workspace-mail/workspace-mail";
 
-/** Whether an address (in lower case) is one of this workspace's own: its built-in one, or that of a subdomain it left (#152). */
-export async function isOwnAddress(main: MainDb, { slug, region }: { slug: string; region: string }, address: string, now = new Date()): Promise<boolean> {
+/** Whether an address (in lower case) is this workspace's built-in one, or that of a subdomain it left (#152). */
+export async function isBuiltInAddress(main: MainDb, { slug, region }: { slug: string; region: string }, address: string, now = new Date()): Promise<boolean> {
   const subdomain = subdomainOfAddress(address, region);
   return subdomain !== null && (await helpdeskAt(main, subdomain, now)) === slug;
+}
+
+/** The workspace's support addresses (#203), tested or not. */
+export const supportAddressesOf = async (db: Pick<WorkspaceDb, "select">): Promise<Set<string>> =>
+  new Set((await db.select({ address: supportAddress.address }).from(supportAddress)).map(({ address }) => address));
+
+/** Whether an address (in lower case) is one of this workspace's own: a built-in one, or a support address. */
+export async function isOwnAddress(main: MainDb, db: Pick<WorkspaceDb, "select">, workspace: { slug: string; region: string }, address: string): Promise<boolean> {
+  return (await isBuiltInAddress(main, workspace, address)) || (await supportAddressesOf(db)).has(address);
 }
 
 /** Whether an address (in lower case) is one that a staff member of this workspace signs in with. */
