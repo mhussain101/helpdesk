@@ -169,8 +169,8 @@ describe("a web form request from a suspended customer", () => {
     await sendRequest(deps, form, start);
     const token = tokenOf(mails[0]);
     await suspendTom();
-    expect(await confirmRequest(acme, token, after(6 * DAY))).toEqual({ state: "held", email: "tom@example.com" });
-    expect(await confirmRequest(acme, token, after(7 * DAY))).toEqual({ state: "held", email: "tom@example.com" });
+    expect(await confirmRequest(acme, files, token, after(6 * DAY))).toEqual({ state: "held", email: "tom@example.com" });
+    expect(await confirmRequest(acme, files, token, after(7 * DAY))).toEqual({ state: "held", email: "tom@example.com" });
     expect(await asksForPhone(acme, token, after(7 * DAY))).toBe(false);
     expect(await waiting(after(6 * DAY))).toMatchObject([{ reason: "suspended_customer", daysLeft: 14 }]);
     expect(await waiting(after(20 * DAY - 1))).toHaveLength(1);
@@ -181,7 +181,7 @@ describe("a web form request from a suspended customer", () => {
     // Let through, its link says which ticket, as any other's.
     const [{ id }] = await waiting(after(7 * DAY));
     await ticketFromHeldMessage(acme, files, priya, id, after(7 * DAY));
-    expect(await confirmRequest(acme, token, after(7 * DAY))).toEqual({ state: "already", number: 1 });
+    expect(await confirmRequest(acme, files, token, after(7 * DAY))).toEqual({ state: "already", number: 1 });
   });
 
   it("whose confirm email couldn't go before the suspension isn't sent it by the daily job until that is lifted", async () => {
