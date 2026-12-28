@@ -158,11 +158,11 @@ describe("a new ticket", () => {
 
   it("from the web form: tells staff once its sender confirms it, and not when the link is opened again", async () => {
     const token = await requestIn();
-    const confirmed = await confirmRequest(acme, token);
+    const confirmed = await confirmRequest(acme, files, token);
     const sent = await tell(confirmed.state === "sent" ? confirmed.news : null);
     expect(to(sent)).toEqual(everyone);
     expect(sent[0]).toMatchObject({ subject: "New ticket #1: Where is my parcel", text: expect.stringContaining("It was due on Monday.") });
-    expect(await confirmRequest(acme, token)).toEqual({ state: "already", number: 1 });
+    expect(await confirmRequest(acme, files, token)).toEqual({ state: "already", number: 1 });
   });
 
   it("typed in: tells its assignee, or every other staff member, but never the one who typed it", async () => {

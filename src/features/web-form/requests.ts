@@ -2,13 +2,17 @@
 // held until its sender opens the link emailed to them, which makes the ticket, or the owner lets it through (#147). Nothing here tells the sender whether
 // their address is already a customer's, or that a limit (#145) kept their email from going. Every function takes the
 // workspace of the subdomain the page is at (requirePublicWorkspace), so a link works only there.
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { MainDb, RegionDb } from "@/db/client";
 import { workspaceList } from "@/db/main-schema";
 import { customer, heldMessage, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { rememberAddress, suspendedSender } from "@/features/customers/customers";
+import { FORM_FILES_NOT_UPLOADED, formFileErrors } from "@/features/files/file-rules";
+import type { FileDeps, KeptFile } from "@/features/files/files";
+import { formFileName, keepFormFiles, openPass, startFormUploads, type FormUploads } from "@/features/files/form-files";
+import { recordHeldFiles, storingFiles } from "@/features/files/incoming-files";
 import { lockHeld, ticketFromHeld } from "@/features/held-messages/held-messages";
 import { parseNames } from "@/features/onboarding/onboarding";
 import { HELD_FOR_MS } from "@/features/receiving/receiving";
@@ -32,11 +36,15 @@ import { countSend } from "./ip-limit";
 const REQUEST_FOR_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type RequestInput = { firstName: string; surname: string; email: string; subject: string; message: string };
-/** What the form sends: botCheck is the token of the bot check's box; trap, a field people don't see, so only a bot fills it in. */
-export type Submission = RequestInput & { botCheck: string; trap: string };
-export type RequestErrors = Partial<Record<keyof RequestInput | "botCheck", string>>;
+/**
+ * What the form sends: botCheck is the token of the bot check's box; trap, a field people don't see, so only a bot fills it in.
+ * files: what the sender chose (#199), by name and size: nothing is uploaded yet.
+ */
+export type Submission = RequestInput & { botCheck: string; trap: string; files?: { name: string; size: number }[] };
+/** files: a line for each thing wrong with them. */
+export type RequestErrors = Partial<Record<keyof RequestInput | "botCheck", string>> & { files?: string[] };
 
-/** regionDb: of the workspace's data region, for the limit per IP. ip: the sender's, or null if unknown: then that limit doesn't apply. */
+/** files: the workspace's file store, for a request with files. regionDb: of the workspace's data region, for the limit per IP. ip: the sender's, or null if unknown: then that limit doesn't apply. */
 export type RequestDeps = MailDeps & { regionDb: RegionDb; ip: string | null; botCheck: BotCheck };
 
 const NOT_TICKED = "Tick the box to show you're not a robot";
@@ -49,6 +57,8 @@ export type SendResult =
   | { ok: false; fieldErrors: RequestErrors }
   /** A refusal that isn't about one field. */
   | { ok: false; problem: string };
+/** Nothing is held yet: the bot check has passed, and the files are to be uploaded for sendUploadedRequest (#199). */
+export type FirstSendResult = SendResult | { ok: false; uploads: FormUploads };
 
 const newToken = () => randomBytes(32).toString("base64url");
 const hashOf = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -61,26 +71,42 @@ const heldAsSuspended = (suspendedCustomerId: string, now: Date) => ({
   expiresAt: new Date(now.getTime() + HELD_FOR_MS),
 });
 
-/**
- * Holds a request and emails its sender the link that sends it. Every bad field gets its message, and then nothing is
- * kept; nor is it past the limit per IP, or without a passed bot check (#145). When the email can't go, the request is
- * kept all the same, for sendLateConfirmEmails; past an email limit it is kept with no email, which its sender isn't told.
- * Nor is a suspended customer told that theirs is held for that, with no email and no link (#186).
- */
-export async function sendRequest(deps: RequestDeps, raw: Submission, now = new Date()): Promise<SendResult> {
+type Request = { senderName: string; senderEmail: string; subject: string; body: string };
+
+/** The request's fields as they are kept, or what each bad one says. */
+function checkFields(raw: RequestInput): { ok: true; request: Request } | { ok: false; fieldErrors: RequestErrors } {
   const names = parseNames(raw);
   const email = emailInput.safeParse(emailOf(raw.email));
   const subject = subjectInput.safeParse(raw.subject.trim());
   // A form sends each line break as two characters.
   const message = messageInput("Enter a message").safeParse(raw.message.replace(/\r\n?/g, "\n").trim());
-  const fieldsRight = names.ok && email.success && subject.success && message.success;
+  if (names.ok && email.success && subject.success && message.success) {
+    return { ok: true, request: { senderName: `${names.firstName} ${names.surname}`, senderEmail: email.data, subject: subject.data, body: message.data } };
+  }
+  const fieldErrors: RequestErrors = names.ok ? {} : { ...names.fieldErrors };
+  if (!email.success) fieldErrors.email = email.error.issues[0].message;
+  if (!subject.success) fieldErrors.subject = subject.error.issues[0].message;
+  if (!message.success) fieldErrors.message = message.error.issues[0].message;
+  return { ok: false, fieldErrors };
+}
+
+/**
+ * Holds a request and emails its sender the link that sends it. Every bad field gets its message, and then nothing is
+ * kept; nor is it past the limit per IP, or without a passed bot check (#145). When the email can't go, the request is
+ * kept all the same, for sendLateConfirmEmails; past an email limit it is kept with no email, which its sender isn't told.
+ * Nor is a suspended customer told that theirs is held for that, with no email and no link (#186). One with files isn't
+ * held yet: its answer says where they may be uploaded (#199).
+ */
+export async function sendRequest(deps: RequestDeps, raw: Submission, now = new Date()): Promise<FirstSendResult> {
+  const fields = checkFields(raw);
+  const chosen = (raw.files ?? []).map(({ name, size }) => ({ name: formFileName(name), size }));
+  const wrongFiles = formFileErrors(chosen);
+  const right = fields.ok && wrongFiles.length === 0;
   // A bot: it is shown the page a person sees, so it learns nothing.
-  if (fieldsRight && raw.trap) return { ok: true, email: email.data, delayed: false };
-  if (!fieldsRight || !raw.botCheck) {
-    const fieldErrors: RequestErrors = names.ok ? {} : { ...names.fieldErrors };
-    if (!email.success) fieldErrors.email = email.error.issues[0].message;
-    if (!subject.success) fieldErrors.subject = subject.error.issues[0].message;
-    if (!message.success) fieldErrors.message = message.error.issues[0].message;
+  if (right && raw.trap) return { ok: true, email: fields.request.senderEmail, delayed: false };
+  if (!right || !raw.botCheck) {
+    const fieldErrors: RequestErrors = fields.ok ? {} : fields.fieldErrors;
+    if (wrongFiles.length > 0) fieldErrors.files = wrongFiles;
     if (!raw.botCheck) fieldErrors.botCheck = NOT_TICKED;
     return { ok: false, fieldErrors };
   }
@@ -90,28 +116,69 @@ export async function sendRequest(deps: RequestDeps, raw: Submission, now = new 
   if (checked === "refused") return { ok: false, fieldErrors: { botCheck: NOT_TICKED } };
   if (checked === "unreachable") return { ok: false, problem: NOT_CHECKED };
 
-  const token = newToken();
-  const confirm = await deps.db.transaction(async (tx) => {
-    const request = {
-      senderName: `${names.firstName} ${names.surname}`,
-      senderEmail: email.data,
-      subject: subject.data,
-      body: message.data,
-      receivedAt: now,
-    };
-    const suspendedCustomerId = await suspendedSender(tx, email.data);
-    if (suspendedCustomerId) {
-      await tx.insert(heldMessage).values({ ...request, ...heldAsSuspended(suspendedCustomerId, now) });
-      return null;
+  if (chosen.length > 0) {
+    try {
+      return { ok: false, uploads: await startFormUploads(fileStoreOf(deps), chosen, now) };
+    } catch (error) {
+      console.error("The file store failed:", deps.workspace.slug, String(error));
+      return { ok: false, fieldErrors: { files: [FORM_FILES_NOT_UPLOADED] } };
     }
-    const [held] = await tx
-      .insert(heldMessage)
-      .values({ ...request, reason: "unconfirmed", tokenHash: hashOf(token), expiresAt: new Date(now.getTime() + REQUEST_FOR_MS) })
-      .returning({ id: heldMessage.id });
-    return recordAutomaticEmail(tx, { heldMessageId: held.id, to: email.data }, now);
+  }
+  const token = newToken();
+  const held = await holdRequest(deps.db, fields.request, { id: randomUUID(), token, kept: [] }, now);
+  return emailLink(deps, fields.request, held, token);
+}
+
+/**
+ * The second send of a request with files, once they are uploaded (#199): checks what was really stored, then holds the request
+ * with them as sendRequest does one without. pass: from the first send, whose bot check it stands for. It holds one request
+ * at most: used again while that is held, it answers as it did the first time.
+ */
+export async function sendUploadedRequest(deps: RequestDeps, raw: RequestInput & { pass: string }, now = new Date()): Promise<SendResult> {
+  const fields = checkFields(raw);
+  if (!fields.ok) return fields;
+  const files = fileStoreOf(deps);
+  const pass = openPass(files, raw.pass, now);
+  if (!pass) return { ok: false, fieldErrors: { files: [FORM_FILES_NOT_UPLOADED] } };
+  const sentAlready: SendResult = { ok: true, email: fields.request.senderEmail, delayed: false };
+  if ((await deps.db.$count(heldMessage, eq(heldMessage.id, pass.heldId))) > 0) return sentAlready;
+
+  const token = newToken();
+  let held: HeldRequest | null = null;
+  const result = await keepFormFiles(files, pass, async (kept) => {
+    held = await holdRequest(deps.db, fields.request, { id: pass.heldId, token, kept }, now);
+    return held !== null;
   });
-  const sent = confirm === null || (await sendConfirmEmail(deps, confirm, confirmLink(deps.workspace.slug, token)));
-  return { ok: true, email: email.data, delayed: !sent };
+  if (!result.ok) return { ok: false, fieldErrors: { files: result.errors } };
+  return emailLink(deps, fields.request, held, token);
+}
+
+function fileStoreOf({ files }: RequestDeps): FileDeps {
+  if (!files) throw new Error("A request with files needs the file store.");
+  return files;
+}
+
+/** confirm: the email to send its sender, or null when none goes. */
+type HeldRequest = { confirm: EmailToSend | null };
+
+/** Saves the request, with the files kept for it. Null when one with this ID is held already. */
+async function holdRequest(db: WorkspaceDb, request: Request, { id, token, kept }: { id: string; token: string; kept: KeptFile[] }, now: Date): Promise<HeldRequest | null> {
+  return db.transaction(async (tx) => {
+    const suspendedCustomerId = await suspendedSender(tx, request.senderEmail);
+    const why = suspendedCustomerId
+      ? heldAsSuspended(suspendedCustomerId, now)
+      : { reason: "unconfirmed" as const, tokenHash: hashOf(token), expiresAt: new Date(now.getTime() + REQUEST_FOR_MS) };
+    const held = await tx.insert(heldMessage).values({ id, ...request, receivedAt: now, ...why }).onConflictDoNothing({ target: heldMessage.id }).returning({ id: heldMessage.id });
+    if (held.length === 0) return null;
+    await recordHeldFiles(tx, id, kept);
+    return { confirm: suspendedCustomerId ? null : await recordAutomaticEmail(tx, { heldMessageId: id, to: request.senderEmail }, now) };
+  });
+}
+
+/** Emails a request that was just held its link, if one goes, and says what its sender sees. */
+async function emailLink(deps: RequestDeps, { senderEmail: email }: Request, held: HeldRequest | null, token: string): Promise<SendResult> {
+  const sent = !held?.confirm || (await sendConfirmEmail(deps, held.confirm, confirmLink(deps.workspace.slug, token)));
+  return { ok: true, email, delayed: !sent };
 }
 
 export type ConfirmResult =
@@ -129,9 +196,9 @@ const linkedTo = (token: string) => {
   return or(eq(heldMessage.tokenHash, hash), eq(heldMessage.lateTokenHash, hash));
 };
 
-/** Opening the emailed link: the first time makes the ticket, and its receipt; after that it only says which ticket. A suspended customer's makes none (#186). */
-export async function confirmRequest(db: WorkspaceDb, token: string, now = new Date()): Promise<ConfirmResult> {
-  return db.transaction(async (tx) => {
+/** Opening the emailed link: the first time makes the ticket, with its files, and its receipt; after that it only says which ticket. A suspended customer's makes none (#186). */
+export async function confirmRequest(db: WorkspaceDb, deps: FileDeps, token: string, now = new Date()): Promise<ConfirmResult> {
+  return storingFiles(deps, (files) => db.transaction(async (tx) => {
     // Locked, so of two openings at once the second waits and finds the ticket made.
     const found = await lockHeld(tx, linkedTo(token), now);
     if (!found) return { state: "gone" as const };
@@ -149,10 +216,10 @@ export async function confirmRequest(db: WorkspaceDb, token: string, now = new D
       }
       return { state: "held" as const, email: held.senderEmail };
     }
-    const { number, receipt, news } = await ticketFromHeld(tx, held, { files: null, now, suspended: false });
+    const { number, receipt, news } = await ticketFromHeld(tx, held, { files, now, suspended: false });
     await rememberAddress(tx, held.senderEmail);
     return { state: "sent" as const, number, email: held.senderEmail, receipt, news };
-  });
+  }));
 }
 
 /** The address that sent this link's request, once it is a ticket: null before that, and for an old or unknown link. */

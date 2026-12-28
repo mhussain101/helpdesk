@@ -27,7 +27,7 @@ export type FileRefusal = { uploadId: string | null; error: string };
 /** A file as its message shows it. picture: a thumbnail that opens it; any other is a name that downloads it. */
 export type ShownFile = { id: string; name: string; size: number; picture: boolean };
 
-const uploadKey = ({ workspace }: FileDeps, uploadId: string) => `uploads/${workspace.id}/${uploadId}`;
+export const uploadKey = ({ workspace }: FileDeps, uploadId: string) => `uploads/${workspace.id}/${uploadId}`;
 export const fileKey = ({ workspace }: FileDeps, ticketId: string, id: string) => `files/${workspace.id}/${ticketId}/${id}`;
 
 /** Its name without what can't be seen but changes how it reads, such as the mark that turns "gpj.exe" round. */

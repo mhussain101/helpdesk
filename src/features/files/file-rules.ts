@@ -70,6 +70,21 @@ export function refusal({ name, size }: { name: string; size: number }): string 
   return size > FILE_MAX_BYTES ? tooBig(name) : null;
 }
 
+/** The web form's own limits (#199): anyone can send it, before confirming anything. */
+const FORM_FILES_MAX = 5;
+const FORM_FILES_MAX_BYTES = 20 * 1024 * 1024;
+export const FORM_FILES_HELP = `Up to ${FORM_FILES_MAX} files, 20 MB in total. Photos, videos, PDFs and documents.`;
+export const FORM_FILES_NOT_UPLOADED = "We couldn't upload your files. Try again.";
+export const formTypeRefused = (name: string) => `${name} can't be sent: that type of file isn't allowed`;
+
+/** Why the web form can't be sent with these files: a line for each of a type that isn't allowed, then those about them all. */
+export function formFileErrors(files: { name: string; size: number }[]): string[] {
+  const errors = files.filter(({ name, size }) => typeOf(name) === null || size === 0).map(({ name }) => formTypeRefused(name));
+  if (files.length > FORM_FILES_MAX) errors.push(`You can attach at most ${FORM_FILES_MAX} files`);
+  if (files.reduce((total, { size }) => total + size, 0) > FORM_FILES_MAX_BYTES) errors.push("Your files are over 20 MB in total. Remove one or more.");
+  return errors;
+}
+
 const WHY_LEFT_OUT: Record<LeftOut["reason"], string> = { size: "over 50 MB", type: "that type of file isn't allowed" };
 
 /** The line under a customer's message about its files that weren't kept (#198). */
