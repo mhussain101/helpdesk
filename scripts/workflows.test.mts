@@ -68,7 +68,23 @@ it("shows Claude's reviewer only what people with access and our own bots said",
   expect(code("claude-code-review.yml")).toContain("jq -f .github/scripts/said-by-us.jq .data/all.json > .data/said-before.json");
 });
 
-it("never lets CI failing on main cancel the smoke test of the version that is live", () => {
-  const group = code("production-smoke.yml").match(/^ {2}group: (.*)$/m)![1];
-  expect(group).toBe("production-smoke-${{ (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success') && 'release' || github.run_id }}");
+describe("the smoke test of the version that is live", () => {
+  // The group's condition is also JavaScript, so it can be tried on real runs.
+  const group = code("production-smoke.yml").match(/^ {2}group: production-smoke-\$\{\{ (.*) \}\}$/m)![1];
+  const groupOf = (event_name: string, workflow_run: { event?: string; conclusion?: string } = {}) =>
+    new Function("github", `return ${group}`)({ event_name, run_id: "its own", event: { workflow_run } });
+
+  it("is cancelled by a newer release, or by one started by hand", () => {
+    expect(groupOf("workflow_run", { event: "push", conclusion: "success" })).toBe("release");
+    expect(groupOf("workflow_dispatch")).toBe("release");
+  });
+
+  it.each([
+    ["CI failing on main", "push", "failure"],
+    ["CI cancelled on main", "push", "cancelled"],
+    ["CI passing on a stranger's PR from a branch called main", "pull_request", "success"],
+    ["CI passing when started by hand", "workflow_dispatch", "success"],
+  ])("isn't cancelled by %s", (_, event, conclusion) => {
+    expect(groupOf("workflow_run", { event, conclusion })).toBe("its own");
+  });
 });

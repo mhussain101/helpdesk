@@ -17,8 +17,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # A newer release is the one to test. A CI run that didn't pass released nothing, so it has a group of its own and cancels nothing.
-  group: production-smoke-${{ (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success') && 'release' || github.run_id }}
+  # A newer release is the one to test. Any other CI run released nothing, so it has a group of its own and cancels nothing: one that
+  # failed, or one on a stranger's PR from a branch called main, which the filter above lets through.
+  group: production-smoke-${{ (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')) && 'release' || github.run_id }}
   cancel-in-progress: true
 
 permissions:
