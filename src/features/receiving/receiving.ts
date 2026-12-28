@@ -10,7 +10,7 @@ import { and, count, desc, eq, gt, isNotNull, notExists, sql } from "drizzle-orm
 import type { MainDb } from "@/db/client";
 import { customer, heldMessage, message, outgoingEmail, ticket, type HELD_REASONS, type HeldEmail } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
-import { NAME_MAX, suspendedSender } from "@/features/customers/customers";
+import { NAME_MAX, rememberAddress, suspendedSender } from "@/features/customers/customers";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { copyIn } from "@/features/tickets/ccs";
 import { addCustomerReply, answeredTicket, emailOf, fillName, SUBJECT_MAX, ticketFromEmail, type Answering } from "@/features/tickets/tickets";
@@ -207,6 +207,7 @@ type Placed = { id: string; number: number; joined: boolean; news: TicketNews };
 async function place(tx: Tx, email: HeldEmail, from: Sender, now: Date, madeBy: string | null = null): Promise<Placed> {
   const placed = await placeMessage(tx, email, from, now, madeBy);
   await fillName(tx, from.address, givenName(email.from));
+  await rememberAddress(tx, from.address);
   await copyIn(tx, placed.id, from.address, email.copied ?? []);
   return placed;
 }

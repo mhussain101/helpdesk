@@ -1,8 +1,8 @@
 // Workspace mail (#142, EML-03, baseline §1k): the one place that emails a workspace's customers and records what became
 // of each email. A public reply's email is recorded with the reply (recordReplyEmail, in the same transaction), then
 // sent after it is saved (sendReply), so a mail problem never loses a reply. Every email comes from the workspace's
-// built-in address, and at most 100 emails of replies go in a day (#143), one for each person a reply goes to (#192), which protects the shared domain from someone who
-// signs up to send spam. The web form's confirm email and the receipt (#144) go by themselves and have their own limits
+// built-in address, and at most 100 emails that staff send go in a day (#143): replies, one for each person a reply goes
+// to (#192), and "Ask for details" (#202). That protects the shared domain from someone who signs up to send spam. The web form's confirm email and the receipt (#144) go by themselves and have their own limits
 // (#145): 200 a day together, and 3 confirm emails to one address in 24 hours. ChatNow's own emails (verification,
 // reminders, those to staff about tickets, #154) don't go through here: they use the mailer directly.
 import { randomUUID } from "node:crypto";
@@ -62,6 +62,8 @@ const newMailMessageId = () => `<${randomUUID()}@${MESSAGE_ID_DOMAIN}>`;
 
 type EmailKind = (typeof outgoingEmail.$inferSelect)["kind"];
 const AUTOMATIC: EmailKind[] = ["confirm", "receipt"];
+/** Those a staff member sends, which share the day's 100. */
+const BY_STAFF: EmailKind[] = ["reply", "details"];
 
 /** An email being sent now. */
 const going = (now: Date) => and(eq(outgoingEmail.state, "sending"), gt(outgoingEmail.updatedAt, sendingSince(now)));
@@ -88,9 +90,9 @@ async function countToday(db: Pick<WorkspaceDb, "select">, kinds: EmailKind[], c
   return people;
 }
 
-/** How many of today's 100 reply emails are used up. One that couldn't be sent doesn't count. */
+/** How many of today's 100 emails (replies, and "Ask for details") are used up. One that couldn't be sent doesn't count. */
 export async function emailsUsedToday(db: Pick<WorkspaceDb, "select">, now = new Date()): Promise<number> {
-  return countToday(db, ["reply"], wentOrGoing(now), now);
+  return countToday(db, BY_STAFF, wentOrGoing(now), now);
 }
 
 /**
@@ -101,7 +103,7 @@ async function lockCounts(tx: Pick<WorkspaceDb, "select">): Promise<void> {
   await tx.select().from(workspaceIdentity).for("update");
 }
 
-/** The state of a reply's email to this many people that is to be sent now: "limit" when fewer of today's emails are left, and then how many (#192). */
+/** The state of an email by staff to this many people that is to be sent now: "limit" when fewer of today's emails are left, and then how many (#192). */
 async function lockAndCheckRoom(tx: Pick<WorkspaceDb, "select">, people: number, now: Date): Promise<{ state: "sending" | "limit"; left: number | null }> {
   await lockCounts(tx);
   const left = Math.max(0, DAILY_EMAIL_LIMIT - (await emailsUsedToday(tx, now)));
@@ -382,6 +384,37 @@ export async function sendConfirmEmail(deps: MailDeps, email: EmailToSend, link:
   return about ? deliver(deps, email, "confirm", () => confirmEmail(deps.workspace, about, link)) : false;
 }
 
+/** The last time, after `since`, that this customer was sent "Ask for details" (#202), or is being sent it now; null when they weren't. One that failed doesn't count. */
+export async function detailsAskedAt(db: Pick<WorkspaceDb, "select">, customerId: string, since: Date, now: Date): Promise<Date | null> {
+  const [last] = await db
+    .select({ at: outgoingEmail.attemptedAt })
+    .from(outgoingEmail)
+    .where(and(eq(outgoingEmail.kind, "details"), eq(outgoingEmail.customerId, customerId), gt(outgoingEmail.attemptedAt, since), wentOrGoing(now)))
+    .orderBy(desc(outgoingEmail.attemptedAt))
+    .limit(1);
+  return last?.at ?? null;
+}
+
+/** Records an "Ask for details" email (#202), to be sent once this is saved (sendDetailsEmail). Null, with nothing recorded, when today's emails are used up. */
+export async function recordDetailsEmail(
+  tx: Pick<WorkspaceDb, "insert" | "select">,
+  about: { customerId: string; to: string; detailsTokenHash: string },
+  now: Date,
+): Promise<EmailToSend | null> {
+  if ((await lockAndCheckRoom(tx, 1, now)).state === "limit") return null;
+  const [email] = await tx
+    .insert(outgoingEmail)
+    .values({ ...about, kind: "details", mailMessageId: newMailMessageId(), attemptedAt: now, updatedAt: now })
+    .returning({ id: outgoingEmail.id, attempt: outgoingEmail.attempt });
+  return email;
+}
+
+/** Sends the email that asks a customer for their details (#202). link: the form's. asksName: for their name too. Returns whether it went. */
+export async function sendDetailsEmail(deps: MailDeps, email: EmailToSend, { link, asksName }: { link: string; asksName: boolean }): Promise<boolean> {
+  const [about] = await deps.db.select({ to: outgoingEmail.to, mailMessageId: outgoingEmail.mailMessageId }).from(outgoingEmail).where(stillToSend(email));
+  return about ? deliver(deps, email, "details", () => detailsEmail(deps.workspace, about, link, asksName)) : false;
+}
+
 /**
  * The held requests, still waiting and in time, whose confirm email couldn't be sent: the longest untried first. Not
  * those past a limit (#145), whose email never goes, nor a suspended customer's, until that is lifted (#186).
@@ -534,6 +567,23 @@ function confirmEmail(
       `You wrote to ${name} about "${oneLine(request.subject)}". Confirm your email address to send your request:`,
       { button: "Send my request", link },
       "The link works for 7 days, once. If this wasn't you, ignore this email and nothing is sent.",
+    ],
+  });
+}
+
+/** A staff member asks for it, but its words are ours, so it is marked as one that goes by itself: no machine should answer it. */
+function detailsEmail(workspace: MailingWorkspace, about: { to: string; mailMessageId: string }, link: string, asksName: boolean): Mail {
+  const name = senderNameOf(workspace);
+  return customerEmail(workspace, {
+    ...about,
+    automatic: "auto-generated",
+    subject: `${name} would like your ${asksName ? "details" : "phone number"}`,
+    parts: [
+      asksName
+        ? `So that ${name} knows who you are and can reach you if an email doesn't, please add your name and phone number:`
+        : `So that ${name} can reach you if an email doesn't, please add your phone number:`,
+      { button: "Add my details", link },
+      "The link works for 7 days. If you'd rather not, ignore this email.",
     ],
   });
 }

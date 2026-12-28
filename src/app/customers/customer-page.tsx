@@ -2,6 +2,7 @@
 // Customers area, or of the inbox when a search there found them (#91).
 import Link from "next/link";
 import { headers } from "next/headers";
+import { AskForDetails } from "@/components/ask-for-details";
 import { CustomerDetailsForm, EmailMenu } from "@/components/customer-details";
 import { CustomerHeading } from "@/components/customer-suspension";
 import { TicketList, TicketTable, type ShownTicket } from "@/components/customer-tickets";
@@ -10,6 +11,7 @@ import { NewTicket } from "@/components/new-ticket";
 import { linkClass } from "@/components/ui";
 import { customerForm, customerName, customerSince, customerTime, type Customer } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
+import { detailsAsk } from "@/features/details-request/details-request";
 import { customerTickets, ticketTime, type StaffMember } from "@/features/tickets/tickets";
 import type { requireWorkspace } from "@/features/workspaces/require-workspace";
 import { isOwner } from "@/features/workspaces/workspaces";
@@ -37,6 +39,7 @@ export async function CustomerPage({
     ...ticket,
     updated: { text: ticketTime(updatedAt, timezone), iso: updatedAt.toISOString() },
   }));
+  const ask = await detailsAsk(db, customer.id, timezone);
   // The visitor's country is chosen for the phone when none is saved.
   const country = countryFromHeaders(await headers());
   return (
@@ -63,7 +66,13 @@ export async function CustomerPage({
             <h2 id="customer-details" className="text-lg leading-tight font-semibold text-ink">
               Details
             </h2>
-            <CustomerDetailsForm key={customer.id} id={customer.id} values={customerForm(customer, country)} countries={phoneCountries()} />
+            <CustomerDetailsForm
+              key={customer.id}
+              id={customer.id}
+              values={customerForm(customer, country)}
+              countries={phoneCountries()}
+              underPhone={ask && <AskForDetails customerId={customer.id} ask={ask} beside />}
+            />
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px] text-muted">
               <dt>Created</dt>
               <dd>

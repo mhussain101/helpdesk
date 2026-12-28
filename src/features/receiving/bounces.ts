@@ -1,7 +1,7 @@
 // An email that couldn't be delivered (#151, EML-03, baseline §1k): the address doesn't exist, the mailbox refuses it, or
 // the mail service no longer sends to it because an earlier one bounced. Its workspace is the one whose built-in address
-// it came from. A reply's mark then says so, and its ticket goes back to Open. A confirm email's or a receipt's is only
-// recorded: it shows nowhere. An email that was delivered (#250) comes the same way, and turns its reply's mark green.
+// it came from. A reply's mark then says so, and its ticket goes back to Open. A confirm email's, a receipt's
+// or that of "Ask for details" (#202) is only recorded: it shows nowhere. An email that was delivered (#250) comes the same way, and turns its reply's mark green.
 import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { outgoingEmail, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";

@@ -42,6 +42,7 @@ import type { HeldPlace } from "@/features/held-messages/actions";
 import { heldList, HELD_REASON_LABELS, openHeldMessage, type HeldList, type OpenHeldMessage } from "@/features/held-messages/held-messages";
 import { search } from "@/features/search/search";
 import { searchText } from "@/features/search/search-text";
+import { detailsAsk } from "@/features/details-request/details-request";
 import { asksForHeld, INBOX_SORTS, INBOX_STATUSES, inboxHref, inboxView, statusName, type InboxSort, type InboxStatus, type InboxView } from "@/features/tickets/inbox-view";
 import { goneIn, PRIORITY_LABELS, STATUS_LABELS } from "@/features/tickets/labels";
 import { messageParts } from "@/features/tickets/message-text";
@@ -96,6 +97,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
   // Opening the workspace makes its database if it has none yet (a workspace from before #75).
   const inWorkspace = await requireWorkspace(id);
   const { db, staff: you, workspace } = inWorkspace;
+  const timezone = workspace.timezone || "UTC";
   // The Held list is the owner's (#147); a held message always shows beside it.
   const by = { staffId: you.id, role: you.role };
   const held = asksForHeld(asked) || heldId !== undefined ? await heldList(db, by, asked.page) : null;
@@ -115,7 +117,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
   const staffByName = workspaceStaff(db);
   // Straight after onboarding a cookie names the sample ticket to reply to (#90); the sheet takes it as it opens.
   const sampleAsked = id !== undefined || openCustomer || message ? undefined : (await cookies()).get(SAMPLE_SHEET_COOKIE)?.value;
-  const [{ account, details }, staff, list, results, others, sample, emailsUsed, canStay] = await Promise.all([
+  const [{ account, details }, staff, list, results, others, sample, emailsUsed, canStay, ask] = await Promise.all([
     frameAccount(inWorkspace),
     staffByName,
     held ? null : staffByName.then((all) => inboxList(db, all, asked)),
@@ -124,6 +126,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
     sampleAsked ? sampleToReply(db, sampleAsked) : null,
     open ? emailsUsedToday(db) : 0,
     open ? getMainDb().then((main) => canStayAsCc(db, { main, workspace }, open, open.customer)) : false,
+    open ? detailsAsk(db, open.customer.id, timezone) : null,
   ]);
   // The list as it is now, with another ticket open, or with a change to its status, sort, page or search.
   const view = { ...(list ? { status: list.status, sort: list.sort, page: list.page } : heldView), q: query };
@@ -141,7 +144,6 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
   const names: Names = staffNames(staff);
   // Who made a ticket, added a message or made a change: no staff member means ChatNow itself (the sample ticket, #90).
   const authors: Names = (staffId) => (staffId === null ? "ChatNow" : names(staffId));
-  const timezone = workspace.timezone || "UTC";
   const panel: CustomerPanelProps | null = open && {
     ticketId: open.id,
     customer: {
@@ -151,6 +153,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
       phone: open.customer.phone && fullPhone(open.customer.phone),
       suspended: open.customer.suspendedAt !== null,
     },
+    ask,
     keepAsCc: canStay ? { full: open.ccs.length >= CCS_MAX, ccs: open.ccs.map((cc) => cc.id) } : null,
     others: others.map(({ updatedAt, ...other }) => ({
       ...other,

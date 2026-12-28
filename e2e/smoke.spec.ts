@@ -5263,3 +5263,95 @@ test("files go on a new ticket and an internal note, and open for signed-in staf
   await expect(visit).toHaveURL(/\/sign-in/);
   await stranger.close();
 });
+
+// Only a customer we have heard from can be asked (#202): this one writes first, by email, and gives no name.
+test("staff ask a customer who wrote by email for their details, and the emailed form saves them once", { tag: "@TC-202-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const email = `asker-${Date.now()}@example.com`;
+  const tom = `tom-${Date.now()}@example.com`;
+  const asks = async () => (await readCapturedEmails()).filter((m) => m.to === tom && m.subject.includes("would like your"));
+  await page.setViewportSize({ width: 1360, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email)); // the owner is Priya Shah, of Smoke Test Co
+
+  const context = await browser.newContext({ viewport: { width: 320, height: 800 } });
+  const customer = await context.newPage();
+  await customer.goto("/test-email");
+  await customer.getByLabel("From").fill(tom);
+  await customer.getByLabel("To", { exact: true }).fill(`${subdomain}@mail.chatnow.help`);
+  await customer.getByLabel("Subject").fill("Where is my parcel");
+  await customer.getByRole("button", { name: "Send" }).click();
+  await expect(customer.getByRole("status")).toContainText("Ticket #2 made in Smoke Test Co.");
+
+  // In the ticket's panel: the button with its help. While email is down it says so, and stays.
+  await page.reload();
+  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /^Where is my parcel/ }).click();
+  const panel = page.getByRole("region", { name: "Customer", exact: true });
+  const button = panel.getByRole("button", { name: "Ask for details" });
+  await expect(panel.getByText(`Emails ${tom} a link to add their name and phone number.`)).toBeVisible();
+  await expect.poll(async () => (await readCapturedEmails()).filter((m) => m.to === tom).length).toBe(1); // the receipt
+  chmodSync(EMAIL_DIR, 0o555);
+  try {
+    await button.click();
+    await expect(panel.getByText("The email couldn't be sent. Try again.")).toBeVisible({ timeout: 15_000 });
+  } finally {
+    chmodSync(EMAIL_DIR, 0o755);
+  }
+  await button.dblclick();
+  const asked = /^Asked for details on \d{1,2} \w{3,4} \d{4}$/;
+  await expect(panel.getByText(asked)).toBeVisible();
+  await expect(button).toHaveCount(0);
+  const [mail, ...others] = await asks();
+  expect(others).toEqual([]);
+  expect(mail.subject).toBe("Smoke Test Co Support would like your details");
+
+  // The customer's page says the same. The sample customer has no button.
+  await panel.getByRole("link", { name: "Open customer" }).click();
+  const theirPage = page.getByRole("region", { name: tom.split("@")[0], exact: true });
+  await expect(theirPage.getByText(asked)).toBeVisible();
+  await page.getByRole("region", { name: "Customers", exact: true }).getByRole("link", { name: /Sample customer/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Sample customer" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Sample customer", exact: true }).getByRole("button", { name: "Ask for details" })).toHaveCount(0);
+
+  // The form, on a narrow phone. Opening it twice is fine; with the keyboard alone, a refusal goes to the first bad field.
+  const link = mail.text.match(/https?:\/\/\S+\/details\?\S+/)![0];
+  await customer.goto(link);
+  await customer.goto(link);
+  await expect(customer.getByRole("heading", { level: 1 })).toHaveText("Your details");
+  await expect(customer).toHaveTitle("Your details · Smoke Test Co");
+  await expect(customer.getByText("Smoke Test Co Support asked for these, so they can reach you about your requests.")).toBeVisible();
+  expect(await customer.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  const name = customer.getByLabel("Your name");
+  const number = customer.getByLabel("Number", { exact: true });
+  await customer.getByRole("button", { name: "Save details" }).focus();
+  await customer.keyboard.press("Enter");
+  await expect(customer.getByText("Enter your name")).toBeVisible();
+  await expect(customer.getByText("Enter a phone number")).toBeVisible();
+  await expect(name).toBeFocused();
+  await customer.keyboard.type("Tom Baker");
+  await number.focus();
+  await customer.keyboard.type("123");
+  await customer.keyboard.press("Enter");
+  await expect(customer.getByText("Enter a valid phone number")).toBeVisible();
+  await expect(name).toHaveValue("Tom Baker");
+  await expect(number).toBeFocused();
+  await number.fill("020 7946 0000");
+  await customer.keyboard.press("Enter");
+  await expect(customer.getByRole("heading", { level: 1 })).toHaveText("Details saved");
+  await expect(customer.getByText("Thanks. Smoke Test Co Support has your details.")).toBeVisible();
+
+  // The link is used up, and shows nothing that was saved.
+  await customer.goto(link);
+  await expect(customer.getByRole("heading", { level: 1 })).toHaveText("This link no longer works");
+  await expect(customer.getByText("Your details were saved already, or the link is more than 7 days old.")).toBeVisible();
+  await expect(customer.getByText("7946")).toHaveCount(0);
+  await context.close();
+
+  // Staff see both, and nothing more to ask for.
+  await openHere(page, "/inbox");
+  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /^Where is my parcel/ }).click();
+  await expect(panel.getByRole("heading", { name: "Tom Baker" })).toBeVisible();
+  await expect(panel.getByText("+44 20 7946 0000")).toBeVisible();
+  await expect(panel.getByText(asked)).toHaveCount(0);
+  await expect(button).toHaveCount(0);
+});

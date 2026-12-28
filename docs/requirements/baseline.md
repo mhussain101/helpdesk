@@ -1511,7 +1511,7 @@ support addresses `support@acme.com` and `billing@acme.com`), the owner Priya Sh
 - **Which address a customer wrote to**, on the first message when the helpdesk has more than one support address:
   "By email to billing@acme.com".
 - **Ask for details, for staff**: the button "Ask for details", "Sending email" while busy. Its help: "Emails Tom a
-  link to add his phone number."; when the name is missing too, "Emails tom@example.com a link to add their name and
+  link to add their phone number." *(owner, 28 Dec, #202: "their", not "his", after the first word of the saved name)*; when the name is missing too, "Emails tom@example.com a link to add their name and
   phone number." After sending, in the button's place for 7 days: "Asked for details on 26 Dec 2026". Errors: "The
   email couldn't be sent. Try again.", "Today's limit of 100 emails is used up. Try again tomorrow."
 - **Ask for details, the email**: subject "Acme Support would like your phone number"; body "So that Acme Support
@@ -1525,6 +1525,9 @@ support addresses `support@acme.com` and `billing@acme.com`), the owner Priya Sh
   Errors: "Enter your name", "Use 100 characters or fewer", "Enter a phone number", "Enter a valid phone number".
   After saving: title "Details saved"; "Thanks. Acme Support has your details." A used or old link: title "This link
   no longer works"; "Your details were saved already, or the link is more than 7 days old."
+- **Ask for details, decided before building** *(owner, 28 Dec, #202)*: the link still works for a customer suspended since it was
+  sent, and nothing tells them they are. It stops working once a staff member changes the customer's email address, as someone
+  else may have the old mailbox; the new address can be asked once an email comes from it or it opens a web form link.
 - **Settings, Email: the built-in address** keeps its help while it is where replies come from. Once a reply address
   is in use: "Email sent to this address becomes a ticket. Your replies come from support@acme.com."
 - **Settings, Email: support addresses**: the heading "Your own support addresses"; "Forward your own addresses,
