@@ -15,7 +15,7 @@ const PASS_FOR_MS = 60 * 60 * 1000;
 /** targets: where to put each file, in order. pass: what the second send needs, which only someone past the bot check has. */
 export type FormUploads = { pass: string; targets: UploadTarget[] };
 
-/** What a pass says. heldId: the held request it is good for, which there can be only one of. */
+/** What a pass says. heldId: the held request it is good for, which there is only one of at a time. */
 type Pass = { heldId: string; until: number; uploads: { uploadId: string; name: string }[] };
 
 export const formFileName = (name: string) => nameOf(name).toWellFormed();

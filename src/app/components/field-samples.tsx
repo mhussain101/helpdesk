@@ -3,11 +3,13 @@
 import { useState, type ReactNode } from "react";
 import { EmailField } from "@/components/email-field";
 import { CheckboxField, DateField, Field, SelectField, TextAreaField } from "@/components/fields";
+import { FilesField } from "@/components/files-field";
 import { PasswordField } from "@/components/password-field";
 import { PhoneField, type PhoneCountry } from "@/components/phone-field";
 import { SubdomainField } from "@/components/subdomain-field";
 import { Switch } from "@/components/switch";
 import { TimezoneField } from "@/components/timezone-field";
+import { formFileErrors } from "@/features/files/file-rules";
 import { ComponentSamples, Sample, SampleSection } from "./samples";
 
 /** What differs between one field's samples: its ID, which is its name too, and its state. */
@@ -55,8 +57,24 @@ export function FieldSamples({ countries, timezones }: { countries: PhoneCountry
           ))}
         </ComponentSamples>
       ))}
+      <ComponentSamples name="FilesField">
+        <Sample caption="Normal">
+          <FilesSample id="FilesField-normal" names={[]} />
+        </Sample>
+        <Sample caption="Error">
+          <FilesSample id="FilesField-error" names={["lid-photo.jpg", "order.zip"]} />
+        </Sample>
+        <Sample caption="Sending">
+          <FilesSample id="FilesField-sending" names={["lid-photo.jpg"]} sending />
+        </Sample>
+      </ComponentSamples>
     </SampleSection>
   );
+}
+
+function FilesSample({ id, names, sending = false }: { id: string; names: string[]; sending?: boolean }) {
+  const [files, setFiles] = useState(() => names.map((name) => new File(["sample"], name)));
+  return <FilesField id={id} files={files} errors={formFileErrors(files)} sending={sending} onChange={setFiles} />;
 }
 
 function SwitchSample(sample: FieldSample) {

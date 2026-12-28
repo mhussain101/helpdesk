@@ -132,7 +132,7 @@ export async function sendRequest(deps: RequestDeps, raw: Submission, now = new 
 /**
  * The second send of a request with files, once they are uploaded (#199): checks what was really stored, then holds the request
  * with them as sendRequest does one without. pass: from the first send, whose bot check it stands for. It holds one request
- * only: used again, it answers as it did the first time.
+ * at most: used again while that is held, it answers as it did the first time.
  */
 export async function sendUploadedRequest(deps: RequestDeps, raw: RequestInput & { pass: string }, now = new Date()): Promise<SendResult> {
   const fields = checkFields(raw);

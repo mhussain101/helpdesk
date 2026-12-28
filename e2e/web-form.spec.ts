@@ -459,6 +459,17 @@ test("a customer adds files to a web form request, which reach the store only on
   await expect(box).not.toBeChecked();
   await customer.unroute("**/api/file-store");
 
+  // So does losing the connection once they are uploaded, just before the request itself goes.
+  let sends = 0;
+  await customer.route("**/contact", (route) => (route.request().method() === "POST" && ++sends === 2 ? route.abort() : route.continue()));
+  await expect(box).not.toBeChecked();
+  await box.check();
+  await send.click();
+  await expect.poll(() => sends).toBe(2);
+  await expect(customer.getByText("We couldn't upload your files. Try again.")).toBeVisible();
+  await expect(chosen).toHaveCount(2);
+  await customer.unroute("**/contact");
+
   // The button says so throughout: here, while the uploads are held up.
   let letThrough = () => {};
   const heldUp = new Promise<void>((resolve) => (letThrough = resolve));

@@ -238,7 +238,7 @@ export type MailDeps = {
   db: WorkspaceDb;
   workspace: MailingWorkspace;
   mailer: Mailer;
-  /** Where a reply's files are (#197): only sendReply needs it, and only for a reply that has some. */
+  /** Where files are: needed only for a reply (#197) or a web form request (#199) that has some. */
   files?: FileDeps;
   /** Waits between tries; tests don't. */
   pause?: (ms: number) => Promise<void>;

@@ -64,5 +64,5 @@ Steps:
 2. On a computer, press Tab from First name to the end. Press Space on the box.
 
 Expected: The box and its label are easy to read and tap, its message is red under it, and nothing scrolls sideways. Tab goes
-from Message to "I'm not a robot" to "Send request", each with a violet ring, with no invisible stop between them; Space
+from Message to "Choose files" to "I'm not a robot" to "Send request", each with a violet ring, with no invisible stop between them; Space
 ticks the box.
