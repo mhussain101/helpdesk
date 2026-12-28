@@ -52,6 +52,7 @@ jobs:
           ref: ${{ steps.pr.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
+      # Only what the owner, people with access and our own two bots said: anyone can comment on a public repository's PR.
       - name: Get the description and what was said before
         run: |
           mkdir -p .data
@@ -59,10 +60,12 @@ jobs:
           gh api graphql -F owner="${GH_REPO%/*}" -F name="${GH_REPO#*/}" -F number="$PR" -f query='
             query ($owner: String!, $name: String!, $number: Int!) {
               repository(owner: $owner, name: $name) { pullRequest(number: $number) {
-                reviews(last: 30) { nodes { author { login } submittedAt body } }
-                reviewThreads(last: 100) { nodes { isResolved isOutdated path line comments(first: 20) { nodes { author { login } body } } } }
+                reviews(last: 100) { nodes { author { __typename login } authorAssociation submittedAt body } }
+                reviewThreads(last: 100) { nodes { isResolved isOutdated path line comments(first: 20) { nodes { author { __typename login } authorAssociation body } } } }
               } }
-            }' --jq .data.repository.pullRequest > .data/said-before.json
+            }' > .data/all.json
+          jq -f .github/scripts/said-by-us.jq .data/all.json > .data/said-before.json
+          rm .data/all.json
       - id: claude
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:

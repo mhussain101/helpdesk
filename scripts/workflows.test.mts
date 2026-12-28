@@ -1,5 +1,6 @@
 // The repository is public, so anyone can open an issue or a PR and comment. These keep strangers from starting our workflows
 // or reaching a secret (docs/adr/0012-production-needs-less-watching.md, "What strangers can start").
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -46,4 +47,23 @@ it("tells the owner when CI fails on main, as the new version then isn't release
   const [{ job }] = jobs("production-smoke.yml");
   expect(condition(job)).toContain(`contains(fromJSON('["success", "failure", "timed_out"]'), github.event.workflow_run.conclusion)`);
   expect(job).toContain("if: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'success' }}");
+});
+
+it("shows Claude's reviewer only what people with access and our own bots said", () => {
+  const said = (body: string, authorAssociation: string, login = "someone", __typename = "User") => ({ body, authorAssociation, author: { login, __typename } });
+  const everyone = [
+    said("owner", "OWNER"), said("ours", "NONE", "github-actions", "Bot"), said("claude", "NONE", "claude", "Bot"),
+    said("stranger", "NONE"), said("contributor", "CONTRIBUTOR"), said("a person named claude", "NONE", "claude"), said("another bot", "NONE", "other", "Bot"),
+    { ...said("deleted account", "NONE"), author: null },
+  ];
+  const input = { data: { repository: { pullRequest: {
+    reviews: { nodes: everyone },
+    reviewThreads: { nodes: [{ path: "a.ts", comments: { nodes: everyone } }, { path: "b.ts", comments: { nodes: [said("stranger", "NONE")] } }] },
+  } } } };
+  const kept = JSON.parse(execFileSync("jq", ["-f", path.join(folder, "../scripts/said-by-us.jq")], { input: JSON.stringify(input), encoding: "utf8" }));
+  const bodies = (nodes: { body: string }[]) => nodes.map(({ body }) => body);
+  expect(bodies(kept.reviews.nodes)).toEqual(["owner", "ours", "claude"]);
+  expect(kept.reviewThreads.nodes).toHaveLength(1);
+  expect(bodies(kept.reviewThreads.nodes[0].comments.nodes)).toEqual(["owner", "ours", "claude"]);
+  expect(code("claude-code-review.yml")).toContain("jq -f .github/scripts/said-by-us.jq .data/all.json > .data/said-before.json");
 });

@@ -42,7 +42,7 @@ Anyone can open an issue, comment, or open a PR from their own copy (a fork).
 | --- | --- | --- |
 | CI | No secret. One job writes a commit status | Run it from a fork, once the owner approves that run. GitHub makes a fork's token read-only |
 | Claude Code (`@claude`) | `CLAUDE_CODE_OAUTH_TOKEN` | Nothing: only the owner starts it, and an issue counts only if the owner wrote it |
-| Claude Code Review | `CLAUDE_CODE_OAUTH_TOKEN`. One job writes comments and the verdict | Not start it: forks are skipped. A stranger's review comments on our PRs do reach the reviewer, see below |
+| Claude Code Review | `CLAUDE_CODE_OAUTH_TOKEN`. One job writes comments and the verdict | Nothing: forks are skipped, and the reviewer is shown only what people with access and our own bots said |
 | Batch | Merges, branches, PRs, issues, starting workflows | Cause a run by opening a PR, which leaves PRs from forks alone. It never runs a PR's own code. An unresolved comment, or a review asking for changes, holds up a low-risk merge |
 | Batch fix | `CLAUDE_CODE_OAUTH_TOKEN`. One job writes branches and PRs | Nothing: started by hand or by Batch |
 | Neon preview cleanup | `NEON_API_KEY` | Cause a run by closing a fork's PR. GitHub gives it no secret, so it fails |
@@ -54,8 +54,6 @@ Anyone can open an issue, comment, or open a PR from their own copy (a fork).
   General, set on 28 Dec 2026). Read the PR's changes to `.github/` and `package.json` first.
 - **Actions that aren't GitHub's own are pinned to one exact commit**, so nobody can change the code that gets our token by moving a
   tag. They no longer update by themselves: a PR changes the commit and the version beside it.
-- **Known and accepted**: strangers' review comments reach Claude's review as text. Its instructions call that text data, never
-  orders, and its token can only read. It could still sway a verdict on one of our own PRs. This matters more once `AUTO_MERGE` is on.
 - **Vercel** builds a fork's PR only after the owner allows it (Git Fork Protection), and previews need a Vercel sign-in.
 - **What anyone can read**: the code, issues, PRs, CI logs, the smoke test's issues and the name of its workspace. Never put a
   customer's details in any of them.
