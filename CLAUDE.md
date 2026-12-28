@@ -40,6 +40,9 @@ Neon. Pages in `src/app` stay thin; a feature's logic, server actions and tests 
   its script in `docs/test-scripts/`. No test may need another to run first. A PR that changes a covered behaviour
   updates that script.
 - No new dependency, service, abstraction or infrastructure unless the ticket in hand needs it. Say why in the PR.
+- A migration must work with the version of the app before it, which is live while the databases migrate and comes back in a
+  rollback: remove, rename or require something only in a later batch than the one that stopped using it.
+  `src/db/migration-safety.test.ts` checks it; `docs/adr/0012-production-needs-less-watching.md` says how.
 - Work on a branch, open a PR into the open batch, never push to `main` or a batch branch. Never merge a PR yourself.
 - PR description: what a user can now do, how to check it on the preview, the requirement IDs, the decisions logged, and
   "Test cases": the pasted output of `npm run -s test-scripts:pr -- TC-<issue> …`, never written by hand (or "No test

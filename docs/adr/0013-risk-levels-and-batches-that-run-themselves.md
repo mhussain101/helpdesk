@@ -40,9 +40,9 @@ owner. An automatic fix that touches a high-risk file waits for the owner.
 **A problem found on the batch preview**: a small fix is a new PR into the same batch; anything bigger is reverted and
 comes back in the next one.
 
-**A closed batch can't be merged until its suite passes.** While the repository is public, GitHub's own protection on
-`main` requires the check. It may go private again, where the free plan has no such protection, so CI also keeps the
-closed batch PR a draft (GitHub never merges a draft) and marks it ready when the suite passes.
+**A closed batch can't be merged until its suite passes.** GitHub's own protection requires the check, on `main` and on the
+batches ([ADR 0012](0012-production-needs-less-watching.md)), so CI no longer keeps a closed batch a draft. The free plan has
+that protection only while the repository is public: ADR 0012 says what to do before making it private.
 
 **Setup is Claude's job**, with the AWS and Vercel CLIs. Only what those can't do goes to the owner.
 
