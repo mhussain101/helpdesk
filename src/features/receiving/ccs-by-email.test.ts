@@ -263,6 +263,34 @@ describe("a CC's reply", () => {
   });
 });
 
+describe("an old customer of the ticket (#194)", () => {
+  /** A ticket of Tom's that Priya moves to Ana, with the box ticked, unticked or not there; then Ana copies Tom in. */
+  async function movedThenCopied(keepAsCc: boolean | undefined) {
+    await receive();
+    const { id } = await open();
+    await changeCustomer(acme, priya, id, { email: "ana@example.com", name: "Ana Diaz" }, { main, workspace: { slug: "acme", region: "eu" }, keepAsCc });
+    await reply(1, { from: ana, ccList: [tom] });
+    return id;
+  }
+
+  it("isn't brought back by an email once Priya unticked the box, and is by Priya", async () => {
+    const id = await movedThenCopied(false);
+    expect([await ccs(), await history()]).toEqual([[], []]);
+    expect(await addCc({ main, db: acme, workspace: { slug: "acme", region: "eu" } }, priya, id, "tom@example.com")).toEqual({ ok: true });
+  });
+
+  it("is copied in as anyone is when there was no box to untick", async () => {
+    await movedThenCopied(undefined);
+    expect([await ccs(), await history()]).toEqual([["Tom Baker"], ["Ana Diaz copied in Tom Baker"]]);
+  });
+
+  it("who was kept can reply, and it joins the ticket", async () => {
+    await movedThenCopied(true);
+    expect(await reply(1, { from: tom })).toMatchObject({ number: 1, joined: true });
+    expect((await open()).thread.flatMap((entry) => (entry.kind === "message" ? [entry.cc] : []))).toEqual(["Tom Baker", null, "Tom Baker"]);
+  });
+});
+
 describe("a held email that becomes a ticket", () => {
   it("brings the people it copied in, as if it had never been held", async () => {
     await receive({ verdict: "spam", ccList: [sam, { name: "Priya Shah", address: "priya@example.com" }, helpdesk] });

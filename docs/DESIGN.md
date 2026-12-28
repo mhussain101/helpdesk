@@ -444,7 +444,7 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   - **Change customer** (owner, 23 Dec 2026) puts a form in place of their details: Customer email, as in New ticket
     ("New customer: they're added when you change the customer."), then **Change customer** and **Cancel**. Escape
     cancels; the cursor goes back to Change customer. The same customer changes nothing.
-  - The customer's messages on the ticket then carry the new customer's name, and the history line reads "changed
+  - The customer's messages on the ticket then carry the new customer's name, unless the old one is kept as a CC ("CCs", below), and the history line reads "changed
     customer from **Sam Lee** to **Priya Shah**".
 - **Customers** in the rail puts the Customers list in the list pane and the customer's page in the main pane:
   "Customer since 3 Oct" and the name as `h1`; then the details form (Name, Email, Phone (optional),
@@ -736,8 +736,9 @@ https://claude.ai/artifact/DYabQk6MrVGWcdDi9a8Smr. The words on these screens ar
   100 are left · **Send again**". One whose files went as links says "Emailed to tom@example.com, with its files as links".
 
 - **Change customer** (the side sheet): the tick box "Keep Tom Baker copied in as a CC" sits under the customer
-  field and its Known / New line, above the buttons, ticked to start with. It is a 20 px box with its label to the
-  right, the look of "I'm not a robot". It isn't shown when the old customer can't become a CC (baseline §1l).
+  field and its Known / New line (and a new customer's name), above the buttons, ticked to start with. It is the Checkbox
+  (Forms, #223). It isn't shown when the old customer can't become a CC (baseline §1l); with 10 CCs it appears once the email
+  typed is known to be one of them.
 
 ### Files
 

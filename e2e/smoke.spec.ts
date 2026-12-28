@@ -2127,6 +2127,7 @@ test("an owner sees who is asking and their other tickets, and moves a ticket to
   await change.click();
   await expect(pane.getByText("Enter the customer's name")).toBeVisible();
   await pane.getByLabel("Customer name").fill("Alex Kim");
+  await pane.getByLabel("Keep Sam Lee copied in as a CC").uncheck();
   await change.click();
   await expect(pane.getByRole("heading", { name: "Alex Kim" })).toBeVisible();
   await expect(pane.getByText("No other tickets")).toBeVisible();
@@ -5026,6 +5027,77 @@ test("people are copied in on a ticket and taken off, a reply goes to everyone, 
   await composer.getByRole("button", { name: "Send reply" }).click();
   await expect(toasts).toHaveText(`Emailed to ${tom} and 1 CC`);
   expect((await replies()).at(-1)).toMatchObject({ cc: [ana], text: expect.stringContaining("It arrives today.") });
+});
+
+// Change customer (#194): the old customer stays as a CC while the box is ticked.
+test("a ticket moves to another customer, and the old one stays as a CC only while the box is ticked", { tag: "@TC-194-01" }, async ({ page }) => {
+  test.setTimeout(120_000);
+  const now = Date.now();
+  const email = `keep-cc-${now}@example.com`;
+  const [tom, ana] = ["tom", "ana"].map((name) => `${name}-keep-cc-${now}@example.com`);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signUp(page, email);
+  await verify(page, await linkFor(email)); // the owner is Priya Shah
+  const sheet = page.getByRole("dialog", { name: "New ticket" });
+  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("button", { name: "New ticket" }).first().click();
+  await sheet.getByLabel("Customer email").fill(tom);
+  await sheet.getByLabel("Customer name").fill("Tom Baker");
+  await sheet.getByLabel("Subject").fill("Where is my parcel");
+  await sheet.getByLabel("Customer's message").fill("It was due on Monday.");
+  await sheet.getByRole("button", { name: "Create ticket" }).click();
+  await expect(sheet).toHaveCount(0);
+
+  const ticket = page.getByRole("region", { name: "Where is my parcel" });
+  const composer = ticket.getByRole("form", { name: "Add to this ticket" });
+  const conversation = ticket.getByRole("list", { name: "Conversation" });
+  const firstMessage = conversation.getByRole("listitem").first();
+  const chips = composer.getByRole("list", { name: "CCs" }).getByRole("listitem");
+  const pane = page.getByRole("region", { name: "Customer", exact: true });
+  const change = pane.getByRole("button", { name: "Change customer" });
+  const toasts = toastsOn(page);
+  const reply = async (text: string) => {
+    await composer.getByLabel("Your reply").fill(text);
+    await composer.getByRole("button", { name: "Send reply" }).click();
+  };
+  const emailWith = async (text: string) => (await readCapturedEmails()).filter((mail) => mail.text.includes(text));
+
+  // Ticked to start with: Tom is a CC, his message stays his, and the reply goes to both.
+  await change.click();
+  await expect(pane.getByLabel("Keep Tom Baker copied in as a CC")).toBeChecked();
+  await pane.getByLabel("Customer email").fill(ana);
+  await pane.getByLabel("Customer name").fill("Ana Diaz");
+  await change.click();
+  await expect(pane.getByRole("heading", { name: "Ana Diaz" })).toBeVisible();
+  await expect(conversation).toContainText("Priya Shah changed customer from Tom Baker to Ana Diaz and kept Tom Baker as a CC");
+  await expect(chips).toHaveText(["Tom Baker"]);
+  await expect(firstMessage).toContainText("Tom Baker");
+  await expect(firstMessage.getByText("CC", { exact: true })).toBeVisible();
+  await reply("It's on its way.");
+  await expect(toasts).toHaveText(`Emailed to ${ana} and 1 CC`);
+  expect((await emailWith("It's on its way.")).map(({ to, cc }) => ({ to, cc }))).toEqual([{ to: ana, cc: [tom] }]);
+
+  // Back to Tom, a CC, and unticked: Tom is the customer only, and Ana is off the ticket.
+  await change.click();
+  await pane.getByLabel("Customer email").fill(tom);
+  await expect(pane.getByText("Known customer: Tom Baker")).toBeVisible();
+  await pane.getByLabel("Keep Ana Diaz copied in as a CC").uncheck();
+  await change.click();
+  await expect(pane.getByRole("heading", { name: "Tom Baker" })).toBeVisible();
+  await expect(conversation.getByRole("listitem").last()).toHaveText(/^Priya Shah changed customer from Ana Diaz to Tom Baker · /);
+  await expect(chips).toHaveCount(0);
+  await expect(firstMessage.getByText("CC", { exact: true })).toHaveCount(0);
+  await reply("It arrives today.");
+  await expect(toasts).toHaveText(`Emailed to ${tom}`);
+  expect((await emailWith("It arrives today.")).map(({ to, cc }) => ({ to, cc: cc ?? [] }))).toEqual([{ to: tom, cc: [] }]);
+
+  // Suspended, Tom can't become a CC: no box.
+  await pane.getByRole("link", { name: "Open customer" }).click();
+  await page.getByRole("button", { name: "Suspend customer" }).click();
+  await expect(page.getByRole("button", { name: "Lift suspension" })).toBeVisible();
+  await page.getByRole("table", { name: "Tickets" }).getByRole("link", { name: "Where is my parcel" }).click();
+  await change.click();
+  await expect(pane.getByLabel("Customer email")).toBeFocused();
+  await expect(pane.getByRole("checkbox")).toHaveCount(0);
 });
 
 // CCs by email (#193): who an email copies in, and what they write back.

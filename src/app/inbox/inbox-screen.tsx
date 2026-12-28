@@ -32,6 +32,7 @@ import { SearchAnnouncement, SearchResults } from "@/components/search-results";
 import { TicketHeader } from "@/components/ticket-header";
 import { CcTag } from "@/components/ticket-marks";
 import { ButtonLink, linkClass, pageTitleClass } from "@/components/ui";
+import { getMainDb } from "@/db/client";
 import { CCS_MAX } from "@/db/workspace-schema";
 import { frameAccount } from "@/features/app-frame/frame-account";
 import { customerName, getCustomer } from "@/features/customers/customers";
@@ -47,6 +48,7 @@ import { SAMPLE_SHEET_COOKIE } from "@/features/tickets/sample-sheet";
 import {
   canBeSpam,
   canHaveCcs,
+  canStayAsCc,
   deletedTicket,
   getTicket,
   inboxList,
@@ -112,7 +114,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
   const staffByName = workspaceStaff(db);
   // Straight after onboarding a cookie names the sample ticket to reply to (#90); the sheet takes it as it opens.
   const sampleAsked = id !== undefined || openCustomer || message ? undefined : (await cookies()).get(SAMPLE_SHEET_COOKIE)?.value;
-  const [{ account, details }, staff, list, results, others, sample, emailsUsed] = await Promise.all([
+  const [{ account, details }, staff, list, results, others, sample, emailsUsed, canStay] = await Promise.all([
     frameAccount(inWorkspace),
     staffByName,
     held ? null : staffByName.then((all) => inboxList(db, all, asked)),
@@ -120,6 +122,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
     open ? otherTickets(db, open) : [],
     sampleAsked ? sampleToReply(db, sampleAsked) : null,
     open ? emailsUsedToday(db) : 0,
+    open ? getMainDb().then((main) => canStayAsCc(db, { main, workspace }, open, open.customer)) : false,
   ]);
   // The list as it is now, with another ticket open, or with a change to its status, sort, page or search.
   const view = { ...(list ? { status: list.status, sort: list.sort, page: list.page } : heldView), q: query };
@@ -147,6 +150,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
       phone: open.customer.phone && fullPhone(open.customer.phone),
       suspended: open.customer.suspendedAt !== null,
     },
+    keepAsCc: canStay ? { full: open.ccs.length >= CCS_MAX, ccs: open.ccs.map((cc) => cc.id) } : null,
     others: others.map(({ updatedAt, ...other }) => ({
       ...other,
       updated: { text: ticketTime(updatedAt, timezone), iso: updatedAt.toISOString() },
@@ -552,6 +556,7 @@ function Message({
  * status from **New** to **Pending**", and the same for priority, assignee, subject and customer. A customer's emailed reply
  * (#149): "**Tom Baker** replied, so status changed from **Pending** to **Open**"; and on the new ticket of one that
  * couldn't join the ticket it answered, "**Sam Lee** sent this in reply to ticket **#101**", a link while that ticket exists.
+ * With the old customer kept as a CC (#194): "**Priya Shah** changed customer from **Tom Baker** to **Ana Diaz** and kept **Tom Baker** as a CC".
  * A CC (#192): "**Priya Shah** added **Sam Lee** as a CC" or "… removed **Sam Lee** from the CCs". By email (#193): "**Tom Baker**
  * copied in **Sam Lee** and **Ana Diaz**", and "**Lee Wong** wasn't added as a CC: a ticket can have at most 10".
  * A bounce (#151): "A reply couldn't be delivered, so status changed from **Pending** to **Open**".
@@ -658,6 +663,12 @@ function HistoryLine({
       {actor} {customer !== null && "replied, so "}
       {customer === null ? `changed ${entry.field}` : `${entry.field} changed`} from <span className="font-semibold text-ink">{word(entry.from)}</span> to{" "}
       <span className="font-semibold text-ink">{word(entry.to)}</span>
+      {entry.keptAsCc && (
+        <>
+          {" "}
+          and kept <span className="font-semibold text-ink">{word(entry.from)}</span> as a CC
+        </>
+      )}
     </>
   );
 }

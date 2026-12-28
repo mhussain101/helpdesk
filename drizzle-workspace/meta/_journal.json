@@ -162,6 +162,13 @@
       "when": 1798462797130,
       "tag": "0022_ccs",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798467840225,
+      "tag": "0023_kept_as_cc",
+      "breakpoints": true
     }
   ]
 }

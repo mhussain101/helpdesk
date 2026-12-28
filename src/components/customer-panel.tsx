@@ -5,18 +5,24 @@
 // email menu here, so replies go through the ticket (baseline §1f).
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type KeyboardEvent } from "react";
 import { changeCustomerAction } from "@/features/tickets/actions";
+import { isSampleCustomer } from "@/features/customers/sample-customer";
 import type { CustomerErrors } from "@/features/tickets/tickets";
 import { SuspendedPill } from "./customer-suspension";
 import { TicketList, type ShownTicket } from "./customer-tickets";
 import { knownCustomerLine, useKnownCustomer } from "./known-customer";
 import { SideSheet } from "./side-sheet";
-import { Field } from "./fields";
+import { CheckboxField, Field } from "./fields";
 import { Button, ButtonLink } from "./ui";
 
 export type CustomerPanelProps = {
   ticketId: string;
   /** name: what they are called, their email when they have no name. phone: as it is read, or none. */
   customer: { id: string; name: string; email: string; phone: string | null; suspended: boolean };
+  /**
+   * The box "Keep Tom Baker copied in as a CC" (#194): null when the customer can't be a CC. ccs: the ticket's CCs' customer
+   * IDs. full: it has as many as it can, so there is room only when the new customer is one of them.
+   */
+  keepAsCc: { full: boolean; ccs: string[] } | null;
   others: ShownTicket[];
 };
 
@@ -46,7 +52,7 @@ export function CustomerButton(props: CustomerPanelProps) {
 }
 
 /** What the pane and the sheet both show under their "Customer" title. */
-export function CustomerPanel({ ticketId, customer, others }: CustomerPanelProps) {
+export function CustomerPanel({ ticketId, customer, keepAsCc, others }: CustomerPanelProps) {
   const [changing, setChanging] = useState(false);
   const changeButton = useRef<HTMLButtonElement>(null);
   const backToButton = useRef(false);
@@ -66,7 +72,7 @@ export function CustomerPanel({ ticketId, customer, others }: CustomerPanelProps
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 py-4 max-xl:px-6 max-xl:py-5">
       {changing ? (
-        <ChangeCustomerForm ticketId={ticketId} onDone={stopChanging} />
+        <ChangeCustomerForm ticketId={ticketId} old={customer.name} keepAsCc={keepAsCc} onDone={stopChanging} />
       ) : (
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1 text-sm text-ink [overflow-wrap:anywhere]">
@@ -108,16 +114,19 @@ function OtherTickets({ others }: Pick<CustomerPanelProps, "others">) {
   );
 }
 
-/** Change customer, in place of the customer's details: by email, as New ticket asks for one. Escape or Cancel leaves it. */
-function ChangeCustomerForm({ ticketId, onDone }: { ticketId: string; onDone: () => void }) {
+/** Change customer, in place of the customer's details: by email, as New ticket asks for one. old: what the ticket's customer is called. Escape or Cancel leaves it. */
+function ChangeCustomerForm({ ticketId, old, keepAsCc, onDone }: { ticketId: string; old: string; onDone: () => void } & Pick<CustomerPanelProps, "keepAsCc">) {
   const [email, setEmail] = useState("");
   const [errors, setErrors] = useState<CustomerErrors>({});
+  const [keeps, setKeeps] = useState(true);
   const [saving, startSaving] = useTransition();
   const known = useKnownCustomer(email);
+  // No ticket of the sample customer's has CCs.
+  const offersCc = keepAsCc !== null && !isSampleCustomer(email.trim()) && (!keepAsCc.full || (known != null && keepAsCc.ccs.includes(known.id)));
   const form = useRef<HTMLFormElement>(null);
   // New ticket's fields can be on the page at the same time: these need names (and so IDs) of their own.
   const id = useId();
-  const fields = { email: `${id}-email`, name: `${id}-name` };
+  const fields = { email: `${id}-email`, name: `${id}-name`, keeps: `${id}-keeps` };
 
   useEffect(() => form.current?.querySelector("input")?.focus(), []);
   // Refused: focus goes to the first bad field.
@@ -128,7 +137,7 @@ function ChangeCustomerForm({ ticketId, onDone }: { ticketId: string; onDone: ()
     if (saving) return;
     const name = String(new FormData(event.currentTarget).get(fields.name) ?? "");
     startSaving(async () => {
-      const result = await changeCustomerAction(ticketId, known ? { customerId: known.id } : { email, name });
+      const result = await changeCustomerAction(ticketId, known ? { customerId: known.id } : { email, name }, offersCc ? keeps : undefined);
       if (result.fieldErrors) setErrors(result.fieldErrors);
       else onDone();
     });
@@ -165,6 +174,14 @@ function ChangeCustomerForm({ ticketId, onDone }: { ticketId: string; onDone: ()
           autoComplete="off"
           required
           error={errors.name}
+        />
+      )}
+      {offersCc && (
+        <CheckboxField
+          label={`Keep ${old} copied in as a CC`}
+          name={fields.keeps}
+          checked={keeps}
+          onChange={(event) => setKeeps(event.currentTarget.checked)}
         />
       )}
       <div className="flex flex-wrap items-center gap-2">

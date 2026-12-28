@@ -7,8 +7,8 @@ ones too, most recently updated first, each with its number, time and status, or
 a 300 px pane; narrower, a "Customer" button in the ticket's header opens it as a side sheet; on a phone a full-width
 "Customer: Sam Lee" button opens it full screen. **Open customer** goes to their page. **Change customer** opens a form
 in place of their details: a known email shows "Known customer: …", a new one "New customer: they're added when you
-change the customer." with their name, which is required. The ticket and the customer's messages on it move to the new customer, with
-one history line, like "**Priya Shah** changed customer from **Sam Lee** to **Alex Kim** · 23 Dec 2026, 09:31". The
+change the customer." with their name, which is required. The box "Keep Sam Lee copied in as a CC" is #194's. With it unticked,
+the ticket and the customer's messages on it move to the new customer, with one history line, like "**Priya Shah** changed customer from **Sam Lee** to **Alex Kim** · 23 Dec 2026, 09:31". The
 email has no Send email menu here.
 
 The integration tests cover the rules: a known or a new customer, by email ignoring case, gets the ticket and exactly
@@ -29,7 +29,7 @@ Steps:
 2. Click "Change customer" there. With the email empty, click "Change customer" under the form.
 3. Type `SAM@example.com`, wait a moment and click "Change customer".
 4. Click "Change customer", type `alex@example.com`, wait a moment and click "Change customer". Then type Alex Kim as
-   Customer name and click "Change customer".
+   Customer name, untick "Keep Sam Lee copied in as a CC" and click "Change customer".
 5. Make the window about 1024 px wide and click "Customer" in the ticket's header. In the sheet click "Change
    customer", press Escape, then press Escape again. Do the same at about 768 px.
 6. Make the window about 375 px wide (a phone). Click "Customer: Alex Kim", then "Change customer", type
@@ -58,8 +58,8 @@ Preconditions: The account from TC-88-01. A computer browser at least 1280 px wi
 Steps:
 1. On Sam Lee's customer page, set Phone to United Kingdom, `020 7946 0000`, and click "Save changes". Open one of
    Sam's tickets from the inbox.
-2. Click "Change customer", type `nora@example.com`, wait a moment, type Nora Quinn as Customer name and click
-   "Change customer".
+2. Click "Change customer", type `nora@example.com`, wait a moment, type Nora Quinn as Customer name, untick
+   "Keep Sam Lee copied in as a CC" and click "Change customer".
 
 Expected: Step 1 shows "+44 20 7946 0000" under the email in the panel. The email is plain text: clicking it opens no
 menu. Step 2 shows Nora Quinn and nora@example.com, with no phone line, and the history line ends "to Nora Quinn ·

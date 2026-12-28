@@ -1,7 +1,7 @@
 // The CCs of a ticket (#192, TKT-05, baseline §1k, §1l; "CC" in CONTEXT.md): an email adds the people it copies in (#193), and
 // a staff member adds and removes them above the reply box. Each change is saved at once, with a line in the ticket's history, whether or not a reply follows. Who a
 // reply then goes to is src/features/workspace-mail's to say.
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import type { MainDb } from "@/db/client";
 import { CCS_MAX, customer, ticket, ticketCc, ticketEvent } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
@@ -98,7 +98,7 @@ export async function removeCc(db: WorkspaceDb, by: { staffId: string }, id: str
 /**
  * Makes CCs of the people a customer's email copies in (#193), in the order given, with one history line: each a customer, new
  * if need be, and named by the email if they had no name. Not the ticket's customer, the sender, staff, the sample customer
- * or a suspended one, nor someone a staff member took off this ticket's CCs. Past CCS_MAX each other one gets a line, once per
+ * or a suspended one, nor someone a staff member took off this ticket's CCs, or didn't keep as one when changing its customer (#194). Past CCS_MAX each other one gets a line, once per
  * ticket. sender: the address (in lower case) of the customer who wrote. copied: without the helpdesk's own addresses. Call it in the transaction that
  * wrote their message.
  */
@@ -110,11 +110,11 @@ export async function copyIn(tx: Pick<WorkspaceDb, "select" | "insert" | "update
   const by = (await customerWithEmail(tx, sender))!.id;
   const ccs = new Set((await tx.select({ id: ticketCc.customerId }).from(ticketCc).where(eq(ticketCc.ticketId, ticketId))).map(({ id }) => id));
   const lines = await tx
-    .select({ kind: ticketEvent.kind, address: ticketEvent.fromValue, customerId: ticketEvent.toValue })
+    .select({ kind: ticketEvent.kind, from: ticketEvent.fromValue, to: ticketEvent.toValue })
     .from(ticketEvent)
-    .where(and(eq(ticketEvent.ticketId, ticketId), inArray(ticketEvent.kind, ["cc_removed", "cc_left_out"])));
-  const removed = new Set(lines.flatMap((line) => (line.kind === "cc_removed" ? [line.customerId] : [])));
-  const named = new Set(lines.flatMap((line) => (line.kind === "cc_left_out" ? [line.address] : [])));
+    .where(and(eq(ticketEvent.ticketId, ticketId), or(inArray(ticketEvent.kind, ["cc_removed", "cc_left_out"]), eq(ticketEvent.keptAsCc, false))));
+  const removed = new Set(lines.flatMap((line) => (line.kind === "cc_removed" ? [line.to] : line.kind === "changed" ? [line.from] : [])));
+  const named = new Set(lines.flatMap((line) => (line.kind === "cc_left_out" ? [line.from] : [])));
 
   const added: string[] = [];
   const leftOut: { address: string; name: string }[] = [];

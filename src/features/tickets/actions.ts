@@ -98,12 +98,17 @@ export async function changeTicketAction(id: string, change: TicketChange): Prom
  * Moves a ticket in the signed-in staff member's own workspace to another customer, as them (#88), then redraws the
  * screen so the panel, the thread and the inbox row show it. A bad email or name comes back as its field's error.
  * Another workspace's customer or ticket is a bad request: it is refused and nothing changes. A ticket deleted
- * meanwhile is refused as in changeTicketAction.
+ * meanwhile is refused as in changeTicketAction. keepAsCc: whether the box to keep the old customer as a CC was ticked, or
+ * undefined when it wasn't there (#194).
  */
-export async function changeCustomerAction(id: string, to: ChosenCustomer): Promise<{ fieldErrors?: CustomerErrors }> {
-  const { db, staff } = await requireWorkspace();
+export async function changeCustomerAction(id: string, to: ChosenCustomer, keepAsCc?: boolean): Promise<{ fieldErrors?: CustomerErrors }> {
+  const { db, staff, workspace } = await requireWorkspace();
   const chosen = "customerId" in to ? { customerId: String(to.customerId) } : { email: String(to.email), name: String(to.name) };
-  const result = await changeCustomer(db, { staffId: staff.id }, id, chosen);
+  const result = await changeCustomer(db, { staffId: staff.id }, id, chosen, {
+    main: await getMainDb(),
+    workspace,
+    keepAsCc: keepAsCc === undefined ? undefined : keepAsCc === true,
+  });
   if (!result.ok) {
     if ("status" in result && result.status === 410) {
       refresh();
