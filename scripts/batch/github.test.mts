@@ -99,6 +99,13 @@ describe("the workflows", () => {
     expect(code("batch.yml")).not.toMatch(/head\.(sha|ref)|head_ref|refs\/pull/);
   });
 
+  it("record the review's verdict with the base branch's code, never the PR's", () => {
+    const job = code("claude-code-review.yml").split(/^  verdict:$/m)[1];
+    const checkouts = job.split("actions/checkout@").slice(1);
+    expect(checkouts).toHaveLength(1);
+    expect(checkouts[0]).toMatch(/^v\d+\s+with:\s+ref: \$\{\{ needs\.claude-review\.outputs\.base \}\}/);
+  });
+
   it("have the names that wake the batch", () => {
     const woken = code("batch.yml").match(/workflows: \[(.*)\]/)![1].split(", ");
     const names = ["ci.yml", "claude-code-review.yml", "batch-fix.yml"].map((file) => workflow(file).match(/^name: (.*)$/m)![1]);
