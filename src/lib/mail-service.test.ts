@@ -52,6 +52,12 @@ describe("sending", () => {
     expect(plain).not.toHaveProperty("cc");
   });
 
+  it("attaches files, in base64, by their names (#197)", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}"));
+    await resendMailer({ apiKey: "k", from: "f", fetch: fetchMock }).send({ ...mail, attachments: [{ name: "lid.png", type: "image/png", content: Buffer.from([0x89, 0xff]) }] });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).attachments).toEqual([{ filename: "lid.png", content: "if8=" }]);
+  });
+
   it("counts an email Resend took as sent even when its answer can't be read", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response("not json", { status: 200 }));
     expect(await resendMailer({ apiKey: "k", from: "f", fetch: fetchMock }).send(mail)).toEqual({ id: null });
@@ -136,6 +142,14 @@ describe("sending through Amazon", () => {
     const { calls, mailer } = amazon(TAKEN);
     await mailer.send({ ...mail, cc: ["b@example.com", "c@example.com"] });
     expect(calls[0].body).toMatchObject({ Destination: { ToAddresses: ["a@example.com"], CcAddresses: ["b@example.com", "c@example.com"] } });
+  });
+
+  it("attaches files, each with its type, in base64 (#197)", async () => {
+    const { calls, mailer } = amazon(TAKEN);
+    await mailer.send({ ...mail, attachments: [{ name: "lid.png", type: "image/png", content: Buffer.from([0x89, 0xff]) }] });
+    expect(calls[0].body).toMatchObject({
+      Content: { Simple: { Attachments: [{ FileName: "lid.png", ContentType: "image/png", RawContent: "if8=", ContentDisposition: "ATTACHMENT", ContentTransferEncoding: "BASE64" }] } },
+    });
   });
 
   it("leaves out a header longer than Amazon takes, rather than lose the email", async () => {

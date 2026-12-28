@@ -12,6 +12,8 @@ export const amazonStoreName = (account: string, place: string) => `chatnow-stor
 
 /** How long one call may take. Copying 50 MB inside a store takes about a second. */
 const TIMEOUT_MS = 20_000;
+/** Less for reading a file to email it: with the three tries at sending, that must end within the minute after which it shows as not sent. */
+const READ_TIMEOUT_MS = 10_000;
 
 /** requestHandler: the network, for tests. Settings that are missing are only an error once a file needs them. */
 export function amazonFileStore({ env, requestHandler }: { env: Record<string, string | undefined>; requestHandler?: S3ClientConfig["requestHandler"] }): FileStore {
@@ -67,6 +69,12 @@ export function amazonFileStore({ env, requestHandler }: { env: Record<string, s
       };
       const [start, end] = await Promise.all([read(0, Math.min(size, START_BYTES) - 1), read(Math.max(0, size - END_BYTES), size - 1)]);
       return { size, start, end };
+    },
+    async read(region, key) {
+      const { client, Bucket } = storeIn(region);
+      const abortSignal = AbortSignal.timeout(READ_TIMEOUT_MS);
+      const found = await unlessMissing(region, client.send(new GetObjectCommand({ Bucket, Key: key }), { abortSignal }));
+      return found && Buffer.from(await found.Body!.transformToByteArray());
     },
     async copy(region, from, to) {
       const { client, Bucket } = storeIn(region);

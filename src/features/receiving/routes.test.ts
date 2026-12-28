@@ -122,7 +122,7 @@ describe("the webhook", () => {
     const event = { type, data: { email_id: "sent-1", from: "Acme Support <acme@mail.chatnow.help>", to: ["tom@example.com"] } };
     expect((await call(event)).status).toBe(200);
     expect((await call(event)).status).toBe(200);
-    expect(await replyOn(id)).toEqual({ status: "open", delivery: { state: "bounced", attempt: 1, to: "tom@example.com", cc: [], left: null, delivered: [], failed: ["tom@example.com"] }, undelivered: 1 });
+    expect(await replyOn(id)).toEqual({ status: "open", delivery: { state: "bounced", attempt: 1, to: "tom@example.com", cc: [], left: null, delivered: [], failed: ["tom@example.com"], asLinks: false }, undelivered: 1 });
     for (const task of later) await task();
     expect(taken).toMatchObject([{ to: ["priya@example.com"], subject: "Your reply on #1 couldn't be delivered" }]);
   });
@@ -134,7 +134,7 @@ describe("the webhook", () => {
     const event = { type: "email.delivered", data: { email_id: "sent-1", from: "Acme Support <acme@mail.chatnow.help>", to: ["tom@example.com"] } };
     expect((await call(event)).status).toBe(200);
     expect((await call(event)).status).toBe(200);
-    expect(await replyOn(id)).toEqual({ status: "pending", delivery: { state: "sent", attempt: 1, to: "tom@example.com", cc: [], left: null, delivered: ["tom@example.com"], failed: [] }, undelivered: 0 });
+    expect(await replyOn(id)).toEqual({ status: "pending", delivery: { state: "sent", attempt: 1, to: "tom@example.com", cc: [], left: null, delivered: ["tom@example.com"], failed: [], asLinks: false }, undelivered: 0 });
     for (const task of later) await task();
     expect(taken).toEqual([]);
   });
@@ -292,7 +292,7 @@ describe("the test page", () => {
       const id = await repliedTicket();
       vi.stubEnv("VERCEL_ENV", "preview");
       expect(await (await bounce("1")).text()).toContain("The last reply on ticket #1 in Acme couldn&#39;t be delivered to tom@example.com.");
-      expect(await replyOn(id)).toEqual({ status: "open", delivery: { state: "bounced", attempt: 1, to: "tom@example.com", cc: [], left: null, delivered: [], failed: ["tom@example.com"] }, undelivered: 1 });
+      expect(await replyOn(id)).toEqual({ status: "open", delivery: { state: "bounced", attempt: 1, to: "tom@example.com", cc: [], left: null, delivered: [], failed: ["tom@example.com"], asLinks: false }, undelivered: 1 });
       expect(await (await bounce(" 1 ")).text()).toContain("The last reply on ticket #1 in Acme had already bounced. Nothing changed.");
       expect((await replyOn(id)).undelivered).toBe(1);
     });

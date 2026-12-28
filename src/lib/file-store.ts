@@ -18,6 +18,8 @@ export type FileStore = {
   put(region: string, key: string, file: { type: string; content: Buffer }): Promise<void>;
   /** Null when there is no such file. */
   look(region: string, key: string): Promise<StoredFile | null>;
+  /** All of it, to attach to an email (#197). Null when there is no such file. */
+  read(region: string, key: string): Promise<Buffer | null>;
   /** False when there is no such file to copy. */
   copy(region: string, from: string, to: string): Promise<boolean>;
   /** Keys with no file are no error. */

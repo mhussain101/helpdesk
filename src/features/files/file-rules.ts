@@ -7,6 +7,20 @@ export const FILE_MAX_BYTES = 50 * 1024 * 1024;
 /** How many files a note, a reply or a new ticket's message can have. */
 export const FILES_MAX = 10;
 
+/** A reply's files travel as attachments up to this many bytes together; over it, the email has a link to each (#197). */
+const ATTACHMENTS_MAX_BYTES = 20 * 1024 * 1024;
+/** How long those links work, from when the email is sent. */
+export const FILE_LINK_DAYS = 30;
+
+export const goAsLinks = (files: { size: number }[]) => files.reduce((total, { size }) => total + size, 0) > ATTACHMENTS_MAX_BYTES;
+
+/** Under the reply box, when its files will go as links. ccs: how many people copied in get them too. */
+export function linksNotice(customer: string, ccs: number): string {
+  const who = ccs === 0 ? `${customer} gets` : `${customer} and ${ccs} ${ccs === 1 ? "CC" : "CCs"} get`;
+  return `These files are over 20 MB together, so ${who} links to them, not attachments. ${LINKS_WORK_FOR}.`;
+}
+export const LINKS_WORK_FOR = `The links work for ${FILE_LINK_DAYS} days`;
+
 /** Every type allowed, by the end of its name. picture: shown as a thumbnail, which every browser can do. */
 export const FILE_TYPES: Record<string, { type: string; picture?: true }> = {
   png: { type: "image/png", picture: true },

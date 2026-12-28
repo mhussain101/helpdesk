@@ -606,7 +606,6 @@ export async function addMessage(
   { files, now = new Date() }: { files?: FilesToAttach; now?: Date } = {},
 ): Promise<AddMessageResult> {
   if (input.kind !== "reply" && input.kind !== "note") return { ok: false, status: 400 };
-  if (input.kind === "reply" && files?.chosen.length) return { ok: false, status: 400 };
   const body = messageInput(input.kind === "reply" ? "Enter a reply" : "Enter a note").safeParse(input.body.trim());
   if (!body.success) return { ok: false, error: body.error.issues[0].message };
   if (!isId(id)) return { ok: false, status: 404 };

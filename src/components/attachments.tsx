@@ -1,5 +1,5 @@
 "use client";
-// Attaching files to a note or a new ticket's message (#195, docs/DESIGN.md "Files"): chosen with Attach files, dropped on the
+// Attaching files to a reply (#197), a note or a new ticket's message (#195, docs/DESIGN.md "Files"): chosen with Attach files, dropped on the
 // box, or a picture pasted into it. Each is uploaded at once, straight to the workspace's file store. Adding the message waits
 // for uploads that are still running, and stops when one of them fails.
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type RefObject } from "react";

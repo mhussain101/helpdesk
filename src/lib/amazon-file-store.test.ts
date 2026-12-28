@@ -68,8 +68,16 @@ describe("a stored file", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { store } = storeWith(() => ({ status }));
     expect(await store.look("uk", file)).toBeNull();
+    expect(await store.read("uk", file)).toBeNull();
     expect(await store.copy("uk", "uploads/w-acme/u-1", file)).toBe(false);
     await expect(storeWith(() => ({ status: 500 })).store.look("uk", file)).rejects.toThrow();
+  });
+
+  it("is read whole, to be emailed (#197)", async () => {
+    const { asked, store } = storeWith(() => ({ body: "%PDF paper" }));
+    expect(await store.read("eu", file)).toEqual(Buffer.from("%PDF paper"));
+    expect(asked).toMatchObject([{ method: "GET", hostname: `${storeIn("eu")}.s3.eu-central-1.amazonaws.com`, path: `/${file}` }]);
+    expect(asked[0].headers.range).toBeUndefined();
   });
 
   it("is copied inside its own store, and removed from it", async () => {

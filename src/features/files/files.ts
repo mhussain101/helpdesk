@@ -2,14 +2,16 @@
 // (startUpload), into a waiting place that is no ticket's; the stored file is checked there (checkUpload). When its message is
 // saved it is copied into the ticket's own folder and the copy is checked again, since the browser could still replace the first
 // one; only then is it recorded. Everything here is one workspace's: another's upload or file isn't found.
-import { randomUUID } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { ticket, ticketFile } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isId } from "@/features/customers/customers";
 import type { FileStore, UploadTarget } from "@/lib/file-store";
+import type { Attachment } from "@/lib/mailer";
+import { scramble } from "@/lib/secret";
 import { isReally } from "./file-content";
-import { FILE_MAX_BYTES, FILES_MAX, isPicture, notUploaded, refusal, shownAs, TOO_MANY_FILES, typeOf, typeRefused } from "./file-rules";
+import { FILE_LINK_DAYS, FILE_MAX_BYTES, FILES_MAX, isPicture, notUploaded, refusal, shownAs, TOO_MANY_FILES, typeOf, typeRefused } from "./file-rules";
 
 /** The store, and whose files: a workspace and its data region. */
 export type FileDeps = { store: FileStore; workspace: { id: string; region: string } };
@@ -142,6 +144,42 @@ export async function fileLink(db: WorkspaceDb, deps: FileDeps, id: string, as?:
   const { name, type } = file;
   const inline = as === "shown" ? shownAs(type) !== null : as === undefined && isPicture(type);
   return deps.store.link(deps.workspace.region, fileKey(deps, file.ticketId, id), { name, type, inline });
+}
+
+/** The files on one message, in order: what a reply's email carries (#197). */
+export const filesToSend = (db: Pick<WorkspaceDb, "select">, messageId: string) =>
+  db.select().from(ticketFile).where(eq(ticketFile.messageId, messageId)).orderBy(asc(ticketFile.seq));
+
+/** These files from the store, to attach to an email. Throws when one can't be had: the email doesn't go without it. */
+export function readFiles(deps: FileDeps, files: Awaited<ReturnType<typeof filesToSend>>): Promise<Attachment[]> {
+  return Promise.all(
+    files.map(async ({ id, ticketId, name, type }) => {
+      const content = await deps.store.read(deps.workspace.region, fileKey(deps, ticketId, id));
+      if (!content) throw new Error(`File ${id} isn't in the store.`);
+      return { name, type, content };
+    }),
+  );
+}
+
+export const fileLinksEnd = (from: Date) => new Date(from.getTime() + FILE_LINK_DAYS * 24 * 60 * 60 * 1000);
+
+/**
+ * The path, at its workspace, that opens this file for anyone who has it until then (#197). What it allows is in it, signed, so
+ * nothing is stored: each email's links have their own end.
+ */
+export function sharedFilePath(workspace: { id: string }, id: string, until: Date): string {
+  const end = Math.floor(until.getTime() / 1000).toString(36);
+  return `/files/shared/${id}.${end}.${signatureOf(workspace, id, end)}`;
+}
+const signatureOf = (workspace: { id: string }, id: string, end: string) => scramble("shared file link", `${workspace.id}/${id}/${end}`);
+
+/** The store's address for the file of such a link, by the last part of its path. Null when it no longer works: too old, not ours, or its ticket is deleted. */
+export async function openSharedFile(db: WorkspaceDb, deps: FileDeps, token: string, now = new Date()): Promise<string | null> {
+  const [id, end, signature, ...rest] = token.split(".");
+  if (!signature || rest.length > 0) return null;
+  const [ours, theirs] = [Buffer.from(signatureOf(deps.workspace, id, end)), Buffer.from(signature)];
+  if (ours.length !== theirs.length || !timingSafeEqual(ours, theirs)) return null;
+  return parseInt(end, 36) * 1000 > now.getTime() ? fileLink(db, deps, id) : null;
 }
 
 /** Deletes a ticket's files from the store, before its rows go. */

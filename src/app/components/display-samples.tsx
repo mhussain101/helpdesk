@@ -36,6 +36,7 @@ const deliveries = [
   ["Emailed", { state: "sent", to: TOM, delivered: [], failed: [] }],
   ["Delivered", { state: "sent", to: TOM, delivered: [TOM], failed: [] }],
   ["Couldn't be delivered", { state: "bounced", to: TOM, delivered: [], failed: [TOM] }],
+  ["Files as links", { state: "sent", to: TOM, delivered: [TOM], failed: [], asLinks: true }],
   ["Several people", { state: "bounced", to: TOM, cc: ["sam@example.com"], delivered: [TOM], failed: ["sam@example.com"] }],
   ["Not sent", { state: "failed", to: TOM, delivered: [], failed: [] }],
   ["Not sent, limit used up", { state: "limit", to: TOM, delivered: [], failed: [] }],
@@ -72,7 +73,7 @@ export function BadgeSamples() {
         {deliveries.map(([caption, delivery]) => (
           <Sample key={caption} caption={caption}>
             <div className="relative flex">
-              <DeliveryMark delivery={delivery && { left: null, ...delivery, attempt: 1, cc: "cc" in delivery ? [...delivery.cc] : [], delivered: [...delivery.delivered], failed: [...delivery.failed] }} />
+              <DeliveryMark delivery={delivery && { left: null, ...delivery, attempt: 1, asLinks: "asLinks" in delivery, cc: "cc" in delivery ? [...delivery.cc] : [], delivered: [...delivery.delivered], failed: [...delivery.failed] }} />
             </div>
           </Sample>
         ))}
