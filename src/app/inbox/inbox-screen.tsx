@@ -30,7 +30,9 @@ import { SampleReply } from "@/components/sample-reply";
 import { SearchBox } from "@/components/search-box";
 import { SearchAnnouncement, SearchResults } from "@/components/search-results";
 import { TicketHeader } from "@/components/ticket-header";
+import { CcTag } from "@/components/ticket-marks";
 import { ButtonLink, linkClass, pageTitleClass } from "@/components/ui";
+import { CCS_MAX } from "@/db/workspace-schema";
 import { frameAccount } from "@/features/app-frame/frame-account";
 import { customerName, getCustomer } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
@@ -374,7 +376,7 @@ function HeldMessagePage({ message, place, authors, timezone, back }: { message:
       <div className="border-t border-line pt-5">
         <Message
           as="div"
-          entry={{ kind: "message", type: "customer", id: message.id, body: message.body, addedBy: null, at: message.receivedAt, delivery: null, byEmail: message.byEmail }}
+          entry={{ kind: "message", type: "customer", id: message.id, body: message.body, addedBy: null, at: message.receivedAt, delivery: null, byEmail: message.byEmail, cc: null }}
           customer={message.senderName || message.senderEmail}
           came={CAME.web_form}
           authors={authors}
@@ -496,7 +498,7 @@ const messageLook = {
 };
 
 /**
- * A message in the thread. The customer's own says who typed it in, or how it came (CAME); a public reply has the mark of what became of its
+ * A message in the thread. The customer's own says who typed it in, or how it came (CAME), and a CC's has their name with a "CC" tag (#193); a public reply has the mark of what became of its
  * email (#142, #250), and a line when it wasn't sent; an internal note has a lock and the words "Internal note", so the two never differ by colour alone (WS-03).
  * as: "div" for a message shown on its own, outside the thread's list (the sample ticket's sheet, #90; a held message, #147).
  */
@@ -528,7 +530,8 @@ function Message({
           </p>
         )}
         <div className="relative flex flex-wrap items-baseline gap-x-2">
-          <span className="text-sm font-semibold text-ink">{entry.type === "customer" ? customer : authors(entry.addedBy)}</span>
+          <span className="text-sm font-semibold text-ink">{entry.type === "customer" ? (entry.cc ?? customer) : authors(entry.addedBy)}</span>
+          {entry.cc !== null && <CcTag />}
           <time dateTime={entry.at.toISOString()} className="text-[13px] text-muted">
             {ticketTime(entry.at, timezone)}
           </time>
@@ -549,7 +552,8 @@ function Message({
  * status from **New** to **Pending**", and the same for priority, assignee, subject and customer. A customer's emailed reply
  * (#149): "**Tom Baker** replied, so status changed from **Pending** to **Open**"; and on the new ticket of one that
  * couldn't join the ticket it answered, "**Sam Lee** sent this in reply to ticket **#101**", a link while that ticket exists.
- * A CC (#192): "**Priya Shah** added **Sam Lee** as a CC" or "… removed **Sam Lee** from the CCs".
+ * A CC (#192): "**Priya Shah** added **Sam Lee** as a CC" or "… removed **Sam Lee** from the CCs". By email (#193): "**Tom Baker**
+ * copied in **Sam Lee** and **Ana Diaz**", and "**Lee Wong** wasn't added as a CC: a ticket can have at most 10".
  * A bounce (#151): "A reply couldn't be delivered, so status changed from **Pending** to **Open**".
  */
 function HistoryLine({
@@ -577,6 +581,31 @@ function HistoryLine({
             #{number}
           </Link>
         )}
+      </>
+    );
+  }
+  if (entry.kind === "copied_in") {
+    // "Sam Lee, Ana Diaz and Lee Wong", each name in bold.
+    const listed = new Intl.ListFormat("en-GB").formatToParts(entry.ccs);
+    return (
+      <>
+        <span className="font-semibold text-ink">{entry.customer}</span> copied in{" "}
+        {listed.map(({ type, value }, i) =>
+          type === "element" ? (
+            <span key={i} className="font-semibold text-ink">
+              {value}
+            </span>
+          ) : (
+            value
+          ),
+        )}
+      </>
+    );
+  }
+  if (entry.kind === "cc_left_out") {
+    return (
+      <>
+        <span className="font-semibold text-ink">{entry.name}</span> wasn&apos;t added as a CC: a ticket can have at most {CCS_MAX}
       </>
     );
   }

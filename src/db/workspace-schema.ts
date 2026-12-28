@@ -4,7 +4,7 @@
 // Imports here carry their .ts extension: scripts/migrate.mts loads this file with plain Node.
 import { sql, type SQL } from "drizzle-orm";
 import { boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import type { IncomingEmail } from "../lib/mailer.ts";
+import type { IncomingEmail, Person } from "../lib/mailer.ts";
 
 // Which workspace this database belongs to: exactly one row, written when the database is made. Opening a workspace
 // checks it, so a row of the workspace list pointing at the wrong database is refused instead of showing one business another's data.
@@ -311,8 +311,8 @@ export const message = pgTable(
  */
 export const HELD_REASONS = ["unconfirmed", "virus", "spam", "delivery_failure", "automatic_reply", "own_address", "staff", "suspended_customer", "too_many"] as const;
 
-/** An email as it came in, all that receiving it again needs (#150). */
-export type HeldEmail = Omit<IncomingEmail, "to" | "toList" | "ccList" | "automatic" | "verdict">;
+/** An email as it came in, all that receiving it again needs (#150). copied: who else it was to (#193); none on one held before that. */
+export type HeldEmail = Omit<IncomingEmail, "to" | "toList" | "ccList" | "automatic" | "verdict"> & { copied?: Person[] };
 
 // Messages that haven't become a ticket (#144, "Held message" in CONTEXT.md): web form requests, and emails (#150). A confirmed
 // one keeps its row, naming its ticket, so its link can still say what became of it. The owner reads the waiting ones in
@@ -443,8 +443,8 @@ export const ticketEvent = pgTable(
     /** The staff member's user ID; none for the sample ticket's "created" line, which names ChatNow, and for a customer's line. */
     actorId: text("actor_id"),
     /**
-     * The customer who did it: on the "created" line of a ticket they sent (#144), its "in_reply_to" line, and a "changed"
-     * line their reply caused (#149). It stays theirs if the ticket is moved.
+     * The customer who did it: on the "created" line of a ticket they sent (#144), its "in_reply_to" line, a "changed"
+     * line their reply caused (#149), and a "copied_in" line (#193). It stays theirs if the ticket is moved.
      */
     customerId: uuid("customer_id").references(() => customer.id),
     /** The order lines were written in: two changes in the same instant (a clock that ticks in milliseconds) keep their order. */
@@ -455,8 +455,10 @@ export const ticketEvent = pgTable(
      * undelivered: a reply couldn't be delivered, which changed the status (#151). Nobody did it: it has no actor.
      * marked_as_spam: deleted by "Mark as spam" (#187), in place of a "deleted" line.
      * cc_added, cc_removed: a staff member did that (#192); toValue is the ID of the customer who was the CC.
+     * copied_in: a customer's email made these people CCs (#193); toValue is their customer IDs, with commas between them.
+     * cc_left_out: an email copied in this person, but the ticket had CCS_MAX; fromValue is their address, toValue what they were called.
      */
-    kind: text("kind", { enum: ["created", "changed", "deleted", "marked_as_spam", "restored", "let_through", "in_reply_to", "undelivered", "cc_added", "cc_removed"] }).notNull(),
+    kind: text("kind", { enum: ["created", "changed", "deleted", "marked_as_spam", "restored", "let_through", "in_reply_to", "undelivered", "cc_added", "cc_removed", "copied_in", "cc_left_out"] }).notNull(),
     /** A "changed" or "undelivered" line's field, and its value before and after as stored on the ticket: an assignee is a user ID, none is Unassigned; a customer is their ID. */
     field: text("field", { enum: TICKET_FIELDS }),
     fromValue: text("from_value"),

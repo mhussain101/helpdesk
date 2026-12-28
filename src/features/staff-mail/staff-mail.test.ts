@@ -299,9 +299,10 @@ describe("every email to staff", () => {
 
   it("names a customer who has no name by their address alone (owner, 26 Dec 2026)", async () => {
     await acme.insert(customer).values({ email: "tom@example.com" });
-    const [first] = await tell((await emailIn()).news);
+    const from = { name: null, address: "tom@example.com" };
+    const [first] = await tell((await emailIn({ from })).news);
     expect(first.text).toMatch(/^tom@example\.com wrote:\n/);
-    const [reply] = await tell((await emailIn({ subject: "Re: [#1]" })).news);
+    const [reply] = await tell((await emailIn({ from, subject: "Re: [#1]" })).news);
     expect(reply.subject).toBe("tom@example.com replied on #1: Where is my parcel");
   });
 

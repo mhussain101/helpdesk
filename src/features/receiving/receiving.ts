@@ -1,22 +1,24 @@
 // Receiving email (#148, EML-01, baseline §1k): the one function that decides what an email sent to us becomes. Its
 // workspace is the one whose built-in address it was sent to. There it joins the ticket it answers, when its sender is
-// that ticket's customer (#149, EML-02), or else becomes a new ticket from its sender. One that the mail service judges
+// that ticket's customer (#149, EML-02) or one of its CCs (#193), or else becomes a new ticket from its sender. Whoever else
+// it is to becomes a CC on that ticket (src/features/tickets/ccs.ts). One that the mail service judges
 // to be spam or to carry a virus (#189), or that a machine, the business itself, a suspended customer (#186) or a loop
 // sent, waits in the Held list instead (#150, EML-04), and nothing is ever sent in answer to it. One to an address no
 // workspace has is dropped with no answer, so nobody can use ChatNow to send mail to forged senders.
 import { createHash } from "node:crypto";
 import { and, count, desc, eq, gt, isNotNull, notExists, sql } from "drizzle-orm";
 import type { MainDb } from "@/db/client";
-import { customer, heldMessage, message, outgoingEmail, ticket, type HELD_REASONS, type HeldEmail, user } from "@/db/workspace-schema";
+import { customer, heldMessage, message, outgoingEmail, ticket, type HELD_REASONS, type HeldEmail } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { NAME_MAX, suspendedSender } from "@/features/customers/customers";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
-import { helpdeskAt } from "@/features/tenancy/old-subdomains";
-import { addCustomerReply, answeredTicket, emailOf, SUBJECT_MAX, ticketFromEmail, type Answering } from "@/features/tickets/tickets";
+import { copyIn } from "@/features/tickets/ccs";
+import { addCustomerReply, answeredTicket, emailOf, fillName, SUBJECT_MAX, ticketFromEmail, type Answering } from "@/features/tickets/tickets";
 import { recordAutomaticEmail, subdomainOfAddress, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
 import { findPublicWorkspace, type PublicWorkspace } from "@/features/workspaces/workspaces";
-import type { IncomingEmail } from "@/lib/mailer";
+import type { IncomingEmail, Person } from "@/lib/mailer";
 import { textOfHtml } from "./html-text";
+import { isOwnAddress, isStaffAddress } from "./own-addresses";
 import { withoutQuotes } from "./quotes";
 
 const NO_SUBJECT = "(No subject)";
@@ -30,7 +32,7 @@ const SENDER_NAME_MAX = NAME_MAX - 1;
 const ADDRESS_MAX = 254;
 /** The longest a header's line can be (RFC 5322). */
 const MESSAGE_ID_MAX = 998;
-/** How many of the emails, and of the ticket numbers, that an email names are looked up: far more than a real one needs. */
+/** How many of the emails, of the ticket numbers, and of the people that an email names are looked up: far more than a real one needs. */
 const NAMED_MAX = 100;
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -62,6 +64,9 @@ type Outcome =
   | { held: EmailHeldReason; again: boolean; receipt: null; news: null }
   | { held: null; number: number; joined: boolean; again: boolean; receipt: EmailToSend | null; news: TicketNews | null };
 
+/** An email at one of the workspaces it was sent to. copied: who else it is to, as that workspace sees it (copiedOn). */
+type Arrived = IncomingEmail & { copied: Person[] };
+
 /** What a transaction on a workspace database gives, as far as receiving needs it. */
 type Tx = Pick<WorkspaceDb, "select" | "insert" | "update" | "$count" | "execute">;
 
@@ -86,25 +91,25 @@ export async function receiveEmail(deps: ReceivingDeps, email: IncomingEmail, no
     if (!found || received.some(({ workspace }) => workspace.id === found.workspace.id)) continue;
     const { db } = found;
     const reason = await reasonOf(deps.main, found, email, from, now);
-    received.push({ workspace: found.workspace, db, ...(await take(db, email, from, reason, now)) });
+    const copied = await copiedOn(deps.main, found, email, now);
+    received.push({ workspace: found.workspace, db, ...(await take(db, { ...email, copied }, from, reason, now)) });
   }
   return received;
 }
 
-/** Whether an address (in lower case) is one of this workspace's own: its built-in one, or that of a subdomain it left (#152). */
-export async function isOwnAddress(main: MainDb, { slug, region }: { slug: string; region: string }, address: string, now = new Date()): Promise<boolean> {
-  const subdomain = subdomainOfAddress(address, region);
-  return subdomain !== null && (await helpdeskAt(main, subdomain, now)) === slug;
-}
-
-/** Whether an address (in lower case) is one that a staff member of this workspace signs in with. */
-export async function isStaffAddress(db: Pick<WorkspaceDb, "select">, address: string): Promise<boolean> {
-  const [staff] = await db
-    .select({ id: user.id })
-    .from(user)
-    .where(eq(sql`lower(${user.email})`, address))
-    .limit(1);
-  return staff !== undefined;
+/**
+ * Who else the email is to (#193): everyone on its To and Cc lines, in the order written, once each, but the workspace's own
+ * addresses. Which of them can be a CC is copyIn's to say, when the email reaches its ticket.
+ */
+async function copiedOn(main: MainDb, { workspace }: PublicWorkspace, email: IncomingEmail, now: Date): Promise<Person[]> {
+  const copied = new Map<string, Person>();
+  for (const { name, address: written } of [...email.toList, ...email.ccList]) {
+    const address = addressOf(written);
+    if (!address || copied.has(address) || copied.size === NAMED_MAX) continue;
+    if (await isOwnAddress(main, workspace, address, now)) continue;
+    copied.set(address, { name: givenName({ name }), address: address.toWellFormed() });
+  }
+  return [...copied.values()];
 }
 
 /** Why the email is held, the first reason that applies, but for the last two, which take() finds in its transaction: a suspended customer, and too many from its sender. */
@@ -121,7 +126,7 @@ async function reasonOf(
 }
 
 /** What the email becomes, and its receipt, saved together. Mail services deliver an email again when unsure it arrived: it counts once. */
-async function take(db: WorkspaceDb, email: IncomingEmail, from: Sender, reason: EmailHeldReason | null, now: Date): Promise<Outcome> {
+async function take(db: WorkspaceDb, email: Arrived, from: Sender, reason: EmailHeldReason | null, now: Date): Promise<Outcome> {
   const mailMessageId = storedMessageId(email.messageId);
   return db.transaction(async (tx) => {
     // Two deliveries at once take turns until the first one is saved.
@@ -167,7 +172,7 @@ async function emailsInLastHour(tx: Tx, address: string, now: Date): Promise<num
 }
 
 /** Keeps the email for the Held list, which shows it whole, as a new ticket would. */
-async function hold(tx: Tx, email: IncomingEmail, from: Sender, reason: EmailHeldReason, suspendedCustomerId: string | null, now: Date): Promise<void> {
+async function hold(tx: Tx, email: Arrived, from: Sender, reason: EmailHeldReason, suspendedCustomerId: string | null, now: Date): Promise<void> {
   const { subject, body } = asTicket(email, from, false);
   const mailMessageId = storedMessageId(email.messageId);
   // JSON in Postgres takes neither the null character nor half an emoji.
@@ -187,6 +192,7 @@ async function hold(tx: Tx, email: IncomingEmail, from: Sender, reason: EmailHel
       // Only read when there is no plain text.
       html: text.trim() ? "" : kept(email.html),
       answers: email.answers.slice(0, NAMED_MAX).map(kept),
+      copied: email.copied,
     },
     mailMessageId,
     suspendedCustomerId,
@@ -197,8 +203,15 @@ async function hold(tx: Tx, email: IncomingEmail, from: Sender, reason: EmailHel
 
 type Placed = { id: string; number: number; joined: boolean; news: TicketNews };
 
-/** The email's own ticket: the one it answers, which it joins, or a new one. madeBy: who let it through from the Held list. */
+/** The email's own ticket: the one it answers, which it joins, or a new one, with the people it copies in as CCs (#193). madeBy: who let it through from the Held list. */
 async function place(tx: Tx, email: HeldEmail, from: Sender, now: Date, madeBy: string | null = null): Promise<Placed> {
+  const placed = await placeMessage(tx, email, from, now, madeBy);
+  await fillName(tx, from.address, givenName(email.from));
+  await copyIn(tx, placed.id, from.address, email.copied ?? []);
+  return placed;
+}
+
+async function placeMessage(tx: Tx, email: HeldEmail, from: Sender, now: Date, madeBy: string | null): Promise<Placed> {
   const mailMessageId = storedMessageId(email.messageId);
   const answered = await answeredTicket(tx, from.address, namedIn(email), now);
   const messageId = answered?.joins
@@ -259,10 +272,19 @@ export async function lastEmailOf(deps: ReceivingDeps, to: string[], number: num
 
 type Sender = { address: string; wholeName: string };
 
+/** The name an email gives someone, as a customer's is stored, or null when it gives none. */
+const givenName = ({ name }: Pick<Person, "name">) => shortened(oneLine(name ?? ""), SENDER_NAME_MAX).toWellFormed() || null;
+
+/** An address in lower case, or null for what isn't one. */
+function addressOf(written: string): string | null {
+  const address = emailOf(clean(written));
+  return address.length <= ADDRESS_MAX && /^[^\s@]+@[^\s@]+$/.test(address) ? address : null;
+}
+
 /** Null without an address, as there is no one to make a customer of. */
 function senderOf({ from }: HeldEmail): Sender | null {
-  const address = emailOf(clean(from.address));
-  if (address.length > ADDRESS_MAX || !/^[^\s@]+@[^\s@]+$/.test(address)) return null;
+  const address = addressOf(from.address);
+  if (!address) return null;
   return { address, wholeName: oneLine(from.name ?? "") || address.split("@")[0] };
 }
 

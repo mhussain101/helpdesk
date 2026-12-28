@@ -16,7 +16,7 @@ import { REGIONS } from "@/lib/regions";
 const isOn = (env = process.env) => !env.VERCEL || env.VERCEL_ENV === "preview";
 const notFound = () => new Response("Not found", { status: 404 });
 
-type Fields = { from: string; to: string; subject: string; message: string; messageId: string; inReplyTo: string; kind: string };
+type Fields = { from: string; to: string; cc: string; subject: string; message: string; messageId: string; inReplyTo: string; kind: string };
 
 /** The other forms': a workspace's address, the ticket whose last reply is delivered, or bounces, and who it bounces for (#192). */
 type OutcomeFields = { deliverAddress: string; deliverTicket: string; bounceAddress: string; bounceTicket: string; bounceFor: string };
@@ -45,6 +45,7 @@ const noOutcome = (): OutcomeFields => ({ deliverAddress: exampleAddress(), deli
 const newEmail = (): Fields => ({
   from: "Tom Baker <tom@example.com>",
   to: exampleAddress(),
+  cc: "",
   subject: "Where is my parcel",
   message: "It was due on Monday.",
   messageId: `<${randomUUID()}@example.com>`,
@@ -83,13 +84,16 @@ export async function POST(request: Request) {
   const fields: Fields = {
     from: field("from"),
     to: field("to"),
+    cc: field("cc"),
     subject: field("subject"),
     message: field("message"),
     messageId: field("messageId"),
     inReplyTo: field("inReplyTo").trim(),
     kind: field("kind"),
   };
-  const to = fields.to.split(",").map((address) => address.trim());
+  const [toList, ccList] = [fields.to, fields.cc].map((line) => line.split(",").filter((one) => one.trim()).map(parseSender));
+  // A mail service delivers it for each of them.
+  const to = [...toList, ...ccList].map(({ address }) => address);
   // As an email app's Reply does, it names the email it answers in its headers (#149).
   const answers = isTicketNumber(fields.inReplyTo) ? await lastEmailNow(to, Number(fields.inReplyTo)) : [];
   if (fields.inReplyTo && answers.length === 0) {
@@ -100,8 +104,8 @@ export async function POST(request: Request) {
   const received = await receiveNow({
     messageId: fields.messageId,
     to,
-    toList: to.map(parseSender),
-    ccList: [],
+    toList,
+    ccList,
     from,
     subject: fields.subject,
     text: fields.message,
@@ -131,7 +135,7 @@ export async function POST(request: Request) {
 function page(fields: Fields, outcomes: string[] = [], outcomeFields = noOutcome()): Response {
   const values = { ...fields, ...outcomeFields };
   const input = (name: keyof typeof values, label: string, hint = "") =>
-    `<p><label for="${name}">${label}</label><br><input id="${name}" name="${name}" value="${escapeHtml(values[name])}">${hint && `<br><small>${hint}</small>`}</p>`;
+    `<p><label for="${name}">${label}</label><br><input id="${name}" name="${name}" value="${escapeHtml(values[name])}">${hint && `<br><small>${escapeHtml(hint)}</small>`}</p>`;
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -147,7 +151,8 @@ function page(fields: Fields, outcomes: string[] = [], outcomeFields = noOutcome
 ${outcomes.length > 0 ? `<div role="status">${outcomes.map((outcome) => `<p><strong>${escapeHtml(outcome)}</strong></p>`).join("")}</div>` : ""}
 <form method="post" enctype="multipart/form-data">
 ${input("from", "From")}
-${input("to", "To", `A workspace's address, such as ${exampleAddress()}. Several: put commas between them.`)}
+${input("to", "To", `A workspace's address, such as ${exampleAddress()}, and anyone else the email is to. Several: put commas between them.`)}
+${input("cc", "Cc", "People copied in, such as Sam Lee <sam@example.com>. Several: put commas between them.")}
 ${input("subject", "Subject")}
 <p><label for="message">Message</label><br><textarea id="message" name="message" rows="8">\n${escapeHtml(fields.message)}</textarea></p>
 ${input("inReplyTo", "In reply to ticket #", "A ticket's number, such as 2, to answer its last email. Empty for a new email.")}
