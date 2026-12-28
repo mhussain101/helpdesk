@@ -32,8 +32,11 @@ export type MainDb = PgDatabase<PgQueryResultHKT, typeof mainSchema>;
 
 async function pglite<S extends Record<string, unknown>>(dataDir: string, schema: S, migrations: string) {
   if (!dataDir.startsWith("memory://")) mkdirSync(dataDir, { recursive: true });
-  const db = drizzlePglite({ client: new PGlite(dataDir), schema });
-  await migratePglite(db, { migrationsFolder: path.join(process.cwd(), migrations) });
+  const migrationsFolder = path.join(process.cwd(), migrations);
+  // PGlite ignores what follows "memory://"; tests read it, to start from a copy that has had these migrations.
+  const client = new PGlite(dataDir === "memory://" ? `memory://${migrationsFolder}` : dataDir);
+  const db = drizzlePglite({ client, schema });
+  await migratePglite(db, { migrationsFolder });
   return db;
 }
 
