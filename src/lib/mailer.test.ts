@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { readCapturedEmails } from "./captured-emails";
 import { createMailer, fileMailer } from "./mailer";
 
-const mail = { to: "a@example.com", subject: "Hi", text: "Body", html: "<p>Body</p>" };
+const mail = { to: "a@example.com", subject: "Hi", text: "Body", html: "<p>Body</p>", region: "uk" };
 
 describe("fileMailer", () => {
   it("captures each email as a file", async () => {

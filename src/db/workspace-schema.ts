@@ -286,12 +286,13 @@ export const message = pgTable(
 
 /**
  * Why a message is held (EML-04). "unconfirmed": a web form request whose sender hasn't opened the emailed link yet. The
- * rest are an email's (#150), of which it has the first that applies, in this order; a request has "suspended_customer" too (#186).
+ * rest are an email's (#150), of which it has the first that applies, in this order; a request has "suspended_customer" too
+ * (#186). "virus" and "spam" are the mail service's own judgement of it (#189).
  */
-export const HELD_REASONS = ["unconfirmed", "delivery_failure", "automatic_reply", "own_address", "staff", "suspended_customer", "too_many"] as const;
+export const HELD_REASONS = ["unconfirmed", "virus", "spam", "delivery_failure", "automatic_reply", "own_address", "staff", "suspended_customer", "too_many"] as const;
 
 /** An email as it came in, all that receiving it again needs (#150). */
-export type HeldEmail = Omit<IncomingEmail, "to" | "automatic">;
+export type HeldEmail = Omit<IncomingEmail, "to" | "toList" | "ccList" | "automatic" | "verdict">;
 
 // Messages that haven't become a ticket (#144, "Held message" in CONTEXT.md): web form requests, and emails (#150). A confirmed
 // one keeps its row, naming its ticket, so its link can still say what became of it. The owner reads the waiting ones in
@@ -368,10 +369,17 @@ export const outgoingEmail = pgTable(
       .references(() => heldMessage.id, { onDelete: "set null" }),
     /** The address it was last sent to. */
     to: text("to").notNull(),
-    /** The email's own Message-ID header, the same each time it is sent, for matching the customer's answer to it. */
+    /**
+     * The Message-ID we give the email, the same each time it is sent, for matching the customer's answer to it. A mail
+     * service that writes its own instead (#188) is matched by serviceId.
+     */
     mailMessageId: text("mail_message_id").notNull().unique(),
     /** The mail service's ID for it, once taken. */
     serviceId: text("service_id"),
+    /** Each address it couldn't be delivered to (#190), once it has bounced. */
+    failed: text("failed").array().notNull().default(sql`'{}'`),
+    /** Each address whose mail server took it (#250). One that then bounced is in failed too, which counts. */
+    delivered: text("delivered").array().notNull().default(sql`'{}'`),
     state: text("state", { enum: EMAIL_STATES }).notNull().default("sending"),
     /** 1 for the first send, one more for each later one ("Send again"): only the latest may send it or say what became of it. */
     attempt: integer("attempt").notNull().default(1),

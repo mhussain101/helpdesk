@@ -21,12 +21,15 @@
     "test-scripts:sync": "node scripts/test-scripts/sync-sheet.mts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1197.0",
+    "@aws-sdk/client-sesv2": "^3.1197.0",
     "@electric-sql/pglite": "^0.6.3",
     "better-auth": "^1.7.31",
     "drizzle-orm": "^0.45.4",
     "libphonenumber-js": "^1.13.19",
     "next": "16.5.3",
     "pg": "^8.23.1",
+    "postal-mime": "^4.3.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "^0.0.1",

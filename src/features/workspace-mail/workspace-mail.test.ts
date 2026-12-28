@@ -42,7 +42,7 @@ beforeEach(async () => {
   refuse = 0;
   deps = {
     db: acme,
-    workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true },
+    workspace: { name: "Acme", slug: "acme", region: "eu", senderName: null, poweredByOnEmails: true },
     mailer: {
       async send(mail) {
         tries.push(mail);
@@ -94,7 +94,7 @@ describe("a public reply's email", () => {
   it("comes from the built-in address, holds only the reply and its sign-off, and is recorded as sent", async () => {
     const id = await newTicket();
     const email = await reply(id, "It's on its way.\nTrack it <here> & relax.");
-    expect(await deliveries(id)).toEqual([{ state: "sending", to: "tom@example.com" }]);
+    expect(await deliveries(id)).toMatchObject([{ state: "sending", to: "tom@example.com" }]);
     await sendReply(deps, email!);
 
     expect(tries).toHaveLength(1);
@@ -116,7 +116,7 @@ describe("a public reply's email", () => {
     expect(row).toMatchObject({ ticketId: id, state: "sent", to: "tom@example.com", serviceId: "service-1" });
     expect(row.mailMessageId).toMatch(/^<[0-9a-f-]{36}@mail\.chatnow\.help>$/);
     expect(mail.headers).toEqual({ "Message-ID": row.mailMessageId });
-    expect(await deliveries(id)).toEqual([{ state: "sent", to: "tom@example.com" }]);
+    expect(await deliveries(id)).toMatchObject([{ state: "sent", to: "tom@example.com" }]);
   });
 
   it("comes from the sender name saved in Settings, and is signed with it (#153)", async () => {
@@ -135,7 +135,7 @@ describe("a public reply's email", () => {
   });
 
   it("is signed by whoever wrote the reply, and quotes a workspace name an address can't hold bare", async () => {
-    deps.workspace = { name: 'Acme, "Best" Ltd.', slug: "acme", senderName: null, poweredByOnEmails: true };
+    deps.workspace = { name: 'Acme, "Best" Ltd.', slug: "acme", region: "eu", senderName: null, poweredByOnEmails: true };
     await sendReply(deps, (await reply(await newTicket(), "Hello", "u-ben"))!);
     expect(tries[0].from).toBe('"Acme, \\"Best\\" Ltd. Support" <acme@mail.chatnow.help>');
     expect(tries[0].text).toContain('\n\nBen\nAcme, "Best" Ltd. Support\n\n');
@@ -158,7 +158,7 @@ describe("a public reply's email", () => {
     expect(tries[0].idempotencyKey).toBeTruthy();
     expect(tries[1]).toEqual(tries[0]);
     expect(tries[2]).toEqual(tries[0]);
-    expect(await deliveries(id)).toEqual([{ state: "sent", to: "tom@example.com" }]);
+    expect(await deliveries(id)).toMatchObject([{ state: "sent", to: "tom@example.com" }]);
   });
 
   it("after three failures the reply and its status stay, and it says it wasn't sent", async () => {
@@ -169,7 +169,7 @@ describe("a public reply's email", () => {
     const open = (await getTicket(acme, id))!;
     expect(open.status).toBe("pending");
     expect(open.thread.map((entry) => entry.kind)).toEqual(["message", "created", "message", "changed"]);
-    expect(await deliveries(id)).toEqual([{ state: "failed", to: "tom@example.com" }]);
+    expect(await deliveries(id)).toMatchObject([{ state: "failed", to: "tom@example.com" }]);
   });
 
   it("is not sent a second time by a repeated call", async () => {
@@ -191,7 +191,7 @@ describe("Send again", () => {
     expect(tries[3]).toEqual({ ...tries[0], idempotencyKey: tries[3].idempotencyKey });
     expect(tries[3].idempotencyKey).not.toBe(tries[0].idempotencyKey);
     const after = (await getTicket(acme, id))!;
-    expect(await deliveries(id)).toEqual([{ state: "sent", to: "tom@example.com" }]);
+    expect(await deliveries(id)).toMatchObject([{ state: "sent", to: "tom@example.com" }]);
     expect(after.updatedAt).toEqual(before.updatedAt);
     expect(after.thread).toHaveLength(before.thread.length);
   });
@@ -215,11 +215,11 @@ describe("Send again", () => {
     await sendReply(deps, (await reply(id))!);
     await acme.update(customer).set({ email: "tom.baker@example.com" });
     await sendAgain(id);
-    expect(await deliveries(id)).toEqual([{ state: "failed", to: "tom.baker@example.com" }]);
+    expect(await deliveries(id)).toMatchObject([{ state: "failed", to: "tom.baker@example.com" }]);
     await changeCustomer(acme, aisha, id, { email: "sam@example.com", name: "Sam Lee" });
     await sendAgain(id);
     expect(tries.at(-1)!.to).toBe("sam@example.com");
-    expect(await deliveries(id)).toEqual([{ state: "sent", to: "sam@example.com" }]);
+    expect(await deliveries(id)).toMatchObject([{ state: "sent", to: "sam@example.com" }]);
   });
 
   it("is refused on a deleted ticket, for an unknown reply, and from another workspace", async () => {
@@ -240,11 +240,11 @@ describe("a reply left Sending", () => {
     const lost = (await reply(id))!;
     const soon = new Date(Date.now() + MINUTE / 2);
     const later = new Date(Date.now() + MINUTE + 5_000);
-    expect(await deliveries(id, soon)).toEqual([{ state: "sending", to: "tom@example.com" }]);
+    expect(await deliveries(id, soon)).toMatchObject([{ state: "sending", to: "tom@example.com" }]);
     expect(await sendAgain(id, soon)).toBeNull();
-    expect(await deliveries(id, later)).toEqual([{ state: "failed", to: "tom@example.com" }]);
+    expect(await deliveries(id, later)).toMatchObject([{ state: "failed", to: "tom@example.com" }]);
     expect(await sendAgain(id, later)).not.toBeNull();
-    expect(await deliveries(id, later)).toEqual([{ state: "sent", to: "tom@example.com" }]);
+    expect(await deliveries(id, later)).toMatchObject([{ state: "sent", to: "tom@example.com" }]);
     // The first press, should it wake up now, sends nothing.
     await sendReply(deps, lost);
     expect(tries).toHaveLength(1);
@@ -312,10 +312,10 @@ describe("a suspended customer (#185)", () => {
     expect(await getTicket(acme, id)).toEqual({ ...before, customer: { ...before!.customer, suspendedAt: expect.any(Date) } });
 
     expect(await reply(id)).toBeUndefined();
-    expect(await deliveries(id)).toEqual([{ state: "suspended", to: "tom@example.com" }]);
+    expect(await deliveries(id)).toMatchObject([{ state: "suspended", to: "tom@example.com" }]);
     expect((await getTicket(acme, id))!.status).toBe("pending");
     expect(await sendAgain(id)).toBeNull();
-    expect(await deliveries(id)).toEqual([{ state: "suspended", to: "tom@example.com" }]);
+    expect(await deliveries(id)).toMatchObject([{ state: "suspended", to: "tom@example.com" }]);
     expect(tries).toEqual([]);
     expect(await emailsUsedToday(acme)).toBe(0);
   });
@@ -326,11 +326,11 @@ describe("a suspended customer (#185)", () => {
     await reply(id, "It's on its way.");
     await lift(id);
     // Lifting sends nothing by itself.
-    expect(await deliveries(id)).toEqual([{ state: "suspended", to: "tom@example.com" }]);
+    expect(await deliveries(id)).toMatchObject([{ state: "suspended", to: "tom@example.com" }]);
     expect(tries).toEqual([]);
 
     await sendAgain(id);
-    expect(await deliveries(id)).toEqual([{ state: "sent", to: "tom@example.com" }]);
+    expect(await deliveries(id)).toMatchObject([{ state: "sent", to: "tom@example.com" }]);
     expect(tries.map((mail) => mail.text.split("\n")[0])).toEqual(["It's on its way."]);
     expect(await emailsUsedToday(acme)).toBe(1);
     await sendReply(deps, (await reply(id, "It has arrived."))!);
@@ -343,11 +343,11 @@ describe("a suspended customer (#185)", () => {
     await sendReply(deps, (await reply(id))!);
     await suspend(id);
     expect(await sendAgain(id)).toBeNull();
-    expect(await deliveries(id)).toEqual([{ state: "failed", to: "tom@example.com" }]);
+    expect(await deliveries(id)).toMatchObject([{ state: "failed", to: "tom@example.com" }]);
     expect(tries).toHaveLength(3);
     await lift(id);
     await sendAgain(id);
-    expect(await deliveries(id)).toEqual([{ state: "sent", to: "tom@example.com" }]);
+    expect(await deliveries(id)).toMatchObject([{ state: "sent", to: "tom@example.com" }]);
   });
 
   it("isn't sent a reply that was waiting to go when they were suspended", async () => {
@@ -356,10 +356,10 @@ describe("a suspended customer (#185)", () => {
     await suspend(id);
     await sendReply(deps, email);
     expect(tries).toEqual([]);
-    expect(await deliveries(id)).toEqual([{ state: "suspended", to: "tom@example.com" }]);
+    expect(await deliveries(id)).toMatchObject([{ state: "suspended", to: "tom@example.com" }]);
     await lift(id);
     await sendAgain(id);
-    expect(await deliveries(id)).toEqual([{ state: "sent", to: "tom@example.com" }]);
+    expect(await deliveries(id)).toMatchObject([{ state: "sent", to: "tom@example.com" }]);
   });
 
   it("stops only their own emails: a ticket moved to someone else can send its reply again", async () => {
@@ -404,7 +404,7 @@ describe("the limit of 100 a day (#143)", () => {
     const other = await newTicket();
     await replies(other, 1, noon);
     expect(tries).toHaveLength(100);
-    expect(await deliveries(other, noon)).toEqual([limited]);
+    expect(await deliveries(other, noon)).toMatchObject([limited]);
     expect((await getTicket(acme, other))!.status).toBe("pending");
     expect(await emailsUsedToday(acme, noon)).toBe(100);
     // Each workspace has its own 100.
@@ -443,7 +443,7 @@ describe("the limit of 100 a day (#143)", () => {
 
     const triesBefore = tries.length;
     await again(failed, noon);
-    expect((await deliveries(id))[0]).toEqual(limited);
+    expect((await deliveries(id))[0]).toMatchObject(limited);
     expect(tries).toHaveLength(triesBefore);
   });
 

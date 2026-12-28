@@ -16,8 +16,7 @@ Playwright: a customer who confirms a request is asked once for a phone number, 
 
 Preconditions: A verified account at qa+r{N}-tc14601@<test mailbox> with workspace name and subdomain qa-r{N}-tc14601. An
 address you can read, qa+r{N}-tc14601c@<test mailbox>, for the customer. On a preview, sign out and do the customer's
-steps in that same browser. Emails arrive only if mail.chatnow.help is set up in Resend for the preview; without it the
-case can't be done there.
+steps in that same browser.
 
 Steps:
 1. Signed out, open the workspace's page, click "Contact us" and send a request as Tom Baker, with the customer's address

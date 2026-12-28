@@ -18,12 +18,12 @@ export type EmailSettings = EmailSettingsValues & {
 };
 
 export async function emailSettings(
-  { staff, workspace, db }: Asking & { workspace: Pick<StaffInWorkspace["workspace"], "slug"> },
+  { staff, workspace, db }: Asking & { workspace: Pick<StaffInWorkspace["workspace"], "slug" | "region"> },
   now = new Date(),
 ): Promise<EmailSettings | null> {
   if (!isOwner(staff)) return null;
   const [found, usedToday] = await Promise.all([settingsOf(db), emailsUsedToday(db, now)]);
-  return { address: builtInAddress(workspace.slug), senderName: senderNameOf(found), poweredByOnEmails: found.poweredByOnEmails, usedToday };
+  return { address: builtInAddress(workspace), senderName: senderNameOf(found), poweredByOnEmails: found.poweredByOnEmails, usedToday };
 }
 
 const senderNameInput = z.string().min(1, { error: "Enter a sender name" }).max(60, { error: "Use 60 characters or fewer" });

@@ -48,7 +48,7 @@ async function owner(email: string, name: string, subdomain: string) {
   const made = await verifiedOwner({ regionDbs, main, workspaces, mailer }, { email, password, workspaceName: name, workspaceAddress: subdomain });
   const asking: Asking = {
     staff: { id: made.userId, email, role: "owner", firstName: "Priya", surname: "Shah" },
-    workspace: { id: made.workspaceId, name, timezone: "Europe/London" },
+    workspace: { id: made.workspaceId, name, region: "eu", timezone: "Europe/London" },
     db: made.db,
   };
   return { ...made, asking };
@@ -294,6 +294,7 @@ describe("the email to staff", () => {
     expect(mails.map(({ to }) => to).sort()).toEqual(["priya@example.com", "sam@example.com"]);
     for (const mail of mails) {
       expect(mail.subject).toBe("Acme's helpdesk has a new address");
+      expect(mail).toMatchObject({ region: "eu" });
       expect(mail.from).toBeUndefined();
       expect(mail.text).toBe(
         "Priya Shah changed the subdomain from acme to acme-help.\n\n" +

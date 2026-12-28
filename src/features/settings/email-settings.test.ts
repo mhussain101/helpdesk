@@ -26,7 +26,7 @@ beforeEach(async () => {
 
 const as = (role: string) => ({
   staff: { role },
-  workspace: { slug: "acme" },
+  workspace: { slug: "acme", region: "eu" },
   get db() {
     return acme;
   },
@@ -45,7 +45,7 @@ describe("opening the Email page", () => {
   });
 
   it("shows the address of the subdomain the workspace has now", async () => {
-    const moved = { staff: owner.staff, workspace: { slug: "acme-help" }, db: acme };
+    const moved = { staff: owner.staff, workspace: { slug: "acme-help", region: "eu" }, db: acme };
     expect(await emailSettings(moved, noon)).toMatchObject({ address: "acme-help@mail.chatnow.help" });
   });
 

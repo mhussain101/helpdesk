@@ -1,0 +1,2 @@
+ALTER TABLE "held_message" DROP CONSTRAINT "held_message_reason";--> statement-breakpoint
+ALTER TABLE "held_message" ADD CONSTRAINT "held_message_reason" CHECK ("held_message"."reason" in ('unconfirmed', 'virus', 'spam', 'delivery_failure', 'automatic_reply', 'own_address', 'staff', 'suspended_customer', 'too_many'));

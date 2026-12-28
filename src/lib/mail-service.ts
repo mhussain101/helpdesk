@@ -1,12 +1,18 @@
-// The mail service's adapter (baseline §1k): Resend, for sending and for receiving, with plain HTTPS calls and no SDK.
-// Only this file knows which service it is, its settings and its formats, so that another can take its place. The rest
-// of the app has a Mailer, an IncomingEmail for each email that was sent to us (#148), and an UndeliveredEmail for each of
-// ours that couldn't be delivered (#151).
+// The mail service's adapter (baseline §1k, §1l). MAIL_SERVICE picks who sends: Resend, as now, or Amazon, each email from
+// its own data region (#188). It picks who receives too (#189). Production stays on Resend until go-live; previews use Amazon (#191).
+// Resend is called over plain HTTPS; Amazon through its own clients, which sign each call. Only this file and
+// amazon-notices.ts, which checks and fetches what Amazon received, know which service it is, its settings and its formats,
+// so that another can take its place; regions.ts holds the names of the places it is in. The rest of the app has a Mailer, an IncomingEmail for each email that was sent to us (#148), and an
+// UndeliveredEmail for each of ours that couldn't be delivered (#151).
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { SendEmailCommand, SESv2Client, type SESv2ClientConfig } from "@aws-sdk/client-sesv2";
 import { z } from "zod";
+import { readNotice, type NoticeDeps } from "./amazon-notices";
 import { automaticKind, headerValues } from "./automatic-mail";
-import { parseSender } from "./email-address";
-import type { IncomingEmail, Mailer, UndeliveredEmail } from "./mailer";
+import { listedAddresses, parseSender } from "./email-address";
+import type { DeliveredEmail, IncomingEmail, Mailer, UndeliveredEmail } from "./mailer";
+import { readRawEmail } from "./raw-email";
+import { REGIONS, regionOf } from "./regions";
 
 const API = "https://api.resend.com";
 type Env = Record<string, string | undefined>;
@@ -14,7 +20,7 @@ type Env = Record<string, string | undefined>;
 /** How long one try may take, so that three tries fit well inside a minute. */
 const SEND_TIMEOUT_MS = 10_000;
 
-export function serviceMailer(opts: { apiKey: string; from: string; fetch?: typeof fetch }): Mailer {
+export function resendMailer(opts: { apiKey: string; from: string; fetch?: typeof fetch }): Mailer {
   const doFetch = opts.fetch ?? fetch;
   return {
     async send(mail) {
@@ -44,12 +50,100 @@ export function serviceMailer(opts: { apiKey: string; from: string; fetch?: type
   };
 }
 
-export function createServiceMailer({ RESEND_API_KEY: apiKey, EMAIL_FROM: from }: Env): Mailer {
-  if (!apiKey || !from) {
-    throw new Error("RESEND_API_KEY and EMAIL_FROM must both be set. Add them in Vercel > Settings > Environment Variables.");
+/** The longest an encoded word can be (RFC 2047) holds this many bytes of text. */
+const ENCODED_WORD_BYTES = 45;
+/** The longest a header can be, its name and its value together. */
+const AMAZON_HEADER_MAX = 996;
+
+/** "Zoë Support <…>" with the name in encoded words, as Amazon takes only ASCII there. One in ASCII stays as it is. */
+function asciiSender(from: string): string {
+  const { name, address } = parseSender(from);
+  if (!name || /^[ -~]*$/.test(from)) return from;
+  const words = [""];
+  for (const letter of name) {
+    if (Buffer.byteLength(words[words.length - 1] + letter) > ENCODED_WORD_BYTES) words.push("");
+    words[words.length - 1] += letter;
   }
-  return serviceMailer({ apiKey, from });
+  return `${words.map((word) => `=?UTF-8?B?${Buffer.from(word).toString("base64")}?=`).join(" ")} <${address}>`;
 }
+
+/**
+ * Sends each email from its own data region. Amazon gives every email a Message-ID of its own and refuses one that names
+ * another, so ours is left out. It knows no idempotency keys. requestHandler: the network, for tests.
+ */
+export function amazonMailer(opts: {
+  accessKeyId: string;
+  secretAccessKey: string;
+  from: string;
+  requestHandler?: SESv2ClientConfig["requestHandler"];
+}): Mailer {
+  const { accessKeyId, secretAccessKey, requestHandler } = opts;
+  const clients = new Map<string, SESv2Client>();
+  const clientIn = (place: string) => {
+    // One try: the three tries are the caller's.
+    const client = clients.get(place) ?? new SESv2Client({ region: place, credentials: { accessKeyId, secretAccessKey }, maxAttempts: 1, requestHandler });
+    clients.set(place, client);
+    return client;
+  };
+  const utf8 = (Data: string) => ({ Data, Charset: "UTF-8" });
+  return {
+    async send(mail) {
+      const headers = Object.entries(mail.headers ?? {}).filter(
+        ([name, value]) => name.toLowerCase() !== "message-id" && name.length + value.length <= AMAZON_HEADER_MAX,
+      );
+      const command = new SendEmailCommand({
+        FromEmailAddress: asciiSender(mail.from ?? opts.from),
+        Destination: { ToAddresses: [mail.to] },
+        ReplyToAddresses: mail.replyTo ? [mail.replyTo] : undefined,
+        Content: {
+          Simple: {
+            Subject: utf8(mail.subject),
+            Body: { Text: utf8(mail.text), Html: utf8(mail.html) },
+            Headers: headers.map(([Name, Value]) => ({ Name, Value })),
+          },
+        },
+      });
+      const client = clientIn(regionOf(mail.region).mail.place);
+      try {
+        const { MessageId } = await client.send(command, { abortSignal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
+        return { id: MessageId ?? null };
+      } catch (error) {
+        // Its reason can name the customer's address, and the caller logs what we throw.
+        const { name, message } = error as Error;
+        throw new Error(`Amazon didn't take the email (${name}): ${message.replace(/[^\s<>",]+@[^\s<>",]+/g, "(address)")}`);
+      }
+    },
+  };
+}
+
+const IN_VERCEL = "Add them in Vercel > Settings > Environment Variables.";
+
+/** Whether MAIL_SERVICE picks Amazon. Left empty, or "resend", it picks Resend; anything else is a mistake to stop at. */
+function usesAmazon({ MAIL_SERVICE: service }: Env): boolean {
+  if (service && service !== "resend" && service !== "amazon") throw new Error('MAIL_SERVICE must be "resend" or "amazon".');
+  return service === "amazon";
+}
+
+export function createServiceMailer(env: Env): Mailer {
+  const { RESEND_API_KEY: apiKey, AMAZON_ACCESS_KEY_ID: accessKeyId, AMAZON_SECRET_ACCESS_KEY: secretAccessKey, EMAIL_FROM: from } = env;
+  if (usesAmazon(env)) {
+    if (!accessKeyId || !secretAccessKey || !from) {
+      throw new Error(`AMAZON_ACCESS_KEY_ID, AMAZON_SECRET_ACCESS_KEY and EMAIL_FROM must all be set. ${IN_VERCEL}`);
+    }
+    return amazonMailer({ accessKeyId, secretAccessKey, from });
+  }
+  if (!apiKey || !from) throw new Error(`RESEND_API_KEY and EMAIL_FROM must both be set. ${IN_VERCEL}`);
+  return resendMailer({ apiKey, from });
+}
+
+/** Where built-in addresses were before each region had a mail domain of its own, and are on Resend, so on the live site until go-live (#191). */
+const ONE_MAIL_DOMAIN = "mail.chatnow.help";
+
+/** The domain of a workspace's built-in address, by its data region: Acme's is acme@mail.chatnow.help, or acme@ its region's own under Amazon. */
+export const mailDomain = (region: string, env: Env = process.env): string => (usesAmazon(env) ? regionOf(region).mail.domain : ONE_MAIL_DOMAIN);
+
+/** Every domain built-in addresses are at. */
+export const mailDomains = (env: Env = process.env): string[] => [...new Set(REGIONS.map(({ code }) => mailDomain(code, env)))];
 
 /** A ticket must be there within 10 seconds of the service's call, and the content is fetched first. */
 const FETCH_TIMEOUT_MS = 5_000;
@@ -58,13 +152,14 @@ const SIGNED_WITHIN_MS = 5 * 60_000;
 
 /**
  * What a call to our webhook is: refused, when the service didn't sign it, or not lately; an email that was sent to us;
- * one of ours that couldn't be delivered; or something else, to ignore.
+ * one of ours that couldn't be delivered, or that was; or something else, to ignore.
  */
 export type WebhookCall =
   | { state: "refused" }
   | { state: "ignored" }
   | { state: "received"; email: IncomingEmail }
-  | { state: "undelivered"; email: UndeliveredEmail };
+  | { state: "undelivered"; email: UndeliveredEmail }
+  | { state: "delivered"; email: DeliveredEmail };
 
 /** What may be missing or null is taken as empty. */
 const text = z.string().nullish().transform((value) => value ?? "");
@@ -72,14 +167,14 @@ const addresses = z.array(z.string()).nullish().transform((value) => value ?? []
 const sentTo = { to: addresses, cc: addresses, bcc: addresses, received_for: addresses };
 
 const receivedEvent = z.object({ type: z.literal("email.received"), data: z.object({ email_id: z.string().min(1), ...sentTo }) });
+/** An email of ours that a call tells what became of. */
+const sentEmail = z.object({ email_id: z.string().min(1), from: z.string(), to: addresses });
 /**
  * bounced: the customer's mail server refused it for good. suppressed: the service didn't send it, as it no longer sends to an
  * address that bounced before (owner, 25 Dec 2026: the same to us).
  */
-const undeliveredEvent = z.object({
-  type: z.enum(["email.bounced", "email.suppressed"]),
-  data: z.object({ email_id: z.string().min(1), from: z.string() }),
-});
+const undeliveredEvent = z.object({ type: z.enum(["email.bounced", "email.suppressed"]), data: sentEmail });
+const deliveredEvent = z.object({ type: z.literal("email.delivered"), data: sentEmail });
 const receivedContent = z.object({
   from: z.string(),
   subject: text,
@@ -97,15 +192,21 @@ const receivedContent = z.object({
  */
 export async function readWebhook(
   request: Request,
-  { env = process.env, fetch: doFetch = fetch, now = new Date() }: { env?: Env; fetch?: typeof fetch; now?: Date } = {},
+  { env = process.env, fetch: doFetch = fetch, now = new Date(), requestHandler }: Partial<NoticeDeps> = {},
 ): Promise<WebhookCall> {
   const body = await request.text();
+  if (usesAmazon(env)) return readAmazonCall(body, { env, fetch: doFetch, now, requestHandler });
   if (!isSigned(request.headers, body, env.RESEND_WEBHOOK_SECRET, now)) return { state: "refused" };
   const call: unknown = JSON.parse(body);
   const undelivered = undeliveredEvent.safeParse(call);
   if (undelivered.success) {
-    const { email_id: serviceId, from } = undelivered.data.data;
-    return { state: "undelivered", email: { serviceId, from: parseSender(from).address } };
+    const { email_id: serviceId, from, to } = undelivered.data.data;
+    return { state: "undelivered", email: { serviceId, from: parseSender(from).address, failed: listedAddresses(to) } };
+  }
+  const delivered = deliveredEvent.safeParse(call);
+  if (delivered.success) {
+    const { email_id: serviceId, from, to } = delivered.data.data;
+    return { state: "delivered", email: { serviceId, from: parseSender(from).address, delivered: listedAddresses(to) } };
   }
   const event = receivedEvent.safeParse(call);
   if (!event.success) return { state: "ignored" };
@@ -130,12 +231,38 @@ export async function readWebhook(
     email: {
       messageId: content.message_id.trim() || id,
       to: [...new Set(all.map((address) => parseSender(address).address))],
+      toList: content.to.map(parseSender),
+      ccList: content.cc.map(parseSender),
       from: { name: header === undefined ? null : parseSender(header).name, address },
       subject: content.subject,
       text: content.text,
       html: content.html,
       answers: answeredBy(content.headers),
       automatic: automaticKind({ headers: content.headers, address, attachmentTypes: content.attachments.map((part) => part.content_type) }),
+      verdict: null,
+    },
+  };
+}
+
+/** Amazon names an email it received and gives it raw, so it is read here. Of one that bounced, the notice says all. */
+async function readAmazonCall(body: string, deps: NoticeDeps): Promise<WebhookCall> {
+  const notice = await readNotice(body, deps);
+  if (notice.state !== "stored") return notice;
+  const { messageId, from, to, cc, subject, text, html, headers, attachmentTypes } = await readRawEmail(notice.raw);
+  return {
+    state: "received",
+    email: {
+      messageId: messageId || notice.id,
+      to: notice.to,
+      toList: to,
+      ccList: cc,
+      from,
+      subject,
+      text,
+      html,
+      answers: answeredBy(headers),
+      automatic: automaticKind({ headers, address: from.address, attachmentTypes }),
+      verdict: notice.verdict,
     },
   };
 }

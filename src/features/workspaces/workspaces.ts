@@ -39,9 +39,9 @@ export async function openStaffWorkspace(user: {
   workspace: OpenWorkspace;
 }): Promise<StaffInWorkspace> {
   const { workspace, ...staff } = user;
-  const { id, slug, db } = workspace;
+  const { id, slug, region, db } = workspace;
   const { name, timezone, senderName, poweredByOnEmails } = await settingsOf(db);
-  return { staff, workspace: { id, name, slug, timezone, senderName, poweredByOnEmails }, db };
+  return { staff, workspace: { id, name, slug, region, timezone, senderName, poweredByOnEmails }, db };
 }
 
 /** A workspace with its own database, and no other's. region: its data region's code. */
@@ -67,8 +67,6 @@ export async function findWorkspace(
 
 export type PublicWorkspace = {
   workspace: MailingWorkspace & { id: string };
-  /** Its data region's code. */
-  region: string;
   /** This workspace's own database, and no other. */
   db: WorkspaceDb;
 };
@@ -79,5 +77,5 @@ export async function findPublicWorkspace(...asked: Parameters<typeof findWorksp
   if (!found) return null;
   const { id, slug, region, db } = found;
   const { name, senderName, poweredByOnEmails } = await settingsOf(db);
-  return { workspace: { id, slug, name, senderName, poweredByOnEmails }, region, db };
+  return { workspace: { id, slug, region, name, senderName, poweredByOnEmails }, db };
 }

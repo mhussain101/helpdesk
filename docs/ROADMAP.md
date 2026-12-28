@@ -115,11 +115,12 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] #185 Suspend a customer and lift the suspension (§1e, §1k, §1l).
 - [ ] #186 What a suspended customer sends is held (EML-04, §1l). *After #185.*
 - [ ] #187 Mark as spam (§1k, §1l). *After #186.*
-- [ ] #188 Emails go out through Amazon SES, in the workspace's own region (EML-03, §1l, ADR-0008). *After #184.* *Owner: open the Amazon account on the paid plan. Ask for approval to send in Frankfurt and in London (two requests). Verify `eu.mail.chatnow.help` and `uk.mail.chatnow.help` for sending, and `chatnow.help` in both regions (sign-in emails go through the login's own region, §1m), and add their DNS records. Create an access key that can only send with SES, and add it in Vercel.*
-- [ ] #189 Emails come in through Amazon SES, and spam and viruses are held (EML-01, EML-02, EML-04, §1l, ADR-0008). *After #188, #186.* *Owner: create the two private stores (Frankfurt, London) with the rule that deletes raw emails after 7 days. Add the MX records of `eu.mail.chatnow.help` and `uk.mail.chatnow.help`. In each region, add the rule that stores an incoming email and notifies the app. Extend the access key to read the stores. The PR's guide has each step.*
-- [ ] #190 A bounce from Amazon names the address that failed (EML-03, §1l). *After #189.* *Owner: in each region, switch on bounce notices to the app for the emails ChatNow sends. The PR's guide has each step.*
-- [ ] #191 Switch over to Amazon: regional addresses for everyone, Resend removed (§1l, ADR-0008). *After #188, #189, #190.* *Owner: once it is on production: remove the DNS records of `mail.chatnow.help` and Resend's records, delete Resend's webhook, and remove its key from Vercel.*
-- [ ] #192 CCs: add and remove them in the reply box, and a reply goes to everyone (TKT-05, §1k, §1l). *After #191, #185.*
+- [ ] #188 Emails go out through Amazon SES, in the workspace's own region (EML-03, §1l, ADR-0008). *After #184.*
+- [ ] #189 Emails come in through Amazon SES, and spam and viruses are held (EML-01, EML-02, EML-04, §1l, ADR-0008). *After #188, #186.*
+- [ ] #190 A bounce from Amazon names the address that failed (EML-03, §1l). *After #189.* *Owner: in each region, switch on bounce notices to the app for the emails ChatNow sends (guide: `docs/runbooks/190-amazon-bounces.md`), then TC-190-02, both as part of #191.*
+- [ ] #191 Amazon works end to end on previews, tested with real emails; the live site stays on Resend until go-live (§1l, ADR-0008). *After #188, #189, #190.* *Owner: the rest of the Amazon setup, on this ticket's preview (guides: `docs/runbooks/188-amazon-email.md`, `docs/runbooks/189-amazon-receiving.md`, `docs/runbooks/190-amazon-bounces.md`), then TC-188-02, TC-189-02, TC-190-02 and TC-191-02. Once it is merged, set `MAIL_SERVICE` and `AMAZON_ACCOUNT_ID` for all of Preview. Leave `MAIL_SERVICE` out of Production.*
+- [ ] #250 What became of a reply's email: a mark by its time, its details, and toasts (EML-03, §1k). *After #191.* *Owner: update the Amazon stack in each region (guide: `docs/runbooks/190-amazon-bounces.md`, part 3), then TC-250-02. In Resend, add `email.delivered` to the webhook's events.*
+- [ ] #192 CCs: add and remove them in the reply box, and a reply goes to everyone (TKT-05, §1k, §1l). *After #191, #185, #250.*
 - [ ] #193 People copied in on an email become CCs, and a CC's reply joins the ticket (TKT-05, EML-01, EML-02, §1l). *After #192.*
 - [ ] #194 Change customer: keep the old customer as a CC (TKT-05, §1l). *After #192.*
 - [ ] #195 Attach files to an internal note or a new ticket, and open them on the ticket (TKT-04, §1h, §1k, §1l, ADR-0008). *After #191.* *Owner: on the two stores, add the rule that lets the app's pages upload to them, and give the access key the right to their files folder. The PR's guide has each step.*
@@ -209,8 +210,10 @@ In that order unless customer conversations say otherwise. Release 11 also bring
 - [ ] Operator dashboard on `chatnow.help`: counts only
 - [ ] Operator access to a workspace, granted by its owner for a limited time
 - [ ] Virus scanner for attachments
-- [ ] Vercel moves from Hobby to Pro (commercial use; jobs that run every minute, so failed emails are retried on a schedule). *(Email moved to Amazon SES in Release 3b, baseline §1l.)*
-- [x] ~~An automatic spam filter for incoming email~~ *(Amazon's spam and virus verdicts hold email from Release 3b, baseline §1l.)*
+- [ ] Vercel moves from Hobby to Pro (commercial use; jobs that run every minute, so failed emails are retried on a schedule). *(Email moves to Amazon SES at go-live, below.)*
+- [ ] The live site moves to Amazon for email (baseline §1l, ADR-0008): set `MAIL_SERVICE=amazon` and `AMAZON_ACCOUNT_ID` for Production, and point Amazon's calls at the live site (`WebhookUrl` of the stack `chatnow-receiving`, in both regions). Every workspace's address then names its region, and `mail.chatnow.help` stops receiving
+- [ ] Then remove `MAIL_SERVICE` and all of Resend: its adapter, webhook handling and settings in the code, its DNS records and those of `mail.chatnow.help`, its webhook, and its key in Vercel
+- [x] ~~An automatic spam filter for incoming email~~ *(Amazon's spam and virus verdicts hold email once the live site is on Amazon, baseline §1l.)*
 - [ ] Must a paying business verify its own email domain before emailing customers? (optional until then, baseline §1k)
 - [ ] Does switching off "Powered by ChatNow" on emails need the Pro plan? (a free switch until then, baseline §1k)
 
@@ -245,6 +248,6 @@ Also after go-live, online seller integrations (added 24 Dec; not grilled yet). 
 | --- | --- | --- |
 | Product name and domain | Decided (24 Dec, baseline §1k) | **ChatNow** on `chatnow.help`. "Axon" was considered and dropped (trademark risk). |
 | Owner must set up two-factor before first use? | Decided | No. Two-factor arrives for everyone in Release 4. |
-| Hosting region | Decided (26 Dec, baseline §1l and §1m) | The app in London (ADR-0009). Workspace data and staff logins in EU or UK, chosen at sign-up (ADR-0002, ADR-0010), with its email through Amazon in the same region (ADR-0008). Until Release 3b ships: Vercel `fra1`, Neon Frankfurt, Resend. |
+| Hosting region | Decided (26 Dec, baseline §1l and §1m) | The app in London (ADR-0009). Workspace data and staff logins in EU or UK, chosen at sign-up (ADR-0002, ADR-0010), with its email through Amazon in the same region from go-live, and through Resend until then (ADR-0008). Until Release 3b ships: Vercel `fra1`, Neon Frankfurt. |
 | Pricing | Go-live release grilling | Not needed before it |
 | Chat open questions (baseline §8, items 5–7) | Decided (22 Dec, baseline §1h) | |

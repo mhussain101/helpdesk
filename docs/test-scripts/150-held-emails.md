@@ -2,13 +2,14 @@
 Release: R3 · Requirements: EML-04, baseline §1k
 
 An email that shouldn't become a ticket by itself waits under **Held** for 14 days, with the first of these reasons that
-applies: "Delivery failure notice", "Automatic reply", "From one of your own addresses", "From a staff member" and "Too many
-emails from this sender" (the 21st and later from one sender in any hour). Nothing is ever sent to its sender. **Make a
+applies: "May contain a virus" and "Looks like spam" (#189), "Delivery failure notice", "Automatic reply", "From one of your own
+addresses", "From a staff member", "From a suspended customer" (#186) and "Too many emails from this sender" (the 21st and later
+from one sender in any hour). Nothing is ever sent to its sender. **Make a
 ticket** handles it as if it had never been held: it joins the ticket it answers when it is from that ticket's customer, or
 else becomes a new ticket.
 
 Automatic mail is recognised by its headers, never its wording. On a preview the page /test-email stands in for the mail
-service; its "Kind of email" adds the header a real one has.
+service; its "Kind of email" adds the header a real one has, or the mail service's verdict.
 
 The integration tests cover the rest: the headers of Gmail's, Outlook's and older systems' automatic mail; the order of the
 reasons; the 20th and 21st email in an hour, also when several come at once, and the next one after the hour; the same email

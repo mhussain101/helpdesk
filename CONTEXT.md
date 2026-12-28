@@ -103,7 +103,7 @@ _Avoid_: Alert, email notification (say "email to staff")
 ### Email
 
 **Built-in address**:
-The email address every workspace has from the start, its subdomain at ChatNow's mail domain for its data region (`acme@eu.mail.chatnow.help` or `acme@uk.mail.chatnow.help`). Email sent to it becomes a ticket.
+The email address every workspace has from the start, its subdomain at ChatNow's mail domain for its data region (`acme@eu.mail.chatnow.help` or `acme@uk.mail.chatnow.help`). Until go-live the live site has one mail domain for every region (`acme@mail.chatnow.help`). Email sent to it becomes a ticket.
 _Avoid_: Inbound address, forwarding address, system address
 
 **Support address**:

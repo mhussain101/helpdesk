@@ -20,9 +20,11 @@ const PAGE_SIZE = 50;
 
 type HeldReason = (typeof HELD_REASONS)[number];
 
-/** Why a message is held, as the list and the open message say it (baseline §1k). */
+/** Why a message is held, as the list and the open message say it (baseline §1k, §1l). */
 export const HELD_REASON_LABELS: Record<HeldReason, string> = {
   unconfirmed: "Waiting for the sender to confirm",
+  virus: "May contain a virus",
+  spam: "Looks like spam",
   delivery_failure: "Delivery failure notice",
   automatic_reply: "Automatic reply",
   own_address: "From one of your own addresses",

@@ -66,7 +66,7 @@ async function staffSubdomains({ db, main }: { db: RegionDb; main: MainDb }, ema
 }
 
 /** One email, however many helpdesks (at least one). */
-function reminderEmail(to: string, subdomains: string[]): Mail {
+function reminderEmail(to: string, subdomains: string[]): Omit<Mail, "region"> {
   const here = deployment();
   const helpdesks = subdomains.map((subdomain) => ({
     subdomain,

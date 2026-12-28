@@ -1,6 +1,8 @@
 "use client";
 // The parts of /components (#224) that only show something: badges and icons, messages, and layout.
 import { CopyButton } from "@/components/copy-button";
+import { DeliveryMark } from "@/components/delivery-mark";
+import { ToastCard } from "@/components/delivery-news";
 import { EmptyState } from "@/components/empty-state";
 import {
   alertIcon,
@@ -8,7 +10,6 @@ import {
   clockIcon,
   crossedEnvelopeIcon,
   customersIcon,
-  envelopeIcon,
   Icon,
   inboxIcon,
   lockIcon,
@@ -22,7 +23,20 @@ import { Button, Card, Notice, PageBanner, Pill } from "@/components/ui";
 import { PRIORITY_LABELS, STATUS_LABELS } from "@/features/tickets/labels";
 import { ComponentSamples, Sample, SampleSection } from "./samples";
 
-const icons = { inboxIcon, customersIcon, settingsIcon, lockIcon, clockIcon, circledTickIcon, alertIcon, envelopeIcon, crossedEnvelopeIcon };
+const TOM = "tom@example.com";
+const deliveries = [
+  ["Sending", { state: "sending", to: TOM, delivered: [], failed: [] }],
+  ["Emailed", { state: "sent", to: TOM, delivered: [], failed: [] }],
+  ["Delivered", { state: "sent", to: TOM, delivered: [TOM], failed: [] }],
+  ["Couldn't be delivered", { state: "bounced", to: TOM, delivered: [], failed: [TOM] }],
+  ["Several people", { state: "bounced", to: TOM, delivered: [TOM], failed: ["sam@example.com"] }],
+  ["Not sent", { state: "failed", to: TOM, delivered: [], failed: [] }],
+  ["Not sent, limit used up", { state: "limit", to: TOM, delivered: [], failed: [] }],
+  ["Customer suspended", { state: "suspended", to: TOM, delivered: [], failed: [] }],
+  ["Not emailed", null],
+] as const;
+
+const icons = { inboxIcon, customersIcon, settingsIcon, lockIcon, clockIcon, circledTickIcon, alertIcon, crossedEnvelopeIcon };
 
 export function BadgeSamples() {
   return (
@@ -42,6 +56,15 @@ export function BadgeSamples() {
           <Sample key={priority} caption={PRIORITY_LABELS[priority]}>
             <div>
               <PriorityMark priority={priority} />
+            </div>
+          </Sample>
+        ))}
+      </ComponentSamples>
+      <ComponentSamples name="DeliveryMark">
+        {deliveries.map(([caption, delivery]) => (
+          <Sample key={caption} caption={caption}>
+            <div className="relative flex">
+              <DeliveryMark delivery={delivery && { ...delivery, attempt: 1, delivered: [...delivery.delivered], failed: [...delivery.failed] }} />
             </div>
           </Sample>
         ))}
@@ -92,6 +115,17 @@ export function MessageSamples() {
         </Sample>
         <Sample caption="Information">
           <Notice tone="info">This is an information message.</Notice>
+        </Sample>
+      </ComponentSamples>
+      <ComponentSamples name="ToastCard">
+        <Sample caption="Emailed">
+          <ToastCard look="emailed" words={`Emailed to ${TOM}`} />
+        </Sample>
+        <Sample caption="Not sent">
+          <ToastCard look="failed" words="Not sent" />
+        </Sample>
+        <Sample caption="Couldn't be delivered">
+          <ToastCard look="failed" words={`Couldn't be delivered to ${TOM}`} />
         </Sample>
       </ComponentSamples>
       <ComponentSamples name="PageBanner">

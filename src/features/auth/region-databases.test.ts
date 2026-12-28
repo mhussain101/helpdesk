@@ -27,6 +27,7 @@ const third: Region = {
   label: "US (Virginia)",
   countries: ["US"],
   connection: { url: "US_DATABASE_URL", unpooled: "US_DATABASE_URL_UNPOOLED" },
+  mail: { place: "us-east-1", domain: "us.mail.chatnow.help" },
   folder: "workspaces-us",
 };
 
@@ -187,7 +188,7 @@ describe("\"Forgot your subdomain?\"", () => {
     mails
       .filter((mail) => mail.subject.startsWith("Your helpdesk"))
       .map((mail) => ({ region: mail.region, names: [...mail.text.matchAll(/([a-z-]+)\.chatnow\.help(?!\/)/g)].map((m) => m[1]) }))
-      .sort((a, b) => a.region!.localeCompare(b.region!));
+      .sort((a, b) => a.region.localeCompare(b.region));
 
   it("sends one reminder from each region that has the address, naming the helpdesks there", async () => {
     await owner("eu", "nordwind");
@@ -268,7 +269,7 @@ describe("a limit for each IP address", () => {
     // As the web form's action does: the workspace at the subdomain says which region.
     const send = async (subdomain: string) => {
       const found = await findPublicWorkspace({ main, workspaces }, subdomain);
-      return countSend(await regionDbs(found!.region), IP, new Date());
+      return countSend(await regionDbs(found!.workspace.region), IP, new Date());
     };
     for (let i = 0; i < 10; i++) expect(await send(i % 2 ? "acme" : "bolt")).toBe(true);
     expect(await send("acme")).toBe(false);

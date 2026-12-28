@@ -16,19 +16,21 @@ import { AppFrame, ListFooter, Pane } from "@/components/app-frame";
 import { Composer } from "@/components/composer";
 import { CustomerButton, CustomerPanel, type CustomerPanelProps } from "@/components/customer-panel";
 import { DeletedBar } from "@/components/deleted-ticket";
-import { DeliveryLine } from "@/components/delivery-line";
+import { DeliveryMark } from "@/components/delivery-mark";
+import { DeliveryNews } from "@/components/delivery-news";
+import { NotSentLine } from "@/components/not-sent-line";
 import { EmptyState } from "@/components/empty-state";
 import { HeldListFocus, HeldMessageButtons } from "@/components/held-message";
 import { Icon, lockIcon } from "@/components/icon";
 import { ListMenu } from "@/components/list-menu";
 import { DeletedRow, HeldMessageRow, TicketRow } from "@/components/list-rows";
 import { NewTicket } from "@/components/new-ticket";
+import { ReplyEmail } from "@/components/reply-email";
 import { SampleReply } from "@/components/sample-reply";
 import { SearchBox } from "@/components/search-box";
 import { SearchAnnouncement, SearchResults } from "@/components/search-results";
 import { TicketHeader } from "@/components/ticket-header";
 import { ButtonLink, linkClass, pageTitleClass } from "@/components/ui";
-import { UndeliveredNews } from "@/components/undelivered-news";
 import { frameAccount } from "@/features/app-frame/frame-account";
 import { customerName, getCustomer } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
@@ -430,13 +432,13 @@ function TicketPage({
       ? staff
       : [...staff, { id: ticket.assigneeId, name: names(ticket.assigneeId) }];
   const came = ticket.source === "staff" ? null : CAME[ticket.source];
-  const emailed = ticket.thread.flatMap((entry) => (entry.kind === "message" && entry.delivery?.state === "sent" ? [entry.id] : []));
+  const deliveries = Object.fromEntries(ticket.thread.flatMap((entry) => (entry.kind === "message" && entry.type === "reply" ? [[entry.id, entry.delivery]] : [])));
   const undelivered = ticket.thread.findLast((entry) => entry.kind === "undelivered");
   return (
     <>
-      <UndeliveredNews key={`news-${ticket.id}`} emailed={emailed.join()} latest={undelivered?.id}>
+      <DeliveryNews key={`news-${ticket.id}`} deliveries={deliveries} latest={undelivered?.id}>
         {undelivered && <HistoryLine entry={undelivered} came={came} names={names} authors={authors} ticketHref={ticketHref} />}
-      </UndeliveredNews>
+      </DeliveryNews>
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-4 md:px-6 md:py-5">
         {back}
         <TicketHeader
@@ -468,7 +470,7 @@ function TicketPage({
         key={ticket.id}
         id={ticket.id}
         status={ticket.status}
-        emailTo={isSampleCustomer(ticket.customer.email) ? null : ticket.customer.email}
+        sample={isSampleCustomer(ticket.customer.email)}
         limitUsed={limitUsed}
         suspended={panel.customer.suspended ? panel.customer.name : null}
         threadId="conversation"
@@ -492,8 +494,8 @@ const messageLook = {
 };
 
 /**
- * A message in the thread. The customer's own says who typed it in, or how it came (CAME); a public reply ends with what became of its
- * email (#142); an internal note has a lock and the words "Internal note", so the two never differ by colour alone (WS-03).
+ * A message in the thread. The customer's own says who typed it in, or how it came (CAME); a public reply has the mark of what became of its
+ * email (#142, #250), and a line when it wasn't sent; an internal note has a lock and the words "Internal note", so the two never differ by colour alone (WS-03).
  * as: "div" for a message shown on its own, outside the thread's list (the sample ticket's sheet, #90; a held message, #147).
  */
 function Message({
@@ -515,25 +517,28 @@ function Message({
   timezone: string;
 }) {
   return (
-    <Tag className={`flex flex-col gap-1.5 rounded-xl px-4 py-3 ${messageLook[entry.type]}`}>
-      {entry.type === "note" && (
-        <p className="flex items-center gap-1.5 text-[13px] font-semibold text-note-text">
-          <Icon path={lockIcon} className="size-4" />
-          Internal note
-        </p>
-      )}
-      <p className="flex flex-wrap items-baseline gap-x-2">
-        <span className="text-sm font-semibold text-ink">{entry.type === "customer" ? customer : authors(entry.addedBy)}</span>
-        <time dateTime={entry.at.toISOString()} className="text-[13px] text-muted">
-          {ticketTime(entry.at, timezone)}
-        </time>
-      </p>
-      <MessageBody text={entry.body} />
-      {entry.type === "customer" && (
-        <p className="text-[13px] text-muted">{entry.byEmail ? CAME.email.label : came && entry.addedBy === null ? came.label : `Added by ${authors(entry.addedBy)}`}</p>
-      )}
-      {entry.type === "reply" && <DeliveryLine messageId={entry.id} delivery={entry.delivery} customerSuspended={customerSuspended} />}
-    </Tag>
+    <ReplyEmail>
+      <Tag className={`flex flex-col gap-1.5 rounded-xl px-4 py-3 ${messageLook[entry.type]}`}>
+        {entry.type === "note" && (
+          <p className="flex items-center gap-1.5 text-[13px] font-semibold text-note-text">
+            <Icon path={lockIcon} className="size-4" />
+            Internal note
+          </p>
+        )}
+        <div className="relative flex flex-wrap items-baseline gap-x-2">
+          <span className="text-sm font-semibold text-ink">{entry.type === "customer" ? customer : authors(entry.addedBy)}</span>
+          <time dateTime={entry.at.toISOString()} className="text-[13px] text-muted">
+            {ticketTime(entry.at, timezone)}
+          </time>
+          {entry.type === "reply" && <DeliveryMark delivery={entry.delivery} />}
+        </div>
+        <MessageBody text={entry.body} />
+        {entry.type === "customer" && (
+          <p className="text-[13px] text-muted">{entry.byEmail ? CAME.email.label : came && entry.addedBy === null ? came.label : `Added by ${authors(entry.addedBy)}`}</p>
+        )}
+        {entry.type === "reply" && <NotSentLine messageId={entry.id} delivery={entry.delivery} customerSuspended={customerSuspended} />}
+      </Tag>
+    </ReplyEmail>
   );
 }
 

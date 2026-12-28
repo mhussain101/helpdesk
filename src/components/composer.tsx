@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState, useTransition, type FormEvent } fro
 import { addMessageAction } from "@/features/tickets/actions";
 import { STATUS_LABELS, statusChoices, type TicketStatus } from "@/features/tickets/labels";
 import { DAILY_EMAIL_LIMIT } from "@/features/workspace-mail/daily-limit";
-import { alertIcon, envelopeIcon, Icon, lockIcon } from "./icon";
+import { alertIcon, Icon, lockIcon } from "./icon";
 import { SelectField, TextAreaField } from "./fields";
 import { Button } from "./ui";
 
@@ -18,12 +18,12 @@ const kinds = [
 ] as const;
 
 /**
- * threadId: the thread's element; after adding, its newest entry (latest) is scrolled into view. emailTo: the address a reply is emailed to (#142), or null for the sample customer, who is never emailed. limitUsed: today's emails are used up (#143), so a reply is saved but not sent. suspended: the customer's name when they are suspended (#185), so a reply is saved but not sent; else null. Give each ticket its own composer (key), so no draft moves to another ticket.
+ * threadId: the thread's element; after adding, its newest entry (latest) is scrolled into view. sample: the ticket is the sample customer's, who is never emailed (#142). limitUsed: today's emails are used up (#143), so a reply is saved but not sent. suspended: the customer's name when they are suspended (#185), so a reply is saved but not sent; else null. Give each ticket its own composer (key), so no draft moves to another ticket.
  */
 export function Composer({
   id,
   status,
-  emailTo,
+  sample,
   limitUsed,
   suspended,
   threadId,
@@ -31,7 +31,7 @@ export function Composer({
 }: {
   id: string;
   status: TicketStatus;
-  emailTo: string | null;
+  sample: boolean;
   limitUsed: boolean;
   suspended: string | null;
   threadId: string;
@@ -56,7 +56,7 @@ export function Composer({
   }, [latest, threadId]);
 
   const note = kind === "note";
-  const warn = (limitUsed || suspended !== null) && emailTo !== null;
+  const warn = !sample && (limitUsed || suspended !== null);
   const choices = statusChoices(status);
   // New chosen here, then the ticket left New: back to the default.
   const setTo = choices.includes(chosen) ? chosen : "pending";
@@ -139,11 +139,12 @@ export function Composer({
           {note ? "Add note" : "Send reply"}
         </Button>
       </div>
-      {!note && (
+      {/* Only when the reply won't be emailed (owner, 27 Dec 2026, #250). */}
+      {!note && (sample || warn) && (
         <p className={`flex items-center justify-end gap-1.5 text-[13px] max-md:justify-center ${warn ? "font-semibold text-danger" : "text-muted"}`}>
-          {emailTo === null ? (
+          {sample ? (
             "Replies to the sample customer aren't emailed."
-          ) : warn ? (
+          ) : (
             <>
               <Icon path={alertIcon} className="size-3.5 shrink-0" />
               <span className="min-w-0 [overflow-wrap:anywhere]">
@@ -151,11 +152,6 @@ export function Composer({
                   ? `${suspended} is suspended, so this reply won't be emailed.`
                   : `Today's limit of ${DAILY_EMAIL_LIMIT} emails is used up. Your reply is saved, and you can send it again tomorrow.`}
               </span>
-            </>
-          ) : (
-            <>
-              <Icon path={envelopeIcon} className="size-3.5 shrink-0" />
-              <span className="min-w-0 [overflow-wrap:anywhere]">Emailed to {emailTo}</span>
             </>
           )}
         </p>

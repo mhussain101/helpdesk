@@ -50,7 +50,7 @@ beforeEach(async () => {
     ip: null,
     botCheck: async () => "passed",
     db: acme,
-    workspace: { name: "Acme", slug: "acme", senderName: null, poweredByOnEmails: true },
+    workspace: { name: "Acme", slug: "acme", region: "eu", senderName: null, poweredByOnEmails: true },
     mailer: {
       async send(mail) {
         if (down) throw new Error("The mail service is down");
@@ -85,7 +85,7 @@ async function email(values: Partial<IncomingEmail> = {}, now = start) {
       text: "It was due on Monday.",
       html: "",
       answers: [],
-      automatic: null,
+      automatic: null, toList: [], ccList: [], verdict: null,
       ...values,
     },
     now,

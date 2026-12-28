@@ -248,21 +248,28 @@ export async function answeredTicket(
   now: Date,
 ): Promise<{ id: string; number: number; joins: boolean } | null> {
   if (ids.length === 0 && numbers.length === 0) return null;
-  // A ticket's emails are its customer's own (message) and those they were sent (outgoing_email).
+  // A ticket's emails are its customer's own (message) and those they were sent (outgoing_email). A mail service that writes
+  // its own Message-ID on ours puts its ID for the email before the @ (#189), and that is what the customer's answer names.
+  const serviceIdIn = (id: string) => /^<([^<>@\s]+)@/.exec(id)?.[1] ?? id;
   const [theirs, ours] = ids.length
     ? await Promise.all([
         db.select({ mailMessageId: message.mailMessageId, ticketId: message.ticketId }).from(message).where(inArray(message.mailMessageId, ids)),
-        db.select({ mailMessageId: outgoingEmail.mailMessageId, ticketId: outgoingEmail.ticketId }).from(outgoingEmail).where(inArray(outgoingEmail.mailMessageId, ids)),
+        db
+          .select({ mailMessageId: outgoingEmail.mailMessageId, serviceId: outgoingEmail.serviceId, ticketId: outgoingEmail.ticketId })
+          .from(outgoingEmail)
+          .where(or(inArray(outgoingEmail.mailMessageId, ids), inArray(outgoingEmail.serviceId, ids.map(serviceIdIn)))),
       ])
     : [[], []];
-  const ticketOf = new Map([...theirs, ...ours].map((email) => [email.mailMessageId, email.ticketId]));
-  const ticketIds = [...ticketOf.values()].filter((id) => id !== null);
+  const known = new Map([...theirs, ...ours].map((email) => [email.mailMessageId, email.ticketId]));
+  const byService = new Map(ours.map((email) => [email.serviceId, email.ticketId]));
+  const ticketOf = (id: string) => known.get(id) ?? byService.get(serviceIdIn(id));
+  const ticketIds = ids.map(ticketOf).filter((id) => id != null);
   const found = await db
     .select({ id: ticket.id, number: ticket.number, deletedAt: ticket.deletedAt, email: customer.email })
     .from(ticket)
     .innerJoin(customer, eq(ticket.customerId, customer.id))
     .where(and(or(inArray(ticket.id, ticketIds), inArray(ticket.number, numbers)), or(isNull(ticket.deletedAt), gt(ticket.deletedAt, goneIfDeletedBy(now)))));
-  const named = [...ids.map((id) => found.find((t) => t.id === ticketOf.get(id))), ...numbers.map((number) => found.find((t) => t.number === number))]
+  const named = [...ids.map((id) => found.find((t) => t.id === ticketOf(id))), ...numbers.map((number) => found.find((t) => t.number === number))]
     .filter((t) => t !== undefined)
     .map(({ id, number, deletedAt, email }) => ({ id, number, joins: deletedAt === null && emailOf(email) === address }));
   return named.find((t) => t.joins) ?? named[0] ?? null;

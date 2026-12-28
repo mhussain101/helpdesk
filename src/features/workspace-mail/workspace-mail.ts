@@ -11,11 +11,12 @@ import { customer, heldMessage, message, outgoingEmail, ticket, workspaceIdentit
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isId } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
+import { mailDomain, mailDomains } from "@/lib/mail-service";
 import type { Mail, Mailer } from "@/lib/mailer";
 import { DAILY_EMAIL_LIMIT } from "./daily-limit";
 
-/** Where built-in addresses are: Acme's is acme@mail.chatnow.help. */
-const MAIL_DOMAIN = "mail.chatnow.help";
+/** What our own Message-IDs end in. Only a name for the email: a mail service may give it another when it sends it. */
+const MESSAGE_ID_DOMAIN = "mail.chatnow.help";
 const CHATNOW_URL = "https://chatnow.help";
 /** How many confirm emails and receipts together go in a day (#145), apart from the replies. */
 const AUTOMATIC_EMAIL_LIMIT = 200;
@@ -28,13 +29,14 @@ const WAITS_MS = [500, 1500];
 /** Past this, a "sending" email counts as failed: whatever was sending it has stopped. */
 const SENDING_FOR_MS = 60_000;
 
-/** The workspace's built-in address. */
-export const builtInAddress = (subdomain: string) => `${subdomain}@${MAIL_DOMAIN}`;
+/** The workspace's built-in address: its subdomain, at the mail domain that its data region has with the mail service in use (#188). */
+export const builtInAddress = ({ slug, region }: Pick<MailingWorkspace, "slug" | "region">) => `${slug}@${mailDomain(region)}`;
 
-/** The subdomain a built-in address belongs to, or null for an address that isn't one. */
-export function subdomainOfAddress(address: string): string | null {
+/** The subdomain a built-in address belongs to, or null for an address that isn't one, or not one of this data region's. */
+export function subdomainOfAddress(address: string, region?: string): string | null {
   const [, subdomain, domain] = address.trim().toLowerCase().match(/^([^@]+)@([^@]+)$/) ?? [];
-  return domain === MAIL_DOMAIN ? subdomain : null;
+  const domains = region === undefined ? mailDomains() : [mailDomain(region)];
+  return domain && domains.includes(domain) ? subdomain : null;
 }
 
 /** The states "Send again" can start from; a "sending" one left too long shows as failed. */
@@ -43,8 +45,8 @@ const UNSENT: Delivery["state"][] = ["failed", "limit", "suspended"];
 /** An email to send now. attempt: which send of it this is (Send reply, each Send again, the daily job's); only the latest one sends. */
 export type EmailToSend = { id: string; attempt: number };
 
-/** What a public reply's delivery line says, and the address the email was for. */
-export type Delivery = { state: (typeof EMAIL_STATES)[number]; to: string };
+/** What a public reply's mark says: its state, which send of it that is about (as in EmailToSend), the address its email was for, and those it was delivered to (#250) or couldn't be. */
+export type Delivery = { state: (typeof EMAIL_STATES)[number]; attempt: number; to: string; delivered: string[]; failed: string[] };
 
 const sendingSince = (now: Date) => new Date(now.getTime() - SENDING_FOR_MS);
 
@@ -52,7 +54,7 @@ const sendingSince = (now: Date) => new Date(now.getTime() - SENDING_FOR_MS);
 const unsent = (now: Date) =>
   or(inArray(outgoingEmail.state, UNSENT), and(eq(outgoingEmail.state, "sending"), lt(outgoingEmail.updatedAt, sendingSince(now))));
 
-const newMailMessageId = () => `<${randomUUID()}@${MAIL_DOMAIN}>`;
+const newMailMessageId = () => `<${randomUUID()}@${MESSAGE_ID_DOMAIN}>`;
 
 type EmailKind = (typeof outgoingEmail.$inferSelect)["kind"];
 const AUTOMATIC: EmailKind[] = ["confirm", "receipt"];
@@ -180,16 +182,17 @@ export async function replyDeliveries(
     const state = lost ? "failed" : email.state;
     // Moved to the sample customer since: it can't be sent again.
     if (UNSENT.includes(state) && isSampleCustomer(of.customerEmail)) continue;
-    found.set(email.messageId!, { state, to: email.to });
+    const { attempt, to, failed } = email;
+    found.set(email.messageId!, { state, attempt, to, failed, delivered: email.delivered.filter((address) => !failed.includes(address)) });
   }
   return found;
 }
 
-/** The workspace an email comes from. senderName: the owner's own, or null (senderNameOf). poweredByOnEmails: the switch in Settings, Email (#153). */
-export type MailingWorkspace = { name: string; slug: string; senderName: string | null; poweredByOnEmails: boolean };
+/** The workspace an email comes from. region: its data region's code, where its email is sent from (#188). senderName: the owner's own, or null (senderNameOf). poweredByOnEmails: the switch in Settings, Email (#153). */
+export type MailingWorkspace = { name: string; slug: string; region: string; senderName: string | null; poweredByOnEmails: boolean };
 
 export type MailDeps = {
-  /** The workspace's own database, and its name and subdomain. */
+  /** The workspace's own database, and what its emails say and where they are sent from. */
   db: WorkspaceDb;
   workspace: MailingWorkspace;
   mailer: Mailer;
@@ -264,14 +267,28 @@ export async function sendReply(deps: MailDeps, email: EmailToSend): Promise<voi
 /** Whether an email is being sent at this moment: the mail service may have it, though its ID isn't saved yet. */
 export const isSendingNow = async (db: WorkspaceDb, now = new Date()): Promise<boolean> => (await db.$count(outgoingEmail, going(now))) > 0;
 
-/** Records that an email the mail service took couldn't be delivered (#151). False when that is known already. */
-export async function markBounced(tx: Pick<WorkspaceDb, "update">, id: string): Promise<boolean> {
-  const marked = await tx
-    .update(outgoingEmail)
-    .set({ state: "bounced", updatedAt: sql`clock_timestamp()` })
-    .where(and(eq(outgoingEmail.id, id), eq(outgoingEmail.state, "sent")))
-    .returning({ id: outgoingEmail.id });
-  return marked.length > 0;
+/**
+ * Records, in a transaction, that an email the mail service took couldn't be delivered (#151), and to which addresses
+ * (#190): the one it was for, when the service names none. False when it was known to have bounced already. The service can
+ * tell of each address on its own, so one it names later is still added.
+ */
+export async function markBounced(tx: Pick<WorkspaceDb, "select" | "update">, id: string, failed: string[]): Promise<boolean> {
+  const [email] = await tx.select().from(outgoingEmail).where(eq(outgoingEmail.id, id)).for("update");
+  if (email?.state !== "sent" && email?.state !== "bounced") return false;
+  const all = [...new Set([...email.failed, ...(failed.length > 0 ? failed : [email.to])])];
+  if (email.state === "bounced" && all.length === email.failed.length) return false;
+  await tx.update(outgoingEmail).set({ state: "bounced", failed: all, updatedAt: sql`clock_timestamp()` }).where(eq(outgoingEmail.id, id));
+  return email.state === "sent";
+}
+
+/** Records the addresses that an email the mail service took was delivered to (#250): the one it was for, when the service names none. */
+export async function markDelivered(db: Pick<WorkspaceDb, "transaction">, id: string, delivered: string[]): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [email] = await tx.select().from(outgoingEmail).where(eq(outgoingEmail.id, id)).for("update");
+    if (!email) return;
+    const all = [...new Set([...email.delivered, ...(delivered.length > 0 ? delivered : [email.to])])];
+    if (all.length > email.delivered.length) await tx.update(outgoingEmail).set({ delivered: all }).where(eq(outgoingEmail.id, id));
+  });
 }
 
 type Automatic = { to: string } & ({ heldMessageId: string } | { ticketId: string });
@@ -438,10 +455,11 @@ function customerEmail(
   workspace: MailingWorkspace,
   email: { to: string; mailMessageId: string; subject: string; parts: Part[]; answers?: string | null; automatic?: "auto-replied" | "auto-generated" },
 ): Mail {
-  const address = builtInAddress(workspace.slug);
+  const address = builtInAddress(workspace);
   const poweredBy = { text: `Powered by ChatNow: ${CHATNOW_URL}`, html: `Powered by <a href="${CHATNOW_URL}">ChatNow</a>` };
   return {
     to: email.to,
+    region: workspace.region,
     from: sender(senderNameOf(workspace), address),
     replyTo: address,
     subject: email.subject,

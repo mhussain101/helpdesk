@@ -10,6 +10,11 @@ export function parseSender(from: string): { name: string | null; address: strin
   return { name: decodedWords(name).trim() || null, address: text.slice(open + 1, -1).trim() };
 }
 
+/** The addresses a mail service lists, such as those that failed: once each, in small letters, without what isn't an address. */
+export const listedAddresses = (listed: string[]): string[] => [
+  ...new Set(listed.map((one) => parseSender(one).address.toLowerCase()).filter((address) => address.includes("@"))),
+];
+
 /**
  * The text of a header, in which other letters than English ones are written as encoded words (RFC 2047):
  * "=?UTF-8?Q?Zo=C3=AB?=" is "Zoë". One in a character set we don't know stays as written.
