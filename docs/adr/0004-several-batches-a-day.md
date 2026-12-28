@@ -1,6 +1,8 @@
 # Several batches a day, each closed when the owner says
 
 **Replaced on 28 Dec 2026 by [ADR 0013](0013-risk-levels-and-batches-that-run-themselves.md).** Kept as history.
+What it says about a private repository, required checks and auto-merge is out of date: see
+[ADR 0012](0012-production-needs-less-watching.md).
 
 *Amended by [ADR 0006](0006-batches-of-up-to-12-tickets.md) (23 Dec 2026): up to 12 ticket PRs wait for the owner at once, and Claude suggests closing a batch once 12 have merged.*
 

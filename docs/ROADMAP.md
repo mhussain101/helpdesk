@@ -12,7 +12,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 *Proves the pipeline end to end: code → PR → CI → preview → production.*
 
 - [x] Next.js app deployed on Vercel at a real URL (https://chatnow.help), with a landing page
-- [ ] CI (lint, typecheck, unit test, build) required on `main` (CI runs on every PR; *required* needs GitHub Pro or a public repo)
+- [x] CI (lint, typecheck, unit and browser tests) required on `main` (since 28 Dec 2026, ADR 0012)
 - [x] Drizzle set up with a first migration (auth + workspace tables); PGlite locally and in CI
 - [x] Neon connected on Vercel (Frankfurt, functions in `fra1`)
 - [x] Sign up (email, password, workspace name) → lands on an **empty inbox page** showing the workspace name

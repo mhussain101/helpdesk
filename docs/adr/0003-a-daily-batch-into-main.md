@@ -1,6 +1,8 @@
 # A daily batch into main, with the full end-to-end suite once a day
 
 **Replaced on 28 Dec 2026 by [ADR 0013](0013-risk-levels-and-batches-that-run-themselves.md).** Kept as history.
+What it says about a private repository, required checks and auto-merge is out of date: see
+[ADR 0012](0012-production-needs-less-watching.md).
 
 *Amended 24 Dec 2026: Playwright tests no longer run on the owner's Mac, because they slow it down. They run only in
 CI, once the PR is open: on a ticket PR, every test its diff changes, even if its tag line stays the same.*

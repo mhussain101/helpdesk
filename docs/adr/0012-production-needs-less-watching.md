@@ -2,7 +2,8 @@
 
 Works with [ADR 0013](0013-risk-levels-and-batches-that-run-themselves.md), which says how batches run, and replaces the draft
 safeguard of [ADR 0005](0005-a-batch-stays-a-draft-until-green.md). Asked for by the owner on 28 Dec 2026. The repository is
-public now, so GitHub's free plan can require checks, which ADR 0005 worked around. On 27 Dec the full suite failed on `main`
+public on purpose, for now: GitHub then gives rulesets, secret scanning and CI minutes free. ADR 0005 worked around not having the
+first. On 27 Dec the full suite failed on `main`
 while that version was already live.
 
 ## The decision
@@ -17,7 +18,8 @@ while that version was already live.
   a minute, as the suite already passed on the same files ([ADR 0011](0011-ci-in-parallel.md)).
 - **A smoke test after each release** (`.github/workflows/production-smoke.yml`) waits for the new version, asks `/api/status`
   whether the databases answer, and opens public pages. It never signs in or submits anything. A failure opens an issue
-  labelled `production-smoke`.
+  labelled `production-smoke`. So does CI failing on `main`: Vercel then holds the new version back, and nothing else would say so.
+- **Strangers start nothing that has a secret** (below). `scripts/workflows.test.mts` fails if a workflow breaks these rules.
 - **A migration must work with the version of the app before it.** `src/db/migration-safety.test.ts` fails on a new migration that
   removes, renames or newly requires something, unless a note above the statement says why it is safe:
   `-- works-with-previous: <why>`.
@@ -32,11 +34,46 @@ checks, and comes back in a rollback. Databases aren't rolled back. So removing 
 
 Allowing one more value in a check constraint is safe, but it shows up as a new constraint, so it needs the note too.
 
+## What strangers can start
+
+Anyone can open an issue, comment, or open a PR from their own copy (a fork).
+
+| Workflow | Its secret, or what its token can write | What a stranger can do |
+| --- | --- | --- |
+| CI | No secret. One job writes a commit status | Run it from a fork, once the owner approves that run. GitHub makes a fork's token read-only |
+| Claude Code (`@claude`) | `CLAUDE_CODE_OAUTH_TOKEN` | Nothing: only the owner starts it, and an issue counts only if the owner wrote it |
+| Claude Code Review | `CLAUDE_CODE_OAUTH_TOKEN`. One job writes comments and the verdict | Nothing: forks are skipped, and the reviewer is shown only what people with access and our own bots said |
+| Batch | Merges, branches, PRs, issues, starting workflows | Cause a run by opening a PR, which leaves PRs from forks alone. It never runs a PR's own code. An unresolved comment, or a review asking for changes, holds up a low-risk merge |
+| Batch fix | `CLAUDE_CODE_OAUTH_TOKEN`. One job writes branches and PRs | Nothing: started by hand or by Batch |
+| Neon preview cleanup | `NEON_API_KEY` | Cause a run by closing a fork's PR. GitHub gives it no secret, so it fails |
+| Sync test sheet | `GOOGLE_SERVICE_ACCOUNT_JSON` | Nothing: only `main` |
+| Production smoke test | Issues | Nothing: only CI on a push to `main`, or by hand |
+| Link issue relationships, Close finished parent issues | Issues | Nothing: only the owner and Claude. Before, a stranger's issue could attach itself to a spec and keep it open |
+
+- **Approval for forks**: GitHub asks the owner before it runs anything on a PR from any outside contributor (Settings → Actions →
+  General, set on 28 Dec 2026). Read the PR's changes to `.github/` and `package.json` first.
+- **Actions that aren't GitHub's own are pinned to one exact commit**, so nobody can change the code that gets our token by moving a
+  tag. They no longer update by themselves: a PR changes the commit and the version beside it.
+- **Vercel** builds a fork's PR only after the owner allows it (Git Fork Protection), and previews need a Vercel sign-in.
+- **What anyone can read**: the code, issues, PRs, CI logs, the smoke test's issues and the name of its workspace. Never put a
+  customer's details in any of them.
+
+## If the repository goes private
+
+1. **Get GitHub Pro first.** On the free plan the rulesets stop applying to a private repository, and nothing else stops a red
+   merge. Without Pro, bring back ADR 0005's `hold` and `release` jobs.
+2. **Secret scanning and push protection stop**, with Pro too: GitHub doesn't offer them for a person's private repository. Run
+   another secret scanner in CI instead.
+3. **CI minutes are limited.** They are free only while public. Look at Settings → Billing after the first week: the full suite uses
+   up to 12 machines at once, so cut the number if the allowance runs short (ADR 0011).
+4. **It doesn't take back what was public.** Forks stay public, and copies stay where they are. If a secret was ever in the code,
+   replace it. Stars are lost.
+5. Look again at Vercel's Deployment Checks and at a test PR's `checks`: both should work as before.
+
 ## Consequences
 
 - Nobody pushes to a batch, Claude included. Pulling a ticket out, or fixing a conflict with `main`, is a PR into the batch.
 - A rollback is safe for one version back, which is as far as Vercel's Hobby plan goes ([runbook](../runbooks/rollback.md)).
 - The smoke test finds a site that is down or broken on the server. It doesn't run the pages' scripts, so it misses a button that
   does nothing; the full suite covers that before the release.
-- If the repository goes private again, GitHub Free stops applying the rulesets and secret scanning. Get GitHub Pro first, or
-  bring ADR 0005 back.
+- Vercel's Hobby plan is for personal, non-commercial use. Move to Pro before the first paying customer.
