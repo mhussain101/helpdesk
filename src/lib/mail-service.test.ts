@@ -305,7 +305,7 @@ describe("a webhook call", () => {
 
   it("about anything but a received or an undelivered email is let in and ignored", async () => {
     const fetchMock = answers(CONTENT);
-    expect(await read(webhook({ type: "email.delivered", data: { email_id: "1", from: "acme@mail.chatnow.help" } }), fetchMock)).toEqual({ state: "ignored" });
+    expect(await read(webhook({ type: "email.opened", data: { email_id: "1", from: "acme@mail.chatnow.help" } }), fetchMock)).toEqual({ state: "ignored" });
     expect(await read(webhook("just text"), fetchMock)).toEqual({ state: "ignored" });
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -328,6 +328,18 @@ describe("an email that couldn't be delivered", () => {
     expect(await read(webhook({ type, created_at: "2026-02-22T23:41:12.126Z", data: { ...data, ...more } }), fetchMock)).toEqual({
       state: "undelivered",
       email: { serviceId: "56761188-7520-42d8-8898-ff6fc54ce618", from: "acme@mail.chatnow.help", failed: ["tom@example.com"] },
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("an email that was delivered (#250)", () => {
+  it("is given by its ID, the address it came from and those it was delivered to, with nothing fetched", async () => {
+    const fetchMock = answers(CONTENT);
+    const data = { created_at: "2026-02-22T23:41:11.894Z", email_id: "56761188", from: "Acme Support <acme@mail.chatnow.help>", to: ["Tom@example.com"], subject: "Re: Where is my parcel [#1]" };
+    expect(await read(webhook({ type: "email.delivered", created_at: "2026-02-22T23:41:12.126Z", data }), fetchMock)).toEqual({
+      state: "delivered",
+      email: { serviceId: "56761188", from: "acme@mail.chatnow.help", delivered: ["tom@example.com"] },
     });
     expect(fetchMock).not.toHaveBeenCalled();
   });

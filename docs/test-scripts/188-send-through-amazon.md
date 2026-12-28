@@ -30,8 +30,8 @@ Steps:
 5. Do steps 1 to 4 again with the second address, subdomain qa-r{N}-tc18801eu and "EU (Frankfurt)".
 
 Expected: Step 1: the email is from accounts@chatnow.help. Step 2 shows qa-r{N}-tc18801uk@mail.chatnow.help. Steps 3 and 4:
-the confirm email, the receipt and the reply arrive, each from "<workspace name> Support" at that address, and the reply's line says
-"Emailed to <the customer's address>". Step 5 is the same, with qa-r{N}-tc18801eu@mail.chatnow.help.
+the confirm email, the receipt and the reply arrive, each from "<workspace name> Support" at that address, and the reply has a
+tick by its time. Step 5 is the same, with qa-r{N}-tc18801eu@mail.chatnow.help.
 
 ## TC-188-02 — Real emails through Amazon, from London and from Frankfurt
 Type: Manual only
@@ -47,7 +47,7 @@ Steps:
    changes".
 4. In a private window, open the preview's address with /test-email at the end. Type `Tom Baker <the customer's address>` as
    From, with the < and >; qa-r{N}-tc18802uk@uk.mail.chatnow.help as To; and `Where is my parcel` as Subject. Click "Send".
-5. In the inbox, open the ticket and reply `It's on its way.` Wait for the line under it.
+5. In the inbox, open the ticket and reply `It's on its way.` Wait for the tick by its time.
 6. In the customer's mailbox, open the receipt and the reply, and "Show original" on each. In the workspace's own mailbox, open the
    email about the new ticket and do the same.
 7. In a second private window, do steps 1 to 6 again with the second address, subdomain qa-r{N}-tc18802eu, "EU
@@ -56,5 +56,4 @@ Steps:
 Expected: Every email arrives, not in spam, and "Show original" says DKIM: PASS. Its Message ID ends
 "eu-west-2.amazonses.com" (London) for the UK workspace, and "eu-central-1.amazonses.com" (Frankfurt) for the EU one. Step 1's
 email and the one about the new ticket are from accounts@chatnow.help. Step 2 shows qa-r{N}-tc18802uk@uk.mail.chatnow.help. The receipt
-and the reply are from "<workspace name> Support" at that address, and the reply's line says "Emailed to <the customer's
-address>". In step 7 the address ends "@eu.mail.chatnow.help".
+and the reply are from "<workspace name> Support" at that address, and the reply has a tick by its time. In step 7 the address ends "@eu.mail.chatnow.help".

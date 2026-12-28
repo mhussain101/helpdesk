@@ -35,10 +35,10 @@ list, "Suspend customer" is gone, and a box says "Tom Baker is suspended. Anythi
 emailed nothing." with "Lift suspension". Step 3: the sample customer has no "Suspend customer". Step 4: the pill is
 beside the name in the panel; the ticket is still New, with nothing added to its history; under the reply box, in red
 with an alert icon: "Tom Baker is suspended, so this reply won't be emailed." Step 5: the reply is added and the status is
-Solved; its last line is a crossed envelope and "Not emailed: the customer was suspended", with no "Send again"; no email
+Solved; its mark is a crossed envelope, and its last line says "Not emailed: the customer was suspended", with no "Send again"; no email
 arrives. Step 6: the pill and the box are gone, a green box says "Suspension lifted.", and "Suspend customer" is back.
-Step 7: the reply's line says the same as before, now with "Send again"; pressed, it says "Sending", then "Emailed to <the
-customer's address>", and the reply arrives once.
+Step 7: the reply's line says the same as before, now with "Send again"; pressed, the line goes, a toast says
+"Emailed to <the customer's address>", and the reply arrives once.
 
 ## TC-185-02 — Suspending on a phone, in dark mode, by keyboard and with a screen reader
 Type: Manual only

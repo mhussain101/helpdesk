@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   ChatNow, receiving email in one region (#189). A private store that deletes raw emails after 7 days, and the rule that
-  keeps each incoming email there and calls the app. Also calls the app when an email it sent bounces (#190). Create it once in London and once in Frankfurt.
+  keeps each incoming email there and calls the app. Also calls the app when an email it sent bounces (#190) or is delivered (#250). Create it once in London and once in Frankfurt.
   The app looks for these names (src/lib/amazon-notices.ts), so change both together.
 
 Parameters:
@@ -103,7 +103,8 @@ Resources:
               ObjectKeyPrefix: incoming-email/
               TopicArn: !Ref Topic
 
-  # Bounces (#190): an email sent with this configuration set that bounces is told of on a topic of its own. Each region's
+  # Bounces (#190) and deliveries (#250): what became of an email sent with this configuration set is told on a topic of
+  # its own, still named for bounces as Amazon can't rename one. Each region's
   # mail domain has it as its default, which docs/runbooks/190-amazon-bounces.md sets by hand.
   BounceTopic:
     Type: AWS::SNS::Topic
@@ -162,6 +163,7 @@ Resources:
         Enabled: true
         MatchingEventTypes:
           - BOUNCE
+          - DELIVERY
         SnsDestination:
           TopicARN: !Ref BounceTopic
 

@@ -420,7 +420,7 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   - a customer's message on `message-fill`, 12 px corners, the name in 14 px semibold and the time in `muted`;
     "Added by Aisha Khan" under it when staff typed it in;
   - a public reply on `surface` with a 1 px `line` border, with "Not emailed" in 13 px `muted` until Release 3,
-    then its delivery line ("Emailing a reply", below);
+    with its delivery mark by the time ("Emailing a reply", below);
   - an internal note on `note-fill` with a 1 px solid `note-edge`, a lock icon and the words "Internal note" in
     `note-text`;
   - a **history line**: centred, 13 px `muted`, no icon, the actor and the before and after values in semibold
@@ -429,7 +429,8 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
     **Ben Ode**", "changed subject from **…** to **…**". The time is written as on messages: "23 Dec 2026, 09:31".
 - **Composer**, pinned at the bottom: Reply / Internal note as a segmented control, then the text box (16 px).
   - Reply: under the box "Then set status to [Pending]" and **Add reply**; "Replies aren't emailed yet." in 13 px
-    `muted`. Release 3 changes the button to "Send reply" and that line ("Emailing a reply", below).
+    `muted`. Release 3 changes the button to "Send reply" and drops that line unless the reply won't be emailed ("Emailing a
+    reply", below).
   - Internal note: the box turns `note-fill` with a `note-edge` border, no status menu, the button reads **Add note**.
   - Enter adds a new line; only the button sends.
 
@@ -649,26 +650,36 @@ Tom is the main person here, and he is on his phone: these pages are drawn at 39
 
 ### Emailing a reply
 
-- **The delivery line** is the last line inside a public reply's card, under its text: 13 px, a 14 px icon, then
-  the words. It replaces the "Not emailed" that Release 2 put in the card's header.
+- **The delivery mark** (owner, 27 Dec 2026, #250; it replaces the line under every reply) sits after a public reply's
+  date and time: a 16 px icon in a 24 px round button (44 px to tap on a phone).
 
-  | Line | Icon | Colour |
-  | --- | --- | --- |
-  | Sending | clock | `muted` |
-  | Emailed to tom@example.com | tick in a circle, 16 px, in `success` (owner, 24 Dec) | `muted` |
-  | Not sent · **Send again** | alert | `danger`, semibold |
-  | Not sent: today's limit of 100 emails is used up · **Send again** | alert | `danger`, semibold |
-  | Couldn't be delivered to tom@example.com | alert | `danger`, semibold |
-  | Not emailed | crossed envelope | `muted` |
+  | Mark | Icon | Colour | Its details |
+  | --- | --- | --- | --- |
+  | Being sent | clock | `muted` | Sending |
+  | Emailed | tick in a circle | `muted` | Emailed to tom@example.com |
+  | Delivered to everyone it was for | tick in a circle | `success` | Delivered to tom@example.com |
+  | Couldn't be delivered to someone | alert | `danger` | Couldn't be delivered to tom@example.com |
+  | Wasn't sent | alert | `danger` | the words of its line, below |
+  | Not emailed | crossed envelope | `muted` | Not emailed |
 
-  **Send again** is a link-style button in `accent-text`, underlined, on the same line (it wraps under on a narrow
-  pane). While it runs the line reads "Sending". A line that changes without the person's own action is announced
-  politely. A reply that couldn't be delivered has no Send again; its line, the ticket's status and the history line
-  change on an open ticket without a reload, and the line and the history line are announced (#151).
-- **Under the reply box**, where "Replies aren't emailed yet." was: an envelope and "Emailed to tom@example.com"
-  in 13 px `muted`. When today's limit is used up, in its place, an alert icon and "Today's limit of 100 emails is
-  used up. Your reply is saved, and you can send it again tomorrow." in `danger`, semibold. On the sample ticket:
-  "Replies to the sample customer aren't emailed." The button reads **Send reply**; an internal note is unchanged.
+  **Its details** open under a mouse, on keyboard focus and on a tap, and shut with Escape or a tap elsewhere: a `surface`
+  box under the mark with a `line` edge, 8 px corners and the float shadow, 13 px semibold, one line per person, each with its
+  own icon. It never leaves the message's width. A screen reader hears the words as the mark's name.
+- **A reply that wasn't sent** also keeps a line under its text, 13 px with a 14 px icon: "Not sent · **Send again**" or
+  "Not sent: today's limit of 100 emails is used up · **Send again**" with the alert icon in `danger`, semibold; "Not
+  emailed: the customer was suspended" with the crossed envelope in `muted`. **Send again** is a link-style button in
+  `accent-text`, underlined (it wraps under on a narrow pane). Pressed, the line goes at once, and the
+  focus moves to the mark, which says "Sending". A
+  reply that couldn't be delivered has no line and no Send again.
+- **Toasts** (#250): a `surface` card at the top centre of the window, a `line` edge, 12 px corners, the float shadow, 14
+  px semibold, the mark's icon first. "Emailed to tom@example.com", the words of the line of one that wasn't sent (again, when
+  Send again comes to the same), "Couldn't be delivered to tom@example.com"; none when the tick turns green. Each goes after 5 seconds, or when you leave the ticket, and is announced politely; the mark
+  keeps saying it. Everything here changes on an open ticket without a reload, the status and the history line too, which
+  is announced (#151).
+- **Under the reply box** nothing shows unless the reply won't be emailed (#250). When today's limit is used up: an alert
+  icon and "Today's limit of 100 emails is used up. Your reply is saved, and you can send it again tomorrow." in 13 px
+  `danger`, semibold. On the sample ticket: "Replies to the sample customer aren't emailed." in `muted`. The button reads
+  **Send reply**; an internal note is unchanged.
 - **How a ticket arrived**: the first message carries "From the web form" or "By email" where "Added by Aisha
   Khan" sits. Every later message the customer sent by email says "By email" too (owner, 25 Dec 2026, #149). The header line reads "#101 · created 24 Dec from the web form" or "… by email", and the first
   history line "**Tom Baker** created the ticket from the web form" or "… by email".
@@ -697,7 +708,7 @@ https://claude.ai/artifact/DYabQk6MrVGWcdDi9a8Smr. The words on these screens ar
   `success` box in its place says what happened (`role="status"`). The sample customer has neither button.
 - **The Held list** shows the three new reasons on a row's third line, as any reason.
 - **Replying to a suspended customer**: the line under the reply box is the alert icon and the sentence in `danger`,
-  semibold, where "Emailed to …" sits; **Send reply** still works. That reply's line is the crossed envelope and
+  semibold; **Send reply** still works. That reply's mark and line are the crossed envelope and
   "Not emailed: the customer was suspended" in `muted`, with **Send again** once the suspension is lifted.
 
 ### CCs
@@ -712,20 +723,15 @@ https://claude.ai/artifact/DYabQk6MrVGWcdDi9a8Smr. The words on these screens ar
   new-customer help in `muted`, or the error, as the Change customer sheet does. Adding saves at once, puts the chip
   in the row and the line in the history; Escape and Cancel shut the field. Removing a chip saves at once too, with
   no dialog.
-- **Under the reply box** the usual line counts the CCs: "Emailed to tom@example.com and 1 CC". The "not enough
-  emails left" sentence replaces it in `danger`, semibold, with the alert icon.
+- **Under the reply box**: the "not enough emails left" sentence in `danger`, semibold, with the alert icon, and otherwise
+  nothing (#250).
 - **A CC's message** in the ticket is a customer's message (`message-fill`) with a **"CC" tag** after their name: 20
   px high, 6 px corners, a 1 px `field-border` edge, 12 px semibold `muted`. The same tag follows the subject of a
   ticket the customer is CC'd on, in the Tickets list on their page.
-- **The delivery line** gains these lines, in the look of "Emailing a reply":
-
-  | Line | Icon | Colour |
-  | --- | --- | --- |
-  | Emailed to tom@example.com and 2 CCs | tick in a circle, in `success` | `muted` |
-  | Couldn't be delivered to sam@example.com | alert | `danger`, semibold |
-  | Not sent: it needs 3 emails and only 2 of today's 100 are left · **Send again** | alert | `danger`, semibold |
-  | Emailed to tom@example.com, with its files as links | tick in a circle, in `success` | `muted` |
-  | Not emailed: the customer was suspended (· **Send again** once lifted) | crossed envelope | `muted` |
+- **The delivery mark** (#250) covers everyone the reply was for: green once delivered to all, the alert icon if it failed for
+  one, with a line per person in its details. The toast says "Emailed to tom@example.com and 2 CCs". A reply that needs more
+  emails than are left keeps a line under it, as any that wasn't sent: "Not sent: it needs 3 emails and only 2 of today's
+  100 are left · **Send again**". One whose files went as links says "Emailed to tom@example.com, with its files as links".
 
 - **Change customer** (the side sheet): the tick box "Keep Tom Baker copied in as a CC" sits under the customer
   field and its Known / New line, above the buttons, ticked to start with. It is a 20 px box with its label to the
@@ -743,7 +749,7 @@ https://claude.ai/artifact/DYabQk6MrVGWcdDi9a8Smr. The words on these screens ar
   row.
 - **The over-20 MB notice** is the info icon and its sentence in 13 px `muted` under the row of chips. It never
   stops the reply.
-- **In a message**, files sit under the text and above the delivery line, in one wrapping row, 8 px apart.
+- **In a message**, files sit under the text and above the line of a reply that wasn't sent, in one wrapping row, 8 px apart.
   **Pictures are thumbnails**: 96 × 72 px, 10 px corners, a 1 px `line` edge, the picture cropped to fill, the
   file's name as its alternative text; pressing one opens the picture in a new tab. **Every other file** (PDF,
   document, video) is a file chip without the remove button, and its name is a link that downloads it.
