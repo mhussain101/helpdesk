@@ -204,6 +204,13 @@
       "when": 1798387093804,
       "tag": "0028_old_accounts_tables_leave",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798494795918,
+      "tag": "0029_ordinary_cerebro",
+      "breakpoints": true
     }
   ]
 }

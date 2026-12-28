@@ -166,13 +166,15 @@ const SIGNED_WITHIN_MS = 5 * 60_000;
 
 /**
  * What a call to our webhook is: refused, when the service didn't sign it, or not lately; an email that was sent to us;
- * one of ours that couldn't be delivered, or that was; or something else, to ignore.
+ * one of ours that couldn't be delivered, or that was; or something else, to ignore. undelivered-now: one that was refused though
+ * not for good (#274), which Amazon tells apart: only a sign-up's holding page says so.
  */
 export type WebhookCall =
   | { state: "refused" }
   | { state: "ignored" }
   | { state: "received"; email: IncomingEmail }
   | { state: "undelivered"; email: UndeliveredEmail }
+  | { state: "undelivered-now"; email: UndeliveredEmail }
   | { state: "delivered"; email: DeliveredEmail };
 
 /** What may be missing or null is taken as empty. */

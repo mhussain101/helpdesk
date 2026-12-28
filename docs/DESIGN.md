@@ -330,7 +330,7 @@ With reduced motion asked for, the 1 px move and the glow transition are dropped
 
 - **Messages at the top of a card** (not tied to one field): a box with 12 px corners and a 1 px outline,
   text in the outline's colour. `success` for a confirmation ("Email address verified", "We sent a new link"),
-  `danger` for a refusal (account locked, too many tries), `field-border` edge with `ink` text for plain
+  `danger` for a refusal (account locked, too many tries) and for a verification email that bounced (#274), `field-border` edge with `ink` text for plain
   information (the 3-emails limit). Confirmations are `role="status"`, refusals `role="alert"`.
 
 ## Layout

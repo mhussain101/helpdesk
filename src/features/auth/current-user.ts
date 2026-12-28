@@ -108,6 +108,11 @@ export async function resendStatusForRequest(): Promise<ResendStatus | null> {
   return signUp ? getResendStatus(await getRegionDb(signUp.region), signUp.email) : null;
 }
 
+/** Whether the newest email to the sign-up this browser waits on bounced (#274). False for anyone who waits on none. */
+export async function emailBouncedForRequest(): Promise<boolean> {
+  return Boolean((await waitingSignUp())?.emailBouncedAt);
+}
+
 /** Whether this request is offered "Change email address" (#42). */
 export async function changeEmailOfferForRequest(): Promise<ChangeEmailOffer> {
   return changeEmailOffer(await waitingSignUp());

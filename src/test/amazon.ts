@@ -59,14 +59,15 @@ export function bounced({
   failed = ["tom@example.com"],
   type = "Permanent",
   subType = "General",
-} = {}) {
+  action = "failed",
+}: { id?: string; from?: string; failed?: string[]; type?: string; subType?: string; action?: string | null } = {}) {
   return {
     eventType: "Bounce",
     bounce: {
       feedbackId: "0107018dc83bafd1-1a2b3c4d-0000-4000-8000-1a2b3c4d5e6f-000000",
       bounceType: type,
       bounceSubType: subType,
-      bouncedRecipients: failed.map((emailAddress) => ({ emailAddress, action: "failed", status: "5.1.1", diagnosticCode: "smtp; 550 5.1.1 user unknown" })),
+      bouncedRecipients: failed.map((emailAddress) => ({ emailAddress, action, status: "5.1.1", diagnosticCode: "smtp; 550 5.1.1 user unknown" })),
       timestamp: "2026-12-27T09:00:01.000Z",
       reportingMTA: "dsn; mta.example.com",
     },

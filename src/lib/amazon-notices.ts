@@ -28,6 +28,7 @@ export type Notice =
   | { state: "refused" }
   | { state: "ignored" }
   | { state: "undelivered"; email: UndeliveredEmail }
+  | { state: "undelivered-now"; email: UndeliveredEmail }
   | { state: "delivered"; email: DeliveredEmail }
   | { state: "stored"; id: string; to: string[]; verdict: Verdict | null; raw: Uint8Array };
 
@@ -72,11 +73,21 @@ const sentEmail = z.object({ messageId: z.string().min(1), source: z.string() })
 
 /**
  * An email of ours that bounced for good, which includes one that Amazon didn't send, as its address bounced before.
- * "Transient" (a full mailbox, try later) and "Undetermined" (Amazon can't tell) aren't.
+ * "Transient" (a full mailbox, try later) and "Undetermined" (Amazon can't tell) aren't: see bouncedNow.
  */
 const bounced = z.object({
   eventType: z.literal("Bounce"),
   bounce: z.object({ bounceType: z.literal("Permanent"), bouncedRecipients: z.array(z.object({ emailAddress: z.string() })) }),
+  mail: sentEmail,
+});
+
+/**
+ * One that bounced, though not for good (#274): "Transient", or "Undetermined" when Amazon can't tell, and the mail server's own report says it
+ * failed. An out-of-office answer, which Amazon also calls a transient bounce, has no such report.
+ */
+const bouncedNow = z.object({
+  eventType: z.literal("Bounce"),
+  bounce: z.object({ bouncedRecipients: z.array(z.object({ emailAddress: z.string(), action: z.string().nullish() })) }),
   mail: sentEmail,
 });
 
@@ -137,11 +148,17 @@ function outcomeIn(message: string): Notice {
     const { delivery, mail } = arrived.data;
     return { state: "delivered", email: { serviceId: mail.messageId, from: parseSender(mail.source).address, delivered: listedAddresses(delivery.recipients) } };
   }
-  const about = bounced.safeParse(notice);
-  if (!about.success) return { state: "ignored" };
-  const { bounce, mail } = about.data;
-  const failed = bounce.bouncedRecipients.map(({ emailAddress }) => emailAddress);
-  return { state: "undelivered", email: { serviceId: mail.messageId, from: parseSender(mail.source).address, failed: listedAddresses(failed) } };
+  const undelivered = ({ messageId, source }: z.infer<typeof sentEmail>, failed: { emailAddress: string }[]): UndeliveredEmail => ({
+    serviceId: messageId,
+    from: parseSender(source).address,
+    failed: listedAddresses(failed.map(({ emailAddress }) => emailAddress)),
+  });
+  const forGood = bounced.safeParse(notice);
+  if (forGood.success) return { state: "undelivered", email: undelivered(forGood.data.mail, forGood.data.bounce.bouncedRecipients) };
+  const now = bouncedNow.safeParse(notice);
+  const failed = now.data?.bounce.bouncedRecipients.filter(({ action }) => action === "failed") ?? [];
+  if (!now.success || failed.length === 0) return { state: "ignored" };
+  return { state: "undelivered-now", email: undelivered(now.data.mail, failed) };
 }
 
 function isRecent(timestamp: string, now: Date): boolean {

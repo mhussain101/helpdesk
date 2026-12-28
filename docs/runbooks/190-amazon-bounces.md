@@ -20,7 +20,8 @@ Update → replace the template with [`189-amazon-receiving.yaml`](189-amazon-re
 2. Click the mail domain: `uk.mail.chatnow.help` in London, `eu.mail.chatnow.help` in Frankfurt.
 3. Configuration set tab → Default configuration set → Edit. Choose `chatnow`, and save.
 
-Leave `chatnow.help` as it is: sign-in emails and emails to staff come from it, and ChatNow does nothing with their bounces.
+`chatnow.help` has it too, in both regions, since 28 Dec 2026 (#274): sign-in emails come from it, and the "Check your email" page says when the
+one that confirms an address bounced. ChatNow does nothing with news of the others from it.
 
 **Don't delete the configuration set `chatnow` afterwards**: Amazon then refuses every email from that domain.
 

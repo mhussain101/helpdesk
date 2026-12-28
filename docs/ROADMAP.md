@@ -211,7 +211,7 @@ In that order unless customer conversations say otherwise. Release 11 also bring
 - [ ] Operator access to a workspace, granted by its owner for a limited time
 - [ ] Virus scanner for attachments
 - [ ] Vercel moves from Hobby to Pro (commercial use; jobs that run every minute, so failed emails are retried on a schedule). *(Email moves to Amazon SES at go-live, below.)*
-- [ ] The live site moves to Amazon for email (baseline §1l, ADR-0008): set `MAIL_SERVICE=amazon` and `AMAZON_ACCOUNT_ID` for Production, and point Amazon's calls at the live site (`WebhookUrl` of the stack `chatnow-receiving`, in both regions). Every workspace's address then names its region, and `mail.chatnow.help` stops receiving
+- [ ] The live site moves to Amazon for email (baseline §1l, ADR-0008): set `MAIL_SERVICE=amazon` and `AMAZON_ACCOUNT_ID` for Production, and point Amazon's calls at the live site (`WebhookUrl` of the stack `chatnow-receiving`, in both regions). Before that, check that `chatnow.help` has the configuration set `chatnow` in both regions, so that a bounced sign-up email is told of (#274). Every workspace's address then names its region, and `mail.chatnow.help` stops receiving
 - [ ] Then remove `MAIL_SERVICE` and all of Resend: its adapter, webhook handling and settings in the code, its DNS records and those of `mail.chatnow.help`, its webhook, and its key in Vercel
 - [x] ~~An automatic spam filter for incoming email~~ *(Amazon's spam and virus verdicts hold email once the live site is on Amazon, baseline §1l.)*
 - [ ] Must a paying business verify its own email domain before emailing customers? (optional until then, baseline §1k)
