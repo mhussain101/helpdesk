@@ -5,7 +5,7 @@ import { CopyButton } from "@/components/copy-button";
 import { DeliveryMark } from "@/components/delivery-mark";
 import { ToastCard } from "@/components/delivery-news";
 import { EmptyState } from "@/components/empty-state";
-import { FileChip, FileList, MessageFiles } from "@/components/file-chip";
+import { FileChip, FileList, HeldFilesLine, LeftOutLine, MessageFiles } from "@/components/file-chip";
 import { FilesButton } from "@/components/files-sheet";
 import {
   alertIcon,
@@ -15,6 +15,7 @@ import {
   crossedEnvelopeIcon,
   customersIcon,
   fileIcon,
+  infoIcon,
   Icon,
   inboxIcon,
   lockIcon,
@@ -43,7 +44,7 @@ const deliveries = [
   ["Not emailed", null],
 ] as const;
 
-const icons = { inboxIcon, customersIcon, settingsIcon, lockIcon, clockIcon, circledTickIcon, alertIcon, crossedEnvelopeIcon, paperclipIcon, fileIcon, backIcon };
+const icons = { inboxIcon, customersIcon, settingsIcon, lockIcon, clockIcon, circledTickIcon, alertIcon, crossedEnvelopeIcon, infoIcon, paperclipIcon, fileIcon, backIcon };
 
 export function BadgeSamples() {
   return (
@@ -106,6 +107,16 @@ export function BadgeSamples() {
       <ComponentSamples name="MessageFiles">
         <Sample caption="Not a picture">
           <MessageFiles files={[{ id: "sample", name: "invoice.pdf", size: 300 * 1024, picture: false }]} />
+        </Sample>
+      </ComponentSamples>
+      <ComponentSamples name="LeftOutLine">
+        <Sample caption="Under a customer's email">
+          <LeftOutLine leftOut={[{ name: "order.zip", reason: "type" }]} />
+        </Sample>
+      </ComponentSamples>
+      <ComponentSamples name="HeldFilesLine">
+        <Sample caption="On a held message">
+          <HeldFilesLine files={[{ name: "lid.jpg", size: 2 * 1024 * 1024 }, { name: "invoice.pdf", size: 300 * 1024 }]} />
         </Sample>
       </ComponentSamples>
       <ComponentSamples name="FilesButton">

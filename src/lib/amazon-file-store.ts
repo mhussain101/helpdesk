@@ -1,7 +1,7 @@
 // The file store under Amazon S3 (#195, ADR-0008): a private store in each data region, which also keeps that region's raw
 // emails (amazon-notices.ts). docs/runbooks/189-amazon-receiving.yaml makes them, lets the app's pages upload to them, and
 // deletes an upload that nobody attached after a day; docs/runbooks/195-amazon-files.md has the access key's rights.
-import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, S3Client, type S3ClientConfig } from "@aws-sdk/client-s3";
+import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client, type S3ClientConfig } from "@aws-sdk/client-s3";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { contentDisposition, END_BYTES, LINK_MINUTES, START_BYTES, UPLOAD_MINUTES, type FileStore } from "./file-store";
@@ -50,6 +50,10 @@ export function amazonFileStore({ env, requestHandler }: { env: Record<string, s
         Conditions: [["content-length-range", 1, maxBytes]],
         Expires: UPLOAD_MINUTES * 60,
       });
+    },
+    async put(region, key, { type, content }) {
+      const { client, Bucket } = storeIn(region);
+      await client.send(new PutObjectCommand({ Bucket, Key: key, Body: content, ContentType: type }), inTime());
     },
     async look(region, key) {
       const { client, Bucket } = storeIn(region);

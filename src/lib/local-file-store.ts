@@ -33,6 +33,10 @@ export function localFileStore(folder: string): LocalFileStore {
     async uploadTarget(region, key, { type, maxBytes }) {
       return { url: ADDRESS, fields: signed({ action: "upload", region, key, type, maxBytes: String(maxBytes), expires: inMinutes(UPLOAD_MINUTES) }) };
     },
+    async put(region, key, { content }) {
+      await mkdir(path.dirname(at(region, key)), { recursive: true });
+      await writeFile(at(region, key), content);
+    },
     async look(region, key) {
       const file = await open(at(region, key)).catch((error) => (isMissing(error) ? null : Promise.reject(error)));
       if (!file) return null;

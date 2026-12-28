@@ -377,7 +377,7 @@ describe("a received email", () => {
         html: "<p>It was due on <strong>Monday</strong>.</p>",
         answers: [],
         automatic: null,
-        verdict: null,
+        files: [], verdict: null,
       },
     });
     const [url, init] = fetchMock.mock.calls[0];
@@ -391,6 +391,26 @@ describe("a received email", () => {
     ["given as lists", { "in-reply-to": ["<3@x>"], references: ["<1@x> <2@x>", "<3@x>"] }],
   ])("names the emails it answers, the latest first, from its reply headers %s", async (_, headers) => {
     expect(await read(webhook(RECEIVED), answers({ ...CONTENT, headers }))).toMatchObject({ email: { answers: ["<3@x>", "<2@x>", "<1@x>"] } });
+  });
+
+  describe("with files (#198)", () => {
+    const rawAt = "https://cdn.resend.example/raw?signature=1";
+    const content = { ...CONTENT, attachments: [{ id: "1", filename: "lid.jpg", content_type: "image/jpeg" }], raw: { download_url: rawAt } };
+    const raw = 'Content-Type: multipart/mixed; boundary=B\r\n\r\n--B\r\nContent-Type: image/jpeg; name="lid.jpg"\r\nContent-Transfer-Encoding: base64\r\n\r\n/9j/\r\n--B--\r\n';
+    const answersWith = (status: number) =>
+      vi.fn().mockImplementation(async (url: string) => (url === rawAt ? new Response(raw, { status }) : new Response(JSON.stringify(content))));
+
+    it("has them from the whole email, fetched without our key", async () => {
+      const fetchMock = answersWith(200);
+      const call = await read(webhook(RECEIVED), fetchMock);
+      expect(call).toMatchObject({ email: { text: "It was due on Monday.", files: [{ name: "lid.jpg", type: "image/jpeg", inline: false }] } });
+      expect(call.state === "received" && Buffer.from(call.email.files[0].content).toString("hex")).toBe("ffd8ff");
+      expect(fetchMock.mock.calls[1][1].headers).toBeUndefined();
+    });
+
+    it("isn't taken when they can't be fetched, so that the service calls again", async () => {
+      await expect(read(webhook(RECEIVED), answersWith(503))).rejects.toThrow("503");
+    });
   });
 
   it("names none when its reply headers have no Message-ID in them", async () => {

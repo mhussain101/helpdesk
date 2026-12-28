@@ -2,8 +2,9 @@
 // files: pictures as thumbnails that open in a new tab, any other a chip whose name downloads it.
 import type { ReactNode } from "react";
 import type { ShownFile } from "@/features/files/files";
-import { fileSize } from "@/features/files/file-rules";
-import { clockIcon, crossIcon, fileIcon, Icon } from "./icon";
+import type { LeftOut } from "@/db/workspace-schema";
+import { fileSize, filesLine, leftOutLine } from "@/features/files/file-rules";
+import { clockIcon, crossIcon, fileIcon, Icon, infoIcon, paperclipIcon } from "./icon";
 import { linkClass } from "./ui";
 
 /** relative: the hidden full name stays in the chip; else it makes the whole page scroll. */
@@ -96,4 +97,23 @@ export function MessageFiles({ files }: { files: ShownFile[] }) {
       )}
     </FileList>
   );
+}
+
+function AboutFiles({ icon, children }: { icon: string; children: string }) {
+  return (
+    <p className="flex gap-1.5 text-[13px] text-muted">
+      <Icon path={icon} className="mt-0.5 size-3.5 shrink-0" />
+      <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
+    </p>
+  );
+}
+
+/** Under a customer's message: the files on their email that weren't kept (#198). */
+export function LeftOutLine({ leftOut }: { leftOut: LeftOut[] }) {
+  return leftOut.length > 0 && <AboutFiles icon={infoIcon}>{leftOutLine(leftOut)}</AboutFiles>;
+}
+
+/** A held message's files, which nothing opens until it is a ticket: one may carry a virus (#198). */
+export function HeldFilesLine({ files }: { files: { name: string; size: number }[] }) {
+  return files.length > 0 && <AboutFiles icon={paperclipIcon}>{filesLine(files, "Make a ticket to open")}</AboutFiles>;
 }

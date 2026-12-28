@@ -106,9 +106,10 @@ async function cleanUpWorkspaces(workspaces: WorkspaceDirectory, store: FileStor
     try {
       const db = await workspaces.open(workspaceId);
       idleSignOuts += await closeEveryExpiredSession(db);
-      deletedHeldMessages += await deleteExpiredHeldMessages(db);
-      // Last: it needs the file store too, which must not hold up the rest when it is down.
-      erasedTickets += await eraseDeletedTickets(db, { store, workspace: { id: workspaceId, region } });
+      // Last: they need the file store too, which must not hold up the rest when it is down.
+      const files = { store, workspace: { id: workspaceId, region } };
+      deletedHeldMessages += await deleteExpiredHeldMessages(db, files);
+      erasedTickets += await eraseDeletedTickets(db, files);
     } catch (error) {
       failedWorkspaces += 1;
       console.error("Daily cleanup: a workspace not all cleaned up; tomorrow's job tries again. Workspace:", workspaceId, String(error));

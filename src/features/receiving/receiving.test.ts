@@ -25,6 +25,8 @@ import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { receiveEmail } from "./receiving";
 
+const files = testFiles("w-acme");
+
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let acme: WorkspaceDb;
@@ -51,7 +53,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   for (const db of [acme, bolt]) {
-    await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
+    await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
   }
   mails = [];
 });
@@ -66,13 +68,13 @@ const fromTom = (values: Partial<IncomingEmail> = {}): IncomingEmail => ({
   text: "It was due on Monday.",
   html: "",
   answers: [],
-  automatic: null, toList: [], ccList: [], verdict: null,
+  automatic: null, toList: [], ccList: [], files: [], verdict: null,
   ...values,
 });
 
 /** The mail service delivers it: it is received, then its receipt is sent, as the webhook does. */
 async function receive(values: Partial<IncomingEmail> = {}, now = start) {
-  const received = await receiveEmail({ main, workspaces }, fromTom(values), now);
+  const received = await receiveEmail({ main, workspaces, store: files.store }, fromTom(values), now);
   for (const { db, workspace, receipt } of received) if (receipt) await sendReceipt({ db, workspace, mailer, pause: async () => {} }, receipt);
   return received;
 }
@@ -595,11 +597,11 @@ describe("Make a ticket on a held email with a verdict", () => {
   it.each(["virus", "spam"] as const)("(%s) does what the email would have done: a new ticket, or a reply on its own", async (verdict) => {
     await receive({ verdict });
     const [first] = await heldRows();
-    expect(await ticketFromHeldMessage(acme, owner, first.id, start)).toMatchObject({ ok: true, ticketId: expect.any(String), receipt: null });
+    expect(await ticketFromHeldMessage(acme, files, owner, first.id, start)).toMatchObject({ ok: true, ticketId: expect.any(String), receipt: null });
     await receive({ verdict, subject: "Re: Where is my parcel [#1]", text: "Any news?" });
     const [second] = await heldRows();
     const [{ id }] = await tickets();
-    expect(await ticketFromHeldMessage(acme, owner, second.id, start)).toMatchObject({ ok: true, ticketId: id });
+    expect(await ticketFromHeldMessage(acme, files, owner, second.id, start)).toMatchObject({ ok: true, ticketId: id });
     expect([(await tickets()).length, await heldRows(), mails]).toEqual([1, [], []]);
   });
 });
@@ -609,7 +611,7 @@ describe("a held email with half an emoji", () => {
     const half = "Away \ud83d";
     expect(await receive({ automatic: "automatic_reply", subject: half, text: half, from: { name: half, address: "tom@example.com" }, answers: [half] })).toMatchObject([{ held: "automatic_reply" }]);
     const [{ id }] = await heldRows();
-    expect(await ticketFromHeldMessage(acme, owner, id, start)).toMatchObject({ ok: true, ticketId: expect.any(String) });
+    expect(await ticketFromHeldMessage(acme, files, owner, id, start)).toMatchObject({ ok: true, ticketId: expect.any(String) });
   });
 });
 
@@ -644,7 +646,7 @@ describe("too many emails from one sender", () => {
 
   it("are counted once each: one let through isn't a new one", async () => {
     for (let i = 0; i < 10; i++) await receive({ automatic: "automatic_reply" }, new Date());
-    for (const { id } of await heldRows(acme, new Date())) await ticketFromHeldMessage(acme, owner, id);
+    for (const { id } of await heldRows(acme, new Date())) await ticketFromHeldMessage(acme, files, owner, id);
     for (let i = 0; i < 10; i++) expect(await receive({}, new Date())).toMatchObject([{ held: null }]);
     expect(await receive({}, new Date())).toMatchObject([{ held: "too_many" }]);
   });
@@ -670,7 +672,7 @@ describe("Make a ticket on a held email", () => {
   async function letThrough(values: Partial<IncomingEmail> = {}) {
     await receive({ ...away, ...values });
     const [{ id }] = await heldRows();
-    const result = await ticketFromHeldMessage(acme, owner, id, start);
+    const result = await ticketFromHeldMessage(acme, files, owner, id, start);
     if (!result.ok) throw new Error("refused");
     expect(result.receipt).toBeNull();
     expect(await heldRows()).toEqual([]);
@@ -694,8 +696,8 @@ describe("Make a ticket on a held email", () => {
     });
     expect([mails, await acme.$count(outgoingEmail)]).toEqual([[], 0]);
     // Pressed again: the same ticket.
-    expect(await ticketFromHeldMessage(acme, owner, id, start)).toEqual({ ok: true, ticketId, receipt: null, news: null });
-    expect(await deleteHeldMessage(acme, owner, id, start)).toEqual({ ok: true, ticketId });
+    expect(await ticketFromHeldMessage(acme, files, owner, id, start)).toEqual({ ok: true, ticketId, receipt: null, news: null });
+    expect(await deleteHeldMessage(acme, files, owner, id, start)).toEqual({ ok: true, ticketId });
     expect(await tickets()).toHaveLength(1);
   });
 
@@ -752,9 +754,9 @@ describe("a held email's 14 days", () => {
     await receive({ automatic: "automatic_reply" });
     const at = (ms: number) => new Date(start.getTime() + ms);
     expect((await heldRows(acme, at(13 * DAY))).map((row) => row.daysLeft)).toEqual([1]);
-    expect(await deleteExpiredHeldMessages(acme, at(14 * DAY - 1))).toBe(0);
+    expect(await deleteExpiredHeldMessages(acme, files, at(14 * DAY - 1))).toBe(0);
     expect(await heldRows(acme, at(14 * DAY))).toEqual([]);
-    expect(await deleteExpiredHeldMessages(acme, at(14 * DAY))).toBe(1);
+    expect(await deleteExpiredHeldMessages(acme, files, at(14 * DAY))).toBe(1);
   });
 });
 

@@ -50,6 +50,12 @@ describe("an upload", () => {
 });
 
 describe("a stored file", () => {
+  it("that the app has itself, such as one on an email, is put in its region's own store with its type (#198)", async () => {
+    const { asked, store } = storeWith();
+    await store.put("uk", file, { type: "image/png", content: Buffer.from("picture") });
+    expect(asked).toMatchObject([{ method: "PUT", hostname: `${storeIn("uk")}.s3.eu-west-2.amazonaws.com`, path: `/${file}`, headers: { "content-type": "image/png", "content-length": "7" } }]);
+  });
+
   it("is looked at by its size, its start and its end, without fetching it all", async () => {
     const { asked, store } = storeWith(({ method, headers }) =>
       method === "HEAD" ? { headers: { "content-length": "1000000" } } : { status: 206, body: headers.range.startsWith("bytes=0-") ? "start" : "end" },

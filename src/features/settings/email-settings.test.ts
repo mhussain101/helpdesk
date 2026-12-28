@@ -21,7 +21,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await acme.update(settings).set({ name: "Acme", senderName: null, poweredByOnEmails: true });
-  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
+  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
 });
 
 const as = (role: string) => ({

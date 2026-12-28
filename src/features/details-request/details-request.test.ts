@@ -16,7 +16,10 @@ import { confirmRequest, sendRequest } from "@/features/web-form/requests";
 import { emailsUsedToday, type MailDeps } from "@/features/workspace-mail/workspace-mail";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
 import { makeWorkspace } from "@/test/workspaces";
+import { testFiles } from "@/test/files";
 import { askForDetails, detailsAsk, openDetailsLink, saveDetails } from "./details-request";
+
+const files = testFiles("w-acme");
 
 const start = new Date("2026-12-28T09:00:00Z");
 const DAY = 24 * 60 * 60_000;
@@ -43,7 +46,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   for (const db of [acme, bolt]) {
-    await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
+    await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
   }
   mails = [];
   down = false;
@@ -65,7 +68,7 @@ let emails = 0;
 /** An email comes in to Acme, as from Tom Baker unless it says otherwise. */
 const receive = (values: Partial<IncomingEmail> = {}, now = start) =>
   receiveEmail(
-    { main, workspaces },
+    { main, workspaces, store: files.store },
     {
       to: ["acme@mail.chatnow.help"],
       toList: [],
@@ -73,6 +76,7 @@ const receive = (values: Partial<IncomingEmail> = {}, now = start) =>
       from: { name: "Tom Baker", address: "tom@example.com" },
       subject: "Where is my parcel",
       text: "It was due on Monday.",
+      files: [],
       html: "",
       messageId: `<${++emails}@example.com>`,
       answers: [],
@@ -137,7 +141,7 @@ describe("who can be asked", () => {
     };
     const token = await send();
     const [held] = (await heldList(acme, owner, undefined, start))!.rows;
-    await ticketFromHeldMessage(acme, owner, held.id, start);
+    await ticketFromHeldMessage(acme, files, owner, held.id, start);
     const { id } = await withEmail("tom@example.com");
     expect(await shown(id)).toBeNull();
     // Opening the link after that counts all the same.
@@ -154,7 +158,7 @@ describe("who can be asked", () => {
     await suspendCustomer(acme, owner, id);
     await confirmRequest(acme, last, start);
     expect(await shown(id)).toBeNull();
-    await liftSuspension(acme, owner, id, start);
+    await liftSuspension(acme, files, owner, id, start);
     expect(await shown(id)).toEqual(BUTTON);
   });
 
@@ -179,7 +183,7 @@ describe("who can be asked", () => {
     await suspendCustomer(acme, owner, id);
     expect(await shown(id)).toBeNull();
     expect(await askForDetails(deps, id, start)).toEqual({});
-    await liftSuspension(acme, owner, id, start);
+    await liftSuspension(acme, files, owner, id, start);
     const saved = (await getCustomer(acme, id))!;
     await saveCustomer(acme, id, { ...customerForm(saved, "GB"), email: "tom@work.example.com" });
     expect(await shown(id)).toBeNull();

@@ -277,6 +277,9 @@ export const ticketCc = pgTable(
   (t) => [primaryKey({ columns: [t.ticketId, t.customerId] }), index("ticket_cc_customer_id_idx").on(t.customerId)],
 );
 
+/** A file on a customer's email that wasn't kept, and why (#198): its size, or its type. */
+export type LeftOut = { name: string; reason: "size" | "type" };
+
 /** Who a message is from and for (#87): the customer's own, a public reply to them, or an internal note only staff see. */
 export const MESSAGE_KINDS = ["customer", "reply", "note"] as const;
 
@@ -298,6 +301,8 @@ export const message = pgTable(
     body: text("body").notNull(),
     /** The Message-ID of the email it came in (#148), so the same email delivered twice is kept once; none for any other message. */
     mailMessageId: text("mail_message_id").unique(),
+    /** The files on that email that weren't kept (#198), if any. */
+    leftOut: jsonb("left_out").$type<LeftOut[]>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -342,8 +347,8 @@ export const ticketFile = pgTable(
  */
 export const HELD_REASONS = ["unconfirmed", "virus", "spam", "delivery_failure", "automatic_reply", "own_address", "staff", "suspended_customer", "too_many"] as const;
 
-/** An email as it came in, all that receiving it again needs (#150). copied: who else it was to (#193); none on one held before that. */
-export type HeldEmail = Omit<IncomingEmail, "to" | "toList" | "ccList" | "automatic" | "verdict"> & { copied?: Person[] };
+/** An email as it came in, all that receiving it again needs (#150). copied: who else it was to (#193); leftOut: its files that weren't kept (#198), the others being in held_file; neither on one held before that. */
+export type HeldEmail = Omit<IncomingEmail, "to" | "toList" | "ccList" | "files" | "automatic" | "verdict"> & { copied?: Person[]; leftOut?: LeftOut[] };
 
 // Messages that haven't become a ticket (#144, "Held message" in CONTEXT.md): web form requests, and emails (#150). A confirmed
 // one keeps its row, naming its ticket, so its link can still say what became of it. The owner reads the waiting ones in
@@ -388,6 +393,23 @@ export const heldMessage = pgTable(
     index("held_message_ticket_id_idx").on(t.ticketId),
     index("held_message_suspended_customer_id_idx").on(t.suspendedCustomerId),
   ],
+);
+
+// The files on a held email (#198), as ticket_file has a ticket's: in the store in a folder of their own, until the held message
+// is deleted. "Make a ticket" copies them to the ticket.
+export const heldFile = pgTable(
+  "held_file",
+  {
+    id: uuid("id").primaryKey(),
+    heldMessageId: uuid("held_message_id")
+      .notNull()
+      .references(() => heldMessage.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    type: text("type").notNull(),
+    size: integer("size").notNull(),
+    seq: integer("seq").generatedAlwaysAsIdentity().notNull(),
+  },
+  (t) => [index("held_file_held_message_id_idx").on(t.heldMessageId)],
 );
 
 /** What an outgoing email is: a public reply, "Ask for details" (#202), or one that goes by itself (#144): the web form's confirm email, and the receipt. */

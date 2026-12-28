@@ -26,10 +26,10 @@ export type FileRefusal = { uploadId: string | null; error: string };
 export type ShownFile = { id: string; name: string; size: number; picture: boolean };
 
 const uploadKey = ({ workspace }: FileDeps, uploadId: string) => `uploads/${workspace.id}/${uploadId}`;
-const fileKey = ({ workspace }: FileDeps, ticketId: string, id: string) => `files/${workspace.id}/${ticketId}/${id}`;
+export const fileKey = ({ workspace }: FileDeps, ticketId: string, id: string) => `files/${workspace.id}/${ticketId}/${id}`;
 
 /** Its name without what can't be seen but changes how it reads, such as the mark that turns "gpj.exe" round. */
-const nameOf = (name: string) => name.replace(/[\p{Cc}\p{Cf}]/gu, "").trim().slice(-255);
+export const nameOf = (name: string) => name.replace(/[\p{Cc}\p{Cf}]/gu, "").trim().slice(-255);
 
 /** Where the browser may put a file of this name and size, or why not. */
 export async function startUpload(deps: FileDeps, asked: { name: string; size: number }): Promise<({ ok: true; uploadId: string } & UploadTarget) | { ok: false; error: string }> {
@@ -57,7 +57,7 @@ export async function checkUpload(deps: FileDeps, { uploadId, name }: Chosen) {
   return isId(uploadId) ? check(deps, uploadKey(deps, uploadId), nameOf(name)) : { ok: false as const, error: notUploaded(nameOf(name)) };
 }
 
-type KeptFile = { id: string; name: string; type: string; size: number };
+export type KeptFile = { id: string; name: string; type: string; size: number };
 
 async function keep(deps: FileDeps, ticketId: string, chosen: Chosen): Promise<{ ok: true; file: KeptFile } | { ok: false; error: string }> {
   const name = nameOf(chosen.name);
@@ -81,7 +81,7 @@ async function keep(deps: FileDeps, ticketId: string, chosen: Chosen): Promise<{
 }
 
 /** A failure here is only logged: what was asked for is done, or refused, whatever becomes of files nobody can see. */
-async function tidy({ store, workspace }: FileDeps, keys: string[]) {
+export async function tidy({ store, workspace }: FileDeps, keys: string[]) {
   await store.remove(workspace.region, keys).catch((error) => console.error("Files not removed from the store:", workspace.id, String(error)));
 }
 
@@ -112,7 +112,7 @@ export async function attachFiles<T extends { ok: boolean }>(
   }
 }
 
-/** Records the files attachFiles kept, on their message. Call it in the transaction that saves the message. */
+/** Records the files kept for a message, such as by attachFiles. Call it in the transaction that saves the message. */
 export async function recordFiles(tx: Pick<WorkspaceDb, "insert">, on: { ticketId: string; messageId: string }, kept: KeptFile[]): Promise<void> {
   if (kept.length > 0) await tx.insert(ticketFile).values(kept.map((file) => ({ ...file, ...on })));
 }

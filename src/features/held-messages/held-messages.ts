@@ -4,10 +4,12 @@
 // until lifting the suspension lets them through.
 // Every function takes the signed-in staff member's own workspace database (requireWorkspace) and refuses anyone but
 // the owner. A message counts only until its days are up, whether or not the daily job has deleted it yet.
-import { and, asc, count, desc, eq, gt, isNull, lte, type SQL } from "drizzle-orm";
-import { customer, heldMessage, outgoingEmail, type HELD_REASONS } from "@/db/workspace-schema";
+import { and, asc, count, desc, eq, gt, inArray, isNull, lte, notExists, type SQL } from "drizzle-orm";
+import { customer, heldFile, heldMessage, outgoingEmail, type HELD_REASONS, type LeftOut } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isId, suspendedSender, type SuspendResult } from "@/features/customers/customers";
+import type { FileDeps } from "@/features/files/files";
+import { copyHeldFiles, deleteHeldFiles, heldFiles, storingFiles } from "@/features/files/incoming-files";
 import { placeHeldEmail } from "@/features/receiving/receiving";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { askedPage } from "@/features/tickets/inbox-view";
@@ -95,8 +97,8 @@ export async function heldList(db: WorkspaceDb, by: By, page: string | undefined
   };
 }
 
-/** byEmail: it came by email, not from the web form. */
-export type OpenHeldMessage = HeldRow & { body: string; byEmail: boolean };
+/** byEmail: it came by email, not from the web form. files, leftOut: an email's (#198); nothing opens them until it is a ticket. */
+export type OpenHeldMessage = HeldRow & { body: string; byEmail: boolean; files: { name: string; size: number }[]; leftOut: LeftOut[] };
 
 export type OpenHeldResult =
   | { state: "held"; message: OpenHeldMessage }
@@ -116,7 +118,8 @@ export async function openHeldMessage(db: WorkspaceDb, by: By, id: string, now =
   if (!found) return { state: "gone" };
   const { ticketId, expiresAt, email, ...message } = found;
   if (ticketId) return { state: "ticket", ticketId };
-  return { state: "held", message: { ...message, byEmail: email !== null, daysLeft: daysLeft(expiresAt, now) } };
+  const files = (await heldFiles(db, id)).map(({ name, size }) => ({ name, size }));
+  return { state: "held", message: { ...message, byEmail: email !== null, files, leftOut: email?.leftOut ?? [], daysLeft: daysLeft(expiresAt, now) } };
 }
 
 /**
@@ -125,15 +128,17 @@ export async function openHeldMessage(db: WorkspaceDb, by: By, id: string, now =
  * An email (#150) can join the ticket it answers instead, and never gets a receipt.
  * Call it in a transaction that has the message's row locked (lockHeld), so it makes one ticket at most. suspended:
  * whether its sender is a suspended customer, who is emailed nothing (#186). receipt: null then, and past the day's
- * limit (#145). news: to email the other staff (sendTicketNews, #154).
+ * limit (#145). files: where an email's are, in storingFiles; null for a web form request, which has none. news: to email the other staff (sendTicketNews, #154).
  */
 export async function ticketFromHeld(
   tx: Pick<WorkspaceDb, "select" | "insert" | "update" | "$count" | "execute">,
   held: typeof heldMessage.$inferSelect,
-  { now, suspended, madeBy = null }: { now: Date; suspended: boolean; madeBy?: string | null },
+  { files, now, suspended, madeBy = null }: { files: FileDeps | null; now: Date; suspended: boolean; madeBy?: string | null },
 ): Promise<{ ticketId: string; number: number; receipt: EmailToSend | null; news: TicketNews }> {
   if (held.email) {
-    const { id: ticketId, number, news } = await placeHeldEmail(tx, held.email, now, madeBy);
+    if (!files) throw new Error("A held email's files need the file store.");
+    const { id: ticketId, number, messageId, news } = await placeHeldEmail(tx, held.email, now, madeBy);
+    await copyHeldFiles(tx, files, held.id, { ticketId, messageId });
     await tx.update(heldMessage).set({ ticketId }).where(eq(heldMessage.id, held.id));
     return { ticketId, number, receipt: null, news };
   }
@@ -172,27 +177,29 @@ const refused: Refused = { ok: false, status: 403 };
  */
 export async function ticketFromHeldMessage(
   db: WorkspaceDb,
+  deps: FileDeps,
   by: By,
   id: string,
   now = new Date(),
 ): Promise<{ ok: true; ticketId: string | null; receipt: EmailToSend | null; news: TicketNews | null } | Refused> {
   if (!isOwner(by)) return refused;
   if (!isId(id)) return { ok: true, ticketId: null, receipt: null, news: null };
-  return db.transaction(async (tx) => {
+  return storingFiles(deps, (files) => db.transaction(async (tx) => {
     const found = await lockHeld(tx, withId(id), now);
     if (!found || found.held.ticketId) return { ok: true as const, ticketId: found?.held.ticketId ?? null, receipt: null, news: null };
     const suspended = found.suspendedCustomerId !== null;
-    const { ticketId, receipt, news } = await ticketFromHeld(tx, found.held, { now, suspended, madeBy: by.staffId });
+    const { ticketId, receipt, news } = await ticketFromHeld(tx, found.held, { files, now, suspended, madeBy: by.staffId });
     return { ok: true as const, ticketId, receipt, news };
-  });
+  }));
 }
 
 /**
- * "Delete": deletes a held message for good at once, so its sender's link no longer works. ticketId: null once it is
+ * "Delete": deletes a held message and its files for good at once, so its sender's link no longer works. ticketId: null once it is
  * gone; when it became a ticket meanwhile, that ticket, and nothing is deleted.
  */
 export async function deleteHeldMessage(
   db: WorkspaceDb,
+  files: FileDeps,
   by: By,
   id: string,
   now = new Date(),
@@ -201,7 +208,11 @@ export async function deleteHeldMessage(
   if (!isId(id)) return { ok: true, ticketId: null };
   return db.transaction(async (tx) => {
     const held = (await lockHeld(tx, withId(id), now))?.held;
-    if (held && !held.ticketId) await tx.delete(heldMessage).where(eq(heldMessage.id, held.id));
+    if (held && !held.ticketId) {
+      // The files first: once the rows are gone, nothing says where they are.
+      await deleteHeldFiles(tx, files, [held.id]);
+      await tx.delete(heldMessage).where(eq(heldMessage.id, held.id));
+    }
     return { ok: true as const, ticketId: held?.ticketId ?? null };
   });
 }
@@ -213,17 +224,18 @@ export async function deleteHeldMessage(
  */
 export async function liftSuspension(
   db: WorkspaceDb,
+  deps: FileDeps,
   by: By,
   id: string,
   now = new Date(),
 ): Promise<({ ok: true } & LetThrough) | Extract<SuspendResult, { ok: false }>> {
   if (!isOwner(by)) return refused;
   if (!isId(id)) return { ok: false, status: 404 };
-  return db.transaction(async (tx) => {
+  return storingFiles(deps, (files) => db.transaction(async (tx) => {
     const lifted = await tx.update(customer).set({ suspendedAt: null }).where(eq(customer.id, id)).returning({ id: customer.id });
     if (lifted.length === 0) return { ok: false as const, status: 404 as const };
-    return { ok: true as const, ...(await letThroughFrom(tx, by, id, now)) };
-  });
+    return { ok: true as const, ...(await letThroughFrom(tx, files, by, id, now)) };
+  }));
 }
 
 /** What lifting a suspension let through. tickets: how many messages. receipts, news: to send now (sendLetThrough). */
@@ -231,9 +243,9 @@ export type LetThrough = { tickets: number; receipts: EmailToSend[]; news: Ticke
 
 /**
  * Makes tickets of everything held from this customer for being suspended, oldest first. Call it in the transaction that
- * lifted the suspension, which has the customer locked.
+ * lifted the suspension, which has the customer locked, in storingFiles.
  */
-export async function letThroughFrom(tx: Parameters<typeof ticketFromHeld>[0], by: { staffId: string }, customerId: string, now: Date): Promise<LetThrough> {
+export async function letThroughFrom(tx: Parameters<typeof ticketFromHeld>[0], files: FileDeps, by: { staffId: string }, customerId: string, now: Date): Promise<LetThrough> {
   const waiting = await tx
     .select()
     .from(heldMessage)
@@ -243,7 +255,7 @@ export async function letThroughFrom(tx: Parameters<typeof ticketFromHeld>[0], b
   const receipts: EmailToSend[] = [];
   const news: TicketNews[] = [];
   for (const held of waiting) {
-    const made = await ticketFromHeld(tx, held, { now, suspended: false, madeBy: by.staffId });
+    const made = await ticketFromHeld(tx, held, { files, now, suspended: false, madeBy: by.staffId });
     if (made.receipt) receipts.push(made.receipt);
     news.push(made.news);
   }
@@ -253,13 +265,19 @@ export async function letThroughFrom(tx: Parameters<typeof ticketFromHeld>[0], b
 /**
  * The daily job: deletes every message whose days are up (expiresAt, set when it was held) and returns how many. One
  * that became a ticket goes too: its row was kept only for its sender's link. A deleted message's confirm email
- * is remembered for a day, as the limits on them count it (#145), and then forgotten here.
+ * is remembered for a day, as the limits on them count it (#145), and then forgotten here. Last go those with files (#198),
+ * from the store too: while that is down they stay for the next day's job, and this throws.
  */
-export async function deleteExpiredHeldMessages(db: WorkspaceDb, now = new Date()): Promise<number> {
-  const deleted = await db.delete(heldMessage).where(lte(heldMessage.expiresAt, now)).returning({ id: heldMessage.id });
+export async function deleteExpiredHeldMessages(db: WorkspaceDb, files: FileDeps, now = new Date()): Promise<number> {
+  const isOver = lte(heldMessage.expiresAt, now);
+  const itsFiles = db.select({ id: heldFile.id }).from(heldFile).where(eq(heldFile.heldMessageId, heldMessage.id));
+  const deleted = await db.delete(heldMessage).where(and(isOver, notExists(itsFiles))).returning({ id: heldMessage.id });
   const dayAgo = new Date(now.getTime() - DAY_MS);
   await db
     .delete(outgoingEmail)
     .where(and(eq(outgoingEmail.kind, "confirm"), isNull(outgoingEmail.heldMessageId), lte(outgoingEmail.attemptedAt, dayAgo)));
-  return deleted.length;
+  const withFiles = (await db.select({ id: heldMessage.id }).from(heldMessage).where(isOver)).map(({ id }) => id);
+  await deleteHeldFiles(db, files, withFiles);
+  if (withFiles.length > 0) await db.delete(heldMessage).where(inArray(heldMessage.id, withFiles));
+  return deleted.length + withFiles.length;
 }

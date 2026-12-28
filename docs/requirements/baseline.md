@@ -1497,6 +1497,11 @@ support addresses `support@acme.com` and `billing@acme.com`), the owner Priya Sh
   order.zip (that type of file isn't allowed)"; when storage is full, "Left out: lid.jpg (your file storage is
   full)". While Amazon takes no email over 40 MB, "over 50 MB" can't arise from an email; the reason stays for the
   day it can.
+- **Files on a customer's email, decided before building** *(owner, 28 Dec, #198)*: an open held message names its files under its
+  text and opens none, "2 files: lid.jpg (2 MB), invoice.pdf (300 KB). Make a ticket to open them." (one: "1 file: lid.jpg (2 MB).
+  Make a ticket to open it."), then the "Left out" line. A file with no name is "image.png" (or .jpg and so on) when it is a picture,
+  else "file.pdf"; an attached email is its subject, "Where is my parcel.eml", or "email.eml"; one of a type we can't name is "file".
+  Digital signatures ("smime.p7s", "signature.asc") are dropped with no line, as signature logos are.
 - **The Files sheet**: the button "Files (4)"; the sheet's title "Files", with "Close". Each file's second line:
   "2.4 MB · Tom Baker · 26 Dec 2026, 09:14". A file opened: "All files" to go back, the same two lines, the file
   shown, and "Download". One that can't be shown: "This file can't be shown here. Download it to open it."

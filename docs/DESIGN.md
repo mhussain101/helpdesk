@@ -758,6 +758,8 @@ https://claude.ai/artifact/DYabQk6MrVGWcdDi9a8Smr. The words on these screens ar
   file's name as its alternative text; pressing one opens the picture in a new tab. **Every other file** (PDF,
   document, video) is a file chip without the remove button, and its name is a link that downloads it.
 - **Left out** is one 13 px `muted` line with the info icon, under the message's files.
+- **A held message's files** (#198) are one 13 px `muted` line with the paperclip under its text, names and sizes only, then the
+  "Left out" line. Nothing opens until it is a ticket.
 - **The Files sheet** (owner, 26 Dec). **Files (4)** is an outline button, 32 px, with a paperclip, in the ticket's
   header before Edit; it isn't shown on a ticket with no files. It opens a 480 px side sheet titled "Files", with
   Close. The list has every file on the ticket, newest first, a 1 px `line` between rows; a row is 64 px: a 44 px

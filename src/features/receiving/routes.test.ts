@@ -234,6 +234,18 @@ describe("the test page", () => {
     expect([await tickets(), later]).toEqual([[], []]);
   });
 
+  it("sends the chosen files in with the email (#198)", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    // One that is refused: a kept one would go in the project's own folder.
+    const body = new FormData();
+    for (const [name, value] of Object.entries({ from: "tom@example.com", to: "acme@mail.chatnow.help", subject: "Broken lid", message: "See the photo.", messageId: "<files@example.com>" })) body.set(name, value);
+    body.append("files", new File(["order"], "order.zip"));
+    // What a browser sends when none is chosen.
+    body.append("files", new File([], ""));
+    expect(await (await testSend(new Request("http://localhost/test-email", { method: "POST", body }))).text()).toContain("Ticket #1 made in Acme.");
+    expect(await acme.select({ leftOut: message.leftOut }).from(message)).toEqual([{ leftOut: [{ name: "order.zip", reason: "type" }] }]);
+  });
+
   it.each(["7", "x", "99999999999"])("sends nothing in reply to a ticket #%s that isn't there", async (inReplyTo) => {
     vi.stubEnv("VERCEL_ENV", "preview");
     expect(await (await send({ inReplyTo })).text()).toContain("Not sent: that workspace has no such ticket, or it has no email to reply to.");

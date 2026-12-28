@@ -3,19 +3,23 @@
 // that ticket's customer (#149, EML-02) or one of its CCs (#193), or else becomes a new ticket from its sender. Whoever else
 // it is to becomes a CC on that ticket (src/features/tickets/ccs.ts). One that the mail service judges
 // to be spam or to carry a virus (#189), or that a machine, the business itself, a suspended customer (#186) or a loop
-// sent, waits in the Held list instead (#150, EML-04), and nothing is ever sent in answer to it. One to an address no
+// sent, waits in the Held list instead (#150, EML-04), and nothing is ever sent in answer to it. Either way its files come
+// along (#198). One to an address no
 // workspace has is dropped with no answer, so nobody can use ChatNow to send mail to forged senders.
 import { createHash } from "node:crypto";
 import { and, count, desc, eq, gt, isNotNull, notExists, sql } from "drizzle-orm";
 import type { MainDb } from "@/db/client";
-import { customer, heldMessage, message, outgoingEmail, ticket, type HELD_REASONS, type HeldEmail } from "@/db/workspace-schema";
+import { customer, heldMessage, message, outgoingEmail, ticket, type HELD_REASONS, type HeldEmail, type LeftOut } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { NAME_MAX, rememberAddress, suspendedSender } from "@/features/customers/customers";
+import { recordLeftOut, sortIncoming, storeFiles, storeHeldFiles, storingFiles, type NewFile } from "@/features/files/incoming-files";
+import type { FileDeps } from "@/features/files/files";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { copyIn } from "@/features/tickets/ccs";
 import { addCustomerReply, answeredTicket, emailOf, fillName, SUBJECT_MAX, ticketFromEmail, type Answering } from "@/features/tickets/tickets";
 import { recordAutomaticEmail, subdomainOfAddress, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
 import { findPublicWorkspace, type PublicWorkspace } from "@/features/workspaces/workspaces";
+import type { FileStore } from "@/lib/file-store";
 import type { IncomingEmail, Person } from "@/lib/mailer";
 import { textOfHtml } from "./html-text";
 import { isOwnAddress, isStaffAddress } from "./own-addresses";
@@ -64,8 +68,8 @@ type Outcome =
   | { held: EmailHeldReason; again: boolean; receipt: null; news: null }
   | { held: null; number: number; joined: boolean; again: boolean; receipt: EmailToSend | null; news: TicketNews | null };
 
-/** An email at one of the workspaces it was sent to. copied: who else it is to, as that workspace sees it (copiedOn). */
-type Arrived = IncomingEmail & { copied: Person[] };
+/** An email at one of the workspaces it was sent to. copied: who else it is to, as that workspace sees it (copiedOn). kept, leftOut: its files (sortIncoming). */
+type Arrived = Omit<IncomingEmail, "files"> & { copied: Person[]; kept: NewFile[]; leftOut: LeftOut[] };
 
 /** What a transaction on a workspace database gives, as far as receiving needs it. */
 type Tx = Pick<WorkspaceDb, "select" | "insert" | "update" | "$count" | "execute">;
@@ -80,8 +84,8 @@ export async function workspaceWithAddress(deps: ReceivingDeps, address: string,
   return found && subdomainOfAddress(address, found.workspace.region) ? found : null;
 }
 
-/** Makes the email a ticket, or a reply on one, or holds it, in each workspace it was sent to, nearly always one. None: it is dropped. */
-export async function receiveEmail(deps: ReceivingDeps, email: IncomingEmail, now = new Date()): Promise<Received[]> {
+/** Makes the email a ticket, or a reply on one, or holds it, in each workspace it was sent to, nearly always one. None: it is dropped. store: for its files. */
+export async function receiveEmail(deps: ReceivingDeps & { store: FileStore }, email: IncomingEmail, now = new Date()): Promise<Received[]> {
   const from = senderOf(email);
   if (!from) return [];
   const received: Received[] = [];
@@ -92,7 +96,11 @@ export async function receiveEmail(deps: ReceivingDeps, email: IncomingEmail, no
     const { db } = found;
     const reason = await reasonOf(deps.main, found, email, from, now);
     const copied = await copiedOn(deps.main, found, email, now);
-    received.push({ workspace: found.workspace, db, ...(await take(db, { ...email, copied }, from, reason, now)) });
+    const { files: sentFiles, ...rest } = email;
+    // Sorted for each workspace, as each keeps files of its own.
+    const arrived = { ...rest, copied, ...sortIncoming(sentFiles) };
+    const outcome = await storingFiles({ store: deps.store, workspace: found.workspace }, (files) => take(db, files, arrived, from, reason, now));
+    received.push({ workspace: found.workspace, db, ...outcome });
   }
   return received;
 }
@@ -125,8 +133,8 @@ async function reasonOf(
   return (await isStaffAddress(db, from.address)) ? "staff" : null;
 }
 
-/** What the email becomes, and its receipt, saved together. Mail services deliver an email again when unsure it arrived: it counts once. */
-async function take(db: WorkspaceDb, email: Arrived, from: Sender, reason: EmailHeldReason | null, now: Date): Promise<Outcome> {
+/** What the email becomes, its files and its receipt, saved together. Mail services deliver an email again when unsure it arrived: it counts once. */
+async function take(db: WorkspaceDb, files: FileDeps, email: Arrived, from: Sender, reason: EmailHeldReason | null, now: Date): Promise<Outcome> {
   const mailMessageId = storedMessageId(email.messageId);
   return db.transaction(async (tx) => {
     // Two deliveries at once take turns until the first one is saved.
@@ -146,10 +154,12 @@ async function take(db: WorkspaceDb, email: Arrived, from: Sender, reason: Email
     const tooMany = async () => (await emailsInLastHour(tx, from.address, now)) >= EMAILS_PER_HOUR;
     const held = reason ?? (suspended ? "suspended_customer" : (await tooMany()) ? "too_many" : null);
     if (held) {
-      await hold(tx, email, from, held, suspended, now);
+      const heldId = await hold(tx, email, from, held, suspended, now);
+      await storeHeldFiles(tx, files, heldId, email.kept);
       return { held, again: false, receipt: null, news: null };
     }
     const placed = await place(tx, email, from, now);
+    await storeFiles(tx, files, { ticketId: placed.id, messageId: placed.messageId }, email.kept);
     const receipt = placed.joined ? null : await recordAutomaticEmail(tx, { ticketId: placed.id, to: from.address }, now);
     return { held: null, number: placed.number, joined: placed.joined, again: false, receipt, news: placed.news };
   });
@@ -171,14 +181,14 @@ async function emailsInLastHour(tx: Tx, address: string, now: Date): Promise<num
   return taken.emails + held;
 }
 
-/** Keeps the email for the Held list, which shows it whole, as a new ticket would. */
-async function hold(tx: Tx, email: Arrived, from: Sender, reason: EmailHeldReason, suspendedCustomerId: string | null, now: Date): Promise<void> {
+/** Keeps the email for the Held list, which shows it whole, as a new ticket would, and returns its ID there. */
+async function hold(tx: Tx, email: Arrived, from: Sender, reason: EmailHeldReason, suspendedCustomerId: string | null, now: Date): Promise<string> {
   const { subject, body } = asTicket(email, from, false);
   const mailMessageId = storedMessageId(email.messageId);
   // JSON in Postgres takes neither the null character nor half an emoji.
   const kept = (value: string) => clean(value).toWellFormed();
   const text = kept(email.text);
-  await tx.insert(heldMessage).values({
+  const [held] = await tx.insert(heldMessage).values({
     reason,
     senderName: shortened(oneLine(email.from.name ?? ""), SENDER_NAME_MAX),
     senderEmail: from.address,
@@ -193,15 +203,18 @@ async function hold(tx: Tx, email: Arrived, from: Sender, reason: EmailHeldReaso
       html: text.trim() ? "" : kept(email.html),
       answers: email.answers.slice(0, NAMED_MAX).map(kept),
       copied: email.copied,
+      leftOut: email.leftOut,
     },
     mailMessageId,
     suspendedCustomerId,
     receivedAt: now,
     expiresAt: new Date(now.getTime() + HELD_FOR_MS),
-  });
+  }).returning({ id: heldMessage.id });
+  return held.id;
 }
 
-type Placed = { id: string; number: number; joined: boolean; news: TicketNews };
+/** messageId: the message it became there. */
+type Placed = { id: string; number: number; messageId: string; joined: boolean; news: TicketNews };
 
 /** The email's own ticket: the one it answers, which it joins, or a new one, with the people it copies in as CCs (#193). madeBy: who let it through from the Held list. */
 async function place(tx: Tx, email: HeldEmail, from: Sender, now: Date, madeBy: string | null = null): Promise<Placed> {
@@ -209,6 +222,7 @@ async function place(tx: Tx, email: HeldEmail, from: Sender, now: Date, madeBy: 
   await fillName(tx, from.address, givenName(email.from));
   await rememberAddress(tx, from.address);
   await copyIn(tx, placed.id, from.address, email.copied ?? []);
+  await recordLeftOut(tx, placed.messageId, email.leftOut);
   return placed;
 }
 
@@ -220,7 +234,7 @@ async function placeMessage(tx: Tx, email: HeldEmail, from: Sender, now: Date, m
     : null;
   if (answered && messageId) {
     const { id, number } = answered;
-    return { id, number, joined: true, news: { kind: "customer_reply", ticketId: id, messageId, by: madeBy } };
+    return { id, number, messageId, joined: true, news: { kind: "customer_reply", ticketId: id, messageId, by: madeBy } };
   }
   const made = await ticketFromEmail(tx, { ...asTicket(email, from, answered !== null), mailMessageId }, answered?.number, madeBy);
   return { ...made, joined: false, news: { kind: "new_ticket", ticketId: made.id, by: madeBy } };
