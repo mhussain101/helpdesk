@@ -145,18 +145,18 @@ describe("who can be asked", () => {
     const { id } = await withEmail("tom@example.com");
     expect(await shown(id)).toBeNull();
     // Opening the link after that counts all the same.
-    await confirmRequest(acme, token, start);
+    await confirmRequest(acme, files, token, start);
     expect(await shown(id)).toEqual(BUTTON);
 
     await acme.update(customer).set({ knownEmail: null });
-    await confirmRequest(acme, await send(), start);
+    await confirmRequest(acme, files, await send(), start);
     expect(await shown(id)).toEqual(BUTTON);
 
     // Suspended before they opened it: known once that is lifted.
     await acme.update(customer).set({ knownEmail: null });
     const last = await send();
     await suspendCustomer(acme, owner, id);
-    await confirmRequest(acme, last, start);
+    await confirmRequest(acme, files, last, start);
     expect(await shown(id)).toBeNull();
     await liftSuspension(acme, files, owner, id, start);
     expect(await shown(id)).toEqual(BUTTON);

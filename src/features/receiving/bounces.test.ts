@@ -233,7 +233,7 @@ describe("an email that went by itself and couldn't be delivered", () => {
     expect(await bounce(lastId())).toMatchObject({ to: "tom@example.com", again: false });
     expect((await held())!.rows).toEqual(before);
     expect(await acme.select({ kind: outgoingEmail.kind, state: outgoingEmail.state }).from(outgoingEmail)).toEqual([{ kind: "confirm", state: "bounced" }]);
-    expect(await confirmRequest(acme, new URL(link).searchParams.get("token")!)).toMatchObject({ state: "sent", number: 1 });
+    expect(await confirmRequest(acme, files, new URL(link).searchParams.get("token")!)).toMatchObject({ state: "sent", number: 1 });
   });
 
   it("is recorded and shows nowhere: a receipt", async () => {

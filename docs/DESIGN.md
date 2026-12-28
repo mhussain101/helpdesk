@@ -263,8 +263,8 @@ Urgent (a double chevron and "Urgent" in `danger`, 13 px bold); Low and Normal s
 
 - **One component** (#224): `Button` in `src/components/ui.tsx`, and `ButtonLink` for a link that looks like one;
   `SubmitButton` is a form's main one. Never style a button on its own. Looks: primary, outline, danger (outline in
-  `danger`: Delete, Suspend customer) and text (words only: Edit, Cancel). Sizes: 50, 40, 36 and 32 px (a list row's),
-  44 px on phones except the 50 px one; a text button is always 36 px (44 px on phones). `/components` shows every look, size
+  `danger`: Delete, Suspend customer) and text (words only: Edit, Cancel). Sizes: 50, 44 (among a page's fields: Choose files), 40, 36
+  and 32 px (a list row's), the last three 44 px on phones; a text button is always 36 px (44 px on phones). `/components` shows every look, size
   and state (locally and on previews, never on the live site).
 - A button that can't be pressed while its form saves, such as Cancel in a dialog, is Unavailable for that time.
 

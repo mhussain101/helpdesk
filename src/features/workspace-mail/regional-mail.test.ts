@@ -101,7 +101,7 @@ describe.each([
 
   it("the confirm email, the receipt and the email to staff go the same way", async () => {
     const { db, workspace } = await request(slug);
-    const confirmed = await confirmRequest(db, mails[0].text.match(/token=(\S+)/)![1]);
+    const confirmed = await confirmRequest(db, files, mails[0].text.match(/token=(\S+)/)![1]);
     if (confirmed.state !== "sent") throw new Error("not sent");
     await sendReceipt({ db, workspace, mailer, pause }, confirmed.receipt!);
     await sendTicketNews({ main, db, workspace, mailer, pause }, confirmed.news);

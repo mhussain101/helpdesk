@@ -12,6 +12,7 @@ const states = [
 ];
 const sizes = [
   { size: "page", height: "50 px" },
+  { size: "field", height: "44 px" },
   { size: "app", height: "40 px" },
   { size: "small", height: "36 px" },
   { size: "row", height: "32 px" },
