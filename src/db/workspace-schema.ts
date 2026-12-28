@@ -3,7 +3,7 @@
 // `npm run db:generate:workspace` and commit the new file in drizzle-workspace/.
 // Imports here carry their .ts extension: scripts/migrate.mts loads this file with plain Node.
 import { sql, type SQL } from "drizzle-orm";
-import { boolean, check, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { IncomingEmail } from "../lib/mailer.ts";
 
 // Which workspace this database belongs to: exactly one row, written when the database is made. Opening a workspace
@@ -252,6 +252,26 @@ export const ticket = pgTable(
   ],
 );
 
+/** How many CCs a ticket can have (#192, baseline §1k). */
+export const CCS_MAX = 10;
+
+// The people copied on a ticket (#192, "CC" in CONTEXT.md), each a customer and never the ticket's own: a reply goes to them
+// too. Who added or removed one, and when, is in the ticket's history.
+export const ticketCc = pgTable(
+  "ticket_cc",
+  {
+    ticketId: uuid("ticket_id")
+      .notNull()
+      .references(() => ticket.id, { onDelete: "cascade" }),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customer.id),
+    /** The order they are shown in. */
+    seq: integer("seq").generatedAlwaysAsIdentity().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.ticketId, t.customerId] }), index("ticket_cc_customer_id_idx").on(t.customerId)],
+);
+
 /** Who a message is from and for (#87): the customer's own, a public reply to them, or an internal note only staff see. */
 export const MESSAGE_KINDS = ["customer", "reply", "note"] as const;
 
@@ -369,6 +389,10 @@ export const outgoingEmail = pgTable(
       .references(() => heldMessage.id, { onDelete: "set null" }),
     /** The address it was last sent to. */
     to: text("to").notNull(),
+    /** The addresses on its Cc line then (#192). Each counts as one more of the day's emails. */
+    cc: text("cc").array().notNull().default(sql`'{}'`),
+    /** How many of the day's emails were left, when that was too few for it: only in the state "limit". None for one from before #192, and then none were. */
+    left: integer("left"),
     /**
      * The Message-ID we give the email, the same each time it is sent, for matching the customer's answer to it. A mail
      * service that writes its own instead (#188) is matched by serviceId.
@@ -430,8 +454,9 @@ export const ticketEvent = pgTable(
      * another ticket, which it couldn't join (#149); toValue is that one's number, which stays when that ticket is erased.
      * undelivered: a reply couldn't be delivered, which changed the status (#151). Nobody did it: it has no actor.
      * marked_as_spam: deleted by "Mark as spam" (#187), in place of a "deleted" line.
+     * cc_added, cc_removed: a staff member did that (#192); toValue is the ID of the customer who was the CC.
      */
-    kind: text("kind", { enum: ["created", "changed", "deleted", "marked_as_spam", "restored", "let_through", "in_reply_to", "undelivered"] }).notNull(),
+    kind: text("kind", { enum: ["created", "changed", "deleted", "marked_as_spam", "restored", "let_through", "in_reply_to", "undelivered", "cc_added", "cc_removed"] }).notNull(),
     /** A "changed" or "undelivered" line's field, and its value before and after as stored on the ticket: an assignee is a user ID, none is Unassigned; a customer is their ID. */
     field: text("field", { enum: TICKET_FIELDS }),
     fromValue: text("from_value"),

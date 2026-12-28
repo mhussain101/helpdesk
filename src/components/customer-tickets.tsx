@@ -2,13 +2,15 @@
 // page": a table where there's room for its four columns, else a list, each ticket opening from its subject.
 import Link from "next/link";
 import type { TicketStatus } from "@/features/tickets/labels";
-import { StatusBadge } from "./ticket-marks";
+import { CcTag, StatusBadge } from "./ticket-marks";
 
 export type ShownTicket = {
   id: string;
   number: number;
   subject: string;
   status: TicketStatus;
+  /** The customer is only copied in on it (#192). Never beside an open ticket, which lists their own. */
+  cc?: boolean;
   /** As the inbox writes it, and for <time>. */
   updated: { text: string; iso: string };
 };
@@ -22,7 +24,10 @@ export function TicketList({ tickets }: { tickets: ShownTicket[] }) {
       {tickets.map((ticket) => (
         <li key={ticket.id}>
           <Link href={`/inbox/${ticket.id}`} className={`flex min-h-11 flex-col gap-1 rounded-sm py-2.5 hover:bg-selected-row ${focusRing}`}>
-            <span className="truncate text-sm font-semibold text-ink">{ticket.subject}</span>
+            <span className="flex items-center gap-2">
+              <span className="truncate text-sm font-semibold text-ink">{ticket.subject}</span>
+              {ticket.cc && <CcTag />}
+            </span>
             <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <span className="text-[13px] text-muted">
                 #{ticket.number} · <time dateTime={ticket.updated.iso}>{ticket.updated.text}</time>
@@ -64,9 +69,12 @@ export function TicketTable({ tickets, labelledBy }: { tickets: ShownTicket[]; l
             <tr key={ticket.id} className="border-t border-line hover:bg-selected-row">
               <td className={cell}>#{ticket.number}</td>
               <td className={cell}>
-                <Link href={`/inbox/${ticket.id}`} className={`block truncate rounded-sm py-2 font-semibold text-ink hover:text-accent-text ${focusRing}`}>
-                  {ticket.subject}
-                </Link>
+                <div className="flex items-center gap-2">
+                  <Link href={`/inbox/${ticket.id}`} className={`truncate rounded-sm py-2 font-semibold text-ink hover:text-accent-text ${focusRing}`}>
+                    {ticket.subject}
+                  </Link>
+                  {ticket.cc && <CcTag />}
+                </div>
               </td>
               <td className={cell}>
                 <StatusBadge status={ticket.status} />

@@ -4918,3 +4918,112 @@ test("a reply's mark goes from emailed to delivered to undelivered without a rel
   await expect(details(`Couldn't be delivered to ${tom}`)).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
 });
+
+// CCs (#192): the reply box's To / CC row, one email to everyone, and a CC's own bounce.
+test("people are copied in on a ticket and taken off, a reply goes to everyone, and a CC's bounce names their address", { tag: "@TC-192-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(150_000);
+  const now = Date.now();
+  const email = `ccs-${now}@example.com`;
+  const [tom, sam, ana, lee] = ["tom", "sam", "ana", "lee"].map((name) => `${name}-ccs-${now}@example.com`);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email));
+  const sheet = page.getByRole("dialog", { name: "New ticket" });
+  for (const [address, name, subject] of [[sam, "Sam Lee", "Broken lid"], [tom, "Tom Baker", "Where is my parcel"]]) {
+    await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("button", { name: "New ticket" }).first().click();
+    await sheet.getByLabel("Customer email").fill(address);
+    await sheet.getByLabel("Customer name").fill(name);
+    await sheet.getByLabel("Subject").fill(subject);
+    await sheet.getByLabel("Customer's message").fill("It was due on Monday.");
+    await sheet.getByRole("button", { name: "Create ticket" }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByRole("region", { name: subject })).toBeVisible();
+  }
+
+  const ticket = page.getByRole("region", { name: "Where is my parcel" });
+  const composer = ticket.getByRole("form", { name: "Add to this ticket" });
+  const conversation = ticket.getByRole("list", { name: "Conversation" });
+  const chips = composer.getByRole("list", { name: "CCs" }).getByRole("listitem");
+  const field = composer.getByLabel("CC's email");
+  const addCc = composer.getByRole("button", { name: "Add CC", exact: true });
+
+  // No CCs yet, so no word "CC".
+  await expect(composer.getByText("Tom Baker", { exact: true })).toBeVisible();
+  await expect(composer.getByText("CC", { exact: true })).toHaveCount(0);
+
+  // A known customer, with Enter, which doesn't send the reply; the cursor goes back to Add CC.
+  await addCc.click();
+  await field.fill(sam);
+  await expect(composer.getByText("Known customer: Sam Lee")).toBeVisible();
+  await field.press("Enter");
+  await expect(chips).toHaveText(["Sam Lee"]);
+  await expect(addCc).toBeFocused();
+  await expect(conversation).toContainText("Priya Shah added Sam Lee as a CC");
+
+  // Once only; then someone new.
+  await addCc.click();
+  await field.fill(sam);
+  await addCc.click();
+  await expect(composer.getByText("Sam Lee is already a CC")).toBeVisible();
+  await expect(field).toBeFocused();
+  await field.fill(ana);
+  await expect(composer.getByText("New customer: they're added when you add the CC.")).toBeVisible();
+  await addCc.click();
+  await expect(chips).toHaveText(["Sam Lee", ana]);
+
+  // Added and taken off again.
+  await addCc.click();
+  await field.fill(lee);
+  await field.press("Enter");
+  await expect(chips).toHaveCount(3);
+  await composer.getByRole("button", { name: `Remove ${lee} from the CCs` }).click();
+  await expect(chips).toHaveText(["Sam Lee", ana]);
+  await expect(addCc).toBeFocused();
+  await expect(conversation).toContainText(`Priya Shah removed ${lee} from the CCs`);
+
+  // Not on an internal note.
+  await composer.getByRole("radio", { name: "Internal note" }).check();
+  await expect(addCc).toHaveCount(0);
+  await composer.getByRole("radio", { name: "Reply" }).check();
+
+  // One email, to everyone.
+  const toasts = toastsOn(page);
+  await composer.getByLabel("Your reply").fill("It's on its way.");
+  await composer.getByRole("button", { name: "Send reply" }).click();
+  await expect(toasts).toHaveText(`Emailed to ${tom} and 2 CCs`);
+  await expect(conversation.getByRole("button", { name: `Emailed to ${tom}, Emailed to ${sam}, Emailed to ${ana}` })).toBeVisible();
+  const replies = async () => (await readCapturedEmails()).filter((mail) => mail.to === tom);
+  expect(await replies()).toMatchObject([{ cc: [sam, ana], text: expect.stringContaining("It's on its way.") }]);
+
+  // Sam's address fails: the mark and the toast name it, and the ticket is Open again.
+  const context = await browser.newContext();
+  const mail = await context.newPage();
+  await mail.goto("/test-email");
+  await mail.getByLabel("Workspace's address").fill(`${subdomain}@mail.chatnow.help`);
+  await mail.getByLabel("Bounce the last reply on ticket #").fill("3");
+  await mail.getByLabel("Address it can't be delivered to").fill(sam);
+  await mail.getByRole("button", { name: "Bounce" }).click();
+  await expect(mail.getByRole("status")).toContainText(`couldn't be delivered to ${sam}.`);
+  await context.close();
+  await expect(toasts).toHaveText(`Couldn't be delivered to ${sam}`, { timeout: 75_000 });
+  await expect(conversation.getByRole("button", { name: `Emailed to ${tom}, Couldn't be delivered to ${sam}, Emailed to ${ana}` })).toBeVisible();
+  await expect(ticket.getByLabel("Status", { exact: true })).toHaveValue("open");
+
+  // Sam's page has both tickets, and says which one they are only copied in on.
+  await openHere(page, "/customers");
+  await page.getByRole("link", { name: /^Sam Lee/ }).click();
+  const tickets = page.getByRole("table", { name: "Tickets" });
+  await expect(tickets.getByRole("row", { name: /Where is my parcel/ }).getByText("CC", { exact: true })).toBeVisible();
+  await expect(tickets.getByRole("row", { name: /Broken lid/ })).toBeVisible();
+  await expect(tickets.getByRole("row", { name: /Broken lid/ }).getByText("CC", { exact: true })).toHaveCount(0);
+
+  // Suspended, Sam stays a CC and is left off the next reply.
+  await page.getByRole("button", { name: "Suspend customer" }).click();
+  await expect(page.getByRole("button", { name: "Lift suspension" })).toBeVisible();
+  await tickets.getByRole("link", { name: "Where is my parcel" }).click();
+  await expect(chips).toHaveText(["Sam LeeSuspended", ana]);
+  await composer.getByLabel("Your reply").fill("It arrives today.");
+  await composer.getByRole("button", { name: "Send reply" }).click();
+  await expect(toasts).toHaveText(`Emailed to ${tom} and 1 CC`);
+  expect((await replies()).at(-1)).toMatchObject({ cc: [ana], text: expect.stringContaining("It arrives today.") });
+});

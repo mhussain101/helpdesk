@@ -42,6 +42,16 @@ describe("sending", () => {
     });
   });
 
+  it("puts the people copied in on its Cc line (#192)", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => new Response("{}", { status: 200 }));
+    const mailer = resendMailer({ apiKey: "k", from: "f", fetch: fetchMock });
+    await mailer.send({ ...mail, cc: ["b@example.com", "c@example.com"] });
+    await mailer.send(mail);
+    const [copied, plain] = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body));
+    expect(copied).toMatchObject({ to: ["a@example.com"], cc: ["b@example.com", "c@example.com"] });
+    expect(plain).not.toHaveProperty("cc");
+  });
+
   it("counts an email Resend took as sent even when its answer can't be read", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response("not json", { status: 200 }));
     expect(await resendMailer({ apiKey: "k", from: "f", fetch: fetchMock }).send(mail)).toEqual({ id: null });
@@ -120,6 +130,12 @@ describe("sending through Amazon", () => {
         },
       },
     });
+  });
+
+  it("puts the people copied in on its Cc line (#192)", async () => {
+    const { calls, mailer } = amazon(TAKEN);
+    await mailer.send({ ...mail, cc: ["b@example.com", "c@example.com"] });
+    expect(calls[0].body).toMatchObject({ Destination: { ToAddresses: ["a@example.com"], CcAddresses: ["b@example.com", "c@example.com"] } });
   });
 
   it("leaves out a header longer than Amazon takes, rather than lose the email", async () => {

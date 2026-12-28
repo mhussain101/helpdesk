@@ -91,6 +91,22 @@ export async function receiveEmail(deps: ReceivingDeps, email: IncomingEmail, no
   return received;
 }
 
+/** Whether an address (in lower case) is one of this workspace's own: its built-in one, or that of a subdomain it left (#152). */
+export async function isOwnAddress(main: MainDb, { slug, region }: { slug: string; region: string }, address: string, now = new Date()): Promise<boolean> {
+  const subdomain = subdomainOfAddress(address, region);
+  return subdomain !== null && (await helpdeskAt(main, subdomain, now)) === slug;
+}
+
+/** Whether an address (in lower case) is one that a staff member of this workspace signs in with. */
+export async function isStaffAddress(db: Pick<WorkspaceDb, "select">, address: string): Promise<boolean> {
+  const [staff] = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(eq(sql`lower(${user.email})`, address))
+    .limit(1);
+  return staff !== undefined;
+}
+
 /** Why the email is held, the first reason that applies, but for the last two, which take() finds in its transaction: a suspended customer, and too many from its sender. */
 async function reasonOf(
   main: MainDb,
@@ -100,14 +116,8 @@ async function reasonOf(
   now: Date,
 ): Promise<EmailHeldReason | null> {
   if (email.verdict ?? email.automatic) return email.verdict ?? email.automatic;
-  const sentFrom = subdomainOfAddress(from.address, workspace.region);
-  if (sentFrom && (await helpdeskAt(main, sentFrom, now)) === workspace.slug) return "own_address";
-  const [staff] = await db
-    .select({ id: user.id })
-    .from(user)
-    .where(eq(sql`lower(${user.email})`, from.address))
-    .limit(1);
-  return staff ? "staff" : null;
+  if (await isOwnAddress(main, workspace, from.address, now)) return "own_address";
+  return (await isStaffAddress(db, from.address)) ? "staff" : null;
 }
 
 /** What the email becomes, and its receipt, saved together. Mail services deliver an email again when unsure it arrived: it counts once. */

@@ -5,7 +5,9 @@
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { addMessageAction } from "@/features/tickets/actions";
 import { STATUS_LABELS, statusChoices, type TicketStatus } from "@/features/tickets/labels";
-import { DAILY_EMAIL_LIMIT } from "@/features/workspace-mail/daily-limit";
+import { tooFewLeft } from "@/features/workspace-mail/delivery-words";
+import type { ShownCc } from "./cc-chip";
+import { CcRow } from "./cc-row";
 import { alertIcon, Icon, lockIcon } from "./icon";
 import { SelectField, TextAreaField } from "./fields";
 import { Button } from "./ui";
@@ -18,22 +20,24 @@ const kinds = [
 ] as const;
 
 /**
- * threadId: the thread's element; after adding, its newest entry (latest) is scrolled into view. sample: the ticket is the sample customer's, who is never emailed (#142). limitUsed: today's emails are used up (#143), so a reply is saved but not sent. suspended: the customer's name when they are suspended (#185), so a reply is saved but not sent; else null. Give each ticket its own composer (key), so no draft moves to another ticket.
+ * threadId: the thread's element; after adding, its newest entry (latest) is scrolled into view. sample: the ticket is the sample customer's, who is never emailed (#142). emailsLeft: how many of today's emails are left (#143): a reply that needs more, one for the customer and one for each CC (#192), is saved but not sent. customer: what they are called; a reply to a suspended one (#185) is saved but not sent. ccs: the people copied in; null when the ticket can't have any, which hides who a reply goes to. Give each ticket its own composer (key), so no draft moves to another ticket.
  */
 export function Composer({
   id,
   status,
   sample,
-  limitUsed,
-  suspended,
+  emailsLeft,
+  customer,
+  ccs,
   threadId,
   latest,
 }: {
   id: string;
   status: TicketStatus;
   sample: boolean;
-  limitUsed: boolean;
-  suspended: string | null;
+  emailsLeft: number;
+  customer: { name: string; suspended: boolean };
+  ccs: ShownCc[] | null;
   threadId: string;
   latest: string;
 }) {
@@ -56,7 +60,9 @@ export function Composer({
   }, [latest, threadId]);
 
   const note = kind === "note";
-  const warn = !sample && (limitUsed || suspended !== null);
+  // Suspended CCs are left off a reply.
+  const needed = 1 + (ccs ?? []).filter((cc) => !cc.suspended).length;
+  const warning = sample ? null : customer.suspended ? `${customer.name} is suspended, so this reply won't be emailed.` : tooFewLeft(needed, emailsLeft);
   const choices = statusChoices(status);
   // New chosen here, then the ticket left New: back to the default.
   const setTo = choices.includes(chosen) ? chosen : "pending";
@@ -83,8 +89,9 @@ export function Composer({
     });
   };
 
+  // It scrolls once it is taller than the pane: many CCs (#192) on a phone with its keyboard up.
   return (
-    <form onSubmit={add} noValidate aria-label="Add to this ticket" className="flex shrink-0 flex-col gap-2.5 border-t border-line px-4 py-3 md:px-6 md:py-4">
+    <form onSubmit={add} noValidate aria-label="Add to this ticket" className="flex max-h-full shrink-0 flex-col gap-2.5 overflow-y-auto border-t border-line px-4 py-3 md:px-6 md:py-4">
       <fieldset disabled={saving} className="flex self-start rounded-full border-[1.5px] border-field-border p-0.5 max-md:self-stretch">
         <legend className="sr-only">Write a reply or an internal note</legend>
         {kinds.map((choice) => (
@@ -110,6 +117,7 @@ export function Composer({
           </label>
         ))}
       </fieldset>
+      {!note && ccs && <CcRow ticketId={id} customer={customer.name} ccs={ccs} />}
       <TextAreaField
         ref={box}
         label={note ? "Your internal note" : "Your reply"}
@@ -140,18 +148,14 @@ export function Composer({
         </Button>
       </div>
       {/* Only when the reply won't be emailed (owner, 27 Dec 2026, #250). */}
-      {!note && (sample || warn) && (
-        <p className={`flex items-center justify-end gap-1.5 text-[13px] max-md:justify-center ${warn ? "font-semibold text-danger" : "text-muted"}`}>
+      {!note && (sample || warning) && (
+        <p className={`flex items-center justify-end gap-1.5 text-[13px] max-md:justify-center ${warning ? "font-semibold text-danger" : "text-muted"}`}>
           {sample ? (
             "Replies to the sample customer aren't emailed."
           ) : (
             <>
               <Icon path={alertIcon} className="size-3.5 shrink-0" />
-              <span className="min-w-0 [overflow-wrap:anywhere]">
-                {suspended !== null
-                  ? `${suspended} is suspended, so this reply won't be emailed.`
-                  : `Today's limit of ${DAILY_EMAIL_LIMIT} emails is used up. Your reply is saved, and you can send it again tomorrow.`}
-              </span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{warning}</span>
             </>
           )}
         </p>

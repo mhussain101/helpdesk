@@ -7,7 +7,9 @@ import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
 import { claimReplyAgain, sendReply, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
+import { getMainDb } from "@/db/client";
 import { createMailer } from "@/lib/mailer";
+import { addCc, removeCc } from "./ccs";
 import {
   addMessage,
   changeCustomer,
@@ -112,6 +114,28 @@ export async function changeCustomerAction(id: string, to: ChosenCustomer): Prom
   }
   if (result.changed) refresh();
   return {};
+}
+
+/**
+ * Copies someone in on a ticket in the signed-in staff member's own workspace, as them (#192), then redraws the screen, so the
+ * reply box and the history show it. An address refused in place comes back as its error. The sample ticket, or another
+ * workspace's, is a bad request: it is refused and nothing changes. A ticket deleted meanwhile is refused as in changeTicketAction.
+ */
+export async function addCcAction(id: string, email: string): Promise<{ error?: string }> {
+  const { db, staff, workspace } = await requireWorkspace();
+  const result = await addCc({ main: await getMainDb(), db, workspace }, { staffId: staff.id }, String(id), String(email));
+  if (!result.ok && "error" in result) return { error: result.error };
+  if (!result.ok && result.status !== 410) throw new Error(`Bad request (${result.status}): nobody can be copied in on ticket ${id}.`);
+  refresh();
+  return {};
+}
+
+/** Takes a CC off a ticket (#192), as addCcAction adds one. */
+export async function removeCcAction(id: string, customerId: string): Promise<void> {
+  const { db, staff } = await requireWorkspace();
+  const result = await removeCc(db, { staffId: staff.id }, String(id), String(customerId));
+  if (!result.ok && result.status !== 410) throw new Error(`Bad request (${result.status}): that CC can't be removed from ticket ${id}.`);
+  refresh();
 }
 
 /**

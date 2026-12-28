@@ -12,11 +12,11 @@ import type { DeliveredEmail, UndeliveredEmail } from "@/lib/mailer";
 import { workspaceWithAddress, type ReceivingDeps } from "./receiving";
 
 /**
- * The workspace whose email it was, and the address it was for. again: it was known to have bounced, and nothing that shows
+ * The workspace whose email it was, the address it was for, and each that failed. again: it was known to have bounced, and nothing that shows
  * changed. news: to email staff now (sendTicketNews, #154), or null when it was known, wasn't a reply, or its ticket is
  * deleted.
  */
-export type Bounced = { workspace: { id: string; name: string; region: string }; db: WorkspaceDb; to: string; again: boolean; news: TicketNews | null };
+export type Bounced = { workspace: { id: string; name: string; region: string }; db: WorkspaceDb; to: string; failed: string[]; again: boolean; news: TicketNews | null };
 
 /** Which email of ours the mail service's news is about, and its workspace. */
 type About = Pick<Bounced, "workspace" | "db"> & { email: typeof outgoingEmail.$inferSelect };
@@ -58,32 +58,33 @@ export async function receiveBounce(deps: ReceivingDeps, news: UndeliveredEmail)
     const undelivered = ticketId && (await reopenUndelivered(tx, ticketId));
     return { again: false, news: ticketId && undelivered ? { kind: "undelivered", ticketId, emailId: email.id, ...undelivered } : null };
   });
-  return { workspace, db, to: email.to, ...outcome };
+  return { workspace, db, to: email.to, failed: news.failed, ...outcome };
 }
 
 /** The last reply emailed on ticket #number, in the workspace with this address, as the mail service's news names it. */
-async function lastReply(deps: ReceivingDeps, address: string, number: number): Promise<{ serviceId: string; from: string; to: string } | null> {
+async function lastReply(deps: ReceivingDeps, address: string, number: number): Promise<{ serviceId: string; from: string; to: string; cc: string[] } | null> {
   const found = await workspaceWithAddress(deps, address);
   if (!found) return null;
   const { db } = found;
   const [last] = await db
-    .select({ serviceId: outgoingEmail.serviceId, to: outgoingEmail.to })
+    .select({ serviceId: outgoingEmail.serviceId, to: outgoingEmail.to, cc: outgoingEmail.cc })
     .from(outgoingEmail)
     .innerJoin(ticket, eq(outgoingEmail.ticketId, ticket.id))
     .where(and(eq(ticket.number, number), eq(outgoingEmail.kind, "reply"), inArray(outgoingEmail.state, ["sent", "bounced"]), isNotNull(outgoingEmail.serviceId)))
     .orderBy(desc(outgoingEmail.createdAt))
     .limit(1);
-  return last?.serviceId ? { serviceId: last.serviceId, from: address, to: last.to } : null;
+  return last?.serviceId ? { serviceId: last.serviceId, from: address, to: last.to, cc: last.cc } : null;
 }
 
-/** For the test page: what receiveBounce does when the mail service says that the last reply on this ticket couldn't be delivered. Null when there is none. */
-export async function bounceLastReply(deps: ReceivingDeps, address: string, number: number): Promise<Bounced | null> {
+/** For the test page: what receiveBounce does when the mail service says that the last reply on this ticket couldn't be delivered to this address, one it was sent to (#192), or else the customer's. Null when there is none. */
+export async function bounceLastReply(deps: ReceivingDeps, address: string, number: number, failed?: string): Promise<Bounced | null> {
   const last = await lastReply(deps, address, number);
-  return last && receiveBounce(deps, { ...last, failed: [last.to] });
+  if (!last || (failed && ![last.to, ...last.cc].includes(failed))) return null;
+  return receiveBounce(deps, { ...last, failed: [failed || last.to] });
 }
 
-/** The same, for receiveDelivery. */
+/** The same, for receiveDelivery: to everyone it was sent to. */
 export async function deliverLastReply(deps: ReceivingDeps, address: string, number: number) {
   const last = await lastReply(deps, address, number);
-  return last && receiveDelivery(deps, { ...last, delivered: [last.to] });
+  return last && receiveDelivery(deps, { ...last, delivered: [last.to, ...last.cc] });
 }

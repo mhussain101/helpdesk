@@ -1,5 +1,6 @@
 "use client";
 // The parts of /components (#224) that only show something: badges and icons, messages, and layout.
+import { CcChip } from "@/components/cc-chip";
 import { CopyButton } from "@/components/copy-button";
 import { DeliveryMark } from "@/components/delivery-mark";
 import { ToastCard } from "@/components/delivery-news";
@@ -18,7 +19,7 @@ import {
 import { ListMenu } from "@/components/list-menu";
 import { Logo } from "@/components/logo";
 import { ReadOnlyValue } from "@/components/read-only-value";
-import { PriorityMark, StatusBadge } from "@/components/ticket-marks";
+import { CcTag, PriorityMark, StatusBadge } from "@/components/ticket-marks";
 import { Button, Card, Notice, PageBanner, Pill } from "@/components/ui";
 import { PRIORITY_LABELS, STATUS_LABELS } from "@/features/tickets/labels";
 import { ComponentSamples, Sample, SampleSection } from "./samples";
@@ -29,9 +30,10 @@ const deliveries = [
   ["Emailed", { state: "sent", to: TOM, delivered: [], failed: [] }],
   ["Delivered", { state: "sent", to: TOM, delivered: [TOM], failed: [] }],
   ["Couldn't be delivered", { state: "bounced", to: TOM, delivered: [], failed: [TOM] }],
-  ["Several people", { state: "bounced", to: TOM, delivered: [TOM], failed: ["sam@example.com"] }],
+  ["Several people", { state: "bounced", to: TOM, cc: ["sam@example.com"], delivered: [TOM], failed: ["sam@example.com"] }],
   ["Not sent", { state: "failed", to: TOM, delivered: [], failed: [] }],
   ["Not sent, limit used up", { state: "limit", to: TOM, delivered: [], failed: [] }],
+  ["Not sent, too few left", { state: "limit", to: TOM, cc: ["sam@example.com"], left: 1, delivered: [], failed: [] }],
   ["Customer suspended", { state: "suspended", to: TOM, delivered: [], failed: [] }],
   ["Not emailed", null],
 ] as const;
@@ -64,7 +66,7 @@ export function BadgeSamples() {
         {deliveries.map(([caption, delivery]) => (
           <Sample key={caption} caption={caption}>
             <div className="relative flex">
-              <DeliveryMark delivery={delivery && { ...delivery, attempt: 1, delivered: [...delivery.delivered], failed: [...delivery.failed] }} />
+              <DeliveryMark delivery={delivery && { left: null, ...delivery, attempt: 1, cc: "cc" in delivery ? [...delivery.cc] : [], delivered: [...delivery.delivered], failed: [...delivery.failed] }} />
             </div>
           </Sample>
         ))}
@@ -77,6 +79,22 @@ export function BadgeSamples() {
             </div>
           </Sample>
         ))}
+      </ComponentSamples>
+      <ComponentSamples name="CcChip">
+        {[false, true].map((suspended) => (
+          <Sample key={String(suspended)} caption={suspended ? "Suspended" : "Normal"}>
+            <ul>
+              <CcChip cc={{ id: "sam", name: "Sam Lee", suspended }} onRemove={() => {}} />
+            </ul>
+          </Sample>
+        ))}
+      </ComponentSamples>
+      <ComponentSamples name="CcTag">
+        <Sample caption="Normal">
+          <div>
+            <CcTag />
+          </div>
+        </Sample>
       </ComponentSamples>
       <ComponentSamples name="Icon">
         {Object.entries(icons).map(([name, path]) => (

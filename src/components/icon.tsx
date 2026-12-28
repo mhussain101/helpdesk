@@ -15,6 +15,10 @@ export const alertIcon = "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7.5v5.5M12 16.
 const envelopeIcon = "M4 6h16v12H4zM4 7l8 6 8-6";
 export const crossedEnvelopeIcon = `${envelopeIcon}M3 3l18 18`;
 
+/** Adding and removing a CC (#192). */
+export const plusIcon = "M12 5v14M5 12h14";
+export const crossIcon = "M7 7l10 10M17 7L7 17";
+
 /** A line icon drawn as on the app-layout canvas: one 24 px path, in the text colour, hidden from screen readers. */
 export function Icon({ path, className = "size-5.5" }: { path: string; className?: string }) {
   return (

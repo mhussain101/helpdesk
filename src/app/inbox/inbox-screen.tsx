@@ -44,6 +44,7 @@ import { messageParts } from "@/features/tickets/message-text";
 import { SAMPLE_SHEET_COOKIE } from "@/features/tickets/sample-sheet";
 import {
   canBeSpam,
+  canHaveCcs,
   deletedTicket,
   getTicket,
   inboxList,
@@ -244,7 +245,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
         ) : openCustomer ? (
           <CustomerPage customer={openCustomer} inWorkspace={inWorkspace} staff={staff} back={{ label: "Back to inbox", href: inboxHref(view) }} />
         ) : open && panel ? (
-          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} limitUsed={emailsUsed >= DAILY_EMAIL_LIMIT} maySpam={isOwner(you) && canBeSpam(open, open.customer)} back={backToInbox} ticketHref={(ticketId) => listHref({}, ticketId)} />
+          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} emailsLeft={Math.max(0, DAILY_EMAIL_LIMIT - emailsUsed)} maySpam={isOwner(you) && canBeSpam(open, open.customer)} back={backToInbox} ticketHref={(ticketId) => listHref({}, ticketId)} />
         ) : (
           <EmptyState title={held && !deleted ? "No message open." : "No ticket open."}>Choose one from the list.</EmptyState>
         )}
@@ -404,7 +405,7 @@ function TicketPage({
   names,
   authors,
   timezone,
-  limitUsed,
+  emailsLeft,
   maySpam,
   back,
   ticketHref,
@@ -417,8 +418,8 @@ function TicketPage({
   /** Who did something: none is "ChatNow". */
   authors: Names;
   timezone: string;
-  /** Today's emails to customers are used up (#143). */
-  limitUsed: boolean;
+  /** How many of today's emails to customers are left (#143). */
+  emailsLeft: number;
   /** Whether the ticket can be marked as spam here (#187). */
   maySpam: boolean;
   /** "Back to inbox". */
@@ -471,8 +472,9 @@ function TicketPage({
         id={ticket.id}
         status={ticket.status}
         sample={isSampleCustomer(ticket.customer.email)}
-        limitUsed={limitUsed}
-        suspended={panel.customer.suspended ? panel.customer.name : null}
+        emailsLeft={emailsLeft}
+        customer={panel.customer}
+        ccs={canHaveCcs(ticket, ticket.customer) ? ticket.ccs.map((cc) => ({ id: cc.id, name: customerName(cc), suspended: cc.suspended })) : null}
         threadId="conversation"
         latest={ticket.thread.at(-1)!.id}
       />
@@ -547,6 +549,7 @@ function Message({
  * status from **New** to **Pending**", and the same for priority, assignee, subject and customer. A customer's emailed reply
  * (#149): "**Tom Baker** replied, so status changed from **Pending** to **Open**"; and on the new ticket of one that
  * couldn't join the ticket it answered, "**Sam Lee** sent this in reply to ticket **#101**", a link while that ticket exists.
+ * A CC (#192): "**Priya Shah** added **Sam Lee** as a CC" or "… removed **Sam Lee** from the CCs".
  * A bounce (#151): "A reply couldn't be delivered, so status changed from **Pending** to **Open**".
  */
 function HistoryLine({
@@ -589,6 +592,18 @@ function HistoryLine({
   const actor = <span className="font-semibold text-ink">{customer ?? authors(entry.actorId)}</span>;
   if (entry.kind === "let_through") return <>{actor} made the ticket from a held message</>;
   if (entry.kind === "marked_as_spam") return <>{actor} marked the ticket as spam</>;
+  if (entry.kind === "cc_added" || entry.kind === "cc_removed") {
+    const cc = <span className="font-semibold text-ink">{entry.cc}</span>;
+    return entry.kind === "cc_added" ? (
+      <>
+        {actor} added {cc} as a CC
+      </>
+    ) : (
+      <>
+        {actor} removed {cc} from the CCs
+      </>
+    );
+  }
   if (entry.kind !== "changed") {
     return (
       <>

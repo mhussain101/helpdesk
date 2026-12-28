@@ -8,6 +8,8 @@ import { createServiceMailer } from "./mail-service";
 
 export type Mail = {
   to: string;
+  /** The addresses on its Cc line (#192), when it has one. */
+  cc?: string[];
   subject: string;
   text: string;
   html: string;

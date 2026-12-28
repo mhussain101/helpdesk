@@ -74,13 +74,14 @@ async function write(
   { number, subject }: { number: number; subject: string },
 ): Promise<{ key: string; subject: string; parts: Part[] } | null> {
   if (news.kind === "undelivered") {
-    const [email] = await db.select({ to: outgoingEmail.to }).from(outgoingEmail).where(eq(outgoingEmail.id, news.emailId));
+    const [email] = await db.select({ to: outgoingEmail.to, failed: outgoingEmail.failed }).from(outgoingEmail).where(eq(outgoingEmail.id, news.emailId));
     if (!email) return null;
+    const failed = new Intl.ListFormat("en-GB").format(email.failed.length > 0 ? email.failed : [email.to]);
     return {
       key: `undelivered/${news.emailId}`,
       subject: `Your reply on #${number} couldn't be delivered`,
       parts: [
-        `Your reply on #${number}, "${oneLine(subject)}", couldn't be delivered to ${email.to}. Check the address is right.` +
+        `Your reply on #${number}, "${oneLine(subject)}", couldn't be delivered to ${failed}. Check the address is right.` +
           (news.reopened ? " The ticket is Open again." : ""),
       ],
     };
