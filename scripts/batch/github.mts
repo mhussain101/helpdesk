@@ -1,0 +1,268 @@
+// What the batch automation asks of GitHub, over its API with the workflow's own token. Tests use the stand-in in
+// tick.test.mts. Nothing done with this token starts another workflow, except dispatch(): so whoever makes or changes a
+// branch here also dispatches its CI and review.
+import type { Finding, Result } from "./rules.mts";
+import type { ChangedFile } from "./risk.mts";
+
+export type Pull = {
+  number: number;
+  title: string;
+  body: string;
+  url: string;
+  draft: boolean;
+  open: boolean;
+  mergedAt: Date | null;
+  mergeCommit: string | null;
+  head: string;
+  sha: string;
+  base: string;
+  labels: string[];
+  /** Opened by this automation, not a person. */
+  automatic: boolean;
+};
+export type Run = { id: number; result: Result; attempt: number };
+export type Comment = { id: number; body: string };
+
+export interface GitHub {
+  /** Open PRs from this repository's own branches. Those from forks are never touched. */
+  openPulls(): Promise<Pull[]>;
+  /** Merged and closed PRs into `base`. */
+  closedPulls(base: string): Promise<Pull[]>;
+  /** Batch PRs into main, newest first. */
+  batches(): Promise<Pull[]>;
+  /** With `otherThan`, waits a little for its newest commit to be another one. */
+  pull(number: number, options?: { otherThan?: string }): Promise<Pull & { conflicts: boolean }>;
+  files(number: number): Promise<ChangedFile[]>;
+  /** Whether a person, not this automation, ever put this label on the PR. */
+  labelledByPerson(number: number, label: string): Promise<boolean>;
+  setLabels(number: number, add: string[], remove: string[]): Promise<void>;
+  /** The "checks" check on this commit. */
+  checks(sha: string): Promise<Result>;
+  /** The "review verdict" status on this commit. */
+  verdict(sha: string): Promise<Result>;
+  setVerdict(sha: string, passed: boolean, description: string, url: string): Promise<void>;
+  /** Posts the review's findings, each on its line where GitHub allows it. */
+  postFindings(number: number, sha: string, findings: Finding[]): Promise<void>;
+  /** Unresolved comments by people, or changes they asked for. */
+  openComments(number: number): Promise<boolean>;
+  comments(number: number): Promise<Comment[]>;
+  comment(number: number, body: string): Promise<void>;
+  editComment(id: number, body: string): Promise<void>;
+  /** Squash-merges if `sha` is still the newest commit. Says why not, or null when it merged. */
+  merge(pull: Pull): Promise<string | null>;
+  edit(number: number, change: { body?: string; base?: string; state?: "closed" }): Promise<void>;
+  markReady(number: number): Promise<void>;
+  createPull(pull: { title: string; body: string; head: string; base: string; draft?: boolean }): Promise<Pull>;
+  /** A new branch holding main plus one empty commit. */
+  startBranch(branch: string, message: string): Promise<void>;
+  /** The newest CI run on this commit that ran its jobs. */
+  ciRun(sha: string): Promise<Run | null>;
+  rerunFailed(run: number): Promise<void>;
+  /** The logs of the run's failed jobs, "checks" aside. */
+  failedLogs(run: number): Promise<string[]>;
+  dispatch(workflow: string, inputs?: Record<string, string>, ref?: string): Promise<void>;
+  /** Whether a run of this workflow whose name has `name` in it is waiting or going. */
+  isRunning(workflow: string, name: string): Promise<boolean>;
+  fileAt(path: string, ref: string): Promise<string>;
+}
+
+type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- GitHub's answers
+
+const BOT = "github-actions[bot]";
+/** GitHub Actions' own app: a check of the same name from anywhere else doesn't count. */
+const ACTIONS_APP = 15368;
+
+function resultOf(status: string, conclusion: string | null): Result {
+  if (status !== "completed") return "running";
+  return conclusion === "success" ? "passed" : "failed";
+}
+
+export function connect(options: { repo: string; token: string; api?: string; fetch?: typeof fetch; retryMs?: number }): GitHub {
+  const { repo, token, api = "https://api.github.com", fetch: get = fetch, retryMs = 2000 } = options;
+
+  async function send(method: string, path: string, body?: unknown): Promise<Response> {
+    const response = await get(path.startsWith("http") ? path : `${api}/${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(60_000),
+    });
+    return response;
+  }
+  async function call(method: string, path: string, body?: unknown): Promise<Json> {
+    const response = await send(method, `repos/${repo}/${path}`, body);
+    const text = await response.text();
+    if (!response.ok) throw new Error(`GitHub answered ${response.status} to ${method} ${path}: ${text.slice(0, 500)}`);
+    return text ? JSON.parse(text) : null;
+  }
+  /** Every page of a list. `key` names the list when it is inside an object. */
+  async function all(path: string, key?: string): Promise<Json[]> {
+    const items: Json[] = [];
+    for (let page = 1; ; page++) {
+      const answer = await call("GET", `${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`);
+      const list = key ? answer[key] : answer;
+      items.push(...list);
+      if (list.length < 100) return items;
+    }
+  }
+  async function graphql(query: string, variables: Record<string, unknown>): Promise<Json> {
+    const response = await send("POST", "graphql", { query, variables });
+    const answer: Json = await response.json();
+    if (!response.ok || answer.errors) throw new Error(`GitHub's GraphQL API: ${JSON.stringify(answer.errors ?? answer).slice(0, 500)}`);
+    return answer.data;
+  }
+
+  const own = (raw: Json) => raw.head.repo?.full_name === repo;
+  const toPull = (raw: Json): Pull => ({
+    number: raw.number,
+    title: raw.title,
+    body: raw.body ?? "",
+    url: raw.html_url,
+    draft: raw.draft,
+    open: raw.state === "open",
+    mergedAt: raw.merged_at ? new Date(raw.merged_at) : null,
+    mergeCommit: raw.merged_at ? raw.merge_commit_sha : null,
+    head: raw.head.ref,
+    sha: raw.head.sha,
+    base: raw.base.ref,
+    labels: raw.labels.map((label: Json) => label.name),
+    automatic: raw.user?.login === BOT,
+  });
+
+  return {
+    openPulls: async () => (await all("pulls?state=open&sort=created&direction=asc")).filter(own).map(toPull),
+    closedPulls: async (base) =>
+      (await all(`pulls?state=closed&base=${encodeURIComponent(base)}&sort=created&direction=asc`)).filter(own).map(toPull),
+    // The newest 100 PRs into main are plenty: only batches go there.
+    batches: async () =>
+      ((await call("GET", "pulls?state=all&base=main&sort=created&direction=desc&per_page=100")) as Json[])
+        .filter((raw) => own(raw) && raw.head.ref.startsWith("batch/"))
+        .map(toPull),
+    async pull(number, { otherThan } = {}) {
+      let raw = await call("GET", `pulls/${number}`);
+      const isOld = () => raw.state === "open" && raw.head.sha === otherThan;
+      // GitHub works out conflicts only when asked, and says null until it has.
+      for (let tries = 0; ((raw.mergeable === null && raw.state === "open") || isOld()) && tries < 10; tries++) {
+        await new Promise((done) => setTimeout(done, retryMs));
+        raw = await call("GET", `pulls/${number}`);
+      }
+      if (isOld()) throw new Error(`PR ${number} still doesn't show what merged into it. The next run carries on.`);
+      return { ...toPull(raw), conflicts: raw.mergeable === false };
+    },
+    files: async (number) =>
+      (await all(`pulls/${number}/files`)).map((raw) => ({
+        path: raw.filename, previousPath: raw.previous_filename, patch: raw.patch, changes: raw.changes,
+      })),
+    labelledByPerson: async (number, label) =>
+      (await all(`issues/${number}/events`)).some((e) => e.event === "labeled" && e.label?.name === label && e.actor?.login !== BOT),
+    async setLabels(number, add, remove) {
+      if (add.length > 0) await call("POST", `issues/${number}/labels`, { labels: add });
+      for (const label of remove) await call("DELETE", `issues/${number}/labels/${encodeURIComponent(label)}`);
+    },
+    async checks(sha) {
+      const runs = (await all(`commits/${sha}/check-runs?check_name=checks&filter=all`, "check_runs"))
+        .filter((run) => run.app?.id === ACTIONS_APP)
+        .sort((a, b) => b.id - a.id);
+      return runs[0] ? resultOf(runs[0].status, runs[0].conclusion) : "none";
+    },
+    async verdict(sha) {
+      // Newest first.
+      const status = (await all(`commits/${sha}/statuses`)).find((s) => s.context === "review verdict" && s.creator?.login === BOT);
+      if (!status) return "none";
+      return status.state === "success" ? "passed" : status.state === "pending" ? "running" : "failed";
+    },
+    setVerdict: async (sha, passed, description, url) =>
+      void (await call("POST", `statuses/${sha}`, {
+        state: passed ? "success" : "failure", context: "review verdict", description: description.slice(0, 140), target_url: url,
+      })),
+    async postFindings(number, sha, findings) {
+      const say = (f: Finding) => `\`${f.file}${f.line ? `:${f.line}` : ""}\`: ${f.problem}`;
+      const comments = findings.filter((f) => f.line).map((f) => ({ path: f.file, line: f.line, side: "RIGHT", body: f.problem }));
+      const rest = findings.filter((f) => !f.line);
+      const body = (list: Finding[]) => ["Code review: fix these before it merges.", ...list.map((f) => `- ${say(f)}`)].join("\n");
+      const response = await send("POST", `repos/${repo}/pulls/${number}/reviews`, { commit_id: sha, event: "COMMENT", body: body(rest), comments });
+      // 422: a line outside the diff, which GitHub takes no comment on.
+      if (response.status === 422) await call("POST", `pulls/${number}/reviews`, { commit_id: sha, event: "COMMENT", body: body(findings) });
+      else if (!response.ok) throw new Error(`GitHub answered ${response.status} to the review: ${await response.text()}`);
+    },
+    async openComments(number) {
+      const [owner, name] = repo.split("/");
+      const { repository } = await graphql(
+        `query ($owner: String!, $name: String!, $number: Int!) {
+          repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+            reviewDecision
+            latestReviews(first: 50) { nodes { state } }
+            reviewThreads(first: 100) { totalCount nodes { isResolved comments(first: 1) { nodes { author { __typename } } } } }
+          } }
+        }`,
+        { owner, name, number },
+      );
+      const { latestReviews, reviewThreads } = repository.pullRequest;
+      return (
+        latestReviews.nodes.some((review: Json) => review.state === "CHANGES_REQUESTED") ||
+        reviewThreads.totalCount > 100 ||
+        // The review's own findings are in its verdict: it says pass once they are dealt with.
+        reviewThreads.nodes.some((t: Json) => !t.isResolved && t.comments.nodes[0]?.author?.__typename !== "Bot")
+      );
+    },
+    comments: async (number) =>
+      (await all(`issues/${number}/comments`)).filter((c) => c.user?.login === BOT).map((c) => ({ id: c.id, body: c.body ?? "" })),
+    comment: async (number, body) => void (await call("POST", `issues/${number}/comments`, { body })),
+    editComment: async (id, body) => void (await call("PATCH", `issues/comments/${id}`, { body })),
+    async merge({ number, sha, title }) {
+      // The test sheet finds a case's PR by the "(#31)" its commit's title ends with (scripts/test-scripts/git.mts).
+      const change = { merge_method: "squash", sha, commit_title: `${title} (#${number})` };
+      const response = await send("PUT", `repos/${repo}/pulls/${number}/merge`, change);
+      if (response.ok) return null;
+      // 405: not mergeable. 409: a newer commit. 403 and 422: a rule refuses it. Anything else is ours to see.
+      const { message = "" } = (await response.json().catch(() => ({}))) as { message?: string };
+      if ([403, 405, 409, 422].includes(response.status)) return message || `GitHub answered ${response.status}`;
+      throw new Error(`GitHub answered ${response.status} to merging PR ${number}: ${message}`);
+    },
+    edit: async (number, change) => void (await call("PATCH", `pulls/${number}`, change)),
+    async markReady(number) {
+      const { node_id } = await call("GET", `pulls/${number}`);
+      await graphql(`mutation ($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { clientMutationId } }`, { id: node_id });
+    },
+    createPull: async (pull) => toPull(await call("POST", "pulls", pull)),
+    async startBranch(branch, message) {
+      const main = await call("GET", "commits/main");
+      const commit = await call("POST", "git/commits", { message, tree: main.commit.tree.sha, parents: [main.sha] });
+      const response = await send("POST", `repos/${repo}/git/refs`, { ref: `refs/heads/${branch}`, sha: commit.sha });
+      if (response.ok) return;
+      const text = await response.text();
+      // Made by an earlier run that stopped before opening the PR.
+      if (response.status !== 422 || !text.includes("already exists")) throw new Error(`Can't create ${branch}: ${response.status} ${text}`);
+    },
+    async ciRun(sha) {
+      // A draft's run skips every job, and one GitHub wants approved never started.
+      const runs = (await all(`actions/workflows/ci.yml/runs?head_sha=${sha}`, "workflow_runs"))
+        .filter((run) => !["skipped", "cancelled", "action_required"].includes(run.conclusion) && run.status !== "action_required")
+        .sort((a, b) => b.id - a.id);
+      const run = runs[0];
+      return run ? { id: run.id, result: resultOf(run.status, run.conclusion), attempt: run.run_attempt } : null;
+    },
+    rerunFailed: async (run) => void (await call("POST", `actions/runs/${run}/rerun-failed-jobs`)),
+    async failedLogs(run) {
+      const jobs = (await all(`actions/runs/${run}/jobs?filter=latest`, "jobs")).filter((job) => job.conclusion === "failure" && job.name !== "checks");
+      return Promise.all(
+        jobs.map(async ({ id }) => {
+          const response = await send("GET", `repos/${repo}/actions/jobs/${id}/logs`);
+          if (!response.ok) throw new Error(`GitHub answered ${response.status} to the log of job ${id}`);
+          return response.text();
+        }),
+      );
+    },
+    dispatch: async (workflow, inputs = {}, ref = "main") => void (await call("POST", `actions/workflows/${workflow}/dispatches`, { ref, inputs })),
+    isRunning: async (workflow, name) =>
+      ((await call("GET", `actions/workflows/${workflow}/runs?per_page=30`)).workflow_runs as Json[]).some(
+        (run) => run.status !== "completed" && run.display_title.includes(name),
+      ),
+    async fileAt(path, ref) {
+      const response = await send("GET", `repos/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`);
+      if (response.status === 404) return "";
+      if (!response.ok) throw new Error(`GitHub answered ${response.status} to ${path} on ${ref}`);
+      return Buffer.from(((await response.json()) as { content: string }).content, "base64").toString("utf8");
+    },
+  };
+}

@@ -2,11 +2,16 @@
 // The composer (#87, docs/DESIGN.md "The open ticket"), pinned under the thread: Reply or Internal note, the text box,
 // and the one button that sends. The two can't be confused (WS-03): each has its own icon, words and button, and a
 // note turns the box the note colour. A reply also sets a status; a note has no status menu. Switching keeps the text.
+// Files (#195, #197) stay when it switches too, as the text does (owner, 28 Dec 2026). A reply's go to the customer: over 20 MB as links, which a line says.
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { addMessageAction } from "@/features/tickets/actions";
+import { goAsLinks, linksNotice } from "@/features/files/file-rules";
 import { STATUS_LABELS, statusChoices, type TicketStatus } from "@/features/tickets/labels";
-import { DAILY_EMAIL_LIMIT } from "@/features/workspace-mail/daily-limit";
-import { alertIcon, Icon, lockIcon } from "./icon";
+import { tooFewLeft } from "@/features/workspace-mail/delivery-words";
+import { AttachButton, AttachedFiles, useAttachments, useFileDrop } from "./attachments";
+import type { ShownCc } from "./cc-chip";
+import { CcRow } from "./cc-row";
+import { alertIcon, Icon, infoIcon, lockIcon } from "./icon";
 import { SelectField, TextAreaField } from "./fields";
 import { Button } from "./ui";
 
@@ -18,22 +23,24 @@ const kinds = [
 ] as const;
 
 /**
- * threadId: the thread's element; after adding, its newest entry (latest) is scrolled into view. sample: the ticket is the sample customer's, who is never emailed (#142). limitUsed: today's emails are used up (#143), so a reply is saved but not sent. suspended: the customer's name when they are suspended (#185), so a reply is saved but not sent; else null. Give each ticket its own composer (key), so no draft moves to another ticket.
+ * threadId: the thread's element; after adding, its newest entry (latest) is scrolled into view. sample: the ticket is the sample customer's, who is never emailed (#142). emailsLeft: how many of today's emails are left (#143): a reply that needs more, one for the customer and one for each CC (#192), is saved but not sent. customer: what they are called; a reply to a suspended one (#185) is saved but not sent. ccs: the people copied in; null when the ticket can't have any, which hides who a reply goes to. Give each ticket its own composer (key), so no draft moves to another ticket.
  */
 export function Composer({
   id,
   status,
   sample,
-  limitUsed,
-  suspended,
+  emailsLeft,
+  customer,
+  ccs,
   threadId,
   latest,
 }: {
   id: string;
   status: TicketStatus;
   sample: boolean;
-  limitUsed: boolean;
-  suspended: string | null;
+  emailsLeft: number;
+  customer: { name: string; suspended: boolean };
+  ccs: ShownCc[] | null;
   threadId: string;
   latest: string;
 }) {
@@ -46,6 +53,8 @@ export function Composer({
   const sending = useRef(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const added = useRef(false);
+  const attachButton = useRef<HTMLButtonElement>(null);
+  const attachments = useAttachments();
   const fieldId = useId();
   useKeyboardRoom();
 
@@ -56,7 +65,12 @@ export function Composer({
   }, [latest, threadId]);
 
   const note = kind === "note";
-  const warn = !sample && (limitUsed || suspended !== null);
+  const drop = useFileDrop(attachments, saving);
+  // Suspended CCs are left off a reply.
+  const copied = (ccs ?? []).filter((cc) => !cc.suspended).length;
+  const warning = sample ? null : customer.suspended ? `${customer.name} is suspended, so this reply won't be emailed.` : tooFewLeft(1 + copied, emailsLeft);
+  // Not for a customer who is emailed nothing.
+  const asLinks = !note && !sample && !customer.suspended && goAsLinks(attachments.files);
   const choices = statusChoices(status);
   // New chosen here, then the ticket left New: back to the default.
   const setTo = choices.includes(chosen) ? chosen : "pending";
@@ -67,7 +81,15 @@ export function Composer({
     sending.current = true;
     startSaving(async () => {
       try {
-        const result = await addMessageAction(id, note ? { kind, body: text } : { kind, body: text, status: setTo });
+        // With no text it is refused whatever its files, so that needn't wait for them.
+        const files = text.trim() ? await attachments.ready() : [];
+        if (!files) return;
+        const result = await addMessageAction(id, note ? { kind, body: text } : { kind, body: text, status: setTo }, files);
+        if (result.fileErrors) {
+          setError(undefined);
+          attachments.refuse(result.fileErrors);
+          return;
+        }
         if (result.error) {
           setError(result.error);
           box.current?.focus();
@@ -76,6 +98,7 @@ export function Composer({
         added.current = true;
         setError(undefined);
         setText("");
+        attachments.clear();
         setChosen("pending");
       } finally {
         sending.current = false;
@@ -83,8 +106,9 @@ export function Composer({
     });
   };
 
+  // It scrolls once it is taller than the pane: many CCs (#192) on a phone with its keyboard up.
   return (
-    <form onSubmit={add} noValidate aria-label="Add to this ticket" className="flex shrink-0 flex-col gap-2.5 border-t border-line px-4 py-3 md:px-6 md:py-4">
+    <form onSubmit={add} {...drop.form} noValidate aria-label="Add to this ticket" className="relative flex max-h-full shrink-0 flex-col gap-2.5 overflow-y-auto border-t border-line px-4 py-3 md:px-6 md:py-4">
       <fieldset disabled={saving} className="flex self-start rounded-full border-[1.5px] border-field-border p-0.5 max-md:self-stretch">
         <legend className="sr-only">Write a reply or an internal note</legend>
         {kinds.map((choice) => (
@@ -110,6 +134,7 @@ export function Composer({
           </label>
         ))}
       </fieldset>
+      {!note && ccs && <CcRow ticketId={id} customer={customer.name} ccs={ccs} />}
       <TextAreaField
         ref={box}
         label={note ? "Your internal note" : "Your reply"}
@@ -120,8 +145,21 @@ export function Composer({
         readOnly={saving}
         onChange={(event) => setText(event.currentTarget.value)}
         error={error}
+        dropping={drop.dropping}
+        onPaste={drop.paste}
       />
+      <AttachedFiles attachments={attachments} button={attachButton} saving={saving} />
+      {/* Always here, so that a screen reader hears it as it comes. */}
+      <div role="status" className={asLinks ? "" : "sr-only"}>
+        {asLinks && (
+          <p className="flex items-start gap-1.5 text-[13px] text-muted">
+            <Icon path={infoIcon} className="mt-0.5 size-3.5 shrink-0" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{linksNotice(customer.name, copied)}</span>
+          </p>
+        )}
+      </div>
       <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2.5">
+        <AttachButton attachments={attachments} button={attachButton} saving={saving} className="-ml-2 mr-auto" />
         {!note && (
           <SelectField
             label="Then set status to"
@@ -140,18 +178,14 @@ export function Composer({
         </Button>
       </div>
       {/* Only when the reply won't be emailed (owner, 27 Dec 2026, #250). */}
-      {!note && (sample || warn) && (
-        <p className={`flex items-center justify-end gap-1.5 text-[13px] max-md:justify-center ${warn ? "font-semibold text-danger" : "text-muted"}`}>
+      {!note && (sample || warning) && (
+        <p className={`flex items-center justify-end gap-1.5 text-[13px] max-md:justify-center ${warning ? "font-semibold text-danger" : "text-muted"}`}>
           {sample ? (
             "Replies to the sample customer aren't emailed."
           ) : (
             <>
               <Icon path={alertIcon} className="size-3.5 shrink-0" />
-              <span className="min-w-0 [overflow-wrap:anywhere]">
-                {suspended !== null
-                  ? `${suspended} is suspended, so this reply won't be emailed.`
-                  : `Today's limit of ${DAILY_EMAIL_LIMIT} emails is used up. Your reply is saved, and you can send it again tomorrow.`}
-              </span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{warning}</span>
             </>
           )}
         </p>

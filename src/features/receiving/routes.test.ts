@@ -122,7 +122,7 @@ describe("the webhook", () => {
     const event = { type, data: { email_id: "sent-1", from: "Acme Support <acme@mail.chatnow.help>", to: ["tom@example.com"] } };
     expect((await call(event)).status).toBe(200);
     expect((await call(event)).status).toBe(200);
-    expect(await replyOn(id)).toEqual({ status: "open", delivery: { state: "bounced", attempt: 1, to: "tom@example.com", delivered: [], failed: ["tom@example.com"] }, undelivered: 1 });
+    expect(await replyOn(id)).toEqual({ status: "open", delivery: { state: "bounced", attempt: 1, to: "tom@example.com", cc: [], left: null, delivered: [], failed: ["tom@example.com"], asLinks: false }, undelivered: 1 });
     for (const task of later) await task();
     expect(taken).toMatchObject([{ to: ["priya@example.com"], subject: "Your reply on #1 couldn't be delivered" }]);
   });
@@ -134,7 +134,7 @@ describe("the webhook", () => {
     const event = { type: "email.delivered", data: { email_id: "sent-1", from: "Acme Support <acme@mail.chatnow.help>", to: ["tom@example.com"] } };
     expect((await call(event)).status).toBe(200);
     expect((await call(event)).status).toBe(200);
-    expect(await replyOn(id)).toEqual({ status: "pending", delivery: { state: "sent", attempt: 1, to: "tom@example.com", delivered: ["tom@example.com"], failed: [] }, undelivered: 0 });
+    expect(await replyOn(id)).toEqual({ status: "pending", delivery: { state: "sent", attempt: 1, to: "tom@example.com", cc: [], left: null, delivered: ["tom@example.com"], failed: [], asLinks: false }, undelivered: 0 });
     for (const task of later) await task();
     expect(taken).toEqual([]);
   });
@@ -234,6 +234,18 @@ describe("the test page", () => {
     expect([await tickets(), later]).toEqual([[], []]);
   });
 
+  it("sends the chosen files in with the email (#198)", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    // One that is refused: a kept one would go in the project's own folder.
+    const body = new FormData();
+    for (const [name, value] of Object.entries({ from: "tom@example.com", to: "acme@mail.chatnow.help", subject: "Broken lid", message: "See the photo.", messageId: "<files@example.com>" })) body.set(name, value);
+    body.append("files", new File(["order"], "order.zip"));
+    // What a browser sends when none is chosen.
+    body.append("files", new File([], ""));
+    expect(await (await testSend(new Request("http://localhost/test-email", { method: "POST", body }))).text()).toContain("Ticket #1 made in Acme.");
+    expect(await acme.select({ leftOut: message.leftOut }).from(message)).toEqual([{ leftOut: [{ name: "order.zip", reason: "type" }] }]);
+  });
+
   it.each(["7", "x", "99999999999"])("sends nothing in reply to a ticket #%s that isn't there", async (inReplyTo) => {
     vi.stubEnv("VERCEL_ENV", "preview");
     expect(await (await send({ inReplyTo })).text()).toContain("Not sent: that workspace has no such ticket, or it has no email to reply to.");
@@ -268,9 +280,10 @@ describe("the test page", () => {
 
   describe("Bounce a reply", () => {
     const NOTHING = "Nothing bounced: that workspace has no such ticket, or no reply on it was emailed.";
-    async function bounce(ticket: string, address = "acme@mail.chatnow.help") {
+    async function bounce(ticket: string, address = "acme@mail.chatnow.help", failed = "") {
       const body = new FormData();
       body.set("bounceAddress", address);
+      body.set("bounceFor", failed);
       body.set("bounceTicket", ticket);
       return testSend(new Request("http://localhost/test-email", { method: "POST", body }));
     }
@@ -279,9 +292,17 @@ describe("the test page", () => {
       const id = await repliedTicket();
       vi.stubEnv("VERCEL_ENV", "preview");
       expect(await (await bounce("1")).text()).toContain("The last reply on ticket #1 in Acme couldn&#39;t be delivered to tom@example.com.");
-      expect(await replyOn(id)).toEqual({ status: "open", delivery: { state: "bounced", attempt: 1, to: "tom@example.com", delivered: [], failed: ["tom@example.com"] }, undelivered: 1 });
+      expect(await replyOn(id)).toEqual({ status: "open", delivery: { state: "bounced", attempt: 1, to: "tom@example.com", cc: [], left: null, delivered: [], failed: ["tom@example.com"], asLinks: false }, undelivered: 1 });
       expect(await (await bounce(" 1 ")).text()).toContain("The last reply on ticket #1 in Acme had already bounced. Nothing changed.");
       expect((await replyOn(id)).undelivered).toBe(1);
+    });
+
+    it("bounces it for the address given, one that it was sent to (#192)", async () => {
+      const id = await repliedTicket();
+      vi.stubEnv("VERCEL_ENV", "preview");
+      expect(await (await bounce("1", undefined, "sam@example.com")).text()).toContain("no reply on it was emailed to that address.");
+      expect(await (await bounce("1", undefined, "Tom@example.com")).text()).toContain("couldn&#39;t be delivered to tom@example.com.");
+      expect((await replyOn(id)).delivery).toMatchObject({ failed: ["tom@example.com"] });
     });
 
     it("bounces nothing without an emailed reply, a ticket or a workspace", async () => {

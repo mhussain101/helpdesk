@@ -2,6 +2,7 @@ import { getMainDb, getRegionDb } from "@/db/client";
 import { isCronRequest, runDailyCleanup } from "@/features/auth/daily-cleanup";
 import { sendLateConfirmEmails } from "@/features/web-form/requests";
 import { getWorkspaceDirectory } from "@/features/workspaces/directory";
+import { createFileStore } from "@/lib/file-store";
 import { createMailer } from "@/lib/mailer";
 
 // The daily cleanup (#47, #93), called once a day by Vercel Cron (vercel.json). Refuses any request without
@@ -11,7 +12,7 @@ import { createMailer } from "@/lib/mailer";
 export async function GET(request: Request) {
   if (!isCronRequest(request, process.env.CRON_SECRET)) return new Response("Unauthorized", { status: 401 });
   const [main, workspaces] = [await getMainDb(), await getWorkspaceDirectory()];
-  const result = await runDailyCleanup({ regionDbs: getRegionDb, main, workspaces });
+  const result = await runDailyCleanup({ regionDbs: getRegionDb, main, workspaces, store: createFileStore() });
   const lateEmails = await sendLateConfirmEmails({ main, workspaces, mailer: createMailer() });
   return Response.json({ ...result, lateEmails }, { status: result.failedRegions + result.failedWorkspaces > 0 ? 500 : 200 });
 }

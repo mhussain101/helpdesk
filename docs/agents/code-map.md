@@ -1,0 +1,27 @@
+# Where the code is
+
+Read this before changing the database, sign-in, workspaces or files.
+
+- Three schemas (ADR-0002, ADR-0010), each with its own migrations: after changing one, run its command and commit the new file.
+  `src/db/main-schema.ts`: the **main database** in London (the workspace list, old subdomains, one limit count): never a
+  person's name, email or readable IP address. `npm run db:generate:main`, `drizzle-main/`.
+  `src/db/schema.ts`: a **region database** in each data region (its unfinished sign-ups, verified staff emails, limit counts;
+  no staff login). `npm run db:generate`, `drizzle/`.
+  `src/db/workspace-schema.ts`: each **workspace database** (its name and settings, staff logins and sessions, customers,
+  tickets, messages, history). `npm run db:generate:workspace`, `drizzle-workspace/`.
+- `src/db/client.ts`: `getMainDb()`, and `getRegionDb(region)` for the data region of the sign-up or workspace in hand.
+  With `DATABASE_URL` set (the main one's address) each region's is at its own setting; without it all are PGlite (local
+  Postgres in `.data/main` and `.data/region-<code>`). Tests: `memoryRegionDbs()` (`src/test/region-dbs.ts`).
+- `src/db/workspaces.ts`: the workspace directory (provision, open, migrate). Pages and actions never import it: they
+  call `requireWorkspace()` (`src/features/workspaces/require-workspace.ts`), which gives the signed-in staff member
+  and their own workspace's database. A customer's page or action calls `requirePublicWorkspace()`
+  (`public-workspace.ts` there), which gives the subdomain's workspace with no staff session. Tests use
+  `createWorkspaceDirectory` with `memoryServer()`.
+- `src/lib/auth.ts`: `getStaffAuth(workspace)` / `createAuth(db, …)`, one workspace's staff logins (Better Auth).
+  `src/features/auth/unfinished-sign-ups.ts`: sign-ups until their email is verified, in their region's database, without Better
+  Auth. `src/features/auth/current-user.ts` says who is signed in. Tests make
+  workspaces and verified owners with `src/test/workspaces.ts`.
+- `src/lib/file-store.ts`: `createFileStore()`, where files on tickets are kept: Amazon's store of the workspace's data region on
+  Vercel, `.data/files` locally. `src/features/files/files.ts` has the rules. Tests: `testFiles()` (`src/test/files.ts`).
+- `src/features/<area>/`: the logic for a feature, its server actions and its tests, kept together.
+  Pages in `src/app` stay thin and call into `src/features`.

@@ -10,12 +10,16 @@ import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type Workspac
 import { ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { receiveBounce } from "@/features/receiving/bounces";
 import { receiveEmail } from "@/features/receiving/receiving";
+import { addCc } from "@/features/tickets/ccs";
 import { addMessage, changeTicket, createTicket, deleteTicket } from "@/features/tickets/tickets";
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
 import { emailsUsedToday, sendReply } from "@/features/workspace-mail/workspace-mail";
 import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
 import { makeWorkspace } from "@/test/workspaces";
+import { testFiles } from "@/test/files";
 import { sendTicketNews, type TicketNews } from "./staff-mail";
+
+const files = testFiles("w-acme");
 
 let regionDb: RegionDb;
 let main: MainDb;
@@ -63,7 +67,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   vi.stubEnv("BETTER_AUTH_URL", "https://chatnow.help");
   vi.stubEnv("VERCEL_ENV", "production");
-  await acme.execute(sql`truncate customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
+  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
   await main.update(workspaceList).set({ slug: "acme" }).where(eq(workspaceList.id, "w-acme"));
   mails = [];
   failures = 0;
@@ -91,7 +95,7 @@ const to = (sent: Mail[]) => sent.map((mail) => mail.to);
 let count = 0;
 async function emailIn(values: Partial<IncomingEmail> = {}) {
   const [received] = await receiveEmail(
-    { main, workspaces },
+    { main, workspaces, store: files.store },
     {
       messageId: `<tom-${++count}@example.com>`,
       to: ["acme@mail.chatnow.help"],
@@ -100,7 +104,7 @@ async function emailIn(values: Partial<IncomingEmail> = {}) {
       text: "It was due on Monday.\n\nIs it lost?",
       html: "",
       answers: [],
-      automatic: null, toList: [], ccList: [], verdict: null,
+      automatic: null, toList: [], ccList: [], files: [], verdict: null,
       ...values,
     },
   );
@@ -206,11 +210,11 @@ describe("a held message", () => {
     await emailIn({ automatic: "automatic_reply" });
     await requestIn();
     for (const { id } of await acme.select({ id: heldMessage.id }).from(heldMessage)) {
-      const made = await ticketFromHeldMessage(acme, priya, id);
+      const made = await ticketFromHeldMessage(acme, files, priya, id);
       const sent = await tell(made.ok ? made.news : null);
       expect(to(sent)).toEqual(["aisha@example.com", "sam@example.com"]);
       expect(sent[0].subject).toMatch(/^New ticket #\d: Where is my parcel$/);
-      expect(await ticketFromHeldMessage(acme, priya, id)).toMatchObject({ ok: true, news: null });
+      expect(await ticketFromHeldMessage(acme, files, priya, id)).toMatchObject({ ok: true, news: null });
     }
   });
 
@@ -218,7 +222,7 @@ describe("a held message", () => {
     await typedIn();
     await emailIn({ automatic: "automatic_reply", subject: "Re: Where is my parcel [#1]", text: "I'm away." });
     const [{ id }] = await acme.select({ id: heldMessage.id }).from(heldMessage);
-    const made = await ticketFromHeldMessage(acme, priya, id);
+    const made = await ticketFromHeldMessage(acme, files, priya, id);
     const sent = await tell(made.ok ? made.news : null);
     expect(to(sent)).toEqual(["aisha@example.com", "sam@example.com"]);
     expect(sent[0]).toMatchObject({ subject: "Tom Baker replied on #1: Where is my parcel", text: expect.stringContaining("I'm away.") });
@@ -238,6 +242,17 @@ describe("a reply that couldn't be delivered", () => {
         `\n\nhttps://acme.chatnow.help/inbox/${id}\n\n${LAST_LINE}`,
     });
     expect(await again()).toMatchObject({ again: true, news: null });
+  });
+
+  it("names the CCs' addresses that failed, not the customer's (#192)", async () => {
+    const id = await typedIn("u-priya");
+    for (const email of ["lee@example.com", "ana@example.com"]) await addCc({ main, db: acme, workspace: acmeWorkspace }, priya, id, email);
+    const added = await addMessage(acme, priya, id, { kind: "reply", body: "It's on its way.", status: "pending" });
+    if (!added.ok || !added.email) throw new Error("not emailed");
+    await sendReply({ db: acme, workspace: acmeWorkspace, mailer }, added.email);
+    const bounced = await receiveBounce({ main, workspaces }, { serviceId: `service-${taken}`, from: "acme@mail.chatnow.help", failed: ["lee@example.com", "ana@example.com"] });
+    const [mail] = await tell(bounced!.news);
+    expect(mail.text).toContain("couldn't be delivered to lee@example.com and ana@example.com. Check the address is right. The ticket is Open again.");
   });
 
   it.each(["new", "open"])("doesn't say the ticket is Open again when it was %s (owner, 26 Dec 2026)", async (status) => {
@@ -287,9 +302,10 @@ describe("every email to staff", () => {
 
   it("names a customer who has no name by their address alone (owner, 26 Dec 2026)", async () => {
     await acme.insert(customer).values({ email: "tom@example.com" });
-    const [first] = await tell((await emailIn()).news);
+    const from = { name: null, address: "tom@example.com" };
+    const [first] = await tell((await emailIn({ from })).news);
     expect(first.text).toMatch(/^tom@example\.com wrote:\n/);
-    const [reply] = await tell((await emailIn({ subject: "Re: [#1]" })).news);
+    const [reply] = await tell((await emailIn({ from, subject: "Re: [#1]" })).news);
     expect(reply.subject).toBe("tom@example.com replied on #1: Where is my parcel");
   });
 

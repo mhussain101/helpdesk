@@ -10,7 +10,7 @@ const eslintConfig = defineConfig([
   // gives the subdomain's (#141). Elsewhere (tests aside) only types may be imported.
   {
     files: ["src/**/*.{ts,tsx}"],
-    ignores: ["src/db/**", "src/features/workspaces/**", "src/**/*.test.ts"],
+    ignores: ["src/db/**", "src/features/workspaces/**", "src/test/**", "src/**/*.test.ts"],
     rules: {
       "@typescript-eslint/no-restricted-imports": [
         "error",

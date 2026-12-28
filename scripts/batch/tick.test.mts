@@ -1,0 +1,393 @@
+// A day of batches, against a stand-in GitHub that behaves as the real one does where it matters: a merge moves the batch
+// on, a merged batch's branch goes away, and nothing starts by itself on what the automation does.
+import { describe, expect, it } from "vitest";
+import type { Git } from "./git.mts";
+import type { GitHub, Pull, Run } from "./github.mts";
+import { firstBody, type Result } from "./rules.mts";
+import type { ChangedFile } from "./risk.mts";
+import { openFix, tick } from "./tick.mts";
+
+type State = Pull & {
+  files: ChangedFile[]; review: Result; talk: { id: number; body: string }[]; raised?: boolean; asked?: boolean; conflicts?: boolean; broken?: boolean;
+};
+
+function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
+  const pulls: State[] = [];
+  const suites = new Map<string, Run & { logs?: string[] }>();
+  const dispatched: string[] = [];
+  const gitCalls: string[] = [];
+  const running = new Set<string>();
+  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true };
+  let count = 0;
+
+  function add(pull: Partial<State> & { head: string; base: string }): State {
+    const number = ++count;
+    const made: State = {
+      number, title: `PR ${number}`, body: "", url: `https://github.test/pull/${number}`, draft: false, open: true, mergedAt: null,
+      mergeCommit: null, sha: `sha-${number}-1`, labels: [], automatic: false, files: [{ path: "src/components/icon.tsx", patch: "+a" }],
+      review: "none", talk: [], ...pull,
+    };
+    pulls.push(made);
+    return made;
+  }
+  const at = (number: number) => pulls.find((pull) => pull.number === number)!;
+  const suite = (sha: string, result: Result, more: Partial<Run & { logs: string[] }> = {}) =>
+    void suites.set(sha, { id: 900 + suites.size, result, attempt: 1, ...more });
+
+  /** As a person would, or the automation: into its base, whose own PR gets a new commit. */
+  function mergeNow(pull: State) {
+    pull.open = false;
+    pull.mergedAt = world.now;
+    pull.mergeCommit = `merge-${pull.number}`;
+    const batch = pulls.find((other) => other.open && other.head === pull.base);
+    if (batch) batch.sha = `${batch.sha}+${pull.number}`;
+    if (pull.head.startsWith("batch/")) for (const other of pulls) if (other.open && other.base === pull.head) other.base = pull.base;
+  }
+
+  const github: GitHub = {
+    openPulls: async () => pulls.filter((p) => p.open).map((p) => ({ ...p })),
+    closedPulls: async (base) => pulls.filter((p) => !p.open && p.base === base).map((p) => ({ ...p })),
+    batches: async () => pulls.filter((p) => p.base === "main" && p.head.startsWith("batch/")).reverse().map((p) => ({ ...p })),
+    pull: async (number) => ({ ...at(number), conflicts: at(number).conflicts ?? false }),
+    async files(number) {
+      if (at(number).broken) throw new Error("GitHub answered 502");
+      return at(number).files;
+    },
+    labelledByPerson: async (number) => at(number).raised ?? false,
+    async setLabels(number, more, less) {
+      at(number).labels = [...at(number).labels.filter((l) => !less.includes(l)), ...more];
+    },
+    checks: async (sha) => suites.get(sha)?.result ?? "none",
+    verdict: async (sha) => pulls.find((p) => p.sha === sha)?.review ?? "none",
+    setVerdict: async () => {},
+    postFindings: async () => {},
+    openComments: async (number) => at(number).asked ?? false,
+    comments: async (number) => at(number).talk.map((c) => ({ ...c })),
+    comment: async (number, body) => void at(number).talk.push({ id: ++count * 1000, body }),
+    async editComment(id, body) {
+      for (const pull of pulls) for (const comment of pull.talk) if (comment.id === id) comment.body = body;
+    },
+    async merge(pull) {
+      if (world.refuses) return world.refuses;
+      mergeNow(at(pull.number));
+      return null;
+    },
+    async edit(number, { body, base, state }) {
+      Object.assign(at(number), body !== undefined && { body }, base && { base }, state && { open: false });
+    },
+    markReady: async (number) => void (at(number).draft = false),
+    createPull: async (pull) => ({ ...add({ draft: false, ...pull, automatic: true }) }),
+    startBranch: async (branch) => void gitCalls.push(`start ${branch}`),
+    ciRun: async (sha) => suites.get(sha) ?? null,
+    async rerunFailed(id) {
+      const run = [...suites.values()].find((r) => r.id === id)!;
+      Object.assign(run, { attempt: run.attempt + 1, result: "running" });
+    },
+    failedLogs: async (id) => [...suites.values()].find((r) => r.id === id)!.logs ?? [],
+    dispatch: async (workflow, inputs = {}, ref = "main") => void dispatched.push([workflow, ref, ...Object.values(inputs)].join(" ")),
+    isRunning: async (workflow) => running.has(workflow),
+    fileAt: async () => "",
+  };
+  const git: Git = {
+    revert: (base, branch, commits) => (gitCalls.push(`revert ${commits} on ${base} as ${branch}`), world.gitWorks),
+    again: (base, branch, commit) => (gitCalls.push(`again ${commit} on ${base} as ${branch}`), world.gitWorks),
+    patch: (base, branch) => (gitCalls.push(`patch on ${base} as ${branch}`), world.gitWorks),
+  };
+  const context = () => ({ github, git, now: world.now, autoMerge: options.autoMerge ?? true, owner: "owner", repo: "o/r", log: () => {} });
+
+  const openBatch = (more: Partial<State> = {}) => add({ title: "Batch 2026-12-29", head: "batch/2026-12-29", base: "main", draft: true, body: firstBody, ...more });
+  /** A ticket PR that is ready: CI and the review passed. */
+  function ticket(issue: number, more: Partial<State> = {}): State {
+    const pull = add({ title: `Ticket (#${issue})`, body: `Issue: #${issue}`, head: `feat/${issue}`, base: "batch/2026-12-29", review: "passed", ...more });
+    suite(pull.sha, "passed");
+    return pull;
+  }
+  return {
+    world, pulls, suite, suites, dispatched, gitCalls, running, openBatch, ticket, mergeNow, add,
+    tick: () => tick(context()),
+    openFix: (batch: string) => openFix(context(), batch, "fix.patch", "It was the date."),
+    said: (pull: State) => pull.talk.map((c) => c.body).join("\n---\n"),
+  };
+}
+type World = ReturnType<typeof setUp>;
+
+describe("a ticket PR", () => {
+  it("merges by itself when low risk, passed and reviewed, and its preview database is cleaned up", async () => {
+    const w = setUp();
+    const batch = w.openBatch();
+    const pull = w.ticket(10);
+    await w.tick();
+    expect(pull.mergedAt).not.toBeNull();
+    expect(pull.labels).toEqual(["risk: low"]);
+    expect(w.dispatched).toEqual(["neon-preview-cleanup.yml main feat/10"]);
+    expect(batch.body).toContain("- closes #10 · low risk");
+    expect(batch.draft).toBe(true);
+  });
+
+  it("only says so in a dry run", async () => {
+    const w = setUp({ autoMerge: false });
+    w.openBatch();
+    const pull = w.ticket(10);
+    await w.tick();
+    expect(pull.open).toBe(true);
+    expect(w.said(pull)).toContain("would have merged by itself");
+  });
+
+  it("waits for the owner when high risk, with the reasons", async () => {
+    const w = setUp();
+    w.openBatch();
+    const pull = w.ticket(10, { files: [{ path: "src/db/schema.ts", patch: "+a" }] });
+    await w.tick();
+    expect(pull.open).toBe(true);
+    expect(pull.labels).toEqual(["risk: high"]);
+    expect(w.said(pull)).toContain("Database: src/db/schema.ts");
+  });
+
+  it("stays high once a person raised it, even with the label taken off", async () => {
+    const w = setUp();
+    w.openBatch();
+    const pull = w.ticket(10, { raised: true, labels: ["risk: low"] });
+    await w.tick();
+    expect(pull.open).toBe(true);
+    expect(pull.labels).toEqual(["risk: high"]);
+  });
+
+  it("waits while the review has said nothing about the newest commit", async () => {
+    const w = setUp();
+    w.openBatch();
+    const pull = w.ticket(10, { review: "none" });
+    await w.tick();
+    await w.tick();
+    expect(pull.open).toBe(true);
+    expect(pull.talk).toHaveLength(1);
+    pull.review = "passed";
+    await w.tick();
+    expect(pull.open).toBe(false);
+    expect(pull.talk).toHaveLength(1);
+    expect(w.said(pull)).toContain("It merged by itself");
+  });
+
+  it("says so when GitHub refuses the merge", async () => {
+    const w = setUp();
+    w.openBatch();
+    const pull = w.ticket(10);
+    w.world.refuses = "Required status check is expected";
+    await w.tick();
+    expect(w.said(pull)).toContain("GitHub refused: Required status check is expected");
+  });
+
+  it("doesn't hold the others up when it can't be read", async () => {
+    const w = setUp();
+    w.openBatch();
+    w.ticket(10, { broken: true });
+    const second = w.ticket(11);
+    await expect(w.tick()).rejects.toThrow("couldn't be looked at");
+    expect(second.open).toBe(false);
+  });
+});
+
+describe("closing", () => {
+  it("happens at 18:00 with a ticket in it: ready, suite started, and who misses it", async () => {
+    const w = setUp({ now: "2026-12-29T17:00:00Z" });
+    const batch = w.openBatch();
+    w.mergeNow(w.ticket(10));
+    const late = w.ticket(11, { review: "none" });
+    await w.tick();
+    expect(batch.draft).toBe(true);
+    w.world.now = new Date("2026-12-29T18:05:00Z");
+    await w.tick();
+    expect(batch.draft).toBe(false);
+    expect(w.dispatched).toContain("ci.yml batch/2026-12-29");
+    expect(w.said(batch)).toContain(late.url);
+  });
+
+  it("happens at 12 tickets", async () => {
+    const w = setUp();
+    const batch = w.openBatch();
+    for (let i = 1; i <= 12; i++) w.ticket(i);
+    await w.tick();
+    expect(batch.draft).toBe(false);
+  });
+
+  it("keeps later low-risk tickets out, and starts the suite once", async () => {
+    const w = setUp();
+    const batch = w.openBatch({ draft: false });
+    const late = w.ticket(11);
+    await w.tick();
+    expect(late.open).toBe(true);
+    expect(w.dispatched).toEqual(["ci.yml batch/2026-12-29"]);
+    w.suite(batch.sha, "running");
+    await w.tick();
+    expect(w.dispatched).toHaveLength(1);
+  });
+
+  it("calls the owner once when the suite passes, and never merges the batch", async () => {
+    const w = setUp();
+    const batch = w.openBatch({ draft: false });
+    w.suite(batch.sha, "passed");
+    await w.tick();
+    await w.tick();
+    expect(batch.open).toBe(true);
+    expect(w.said(batch).match(/@owner/g)).toHaveLength(1);
+    expect(w.said(batch)).toContain("gh pr merge 1 --repo o/r --merge");
+  });
+});
+
+/** A closed batch of two tickets whose suite failed twice on ticket 10's test. */
+function red(w: World) {
+  const batch = w.openBatch({ draft: false });
+  const [first, second] = [w.ticket(10), w.ticket(20)];
+  w.mergeNow(first);
+  w.mergeNow(second);
+  const logs = ["  1 failed\n    [chromium] › e2e/tickets.spec.ts:5:1 › a test @TC-10-01 "];
+  w.suite(batch.sha, "failed", { logs });
+  return { batch, first, second, logs };
+}
+
+describe("a red batch", () => {
+  it("runs the failed jobs once more first", async () => {
+    const w = setUp();
+    const { batch } = red(w);
+    await w.tick();
+    expect(w.suites.get(batch.sha)).toMatchObject({ attempt: 2, result: "running" });
+    expect(w.dispatched).toEqual([]);
+  });
+
+  /** Up to the moment Claude has been asked. */
+  async function askForFix(w: World) {
+    const all = red(w);
+    w.suites.get(all.batch.sha)!.attempt = 2;
+    w.running.add("batch-fix.yml");
+    await w.tick();
+    return all;
+  }
+
+  it("asks Claude for one fix, and waits for it", async () => {
+    const w = setUp();
+    const { batch } = await askForFix(w);
+    await w.tick();
+    expect(w.dispatched).toEqual([`batch-fix.yml main batch/2026-12-29 ${w.suites.get(batch.sha)!.id}`]);
+  });
+
+  it("merges a low-risk fix that passes its suite and review, then tests the batch again", async () => {
+    const w = setUp();
+    const { batch } = await askForFix(w);
+    await w.openFix("batch/2026-12-29");
+    const fix = w.pulls.at(-1)!;
+    expect(w.dispatched.slice(1)).toEqual(["ci.yml batch-fix/2026-12-29", `claude-code-review.yml main ${fix.number}`]);
+    w.suite(fix.sha, "passed");
+    fix.review = "passed";
+    await w.tick();
+    expect(fix.mergedAt).not.toBeNull();
+    expect(w.dispatched.at(-1)).toBe("ci.yml batch/2026-12-29");
+    expect(w.gitCalls.filter((call) => call.startsWith("revert"))).toEqual([]);
+    expect(batch.body).not.toContain("Fix the full suite");
+  });
+
+  it("leaves a high-risk fix to the owner, and calls them", async () => {
+    const w = setUp();
+    const { batch } = await askForFix(w);
+    await w.openFix("batch/2026-12-29");
+    const fix = w.pulls.at(-1)!;
+    Object.assign(fix, { review: "passed", files: [{ path: "src/features/auth/sign-in.ts", patch: "+a" }] });
+    w.suite(fix.sha, "passed");
+    await w.tick();
+    expect(fix.open).toBe(true);
+    expect(w.said(batch)).toContain("waits for you");
+  });
+
+  it("takes the ticket out when the fix fails, and brings it back in the next batch", async () => {
+    const w = setUp();
+    const { batch, first } = await askForFix(w);
+    await w.openFix("batch/2026-12-29");
+    const fix = w.pulls.at(-1)!;
+    w.suite(fix.sha, "failed", { attempt: 2 });
+    await w.tick();
+    expect(fix).toMatchObject({ open: false, mergedAt: null });
+    const revert = w.pulls.at(-1)!;
+    expect(w.gitCalls).toContain(`revert merge-${first.number} on batch/2026-12-29 as batch-revert/2026-12-29`);
+    expect(w.said(batch)).toContain("takes out");
+
+    w.suite(revert.sha, "passed");
+    await w.tick();
+    expect(revert.mergedAt).not.toBeNull();
+    expect(batch.body).not.toContain("closes #10");
+    expect(batch.body).toContain("closes #20");
+    expect(w.dispatched.at(-1)).toBe("ci.yml batch/2026-12-29");
+
+    w.mergeNow(batch);
+    await w.tick();
+    const again = w.pulls.at(-1)!;
+    expect(again).toMatchObject({ title: "Ticket (#10)", base: "batch/2026-12-29-2", head: `again/${first.number}-2026-12-29-2` });
+    w.suite(again.sha, "passed");
+    again.review = "passed";
+    await w.tick();
+    expect(again.open).toBe(true);
+    expect(again.labels).toEqual(["risk: high"]);
+  });
+
+  /** The fix ended with no PR. */
+  async function withoutFix(change: (w: World, all: ReturnType<typeof red>) => void) {
+    const w = setUp();
+    const all = await askForFix(w);
+    w.running.clear();
+    change(w, all);
+    await w.tick();
+    await w.tick();
+    return { w, ...all };
+  }
+
+  it.each<[string, (w: World, all: ReturnType<typeof red>) => void]>([
+    ["the ticket can't be told", (_, { logs }) => void (logs[0] = "npm error network timeout")],
+    ["one of two failed jobs says nothing", (_, { logs }) => void logs.push("The runner lost its connection")],
+    ["the ticket can't be undone by itself", (w) => void (w.world.gitWorks = false)],
+  ])("stops and calls the owner once when %s", async (_, change) => {
+    const { w, batch } = await withoutFix(change);
+    expect(w.said(batch).match(/@owner/g)).toHaveLength(1);
+    expect(w.pulls.some((pull) => pull.head.startsWith("batch-revert/"))).toBe(false);
+  });
+
+  it("stops when the suite fails without the ticket too", async () => {
+    const { w, batch } = await withoutFix(() => {});
+    const revert = w.pulls.at(-1)!;
+    w.suite(revert.sha, "failed", { attempt: 2 });
+    await w.tick();
+    expect(revert.open).toBe(true);
+    expect(w.said(batch)).toContain("still fails without the ticket");
+  });
+
+  it("merges neither a fix nor a revert in a dry run", async () => {
+    const w = setUp({ autoMerge: false });
+    await askForFix(w);
+    w.running.clear();
+    await w.tick();
+    const revert = w.pulls.at(-1)!;
+    w.suite(revert.sha, "passed");
+    await w.tick();
+    expect(revert.open).toBe(true);
+  });
+});
+
+describe("after a batch merged", () => {
+  it("opens the next one, moves what missed it, and records what nobody checked", async () => {
+    const w = setUp();
+    const batch = w.openBatch({ draft: false, body: "- [x] **[TC-10-01](x) A**\n- [ ] **[TC-10-02](x) B**" });
+    const late = w.ticket(11, { review: "none" });
+    w.mergeNow(batch);
+    expect(late.base).toBe("main");
+    await w.tick();
+    await w.tick();
+    const open = w.pulls.filter((pull) => pull.open && pull.head.startsWith("batch/"));
+    expect(open).toMatchObject([{ title: "Batch 2026-12-29 #2", draft: true, base: "main" }]);
+    expect(late.base).toBe("batch/2026-12-29-2");
+    expect(w.said(batch)).toContain("Not checked before this batch merged: TC-10-02.");
+    expect(batch.talk).toHaveLength(1);
+  });
+
+  it("opens none when the owner closed the last one without merging", async () => {
+    const w = setUp();
+    w.openBatch({ open: false });
+    await w.tick();
+    expect(w.pulls).toHaveLength(1);
+  });
+});

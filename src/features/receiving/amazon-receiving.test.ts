@@ -14,8 +14,11 @@ import { readWebhook } from "@/lib/mail-service";
 import type { Mail } from "@/lib/mailer";
 import { amazonCall, amazonNetwork, bounced, bounceTopicIn, received, sampleEmail } from "@/test/amazon";
 import { makeWorkspace } from "@/test/workspaces";
+import { testFiles } from "@/test/files";
 import { receiveBounce } from "./bounces";
 import { receiveEmail } from "./receiving";
+
+const files = testFiles("w-acme");
 
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
@@ -38,14 +41,14 @@ beforeAll(async () => {
 beforeEach(() => void vi.stubEnv("MAIL_SERVICE", "amazon"));
 afterEach(async () => {
   vi.unstubAllEnvs();
-  for (const db of [acme, bolt]) await db.execute(sql`truncate customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
+  for (const db of [acme, bolt]) await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
 });
 
 /** Amazon calls about an email it stored, which is received as the webhook does. */
 async function comesIn(values: Parameters<typeof received>[0] = {}, raw = sampleEmail("gmail")) {
   const call = await readWebhook(amazonCall(received(values), { region: values.region }), amazonNetwork(raw).options);
   if (call.state !== "received") throw new Error(call.state);
-  return receiveEmail({ main, workspaces }, call.email);
+  return receiveEmail({ main, workspaces, store: files.store }, call.email);
 }
 const tickets = (db: WorkspaceDb) => db.select({ id: ticket.id, number: ticket.number, subject: ticket.subject, status: ticket.status }).from(ticket).orderBy(ticket.number);
 const UK = "uk.mail.chatnow.help";
@@ -60,7 +63,7 @@ it("an ordinary email becomes a ticket in its own workspace, once, however often
     subject: "Where is my parcel? It was £20",
     source: "email",
     customer: { name: "Zoë Baker", email: "zoe.baker@gmail.com" },
-    thread: [{ body: "It was due on Monday, and I paid £20 for next-day delivery to a very long address.\n\nZoë" }, { kind: "created" }],
+    thread: [{ body: "It was due on Monday, and I paid £20 for next-day delivery to a very long address.\n\nZoë" }, { kind: "created" }, { kind: "copied_in", ccs: ["orders@acme.example", "Søren Lee"] }],
   });
 });
 
@@ -145,7 +148,7 @@ describe("a bounce that Amazon tells of", () => {
     const { status, thread } = (await getTicket(acme, id))!;
     expect(status).toBe("open");
     expect(thread.filter((entry) => entry.kind === "undelivered")).toMatchObject([{ from: "pending", to: "open" }]);
-    expect(thread).toContainEqual(expect.objectContaining({ body: "It's on its way.", delivery: { state: "bounced", attempt: 1, to: "tom@example.com", delivered: [], failed: ["tom@example.com", "ana@example.com"] } }));
+    expect(thread).toContainEqual(expect.objectContaining({ body: "It's on its way.", delivery: { state: "bounced", attempt: 1, to: "tom@example.com", cc: [], left: null, delivered: [], failed: ["tom@example.com", "ana@example.com"], asLinks: false } }));
     expect(await acme.select({ failed: outgoingEmail.failed }).from(outgoingEmail).where(eq(outgoingEmail.serviceId, ID))).toEqual([{ failed: ["tom@example.com", "ana@example.com"] }]);
   });
 

@@ -5,9 +5,12 @@ import { createPgliteMainDb, type MainDb } from "@/db/client";
 import { customer } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
 import { makeWorkspace } from "@/test/workspaces";
+import { testFiles } from "@/test/files";
 import { addCustomer, customerList, customerName, customerSince, customersHref, getCustomer, customerForm, customerTime, PAGE_SIZE, saveCustomer, suspendCustomer } from "./customers";
 import { liftSuspension } from "@/features/held-messages/held-messages";
 import { suspensionLifted } from "./suspension-lifted";
+
+const files = testFiles("w-acme");
 
 let main: MainDb;
 let acme: WorkspaceDb;
@@ -281,7 +284,7 @@ describe("suspending a customer (#185)", () => {
     expect(inList).toEqual([["Tom Baker", true], ["Zoe Hall", false]]);
     expect(await suspended(other)).toBe(false);
 
-    expect(await liftSuspension(acme, owner, id)).toEqual(nothingHeld);
+    expect(await liftSuspension(acme, files, owner, id)).toEqual(nothingHeld);
     expect(await getCustomer(acme, id)).toEqual(before);
   });
 
@@ -291,8 +294,8 @@ describe("suspending a customer (#185)", () => {
     const since = (await getCustomer(acme, id))!.suspendedAt;
     expect(await suspendCustomer(acme, owner, id)).toEqual({ ok: true });
     expect((await getCustomer(acme, id))!.suspendedAt).toEqual(since);
-    await liftSuspension(acme, owner, id);
-    expect(await liftSuspension(acme, owner, id)).toEqual(nothingHeld);
+    await liftSuspension(acme, files, owner, id);
+    expect(await liftSuspension(acme, files, owner, id)).toEqual(nothingHeld);
     expect(await suspended(id)).toBe(false);
   });
 
@@ -301,7 +304,7 @@ describe("suspending a customer (#185)", () => {
     for (const role of ["admin", "member"]) expect(await suspendCustomer(acme, { role }, id)).toEqual({ ok: false, status: 403 });
     expect(await suspended(id)).toBe(false);
     await suspendCustomer(acme, owner, id);
-    for (const role of ["admin", "member"]) expect(await liftSuspension(acme, { staffId: "u-sam", role }, id)).toEqual({ ok: false, status: 403 });
+    for (const role of ["admin", "member"]) expect(await liftSuspension(acme, files, { staffId: "u-sam", role }, id)).toEqual({ ok: false, status: 403 });
     expect(await suspended(id)).toBe(true);
   });
 
@@ -323,7 +326,7 @@ describe("suspending a customer (#185)", () => {
     const inBolt = await add(bolt, { email: "tom@example.com" });
     for (const id of [inBolt, "00000000-0000-4000-8000-000000000000", "not-an-id"]) {
       expect(await suspendCustomer(acme, owner, id)).toEqual({ ok: false, status: 404 });
-      expect(await liftSuspension(acme, owner, id)).toEqual({ ok: false, status: 404 });
+      expect(await liftSuspension(acme, files, owner, id)).toEqual({ ok: false, status: 404 });
     }
     expect((await getCustomer(bolt, inBolt))!.suspendedAt).toBeNull();
   });

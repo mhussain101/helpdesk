@@ -1,0 +1,192 @@
+import { describe, expect, it } from "vitest";
+import { batchBody, behind, casesIn, closesBecause, failuresIn, firstBody, mayMerge, type Gate, type Merged, newDecisions, nextBatch, readVerdict, ticketsOf } from "./rules.mts";
+
+const ready: Gate = { risk: "low", draft: false, ci: "passed", review: "passed", openComments: false, conflicts: false, missedBatch: false, revert: false };
+
+describe("mayMerge", () => {
+  it("merges a low-risk PR once CI and the review pass", () => {
+    expect(mayMerge(ready)).toEqual({ merge: true });
+  });
+
+  it.each<[string, Partial<Gate>]>([
+    ["it is high risk", { risk: "high" }],
+    ["it is a draft", { draft: true }],
+    ["CI is running", { ci: "running" }],
+    ["CI failed", { ci: "failed" }],
+    ["CI never ran", { ci: "none" }],
+    ["the review said nothing", { review: "none" }],
+    ["the review found something", { review: "failed" }],
+    ["a person's comment is open", { openComments: true }],
+    ["it has conflicts", { conflicts: true }],
+    ["the batch is closed", { missedBatch: true }],
+  ])("doesn't merge when %s", (_, change) => {
+    expect(mayMerge({ ...ready, ...change }).merge).toBe(false);
+  });
+
+  it("takes a ticket out on CI alone, whatever its risk", () => {
+    expect(mayMerge({ ...ready, revert: true, risk: "high", review: "none" }).merge).toBe(true);
+    expect(mayMerge({ ...ready, revert: true, ci: "failed" }).merge).toBe(false);
+  });
+});
+
+describe("readVerdict", () => {
+  it("passes only on a clear pass", () => {
+    expect(readVerdict('{"verdict":"pass","findings":[]}').passed).toBe(true);
+  });
+  it.each(["", "null", "not json", "{}", '{"verdict":"pass"}', '{"verdict":"maybe","findings":[]}', '{"verdict":"fail","findings":[]}'])(
+    "fails on %j",
+    (answer) => expect(readVerdict(answer).passed).toBe(false),
+  );
+  it("fails a pass that comes with a finding", () => {
+    const findings = [{ file: "src/a.ts", line: 3, problem: "Loses data" }];
+    expect(readVerdict(JSON.stringify({ verdict: "pass", findings }))).toEqual({ passed: false, findings, says: "1 to fix" });
+  });
+});
+
+describe("closesBecause", () => {
+  const at = (iso: string) => new Date(iso);
+
+  it("closes at 12 tickets, at any hour", () => {
+    const twelve = Array.from({ length: 12 }, () => at("2026-12-29T09:00:00Z"));
+    expect(closesBecause(twelve, at("2026-12-29T09:30:00Z"))).toBe("it has 12 tickets");
+    expect(closesBecause(twelve.slice(1), at("2026-12-29T09:30:00Z"))).toBeNull();
+  });
+
+  it("closes at 18:00 in London with at least one, in winter and in summer", () => {
+    expect(closesBecause([at("2026-12-29T09:00:00Z")], at("2026-12-29T17:59:00Z"))).toBeNull();
+    expect(closesBecause([at("2026-12-29T09:00:00Z")], at("2026-12-29T18:05:00Z"))).toBe("it is past 18:00");
+    expect(closesBecause([at("2027-07-01T09:00:00Z")], at("2027-07-01T16:59:00Z"))).toBeNull();
+    expect(closesBecause([at("2027-07-01T09:00:00Z")], at("2027-07-01T17:05:00Z"))).toBe("it is past 18:00");
+    expect(closesBecause([], at("2026-12-29T18:05:00Z"))).toBeNull();
+  });
+
+  it("still closes when GitHub starts the run hours late", () => {
+    expect(closesBecause([at("2026-12-29T09:00:00Z")], at("2026-12-30T02:00:00Z"))).toBe("it is past 18:00");
+  });
+
+  it("leaves a ticket merged after 18:00 for the next day's", () => {
+    const evening = [at("2026-12-29T19:00:00Z")];
+    expect(closesBecause(evening, at("2026-12-29T23:00:00Z"))).toBeNull();
+    expect(closesBecause(evening, at("2026-12-30T18:05:00Z"))).toBe("it is past 18:00");
+  });
+});
+
+it("names the next batch after London's date, and counts within a day", () => {
+  expect(nextBatch(new Date("2027-07-01T23:30:00Z"), [])).toEqual({ branch: "batch/2027-07-02", title: "Batch 2027-07-02" });
+  expect(nextBatch(new Date("2026-12-29T12:00:00Z"), ["batch/2026-12-29", "batch/2026-12-29-2"])).toEqual({ branch: "batch/2026-12-29-3", title: "Batch 2026-12-29 #3" });
+});
+
+it("finds the tickets a PR closes", () => {
+  expect(ticketsOf({ title: "Files on a reply (#197)", body: "Issue: #197\n\nCloses #198. See #12." })).toEqual([197, 198]);
+  expect(ticketsOf({ title: "CI runs side by side", body: "" })).toEqual([]);
+});
+
+describe("failuresIn", () => {
+  const stamp = (lines: string[]) => lines.map((line) => `2026-12-28T13:30:27.1506957Z ${line}`).join("\n");
+
+  // As CI wrote it on 28 Dec 2026, with a test that passed the second time added.
+  it("reads Playwright's list of what failed, without a test that passed when tried again", () => {
+    const log = stamp([
+      "  1) [chromium] › e2e/customers.spec.ts:55:5 › a flaky one @TC-82-01 ",
+      "    Error: locator.click: Test timeout of 150000ms exceeded.",
+      "  1 failed",
+      "    [chromium] › e2e/smoke.spec.ts:4923:1 › people are copied in on a ticket @TC-192-01 ",
+      "  1 flaky",
+      "    [chromium] › e2e/customers.spec.ts:55:5 › a flaky one @TC-82-01 ",
+      "  9 passed (5.2m)",
+    ]);
+    expect(failuresIn(log)).toEqual([{ file: "e2e/smoke.spec.ts", issues: [192] }]);
+  });
+
+  it("reads Vitest, TypeScript and ESLint, through their colours", () => {
+    const log = stamp([
+      "\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/features/tickets/ccs.test.ts\u001b[2m > \u001b[22mCCs > adds one",
+      "src/lib/phone.ts(12,3): error TS2322: Type 'string' is not assignable to type 'number'.",
+      "/home/runner/work/helpdesk/helpdesk/src/components/icon.tsx",
+      "   3:10  warning  'a' is defined but never used",
+      "/home/runner/work/helpdesk/helpdesk/src/components/ui.tsx",
+      "  12:7   error  Do not use an <a> element",
+    ]);
+    expect(failuresIn(log).map((f) => f.file)).toEqual(["src/features/tickets/ccs.test.ts", "src/lib/phone.ts", "src/components/ui.tsx"]);
+  });
+
+  it("finds nothing in a log that says something else", () => {
+    expect(failuresIn(stamp(["npm error network timeout"]))).toEqual([]);
+  });
+});
+
+const merged = (number: number, ticket: number, files: string[] = [], body = ""): Merged => ({
+  number, title: `Ticket (#${ticket})`, body, url: `https://github.test/pull/${number}`, risk: "low", files,
+});
+
+describe("behind", () => {
+  const [a, b] = [merged(1, 10, ["src/a.test.ts", "src/both.test.ts"]), merged(2, 20, ["src/both.test.ts"])];
+
+  it("goes by the failing test's ticket, then by the only PR that changed the file", () => {
+    expect(behind([{ file: "e2e/x.spec.ts", issues: [20] }], [a, b])).toEqual([b]);
+    expect(behind([{ file: "src/a.test.ts", issues: [] }], [a, b])).toEqual([a]);
+    expect(behind([{ file: "e2e/x.spec.ts", issues: [20] }, { file: "src/a.test.ts", issues: [] }], [a, b])).toEqual([b, a]);
+  });
+
+  it("doesn't guess", () => {
+    expect(behind([{ file: "src/both.test.ts", issues: [] }], [a, b])).toBeNull();
+    expect(behind([{ file: "e2e/x.spec.ts", issues: [20] }, { file: "src/old.test.ts", issues: [] }], [a, b])).toBeNull();
+    expect(behind([], [a, b])).toBeNull();
+  });
+});
+
+const testCase = (id: string, ticked = false, steps = "Click it.", branch = "feat/198-files") =>
+  `- [${ticked ? "x" : " "}] **[${id}](https://github.com/o/r/blob/${branch}/docs/test-scripts/198-files.md) A case**\n\n  **Steps:**\n\n  1. ${steps}\n`;
+
+it("reads a description's cases with their steps, and points their links at main", () => {
+  const body = `Intro\n\n- [ ] Not a case\n${testCase("TC-198-01")}\n${testCase("TC-198-02", true)}\nThe end`;
+  const cases = casesIn(body);
+  expect(cases.map(({ id, ticked }) => [id, ticked])).toEqual([["TC-198-01", false], ["TC-198-02", true]]);
+  expect(cases[0].text).toBe("**[TC-198-01](https://github.com/o/r/blob/main/docs/test-scripts/198-files.md) A case**\n\n  **Steps:**\n\n  1. Click it.");
+  expect(cases[1].text).not.toContain("The end");
+});
+
+it("finds the decisions a batch adds", () => {
+  const before = "| No. | Date |\n| --- | --- |\n| 1 | 28 Dec 2026 | #198 | A | B | C |";
+  expect(newDecisions(`${before}\n| 2 | 29 Dec 2026 | #199 | Sort by \\| name | By date | D |`, before)).toEqual([
+    { number: "2", ticket: "#199", chosen: "Sort by \\| name", insteadOf: "By date" },
+  ]);
+});
+
+describe("batchBody", () => {
+  it("lists tickets, decisions and cases, and closes the issues", () => {
+    const body = batchBody(firstBody, [merged(7, 198, [], testCase("TC-198-01"))], [merged(8, 199)], [{ number: "2", ticket: "#198", chosen: "A", insteadOf: "B" }])!;
+    expect(body).toContain("- closes #198 · low risk · [PR 7]");
+    expect(body).toContain("Taken out");
+    expect(body).not.toContain("closes #199");
+    expect(body).toContain("- **2** (#198): A. Instead of: B.");
+    expect(body).toContain("- [ ] **[TC-198-01]");
+  });
+
+  it("keeps the owner's ticks and their own text, and changes nothing the second time", () => {
+    const tickets = [merged(7, 198, [], testCase("TC-198-01"))];
+    const first = batchBody(`My note\n\n${firstBody}`, tickets, [], [])!;
+    const ticked = first.replace("- [ ] **[TC-198-01]", "- [x] **[TC-198-01]");
+    expect(batchBody(ticked, tickets, [], [])).toBe(ticked);
+    expect(ticked).toContain("My note");
+  });
+
+  it("unticks a case that a later ticket changed", () => {
+    const first = batchBody(firstBody, [merged(7, 198, [], testCase("TC-198-01", true))], [], [])!;
+    expect(first).toContain("- [x] **[TC-198-01]");
+    const later = [merged(7, 198, [], testCase("TC-198-01", true)), merged(8, 199, [], testCase("TC-198-01", false, "Click the other."))];
+    expect(batchBody(first, later, [], [])).toContain("- [ ] **[TC-198-01]");
+  });
+
+  it("leaves steps out before GitHub refuses the length, and still keeps ticks", () => {
+    const long = merged(7, 198, [], [1, 2, 3].map((n) => testCase(`TC-198-0${n}`, n > 1, "x".repeat(25_000))).join("\n"));
+    const body = batchBody(firstBody, [long], [], [])!;
+    expect(body.length).toBeLessThan(60_001);
+    expect(casesIn(body).map((c) => [c.id, c.ticked, c.text.length > 20_000])).toEqual([["TC-198-01", false, true], ["TC-198-02", true, false], ["TC-198-03", true, false]]);
+    expect(casesIn(batchBody(body, [long], [], [])!).map((c) => c.ticked)).toEqual([false, true, true]);
+  });
+
+  it("leaves a description written by hand alone", () => {
+    expect(batchBody("Written by hand", [], [], [])).toBeNull();
+  });
+});

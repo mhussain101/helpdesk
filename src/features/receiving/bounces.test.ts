@@ -6,14 +6,18 @@ import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "
 import { subdomainChange, workspaceList } from "@/db/main-schema";
 import { outgoingEmail } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import { addCc } from "@/features/tickets/ccs";
 import { addMessage, changeTicket, createTicket, deleteTicket, getTicket, inboxList, restoreTicket, type OpenTicket } from "@/features/tickets/tickets";
 import { claimReplyAgain, emailsUsedToday, sendReceipt, sendReply } from "@/features/workspace-mail/workspace-mail";
 import { heldList } from "@/features/held-messages/held-messages";
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
 import type { Mailer } from "@/lib/mailer";
 import { makeWorkspace } from "@/test/workspaces";
-import { receiveBounce } from "./bounces";
+import { testFiles } from "@/test/files";
+import { bounceLastReply, deliverLastReply, receiveBounce } from "./bounces";
 import { receiveEmail } from "./receiving";
+
+const files = testFiles("w-acme");
 
 let regionDb: RegionDb;
 let main: MainDb;
@@ -35,7 +39,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   for (const db of [acme, bolt]) {
-    await db.execute(sql`truncate customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
+    await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
   }
 });
 
@@ -233,8 +237,8 @@ describe("an email that went by itself and couldn't be delivered", () => {
   });
 
   it("is recorded and shows nowhere: a receipt", async () => {
-    const email = { messageId: "<1@example.com>", to: ["acme@mail.chatnow.help"], from: { name: "Tom Baker", address: "tom@example.com" }, subject: "Where is my parcel", text: "Hello", html: "", answers: [], automatic: null, toList: [], ccList: [], verdict: null };
-    const [{ workspace, receipt }] = await receiveEmail({ main, workspaces }, email);
+    const email = { messageId: "<1@example.com>", to: ["acme@mail.chatnow.help"], from: { name: "Tom Baker", address: "tom@example.com" }, subject: "Where is my parcel", text: "Hello", html: "", answers: [], automatic: null, toList: [], ccList: [], files: [], verdict: null };
+    const [{ workspace, receipt }] = await receiveEmail({ main, workspaces, store: files.store }, email);
     await sendReceipt({ db: acme, workspace, mailer }, receipt!);
     const [{ id }] = (await inboxList(acme, priya.staff)).rows;
     await setStatus(id, "solved");
@@ -257,4 +261,36 @@ it("a bounce of an email sent from the old address, before a change of subdomain
     await main.delete(subdomainChange);
     await main.update(workspaceList).set({ slug: "acme" }).where(eq(workspaceList.id, "w-acme"));
   }
+});
+
+describe("a reply that bounces for a CC (#192)", () => {
+  /** A ticket with Sam and Ana copied in, and Priya's reply to all three: its ID, and the mail service's for the email. */
+  async function repliedToAll() {
+    const id = await newTicket();
+    for (const email of ["sam@example.com", "ana@example.com"]) await addCc({ main, db: acme, workspace: { slug: "acme", region: "eu" } }, priya, id, email);
+    return { id, sent: await reply(id) };
+  }
+  const delivery = async (id: string) => (await open(id)).thread.flatMap((entry) => (entry.kind === "message" && entry.type === "reply" ? [entry.delivery] : []))[0];
+
+  it("names that address, reopens the ticket and is news for staff; a later one for someone else is only recorded", async () => {
+    const { id, sent } = await repliedToAll();
+    expect(await bounce(sent, undefined, ["sam@example.com"])).toMatchObject({ again: false, news: { kind: "undelivered", reopened: true } });
+    expect(await delivery(id)).toMatchObject({ state: "bounced", failed: ["sam@example.com"] });
+    expect((await open(id)).status).toBe("open");
+
+    await setStatus(id, "pending");
+    expect(await bounce(sent, undefined, ["ana@example.com"])).toMatchObject({ again: true, news: null });
+    expect(await delivery(id)).toMatchObject({ failed: ["sam@example.com", "ana@example.com"] });
+    expect((await open(id)).status).toBe("pending");
+  });
+
+  it("on the test page: the last reply is delivered to everyone, or bounces for the address given, else the customer's", async () => {
+    const { id } = await repliedToAll();
+    const address = "acme@mail.chatnow.help";
+    expect(await deliverLastReply({ main, workspaces }, address, 1)).toMatchObject({ to: "tom@example.com" });
+    expect(await delivery(id)).toMatchObject({ delivered: ["tom@example.com", "sam@example.com", "ana@example.com"] });
+    expect(await bounceLastReply({ main, workspaces }, address, 1, "sam@example.com")).toMatchObject({ again: false, failed: ["sam@example.com"] });
+    expect(await bounceLastReply({ main, workspaces }, address, 1)).toMatchObject({ failed: ["tom@example.com"] });
+    expect(await bounceLastReply({ main, workspaces }, address, 1, "nobody@example.com")).toBeNull();
+  });
 });

@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  ChatNow, receiving email in one region (#189). A private store that deletes raw emails after 7 days, and the rule that
+  ChatNow, receiving email in one region (#189). A private store that deletes raw emails after 7 days and keeps the files on tickets (#195), and the rule that
   keeps each incoming email there and calls the app. Also calls the app when an email it sent bounces (#190) or is delivered (#250). Create it once in London and once in Frankfurt.
   The app looks for these names (src/lib/amazon-notices.ts), so change both together.
 
@@ -32,11 +32,29 @@ Resources:
         RestrictPublicBuckets: true
       LifecycleConfiguration:
         Rules:
-          # Only this folder: customers' files will be in the same store (#195).
+          # Only this folder: the files on tickets are in the same store (#195).
           - Id: delete-raw-emails-after-7-days
             Status: Enabled
             Prefix: incoming-email/
             ExpirationInDays: 7
+          # A file on a ticket is copied out of here as its message is saved. What is left was never attached.
+          - Id: delete-unattached-uploads-after-1-day
+            Status: Enabled
+            Prefix: uploads/
+            ExpirationInDays: 1
+      # The app's pages upload files straight here (#195). Each upload also needs a form that the app signed.
+      CorsConfiguration:
+        CorsRules:
+          - Id: uploads-from-the-app
+            AllowedMethods:
+              - POST
+            AllowedOrigins:
+              - https://chatnow.help
+              - https://*.chatnow.help
+              - https://*.vercel.app
+            AllowedHeaders:
+              - "*"
+            MaxAge: 3000
 
   StorePolicy:
     Type: AWS::S3::BucketPolicy

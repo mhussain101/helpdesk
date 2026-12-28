@@ -1,0 +1,65 @@
+# Risk levels, and batches that run themselves
+
+Replaces [ADR 0003](0003-a-daily-batch-into-main.md), [ADR 0004](0004-several-batches-a-day.md),
+[ADR 0005](0005-a-batch-stays-a-draft-until-green.md) and [ADR 0006](0006-batches-of-up-to-12-tickets.md). Decided by
+the owner on 28 Dec 2026, after a review of the last 100 PRs (22 to 28 Dec). In that week work waited for the owner at 86
+ticket merges, 66 question pop-ups (184 questions, about 79% answered with Claude's recommendation), 10 batch merges and
+about 126 messages that only passed on a CI result, started the next ticket or updated the batch.
+
+## The decision
+
+**Batches.** Ticket PRs go into the open `batch/*` branch, squashed; the batch goes into `main` as a merge commit. One
+batch is open at a time, always cut from `main`, so a ticket pulled from one batch never rides into the next. A ticket PR
+runs lint, typecheck, unit tests and the browser tests it adds or changes; the full suite runs once per batch, when it
+closes. At most 12 ticket PRs wait for the owner.
+
+**Risk levels.** A script in CI labels every ticket PR from the files it changes, using the batch branch's copy of the
+script, so a PR can't loosen its own rules. Claude or the owner can raise a level, never lower it.
+
+- **High**: sign-in, workspace separation, any database change, deletion, money, privacy; also CI, permissions, new
+  dependencies, the rules themselves (product rules, `CLAUDE.md`, `HOW-WE-WORK.md`, `DESIGN.md`, ADRs), and any ticket
+  whose setup isn't finished. The owner tests it on its own preview and merges it.
+- **Low**: everything else, including test scripts, the roadmap and the decision log. It merges into the batch by itself
+  once CI and the review pass.
+
+**The review must say pass.** A clear pass for the newest commit is needed. No verdict, an error or an open finding
+blocks the merge: 17 merged PRs in the 100 had a green review check and no verdict at all.
+
+**Decisions.** Claude searches the rules and cites the one it follows. If there is none and the choice is easy to undo,
+it takes its own recommendation, logs it in `docs/decisions.md` and carries on. The owner reads the batch's entries once,
+on the batch PR. What must still be asked is listed in `CLAUDE.md`.
+
+**A batch closes itself** at 12 merged tickets, or at 18:00 London time with at least one, or when the owner says "close
+the batch". The owner tests once, on the batch's preview: low-risk cases to tick, high-risk ones shown as done. A case
+left unticked is recorded as "not checked". Only the owner merges into `main`; the next batch then opens by itself.
+
+**When a batch is red**, Claude gets one attempt at a fix in GitHub Actions. If that fails, the ticket behind the failure
+is reverted and the suite runs again; it comes back in the next batch. If the ticket can't be told, it stops and tells the
+owner. An automatic fix that touches a high-risk file waits for the owner.
+
+**A problem found on the batch preview**: a small fix is a new PR into the same batch; anything bigger is reverted and
+comes back in the next one.
+
+**A closed batch can't be merged until its suite passes.** GitHub's own protection requires the check, on `main` and on the
+batches ([ADR 0012](0012-production-needs-less-watching.md)), so CI no longer keeps a closed batch a draft. The free plan has
+that protection only while the repository is public: ADR 0012 says what to do before making it private.
+
+**Setup is Claude's job**, with the AWS and Vercel CLIs. Only what those can't do goes to the owner.
+
+## Turning it on
+
+The decision rule, the log and Claude doing the setup apply at once. The automatic parts come with their own PR. In
+their first batch CI only labels each PR and says "would have merged"; if the owner agrees with every label, merging
+starts with the next batch. The repository variable `AUTO_MERGE` turns it off at any time. Until then the batch is run by
+hand, as `docs/agents/batches.md` says.
+
+The automation is `scripts/batch/` and the workflows "Batch", "Batch fix" and "Claude Code Review". `docs/agents/batches.md` says
+how it behaves.
+
+## Consequences
+
+- By the files changed, 27 of the 86 ticket PRs merged in that week (31%) would have been low. Counting purely additive
+  database changes as low would make it about 40%: look again after three batches.
+- Low-risk work reaches the batch without a person looking at it first, and `main` only after one has.
+- A wrong logged decision costs a small fix PR. That is why anything hard to undo is still asked.
+- No new service: GitHub Actions, and the Claude login it already has.

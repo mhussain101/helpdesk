@@ -9,7 +9,7 @@
 // - A subdomain that its workspace left 90 days ago is released (#152).
 // - The scrambled IP addresses of "Forgot your subdomain?" whose hour has passed are forgotten, if no press has done it (#218).
 // In every workspace's own database, every expired session gets its "Signed out after 12 hours idle" row and is closed
-//   (#43), a ticket deleted 30 days ago is erased (#93, TKT-09), and so is a held message whose days are up (#147, EML-04): 7 for an unconfirmed web form request.
+//   (#43), a ticket deleted 30 days ago is erased with its files (#93, #195, TKT-09), and so is a held message whose days are up (#147, EML-04): 7 for an unconfirmed web form request.
 import { timingSafeEqual } from "node:crypto";
 import { and, eq, inArray, isNull, lte, notExists } from "drizzle-orm";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
@@ -17,6 +17,7 @@ import { workspaceList } from "@/db/main-schema";
 import { emailsSentToAddress, unfinishedSignUp } from "@/db/schema";
 import type { WorkspaceDirectory } from "@/db/workspaces";
 import { deleteExpiredHeldMessages } from "@/features/held-messages/held-messages";
+import type { FileStore } from "@/lib/file-store";
 import { REGIONS } from "@/lib/regions";
 import { releaseOldSubdomains } from "@/features/tenancy/old-subdomains";
 import { eraseDeletedTickets } from "@/features/tickets/tickets";
@@ -96,17 +97,19 @@ async function letGo(main: MainDb, ids: string[]) {
  * In every workspace database, one after another: closes expired sessions, and erases deleted tickets and held messages
  * whose days are up. One that fails is logged and counted, and doesn't stop the rest; the next day's job tries it again.
  */
-async function cleanUpWorkspaces(workspaces: WorkspaceDirectory) {
+async function cleanUpWorkspaces(workspaces: WorkspaceDirectory, store: FileStore) {
   let idleSignOuts = 0;
   let erasedTickets = 0;
   let deletedHeldMessages = 0;
   let failedWorkspaces = 0;
-  for (const { workspaceId } of await workspaces.all()) {
+  for (const { workspaceId, region } of await workspaces.all()) {
     try {
       const db = await workspaces.open(workspaceId);
       idleSignOuts += await closeEveryExpiredSession(db);
-      erasedTickets += await eraseDeletedTickets(db);
-      deletedHeldMessages += await deleteExpiredHeldMessages(db);
+      // Last: they need the file store too, which must not hold up the rest when it is down.
+      const files = { store, workspace: { id: workspaceId, region } };
+      deletedHeldMessages += await deleteExpiredHeldMessages(db, files);
+      erasedTickets += await eraseDeletedTickets(db, files);
     } catch (error) {
       failedWorkspaces += 1;
       console.error("Daily cleanup: a workspace not all cleaned up; tomorrow's job tries again. Workspace:", workspaceId, String(error));
@@ -129,15 +132,17 @@ export async function runDailyCleanup({
   regionDbs,
   main,
   workspaces,
+  store,
 }: {
   regionDbs: RegionDbs;
   main: MainDb;
   workspaces: WorkspaceDirectory;
+  store: FileStore;
 }): Promise<DailyCleanupResult> {
   const regions = await cleanUpRegions(regionDbs, main);
   await forgetOldPresses(main);
   const releasedSubdomains = await releaseOldSubdomains(main);
-  return { ...regions, releasedSubdomains, ...(await cleanUpWorkspaces(workspaces)) };
+  return { ...regions, releasedSubdomains, ...(await cleanUpWorkspaces(workspaces, store)) };
 }
 
 /**

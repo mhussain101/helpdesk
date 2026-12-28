@@ -21,7 +21,9 @@ import { DeliveryNews } from "@/components/delivery-news";
 import { NotSentLine } from "@/components/not-sent-line";
 import { EmptyState } from "@/components/empty-state";
 import { HeldListFocus, HeldMessageButtons } from "@/components/held-message";
-import { Icon, lockIcon } from "@/components/icon";
+import { HeldFilesLine, LeftOutLine, MessageFiles } from "@/components/file-chip";
+import { FilesButton } from "@/components/files-sheet";
+import { backIcon, Icon, lockIcon } from "@/components/icon";
 import { ListMenu } from "@/components/list-menu";
 import { DeletedRow, HeldMessageRow, TicketRow } from "@/components/list-rows";
 import { NewTicket } from "@/components/new-ticket";
@@ -30,7 +32,10 @@ import { SampleReply } from "@/components/sample-reply";
 import { SearchBox } from "@/components/search-box";
 import { SearchAnnouncement, SearchResults } from "@/components/search-results";
 import { TicketHeader } from "@/components/ticket-header";
+import { CcTag } from "@/components/ticket-marks";
 import { ButtonLink, linkClass, pageTitleClass } from "@/components/ui";
+import { getMainDb } from "@/db/client";
+import { CCS_MAX } from "@/db/workspace-schema";
 import { frameAccount } from "@/features/app-frame/frame-account";
 import { customerName, getCustomer } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
@@ -38,19 +43,24 @@ import type { HeldPlace } from "@/features/held-messages/actions";
 import { heldList, HELD_REASON_LABELS, openHeldMessage, type HeldList, type OpenHeldMessage } from "@/features/held-messages/held-messages";
 import { search } from "@/features/search/search";
 import { searchText } from "@/features/search/search-text";
+import { detailsAsk } from "@/features/details-request/details-request";
 import { asksForHeld, INBOX_SORTS, INBOX_STATUSES, inboxHref, inboxView, statusName, type InboxSort, type InboxStatus, type InboxView } from "@/features/tickets/inbox-view";
 import { goneIn, PRIORITY_LABELS, STATUS_LABELS } from "@/features/tickets/labels";
 import { messageParts } from "@/features/tickets/message-text";
 import { SAMPLE_SHEET_COOKIE } from "@/features/tickets/sample-sheet";
 import {
   canBeSpam,
+  canHaveCcs,
+  canStayAsCc,
   deletedTicket,
   getTicket,
   inboxList,
+  messageSender,
   otherTickets,
   sampleToReply,
   staffNames,
   ticketDate,
+  ticketFiles,
   ticketTime,
   workspaceStaff,
   type InboxList,
@@ -90,6 +100,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
   // Opening the workspace makes its database if it has none yet (a workspace from before #75).
   const inWorkspace = await requireWorkspace(id);
   const { db, staff: you, workspace } = inWorkspace;
+  const timezone = workspace.timezone || "UTC";
   // The Held list is the owner's (#147); a held message always shows beside it.
   const by = { staffId: you.id, role: you.role };
   const held = asksForHeld(asked) || heldId !== undefined ? await heldList(db, by, asked.page) : null;
@@ -109,7 +120,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
   const staffByName = workspaceStaff(db);
   // Straight after onboarding a cookie names the sample ticket to reply to (#90); the sheet takes it as it opens.
   const sampleAsked = id !== undefined || openCustomer || message ? undefined : (await cookies()).get(SAMPLE_SHEET_COOKIE)?.value;
-  const [{ account, details }, staff, list, results, others, sample, emailsUsed] = await Promise.all([
+  const [{ account, details }, staff, list, results, others, sample, emailsUsed, canStay, ask] = await Promise.all([
     frameAccount(inWorkspace),
     staffByName,
     held ? null : staffByName.then((all) => inboxList(db, all, asked)),
@@ -117,6 +128,8 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
     open ? otherTickets(db, open) : [],
     sampleAsked ? sampleToReply(db, sampleAsked) : null,
     open ? emailsUsedToday(db) : 0,
+    open ? getMainDb().then((main) => canStayAsCc(db, { main, workspace }, open, open.customer)) : false,
+    open ? detailsAsk(db, open.customer.id, timezone) : null,
   ]);
   // The list as it is now, with another ticket open, or with a change to its status, sort, page or search.
   const view = { ...(list ? { status: list.status, sort: list.sort, page: list.page } : heldView), q: query };
@@ -134,7 +147,6 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
   const names: Names = staffNames(staff);
   // Who made a ticket, added a message or made a change: no staff member means ChatNow itself (the sample ticket, #90).
   const authors: Names = (staffId) => (staffId === null ? "ChatNow" : names(staffId));
-  const timezone = workspace.timezone || "UTC";
   const panel: CustomerPanelProps | null = open && {
     ticketId: open.id,
     customer: {
@@ -144,6 +156,8 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
       phone: open.customer.phone && fullPhone(open.customer.phone),
       suspended: open.customer.suspendedAt !== null,
     },
+    ask,
+    keepAsCc: canStay ? { full: open.ccs.length >= CCS_MAX, ccs: open.ccs.map((cc) => cc.id) } : null,
     others: others.map(({ updatedAt, ...other }) => ({
       ...other,
       updated: { text: ticketTime(updatedAt, timezone), iso: updatedAt.toISOString() },
@@ -244,7 +258,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
         ) : openCustomer ? (
           <CustomerPage customer={openCustomer} inWorkspace={inWorkspace} staff={staff} back={{ label: "Back to inbox", href: inboxHref(view) }} />
         ) : open && panel ? (
-          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} limitUsed={emailsUsed >= DAILY_EMAIL_LIMIT} maySpam={isOwner(you) && canBeSpam(open, open.customer)} back={backToInbox} ticketHref={(ticketId) => listHref({}, ticketId)} />
+          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} emailsLeft={Math.max(0, DAILY_EMAIL_LIMIT - emailsUsed)} maySpam={isOwner(you) && canBeSpam(open, open.customer)} back={backToInbox} ticketHref={(ticketId) => listHref({}, ticketId)} />
         ) : (
           <EmptyState title={held && !deleted ? "No message open." : "No ticket open."}>Choose one from the list.</EmptyState>
         )}
@@ -373,7 +387,8 @@ function HeldMessagePage({ message, place, authors, timezone, back }: { message:
       <div className="border-t border-line pt-5">
         <Message
           as="div"
-          entry={{ kind: "message", type: "customer", id: message.id, body: message.body, addedBy: null, at: message.receivedAt, delivery: null, byEmail: message.byEmail }}
+          entry={{ kind: "message", type: "customer", id: message.id, body: message.body, addedBy: null, at: message.receivedAt, delivery: null, byEmail: message.byEmail, cc: null, files: [], leftOut: message.leftOut }}
+          heldFiles={message.files}
           customer={message.senderName || message.senderEmail}
           came={CAME.web_form}
           authors={authors}
@@ -389,7 +404,7 @@ function BackToInbox({ href }: { href: string }) {
   return (
     <p className="text-sm lg:hidden">
       <Link href={href} className={`inline-flex min-h-11 items-center gap-1 ${linkClass}`}>
-        <Icon path="M15 6l-6 6 6 6" className="size-4.5" />
+        <Icon path={backIcon} className="size-4.5" />
         Back to inbox
       </Link>
     </p>
@@ -404,7 +419,7 @@ function TicketPage({
   names,
   authors,
   timezone,
-  limitUsed,
+  emailsLeft,
   maySpam,
   back,
   ticketHref,
@@ -417,8 +432,8 @@ function TicketPage({
   /** Who did something: none is "ChatNow". */
   authors: Names;
   timezone: string;
-  /** Today's emails to customers are used up (#143). */
-  limitUsed: boolean;
+  /** How many of today's emails to customers are left (#143). */
+  emailsLeft: number;
   /** Whether the ticket can be marked as spam here (#187). */
   maySpam: boolean;
   /** "Back to inbox". */
@@ -433,6 +448,7 @@ function TicketPage({
       : [...staff, { id: ticket.assigneeId, name: names(ticket.assigneeId) }];
   const came = ticket.source === "staff" ? null : CAME[ticket.source];
   const deliveries = Object.fromEntries(ticket.thread.flatMap((entry) => (entry.kind === "message" && entry.type === "reply" ? [[entry.id, entry.delivery]] : [])));
+  const files = ticketFiles(ticket, authors).map(({ at, ...file }) => ({ ...file, at: { text: ticketTime(at, timezone), iso: at.toISOString() } }));
   const undelivered = ticket.thread.findLast((entry) => entry.kind === "undelivered");
   return (
     <>
@@ -451,6 +467,7 @@ function TicketPage({
           assigneeId={ticket.assigneeId}
           assignees={assignees}
           maySpam={maySpam}
+          files={files.length > 0 && <FilesButton key={ticket.id} files={files} />}
         >
           <CustomerButton key={ticket.id} {...panel} />
         </TicketHeader>
@@ -471,8 +488,9 @@ function TicketPage({
         id={ticket.id}
         status={ticket.status}
         sample={isSampleCustomer(ticket.customer.email)}
-        limitUsed={limitUsed}
-        suspended={panel.customer.suspended ? panel.customer.name : null}
+        emailsLeft={emailsLeft}
+        customer={panel.customer}
+        ccs={canHaveCcs(ticket, ticket.customer) ? ticket.ccs.map((cc) => ({ id: cc.id, name: customerName(cc), suspended: cc.suspended })) : null}
         threadId="conversation"
         latest={ticket.thread.at(-1)!.id}
       />
@@ -494,8 +512,9 @@ const messageLook = {
 };
 
 /**
- * A message in the thread. The customer's own says who typed it in, or how it came (CAME); a public reply has the mark of what became of its
+ * A message in the thread. The customer's own says who typed it in, or how it came (CAME), and a CC's has their name with a "CC" tag (#193); a public reply has the mark of what became of its
  * email (#142, #250), and a line when it wasn't sent; an internal note has a lock and the words "Internal note", so the two never differ by colour alone (WS-03).
+ * Its files (#195) are under the text, then those left out of a customer's email (#198). heldFiles: a held message's, only named.
  * as: "div" for a message shown on its own, outside the thread's list (the sample ticket's sheet, #90; a held message, #147).
  */
 function Message({
@@ -504,6 +523,7 @@ function Message({
   customer,
   customerSuspended = false,
   came = null,
+  heldFiles = [],
   authors,
   timezone,
 }: {
@@ -513,6 +533,7 @@ function Message({
   customerSuspended?: boolean;
   /** How the ticket came, unless staff made it: a customer's message that nobody typed in, and that isn't an email, came the same way. */
   came?: Came | null;
+  heldFiles?: OpenHeldMessage["files"];
   authors: Names;
   timezone: string;
 }) {
@@ -526,13 +547,17 @@ function Message({
           </p>
         )}
         <div className="relative flex flex-wrap items-baseline gap-x-2">
-          <span className="text-sm font-semibold text-ink">{entry.type === "customer" ? customer : authors(entry.addedBy)}</span>
+          <span className="text-sm font-semibold text-ink">{messageSender(entry, customer, authors)}</span>
+          {entry.cc !== null && <CcTag />}
           <time dateTime={entry.at.toISOString()} className="text-[13px] text-muted">
             {ticketTime(entry.at, timezone)}
           </time>
           {entry.type === "reply" && <DeliveryMark delivery={entry.delivery} />}
         </div>
         <MessageBody text={entry.body} />
+        <MessageFiles files={entry.files} />
+        <HeldFilesLine files={heldFiles} />
+        <LeftOutLine leftOut={entry.leftOut} />
         {entry.type === "customer" && (
           <p className="text-[13px] text-muted">{entry.byEmail ? CAME.email.label : came && entry.addedBy === null ? came.label : `Added by ${authors(entry.addedBy)}`}</p>
         )}
@@ -547,6 +572,9 @@ function Message({
  * status from **New** to **Pending**", and the same for priority, assignee, subject and customer. A customer's emailed reply
  * (#149): "**Tom Baker** replied, so status changed from **Pending** to **Open**"; and on the new ticket of one that
  * couldn't join the ticket it answered, "**Sam Lee** sent this in reply to ticket **#101**", a link while that ticket exists.
+ * With the old customer kept as a CC (#194): "**Priya Shah** changed customer from **Tom Baker** to **Ana Diaz** and kept **Tom Baker** as a CC".
+ * A CC (#192): "**Priya Shah** added **Sam Lee** as a CC" or "… removed **Sam Lee** from the CCs". By email (#193): "**Tom Baker**
+ * copied in **Sam Lee** and **Ana Diaz**", and "**Lee Wong** wasn't added as a CC: a ticket can have at most 10".
  * A bounce (#151): "A reply couldn't be delivered, so status changed from **Pending** to **Open**".
  */
 function HistoryLine({
@@ -577,6 +605,31 @@ function HistoryLine({
       </>
     );
   }
+  if (entry.kind === "copied_in") {
+    // "Sam Lee, Ana Diaz and Lee Wong", each name in bold.
+    const listed = new Intl.ListFormat("en-GB").formatToParts(entry.ccs);
+    return (
+      <>
+        <span className="font-semibold text-ink">{entry.customer}</span> copied in{" "}
+        {listed.map(({ type, value }, i) =>
+          type === "element" ? (
+            <span key={i} className="font-semibold text-ink">
+              {value}
+            </span>
+          ) : (
+            value
+          ),
+        )}
+      </>
+    );
+  }
+  if (entry.kind === "cc_left_out") {
+    return (
+      <>
+        <span className="font-semibold text-ink">{entry.name}</span> wasn&apos;t added as a CC: a ticket can have at most {CCS_MAX}
+      </>
+    );
+  }
   if (entry.kind === "undelivered") {
     return (
       <>
@@ -589,6 +642,18 @@ function HistoryLine({
   const actor = <span className="font-semibold text-ink">{customer ?? authors(entry.actorId)}</span>;
   if (entry.kind === "let_through") return <>{actor} made the ticket from a held message</>;
   if (entry.kind === "marked_as_spam") return <>{actor} marked the ticket as spam</>;
+  if (entry.kind === "cc_added" || entry.kind === "cc_removed") {
+    const cc = <span className="font-semibold text-ink">{entry.cc}</span>;
+    return entry.kind === "cc_added" ? (
+      <>
+        {actor} added {cc} as a CC
+      </>
+    ) : (
+      <>
+        {actor} removed {cc} from the CCs
+      </>
+    );
+  }
   if (entry.kind !== "changed") {
     return (
       <>
@@ -614,6 +679,12 @@ function HistoryLine({
       {actor} {customer !== null && "replied, so "}
       {customer === null ? `changed ${entry.field}` : `${entry.field} changed`} from <span className="font-semibold text-ink">{word(entry.from)}</span> to{" "}
       <span className="font-semibold text-ink">{word(entry.to)}</span>
+      {entry.keptAsCc && (
+        <>
+          {" "}
+          and kept <span className="font-semibold text-ink">{word(entry.from)}</span> as a CC
+        </>
+      )}
     </>
   );
 }

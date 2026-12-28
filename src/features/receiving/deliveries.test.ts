@@ -27,7 +27,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  for (const db of [acme, bolt]) await db.execute(sql`truncate customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
+  for (const db of [acme, bolt]) await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
 });
 
 const priya = { staffId: "u-priya", staff: [{ id: "u-priya", name: "Priya Shah" }] };
@@ -57,9 +57,9 @@ describe("a reply that was delivered", () => {
   it("says to whom, and changes nothing else on the ticket", async () => {
     const { id, serviceId } = await sent();
     const before = (await getTicket(acme, id))!;
-    expect(await deliveryOn(id)).toEqual({ state: "sent", attempt: 1, to: "tom@example.com", delivered: [], failed: [] });
+    expect(await deliveryOn(id)).toEqual({ state: "sent", attempt: 1, to: "tom@example.com", cc: [], left: null, delivered: [], failed: [], asLinks: false });
     expect(await deliver(serviceId)).toMatchObject({ workspace: { name: "Acme" }, to: "tom@example.com" });
-    expect(await deliveryOn(id)).toEqual({ state: "sent", attempt: 1, to: "tom@example.com", delivered: ["tom@example.com"], failed: [] });
+    expect(await deliveryOn(id)).toEqual({ state: "sent", attempt: 1, to: "tom@example.com", cc: [], left: null, delivered: ["tom@example.com"], failed: [], asLinks: false });
     const after = (await getTicket(acme, id))!;
     expect(after).toMatchObject({ status: "pending", updatedAt: before.updatedAt });
     expect(after.thread).toHaveLength(before.thread.length);

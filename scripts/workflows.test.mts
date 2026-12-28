@@ -1,0 +1,90 @@
+// The repository is public, so anyone can open an issue or a PR and comment. These keep strangers from starting our workflows
+// or reaching a secret (docs/adr/0012-production-needs-less-watching.md, "What strangers can start").
+import { execFileSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+const folder = path.join(import.meta.dirname, "../.github/workflows");
+const files = readdirSync(folder).filter((file) => /\.ya?ml$/.test(file));
+/** The workflow without its comments. */
+const code = (file: string) => readFileSync(path.join(folder, file), "utf8").replace(/^\s*#.*$/gm, "");
+const triggers = (file: string) => code(file).split(/^on:$/m)[1].split(/^\S/m)[0];
+/** Each job's own lines, by its name. */
+const jobs = (file: string) =>
+  code(file).split(/^jobs:$/m)[1].split(/^ {2}(?=[\w-]+:$)/m).slice(1).map((job) => ({ name: job.split(":")[0], job }));
+const condition = (job: string) => job.match(/^ {4}if: (.*(?:\n {6}.*)*)/m)?.[1].replace(/\s+/g, " ") ?? "";
+
+describe("workflows on a public repository", () => {
+  const byAnyone = files.filter((file) => /^ {2}(issues|issue_comment|pull_request_review|pull_request_review_comment|discussion\w*|fork|watch):/m.test(triggers(file)));
+
+  it("finds the ones an issue or a comment starts", () => {
+    expect(byAnyone).toEqual(["claude.yml", "close-finished-parent-issues.yml", "link-issue-relationships.yml"]);
+  });
+
+  it.each(byAnyone)("%s starts only for the owner, or for Claude's own account", (file) => {
+    for (const { name, job } of jobs(file)) {
+      expect(condition(job), name).toMatch(/^(>- )?\$\{\{ (github\.actor == github\.repository_owner|\(?github\.actor == github\.repository_owner \|\| github\.actor == 'claude\[bot\]'\)?) (&& .*)?\}\}$/);
+    }
+  });
+
+  it("never gives Claude an issue a stranger wrote because the owner assigned it", () => {
+    expect(condition(jobs("claude.yml")[0].job)).toContain("github.event_name == 'issues' && github.event.issue.user.login == github.repository_owner &&");
+  });
+
+  it("runs with secrets and a write token on a PR only in the batch automation, which never runs the PR's code", () => {
+    expect(files.filter((file) => triggers(file).includes("pull_request_target"))).toEqual(["batch.yml"]);
+  });
+
+  it.each(files)("%s pins every action that isn't GitHub's own to one exact commit", (file) => {
+    for (const [, action, version] of code(file).matchAll(/uses: ([^@\s]+)@(\S+)/g)) {
+      if (!action.startsWith("actions/")) expect(version, action).toMatch(/^[0-9a-f]{40}$/);
+    }
+  });
+});
+
+it("tells the owner when CI fails on main, as the new version then isn't released", () => {
+  const [{ job }] = jobs("production-smoke.yml");
+  expect(condition(job)).toContain(`contains(fromJSON('["success", "failure", "timed_out"]'), github.event.workflow_run.conclusion)`);
+  expect(job).toContain("if: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'success' }}");
+});
+
+it("shows Claude's reviewer only what people with access and our own bots said", () => {
+  const said = (body: string, authorAssociation: string, login = "someone", __typename = "User") => ({ body, authorAssociation, author: { login, __typename } });
+  const everyone = [
+    said("owner", "OWNER"), said("ours", "NONE", "github-actions", "Bot"), said("claude", "NONE", "claude", "Bot"),
+    said("stranger", "NONE"), said("contributor", "CONTRIBUTOR"), said("a person named claude", "NONE", "claude"), said("another bot", "NONE", "other", "Bot"),
+    { ...said("deleted account", "NONE"), author: null },
+  ];
+  const input = { data: { repository: { pullRequest: {
+    reviews: { nodes: everyone },
+    reviewThreads: { nodes: [{ path: "a.ts", comments: { nodes: everyone } }, { path: "b.ts", comments: { nodes: [said("stranger", "NONE")] } }] },
+  } } } };
+  const kept = JSON.parse(execFileSync("jq", ["-f", path.join(folder, "../scripts/said-by-us.jq")], { input: JSON.stringify(input), encoding: "utf8" }));
+  const bodies = (nodes: { body: string }[]) => nodes.map(({ body }) => body);
+  expect(bodies(kept.reviews.nodes)).toEqual(["owner", "ours", "claude"]);
+  expect(kept.reviewThreads.nodes).toHaveLength(1);
+  expect(bodies(kept.reviewThreads.nodes[0].comments.nodes)).toEqual(["owner", "ours", "claude"]);
+  expect(code("claude-code-review.yml")).toContain("jq -f .github/scripts/said-by-us.jq .data/all.json > .data/said-before.json");
+});
+
+describe("the smoke test of the version that is live", () => {
+  // The group's condition is also JavaScript, so it can be tried on real runs.
+  const group = code("production-smoke.yml").match(/^ {2}group: production-smoke-\$\{\{ (.*) \}\}$/m)![1];
+  const groupOf = (event_name: string, workflow_run: { event?: string; conclusion?: string } = {}) =>
+    new Function("github", `return ${group}`)({ event_name, run_id: "its own", event: { workflow_run } });
+
+  it("is cancelled by a newer release, or by one started by hand", () => {
+    expect(groupOf("workflow_run", { event: "push", conclusion: "success" })).toBe("release");
+    expect(groupOf("workflow_dispatch")).toBe("release");
+  });
+
+  it.each([
+    ["CI failing on main", "push", "failure"],
+    ["CI cancelled on main", "push", "cancelled"],
+    ["CI passing on a stranger's PR from a branch called main", "pull_request", "success"],
+    ["CI passing when started by hand", "workflow_dispatch", "success"],
+  ])("isn't cancelled by %s", (_, event, conclusion) => {
+    expect(groupOf("workflow_run", { event, conclusion })).toBe("its own");
+  });
+});

@@ -1,0 +1,249 @@
+// The rules a batch runs by, apart from GitHub (docs/adr/0013-risk-levels-and-batches-that-run-themselves.md):
+// when a ticket PR may merge, when a batch closes, which ticket is behind a failing suite, and what the batch PR says.
+import type { Risk } from "./risk.mts";
+
+export const TICKETS_PER_BATCH = 12;
+
+/** Branches this automation makes. Each says what its PR is for. */
+export const FIX = "batch-fix/";
+export const REVERT = "batch-revert/";
+export const AGAIN = "again/";
+
+export type Result = "passed" | "failed" | "running" | "none";
+
+export type Finding = { file: string; line?: number; problem: string };
+
+/**
+ * What the review said, from its structured answer. Only a clear pass passes: 17 of 100 PRs once merged with a green review
+ * that had said nothing.
+ */
+export function readVerdict(answer: string): { passed: boolean; findings: Finding[]; says: string } {
+  let given: { verdict?: unknown; findings?: unknown };
+  try {
+    given = JSON.parse(answer) ?? {};
+  } catch {
+    given = {};
+  }
+  const findings = Array.isArray(given.findings) ? (given.findings as Finding[]) : null;
+  if (!findings || (given.verdict !== "pass" && given.verdict !== "fail")) {
+    return { passed: false, findings: [], says: "The review gave no verdict. Run it again." };
+  }
+  if (findings.length > 0) return { passed: false, findings, says: `${findings.length} to fix` };
+  if (given.verdict === "fail") return { passed: false, findings, says: "It says fail, without saying why. Run it again." };
+  return { passed: true, findings, says: "Nothing to fix" };
+}
+
+export type Gate = {
+  risk: Risk;
+  draft: boolean;
+  /** The newest commit's "checks", and its review verdict. */
+  ci: Result;
+  review: Result;
+  /** Comments by people that nobody resolved, or a person's "changes requested". */
+  openComments: boolean;
+  conflicts: boolean;
+  /** The batch is closed, and this PR isn't one that mends it. */
+  missedBatch: boolean;
+  /** Undoes a ticket and nothing else: no person or review has anything to look at. */
+  revert: boolean;
+};
+
+/** Whether a ticket PR may merge into the batch by itself; if not, who or what it waits for. */
+export function mayMerge(pr: Gate): { merge: true } | { merge: false; waitsFor: string } {
+  const wait = (waitsFor: string) => ({ merge: false as const, waitsFor });
+  if (pr.draft) return wait("it to leave draft");
+  if (pr.missedBatch) return wait("the next batch, as this one is closed");
+  if (pr.risk === "high" && !pr.revert) return wait("you to test it on its preview and merge it");
+  if (pr.conflicts) return wait("its conflicts with the batch to be fixed");
+  if (pr.ci !== "passed") return wait(pr.ci === "failed" ? "CI, which failed" : "CI");
+  if (pr.revert) return { merge: true };
+  if (pr.openComments) return wait("open comments to be resolved");
+  if (pr.review === "failed") return wait("the review's findings to be fixed");
+  if (pr.review !== "passed") return wait("the review to say pass for the newest commit");
+  return { merge: true };
+}
+
+const london = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23",
+});
+function londonParts(date: Date) {
+  const parts = Object.fromEntries(london.formatToParts(date).map(({ type, value }) => [type, value]));
+  return { day: `${parts.year}-${parts.month}-${parts.day}`, hour: Number(parts.hour) };
+}
+
+/** Why an open batch closes now, or null. `mergedAt` holds when each of its tickets merged into it. */
+export function closesBecause(mergedAt: Date[], now: Date): string | null {
+  if (mergedAt.length >= TICKETS_PER_BATCH) return `it has ${mergedAt.length} tickets`;
+  const six = new Date(now);
+  six.setUTCMinutes(0, 0, 0); // London is a whole number of hours from UTC
+  while (londonParts(six).hour !== 18) six.setUTCHours(six.getUTCHours() - 1);
+  // GitHub starts scheduled runs late, so this looks back to the last 18:00 rather than at the clock.
+  return mergedAt.some((merged) => merged <= six) ? "it is past 18:00" : null;
+}
+
+/** The next batch's branch and title: "batch/2026-12-29" and "Batch 2026-12-29", then "-2" and "#2". */
+export function nextBatch(now: Date, taken: string[]): { branch: string; title: string } {
+  const { day } = londonParts(now);
+  let n = 1;
+  const branch = () => `batch/${day}${n > 1 ? `-${n}` : ""}`;
+  while (taken.includes(branch())) n++;
+  return { branch: branch(), title: `Batch ${day}${n > 1 ? ` #${n}` : ""}` };
+}
+
+/** A ticket PR that merged into the batch. */
+export type Merged = { number: number; title: string; body: string; url: string; risk: Risk; files: string[] };
+
+/** The tickets a PR closes: the "(#12)" its title ends with, and every "closes #12" in its description. */
+export function ticketsOf({ title, body }: { title: string; body: string }): number[] {
+  const named = title.match(/\(#(\d+)\)\s*$/)?.[1];
+  const closed = [...body.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)/gi)].map((m) => m[1]);
+  return [...new Set([named, ...closed].filter((n) => n !== undefined).map(Number))];
+}
+
+export type Failure = { file: string; issues: number[] };
+
+/**
+ * What failed in a CI job, read from its log: Playwright's closing list (which leaves out a test that passed when tried
+ * again), Vitest's FAIL lines, and the files TypeScript and ESLint name. Empty when the log says none of these.
+ */
+export function failuresIn(log: string): Failure[] {
+  const found = new Map<string, Failure>();
+  let failedList = false;
+  let linted = "";
+  for (const raw of log.split("\n")) {
+    const line = raw
+      .replace(/^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z ?/, "")
+      .replace(/\u001b\[[\d;]*m/g, "")
+      .trimEnd();
+    if (/^\s+\d+ failed$/.test(line)) {
+      failedList = true;
+      continue;
+    }
+    const playwright = failedList ? line.match(/^\s+\[[^\]]+\] › (\S+?):\d+:\d+ › (.*)$/) : null;
+    if (playwright) {
+      const issues = [...playwright[2].matchAll(/@TC-(\d+)-\d+/g)].map((m) => Number(m[1]));
+      found.set(line, { file: playwright[1], issues });
+      continue;
+    }
+    failedList = false;
+    const eslintFile = line.match(/^\/\S*?\/work\/[^/]+\/[^/]+\/(\S+\.[cm]?[jt]sx?)$/);
+    if (eslintFile) linted = eslintFile[1];
+    const file =
+      line.match(/^\s*FAIL\s+(\S+\.test\.[cm]?tsx?)\b/)?.[1] ??
+      line.match(/^(?:##\[error\])?(\S+\.[cm]?tsx?)\(\d+,\d+\): error TS/)?.[1] ??
+      (/^\s+\d+:\d+\s+error\s/.test(line) ? linted : undefined);
+    if (file) found.set(file, { file, issues: [] });
+  }
+  return [...found.values()];
+}
+
+/**
+ * The PRs behind a failing suite: for each failure the one whose ticket the test is tagged with, else the only one that
+ * changed the failing file. Null if any failure can't be put down to one PR.
+ */
+export function behind(failures: Failure[], merged: Merged[]): Merged[] | null {
+  const guilty = new Set<Merged>();
+  for (const { file, issues } of failures) {
+    const byTicket = merged.filter((pr) => ticketsOf(pr).some((ticket) => issues.includes(ticket)));
+    const suspects = byTicket.length > 0 ? byTicket : merged.filter((pr) => pr.files.includes(file));
+    if (suspects.length !== 1) return null;
+    guilty.add(suspects[0]);
+  }
+  return guilty.size > 0 ? [...guilty] : null;
+}
+
+export type Case = { id: string; ticked: boolean; text: string };
+
+/** The test cases in a PR description, as `npm run test-scripts:pr` writes them: a checkbox each, their steps indented. */
+export function casesIn(body: string): Case[] {
+  const cases: Case[] = [];
+  let open = false;
+  for (const line of body.replace(/\r\n/g, "\n").split("\n")) {
+    const start = line.match(/^- \[([ xX])\] (\*\*\[(TC-\d+-\d+)\].*)$/);
+    if (start) cases.push({ id: start[3], ticked: start[1] !== " ", text: start[2] });
+    else if (open && (line === "" || line.startsWith("  "))) cases.at(-1)!.text += `\n${line}`;
+    open = start !== null || (open && (line === "" || line.startsWith("  ")));
+  }
+  return cases.map((c) => ({
+    ...c,
+    // The ticket's own branch is deleted when it merges, so its links would break.
+    text: c.text.trimEnd().replace(/\/blob\/[^)\s]+?\/docs\/test-scripts\//g, "/blob/main/docs/test-scripts/"),
+  }));
+}
+
+export type Decision = { number: string; ticket: string; chosen: string; insteadOf: string };
+
+/** The rows of docs/decisions.md in `now` that `before` doesn't have. */
+export function newDecisions(now: string, before: string): Decision[] {
+  const rows = (text: string) => text.split("\n").filter((line) => /^\| *\d+ *\|/.test(line));
+  const old = new Set(rows(before));
+  return rows(now).filter((row) => !old.has(row)).map((row) => {
+    const [number, , ticket, chosen, insteadOf] = row.slice(1).split(/(?<!\\)\|/).map((cell) => cell.trim());
+    return { number, ticket, chosen, insteadOf };
+  });
+}
+
+const START = "<!-- batch:start (written by scripts/batch; text outside these two lines is yours) -->";
+const END = "<!-- batch:end -->";
+/** GitHub refuses a description over 65,536 characters. */
+const MAX_BODY = 60_000;
+
+export const firstBody = `Tickets merged since the last batch (ADR 0013). This page fills itself in as they come.
+
+When the batch closes, the full suite runs. Once it passes: open this PR's preview, tick the cases still open, and merge.
+
+${START}
+${END}`;
+
+/**
+ * The batch PR's description with its lists brought up to date, ticks kept. A tick goes when a later PR changed the
+ * case. Null if a person wrote the description by hand, without the two marker lines.
+ */
+export function batchBody(body: string, merged: Merged[], takenOut: Merged[], decisions: Decision[]): string | null {
+  const text = body.replace(/\r\n/g, "\n");
+  const [start, end] = [text.indexOf(START), text.indexOf(END)];
+  if (start < 0 || end < start) return null;
+
+  const cases = new Map<string, Case>();
+  for (const pr of merged) for (const c of casesIn(pr.body)) cases.set(c.id, c);
+  const before = new Map(casesIn(text.slice(start, end)).map((c) => [c.id, c]));
+  for (const [id, c] of cases) {
+    const old = before.get(id);
+    // The first line alone, when the steps were left out to fit.
+    if (old?.ticked && (c.text === old.text || c.text.split("\n")[0] === old.text)) cases.set(id, { ...c, ticked: true });
+  }
+
+  const link = (pr: Merged) => `[PR ${pr.number}](${pr.url}): ${pr.title}`;
+  const list = (lines: string[], none: string) => (lines.length > 0 ? lines.join("\n") : none);
+  const render = (withSteps: (c: Case) => boolean) =>
+    [
+      START,
+      "## Tickets",
+      list(
+        merged.map((pr) => {
+          const closes = ticketsOf(pr).map((n) => `closes #${n}`).join(", ");
+          return `- ${closes ? `${closes} · ` : ""}${pr.risk} risk · ${link(pr)}`;
+        }),
+        "None yet.",
+      ),
+      ...(takenOut.length > 0
+        ? ["Taken out because the suite failed. They come back in the next batch:", takenOut.map((pr) => `- ${link(pr)}`).join("\n")]
+        : []),
+      "## Decisions",
+      decisions.length > 0 ? 'Reply "change 14 to …" for any you want different. Merging the batch accepts the rest.' : "",
+      list(decisions.map((d) => `- **${d.number}** (${d.ticket}): ${d.chosen}. Instead of: ${d.insteadOf}.`), "None."),
+      "## Test cases",
+      cases.size > 0 ? "Those ticked were checked on the ticket's own preview. One left unticked is recorded as not checked." : "",
+      list([...cases.values()].map((c) => `- [${c.ticked ? "x" : " "}] ${withSteps(c) ? c.text : c.text.split("\n")[0]}\n`), "None."),
+      END,
+    ]
+      .filter((part) => part !== "")
+      .join("\n\n");
+
+  const whole = (part: string) => text.slice(0, start) + part + text.slice(end + END.length);
+  const fits = (part: string) => whole(part).length <= MAX_BODY;
+  const all = render(() => true);
+  if (fits(all)) return whole(all);
+  const open = render((c) => !c.ticked);
+  return whole(fits(open) ? open : render(() => false));
+}

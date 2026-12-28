@@ -8,7 +8,7 @@ import type { MainDb, RegionDb } from "@/db/client";
 import { workspaceList } from "@/db/main-schema";
 import { customer, heldMessage, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
-import { suspendedSender } from "@/features/customers/customers";
+import { rememberAddress, suspendedSender } from "@/features/customers/customers";
 import { lockHeld, ticketFromHeld } from "@/features/held-messages/held-messages";
 import { parseNames } from "@/features/onboarding/onboarding";
 import { HELD_FOR_MS } from "@/features/receiving/receiving";
@@ -137,17 +137,20 @@ export async function confirmRequest(db: WorkspaceDb, token: string, now = new D
     if (!found) return { state: "gone" as const };
     const { held, suspendedCustomerId } = found;
     if (held.ticketId) {
+      await rememberAddress(tx, held.senderEmail);
       const [{ number }] = await tx.select({ number: ticket.number }).from(ticket).where(eq(ticket.id, held.ticketId));
       return { state: "already" as const, number };
     }
     if (suspendedCustomerId) {
+      await rememberAddress(tx, held.senderEmail);
       // Its 14 days count from the first opening.
       if (held.reason === "unconfirmed") {
         await tx.update(heldMessage).set(heldAsSuspended(suspendedCustomerId, now)).where(eq(heldMessage.id, held.id));
       }
       return { state: "held" as const, email: held.senderEmail };
     }
-    const { number, receipt, news } = await ticketFromHeld(tx, held, { now, suspended: false });
+    const { number, receipt, news } = await ticketFromHeld(tx, held, { files: null, now, suspended: false });
+    await rememberAddress(tx, held.senderEmail);
     return { state: "sent" as const, number, email: held.senderEmail, receipt, news };
   });
 }

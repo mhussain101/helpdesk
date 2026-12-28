@@ -8,8 +8,11 @@ import { suspendCustomer } from "@/features/customers/customers";
 import { heldList, liftSuspension } from "@/features/held-messages/held-messages";
 import { receiveEmail } from "@/features/receiving/receiving";
 import { makeWorkspace } from "@/test/workspaces";
+import { testFiles } from "@/test/files";
 import { markAsSpam, undoDelete } from "./spam";
 import { changeCustomer, changeTicket, createTicket, deletedTicket, deleteTicket, getTicket, inboxList, makeSampleTicket, restoreTicket } from "./tickets";
+
+const files = testFiles("w-acme");
 
 const priya = { staffId: "u-priya", role: "owner" };
 const staff = [{ id: "u-priya", name: "Priya Shah" }];
@@ -29,7 +32,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   for (const db of [acme, bolt]) {
-    await db.execute(sql`truncate customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
+    await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
   }
 });
 
@@ -44,7 +47,7 @@ let sent = 0;
 /** An email from Tom arrives at Acme; answers: the number of the ticket it answers. */
 const email = (subject: string, answers: number[] = []) =>
   receiveEmail(
-    { main, workspaces },
+    { main, workspaces, store: files.store },
     {
       messageId: `<spam-${++sent}@example.com>`,
       to: ["acme@mail.chatnow.help"],
@@ -53,7 +56,7 @@ const email = (subject: string, answers: number[] = []) =>
       text: `About ${subject}.`,
       html: "",
       answers: [],
-      automatic: null, toList: [], ccList: [], verdict: null,
+      automatic: null, toList: [], ccList: [], files: [], verdict: null,
     },
   );
 
@@ -96,7 +99,7 @@ describe("marking a ticket as spam", () => {
   it("no longer says they are suspended once that is lifted", async () => {
     const { id } = await create(acme);
     await markAsSpam(acme, priya, id);
-    await liftSuspension(acme, priya, (await tom()).id);
+    await liftSuspension(acme, files, priya, (await tom()).id);
     expect(await deletedTicket(acme, id)).toMatchObject({ spam: true, suspended: null });
   });
 
@@ -140,7 +143,7 @@ describe("Undo after marking as spam", () => {
     const { thread: threadBefore, ...before } = (await getTicket(acme, id))!;
     await markAsSpam(acme, priya, id);
 
-    expect(await undoDelete(acme, priya, id)).toEqual({ ok: true, receipts: [], news: [] });
+    expect(await undoDelete(acme, files, priya, id)).toEqual({ ok: true, receipts: [], news: [] });
 
     const { thread, ...after } = (await getTicket(acme, id))!;
     expect(after).toEqual(before);
@@ -159,7 +162,7 @@ describe("Undo after marking as spam", () => {
     await email("Cheap watches", [number]);
     expect((await heldList(acme, priya, undefined))!.total).toBe(2);
 
-    const undone = await undoDelete(acme, priya, id);
+    const undone = await undoDelete(acme, files, priya, id);
 
     expect(undone).toMatchObject({ ok: true, news: [{ kind: "new_ticket" }, { ticketId: id }] });
     expect(await subjects()).toEqual(["Cheap watches", "Refund"]);
@@ -172,35 +175,35 @@ describe("Undo after marking as spam", () => {
     await suspendCustomer(acme, priya, (await tom()).id);
     await markAsSpam(acme, priya, first.id);
     await email("Refund");
-    expect(await undoDelete(acme, priya, first.id)).toEqual({ ok: true, receipts: [], news: [] });
+    expect(await undoDelete(acme, files, priya, first.id)).toEqual({ ok: true, receipts: [], news: [] });
     expect(await getTicket(acme, first.id)).not.toBeNull();
     expect((await tom()).suspendedAt).not.toBeNull();
     expect((await heldList(acme, priya, undefined))!.total).toBe(1);
 
-    await liftSuspension(acme, priya, (await tom()).id);
+    await liftSuspension(acme, files, priya, (await tom()).id);
     await markAsSpam(acme, priya, first.id);
-    await liftSuspension(acme, priya, (await tom()).id);
+    await liftSuspension(acme, files, priya, (await tom()).id);
     await suspendCustomer(acme, priya, (await tom()).id);
-    await undoDelete(acme, priya, first.id);
+    await undoDelete(acme, files, priya, first.id);
     expect((await tom()).suspendedAt).not.toBeNull();
   });
 
   it("pressed twice at once restores once; on a ticket that was only deleted, it restores that", async () => {
     const { id } = await create(acme);
     await markAsSpam(acme, priya, id);
-    await Promise.all([undoDelete(acme, priya, id), undoDelete(acme, priya, id)]);
+    await Promise.all([undoDelete(acme, files, priya, id), undoDelete(acme, files, priya, id)]);
     await deleteTicket(acme, priya, id);
     expect(await deletedTicket(acme, id)).toMatchObject({ spam: false, suspended: null });
-    await undoDelete(acme, priya, id);
+    await undoDelete(acme, files, priya, id);
     expect((await getTicket(acme, id))!.thread.map((entry) => entry.kind)).toEqual(["message", "created", "marked_as_spam", "restored", "deleted", "restored"]);
   });
 
   it("is refused for anyone but the owner, and once the 30 days are up", async () => {
     const { id } = await create(acme);
     await markAsSpam(acme, priya, id);
-    expect(await undoDelete(acme, { staffId: "u-ben", role: "member" }, id)).toEqual({ ok: false, status: 403 });
-    expect(await undoDelete(acme, priya, id, new Date(Date.now() + 30 * DAY + 60_000))).toEqual({ ok: false, status: 404 });
-    for (const wrong of [(await create(bolt)).id, "nope"]) expect(await undoDelete(acme, priya, wrong)).toEqual({ ok: false, status: 404 });
+    expect(await undoDelete(acme, files, { staffId: "u-ben", role: "member" }, id)).toEqual({ ok: false, status: 403 });
+    expect(await undoDelete(acme, files, priya, id, new Date(Date.now() + 30 * DAY + 60_000))).toEqual({ ok: false, status: 404 });
+    for (const wrong of [(await create(bolt)).id, "nope"]) expect(await undoDelete(acme, files, priya, wrong)).toEqual({ ok: false, status: 404 });
     expect((await tom()).suspendedAt).not.toBeNull();
     expect((await acme.select().from(ticket))[0].deletedAt).not.toBeNull();
   });
@@ -226,7 +229,7 @@ describe("in the same millisecond", () => {
     await markAsSpam(acme, priya, id);
     await email("Refund");
     expect(await deletedTicket(acme, id)).toMatchObject({ spam: true, suspended: null });
-    expect(await undoDelete(acme, priya, id)).toEqual({ ok: true, receipts: [], news: [] });
+    expect(await undoDelete(acme, files, priya, id)).toEqual({ ok: true, receipts: [], news: [] });
     expect((await tom()).suspendedAt).not.toBeNull();
     expect((await heldList(acme, priya, undefined))!.total).toBe(1);
   });
@@ -234,10 +237,10 @@ describe("in the same millisecond", () => {
   it("nor is one who was lifted and suspended again just after", async () => {
     const { id } = await create(acme);
     await markAsSpam(acme, priya, id);
-    await liftSuspension(acme, priya, (await tom()).id);
+    await liftSuspension(acme, files, priya, (await tom()).id);
     await suspendCustomer(acme, priya, (await tom()).id);
     expect(await deletedTicket(acme, id)).toMatchObject({ spam: true, suspended: null });
-    await undoDelete(acme, priya, id);
+    await undoDelete(acme, files, priya, id);
     expect((await tom()).suspendedAt).not.toBeNull();
   });
 
@@ -246,9 +249,9 @@ describe("in the same millisecond", () => {
     const second = await create(acme, "More watches");
     await markAsSpam(acme, priya, first.id);
     await markAsSpam(acme, priya, second.id);
-    await undoDelete(acme, priya, second.id);
+    await undoDelete(acme, files, priya, second.id);
     expect((await tom()).suspendedAt).not.toBeNull();
-    await undoDelete(acme, priya, first.id);
+    await undoDelete(acme, files, priya, first.id);
     expect((await tom()).suspendedAt).toBeNull();
   });
 
@@ -256,7 +259,7 @@ describe("in the same millisecond", () => {
     const { id } = await create(acme);
     await suspendCustomer(acme, priya, (await tom()).id);
     await deleteTicket(acme, priya, id);
-    await undoDelete(acme, priya, id);
+    await undoDelete(acme, files, priya, id);
     expect((await tom()).suspendedAt).not.toBeNull();
   });
 });

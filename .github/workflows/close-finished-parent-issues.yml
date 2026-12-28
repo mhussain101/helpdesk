@@ -1,6 +1,7 @@
 # When an issue closes, closes its parent issue (a spec like #3) if every sub-issue of the parent is now closed.
 # GitHub doesn't do this itself: a PR's "closes #N" closes only the ticket, never the spec above it.
 # Closing the parent also lets the project board's "Item closed" rule move it to Done.
+# Only when the owner or Claude closes it, or the owner's merge does: anyone can close an issue they opened themselves.
 # Walks up the tree itself, because a close made with GITHUB_TOKEN doesn't start another workflow run.
 # Uses the gh CLI that's already on the runner: no extra action or secret needed.
 name: Close finished parent issues
@@ -18,6 +19,7 @@ permissions:
 
 jobs:
   close-parent:
+    if: ${{ (github.actor == github.repository_owner || github.actor == 'claude[bot]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

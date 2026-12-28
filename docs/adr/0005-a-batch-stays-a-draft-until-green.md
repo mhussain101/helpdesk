@@ -1,5 +1,9 @@
 # A closed batch stays a draft until its full suite passes
 
+**Replaced on 28 Dec 2026 by [ADR 0013](0013-risk-levels-and-batches-that-run-themselves.md).** Kept as history.
+What it says about a private repository, required checks and auto-merge is out of date: see
+[ADR 0012](0012-production-needs-less-watching.md).
+
 Amends [ADR 0003](0003-a-daily-batch-into-main.md) and [ADR 0004](0004-several-batches-a-day.md). Decided by the
 owner on 22 Dec 2026, after finding that two batches had been merged into `main` before their full suite ran:
 batch #70 four minutes after it was marked ready, with its suite cancelled by the merge, and batch #95 three seconds

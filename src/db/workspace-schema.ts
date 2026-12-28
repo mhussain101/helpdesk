@@ -3,8 +3,8 @@
 // `npm run db:generate:workspace` and commit the new file in drizzle-workspace/.
 // Imports here carry their .ts extension: scripts/migrate.mts loads this file with plain Node.
 import { sql, type SQL } from "drizzle-orm";
-import { boolean, check, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import type { IncomingEmail } from "../lib/mailer.ts";
+import { boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import type { IncomingEmail, Person } from "../lib/mailer.ts";
 
 // Which workspace this database belongs to: exactly one row, written when the database is made. Opening a workspace
 // checks it, so a row of the workspace list pointing at the wrong database is refused instead of showing one business another's data.
@@ -173,6 +173,11 @@ export const customer = pgTable(
     name: text("name"),
     /** International form (E.164, src/lib/phone.ts), or none. */
     phone: text("phone"),
+    /**
+     * The address we know is theirs, in lower case: an email came from it, or a web form link sent to it was opened (#202).
+     * None for one a staff member typed in who has never written. It counts only while it is still their email above.
+     */
+    knownEmail: text("known_email"),
     /** Since when they are suspended (#185), or none: a suspended customer is never emailed a reply. */
     suspendedAt: timestamp("suspended_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -252,6 +257,29 @@ export const ticket = pgTable(
   ],
 );
 
+/** How many CCs a ticket can have (#192, baseline §1k). */
+export const CCS_MAX = 10;
+
+// The people copied on a ticket (#192, "CC" in CONTEXT.md), each a customer and never the ticket's own: a reply goes to them
+// too. Who added or removed one, and when, is in the ticket's history.
+export const ticketCc = pgTable(
+  "ticket_cc",
+  {
+    ticketId: uuid("ticket_id")
+      .notNull()
+      .references(() => ticket.id, { onDelete: "cascade" }),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customer.id),
+    /** The order they are shown in. */
+    seq: integer("seq").generatedAlwaysAsIdentity().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.ticketId, t.customerId] }), index("ticket_cc_customer_id_idx").on(t.customerId)],
+);
+
+/** A file on a customer's email that wasn't kept, and why (#198): its size, or its type. */
+export type LeftOut = { name: string; reason: "size" | "type" };
+
 /** Who a message is from and for (#87): the customer's own, a public reply to them, or an internal note only staff see. */
 export const MESSAGE_KINDS = ["customer", "reply", "note"] as const;
 
@@ -273,6 +301,8 @@ export const message = pgTable(
     body: text("body").notNull(),
     /** The Message-ID of the email it came in (#148), so the same email delivered twice is kept once; none for any other message. */
     mailMessageId: text("mail_message_id").unique(),
+    /** The files on that email that weren't kept (#198), if any. */
+    leftOut: jsonb("left_out").$type<LeftOut[]>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -284,6 +314,32 @@ export const message = pgTable(
   ],
 );
 
+// The files attached to a ticket's messages (#195, TKT-04). The files themselves are in the private store of the workspace's
+// data region (src/lib/file-store.ts), in their ticket's own folder; features/files says where. A row is written only once
+// the stored file has been checked, and the daily job deletes the file before the ticket's rows go.
+export const ticketFile = pgTable(
+  "ticket_file",
+  {
+    id: uuid("id").primaryKey(),
+    ticketId: uuid("ticket_id")
+      .notNull()
+      .references(() => ticket.id, { onDelete: "cascade" }),
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => message.id, { onDelete: "cascade" }),
+    /** As its sender named it, such as lid-photo.jpg. */
+    name: text("name").notNull(),
+    /** Its content type, one of those allowed (features/files/file-rules.ts). */
+    type: text("type").notNull(),
+    /** In bytes, as the store has it. */
+    size: integer("size").notNull(),
+    /** The order they are shown in. */
+    seq: integer("seq").generatedAlwaysAsIdentity().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("ticket_file_ticket_id_idx").on(t.ticketId), index("ticket_file_message_id_idx").on(t.messageId)],
+);
+
 /**
  * Why a message is held (EML-04). "unconfirmed": a web form request whose sender hasn't opened the emailed link yet. The
  * rest are an email's (#150), of which it has the first that applies, in this order; a request has "suspended_customer" too
@@ -291,8 +347,8 @@ export const message = pgTable(
  */
 export const HELD_REASONS = ["unconfirmed", "virus", "spam", "delivery_failure", "automatic_reply", "own_address", "staff", "suspended_customer", "too_many"] as const;
 
-/** An email as it came in, all that receiving it again needs (#150). */
-export type HeldEmail = Omit<IncomingEmail, "to" | "toList" | "ccList" | "automatic" | "verdict">;
+/** An email as it came in, all that receiving it again needs (#150). copied: who else it was to (#193); leftOut: its files that weren't kept (#198), the others being in held_file; neither on one held before that. */
+export type HeldEmail = Omit<IncomingEmail, "to" | "toList" | "ccList" | "files" | "automatic" | "verdict"> & { copied?: Person[]; leftOut?: LeftOut[] };
 
 // Messages that haven't become a ticket (#144, "Held message" in CONTEXT.md): web form requests, and emails (#150). A confirmed
 // one keeps its row, naming its ticket, so its link can still say what became of it. The owner reads the waiting ones in
@@ -339,8 +395,25 @@ export const heldMessage = pgTable(
   ],
 );
 
-/** What an outgoing email is: a public reply, or one that goes by itself (#144): the web form's confirm email, and the receipt. */
-export const EMAIL_KINDS = ["reply", "confirm", "receipt"] as const;
+// The files on a held email (#198), as ticket_file has a ticket's: in the store in a folder of their own, until the held message
+// is deleted. "Make a ticket" copies them to the ticket.
+export const heldFile = pgTable(
+  "held_file",
+  {
+    id: uuid("id").primaryKey(),
+    heldMessageId: uuid("held_message_id")
+      .notNull()
+      .references(() => heldMessage.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    type: text("type").notNull(),
+    size: integer("size").notNull(),
+    seq: integer("seq").generatedAlwaysAsIdentity().notNull(),
+  },
+  (t) => [index("held_file_held_message_id_idx").on(t.heldMessageId)],
+);
+
+/** What an outgoing email is: a public reply, "Ask for details" (#202), or one that goes by itself (#144): the web form's confirm email, and the receipt. */
+export const EMAIL_KINDS = ["reply", "confirm", "receipt", "details"] as const;
 
 /**
  * What became of an outgoing email: being handed to the mail service, taken by it, refused three times, not tried
@@ -367,8 +440,16 @@ export const outgoingEmail = pgTable(
     heldMessageId: uuid("held_message_id")
       .unique()
       .references(() => heldMessage.id, { onDelete: "set null" }),
+    /** The customer a "details" email asks for their details (#202). */
+    customerId: uuid("customer_id").references(() => customer.id),
+    /** SHA-256 of the token in that email's link, which is only in the email; none once their details are saved, which ends every link they have. */
+    detailsTokenHash: text("details_token_hash").unique(),
     /** The address it was last sent to. */
     to: text("to").notNull(),
+    /** The addresses on its Cc line then (#192). Each counts as one more of the day's emails. */
+    cc: text("cc").array().notNull().default(sql`'{}'`),
+    /** How many of the day's emails were left, when that was too few for it: only in the state "limit". None for one from before #192, and then none were. */
+    left: integer("left"),
     /**
      * The Message-ID we give the email, the same each time it is sent, for matching the customer's answer to it. A mail
      * service that writes its own instead (#188) is matched by serviceId.
@@ -397,11 +478,14 @@ export const outgoingEmail = pgTable(
         when 'reply' then ${t.ticketId} is not null and ${t.messageId} is not null and ${t.heldMessageId} is null
         when 'receipt' then ${t.ticketId} is not null and ${t.messageId} is null and ${t.heldMessageId} is null
         when 'confirm' then ${t.ticketId} is null and ${t.messageId} is null
+        when 'details' then ${t.ticketId} is null and ${t.messageId} is null and ${t.heldMessageId} is null
         else false end`,
     ),
+    check("outgoing_email_details", sql`(${t.kind} = 'details') = (${t.customerId} is not null) and (${t.kind} = 'details' or ${t.detailsTokenHash} is null)`),
     index("outgoing_email_ticket_id_idx").on(t.ticketId),
     index("outgoing_email_attempted_at_idx").on(t.attemptedAt),
     index("outgoing_email_service_id_idx").on(t.serviceId),
+    index("outgoing_email_customer_id_idx").on(t.customerId),
   ],
 );
 
@@ -419,8 +503,8 @@ export const ticketEvent = pgTable(
     /** The staff member's user ID; none for the sample ticket's "created" line, which names ChatNow, and for a customer's line. */
     actorId: text("actor_id"),
     /**
-     * The customer who did it: on the "created" line of a ticket they sent (#144), its "in_reply_to" line, and a "changed"
-     * line their reply caused (#149). It stays theirs if the ticket is moved.
+     * The customer who did it: on the "created" line of a ticket they sent (#144), its "in_reply_to" line, a "changed"
+     * line their reply caused (#149), and a "copied_in" line (#193). It stays theirs if the ticket is moved.
      */
     customerId: uuid("customer_id").references(() => customer.id),
     /** The order lines were written in: two changes in the same instant (a clock that ticks in milliseconds) keep their order. */
@@ -430,12 +514,17 @@ export const ticketEvent = pgTable(
      * another ticket, which it couldn't join (#149); toValue is that one's number, which stays when that ticket is erased.
      * undelivered: a reply couldn't be delivered, which changed the status (#151). Nobody did it: it has no actor.
      * marked_as_spam: deleted by "Mark as spam" (#187), in place of a "deleted" line.
+     * cc_added, cc_removed: a staff member did that (#192); toValue is the ID of the customer who was the CC.
+     * copied_in: a customer's email made these people CCs (#193); toValue is their customer IDs, with commas between them.
+     * cc_left_out: an email copied in this person, but the ticket had CCS_MAX; fromValue is their address, toValue what they were called.
      */
-    kind: text("kind", { enum: ["created", "changed", "deleted", "marked_as_spam", "restored", "let_through", "in_reply_to", "undelivered"] }).notNull(),
+    kind: text("kind", { enum: ["created", "changed", "deleted", "marked_as_spam", "restored", "let_through", "in_reply_to", "undelivered", "cc_added", "cc_removed", "copied_in", "cc_left_out"] }).notNull(),
     /** A "changed" or "undelivered" line's field, and its value before and after as stored on the ticket: an assignee is a user ID, none is Unassigned; a customer is their ID. */
     field: text("field", { enum: TICKET_FIELDS }),
     fromValue: text("from_value"),
     toValue: text("to_value"),
+    /** On a "changed customer" line (#194): whether the staff member kept the old customer as a CC; null when they had no choice, or before there was one. */
+    keptAsCc: boolean("kept_as_cc"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("ticket_event_ticket_id_idx").on(t.ticketId)],

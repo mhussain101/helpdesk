@@ -10,7 +10,7 @@ import { z } from "zod";
 import { readNotice, type NoticeDeps } from "./amazon-notices";
 import { automaticKind, headerValues } from "./automatic-mail";
 import { listedAddresses, parseSender } from "./email-address";
-import type { DeliveredEmail, IncomingEmail, Mailer, UndeliveredEmail } from "./mailer";
+import type { DeliveredEmail, IncomingEmail, IncomingFile, Mail, Mailer, UndeliveredEmail } from "./mailer";
 import { readRawEmail } from "./raw-email";
 import { REGIONS, regionOf } from "./regions";
 
@@ -19,6 +19,9 @@ type Env = Record<string, string | undefined>;
 
 /** How long one try may take, so that three tries fit well inside a minute. */
 const SEND_TIMEOUT_MS = 10_000;
+/** Longer with files (#197), up to 27 MB once encoded; three tries still fit. */
+const SEND_FILES_TIMEOUT_MS = 15_000;
+const sendTimeout = (mail: Mail) => AbortSignal.timeout(mail.attachments ? SEND_FILES_TIMEOUT_MS : SEND_TIMEOUT_MS);
 
 export function resendMailer(opts: { apiKey: string; from: string; fetch?: typeof fetch }): Mailer {
   const doFetch = opts.fetch ?? fetch;
@@ -35,13 +38,16 @@ export function resendMailer(opts: { apiKey: string; from: string; fetch?: typeo
         body: JSON.stringify({
           from: mail.from ?? opts.from,
           to: [mail.to],
+          cc: mail.cc,
           reply_to: mail.replyTo,
           subject: mail.subject,
           text: mail.text,
           html: mail.html,
           headers: mail.headers,
+          // It tells each one's type by its name.
+          attachments: mail.attachments?.map(({ name, content }) => ({ filename: name, content: content.toString("base64") })),
         }),
-        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+        signal: sendTimeout(mail),
       });
       if (!response.ok) throw new Error(`Resend refused the email (${response.status})`);
       const answer = (await response.json().catch(() => null)) as { id?: string } | null;
@@ -93,19 +99,27 @@ export function amazonMailer(opts: {
       );
       const command = new SendEmailCommand({
         FromEmailAddress: asciiSender(mail.from ?? opts.from),
-        Destination: { ToAddresses: [mail.to] },
+        Destination: { ToAddresses: [mail.to], CcAddresses: mail.cc },
         ReplyToAddresses: mail.replyTo ? [mail.replyTo] : undefined,
         Content: {
           Simple: {
             Subject: utf8(mail.subject),
             Body: { Text: utf8(mail.text), Html: utf8(mail.html) },
             Headers: headers.map(([Name, Value]) => ({ Name, Value })),
+            // Its default encoding is for plain ASCII only.
+            Attachments: mail.attachments?.map(({ name, type, content }) => ({
+              FileName: name,
+              ContentType: type,
+              RawContent: content,
+              ContentDisposition: "ATTACHMENT",
+              ContentTransferEncoding: "BASE64",
+            })),
           },
         },
       });
       const client = clientIn(regionOf(mail.region).mail.place);
       try {
-        const { MessageId } = await client.send(command, { abortSignal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
+        const { MessageId } = await client.send(command, { abortSignal: sendTimeout(mail) });
         return { id: MessageId ?? null };
       } catch (error) {
         // Its reason can name the customer's address, and the caller logs what we throw.
@@ -182,6 +196,8 @@ const receivedContent = z.object({
   html: text,
   message_id: text,
   headers: z.record(z.string(), z.unknown()).nullish().transform((value) => value ?? {}),
+  /** The whole email as it was sent, at an address of its own that is open for an hour. */
+  raw: z.object({ download_url: z.string() }).nullish(),
   attachments: z.array(z.object({ content_type: text })).nullish().transform((value) => value ?? []),
   ...sentTo,
 });
@@ -237,6 +253,7 @@ export async function readWebhook(
       subject: content.subject,
       text: content.text,
       html: content.html,
+      files: content.attachments.length > 0 ? await resendFiles(content.raw?.download_url, doFetch) : [],
       answers: answeredBy(content.headers),
       automatic: automaticKind({ headers: content.headers, address, attachmentTypes: content.attachments.map((part) => part.content_type) }),
       verdict: null,
@@ -244,11 +261,22 @@ export async function readWebhook(
   };
 }
 
+/** The files on an email, read from the whole of it, as Amazon's are: its own list of them comes in pages, each file apart. */
+async function resendFiles(rawAt: string | undefined, doFetch: typeof fetch): Promise<IncomingFile[]> {
+  if (!rawAt) {
+    console.error("Resend gave no raw email, so a received email's files are missing.");
+    return [];
+  }
+  const response = await doFetch(rawAt, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  if (!response.ok) throw new Error(`Resend didn't give a received email's files (${response.status}).`);
+  return (await readRawEmail(new Uint8Array(await response.arrayBuffer()))).files;
+}
+
 /** Amazon names an email it received and gives it raw, so it is read here. Of one that bounced, the notice says all. */
 async function readAmazonCall(body: string, deps: NoticeDeps): Promise<WebhookCall> {
   const notice = await readNotice(body, deps);
   if (notice.state !== "stored") return notice;
-  const { messageId, from, to, cc, subject, text, html, headers, attachmentTypes } = await readRawEmail(notice.raw);
+  const { messageId, from, to, cc, subject, text, html, headers, attachmentTypes, files } = await readRawEmail(notice.raw);
   return {
     state: "received",
     email: {
@@ -260,6 +288,7 @@ async function readAmazonCall(body: string, deps: NoticeDeps): Promise<WebhookCa
       subject,
       text,
       html,
+      files,
       answers: answeredBy(headers),
       automatic: automaticKind({ headers, address: from.address, attachmentTypes }),
       verdict: notice.verdict,

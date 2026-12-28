@@ -16,10 +16,10 @@ import { REGIONS } from "@/lib/regions";
 const isOn = (env = process.env) => !env.VERCEL || env.VERCEL_ENV === "preview";
 const notFound = () => new Response("Not found", { status: 404 });
 
-type Fields = { from: string; to: string; subject: string; message: string; messageId: string; inReplyTo: string; kind: string };
+type Fields = { from: string; to: string; cc: string; subject: string; message: string; messageId: string; inReplyTo: string; kind: string };
 
-/** The other forms': a workspace's address, and the ticket whose last reply is delivered, or bounces. */
-type OutcomeFields = { deliverAddress: string; deliverTicket: string; bounceAddress: string; bounceTicket: string };
+/** The other forms': a workspace's address, the ticket whose last reply is delivered, or bounces, and who it bounces for (#192). */
+type OutcomeFields = { deliverAddress: string; deliverTicket: string; bounceAddress: string; bounceTicket: string; bounceFor: string };
 
 /** The kinds of email it can send (#150), each with what marks a real one: a header, or the mail service's verdict (#189). */
 const KINDS: { value: string; label: string; headers?: Record<string, string>; verdict?: Verdict }[] = [
@@ -40,11 +40,12 @@ export async function GET() {
 /** What the forms start with, and their help names. */
 const exampleAddress = () => builtInAddress({ slug: "acme", region: REGIONS[0].code });
 
-const noOutcome = (): OutcomeFields => ({ deliverAddress: exampleAddress(), deliverTicket: "", bounceAddress: exampleAddress(), bounceTicket: "" });
+const noOutcome = (): OutcomeFields => ({ deliverAddress: exampleAddress(), deliverTicket: "", bounceAddress: exampleAddress(), bounceTicket: "", bounceFor: "" });
 
 const newEmail = (): Fields => ({
   from: "Tom Baker <tom@example.com>",
   to: exampleAddress(),
+  cc: "",
   subject: "Where is my parcel",
   message: "It was due on Monday.",
   messageId: `<${randomUUID()}@example.com>`,
@@ -64,14 +65,14 @@ async function deliver(form: FormData): Promise<Response> {
 }
 
 async function bounce(form: FormData): Promise<Response> {
-  const [address, number] = ["bounceAddress", "bounceTicket"].map((name) => String(form.get(name) ?? "").trim());
-  const bounced = isTicketNumber(number) ? await bounceLastReplyNow(address, Number(number)) : null;
+  const [address, number, failed] = ["bounceAddress", "bounceTicket", "bounceFor"].map((name) => String(form.get(name) ?? "").trim());
+  const bounced = isTicketNumber(number) ? await bounceLastReplyNow(address, Number(number), failed.toLowerCase()) : null;
   const outcome = !bounced
-    ? "Nothing bounced: that workspace has no such ticket, or no reply on it was emailed."
+    ? `Nothing bounced: that workspace has no such ticket, or no reply on it was emailed${failed && " to that address"}.`
     : bounced.again
-      ? `The last reply on ticket #${number} in ${bounced.workspace.name} had already bounced. Nothing changed.`
-      : `The last reply on ticket #${number} in ${bounced.workspace.name} couldn't be delivered to ${bounced.to}.`;
-  return page(newEmail(), [outcome], { ...noOutcome(), bounceAddress: address, bounceTicket: number });
+      ? `The last reply on ticket #${number} in ${bounced.workspace.name} had already bounced. ${failed ? `Now ${failed} is among those it couldn't be delivered to; nothing else changed.` : "Nothing changed."}`
+      : `The last reply on ticket #${number} in ${bounced.workspace.name} couldn't be delivered to ${bounced.failed.join(", ")}.`;
+  return page(newEmail(), [outcome], { ...noOutcome(), bounceAddress: address, bounceTicket: number, bounceFor: failed });
 }
 
 export async function POST(request: Request) {
@@ -83,29 +84,36 @@ export async function POST(request: Request) {
   const fields: Fields = {
     from: field("from"),
     to: field("to"),
+    cc: field("cc"),
     subject: field("subject"),
     message: field("message"),
     messageId: field("messageId"),
     inReplyTo: field("inReplyTo").trim(),
     kind: field("kind"),
   };
-  const to = fields.to.split(",").map((address) => address.trim());
+  const [toList, ccList] = [fields.to, fields.cc].map((line) => line.split(",").filter((one) => one.trim()).map(parseSender));
+  // A mail service delivers it for each of them.
+  const to = [...toList, ...ccList].map(({ address }) => address);
   // As an email app's Reply does, it names the email it answers in its headers (#149).
   const answers = isTicketNumber(fields.inReplyTo) ? await lastEmailNow(to, Number(fields.inReplyTo)) : [];
   if (fields.inReplyTo && answers.length === 0) {
     return page(fields, ["Not sent: that workspace has no such ticket, or it has no email to reply to."]);
   }
   const from = parseSender(fields.from);
+  // With none chosen, a browser sends one empty file that has no name.
+  const chosen = form.getAll("files").filter((file) => file instanceof File && file.name !== "") as File[];
+  const files = await Promise.all(chosen.map(async (file) => ({ name: file.name, type: file.type, content: new Uint8Array(await file.arrayBuffer()), inline: false })));
   const { headers = {}, verdict = null } = KINDS.find(({ value }) => value === fields.kind) ?? {};
   const received = await receiveNow({
     messageId: fields.messageId,
     to,
-    toList: to.map(parseSender),
-    ccList: [],
+    toList,
+    ccList,
     from,
     subject: fields.subject,
     text: fields.message,
     html: "",
+    files,
     answers,
     automatic: automaticKind({ headers, address: from.address, attachmentTypes: [] }),
     verdict,
@@ -131,7 +139,7 @@ export async function POST(request: Request) {
 function page(fields: Fields, outcomes: string[] = [], outcomeFields = noOutcome()): Response {
   const values = { ...fields, ...outcomeFields };
   const input = (name: keyof typeof values, label: string, hint = "") =>
-    `<p><label for="${name}">${label}</label><br><input id="${name}" name="${name}" value="${escapeHtml(values[name])}">${hint && `<br><small>${hint}</small>`}</p>`;
+    `<p><label for="${name}">${label}</label><br><input id="${name}" name="${name}" value="${escapeHtml(values[name])}">${hint && `<br><small>${escapeHtml(hint)}</small>`}</p>`;
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -147,9 +155,11 @@ function page(fields: Fields, outcomes: string[] = [], outcomeFields = noOutcome
 ${outcomes.length > 0 ? `<div role="status">${outcomes.map((outcome) => `<p><strong>${escapeHtml(outcome)}</strong></p>`).join("")}</div>` : ""}
 <form method="post" enctype="multipart/form-data">
 ${input("from", "From")}
-${input("to", "To", `A workspace's address, such as ${exampleAddress()}. Several: put commas between them.`)}
+${input("to", "To", `A workspace's address, such as ${exampleAddress()}, and anyone else the email is to. Several: put commas between them.`)}
+${input("cc", "Cc", "People copied in, such as Sam Lee <sam@example.com>. Several: put commas between them.")}
 ${input("subject", "Subject")}
 <p><label for="message">Message</label><br><textarea id="message" name="message" rows="8">\n${escapeHtml(fields.message)}</textarea></p>
+<p><label for="files">Files</label><br><input id="files" name="files" type="file" multiple><br><small>Attached to the email. At most 4 MB together on a preview.</small></p>
 ${input("inReplyTo", "In reply to ticket #", "A ticket's number, such as 2, to answer its last email. Empty for a new email.")}
 <p><label for="kind">Kind of email</label><br><select id="kind" name="kind">${KINDS.map(
     ({ value, label }) => `<option value="${value}"${value === fields.kind ? " selected" : ""}>${label}</option>`,
@@ -169,6 +179,7 @@ ${input("deliverTicket", "Deliver the last reply on ticket #", "A ticket's numbe
 <form method="post" enctype="multipart/form-data">
 ${input("bounceAddress", "Workspace's address", `Such as ${exampleAddress()}.`)}
 ${input("bounceTicket", "Bounce the last reply on ticket #", "A ticket's number, such as 2.")}
+${input("bounceFor", "Address it can't be delivered to", "The customer's or a CC's. Empty for the customer's.")}
 <p><button>Bounce</button></p>
 </form>
 </body>

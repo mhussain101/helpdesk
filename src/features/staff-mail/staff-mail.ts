@@ -4,9 +4,10 @@
 // they are in no outgoing_email row and use up none of its daily emails (#143, #145).
 import { and, asc, eq, isNull, ne } from "drizzle-orm";
 import type { MainDb } from "@/db/client";
-import { customer, message, outgoingEmail, ticket, user } from "@/db/workspace-schema";
+import { customer, message, outgoingEmail, ticket, ticketFile, user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { customerName } from "@/features/customers/customers";
+import { filesLine } from "@/features/files/file-rules";
 import { workspaceLink } from "@/features/tenancy/links";
 import { emailBody, handOver, oneLine, type MailDeps, type Part } from "@/features/workspace-mail/workspace-mail";
 
@@ -74,13 +75,14 @@ async function write(
   { number, subject }: { number: number; subject: string },
 ): Promise<{ key: string; subject: string; parts: Part[] } | null> {
   if (news.kind === "undelivered") {
-    const [email] = await db.select({ to: outgoingEmail.to }).from(outgoingEmail).where(eq(outgoingEmail.id, news.emailId));
+    const [email] = await db.select({ to: outgoingEmail.to, failed: outgoingEmail.failed }).from(outgoingEmail).where(eq(outgoingEmail.id, news.emailId));
     if (!email) return null;
+    const failed = new Intl.ListFormat("en-GB").format(email.failed.length > 0 ? email.failed : [email.to]);
     return {
       key: `undelivered/${news.emailId}`,
       subject: `Your reply on #${number} couldn't be delivered`,
       parts: [
-        `Your reply on #${number}, "${oneLine(subject)}", couldn't be delivered to ${email.to}. Check the address is right.` +
+        `Your reply on #${number}, "${oneLine(subject)}", couldn't be delivered to ${failed}. Check the address is right.` +
           (news.reopened ? " The ticket is Open again." : ""),
       ],
     };
@@ -94,11 +96,13 @@ async function write(
     .orderBy(asc(message.createdAt))
     .limit(1);
   if (!wrote) return null;
+  // Listed, never attached (#198).
+  const files = await db.select({ name: ticketFile.name, size: ticketFile.size }).from(ticketFile).where(eq(ticketFile.messageId, wrote.id)).orderBy(asc(ticketFile.seq));
   const name = oneLine(customerName(wrote));
   return {
     key: `${news.kind}/${wrote.id}`,
     subject: news.kind === "customer_reply" ? `${name} replied on #${number}: ${oneLine(subject)}` : `New ticket #${number}: ${oneLine(subject)}`,
     // Someone with no name is their address, written once (owner, 26 Dec 2026).
-    parts: [`${wrote.name ? `${name} (${wrote.email})` : wrote.email} wrote:`, wrote.body],
+    parts: [`${wrote.name ? `${name} (${wrote.email})` : wrote.email} wrote:`, wrote.body, ...(files.length > 0 ? [filesLine(files, "Open the ticket to see")] : [])],
   };
 }

@@ -1,17 +1,21 @@
 # Runs on every pull request and every push to main.
 # No secrets and no database server needed: tests use PGlite (Postgres inside Node).
 #
-# Batches (docs/adr/0003-a-daily-batch-into-main.md, amended by 0004 and 0005):
+# Batches (docs/adr/0013-risk-levels-and-batches-that-run-themselves.md, and 0012 for the checks):
 # - A ticket PR into a batch/* branch runs lint, typecheck, unit tests and only the Playwright tests its
 #   diff adds or changes, picked by their @TC-… tags (scripts/test-scripts/changed-tags.mts). A change to a shared
 #   helper alone picks none. The full suite runs once per batch, on the batch PR.
-# - The batch PR into main is a draft until it is closed, and drafts skip this job. Marking it ready closes it and
+# - The batch PR into main is a draft until it is closed, and drafts skip these jobs. Marking it ready closes it and
 #   runs the full suite.
-# - A closed batch PR can't be merged until that suite passes (ADR 0005). GitHub won't require a check on a private
-#   repository on the free plan, so "hold" turns it back into a draft (GitHub never merges a draft) and labels it
-#   batch-closed, so later pushes to it still run the suite. "release" marks it ready again once "checks" passes on
-#   its newest commit. Ready and draft changes made with the job's token start no new run.
-# - Every other PR, and every push to main, runs the full suite as before.
+# - GitHub requires "checks" on main and batch/* (the rulesets, ADR 0012), so nothing merges until it passes. GitHub counts
+#   a skipped check as passed, so "checks" has another name on a draft, and always runs, even when the run is cancelled.
+# - Vercel requires "checks" on main's newest commit too, before that version goes live.
+# - A run started by hand or by the batch automation runs the full suite.
+# - Every other PR, and every push to main, runs the full suite, except a push to main of exactly the files a batch's
+#   suite passed on ("already-passed").
+#
+# The jobs run side by side (docs/adr/0011-ci-in-parallel.md): lint and typecheck, the unit tests on 3 machines, and the
+# Playwright tests on up to 8. "checks" is the one result to look at: it passes only if all of them did.
 name: CI
 
 on:
@@ -19,6 +23,9 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
+  # The full suite on a branch's newest commit. The batch automation asks for it (scripts/batch), because GitHub starts
+  # nothing by itself on what a workflow pushes, merges or marks ready.
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -28,116 +35,176 @@ permissions:
   contents: read
 
 jobs:
-  hold:
-    if: >-
-      ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'batch/') &&
-      (!github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'batch-closed')) }}
+  # A batch's merge commit has the same files as the batch PR's own test merge, unless main moved in between. "checks" notes
+  # the files (git's tree ID) a batch's full suite passed on as a commit status on the batch's newest commit, which only this
+  # repository's own workflows and people can write. Anything else, or any doubt, runs everything.
+  already-passed:
+    if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # No checkout and no PR code in these two jobs. GitHub refuses the token's draft and ready changes without
-    # contents: write, and the label needs issues: write.
     permissions:
-      contents: write
-      pull-requests: write
-      issues: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      PR: ${{ github.event.pull_request.number }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      contents: read
+      statuses: read
+    outputs:
+      passed: ${{ steps.look.outputs.passed }}
     steps:
-      # A batch merged in the seconds before this job starts (ADR 0005's gap) can't be held any more: warn, don't
-      # fail. "checks" still runs the full suite on that commit, and the push to main runs it again.
-      - name: Keep the batch PR a draft until the full suite passes
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          not_open() {
-            state=$(gh pr view "$PR" --json state --jq .state)
-            [ "$state" = OPEN ] && return 1
-            if [ "$state" = MERGED ]; then
-              msg="Batch PR #$PR was merged before its full suite ran. The checks job still runs it on ${HEAD_SHA::7}."
-              echo "::warning title=Batch merged before its suite ran::$msg"
-              echo "$msg" >> "$GITHUB_STEP_SUMMARY"
-            fi
-          }
-          not_open && exit 0
-          gh label create batch-closed --force --color 5319E7 \
-            --description "Closed batch: CI keeps it a draft until the full suite passes"
-          gh api --silent -X POST "repos/$GH_REPO/issues/$PR/labels" -f "labels[]=batch-closed"
-          if [ "$(gh pr view "$PR" --json isDraft --jq .isDraft)" = "false" ]; then
-            # Merged between the check above and here: same as above.
-            gh pr ready "$PR" --undo || { not_open && exit 0; exit 1; }
+          read -r tree batch < <(gh api "repos/$GH_REPO/commits/$GITHUB_SHA" --jq '"\(.commit.tree.sha) \(.parents[1].sha // "")"') || true
+          [ -n "$tree" ] && [ -n "$batch" ] || { echo "Not a merge commit: running everything."; exit 0; }
+          found=$(gh api "repos/$GH_REPO/commits/$batch/statuses?per_page=100" --jq "[.[] | select(.context == \"full suite\" and .state == \"success\" and .creator.login == \"github-actions[bot]\" and .description == \"Passed on tree $tree\")] | length") || found=0
+          if [ "$found" -gt 0 ]; then
+            echo "The full suite passed on these files on the batch (${batch::7}): not running it again." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No full suite passed on these files: running everything."
           fi
-          echo "Batch PR #$PR stays a draft until the full suite passes on ${HEAD_SHA::7}." >> "$GITHUB_STEP_SUMMARY"
 
-  checks:
-    if: ${{ !github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'batch-closed') }}
+  lint:
+    needs: already-passed
+    if: &wanted >-
+      ${{ !cancelled() && needs.already-passed.outputs.passed != 'true' && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0 # a ticket PR diffs against its batch branch to find its tags
-      - uses: actions/setup-node@v7
+      - &checkout
+        uses: actions/checkout@v7
+      - &node
+        uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - &install
+        run: npm ci
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
 
-      - name: Pick the Playwright tests to run
-        id: e2e
-        env:
-          BASE_REF: ${{ github.base_ref }}
+  unit:
+    needs: already-passed
+    if: *wanted
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - *checkout
+      - *node
+      - *install
+      - run: npm test -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+  # Which Playwright tests to run, and on how many machines.
+  pick:
+    needs: already-passed
+    if: *wanted
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      BASE_REF: ${{ github.base_ref }}
+    outputs:
+      grep: ${{ steps.pick.outputs.grep }}
+      shards: ${{ steps.pick.outputs.shards }}
+    steps:
+      - if: startsWith(github.base_ref, 'batch/')
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # a ticket PR diffs against its batch branch to find its tags
+      - if: startsWith(github.base_ref, 'batch/')
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - if: startsWith(github.base_ref, 'batch/')
+        run: npm ci
+      - id: pick
         run: |
+          max=8 per_machine=5
           if [[ "$BASE_REF" != batch/* ]]; then
             echo "Full suite."
-            echo "grep=" >> "$GITHUB_OUTPUT"
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          tags=$(node scripts/test-scripts/changed-tags.mts "origin/$BASE_REF")
-          if [ -z "$tags" ]; then
-            echo "Ticket PR into $BASE_REF adds or changes no tagged Playwright test: skipping end-to-end tests."
-            echo "run=false" >> "$GITHUB_OUTPUT"
+            n=$max
           else
+            tags=$(node scripts/test-scripts/changed-tags.mts "origin/$BASE_REF")
+            if [ -z "$tags" ]; then
+              echo "Ticket PR into $BASE_REF adds or changes no tagged Playwright test: skipping end-to-end tests."
+              echo "shards=[]" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             echo "Ticket PR into $BASE_REF: running $tags"
             echo "grep=$tags" >> "$GITHUB_OUTPUT"
-            echo "run=true" >> "$GITHUB_OUTPUT"
+            count=$(tr '|' '\n' <<< "$tags" | wc -l)
+            n=$(( (count + per_machine - 1) / per_machine ))
+            if [ "$n" -gt "$max" ]; then n=$max; fi
           fi
+          echo "shards=[$(seq -s, 1 "$n")]" >> "$GITHUB_OUTPUT"
 
-      - if: steps.e2e.outputs.run == 'true'
-        run: npx playwright install --with-deps chromium
-      - if: steps.e2e.outputs.run == 'true'
-        env:
-          GREP: ${{ steps.e2e.outputs.grep }}
-        run: |
-          if [ -n "$GREP" ]; then npm run test:e2e -- --grep "$GREP"; else npm run test:e2e; fi
+  e2e:
+    needs: pick
+    if: ${{ !cancelled() && needs.pick.result == 'success' && needs.pick.outputs.shards != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.pick.outputs.shards) }}
+    steps:
+      - *checkout
+      - *node
+      - *install
+      # Headless tests use only Chromium's small headless build.
+      - run: npx playwright install --with-deps --only-shell chromium
+      - env:
+          GREP: ${{ needs.pick.outputs.grep }}
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: npm run test:e2e -- --shard="$SHARD" ${GREP:+--grep "$GREP"}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-traces
+          name: playwright-traces-${{ matrix.shard }}
           path: test-results/
           retention-days: 7
 
-  release:
-    needs: [hold, checks]
+  checks:
+    name: ${{ github.event.pull_request.draft && 'checks (not run on a draft)' || 'checks' }}
+    needs: [already-passed, lint, unit, pick, e2e]
+    if: ${{ always() && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # No checkout and no PR code here: this token may write a commit status.
     permissions:
-      contents: write
-      pull-requests: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      PR: ${{ github.event.pull_request.number }}
+      contents: read
+      statuses: write
     steps:
-      - name: Mark the batch PR ready to merge
+      - name: Every job passed
+        env:
+          ALREADY_PASSED: ${{ needs.already-passed.outputs.passed }}
+          LINT: ${{ needs.lint.result }}
+          UNIT: ${{ needs.unit.result }}
+          PICK: ${{ needs.pick.result }}
+          E2E: ${{ needs.e2e.result }}
+          SHARDS: ${{ needs.pick.outputs.shards }}
         run: |
-          if [ "$(gh pr view "$PR" --json state --jq .state)" != OPEN ]; then
-            echo "Batch PR #$PR is no longer open: nothing to mark ready." >> "$GITHUB_STEP_SUMMARY"
+          if [ "$ALREADY_PASSED" = true ]; then
+            echo "The full suite already passed on these files, on the batch."
             exit 0
           fi
-          gh pr ready "$PR"
-          echo "The full suite passed: batch PR #$PR is ready to merge." >> "$GITHUB_STEP_SUMMARY"
+          echo "lint and typecheck: $LINT, unit: $UNIT, pick: $PICK, end-to-end: $E2E"
+          [ "$LINT" = success ] && [ "$UNIT" = success ] && [ "$PICK" = success ] || exit 1
+          # Skipped is right only when there was nothing to run.
+          [ "$E2E" = success ] || { [ "$E2E" = skipped ] && [ "$SHARDS" = "[]" ]; }
+      - name: Note the files this batch's full suite passed on
+        if: >-
+          ${{ (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/batch/')) ||
+          (github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'batch/') &&
+          github.event.pull_request.head.repo.full_name == github.repository) }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          tree=$(gh api "repos/$GH_REPO/git/commits/$GITHUB_SHA" --jq .tree.sha)
+          gh api --silent -X POST "repos/$GH_REPO/statuses/$HEAD_SHA" \
+            -f state=success -f context="full suite" -f description="Passed on tree $tree"

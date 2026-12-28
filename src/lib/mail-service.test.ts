@@ -42,6 +42,22 @@ describe("sending", () => {
     });
   });
 
+  it("puts the people copied in on its Cc line (#192)", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => new Response("{}", { status: 200 }));
+    const mailer = resendMailer({ apiKey: "k", from: "f", fetch: fetchMock });
+    await mailer.send({ ...mail, cc: ["b@example.com", "c@example.com"] });
+    await mailer.send(mail);
+    const [copied, plain] = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body));
+    expect(copied).toMatchObject({ to: ["a@example.com"], cc: ["b@example.com", "c@example.com"] });
+    expect(plain).not.toHaveProperty("cc");
+  });
+
+  it("attaches files, in base64, by their names (#197)", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}"));
+    await resendMailer({ apiKey: "k", from: "f", fetch: fetchMock }).send({ ...mail, attachments: [{ name: "lid.png", type: "image/png", content: Buffer.from([0x89, 0xff]) }] });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).attachments).toEqual([{ filename: "lid.png", content: "if8=" }]);
+  });
+
   it("counts an email Resend took as sent even when its answer can't be read", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response("not json", { status: 200 }));
     expect(await resendMailer({ apiKey: "k", from: "f", fetch: fetchMock }).send(mail)).toEqual({ id: null });
@@ -119,6 +135,20 @@ describe("sending through Amazon", () => {
           ],
         },
       },
+    });
+  });
+
+  it("puts the people copied in on its Cc line (#192)", async () => {
+    const { calls, mailer } = amazon(TAKEN);
+    await mailer.send({ ...mail, cc: ["b@example.com", "c@example.com"] });
+    expect(calls[0].body).toMatchObject({ Destination: { ToAddresses: ["a@example.com"], CcAddresses: ["b@example.com", "c@example.com"] } });
+  });
+
+  it("attaches files, each with its type, in base64 (#197)", async () => {
+    const { calls, mailer } = amazon(TAKEN);
+    await mailer.send({ ...mail, attachments: [{ name: "lid.png", type: "image/png", content: Buffer.from([0x89, 0xff]) }] });
+    expect(calls[0].body).toMatchObject({
+      Content: { Simple: { Attachments: [{ FileName: "lid.png", ContentType: "image/png", RawContent: "if8=", ContentDisposition: "ATTACHMENT", ContentTransferEncoding: "BASE64" }] } },
     });
   });
 
@@ -361,7 +391,7 @@ describe("a received email", () => {
         html: "<p>It was due on <strong>Monday</strong>.</p>",
         answers: [],
         automatic: null,
-        verdict: null,
+        files: [], verdict: null,
       },
     });
     const [url, init] = fetchMock.mock.calls[0];
@@ -375,6 +405,26 @@ describe("a received email", () => {
     ["given as lists", { "in-reply-to": ["<3@x>"], references: ["<1@x> <2@x>", "<3@x>"] }],
   ])("names the emails it answers, the latest first, from its reply headers %s", async (_, headers) => {
     expect(await read(webhook(RECEIVED), answers({ ...CONTENT, headers }))).toMatchObject({ email: { answers: ["<3@x>", "<2@x>", "<1@x>"] } });
+  });
+
+  describe("with files (#198)", () => {
+    const rawAt = "https://cdn.resend.example/raw?signature=1";
+    const content = { ...CONTENT, attachments: [{ id: "1", filename: "lid.jpg", content_type: "image/jpeg" }], raw: { download_url: rawAt } };
+    const raw = 'Content-Type: multipart/mixed; boundary=B\r\n\r\n--B\r\nContent-Type: image/jpeg; name="lid.jpg"\r\nContent-Transfer-Encoding: base64\r\n\r\n/9j/\r\n--B--\r\n';
+    const answersWith = (status: number) =>
+      vi.fn().mockImplementation(async (url: string) => (url === rawAt ? new Response(raw, { status }) : new Response(JSON.stringify(content))));
+
+    it("has them from the whole email, fetched without our key", async () => {
+      const fetchMock = answersWith(200);
+      const call = await read(webhook(RECEIVED), fetchMock);
+      expect(call).toMatchObject({ email: { text: "It was due on Monday.", files: [{ name: "lid.jpg", type: "image/jpeg", inline: false }] } });
+      expect(call.state === "received" && Buffer.from(call.email.files[0].content).toString("hex")).toBe("ffd8ff");
+      expect(fetchMock.mock.calls[1][1].headers).toBeUndefined();
+    });
+
+    it("isn't taken when they can't be fetched, so that the service calls again", async () => {
+      await expect(read(webhook(RECEIVED), answersWith(503))).rejects.toThrow("503");
+    });
   });
 
   it("names none when its reply headers have no Message-ID in them", async () => {

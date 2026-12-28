@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { createFileStore } from "@/lib/file-store";
 import { liftSuspension } from "@/features/held-messages/held-messages";
 import { sendLetThrough } from "@/features/held-messages/send-let-through";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
@@ -78,7 +79,7 @@ export async function suspendCustomerAction(id: string): Promise<void> {
  */
 export async function liftSuspensionAction(id: string): Promise<number> {
   const { db, staff, workspace } = await requireWorkspace();
-  const result = await liftSuspension(db, { staffId: staff.id, role: staff.role }, String(id));
+  const result = await liftSuspension(db, { store: createFileStore(), workspace }, { staffId: staff.id, role: staff.role }, String(id));
   if (!result.ok) throw new Error(`Refused (${result.status}): customer ${id} can't have their suspension lifted by ${staff.id}.`);
   sendLetThrough({ db, workspace }, result);
   refresh();

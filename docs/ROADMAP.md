@@ -1,6 +1,6 @@
 # Roadmap: releases a real team could use
 
-Source for every rule: [`docs/requirements/baseline.md`](requirements/baseline.md) (distilled from your old PRD and decisions D1–D90).
+Source for every rule: the area files listed in [`docs/requirements/baseline.md`](requirements/baseline.md), which also says where each § cited below went.
 Each release is a GitHub milestone. Each bullet is roughly one ticket: one PR, one preview link, at most a day.
 Before each release: `/grill-with-docs` → `/to-spec` → `/to-tickets`. The bullets below are a starting point for that grilling, not a fixed spec.
 
@@ -12,7 +12,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 *Proves the pipeline end to end: code → PR → CI → preview → production.*
 
 - [x] Next.js app deployed on Vercel at a real URL (https://chatnow.help), with a landing page
-- [ ] CI (lint, typecheck, unit test, build) required on `main` (CI runs on every PR; *required* needs GitHub Pro or a public repo)
+- [x] CI (lint, typecheck, unit and browser tests) required on `main` (since 28 Dec 2026, ADR 0012)
 - [x] Drizzle set up with a first migration (auth + workspace tables); PGlite locally and in CI
 - [x] Neon connected on Vercel (Frankfurt, functions in `fra1`)
 - [x] Sign up (email, password, workspace name) → lands on an **empty inbox page** showing the workspace name
@@ -123,7 +123,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] #192 CCs: add and remove them in the reply box, and a reply goes to everyone (TKT-05, §1k, §1l). *After #191, #185, #250.*
 - [ ] #193 People copied in on an email become CCs, and a CC's reply joins the ticket (TKT-05, EML-01, EML-02, §1l). *After #192.*
 - [ ] #194 Change customer: keep the old customer as a CC (TKT-05, §1l). *After #192.*
-- [ ] #195 Attach files to an internal note or a new ticket, and open them on the ticket (TKT-04, §1h, §1k, §1l, ADR-0008). *After #191.* *Owner: on the two stores, add the rule that lets the app's pages upload to them, and give the access key the right to their files folder. The PR's guide has each step.*
+- [ ] #195 Attach files to an internal note or a new ticket, and open them on the ticket (TKT-04, §1h, §1k, §1l, ADR-0008). *After #191.* *Owner: on the two stores, add the rule that lets the app's pages upload to them, and give the access key the right to their files folder; then set `AMAZON_ACCOUNT_ID` for Production, so that files work on the live site too. Guide: `docs/runbooks/195-amazon-files.md`.*
 - [ ] #196 The Files sheet: every file on a ticket in one place (TKT-04, §1l). *After #195.*
 - [ ] #197 Files on a reply: the customer gets attachments, or links over 20 MB (TKT-04, EML-03, §1l). *After #195, #192.*
 - [ ] #198 Files on a customer's email are attached to their message (TKT-04, EML-01, EML-02, §1k, §1l). *After #195.*

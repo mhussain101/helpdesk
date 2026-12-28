@@ -1,0 +1,91 @@
+# After each release, opens a few public pages of the live site (scripts/smoke.mts): read-only, no secrets. When one is wrong,
+# or the new version isn't live 15 minutes after CI passed on main, it opens an issue for the owner, or adds to the open one.
+# Then: docs/runbooks/rollback.md.
+#
+# When CI fails on main, Vercel holds the new version back and nothing is released, so it opens an issue saying that instead.
+#
+# The SMOKE_WORKSPACE variable is the subdomain of a workspace of ours, with no real customers. Without it only
+# chatnow.help's own pages are opened.
+# Run it by hand, on whatever is live: Actions → "Production smoke test" → Run workflow.
+name: Production smoke test
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  # A newer release is the one to test. Any other CI run released nothing, so it has a group of its own and cancels nothing: one that
+  # failed, or one on a stranger's PR from a branch called main, which the filter above lets through.
+  group: production-smoke-${{ (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')) && 'release' || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  smoke:
+    if: >-
+      ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+      contains(fromJSON('["success", "failure", "timed_out"]'), github.event.workflow_run.conclusion))) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SMOKE_COMMIT: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: CI passed on main
+        if: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'success' }}
+        run: |
+          echo "::error::CI failed on main, so there is no new version to test."
+          exit 1
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Open the live site
+        env:
+          SMOKE_URL: https://chatnow.help
+          SMOKE_WORKSPACE: ${{ vars.SMOKE_WORKSPACE }}
+        run: |
+          [ -n "$SMOKE_WORKSPACE" ] || echo "::warning::SMOKE_WORKSPACE is not set: no workspace's pages are tested."
+          set -o pipefail
+          node scripts/smoke.mts | tee smoke.md
+          cat smoke.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Tell the owner
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          CI: ${{ github.event.workflow_run.conclusion || 'success' }}
+          CI_RUN: ${{ github.event.workflow_run.html_url }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$CI" = success ]; then
+            title="The live site failed its smoke test"
+            {
+              echo "The smoke test of https://chatnow.help failed${SMOKE_COMMIT:+ after ${SMOKE_COMMIT::7} was released}. [Its run]($RUN)."
+              echo
+              if [ -s smoke.md ]; then cat smoke.md; else echo "It stopped before it could test anything: see the run."; fi
+              echo
+              echo "If the site is broken for people, roll back first: [the runbook](https://github.com/$GH_REPO/blob/main/docs/runbooks/rollback.md)."
+            } > issue.md
+          else
+            title="CI failed on main: the new version isn't live"
+            {
+              echo "CI failed on \`main\` for ${SMOKE_COMMIT::7}, so Vercel keeps the version before it live. [The CI run]($CI_RUN)."
+              echo
+              echo "Don't roll back, and don't press Force Promote in Vercel. Give Claude the link to the CI run. Its database changes may already have run, which the live version works with."
+            } > issue.md
+          fi
+          gh label create production-smoke --force --color B60205 --description "The live site failed its smoke test"
+          open=$(gh issue list --label production-smoke --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body-file issue.md
+          else
+            gh issue create --title "$title" --label production-smoke --assignee "$OWNER" --body-file issue.md
+          fi

@@ -23,6 +23,7 @@ import { createTicket, deleteTicket, restoreTicket } from "@/features/tickets/ti
 import { fileMailer, type Mailer } from "@/lib/mailer";
 import { makeWorkspace, verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
 import { memoryRegionDbs } from "@/test/region-dbs";
+import { testFileStore } from "@/test/files";
 import { changeEmail, resendFromHoldingPage } from "./change-email";
 import { cleanUpRegions, runDailyCleanup } from "./daily-cleanup";
 import { closeEveryExpiredSession } from "./sign-in-audit";
@@ -285,7 +286,7 @@ describe("deleted tickets (#93)", () => {
     }
 
     at(30 * DAY + MINUTE);
-    expect(await runDailyCleanup({ regionDbs, main, workspaces })).toMatchObject({ erasedTickets: 2, failedWorkspaces: 0 });
+    expect(await runDailyCleanup({ regionDbs, main, workspaces, store: testFileStore() })).toMatchObject({ erasedTickets: 2, failedWorkspaces: 0 });
     for (const [i, its] of own.entries()) {
       // Recent's message, and its "created" and "deleted" lines.
       expect(await left(its)).toEqual({ tickets: ["Recent"], messages: 1, events: 2, customers: 1 });
@@ -307,7 +308,7 @@ describe("deleted tickets (#93)", () => {
     at(7 * DAY);
     const now = Date.now();
     for (const its of own) await its.insert(heldMessage).values([held("Old", new Date(now)), held("Recent", new Date(now + DAY))]);
-    expect(await runDailyCleanup({ regionDbs, main, workspaces })).toMatchObject({ deletedHeldMessages: 2, failedWorkspaces: 0 });
+    expect(await runDailyCleanup({ regionDbs, main, workspaces, store: testFileStore() })).toMatchObject({ deletedHeldMessages: 2, failedWorkspaces: 0 });
     for (const its of own) expect((await its.select().from(heldMessage)).map((row) => row.subject)).toEqual(["Recent"]);
   });
 
@@ -321,14 +322,14 @@ describe("deleted tickets (#93)", () => {
     const down = databaseNameFor("w-bolt");
     const server: DatabaseServer = { ...eu, open: (name) => (name === down ? Promise.reject(new Error("Neon is down")) : eu.open(name)) };
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const result = await runDailyCleanup({ regionDbs, main, workspaces: createWorkspaceDirectory({ main, servers: { eu: server } }) });
+    const result = await runDailyCleanup({ regionDbs, main, workspaces: createWorkspaceDirectory({ main, servers: { eu: server } }), store: testFileStore() });
 
     expect(result).toEqual({ deletedSignUps: 1, failedRegions: 0, releasedSubdomains: 0, idleSignOuts: 0, erasedTickets: 2, deletedHeldMessages: 0, failedWorkspaces: 1 });
     expect((await Promise.all(own.map(left))).map((l) => l.tickets)).toEqual([[], ["Old"], []]);
     expect(error).toHaveBeenCalledExactlyOnceWith(expect.any(String), "w-bolt", expect.stringContaining("Neon is down"));
     error.mockRestore();
     // The next day's job gets the one that was missed.
-    expect(await runDailyCleanup({ regionDbs, main, workspaces })).toMatchObject({ erasedTickets: 1, failedWorkspaces: 0 });
+    expect(await runDailyCleanup({ regionDbs, main, workspaces, store: testFileStore() })).toMatchObject({ erasedTickets: 1, failedWorkspaces: 0 });
   });
 });
 
@@ -342,6 +343,6 @@ describe("the daily cleanup", () => {
     }
 
     at(7 * DAY + MINUTE);
-    expect(await runDailyCleanup({ regionDbs, main, workspaces })).toEqual({ deletedSignUps: 1, failedRegions: 0, releasedSubdomains: 0, idleSignOuts: 2, erasedTickets: 0, deletedHeldMessages: 0, failedWorkspaces: 0 });
+    expect(await runDailyCleanup({ regionDbs, main, workspaces, store: testFileStore() })).toEqual({ deletedSignUps: 1, failedRegions: 0, releasedSubdomains: 0, idleSignOuts: 2, erasedTickets: 0, deletedHeldMessages: 0, failedWorkspaces: 0 });
   });
 });

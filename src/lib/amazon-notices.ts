@@ -6,6 +6,7 @@
 import { createPublicKey, verify } from "node:crypto";
 import { GetObjectCommand, S3Client, type S3ClientConfig } from "@aws-sdk/client-s3";
 import { z } from "zod";
+import { amazonStoreName } from "./amazon-file-store";
 import { listedAddresses, parseSender } from "./email-address";
 import type { DeliveredEmail, UndeliveredEmail, Verdict } from "./mailer";
 import { REGIONS } from "./regions";
@@ -118,7 +119,7 @@ export async function readNotice(body: string, deps: NoticeDeps): Promise<Notice
   const about = stored.safeParse(json(notice.Message));
   if (!about.success) return { state: "ignored" };
   const { receipt, mail } = about.data;
-  const store = `chatnow-store-${account}-${place}`;
+  const store = amazonStoreName(account, place);
   if (receipt.action.bucketName !== store) return { state: "refused" };
   return {
     state: "stored",

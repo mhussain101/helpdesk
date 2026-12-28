@@ -2,20 +2,25 @@
 // it is given and can be told to fail.
 import { desc, eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteMainDb } from "@/db/client";
+import { createPgliteMainDb, type MainDb } from "@/db/client";
 import { customer, message, outgoingEmail, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
 import { getCustomer, suspendCustomer } from "@/features/customers/customers";
 import { liftSuspension } from "@/features/held-messages/held-messages";
+import { addCc, removeCc } from "@/features/tickets/ccs";
 import { addMessage, changeCustomer, createTicket, deleteTicket, getTicket, makeSampleTicket, type StaffMember } from "@/features/tickets/tickets";
 import type { Mail } from "@/lib/mailer";
 import { makeWorkspace } from "@/test/workspaces";
+import { testFiles } from "@/test/files";
 import { claimReplyAgain, emailsUsedToday, sendReply, type MailDeps } from "./workspace-mail";
+
+const files = testFiles("w-acme");
 
 const MINUTE = 60_000;
 const staff: StaffMember[] = [{ id: "u-aisha", name: "Aisha Khan" }];
 const aisha = { staffId: "u-aisha", staff };
 
+let main: MainDb;
 let acme: WorkspaceDb;
 let openBolt: () => Promise<WorkspaceDb>;
 /** Every try, whether or not the mail service took it; and how many of the next ones it refuses. */
@@ -25,7 +30,7 @@ let deps: MailDeps;
 
 // Starting databases is the slow part, so they are opened once and the workspace is emptied before each test.
 beforeAll(async () => {
-  const main = await createPgliteMainDb("memory://");
+  main = await createPgliteMainDb("memory://");
   const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [
     { id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" },
@@ -37,7 +42,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  await acme.execute(sql`truncate customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_message`);
+  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
   tries = [];
   refuse = 0;
   deps = {
@@ -73,7 +78,7 @@ async function newTicket(values: Partial<{ email: string; subject: string }> = {
 
 /** Adds a public reply, without sending its email yet. */
 async function reply(id: string, body = "It's on its way.", staffId = "u-aisha", now?: Date) {
-  const result = await addMessage(acme, { staffId }, id, { kind: "reply", body, status: "pending" }, now);
+  const result = await addMessage(acme, { staffId }, id, { kind: "reply", body, status: "pending" }, { now });
   if (!result.ok) throw new Error("refused");
   return result.email;
 }
@@ -302,7 +307,7 @@ describe("a suspended customer (#185)", () => {
   const owner = { staffId: "u-priya", role: "owner" };
   const customerOf = async (id: string) => (await getTicket(acme, id))!.customer;
   const suspend = async (id: string) => suspendCustomer(acme, owner, (await customerOf(id)).id);
-  const lift = async (id: string) => liftSuspension(acme, owner, (await customerOf(id)).id);
+  const lift = async (id: string) => liftSuspension(acme, files, owner, (await customerOf(id)).id);
 
   it("is emailed nothing: the reply is saved, sets the status as chosen, and says why", async () => {
     const id = await newTicket();
@@ -460,7 +465,113 @@ describe("the limit of 100 a day (#143)", () => {
   it("doesn't count replies to the sample customer or internal notes", async () => {
     const { id: sample } = (await makeSampleTicket(acme, { ownerId: "u-aisha" }))!;
     await replies(sample, 1, noon);
-    await addMessage(acme, aisha, await newTicket(), { kind: "note", body: "Known bug" }, noon);
+    await addMessage(acme, aisha, await newTicket(), { kind: "note", body: "Known bug" }, { now: noon });
     expect(await emailsUsedToday(acme, noon)).toBe(0);
+  });
+});
+
+describe("a reply on a ticket with CCs (#192)", () => {
+  const owner = { staffId: "u-aisha", role: "owner" };
+  const noon = new Date("2027-03-10T12:00:00Z");
+  const nextDay = new Date("2027-03-11T09:00:00Z");
+  const copyIn = async (id: string, ...emails: string[]) => {
+    for (const email of emails) expect(await addCc({ main, db: acme, workspace: { slug: "acme", region: "eu" } }, aisha, id, email)).toEqual({ ok: true });
+  };
+  const idOf = async (email: string) => (await acme.select().from(customer).where(eq(customer.email, email)))[0].id;
+  const withTwo = async () => {
+    const id = await newTicket();
+    await copyIn(id, "sam@example.com", "ana@example.com");
+    return id;
+  };
+  /** Uses up this many of the day's 100, on a ticket of its own. */
+  const useUp = async (count: number, now: Date) => {
+    const other = await newTicket({ email: "ben.k@example.com" });
+    for (let i = 0; i < count; i++) await sendReply(deps, (await reply(other, "Hello", "u-aisha", now))!);
+    tries = [];
+  };
+
+  it("is one email, to the customer with the CCs on its Cc line, and counts once for each person", async () => {
+    const id = await withTwo();
+    await sendReply(deps, (await reply(id))!);
+    expect(tries).toHaveLength(1);
+    expect(tries[0]).toMatchObject({ to: "tom@example.com", cc: ["sam@example.com", "ana@example.com"] });
+    expect(await deliveries(id)).toMatchObject([{ state: "sent", to: "tom@example.com", cc: ["sam@example.com", "ana@example.com"] }]);
+    expect(await emailsUsedToday(acme)).toBe(3);
+  });
+
+  it("has no Cc line without CCs", async () => {
+    await sendReply(deps, (await reply(await newTicket()))!);
+    expect(tries[0]).not.toHaveProperty("cc");
+  });
+
+  it("isn't sent to anyone when too few of the day's emails are left, and says how many it needs", async () => {
+    await useUp(98, noon);
+    const id = await withTwo();
+    expect(await reply(id, "It's on its way.", "u-aisha", noon)).toBeUndefined();
+    expect(await deliveries(id, noon)).toMatchObject([{ state: "limit", cc: ["sam@example.com", "ana@example.com"], left: 2 }]);
+    expect((await getTicket(acme, id))!.status).toBe("pending");
+    expect(await emailsUsedToday(acme, noon)).toBe(98);
+    // A reply that needs fewer still goes.
+    expect(await reply(await newTicket(), "Hello", "u-aisha", noon)).toBeDefined();
+    // Sent again too early, it counts what is left now.
+    expect(await sendAgain(id, noon)).toBeNull();
+    expect(await deliveries(id, noon)).toMatchObject([{ state: "limit", left: 1 }]);
+  });
+
+  it("goes when exactly as many are left as it needs", async () => {
+    await useUp(97, noon);
+    expect(await reply(await withTwo(), "Hello", "u-aisha", noon)).toBeDefined();
+    expect(await emailsUsedToday(acme, noon)).toBe(100);
+  });
+
+  it("goes by Send again the next day to the CCs the ticket has then", async () => {
+    await useUp(98, noon);
+    const id = await withTwo();
+    await reply(id, "It's on its way.", "u-aisha", noon);
+    await removeCc(acme, aisha, id, await idOf("sam@example.com"));
+    await copyIn(id, "lee@example.com", "zoe@example.com");
+
+    await sendAgain(id, nextDay);
+    expect(tries).toMatchObject([{ to: "tom@example.com", cc: ["ana@example.com", "lee@example.com", "zoe@example.com"] }]);
+    expect(await deliveries(id, nextDay)).toMatchObject([{ state: "sent", cc: ["ana@example.com", "lee@example.com", "zoe@example.com"] }]);
+    expect(await emailsUsedToday(acme, nextDay)).toBe(4);
+  });
+
+  it("leaves a suspended CC off the Cc line and the count, until that is lifted", async () => {
+    const id = await withTwo();
+    const sam = await idOf("sam@example.com");
+    await suspendCustomer(acme, owner, sam);
+    await sendReply(deps, (await reply(id))!);
+    expect(tries[0].cc).toEqual(["ana@example.com"]);
+    expect(await emailsUsedToday(acme)).toBe(2);
+    await liftSuspension(acme, files, owner, sam);
+    await sendReply(deps, (await reply(id))!);
+    expect(tries[1].cc).toEqual(["sam@example.com", "ana@example.com"]);
+  });
+
+  it("leaves off a CC suspended while it was waiting to go", async () => {
+    const id = await withTwo();
+    const email = (await reply(id))!;
+    await suspendCustomer(acme, owner, await idOf("sam@example.com"));
+    await sendReply(deps, email);
+    expect(tries[0].cc).toEqual(["ana@example.com"]);
+    expect(await deliveries(id)).toMatchObject([{ state: "sent", cc: ["ana@example.com"] }]);
+    expect(await emailsUsedToday(acme)).toBe(2);
+  });
+
+  it("goes to nobody when the customer is suspended", async () => {
+    const id = await withTwo();
+    await suspendCustomer(acme, owner, await idOf("tom@example.com"));
+    expect(await reply(id)).toBeUndefined();
+    expect(await deliveries(id)).toMatchObject([{ state: "suspended" }]);
+    expect(await emailsUsedToday(acme)).toBe(0);
+  });
+
+  it("on a ticket moved to the sample customer goes to nobody", async () => {
+    await makeSampleTicket(acme, { ownerId: "u-aisha" });
+    const id = await withTwo();
+    await changeCustomer(acme, aisha, id, { email: "sample.customer@example.com", name: "" });
+    expect(await reply(id)).toBeUndefined();
+    expect(await acme.select().from(outgoingEmail)).toEqual([]);
   });
 });

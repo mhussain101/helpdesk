@@ -444,7 +444,7 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   - **Change customer** (owner, 23 Dec 2026) puts a form in place of their details: Customer email, as in New ticket
     ("New customer: they're added when you change the customer."), then **Change customer** and **Cancel**. Escape
     cancels; the cursor goes back to Change customer. The same customer changes nothing.
-  - The customer's messages on the ticket then carry the new customer's name, and the history line reads "changed
+  - The customer's messages on the ticket then carry the new customer's name, unless the old one is kept as a CC ("CCs", below), and the history line reads "changed
     customer from **Sam Lee** to **Priya Shah**".
 - **Customers** in the rail puts the Customers list in the list pane and the customer's page in the main pane:
   "Customer since 3 Oct" and the name as `h1`; then the details form (Name, Email, Phone (optional),
@@ -717,15 +717,17 @@ https://claude.ai/artifact/DYabQk6MrVGWcdDi9a8Smr. The words on these screens ar
   the customer's name in semibold, "CC" in `muted`, then each CC as a **chip** (28 px high, fully rounded, a 1 px
   `field-border` edge, the name in 13 px semibold, and a 24 px remove button with an X, labelled "Remove Sam Lee
   from the CCs"), then **Add CC** (a text button in `accent-text` with a plus). The row wraps. It is hidden on an
-  internal note and on the sample ticket. A CC with no name shows their address.
+  internal note and on the sample ticket. A CC with no name shows their address. With no CCs the word "CC" isn't shown. A
+  suspended CC's chip has the no-entry icon and "Suspended" after their name, in the "Suspended" pill's colours (owner, 28
+  Dec 2026, #192).
 - **Add CC** opens, in the row's place under the chips, the field "CC's email" (40 px) with **Add CC** (primary,
   40 px) and **Cancel** (text) on its line. Under the field: "Known customer: **Ana Diaz**" in `success`, or the
-  new-customer help in `muted`, or the error, as the Change customer sheet does. Adding saves at once, puts the chip
+  new-customer help in `muted`, or the error, as the Change customer sheet does. On a phone the two buttons go under all that. Adding saves at once, puts the chip
   in the row and the line in the history; Escape and Cancel shut the field. Removing a chip saves at once too, with
   no dialog.
 - **Under the reply box**: the "not enough emails left" sentence in `danger`, semibold, with the alert icon, and otherwise
   nothing (#250).
-- **A CC's message** in the ticket is a customer's message (`message-fill`) with a **"CC" tag** after their name: 20
+- **A CC's message** in the ticket is a customer's message (`message-fill`) with a **"CC" tag** after their name, before the time: 20
   px high, 6 px corners, a 1 px `field-border` edge, 12 px semibold `muted`. The same tag follows the subject of a
   ticket the customer is CC'd on, in the Tickets list on their page.
 - **The delivery mark** (#250) covers everyone the reply was for: green once delivered to all, the alert icon if it failed for
@@ -734,26 +736,30 @@ https://claude.ai/artifact/DYabQk6MrVGWcdDi9a8Smr. The words on these screens ar
   100 are left · **Send again**". One whose files went as links says "Emailed to tom@example.com, with its files as links".
 
 - **Change customer** (the side sheet): the tick box "Keep Tom Baker copied in as a CC" sits under the customer
-  field and its Known / New line, above the buttons, ticked to start with. It is a 20 px box with its label to the
-  right, the look of "I'm not a robot". It isn't shown when the old customer can't become a CC (baseline §1l).
+  field and its Known / New line (and a new customer's name), above the buttons, ticked to start with. It is the Checkbox
+  (Forms, #223). It isn't shown when the old customer can't become a CC (baseline §1l); with 10 CCs it appears once the email
+  typed is known to be one of them.
 
 ### Files
 
 - **Attach files** is a text button in `accent-text` with a paperclip, 36 px, at the left of the reply box's bottom
   row, before the line under the box. Files can also be dropped on the box, and a picture pasted into it. The same
-  button sits under the message on New ticket and on an internal note.
+  button sits under the message on New ticket and on an internal note. While files are dragged over the box it has its focus
+  ring. Switching between Reply and Internal note keeps the chosen files, as it keeps the text (#197).
 - **A chosen file** is a **file chip** in a wrapping row between the text box and the bottom row: 36 px high, 10 px
   corners, a 1 px `field-border` edge, a file icon, the name in 13 px semibold (cut off in the middle when long),
   the size in `muted`, and a remove button with an X ("Remove lid-photo.jpg"). While it uploads the chip has a
   dashed edge, a clock and "Uploading lid-photo.jpg" in `muted`. An error about a file is a field error under the
-  row.
-- **The over-20 MB notice** is the info icon and its sentence in 13 px `muted` under the row of chips. It never
-  stops the reply.
+  row, one line for each file. On New ticket the row is under the button. On a phone a chip is 44 px high.
+- **The over-20 MB notice** is the info icon and its sentence in 13 px `muted` under the row of chips, on Reply only
+  and not when the customer is emailed nothing. It never stops the reply.
 - **In a message**, files sit under the text and above the line of a reply that wasn't sent, in one wrapping row, 8 px apart.
   **Pictures are thumbnails**: 96 × 72 px, 10 px corners, a 1 px `line` edge, the picture cropped to fill, the
   file's name as its alternative text; pressing one opens the picture in a new tab. **Every other file** (PDF,
   document, video) is a file chip without the remove button, and its name is a link that downloads it.
 - **Left out** is one 13 px `muted` line with the info icon, under the message's files.
+- **A held message's files** (#198) are one 13 px `muted` line with the paperclip under its text, names and sizes only, then the
+  "Left out" line. Nothing opens until it is a ticket.
 - **The Files sheet** (owner, 26 Dec). **Files (4)** is an outline button, 32 px, with a paperclip, in the ticket's
   header before Edit; it isn't shown on a ticket with no files. It opens a 480 px side sheet titled "Files", with
   Close. The list has every file on the ticket, newest first, a 1 px `line` between rows; a row is 64 px: a 44 px

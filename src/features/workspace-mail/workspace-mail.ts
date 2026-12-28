@@ -1,18 +1,21 @@
 // Workspace mail (#142, EML-03, baseline §1k): the one place that emails a workspace's customers and records what became
 // of each email. A public reply's email is recorded with the reply (recordReplyEmail, in the same transaction), then
 // sent after it is saved (sendReply), so a mail problem never loses a reply. Every email comes from the workspace's
-// built-in address, and at most 100 replies are emailed a day (#143), which protects the shared domain from someone who
-// signs up to send spam. The web form's confirm email and the receipt (#144) go by themselves and have their own limits
+// built-in address, and at most 100 emails that staff send go in a day (#143): replies, one for each person a reply goes
+// to (#192), and "Ask for details" (#202). That protects the shared domain from someone who signs up to send spam. The web form's confirm email and the receipt (#144) go by themselves and have their own limits
 // (#145): 200 a day together, and 3 confirm emails to one address in 24 hours. ChatNow's own emails (verification,
 // reminders, those to staff about tickets, #154) don't go through here: they use the mailer directly.
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, notExists, or, sql, type SQL } from "drizzle-orm";
-import { customer, heldMessage, message, outgoingEmail, ticket, workspaceIdentity, type EMAIL_STATES, user } from "@/db/workspace-schema";
+import { customer, heldMessage, message, outgoingEmail, settings, ticket, ticketCc, ticketFile, workspaceIdentity, type EMAIL_STATES, user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isId } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
+import { fileSize, goAsLinks, LINKS_WORK_FOR } from "@/features/files/file-rules";
+import { fileLinksEnd, filesToSend, readFiles, sharedFilePath, type FileDeps } from "@/features/files/files";
+import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import { mailDomain, mailDomains } from "@/lib/mail-service";
-import type { Mail, Mailer } from "@/lib/mailer";
+import type { Attachment, Mail, Mailer } from "@/lib/mailer";
 import { DAILY_EMAIL_LIMIT } from "./daily-limit";
 
 /** What our own Message-IDs end in. Only a name for the email: a mail service may give it another when it sends it. */
@@ -45,8 +48,12 @@ const UNSENT: Delivery["state"][] = ["failed", "limit", "suspended"];
 /** An email to send now. attempt: which send of it this is (Send reply, each Send again, the daily job's); only the latest one sends. */
 export type EmailToSend = { id: string; attempt: number };
 
-/** What a public reply's mark says: its state, which send of it that is about (as in EmailToSend), the address its email was for, and those it was delivered to (#250) or couldn't be. */
-export type Delivery = { state: (typeof EMAIL_STATES)[number]; attempt: number; to: string; delivered: string[]; failed: string[] };
+/**
+ * What a public reply's mark says: its state, which send of it that is about (as in EmailToSend), the customer's address, the
+ * CCs' (#192), and those it was delivered to (#250) or couldn't be. left: how many of the day's emails were left when that was
+ * too few; null in any other state. asLinks: its files are too big to attach, so its email has links to them (#197).
+ */
+export type Delivery = { state: (typeof EMAIL_STATES)[number]; attempt: number; to: string; cc: string[]; left: number | null; delivered: string[]; failed: string[]; asLinks: boolean };
 
 const sendingSince = (now: Date) => new Date(now.getTime() - SENDING_FOR_MS);
 
@@ -58,6 +65,8 @@ const newMailMessageId = () => `<${randomUUID()}@${MESSAGE_ID_DOMAIN}>`;
 
 type EmailKind = (typeof outgoingEmail.$inferSelect)["kind"];
 const AUTOMATIC: EmailKind[] = ["confirm", "receipt"];
+/** Those a staff member sends, which share the day's 100. */
+const BY_STAFF: EmailKind[] = ["reply", "details"];
 
 /** An email being sent now. */
 const going = (now: Date) => and(eq(outgoingEmail.state, "sending"), gt(outgoingEmail.updatedAt, sendingSince(now)));
@@ -69,20 +78,24 @@ const wentOrGoing = (now: Date) => or(inArray(outgoingEmail.state, ["sent", "bou
 const notPastLimit = () => ne(outgoingEmail.state, "limit");
 
 /**
- * How many emails of these kinds were set to be sent since midnight UTC, of those worth counting (wentOrGoing or
+ * How many emails of these kinds, one for each person they are to, were set to be sent since midnight UTC, of those worth counting (wentOrGoing or
  * notPastLimit). One sent again counts once, on the day it went. UTC's day, not the
  * workspace's, so that a change of timezone in Settings can't start the count again, and the same day as the mail
  * service's own daily quota (owner, 25 Dec 2026).
  */
-function countToday(db: Pick<WorkspaceDb, "$count">, kinds: EmailKind[], counting: SQL | undefined, now: Date): Promise<number> {
+async function countToday(db: Pick<WorkspaceDb, "select">, kinds: EmailKind[], counting: SQL | undefined, now: Date): Promise<number> {
   const midnight = new Date(now);
   midnight.setUTCHours(0, 0, 0, 0);
-  return db.$count(outgoingEmail, and(inArray(outgoingEmail.kind, kinds), gte(outgoingEmail.attemptedAt, midnight), counting));
+  const [{ people }] = await db
+    .select({ people: sql<number>`coalesce(sum(1 + cardinality(${outgoingEmail.cc})), 0)::int` })
+    .from(outgoingEmail)
+    .where(and(inArray(outgoingEmail.kind, kinds), gte(outgoingEmail.attemptedAt, midnight), counting));
+  return people;
 }
 
-/** How many of today's 100 reply emails are used up. One that couldn't be sent doesn't count. */
-export async function emailsUsedToday(db: Pick<WorkspaceDb, "$count">, now = new Date()): Promise<number> {
-  return countToday(db, ["reply"], wentOrGoing(now), now);
+/** How many of today's 100 emails (replies, and "Ask for details") are used up. One that couldn't be sent doesn't count. */
+export async function emailsUsedToday(db: Pick<WorkspaceDb, "select">, now = new Date()): Promise<number> {
+  return countToday(db, BY_STAFF, wentOrGoing(now), now);
 }
 
 /**
@@ -93,10 +106,11 @@ async function lockCounts(tx: Pick<WorkspaceDb, "select">): Promise<void> {
   await tx.select().from(workspaceIdentity).for("update");
 }
 
-/** Whether one more reply can be emailed today. */
-async function lockAndCheckRoom(tx: Pick<WorkspaceDb, "select" | "$count">, now: Date): Promise<boolean> {
+/** The state of an email by staff to this many people that is to be sent now: "limit" when fewer of today's emails are left, and then how many (#192). */
+async function lockAndCheckRoom(tx: Pick<WorkspaceDb, "select">, people: number, now: Date): Promise<{ state: "sending" | "limit"; left: number | null }> {
   await lockCounts(tx);
-  return (await emailsUsedToday(tx, now)) < DAILY_EMAIL_LIMIT;
+  const left = Math.max(0, DAILY_EMAIL_LIMIT - (await emailsUsedToday(tx, now)));
+  return left < people ? { state: "limit", left } : { state: "sending", left: null };
 }
 
 /**
@@ -119,50 +133,68 @@ async function lockAndCheckAutomaticRoom(
   return (await tx.$count(outgoingEmail, toAddress)) < CONFIRM_EMAILS_PER_ADDRESS;
 }
 
+/** Someone copied on a ticket (#192). suspended: they are now, so they are emailed nothing. */
+export type Cc = { id: string; name: string | null; email: string; suspended: boolean };
+
+/** The people copied on a ticket, in the order they were added. */
+export const ticketCcs = (db: Pick<WorkspaceDb, "select">, ticketId: string): Promise<Cc[]> =>
+  db
+    .select({ id: customer.id, name: customer.name, email: customer.email, suspended: sql<boolean>`${customer.suspendedAt} is not null` })
+    .from(ticketCc)
+    .innerJoin(customer, eq(ticketCc.customerId, customer.id))
+    .where(eq(ticketCc.ticketId, ticketId))
+    .orderBy(asc(ticketCc.seq));
+
+/** The addresses of the CCs a reply goes to now. */
+const ccAddresses = async (db: Pick<WorkspaceDb, "select">, ticketId: string): Promise<string[]> =>
+  (await ticketCcs(db, ticketId)).filter(({ suspended }) => !suspended).map(({ email }) => email);
+
 /**
- * Records a public reply's email, to be sent once the reply is saved. Null when it isn't to be sent: past today's
- * limit, or to a suspended customer (#185), which its line says, with "Send again" (once the suspension is lifted); or
+ * Records a public reply's email, one to the customer and the ticket's CCs (#192), to be sent once the reply is saved. Null
+ * when it isn't to be sent: more people than today's limit has room for, or to a suspended customer (#185), which its line says, with "Send again" (once the suspension is lifted); or
  * to the sample customer, who is never emailed: with no record, the reply says "Not emailed" for good.
  */
 export async function recordReplyEmail(
-  tx: Pick<WorkspaceDb, "insert" | "select" | "$count">,
+  tx: Pick<WorkspaceDb, "insert" | "select">,
   { suspended, ...reply }: { ticketId: string; messageId: string; to: string; suspended: boolean },
   now: Date,
 ): Promise<EmailToSend | null> {
   if (isSampleCustomer(reply.to)) return null;
-  const state = suspended ? "suspended" : (await lockAndCheckRoom(tx, now)) ? "sending" : "limit";
+  const cc = suspended ? [] : await ccAddresses(tx, reply.ticketId);
+  const room = suspended ? { state: "suspended" as const } : await lockAndCheckRoom(tx, 1 + cc.length, now);
   const [email] = await tx
     .insert(outgoingEmail)
-    .values({ ...reply, state, mailMessageId: newMailMessageId(), attemptedAt: now, updatedAt: now })
+    .values({ ...reply, cc, ...room, mailMessageId: newMailMessageId(), attemptedAt: now, updatedAt: now })
     .returning({ id: outgoingEmail.id, attempt: outgoingEmail.attempt });
-  return state === "sending" ? email : null;
+  return room.state === "sending" ? email : null;
 }
 
 /**
  * "Send again" on the public reply with this message ID: takes its unsent email back to "sending", for sendReply. It
- * goes to the address the ticket's customer has now (owner, 24 Dec 2026). Null when there is nothing to send: it was
+ * goes to the address the ticket's customer has now (owner, 24 Dec 2026), and the CCs it has now (#192). Null when there is nothing to send: it was
  * sent, is being sent, was never to be emailed, its ticket is deleted, the ticket's customer is suspended (#185), or
- * today's limit is used up, which its line then says. Two presses at once give one email.
+ * too few of today's emails are left, which its line then says. Two presses at once give one email.
  */
 export async function claimReplyAgain(db: WorkspaceDb, messageId: string, now = new Date()): Promise<EmailToSend | null> {
   if (!isId(messageId)) return null;
   return db.transaction(async (tx) => {
     const [reply] = await tx
-      .select({ emailId: outgoingEmail.id, to: customer.email, suspendedAt: customer.suspendedAt })
+      .select({ emailId: outgoingEmail.id, ticketId: ticket.id, to: customer.email, suspendedAt: customer.suspendedAt })
       .from(outgoingEmail)
       .innerJoin(ticket, eq(outgoingEmail.ticketId, ticket.id))
       .innerJoin(customer, eq(ticket.customerId, customer.id))
       .where(and(eq(outgoingEmail.messageId, messageId), isNull(ticket.deletedAt)));
     if (!reply || reply.suspendedAt || isSampleCustomer(reply.to)) return null;
-    const state = (await lockAndCheckRoom(tx, now)) ? "sending" : "limit";
+    const cc = await ccAddresses(tx, reply.ticketId);
+    const room = await lockAndCheckRoom(tx, 1 + cc.length, now);
     const [email] = await tx
       .update(outgoingEmail)
-      .set({ state, to: reply.to, attempt: sql`${outgoingEmail.attempt} + 1`, attemptedAt: now, updatedAt: now })
+      .set({ ...room, to: reply.to, cc, attempt: sql`${outgoingEmail.attempt} + 1`, attemptedAt: now, updatedAt: now })
       .where(
         and(eq(outgoingEmail.id, reply.emailId), unsent(now)),
       )
       .returning({ id: outgoingEmail.id, attempt: outgoingEmail.attempt });
-    return email && state === "sending" ? email : null;
+    return email && room.state === "sending" ? email : null;
   });
 }
 
@@ -176,14 +208,24 @@ export async function replyDeliveries(
     .select()
     .from(outgoingEmail)
     .where(and(eq(outgoingEmail.ticketId, of.ticketId), eq(outgoingEmail.kind, "reply")));
+  const files = await db.select({ messageId: ticketFile.messageId, size: ticketFile.size }).from(ticketFile).where(eq(ticketFile.ticketId, of.ticketId));
   const found = new Map<string, Delivery>();
   for (const email of emails) {
     const lost = email.state === "sending" && email.updatedAt < sendingSince(now);
     const state = lost ? "failed" : email.state;
     // Moved to the sample customer since: it can't be sent again.
     if (UNSENT.includes(state) && isSampleCustomer(of.customerEmail)) continue;
-    const { attempt, to, failed } = email;
-    found.set(email.messageId!, { state, attempt, to, failed, delivered: email.delivered.filter((address) => !failed.includes(address)) });
+    const { attempt, to, cc, left, failed } = email;
+    found.set(email.messageId!, {
+      state,
+      attempt,
+      to,
+      cc,
+      left,
+      failed,
+      delivered: email.delivered.filter((address) => !failed.includes(address)),
+      asLinks: goAsLinks(files.filter(({ messageId }) => messageId === email.messageId)),
+    });
   }
   return found;
 }
@@ -196,6 +238,8 @@ export type MailDeps = {
   db: WorkspaceDb;
   workspace: MailingWorkspace;
   mailer: Mailer;
+  /** Where a reply's files are (#197): only sendReply needs it, and only for a reply that has some. */
+  files?: FileDeps;
   /** Waits between tries; tests don't. */
   pause?: (ms: number) => Promise<void>;
 };
@@ -226,20 +270,25 @@ async function deliver(deps: MailDeps, email: EmailToSend, kind: EmailKind, writ
 }
 
 /**
- * Sends a public reply's email, as an answer to the customer's latest email on the ticket, if there is one: their next
- * reply then names an email we know, even if the mail service gives ours another Message-ID (#149). When it isn't taken,
- * the reply says "Not sent", with "Send again". A customer suspended since the reply was saved isn't sent it (#185).
+ * Sends a public reply's email, as an answer to the latest email on the ticket, if there is one, and to the customer's own latest when
+ * that one is a CC's (#193), which the customer may never have had: their next reply then names an email we know, even if the mail service gives ours another Message-ID (#149). When it isn't taken,
+ * the reply says "Not sent", with "Send again". A customer suspended since the reply was saved isn't sent it (#185), nor is anyone
+ * else then; a CC suspended since is left off (#192). Its files go with it (#197): attached, or as links that work from now when they
+ * are too big together.
  */
-export async function sendReply(deps: MailDeps, email: EmailToSend): Promise<void> {
+export async function sendReply(deps: MailDeps, email: EmailToSend, now = new Date()): Promise<void> {
   const [reply] = await deps.db
     .select({
       to: outgoingEmail.to,
+      cc: outgoingEmail.cc,
       mailMessageId: outgoingEmail.mailMessageId,
+      messageId: message.id,
       body: message.body,
       addedBy: message.addedBy,
       number: ticket.number,
       subject: ticket.subject,
       ticketId: ticket.id,
+      customerId: ticket.customerId,
       suspendedAt: customer.suspendedAt,
     })
     .from(outgoingEmail)
@@ -252,16 +301,38 @@ export async function sendReply(deps: MailDeps, email: EmailToSend): Promise<voi
     await deps.db.update(outgoingEmail).set({ state: "suspended", updatedAt: sql`clock_timestamp()` }).where(stillToSend(email));
     return;
   }
+  const suspended = (await ticketCcs(deps.db, reply.ticketId)).filter((copied) => copied.suspended).map((copied) => copied.email);
+  const cc = reply.cc.filter((address) => !suspended.includes(address));
+  if (cc.length < reply.cc.length) await deps.db.update(outgoingEmail).set({ cc }).where(stillToSend(email));
   await deliver(deps, email, "reply", async () => {
-    const [latest] = await deps.db
-      .select({ mailMessageId: message.mailMessageId })
-      .from(message)
-      .where(and(eq(message.ticketId, reply.ticketId), isNotNull(message.mailMessageId)))
-      .orderBy(desc(message.createdAt))
-      .limit(1);
+    const latestEmail = async (from?: SQL) => {
+      const [latest] = await deps.db
+        .select({ mailMessageId: message.mailMessageId })
+        .from(message)
+        .where(and(eq(message.ticketId, reply.ticketId), isNotNull(message.mailMessageId), from))
+        .orderBy(desc(message.createdAt))
+        .limit(1);
+      return latest?.mailMessageId ?? null;
+    };
+    const answers = [await latestEmail(eq(message.customerId, reply.customerId)), await latestEmail()];
     const [author] = await deps.db.select({ firstName: user.firstName }).from(user).where(eq(user.id, reply.addedBy ?? ""));
-    return replyEmail(deps.workspace, { ...reply, firstName: author?.firstName ?? null, answers: latest?.mailMessageId ?? null });
+    return replyEmail(deps.workspace, { ...reply, cc, firstName: author?.firstName ?? null, answers, ...(await replyFiles(deps, reply.messageId, now)) });
   });
+}
+
+/** How a reply's files go with its email: attached, or as links with the last day they work. Nothing for one without files. */
+async function replyFiles({ db, workspace, files: deps }: MailDeps, messageId: string, now: Date): Promise<{ attachments?: Attachment[]; links?: FileLinks }> {
+  const files = await filesToSend(db, messageId);
+  if (files.length === 0) return {};
+  if (!deps) throw new Error("A reply with files needs the file store.");
+  if (!goAsLinks(files)) return { attachments: await readFiles(deps, files) };
+  const until = fileLinksEnd(now);
+  const [{ timezone }] = await db.select({ timezone: settings.timezone }).from(settings);
+  const date = new Intl.DateTimeFormat("en-GB", { timeZone: timezone ?? "UTC", day: "numeric", month: "short", year: "numeric" }).format(until);
+  const origin = workspaceOrigin(workspace.slug, deployment());
+  return {
+    links: { files: files.map(({ id, name, size }) => ({ name, size: fileSize(size), link: `${origin}${sharedFilePath(deps.workspace, id, until)}` })), until: `${LINKS_WORK_FOR}, until ${date}.` },
+  };
 }
 
 /** Whether an email is being sent at this moment: the mail service may have it, though its ID isn't saved yet. */
@@ -345,6 +416,37 @@ export async function sendConfirmEmail(deps: MailDeps, email: EmailToSend, link:
   return about ? deliver(deps, email, "confirm", () => confirmEmail(deps.workspace, about, link)) : false;
 }
 
+/** The last time, after `since`, that this customer was sent "Ask for details" (#202), or is being sent it now; null when they weren't. One that failed doesn't count. */
+export async function detailsAskedAt(db: Pick<WorkspaceDb, "select">, customerId: string, since: Date, now: Date): Promise<Date | null> {
+  const [last] = await db
+    .select({ at: outgoingEmail.attemptedAt })
+    .from(outgoingEmail)
+    .where(and(eq(outgoingEmail.kind, "details"), eq(outgoingEmail.customerId, customerId), gt(outgoingEmail.attemptedAt, since), wentOrGoing(now)))
+    .orderBy(desc(outgoingEmail.attemptedAt))
+    .limit(1);
+  return last?.at ?? null;
+}
+
+/** Records an "Ask for details" email (#202), to be sent once this is saved (sendDetailsEmail). Null, with nothing recorded, when today's emails are used up. */
+export async function recordDetailsEmail(
+  tx: Pick<WorkspaceDb, "insert" | "select">,
+  about: { customerId: string; to: string; detailsTokenHash: string },
+  now: Date,
+): Promise<EmailToSend | null> {
+  if ((await lockAndCheckRoom(tx, 1, now)).state === "limit") return null;
+  const [email] = await tx
+    .insert(outgoingEmail)
+    .values({ ...about, kind: "details", mailMessageId: newMailMessageId(), attemptedAt: now, updatedAt: now })
+    .returning({ id: outgoingEmail.id, attempt: outgoingEmail.attempt });
+  return email;
+}
+
+/** Sends the email that asks a customer for their details (#202). link: the form's. asksName: for their name too. Returns whether it went. */
+export async function sendDetailsEmail(deps: MailDeps, email: EmailToSend, { link, asksName }: { link: string; asksName: boolean }): Promise<boolean> {
+  const [about] = await deps.db.select({ to: outgoingEmail.to, mailMessageId: outgoingEmail.mailMessageId }).from(outgoingEmail).where(stillToSend(email));
+  return about ? deliver(deps, email, "details", () => detailsEmail(deps.workspace, about, link, asksName)) : false;
+}
+
 /**
  * The held requests, still waiting and in time, whose confirm email couldn't be sent: the longest untried first. Not
  * those past a limit (#145), whose email never goes, nor a suspended customer's, until that is lifted (#186).
@@ -417,29 +519,46 @@ const htmlLines = (text: string) => escapeHtml(text).replace(/\r?\n/g, "<br>");
 const BUTTON_STYLE =
   "display: inline-block; padding: 14px 24px; border-radius: 999px; background: rgb(109, 40, 217); color: rgb(255, 255, 255); font-weight: 600; text-decoration: none";
 
-/** A part of an email's body: a paragraph, or a button, which the plain-text version writes as its bare link. */
-export type Part = string | { button: string; link: string };
+/** The light theme's muted, likewise. */
+const SMALL_MUTED_STYLE = "font-size: 13px; color: rgb(75, 67, 99)";
+
+/** Files as links (#197). until: the sentence that says how long they work. */
+type FileLinks = { files: { name: string; size: string; link: string }[]; until: string };
+
+/** A part of an email's body: a paragraph, a button, which the plain-text version writes as its bare link, or files as links. */
+export type Part = string | { button: string; link: string } | FileLinks;
+
+function partText(part: Part): string {
+  if (typeof part === "string") return part;
+  if ("button" in part) return part.link;
+  return ["Files", ...part.files.map(({ name, size, link }) => `${name} (${size})\n${link}`), part.until].join("\n\n");
+}
+
+function partHtml(part: Part): string {
+  const paragraph = (html: string) => `<p style="margin: 0 0 24px">${html}</p>`;
+  if (typeof part === "string") return paragraph(htmlLines(part));
+  if ("button" in part) return paragraph(`<a href="${escapeHtml(part.link)}" style="${BUTTON_STYLE}">${escapeHtml(part.button)}</a>`);
+  const files = part.files.map(({ name, size, link }) => `<a href="${escapeHtml(link)}">${escapeHtml(name)}</a> (${size})`);
+  return paragraph(['<span style="font-weight: 600">Files</span>', ...files].join("<br>")) + `<p style="margin: 0 0 24px; ${SMALL_MUTED_STYLE}">${escapeHtml(part.until)}</p>`;
+}
 
 /** An email's body in both its versions: its parts, then a small last line, if it has one. */
 export function emailBody(parts: Part[], last: { text: string; html: string } | null = null): Pick<Mail, "text" | "html"> {
-  const paragraph = (html: string) => `<p style="margin: 0 0 24px">${html}</p>`;
   return {
-    text: [...parts.map((part) => (typeof part === "string" ? part : part.link)), ...(last ? [last.text] : [])].join("\n\n"),
+    text: [...parts.map(partText), ...(last ? [last.text] : [])].join("\n\n"),
     html:
       `<div style="font-family: ${escapeHtml(EMAIL_FONT)}; font-size: 16px; line-height: 1.5; max-width: 600px">` +
-      parts
-        .map((part) =>
-          paragraph(typeof part === "string" ? htmlLines(part) : `<a href="${escapeHtml(part.link)}" style="${BUTTON_STYLE}">${escapeHtml(part.button)}</a>`),
-        )
-        .join("") +
+      parts.map(partHtml).join("") +
       (last ? `<p style="margin: 0; font-size: 12px">${last.html}</p>` : "") +
       `</div>`,
   };
 }
 
-/** The headers that put an email under the one it answers. That one's Message-ID is its sender's to write: only a real one is used. */
-const answering = (messageId: string | null | undefined): Record<string, string> =>
-  messageId && /^<[!-;=?-~]+>$/.test(messageId) ? { "In-Reply-To": messageId, References: messageId } : {};
+/** The headers that put an email under those it answers, the latest last. A Message-ID is its sender's to write: only a real one is used. */
+function answering(messageIds: (string | null)[]): Record<string, string> {
+  const real = [...new Set(messageIds)].filter((id) => id !== null && /^<[!-;=?-~]+>$/.test(id));
+  return real.length > 0 ? { "In-Reply-To": real.at(-1)!, References: real.join(" ") } : {};
+}
 
 /** The sender name of a workspace whose owner hasn't typed their own. */
 export const defaultSenderName = (workspaceName: string) => oneLine(`${workspaceName} Support`);
@@ -453,30 +572,32 @@ export const senderNameOf = (workspace: Pick<MailingWorkspace, "name" | "senderN
  */
 function customerEmail(
   workspace: MailingWorkspace,
-  email: { to: string; mailMessageId: string; subject: string; parts: Part[]; answers?: string | null; automatic?: "auto-replied" | "auto-generated" },
+  email: { to: string; cc?: string[]; mailMessageId: string; subject: string; parts: Part[]; attachments?: Attachment[]; answers?: (string | null)[]; automatic?: "auto-replied" | "auto-generated" },
 ): Mail {
   const address = builtInAddress(workspace);
   const poweredBy = { text: `Powered by ChatNow: ${CHATNOW_URL}`, html: `Powered by <a href="${CHATNOW_URL}">ChatNow</a>` };
   return {
     to: email.to,
+    ...(email.cc?.length && { cc: email.cc }),
     region: workspace.region,
     from: sender(senderNameOf(workspace), address),
     replyTo: address,
     subject: email.subject,
-    headers: { "Message-ID": email.mailMessageId, ...answering(email.answers), ...(email.automatic && { "Auto-Submitted": email.automatic }) },
+    headers: { "Message-ID": email.mailMessageId, ...answering(email.answers ?? []), ...(email.automatic && { "Auto-Submitted": email.automatic }) },
+    ...(email.attachments && { attachments: email.attachments }),
     ...emailBody(email.parts, workspace.poweredByOnEmails ? poweredBy : null),
   };
 }
 
-/** The reply email: only the new reply, then who it is from. */
+/** The reply email: only the new reply, then who it is from, then the files that go as links. */
 function replyEmail(
   workspace: MailingWorkspace,
-  reply: { to: string; mailMessageId: string; body: string; number: number; subject: string; firstName: string | null; answers: string | null },
+  reply: { to: string; cc: string[]; mailMessageId: string; body: string; number: number; subject: string; firstName: string | null; answers: (string | null)[]; attachments?: Attachment[]; links?: FileLinks },
 ): Mail {
   return customerEmail(workspace, {
     ...reply,
     subject: `Re: ${oneLine(reply.subject)} [#${reply.number}]`,
-    parts: [reply.body, [reply.firstName, senderNameOf(workspace)].filter(Boolean).join("\n")],
+    parts: [reply.body, [reply.firstName, senderNameOf(workspace)].filter(Boolean).join("\n"), ...(reply.links ? [reply.links] : [])],
   });
 }
 
@@ -498,12 +619,30 @@ function confirmEmail(
   });
 }
 
+/** A staff member asks for it, but its words are ours, so it is marked as one that goes by itself: no machine should answer it. */
+function detailsEmail(workspace: MailingWorkspace, about: { to: string; mailMessageId: string }, link: string, asksName: boolean): Mail {
+  const name = senderNameOf(workspace);
+  return customerEmail(workspace, {
+    ...about,
+    automatic: "auto-generated",
+    subject: `${name} would like your ${asksName ? "details" : "phone number"}`,
+    parts: [
+      asksName
+        ? `So that ${name} knows who you are and can reach you if an email doesn't, please add your name and phone number:`
+        : `So that ${name} can reach you if an email doesn't, please add your phone number:`,
+      { button: "Add my details", link },
+      "The link works for 7 days. If you'd rather not, ignore this email.",
+    ],
+  });
+}
+
 function receiptEmail(
   workspace: MailingWorkspace,
   about: { to: string; mailMessageId: string; number: number; subject: string; source: string; answers: string | null },
 ): Mail {
   return customerEmail(workspace, {
     ...about,
+    answers: [about.answers],
     automatic: "auto-replied",
     subject: `${about.source === "email" ? "Re: " : ""}${oneLine(about.subject)} [#${about.number}]`,
     parts: [

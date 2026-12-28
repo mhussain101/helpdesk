@@ -1,0 +1,305 @@
+// One look at the open batch and everything into it, doing whatever is due (docs/adr/0013-risk-levels-and-batches-that-run-
+// themselves.md). It keeps nothing between runs: what it did shows on GitHub, so a run that is late, lost or repeated does
+// no harm. .github/workflows/batch.yml runs it whenever something may have changed, and twice an hour in case GitHub
+// didn't say.
+import type { Git } from "./git.mts";
+import type { GitHub, Pull, Run } from "./github.mts";
+import { riskOf, type Risk } from "./risk.mts";
+import { AGAIN, batchBody, behind, casesIn, closesBecause, failuresIn, firstBody, FIX, mayMerge, type Merged, newDecisions, nextBatch, REVERT } from "./rules.mts";
+
+export type Context = {
+  github: GitHub;
+  git: Git;
+  now: Date;
+  /** The repository variable AUTO_MERGE is "on". Anything else: say what would have merged, and merge nothing. */
+  autoMerge: boolean;
+  /** The owner's GitHub name, to call them on the batch PR. */
+  owner: string;
+  repo: string;
+  log: (line: string) => void;
+};
+
+const LABELS: Record<Risk, string> = { high: "risk: high", low: "risk: low" };
+/** "2026-12-29-2", from "batch/2026-12-29-2". */
+const nameOf = (batch: Pull) => batch.head.slice("batch/".length);
+const mends = (pull: Pull) => pull.automatic && (pull.head.startsWith(FIX) || pull.head.startsWith(REVERT));
+const isRevert = (pull: Pull) => pull.automatic && pull.head.startsWith(REVERT);
+const reverted = (pull: Pull) => [...pull.body.matchAll(/<!-- takes out PR (\d+) -->/g)].map((m) => Number(m[1]));
+
+export async function tick(context: Context): Promise<void> {
+  const { github, log } = context;
+  const [newest] = await github.batches();
+  let batch = newest;
+  if (!batch?.open) {
+    // A batch closed without merging was the owner's choice: they say when to start again.
+    if (!batch?.mergedAt) return log("No batch is open, and the last one didn't merge: nothing to do.");
+    batch = await openNext(context, batch);
+  }
+
+  const problems: unknown[] = [];
+  let merges = 0;
+  for (const pull of (await github.openPulls()).filter((pull) => pull.base === batch.head)) {
+    // One PR that can't be read doesn't stop the others, or the batch.
+    const didMerge = await lookAt(context, batch, pull).catch((error) => void problems.push(error));
+    if (didMerge) merges++;
+  }
+
+  // GitHub may take a moment to move the batch PR on after a merge, and its old commit's suite says nothing about the new one.
+  batch = await github.pull(batch.number, merges > 0 ? { otherThan: batch.sha } : {});
+  if (batch.open) await runBatch(context, batch);
+  if (problems.length > 0) throw new AggregateError(problems, `${problems.length} PR(s) couldn't be looked at: ${problems.join("; ")}`);
+}
+
+/** Fills in the batch PR, closes it when it is time, and once closed sees its suite through. */
+async function runBatch(context: Context, batch: Pull): Promise<void> {
+  const { github, log } = context;
+  const merged = await mergedInto(context, batch);
+  await fillIn(context, batch, merged);
+
+  if (batch.draft) {
+    const because = closesBecause(merged.tickets.map(({ pull }) => pull.mergedAt!), context.now);
+    if (!because) return log(`${batch.title} stays open: ${merged.tickets.length} merged.`);
+    await github.markReady(batch.number);
+    log(`Closed ${batch.title}: ${because}.`);
+    const missed = (await github.openPulls()).filter((pull) => pull.base === batch.head && !mends(pull));
+    const those = missed.length > 0 ? `\n\nThese miss it, and move to the next one:\n${missed.map((p) => `- [PR ${p.number}](${p.url}): ${p.title}`).join("\n")}` : "";
+    await once(context, batch, "closed", `This batch is closed, as ${because}. The full suite is running.${those}`);
+  }
+  await runSuite(context, batch, merged);
+}
+
+/** After a batch merged: notes what nobody checked, opens the next one, and moves what missed it across. */
+async function openNext(context: Context, last: Pull): Promise<Pull> {
+  const { github, git, log } = context;
+  const unticked = casesIn(last.body).filter((c) => !c.ticked).map((c) => c.id);
+  await once(context, last, "not-checked", unticked.length > 0 ? `Not checked before this batch merged: ${unticked.join(", ")}.` : "Every test case was checked before this batch merged.");
+
+  const { branch, title } = nextBatch(context.now, (await github.batches()).map((batch) => batch.head));
+  // GitHub opens no PR without a commit to show.
+  await github.startBranch(branch, `Start ${title.toLowerCase()}`);
+  const batch = await github.createPull({ title, body: firstBody, head: branch, base: "main", draft: true });
+  log(`Opened ${title}.`);
+
+  // GitHub points a PR at main when the batch it was for is merged and deleted.
+  for (const pull of await github.openPulls()) {
+    if (pull.head.startsWith("batch/") || (pull.base !== "main" && pull.base !== last.head)) continue;
+    await github.edit(pull.number, { base: branch });
+    log(`Moved PR ${pull.number} to ${title}.`);
+  }
+
+  const { takenOut } = await mergedInto(context, last);
+  for (const { pull } of takenOut) {
+    const head = `${AGAIN}${pull.number}-${nameOf(batch)}`;
+    if (!git.again(branch, head, pull.mergeCommit!)) {
+      await tellOwner(context, batch, `again-${pull.number}`, `[PR ${pull.number}](${pull.url}) (${pull.title}) was taken out of the last batch, and no longer applies by itself. Ask Claude to bring it back.`);
+      continue;
+    }
+    const body = `This is [PR ${pull.number}](${pull.url}) again. It was taken out of [the last batch](${last.url}) because the full suite failed, and nothing in it has changed yet. **Find out why it failed before merging it.**\n\n${pull.body}`;
+    await openAutomatic(context, { title: pull.title, body, head, base: branch }, { review: true });
+  }
+  return batch;
+}
+
+/** A PR made with the workflow's token starts nothing by itself, so its CI (the full suite) and review are asked for. */
+async function openAutomatic({ github, log }: Context, pull: { title: string; body: string; head: string; base: string }, { review }: { review: boolean }) {
+  const made = await github.createPull(pull);
+  await github.dispatch("ci.yml", {}, pull.head);
+  if (review) await github.dispatch("claude-code-review.yml", { pr: String(made.number) });
+  log(`Opened PR ${made.number}: ${pull.title}.`);
+  return made;
+}
+
+/** Labels a ticket PR, merges it if it may, and says on it what it waits for. True if it merged. */
+async function lookAt(context: Context, batch: Pull, found: Pull): Promise<boolean> {
+  const { github, log } = context;
+  const pull = await github.pull(found.number);
+  if (!pull.open) return false;
+  const revert = isRevert(pull);
+
+  const { reasons } = riskOf(await github.files(pull.number));
+  if (pull.automatic && pull.head.startsWith(AGAIN)) reasons.push("Taken out of the last batch: its full suite failed");
+  if (await github.labelledByPerson(pull.number, LABELS.high)) reasons.push("Raised by you or Claude");
+  const risk: Risk = reasons.length > 0 ? "high" : "low";
+  const other = LABELS[risk === "high" ? "low" : "high"];
+  await github.setLabels(
+    pull.number,
+    pull.labels.includes(LABELS[risk]) ? [] : [LABELS[risk]],
+    pull.labels.includes(other) ? [other] : [],
+  );
+
+  const gate = mayMerge({
+    risk, revert,
+    draft: pull.draft,
+    ci: await github.checks(pull.sha),
+    review: await github.verdict(pull.sha),
+    openComments: await github.openComments(pull.number),
+    conflicts: pull.conflicts,
+    missedBatch: !batch.draft && !mends(pull),
+  });
+
+  let next: string;
+  let didMerge = false;
+  if (!gate.merge) next = `It waits for ${gate.waitsFor}.`;
+  else if (!context.autoMerge) next = "**It would have merged by itself now.** Automatic merging is off, so you merge it.";
+  else {
+    const refused = await github.merge(pull);
+    if (refused === null) {
+      didMerge = true;
+      next = "It merged by itself.";
+      // GitHub starts nothing on this merge, so ask for what a merge by a person starts.
+      await github.dispatch("neon-preview-cleanup.yml", { branch: pull.head });
+    } else next = `It should have merged by itself, but GitHub refused: ${refused}`;
+  }
+  log(`PR ${pull.number}, ${risk} risk. ${next}`);
+  const why = reasons.length > 0 ? `\n\n${reasons.map((reason) => `- ${reason}`).join("\n")}` : "";
+  await sticky(context, pull, `**${risk === "high" ? "High" : "Low"} risk.** ${next}${why}`);
+  return didMerge;
+}
+
+type InBatch = { tickets: { pull: Pull; merged: Merged }[]; takenOut: { pull: Pull; merged: Merged }[]; closed: Pull[] };
+
+/** What merged into the batch: its tickets, those since taken out, and every closed PR into it. */
+async function mergedInto({ github }: Context, batch: Pull): Promise<InBatch> {
+  const closed = await github.closedPulls(batch.head);
+  const out = new Set(closed.filter((pull) => pull.mergedAt && isRevert(pull)).flatMap(reverted));
+  const all = await Promise.all(
+    closed
+      .filter((pull) => pull.mergedAt && !mends(pull))
+      .sort((a, b) => a.mergedAt!.getTime() - b.mergedAt!.getTime())
+      .map(async (pull) => {
+        const risk: Risk = pull.labels.includes(LABELS.low) ? "low" : "high";
+        const files = (await github.files(pull.number)).map((file) => file.path);
+        return { pull, merged: { number: pull.number, title: pull.title, body: pull.body, url: pull.url, risk, files } };
+      }),
+  );
+  return { tickets: all.filter(({ pull }) => !out.has(pull.number)), takenOut: all.filter(({ pull }) => out.has(pull.number)), closed };
+}
+
+/** Brings the lists in the batch PR's description up to date. */
+async function fillIn({ github, log }: Context, batch: Pull, { tickets, takenOut }: InBatch): Promise<void> {
+  const path = "docs/decisions.md";
+  const decisions = newDecisions(await github.fileAt(path, batch.head), await github.fileAt(path, "main"));
+  // Read again as late as possible: the owner may be ticking cases.
+  const { body } = await github.pull(batch.number);
+  const now = batchBody(body, tickets.map((t) => t.merged), takenOut.map((t) => t.merged), decisions);
+  if (now === null) log("The batch PR's description was written by hand: left alone.");
+  else if (now !== body.replace(/\r\n/g, "\n")) await github.edit(batch.number, { body: now });
+}
+
+/** A closed batch: starts its full suite, says when it passed, and mends it when it failed. */
+async function runSuite(context: Context, batch: Pull, inBatch: InBatch): Promise<void> {
+  const { github, log } = context;
+  const suite = await github.ciRun(batch.sha);
+  if (!suite) {
+    log("Started the full suite.");
+    return github.dispatch("ci.yml", {}, batch.head);
+  }
+  if (suite.result === "running") return log("The full suite is running.");
+  if (suite.result === "passed") {
+    const lines = ["The full suite passed. Open the preview, tick the cases still open, read the decisions, then merge:", `\`\`\`bash\ngh pr merge ${batch.number} --repo ${context.repo} --merge\n\`\`\``];
+    if (!context.autoMerge) lines.push("Automatic merging is off. If you agree with the risk of every ticket above, turn it on for the next batch: `gh variable set AUTO_MERGE --body on`");
+    return tellOwner(context, batch, `passed-${batch.sha}`, lines.join("\n\n"));
+  }
+  if (suite.attempt === 1) {
+    log("The full suite failed: running the failed jobs once more, in case it was chance.");
+    return github.rerunFailed(suite.id);
+  }
+  await mend(context, batch, inBatch, suite);
+}
+
+/** A suite that failed twice: one try at a fix, then the ticket behind it is taken out, then the owner is told. */
+async function mend(context: Context, batch: Pull, { tickets, closed }: InBatch, suite: Run): Promise<void> {
+  const { github, git, log } = context;
+  const open = (await github.openPulls()).filter((pull) => pull.base === batch.head && pull.automatic);
+  const name = nameOf(batch);
+
+  const fix = open.find((pull) => pull.head === FIX + name);
+  if (fix) {
+    const [ci, review] = [await fixSuite(context, fix), await github.verdict(fix.sha)];
+    if (ci === "passed" && review === "passed") {
+      return tellOwner(context, batch, `fix-${fix.sha}`, `Claude's fix works, and waits for you: [PR ${fix.number}](${fix.url}). Its comment says why it can't merge by itself.`);
+    }
+    if (ci !== "failed" && review !== "failed") return log(`Waiting for the fix, PR ${fix.number}.`);
+    await github.comment(fix.number, `Closed: ${ci === "failed" ? "the full suite still fails with it" : "the review found a problem in it"}.`);
+    await github.edit(fix.number, { state: "closed" });
+    await github.dispatch("neon-preview-cleanup.yml", { branch: fix.head });
+  } else if (!closed.some((pull) => pull.head === FIX + name)) {
+    if (await once(context, batch, "fix", "The full suite failed twice. Claude gets one try at a fix; if that fails, the ticket behind it is taken out.")) {
+      return github.dispatch("batch-fix.yml", { batch: batch.head, run: String(suite.id) });
+    }
+    if (await github.isRunning("batch-fix.yml", batch.head)) return log("Claude is working on a fix.");
+  }
+
+  const revert = open.find((pull) => pull.head === REVERT + name);
+  if (revert) {
+    if ((await fixSuite(context, revert)) !== "failed") return log(`Waiting for PR ${revert.number}, which takes the ticket out.`);
+    return tellOwner(context, batch, "stuck", `The full suite still fails without the ticket that seemed to be behind it ([PR ${revert.number}](${revert.url})). Ask Claude to look at it.`);
+  }
+  const stop = (why: string) => tellOwner(context, batch, `stuck-${batch.sha}`, `The full suite fails, and Claude's fix didn't work. ${why} Ask Claude to look at it. [The failing run](https://github.com/${context.repo}/actions/runs/${suite.id})`);
+  if (closed.some((pull) => pull.head === REVERT + name)) return stop("A ticket was taken out already.");
+
+  const logs = (await github.failedLogs(suite.id)).map(failuresIn);
+  // A failed job whose log names nothing may be about anything.
+  const guilty = logs.length > 0 && logs.every((failures) => failures.length > 0) ? behind(logs.flat(), tickets.map((t) => t.merged)) : null;
+  if (!guilty) return stop("It isn't clear which ticket is behind it.");
+  const out = tickets.filter((t) => guilty.includes(t.merged)).map((t) => t.pull);
+  const names = out.map((pull) => `[PR ${pull.number}](${pull.url}) (${pull.title})`).join(" and ");
+  if (!git.revert(batch.head, REVERT + name, out.map((pull) => pull.mergeCommit!))) return stop(`${names} seems to be behind it, but can't be taken out by itself.`);
+
+  const made = await openAutomatic(
+    context,
+    {
+      title: `Take out ${out.map((pull) => `PR ${pull.number}`).join(" and ")}: the full suite fails`,
+      body: `Takes ${names} out of the batch, because the [full suite](https://github.com/${context.repo}/actions/runs/${suite.id}) fails. ${out.length > 1 ? "They come" : "It comes"} back in the next batch.\n\n${out.map((pull) => `<!-- takes out PR ${pull.number} -->`).join("\n")}`,
+      head: REVERT + name,
+      base: batch.head,
+    },
+    { review: false },
+  );
+  const merges = context.autoMerge ? "It merges by itself once the suite passes without it." : "Automatic merging is off, so merge it once its suite passes.";
+  await tellOwner(context, batch, "taken-out", `Claude's fix didn't work, so [PR ${made.number}](${made.url}) takes out ${names}. ${merges}`);
+}
+
+/** The full suite on a PR that mends the batch. A failure counts only the second time. */
+async function fixSuite({ github }: Context, pull: Pull): Promise<Run["result"]> {
+  const suite = await github.ciRun(pull.sha);
+  if (!suite) {
+    await github.dispatch("ci.yml", {}, pull.head);
+    return "running";
+  }
+  if (suite.result !== "failed" || suite.attempt > 1) return suite.result;
+  await github.rerunFailed(suite.id);
+  return "running";
+}
+
+/** Opens the PR with Claude's fix, if it made one (.github/workflows/batch-fix.yml). */
+export async function openFix(context: Context, batchBranch: string, patch: string, summary: string): Promise<void> {
+  const { github, git, log } = context;
+  const batch = (await github.batches()).find((b) => b.open && b.head === batchBranch);
+  if (!batch) return log("The batch is no longer open.");
+  const title = `Fix the full suite of ${batch.title.toLowerCase()}`;
+  if (!git.patch(batch.head, FIX + nameOf(batch), patch, title)) return log("There is no fix to open.");
+  const body = `Claude's one try at making the full suite pass on [${batch.title}](${batch.url}). If its own suite fails, or its review does, it is closed and the ticket behind the failure is taken out.\n\n${summary}\n\nNo test cases: it changes no behaviour a test script covers.`;
+  await openAutomatic(context, { title, body, head: FIX + nameOf(batch), base: batch.head }, { review: true });
+}
+
+const mark = (key: string) => `<!-- batch: ${key} -->`;
+
+/** Comments on a PR unless it has said this already. True if it said it now. */
+async function once({ github }: Context, pull: Pull, key: string, text: string): Promise<boolean> {
+  if ((await github.comments(pull.number)).some((c) => c.body.includes(mark(key)))) return false;
+  await github.comment(pull.number, `${text}\n\n${mark(key)}`);
+  return true;
+}
+
+async function tellOwner(context: Context, pull: Pull, key: string, text: string): Promise<void> {
+  if (await once(context, pull, key, `@${context.owner} ${text}`)) context.log(text);
+}
+
+/** The one comment on a ticket PR that says where it stands. */
+async function sticky({ github }: Context, pull: Pull, text: string): Promise<void> {
+  const body = `${text}\n\n${mark("status")}`;
+  const old = (await github.comments(pull.number)).find((c) => c.body.includes(mark("status")));
+  if (!old) await github.comment(pull.number, body);
+  else if (old.body !== body) await github.editComment(old.id, body);
+}

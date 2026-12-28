@@ -7,6 +7,12 @@ name: Neon preview cleanup
 on:
   pull_request:
     types: [closed]
+  # GitHub doesn't say when the batch automation merges or closes a PR (scripts/batch), so it asks for this itself.
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: The closed PR's branch
+        required: true
 
 permissions:
   contents: read
@@ -19,7 +25,7 @@ jobs:
       # The branch the PR targets: a closed PR's own merge ref may already be gone.
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.base.ref }}
+          ref: ${{ github.event.pull_request.base.ref || 'main' }}
           sparse-checkout: scripts/neon-preview-cleanup.sh
           sparse-checkout-cone-mode: false
       - run: bash scripts/neon-preview-cleanup.sh
@@ -27,4 +33,4 @@ jobs:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           NEON_PROJECT_IDS: ${{ vars.NEON_PROJECT_IDS }}
           # From the event, through the environment, never pasted into the script.
-          GIT_BRANCH: ${{ github.head_ref }}
+          GIT_BRANCH: ${{ github.head_ref || inputs.branch }}

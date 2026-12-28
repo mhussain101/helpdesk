@@ -2,12 +2,17 @@
 
 import { refresh } from "next/cache";
 import { after } from "next/server";
+import type { Chosen, FileDeps, FileRefusal, FilesToAttach } from "@/features/files/files";
 import { sendLetThrough } from "@/features/held-messages/send-let-through";
 import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
 import { claimReplyAgain, sendReply, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
+import { getMainDb } from "@/db/client";
+import { createFileStore } from "@/lib/file-store";
 import { createMailer } from "@/lib/mailer";
+import { addCc, removeCc } from "./ccs";
+import { newTicketValues } from "./new-ticket-values";
 import {
   addMessage,
   changeCustomer,
@@ -31,6 +36,8 @@ import { markAsSpam, undoDelete } from "./spam";
 export type NewTicketState = {
   values: NewTicketInput;
   fieldErrors: TicketErrors;
+  /** Files that can't be attached (#195): the ticket isn't made. */
+  fileErrors?: FileRefusal[];
   /** The ticket just made: the sheet shuts and it opens. */
   created?: string;
 };
@@ -39,20 +46,14 @@ export type NewTicketState = {
  * Makes a ticket in the signed-in staff member's own workspace, as them. An assignee from outside the workspace, or a
  * priority that doesn't exist, is a bad request: it is refused and nothing is saved. The browser's saved copies of
  * pages are dropped, so Back to a customer's page (#85) or the inbox lists the new ticket. The other staff it concerns are
- * emailed about it afterwards (#154).
+ * emailed about it afterwards (#154). chosen: the files uploaded for its message (#195).
  */
-export async function createTicketAction(_prev: NewTicketState, formData: FormData): Promise<NewTicketState> {
+export async function createTicketAction(_prev: NewTicketState, formData: FormData, chosen: Chosen[] = []): Promise<NewTicketState> {
   const { db, staff, workspace } = await requireWorkspace();
-  const values: NewTicketInput = {
-    email: String(formData.get("email") ?? ""),
-    name: String(formData.get("name") ?? ""),
-    subject: String(formData.get("subject") ?? ""),
-    message: String(formData.get("message") ?? ""),
-    priority: String(formData.get("priority") ?? ""),
-    assignee: String(formData.get("assignee") ?? ""),
-  };
-  const result = await createTicket(db, { staffId: staff.id, staff: await workspaceStaff(db) }, values);
+  const values = newTicketValues(formData);
+  const result = await createTicket(db, { staffId: staff.id, staff: await workspaceStaff(db) }, values, filesFor(workspace, chosen));
   if (!result.ok) {
+    if ("fileErrors" in result) return { values, fieldErrors: {}, fileErrors: result.fileErrors };
     if ("status" in result) throw new Error(`Bad request (${result.status}): an assignee or priority this workspace hasn't got.`);
     return { values, fieldErrors: result.fieldErrors };
   }
@@ -60,6 +61,13 @@ export async function createTicketAction(_prev: NewTicketState, formData: FormDa
   refresh();
   return { values, fieldErrors: {}, created: result.id };
 }
+
+/** What the browser says it uploaded, for the workspace whose store it can be in. */
+const filesFor = (workspace: FileDeps["workspace"], chosen: Chosen[]): FilesToAttach => ({
+  store: createFileStore(),
+  workspace,
+  chosen: chosen.map(({ uploadId, name }) => ({ uploadId: String(uploadId), name: String(name) })),
+});
 
 /** "Known customer: Priya Shah" under the email as it is typed, from the signed-in staff member's own workspace. */
 export async function knownCustomerAction(email: string): Promise<KnownCustomer | null> {
@@ -96,12 +104,17 @@ export async function changeTicketAction(id: string, change: TicketChange): Prom
  * Moves a ticket in the signed-in staff member's own workspace to another customer, as them (#88), then redraws the
  * screen so the panel, the thread and the inbox row show it. A bad email or name comes back as its field's error.
  * Another workspace's customer or ticket is a bad request: it is refused and nothing changes. A ticket deleted
- * meanwhile is refused as in changeTicketAction.
+ * meanwhile is refused as in changeTicketAction. keepAsCc: whether the box to keep the old customer as a CC was ticked, or
+ * undefined when it wasn't there (#194).
  */
-export async function changeCustomerAction(id: string, to: ChosenCustomer): Promise<{ fieldErrors?: CustomerErrors }> {
-  const { db, staff } = await requireWorkspace();
+export async function changeCustomerAction(id: string, to: ChosenCustomer, keepAsCc?: boolean): Promise<{ fieldErrors?: CustomerErrors }> {
+  const { db, staff, workspace } = await requireWorkspace();
   const chosen = "customerId" in to ? { customerId: String(to.customerId) } : { email: String(to.email), name: String(to.name) };
-  const result = await changeCustomer(db, { staffId: staff.id }, id, chosen);
+  const result = await changeCustomer(db, { staffId: staff.id }, id, chosen, {
+    main: await getMainDb(),
+    workspace,
+    keepAsCc: keepAsCc === undefined ? undefined : keepAsCc === true,
+  });
   if (!result.ok) {
     if ("status" in result && result.status === 410) {
       refresh();
@@ -115,18 +128,42 @@ export async function changeCustomerAction(id: string, to: ChosenCustomer): Prom
 }
 
 /**
+ * Copies someone in on a ticket in the signed-in staff member's own workspace, as them (#192), then redraws the screen, so the
+ * reply box and the history show it. An address refused in place comes back as its error. The sample ticket, or another
+ * workspace's, is a bad request: it is refused and nothing changes. A ticket deleted meanwhile is refused as in changeTicketAction.
+ */
+export async function addCcAction(id: string, email: string): Promise<{ error?: string }> {
+  const { db, staff, workspace } = await requireWorkspace();
+  const result = await addCc({ main: await getMainDb(), db, workspace }, { staffId: staff.id }, String(id), String(email));
+  if (!result.ok && "error" in result) return { error: result.error };
+  if (!result.ok && result.status !== 410) throw new Error(`Bad request (${result.status}): nobody can be copied in on ticket ${id}.`);
+  refresh();
+  return {};
+}
+
+/** Takes a CC off a ticket (#192), as addCcAction adds one. */
+export async function removeCcAction(id: string, customerId: string): Promise<void> {
+  const { db, staff } = await requireWorkspace();
+  const result = await removeCc(db, { staffId: staff.id }, String(id), String(customerId));
+  if (!result.ok && result.status !== 410) throw new Error(`Bad request (${result.status}): that CC can't be removed from ticket ${id}.`);
+  refresh();
+}
+
+/**
  * Adds a public reply (with the status to set) or an internal note to a ticket in the signed-in staff member's own
  * workspace, as them (#87), then redraws the screen. A reply is emailed once that is done (#142), so nobody waits for
  * the mail service; its mark shows what became of it. A text refused in place comes back as its error. A status the
- * composer doesn't offer, or another workspace's ticket, is a bad request: it is refused and nothing is saved.
+ * composer doesn't offer, or another workspace's ticket, is a bad request: it is refused and nothing is saved. chosen: the
+ * files uploaded for it (#195, #197); when one can't be attached, nothing is saved either.
  */
-export async function addMessageAction(id: string, input: NewMessage): Promise<{ error?: string }> {
+export async function addMessageAction(id: string, input: NewMessage, chosen: Chosen[] = []): Promise<{ error?: string; fileErrors?: FileRefusal[] }> {
   const inWorkspace = await requireWorkspace();
   const { db, staff } = inWorkspace;
   const body = String(input.body);
   const message: NewMessage = input.kind === "reply" ? { kind: "reply", body, status: input.status } : { kind: input.kind, body };
-  const result = await addMessage(db, { staffId: staff.id }, id, message);
+  const result = await addMessage(db, { staffId: staff.id }, id, message, { files: filesFor(inWorkspace.workspace, chosen) });
   if (!result.ok) {
+    if ("fileErrors" in result) return { fileErrors: result.fileErrors };
     if ("status" in result) throw new Error(`Bad request (${result.status}): that message can't be added to ticket ${id}.`);
     return { error: result.error };
   }
@@ -149,7 +186,7 @@ export async function sendReplyAgainAction(messageId: string): Promise<void> {
 
 /** Sends a reply's email once the response has gone. If this never finishes, the line says "Not sent" within a minute. */
 function sendAfterwards({ db, workspace }: StaffInWorkspace, email: EmailToSend) {
-  after(async () => sendReply({ db, workspace, mailer: createMailer() }, email));
+  after(async () => sendReply({ db, workspace, mailer: createMailer(), files: { store: createFileStore(), workspace } }, email));
 }
 
 /**
@@ -177,7 +214,7 @@ export async function markAsSpamAction(id: string): Promise<void> {
  */
 export async function undoDeleteAction(id: string): Promise<void> {
   const { db, staff, workspace } = await requireWorkspace();
-  const result = await undoDelete(db, { staffId: staff.id, role: staff.role }, String(id));
+  const result = await undoDelete(db, { store: createFileStore(), workspace }, { staffId: staff.id, role: staff.role }, String(id));
   if (result.ok) sendLetThrough({ db, workspace }, result);
   else if (result.status !== 404) throw new Error(`Refused (${result.status}): deleting ticket ${id} can't be undone by ${staff.id}.`);
   refresh();

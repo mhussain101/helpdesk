@@ -3,7 +3,7 @@
 // opens a small menu, Send email and Copy email address, and the details form changes who the customer is with New
 // customer's fields and rules. The menu is only here, not on a ticket's customer panel.
 import Link from "next/link";
-import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { saveCustomerAction, type CustomerDetailsState, type NewCustomerValues } from "@/features/customers/actions";
 import { Icon } from "./icon";
 import { useMenu } from "./menu";
@@ -60,8 +60,18 @@ export function EmailMenu({ email }: { email: string }) {
   );
 }
 
-/** Name, Email and Phone (optional) with Save changes. Saving redraws the page and the list. */
-export function CustomerDetailsForm({ id, values, countries }: { id: string; values: NewCustomerValues; countries: PhoneCountry[] }) {
+/** Name, Email and Phone (optional) with Save changes. Saving redraws the page and the list. underPhone: "Ask for details" (#202), or nothing. */
+export function CustomerDetailsForm({
+  id,
+  values,
+  countries,
+  underPhone,
+}: {
+  id: string;
+  values: NewCustomerValues;
+  countries: PhoneCountry[];
+  underPhone?: ReactNode;
+}) {
   // The page behind has fields of these names too: these need IDs of their own.
   const formId = useId();
   const [state, formAction, pending] = useActionState(saveCustomerAction.bind(null, id), {
@@ -122,6 +132,7 @@ export function CustomerDetailsForm({ id, values, countries }: { id: string; val
           error={state.fieldErrors.number}
         />
       </div>
+      {underPhone}
       <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-4">
         <div className="md:w-44">
           <SubmitButton pending={pending} busyLabel="Saving">
