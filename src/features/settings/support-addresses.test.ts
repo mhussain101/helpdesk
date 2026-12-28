@@ -70,7 +70,7 @@ const acme = as("owner");
 const bolt = as("owner", true);
 const deps = () => ({ main, regionDbs, mailer, pause: async () => {} });
 
-const add = (address: string, asking = acme) => addSupportAddress(deps(), asking, address, noon);
+const add = (address: string, asking = acme, now = noon) => addSupportAddress(deps(), asking, address, now);
 const list = async (asking = acme, now = noon) => (await supportAddresses(asking, now))!;
 const statuses = async (asking = acme, now = noon) => (await list(asking, now)).map(({ status }) => status);
 const idOf = async (address: string, asking = acme) => (await list(asking)).find((one) => one.address === address)!.id;
@@ -279,16 +279,34 @@ describe("the test email", () => {
 
   it("goes 20 times a day for a workspace, also when addresses are taken off and added again", async () => {
     for (let i = 0; i < 20; i++) {
-      await add("support@acme.com");
-      expect(await test("support@acme.com")).toEqual({ ok: true });
+      const now = after(i * 2 * MINUTE);
+      await add("support@acme.com", acme, now);
+      expect(await test("support@acme.com", now)).toEqual({ ok: true });
       await removeSupportAddress(deps(), acme, await idOf("support@acme.com"));
     }
-    await add("support@acme.com");
+    await add("support@acme.com", acme, after(40 * MINUTE));
     const limit = { ok: false, error: "You've sent 20 test emails today. You can send more tomorrow." };
     expect(await test("support@acme.com", after(11 * 60 * MINUTE))).toEqual(limit);
     expect(await statuses()).toEqual(["untested"]);
     expect(mails).toHaveLength(20);
     expect(await test("support@acme.com", after(12 * 60 * MINUTE))).toEqual({ ok: true });
+  });
+
+  it("is still watched for when its address is taken off and added again, so nothing more is sent", async () => {
+    await add("support@acme.com");
+    await test("support@acme.com");
+    await removeSupportAddress(deps(), acme, await idOf("support@acme.com"));
+    await add("support@acme.com", acme, after(2 * MINUTE - 1));
+    expect(await statuses(acme, after(2 * MINUTE - 1))).toEqual(["waiting"]);
+    await test("support@acme.com", after(2 * MINUTE - 1));
+    expect(mails).toHaveLength(1);
+    await forward(mails[0], after(2 * MINUTE));
+    expect(await statuses(acme, after(2 * MINUTE))).toEqual(["works"]);
+
+    // One that came, or is no longer watched for, says nothing about an address added anew.
+    await removeSupportAddress(deps(), acme, await idOf("support@acme.com"));
+    await add("support@acme.com", acme, after(2 * MINUTE));
+    expect(await statuses(acme, after(2 * MINUTE))).toEqual(["untested"]);
   });
 
   it("says so when the mail service won't take it, and the address stays as it was", async () => {
@@ -398,6 +416,15 @@ describe("an email that was forwarded in", () => {
     const adding = { main, db: acmeDb, workspace: acme.workspace };
     expect(await addCc(adding, { staffId: "u-priya" }, id, "Support@acme.com")).toEqual({ ok: false, error: "That's one of your helpdesk's own addresses" });
     await removeCc(acmeDb, { staffId: "u-priya" }, id, ccs[0].id);
+  });
+
+  it("makes no CC of one that was added while the email was held", async () => {
+    await receive({ toList: to("acme@mail.chatnow.help", "support@acme.com", "sam@example.com"), verdict: "spam" });
+    await add("support@acme.com");
+    const [held] = await acmeDb.select().from(heldMessage);
+    await ticketFromHeldMessage(acmeDb, files, { staffId: "u-priya", role: "owner" }, held.id, noon);
+    const people = (await acmeDb.select({ email: customer.email }).from(customer)).map(({ email }) => email);
+    expect(people.sort()).toEqual(["sam@example.com", "tom@example.com"]);
   });
 
   it("is held when it is from a support address, only at the workspace that has it", async () => {

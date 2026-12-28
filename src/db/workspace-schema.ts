@@ -198,7 +198,6 @@ export const supportAddress = pgTable("support_address", {
   testedAt: timestamp("tested_at", { withTimezone: true }),
   /** The order they are shown in. */
   seq: integer("seq").generatedAlwaysAsIdentity().notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 // Each forwarding test sent (#203), for 30 days: to know one that arrives, however late, and to count the day's. It outlives

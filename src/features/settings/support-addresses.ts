@@ -5,7 +5,7 @@
 // Anyone can type any address, so one counts as a helpdesk's own only once its test has passed (owner, 28 Dec 2026): then no
 // other helpdesk, in any data region, can add or test it. Which helpdesk that is, is in the region database.
 import { randomBytes } from "node:crypto";
-import { and, asc, count, desc, eq, gte, isNull, lte, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, isNull, lte, ne, sql } from "drizzle-orm";
 import type { MainDb, RegionDbs } from "@/db/client";
 import { provenSupportAddress } from "@/db/schema";
 import { forwardingTest, supportAddress, workspaceIdentity } from "@/db/workspace-schema";
@@ -13,7 +13,7 @@ import type { WorkspaceDb } from "@/db/workspaces";
 import { isId } from "@/features/customers/customers";
 import { isBuiltInAddress } from "@/features/receiving/own-addresses";
 import { emailInput, emailOf } from "@/features/tickets/tickets";
-import { escapeHtml, handOver, subdomainOfAddress } from "@/features/workspace-mail/workspace-mail";
+import { escapeHtml, handOver, startOfDay, subdomainOfAddress } from "@/features/workspace-mail/workspace-mail";
 import { isOwner, type StaffInWorkspace } from "@/features/workspaces/workspaces";
 import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
 import { REGIONS } from "@/lib/regions";
@@ -47,7 +47,7 @@ export type ForwardingStatus = "untested" | "waiting" | "works" | "failed";
 /** testedAt: when a test last arrived, even if a later one hasn't. */
 export type SupportAddress = { id: string; address: string; status: ForwardingStatus; testedAt: Date | null };
 
-type Changed = { ok: true } | { ok: false; error: string };
+export type Changed = { ok: true } | { ok: false; error: string };
 const refused = (error: string): Changed => ({ ok: false, error });
 
 function statusOf({ testSentAt, testedAt }: Pick<typeof supportAddress.$inferSelect, "testSentAt" | "testedAt">, now: Date): ForwardingStatus {
@@ -106,7 +106,14 @@ export async function addSupportAddress({ main, regionDbs }: Shared, { staff, wo
     if (added.some((one) => one.address === address)) return refused(ALREADY_ADDED);
     if (added.length >= SUPPORT_ADDRESSES_MAX) return refused(FULL);
     if (anothers) return refused(ANOTHERS);
-    await tx.insert(supportAddress).values({ address });
+    // Taken off and added again while its test is being watched for: it still is, so that nothing more is sent to it meanwhile.
+    const [watched] = await tx
+      .select({ testSentAt: forwardingTest.sentAt })
+      .from(forwardingTest)
+      .where(and(eq(forwardingTest.address, address), isNull(forwardingTest.arrivedAt), gt(forwardingTest.sentAt, new Date(now.getTime() - WATCHED_FOR_MS))))
+      .orderBy(desc(forwardingTest.sentAt))
+      .limit(1);
+    await tx.insert(supportAddress).values({ address, ...watched });
     return { ok: true };
   });
 }
@@ -156,10 +163,7 @@ export async function sendForwardingTest(
     await takeTurns(tx);
     const [current] = await tx.select().from(supportAddress).where(eq(supportAddress.id, id));
     if (!current || statusOf(current, now) === "waiting") return null;
-    // UTC's day, as the other daily limits.
-    const midnight = new Date(now);
-    midnight.setUTCHours(0, 0, 0, 0);
-    const [{ today }] = await tx.select({ today: count() }).from(forwardingTest).where(gte(forwardingTest.sentAt, midnight));
+    const [{ today }] = await tx.select({ today: count() }).from(forwardingTest).where(gte(forwardingTest.sentAt, startOfDay(now)));
     if (today >= TESTS_A_DAY) return refused(TOO_MANY_TESTS);
     await tx.insert(forwardingTest).values({ id: testId, address: current.address, sentAt: now });
     await tx.update(supportAddress).set({ testSentAt: now }).where(eq(supportAddress.id, id));

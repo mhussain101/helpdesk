@@ -27,7 +27,7 @@ import { signInTime } from "@/features/auth/sign-in-audit";
 import { customerName, isId, NAME_MAX } from "@/features/customers/customers";
 import { isSampleCustomer, SAMPLE_CUSTOMER_EMAIL } from "@/features/customers/sample-customer";
 import { attachFiles, deleteFilesOf, filesOn, recordFiles, type FileDeps, type FileRefusal, type FilesToAttach, type ShownFile } from "@/features/files/files";
-import { isOwnAddress, isStaffAddress } from "@/features/receiving/own-addresses";
+import { isOwnAddress, isStaffAddress, supportAddressesOf } from "@/features/receiving/own-addresses";
 import { recordReplyEmail, replyDeliveries, ticketCcs, type Cc, type Delivery, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
 import { askedPage, inboxView, type InboxSort, type TicketsView } from "./inbox-view";
 import { statusChoices, type TicketPriority, type TicketStatus } from "./labels";
@@ -1079,7 +1079,7 @@ export async function canStayAsCc(
   old: { email: string; suspendedAt: Date | null },
 ): Promise<boolean> {
   const address = emailOf(old.email);
-  return canHaveCcs(open, old) && old.suspendedAt === null && !(await isStaffAddress(db, address)) && !(await isOwnAddress(main, db, workspace, address));
+  return canHaveCcs(open, old) && old.suspendedAt === null && !(await isStaffAddress(db, address)) && !(await isOwnAddress(main, workspace, await supportAddressesOf(db), address));
 }
 
 /** The sample ticket with this ID, for its sheet (#90); null for any other ticket, or an ID this workspace hasn't got. */

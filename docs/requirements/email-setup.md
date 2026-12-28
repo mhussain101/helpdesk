@@ -19,7 +19,7 @@ from and what it replaced: `docs/requirements/archive/`.
   is told "Another helpdesk already uses that address" when it adds it or sends a test. [owner, 28 Dec 2026, #203]
 - **Forwarding isn't tested again by itself** after it passed. "Send test email" stays available, up to **20 test emails a
   day per workspace** (UTC's day), apart from the limits on emails to customers; nothing more is sent to an address while
-  its test is being watched for. A record of each test is kept for 30 days. [§1l; owner, 28 Dec 2026, #203]
+  its test is being watched for, also if it is removed and added again. A record of each test is kept for 30 days. [§1l; owner, 28 Dec 2026, #203]
 - Mail sent from a support address is held as "From one of your own addresses". A support address can be at any
   provider, `gmail.com` included; only the reply address needs the own domain. [§1l]
 - "Send test email" watches for 2 minutes. A test that arrives later still passes. [§1l]

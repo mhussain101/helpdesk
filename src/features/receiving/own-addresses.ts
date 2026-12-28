@@ -16,9 +16,9 @@ export async function isBuiltInAddress(main: MainDb, { slug, region }: { slug: s
 export const supportAddressesOf = async (db: Pick<WorkspaceDb, "select">): Promise<Set<string>> =>
   new Set((await db.select({ address: supportAddress.address }).from(supportAddress)).map(({ address }) => address));
 
-/** Whether an address (in lower case) is one of this workspace's own: a built-in one, or a support address. */
-export async function isOwnAddress(main: MainDb, db: Pick<WorkspaceDb, "select">, workspace: { slug: string; region: string }, address: string): Promise<boolean> {
-  return (await isBuiltInAddress(main, workspace, address)) || (await supportAddressesOf(db)).has(address);
+/** Whether an address (in lower case) is one of this workspace's own: a built-in one, or one of its support addresses (supportAddressesOf). */
+export async function isOwnAddress(main: MainDb, workspace: { slug: string; region: string }, support: Set<string>, address: string, now = new Date()): Promise<boolean> {
+  return support.has(address) || (await isBuiltInAddress(main, workspace, address, now));
 }
 
 /** Whether an address (in lower case) is one that a staff member of this workspace signs in with. */

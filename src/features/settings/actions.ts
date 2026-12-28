@@ -12,7 +12,7 @@ import { getStaffAuth } from "@/lib/auth";
 import { createMailer } from "@/lib/mailer";
 import { changeSubdomain, newSubdomainError, sendSubdomainChanged, type ChangeSubdomainErrors } from "./change-subdomain";
 import { saveEmailSettings, type EmailSettingsErrors, type EmailSettingsValues } from "./email-settings";
-import { addSupportAddress, removeSupportAddress, sendForwardingTest } from "./support-addresses";
+import { addSupportAddress, removeSupportAddress, sendForwardingTest, type Changed } from "./support-addresses";
 import { saveWorkspaceSettings, type SenderNameChange, type WorkspaceSettingsErrors, type WorkspaceSettingsValues } from "./workspace-settings";
 
 /** senderNameChange: nothing is saved yet, as the new name changes the sender name too: send it again with renameSender to agree (#153). */
@@ -75,7 +75,7 @@ export async function removeSupportAddressAction(id: string): Promise<void> {
   refresh();
 }
 
-function answer(result: { ok: true } | { ok: false; error: string } | null): SupportAddressAnswer {
+function answer(result: Changed | null): SupportAddressAnswer {
   if (!result) notFound();
   refresh();
   return result.ok ? {} : { error: result.error };

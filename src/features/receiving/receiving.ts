@@ -23,7 +23,7 @@ import { findPublicWorkspace, type PublicWorkspace } from "@/features/workspaces
 import type { FileStore } from "@/lib/file-store";
 import type { IncomingEmail, Person } from "@/lib/mailer";
 import { textOfHtml } from "./html-text";
-import { isBuiltInAddress, isStaffAddress, supportAddressesOf } from "./own-addresses";
+import { isOwnAddress, isStaffAddress, supportAddressesOf } from "./own-addresses";
 import { withoutQuotes } from "./quotes";
 
 const NO_SUBJECT = "(No subject)";
@@ -121,7 +121,7 @@ async function copiedOn(main: MainDb, { workspace }: PublicWorkspace, support: S
   for (const { name, address: written } of [...email.toList, ...email.ccList]) {
     const address = addressOf(written);
     if (!address || copied.has(address) || copied.size === NAMED_MAX) continue;
-    if (support.has(address) || (await isBuiltInAddress(main, workspace, address, now))) continue;
+    if (await isOwnAddress(main, workspace, support, address, now)) continue;
     copied.set(address, { name: givenName({ name }), address: address.toWellFormed() });
   }
   return [...copied.values()];
@@ -137,7 +137,7 @@ async function reasonOf(
   now: Date,
 ): Promise<EmailHeldReason | null> {
   if (email.verdict ?? email.automatic) return email.verdict ?? email.automatic;
-  if (support.has(from.address) || (await isBuiltInAddress(main, workspace, from.address, now))) return "own_address";
+  if (await isOwnAddress(main, workspace, support, from.address, now)) return "own_address";
   return (await isStaffAddress(db, from.address)) ? "staff" : null;
 }
 
