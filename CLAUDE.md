@@ -13,7 +13,7 @@ Built by one founder, shipped one vertical slice at a time.
 | Product rules (wording, limits, behaviour) | The file for your area, from the index `docs/requirements/baseline.md`. Never `archive/`: it holds replaced rules |
 | Building or changing a screen | `docs/DESIGN.md` |
 | Changing the database, sign-in, workspaces or files | `docs/agents/code-map.md` |
-| Starting, filling or closing a batch; merge commands | `docs/agents/batches.md` |
+| Risk labels, the review verdict, batches, merge commands | `docs/agents/batches.md` |
 | Writing test scripts | `docs/test-scripts/README.md` |
 | Issues, labels, the board | `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md` |
 | Product words | `CONTEXT.md` |
@@ -50,6 +50,7 @@ Neon. Pages in `src/app` stay thin; a feature's logic, server actions and tests 
 - After opening a PR, turn on Auto-fix for it (`ccd_pr` `set_monitor`, `auto_fix` and `address_comments` on), without
   asking. A ticket is done when its CI is green.
 - Do a ticket's setup yourself with the AWS and Vercel CLIs. Leave the owner only what those can't do, with steps.
+  While any is left, label the PR `risk: high`.
 - After a ticket's PR is open, start the next unblocked one: at most 3 tickets a session, and none while 12 PRs wait for
   the owner. Then say "Good point to start a new session", with a one-line prompt for it. Keep what a new session needs in
   the repo and GitHub, never only in the chat.

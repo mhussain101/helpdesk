@@ -53,6 +53,9 @@ their first batch CI only labels each PR and says "would have merged"; if the ow
 starts with the next batch. The repository variable `AUTO_MERGE` turns it off at any time. Until then the batch is run by
 hand, as `docs/agents/batches.md` says.
 
+The automation is `scripts/batch/` and the workflows "Batch", "Batch fix" and "Claude Code Review". `docs/agents/batches.md` says
+how it behaves.
+
 ## Consequences
 
 - By the files changed, 27 of the 86 ticket PRs merged in that week (31%) would have been low. Counting purely additive

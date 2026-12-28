@@ -17,12 +17,13 @@ Three rules:
 | 4. Triage | `/triage` | Tickets labelled `ready-for-agent` (Claude can build it) or `ready-for-human` (you decide or do it) |
 | 5. Build | `/implement #<issue>`, or comment `@claude implement this` on the issue | Test-first, self-review, then a PR into the open batch. The ticket's own browser tests run in CI once the PR is open, never on your Mac. |
 | 6. Check | — | CI labels the PR low or high risk. **Low**: nothing for you; it joins the batch once CI and the review pass. **High**: Claude gives you the preview and the cases; test them, tick them and press **Squash and merge**. |
-| 7. Batch | — | It closes itself at 12 tickets, or at 18:00 London time with at least one. The full suite runs and Claude fixes failures or pulls the ticket out. |
+| 7. Batch | — | It closes itself at 12 tickets, or at 18:00 London time with at least one. The full suite runs. If it fails, Claude gets one try at a fix, then the ticket behind it is taken out and comes back in the next batch. |
 | 8. Ship | **Merge** the batch PR | Test the unticked cases once on the batch's preview, read its decisions, then press Merge. That deploys it, and the next batch opens. A smoke test then opens the live site, and files an issue assigned to you only if something is wrong. |
 
-**Not switched on yet**: labels, low-risk merging, and batches that open and close themselves come with the automation PR
-([ADR 0013](adr/0013-risk-levels-and-batches-that-run-themselves.md)). Until it merges you still merge every ticket PR and
-say "start a batch" and "close the batch".
+**Low-risk merging starts as a dry run.** Each low-risk PR says "It would have merged by itself now", and you merge it. When you
+agree with every label in a batch, switch it on: `gh variable set AUTO_MERGE --body on`. `off` stops it again at any time. The
+rest, from labels to opening and closing batches, works either way ([how](agents/batches.md)). To close a batch early, tell
+Claude "close the batch".
 
 Side tools: `/diagnosing-bugs` for a bug, `/prototype` when unsure what a screen should be, `/ask-matt` when unsure which skill fits.
 Every Friday: `/improve-codebase-architecture`, then `/retro`.
@@ -47,7 +48,7 @@ Start on the [board](https://github.com/users/mhussain101/projects/1): "Needs me
 1. **High-risk tickets**: test and merge them as they come.
 2. **Start sessions**: `/implement #<n>`. Each carries on by itself for up to three tickets, and stops while 12 PRs wait
    for you.
-3. **Once per batch**, when Claude says it is green: on the batch PR, open the preview and tick the cases still open; read
+3. **Once per batch**, when a comment on the batch PR calls you: there, open the preview and tick the cases still open; read
    the decisions and reply "change 14 to …" for any you want different; then press **Merge** (a merge commit). A small
    problem is fixed in the same batch; a bigger one is taken out and comes back in the next.
 
@@ -61,7 +62,7 @@ Pick the model when you start the session. Mistakes in planning spread to every 
 | Tickets touching sign-in, workspace separation, database changes or deletion | Opus | High |
 | Ordinary tickets | Opus | Medium |
 | Wording, docs, small styling | Sonnet | Medium |
-| Automatic PR review on GitHub | Set by its plugin | — |
+| Automatic PR review and batch fixes on GitHub | Opus (set in their workflows) | — |
 
 **Enforced** means those four commands refuse to start on any other model and tell you to switch
 (`scripts/claude-hooks/require-fable.mts`, run by `.claude/settings.json`). As a new session's first message the command

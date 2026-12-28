@@ -1,56 +1,77 @@
 # Running a batch
 
-Why: `docs/adr/0013-risk-levels-and-batches-that-run-themselves.md`. **Until its automation PR merges, every step here is
-done by hand, and the owner merges every ticket PR.**
+Why: `docs/adr/0013-risk-levels-and-batches-that-run-themselves.md`. The "Batch" GitHub Action does what this page says
+(`scripts/batch/tick.mts`, `.github/workflows/batch.yml`). It looks at everything whenever a PR, CI run or review changes, and
+twice an hour. To make it look now: `gh workflow run batch.yml`.
 
 GitHub takes changes to `main` and `batch/*` only through a PR whose `checks` passed
 (`docs/adr/0012-production-needs-less-watching.md`). The one push to a batch is the one that creates it.
 
-**The open batch** is the open draft PR from a `batch/*` branch into `main`
-(`gh pr list --state open --search "head:batch/"`). If there is none, ask the owner before cutting one.
+**The open batch** is the open PR from a `batch/*` branch into `main` (`gh pr list --state open --search "head:batch/"`): a
+draft until it closes. If there is none, look at the Action's last run before cutting one by hand.
 
-## Start a batch
+## On, off and dry run
 
-1. The last batch must have merged. If it is closed and red, see "Not green".
-2. `git switch -c <batch> --no-track origin/main`, where `<batch>` is `batch/<today>`, then `batch/<today>-2`, `-3`…
-3. `git commit --allow-empty -m "Start batch <today>"` (GitHub won't open a PR with no commits) and push.
-4. `gh pr create --draft --base main`, titled "Batch <today>" (or "… #2"), its body holding the lists "Tickets", "Test
-   cases" and "Decisions".
-5. Rebase any ticket PR that missed the last batch onto it and retarget it: `gh pr edit --base <batch>`.
-6. Read the Dependabot alerts (`gh api "repos/mhussain101/helpdesk/dependabot/alerts?state=open"`) and offer the owner a
-   ticket PR for any there are.
+The repository variable `AUTO_MERGE` is `on`: low-risk PRs merge by themselves. Anything else, or no variable: a dry run, where
+each PR says "It would have merged by itself now" and the owner merges it. Labels, and batches that open, close and get mended,
+work either way. Only the owner changes it: `gh variable set AUTO_MERGE --body on` (or `off`).
 
-## When a ticket PR merges into it
+## Your ticket PR
 
-- Add to the batch PR's body its `- closes #<issue>` line, its test cases
-  (`npm run -s test-scripts:pr -- <cases> --ref main`, ticked as on the ticket PR) and its lines from `docs/decisions.md`.
-  GitHub closes issues only on the batch merge.
-- The other open ticket PRs rebase onto the batch. The session that opened a PR does it; if that session is closed, the
-  next one to start a ticket does it first. CI and the review must pass again.
+- The Action labels it `risk: high` or `risk: low` and keeps one comment on it: the level, why, and what it waits for. The rules
+  are in `scripts/batch/risk.mts`; the batch branch's copy counts.
+- **Raise it** with `gh pr edit <n> --add-label "risk: high"` when the files don't show the risk, and always while its setup
+  isn't finished. A raised level stays: taking the label off changes nothing.
+- **Low** merges by itself once `checks` passed, the review says pass for the newest commit, nobody's comment is open and it has
+  no conflicts. **High** waits for the owner: give them its merge command.
+- The review's answer is the status `review verdict`. Fix each finding and push. If one is wrong, resolve its thread with a reply
+  saying why, then `gh workflow run claude-code-review.yml -f pr=<n>`. Run it again too if it gave no verdict.
+- When another PR merges and yours has conflicts, rebase it onto the batch. The session that opened a PR does it; if that session
+  is closed, the next one to start a ticket does it first.
 
-## Close the batch
+## The batch PR
 
-At 12 merged tickets suggest it, or when the owner says "close the batch".
+The Action writes its tickets, decisions and test cases between two marker lines, from the ticket PRs' descriptions, and keeps
+the owner's ticks. Text outside the markers is left alone. So a ticket PR needs "(#<issue>)" at the end of its title and its test
+cases as `npm run -s test-scripts:pr` prints them.
 
-1. List any ticket PR still open into it and tell the owner they miss this batch.
-2. `gh pr ready`, bind the PR and turn on Auto-fix (`ccd_pr`). The full suite starts.
-3. Fix CI failures and conflicts only, by a PR into the batch; no new behaviour.
-4. Once `checks` is green, give the owner the merge command, to run after testing the batch's preview. A merge commit,
-   never a squash: the test sheet reads each ticket's own commit.
+## Closing
 
-## Not green
+At 12 tickets, or at 18:00 London time with at least one. When the owner says "close the batch": `gh pr ready <batch PR>`. The full
+suite then runs, and the Action calls the owner on the batch PR when it passes, with the merge command. A low-risk PR doesn't
+merge into a closed batch. To put a small fix for a problem found on its preview into it, give the owner that PR's merge command.
 
-Find the ticket behind each failing test (its `@TC-<issue>-…` tag, or `git log` on the failing file), `git revert` its
-squash commit on a branch from the batch, open a PR with it into the batch, and tell the owner. Once the batch has merged,
-bring it back as a fresh PR into the next one (a branch that reverts the revert), so it is checked again.
+## Red
+
+1. The failed jobs run once more, in case it was chance.
+2. Claude gets one try, in the "Batch fix" Action. Its PR runs the full suite and the review. A low-risk one merges by itself; a
+   high-risk one waits for the owner.
+3. If that fails, a PR takes out the ticket behind each failing test: the one in its `@TC-<issue>-…` tag, else the only one that
+   changed the failing file. It merges by itself once the full suite passes without it.
+4. If the ticket can't be told or taken out, or the suite still fails, the Action calls the owner and stops. Then find the cause
+   and fix it with a PR into the batch: no new behaviour.
 
 ## After the merge
+
+The Action opens the next batch, moves the ticket PRs that missed the last one into it, notes the cases nobody ticked as "not
+checked", and opens a PR for each ticket that was taken out. That PR is always high risk and still has the fault: fix it there.
 
 Vercel puts the version live once `checks` passes on `main`, and the production smoke test opens an issue labelled
 `production-smoke` if something is wrong. Then: `docs/runbooks/rollback.md`.
 
+When starting on a new batch, read the Dependabot alerts
+(`gh api "repos/mhussain101/helpdesk/dependabot/alerts?state=open"`) and offer the owner a ticket PR for any there are.
+
+## By hand, if the Action can't
+
+- **Start**: `git switch -c <batch> --no-track origin/main`, where `<batch>` is `batch/<today>`, then `batch/<today>-2`…;
+  `git commit --allow-empty -m "Start batch <today>"` and push; `gh pr create --draft --base main`, titled "Batch <today>" (or
+  "… #2"), its body `firstBody` from `scripts/batch/rules.mts`, so the Action can fill it in. Then `gh pr edit --base <batch>` each
+  PR that missed the last one.
+- **Take a ticket out**: `git revert` its commit on a branch from the batch, and open a PR into the batch.
+
 ## Merge commands
 
-When a PR's checks are green and it waits for the owner, give its command in its own `bash` block:
-`gh pr merge <n> --repo mhussain101/helpdesk --squash` into a batch, `--merge` for a batch into `main`. GitHub refuses it
+When a high-risk PR's checks are green, or any PR's while `AUTO_MERGE` isn't on, give the owner its command in its own `bash`
+block: `gh pr merge <n> --repo mhussain101/helpdesk --squash` into a batch, `--merge` for a batch into `main`. GitHub refuses it
 until `checks` has passed. Never run it yourself.
