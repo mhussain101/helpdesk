@@ -64,6 +64,20 @@ describe("sign-up", () => {
     expect(mail).toMatchObject({ to: "priya@example.com", subject: "Confirm your email address" });
     expect(mail.text).toContain("The link works for 24 hours.");
   });
+
+  it("says who the email is from, why it came and where to ask, in the wording iCloud accepts", async () => {
+    const { mail } = await signUp();
+    const link = mail.text.match(/https?:\/\/\S+/)![0];
+    const why =
+      "Thanks for signing up to ChatNow, the shared inbox for your team's customer emails. " +
+      "Before we open your helpdesk, we need to know that this email address is yours.";
+    const ignore = "The link works for 24 hours. If you didn't sign up, you can ignore this email: nothing will be opened in your name.";
+    const help = "Questions? Write to support@chatnow.help and we'll help.";
+    expect(mail.text).toBe([why, `Confirm your email address:\n${link}`, ignore, help].join("\n\n"));
+    expect(mail.html).toBe(
+      `<p>${why}</p><p><a href="${link.replaceAll("&", "&amp;")}">Confirm your email address</a></p><p>${ignore}</p><p>${help}</p>`,
+    );
+  });
 });
 
 describe("a workspace's /api/auth addresses", () => {
