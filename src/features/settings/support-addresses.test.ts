@@ -16,6 +16,7 @@ import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
 import { testFiles } from "@/test/files";
 import { memoryRegionDbs } from "@/test/region-dbs";
 import { makeWorkspace } from "@/test/workspaces";
+import { googleConfirmationEmail } from "./google-confirmation";
 import { addSupportAddress, forgetOldForwardingTests, receiveForwardingTest, removeSupportAddress, sendForwardingTest, supportAddresses } from "./support-addresses";
 
 const files = testFiles("w-acme");
@@ -118,8 +119,8 @@ describe("adding a support address", () => {
     expect(await add(" Support@Acme.com ")).toEqual({ ok: true });
     expect(await add("acme.team@gmail.com")).toEqual({ ok: true });
     expect(await list()).toEqual([
-      { id: expect.any(String), address: "support@acme.com", status: "untested", testedAt: null },
-      { id: expect.any(String), address: "acme.team@gmail.com", status: "untested", testedAt: null },
+      { id: expect.any(String), address: "support@acme.com", status: "untested", testedAt: null, google: null },
+      { id: expect.any(String), address: "acme.team@gmail.com", status: "untested", testedAt: null, google: null },
     ]);
     expect(await list(bolt)).toEqual([]);
     expect(mails).toEqual([]);
@@ -333,6 +334,84 @@ describe("the test email", () => {
     // One that turns up even now is an ordinary email, and passes nothing.
     expect(await forward(mails[0], after(30 * DAY))).toMatchObject([{ held: null, number: 1 }]);
     expect(await statuses(acme, after(30 * DAY))).toEqual(["failed"]);
+  });
+});
+
+describe("Google's confirmation email (#204)", () => {
+  const builtIn = "acme@mail.chatnow.help";
+  const confirm = (address: string, code: string, values: Partial<IncomingEmail> = {}) => receive({ ...googleConfirmationEmail(address, builtIn, code), ...values });
+  const codes = async (asking = acme) => (await list(asking)).map(({ google }) => google?.code ?? null);
+
+  it("shows its code and link under its address, and is no ticket, held message or customer", async () => {
+    await add("support@acme.com");
+    await add("billing@acme.com");
+    expect(await confirm("Billing@acme.com", "482913075")).toEqual([]);
+    expect(await list()).toMatchObject([
+      { address: "support@acme.com", google: null },
+      { address: "billing@acme.com", status: "untested", google: { code: "482913075", link: expect.stringMatching(/^https:\/\/mail-settings\.google\.com\/mail\/vf-/) } },
+    ]);
+    await nothingMade();
+  });
+
+  // Word for word one that Google sent, but for its addresses: lists.freebsd.org/pipermail/freebsd-questions/2012-August/244059.html
+  it("knows one from Google's older sender and link, with its subject over two lines", async () => {
+    await add("792889b7@gmail.com");
+    const link = "https://isolated.mail.google.com/mail/vf-8b8057926a-acme%40mail.chatnow.help-ZCrBKm329rqlkkSwdB7jbBUVGT8";
+    const text = `792889b7@gmail.com has requested to automatically forward mail to your email\naddress ${builtIn}.\nConfirmation code: 87581243\n\nplease click the link below to confirm the request:\n\n${link}\n\nclick this link to cancel this\nverification:\n${link.replace("vf-", "uf-")}`;
+    const subject = "(#87581243) Gmail Forwarding Confirmation - Receive Mail from\n\t792889b7@gmail.com";
+    expect(await receive({ from: { name: "Gmail Team", address: "mail-noreply@google.com" }, subject, text })).toEqual([]);
+    expect(await list()).toMatchObject([{ google: { code: "87581243", link } }]);
+  });
+
+  it("is caught in another language, with only a formatted version, or when marked as automatic", async () => {
+    await add("support@acme.com");
+    const { text } = googleConfirmationEmail("support@acme.com", builtIn, "111222333");
+    const link = text.match(/https:\S+vf-\S+/)![0];
+    const german = { subject: "(#111222333) Bestätigung der Gmail-Weiterleitung – E-Mails von support@acme.com empfangen", text: "", html: `<p><a href="${link}">Bestätigen</a></p>` };
+    expect(await confirm("support@acme.com", "111222333", { ...german, automatic: "automatic_reply" })).toEqual([]);
+    expect(await list()).toMatchObject([{ google: { code: "111222333", link } }]);
+    await nothingMade();
+  });
+
+  it("replaces the first code with a second one's", async () => {
+    await add("support@acme.com");
+    await confirm("support@acme.com", "111222333");
+    await confirm("support@acme.com", "444555666");
+    expect(await list()).toMatchObject([{ google: { code: "444555666", link: expect.stringContaining("444555666") } }]);
+  });
+
+  it("goes when that address's test passes, not another's, and with its address", async () => {
+    await add("support@acme.com");
+    await add("billing@acme.com");
+    await confirm("support@acme.com", "111222333");
+    await confirm("billing@acme.com", "444555666");
+    await test("support@acme.com");
+    expect(await codes()).toEqual(["111222333", "444555666"]);
+    await forward(mails[0]);
+    expect(await codes()).toEqual([null, "444555666"]);
+    await removeSupportAddress(deps(), acme, await idOf("billing@acme.com"));
+    await add("billing@acme.com");
+    expect(await codes()).toEqual([null, null]);
+  });
+
+  it("is dropped when it is for an address the workspace hasn't added, also one that forwards to a support address", async () => {
+    await add("support@acme.com");
+    await add("billing@acme.com", bolt);
+    expect(await confirm("billing@acme.com", "111222333")).toEqual([]);
+    expect(await receive(googleConfirmationEmail("tom@example.com", "support@acme.com", "444555666"))).toEqual([]);
+    expect([...(await codes()), ...(await codes(bolt))]).toEqual([null, null]);
+    await nothingMade();
+  });
+
+  it.each<[string, Partial<IncomingEmail>]>([
+    ["from anyone but Google", { from: { name: "Gmail Team", address: "forwarding-noreply@google.com.example.com" } }],
+    ["whose link leads anywhere but Gmail", { text: "https://mail-settings.google.com.example.com/mail/vf-1 https://example.com/mail/vf-1 https://mail.google.com@example.com/mail/vf-1" }],
+    ["that only has the link to cancel", { text: "https://mail-settings.google.com/mail/uf-1" }],
+  ])("is an ordinary email when it is one %s", async (_, values) => {
+    await add("support@acme.com");
+    await confirm("support@acme.com", "111222333", values);
+    expect(await codes()).toEqual([null]);
+    expect(await acmeDb.$count(ticket)).toBe(1);
   });
 });
 

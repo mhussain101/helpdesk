@@ -1,8 +1,9 @@
 import "server-only";
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { after } from "next/server";
 import { getMainDb, getRegionDb } from "@/db/client";
 import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
+import { googleConfirmationEmail } from "@/features/settings/google-confirmation";
 import { latestForwardingTest } from "@/features/settings/support-addresses";
 import { builtInAddress, sendReceipt } from "@/features/workspace-mail/workspace-mail";
 import { getWorkspaceDirectory } from "@/features/workspaces/directory";
@@ -53,16 +54,27 @@ export async function forwardTestNow(address: string, supportAddress: string): P
   const test = found && (await latestForwardingTest(found.db, supportAddress));
   if (!test) return null;
   await receiveNow({
+    ...plainEmail(),
     ...test,
-    messageId: `<${randomUUID()}@example.com>`,
     to: [builtInAddress(found.workspace)],
     toList: [{ name: null, address: supportAddress }],
-    ccList: [],
     from: { name: "ChatNow", address: "accounts@chatnow.help" },
-    files: [],
-    answers: [],
-    automatic: null,
-    verdict: null,
   });
   return found.workspace.name;
 }
+
+/**
+ * For the test page (#204): Google's email to confirm forwarding from this support address comes in at the workspace with this
+ * built-in address. Its name and the code, or null when there is no such workspace.
+ */
+export async function confirmGoogleNow(address: string, supportAddress: string): Promise<{ workspace: string; code: string } | null> {
+  const found = await workspaceWithAddress(await deps(), address);
+  if (!found) return null;
+  const builtIn = builtInAddress(found.workspace);
+  const code = String(randomInt(100_000_000, 1_000_000_000));
+  await receiveNow({ ...plainEmail(), ...googleConfirmationEmail(supportAddress, builtIn, code), to: [builtIn], toList: [{ name: null, address: builtIn }] });
+  return { workspace: found.workspace.name, code };
+}
+
+/** What the test page's own emails have in common. */
+const plainEmail = () => ({ messageId: `<${randomUUID()}@example.com>`, ccList: [], files: [], answers: [], automatic: null, verdict: null });

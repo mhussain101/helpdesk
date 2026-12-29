@@ -196,6 +196,9 @@ export const supportAddress = pgTable("support_address", {
   testSentAt: timestamp("test_sent_at", { withTimezone: true }),
   /** When a test last arrived, or none. */
   testedAt: timestamp("tested_at", { withTimezone: true }),
+  /** The code and link of Google's latest confirmation email for it (#204), until a test passes. Both or neither. */
+  googleCode: text("google_code"),
+  googleLink: text("google_link"),
   /** The order they are shown in. */
   seq: integer("seq").generatedAlwaysAsIdentity().notNull(),
 });

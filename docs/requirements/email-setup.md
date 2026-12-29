@@ -29,6 +29,9 @@ from and what it replaced: `docs/requirements/archive/`.
 - When a business sets Gmail or Google Workspace to forward its support address, Google first sends a confirmation email
   with a code to the built-in address. It is **caught and shown in Settings, Email, beside the address**, never made a
   ticket or held. Microsoft 365 sends none. [§1l]
+- **What counts as Google's email** (#204): one from Google's own address for these, with a code and a link that leads to Gmail. A
+  second one for an address replaces the first. One for an address that isn't listed is dropped. Any other email is handled like
+  any email, so nobody can put a link of their own in Settings.
 - The one address replies come from must be on the verified domain **and** have passed the forwarding test, or
   customers' answers would vanish into the old mailbox. [§1k]
 - **The reply address is chosen by itself**: the first support address at the verified domain that passes its test
