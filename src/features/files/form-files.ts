@@ -43,14 +43,14 @@ export function openPass(files: FileDeps, pass: string, now: Date): Pass | null 
 
 /**
  * Puts what was uploaded in the held request's folder and saves the request with it: save gets the files, for recordHeldFiles, and
- * says whether it used them. When one is missing or breaks a rule nothing is saved. The uploads go either way: another try
+ * says which it used, or null when it didn't save the request. Those it didn't use are removed. When one is missing or breaks a rule nothing is saved. The uploads go either way: another try
  * brings its own.
  */
-export async function keepFormFiles(files: FileDeps, { heldId, uploads }: Pass, save: (kept: KeptFile[]) => Promise<boolean>): Promise<{ ok: true } | { ok: false; errors: string[] }> {
+export async function keepFormFiles(files: FileDeps, { heldId, uploads }: Pass, save: (kept: KeptFile[]) => Promise<KeptFile[] | null>): Promise<{ ok: true } | { ok: false; errors: string[] }> {
   const { store, workspace } = files;
   const copies = uploads.map(({ uploadId, name }) => ({ id: randomUUID(), name, type: typeOf(name)!, from: uploadKey(files, uploadId) }));
   const keyOf = (id: string) => heldKey(files, heldId, id);
-  let saved = false;
+  let used: KeptFile[] = [];
   try {
     // Each waits for its own errors, so that none is stored after the rest are removed.
     const looks = await Promise.all(
@@ -72,9 +72,9 @@ export async function keepFormFiles(files: FileDeps, { heldId, uploads }: Pass, 
     const untrue = found.filter(({ file, look }) => file.size > 0 && !isReally(file.type, look)).map(({ file }) => formTypeRefused(file.name));
     const errors = [...formFileErrors(kept), ...untrue];
     if (errors.length > 0) return { ok: false, errors };
-    saved = await save(kept);
+    used = (await save(kept)) ?? [];
     return { ok: true };
   } finally {
-    await tidy(files, [...copies.map(({ from }) => from), ...(saved ? [] : copies.map(({ id }) => keyOf(id)))]);
+    await tidy(files, [...copies.map(({ from }) => from), ...copies.filter(({ id }) => !used.some((one) => one.id === id)).map(({ id }) => keyOf(id))]);
   }
 }

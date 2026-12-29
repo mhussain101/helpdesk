@@ -11,6 +11,8 @@ import { SupportAddresses } from "@/components/support-addresses";
 import { linkClass, pageTitleClass } from "@/components/ui";
 import { WorkspaceSettingsForm } from "@/components/workspace-settings-form";
 import { getMainDb } from "@/db/client";
+import { storageShown } from "@/features/files/file-rules";
+import { storageUsed } from "@/features/files/storage";
 import { frameAccount } from "@/features/app-frame/frame-account";
 import { addressDomain } from "@/features/auth/address-availability";
 import { timezoneList } from "@/features/auth/timezone";
@@ -94,6 +96,7 @@ async function WorkspacePage(inWorkspace: StaffInWorkspace) {
       timezones={timezoneList()}
       email={inWorkspace.staff.email}
       subdomainChangeableOn={await subdomainChangeableOn(main, inWorkspace)}
+      storage={storageShown(await storageUsed(inWorkspace.db))}
     />
   );
 }

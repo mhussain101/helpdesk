@@ -12,7 +12,7 @@ import { Field } from "./fields";
 import { Button, Notice, SubmitButton } from "./ui";
 import { useSettingsForm } from "./use-settings-form";
 
-/** values: the name and timezone as they are stored. domain: what subdomains sit under, e.g. chatnow.help. dataRegion: its name on screen. timezones: the IANA names to offer. email: the owner's. subdomainChangeableOn: "23 Jan 2027" when the subdomain can't be changed until then (#152). */
+/** values: the name and timezone as they are stored. domain: what subdomains sit under, e.g. chatnow.help. dataRegion: its name on screen. timezones: the IANA names to offer. email: the owner's. subdomainChangeableOn: "23 Jan 2027" when the subdomain can't be changed until then (#152). storage: how much of its 1 GB of files it uses (#201). */
 export function WorkspaceSettingsForm({
   values,
   subdomain,
@@ -21,6 +21,7 @@ export function WorkspaceSettingsForm({
   timezones,
   email,
   subdomainChangeableOn,
+  storage,
 }: {
   values: WorkspaceSettingsValues;
   subdomain: string;
@@ -29,6 +30,7 @@ export function WorkspaceSettingsForm({
   timezones: string[];
   email: string;
   subdomainChangeableOn: string | null;
+  storage: { used: string; full: boolean };
 }) {
   const { state, pending, form, formAction, submit, send, answered } = useSettingsForm<WorkspaceSettingsState>(saveWorkspaceSettingsAction, {
     values,
@@ -108,6 +110,15 @@ export function WorkspaceSettingsForm({
           onChange={setTimezone}
           error={state.fieldErrors.timezone}
         />
+        <div className="-mb-5">
+          <Notice tone={storage.full ? "danger" : "info"}>
+            Files:{" "}
+            <b className="font-semibold">
+              {storage.used} of 1 GB used{storage.full && "."}
+            </b>
+            {storage.full && " New files can't be attached, and files customers send are left out."}
+          </Notice>
+        </div>
         <div>
           <SubmitButton inApp pending={pending} busyLabel="Saving">
             Save changes

@@ -4,6 +4,8 @@
 import type { LeftOut } from "@/db/workspace-schema";
 
 export const FILE_MAX_BYTES = 50 * 1024 * 1024;
+/** What all of a workspace's files may add up to, until go-live (#201). */
+export const STORAGE_MAX_BYTES = 1024 * 1024 * 1024;
 /** How many files a note, a reply or a new ticket's message can have. */
 export const FILES_MAX = 10;
 
@@ -64,6 +66,8 @@ export const tooBig = (name: string) => `${name} wasn't attached: it's over 50 M
 export const notUploaded = (name: string) => `${name} couldn't be uploaded. Try again.`;
 export const TOO_MANY_FILES = `You can attach at most ${FILES_MAX} files to one message.`;
 
+export const STORAGE_FULL = "Your helpdesk's 1 GB of file storage is full, so files can't be attached.";
+
 /** Why a file of this name and size can't be attached, or null when it can. An empty one is no file of its type. */
 export function refusal({ name, size }: { name: string; size: number }): string | null {
   if (typeOf(name) === null || size === 0) return typeRefused(name);
@@ -85,7 +89,7 @@ export function formFileErrors(files: { name: string; size: number }[]): string[
   return errors;
 }
 
-const WHY_LEFT_OUT: Record<LeftOut["reason"], string> = { size: "over 50 MB", type: "that type of file isn't allowed" };
+const WHY_LEFT_OUT: Record<LeftOut["reason"], string> = { size: "over 50 MB", type: "that type of file isn't allowed", storage: "your file storage is full" };
 
 /** The line under a customer's message about its files that weren't kept (#198). */
 export const leftOutLine = (leftOut: LeftOut[]) => `Left out: ${leftOut.map(({ name, reason }) => `${name} (${WHY_LEFT_OUT[reason]})`).join(", ")}`;
@@ -94,6 +98,17 @@ export const leftOutLine = (leftOut: LeftOut[]) => `Left out: ${leftOut.map(({ n
 export function filesLine(files: { name: string; size: number }[], what: "Open the ticket to see" | "Make a ticket to open"): string {
   const one = files.length === 1;
   return `${one ? "1 file" : `${files.length} files`}: ${files.map(({ name, size }) => `${name} (${fileSize(size)})`).join(", ")}. ${what} ${one ? "it" : "them"}.`;
+}
+
+/**
+ * How much of its 1 GB a workspace uses, as Settings says it (#201): "0.3 MB", "310 MB", "1 GB". Files that don't fit are refused,
+ * so it hardly ever adds up to 1 GB exactly: with less than 1 MB left it is full.
+ */
+export function storageShown(bytes: number): { used: string; full: boolean } {
+  const megabytes = bytes / (1024 * 1024);
+  if (bytes > STORAGE_MAX_BYTES - 1024 * 1024) return { used: "1 GB", full: true };
+  const shown = megabytes >= 10 ? Math.floor(megabytes) : bytes > 0 ? Math.max(0.1, Number(megabytes.toFixed(1))) : 0;
+  return { used: `${shown} MB`, full: false };
 }
 
 /** "300 KB", "2.4 MB", "18 MB" (baseline §1l); never less than "1 KB". */
