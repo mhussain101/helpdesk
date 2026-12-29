@@ -108,7 +108,7 @@ describe.each([
     const confirmed = await confirmRequest(db, files, mails[0].text.match(/token=(\S+)/)![1]);
     if (confirmed.state !== "sent") throw new Error("not sent");
     await sendReceipt({ db, workspace, mailer, pause }, confirmed.receipt!);
-    await sendTicketNews({ main, db, workspace, mailer, pause }, confirmed.news);
+    await sendTicketNews({ main, regionDbs, db, workspace, mailer, pause }, confirmed.news);
     expect(mails).toMatchObject([
       { ...fromHere, subject: `Confirm your request to ${name} Support` },
       { ...fromHere, subject: "Where is my parcel [#1]" },
@@ -132,7 +132,7 @@ describe.each([
     const inWorkspace = await openStaffWorkspace({ ...person, workspace: found });
     expect(await emailSettings(inWorkspace)).toMatchObject({ address });
 
-    await sendSubdomainChanged({ db, mailer }, { workspaceId: `w-${slug}`, workspaceName: name, region, from: "old", to: slug, by: "Priya Shah" });
+    await sendSubdomainChanged({ db, regionDbs, mailer }, { workspaceId: `w-${slug}`, workspaceName: name, region, from: "old", to: slug, by: "Priya Shah" });
     expect(mails).toMatchObject([{ region, text: expect.stringContaining(`Your helpdesk's email address is now ${address}.`) }]);
   });
 

@@ -216,7 +216,7 @@ it("the email to staff lists the files by name and size, and carries none", asyn
   const mails: Mail[] = [];
   const mailer = { send: async (mail: Mail) => ({ id: String(mails.push(mail)) }) };
   const { news } = await comesIn(rawEmail([{ ...jpeg, content: Buffer.concat([bytes(CONTENT.jpg), Buffer.alloc(2 * 1024 * 1024)]) }, pdf, zip]));
-  await sendTicketNews({ main, db: acme, workspace: files.workspace, mailer }, news!);
+  await sendTicketNews({ main, regionDbs, db: acme, workspace: files.workspace, mailer }, news!);
   expect(mails).toHaveLength(1);
   expect(mails[0].text).toContain("The lid is broken.\n\n2 files: lid.jpg (2 MB), invoice.pdf (1 KB). Open the ticket to see them.\n\n");
   expect(Object.keys(mails[0])).not.toContain("attachments");

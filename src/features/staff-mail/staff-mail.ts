@@ -3,11 +3,11 @@
 // (sendTicketNews), so a mail problem never loses a ticket. They come from ChatNow itself, not from the workspace, so
 // they are in no outgoing_email row and use up none of its daily emails (#143, #145).
 import { and, asc, eq, isNull, ne } from "drizzle-orm";
-import type { MainDb } from "@/db/client";
+import type { MainDb, RegionDbs } from "@/db/client";
 import { customer, message, outgoingEmail, ticket, ticketFile, user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { customerName } from "@/features/customers/customers";
-import { countEmails } from "@/features/email-counts/email-counts";
+import { countStaffEmail } from "@/features/email-counts/staff-emails";
 import { filesLine } from "@/features/files/file-rules";
 import { workspaceLink } from "@/features/tenancy/links";
 import { emailBody, handOver, oneLine, type MailDeps, type Part } from "@/features/workspace-mail/workspace-mail";
@@ -21,8 +21,8 @@ export type TicketNews = { ticketId: string } & (
   | { kind: "undelivered"; emailId: string; reopened: boolean }
 );
 
-/** main: the main database, which knows the workspace's subdomain now. workspace.region: its data region, where these are sent from (#188), as they carry what a customer wrote. */
-type StaffMailDeps = Pick<MailDeps, "mailer" | "pause"> & { main: MainDb; db: WorkspaceDb; workspace: { id: string; region: string } };
+/** main: the main database, which knows the workspace's subdomain now. regionDbs: for counting them (#287). workspace.region: its data region, where these are sent from (#188), as they carry what a customer wrote. */
+type StaffMailDeps = Pick<MailDeps, "mailer" | "pause"> & { main: MainDb; regionDbs: RegionDbs; db: WorkspaceDb; workspace: { id: string; region: string } };
 
 const LAST_LINE = "You can't answer by replying to this email. To stop these emails, open Your details.";
 
@@ -60,17 +60,17 @@ export async function sendTicketNews(deps: StaffMailDeps, news: TicketNews): Pro
     // Other systems don't answer it, and one forwarded to a helpdesk's address is held there, so no loop starts (#150).
     headers: { "Auto-Submitted": "auto-generated" },
   };
-  let sent = 0;
+  const counting: Promise<void>[] = [];
   for (const { id, email } of staff) {
     try {
-      await handOver(deps, { to: email, ...content, idempotencyKey: `staff/${written.key}/${id}` });
-      sent += 1;
+      const taken = await handOver(deps, { to: email, ...content, idempotencyKey: `staff/${written.key}/${id}` });
+      counting.push(countStaffEmail(deps, "staff", taken.id));
     } catch (error) {
       console.error(`Email to staff not sent (${news.kind}). Workspace:`, deps.workspace.id, String(error));
     }
   }
   // After the last one, so that counting holds none up.
-  if (sent > 0) await countEmails(deps.db, "staff", sent);
+  await Promise.all(counting);
 }
 
 /** The email's words (baseline §1k). key: names this news, and no other. Null when what it is about is gone. */

@@ -5,8 +5,9 @@
 // /api/auth/sign-in/email can't skip them.
 import { and, eq, gt, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { user } from "@/db/workspace-schema";
+import type { RegionDbs } from "@/db/client";
 import type { WorkspaceDb } from "@/db/workspaces";
-import { countEmails } from "@/features/email-counts/email-counts";
+import { countStaffEmail } from "@/features/email-counts/staff-emails";
 import type { Mailer } from "@/lib/mailer";
 
 export const WRONG_PASSWORDS_TO_LOCK = 5;
@@ -30,10 +31,10 @@ export async function isLocked(db: WorkspaceDb, email: string): Promise<boolean>
 
 /**
  * Counts one wrong password. Returns true if it locked the account, and then sends the lock email.
- * region: the workspace's data region, for that email. The count and the lock are one atomic update, so two attempts at once can't both lock or both slip past.
+ * regionDbs, workspace: for counting that email (#287); it goes from the workspace's data region. The count and the lock are one atomic update, so two attempts at once can't both lock or both slip past.
  */
 export async function countWrongPassword(
-  deps: { db: WorkspaceDb; region: string; mailer: Mailer; resetPageLink: string },
+  deps: { db: WorkspaceDb; regionDbs: RegionDbs; workspace: { id: string; region: string }; mailer: Mailer; resetPageLink: string },
   email: string,
 ): Promise<boolean> {
   const now = new Date();
@@ -48,14 +49,14 @@ export async function countWrongPassword(
     .where(and(eq(user.email, email), or(isNull(user.lockedUntil), lte(user.lockedUntil, now))))
     .returning({ lockedUntil: user.lockedUntil });
   if (!row?.lockedUntil) return false;
-  await deps.mailer.send({
+  const { id } = await deps.mailer.send({
     to: email,
-    region: deps.region,
+    region: deps.workspace.region,
     subject: "Your account was locked",
     text: `Someone entered the wrong password for your account ${WRONG_PASSWORDS_TO_LOCK} times, so we locked it for ${LOCK_MINUTES} minutes. If this wasn't you, reset your password:\n\n${deps.resetPageLink}`,
     html: `<p>Someone entered the wrong password for your account ${WRONG_PASSWORDS_TO_LOCK} times, so we locked it for ${LOCK_MINUTES} minutes. If this wasn't you, reset your password:</p><p><a href="${deps.resetPageLink}">Reset your password</a></p>`,
   });
-  await countEmails(deps.db, "account", 1);
+  await countStaffEmail(deps, "account", id);
   return true;
 }
 

@@ -91,7 +91,7 @@ async function switchOn(...ids: string[]) {
 /** Sends the news as the actions do, and returns the emails that staff were sent, by address. */
 async function tell(news: TicketNews | null): Promise<Mail[]> {
   mails = [];
-  if (news) await sendTicketNews({ main, db: acme, workspace: acmeWorkspace, mailer, pause: async () => {} }, news);
+  if (news) await sendTicketNews({ main, regionDbs, db: acme, workspace: acmeWorkspace, mailer, pause: async () => {} }, news);
   return mails.sort((a, b) => a.to.localeCompare(b.to));
 }
 const to = (sent: Mail[]) => sent.map((mail) => mail.to);

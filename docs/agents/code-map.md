@@ -5,7 +5,7 @@ Read this before changing the database, sign-in, workspaces or files.
 - Three schemas (ADR-0002, ADR-0010), each with its own migrations: after changing one, run its command and commit the new file.
   `src/db/main-schema.ts`: the **main database** in London (the workspace list, old subdomains, one limit count): never a
   person's name, email or readable IP address. `npm run db:generate:main`, `drizzle-main/`.
-  `src/db/schema.ts`: a **region database** in each data region (its unfinished sign-ups, verified staff emails, tested support addresses, limit counts;
+  `src/db/schema.ts`: a **region database** in each data region (its unfinished sign-ups, verified staff emails, tested support addresses, IDs of emails sent to staff, limit counts;
   no staff login). `npm run db:generate`, `drizzle/`.
   `src/db/workspace-schema.ts`: each **workspace database** (its name and settings, staff logins and sessions, customers,
   tickets, messages, history). `npm run db:generate:workspace`, `drizzle-workspace/`.
@@ -25,6 +25,6 @@ Read this before changing the database, sign-in, workspaces or files.
   Vercel, `.data/files` locally. `src/features/files/files.ts` has the rules. Tests: `testFiles()` (`src/test/files.ts`).
   `src/lib/heic.ts` makes a JPEG of a HEIC picture, in a thread (`heic-worker.mjs`) that `next.config.ts` adds to each function.
 - `src/features/email-counts/email-counts.ts`: `countEmails()`, called after every email a workspace sends, takes in or has bounce.
-  A new kind of email calls it too, never inside a transaction.
+  A new kind of email calls it too, never inside a transaction. One to staff, from ChatNow's own address, calls `countStaffEmail()` (`staff-emails.ts`) instead.
 - `src/features/<area>/`: the logic for a feature, its server actions and its tests, kept together.
   Pages in `src/app` stay thin and call into `src/features`.

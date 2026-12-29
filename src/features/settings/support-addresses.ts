@@ -12,6 +12,7 @@ import { forwardingTest, supportAddress, workspaceIdentity } from "@/db/workspac
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isId } from "@/features/customers/customers";
 import { countEmails } from "@/features/email-counts/email-counts";
+import { countStaffEmail } from "@/features/email-counts/staff-emails";
 import { isBuiltInAddress } from "@/features/receiving/own-addresses";
 import { emailInput, emailOf } from "@/features/tickets/tickets";
 import { escapeHtml, handOver, startOfDay, subdomainOfAddress } from "@/features/workspace-mail/workspace-mail";
@@ -180,8 +181,8 @@ export async function sendForwardingTest(
   if (!started) return { ok: true };
   if ("ok" in started) return started;
   try {
-    await handOver({ mailer, pause }, { to: asked.address, region: workspace.region, idempotencyKey: `forwarding-test/${testId}`, ...testEmail(asked.address, codeOf(testId)) });
-    await countEmails(db, "forwarding_test", 1);
+    const taken = await handOver({ mailer, pause }, { to: asked.address, region: workspace.region, idempotencyKey: `forwarding-test/${testId}`, ...testEmail(asked.address, codeOf(testId)) });
+    await countStaffEmail({ db, regionDbs, workspace }, "forwarding_test", taken.id);
     return { ok: true };
   } catch (error) {
     // The test itself stays: it may have gone after all, and it counts towards the day's.

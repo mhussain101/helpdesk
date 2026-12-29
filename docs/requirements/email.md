@@ -58,7 +58,9 @@ from and what it replaced: `docs/requirements/archive/`.
 - **Sent** includes the forwarding tests of support addresses, which have a count of their own. [#287]
 - **Received** counts an email once for each workspace that takes it in, held ones included, however often it is delivered. A
   forwarding test that comes back, and Google's confirmation code, count when they change something in Settings.
-  **Bounced** counts each address once, for emails to customers only: news of the others names no workspace. [#287]
+  **Bounced** counts each address once, whether the email was to a customer, to staff or a forwarding test. [#287]
+- Emails to staff and forwarding tests all come from ChatNow's one address, so to tell whose one was that bounced, the region
+  database keeps the mail service's ID for each with its workspace, and no address, until it bounces or for 30 days. [#287]
 - **Only the operator sees them**, by month, on the operator dashboard at go-live
   ([`later/releases.md`](later/releases.md)). Until then a script prints them
   ([the guide](../runbooks/287-email-totals.md)). [#249]

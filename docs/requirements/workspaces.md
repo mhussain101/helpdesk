@@ -16,7 +16,8 @@ from and what it replaced: `docs/requirements/archive/`.
   workspace's staff or customers reach it. [§1m]
 - **A region database** in each data region, shared by that region's workspaces (the default database of the region's
   Neon project): unfinished sign-ups for their 7 days (email, password as a hash, workspace name, timezone), the list of
-  verified staff emails with their workspace, the support addresses that passed their test with theirs (owner, 28 Dec 2026, #203), and the counts below. [§1m]
+  verified staff emails with their workspace, the support addresses that passed their test with theirs (owner, 28 Dec 2026, #203),
+  the mail service's IDs of emails to staff for 30 days (`email.md`, #287), and the counts below. [§1m]
 - **The app runs in London for now**, for every workspace (ADR-0009). Until the next step an EU password and every EU
   page pass through it; they are stored in, and checked against, the EU workspace's database. The privacy page says so
   before go-live. [§1m]

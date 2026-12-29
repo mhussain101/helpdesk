@@ -2,6 +2,7 @@ import "server-only";
 import { randomInt, randomUUID } from "node:crypto";
 import { after } from "next/server";
 import { getMainDb, getRegionDb } from "@/db/client";
+import { countStaffBounce } from "@/features/email-counts/staff-emails";
 import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
 import { googleConfirmationEmail } from "@/features/settings/google-confirmation";
 import { latestForwardingTest } from "@/features/settings/support-addresses";
@@ -25,6 +26,9 @@ function tellOf(bounced: Bounced | null): Bounced | null {
 
 /** Records that an email of ours couldn't be delivered (#151), as the mail service says. */
 export const receiveBounceNow = async (email: UndeliveredEmail) => tellOf(await receiveBounce(await deps(), email));
+
+/** Counts that an email to staff couldn't be delivered (#287). False when it was none. */
+export const receiveStaffBounceNow = async (email: UndeliveredEmail) => countStaffBounce({ regionDbs: getRegionDb, workspaces: await getWorkspaceDirectory() }, email);
 
 /** Bounces the last reply on ticket #number, for this address or the customer's, for the test page (#151). */
 export const bounceLastReplyNow = async (address: string, number: number, failed?: string) => tellOf(await bounceLastReply(await deps(), address, number, failed));

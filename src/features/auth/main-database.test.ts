@@ -73,7 +73,7 @@ it("names nobody and holds no readable IP address after a sign-up, sign-in, chan
   expect(await signIn({ regionDbs, main, staffAuth: auth, subdomain: "acme", headers }, { email, password })).toMatchObject({ ok: true });
   const staff = { id, email, role: "owner", firstName: "Priya", surname: "Shah" };
   const workspace = { id, name: input.workspaceName, region: "uk", timezone: input.timezone };
-  expect(await changeSubdomain({ auth, region: "uk", main, mailer }, { staff, workspace, db: own }, { subdomain: "acme-help", password })).toMatchObject({ ok: true });
+  expect(await changeSubdomain({ auth, region: "uk", regionDbs, main, mailer }, { staff, workspace, db: own }, { subdomain: "acme-help", password })).toMatchObject({ ok: true });
   expect(await sendSubdomainReminder({ regionDbs, main, mailer, ip: IP }, { email })).toEqual({ ok: true });
   expect(mails.at(-1)).toMatchObject({ to: email, subject: "Your helpdesk's address" });
 

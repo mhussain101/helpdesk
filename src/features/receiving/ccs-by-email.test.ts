@@ -230,7 +230,7 @@ describe("a CC's reply", () => {
     expect(thread[0]).toMatchObject({ kind: "message", cc: null });
     expect(mails).toEqual([]);
 
-    await sendTicketNews({ main, db: acme, workspace: received.workspace, mailer }, received.news!);
+    await sendTicketNews({ main, regionDbs, db: acme, workspace: received.workspace, mailer }, received.news!);
     expect(mails).toMatchObject([{ to: "priya@example.com", subject: "Sam Lee replied on #1: Where is my parcel", text: expect.stringContaining("Sam Lee (sam@example.com) wrote:") }]);
     expect(mails[0].cc).toBeUndefined();
   });
