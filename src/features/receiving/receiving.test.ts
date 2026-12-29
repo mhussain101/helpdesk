@@ -19,9 +19,10 @@ import {
   inboxList,
   type OpenTicket,
 } from "@/features/tickets/tickets";
-import { sendReceipt, sendReply } from "@/features/customer-email/customer-email";
-import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
+import { send } from "@/features/customer-email/customer-email";
+import type { IncomingEmail } from "@/lib/mailer";
 import { memoryRegionDbs } from "@/test/region-dbs";
+import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { receiveEmail } from "./receiving";
@@ -35,14 +36,7 @@ let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
-/** The emails the mail service took. */
-let mails: Mail[];
-const mailer: Mailer = {
-  async send(mail) {
-    mails.push(mail);
-    return { id: `service-${mails.length}` };
-  },
-};
+let by: TestSender;
 
 const start = new Date("2026-12-24T09:00:00Z");
 
@@ -59,7 +53,7 @@ beforeEach(async () => {
   for (const db of [acme, bolt]) {
     await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
   }
-  mails = [];
+  by = testSender(acme);
 });
 
 let sent = 0;
@@ -79,7 +73,7 @@ const fromTom = (values: Partial<IncomingEmail> = {}): IncomingEmail => ({
 /** The mail service delivers it: it is received, then its receipt is sent, as the webhook does. */
 async function receive(values: Partial<IncomingEmail> = {}, now = start) {
   const received = await receiveEmail({ main, regionDbs, workspaces, store: files.store }, fromTom(values), now);
-  for (const { db, workspace, receipt } of received) if (receipt) await sendReceipt({ db, workspace, mailer, pause: async () => {} }, receipt);
+  for (const { db, workspace, receipt } of received) if (receipt) await send(by.sender({ db, workspace }), receipt);
   return received;
 }
 
@@ -133,7 +127,7 @@ describe("an email to a built-in address", () => {
   ])("is dropped, with nothing made or sent, at an address that %s", async (_, to) => {
     expect(await receive({ to: [to] })).toEqual([]);
     expect([await tickets(acme), await tickets(bolt), await customers(acme), await customers(bolt)]).toEqual([[], [], [], []]);
-    expect(mails).toEqual([]);
+    expect(by.mails).toEqual([]);
   });
 
   it("is dropped when it has no sender's address: there is no one to make a customer of", async () => {
@@ -150,7 +144,7 @@ describe("the same email delivered twice", () => {
     expect(await receive(email)).toMatchObject([{ number: 1, again: false }]);
     expect(await receive(email)).toMatchObject([{ number: 1, again: true, receipt: null }]);
     expect(await tickets()).toHaveLength(1);
-    expect(mails).toHaveLength(1);
+    expect(by.mails).toHaveLength(1);
   });
 
   it("at the same moment, too", async () => {
@@ -158,7 +152,7 @@ describe("the same email delivered twice", () => {
     const [a, b] = await Promise.all([receive(email), receive(email)]);
     expect([a[0].again, b[0].again].sort()).toEqual([false, true]);
     expect(await tickets()).toHaveLength(1);
-    expect(mails).toHaveLength(1);
+    expect(by.mails).toHaveLength(1);
   });
 
   it("is told apart by its Message-ID, whatever its length", async () => {
@@ -173,8 +167,8 @@ describe("the same email delivered twice", () => {
 describe("the receipt", () => {
   it("answers the email, with the ticket's number", async () => {
     await receive({ messageId: "<parcel@example.com>" });
-    expect(mails).toHaveLength(1);
-    expect(mails[0]).toMatchObject({
+    expect(by.mails).toHaveLength(1);
+    expect(by.mails[0]).toMatchObject({
       to: "tom@example.com",
       from: "Acme Support <acme@mail.chatnow.help>",
       replyTo: "acme@mail.chatnow.help",
@@ -188,20 +182,18 @@ describe("the receipt", () => {
 
   it("names no email it answers when that one's Message-ID isn't one", async () => {
     await receive({ messageId: "<a@example.com>\r\nBcc: everyone@example.com" });
-    expect(Object.keys(mails[0].headers!)).toEqual(["Message-ID", "Auto-Submitted"]);
+    expect(Object.keys(by.mails[0].headers!)).toEqual(["Message-ID", "Auto-Submitted"]);
   });
 
   it("doesn't go past the day's 200 automatic emails, and the ticket is made all the same", async () => {
-    await acme.insert(outgoingEmail).values(
-      Array.from({ length: 199 }, (_, i) => ({ kind: "confirm" as const, to: `c${i}@example.com`, mailMessageId: `<c${i}@x>`, state: "sent" as const, attemptedAt: start })),
-    );
+    await emailsIn(acme, "sent", 199, { kind: "confirm" }, start);
     expect(await receive()).toMatchObject([{ number: 1, receipt: { attempt: 1 } }]);
-    expect(await receive()).toMatchObject([{ number: 2, receipt: null }]);
+    expect(await receive()).toMatchObject([{ number: 2, receipt: { refused: "limit" } }]);
     expect(await tickets()).toHaveLength(2);
-    expect(mails).toHaveLength(1);
+    expect(by.mails).toHaveLength(1);
     // The next day, counted from midnight UTC.
     await receive({}, new Date("2026-12-25T00:00:00Z"));
-    expect(mails).toHaveLength(2);
+    expect(by.mails).toHaveLength(2);
   });
 });
 
@@ -308,22 +300,22 @@ const setStatus = async (number: number, status: string) =>
 async function priyaReplies(number: number, status = "pending"): Promise<string> {
   const result = await addMessage(acme, priya, (await open(number)).id, { kind: "reply", body: "Is this the right address?", status }, { now: start });
   if (!result.ok || !result.email) throw new Error("not emailed");
-  await sendReply({ db: acme, workspace: { name: "Acme", slug: "acme", region: "eu", senderName: null, poweredByOnEmails: true }, mailer }, result.email);
-  return mails.at(-1)!.headers!["Message-ID"];
+  await send(by, result.email);
+  return by.mails.at(-1)!.headers!["Message-ID"];
 }
 
 describe("a reply from the ticket's customer", () => {
   it("joins the ticket whose email it answers, even with another subject, and gets no receipt", async () => {
     await receive();
     const emailed = await priyaReplies(1);
-    mails = [];
+    by.mails.length = 0;
     const received = await receive({ answers: [emailed], subject: "Something else", text: "Yes, it is." }, new Date());
     expect(received).toMatchObject([{ number: 1, joined: true, again: false, receipt: null }]);
     expect(await tickets()).toHaveLength(1);
     const ticket = await open(1);
     expect(ticket.subject).toBe("Where is my parcel");
     expect(ticket.thread.at(-2)).toMatchObject({ kind: "message", type: "customer", body: "Yes, it is.", addedBy: null, byEmail: true });
-    expect(mails).toEqual([]);
+    expect(by.mails).toEqual([]);
   });
 
   it("joins by an earlier email its headers name, the customer's own too: a mail service may give ours another Message-ID", async () => {
@@ -334,7 +326,7 @@ describe("a reply from the ticket's customer", () => {
 
   it("joins by the receipt's email", async () => {
     await receive();
-    await receive({ answers: [mails[0].headers!["Message-ID"]], subject: "Hello", text: "Any news?" });
+    await receive({ answers: [by.mails[0].headers!["Message-ID"]], subject: "Hello", text: "Any news?" });
     expect(await tickets()).toHaveLength(1);
   });
 
@@ -420,7 +412,7 @@ describe("a reply that can't join the ticket it answers", () => {
     await receive();
     const emailed = await priyaReplies(1);
     const first = await open(1);
-    mails = [];
+    by.mails.length = 0;
     const received = await receive({ ...sam, answers: [emailed], subject: "Re: Where is my parcel [#1]", text: "I can answer that." });
     expect(received).toMatchObject([{ number: 2, joined: false }]);
     expect(await open(1)).toEqual(first);
@@ -434,7 +426,7 @@ describe("a reply that can't join the ticket it answers", () => {
         { kind: "in_reply_to", customer: "Sam Lee", ticket: { number: 1, id: first.id } },
       ],
     });
-    expect(mails).toMatchObject([{ to: "sam@example.com", subject: "Re: Where is my parcel [#2]" }]);
+    expect(by.mails).toMatchObject([{ to: "sam@example.com", subject: "Re: Where is my parcel [#2]" }]);
   });
 
   it("from its former customer, after the ticket moved to another, makes a new ticket", async () => {
@@ -526,7 +518,7 @@ describe("a public reply's email", () => {
     await receive({ messageId: "<first@example.com>" });
     await receive({ messageId: "<second@example.com>", subject: "Re: [#1]" });
     await priyaReplies(1);
-    expect(mails.at(-1)!.headers).toMatchObject({ "In-Reply-To": "<second@example.com>", References: "<second@example.com>" });
+    expect(by.mails.at(-1)!.headers).toMatchObject({ "In-Reply-To": "<second@example.com>", References: "<second@example.com>" });
   });
 });
 
@@ -545,7 +537,7 @@ describe("an email that is held", () => {
   ] as const)("is %s: it makes no ticket and no customer, and nothing is sent", async (_, values, reason) => {
     expect(await receive(values)).toMatchObject([{ held: reason, again: false, receipt: null }]);
     expect(await heldRows()).toMatchObject([{ subject: "Where is my parcel", reason, receivedAt: start, daysLeft: 14 }]);
-    expect([await tickets(), await customers(), mails, await acme.$count(outgoingEmail)]).toEqual([[], [], [], 0]);
+    expect([await tickets(), await customers(), by.mails, await acme.$count(outgoingEmail)]).toEqual([[], [], [], 0]);
   });
 
   it("isn't one from another workspace's address or staff", async () => {
@@ -606,7 +598,7 @@ describe("Make a ticket on a held email with a verdict", () => {
     const [second] = await heldRows();
     const [{ id }] = await tickets();
     expect(await ticketFromHeldMessage(acme, files, owner, second.id, start)).toMatchObject({ ok: true, ticketId: id });
-    expect([(await tickets()).length, await heldRows(), mails]).toEqual([1, [], []]);
+    expect([(await tickets()).length, await heldRows(), by.mails]).toEqual([1, [], []]);
   });
 });
 
@@ -698,7 +690,7 @@ describe("Make a ticket on a held email", () => {
         { kind: "let_through", actorId: "u-priya" },
       ],
     });
-    expect([mails, await acme.$count(outgoingEmail)]).toEqual([[], 0]);
+    expect([by.mails, await acme.$count(outgoingEmail)]).toEqual([[], 0]);
     // Pressed again: the same ticket.
     expect(await ticketFromHeldMessage(acme, files, owner, id, start)).toEqual({ ok: true, ticketId, receipt: null, news: null });
     expect(await deleteHeldMessage(acme, files, owner, id, start)).toEqual({ ok: true, ticketId });
@@ -709,7 +701,7 @@ describe("Make a ticket on a held email", () => {
     const [{ receipt }] = await receive();
     const [{ id }] = await tickets();
     const [ours] = await acme.select().from(outgoingEmail);
-    expect(receipt?.id).toBe(ours.id);
+    expect(receipt).toMatchObject({ id: ours.id });
     await changeTicket(acme, priya, id, { field: "status", value: "pending" });
     const { ticketId } = await letThrough({ subject: "Out of office", answers: [ours.mailMessageId] });
     expect(ticketId).toBe(id);
@@ -720,7 +712,7 @@ describe("Make a ticket on a held email", () => {
       { kind: "changed", customer: "Tom Baker", field: "status", from: "pending", to: "open" },
     ]);
     expect(joined.thread.some((entry) => entry.kind === "let_through")).toBe(false);
-    expect([(await tickets()).length, mails.length]).toEqual([1, 1]);
+    expect([(await tickets()).length, by.mails.length]).toEqual([1, 1]);
   });
 
   it("from anyone else makes a new ticket that names the one it answers", async () => {
@@ -736,7 +728,7 @@ describe("Make a ticket on a held email", () => {
         { kind: "let_through", actorId: "u-priya" },
       ],
     });
-    expect(mails).toHaveLength(1);
+    expect(by.mails).toHaveLength(1);
   });
 
   it("delivered again afterwards changes nothing", async () => {
@@ -771,8 +763,8 @@ it("the receipt of an email has the sender name and the switch saved in Settings
   } finally {
     await acme.update(settings).set({ senderName: null, poweredByOnEmails: true });
   }
-  expect(mails).toMatchObject([{ from: "Acme Customer Care <acme@mail.chatnow.help>" }]);
-  expect(mails[0].text).toMatch(/\n\nAcme Customer Care$/);
+  expect(by.mails).toMatchObject([{ from: "Acme Customer Care <acme@mail.chatnow.help>" }]);
+  expect(by.mails[0].text).toMatch(/\n\nAcme Customer Care$/);
 });
 
 describe("after a change of subdomain (#152)", () => {
@@ -790,19 +782,19 @@ describe("after a change of subdomain (#152)", () => {
 
   it("an email to the new address becomes a ticket, and its receipt comes from there", async () => {
     expect(await receive({ to: [newAddress] })).toMatchObject([{ held: null, number: 1, joined: false }]);
-    expect(mails).toMatchObject([{ from: `Acme Support <${newAddress}>`, replyTo: newAddress }]);
+    expect(by.mails).toMatchObject([{ from: `Acme Support <${newAddress}>`, replyTo: newAddress }]);
   });
 
   it("an email to the old address does too, for 90 days, and is dropped after", async () => {
     expect(await receive({ to: [oldAddress] }, new Date(start.getTime() + 90 * DAY - 1))).toMatchObject([{ held: null, number: 1 }]);
-    expect(mails).toMatchObject([{ from: `Acme Support <${newAddress}>`, replyTo: newAddress }]);
+    expect(by.mails).toMatchObject([{ from: `Acme Support <${newAddress}>`, replyTo: newAddress }]);
     expect(await receive({ to: [oldAddress] }, new Date(start.getTime() + 90 * DAY))).toEqual([]);
     expect(await tickets()).toHaveLength(1);
   });
 
   it("one sent to both is one ticket, with one receipt", async () => {
     expect(await receive({ to: [oldAddress, newAddress] })).toHaveLength(1);
-    expect(mails).toHaveLength(1);
+    expect(by.mails).toHaveLength(1);
   });
 
   it("one from either address is held as the workspace's own", async () => {

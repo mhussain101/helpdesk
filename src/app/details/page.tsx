@@ -4,7 +4,7 @@ import { cache, Suspense } from "react";
 import { PublicPage } from "@/components/public-page";
 import { Card } from "@/components/ui";
 import { openDetailsLink } from "@/features/details-request/details-request";
-import { senderNameOf } from "@/features/customer-email/customer-email";
+import { senderNameOf } from "@/features/customer-email/sender";
 import { publicWorkspace, requirePublicWorkspace } from "@/features/workspaces/public-workspace";
 import { countryFromHeaders, phoneCountries } from "@/lib/phone";
 import { DetailsForm } from "./details-form";

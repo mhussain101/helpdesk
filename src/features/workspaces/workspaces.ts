@@ -7,7 +7,6 @@ import { workspaceList } from "@/db/main-schema";
 import { settings } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { helpdeskAt } from "@/features/tenancy/old-subdomains";
-import type { MailingWorkspace } from "@/features/customer-email/customer-email";
 
 export type WorkspaceSettingsRow = Omit<typeof settings.$inferSelect, "one">;
 
@@ -19,9 +18,12 @@ export async function settingsOf(db: WorkspaceDb): Promise<WorkspaceSettingsRow>
   return row;
 }
 
+/** region: its data region's code. senderName: the owner's own, or null (senderNameOf, src/features/customer-email/sender.ts). poweredByOnEmails: the switch in Settings, Email (#153). */
+type WorkspaceShown = { id: string; name: string; slug: string; region: string; senderName: string | null; poweredByOnEmails: boolean };
+
 export type StaffInWorkspace = {
   staff: { id: string; email: string; role: string; firstName: string | null; surname: string | null };
-  workspace: MailingWorkspace & { id: string; timezone: string | null };
+  workspace: WorkspaceShown & { timezone: string | null };
   /** This workspace's own database, and no other. */
   db: WorkspaceDb;
 };
@@ -66,7 +68,7 @@ export async function findWorkspace(
 }
 
 export type PublicWorkspace = {
-  workspace: MailingWorkspace & { id: string };
+  workspace: WorkspaceShown;
   /** This workspace's own database, and no other. */
   db: WorkspaceDb;
 };

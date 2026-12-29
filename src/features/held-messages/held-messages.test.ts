@@ -7,8 +7,8 @@ import { customer, heldMessage, outgoingEmail, ticket } from "@/db/workspace-sch
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
 import { deleteTicket, getTicket } from "@/features/tickets/tickets";
 import { confirmRequest, sendRequest, type RequestDeps, type Submission } from "@/features/web-form/requests";
-import { sendReceipt } from "@/features/customer-email/customer-email";
-import type { Mail } from "@/lib/mailer";
+import { send } from "@/features/customer-email/customer-email";
+import { testSender, type TestSender } from "@/test/customer-emails";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { deleteExpiredHeldMessages, deleteHeldMessage, heldList, openHeldMessage, ticketFromHeldMessage } from "./held-messages";
@@ -27,7 +27,7 @@ let regionDb: RegionDb;
 let main: MainDb;
 let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
-let mails: Mail[];
+let by: TestSender;
 let deps: RequestDeps;
 
 beforeAll(async () => {
@@ -42,20 +42,12 @@ beforeEach(async () => {
   for (const db of [acme, bolt]) {
     await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
   }
-  mails = [];
+  by = testSender(acme);
   deps = {
     regionDb,
     ip: null,
     botCheck: async () => "passed",
-    db: acme,
-    workspace: { name: "Acme", slug: "acme", region: "eu", senderName: null, poweredByOnEmails: true },
-    mailer: {
-      async send(mail) {
-        mails.push(mail);
-        return { id: `service-${mails.length}` };
-      },
-    },
-    pause: async () => {},
+    ...by,
   };
 });
 
@@ -74,7 +66,7 @@ async function hold(values: Partial<Submission> = {}, now = start) {
   const result = await sendRequest(deps, { ...tom, ...values }, now);
   if (!result.ok) throw new Error(`refused: ${JSON.stringify(result)}`);
   const [{ id }] = await acme.select({ id: heldMessage.id }).from(heldMessage).where(eq(heldMessage.receivedAt, now));
-  const token = mails.at(-1)?.text.match(/token=(\S+)/)?.[1] ?? "";
+  const token = by.mails.at(-1)?.text.match(/token=(\S+)/)?.[1] ?? "";
   return { id, token };
 }
 
@@ -176,8 +168,8 @@ describe("Make a ticket", () => {
     const { id, token } = await hold();
     const made = await ticketFromHeldMessage(acme, files, priya, id, now);
     const [{ id: ticketId }] = await tickets();
-    expect(made).toEqual({ ok: true, ticketId, receipt: { id: expect.any(String), attempt: 1 }, news: { kind: "new_ticket", ticketId, by: "u-priya" } });
-    if (made.ok) await sendReceipt(deps, made.receipt!);
+    expect(made).toEqual({ ok: true, ticketId, receipt: { kind: "receipt", id: expect.any(String), attempt: 1 }, news: { kind: "new_ticket", ticketId, by: "u-priya" } });
+    if (made.ok) await send(by, made.receipt!);
 
     expect(await getTicket(acme, ticketId)).toMatchObject({
       number: 1,
@@ -194,7 +186,7 @@ describe("Make a ticket", () => {
         { kind: "let_through", actorId: "u-priya" },
       ],
     });
-    expect(mails.map((mail) => mail.subject)).toEqual(["Confirm your request to Acme Support", "Where is my parcel [#1]"]);
+    expect(by.mails.map((mail) => mail.subject)).toEqual(["Confirm your request to Acme Support", "Where is my parcel [#1]"]);
 
     // It leaves the list, and its sender's link says so and makes nothing.
     expect((await heldList(acme, priya, undefined, now))!.total).toBe(0);
@@ -254,9 +246,9 @@ describe("Delete", () => {
       const { id } = await hold({}, after(n));
       await deleteHeldMessage(acme, files, priya, id, now);
     }
-    expect(mails).toHaveLength(3);
+    expect(by.mails).toHaveLength(3);
     await hold({}, now);
-    expect(mails).toHaveLength(3);
+    expect(by.mails).toHaveLength(3);
     // Nothing of the deleted messages but the address and when it was emailed, and that only for a day.
     expect(await acme.$count(outgoingEmail)).toBe(4);
     await deleteExpiredHeldMessages(acme, files, after(DAY + 2));

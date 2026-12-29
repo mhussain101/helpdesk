@@ -4,7 +4,8 @@
 import { z } from "zod";
 import { settings } from "@/db/workspace-schema";
 import { builtInAddress } from "@/features/customer-email/built-in-address";
-import { defaultSenderName, emailsUsedToday, senderNameOf } from "@/features/customer-email/customer-email";
+import { emailsToday } from "@/features/customer-email/customer-email";
+import { defaultSenderName, senderNameOf } from "@/features/customer-email/sender";
 import { oneLine } from "@/lib/email-body";
 import { isOwner, settingsOf, type StaffInWorkspace } from "@/features/workspaces/workspaces";
 import type { Asking } from "./workspace-settings";
@@ -24,8 +25,8 @@ export async function emailSettings(
   now = new Date(),
 ): Promise<EmailSettings | null> {
   if (!isOwner(staff)) return null;
-  const [found, usedToday] = await Promise.all([settingsOf(db), emailsUsedToday(db, now)]);
-  return { address: builtInAddress(workspace), senderName: senderNameOf(found), poweredByOnEmails: found.poweredByOnEmails, usedToday };
+  const [found, emails] = await Promise.all([settingsOf(db), emailsToday(db, now)]);
+  return { address: builtInAddress(workspace), senderName: senderNameOf(found), poweredByOnEmails: found.poweredByOnEmails, usedToday: emails.used };
 }
 
 const senderNameInput = z.string().min(1, { error: "Enter a sender name" }).max(60, { error: "Use 60 characters or fewer" });

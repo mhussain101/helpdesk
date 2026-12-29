@@ -13,9 +13,10 @@ import { receiveEmail } from "@/features/receiving/receiving";
 import { addCc } from "@/features/tickets/ccs";
 import { changeCustomer, makeSampleTicket } from "@/features/tickets/tickets";
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
-import { emailsUsedToday, type MailDeps } from "@/features/customer-email/customer-email";
+import { emailsToday } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
 import { memoryRegionDbs } from "@/test/region-dbs";
+import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { askForDetails, detailsAsk, openDetailsLink, saveDetails } from "./details-request";
@@ -34,9 +35,7 @@ let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
-let mails: Mail[];
-let down: boolean;
-let deps: MailDeps;
+let by: TestSender;
 
 beforeAll(async () => {
   main = await createPgliteMainDb("memory://");
@@ -52,20 +51,7 @@ beforeEach(async () => {
   for (const db of [acme, bolt]) {
     await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
   }
-  mails = [];
-  down = false;
-  deps = {
-    db: acme,
-    workspace: { name: "Acme", slug: "acme", region: "eu", senderName: null, poweredByOnEmails: true },
-    mailer: {
-      async send(mail) {
-        if (down) throw new Error("The mail service is down");
-        mails.push(mail);
-        return { id: `service-${mails.length}` };
-      },
-    },
-    pause: async () => {},
-  };
+  by = testSender(acme);
 });
 
 let emails = 0;
@@ -101,10 +87,10 @@ const BUTTON = { help: "Emails Tom a link to add their phone number." };
 const tokenIn = (mail: Mail) => new URL(mail.text.match(/https?:\/\/\S+\/details\?\S+/)![0]).searchParams.get("token")!;
 /** Asks a customer, which must send one email, and returns its link's token. */
 async function ask(id: string, now = start): Promise<string> {
-  const before = mails.length;
-  expect(await askForDetails(deps, id, now)).toEqual({});
-  expect(mails).toHaveLength(before + 1);
-  return tokenIn(mails.at(-1)!);
+  const before = by.mails.length;
+  expect(await askForDetails(by, id, now)).toEqual({});
+  expect(by.mails).toHaveLength(before + 1);
+  return tokenIn(by.mails.at(-1)!);
 }
 const good = { name: "", country: "GB", number: "020 7946 0000" };
 
@@ -129,8 +115,8 @@ describe("who can be asked", () => {
     const typed = await addCustomer(acme, { email: "tom@example.com", name: "Tom Baker", country: "GB", number: "" });
     if (!typed.ok) throw new Error("refused");
     expect(await shown(typed.id)).toBeNull();
-    expect(await askForDetails(deps, typed.id, start)).toEqual({});
-    expect(mails).toEqual([]);
+    expect(await askForDetails(by, typed.id, start)).toEqual({});
+    expect(by.mails).toEqual([]);
     await receive({ from: { name: "Ana Diaz", address: "ana@example.com" }, ccList: [{ name: "Tom Baker", address: "tom@example.com" }] });
     expect(await shown(typed.id)).toBeNull();
     await receive();
@@ -139,9 +125,9 @@ describe("who can be asked", () => {
 
   it("one who opened a web form link, but not one whose request the owner let through", async () => {
     const send = async () => {
-      const form = { ...deps, regionDb: await createPgliteDb("memory://"), ip: null, botCheck: async () => "passed" as const };
+      const form = { ...by, regionDb: await createPgliteDb("memory://"), ip: null, botCheck: async () => "passed" as const };
       await sendRequest(form, { firstName: "Tom", surname: "Baker", email: "tom@example.com", subject: "Parcel", message: "Where?", botCheck: "t", trap: "" }, start);
-      return new URL(mails.at(-1)!.text.match(/https?:\/\/\S+\/contact\/\S+/)![0]).searchParams.get("token")!;
+      return new URL(by.mails.at(-1)!.text.match(/https?:\/\/\S+\/contact\/\S+/)![0]).searchParams.get("token")!;
     };
     const token = await send();
     const [held] = (await heldList(acme, owner, undefined, start))!.rows;
@@ -169,7 +155,7 @@ describe("who can be asked", () => {
   it("a CC once they reply", async () => {
     await writer();
     const [{ id: ticketId }] = await acme.select().from(ticket);
-    expect(await addCc({ main, db: acme, workspace: deps.workspace }, { staffId: "u-aisha" }, ticketId, "ana@example.com")).toMatchObject({ ok: true });
+    expect(await addCc({ main, db: acme, workspace: by.workspace }, { staffId: "u-aisha" }, ticketId, "ana@example.com")).toMatchObject({ ok: true });
     const { id: ana } = await withEmail("ana@example.com");
     expect(await shown(ana)).toBeNull();
     const [reply] = await receive({ from: { name: "Ana Diaz", address: "ana@example.com" }, subject: "Re: Where is my parcel [#1]" });
@@ -182,11 +168,11 @@ describe("who can be asked", () => {
     const id = await writer();
     await acme.update(customer).set({ phone: "+442079460000" });
     expect(await shown(id)).toBeNull();
-    expect(await askForDetails(deps, id, start)).toEqual({});
+    expect(await askForDetails(by, id, start)).toEqual({});
     await acme.update(customer).set({ phone: null });
     await suspendCustomer(acme, owner, id);
     expect(await shown(id)).toBeNull();
-    expect(await askForDetails(deps, id, start)).toEqual({});
+    expect(await askForDetails(by, id, start)).toEqual({});
     await liftSuspension(acme, files, owner, id, start);
     const saved = (await getCustomer(acme, id))!;
     await saveCustomer(acme, id, { ...customerForm(saved, "GB"), email: "tom@work.example.com" });
@@ -195,8 +181,8 @@ describe("who can be asked", () => {
     const sample = await withEmail("sample.customer@example.com");
     await acme.update(customer).set({ knownEmail: sample.email }).where(eq(customer.id, sample.id));
     expect(await shown(sample.id)).toBeNull();
-    expect(await askForDetails(deps, sample.id, start)).toEqual({});
-    expect(mails).toEqual([]);
+    expect(await askForDetails(by, sample.id, start)).toEqual({});
+    expect(by.mails).toEqual([]);
   });
 
   it("isn't passed on with a ticket's messages when it moves to another customer", async () => {
@@ -210,47 +196,47 @@ describe("who can be asked", () => {
 
   it("nobody by an ID that isn't one, or another workspace's", async () => {
     const id = await writer();
-    expect(await askForDetails(deps, "nonsense", start)).toEqual({});
-    expect(await askForDetails({ ...deps, db: bolt }, id, start)).toEqual({});
-    expect(mails).toEqual([]);
+    expect(await askForDetails(by, "nonsense", start)).toEqual({});
+    expect(await askForDetails({ ...by, db: bolt }, id, start)).toEqual({});
+    expect(by.mails).toEqual([]);
   });
 });
 
 describe("the email", () => {
   it("asks for the phone number, from the business, and counts towards the day's emails", async () => {
     const token = await ask(await writer());
-    expect(mails).toHaveLength(1);
-    expect(mails[0]).toMatchObject({
+    expect(by.mails).toHaveLength(1);
+    expect(by.mails[0]).toMatchObject({
       to: "tom@example.com",
       from: "Acme Support <acme@mail.chatnow.help>",
       replyTo: "acme@mail.chatnow.help",
       subject: "Acme Support would like your phone number",
       headers: { "Auto-Submitted": "auto-generated" },
     });
-    const [sentence, link, last, ...rest] = mails[0].text.split("\n\n");
+    const [sentence, link, last, ...rest] = by.mails[0].text.split("\n\n");
     expect(sentence).toBe("So that Acme Support can reach you if an email doesn't, please add your phone number:");
     expect(link).toMatch(new RegExp(`/details\\?token=${token}$`));
     expect(last).toBe("The link works for 7 days. If you'd rather not, ignore this email.");
     expect(rest).toEqual(["Powered by ChatNow: https://chatnow.help"]);
-    expect(mails[0].html).toContain(">Add my details</a>");
-    expect(await emailsUsedToday(acme, start)).toBe(1);
+    expect(by.mails[0].html).toContain(">Add my details</a>");
+    expect(await emailsToday(acme, start)).toMatchObject({ used: 1 });
     // Only the token's hash is kept.
     expect(JSON.stringify(await acme.select().from(outgoingEmail))).not.toContain(token);
   });
 
   it("asks for the name too when it is missing", async () => {
     await ask(await writer(null));
-    expect(mails[0].subject).toBe("Acme Support would like your details");
-    expect(mails[0].text).toContain("So that Acme Support knows who you are and can reach you if an email doesn't, please add your name and phone number:");
+    expect(by.mails[0].subject).toBe("Acme Support would like your details");
+    expect(by.mails[0].text).toContain("So that Acme Support knows who you are and can reach you if an email doesn't, please add your name and phone number:");
   });
 
   it("goes once in 7 days, also for two presses at once, and says when", async () => {
     const id = await writer();
-    await Promise.all([askForDetails(deps, id, start), askForDetails(deps, id, start)]);
-    expect(mails).toHaveLength(1);
+    await Promise.all([askForDetails(by, id, start), askForDetails(by, id, start)]);
+    expect(by.mails).toHaveLength(1);
     expect(await shown(id)).toEqual({ asked: "Asked for details on 28 Dec 2026" });
-    expect(await askForDetails(deps, id, after(7 * DAY - 1))).toEqual({});
-    expect(mails).toHaveLength(1);
+    expect(await askForDetails(by, id, after(7 * DAY - 1))).toEqual({});
+    expect(by.mails).toHaveLength(1);
     expect(await shown(id, after(7 * DAY))).toEqual(BUTTON);
     await ask(id, after(7 * DAY));
   });
@@ -264,29 +250,27 @@ describe("the email", () => {
   it("isn't sent past the day's 100, and can be the next day", async () => {
     const id = await writer();
     const [{ id: ticketId }] = await acme.select().from(ticket);
-    const reply = sql`insert into message (ticket_id, kind, added_by, body) select ${ticketId}, 'reply', 'u-aisha', 'Hi' from generate_series(1, 100) returning id`;
-    await acme.execute(sql`with added as (${reply}) insert into outgoing_email (ticket_id, message_id, "to", mail_message_id, state, attempted_at)
-      select ${ticketId}, id, 'tom@example.com', id::text, 'sent', ${start.toISOString()}::timestamptz from added`);
-    expect(await askForDetails(deps, id, start)).toEqual({ error: "Today's limit of 100 emails is used up. Try again tomorrow." });
-    expect(mails).toEqual([]);
+    await emailsIn(acme, "sent", 100, { repliesOn: ticketId }, start);
+    expect(await askForDetails(by, id, start)).toEqual({ error: "Today's limit of 100 emails is used up. Try again tomorrow." });
+    expect(by.mails).toEqual([]);
     expect(await shown(id)).toEqual(BUTTON);
     await ask(id, after(DAY));
   });
 
   it("says so when it couldn't be sent, and leaves the button and the day's count as they were", async () => {
     const id = await writer();
-    down = true;
-    expect(await askForDetails(deps, id, start)).toEqual({ error: "The email couldn't be sent. Try again." });
+    by.failNext(Infinity);
+    expect(await askForDetails(by, id, start)).toEqual({ error: "The email couldn't be sent. Try again." });
     expect(await shown(id)).toEqual(BUTTON);
-    expect(await emailsUsedToday(acme, start)).toBe(0);
-    down = false;
+    expect(await emailsToday(acme, start)).toMatchObject({ used: 0 });
+    by.failNext(0);
     await ask(id);
   });
 
   it("answered by email makes an ordinary new ticket", async () => {
     await ask(await writer());
     const [{ mailMessageId }] = await acme.select().from(outgoingEmail).where(eq(outgoingEmail.kind, "details"));
-    const [answer] = await receive({ subject: `Re: ${mails[0].subject}`, text: "It's 020 7946 0000", answers: [mailMessageId, "<service-1@eu-central-1.amazonses.com>"] });
+    const [answer] = await receive({ subject: `Re: ${by.mails[0].subject}`, text: "It's 020 7946 0000", answers: [mailMessageId, "<service-1@eu-central-1.amazonses.com>"] });
     expect(answer).toMatchObject({ held: null, joined: false, number: 2 });
   });
 
@@ -294,7 +278,7 @@ describe("the email", () => {
     const id = await writer();
     await ask(id);
     const bounced = await receiveBounce({ main, workspaces }, { serviceId: "service-1", from: "acme@mail.chatnow.help", failed: ["tom@example.com"] } as Parameters<typeof receiveBounce>[1]);
-    expect(bounced).toMatchObject({ to: "tom@example.com", news: null });
+    expect(bounced).toMatchObject({ failed: ["tom@example.com"], again: false, news: null });
     expect(await shown(id)).toEqual({ asked: "Asked for details on 28 Dec 2026" });
   });
 });

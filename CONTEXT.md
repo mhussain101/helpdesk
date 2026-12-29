@@ -118,6 +118,10 @@ _Avoid_: Custom domain, sending domain, verified domain (as its name)
 The one support address a workspace's emails to customers come from, once its own domain is verified and that address has been shown to forward in. Until then they come from the built-in address.
 _Avoid_: From address, sender address, default address
 
+**Customer email**:
+An email a workspace sends one of its customers: a public reply, a receipt, the email that confirms a web form request, or "Ask for details". Never an email to staff, or one of ChatNow's own about an account.
+_Avoid_: Workspace mail, outgoing email, notification
+
 **Held message**:
 An incoming email or web form request that has not become a ticket, kept in the Held list until a staff member lets it through or it is deleted: a form request not yet confirmed, an automatic reply, a delivery failure notice, mail from the business itself, a mail loop, an email judged on arrival to be spam or to carry a virus, or mail from a suspended customer.
 _Avoid_: Suspended ticket, suspended queue (Zendesk's names, still in older text), quarantine

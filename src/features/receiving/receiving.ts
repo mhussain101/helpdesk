@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { and, count, desc, eq, gt, isNotNull, notExists, sql } from "drizzle-orm";
 import type { MainDb, RegionDbs } from "@/db/client";
 import { customer, heldMessage, message, outgoingEmail, ticket, type HELD_REASONS, type HeldEmail, type LeftOut } from "@/db/workspace-schema";
-import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
+import type { WorkspaceDb } from "@/db/workspaces";
 import { NAME_MAX, rememberAddress, suspendedSender } from "@/features/customers/customers";
 import { countEmails } from "@/features/email-counts/email-counts";
 import { asJpegs } from "@/features/files/heic-pictures";
@@ -21,9 +21,10 @@ import { whatFits } from "@/features/files/storage";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { copyIn } from "@/features/tickets/ccs";
 import { addCustomerReply, answeredTicket, emailOf, fillName, SUBJECT_MAX, ticketFromEmail, type Answering } from "@/features/tickets/tickets";
-import { builtInAddress, subdomainOfAddress } from "@/features/customer-email/built-in-address";
-import { recordAutomaticEmail, type EmailToSend } from "@/features/customer-email/customer-email";
-import { findPublicWorkspace, type PublicWorkspace } from "@/features/workspaces/workspaces";
+import { builtInAddress } from "@/features/customer-email/built-in-address";
+import { recordReceipt, type CustomerEmail } from "@/features/customer-email/customer-email";
+import { workspaceWithAddress, type FindingDeps } from "@/features/customer-email/sender";
+import type { PublicWorkspace } from "@/features/workspaces/workspaces";
 import type { FileStore } from "@/lib/file-store";
 import type { IncomingEmail, Person } from "@/lib/mailer";
 import { textOfHtml } from "./html-text";
@@ -57,21 +58,18 @@ const RE = /^(?:(?:re|aw|sv|antw)\s*:\s*)+/i;
 /** "Fwd:", likewise: what it quotes is what its sender wants to show. */
 const FORWARD = /^(?:fwd?|wg|tr|rv|vb|doorst|enc)\s*:/i;
 
-/** main: the main database, which knows which workspace has a subdomain. */
-export type ReceivingDeps = { main: MainDb; workspaces: WorkspaceDirectory };
-
 export type EmailHeldReason = Exclude<(typeof HELD_REASONS)[number], "unconfirmed">;
 
 /**
  * What an email became in one workspace. Held (#150), for this reason: no receipt ever goes. Or, with held null, ticket
  * #number, or, when it joined, a reply on it. again: it was delivered before, and became that then. receipt: to send now
- * (sendReceipt), or null when none goes: past the day's limit (#145), for a reply that joined its ticket, or delivered again.
+ * (sendAfterResponse), or refused, as past the day's limit (#145); null for a reply that joined its ticket, or delivered again.
  * news: to email staff now (sendTicketNews, #154), or null when held or delivered again.
  */
 export type Received = { workspace: PublicWorkspace["workspace"]; db: WorkspaceDb } & Outcome;
 type Outcome =
   | { held: EmailHeldReason; again: boolean; receipt: null; news: null }
-  | { held: null; number: number; joined: boolean; again: boolean; receipt: EmailToSend | null; news: TicketNews | null };
+  | { held: null; number: number; joined: boolean; again: boolean; receipt: CustomerEmail<"receipt"> | null; news: TicketNews | null };
 
 /** An email at one of the workspaces it was sent to. copied: who else it is to, as that workspace sees it (copiedOn). writtenTo: which of its addresses it is to (#203). kept, leftOut: its files (sortIncoming). */
 type Arrived = Omit<IncomingEmail, "files"> & { copied: Person[]; writtenTo: string; kept: NewFile[]; leftOut: LeftOut[] };
@@ -79,18 +77,8 @@ type Arrived = Omit<IncomingEmail, "files"> & { copied: Person[]; writtenTo: str
 /** What a transaction on a workspace database gives, as far as receiving needs it. */
 type Tx = Pick<WorkspaceDb, "select" | "insert" | "update" | "$count" | "execute">;
 
-/**
- * The workspace with this built-in address, or null: nobody's, or one at another data region's mail domain (#189), such as
- * a UK workspace's subdomain at the EU's.
- */
-export async function workspaceWithAddress(deps: ReceivingDeps, address: string, now = new Date()): Promise<PublicWorkspace | null> {
-  const subdomain = subdomainOfAddress(address);
-  const found = subdomain ? await findPublicWorkspace(deps, subdomain, now) : null;
-  return found && subdomainOfAddress(address, found.workspace.region) ? found : null;
-}
-
 /** Makes the email a ticket, or a reply on one, or holds it, in each workspace it was sent to, nearly always one. None: it is dropped, or it was a forwarding test that the workspace sent (#203) or Google's code to confirm forwarding (#204), which are never anything else. store: for its files. */
-export async function receiveEmail(deps: ReceivingDeps & { regionDbs: RegionDbs; store: FileStore }, email: IncomingEmail, now = new Date()): Promise<Received[]> {
+export async function receiveEmail(deps: FindingDeps & { regionDbs: RegionDbs; store: FileStore }, email: IncomingEmail, now = new Date()): Promise<Received[]> {
   const from = senderOf(email);
   const received: Received[] = [];
   for (const address of new Set(email.to)) {
@@ -189,7 +177,7 @@ async function take(db: WorkspaceDb, files: FileDeps, arrived: Arrived, from: Se
     }
     const placed = await place(tx, email, from, now);
     await storeFiles(tx, files, { ticketId: placed.id, messageId: placed.messageId }, email.kept);
-    const receipt = placed.joined ? null : await recordAutomaticEmail(tx, { ticketId: placed.id, to: from.address }, now);
+    const receipt = placed.joined ? null : await recordReceipt(tx, placed.id, from.address, now);
     return { held: null, number: placed.number, joined: placed.joined, again: false, receipt, news: placed.news };
   });
 }
@@ -289,7 +277,7 @@ function namedIn({ answers, subject }: HeldEmail): Answering {
  * For the test page (#149): the Message-ID of the last email on ticket #number, sent or received, in the workspaces these
  * addresses belong to; what a reply to it names. None when there is no such ticket, or no email on it.
  */
-export async function lastEmailOf(deps: ReceivingDeps, to: string[], number: number): Promise<string[]> {
+export async function lastEmailOf(deps: FindingDeps, to: string[], number: number): Promise<string[]> {
   const last: string[] = [];
   for (const address of new Set(to)) {
     const found = await workspaceWithAddress(deps, address);

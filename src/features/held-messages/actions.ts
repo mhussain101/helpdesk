@@ -2,14 +2,12 @@
 
 import { refresh } from "next/cache";
 import { redirect, RedirectType } from "next/navigation";
-import { after } from "next/server";
 import { searchText } from "@/features/search/search-text";
 import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
 import { askedPage, inboxHref, inboxView } from "@/features/tickets/inbox-view";
-import { sendReceipt } from "@/features/customer-email/customer-email";
+import { sendAfterResponse } from "@/features/customer-email/send-afterwards";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import { createFileStore } from "@/lib/file-store";
-import { createMailer } from "@/lib/mailer";
 import { deleteHeldMessage, ticketFromHeldMessage } from "./held-messages";
 
 /** Where a held message's button is: the list's sort and page and any search, as its URL has them, and whether that message is open. */
@@ -29,7 +27,7 @@ export async function makeTicketAction(id: string, place: HeldPlace): Promise<vo
   const result = await ticketFromHeldMessage(db, { store: createFileStore(), workspace }, { staffId: staff.id, role: staff.role }, String(id));
   if (!result.ok) throw new Error(`Refused (${result.status}): ${staff.id} can't make a ticket of held message ${id}.`);
   const { ticketId, receipt, news } = result;
-  if (receipt) after(() => sendReceipt({ db, workspace, mailer: createMailer() }, receipt));
+  sendAfterResponse({ db, workspace }, receipt);
   sendNewsAfterwards({ db, workspace }, news);
   leave(place, ticketId);
 }

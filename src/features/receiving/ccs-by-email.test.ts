@@ -10,9 +10,10 @@ import { heldList, liftSuspension, ticketFromHeldMessage } from "@/features/held
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { addCc, removeCc } from "@/features/tickets/ccs";
 import { addMessage, changeCustomer, changeTicket, getTicket, makeSampleTicket } from "@/features/tickets/tickets";
-import { sendReceipt, sendReply } from "@/features/customer-email/customer-email";
-import type { IncomingEmail, Mail, Mailer, Person } from "@/lib/mailer";
+import { send } from "@/features/customer-email/customer-email";
+import type { IncomingEmail, Person } from "@/lib/mailer";
 import { memoryRegionDbs } from "@/test/region-dbs";
+import { testSender, type TestSender } from "@/test/customer-emails";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { receiveEmail } from "./receiving";
@@ -28,14 +29,7 @@ const start = new Date("2026-12-24T09:00:00Z");
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let acme: WorkspaceDb;
-/** The emails the mail service took. */
-let mails: Mail[];
-const mailer: Mailer = {
-  async send(mail) {
-    mails.push(mail);
-    return { id: `service-${mails.length}` };
-  },
-};
+let by: TestSender;
 
 beforeAll(async () => {
   main = await createPgliteMainDb("memory://");
@@ -45,7 +39,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
-  mails = [];
+  by = testSender(acme);
 });
 
 const tom: Person = { name: "Tom Baker", address: "tom@example.com" };
@@ -77,8 +71,7 @@ async function receive(values: Partial<IncomingEmail> = {}, now = start) {
     },
     now,
   );
-  const { db, workspace, receipt } = received;
-  if (receipt) await sendReceipt({ db, workspace, mailer, pause: async () => {} }, receipt);
+  if (received.receipt) await send(by, received.receipt);
   return received;
 }
 /** An answer on ticket #number. */
@@ -113,7 +106,7 @@ describe("the people copied in on a new email", () => {
 
   it("get no receipt: only the sender does", async () => {
     await receive({ ccList: [sam, ana] });
-    expect(mails.map(({ to, cc }) => [to, cc])).toEqual([["tom@example.com", undefined]]);
+    expect(by.mails.map(({ to, cc }) => [to, cc])).toEqual([["tom@example.com", undefined]]);
   });
 
   it("aren't the helpdesk itself, staff, suspended customers, the sample customer, the sender, or what isn't an address", async () => {
@@ -217,7 +210,7 @@ describe("a CC's reply", () => {
     const { id } = await open();
     await changeTicket(acme, priya, id, { field: "status", value: "pending" });
     await changeTicket(acme, priya, id, { field: "assignee", value: "u-priya" });
-    mails = [];
+    by.mails.length = 0;
 
     const received = await reply(1, { from: sam });
     expect(received).toMatchObject({ number: 1, joined: true, receipt: null });
@@ -228,11 +221,11 @@ describe("a CC's reply", () => {
       { kind: "changed", field: "status", customer: "Sam Lee", from: "pending", to: "open" },
     ]);
     expect(thread[0]).toMatchObject({ kind: "message", cc: null });
-    expect(mails).toEqual([]);
+    expect(by.mails).toEqual([]);
 
-    await sendTicketNews({ main, regionDbs, db: acme, workspace: received.workspace, mailer }, received.news!);
-    expect(mails).toMatchObject([{ to: "priya@example.com", subject: "Sam Lee replied on #1: Where is my parcel", text: expect.stringContaining("Sam Lee (sam@example.com) wrote:") }]);
-    expect(mails[0].cc).toBeUndefined();
+    await sendTicketNews({ ...by, main, regionDbs }, received.news!);
+    expect(by.mails).toMatchObject([{ to: "priya@example.com", subject: "Sam Lee replied on #1: Where is my parcel", text: expect.stringContaining("Sam Lee (sam@example.com) wrote:") }]);
+    expect(by.mails[0].cc).toBeUndefined();
   });
 
   it("joins by the email it answers too, the customer's own", async () => {
@@ -243,11 +236,11 @@ describe("a CC's reply", () => {
   it("is followed by the staff's reply to the customer and every CC, which both can see as an answer to their thread", async () => {
     await receive({ messageId: "<toms@example.com>", ccList: [sam, ana] });
     await reply(1, { from: sam, messageId: "<sams@example.com>" });
-    mails = [];
+    by.mails.length = 0;
     const added = await addMessage(acme, priya, (await open()).id, { kind: "reply", body: "It's on its way.", status: "pending" }, { now: start });
     if (!added.ok || !added.email) throw new Error("not to be sent");
-    await sendReply({ db: acme, workspace: { name: "Acme", slug: "acme", region: "eu", senderName: null, poweredByOnEmails: true }, mailer }, added.email);
-    expect(mails).toMatchObject([
+    await send(by, added.email);
+    expect(by.mails).toMatchObject([
       { to: "tom@example.com", cc: ["sam@example.com", "ana@example.com"], headers: { "In-Reply-To": "<sams@example.com>", References: "<toms@example.com> <sams@example.com>" } },
     ]);
   });

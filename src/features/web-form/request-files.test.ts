@@ -13,6 +13,7 @@ import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { getTicket } from "@/features/tickets/tickets";
 import type { Mail } from "@/lib/mailer";
 import { bytes, CONTENT, post, realHeic, testFiles } from "@/test/files";
+import { testSender, type TestSender } from "@/test/customer-emails";
 import { makeWorkspace } from "@/test/workspaces";
 import type { BotCheckResult } from "./bot-check";
 import { confirmRequest, sendRequest, sendUploadedRequest, type RequestDeps, type RequestErrors, type Submission } from "./requests";
@@ -28,7 +29,7 @@ const priya = { staffId: "u-priya", role: "owner" };
 let main: MainDb;
 let regionDb: RegionDb;
 let acme: WorkspaceDb;
-let mails: Mail[];
+let by: TestSender;
 let botCheck: BotCheckResult;
 let checked: number;
 let deps: RequestDeps;
@@ -45,7 +46,7 @@ beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
   await files.store.remove(files.workspace.region, stored());
-  mails = [];
+  by = testSender(acme, { store: files.store });
   botCheck = "passed";
   checked = 0;
   deps = {
@@ -55,16 +56,7 @@ beforeEach(async () => {
       checked += 1;
       return botCheck;
     },
-    db: acme,
-    workspace: { name: "Acme", slug: "acme", region: files.workspace.region, senderName: null, poweredByOnEmails: true },
-    files,
-    mailer: {
-      async send(mail) {
-        mails.push(mail);
-        return { id: `service-${mails.length}` };
-      },
-    },
-    pause: async () => {},
+    ...by,
   };
 });
 
@@ -110,22 +102,22 @@ describe("a request with files", () => {
   it("has them on its ticket's first message once confirmed, in order, and staff are told of them", async () => {
     expect(await send([lid, box])).toEqual({ ok: true, email: "tom@example.com", delayed: false });
     expect(checked).toBe(1);
-    expect(mails).toHaveLength(1);
+    expect(by.mails).toHaveLength(1);
     const [{ id }] = await held();
     expect(await openHeldMessage(acme, priya, id, start)).toMatchObject({ message: { byEmail: false, files: asked([lid, box]) } });
     // Out of the waiting place, into the held request's own folder.
     expect(stored().every((key) => key.startsWith(`files/w-acme/held/${id}/`))).toBe(true);
     expect(stored()).toHaveLength(2);
 
-    const confirmed = await confirmRequest(acme, files, tokenOf(mails[0]), after(MINUTE));
+    const confirmed = await confirmRequest(acme, files, tokenOf(by.mails[0]), after(MINUTE));
     expect(confirmed).toMatchObject({ state: "sent", number: 1 });
     expect(await messageFiles()).toEqual([[{ name: "lid.png", picture: true }, { name: "box.jpg", picture: true }]]);
-    await confirmRequest(acme, files, tokenOf(mails[0]), after(2 * MINUTE));
+    await confirmRequest(acme, files, tokenOf(by.mails[0]), after(2 * MINUTE));
     expect(await messageFiles()).toHaveLength(1);
 
     if (confirmed.state !== "sent") throw new Error("not sent");
     await sendTicketNews({ main, regionDbs: async () => regionDb, db: acme, workspace: files.workspace, mailer: deps.mailer, pause: deps.pause }, confirmed.news);
-    expect(mails.at(-1)!.text).toContain("2 files: lid.png (1 KB), box.jpg (1 KB). Open the ticket to see them.");
+    expect(by.mails.at(-1)!.text).toContain("2 files: lid.png (1 KB), box.jpg (1 KB). Open the ticket to see them.");
   });
 
   it("brings them along when the owner makes the ticket", async () => {
@@ -136,7 +128,7 @@ describe("a request with files", () => {
 
   it("from a suspended customer is held with them, and looks the same", async () => {
     await send([lid]);
-    await confirmRequest(acme, files, tokenOf(mails[0]), start);
+    await confirmRequest(acme, files, tokenOf(by.mails[0]), start);
     const [{ customerId }] = await acme.select().from(ticket);
     await suspendCustomer(acme, priya, customerId);
     expect(await send([box], {}, after(MINUTE))).toEqual({ ok: true, email: "tom@example.com", delayed: false });
@@ -161,9 +153,9 @@ describe("a request with files", () => {
   it("whose files can't be had from the store as its link is opened makes no ticket, and does when it is opened again", async () => {
     await send([lid]);
     const failing = { ...files, store: { ...files.store, copy: async () => Promise.reject(new Error("The store is down")) } };
-    await expect(confirmRequest(acme, failing, tokenOf(mails[0]), start)).rejects.toThrow("The store is down");
+    await expect(confirmRequest(acme, failing, tokenOf(by.mails[0]), start)).rejects.toThrow("The store is down");
     expect(await acme.select().from(ticket)).toEqual([]);
-    expect(await confirmRequest(acme, files, tokenOf(mails[0]), start)).toMatchObject({ state: "sent" });
+    expect(await confirmRequest(acme, files, tokenOf(by.mails[0]), start)).toMatchObject({ state: "sent" });
   });
 });
 
@@ -221,7 +213,7 @@ describe("a HEIC picture (#200)", () => {
     const content = readFileSync(path.join(files.store.folder, files.workspace.region, stored()[0]));
     expect(content.subarray(0, 3)).toEqual(bytes("\xff\xd8\xff"));
     expect((await kept())[0].size).toBe(content.length);
-    await confirmRequest(acme, files, tokenOf(mails[0]), start);
+    await confirmRequest(acme, files, tokenOf(by.mails[0]), start);
     expect(await messageFiles()).toEqual([[{ name: "photo.jpg", picture: true }]]);
   });
 
@@ -247,7 +239,7 @@ describe("what was stored is checked again", () => {
   const nothingLeft = async () => {
     expect(await held()).toEqual([]);
     expect(stored()).toEqual([]);
-    expect(mails).toEqual([]);
+    expect(by.mails).toEqual([]);
   };
 
   it("over 20 MB together is refused, and its files removed", async () => {
@@ -288,8 +280,8 @@ describe("the pass from the first send", () => {
     expect(both.some(({ ok }) => ok)).toBe(true);
     expect(await again()).toEqual({ ok: true, email: "tom@example.com", delayed: false });
     expect(await held()).toHaveLength(1);
-    expect(mails).toHaveLength(1);
-    await confirmRequest(acme, files, tokenOf(mails[0]), start);
+    expect(by.mails).toHaveLength(1);
+    await confirmRequest(acme, files, tokenOf(by.mails[0]), start);
     expect(await messageFiles()).toEqual([[{ name: "lid.png", picture: true }]]);
   });
 
@@ -301,7 +293,7 @@ describe("the pass from the first send", () => {
     for (const bad of ["", "made-up", "a.b", `${payload}.`, `${changed}.${signature}`]) {
       expect(await sendUploadedRequest(deps, { ...tom, pass: bad }, start)).toEqual(refused(NOT_UPLOADED));
     }
-    const bolt = { ...deps, files: { ...files, workspace: { ...files.workspace, id: "w-bolt" } } };
+    const bolt = { ...deps, workspace: { ...by.workspace, id: "w-bolt" } };
     expect(await sendUploadedRequest(bolt, { ...tom, pass }, start)).toEqual(refused(NOT_UPLOADED));
     expect(await sendUploadedRequest(deps, { ...tom, pass }, after(30 * MINUTE))).toEqual(refused(NOT_UPLOADED));
     expect(await held()).toEqual([]);

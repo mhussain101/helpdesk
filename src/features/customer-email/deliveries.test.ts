@@ -1,23 +1,20 @@
 // An email that was delivered (#250, EML-03) against real Postgres: PGlite in memory, with a mail service that takes every
 // email and gives each its own ID.
-import { eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createPgliteMainDb, type MainDb } from "@/db/client";
-import { outgoingEmail } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
-import { sendReply, type Delivery } from "@/features/customer-email/customer-email";
-import type { Mailer } from "@/lib/mailer";
+import { testSender, type TestSender } from "@/test/customer-emails";
 import { makeWorkspace } from "@/test/workspaces";
-import { receiveBounce, receiveDelivery } from "./bounces";
+import { reopenItsTicket } from "@/features/receiving/bounces";
+import { recordOutcome, recordReceipt, send, type Delivery } from "./customer-email";
 
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
-let emails = 0;
-const mailer: Mailer = { send: async () => ({ id: `service-${++emails}` }) };
-const workspace = { name: "Acme", slug: "acme", region: "eu", senderName: null, poweredByOnEmails: true };
+let by: TestSender;
 
 beforeAll(async () => {
   main = await createPgliteMainDb("memory://");
@@ -27,6 +24,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  by = testSender(acme);
   for (const db of [acme, bolt]) await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
 });
 
@@ -44,12 +42,12 @@ async function replied(db = acme) {
 /** The same, sent. serviceId: the mail service's ID for its email. */
 async function sent(db = acme) {
   const { id, email } = await replied(db);
-  await sendReply({ db, workspace, mailer }, email);
-  return { id, serviceId: `service-${emails}` };
+  await send({ ...by, db }, email);
+  return { id, serviceId: `service-${by.mails.length}` };
 }
 
-const deliver = (serviceId: string, delivered = ["tom@example.com"], from = "acme@mail.chatnow.help") => receiveDelivery({ main, workspaces }, { serviceId, from, delivered });
-const bounce = (serviceId: string, failed = ["tom@example.com"]) => receiveBounce({ main, workspaces }, { serviceId, from: "acme@mail.chatnow.help", failed });
+const deliver = (serviceId: string, delivered = ["tom@example.com"], from = "acme@mail.chatnow.help") => recordOutcome({ main, workspaces }, { serviceId, from, delivered });
+const bounce = (serviceId: string, failed = ["tom@example.com"]) => recordOutcome({ main, workspaces }, { serviceId, from: "acme@mail.chatnow.help", failed }, reopenItsTicket);
 const deliveryOn = async (id: string, db = acme): Promise<Delivery | null> =>
   (await getTicket(db, id))!.thread.flatMap((entry) => (entry.kind === "message" && entry.type === "reply" ? [entry.delivery] : []))[0];
 
@@ -58,7 +56,7 @@ describe("a reply that was delivered", () => {
     const { id, serviceId } = await sent();
     const before = (await getTicket(acme, id))!;
     expect(await deliveryOn(id)).toEqual({ state: "sent", attempt: 1, to: "tom@example.com", cc: [], left: null, delivered: [], failed: [], asLinks: false });
-    expect(await deliver(serviceId)).toMatchObject({ workspace: { name: "Acme" }, to: "tom@example.com" });
+    expect(await deliver(serviceId)).toMatchObject({ workspace: { name: "Acme" }, to: "tom@example.com", bounced: null, step: null });
     expect(await deliveryOn(id)).toEqual({ state: "sent", attempt: 1, to: "tom@example.com", cc: [], left: null, delivered: ["tom@example.com"], failed: [], asLinks: false });
     const after = (await getTicket(acme, id))!;
     expect(after).toMatchObject({ status: "pending", updatedAt: before.updatedAt });
@@ -110,17 +108,16 @@ describe("news of a delivery that isn't this workspace's to know", () => {
 
   it("is refused while an email's ID isn't saved yet, so that the mail service tells us again", async () => {
     const { id, email } = await replied();
-    await expect(deliver(`service-${emails + 1}`)).rejects.toThrow("being sent");
-    await sendReply({ db: acme, workspace, mailer }, email);
-    await deliver(`service-${emails}`);
+    await expect(deliver("service-1")).rejects.toThrow("being sent");
+    await send(by, email);
+    await deliver("service-1");
     expect((await deliveryOn(id))!.delivered).toEqual(["tom@example.com"]);
   });
 });
 
 it("an email that went by itself is recorded as delivered, and shows nowhere", async () => {
-  const { id, serviceId } = await sent();
-  const [row] = await acme.select().from(outgoingEmail).where(eq(outgoingEmail.serviceId, serviceId));
-  await acme.insert(outgoingEmail).values({ kind: "receipt", ticketId: row.ticketId, to: "tom@example.com", mailMessageId: "<receipt@mail.chatnow.help>", serviceId: "service-receipt", state: "sent" });
-  await deliver("service-receipt");
+  const { id } = await sent();
+  await send(by, await recordReceipt(acme, id, "tom@example.com", new Date()));
+  expect(await deliver("service-2")).toMatchObject({ to: "tom@example.com" });
   expect((await deliveryOn(id))!.delivered).toEqual([]);
 });

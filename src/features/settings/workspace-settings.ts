@@ -7,7 +7,7 @@ import type { MainDb } from "@/db/client";
 import { workspaceList } from "@/db/main-schema";
 import { settings } from "@/db/workspace-schema";
 import { signUpInput } from "@/features/auth/sign-up";
-import { senderNameOf } from "@/features/customer-email/customer-email";
+import { senderNameOf } from "@/features/customer-email/sender";
 import { isOwner, settingsOf, type StaffInWorkspace } from "@/features/workspaces/workspaces";
 
 /** Who is asking, and their workspace's database: what these functions need of a StaffInWorkspace. */

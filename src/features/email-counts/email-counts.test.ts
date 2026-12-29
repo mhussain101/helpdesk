@@ -19,11 +19,12 @@ import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { addCc } from "@/features/tickets/ccs";
 import { addMessage, createTicket } from "@/features/tickets/tickets";
 import { sendRequest } from "@/features/web-form/requests";
-import { claimReplyAgain, sendReceipt, sendReply } from "@/features/customer-email/customer-email";
+import { recordAgain, send } from "@/features/customer-email/customer-email";
 import { createAuth, type Auth } from "@/lib/auth";
-import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
+import type { IncomingEmail } from "@/lib/mailer";
 import { testFiles } from "@/test/files";
 import { memoryRegionDbs } from "@/test/region-dbs";
+import { testSender, type TestSender } from "@/test/customer-emails";
 import { makeWorkspace, verifiedOwner } from "@/test/workspaces";
 import { countEmails, monthlyEmails } from "./email-counts";
 import { countStaffBounce, forgetOldStaffEmails } from "./staff-emails";
@@ -31,7 +32,6 @@ import { countStaffBounce, forgetOldStaffEmails } from "./staff-emails";
 const regionDbs = memoryRegionDbs();
 const files = testFiles("w-acme");
 const servers = { eu: memoryServer(), uk: memoryServer() };
-const pause = async () => {};
 const today = () => new Date().toISOString().slice(0, 10);
 
 let main: MainDb;
@@ -40,17 +40,9 @@ let workspaces: WorkspaceDirectory;
 let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
 let acmeAuth: Auth;
-let mails: Mail[];
-let down: boolean;
-const mailer: Mailer = {
-  async send(mail) {
-    if (down) throw new Error("The mail service is down");
-    mails.push(mail);
-    return { id: `service-${mails.length}` };
-  },
-};
+let by: TestSender;
 
-const workspace = { id: "w-acme", name: "Acme", slug: "acme", region: "uk", senderName: null, poweredByOnEmails: true };
+const workspace = { id: "w-acme", slug: "acme", region: "uk" };
 const priya = { staffId: "u-priya", role: "owner", staff: [{ id: "u-priya", name: "Priya Shah" }] };
 
 beforeAll(async () => {
@@ -63,7 +55,7 @@ beforeAll(async () => {
     { id: "u-sam", name: "Sam Lee", email: "sam@example.com", role: "member", ticketEmails: true },
   ]);
   bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-bo", name: "Bo Lt", email: "bo@example.com", ticketEmails: true }]);
-  acmeAuth = createAuth(acme, { regionDb: await regionDbs("uk"), main, workspaceId: "w-acme", region: "uk", mailer, nextjs: false });
+  acmeAuth = createAuth(acme, { regionDb: await regionDbs("uk"), main, workspaceId: "w-acme", region: "uk", mailer: { send: (mail) => by.mailer.send(mail) }, nextjs: false });
 });
 
 beforeEach(async () => {
@@ -71,8 +63,7 @@ beforeEach(async () => {
     await db.execute(sql`truncate email_count, support_address, forwarding_test, ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
   }
   for (const region of ["eu", "uk"]) await (await regionDbs(region)).delete(sentStaffEmail);
-  mails = [];
-  down = false;
+  by = testSender(acme, { workspace });
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -91,8 +82,8 @@ async function newTicket(): Promise<string> {
 const copyIn = async (id: string, email: string) => addCc({ main, db: acme, workspace }, priya, id, email);
 async function reply(id: string) {
   const added = await addMessage(acme, priya, id, { kind: "reply", body: "It's on its way.", status: "pending" });
-  if (!added.ok || !added.email) throw new Error("not emailed");
-  await sendReply({ db: acme, workspace, mailer, pause }, added.email);
+  if (!added.ok || !added.email || added.email.refused) throw new Error("not emailed");
+  await send(by, added.email);
   const [last] = await acme.select().from(outgoingEmail).where(eq(outgoingEmail.id, added.email.id));
   return last;
 }
@@ -125,7 +116,7 @@ describe("sent to customers", () => {
     await copyIn(id, "ann@example.com");
     await copyIn(id, "ben@example.com");
     await reply(id);
-    expect(mails).toMatchObject([{ to: "tom@example.com", cc: ["ann@example.com", "ben@example.com"] }]);
+    expect(by.mails).toMatchObject([{ to: "tom@example.com", cc: ["ann@example.com", "ben@example.com"] }]);
     expect(await acme.select().from(emailCount)).toEqual([{ day: today(), kind: "reply", emails: 3 }]);
     expect(await counts(bolt)).toEqual({});
   });
@@ -133,36 +124,36 @@ describe("sent to customers", () => {
   it("one that the mail service refuses isn't counted until Send again", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const id = await newTicket();
-    down = true;
+    by.failNext(Infinity);
     const { messageId } = await reply(id);
     expect(await counts()).toEqual({});
-    down = false;
-    await sendReply({ db: acme, workspace, mailer, pause }, (await claimReplyAgain(acme, messageId!))!);
+    by.failNext(0);
+    await send(by, await recordAgain(acme, { reply: messageId! }));
     expect(await counts()).toEqual({ reply: 1 });
   });
 
   it("a receipt, a confirm email and Ask for details each have their own count", async () => {
     const [received] = await receive();
-    await sendReceipt({ db: acme, workspace, mailer, pause }, received.receipt!);
+    await send(by, received.receipt!);
     const form = { firstName: "Ann", surname: "Lee", email: "ann@example.com", subject: "Hi", message: "Hello", botCheck: "a-token", trap: "" };
-    await sendRequest({ regionDb, ip: null, botCheck: async () => "passed", db: acme, workspace, mailer, pause }, form);
+    await sendRequest({ ...by, regionDb, ip: null, botCheck: async () => "passed" }, form);
     const [{ customerId }] = await acme.select({ customerId: ticket.customerId }).from(ticket);
-    await askForDetails({ db: acme, workspace, mailer, pause }, customerId);
+    await askForDetails(by, customerId);
     expect(await counts()).toEqual({ received: 1, receipt: 1, confirm: 1, details: 1 });
   });
 });
 
 describe("sent to staff", () => {
   it("each staff member emailed about a ticket counts", async () => {
-    await sendTicketNews({ main, regionDbs, db: acme, workspace, mailer, pause }, { kind: "new_ticket", ticketId: await newTicket(), by: null });
+    await sendTicketNews({ ...by, main, regionDbs }, { kind: "new_ticket", ticketId: await newTicket(), by: null });
     expect(await counts()).toEqual({ staff: 2 });
     expect(await counts(bolt)).toEqual({});
   });
 
   it("a password reset, a lockout and a changed subdomain are account emails", async () => {
-    const owner = await verifiedOwner({ regionDbs, main, workspaces, mailer }, { email: "olu@olus.example" });
+    const owner = await verifiedOwner({ regionDbs, main, workspaces, mailer: by.mailer }, { email: "olu@olus.example" });
     // The one that verified the sign-up went before there was a workspace.
-    expect(mails).toHaveLength(1);
+    expect(by.mails).toHaveLength(1);
     expect(await counts(owner.db)).toEqual({});
 
     await requestPasswordReset({ auth: owner.auth }, { email: "olu@olus.example" });
@@ -171,18 +162,18 @@ describe("sent to staff", () => {
     expect(await counts(owner.db)).toEqual({ account: 1 });
 
     for (let tries = 1; tries <= 5; tries++) await owner.auth.api.signInEmail({ body: { email: "olu@olus.example", password: "wrong-horse-1" } }).catch(() => {});
-    expect(mails.at(-1)!.subject).toBe("Your account was locked");
+    expect(by.mails.at(-1)!.subject).toBe("Your account was locked");
     expect(await counts(owner.db)).toEqual({ account: 2 });
 
-    await sendSubdomainChanged({ db: acme, regionDbs, mailer }, { workspaceId: "w-acme", workspaceName: "Acme", region: "uk", from: "old", to: "acme", by: "Priya Shah" });
+    await sendSubdomainChanged({ db: acme, regionDbs, mailer: by.mailer }, { workspaceId: "w-acme", workspaceName: "Acme", region: "uk", from: "old", to: "acme", by: "Priya Shah" });
     expect(await counts()).toEqual({ account: 2 });
     expect(await counts(bolt)).toEqual({});
   });
 
   it("Forgot your subdomain? is in no workspace's count", async () => {
-    const { db } = await verifiedOwner({ regionDbs, main, workspaces, mailer }, { email: "ivy@ivys.example" });
-    await sendSubdomainReminder({ regionDbs, main, mailer }, { email: "ivy@ivys.example" });
-    expect(mails).toHaveLength(2);
+    const { db } = await verifiedOwner({ regionDbs, main, workspaces, mailer: by.mailer }, { email: "ivy@ivys.example" });
+    await sendSubdomainReminder({ regionDbs, main, mailer: by.mailer }, { email: "ivy@ivys.example" });
+    expect(by.mails).toHaveLength(2);
     expect(await counts(db)).toEqual({});
   });
 });
@@ -216,9 +207,9 @@ describe("received", () => {
     await receive(google);
     expect(await counts()).toEqual({ received: 1 });
 
-    expect(await sendForwardingTest({ regionDbs, mailer, pause }, asking, id)).toEqual({ ok: true });
+    expect(await sendForwardingTest({ ...by, regionDbs }, asking, id)).toEqual({ ok: true });
     expect(await counts()).toEqual({ forwarding_test: 1, received: 1 });
-    const { subject, text, html } = mails[0];
+    const { subject, text, html } = by.mails[0];
     await Promise.all([receive({ subject, text, html }), receive({ subject, text, html })]);
     await receive({ subject, text, html });
     expect(await counts()).toEqual({ forwarding_test: 1, received: 2 });
@@ -240,7 +231,7 @@ it("bounced counts each address once, however often and in whatever order the ma
 
 describe("an email to staff that bounced", () => {
   const bounced = (serviceId: string) => countStaffBounce({ regionDbs, workspaces }, { serviceId });
-  const news = async () => sendTicketNews({ main, regionDbs, db: acme, workspace, mailer, pause }, { kind: "new_ticket", ticketId: await newTicket(), by: null });
+  const news = async () => sendTicketNews({ ...by, main, regionDbs }, { kind: "new_ticket", ticketId: await newTicket(), by: null });
 
   it("counts once, for its own workspace, however often the mail service tells of it", async () => {
     await news();
@@ -257,7 +248,7 @@ describe("an email to staff that bounced", () => {
     const asking = { staff: { role: "owner" }, workspace, db: acme };
     await addSupportAddress({ main, regionDbs }, asking, "support@acme.com");
     const [{ id }] = await acme.select().from(supportAddress);
-    await sendForwardingTest({ regionDbs, mailer, pause }, asking, id);
+    await sendForwardingTest({ ...by, regionDbs }, asking, id);
     expect([await bounced("service-1"), await bounced("service-2")]).toEqual([true, true]);
     expect(await counts()).toEqual({ account: 1, forwarding_test: 1, bounced: 2 });
   });
@@ -284,8 +275,8 @@ describe("an email to staff that bounced", () => {
   it("when the region database is down, the emails still go and count, and the error is logged", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const downDbs = async () => Promise.reject(new Error("down"));
-    await sendTicketNews({ main, regionDbs: downDbs, db: acme, workspace, mailer, pause }, { kind: "new_ticket", ticketId: await newTicket(), by: null });
-    expect(mails).toHaveLength(2);
+    await sendTicketNews({ ...by, main, regionDbs: downDbs }, { kind: "new_ticket", ticketId: await newTicket(), by: null });
+    expect(by.mails).toHaveLength(2);
     expect(await counts()).toEqual({ staff: 2 });
     expect(logged).toHaveBeenCalledTimes(2);
   });
@@ -330,9 +321,9 @@ it("when counting fails, every email still goes and comes in, and the error is l
   try {
     expect(await reply(id)).toMatchObject({ state: "sent", serviceId: "service-1" });
     expect(await receive()).toMatchObject([{ held: null, again: false }]);
-    await sendTicketNews({ main, regionDbs, db: acme, workspace, mailer, pause }, { kind: "new_ticket", ticketId: id, by: null });
+    await sendTicketNews({ ...by, main, regionDbs }, { kind: "new_ticket", ticketId: id, by: null });
     await requestPasswordReset({ auth: acmeAuth }, { email: "priya@example.com" });
-    expect(mails.map(({ to }) => to)).toEqual(["tom@example.com", "priya@example.com", "sam@example.com", "priya@example.com"]);
+    expect(by.mails.map(({ to }) => to)).toEqual(["tom@example.com", "priya@example.com", "sam@example.com", "priya@example.com"]);
     expect(logged).toHaveBeenCalledTimes(5);
     expect(logged.mock.calls.flat().join(" ")).not.toContain("@");
   } finally {

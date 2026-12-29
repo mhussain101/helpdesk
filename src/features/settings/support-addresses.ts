@@ -16,7 +16,7 @@ import { countStaffEmail } from "@/features/email-counts/staff-emails";
 import { isBuiltInAddress } from "@/features/receiving/own-addresses";
 import { emailInput, emailOf } from "@/features/tickets/tickets";
 import { subdomainOfAddress } from "@/features/customer-email/built-in-address";
-import { startOfDay } from "@/features/customer-email/customer-email";
+import { startOfDay } from "@/features/customer-email/limits";
 import { escapeHtml } from "@/lib/email-body";
 import { handOver } from "@/lib/hand-over";
 import { isOwner, type StaffInWorkspace } from "@/features/workspaces/workspaces";

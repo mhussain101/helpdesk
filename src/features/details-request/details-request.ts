@@ -11,7 +11,7 @@ import { isId, NAME_MAX, type Customer } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import { DAILY_EMAIL_LIMIT } from "@/features/customer-email/daily-limit";
-import { detailsAskedAt, recordDetailsEmail, sendDetailsEmail, type MailDeps } from "@/features/customer-email/customer-email";
+import { detailsAskedAt, recordDetails, send, type Sender } from "@/features/customer-email/customer-email";
 import { INVALID_PHONE, parsePhone } from "@/lib/phone";
 
 /** How long the link works, and how long until the customer can be asked again. */
@@ -57,20 +57,20 @@ export async function detailsAsk(db: WorkspaceDb, customerId: string, timezone: 
  * asked again. Nothing is sent, with no error, to one who can't be asked or was asked in the last 7 days, by another tab
  * say: the page, drawn again, shows that. Two presses at once give one email.
  */
-export async function askForDetails(deps: MailDeps, customerId: string, now = new Date()): Promise<{ error?: string }> {
+export async function askForDetails(by: Sender, customerId: string, now = new Date()): Promise<{ error?: string }> {
   if (!isId(customerId)) return {};
   const token = randomBytes(32).toString("base64url");
-  const recorded = await deps.db.transaction(async (tx) => {
+  const recorded = await by.db.transaction(async (tx) => {
     // Locked, so of two presses at once the second waits and finds the first one's email.
     const [found] = await tx.select().from(customer).where(eq(customer.id, customerId)).for("no key update");
     if (!found || !canBeAsked(found) || (await detailsAskedAt(tx, customerId, lastAsksFrom(now), now))) return null;
-    const email = await recordDetailsEmail(tx, { customerId, to: found.email.toLowerCase(), detailsTokenHash: hashOf(token) }, now);
+    const email = await recordDetails(tx, { customerId, tokenHash: hashOf(token) }, now);
     return { email, asksName: isNameMissing(found) };
   });
   if (!recorded) return {};
-  if (!recorded.email) return { error: LIMIT_USED_UP };
-  const link = `${workspaceOrigin(deps.workspace.slug, deployment())}/details?token=${token}`;
-  return (await sendDetailsEmail(deps, recorded.email, { link, asksName: recorded.asksName })) ? {} : { error: NOT_SENT };
+  if (recorded.email.refused === "limit") return { error: LIMIT_USED_UP };
+  const link = `${workspaceOrigin(by.workspace.slug, deployment())}/details?token=${token}`;
+  return (await send(by, recorded.email, { link, asksName: recorded.asksName })) ? {} : { error: NOT_SENT };
 }
 
 /**

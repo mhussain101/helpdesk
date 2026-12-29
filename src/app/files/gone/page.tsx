@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PublicPage } from "@/components/public-page";
 import { ButtonLink, Card } from "@/components/ui";
-import { senderNameOf } from "@/features/customer-email/customer-email";
+import { senderNameOf } from "@/features/customer-email/sender";
 import { publicWorkspace, requirePublicWorkspace } from "@/features/workspaces/public-workspace";
 
 const TITLE = "This link no longer works";
