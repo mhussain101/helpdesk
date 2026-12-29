@@ -1,7 +1,7 @@
 "use client";
 // Send from your own domain, on the Email page of Settings (#205, docs/DESIGN.md "Settings, Email in 3b"): the field that adds
 // the domain, then its 3 DNS records until it is verified. Check now goes on looking for a minute, and each look redraws the page.
-// Once verified it says where emails to customers come from, or what is still missing for that (#206).
+// Once verified it says where emails to customers come from, or what is still missing for that (#206). When it no longer is, the records are back (#207).
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { DAILY_EMAIL_LIMIT } from "@/features/customer-email/daily-limit";
 import { addOwnDomainAction, checkOwnDomainAction, removeOwnDomainAction } from "@/features/settings/actions";
@@ -90,7 +90,7 @@ function AddDomain({ onAdded }: { onAdded: () => void }) {
   );
 }
 
-function AddedDomain({ builtIn, replyAddress, domain, verified, records, noDmarc, checked, daysLeft, onRemoved }: Shown & { builtIn: string; replyAddress: string | null; onRemoved: () => void }) {
+function AddedDomain({ builtIn, replyAddress, domain, verified, broken, records, noDmarc, checked, daysLeft, onRemoved }: Shown & { builtIn: string; replyAddress: string | null; onRemoved: () => void }) {
   const { checking, foundVerified, error, check } = useChecks();
   const [removing, setRemoving] = useState(false);
   const removeButton = useRef<HTMLButtonElement>(null);
@@ -103,7 +103,7 @@ function AddedDomain({ builtIn, replyAddress, domain, verified, records, noDmarc
         label="Your domain"
         action={
           <>
-            {verified ? <Pill tone="available">Verified</Pill> : <Pill tone="unverified">Not verified yet</Pill>}
+            {verified ? <Pill tone="available">Verified</Pill> : broken ? <Pill tone="taken">Not verified</Pill> : <Pill tone="unverified">Not verified yet</Pill>}
             <Button ref={removeButton} look="danger" size="small" onClick={() => setRemoving(true)}>
               Remove domain
             </Button>
@@ -115,6 +115,14 @@ function AddedDomain({ builtIn, replyAddress, domain, verified, records, noDmarc
       {/* Always here, so that a screen reader hears it when it comes. */}
       <div role="status" className="empty:hidden *:mb-0">
         {verified && foundVerified && !checking && <Notice tone="success">{domain} is verified.</Notice>}
+        {broken && (
+          <Notice tone="danger">
+            <p className="[overflow-wrap:anywhere]">
+              {domain} is no longer verified, so your emails to customers come from {builtIn}, at most {DAILY_EMAIL_LIMIT} a day. Put back the records
+              marked Not found and it works again by itself.
+            </p>
+          </Notice>
+        )}
       </div>
       {verified && (
         <div className="*:mb-0">
@@ -134,15 +142,13 @@ function AddedDomain({ builtIn, replyAddress, domain, verified, records, noDmarc
           )}
         </div>
       )}
-      {!verified && (
-        <>
-          <p className="text-sm text-ink [overflow-wrap:anywhere]">
-            Add these 3 records where you manage {domain}&apos;s DNS, then press Check now. They only say that ChatNow&apos;s mail service may send
-            for {domain}: your own email stays where it is.
-          </p>
-          <Records records={records} />
-        </>
+      {!verified && !broken && (
+        <p className="text-sm text-ink [overflow-wrap:anywhere]">
+          Add these 3 records where you manage {domain}&apos;s DNS, then press Check now. They only say that ChatNow&apos;s mail service may send for{" "}
+          {domain}: your own email stays where it is.
+        </p>
       )}
+      {!verified && <Records records={records} />}
       <div className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <Button {...(verified ? { look: "outline", size: "small" } : { look: "primary", size: "app" })} busy={checking} busyLabel="Checking" onClick={check} className="max-md:w-full">
@@ -156,7 +162,7 @@ function AddedDomain({ builtIn, replyAddress, domain, verified, records, noDmarc
         </div>
         <div role="alert">{error && !checking && <FieldError>{error}</FieldError>}</div>
       </div>
-      {!verified && noDmarc && (
+      {!verified && !broken && noDmarc && (
         <div className="*:mb-0">
           <Notice tone="info">
             <p className="[overflow-wrap:anywhere]">

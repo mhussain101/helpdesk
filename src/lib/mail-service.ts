@@ -10,6 +10,7 @@ import { z } from "zod";
 import { readNotice, type NoticeDeps } from "./amazon-notices";
 import { automaticKind, headerValues } from "./automatic-mail";
 import { listedAddresses, parseSender } from "./email-address";
+import { UnverifiedSender } from "./hand-over";
 import type { DeliveredEmail, IncomingEmail, IncomingFile, Mail, Mailer, UndeliveredEmail } from "./mailer";
 import { readRawEmail } from "./raw-email";
 import { REGIONS, regionOf } from "./regions";
@@ -80,6 +81,16 @@ function asciiSender(from: string): string {
 const CONFIGURATION_SET = "chatnow";
 
 /**
+ * Whether Amazon refused an email because the domain it is from isn't verified. Its guide doesn't say which of the two errors that gives.
+ * MessageRejected has other causes, and names the addresses that failed: while an account is new, those can be the people it is to.
+ */
+function isUnverified(name: string, message: string, from: string): boolean {
+  if (name === "MailFromDomainNotVerifiedException") return true;
+  const domain = parseSender(from).address.split("@")[1];
+  return name === "MessageRejected" && /not verified/i.test(message) && (!message.includes("@") || message.toLowerCase().includes(`@${domain}`));
+}
+
+/**
  * Sends each email from its own data region. Amazon gives every email a Message-ID of its own and refuses one that names
  * another, so ours is left out. It knows no idempotency keys. requestHandler: the network, for tests.
  */
@@ -133,7 +144,8 @@ export function amazonMailer(opts: {
       } catch (error) {
         // Its reason can name the customer's address, and the caller logs what we throw.
         const { name, message } = error as Error;
-        throw new Error(`Amazon didn't take the email (${name}): ${message.replace(/[^\s<>",]+@[^\s<>",]+/g, "(address)")}`);
+        const Refusal = fromOwnDomain && isUnverified(name, message, mail.from!) ? UnverifiedSender : Error;
+        throw new Refusal(`Amazon didn't take the email (${name}): ${message.replace(/[^\s<>",]+@[^\s<>",]+/g, "(address)")}`);
       }
     },
   };

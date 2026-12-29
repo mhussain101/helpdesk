@@ -38,6 +38,8 @@ Read this before changing the database, sign-in, workspaces or files.
 - `src/features/settings/own-domain.ts`: a business's own domain (#205). What the mail service knows of it comes through `src/lib/domain-service.ts`
   (Amazon, `amazon-domains.ts`; locally a stand-in that never says a domain is verified, which `/test-email` does), and the public DNS through
   `src/lib/dns-lookup.ts`. Tests: `testDomains()` (`src/test/domains.ts`), whose answers a test changes.
+  Every answer about a domain is kept by `recordAnswer`, which says whether a verified one broke or works again (#207); the owner's emails are in
+  `own-domain-emails.ts`. An email that Amazon refuses because of the domain throws `UnverifiedSender` (`src/lib/hand-over.ts`), and `send()` then writes it again.
 - `src/features/customer-email/reply-address.ts`: which support address emails to customers come from (#206). Whatever changes a support address's test, the
   addresses or the own domain's state calls `settleReplyAddress` in its transaction. News of a bounce or a delivery finds its workspace by the address
   the email came from (`workspaceSendingFrom`, `sender.ts`).

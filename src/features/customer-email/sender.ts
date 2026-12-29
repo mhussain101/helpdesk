@@ -18,8 +18,17 @@ import { replyAddressOf } from "./reply-address";
 
 const CHATNOW_URL = "https://chatnow.help";
 
-/** What sending takes: the workspace's own database, its subdomain and data region, the mail service, and where its files are. */
-export type Sender = HandOverDeps & { db: WorkspaceDb; workspace: { slug: string; region: string }; store: FileStore };
+/**
+ * What sending takes: the workspace's own database, its subdomain and data region, the mail service, and where its files are. domainRefused: told
+ * when the mail service refuses an email because the workspace's own domain isn't verified any more (#207), so that emails no longer come from it. What
+ * it returns tells the owner, once the email has gone.
+ */
+export type Sender = HandOverDeps & {
+  db: WorkspaceDb;
+  workspace: { slug: string; region: string };
+  store: FileStore;
+  domainRefused(inWorkspace: Pick<Sender, "db" | "workspace">, domain: string): Promise<(() => Promise<void>) | null>;
+};
 
 /** What sends any workspace's emails: a Sender without the workspace. */
 export type MailService = Omit<Sender, "db" | "workspace">;

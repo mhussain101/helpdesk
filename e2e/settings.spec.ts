@@ -704,6 +704,7 @@ test("the owner adds their own domain, sees its records found and the domain ver
   await say("Not verified");
   await openHere(page, "/settings/email");
   await expect(records.getByText("Not found", { exact: true })).toHaveCount(3);
+  await expect(part.getByText("Not verified", { exact: true })).toBeVisible();
   await context.close();
 
   // Removing asks first: Cancel changes nothing.
@@ -728,6 +729,24 @@ test("the owner adds their own domain, sees its records found and the domain ver
   await add.click();
   await expect(records).toHaveCount(3);
 });
+
+/** In Settings, Email: adds the support address and sends its test, which the business's email provider forwards in, on the test page in service. */
+async function addTestedAddress(page: Page, service: Page, builtIn: string, address: string) {
+  const addresses = page.getByRole("region", { name: "Your own support addresses" });
+  const row = addresses.getByRole("listitem").filter({ hasText: address });
+  await addresses.getByRole("textbox", { name: "Support address" }).fill(address);
+  await addresses.getByRole("button", { name: "Add address" }).click();
+  await expect(row).toBeVisible();
+  await expect(addresses.getByRole("button", { name: `Use for replies: ${address}` })).toHaveCount(0);
+  await row.getByRole("button", { name: "Send test email" }).click();
+  await expect(row.getByRole("status")).toHaveText("Waiting for the test email. This can take 2 minutes.");
+  await service.goto("/test-email");
+  await service.getByLabel("Workspace it is forwarded to").fill(builtIn);
+  await service.getByLabel("Support address", { exact: true }).fill(address);
+  await service.getByRole("button", { name: "Forward" }).click();
+  await expect(service.getByRole("status")).toHaveText(`The test email to ${address} was forwarded to Smoke Test Co.`);
+  await expect(row.getByRole("status")).toHaveText(/^Forwarding works/, { timeout: 15_000 });
+}
 
 test("emails to customers come from a tested address at the verified domain, the owner chooses another, and removing it hands over", { tag: "@TC-206-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(120_000);
@@ -760,21 +779,7 @@ test("emails to customers come from a tested address at the verified domain, the
   await expect(own).toContainText(`One step left. Add a support address at ${domain} and send it a test email. Until then your emails to customers come from ${builtIn}.`);
   await expect(limit).toBeVisible();
 
-  /** Adds the address and sends its test, which the business's email provider forwards in. */
-  const addTested = async (address: string) => {
-    await addresses.getByRole("textbox", { name: "Support address" }).fill(address);
-    await addresses.getByRole("button", { name: "Add address" }).click();
-    await expect(row(address)).toBeVisible();
-    await expect(chooseButton(address)).toHaveCount(0);
-    await row(address).getByRole("button", { name: "Send test email" }).click();
-    await expect(row(address).getByRole("status")).toHaveText("Waiting for the test email. This can take 2 minutes.");
-    await service.goto("/test-email");
-    await service.getByLabel("Workspace it is forwarded to").fill(builtIn);
-    await service.getByLabel("Support address", { exact: true }).fill(address);
-    await service.getByRole("button", { name: "Forward" }).click();
-    await expect(service.getByRole("status")).toHaveText(`The test email to ${address} was forwarded to Smoke Test Co.`);
-    await expect(row(address).getByRole("status")).toHaveText(/^Forwarding works/, { timeout: 15_000 });
-  };
+  const addTested = (address: string) => addTestedAddress(page, service, builtIn, address);
 
   // The first tested address becomes the reply address without a click or a reload.
   await addTested(support);
@@ -839,6 +844,71 @@ test("emails to customers come from a tested address at the verified domain, the
   await dialog(support).getByRole("button", { name: "Remove address" }).click();
   await expect(own).toContainText("One step left.");
   await expect(limit).toBeVisible();
+});
+
+test("a domain that stops being verified falls back to the built-in address, and is back as it was when its records are, with one email to the owner each time", { tag: "@TC-207-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(120_000);
+  const now = Date.now();
+  const domain = `acme-${now}.example`;
+  const [email, tom, support] = [`broken-${now}@example.com`, `tom-broken-${now}@example.com`, `support@${domain}`];
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email)); // the owner is Priya Shah, of Smoke Test Co
+  const builtIn = `${subdomain}@mail.chatnow.help`;
+  const context = await browser.newContext();
+  const service = await context.newPage();
+  const own = page.getByRole("region", { name: "Send from your own domain" });
+  const limit = page.getByText("You can email customers 100 times a day.");
+  const say = async (state: "Verified" | "Not verified") => {
+    await service.goto("/test-email");
+    await service.getByLabel("Own domain").fill(domain);
+    await service.getByRole("button", { name: state, exact: true }).click();
+    await expect(service.getByRole("status")).toHaveText(`${domain} in Smoke Test Co is ${state === "Verified" ? "" : "not "}verified now.`);
+  };
+  const aboutDomain = async () => (await readCapturedEmails()).filter((m) => m.to === email && m.subject.startsWith(domain)).map(({ subject }) => subject);
+
+  await openHere(page, "/settings/email");
+  await own.getByRole("textbox", { name: "Your domain" }).fill(domain);
+  await own.getByRole("button", { name: "Add domain" }).click();
+  await expect(own.getByText("Not verified yet")).toBeVisible();
+  await say("Verified");
+  await openHere(page, "/settings/email");
+  await addTestedAddress(page, service, builtIn, support);
+  await expect(own).toContainText(`Your emails to customers come from ${support}.`);
+
+  // It breaks: Settings says so, with the records back.
+  await say("Not verified");
+  await openHere(page, "/settings/email");
+  await expect(own.getByText("Not verified", { exact: true })).toBeVisible();
+  await expect(own).toContainText(
+    `${domain} is no longer verified, so your emails to customers come from ${builtIn}, at most 100 a day. Put back the records marked Not found and it works again by itself.`,
+  );
+  await expect(own.getByText("Not found", { exact: true })).toHaveCount(3);
+  await expect(own).not.toContainText("is removed.");
+  await expect(limit).toBeVisible();
+  const broke = `${domain} is no longer verified for Smoke Test Co's helpdesk`;
+  await expect.poll(aboutDomain).toEqual([broke]);
+  const settingsUrl = page.url();
+
+  // Emails to customers come from the built-in address meanwhile.
+  await service.goto("/test-email");
+  await service.getByLabel("From").fill(`Tom Baker <${tom}>`);
+  await service.getByLabel("To", { exact: true }).fill(builtIn);
+  await service.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(service.getByRole("status")).toHaveText("Ticket #2 made in Smoke Test Co. Its receipt is being sent.");
+  const senders = async () => (await readCapturedEmails()).filter((m) => m.to === tom).map(({ from }) => from);
+  await expect.poll(senders).toEqual([`Smoke Test Co Support <${builtIn}>`]);
+
+  // It works again by itself. Said twice, it is still one email each.
+  await say("Not verified");
+  await say("Verified");
+  await say("Verified");
+  await page.goto(settingsUrl);
+  await expect(own.getByText("Verified", { exact: true })).toBeVisible();
+  await expect(own).toContainText(`Your emails to customers come from ${support}.`);
+  await expect(limit).toHaveCount(0);
+  await expect.poll(aboutDomain).toEqual([broke, `${domain} is verified again`]);
+  await context.close();
 });
 
 test("a staff member switches on emails about tickets, and Open ticket leads to the ticket even when signed out", { tag: "@TC-154-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {

@@ -1,6 +1,9 @@
 // Handing an email to the mail service, which can be busy or down for a moment.
 import type { Mail, Mailer } from "./mailer";
 
+/** The mail service refused an email because the domain it is from isn't verified (any more), which only a business's own can be (#207). Another try can't help. */
+export class UnverifiedSender extends Error {}
+
 /** The waits between the three tries at handing an email to the mail service. */
 const WAITS_MS = [500, 1500];
 
@@ -9,12 +12,13 @@ export type HandOverDeps = { mailer: Mailer; pause?: (ms: number) => Promise<voi
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Up to three tries; throws the last one's error. */
+/** Up to three tries; throws the last one's error, or UnverifiedSender at once. */
 export async function handOver({ mailer, pause = wait }: HandOverDeps, mail: Mail): Promise<{ id: string | null }> {
   for (const ms of WAITS_MS) {
     try {
       return await mailer.send(mail);
-    } catch {
+    } catch (error) {
+      if (error instanceof UnverifiedSender) throw error;
       await pause(ms);
     }
   }

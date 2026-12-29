@@ -11,7 +11,7 @@ import { testDatabases } from "@/test/databases";
 import { recordsFor, testDomains } from "@/test/domains";
 import { testFileStore } from "@/test/files";
 import { makeWorkspace } from "@/test/workspaces";
-import { addOwnDomain, checkOwnDomain, removeUnprovenDomains, ownDomain, removeOwnDomain } from "./own-domain";
+import { addOwnDomain, checkOwnDomain, checkOwnDomains, ownDomain, removeOwnDomain } from "./own-domain";
 
 const DAY = 24 * 60 * 60_000;
 const noon = new Date("2026-12-26T12:00:00Z");
@@ -81,7 +81,7 @@ describe("adding a domain", () => {
     expect(await add("acme.com")).toEqual({ ok: true });
     expect(await shown()).toEqual({
       domain: "acme.com",
-      verified: false,
+      verified: false, broken: false,
       records: recordsFor("acme.com").map((record) => ({ ...record, found: false })),
       noDmarc: true,
       checkedAt: null,
@@ -299,7 +299,7 @@ describe("removing a domain", () => {
 });
 
 describe("adding a domain again that wasn't proven (owner, 29 Dec 2026)", () => {
-  const daily = (now: Date) => removeUnprovenDomains(deps(), now);
+  const daily = (now: Date) => checkOwnDomains(deps(), now);
   const wait = (words: string) => ({ ok: false, error: `acme.com wasn't verified within 7 days. You can add it again in ${words}.` });
 
   it("waits 7 days after the daily job removed it, while any other helpdesk can add it at once", async () => {
@@ -352,7 +352,7 @@ it("is only for the owner", async () => {
 });
 
 describe("the daily job", () => {
-  const daily = (now: Date) => removeUnprovenDomains(deps(), now);
+  const daily = (now: Date) => checkOwnDomains(deps(), now);
 
   it("removes a domain not verified for 7 days, and emails the owner once", async () => {
     await add("acme.com");
@@ -440,7 +440,7 @@ describe("the daily job", () => {
     await check();
     expect(await daily(after(100 * DAY))).toEqual({ removedDomains: 0, failedDomainChecks: 0 });
     expect(await shown()).toMatchObject({ verified: false });
-    expect(mails).toEqual([]);
+    expect(mails.filter(({ subject }) => subject.includes("removed"))).toEqual([]);
   });
 
   it("when the mail service can't be reached, removes nothing, emails nobody and tries again tomorrow", async () => {
@@ -470,7 +470,7 @@ describe("the daily job", () => {
     quiet();
     await add("acme.com");
     const euIsDown: RegionDbs = (region) => (region === "eu" ? Promise.reject(new Error("down")) : regionDbs(region));
-    expect(await removeUnprovenDomains({ ...deps(), regionDbs: euIsDown }, after(7 * DAY))).toEqual({ removedDomains: 1, failedDomainChecks: 1 });
+    expect(await checkOwnDomains({ ...deps(), regionDbs: euIsDown }, after(7 * DAY))).toEqual({ removedDomains: 1, failedDomainChecks: 1 });
   });
 
   it("removes it though its email can't go", async () => {
@@ -491,7 +491,7 @@ describe("the daily job", () => {
 
   it("does nothing where the mail service has no own domains", async () => {
     await add("acme.com");
-    expect(await removeUnprovenDomains({ ...deps(), service: null }, after(7 * DAY))).toEqual({ removedDomains: 0, failedDomainChecks: 0 });
+    expect(await checkOwnDomains({ ...deps(), service: null }, after(7 * DAY))).toEqual({ removedDomains: 0, failedDomainChecks: 0 });
     expect(await shown()).not.toBeNull();
   });
 });
@@ -499,10 +499,10 @@ describe("the daily job", () => {
 it("the test page switches a domain between verified and not, through the handler of what the mail service says", async () => {
   await add("acme.com");
   const say = (domain: string, verified: boolean) => handleCall({ main, regionDbs, workspaces, store: testFileStore() }, { state: "domain", domain, verified });
-  expect((await say("acme.com", true)).domain).toEqual({ workspace: "Acme" });
+  expect((await say("acme.com", true)).domain).toEqual({ workspace: "Acme", change: null });
   expect(await shown()).toMatchObject({ verified: true });
   expect(await found()).toEqual([true, true, true]);
-  expect((await say("acme.com", false)).domain).toEqual({ workspace: "Acme" });
+  expect((await say("acme.com", false)).domain).toMatchObject({ workspace: "Acme", change: { domain: "acme.com", what: "broke" } });
   expect(await shown()).toMatchObject({ verified: false });
   expect(await found()).toEqual([false, false, false]);
   expect((await say("nobody.example", true)).domain).toBeNull();
