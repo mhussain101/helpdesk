@@ -1,10 +1,11 @@
 // Settings, Workspace (#140, baseline §1g, §1k) against real Postgres (PGlite, in memory): the main database and
 // each workspace's own. No mocks.
 import { beforeEach, describe, expect, it } from "vitest";
-import { createPgliteMainDb, type MainDb } from "@/db/client";
+import type { MainDb } from "@/db/client";
 import { settings } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
+import type { WorkspaceDirectory } from "@/db/workspaces";
 import { settingsOf } from "@/features/workspaces/workspaces";
+import { testDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { saveWorkspaceSettings, workspaceSettings } from "./workspace-settings";
 
@@ -13,8 +14,7 @@ let workspaces: WorkspaceDirectory;
 let owner: Awaited<ReturnType<typeof as>>;
 
 beforeEach(async () => {
-  main = await createPgliteMainDb("memory://");
-  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer(), uk: memoryServer() } });
+  ({ main, workspaces } = await testDatabases({ regions: ["eu", "uk"] }));
   await makeWorkspace({ main, workspaces }, { id: "w1", name: "Acme", slug: "acme", timezone: "Europe/London", dataRegion: "uk" });
   await makeWorkspace({ main, workspaces }, { id: "w2", name: "Bolt", slug: "bolt", timezone: "Europe/Paris", dataRegion: "eu" });
   owner = await as("owner");

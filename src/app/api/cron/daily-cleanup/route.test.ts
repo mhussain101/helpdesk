@@ -4,27 +4,25 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
+import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { unfinishedSignUp } from "@/db/schema";
 import { ticket } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type DatabaseServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import type { DatabaseServer, WorkspaceDb } from "@/db/workspaces";
 import { signUpOwner } from "@/features/auth/sign-up";
 import { createTicket, deleteTicket } from "@/features/tickets/tickets";
 import { fileMailer } from "@/lib/mailer";
+import { testDatabases, type MemoryServer } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
-import { memoryRegionDbs } from "@/test/region-dbs";
 import { GET } from "./route";
 
 // The package that keeps server code out of the browser refuses to load outside Next.js.
 vi.mock("server-only", () => ({}));
 
-const app = globalThis as unknown as { helpdeskRegionDbs?: Map<string, Promise<RegionDb>>; helpdeskMainDb?: Promise<MainDb>; helpdeskWorkspaces?: Promise<WorkspaceDirectory> };
-
 let regionDbs: RegionDbs;
 /** The EU's region database, where these sign-ups are. */
 let db: RegionDb;
 let main: MainDb;
-let eu: ReturnType<typeof memoryServer>;
+let eu: MemoryServer;
 let bolt: WorkspaceDb;
 const start = new Date("2026-12-20T09:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
@@ -32,19 +30,15 @@ const SECRET = "test-cron-secret-0123456789";
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
-  regionDbs = memoryRegionDbs();
+  const dbs = await testDatabases();
+  await dbs.asTheApps();
+  ({ main, regionDbs } = dbs);
+  eu = dbs.servers.eu;
   db = await regionDbs("eu");
-  main = await createPgliteMainDb("memory://");
-  // The app's region databases (getRegionDb) and workspace databases (getWorkspaceDirectory) are these.
-  app.helpdeskRegionDbs = new Map(["eu", "uk"].map((region) => [region, regionDbs(region)]));
-  app.helpdeskMainDb = Promise.resolve(main);
-  eu = memoryServer();
-  const workspaces = createWorkspaceDirectory({ main, servers: { eu } });
-  app.helpdeskWorkspaces = Promise.resolve(workspaces);
   vi.stubEnv("CRON_SECRET", SECRET);
 
   // A ticket, deleted 31 days before the job is called.
-  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
+  bolt = await makeWorkspace(dbs, { id: "w-bolt", name: "Bolt", slug: "bolt" });
   const made = await createTicket(
     bolt,
     { staffId: "u-bo", staff: [] },
@@ -66,9 +60,6 @@ beforeEach(async () => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
-  delete app.helpdeskRegionDbs;
-  delete app.helpdeskMainDb;
-  delete app.helpdeskWorkspaces;
 });
 
 const call = (authorization?: string) =>
@@ -103,7 +94,7 @@ describe("the daily cleanup route", () => {
 
   it("answers 500 when a workspace's database failed, with the rest of the work done", async () => {
     const down: DatabaseServer = { ...eu, open: () => Promise.reject(new Error("Neon is down")) };
-    app.helpdeskWorkspaces = Promise.resolve(createWorkspaceDirectory({ main, servers: { eu: down } }));
+    await (await testDatabases({ main, regionDbs, servers: { eu: down } })).asTheApps();
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const response = await call(`Bearer ${SECRET}`);
     error.mockRestore();
@@ -113,7 +104,8 @@ describe("the daily cleanup route", () => {
   });
 
   it("answers 500 when a region's database failed, with the rest of the work done", async () => {
-    app.helpdeskRegionDbs!.set("uk", Promise.reject(new Error("Neon is down")));
+    const ukIsDown: RegionDbs = (region) => (region === "uk" ? Promise.reject(new Error("Neon is down")) : regionDbs(region));
+    await (await testDatabases({ main, regionDbs: ukIsDown, servers: { eu } })).asTheApps();
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const response = await call(`Bearer ${SECRET}`);
     error.mockRestore();

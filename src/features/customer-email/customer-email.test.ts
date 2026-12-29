@@ -2,14 +2,15 @@
 // it is given and can be told to fail.
 import { desc, eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteMainDb, type MainDb } from "@/db/client";
+import type { MainDb } from "@/db/client";
 import { customer, message, outgoingEmail, settings, ticket } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
+import type { WorkspaceDb } from "@/db/workspaces";
 import { getCustomer, suspendCustomer } from "@/features/customers/customers";
 import { liftSuspension } from "@/features/held-messages/held-messages";
 import { addCc, removeCc } from "@/features/tickets/ccs";
 import { addMessage, changeCustomer, createTicket, deleteTicket, getTicket, makeSampleTicket, type StaffMember } from "@/features/tickets/tickets";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
+import { testDatabases } from "@/test/databases";
 import { testFiles } from "@/test/files";
 import { makeWorkspace } from "@/test/workspaces";
 import { emailsToday, recordAgain, send } from "./customer-email";
@@ -29,14 +30,14 @@ const usedToday = async (now?: Date, db = acme) => (await emailsToday(db, now)).
 
 // Starting databases is the slow part, so they are opened once and the workspace is emptied before each test.
 beforeAll(async () => {
-  main = await createPgliteMainDb("memory://");
-  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [
+  const dbs = await testDatabases();
+  ({ main } = dbs);
+  acme = await makeWorkspace(dbs, { id: "w-acme", name: "Acme", slug: "acme" }, [
     { id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" },
     { id: "u-ben", name: "Ben Ode", email: "ben@example.com", firstName: "Ben", surname: "Ode" },
   ]);
-  await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
-  openBolt = () => workspaces.open("w-bolt");
+  await makeWorkspace(dbs, { id: "w-bolt", name: "Bolt", slug: "bolt" });
+  openBolt = () => dbs.workspaces.open("w-bolt");
 });
 
 beforeEach(async () => {

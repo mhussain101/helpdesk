@@ -3,15 +3,15 @@
 import { getTableName, is, sql } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
 import { beforeEach, expect, it, vi } from "vitest";
-import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
+import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import * as mainSchema from "@/db/main-schema";
 import * as list from "@/db/workspace-list";
 import { unfinishedSignUp, verifiedStaffEmail } from "@/db/schema";
-import { createWorkspaceDirectory, databaseNameFor, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
+import { databaseNameFor, type WorkspaceDirectory } from "@/db/workspaces";
 import { changeSubdomain } from "@/features/settings/change-subdomain";
 import { createAuth } from "@/lib/auth";
 import type { Mail, Mailer } from "@/lib/mailer";
-import { memoryRegionDbs } from "@/test/region-dbs";
+import { testDatabases } from "@/test/databases";
 import { signIn } from "./sign-in";
 import { signUpOwner } from "./sign-up";
 import { sendSubdomainReminder } from "./subdomain-reminder";
@@ -32,10 +32,8 @@ const mailer: Mailer = {
 
 beforeEach(async () => {
   mails = [];
-  regionDbs = memoryRegionDbs();
+  ({ main, regionDbs, workspaces } = await testDatabases({ regions: ["eu", "uk"] }));
   db = await regionDbs("uk");
-  main = await createPgliteMainDb("memory://");
-  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer(), uk: memoryServer() } });
 });
 
 const email = "priya@example.com";

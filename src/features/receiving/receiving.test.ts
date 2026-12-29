@@ -2,10 +2,10 @@
 // what it is given.
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createPgliteMainDb, type MainDb } from "@/db/client";
+import type { MainDb, RegionDbs } from "@/db/client";
 import { customer, heldMessage, message, outgoingEmail, settings, ticket } from "@/db/workspace-schema";
 import * as list from "@/db/workspace-list";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { deleteExpiredHeldMessages, deleteHeldMessage, heldList, openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { search } from "@/features/search/search";
 import {
@@ -21,14 +21,14 @@ import {
 } from "@/features/tickets/tickets";
 import { send } from "@/features/customer-email/customer-email";
 import type { IncomingEmail } from "@/lib/mailer";
-import { memoryRegionDbs } from "@/test/region-dbs";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
+import { testDatabases } from "@/test/databases";
 import { makeWorkspace, moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { receiveEmail } from "./receiving";
 
 /** Asked only about a forwarding test (#203), of which there are none here. */
-const regionDbs = memoryRegionDbs();
+let regionDbs: RegionDbs;
 
 const files = testFiles("w-acme");
 
@@ -41,8 +41,7 @@ let by: TestSender;
 const start = new Date("2026-12-24T09:00:00Z");
 
 beforeAll(async () => {
-  main = await createPgliteMainDb("memory://");
-  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  ({ main, regionDbs, workspaces } = await testDatabases());
   // An unfinished sign-up, whose subdomain receives nothing.
   await list.hold(main, { id: "w-new", subdomain: "newco", region: "eu" });
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);

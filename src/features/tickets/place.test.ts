@@ -3,11 +3,11 @@
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createPgliteMainDb } from "@/db/client";
 import { customer, heldMessage, outgoingEmail, ticket } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
+import type { WorkspaceDb } from "@/db/workspaces";
 import { suspendCustomer } from "@/features/customers/customers";
 import { storeHeldFiles, storingFiles, type NewFile } from "@/features/files/incoming-files";
+import { testDatabases } from "@/test/databases";
 import { bytes, CONTENT, testFiles } from "@/test/files";
 import { makeWorkspace } from "@/test/workspaces";
 import { place, type EmailMessage, type Message, type MessageFiles } from "./place";
@@ -19,8 +19,7 @@ const now = new Date("2026-12-29T09:00:00Z");
 let acme: WorkspaceDb;
 
 beforeAll(async () => {
-  const main = await createPgliteMainDb("memory://");
-  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  const { main, workspaces } = await testDatabases();
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
 });
 beforeEach(async () => {

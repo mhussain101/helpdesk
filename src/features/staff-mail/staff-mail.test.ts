@@ -3,9 +3,9 @@
 // an email in, a ticket typed in, a held message let through, or a bounce.
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "@/db/client";
+import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { customer, heldMessage, outgoingEmail, ticket, user } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { receiveBounce } from "@/features/receiving/bounces";
 import { receiveEmail } from "@/features/receiving/receiving";
@@ -14,14 +14,14 @@ import { addMessage, changeTicket, createTicket, deleteTicket } from "@/features
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
 import { emailsToday, send } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
-import { memoryRegionDbs } from "@/test/region-dbs";
 import { emailsAre, testSender, type TestSender } from "@/test/customer-emails";
+import { testDatabases } from "@/test/databases";
 import { makeWorkspace, moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { sendTicketNews, type TicketNews } from "./staff-mail";
 
 /** Asked only about a forwarding test (#203), of which there are none here. */
-const regionDbs = memoryRegionDbs();
+let regionDbs: RegionDbs;
 
 const files = testFiles("w-acme");
 
@@ -40,9 +40,9 @@ const priya = { staffId: "u-priya", role: "owner", staff };
 const everyone = ["aisha@example.com", "priya@example.com", "sam@example.com"];
 
 beforeAll(async () => {
-  regionDb = await createPgliteDb("memory://");
-  main = await createPgliteMainDb("memory://");
-  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  const dbs = await testDatabases();
+  ({ main, regionDbs, workspaces } = dbs);
+  regionDb = await dbs.regionDbs("eu");
   acme = await makeWorkspace(
     { main, workspaces },
     { id: "w-acme", name: "Acme", slug: "acme" },

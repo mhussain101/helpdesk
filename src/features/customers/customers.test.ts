@@ -1,9 +1,9 @@
 // Customers (#82, baseline §1d, §1j) against real Postgres: PGlite in memory for the main database and for each
 // workspace's own database, as the app makes them (ADR-0002). No mocks.
 import { beforeEach, describe, expect, it } from "vitest";
-import { createPgliteMainDb, type MainDb } from "@/db/client";
 import { customer } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
+import type { WorkspaceDb } from "@/db/workspaces";
+import { testDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { addCustomer, customerList, customerName, customerSince, customersHref, getCustomer, customerForm, customerTime, PAGE_SIZE, saveCustomer, suspendCustomer } from "./customers";
@@ -12,15 +12,13 @@ import { suspensionLifted } from "./suspension-lifted";
 
 const files = testFiles("w-acme");
 
-let main: MainDb;
 let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
 
 beforeEach(async () => {
-  main = await createPgliteMainDb("memory://");
-  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" });
-  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
+  const dbs = await testDatabases();
+  acme = await makeWorkspace(dbs, { id: "w-acme", name: "Acme", slug: "acme" });
+  bolt = await makeWorkspace(dbs, { id: "w-bolt", name: "Bolt", slug: "bolt" });
 });
 
 const blank = { email: "", name: "Priya Shah", country: "GB", number: "" };

@@ -4,9 +4,9 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
+import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { fileMailer, type Mailer } from "@/lib/mailer";
-import { memoryRegionDbs } from "@/test/region-dbs";
+import { testDatabases } from "@/test/databases";
 import { newestSignUpEmails, recordSignUpBounce } from "./bounced-email";
 import { changeEmail, resendFromHoldingPage } from "./change-email";
 import { signUpOwner } from "./sign-up";
@@ -25,8 +25,7 @@ const email = "priya@example.com";
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
-  regionDbs = memoryRegionDbs();
-  main = await createPgliteMainDb("memory://");
+  ({ main, regionDbs } = await testDatabases());
   files = fileMailer(await mkdtemp(path.join(tmpdir(), "mail-")));
   sent = [];
 });

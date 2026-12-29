@@ -1,10 +1,11 @@
 // The CCs of a ticket (#192, TKT-05, baseline §1k, §1l) against real Postgres: PGlite in memory.
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createPgliteMainDb, type MainDb } from "@/db/client";
+import type { MainDb } from "@/db/client";
 import { customer, outgoingEmail, ticketCc } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
+import type { WorkspaceDb } from "@/db/workspaces";
 import { suspendCustomer } from "@/features/customers/customers";
+import { testDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { addCc, removeCc } from "./ccs";
 import { addMessage, canStayAsCc, changeCustomer, createTicket, customerTickets, deleteTicket, getTicket, makeSampleTicket, otherTickets, type ChosenCustomer } from "./tickets";
@@ -16,10 +17,10 @@ let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
 
 beforeAll(async () => {
-  main = await createPgliteMainDb("memory://");
-  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
-  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
+  const dbs = await testDatabases();
+  ({ main } = dbs);
+  acme = await makeWorkspace(dbs, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
+  bolt = await makeWorkspace(dbs, { id: "w-bolt", name: "Bolt", slug: "bolt" });
 });
 
 beforeEach(async () => {

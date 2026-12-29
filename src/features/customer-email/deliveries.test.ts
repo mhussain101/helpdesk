@@ -2,10 +2,11 @@
 // email and gives each its own ID.
 import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createPgliteMainDb, type MainDb } from "@/db/client";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import type { MainDb } from "@/db/client";
+import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
 import { testSender, type TestSender } from "@/test/customer-emails";
+import { testDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { reopenItsTicket } from "@/features/receiving/bounces";
 import { recordOutcome, recordReceipt, send, type Delivery } from "./customer-email";
@@ -17,8 +18,7 @@ let bolt: WorkspaceDb;
 let by: TestSender;
 
 beforeAll(async () => {
-  main = await createPgliteMainDb("memory://");
-  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  ({ main, workspaces } = await testDatabases());
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
   bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-priya", name: "Bo Lt", email: "bo@example.com" }]);
 });

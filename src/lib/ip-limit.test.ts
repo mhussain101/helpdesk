@@ -1,9 +1,10 @@
 // The one counter behind every "at most N from one IP address in a window" (#309), on a real in-memory database: a region
 // table, which is counted after the check, and the main database's, whose column for the address has another name.
 import { beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "@/db/client";
+import type { RegionDb } from "@/db/client";
 import { reminderPressByIp } from "@/db/main-schema";
 import { signInFailureByIp } from "@/db/schema";
+import { testDatabases } from "@/test/databases";
 import { ipLimit } from "./ip-limit";
 
 const HOME = "192.0.2.1";
@@ -16,7 +17,7 @@ const limit = ipLimit(signInFailureByIp, { countColumn: "failures", atMost: 3, w
 
 let db: RegionDb;
 beforeEach(async () => {
-  db = await createPgliteDb("memory://");
+  db = await (await testDatabases()).regionDbs("eu");
 });
 
 const rows = () => db.select().from(signInFailureByIp).orderBy(signInFailureByIp.ip);
@@ -90,7 +91,7 @@ describe("what is kept", () => {
 });
 
 it("works on the main database's table too, where the address's column has another name", async () => {
-  const main: MainDb = await createPgliteMainDb("memory://");
+  const { main } = await testDatabases();
   const presses = ipLimit(reminderPressByIp, { countColumn: "presses", atMost: 1, withinMs: MINUTE });
   expect(await presses.count(main, "scrambled", START)).toBe(true);
   expect(await presses.isUsedUp(main, "scrambled", START)).toBe(true);

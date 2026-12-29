@@ -3,14 +3,14 @@
 // region, and each workspace's own on its region's server.
 import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
+import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import * as list from "@/db/workspace-list";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
+import type { WorkspaceDirectory } from "@/db/workspaces";
 import { countSend } from "@/features/web-form/ip-limit";
 import { findPublicWorkspace } from "@/features/workspaces/workspaces";
 import type { Mail, Mailer } from "@/lib/mailer";
 import { REGIONS, type Region } from "@/lib/regions";
-import { memoryRegionDbs } from "@/test/region-dbs";
+import { testDatabases } from "@/test/databases";
 import { verifiedOwner } from "@/test/workspaces";
 import { testFileStore } from "@/test/files";
 import { changeEmail, resendFromHoldingPage } from "./change-email";
@@ -53,9 +53,7 @@ beforeEach(async () => {
   vi.stubEnv("BETTER_AUTH_URL", "https://chatnow.help");
   vi.stubEnv("VERCEL_ENV", "");
   mails = [];
-  regionDbs = memoryRegionDbs();
-  main = await createPgliteMainDb("memory://");
-  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer(), uk: memoryServer(), us: memoryServer() } });
+  ({ main, regionDbs, workspaces } = await testDatabases({ regions: ["eu", "uk", "us"] }));
 });
 afterEach(() => {
   const added = REGIONS.indexOf(third);

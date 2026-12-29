@@ -1,20 +1,20 @@
 // Mark as spam and its Undo (#187, baseline §1l) against real Postgres: PGlite in memory.
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteMainDb, type MainDb } from "@/db/client";
+import type { MainDb, RegionDbs } from "@/db/client";
 import { customer, ticket } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { suspendCustomer } from "@/features/customers/customers";
 import { heldList, liftSuspension } from "@/features/held-messages/held-messages";
 import { receiveEmail } from "@/features/receiving/receiving";
-import { memoryRegionDbs } from "@/test/region-dbs";
+import { testDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { markAsSpam, undoDelete } from "./spam";
 import { changeCustomer, changeTicket, createTicket, deletedTicket, deleteTicket, getTicket, inboxList, makeSampleTicket, restoreTicket } from "./tickets";
 
 /** Asked only about a forwarding test (#203), of which there are none here. */
-const regionDbs = memoryRegionDbs();
+let regionDbs: RegionDbs;
 
 const files = testFiles("w-acme");
 
@@ -28,8 +28,7 @@ let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
 
 beforeAll(async () => {
-  main = await createPgliteMainDb("memory://");
-  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  ({ main, regionDbs, workspaces } = await testDatabases());
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
   bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
 });

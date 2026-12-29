@@ -4,14 +4,15 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "@/db/client";
+import type { MainDb, RegionDb } from "@/db/client";
 import { heldFile, heldMessage, ticket } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
+import type { WorkspaceDb } from "@/db/workspaces";
 import { suspendCustomer } from "@/features/customers/customers";
 import { deleteExpiredHeldMessages, deleteHeldMessage, liftSuspension, openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { getTicket } from "@/features/tickets/tickets";
 import type { Mail } from "@/lib/mailer";
+import { testDatabases } from "@/test/databases";
 import { bytes, CONTENT, post, realHeic, testFiles } from "@/test/files";
 import { testSender, type TestSender } from "@/test/customer-emails";
 import { makeWorkspace } from "@/test/workspaces";
@@ -35,10 +36,10 @@ let checked: number;
 let deps: RequestDeps;
 
 beforeAll(async () => {
-  regionDb = await createPgliteDb("memory://");
-  main = await createPgliteMainDb("memory://");
-  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com", ticketEmails: true }]);
+  const dbs = await testDatabases();
+  ({ main } = dbs);
+  regionDb = await dbs.regionDbs("eu");
+  acme = await makeWorkspace(dbs, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com", ticketEmails: true }]);
 });
 
 beforeEach(async () => {

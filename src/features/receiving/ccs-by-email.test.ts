@@ -2,9 +2,9 @@
 // that records what it is given.
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createPgliteMainDb, type MainDb } from "@/db/client";
+import type { MainDb, RegionDbs } from "@/db/client";
 import { customer, ticket, user } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { suspendCustomer } from "@/features/customers/customers";
 import { heldList, liftSuspension, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
@@ -12,14 +12,14 @@ import { addCc, removeCc } from "@/features/tickets/ccs";
 import { addMessage, changeCustomer, changeTicket, getTicket, makeSampleTicket } from "@/features/tickets/tickets";
 import { send } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Person } from "@/lib/mailer";
-import { memoryRegionDbs } from "@/test/region-dbs";
 import { testSender, type TestSender } from "@/test/customer-emails";
+import { testDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { receiveEmail } from "./receiving";
 
 /** Asked only about a forwarding test (#203), of which there are none here. */
-const regionDbs = memoryRegionDbs();
+let regionDbs: RegionDbs;
 
 const files = testFiles("w-acme");
 
@@ -32,8 +32,7 @@ let acme: WorkspaceDb;
 let by: TestSender;
 
 beforeAll(async () => {
-  main = await createPgliteMainDb("memory://");
-  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  ({ main, regionDbs, workspaces } = await testDatabases());
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
 });
 

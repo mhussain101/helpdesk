@@ -2,15 +2,16 @@
 // is given: attachments up to 20 MB together, links over that, and what a link does for whoever has it.
 import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteMainDb } from "@/db/client";
+import type { MainDb } from "@/db/client";
 import { outgoingEmail, settings, ticketFile } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
+import type { WorkspaceDb } from "@/db/workspaces";
 import { liftSuspension } from "@/features/held-messages/held-messages";
 import { suspendCustomer } from "@/features/customers/customers";
 import { addCc } from "@/features/tickets/ccs";
 import { addMessage, createTicket, deleteTicket, getTicket, restoreTicket, workspaceStaff } from "@/features/tickets/tickets";
 import { recordAgain, send } from "@/features/customer-email/customer-email";
 import { readLocalFile } from "@/lib/local-file-store";
+import { testDatabases } from "@/test/databases";
 import { bytes, CONTENT, testFiles, upload, type TestFiles } from "@/test/files";
 import { testSender, type TestSender } from "@/test/customer-emails";
 import { makeWorkspace } from "@/test/workspaces";
@@ -21,17 +22,17 @@ const DAY = 24 * 60 * 60 * 1000;
 const SENT = new Date("2026-12-26T09:14:00Z");
 const owner = { staffId: "u-aisha", role: "owner" };
 
-let main: Awaited<ReturnType<typeof createPgliteMainDb>>;
+let main: MainDb;
 let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
 let files: TestFiles;
 let by: TestSender;
 
 beforeAll(async () => {
-  main = await createPgliteMainDb("memory://");
-  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" }]);
-  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
+  const dbs = await testDatabases();
+  ({ main } = dbs);
+  acme = await makeWorkspace(dbs, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" }]);
+  bolt = await makeWorkspace(dbs, { id: "w-bolt", name: "Bolt", slug: "bolt" });
 });
 
 beforeEach(async () => {

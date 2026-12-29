@@ -2,15 +2,16 @@
 // records what it is given and can be told to be down.
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "@/db/client";
+import type { MainDb, RegionDb } from "@/db/client";
 import { webFormSendByIp } from "@/db/schema";
 import { customer, heldMessage, outgoingEmail, settings, ticket } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { addCustomer } from "@/features/customers/customers";
 import { addMessage, changeCustomer, eraseDeletedTickets, deleteTicket, getTicket, sampleToReply } from "@/features/tickets/tickets";
 import { emailsToday, send as sendEmail } from "@/features/customer-email/customer-email";
 import type { Mail } from "@/lib/mailer";
 import { emailsAre, emailsIn, testSender, type TestSender } from "@/test/customer-emails";
+import { testDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import type { BotCheckResult } from "./bot-check";
@@ -35,9 +36,9 @@ let botCheck: BotCheckResult;
 let checked: string[];
 
 beforeAll(async () => {
-  regionDb = await createPgliteDb("memory://");
-  main = await createPgliteMainDb("memory://");
-  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  const dbs = await testDatabases();
+  ({ main, workspaces } = dbs);
+  regionDb = await dbs.regionDbs("eu");
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [
     { id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" },
   ]);

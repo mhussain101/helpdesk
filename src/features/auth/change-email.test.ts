@@ -6,16 +6,16 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
+import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { unfinishedSignUp, verifiedStaffEmail } from "@/db/schema";
 import { user as staffLogin } from "@/db/workspace-schema";
 import * as list from "@/db/workspace-list";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
+import type { WorkspaceDirectory } from "@/db/workspaces";
 import { settingsOf } from "@/features/workspaces/workspaces";
 import { createAuth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
-import { memoryRegionDbs } from "@/test/region-dbs";
+import { testDatabases, type MemoryServer } from "@/test/databases";
 import { changeEmail, changeEmailOffer, resendFromHoldingPage } from "./change-email";
 import { signUpOwner, type SignUpInput } from "./sign-up";
 import { getResendStatus } from "./verification-email";
@@ -26,7 +26,7 @@ let regionDbs: RegionDbs;
 /** The EU's region database, where these sign-ups are. */
 let db: RegionDb;
 let main: MainDb;
-let uk: ReturnType<typeof memoryServer>;
+let uk: MemoryServer;
 let workspaces: WorkspaceDirectory;
 let mailer: Mailer;
 let emailDir: string;
@@ -39,13 +39,12 @@ const HOUR = 60 * MINUTE;
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
-  regionDbs = memoryRegionDbs();
+  const dbs = await testDatabases({ regions: ["eu", "uk"] });
+  ({ main, regionDbs, workspaces } = dbs);
+  uk = dbs.servers.uk;
   db = await regionDbs("eu");
-  main = await createPgliteMainDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
-  uk = memoryServer();
-  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer(), uk } });
 });
 afterEach(() => vi.useRealTimers());
 

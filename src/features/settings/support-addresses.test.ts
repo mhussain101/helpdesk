@@ -2,18 +2,18 @@
 // EU, each with its own database, and a mail service that records what it is given.
 import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteMainDb, type MainDb, type RegionDbs } from "@/db/client";
+import type { MainDb, RegionDbs } from "@/db/client";
 import { provenSupportAddress } from "@/db/schema";
 import { customer, forwardingTest, heldMessage, message, settings, supportAddress, ticket } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { receiveEmail } from "@/features/receiving/receiving";
 import { addCc, removeCc } from "@/features/tickets/ccs";
 import { getTicket } from "@/features/tickets/tickets";
 import { emailsToday } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
+import { testDatabases } from "@/test/databases";
 import { testFiles } from "@/test/files";
-import { memoryRegionDbs } from "@/test/region-dbs";
 import { makeWorkspace, moveTo } from "@/test/workspaces";
 import { googleConfirmationEmail } from "./google-confirmation";
 import { addSupportAddress, forgetOldForwardingTests, receiveForwardingTest, removeSupportAddress, sendForwardingTest, supportAddresses } from "./support-addresses";
@@ -40,11 +40,9 @@ const mailer: Mailer = {
 };
 
 beforeAll(async () => {
-  main = await createPgliteMainDb("memory://");
-  regionDbs = memoryRegionDbs();
+  ({ main, regionDbs, workspaces } = await testDatabases({ regions: ["eu", "uk"] }));
   // Opened here, as one first opened in a test is closed after it.
   await Promise.all([regionDbs("eu"), regionDbs("uk")]);
-  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer(), uk: memoryServer() } });
   acmeDb = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme-old", dataRegion: "uk" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
   boltDb = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt", dataRegion: "eu" });
   await moveTo(main, "w-acme", "acme", noon);

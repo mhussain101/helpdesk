@@ -35,7 +35,7 @@ Neon. Pages in `src/app` stay thin; a feature's logic, server actions and tests 
 ## Rules
 
 - Every ticket is a vertical slice: the table, logic and screen a user needs, and nothing for later tickets.
-- Test-first (`/tdd`), on a real database: `createPgliteDb("memory://")`. Don't mock the database.
+- Test-first (`/tdd`), on a real database: `testDatabases()` (`src/test/databases.ts`). Don't mock the database.
 - Each slice adds or extends one Playwright test in its feature's `e2e/<feature>.spec.ts`, tagged `@TC-<issue>-<nn>`, and
   its script in `docs/test-scripts/`. No test may need another to run first. A PR that changes a covered behaviour
   updates that script.
