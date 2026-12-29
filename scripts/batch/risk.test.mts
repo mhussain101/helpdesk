@@ -13,7 +13,6 @@ describe("riskOf", () => {
     "src/components/deleted-ticket.tsx",
     "src/features/files/file-rules.ts",
     "src/features/auth/daily-cleanup.test.ts",
-    "src/test/workspaces.ts",
     "src/db/workspace-schema.ts",
     "drizzle/meta/_journal.json",
     "e2e/tickets.spec.ts",
@@ -48,6 +47,10 @@ describe("riskOf", () => {
     ["CI and automation", ".github/workflows/ci.yml"],
     ["CI and automation", "scripts/batch/risk.mts"],
     ["CI and automation", "vitest.config.mts"],
+    ["CI and automation", "src/test/database-snapshots.ts"],
+    ["CI and automation", "src/db/migration-safety.ts"],
+    ["CI and automation", "src/db/migration-safety.test.ts"],
+    ["Dependencies", ".npmrc"],
     ["CI and automation", ".claude/settings.json"],
     ["CI and automation", "CLAUDE.md"],
     ["CI and automation", "docs/HOW-WE-WORK.md"],
@@ -100,6 +103,15 @@ describe("riskOf", () => {
     expect(pack('+    "left-pad": "^1.0.0",')).toEqual(["Dependencies: package.json"]);
     expect(pack('-    "zod": "^4.1.0"\n+    "zod": "github:someone/zod"')).toEqual(["Dependencies: package.json"]);
     expect(pack('-    "lint": "eslint"\n+    "lint": "true"')).toEqual(["Dependencies: package.json"]);
+  });
+
+  it("calls a lock file high when it changes alone, takes a package from elsewhere, or can't be read", () => {
+    const update = changed("package.json", '@@ -1 +1 @@\n-    "zod": "^4.1.0",\n+    "zod": "^4.2.0",');
+    const lock = (host: string) => changed("package-lock.json", `@@ -1 +1 @@\n-      "resolved": "https://registry.npmjs.org/zod/-/zod-4.1.0.tgz",\n+      "resolved": "https://${host}/zod/-/zod-4.2.0.tgz",`);
+    expect(riskOf([update, lock("registry.npmjs.org")]).level).toBe("low");
+    expect(riskOf([lock("registry.npmjs.org")]).reasons).toEqual(["Dependencies: package-lock.json"]);
+    expect(riskOf([update, lock("registry.npmjs.org.example.com")]).reasons).toEqual(["Dependencies: package-lock.json"]);
+    expect(riskOf([update, { path: "package-lock.json", changes: 9000 }]).level).toBe("high");
   });
 
   it("looks at where a moved file came from", () => {

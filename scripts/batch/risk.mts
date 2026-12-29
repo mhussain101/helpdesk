@@ -19,13 +19,17 @@ const paths: [reason: string, path: RegExp][] = [
   ["Workspace separation", /^src\/features\/(workspaces|tenancy)\/|^src\/features\/settings\/change-subdomain\.|^src\/(proxy|lib\/regions|db\/client|db\/workspaces)\./],
   ["Who can open a file", /^src\/app\/(files|api\/file-store)\/(.*\/)?route\.ts$|^src\/features\/files\/files\.|^src\/lib\/[a-z-]*file-store\./],
   ["Automatic clean-up", /^src\/app\/api\/cron\/|^src\/.*(cleanup|retention)/],
+  ["Dependencies", /^\.npmrc$/],
   ["Money", /^src\/.*(billing|payment|pricing|checkout|invoice|subscription|stripe)/],
   ["CI and automation", /^\.github\/|^scripts\/|^\.claude\/|^(playwright|vitest|eslint)\.config\.|^(tsconfig|vercel)\.json$/],
+  // What every test runs on, and the check that a migration is safe.
+  ["CI and automation", /^src\/test\/|^src\/db\/migration-safety\./],
   ["CI and automation", /^(CLAUDE|AGENTS)\.md$|^docs\/(HOW-WE-WORK|agents\/batches)\.md$/],
 ];
 
 const isMigration = (path: string) => /^drizzle[^/]*\/.*\.sql$/.test(path);
-const isTest = (path: string) => /^src\/(test\/|.*\.test\.tsx?$)/.test(path);
+/** A feature's own test, which is low wherever it sits. */
+const isTest = (path: string) => /^src\/.*\.test\.tsx?$/.test(path) && !/^src\/(test\/|db\/migration-safety\.)/.test(path);
 
 /** The level the files give, and every reason for high with the first file behind it. */
 export function riskOf(files: ChangedFile[]): { level: Risk; reasons: string[] } {
@@ -38,11 +42,13 @@ export function riskOf(files: ChangedFile[]): { level: Risk; reasons: string[] }
     }
     if (isTest(file.path)) continue;
 
-    const read = isMigration(file.path) || file.path === "package.json" || file.path.startsWith("src/");
+    const read = isMigration(file.path) || /^package(-lock)?\.json$/.test(file.path) || file.path.startsWith("src/");
     if (read && file.patch === undefined && file.changes) note("Too big for GitHub to show", file.path);
     const patch = file.patch ?? "";
     if ([file.path, file.previousPath].some((path) => path && isMigration(path)) && (file.previousPath || !onlyAdds(patch))) note("Existing data", file.path);
     if (file.path === "package.json" && !onlyUpdates(patch)) note("Dependencies", file.path);
+    // Packages that change without package.json saying so, or that come from somewhere else.
+    if (file.path === "package-lock.json" && (!files.some(({ path }) => path === "package.json") || elsewhere(patch))) note("Dependencies", file.path);
     // A page or action that no longer asks whose workspace it is.
     if (file.path.startsWith("src/") && /^-.*\brequire(Public)?Workspace\(/m.test(patch)) note("Workspace separation", file.path);
   }
@@ -93,3 +99,6 @@ function onlyUpdates(patch: string): boolean {
   const [before, after] = [names("-"), names("+")];
   return ![...before, ...after].includes(undefined) && after.every((name) => before.includes(name));
 }
+
+/** Whether the lock file now takes a package from anywhere but npm's own registry. */
+const elsewhere = (patch: string) => linesOf(patch, "+").some((line) => /^\s*"resolved":/.test(line) && !/"resolved": "https:\/\/registry\.npmjs\.org\//.test(line));

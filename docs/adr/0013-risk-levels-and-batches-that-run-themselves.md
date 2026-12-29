@@ -26,7 +26,7 @@ script, so a PR can't loosen its own rules. Claude or the owner can raise a leve
 
 Shortened by the owner on 29 Dec 2026. The first list also had any database change, deletion, privacy, every product rule and
 runbook, and marked 39 of the last 40 ticket PRs high. On the same 40 this one
-marks 29, of which 11 only touch CI and the automation.
+marks 31, of which 13 only touch CI, what the tests run on, and the automation.
 
 **The review must say pass.** A clear pass for the newest commit is needed. No verdict, an error or an open finding
 blocks the merge: 17 merged PRs in the 100 had a green review check and no verdict at all.
