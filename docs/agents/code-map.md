@@ -5,7 +5,7 @@ Read this before changing the database, sign-in, workspaces or files.
 - Three schemas (ADR-0002, ADR-0010), each with its own migrations: after changing one, run its command and commit the new file.
   `src/db/main-schema.ts`: the **main database** in London (the workspace list, old subdomains, one limit count): never a
   person's name, email or readable IP address. `npm run db:generate:main`, `drizzle-main/`.
-  `src/db/schema.ts`: a **region database** in each data region (its unfinished sign-ups, verified staff emails, limit counts;
+  `src/db/schema.ts`: a **region database** in each data region (its unfinished sign-ups, verified staff emails, tested support addresses, limit counts;
   no staff login). `npm run db:generate`, `drizzle/`.
   `src/db/workspace-schema.ts`: each **workspace database** (its name and settings, staff logins and sessions, customers,
   tickets, messages, history). `npm run db:generate:workspace`, `drizzle-workspace/`.

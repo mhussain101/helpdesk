@@ -15,9 +15,13 @@ import { addMessage, changeTicket, createTicket, deleteTicket } from "@/features
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
 import { emailsUsedToday, sendReply } from "@/features/workspace-mail/workspace-mail";
 import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
+import { memoryRegionDbs } from "@/test/region-dbs";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { sendTicketNews, type TicketNews } from "./staff-mail";
+
+/** Asked only about a forwarding test (#203), of which there are none here. */
+const regionDbs = memoryRegionDbs();
 
 const files = testFiles("w-acme");
 
@@ -95,7 +99,7 @@ const to = (sent: Mail[]) => sent.map((mail) => mail.to);
 let count = 0;
 async function emailIn(values: Partial<IncomingEmail> = {}) {
   const [received] = await receiveEmail(
-    { main, workspaces, store: files.store },
+    { main, regionDbs, workspaces, store: files.store },
     {
       messageId: `<tom-${++count}@example.com>`,
       to: ["acme@mail.chatnow.help"],

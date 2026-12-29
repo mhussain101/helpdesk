@@ -12,10 +12,14 @@ import { claimReplyAgain, emailsUsedToday, sendReceipt, sendReply } from "@/feat
 import { heldList } from "@/features/held-messages/held-messages";
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
 import type { Mailer } from "@/lib/mailer";
+import { memoryRegionDbs } from "@/test/region-dbs";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { bounceLastReply, deliverLastReply, receiveBounce } from "./bounces";
 import { receiveEmail } from "./receiving";
+
+/** Asked only about a forwarding test (#203), of which there are none here. */
+const regionDbs = memoryRegionDbs();
 
 const files = testFiles("w-acme");
 
@@ -238,7 +242,7 @@ describe("an email that went by itself and couldn't be delivered", () => {
 
   it("is recorded and shows nowhere: a receipt", async () => {
     const email = { messageId: "<1@example.com>", to: ["acme@mail.chatnow.help"], from: { name: "Tom Baker", address: "tom@example.com" }, subject: "Where is my parcel", text: "Hello", html: "", answers: [], automatic: null, toList: [], ccList: [], files: [], verdict: null };
-    const [{ workspace, receipt }] = await receiveEmail({ main, workspaces, store: files.store }, email);
+    const [{ workspace, receipt }] = await receiveEmail({ main, regionDbs, workspaces, store: files.store }, email);
     await sendReceipt({ db: acme, workspace, mailer }, receipt!);
     const [{ id }] = (await inboxList(acme, priya.staff)).rows;
     await setStatus(id, "solved");

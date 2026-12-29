@@ -21,9 +21,13 @@ import {
 } from "@/features/tickets/tickets";
 import { sendReceipt, sendReply } from "@/features/workspace-mail/workspace-mail";
 import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
+import { memoryRegionDbs } from "@/test/region-dbs";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { receiveEmail } from "./receiving";
+
+/** Asked only about a forwarding test (#203), of which there are none here. */
+const regionDbs = memoryRegionDbs();
 
 const files = testFiles("w-acme");
 
@@ -74,7 +78,7 @@ const fromTom = (values: Partial<IncomingEmail> = {}): IncomingEmail => ({
 
 /** The mail service delivers it: it is received, then its receipt is sent, as the webhook does. */
 async function receive(values: Partial<IncomingEmail> = {}, now = start) {
-  const received = await receiveEmail({ main, workspaces, store: files.store }, fromTom(values), now);
+  const received = await receiveEmail({ main, regionDbs, workspaces, store: files.store }, fromTom(values), now);
   for (const { db, workspace, receipt } of received) if (receipt) await sendReceipt({ db, workspace, mailer, pause: async () => {} }, receipt);
   return received;
 }

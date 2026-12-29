@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { getRegionDb } from "@/db/client";
 import { bounceSignUpEmails } from "@/features/auth/bounced-email";
 import { HELD_REASON_LABELS } from "@/features/held-messages/held-messages";
-import { bounceLastReplyNow, deliverLastReplyNow, lastEmailNow, receiveNow } from "@/features/receiving/receive-now";
+import { bounceLastReplyNow, deliverLastReplyNow, forwardTestNow, lastEmailNow, receiveNow } from "@/features/receiving/receive-now";
 import { builtInAddress, escapeHtml } from "@/features/workspace-mail/workspace-mail";
 import { automaticKind } from "@/lib/automatic-mail";
 import { parseSender } from "@/lib/email-address";
@@ -11,8 +11,10 @@ import type { Verdict } from "@/lib/mailer";
 import { REGIONS } from "@/lib/regions";
 
 // The test page (#148): sends an email in without the mail service, which only calls production. What it sends is
-// handled exactly as a real email, receipt and all. Its other forms deliver a reply (#250), or bounce it (#151) or a sign-up email (#274), as the service would. Locally and on previews only: "not found" on the live site. It is a
-// tool for us, not a screen of the product, so it is one plain page of HTML.
+// handled exactly as a real email, receipt and all. Its other forms deliver a reply (#250), or bounce it (#151) or a sign-up
+// email (#274), as the service would, and forward a support address's test email in (#203), as the business's own email
+// provider would. Locally and on previews only: "not found" on the live site. It is a tool for us, not a screen of the
+// product, so it is one plain page of HTML.
 
 /** Off unless this is surely not the live site. */
 const isOn = (env = process.env) => !env.VERCEL || env.VERCEL_ENV === "preview";
@@ -20,8 +22,8 @@ const notFound = () => new Response("Not found", { status: 404 });
 
 type Fields = { from: string; to: string; cc: string; subject: string; message: string; messageId: string; inReplyTo: string; kind: string };
 
-/** The other forms': a workspace's address, the ticket whose last reply is delivered, or bounces, and who it bounces for (#192). */
-type OutcomeFields = { deliverAddress: string; deliverTicket: string; bounceAddress: string; bounceTicket: string; bounceFor: string; signUpEmail: string };
+/** The other forms': a workspace's address, the ticket whose last reply is delivered, or bounces, and who it bounces for (#192), or the support address whose test is forwarded (#203). */
+type OutcomeFields = { deliverAddress: string; deliverTicket: string; bounceAddress: string; bounceTicket: string; bounceFor: string; signUpEmail: string; forwardAddress: string; forwardFrom: string };
 
 /** The kinds of email it can send (#150), each with what marks a real one: a header, or the mail service's verdict (#189). */
 const KINDS: { value: string; label: string; headers?: Record<string, string>; verdict?: Verdict }[] = [
@@ -42,7 +44,7 @@ export async function GET() {
 /** What the forms start with, and their help names. */
 const exampleAddress = () => builtInAddress({ slug: "acme", region: REGIONS[0].code });
 
-const noOutcome = (): OutcomeFields => ({ deliverAddress: exampleAddress(), deliverTicket: "", bounceAddress: exampleAddress(), bounceTicket: "", bounceFor: "", signUpEmail: "" });
+const noOutcome = (): OutcomeFields => ({ deliverAddress: exampleAddress(), deliverTicket: "", bounceAddress: exampleAddress(), bounceTicket: "", bounceFor: "", signUpEmail: "", forwardAddress: exampleAddress(), forwardFrom: "" });
 
 const newEmail = (): Fields => ({
   from: "Tom Baker <tom@example.com>",
@@ -86,12 +88,22 @@ async function bounceSignUp(form: FormData): Promise<Response> {
   return page(newEmail(), [outcome], { ...noOutcome(), signUpEmail: email });
 }
 
+async function forward(form: FormData): Promise<Response> {
+  const [address, supportAddress] = ["forwardAddress", "forwardFrom"].map((name) => String(form.get(name) ?? "").trim());
+  const workspace = await forwardTestNow(address, supportAddress.toLowerCase());
+  const outcome = workspace
+    ? `The test email to ${supportAddress} was forwarded to ${workspace}.`
+    : "Nothing forwarded: that workspace has sent no test email to that address.";
+  return page(newEmail(), [outcome], { ...noOutcome(), forwardAddress: address, forwardFrom: supportAddress });
+}
+
 export async function POST(request: Request) {
   if (!isOn()) return notFound();
   const form = await request.formData();
   if (form.has("deliverTicket")) return deliver(form);
   if (form.has("bounceTicket")) return bounce(form);
   if (form.has("signUpEmail")) return bounceSignUp(form);
+  if (form.has("forwardFrom")) return forward(form);
   const field = (name: keyof Fields) => String(form.get(name) ?? "");
   const fields: Fields = {
     from: field("from"),
@@ -199,6 +211,13 @@ ${input("bounceFor", "Address it can't be delivered to", "The customer's or a CC
 <form method="post" enctype="multipart/form-data">
 ${input("signUpEmail", "Email address of the sign-up")}
 <p><button>Bounce the sign-up email</button></p>
+</form>
+<h2>Forward a test email</h2>
+<p>Does what the business's own email provider does with the test email from Settings, Email: forwards it to the workspace.</p>
+<form method="post" enctype="multipart/form-data">
+${input("forwardAddress", "Workspace it is forwarded to", `Such as ${exampleAddress()}.`)}
+${input("forwardFrom", "Support address", "The one whose test email was sent, such as support@acme.com.")}
+<p><button>Forward</button></p>
 </form>
 </body>
 </html>`;

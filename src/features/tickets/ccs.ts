@@ -7,7 +7,7 @@ import { CCS_MAX, customer, ticket, ticketCc, ticketEvent } from "@/db/workspace
 import type { WorkspaceDb } from "@/db/workspaces";
 import { customerName, isId } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
-import { isOwnAddress, isStaffAddress } from "@/features/receiving/own-addresses";
+import { isOwnAddress, isStaffAddress, supportAddressesOf } from "@/features/receiving/own-addresses";
 import type { Person } from "@/lib/mailer";
 import { canHaveCcs, customerFor, customerWithEmail, emailInput, emailOf, fillName } from "./tickets";
 
@@ -55,7 +55,7 @@ export async function addCc(
   if (!isId(id)) return { ok: false, status: 404 };
   const email = parsed.data;
   const refused = (error: string) => ({ ok: false as const, error });
-  const own = await isOwnAddress(main, workspace, email);
+  const own = await isOwnAddress(main, workspace, await supportAddressesOf(db), email);
 
   return db.transaction(async (tx): Promise<AddCcResult> => {
     const found = await lockTicket(tx, id);
@@ -99,7 +99,7 @@ export async function removeCc(db: WorkspaceDb, by: { staffId: string }, id: str
  * Makes CCs of the people a customer's email copies in (#193), in the order given, with one history line: each a customer, new
  * if need be, and named by the email if they had no name. Not the ticket's customer, the sender, staff, the sample customer
  * or a suspended one, nor someone a staff member took off this ticket's CCs, or didn't keep as one when changing its customer (#194). Past CCS_MAX each other one gets a line, once per
- * ticket. sender: the address (in lower case) of the customer who wrote. copied: without the helpdesk's own addresses. Call it in the transaction that
+ * ticket. sender: the address (in lower case) of the customer who wrote. copied: without the helpdesk's built-in addresses; its support addresses (#203) are left out here. Call it in the transaction that
  * wrote their message.
  */
 export async function copyIn(tx: Pick<WorkspaceDb, "select" | "insert" | "update" | "$count">, ticketId: string, sender: string, copied: Person[]): Promise<void> {
@@ -116,12 +116,15 @@ export async function copyIn(tx: Pick<WorkspaceDb, "select" | "insert" | "update
   const removed = new Set(lines.flatMap((line) => (line.kind === "cc_removed" ? [line.to] : line.kind === "changed" ? [line.from] : [])));
   const named = new Set(lines.flatMap((line) => (line.kind === "cc_left_out" ? [line.from] : [])));
 
+  // One may have been added while the email was held.
+  const support = await supportAddressesOf(tx);
+
   const added: string[] = [];
   const leftOut: { address: string; name: string }[] = [];
   for (const { name, address } of copied) {
     // As in addCc: one address that the mail service can't send to would stop the whole reply, the customer's too.
     if (!emailInput.safeParse(address).success) continue;
-    if (isSampleCustomer(address) || (await isStaffAddress(tx, address))) continue;
+    if (support.has(address) || isSampleCustomer(address) || (await isStaffAddress(tx, address))) continue;
     const known = await customerWithEmail(tx, address);
     if (known && (known.suspendedAt || known.id === by || known.id === current.customerId || removed.has(known.id))) continue;
     const isCc = known !== null && ccs.has(known.id);

@@ -13,10 +13,14 @@ import { findPublicWorkspace } from "@/features/workspaces/workspaces";
 import { readWebhook } from "@/lib/mail-service";
 import type { Mail } from "@/lib/mailer";
 import { amazonCall, amazonNetwork, bounced, bounceTopicIn, received, sampleEmail } from "@/test/amazon";
+import { memoryRegionDbs } from "@/test/region-dbs";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { receiveBounce } from "./bounces";
 import { receiveEmail } from "./receiving";
+
+/** Asked only about a forwarding test (#203), of which there are none here. */
+const regionDbs = memoryRegionDbs();
 
 const files = testFiles("w-acme");
 
@@ -48,7 +52,7 @@ afterEach(async () => {
 async function comesIn(values: Parameters<typeof received>[0] = {}, raw = sampleEmail("gmail")) {
   const call = await readWebhook(amazonCall(received(values), { region: values.region }), amazonNetwork(raw).options);
   if (call.state !== "received") throw new Error(call.state);
-  return receiveEmail({ main, workspaces, store: files.store }, call.email);
+  return receiveEmail({ main, regionDbs, workspaces, store: files.store }, call.email);
 }
 const tickets = (db: WorkspaceDb) => db.select({ id: ticket.id, number: ticket.number, subject: ticket.subject, status: ticket.status }).from(ticket).orderBy(ticket.number);
 const UK = "uk.mail.chatnow.help";

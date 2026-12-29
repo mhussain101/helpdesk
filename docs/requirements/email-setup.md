@@ -14,7 +14,15 @@ from and what it replaced: `docs/requirements/archive/`.
   address. "Send test email" reports whether the forward arrived. [§1k]
 - **Which one a customer wrote to** is always recorded, and shown on the ticket's first message ("By email to
   billing@acme.com") only when the workspace has more than one support address. [§1l]
-- **Forwarding isn't tested again by itself** after it passed. "Send test email" stays available at any time. [§1l]
+- **When an address is taken**: an address belongs to a helpdesk once its forwarding test has passed there. Until then
+  another helpdesk may add it too, and the first to pass gets it: nobody can block an address that isn't theirs. The other
+  is told "Another helpdesk already uses that address" when it adds it or sends a test. [owner, 28 Dec 2026, #203]
+- **Forwarding isn't tested again by itself** after it passed. "Send test email" stays available, up to **20 test emails a
+  day per workspace** (UTC's day), apart from the limits on emails to customers; nothing more is sent to an address while
+  its test is being watched for, also if it is removed and added again. A record of each test is kept for 30 days. [§1l; owner, 28 Dec 2026, #203]
+- **What counts as a test**: an email with the code of a test that this helpdesk sent, while its record is kept. It makes no
+  ticket and isn't held, whoever it is from. Any other email with a code, such as a customer asking about another helpdesk's
+  test, is handled like any email. [owner, 29 Dec 2026, #203]
 - Mail sent from a support address is held as "From one of your own addresses". A support address can be at any
   provider, `gmail.com` included; only the reply address needs the own domain. [§1l]
 - "Send test email" watches for 2 minutes. A test that arrives later still passes. [§1l]
@@ -72,6 +80,9 @@ from and what it replaced: `docs/requirements/archive/`.
   acme@uk.mail.chatnow.help. Then press Send test email." Errors: "Enter a valid email address", "You've already added
   that address", "That's your helpdesk's own address", "Another helpdesk already uses that address", "You can add at
   most 5 support addresses. Remove one first." [§1l]
+- **The test email**, from ChatNow: subject "ChatNow forwarding test"; body "This is a test email from ChatNow to check that
+  support@acme.com forwards to your helpdesk. You don't need to do anything." then "Test code:" and the code. Past the day's
+  20: "You've sent 20 test emails today. You can send more tomorrow." [owner, 28 Dec 2026, #203]
 - **Google's code**, under its address: "Google sent a code to confirm forwarding from billing@acme.com: **482 913
   075**", then "Enter it in Gmail's forwarding settings, or open Google's confirmation link. Then send a test email.",
   "open Google's confirmation link" being the link. [§1l]

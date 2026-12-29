@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { after } from "next/server";
-import { getMainDb } from "@/db/client";
+import { getMainDb, getRegionDb } from "@/db/client";
 import { openSignIn } from "@/features/tenancy/open-sign-in";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import { staffWorkspaceHere } from "@/features/workspaces/staff-workspace";
@@ -12,6 +12,7 @@ import { getStaffAuth } from "@/lib/auth";
 import { createMailer } from "@/lib/mailer";
 import { changeSubdomain, newSubdomainError, sendSubdomainChanged, type ChangeSubdomainErrors } from "./change-subdomain";
 import { saveEmailSettings, type EmailSettingsErrors, type EmailSettingsValues } from "./email-settings";
+import { addSupportAddress, removeSupportAddress, sendForwardingTest, type Changed } from "./support-addresses";
 import { saveWorkspaceSettings, type SenderNameChange, type WorkspaceSettingsErrors, type WorkspaceSettingsValues } from "./workspace-settings";
 
 /** senderNameChange: nothing is saved yet, as the new name changes the sender name too: send it again with renameSender to agree (#153). */
@@ -50,6 +51,34 @@ export async function saveEmailSettingsAction(_prev: EmailSettingsState, formDat
   if (!result.ok) return { values, fieldErrors: result.fieldErrors, saved: false };
   refresh();
   return { values: result.saved, fieldErrors: {}, saved: true };
+}
+
+/** What a refused change to the support addresses says. None: it was made. */
+export type SupportAddressAnswer = { error?: string };
+
+/** Adds a support address (#203), then redraws the page, which lists it. */
+export async function addSupportAddressAction(address: string): Promise<SupportAddressAnswer> {
+  const inWorkspace = await requireWorkspace();
+  return answer(await addSupportAddress({ main: await getMainDb(), regionDbs: getRegionDb }, inWorkspace, String(address)));
+}
+
+/** Emails a support address its forwarding test (#203), then redraws the page, which watches for it. */
+export async function sendForwardingTestAction(id: string): Promise<SupportAddressAnswer> {
+  const inWorkspace = await requireWorkspace();
+  return answer(await sendForwardingTest({ regionDbs: getRegionDb, mailer: createMailer() }, inWorkspace, String(id)));
+}
+
+/** Takes a support address off (#203), then redraws the page. */
+export async function removeSupportAddressAction(id: string): Promise<void> {
+  const inWorkspace = await requireWorkspace();
+  if (!(await removeSupportAddress({ regionDbs: getRegionDb }, inWorkspace, String(id)))) notFound();
+  refresh();
+}
+
+function answer(result: Changed | null): SupportAddressAnswer {
+  if (!result) notFound();
+  refresh();
+  return result.ok ? {} : { error: result.error };
 }
 
 /** The dialog's live check of the new subdomain (#152): why it can't be used, or null if it can. */
