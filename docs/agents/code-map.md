@@ -5,13 +5,16 @@ Read this before changing the database, sign-in, workspaces or files.
 - Three schemas (ADR-0002, ADR-0010), each with its own migrations: after changing one, run its command and commit the new file.
   `src/db/main-schema.ts`: the **main database** in London (the workspace list, old subdomains, one limit count): never a
   person's name, email or readable IP address. `npm run db:generate:main`, `drizzle-main/`.
-  `src/db/schema.ts`: a **region database** in each data region (its unfinished sign-ups, verified staff emails, tested support addresses, IDs of emails sent to staff, limit counts;
+  `src/db/schema.ts`: a **region database** in each data region (its unfinished sign-ups, verified staff emails, tested support addresses, own domains, IDs of emails sent to staff, limit counts;
   no staff login). `npm run db:generate`, `drizzle/`.
   `src/db/workspace-schema.ts`: each **workspace database** (its name and settings, staff logins and sessions, customers,
   tickets, messages, history). `npm run db:generate:workspace`, `drizzle-workspace/`.
 - `src/db/client.ts`: `getMainDb()`, and `getRegionDb(region)` for the data region of the sign-up or workspace in hand.
   With `DATABASE_URL` set (the main one's address) each region's is at its own setting; without it all are PGlite (local
-  Postgres in `.data/main` and `.data/region-<code>`). Tests: `memoryRegionDbs()` (`src/test/region-dbs.ts`).
+  Postgres in `.data/main` and `.data/region-<code>`).
+- `src/test/databases.ts`: `testDatabases()`, the databases of a test, in memory: `{ main, regionDbs, workspaces, servers }`. Only the tests of `src/db`
+  build theirs any other way. `asTheApps()` puts them in the app's place until the test is over, for tests of routes. A server that is down, or a
+  database that fails, is passed in.
 - `src/db/workspace-list.ts`: who has which subdomain. It alone reads and writes the main database's `workspace` and
   `subdomain_change`. `at(main, subdomain)` answers with a workspace (`movedFrom` set when it has moved), a held subdomain or
   nothing. Tests: `hold()`, and `moveTo()` (`src/test/workspaces.ts`) for a change of subdomain, never rows by hand.
@@ -19,7 +22,7 @@ Read this before changing the database, sign-in, workspaces or files.
   call `requireWorkspace()` (`src/features/workspaces/require-workspace.ts`), which gives the signed-in staff member
   and their own workspace's database. A customer's page or action calls `requirePublicWorkspace()`
   (`public-workspace.ts` there), which gives the subdomain's workspace with no staff session. Tests use
-  `createWorkspaceDirectory` with `memoryServer()`.
+  `testDatabases()`.
 - `src/features/workspaces/permissions.ts`: `may(staff, "delete tickets")`, what each role may do. The function that does the work asks it,
   and a screen that hides something asks the same. Nothing else compares a role, except onboarding. Not hidden yet from who may not, as
   everyone is the owner: Delete, Restore, and saving Settings, Workspace.
@@ -32,15 +35,29 @@ Read this before changing the database, sign-in, workspaces or files.
 - `src/lib/file-store.ts`: `createFileStore()`, where files on tickets are kept: Amazon's store of the workspace's data region on
   Vercel, `.data/files` locally. `src/features/files/files.ts` has the rules. Tests: `testFiles()` (`src/test/files.ts`).
   `src/lib/heic.ts` makes a JPEG of a HEIC picture, in a thread (`heic-worker.mjs`) that `next.config.ts` adds to each function.
+- `src/features/settings/own-domain.ts`: a business's own domain (#205). What the mail service knows of it comes through `src/lib/domain-service.ts`
+  (Amazon, `amazon-domains.ts`; locally a stand-in that never says a domain is verified, which `/test-email` does), and the public DNS through
+  `src/lib/dns-lookup.ts`. Tests: `testDomains()` (`src/test/domains.ts`), whose answers a test changes.
+  Every answer about a domain is kept by `recordAnswer`, which says whether a verified one broke or works again (#207); the owner's emails are in
+  `own-domain-emails.ts`. An email that Amazon refuses because of the domain throws `UnverifiedSender` (`src/lib/hand-over.ts`), and `send()` then writes it again.
+- `src/features/customer-email/reply-address.ts`: which support address emails to customers come from (#206). Whatever changes a support address's test, the
+  addresses or the own domain's state calls `settleReplyAddress` in its transaction. News of a bounce or a delivery finds its workspace by the address
+  the email came from (`workspaceSendingFrom`, `sender.ts`).
 - `src/features/customer-email/customer-email.ts`: every email to a customer. Record it in the transaction that saves what it is about, then
   send it with `sendAfterResponse()` (`send-afterwards.ts`), or `send()` while the caller waits. It refuses a suspended or the sample customer
   by itself. Tests: `testSender()`, `emailsAre()` and `emailsIn()` (`src/test/customer-emails.ts`), never `outgoing_email` rows by hand.
 - `src/features/receiving/handle-call.ts`: `handleCall()`, what is done about each thing the mail service says. The webhook and the test page
   both call it through `handleNow()` (`receive-now.ts`), which also sends the emails that follow.
+- `src/features/tickets/place.ts`: `place()`, the one way a customer's message becomes a ticket or a reply on one: the customer, the CCs, the files, the
+  receipt and who gets one, and the news for staff. A new way in (the portal, a chat) is one more kind of `Message`, and decides for itself first
+  whether to hold it. A held message goes through `placeHeld()` (`held-messages.ts`). Then send what is left with `sendPlaced()` (`send-placed.ts`).
 - `src/features/tickets/ticket-change.ts`: how a ticket changes. In a transaction, `openForChange()` locks it, `change()` sets its columns and updated
   time, and what that gives writes the history lines (`line()`). A ticket just made has `justMade()`, and deleting and restoring have `writeDeletion()`. No other
-  app code writes or reads `ticket_event`. A new kind of line starts in the table's `kind`, and the compiler then asks for the rest.
+  app code writes or reads `ticket_event`. A new kind of line starts in the table's `kind`, and the compiler then asks for the rest,
+  its words in `history-words.ts` included.
   Tests move a ticket's updated time with `backdate()` (`src/test/tickets.ts`).
+- `src/features/tickets/inbox-page.ts`: `inboxPage()`, everything the inbox shows: what is open, the menus, the empty messages, every link that keeps
+  the list, and where to go instead. `src/app/inbox/inbox-screen.tsx` only draws it.
 - `src/features/email-counts/email-counts.ts`: `countEmails()`, called after every email a workspace sends, takes in or has bounce.
   A new kind of email calls it too, never inside a transaction. One to staff, from ChatNow's own address, calls `countStaffEmail()` (`staff-emails.ts`) instead.
 - `src/features/<area>/`: the logic for a feature, its server actions and its tests, kept together.

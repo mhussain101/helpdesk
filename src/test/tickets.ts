@@ -2,10 +2,10 @@
 // database and for each workspace's own database, as the app makes them (ADR-0002). No mocks.
 import { eq } from "drizzle-orm";
 import { beforeEach } from "vitest";
-import { createPgliteMainDb, type MainDb } from "@/db/client";
+import type { MainDb } from "@/db/client";
 import { customer, message, ticket, ticketEvent } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
-import { REGIONS } from "@/lib/regions";
+import type { WorkspaceDb } from "@/db/workspaces";
+import { testDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { createTicket, workspaceStaff, type NewTicketInput, type StaffMember } from "@/features/tickets/tickets";
 
@@ -17,13 +17,13 @@ export let staff: StaffMember[];
 /** Call at the top of a test file: before each test, makes both workspaces anew. */
 export function newWorkspacesEachTest() {
   beforeEach(async () => {
-    main = await createPgliteMainDb("memory://");
-    const workspaces = createWorkspaceDirectory({ main, servers: { [REGIONS[0].code]: memoryServer() } });
-    acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [
+    const dbs = await testDatabases();
+    ({ main } = dbs);
+    acme = await makeWorkspace(dbs, { id: "w-acme", name: "Acme", slug: "acme" }, [
       { id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" },
       { id: "u-ben", name: "Ben Ode", email: "ben@example.com", firstName: "Ben", surname: "Ode", role: "member" },
     ]);
-    bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-bolt", name: "Bo Lt", email: "bo@example.com", firstName: "Bo", surname: "Lt" }]);
+    bolt = await makeWorkspace(dbs, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-bolt", name: "Bo Lt", email: "bo@example.com", firstName: "Bo", surname: "Lt" }]);
     staff = await workspaceStaff(acme);
   });
 }

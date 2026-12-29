@@ -7,11 +7,11 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
+import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { holdingPagePressByIp, unfinishedSignUp } from "@/db/schema";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
-import { memoryRegionDbs } from "@/test/region-dbs";
+import { testDatabases } from "@/test/databases";
 import { changeEmail, changeEmailOffer, resendFromHoldingPage } from "./change-email";
 import { signUpOwner } from "./sign-up";
 import { findSignUp } from "./unfinished-sign-ups";
@@ -31,9 +31,8 @@ const HOUR = 60 * MINUTE;
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
-  regionDbs = memoryRegionDbs();
+  ({ main, regionDbs } = await testDatabases());
   db = await regionDbs("eu");
-  main = await createPgliteMainDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
 });

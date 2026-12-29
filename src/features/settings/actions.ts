@@ -9,10 +9,13 @@ import { openSignIn } from "@/features/tenancy/open-sign-in";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import { staffWorkspaceHere } from "@/features/workspaces/staff-workspace";
 import { getStaffAuth } from "@/lib/auth";
+import { createDnsLookup } from "@/lib/dns-lookup";
+import { createDomainService } from "@/lib/domain-service";
 import { createMailer } from "@/lib/mailer";
 import { changeSubdomain, newSubdomainError, sendSubdomainChanged, type ChangeSubdomainErrors } from "./change-subdomain";
 import { saveEmailSettings, type EmailSettingsErrors, type EmailSettingsValues } from "./email-settings";
-import { addSupportAddress, removeSupportAddress, sendForwardingTest, type Changed } from "./support-addresses";
+import { addOwnDomain, checkOwnDomain, removeOwnDomain } from "./own-domain";
+import { addSupportAddress, chooseReplyAddress, removeSupportAddress, sendForwardingTest, type Changed } from "./support-addresses";
 import { saveWorkspaceSettings, type SenderNameChange, type WorkspaceSettingsErrors, type WorkspaceSettingsValues } from "./workspace-settings";
 
 /** senderNameChange: nothing is saved yet, as the new name changes the sender name too: send it again with renameSender to agree (#153). */
@@ -53,19 +56,24 @@ export async function saveEmailSettingsAction(_prev: EmailSettingsState, formDat
   return { values: result.saved, fieldErrors: {}, saved: true };
 }
 
-/** What a refused change to the support addresses says. None: it was made. */
-export type SupportAddressAnswer = { error?: string };
+/** What a refused change to the support addresses, or to the own domain, says. None: it was made. */
+export type SettingsAnswer = { error?: string };
 
 /** Adds a support address (#203), then redraws the page, which lists it. */
-export async function addSupportAddressAction(address: string): Promise<SupportAddressAnswer> {
+export async function addSupportAddressAction(address: string): Promise<SettingsAnswer> {
   const inWorkspace = await requireWorkspace();
   return answer(await addSupportAddress({ main: await getMainDb(), regionDbs: getRegionDb }, inWorkspace, String(address)));
 }
 
 /** Emails a support address its forwarding test (#203), then redraws the page, which watches for it. */
-export async function sendForwardingTestAction(id: string): Promise<SupportAddressAnswer> {
+export async function sendForwardingTestAction(id: string): Promise<SettingsAnswer> {
   const inWorkspace = await requireWorkspace();
   return answer(await sendForwardingTest({ regionDbs: getRegionDb, mailer: createMailer() }, inWorkspace, String(id)));
+}
+
+/** Has emails to customers come from this support address (#206), then redraws the page, which says so. */
+export async function chooseReplyAddressAction(id: string): Promise<SettingsAnswer> {
+  return answer(await chooseReplyAddress(await requireWorkspace(), String(id)));
 }
 
 /** Takes a support address off (#203), then redraws the page. */
@@ -75,7 +83,33 @@ export async function removeSupportAddressAction(id: string): Promise<void> {
   refresh();
 }
 
-function answer(result: Changed | null): SupportAddressAnswer {
+/** What the own domain is asked of. "Not found" where the mail service has no own domains: the page doesn't show them there. */
+function domainDeps() {
+  const service = createDomainService();
+  if (!service) notFound();
+  return { regionDbs: getRegionDb, service, dns: createDnsLookup() };
+}
+
+/** Adds the workspace's own domain (#205), then redraws the page, which shows its records. */
+export async function addOwnDomainAction(domain: string): Promise<SettingsAnswer> {
+  const inWorkspace = await requireWorkspace();
+  return answer(await addOwnDomain({ ...domainDeps(), main: await getMainDb() }, inWorkspace, String(domain)));
+}
+
+/** Looks once whether the own domain's records are there, and whether it is verified (#205), then redraws the page. */
+export async function checkOwnDomainAction(): Promise<SettingsAnswer & { verified: boolean }> {
+  const inWorkspace = await requireWorkspace();
+  const result = await checkOwnDomain({ ...domainDeps(), main: await getMainDb(), mailer: createMailer() }, inWorkspace);
+  return { ...answer(result), verified: result?.ok === true && result.verified };
+}
+
+/** Takes the own domain off (#205), then redraws the page. */
+export async function removeOwnDomainAction(): Promise<SettingsAnswer> {
+  const inWorkspace = await requireWorkspace();
+  return answer(await removeOwnDomain(domainDeps(), inWorkspace));
+}
+
+function answer(result: Changed | null): SettingsAnswer {
   if (!result) notFound();
   refresh();
   return result.ok ? {} : { error: result.error };

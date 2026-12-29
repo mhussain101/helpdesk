@@ -2,24 +2,24 @@
 // one UK and one EU workspace. Amazon itself is stood in for (src/test/amazon.ts).
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteMainDb, type MainDb } from "@/db/client";
+import type { MainDb, RegionDbs } from "@/db/client";
 import { outgoingEmail, ticket } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { heldList } from "@/features/held-messages/held-messages";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
 import { send } from "@/features/customer-email/customer-email";
 import { findPublicWorkspace } from "@/features/workspaces/workspaces";
 import { readWebhook } from "@/lib/mail-service";
 import { amazonCall, amazonNetwork, bounced, bounceTopicIn, received, sampleEmail } from "@/test/amazon";
-import { memoryRegionDbs } from "@/test/region-dbs";
 import { emailsIn, testSender } from "@/test/customer-emails";
+import { testDatabases } from "@/test/databases";
 import { makeWorkspace, moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { receiveBounce } from "./bounces";
 import { receiveEmail } from "./receiving";
 
 /** Asked only about a forwarding test (#203), of which there are none here. */
-const regionDbs = memoryRegionDbs();
+let regionDbs: RegionDbs;
 
 const files = testFiles("w-acme");
 
@@ -29,8 +29,7 @@ let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
 
 beforeAll(async () => {
-  main = await createPgliteMainDb("memory://");
-  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer(), uk: memoryServer() } });
+  ({ main, regionDbs, workspaces } = await testDatabases({ regions: ["eu", "uk"] }));
   const staff = (id: string) => [{ id, name: "Priya Shah", firstName: "Priya", surname: "Shah", email: `${id}@example.com` }];
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "parcels", dataRegion: "uk" }, staff("u-acme"));
   bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolts", dataRegion: "eu" }, staff("u-bolt"));
@@ -107,8 +106,8 @@ it("a sender at another region's mail domain isn't the workspace itself", async 
 
 it("a bounce is a workspace's only at its own region's domain", async () => {
   await emailsIn(acme, "sent", 1, { kind: "confirm" }, new Date(), "s-1");
-  expect(await receiveBounce({ main, workspaces }, { serviceId: "s-1", from: `acme@${EU}`, failed: [] })).toBeNull();
-  expect(await receiveBounce({ main, workspaces }, { serviceId: "s-1", from: `acme@${UK}`, failed: [] })).toMatchObject({ again: false });
+  expect(await receiveBounce({ main, regionDbs, workspaces }, { serviceId: "s-1", from: `acme@${EU}`, failed: [] })).toBeNull();
+  expect(await receiveBounce({ main, regionDbs, workspaces }, { serviceId: "s-1", from: `acme@${UK}`, failed: [] })).toMatchObject({ again: false });
 });
 
 it.each([
@@ -143,12 +142,12 @@ describe("a bounce that Amazon tells of", () => {
     const id = await replied();
     const call = await comesBack({ failed: ["tom@example.com", "ana@example.com"] });
     if (call.state !== "undelivered") throw new Error(call.state);
-    expect(await receiveBounce({ main, workspaces }, call.email)).toMatchObject({ failed: ["tom@example.com", "ana@example.com"], again: false, news: { kind: "undelivered", ticketId: id, reopened: true } });
-    expect(await receiveBounce({ main, workspaces }, call.email)).toMatchObject({ again: true, news: null });
+    expect(await receiveBounce({ main, regionDbs, workspaces }, call.email)).toMatchObject({ failed: ["tom@example.com", "ana@example.com"], again: false, news: { kind: "undelivered", ticketId: id, reopened: true } });
+    expect(await receiveBounce({ main, regionDbs, workspaces }, call.email)).toMatchObject({ again: true, news: null });
     const { status, thread } = (await getTicket(acme, id))!;
     expect(status).toBe("open");
     expect(thread.filter((entry) => entry.kind === "undelivered")).toMatchObject([{ from: "pending", to: "open" }]);
-    expect(thread).toContainEqual(expect.objectContaining({ body: "It's on its way.", delivery: { state: "bounced", attempt: 1, to: "tom@example.com", cc: [], left: null, delivered: [], failed: ["tom@example.com", "ana@example.com"], asLinks: false } }));
+    expect(thread).toContainEqual(expect.objectContaining({ body: "It's on its way.", delivery: { state: "bounced", attempt: 1, to: "tom@example.com", cc: [], left: null, dayLimit: null, delivered: [], failed: ["tom@example.com", "ana@example.com"], asLinks: false } }));
     expect(await acme.select({ failed: outgoingEmail.failed }).from(outgoingEmail).where(eq(outgoingEmail.serviceId, ID))).toEqual([{ failed: ["tom@example.com", "ana@example.com"] }]);
   });
 
@@ -158,7 +157,7 @@ describe("a bounce that Amazon tells of", () => {
     expect((await comesBack({ type: "Transient", subType: "MailboxFull" })).state).toBe("undelivered-now");
     const call = await comesBack({ id: "someone-elses" });
     if (call.state !== "undelivered") throw new Error(call.state);
-    expect(await receiveBounce({ main, workspaces }, call.email)).toBeNull();
+    expect(await receiveBounce({ main, regionDbs, workspaces }, call.email)).toBeNull();
     expect(await getTicket(acme, id)).toEqual(before);
   });
 });

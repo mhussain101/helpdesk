@@ -1,12 +1,12 @@
 // Settings, Email (#153, baseline §1k) against real Postgres (PGlite, in memory): Acme's own database, and Bolt's, which must not change.
 import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createPgliteMainDb } from "@/db/client";
 import { settings } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
+import type { WorkspaceDb } from "@/db/workspaces";
 import { createTicket } from "@/features/tickets/tickets";
 import { settingsOf } from "@/features/workspaces/workspaces";
 import { emailsIn } from "@/test/customer-emails";
+import { testDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { emailSettings, saveEmailSettings } from "./email-settings";
 
@@ -14,8 +14,7 @@ let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
 
 beforeAll(async () => {
-  const main = await createPgliteMainDb("memory://");
-  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  const { main, workspaces } = await testDatabases();
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" });
   bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
 });
@@ -39,6 +38,7 @@ describe("opening the Email page", () => {
   it("shows the built-in address, the pre-filled sender name, the switch on and nothing used today", async () => {
     expect(await emailSettings(owner, noon)).toEqual({
       address: "acme@mail.chatnow.help",
+      replyAddress: null,
       senderName: "Acme Support",
       poweredByOnEmails: true,
       usedToday: 0,

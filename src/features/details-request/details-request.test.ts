@@ -3,9 +3,9 @@
 import { readFileSync } from "node:fs";
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, createPgliteMainDb, type MainDb } from "@/db/client";
+import type { MainDb, RegionDbs } from "@/db/client";
 import { customer, outgoingEmail, ticket } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { addCustomer, customerForm, getCustomer, saveCustomer, suspendCustomer } from "@/features/customers/customers";
 import { heldList, liftSuspension, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { receiveBounce } from "@/features/receiving/bounces";
@@ -15,14 +15,14 @@ import { changeCustomer, makeSampleTicket } from "@/features/tickets/tickets";
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
 import { emailsToday } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
-import { memoryRegionDbs } from "@/test/region-dbs";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
+import { testDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { askForDetails, detailsAsk, openDetailsLink, saveDetails } from "./details-request";
 
 /** Asked only about a forwarding test (#203), of which there are none here. */
-const regionDbs = memoryRegionDbs();
+let regionDbs: RegionDbs;
 
 const files = testFiles("w-acme");
 
@@ -38,8 +38,8 @@ let bolt: WorkspaceDb;
 let by: TestSender;
 
 beforeAll(async () => {
-  main = await createPgliteMainDb("memory://");
-  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  ({ main, regionDbs, workspaces } = await testDatabases());
+  await regionDbs("eu"); // Opened here, as one first opened in a test is closed after it.
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [
     { id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" },
   ]);
@@ -125,7 +125,7 @@ describe("who can be asked", () => {
 
   it("one who opened a web form link, but not one whose request the owner let through", async () => {
     const send = async () => {
-      const form = { ...by, regionDb: await createPgliteDb("memory://"), ip: null, botCheck: async () => "passed" as const };
+      const form = { ...by, regionDb: await regionDbs("eu"), ip: null, botCheck: async () => "passed" as const };
       await sendRequest(form, { firstName: "Tom", surname: "Baker", email: "tom@example.com", subject: "Parcel", message: "Where?", botCheck: "t", trap: "" }, start);
       return new URL(by.mails.at(-1)!.text.match(/https?:\/\/\S+\/contact\/\S+/)![0]).searchParams.get("token")!;
     };
@@ -277,7 +277,7 @@ describe("the email", () => {
   it("that bounces changes no ticket, and still counts as the ask", async () => {
     const id = await writer();
     await ask(id);
-    const bounced = await receiveBounce({ main, workspaces }, { serviceId: "service-1", from: "acme@mail.chatnow.help", failed: ["tom@example.com"] } as Parameters<typeof receiveBounce>[1]);
+    const bounced = await receiveBounce({ main, regionDbs, workspaces }, { serviceId: "service-1", from: "acme@mail.chatnow.help", failed: ["tom@example.com"] } as Parameters<typeof receiveBounce>[1]);
     expect(bounced).toMatchObject({ failed: ["tom@example.com"], again: false, news: null });
     expect(await shown(id)).toEqual({ asked: "Asked for details on 28 Dec 2026" });
   });

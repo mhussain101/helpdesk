@@ -2,10 +2,10 @@
 // service that takes every email unless it is down. Each count starts from what really causes the email.
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "@/db/client";
+import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { sentStaffEmail } from "@/db/schema";
 import { emailCount, outgoingEmail, supportAddress, ticket } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, databaseNameFor, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import { databaseNameFor, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { requestPasswordReset } from "@/features/auth/password-reset";
 import { sendSubdomainReminder } from "@/features/auth/subdomain-reminder";
 import { askForDetails } from "@/features/details-request/details-request";
@@ -21,19 +21,19 @@ import { sendRequest } from "@/features/web-form/requests";
 import { recordAgain, send } from "@/features/customer-email/customer-email";
 import { createAuth, type Auth } from "@/lib/auth";
 import type { IncomingEmail } from "@/lib/mailer";
+import { testDatabases, type TestDatabases } from "@/test/databases";
 import { testFiles } from "@/test/files";
-import { memoryRegionDbs } from "@/test/region-dbs";
 import { testSender, type TestSender } from "@/test/customer-emails";
 import { makeWorkspace, verifiedOwner } from "@/test/workspaces";
 import { countEmails, monthlyEmails } from "./email-counts";
 import { countStaffBounce, forgetOldStaffEmails } from "./staff-emails";
 
-const regionDbs = memoryRegionDbs();
+let regionDbs: RegionDbs;
 const files = testFiles("w-acme");
-const servers = { eu: memoryServer(), uk: memoryServer() };
 const today = () => new Date().toISOString().slice(0, 10);
 
 let main: MainDb;
+let servers: TestDatabases["servers"];
 let regionDb: RegionDb;
 let workspaces: WorkspaceDirectory;
 let acme: WorkspaceDb;
@@ -45,10 +45,10 @@ const workspace = { id: "w-acme", slug: "acme", region: "uk" };
 const priya = { staffId: "u-priya", role: "owner", staff: [{ id: "u-priya", name: "Priya Shah" }] };
 
 beforeAll(async () => {
-  main = await createPgliteMainDb("memory://");
-  regionDb = await createPgliteDb("memory://");
+  const dbs = await testDatabases({ regions: ["eu", "uk"] });
+  ({ main, regionDbs, workspaces, servers } = dbs);
+  regionDb = await dbs.regionDbs("eu");
   await Promise.all([regionDbs("eu"), regionDbs("uk")]);
-  workspaces = createWorkspaceDirectory({ main, servers });
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme", dataRegion: "uk" }, [
     { id: "u-priya", name: "Priya Shah", email: "priya@example.com", ticketEmails: true },
     { id: "u-sam", name: "Sam Lee", email: "sam@example.com", role: "member", ticketEmails: true },
@@ -220,7 +220,7 @@ it("bounced counts each address once, however often and in whatever order the ma
   const id = await newTicket();
   await copyIn(id, "ann@example.com");
   const { serviceId } = await reply(id);
-  const bounce = (...failed: string[]) => receiveBounce({ main, workspaces }, { serviceId: serviceId!, from: "acme@mail.chatnow.help", failed });
+  const bounce = (...failed: string[]) => receiveBounce({ main, regionDbs, workspaces }, { serviceId: serviceId!, from: "acme@mail.chatnow.help", failed });
   await bounce("ann@example.com");
   await Promise.all([bounce("ann@example.com"), bounce("ann@example.com")]);
   expect(await counts()).toEqual({ reply: 2, bounced: 1 });
@@ -285,7 +285,7 @@ it("counts on Amazon too, where the region is in the address", async () => {
   vi.stubEnv("MAIL_SERVICE", "amazon");
   const { serviceId } = await reply(await newTicket());
   await receive({ to: ["acme@uk.mail.chatnow.help"] });
-  await receiveBounce({ main, workspaces }, { serviceId: serviceId!, from: "acme@uk.mail.chatnow.help", failed: [] });
+  await receiveBounce({ main, regionDbs, workspaces }, { serviceId: serviceId!, from: "acme@uk.mail.chatnow.help", failed: [] });
   expect(await counts()).toEqual({ reply: 1, received: 1, bounced: 1 });
 });
 

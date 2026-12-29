@@ -40,7 +40,7 @@ const deliveries = [
   ["Several people", { state: "bounced", to: TOM, cc: ["sam@example.com"], delivered: [TOM], failed: ["sam@example.com"] }],
   ["Not sent", { state: "failed", to: TOM, delivered: [], failed: [] }],
   ["Not sent, limit used up", { state: "limit", to: TOM, delivered: [], failed: [] }],
-  ["Not sent, too few left", { state: "limit", to: TOM, cc: ["sam@example.com"], left: 1, delivered: [], failed: [] }],
+  ["Not sent, too few left", { state: "limit", to: TOM, cc: ["sam@example.com"], left: 1, dayLimit: 1000, delivered: [], failed: [] }],
   ["Customer suspended", { state: "suspended", to: TOM, delivered: [], failed: [] }],
   ["Not emailed", null],
 ] as const;
@@ -73,7 +73,7 @@ export function BadgeSamples() {
         {deliveries.map(([caption, delivery]) => (
           <Sample key={caption} caption={caption}>
             <div className="relative flex">
-              <DeliveryMark delivery={delivery && { left: null, ...delivery, attempt: 1, asLinks: "asLinks" in delivery, cc: "cc" in delivery ? [...delivery.cc] : [], delivered: [...delivery.delivered], failed: [...delivery.failed] }} />
+              <DeliveryMark delivery={delivery && { left: null, dayLimit: null, ...delivery, attempt: 1, asLinks: "asLinks" in delivery, cc: "cc" in delivery ? [...delivery.cc] : [], delivered: [...delivery.delivered], failed: [...delivery.failed] }} />
             </div>
           </Sample>
         ))}
@@ -86,6 +86,11 @@ export function BadgeSamples() {
             </div>
           </Sample>
         ))}
+        <Sample caption="Unverified">
+          <div>
+            <Pill tone="unverified">Not verified yet</Pill>
+          </div>
+        </Sample>
       </ComponentSamples>
       <ComponentSamples name="CcChip">
         {[false, true].map((suspended) => (
@@ -254,6 +259,11 @@ export function LayoutSamples() {
         <Sample caption="Normal">
           <div>
             <CopyButton text="acme.chatnow.help" />
+          </div>
+        </Sample>
+        <Sample caption="In a table">
+          <div>
+            <CopyButton asText text="acme.chatnow.help" label="Copy name" />
           </div>
         </Sample>
       </ComponentSamples>

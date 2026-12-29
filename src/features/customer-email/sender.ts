@@ -1,5 +1,9 @@
-// Who an email to a customer is from, and which workspace such an address belongs to. Every email comes from the workspace's
-// built-in address, under its sender name (#153). The owner's own reply address (#206) changes both here, and nowhere else.
+// Who an email to a customer is from, and which workspace such an address belongs to. Every email comes from the workspace's own
+// reply address (#206), or else its built-in one, under its sender name (#153).
+import { eq } from "drizzle-orm";
+import type { RegionDbs } from "@/db/client";
+import { provenSupportAddress } from "@/db/schema";
+import { workspace as listed } from "@/db/workspace-list";
 import { workspaceIdentity } from "@/db/workspace-schema";
 import type { MainDb } from "@/db/client";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
@@ -8,12 +12,23 @@ import { emailBody, oneLine, type Part } from "@/lib/email-body";
 import type { FileStore } from "@/lib/file-store";
 import type { HandOverDeps } from "@/lib/hand-over";
 import type { Attachment, Mail } from "@/lib/mailer";
+import { REGIONS } from "@/lib/regions";
 import { builtInAddress, subdomainOfAddress } from "./built-in-address";
+import { replyAddressOf } from "./reply-address";
 
 const CHATNOW_URL = "https://chatnow.help";
 
-/** What sending takes: the workspace's own database, its subdomain and data region, the mail service, and where its files are. */
-export type Sender = HandOverDeps & { db: WorkspaceDb; workspace: { slug: string; region: string }; store: FileStore };
+/**
+ * What sending takes: the workspace's own database, its subdomain and data region, the mail service, and where its files are. domainRefused: told
+ * when the mail service refuses an email because the workspace's own domain isn't verified any more (#207), so that emails no longer come from it. What
+ * it returns tells the owner, once the email has gone.
+ */
+export type Sender = HandOverDeps & {
+  db: WorkspaceDb;
+  workspace: { slug: string; region: string };
+  store: FileStore;
+  domainRefused(inWorkspace: Pick<Sender, "db" | "workspace">, domain: string): Promise<(() => Promise<void>) | null>;
+};
 
 /** What sends any workspace's emails: a Sender without the workspace. */
 export type MailService = Omit<Sender, "db" | "workspace">;
@@ -31,8 +46,8 @@ export const senderNameOf = (workspace: { name: string; senderName: string | nul
 export type From = { address: string; name: string; region: string; poweredBy: boolean };
 
 export async function fromOf({ db, workspace }: Pick<Sender, "db" | "workspace">): Promise<From> {
-  const saved = await settingsOf(db);
-  return { address: builtInAddress(workspace), name: senderNameOf(saved), region: workspace.region, poweredBy: saved.poweredByOnEmails };
+  const [saved, replyAddress] = await Promise.all([settingsOf(db), replyAddressOf(db)]);
+  return { address: replyAddress ?? builtInAddress(workspace), name: senderNameOf(saved), region: workspace.region, poweredBy: saved.poweredByOnEmails };
 }
 
 /** The workspace's ID, which its files are kept under. */
@@ -52,6 +67,23 @@ export async function workspaceWithAddress(deps: FindingDeps, address: string, n
   const subdomain = subdomainOfAddress(address);
   const found = subdomain ? await findPublicWorkspace(deps, subdomain, now) : null;
   return found && subdomainOfAddress(address, found.workspace.region) ? found : null;
+}
+
+/** As FindingDeps, and the region databases, which know whose a support address is. */
+export type FindingSenderDeps = FindingDeps & { regionDbs: RegionDbs };
+
+/**
+ * The workspace that an email from this address was sent for: that with the built-in address, or the one that has shown the support address to be
+ * its own (#203), in any data region. Null for nobody's, which one is again once it is removed.
+ */
+export async function workspaceSendingFrom(deps: FindingSenderDeps, address: string): Promise<PublicWorkspace | null> {
+  if (subdomainOfAddress(address) !== null) return workspaceWithAddress(deps, address);
+  for (const { code } of REGIONS) {
+    const [proven] = await (await deps.regionDbs(code)).select().from(provenSupportAddress).where(eq(provenSupportAddress.address, address.trim().toLowerCase()));
+    const found = proven && (await listed(deps.main, proven.workspaceId));
+    if (found) return findPublicWorkspace(deps, found.subdomain);
+  }
+  return null;
 }
 
 /** "Acme Support <acme@mail.chatnow.help>", the name in quotes when it has a character that needs them (RFC 5322). */

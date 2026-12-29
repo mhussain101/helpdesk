@@ -9,9 +9,9 @@ import { sendingSince, UNSENT, wentOrGoing, type EmailState } from "./states";
 /**
  * What a public reply's mark says: its state, which send of it that is about (as in CustomerEmail), the customer's address, the
  * CCs' (#192), and those it was delivered to (#250) or couldn't be. left: how many of the day's emails were left when that was
- * too few; null in any other state. asLinks: its files are too big to attach, so its email has links to them (#197).
+ * too few, and dayLimit the limit then (#206); null in any other state. asLinks: its files are too big to attach, so its email has links to them (#197).
  */
-export type Delivery = { state: EmailState; attempt: number; to: string; cc: string[]; left: number | null; delivered: string[]; failed: string[]; asLinks: boolean };
+export type Delivery = { state: EmailState; attempt: number; to: string; cc: string[]; left: number | null; dayLimit: number | null; delivered: string[]; failed: string[]; asLinks: boolean };
 
 /** What became of the email of each public reply on a ticket, by message ID. A reply that isn't here was not emailed. */
 export async function replyDeliveries(db: WorkspaceDb, ticketId: string, now = new Date()): Promise<Map<string, Delivery>> {
@@ -28,13 +28,14 @@ export async function replyDeliveries(db: WorkspaceDb, ticketId: string, now = n
     const state = lost ? "failed" : email.state;
     // Moved to the sample customer since: it can't be sent again.
     if (UNSENT.includes(state) && isSampleCustomer(customerEmail)) continue;
-    const { attempt, to, cc, left, failed } = email;
+    const { attempt, to, cc, left, dayLimit, failed } = email;
     found.set(email.messageId!, {
       state,
       attempt,
       to,
       cc,
       left,
+      dayLimit,
       failed,
       delivered: email.delivered.filter((address) => !failed.includes(address)),
       asLinks: goAsLinks(files.filter(({ messageId }) => messageId === email.messageId)),

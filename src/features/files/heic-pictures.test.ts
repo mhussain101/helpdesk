@@ -4,29 +4,28 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteMainDb, type MainDb } from "@/db/client";
+import type { MainDb, RegionDbs } from "@/db/client";
 import { heldMessage, ticket, ticketFile } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { receiveEmail } from "@/features/receiving/receiving";
 import { addMessage, createTicket, getTicket, workspaceStaff } from "@/features/tickets/tickets";
 import { send } from "@/features/customer-email/customer-email";
+import { testDatabases } from "@/test/databases";
 import { bytes, CONTENT, realHeic, testFiles, upload } from "@/test/files";
-import { memoryRegionDbs } from "@/test/region-dbs";
 import { testSender } from "@/test/customer-emails";
 import { makeWorkspace } from "@/test/workspaces";
 import { checkUpload, fileLink, type Chosen } from "./files";
 
 const files = testFiles("w-acme", { region: "eu" });
-const regionDbs = memoryRegionDbs();
+let regionDbs: RegionDbs;
 const aisha = { staffId: "u-aisha", role: "owner" };
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let acme: WorkspaceDb;
 
 beforeAll(async () => {
-  main = await createPgliteMainDb("memory://");
-  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  ({ main, regionDbs, workspaces } = await testDatabases());
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" }]);
 });
 beforeEach(async () => {

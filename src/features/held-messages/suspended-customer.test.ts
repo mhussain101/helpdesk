@@ -2,23 +2,23 @@
 // a mail service that records what it is given.
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "@/db/client";
+import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { customer, heldMessage, outgoingEmail, ticket } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { saveCustomer, suspendCustomer } from "@/features/customers/customers";
 import { receiveEmail } from "@/features/receiving/receiving";
 import { changeTicket, getTicket } from "@/features/tickets/tickets";
 import { asksForPhone, confirmRequest, sendLateConfirmEmails, sendRequest, type RequestDeps, type Submission } from "@/features/web-form/requests";
 import { send } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
-import { memoryRegionDbs } from "@/test/region-dbs";
 import { testSender, type TestSender } from "@/test/customer-emails";
+import { testDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { deleteExpiredHeldMessages, heldList, liftSuspension, openHeldMessage, ticketFromHeldMessage } from "./held-messages";
 
 /** Asked only about a forwarding test (#203), of which there are none here. */
-const regionDbs = memoryRegionDbs();
+let regionDbs: RegionDbs;
 
 const files = testFiles("w-acme");
 
@@ -38,9 +38,9 @@ let by: TestSender;
 let deps: RequestDeps;
 
 beforeAll(async () => {
-  regionDb = await createPgliteDb("memory://");
-  main = await createPgliteMainDb("memory://");
-  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  const dbs = await testDatabases();
+  ({ main, regionDbs, workspaces } = dbs);
+  regionDb = await dbs.regionDbs("eu");
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
   bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
 });
@@ -106,7 +106,7 @@ const tokenOf = (mail: Mail) => mail.text.match(/token=(\S+)/)![1];
 const lift = async (id: string, now = after(MINUTE)) => {
   const lifted = await liftSuspension(acme, files, priya, id, now);
   if (!lifted.ok) throw new Error(`refused: ${lifted.status}`);
-  for (const receipt of lifted.receipts) await send(by, receipt);
+  for (const { receipt } of lifted.placed) if (receipt) await send(by, receipt);
   return lifted;
 };
 
@@ -233,17 +233,17 @@ describe("lifting a suspension", () => {
     await sendRequest(deps, { ...form, subject: "First" }, start);
     await email({ subject: "Third" }, after(2000));
     const lifted = await lift(id);
-    expect(lifted.tickets).toBe(3);
+    expect(lifted.placed).toHaveLength(3);
     const made = await tickets();
     expect(made.map((row) => row.subject)).toEqual(["First", "Second", "Third"]);
-    expect(lifted.news).toEqual(made.map((row) => ({ kind: "new_ticket", ticketId: row.id, by: "u-priya" })));
+    expect(lifted.placed.map(({ news }) => news)).toEqual(made.map((row) => ({ kind: "new_ticket", ticketId: row.id, by: "u-priya" })));
     expect((await getTicket(acme, made[0].id))!.thread.at(-1)).toMatchObject({ kind: "let_through", actorId: "u-priya" });
     expect(by.mails.map((mail) => mail.subject)).toEqual(["First [#1]"]);
     expect(await waiting(after(MINUTE))).toEqual([]);
     expect(await isSuspended(id)).toBe(false);
 
     // Pressed again, such as from another tab, there is nothing left to let through; and new mail arrives as usual.
-    expect(await lift(id)).toMatchObject({ tickets: 0, receipts: [], news: [] });
+    expect(await lift(id)).toMatchObject({ placed: [] });
     expect(await email({}, after(2 * MINUTE))).toMatchObject({ held: null, number: 4 });
   });
 
@@ -252,7 +252,7 @@ describe("lifting a suspension", () => {
     const id = await suspendTom();
     await email({ subject: "Re: [#1]", text: "One" }, after(1000));
     await email({ subject: "Re: [#1]", text: "Two" }, after(2000));
-    expect((await lift(id)).tickets).toBe(2);
+    expect((await lift(id)).placed).toHaveLength(2);
     const [only, ...others] = await tickets();
     expect(others).toEqual([]);
     const said = (await getTicket(acme, only.id))!.thread.flatMap((entry) => (entry.kind === "message" ? [entry.body] : []));
@@ -266,7 +266,7 @@ describe("lifting a suspension", () => {
     const [sam] = await acme.insert(customer).values({ email: "sam@example.com" }).returning();
     await suspendCustomer(acme, priya, sam.id);
     await email({ subject: "Sam's", from: { name: "Sam", address: "sam@example.com" } }, after(1));
-    expect(await lift(id)).toMatchObject({ tickets: 0 });
+    expect(await lift(id)).toMatchObject({ placed: [] });
     expect((await waiting(after(MINUTE))).map((row) => row.subject)).toEqual(["Sam's", "Away"]);
     expect(await tickets()).toEqual([]);
   });
@@ -275,7 +275,7 @@ describe("lifting a suspension", () => {
     const id = await suspendTom();
     await email();
     expect(await saveCustomer(acme, id, { email: "tom.baker@example.com", name: "Tom Baker", country: "GB", number: "" })).toEqual({ ok: true });
-    expect((await lift(id)).tickets).toBe(1);
+    expect((await lift(id)).placed).toHaveLength(1);
   });
 
   it("is refused for anyone but the owner, and lets nothing through", async () => {

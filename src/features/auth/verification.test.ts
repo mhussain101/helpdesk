@@ -4,16 +4,16 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
+import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { signingUpBrowser, unfinishedSignUp, verifiedStaffEmail } from "@/db/schema";
 import { account as staffAccount, session as staffSession, user as staffLogin } from "@/db/workspace-schema";
 import * as list from "@/db/workspace-list";
-import { createWorkspaceDirectory, databaseNameFor, memoryServer, type DatabaseServer, type WorkspaceDirectory } from "@/db/workspaces";
+import { databaseNameFor, type DatabaseServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { createAuth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
+import { testDatabases, type MemoryServer } from "@/test/databases";
 import { verifiedOwner } from "@/test/workspaces";
-import { memoryRegionDbs } from "@/test/region-dbs";
 import { changeEmail } from "./change-email";
 import { signUpOwner } from "./sign-up";
 import { takeHandover } from "./handover";
@@ -24,19 +24,18 @@ let regionDbs: RegionDbs;
 /** The EU's region database, where these sign-ups are. */
 let db: RegionDb;
 let main: MainDb;
-let eu: ReturnType<typeof memoryServer>;
+let eu: MemoryServer;
 let workspaces: WorkspaceDirectory;
 let emailDir: string;
 let mailer: Mailer;
 
 beforeEach(async () => {
-  regionDbs = memoryRegionDbs();
+  const dbs = await testDatabases();
+  ({ main, regionDbs, workspaces } = dbs);
+  eu = dbs.servers.eu;
   db = await regionDbs("eu");
-  main = await createPgliteMainDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
-  eu = memoryServer();
-  workspaces = createWorkspaceDirectory({ main, servers: { eu } });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -264,7 +263,7 @@ describe("when the workspace's database can't be made (#215)", () => {
     const { userId, workspaceId, token, pendingCookie } = await signUp();
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const down: DatabaseServer = { ...eu, createDatabase: () => Promise.reject(new Error("Neon is down")) };
-    const broken = createWorkspaceDirectory({ main, servers: { eu: down } });
+    const { workspaces: broken } = await testDatabases({ main, servers: { eu: down } });
     expect(await verifyLink({ regionDbs, main, workspaces: broken }, { region: "eu", token, cookie: pendingCookie })).toEqual({ status: "not-set-up" });
     expect(error).toHaveBeenCalledExactlyOnceWith(expect.any(String), workspaceId, expect.stringContaining("Neon is down"));
     error.mockRestore();
@@ -292,7 +291,7 @@ describe("when the workspace's database can't be made (#215)", () => {
   it.each(["migrate", "open"] as const)("does the same when it fails at %s (#216)", async (step) => {
     const { token } = await signUp();
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const broken = createWorkspaceDirectory({ main, servers: { eu: { ...eu, [step]: () => Promise.reject(new Error("lost")) } } });
+    const { workspaces: broken } = await testDatabases({ main, servers: { eu: { ...eu, [step]: () => Promise.reject(new Error("lost")) } } });
     expect(await verifyLink({ regionDbs, main, workspaces: broken }, { region: "eu", token })).toEqual({ status: "not-set-up" });
     error.mockRestore();
     expect(await db.$count(unfinishedSignUp)).toBe(1);

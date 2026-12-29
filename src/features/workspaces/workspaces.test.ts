@@ -5,11 +5,11 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteMainDb, type MainDb, type RegionDbs } from "@/db/client";
+import type { MainDb, RegionDbs } from "@/db/client";
 import { unfinishedSignUp } from "@/db/schema";
 import { user, workspaceIdentity } from "@/db/workspace-schema";
 import * as list from "@/db/workspace-list";
-import { createWorkspaceDirectory, databaseNameFor, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
+import { databaseNameFor, type WorkspaceDirectory } from "@/db/workspaces";
 import { cleanUpRegions } from "@/features/auth/daily-cleanup";
 import { signUpOwner } from "@/features/auth/sign-up";
 import { verifyLink } from "@/features/auth/verification";
@@ -17,16 +17,16 @@ import { saveEmailSettings } from "@/features/settings/email-settings";
 import { saveWorkspaceSettings } from "@/features/settings/workspace-settings";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
+import { testDatabases, type MemoryServer } from "@/test/databases";
 import { moveTo } from "@/test/workspaces";
-import { memoryRegionDbs } from "@/test/region-dbs";
 import { findPublicWorkspace, findWorkspace, openStaffWorkspace, settingsOf } from "./workspaces";
 
 let regionDbs: RegionDbs;
 let main: MainDb;
 let mailer: Mailer;
 let emailDir: string;
-let eu: ReturnType<typeof memoryServer>;
-let uk: ReturnType<typeof memoryServer>;
+let eu: MemoryServer;
+let uk: MemoryServer;
 let workspaces: WorkspaceDirectory;
 
 const start = new Date("2026-12-22T09:00:00Z");
@@ -35,13 +35,12 @@ const password = "correct-horse-1";
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
-  regionDbs = memoryRegionDbs();
-  main = await createPgliteMainDb("memory://");
+  const dbs = await testDatabases({ regions: ["eu", "uk"] });
+  ({ main, regionDbs, workspaces } = dbs);
+  eu = dbs.servers.eu;
+  uk = dbs.servers.uk;
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
-  eu = memoryServer();
-  uk = memoryServer();
-  workspaces = createWorkspaceDirectory({ main, servers: { eu, uk } });
 });
 afterEach(() => vi.useRealTimers());
 

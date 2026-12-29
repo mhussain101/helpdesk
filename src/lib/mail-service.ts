@@ -1,8 +1,8 @@
 // The mail service's adapter (baseline §1k, §1l). MAIL_SERVICE picks who sends: Resend, as now, or Amazon, each email from
 // its own data region (#188). It picks who receives too (#189). Production stays on Resend until go-live; previews use Amazon (#191).
-// Resend is called over plain HTTPS; Amazon through its own clients, which sign each call. Only this file and
-// amazon-notices.ts, which checks and fetches what Amazon received, know which service it is, its settings and its formats,
-// so that another can take its place; regions.ts holds the names of the places it is in. The rest of the app has a Mailer, an IncomingEmail for each email that was sent to us (#148), and an
+// Resend is called over plain HTTPS; Amazon through its own clients, which sign each call. Only this file,
+// amazon-notices.ts, which checks and fetches what Amazon received, and domain-service.ts with its amazon-domains.ts, for own domains (#205),
+// know which service it is, its settings and its formats, so that another can take its place; regions.ts holds the names of the places it is in. The rest of the app has a Mailer, an IncomingEmail for each email that was sent to us (#148), and an
 // UndeliveredEmail for each of ours that couldn't be delivered (#151).
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { SendEmailCommand, SESv2Client, type SESv2ClientConfig } from "@aws-sdk/client-sesv2";
@@ -10,6 +10,7 @@ import { z } from "zod";
 import { readNotice, type NoticeDeps } from "./amazon-notices";
 import { automaticKind, headerValues } from "./automatic-mail";
 import { listedAddresses, parseSender } from "./email-address";
+import { UnverifiedSender } from "./hand-over";
 import type { DeliveredEmail, IncomingEmail, IncomingFile, Mail, Mailer, UndeliveredEmail } from "./mailer";
 import { readRawEmail } from "./raw-email";
 import { REGIONS, regionOf } from "./regions";
@@ -74,6 +75,22 @@ function asciiSender(from: string): string {
 }
 
 /**
+ * Has Amazon tell us what became of an email (docs/runbooks/190-amazon-bounces.md). Our own mail domains name it themselves; a business's own
+ * domain (#206) doesn't, so an email from one does.
+ */
+const CONFIGURATION_SET = "chatnow";
+
+/**
+ * Whether Amazon refused an email because the domain it is from isn't verified. Its guide doesn't say which of the two errors that gives.
+ * MessageRejected has other causes, and names the addresses that failed: while an account is new, those can be the people it is to.
+ */
+function isUnverified(name: string, message: string, from: string): boolean {
+  if (name === "MailFromDomainNotVerifiedException") return true;
+  const domain = parseSender(from).address.split("@")[1];
+  return name === "MessageRejected" && /not verified/i.test(message) && (!message.includes("@") || message.toLowerCase().includes(`@${domain}`));
+}
+
+/**
  * Sends each email from its own data region. Amazon gives every email a Message-ID of its own and refuses one that names
  * another, so ours is left out. It knows no idempotency keys. requestHandler: the network, for tests.
  */
@@ -97,7 +114,10 @@ export function amazonMailer(opts: {
       const headers = Object.entries(mail.headers ?? {}).filter(
         ([name, value]) => name.toLowerCase() !== "message-id" && name.length + value.length <= AMAZON_HEADER_MAX,
       );
+      const { place, domain } = regionOf(mail.region).mail;
+      const fromOwnDomain = mail.from !== undefined && !parseSender(mail.from).address.endsWith(`@${domain}`);
       const command = new SendEmailCommand({
+        ConfigurationSetName: fromOwnDomain ? CONFIGURATION_SET : undefined,
         FromEmailAddress: asciiSender(mail.from ?? opts.from),
         Destination: { ToAddresses: [mail.to], CcAddresses: mail.cc },
         ReplyToAddresses: mail.replyTo ? [mail.replyTo] : undefined,
@@ -117,14 +137,15 @@ export function amazonMailer(opts: {
           },
         },
       });
-      const client = clientIn(regionOf(mail.region).mail.place);
+      const client = clientIn(place);
       try {
         const { MessageId } = await client.send(command, { abortSignal: sendTimeout(mail) });
         return { id: MessageId ?? null };
       } catch (error) {
         // Its reason can name the customer's address, and the caller logs what we throw.
         const { name, message } = error as Error;
-        throw new Error(`Amazon didn't take the email (${name}): ${message.replace(/[^\s<>",]+@[^\s<>",]+/g, "(address)")}`);
+        const Refusal = fromOwnDomain && isUnverified(name, message, mail.from!) ? UnverifiedSender : Error;
+        throw new Refusal(`Amazon didn't take the email (${name}): ${message.replace(/[^\s<>",]+@[^\s<>",]+/g, "(address)")}`);
       }
     },
   };
@@ -133,7 +154,7 @@ export function amazonMailer(opts: {
 const IN_VERCEL = "Add them in Vercel > Settings > Environment Variables.";
 
 /** Whether MAIL_SERVICE picks Amazon. Left empty, or "resend", it picks Resend; anything else is a mistake to stop at. */
-function usesAmazon({ MAIL_SERVICE: service }: Env): boolean {
+export function usesAmazon({ MAIL_SERVICE: service }: Env): boolean {
   if (service && service !== "resend" && service !== "amazon") throw new Error('MAIL_SERVICE must be "resend" or "amazon".');
   return service === "amazon";
 }
@@ -167,7 +188,8 @@ const SIGNED_WITHIN_MS = 5 * 60_000;
 /**
  * What a call to our webhook is: refused, when the service didn't sign it, or not lately; an email that was sent to us;
  * one of ours that couldn't be delivered, or that was; or something else, to ignore. undelivered-now: one that was refused though
- * not for good (#274), which Amazon tells apart: only a sign-up's holding page says so.
+ * not for good (#274), which Amazon tells apart: only a sign-up's holding page says so. domain: whether a business's own domain is
+ * verified (#205). No service calls about that, as we ask (domain-service.ts): only the test page says it.
  */
 export type WebhookCall =
   | { state: "refused" }
@@ -175,7 +197,8 @@ export type WebhookCall =
   | { state: "received"; email: IncomingEmail }
   | { state: "undelivered"; email: UndeliveredEmail }
   | { state: "undelivered-now"; email: UndeliveredEmail }
-  | { state: "delivered"; email: DeliveredEmail };
+  | { state: "delivered"; email: DeliveredEmail }
+  | { state: "domain"; domain: string; verified: boolean };
 
 /** What may be missing or null is taken as empty. */
 const text = z.string().nullish().transform((value) => value ?? "");

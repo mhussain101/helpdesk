@@ -2,8 +2,9 @@
 // (PGlite, in memory).
 import { NextRequest } from "next/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteMainDb, type MainDb } from "@/db/client";
+import type { MainDb } from "@/db/client";
 import { hold, madeDatabase } from "@/db/workspace-list";
+import { testDatabases } from "@/test/databases";
 import { moveTo } from "@/test/workspaces";
 import { oldSubdomainRedirect } from "./old-subdomain-redirect";
 
@@ -11,7 +12,7 @@ const DAY = 24 * 60 * 60 * 1000;
 let main: MainDb;
 
 beforeAll(async () => {
-  main = await createPgliteMainDb("memory://");
+  ({ main } = await testDatabases());
   await hold(main, { id: "w-acme", subdomain: "acme-old", region: "eu" });
   await madeDatabase(main, "w-acme", "ws_acme");
   await moveTo(main, "w-acme", "acme", new Date(Date.now() - 90 * DAY));

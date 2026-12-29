@@ -36,6 +36,25 @@ export function Dialog({ title, busy = false, onClose, children }: { title: stri
   );
 }
 
+/**
+ * For a dialog whose action takes away what it was opened from, and so the dialog too: moves focus once it is gone, as nothing behind an open
+ * dialog can have it. Say in the ref that the action is on its way before it runs, and take that back if it is refused.
+ */
+export function useFocusOnceGone(moveFocus: () => void) {
+  const onItsWay = useRef(false);
+  const latest = useRef(moveFocus);
+  useEffect(() => {
+    latest.current = moveFocus;
+  });
+  useEffect(
+    () => () => {
+      if (onItsWay.current) latest.current();
+    },
+    [],
+  );
+  return onItsWay;
+}
+
 /** Shuts the dialog the element is in, as Escape does: for its Cancel or Close button. */
 export function closeDialogOf(element: HTMLElement) {
   element.closest("dialog")?.close();

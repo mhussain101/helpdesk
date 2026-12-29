@@ -6,45 +6,28 @@
 // sent, waits in the Held list instead (#150, EML-04), and nothing is ever sent in answer to it. Either way its files come
 // along (#198). One to an address no
 // workspace has is dropped with no answer, so nobody can use ChatNow to send mail to forged senders.
-import { createHash } from "node:crypto";
 import { and, count, eq, gt, isNotNull, notExists, sql } from "drizzle-orm";
 import type { MainDb, RegionDbs } from "@/db/client";
-import { customer, heldMessage, message, ticket, type HELD_REASONS, type HeldEmail, type LeftOut } from "@/db/workspace-schema";
+import { customer, heldMessage, message, ticket, type HELD_REASONS, type LeftOut } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
-import { NAME_MAX, rememberAddress, suspendedSender } from "@/features/customers/customers";
+import { suspendedSender } from "@/features/customers/customers";
 import { countEmails } from "@/features/email-counts/email-counts";
 import { asJpegs } from "@/features/files/heic-pictures";
-import { recordLeftOut, sortIncoming, storeFiles, storeHeldFiles, storingFiles, type NewFile } from "@/features/files/incoming-files";
+import { sortIncoming, storeHeldFiles, storingFiles, type NewFile } from "@/features/files/incoming-files";
 import type { FileDeps } from "@/features/files/files";
 import { receiveForwardingTest, receiveGoogleConfirmation } from "@/features/settings/support-addresses";
 import { whatFits } from "@/features/files/storage";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
-import { copyIn } from "@/features/tickets/ccs";
-import type { MadeTicket } from "@/features/tickets/ticket-change";
-import { addCustomerReply, answeredTicket, emailOf, fillName, SUBJECT_MAX, ticketFromEmail, type Answering } from "@/features/tickets/tickets";
+import { place } from "@/features/tickets/place";
+import { emailOf } from "@/features/tickets/tickets";
 import { builtInAddress } from "@/features/customer-email/built-in-address";
-import { recordReceipt, type CustomerEmail } from "@/features/customer-email/customer-email";
+import type { CustomerEmail } from "@/features/customer-email/customer-email";
 import { workspaceWithAddress, type FindingDeps } from "@/features/customer-email/sender";
 import type { PublicWorkspace } from "@/features/workspaces/workspaces";
 import type { FileStore } from "@/lib/file-store";
 import type { IncomingEmail, Person } from "@/lib/mailer";
-import { textOfHtml } from "./html-text";
 import { isOwnAddress, isStaffAddress, supportAddressesOf } from "./own-addresses";
-import { withoutQuotes } from "./quotes";
-
-const NO_SUBJECT = "(No subject)";
-const NO_MESSAGE = "(No message)";
-const TEXT_MAX = 100_000;
-const TEXT_CUT = "This email was cut at 100,000 characters.";
-/** The round number, as the forms' error says (NAME_MAX is one more, for the web form's two names joined). */
-const SENDER_NAME_MAX = NAME_MAX - 1;
-
-/** The longest an email address can be (RFC 5321). */
-const ADDRESS_MAX = 254;
-/** The longest a header's line can be (RFC 5322). */
-const MESSAGE_ID_MAX = 998;
-/** How many of the emails, of the ticket numbers, and of the people that an email names are looked up: far more than a real one needs. */
-const NAMED_MAX = 100;
+import { addressOf, asTicket, clean, emailMessage, givenName, NAMED_MAX, oneLine, SENDER_NAME_MAX, senderOf, shortened, storedMessageId, type Sender } from "./read-email";
 
 const HOUR_MS = 60 * 60 * 1000;
 /** How many emails one sender can send a workspace in any hour before the rest are held: more is a mail loop (EML-04). */
@@ -52,20 +35,13 @@ const EMAILS_PER_HOUR = 20;
 /** How long an email, or anything from a suspended customer, is held (baseline §1k, §1l). */
 export const HELD_FOR_MS = 14 * 24 * HOUR_MS;
 
-/** A ticket's number as our emails' subjects have it: "[#101]". Nine digits fit the database's integers. */
-const TICKET_TAG = /\[#(\d{1,9})\]/g;
-/** "Re:" at the start of a subject, once or more, in the languages whose email apps write their own. */
-const RE = /^(?:(?:re|aw|sv|antw)\s*:\s*)+/i;
-/** "Fwd:", likewise: what it quotes is what its sender wants to show. */
-const FORWARD = /^(?:fwd?|wg|tr|rv|vb|doorst|enc)\s*:/i;
-
 export type EmailHeldReason = Exclude<(typeof HELD_REASONS)[number], "unconfirmed">;
 
 /**
  * What an email became in one workspace. Held (#150), for this reason: no receipt ever goes. Or, with held null, ticket
  * #number, or, when it joined, a reply on it. again: it was delivered before, and became that then. receipt: to send now
- * (sendAfterResponse), or refused, as past the day's limit (#145); null for a reply that joined its ticket, or delivered again.
- * news: to email staff now (sendTicketNews, #154), or null when held or delivered again.
+ * (sendPlaced), or refused, as past the day's limit (#145); null for a reply that joined its ticket, or delivered again.
+ * news: to email staff now (#154), or null when held or delivered again.
  */
 export type Received = { workspace: PublicWorkspace["workspace"]; db: WorkspaceDb } & Outcome;
 type Outcome =
@@ -176,10 +152,8 @@ async function take(db: WorkspaceDb, files: FileDeps, arrived: Arrived, from: Se
       await storeHeldFiles(tx, files, heldId, email.kept);
       return { held, again: false, receipt: null, news: null };
     }
-    const placed = await place(tx, email, from, now);
-    await storeFiles(tx, files, { ticketId: placed.id, messageId: placed.messageId }, email.kept);
-    const receipt = placed.joined ? null : await recordReceipt(tx, placed.id, from.address, now);
-    return { held: null, number: placed.number, joined: placed.joined, again: false, receipt, news: placed.news };
+    const { number, joined, receipt, news } = await place(tx, { ...files, arrived: email.kept, leftOut: email.leftOut }, emailMessage(email), { now, provesAddress: true });
+    return { held: null, number, joined, again: false, receipt, news };
   });
 }
 
@@ -201,7 +175,7 @@ async function emailsInLastHour(tx: Tx, address: string, now: Date): Promise<num
 
 /** Keeps the email for the Held list, which shows it whole, as a new ticket would, and returns its ID there. */
 async function hold(tx: Tx, email: Arrived, from: Sender, reason: EmailHeldReason, suspendedCustomerId: string | null, now: Date): Promise<string> {
-  const { subject, body } = asTicket(email, from, false);
+  const { subject, body } = asTicket(email, from);
   const mailMessageId = storedMessageId(email.messageId);
   // JSON in Postgres takes neither the null character nor half an emoji.
   const kept = (value: string) => clean(value).toWellFormed();
@@ -231,105 +205,3 @@ async function hold(tx: Tx, email: Arrived, from: Sender, reason: EmailHeldReaso
   }).returning({ id: heldMessage.id });
   return held.id;
 }
-
-/** messageId: the message it became there. at: the change that added it, or made the ticket. */
-type Placed = { id: string; number: number; messageId: string; at: MadeTicket; joined: boolean; news: TicketNews };
-
-/** The email's own ticket: the one it answers, which it joins, or a new one, with the people it copies in as CCs (#193). madeBy: who let it through from the Held list. */
-async function place(tx: Tx, email: HeldEmail, from: Sender, now: Date, madeBy: string | null = null): Promise<Placed> {
-  const placed = await placeMessage(tx, email, from, now, madeBy);
-  await fillName(tx, from.address, givenName(email.from));
-  await rememberAddress(tx, from.address);
-  await copyIn(tx, placed.id, placed.at, from.address, email.copied ?? []);
-  await recordLeftOut(tx, placed.messageId, email.leftOut);
-  return placed;
-}
-
-async function placeMessage(tx: Tx, email: HeldEmail, from: Sender, now: Date, madeBy: string | null): Promise<Placed> {
-  const came = { mailMessageId: storedMessageId(email.messageId), writtenTo: email.writtenTo ?? null };
-  const answered = await answeredTicket(tx, from.address, namedIn(email), now);
-  const added = answered?.joins
-    ? await addCustomerReply(tx, answered.id, { address: from.address, body: cut(newTextOf(email)), ...came })
-    : null;
-  if (answered && added) {
-    const { id, number } = answered;
-    return { id, number, ...added, joined: true, news: { kind: "customer_reply", ticketId: id, messageId: added.messageId, by: madeBy } };
-  }
-  const made = await ticketFromEmail(tx, { ...asTicket(email, from, answered !== null), ...came }, answered?.number, madeBy);
-  return { ...made, joined: false, news: { kind: "new_ticket", ticketId: made.id, by: madeBy } };
-}
-
-/** "Make a ticket" on a held email (#150): what it would have become had it never been held. Call it in a transaction. */
-export function placeHeldEmail(tx: Tx, email: HeldEmail, now: Date, madeBy: string | null): Promise<Placed> {
-  const from = senderOf(email);
-  if (!from) throw new Error("A held email has no sender's address.");
-  return place(tx, email, from, now, madeBy);
-}
-
-/** The tickets the email may answer: by its reply headers, then by "[#101]" in its subject, the last one written first. */
-function namedIn({ answers, subject }: HeldEmail): Answering {
-  return {
-    mailMessageIds: [...new Set(answers.map(storedMessageId))].slice(0, NAMED_MAX),
-    numbers: [...new Set([...subject.matchAll(TICKET_TAG)].map(([, number]) => Number(number)).reverse())].slice(0, NAMED_MAX),
-  };
-}
-
-type Sender = { address: string; wholeName: string };
-
-/** The name an email gives someone, as a customer's is stored, or null when it gives none. */
-const givenName = ({ name }: Pick<Person, "name">) => shortened(oneLine(name ?? ""), SENDER_NAME_MAX).toWellFormed() || null;
-
-/** An address in lower case, or null for what isn't one. */
-function addressOf(written: string): string | null {
-  const address = emailOf(clean(written));
-  return address.length <= ADDRESS_MAX && /^[^\s@]+@[^\s@]+$/.test(address) ? address : null;
-}
-
-/** Null without an address, as there is no one to make a customer of. */
-function senderOf({ from }: HeldEmail): Sender | null {
-  const address = addressOf(from.address);
-  if (!address) return null;
-  return { address, wholeName: oneLine(from.name ?? "") || address.split("@")[0] };
-}
-
-/**
- * The email as its new ticket has it, its gaps filled. A subject or sender's name that is too long is cut, and the whole
- * of it starts the message (owner, 25 Dec 2026). isReply: it answers a ticket it can't join (#149), so the subject loses
- * its "Re:" and that ticket's number, and the message the emails it quotes.
- */
-function asTicket(email: HeldEmail, { address, wholeName }: Sender, isReply: boolean) {
-  const subject = oneLine(email.subject);
-  const wholeSubject = (isReply ? oneLine(subject.replace(TICKET_TAG, " ")).replace(RE, "") : subject) || NO_SUBJECT;
-  const whole = [
-    ...(wholeSubject.length > SUBJECT_MAX ? [wholeSubject] : []),
-    ...(wholeName.length > SENDER_NAME_MAX ? [wholeName] : []),
-  ];
-  const text = isReply ? newTextOf(email) : textOf(email);
-  return {
-    address,
-    name: shortened(wholeName, SENDER_NAME_MAX),
-    subject: shortened(wholeSubject, SUBJECT_MAX),
-    body: cut(whole.length > 0 ? `${whole.join("\n")}\n\n${text}` : text),
-  };
-}
-
-const plainText = ({ text }: HeldEmail) => clean(text).replace(/\r\n?/g, "\n").trim();
-const textOf = (email: HeldEmail) => plainText(email) || clean(textOfHtml(email.html)) || NO_MESSAGE;
-/** A reply's text without the earlier messages it quotes (EML-02). A forward is kept whole (owner, 25 Dec 2026). */
-function newTextOf(email: HeldEmail): string {
-  if (FORWARD.test(email.subject.trim())) return textOf(email);
-  return withoutQuotes(plainText(email) || clean(textOfHtml(email.html, { markQuotes: true }))) || NO_MESSAGE;
-}
-const cut = (text: string) => (text.length > TEXT_MAX ? `${firstOf(text, TEXT_MAX)}\n\n${TEXT_CUT}` : text);
-
-/** An email's Message-ID as it is stored. One too long to be real, and for Postgres to index, is known by its fingerprint. */
-const storedMessageId = (messageId: string) =>
-  messageId.length > MESSAGE_ID_MAX ? `sha256:${createHash("sha256").update(messageId).digest("hex")}` : clean(messageId);
-
-/** Without the one character Postgres can't store. */
-const clean = (text: string) => text.replaceAll("\u0000", "");
-const oneLine = (text: string) => clean(text).replace(/\s+/g, " ").trim();
-
-/** The first `max` characters, less one that would be half an emoji. */
-const firstOf = (text: string, max: number) => text.slice(0, max).replace(/[\uD800-\uDBFF]$/, "");
-const shortened = (text: string, max: number) => (text.length > max ? `${firstOf(text, max - 1)}…` : text);

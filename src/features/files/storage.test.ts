@@ -3,16 +3,16 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "@/db/client";
+import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { heldMessage, message, ticket, ticketFile } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { deleteHeldMessage, openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { receiveEmail } from "@/features/receiving/receiving";
 import { addMessage, createTicket, deleteTicket, eraseDeletedTickets, getTicket, workspaceStaff } from "@/features/tickets/tickets";
 import { confirmRequest, sendRequest, sendUploadedRequest, type RequestDeps } from "@/features/web-form/requests";
 import type { IncomingEmail } from "@/lib/mailer";
+import { testDatabases } from "@/test/databases";
 import { bytes, CONTENT, post, realHeic, testFiles, upload } from "@/test/files";
-import { memoryRegionDbs } from "@/test/region-dbs";
 import { testSender } from "@/test/customer-emails";
 import { makeWorkspace } from "@/test/workspaces";
 import { leftOutLine, storageShown } from "./file-rules";
@@ -28,7 +28,7 @@ const FULL = "Your helpdesk's 1 GB of file storage is full, so files can't be at
 const files = testFiles("w-acme");
 const boltFiles = testFiles("w-bolt", { store: files.store });
 const priya = { staffId: "u-priya", role: "owner" };
-const regionDbs = memoryRegionDbs();
+let regionDbs: RegionDbs;
 let main: MainDb;
 let regionDb: RegionDb;
 let workspaces: WorkspaceDirectory;
@@ -36,9 +36,9 @@ let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
 
 beforeAll(async () => {
-  main = await createPgliteMainDb("memory://");
-  regionDb = await createPgliteDb("memory://");
-  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  const dbs = await testDatabases();
+  ({ main, regionDbs, workspaces } = dbs);
+  regionDb = await dbs.regionDbs("eu");
   const owner = { id: "u-priya", name: "Priya Shah", email: "priya@example.com" };
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [owner]);
   bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [owner]);

@@ -2,7 +2,6 @@
 
 import { refresh } from "next/cache";
 import type { Chosen, FileDeps, FileRefusal, FilesToAttach } from "@/features/files/files";
-import { sendLetThrough } from "@/features/held-messages/send-let-through";
 import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
 import { recordAgain } from "@/features/customer-email/customer-email";
 import { sendAfterResponse } from "@/features/customer-email/send-afterwards";
@@ -29,6 +28,7 @@ import {
   type TicketChange,
   type TicketErrors,
 } from "./tickets";
+import { sendPlaced } from "./send-placed";
 import { markAsSpam, undoDelete } from "./spam";
 
 export type NewTicketState = {
@@ -210,7 +210,7 @@ export async function markAsSpamAction(id: string): Promise<void> {
 export async function undoDeleteAction(id: string): Promise<void> {
   const { db, staff, workspace } = await requireWorkspace();
   const result = await undoDelete(db, { store: createFileStore(), workspace }, { staffId: staff.id, role: staff.role }, String(id));
-  if (result.ok) sendLetThrough({ db, workspace }, result);
+  if (result.ok) sendPlaced({ db, workspace }, result.placed);
   else if (result.status !== 404) throw new Error(`Refused (${result.status}): deleting ticket ${id} can't be undone by ${staff.id}.`);
   refresh();
 }

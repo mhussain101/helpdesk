@@ -51,7 +51,12 @@ from and what it replaced: `docs/requirements/archive/`.
   account. Settings mentions it only when a business nears it. The 200 a day for confirm emails and receipts stay,
   whatever the domain. [§1l]
 - **A half-finished setup**: a domain not verified after 7 days is removed, and its owner is emailed. Amazon has room
-  for 10,000 domains, so there is no "no room" case. [§1l]
+  for 10,000 domains, so there is no "no room" case. [§1l] The daily job looks once more first: it waits a day when it can't, and gives one
+  day more when all 3 records are there. Once verified, a domain is never removed by itself. [owner, 29 Dec 2026, #205]
+- **Whose a domain is**: one helpdesk's from the moment it is added, as Amazon's 3 records can't show which of two helpdesks proved
+  it. So that nobody can keep a business from its own domain by adding it again and again, the helpdesk that didn't prove it within the 7
+  days waits **7 days** to add it again; any other can at once. Removing it by hand and adding it again goes on with the same 7 days.
+  [owner, 29 Dec 2026, #205]
 - **Which domains**: a domain or a subdomain is accepted (`acme.com` or `help.acme.com`); the reply address must be at
   exactly the domain that was verified; free mail domains such as `gmail.com` are refused, and so is a domain another
   workspace has. The business's own mail stays where it is: the records only say that ChatNow's mail service may send
@@ -63,7 +68,8 @@ from and what it replaced: `docs/requirements/archive/`.
 - **DNS records**: the business adds the 3 that prove the domain, and no more. If the domain has no DMARC record,
   Settings says so as advice and never blocks. [§1l]
 - **When a verified domain breaks** (its DNS records are removed), sending falls back to the built-in address with its
-  daily limit, the owner is emailed, and Settings shows which record is missing. The owner or an admin can also remove
+  daily limit, the owner is emailed, and Settings shows which record is missing. An email that Amazon refuses because of it, or that was
+  already on its way, still goes that day when 100 have gone; the next is held to 100 [owner, 29 Dec 2026, #207]. The owner or an admin can also remove
   the domain on purpose, with the same result. [§1k]
 
 ## Wording: support addresses
@@ -104,6 +110,7 @@ from and what it replaced: `docs/requirements/archive/`.
   yours."; the field "Your domain" with the help "For example acme.com or help.acme.com." and "Add domain". Errors:
   "Enter a domain, like acme.com", "That isn't a domain. Enter it like acme.com", "Free email domains like gmail.com
   can't be used. Enter a domain your business owns.", "Another helpdesk already uses that domain". [§1l]
+  While it waits: "acme.com wasn't verified within 7 days. You can add it again in 3 days." ("in 1 day") [#205]
 - **A domain being set up**: the pill "Not verified yet", and "Remove domain". "Add these 3 records where you manage
   acme.com's DNS, then press Check now. They only say that ChatNow's mail service may send for acme.com: your own email
   stays where it is." The table's columns are "Type", "Name" and "Value", with "Copy name" and "Copy value" ("Copied"
@@ -129,8 +136,9 @@ from and what it replaced: `docs/requirements/archive/`.
   helpdesk"; "ChatNow can no longer send email as acme.com, because its DNS records have changed." then "Until they are
   back, Acme's emails to customers come from acme@uk.mail.chatnow.help, at most 100 a day. Settings shows which record
   is missing."; the button "Open email settings". It works again: subject "acme.com is verified again"; "Acme's emails
-  to customers come from support@acme.com again." Removed after 7 days: subject "acme.com was removed from Acme's
+  to customers come from support@acme.com again."; or, with no reply address, "To send Acme's emails to customers from it, add a
+  support address at acme.com and send it a test email." and the button "Open email settings" [owner, 29 Dec 2026, #207]. Removed after 7 days: subject "acme.com was removed from Acme's
   helpdesk"; "acme.com wasn't verified within 7 days, so we removed it. Acme's emails to customers still come from
-  acme@uk.mail.chatnow.help." then "You can add it again at any time."; the button "Open email settings". [§1l]
+  acme@uk.mail.chatnow.help." then "You can add it again after 7 days."; the button "Open email settings". [§1l; owner, 29 Dec 2026, #205]
 - Browser tab titles for customers' pages: "Your details · Acme", "Details saved · Acme", "This link no longer works ·
   Acme". [§1l]

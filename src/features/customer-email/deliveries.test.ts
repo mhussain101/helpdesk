@@ -2,23 +2,24 @@
 // email and gives each its own ID.
 import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createPgliteMainDb, type MainDb } from "@/db/client";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import type { MainDb, RegionDbs } from "@/db/client";
+import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
 import { testSender, type TestSender } from "@/test/customer-emails";
+import { testDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { reopenItsTicket } from "@/features/receiving/bounces";
 import { recordOutcome, recordReceipt, send, type Delivery } from "./customer-email";
 
 let main: MainDb;
+let regionDbs: RegionDbs;
 let workspaces: WorkspaceDirectory;
 let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
 let by: TestSender;
 
 beforeAll(async () => {
-  main = await createPgliteMainDb("memory://");
-  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  ({ main, regionDbs, workspaces } = await testDatabases());
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
   bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-priya", name: "Bo Lt", email: "bo@example.com" }]);
 });
@@ -46,8 +47,8 @@ async function sent(db = acme) {
   return { id, serviceId: `service-${by.mails.length}` };
 }
 
-const deliver = (serviceId: string, delivered = ["tom@example.com"], from = "acme@mail.chatnow.help") => recordOutcome({ main, workspaces }, { serviceId, from, delivered });
-const bounce = (serviceId: string, failed = ["tom@example.com"]) => recordOutcome({ main, workspaces }, { serviceId, from: "acme@mail.chatnow.help", failed }, reopenItsTicket);
+const deliver = (serviceId: string, delivered = ["tom@example.com"], from = "acme@mail.chatnow.help") => recordOutcome({ main, regionDbs, workspaces }, { serviceId, from, delivered });
+const bounce = (serviceId: string, failed = ["tom@example.com"]) => recordOutcome({ main, regionDbs, workspaces }, { serviceId, from: "acme@mail.chatnow.help", failed }, reopenItsTicket);
 const deliveryOn = async (id: string, db = acme): Promise<Delivery | null> =>
   (await getTicket(db, id))!.thread.flatMap((entry) => (entry.kind === "message" && entry.type === "reply" ? [entry.delivery] : []))[0];
 
@@ -55,9 +56,9 @@ describe("a reply that was delivered", () => {
   it("says to whom, and changes nothing else on the ticket", async () => {
     const { id, serviceId } = await sent();
     const before = (await getTicket(acme, id))!;
-    expect(await deliveryOn(id)).toEqual({ state: "sent", attempt: 1, to: "tom@example.com", cc: [], left: null, delivered: [], failed: [], asLinks: false });
+    expect(await deliveryOn(id)).toEqual({ state: "sent", attempt: 1, to: "tom@example.com", cc: [], left: null, dayLimit: null, delivered: [], failed: [], asLinks: false });
     expect(await deliver(serviceId)).toMatchObject({ workspace: { name: "Acme" }, to: "tom@example.com", bounced: null, step: null });
-    expect(await deliveryOn(id)).toEqual({ state: "sent", attempt: 1, to: "tom@example.com", cc: [], left: null, delivered: ["tom@example.com"], failed: [], asLinks: false });
+    expect(await deliveryOn(id)).toEqual({ state: "sent", attempt: 1, to: "tom@example.com", cc: [], left: null, dayLimit: null, delivered: ["tom@example.com"], failed: [], asLinks: false });
     const after = (await getTicket(acme, id))!;
     expect(after).toMatchObject({ status: "pending", updatedAt: before.updatedAt });
     expect(after.thread).toHaveLength(before.thread.length);

@@ -7,22 +7,15 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
+import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { emailsSentToAddress, signingUpBrowser, unfinishedSignUp, verifiedStaffEmail } from "@/db/schema";
 import { forwardingTest, customer, heldMessage, message, session, signInEvent, ticket, ticketEvent, user as staffLogin } from "@/db/workspace-schema";
 import * as list from "@/db/workspace-list";
-import {
-  createWorkspaceDirectory,
-  databaseNameFor,
-  memoryServer,
-  type DatabaseServer,
-  type WorkspaceDb,
-  type WorkspaceDirectory,
-} from "@/db/workspaces";
+import { databaseNameFor, type DatabaseServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { createTicket, deleteTicket, restoreTicket } from "@/features/tickets/tickets";
 import { fileMailer, type Mailer } from "@/lib/mailer";
+import { testDatabases, type MemoryServer } from "@/test/databases";
 import { makeWorkspace, verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
-import { memoryRegionDbs } from "@/test/region-dbs";
 import { testFileStore } from "@/test/files";
 import { changeEmail, resendFromHoldingPage } from "./change-email";
 import { cleanUpRegions, runDailyCleanup } from "./daily-cleanup";
@@ -34,7 +27,7 @@ let regionDbs: RegionDbs;
 /** The EU's region database, where these sign-ups are. */
 let db: RegionDb;
 let main: MainDb;
-let eu: ReturnType<typeof memoryServer>;
+let eu: MemoryServer;
 let workspaces: WorkspaceDirectory;
 let emailDir: string;
 let mailer: Mailer;
@@ -54,13 +47,12 @@ async function deleteUnfinishedSignUps() {
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
-  regionDbs = memoryRegionDbs();
+  const dbs = await testDatabases({ regions: ["eu", "uk"] });
+  ({ main, regionDbs, workspaces } = dbs);
+  eu = dbs.servers.eu;
   db = await regionDbs("eu");
-  main = await createPgliteMainDb("memory://");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
-  eu = memoryServer();
-  workspaces = createWorkspaceDirectory({ main, servers: { eu, uk: memoryServer() } });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -331,7 +323,8 @@ describe("deleted tickets (#93)", () => {
     const down = databaseNameFor("w-bolt");
     const server: DatabaseServer = { ...eu, open: (name) => (name === down ? Promise.reject(new Error("Neon is down")) : eu.open(name)) };
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const result = await runDailyCleanup({ regionDbs, main, workspaces: createWorkspaceDirectory({ main, servers: { eu: server } }), store: testFileStore() });
+    const { workspaces: broken } = await testDatabases({ main, servers: { eu: server } });
+    const result = await runDailyCleanup({ regionDbs, main, workspaces: broken, store: testFileStore() });
 
     expect(result).toEqual({ deletedSignUps: 1, failedRegions: 0, releasedSubdomains: 0, idleSignOuts: 0, erasedTickets: 2, deletedHeldMessages: 0, failedWorkspaces: 1 });
     expect((await Promise.all(own.map(left))).map((l) => l.tickets)).toEqual([[], ["Old"], []]);

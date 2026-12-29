@@ -628,6 +628,289 @@ test("Google's code to confirm forwarding shows under its support address, and g
   await expect(page.getByRole("region", { name: "Inbox", exact: true }).getByText(/Gmail Forwarding Confirmation/)).toHaveCount(0);
 });
 
+test("the owner adds their own domain, sees its records found and the domain verified without a reload, and removes it", { tag: "@TC-205-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const now = Date.now();
+  const [email, domain] = [`domain-${now}@example.com`, `acme-${now}.example`];
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email));
+  const builtIn = `${subdomain}@mail.chatnow.help`;
+
+  await openHere(page, "/settings/email");
+  const part = page.getByRole("region", { name: "Send from your own domain" });
+  const field = part.getByRole("textbox", { name: "Your domain" });
+  const add = part.getByRole("button", { name: "Add domain" });
+  await expect(part).toContainText(`Your emails to customers come from ${builtIn}.`);
+
+  // Refused in place, with the cursor back in the field.
+  for (const [typed, error] of [
+    ["", "Enter a domain, like acme.com"],
+    ["https://acme.com", "That isn't a domain. Enter it like acme.com"],
+    ["gmail.com", "Free email domains like gmail.com can't be used. Enter a domain your business owns."],
+    ["chatnow.help", "Another helpdesk already uses that domain"],
+  ]) {
+    await field.fill(typed);
+    await add.click();
+    await expect(part.getByText(error)).toBeVisible();
+    await expect(field).toBeFocused();
+  }
+
+  // Added: 3 records, none found yet, each to copy, and the days left.
+  await field.fill(domain.toUpperCase());
+  await add.click();
+  await expect(part.getByText("Not verified yet")).toBeVisible();
+  await expect(part.getByRole("heading", { name: "Send from your own domain" })).toBeFocused();
+  await expect(part).toContainText(`Add these 3 records where you manage ${domain}'s DNS, then press Check now.`);
+  await expect(part).toContainText("A domain that isn't verified within 7 days is removed. 7 days left.");
+  const records = part.getByRole("table").getByRole("row").filter({ hasText: "CNAME" });
+  await expect(records).toHaveCount(3);
+  await expect(records.getByText("Not found", { exact: true })).toHaveCount(3);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const name = await records.first().getByRole("cell").nth(1).locator("span").first().innerText();
+  expect(name).toMatch(new RegExp(`^[0-9a-f]{32}\\._domainkey\\.${domain.replace(".", "\\.")}$`));
+  // Only the page's own part scrolls, never the window.
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(900);
+  await records.first().getByRole("button", { name: "Copy name" }).click();
+  await expect(records.first().getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(name);
+
+  // A phone: the page doesn't scroll sideways, the table does.
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  expect(await part.getByRole("region", { name: "DNS records" }).evaluate((table) => table.scrollWidth > table.clientWidth)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  // The mail service says it is verified while Check now looks: the page changes by itself.
+  const context = await browser.newContext();
+  const service = await context.newPage();
+  /** The mail service says this of the domain from now on. */
+  const say = async (state: "Verified" | "Not verified") => {
+    await service.goto("/test-email");
+    await service.getByLabel("Own domain").fill(domain);
+    await service.getByRole("button", { name: state, exact: true }).click();
+    await expect(service.getByRole("status")).toHaveText(`${domain} in Smoke Test Co is ${state.toLowerCase()} now.`);
+  };
+  await part.getByRole("button", { name: "Check now" }).click();
+  await expect(part.getByRole("button", { name: "Checking" })).toBeVisible();
+  await expect(part).toContainText("This page updates by itself.");
+  await say("Verified");
+  await expect(part.getByRole("status")).toHaveText(`${domain} is verified.`, { timeout: 15_000 });
+  await expect(part.getByText("Verified", { exact: true })).toBeVisible();
+  await expect(part.getByRole("table")).toHaveCount(0);
+  await expect(part).not.toContainText("days left");
+  await expect(part.getByText(/^Last checked \d{1,2} [A-Z][a-z]+ \d{4}, \d{2}:\d{2}\. All 3 records found\.$/)).toBeVisible();
+  // And back: its records show again.
+  await say("Not verified");
+  await openHere(page, "/settings/email");
+  await expect(records.getByText("Not found", { exact: true })).toHaveCount(3);
+  await expect(part.getByText("Not verified", { exact: true })).toBeVisible();
+  await context.close();
+
+  // Removing asks first: Cancel changes nothing.
+  const dialog = page.getByRole("dialog", { name: `Remove ${domain}?` });
+  const remove = part.getByRole("button", { name: "Remove domain" });
+  await remove.click();
+  await expect(dialog).toContainText(
+    `Your emails to customers will come from ${builtIn} again, at most 100 a day. Your support addresses stay, and customers can still write to them.`,
+  );
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(remove).toBeFocused();
+  await expect(records).toHaveCount(3);
+  await remove.click();
+  await dialog.getByRole("button", { name: "Remove domain" }).click();
+  await expect(field).toBeVisible();
+  await expect(part.getByRole("heading", { name: "Send from your own domain" })).toBeFocused();
+  await expect(records).toHaveCount(0);
+
+  // It can be added again.
+  await field.fill(domain);
+  await add.click();
+  await expect(records).toHaveCount(3);
+});
+
+/** In Settings, Email: adds the support address and sends its test, which the business's email provider forwards in, on the test page in service. */
+async function addTestedAddress(page: Page, service: Page, builtIn: string, address: string) {
+  const addresses = page.getByRole("region", { name: "Your own support addresses" });
+  const row = addresses.getByRole("listitem").filter({ hasText: address });
+  await addresses.getByRole("textbox", { name: "Support address" }).fill(address);
+  await addresses.getByRole("button", { name: "Add address" }).click();
+  await expect(row).toBeVisible();
+  await expect(addresses.getByRole("button", { name: `Use for replies: ${address}` })).toHaveCount(0);
+  await row.getByRole("button", { name: "Send test email" }).click();
+  await expect(row.getByRole("status")).toHaveText("Waiting for the test email. This can take 2 minutes.");
+  await service.goto("/test-email");
+  await service.getByLabel("Workspace it is forwarded to").fill(builtIn);
+  await service.getByLabel("Support address", { exact: true }).fill(address);
+  await service.getByRole("button", { name: "Forward" }).click();
+  await expect(service.getByRole("status")).toHaveText(`The test email to ${address} was forwarded to Smoke Test Co.`);
+  await expect(row.getByRole("status")).toHaveText(/^Forwarding works/, { timeout: 15_000 });
+}
+
+test("emails to customers come from a tested address at the verified domain, the owner chooses another, and removing it hands over", { tag: "@TC-206-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(120_000);
+  const now = Date.now();
+  const domain = `acme-${now}.example`;
+  const [email, tom, support, billing] = [`reply-${now}@example.com`, `tom-${now}@example.com`, `support@${domain}`, `billing@${domain}`];
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email)); // the owner is Priya Shah, of Smoke Test Co
+  const builtIn = `${subdomain}@mail.chatnow.help`;
+  const context = await browser.newContext();
+  const service = await context.newPage();
+
+  await openHere(page, "/settings/email");
+  const addresses = page.getByRole("region", { name: "Your own support addresses" });
+  const own = page.getByRole("region", { name: "Send from your own domain" });
+  const row = (address: string) => addresses.getByRole("listitem").filter({ hasText: address });
+  const chooseButton = (address: string) => addresses.getByRole("button", { name: `Use for replies: ${address}` });
+  const limit = page.getByText("You can email customers 100 times a day.");
+
+  // A verified domain isn't enough: one step is left.
+  await own.getByRole("textbox", { name: "Your domain" }).fill(domain);
+  await own.getByRole("button", { name: "Add domain" }).click();
+  await expect(own.getByText("Not verified yet")).toBeVisible();
+  await service.goto("/test-email");
+  await service.getByLabel("Own domain").fill(domain);
+  await service.getByRole("button", { name: "Verified", exact: true }).click();
+  await expect(service.getByRole("status")).toHaveText(`${domain} in Smoke Test Co is verified now.`);
+  await openHere(page, "/settings/email");
+  await expect(own).toContainText(`One step left. Add a support address at ${domain} and send it a test email. Until then your emails to customers come from ${builtIn}.`);
+  await expect(limit).toBeVisible();
+
+  const addTested = (address: string) => addTestedAddress(page, service, builtIn, address);
+
+  // The first tested address becomes the reply address without a click or a reload.
+  await addTested(support);
+  await expect(row(support).getByText("Reply address", { exact: true })).toBeVisible();
+  await expect(addresses.getByText(`Your emails to customers now come from ${support}.`)).toBeVisible();
+  await expect(own).toContainText(`Your emails to customers come from ${support}.`);
+  await expect(page.getByText(`Email sent to this address becomes a ticket. Your replies come from ${support}.`)).toBeVisible();
+  await expect(limit).toHaveCount(0);
+
+  // A second one can be chosen instead.
+  await addTested(billing);
+  await expect(row(billing).getByText("Reply address", { exact: true })).toHaveCount(0);
+  await chooseButton(billing).click();
+  await expect(row(billing).getByText("Reply address", { exact: true })).toBeVisible();
+  await expect(addresses.getByText(`Your emails to customers now come from ${billing}.`)).toBeVisible();
+  await expect(chooseButton(support)).toBeVisible();
+
+  // A receipt and a reply come from it; the reply's bounce is told of by that address, and finds its ticket.
+  const settingsUrl = page.url();
+  await service.goto("/test-email");
+  await service.getByLabel("From").fill(`Tom Baker <${tom}>`);
+  await service.getByLabel("To", { exact: true }).fill(builtIn);
+  await service.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(service.getByRole("status")).toHaveText("Ticket #2 made in Smoke Test Co. Its receipt is being sent.");
+  await openHere(page, "/inbox");
+  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /^Where is my parcel/ }).click();
+  await page.getByLabel("Your reply").fill("It's on its way.");
+  await page.getByRole("button", { name: "Send reply" }).click();
+  const emails = async () => (await readCapturedEmails()).filter((m) => m.to === tom);
+  await expect.poll(async () => (await emails()).map(({ from, replyTo }) => ({ from, replyTo }))).toEqual(Array(2).fill({ from: `Smoke Test Co Support <${billing}>`, replyTo: billing }));
+  const ticket = page.getByRole("region", { name: "Where is my parcel" });
+  const conversation = ticket.getByRole("list", { name: "Conversation" });
+  await expect(conversation).toContainText(`Emailed to ${tom}`);
+  await service.goto("/test-email");
+  await service.getByLabel("Workspace's address").fill(builtIn);
+  await service.getByLabel("Bounce the last reply on ticket #").fill("2");
+  await service.getByRole("button", { name: "Bounce", exact: true }).click();
+  await expect(service.getByRole("status")).toHaveText(`The last reply on ticket #2 in Smoke Test Co couldn't be delivered to ${tom}.`);
+  await context.close();
+  await page.reload();
+  await expect(conversation).toContainText(`Couldn't be delivered to ${tom}`);
+  await expect(ticket.getByLabel("Status", { exact: true })).toHaveValue("open");
+
+  // Removing the reply address asks first, and says who takes over: the other address, then the built-in one.
+  await page.goto(settingsUrl);
+  await addresses.getByRole("button", { name: `Remove ${billing}` }).click();
+  const dialog = (address: string) => page.getByRole("dialog", { name: `Remove ${address}?` });
+  await expect(dialog(billing)).toContainText(
+    `It's your reply address. Your emails to customers will come from ${support} instead, and email sent to ${billing} will no longer become a ticket.`,
+  );
+  await dialog(billing).getByRole("button", { name: "Cancel" }).click();
+  await expect(row(billing).getByText("Reply address", { exact: true })).toBeVisible();
+  await addresses.getByRole("button", { name: `Remove ${billing}` }).click();
+  await dialog(billing).getByRole("button", { name: "Remove address" }).click();
+  await expect(row(billing)).toHaveCount(0);
+  await expect(addresses.getByRole("heading", { name: "Your own support addresses" })).toBeFocused();
+  await expect(row(support).getByText("Reply address", { exact: true })).toBeVisible();
+  await addresses.getByRole("button", { name: `Remove ${support}` }).click();
+  await expect(dialog(support)).toContainText(
+    `It's your reply address. Your emails to customers will come from ${builtIn} again, at most 100 a day, and email sent to ${support} will no longer become a ticket.`,
+  );
+  await dialog(support).getByRole("button", { name: "Remove address" }).click();
+  await expect(own).toContainText("One step left.");
+  await expect(limit).toBeVisible();
+});
+
+test("a domain that stops being verified falls back to the built-in address, and is back as it was when its records are, with one email to the owner each time", { tag: "@TC-207-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(120_000);
+  const now = Date.now();
+  const domain = `acme-${now}.example`;
+  const [email, tom, support] = [`broken-${now}@example.com`, `tom-broken-${now}@example.com`, `support@${domain}`];
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email)); // the owner is Priya Shah, of Smoke Test Co
+  const builtIn = `${subdomain}@mail.chatnow.help`;
+  const context = await browser.newContext();
+  const service = await context.newPage();
+  const own = page.getByRole("region", { name: "Send from your own domain" });
+  const limit = page.getByText("You can email customers 100 times a day.");
+  const say = async (state: "Verified" | "Not verified") => {
+    await service.goto("/test-email");
+    await service.getByLabel("Own domain").fill(domain);
+    await service.getByRole("button", { name: state, exact: true }).click();
+    await expect(service.getByRole("status")).toHaveText(`${domain} in Smoke Test Co is ${state === "Verified" ? "" : "not "}verified now.`);
+  };
+  const aboutDomain = async () => (await readCapturedEmails()).filter((m) => m.to === email && m.subject.startsWith(domain)).map(({ subject }) => subject);
+
+  await openHere(page, "/settings/email");
+  await own.getByRole("textbox", { name: "Your domain" }).fill(domain);
+  await own.getByRole("button", { name: "Add domain" }).click();
+  await expect(own.getByText("Not verified yet")).toBeVisible();
+  await say("Verified");
+  await openHere(page, "/settings/email");
+  await addTestedAddress(page, service, builtIn, support);
+  await expect(own).toContainText(`Your emails to customers come from ${support}.`);
+
+  // It breaks: Settings says so, with the records back.
+  await say("Not verified");
+  await openHere(page, "/settings/email");
+  await expect(own.getByText("Not verified", { exact: true })).toBeVisible();
+  await expect(own).toContainText(
+    `${domain} is no longer verified, so your emails to customers come from ${builtIn}, at most 100 a day. Put back the records marked Not found and it works again by itself.`,
+  );
+  await expect(own.getByText("Not found", { exact: true })).toHaveCount(3);
+  await expect(own).not.toContainText("is removed.");
+  await expect(limit).toBeVisible();
+  const broke = `${domain} is no longer verified for Smoke Test Co's helpdesk`;
+  await expect.poll(aboutDomain).toEqual([broke]);
+  const settingsUrl = page.url();
+
+  // Emails to customers come from the built-in address meanwhile.
+  await service.goto("/test-email");
+  await service.getByLabel("From").fill(`Tom Baker <${tom}>`);
+  await service.getByLabel("To", { exact: true }).fill(builtIn);
+  await service.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(service.getByRole("status")).toHaveText("Ticket #2 made in Smoke Test Co. Its receipt is being sent.");
+  const senders = async () => (await readCapturedEmails()).filter((m) => m.to === tom).map(({ from }) => from);
+  await expect.poll(senders).toEqual([`Smoke Test Co Support <${builtIn}>`]);
+
+  // It works again by itself. Said twice, it is still one email each.
+  await say("Not verified");
+  await say("Verified");
+  await say("Verified");
+  await page.goto(settingsUrl);
+  await expect(own.getByText("Verified", { exact: true })).toBeVisible();
+  await expect(own).toContainText(`Your emails to customers come from ${support}.`);
+  await expect(limit).toHaveCount(0);
+  await expect.poll(aboutDomain).toEqual([broke, `${domain} is verified again`]);
+  await context.close();
+});
+
 test("a staff member switches on emails about tickets, and Open ticket leads to the ticket even when signed out", { tag: "@TC-154-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(90_000);
   const email = `staff-mail-${Date.now()}@example.com`;

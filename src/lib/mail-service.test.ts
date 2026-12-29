@@ -2,6 +2,7 @@
 import { createHmac } from "node:crypto";
 import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
+import { UnverifiedSender } from "./hand-over";
 import { amazonMailer, createServiceMailer, mailDomain, mailDomains, readWebhook, resendMailer } from "./mail-service";
 
 const mail = { to: "a@example.com", subject: "Hi", text: "Body", html: "<p>Body</p>", region: "uk" };
@@ -138,6 +139,13 @@ describe("sending through Amazon", () => {
     });
   });
 
+  it("asks to be told what became of an email from a business's own domain (#206), as only our own mail domains do that by themselves", async () => {
+    const { calls, mailer } = amazon(TAKEN);
+    await mailer.send({ ...mail, region: "uk", from: "Acme Support <support@acme.com>", replyTo: "support@acme.com" });
+    await mailer.send({ ...mail, region: "uk", from: "Acme Support <acme@uk.mail.chatnow.help>" });
+    expect(calls.map(({ body }) => body.ConfigurationSetName)).toEqual(["chatnow", undefined]);
+  });
+
   it("puts the people copied in on its Cc line (#192)", async () => {
     const { calls, mailer } = amazon(TAKEN);
     await mailer.send({ ...mail, cc: ["b@example.com", "c@example.com"] });
@@ -184,6 +192,25 @@ describe("sending through Amazon", () => {
     const busy = amazon({ status: 500, body: {} });
     await expect(busy.mailer.send(mail)).rejects.toThrow();
     expect(busy.calls).toHaveLength(1);
+  });
+
+  it.each([
+    ["MailFromDomainNotVerifiedException", "The sending domain isn't verified."],
+    ["MessageRejected", "Email address is not verified."],
+    ["MessageRejected", "Email address is not verified. The following identities failed the check in region EU-WEST-2: Acme Support <support@acme.com>, support@acme.com"],
+  ])("says so when the refusal is because the business's own domain isn't verified (#207): %s, %s", async (type, message) => {
+    const from = "Acme Support <support@acme.com>";
+    await expect(amazon({ status: 400, type, body: { message } }).mailer.send({ ...mail, from })).rejects.toBeInstanceOf(UnverifiedSender);
+  });
+
+  it.each([
+    ["the person it is to, while the account is new", "support@acme.com", "MessageRejected", "Email address is not verified. The following identities failed the check in region EU-WEST-2: a@example.com"],
+    ["what the email says", "support@acme.com", "MessageRejected", "Email content is not accepted."],
+    ["too many at once", "support@acme.com", "TooManyRequestsException", "Slow down."],
+    ["our own mail domain", "acme@uk.mail.chatnow.help", "MailFromDomainNotVerifiedException", "The sending domain isn't verified."],
+  ])("doesn't blame the own domain for a refusal because of %s", async (_, from, type, message) => {
+    const thrown = await amazon({ status: 400, type, body: { message } }).mailer.send({ ...mail, region: "uk", from: `Acme Support <${from}>` }).then(() => expect.fail("taken"), (error) => error);
+    expect(thrown).not.toBeInstanceOf(UnverifiedSender);
   });
 
   it("keeps people's addresses out of the reason it throws, which is logged", async () => {
