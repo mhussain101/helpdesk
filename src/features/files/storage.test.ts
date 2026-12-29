@@ -17,7 +17,8 @@ import { testSender } from "@/test/customer-emails";
 import { makeWorkspace } from "@/test/workspaces";
 import { leftOutLine, storageShown } from "./file-rules";
 import type { Chosen } from "./files";
-import { startStaffUpload, storageUsed } from "./storage";
+import { startStaffUpload } from "./storage";
+import { storageUsed } from "./storage-used";
 
 const KB = 1024;
 const MB = 1024 * KB;

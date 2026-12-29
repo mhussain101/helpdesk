@@ -308,7 +308,7 @@ export const ticket = pgTable(
     createdBy: text("created_by"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-    /** When it was deleted (#92), or none. A deleted ticket shows only in Deleted tickets, for DELETED_DAYS (tickets.ts). */
+    /** When it was deleted (#92), or none. A deleted ticket shows only in Deleted tickets, for DELETED_DAYS (deleted-days.ts). */
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (t) => [
