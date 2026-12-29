@@ -1,6 +1,7 @@
 // Each workspace's emails, counted day by day in its own database (#287, EML-01, EML-03; docs/requirements/email.md,
 // "Counting each workspace's emails"). Whatever hands an email to the mail service, takes one in or hears of a bounce says so
 // here, once that is done. Emails sent before a workspace exists, and "Forgot your subdomain?", are in no workspace's count.
+// A month's totals, for the operator, have the size of each workspace's files beside them (#292).
 //
 // scripts/email-totals.mts loads this file with plain Node, so what it imports as it runs carries its .ts extension.
 import { and, gte, lt, sql } from "drizzle-orm";

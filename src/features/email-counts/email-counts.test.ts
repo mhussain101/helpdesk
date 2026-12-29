@@ -342,9 +342,8 @@ describe("a month's totals", () => {
     await countEmails(acme, "received", 7, new Date("2026-12-05T00:00:00Z"));
     await countEmails(acme, "bounced", 1, new Date("2026-12-05T00:00:00Z"));
     await countEmails(acme, "reply", 9, new Date("2027-01-01T00:00:00Z"));
-    const totals = await monthlyTotals({ workspaces, servers }, "2026-12");
-    expect(totals.find(({ workspaceId }) => workspaceId === "w-acme")).toEqual({ workspaceId: "w-acme", region: "uk", sent: 4, received: 7, bounced: 1, kinds: { reply: 3, account: 1, received: 7, bounced: 1 }, fileBytes: 0 });
-    expect(totals.find(({ workspaceId }) => workspaceId === "w-bolt")).toEqual({ workspaceId: "w-bolt", region: "eu", sent: 0, received: 0, bounced: 0, kinds: {}, fileBytes: 0 });
+    expect(await totalsOf("w-acme")).toEqual({ workspaceId: "w-acme", region: "uk", sent: 4, received: 7, bounced: 1, kinds: { reply: 3, account: 1, received: 7, bounced: 1 }, fileBytes: 0 });
+    expect(await totalsOf("w-bolt")).toEqual({ workspaceId: "w-bolt", region: "eu", sent: 0, received: 0, bounced: 0, kinds: {}, fileBytes: 0 });
   });
 
   it("have the size of each workspace's files now, as Settings counts it, whichever month is asked for (#292)", async () => {
