@@ -105,6 +105,13 @@ describe("riskOf", () => {
     expect(riskOf([changed("drizzle/0001_first.sql", '@@ -1 +1 @@\n-CREATE TABLE "a" ();\n+CREATE TABLE "b" ();')]).reasons).toEqual(["Existing data: drizzle/0001_first.sql"]);
   });
 
+  it.each([
+    ["appended to", '@@ -1 +1,2 @@\n CREATE TABLE "a" ();\n+ALTER TABLE "ticket" ADD COLUMN "x" text;'],
+    ["inserted into", '@@ -4,0 +5 @@\n+CREATE INDEX "x_idx" ON "ticket" USING btree ("x");'],
+  ])("calls an earlier migration high when something harmless is %s it, as it may have run already", (_, patch) => {
+    expect(riskOf([changed("drizzle/0001_first.sql", patch)]).reasons).toEqual(["Existing data: drizzle/0001_first.sql"]);
+  });
+
   it("calls a new package or script high, and a newer version low", () => {
     const pack = (patch: string) => riskOf([changed("package.json", `@@ -1 +1 @@\n${patch}`), changed("package-lock.json")]).reasons;
     expect(pack('-    "zod": "^4.1.0",\n+    "zod": "^4.2.0",')).toEqual([]);

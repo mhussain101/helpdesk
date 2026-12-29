@@ -67,7 +67,8 @@ const linesOf = (patch: string, sign: "+" | "-") => patch.split("\n").filter((li
  * statement goes to the owner.
  */
 function onlyAdds(patch: string): boolean {
-  if (linesOf(patch, "-").length > 0) return false; // It changes a migration that may have run already.
+  // Only a new file. One that was there may have run already, and a database that ran it never sees what is added to it.
+  if (!/^@@ -0,0 \+/.test(patch)) return false;
   const statements = linesOf(patch, "+").filter((line) => !/^\s*--(?!> statement-breakpoint)/.test(line)).join("\n")
     .split(/--> statement-breakpoint|;/).map((statement) => statement.trim()).filter((statement) => statement !== "");
   const created = new Set(statements.flatMap((sql) => sql.match(/^CREATE TABLE "([^"]+)"/i)?.[1] ?? []));
