@@ -108,7 +108,7 @@ describe("the workflows", () => {
 
   it("have the names that wake the batch", () => {
     const woken = code("batch.yml").match(/workflows: \[(.*)\]/)![1].split(", ");
-    const names = ["ci.yml", "claude-code-review.yml", "batch-fix.yml"].map((file) => workflow(file).match(/^name: (.*)$/m)![1]);
+    const names = ["pr-changed.yml", "ci.yml", "claude-code-review.yml", "batch-fix.yml"].map((file) => workflow(file).match(/^name: (.*)$/m)![1]);
     expect(woken).toEqual(names);
   });
 

@@ -32,8 +32,20 @@ describe("workflows on a public repository", () => {
     expect(condition(jobs("claude.yml")[0].job)).toContain("github.event_name == 'issues' && github.event.issue.user.login == github.repository_owner &&");
   });
 
-  it("runs with secrets and a write token on a PR only in the batch automation, which never runs the PR's code", () => {
-    expect(files.filter((file) => triggers(file).includes("pull_request_target"))).toEqual(["batch.yml"]);
+  it("never uses pull_request_target, which GitHub blocks on public repositories", () => {
+    expect(files.filter((file) => triggers(file).includes("pull_request_target"))).toEqual([]);
+  });
+
+  it("tells the batch automation that a PR changed from a workflow that can do nothing else", () => {
+    const [{ job }, ...others] = jobs("pr-changed.yml");
+    expect(others).toEqual([]);
+    expect(code("pr-changed.yml")).toMatch(/^permissions: \{\}$/m);
+    expect(job).not.toMatch(/uses:|permissions:|secrets|\$\{\{/);
+    expect(triggers("batch.yml")).toMatch(/workflows: \[.*\bPR changed\b.*\]/);
+  });
+
+  it("doesn't start the batch automation for a fork's PR", () => {
+    expect(condition(jobs("batch.yml")[0].job)).toBe("${{ github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository }}");
   });
 
   it.each(files)("%s pins every action that isn't GitHub's own to one exact commit", (file) => {
