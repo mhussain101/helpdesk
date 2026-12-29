@@ -80,6 +80,36 @@ it("shows Claude's reviewer only what people with access and our own bots said",
   expect(code("claude-code-review.yml")).toContain("jq -f .github/scripts/said-by-us.jq .data/all.json > .data/said-before.json");
 });
 
+describe("a suite the batch automation starts", () => {
+  // GitHub counts no check from a run that workflow_dispatch started, but it does count a commit status.
+  const { job } = jobs("ci.yml").find(({ name }) => name === "checks")!;
+  const step = job.split(/^ {6}- /m).find((text) => text.includes('context=checks'))!;
+  const says = (event_name: string, actor: string) => {
+    const when = step.match(/^ {8}if: >-\n((?: {10}.*\n)+)/m)![1].replace(/\s+/g, " ").match(/^ \$\{\{ (.*) \}\} $/)![1];
+    return new Function("github", "always", `return ${when}`)({ event_name, actor }, () => true);
+  };
+
+  it("says its result as a commit status, so that GitHub lets the PR merge", () => {
+    expect(says("workflow_dispatch", "github-actions[bot]")).toBe(true);
+    expect(step).toContain('"repos/$GH_REPO/statuses/$GITHUB_SHA"');
+  });
+
+  it("says a failure too, so that an earlier pass doesn't stand", () => {
+    const state = step.match(/STATE: \$\{\{ (.*) \}\}/)![1];
+    const stateAfter = (outcome: string) => new Function("steps", `return ${state}`)({ passed: { outcome } });
+    expect(job).toMatch(/- name: Every job passed\n {8}id: passed\n/);
+    expect(["success", "failure", "cancelled", "skipped"].map(stateAfter)).toEqual(["success", "failure", "failure", "failure"]);
+  });
+
+  it.each([
+    ["a full suite a person starts by hand, whose failure may not be the PR's own", "workflow_dispatch", "mhussain101"],
+    ["a PR's own run, whose check counts", "pull_request", "github-actions[bot]"],
+    ["a push to main", "push", "mhussain101"],
+  ])("isn't said for %s", (_, event, actor) => {
+    expect(says(event, actor)).toBe(false);
+  });
+});
+
 describe("the smoke test of the version that is live", () => {
   // The group's condition is also JavaScript, so it can be tried on real runs.
   const group = code("production-smoke.yml").match(/^ {2}group: production-smoke-\$\{\{ (.*) \}\}$/m)![1];

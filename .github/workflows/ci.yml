@@ -24,7 +24,7 @@ on:
   push:
     branches: [main]
   # The full suite on a branch's newest commit. The batch automation asks for it (scripts/batch), because GitHub starts
-  # nothing by itself on what a workflow pushes, merges or marks ready.
+  # nothing by itself, or holds it until a person approves it, on what a workflow pushes, merges or marks ready.
   workflow_dispatch:
 
 concurrency:
@@ -179,6 +179,7 @@ jobs:
       statuses: write
     steps:
       - name: Every job passed
+        id: passed
         env:
           ALREADY_PASSED: ${{ needs.already-passed.outputs.passed }}
           LINT: ${{ needs.lint.result }}
@@ -195,6 +196,20 @@ jobs:
           [ "$LINT" = success ] && [ "$UNIT" = success ] && [ "$PICK" = success ] || exit 1
           # Skipped is right only when there was nothing to run.
           [ "$E2E" = success ] || { [ "$E2E" = skipped ] && [ "$SHARDS" = "[]" ]; }
+      # GitHub requires "checks", but counts none from a run that workflow_dispatch started; it does count a commit status. Only
+      # for the suites the batch automation starts, on its own PRs and on a batch it closed, where GitHub holds the PR's own run
+      # until a person approves it. A full suite started by hand on a ticket PR may fail for something that PR didn't do.
+      - name: Say the result where GitHub counts it
+        if: >-
+          ${{ always() && github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STATE: ${{ steps.passed.outcome == 'success' && 'success' || 'failure' }}
+        run: |
+          gh api --silent -X POST "repos/$GH_REPO/statuses/$GITHUB_SHA" \
+            -f state="$STATE" -f context=checks -f description="The full suite, started by the batch automation" \
+            -f target_url="$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
       - name: Note the files this batch's full suite passed on
         if: >-
           ${{ (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/batch/')) ||
