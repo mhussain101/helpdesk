@@ -80,6 +80,7 @@ function onlyAdds(patch: string): boolean {
   const checks = new Set(statements.flatMap((sql) => { const found = check(sql); return found ? [`${found[1]}.${found[2]}`] : []; }));
 
   return statements.every((sql) => {
+    if (!oneAction(sql)) return false;
     const dropped = sql.match(/^ALTER TABLE ("[^"]+") DROP CONSTRAINT ("[^"]+")$/i);
     if (dropped) return checks.has(`${dropped[1]}.${dropped[2]}`);
     if (check(sql)) return true;
@@ -91,6 +92,17 @@ function onlyAdds(patch: string): boolean {
     const column = sql.match(/^ALTER TABLE "[^"]+" ADD CONSTRAINT "[^"]+" FOREIGN KEY \("([^"]+)"\)/i)?.[1];
     return column !== undefined && added.has(`"${table}"."${column}"`);
   });
+}
+
+/**
+ * Whether a statement does one thing. ALTER TABLE takes several, separated by commas, so a harmless start says nothing about the
+ * rest. No too when a comment or unusual quoting could hide a comma.
+ */
+function oneAction(sql: string): boolean {
+  let bare = sql.replace(/'[^']*'|"[^"]*"/g, "x");
+  if (/['"\\$]|--|\/\*/.test(bare) || /\\/.test(sql)) return false;
+  for (let before = ""; before !== bare; ) [before, bare] = [bare, bare.replace(/\([^()]*\)/g, " ")];
+  return !/[(),]/.test(bare);
 }
 
 /** Whether package.json only has newer versions of packages it had. Anything else, a script too, is for the owner. */
