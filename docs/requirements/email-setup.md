@@ -68,7 +68,8 @@ from and what it replaced: `docs/requirements/archive/`.
 - **DNS records**: the business adds the 3 that prove the domain, and no more. If the domain has no DMARC record,
   Settings says so as advice and never blocks. [§1l]
 - **When a verified domain breaks** (its DNS records are removed), sending falls back to the built-in address with its
-  daily limit, the owner is emailed, and Settings shows which record is missing. The owner or an admin can also remove
+  daily limit, the owner is emailed, and Settings shows which record is missing. An email that Amazon refuses because of it, or that was
+  already on its way, still goes that day when 100 have gone; the next is held to 100 [owner, 29 Dec 2026, #207]. The owner or an admin can also remove
   the domain on purpose, with the same result. [§1k]
 
 ## Wording: support addresses
