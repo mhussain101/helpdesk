@@ -334,7 +334,7 @@ test("a suspended customer's email, reply and form request are held, and lifting
     await outside.getByLabel("Subject").fill(values.subject);
     await outside.getByLabel("Message", { exact: true }).fill(values.message ?? "Hello.");
     await outside.getByLabel("In reply to ticket #").fill(values.inReplyTo ?? "");
-    await outside.getByRole("button", { name: "Send" }).click();
+    await outside.getByRole("button", { name: "Send", exact: true }).click();
     return outside.getByRole("status");
   };
   const sendForm = async (subject: string) => {
@@ -423,7 +423,7 @@ test("staff ask a customer who wrote by email for their details, and the emailed
   await customer.getByLabel("From").fill(tom);
   await customer.getByLabel("To", { exact: true }).fill(`${subdomain}@mail.chatnow.help`);
   await customer.getByLabel("Subject").fill("Where is my parcel");
-  await customer.getByRole("button", { name: "Send" }).click();
+  await customer.getByRole("button", { name: "Send", exact: true }).click();
   await expect(customer.getByRole("status")).toContainText("Ticket #2 made in Smoke Test Co.");
 
   // In the ticket's panel: the button with its help. While email is down it says so, and stays.

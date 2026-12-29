@@ -333,7 +333,7 @@ test("the owner changes the subdomain: everyone signs in at the new one, and the
   await elsewhere.getByLabel("From").fill(`Tom Baker <${tom}>`);
   await elsewhere.getByLabel("To", { exact: true }).fill(`${old}@mail.chatnow.help`);
   await elsewhere.getByLabel("Subject").fill("Where is my parcel");
-  await elsewhere.getByRole("button", { name: "Send" }).click();
+  await elsewhere.getByRole("button", { name: "Send", exact: true }).click();
   await expect(elsewhere.getByRole("status")).toHaveText("Ticket #2 made in Smoke Test Co. Its receipt is being sent.");
   await expect.poll(async () => (await readCapturedEmails()).find((m) => m.to === tom)?.from).toBe(
     `Smoke Test Co Support <${moved}@mail.chatnow.help>`,
@@ -651,7 +651,7 @@ test("a staff member switches on emails about tickets, and Open ticket leads to 
     await mail.getByLabel("Subject").fill(subject);
     await mail.getByLabel("Message", { exact: true }).fill(message);
     await mail.getByLabel("In reply to ticket #").fill(inReplyTo);
-    await mail.getByRole("button", { name: "Send" }).click();
+    await mail.getByRole("button", { name: "Send", exact: true }).click();
     await expect(mail.getByRole("status")).toContainText(outcome);
   };
 
