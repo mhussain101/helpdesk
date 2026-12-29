@@ -164,10 +164,10 @@ describe("batchBody", () => {
   });
 
   it("names the rules its tickets changed", () => {
-    const tickets = [merged(7, 198, ["docs/requirements/files.md", "src/a.ts", "docs/DESIGN.md"]), merged(8, 199, ["src/b.ts", "docs/decisions.md"])];
+    const tickets = [merged(7, 198, ["docs/requirements/files.md", "src/a.ts", "docs/DESIGN.md", "docs/agents/code-map.md"]), merged(8, 199, ["src/b.ts", "docs/decisions.md"])];
     const body = batchBody(firstBody, tickets, [], [])!;
     expect(body).toContain("## Rules changed");
-    expect(body).toMatch(/- \[PR 7\]\(\S+\/files\): `docs\/requirements\/files.md`, `docs\/DESIGN.md`\n/);
+    expect(body).toMatch(/- \[PR 7\]\(\S+\/files\): `docs\/requirements\/files.md`, `docs\/DESIGN.md`, `docs\/agents\/code-map.md`\n/);
     expect(body).not.toMatch(/- \[PR 8\]\(\S+\/files\)/);
     expect(batchBody(firstBody, [tickets[1]], [], [])).not.toContain("## Rules changed");
   });

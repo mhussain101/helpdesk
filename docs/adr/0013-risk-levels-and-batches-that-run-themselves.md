@@ -18,15 +18,15 @@ script, so a PR can't loosen its own rules. Claude or the owner can raise a leve
 
 - **High**: where a mistake is hard to undo or shows data to the wrong person. Sign-in logic, workspace separation, a
   migration that touches data already stored, who can open a file, automatic clean-up, money, new dependencies, CI and the
-  automation (with `CLAUDE.md`, `HOW-WE-WORK.md` and `docs/agents/batches.md`), and anything raised by hand, always while a
+  automation (with `CLAUDE.md`, `HOW-WE-WORK.md`, and `batches.md` and `aws.md` in `docs/agents/`), and anything raised by hand, always while a
   ticket's setup isn't finished. The owner tests it on its own preview and merges it.
 - **Low**: everything else, including new tables and optional columns, wording and layout of sign-in pages, product rules,
-  `DESIGN.md` and other ADRs. It merges into the batch by itself once CI and the review pass. The batch PR lists the rules
+  `DESIGN.md`, ADRs and the other guides in `docs/agents/`. It merges into the batch by itself once CI and the review pass. The batch PR lists the rules
   that changed, so the owner reads them before merging.
 
 Shortened by the owner on 29 Dec 2026. The first list also had any database change, deletion, privacy, every product rule and
 runbook, and marked 39 of the last 40 ticket PRs high. On the same 40 this one
-marks 31, of which 13 only touch CI, what the tests run on, and the automation.
+marks 33, of which 15 only touch CI, what the tests run on, and the automation.
 
 **The review must say pass.** A clear pass for the newest commit is needed. No verdict, an error or an open finding
 blocks the merge: 17 merged PRs in the 100 had a green review check and no verdict at all.

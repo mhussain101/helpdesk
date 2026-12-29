@@ -24,7 +24,7 @@ const paths: [reason: string, path: RegExp][] = [
   ["CI and automation", /^\.github\/|^scripts\/|^\.claude\/|^(playwright|vitest|eslint)\.config\.|^(tsconfig|vercel)\.json$/],
   // What every test runs on, and the check that a migration is safe.
   ["CI and automation", /^src\/test\/|^src\/db\/migration-safety\./],
-  ["CI and automation", /^(CLAUDE|AGENTS)\.md$|^docs\/(HOW-WE-WORK|agents\/batches)\.md$/],
+  ["CI and automation", /^(CLAUDE|AGENTS)\.md$|^docs\/(HOW-WE-WORK|agents\/(batches|aws))\.md$/],
 ];
 
 const isMigration = (path: string) => /^drizzle[^/]*\/.*\.sql$/.test(path);

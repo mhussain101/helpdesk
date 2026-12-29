@@ -20,6 +20,7 @@ describe("riskOf", () => {
     "docs/requirements/tickets.md",
     "docs/adr/0008-amazon-for-email-and-files.md",
     "docs/DESIGN.md",
+    "docs/agents/code-map.md",
     "docs/runbooks/195-amazon-files.md",
     "docs/ROADMAP.md",
     "docs/decisions.md",
@@ -55,6 +56,7 @@ describe("riskOf", () => {
     ["CI and automation", "CLAUDE.md"],
     ["CI and automation", "docs/HOW-WE-WORK.md"],
     ["CI and automation", "docs/agents/batches.md"],
+    ["CI and automation", "docs/agents/aws.md"],
   ])("calls it high for %s: %s", (reason, path) => {
     const { level, reasons } = riskOf([changed("src/components/composer.tsx"), changed(path)]);
     expect(level).toBe("high");

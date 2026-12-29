@@ -183,8 +183,8 @@ export function newDecisions(now: string, before: string): Decision[] {
   });
 }
 
-/** Product rules, design and decisions of record: a ticket that changes one can merge by itself, so the batch PR names it. */
-const isRule = (path: string) => /^docs\/(requirements|adr)\/|^(docs\/DESIGN|CONTEXT)\.md$/.test(path);
+/** Product rules, design, decisions of record and the guides Claude works by: a ticket that changes one can merge by itself, so the batch PR names it. */
+const isRule = (path: string) => /^docs\/(requirements|adr|agents)\/|^(docs\/DESIGN|CONTEXT)\.md$/.test(path);
 
 const START = "<!-- batch:start (written by scripts/batch; text outside these two lines is yours) -->";
 const END = "<!-- batch:end -->";
