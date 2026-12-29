@@ -16,7 +16,7 @@ export type TestDatabases = {
   /** For every data region on the list, whichever have a server. Each is made when it is first asked for. */
   regionDbs: RegionDbs;
   workspaces: WorkspaceDirectory;
-  /** The servers in memory, by their region. */
+  /** The servers in memory that it made, by their region: none where one was passed in. */
   servers: Record<string, MemoryServer>;
   /** For tests of routes: the app opens these until the test is over. Call it in a test or a beforeEach. */
   asTheApps(): Promise<void>;
@@ -36,7 +36,7 @@ export async function testDatabases({
   regionDbs = memoryRegionDbs(),
 }: { regions?: string[]; servers?: Record<string, DatabaseServer>; main?: MainDb; regionDbs?: RegionDbs } = {}): Promise<TestDatabases> {
   const main = madeBefore ?? (await createPgliteMainDb("memory://"));
-  const servers = Object.fromEntries(regions.map((region) => [region, memoryServer()]));
+  const servers = Object.fromEntries(regions.filter((region) => !given[region]).map((region) => [region, memoryServer()]));
   const workspaces = createWorkspaceDirectory({ main, servers: { ...servers, ...given } });
   return {
     main,

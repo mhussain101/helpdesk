@@ -18,7 +18,6 @@ import { GET } from "./route";
 // The package that keeps server code out of the browser refuses to load outside Next.js.
 vi.mock("server-only", () => ({}));
 
-
 let regionDbs: RegionDbs;
 /** The EU's region database, where these sign-ups are. */
 let db: RegionDb;

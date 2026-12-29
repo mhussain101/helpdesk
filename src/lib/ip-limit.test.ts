@@ -1,7 +1,7 @@
 // The one counter behind every "at most N from one IP address in a window" (#309), on a real in-memory database: a region
 // table, which is counted after the check, and the main database's, whose column for the address has another name.
 import { beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDb, type RegionDb } from "@/db/client";
+import type { RegionDb } from "@/db/client";
 import { reminderPressByIp } from "@/db/main-schema";
 import { signInFailureByIp } from "@/db/schema";
 import { testDatabases } from "@/test/databases";
@@ -17,7 +17,7 @@ const limit = ipLimit(signInFailureByIp, { countColumn: "failures", atMost: 3, w
 
 let db: RegionDb;
 beforeEach(async () => {
-  db = await createPgliteDb("memory://");
+  db = await (await testDatabases()).regionDbs("eu");
 });
 
 const rows = () => db.select().from(signInFailureByIp).orderBy(signInFailureByIp.ip);

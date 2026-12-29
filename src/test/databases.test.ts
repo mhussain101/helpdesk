@@ -1,4 +1,5 @@
-// The databases that tests are given (#308): that the app opens them when it is told to, and its own again after the test.
+// The databases that tests are given (#308): that the app opens them when told to, that nothing of them is left
+// for it after the test, and that servers and databases can be passed in.
 import { expect, it, vi } from "vitest";
 import { getMainDb, getRegionDb } from "@/db/client";
 import { getWorkspaceDirectory } from "@/features/workspaces/directory";
@@ -7,8 +8,10 @@ import { makeWorkspace } from "./workspaces";
 
 vi.mock("server-only", () => ({}));
 
-const app = globalThis as unknown as Record<string, unknown>;
-const opened = () => ["helpdeskMainDb", "helpdeskRegionDbs", "helpdeskWorkspaces"].filter((name) => name in app);
+const names = () => Object.keys(globalThis);
+const atFirst = names();
+/** What the app has been given to keep open: its main database, its region databases and its workspaces. */
+const opened = () => names().filter((name) => name.startsWith("helpdesk") && !atFirst.includes(name));
 
 it("puts a test's databases in the app's place", async () => {
   const dbs = await testDatabases();
@@ -20,7 +23,7 @@ it("puts a test's databases in the app's place", async () => {
   expect(await getWorkspaceDirectory()).toBe(dbs.workspaces);
 });
 
-it("leaves none of them there for the next test, whichever runs first", () => {
+it("leaves none of them there for the test after", () => {
   expect(opened()).toEqual([]);
 });
 

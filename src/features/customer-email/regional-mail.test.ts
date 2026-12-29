@@ -32,6 +32,7 @@ beforeAll(async () => {
   const dbs = await testDatabases({ regions: ["eu", "uk"] });
   ({ main, regionDbs, workspaces } = dbs);
   regionDb = await dbs.regionDbs("eu");
+  await regionDbs("uk"); // Opened here, as one first opened in a test is closed after it.
   for (const [slug, name, dataRegion] of [["acme", "Acme", "uk"], ["bolt", "Bolt", "eu"]]) {
     const staff = { id: `u-${slug}`, name: "Priya Shah", firstName: "Priya", surname: "Shah", email: `priya@${slug}.example`, ticketEmails: true };
     await makeWorkspace({ main, workspaces }, { id: `w-${slug}`, name, slug, dataRegion }, [staff]);

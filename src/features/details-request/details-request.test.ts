@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, type MainDb, type RegionDbs } from "@/db/client";
+import type { MainDb, RegionDbs } from "@/db/client";
 import { customer, outgoingEmail, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { addCustomer, customerForm, getCustomer, saveCustomer, suspendCustomer } from "@/features/customers/customers";
@@ -39,6 +39,7 @@ let by: TestSender;
 
 beforeAll(async () => {
   ({ main, regionDbs, workspaces } = await testDatabases());
+  await regionDbs("eu"); // Opened here, as one first opened in a test is closed after it.
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [
     { id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" },
   ]);
@@ -124,7 +125,7 @@ describe("who can be asked", () => {
 
   it("one who opened a web form link, but not one whose request the owner let through", async () => {
     const send = async () => {
-      const form = { ...by, regionDb: await createPgliteDb("memory://"), ip: null, botCheck: async () => "passed" as const };
+      const form = { ...by, regionDb: await regionDbs("eu"), ip: null, botCheck: async () => "passed" as const };
       await sendRequest(form, { firstName: "Tom", surname: "Baker", email: "tom@example.com", subject: "Parcel", message: "Where?", botCheck: "t", trap: "" }, start);
       return new URL(by.mails.at(-1)!.text.match(/https?:\/\/\S+\/contact\/\S+/)![0]).searchParams.get("token")!;
     };
