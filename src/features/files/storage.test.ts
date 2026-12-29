@@ -11,7 +11,7 @@ import { receiveEmail } from "@/features/receiving/receiving";
 import { addMessage, createTicket, deleteTicket, eraseDeletedTickets, getTicket, workspaceStaff } from "@/features/tickets/tickets";
 import { confirmRequest, sendRequest, sendUploadedRequest, type RequestDeps } from "@/features/web-form/requests";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
-import { bytes, CONTENT, post, testFiles, upload } from "@/test/files";
+import { bytes, CONTENT, post, realHeic, testFiles, upload } from "@/test/files";
 import { memoryRegionDbs } from "@/test/region-dbs";
 import { makeWorkspace } from "@/test/workspaces";
 import { leftOutLine, storageShown } from "./file-rules";
@@ -108,6 +108,18 @@ describe("what counts", () => {
     expect(await storageUsed(acme, second.expiresAt)).toBe(JPG);
     await deleteHeldMessage(acme, files, priya, second.id);
     expect(await storageUsed(acme)).toBe(JPG);
+  });
+
+  it("is a HEIC picture's JPEG, which is bigger: there must be room for that (#200)", async () => {
+    const heic = realHeic();
+    const photo = { files: [{ name: "photo.heic", type: "image/heic", content: heic, inline: false }] };
+    await email([], photo);
+    const jpeg = await storageUsed(acme);
+    expect(jpeg).toBeGreaterThan(heic.length);
+    await fill(GB - jpeg - heic.length);
+    await email([], photo);
+    expect(await firstMessage(3)).toMatchObject({ files: [], leftOut: "Left out: photo.jpg (your file storage is full)" });
+    expect(await storageUsed(acme)).toBe(GB - heic.length);
   });
 
   it("isn't an upload that never joined a message", async () => {

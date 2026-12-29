@@ -1,6 +1,6 @@
 // Files on the web form (#199, WEB-01, TKT-04), from the form to the ticket, against real Postgres (PGlite, in memory) and a file
 // store in a folder.
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,7 +12,7 @@ import { deleteExpiredHeldMessages, deleteHeldMessage, liftSuspension, openHeldM
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { getTicket } from "@/features/tickets/tickets";
 import type { Mail } from "@/lib/mailer";
-import { bytes, CONTENT, post, testFiles } from "@/test/files";
+import { bytes, CONTENT, post, realHeic, testFiles } from "@/test/files";
 import { makeWorkspace } from "@/test/workspaces";
 import type { BotCheckResult } from "./bot-check";
 import { confirmRequest, sendRequest, sendUploadedRequest, type RequestDeps, type RequestErrors, type Submission } from "./requests";
@@ -207,6 +207,33 @@ describe("before anything is uploaded", () => {
   it("the store being down says that the files couldn't be uploaded", async () => {
     vi.spyOn(files.store, "uploadTarget").mockRejectedValue(new Error("The store is down"));
     expect(await sendRequest(deps, { ...tom, files: asked([lid]) }, start)).toEqual(refused(NOT_UPLOADED));
+  });
+});
+
+describe("a HEIC picture (#200)", () => {
+  const photo = picked("photo.heic", realHeic());
+  const kept = () => acme.select().from(heldFile);
+
+  it("is a JPEG with a thumbnail, in the held request and on its ticket, and the HEIC is gone", async () => {
+    expect(await send([photo])).toMatchObject({ ok: true });
+    expect(await kept()).toMatchObject([{ name: "photo.jpg", type: "image/jpeg" }]);
+    expect(stored()).toHaveLength(1);
+    const content = readFileSync(path.join(files.store.folder, files.workspace.region, stored()[0]));
+    expect(content.subarray(0, 3)).toEqual(bytes("\xff\xd8\xff"));
+    expect((await kept())[0].size).toBe(content.length);
+    await confirmRequest(acme, files, tokenOf(mails[0]), start);
+    expect(await messageFiles()).toEqual([[{ name: "photo.jpg", picture: true }]]);
+  });
+
+  it("that is broken is kept as a file, and the request is held", async () => {
+    expect(await send([picked("photo.heic", CONTENT.heic)])).toMatchObject({ ok: true });
+    expect(await kept()).toMatchObject([{ name: "photo.heic", type: "image/heic", size: CONTENT.heic.length }]);
+  });
+
+  it("counts towards the 20 MB as it was sent, not as the bigger JPEG", async () => {
+    const video = Buffer.concat([bytes(CONTENT.mp4), Buffer.alloc(20 * MB - photo.content.length - CONTENT.mp4.length)]);
+    expect(await send([photo, picked("lid.mp4", video)])).toMatchObject({ ok: true });
+    expect((await kept()).reduce((total, { size }) => total + size, 0)).toBeGreaterThan(20 * MB);
   });
 });
 

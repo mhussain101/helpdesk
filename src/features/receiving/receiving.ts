@@ -12,6 +12,7 @@ import type { MainDb, RegionDbs } from "@/db/client";
 import { customer, heldMessage, message, outgoingEmail, ticket, type HELD_REASONS, type HeldEmail, type LeftOut } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { NAME_MAX, rememberAddress, suspendedSender } from "@/features/customers/customers";
+import { asJpegs } from "@/features/files/heic-pictures";
 import { recordLeftOut, sortIncoming, storeFiles, storeHeldFiles, storingFiles, type NewFile } from "@/features/files/incoming-files";
 import type { FileDeps } from "@/features/files/files";
 import { receiveForwardingTest, receiveGoogleConfirmation } from "@/features/settings/support-addresses";
@@ -101,8 +102,15 @@ export async function receiveEmail(deps: ReceivingDeps & { regionDbs: RegionDbs;
     const reason = await reasonOf(deps.main, found, support, email, from, now);
     const copied = await copiedOn(deps.main, found, support, email, now);
     const { files: sentFiles, ...rest } = email;
-    // Sorted for each workspace, as each keeps files of its own.
-    const arrived = { ...rest, copied, writtenTo: writtenToOf(email, support) ?? builtInAddress(found.workspace), ...sortIncoming(sentFiles) };
+    // Before its pictures are converted, which can take longer than the 15 seconds after which Amazon delivers it again (#200).
+    const before = await receivedBefore(db, storedMessageId(email.messageId));
+    if (before) {
+      received.push({ workspace: found.workspace, db, ...before });
+      continue;
+    }
+    // Sorted for each workspace, as each keeps files of its own. Pictures are converted before the transaction, which would wait for them.
+    const { kept, leftOut } = sortIncoming(sentFiles);
+    const arrived = { ...rest, copied, writtenTo: writtenToOf(email, support) ?? builtInAddress(found.workspace), kept: await asJpegs(kept), leftOut };
     const outcome = await storingFiles({ store: deps.store, workspace: found.workspace }, (files) => take(db, files, arrived, from, reason, now));
     received.push({ workspace: found.workspace, db, ...outcome });
   }
@@ -142,20 +150,26 @@ async function reasonOf(
   return (await isStaffAddress(db, from.address)) ? "staff" : null;
 }
 
+/** What an email with this Message-ID became when it was first delivered, or null: this is the first time. */
+async function receivedBefore(db: Pick<WorkspaceDb, "select">, mailMessageId: string): Promise<Outcome | null> {
+  const [before] = await db
+    .select({ number: ticket.number })
+    .from(message)
+    .innerJoin(ticket, eq(message.ticketId, ticket.id))
+    .where(eq(message.mailMessageId, mailMessageId));
+  if (before) return { held: null, number: before.number, joined: false, again: true, receipt: null, news: null };
+  const [held] = await db.select({ reason: heldMessage.reason }).from(heldMessage).where(eq(heldMessage.mailMessageId, mailMessageId));
+  return held ? { held: held.reason as EmailHeldReason, again: true, receipt: null, news: null } : null;
+}
+
 /** What the email becomes, its files and its receipt, saved together. Mail services deliver an email again when unsure it arrived: it counts once. */
 async function take(db: WorkspaceDb, files: FileDeps, arrived: Arrived, from: Sender, reason: EmailHeldReason | null, now: Date): Promise<Outcome> {
   const mailMessageId = storedMessageId(arrived.messageId);
   return db.transaction(async (tx) => {
     // Two deliveries at once take turns until the first one is saved.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${mailMessageId}, 0))`);
-    const [before] = await tx
-      .select({ number: ticket.number })
-      .from(message)
-      .innerJoin(ticket, eq(message.ticketId, ticket.id))
-      .where(eq(message.mailMessageId, mailMessageId));
-    if (before) return { held: null, number: before.number, joined: false, again: true, receipt: null, news: null };
-    const [heldBefore] = await tx.select({ reason: heldMessage.reason }).from(heldMessage).where(eq(heldMessage.mailMessageId, mailMessageId));
-    if (heldBefore) return { held: heldBefore.reason as EmailHeldReason, again: true, receipt: null, news: null };
+    const before = await receivedBefore(tx, mailMessageId);
+    if (before) return before;
 
     const { kept, leftOut } = await whatFits(tx, arrived.kept, now);
     const email = { ...arrived, kept, leftOut: [...arrived.leftOut, ...leftOut] };

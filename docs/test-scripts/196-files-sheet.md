@@ -4,7 +4,7 @@ Release: R3 · Requirements: TKT-04, baseline §1l
 A ticket with files has "Files (4)", with a paperclip, in its header before Edit. It opens a side sheet with every file on the
 ticket, from every message and note, newest first: the picture or a file icon, the name, then its size, who sent it and when.
 Pressing one shows it in the list's place, with "All files" to go back and "Download": a picture, a PDF in the browser's own viewer,
-a video with the browser's controls. Any other file, a HEIC picture too, says "This file can't be shown here. Download it to open
+a video with the browser's controls. Any other file, a HEIC picture that couldn't be made a JPEG (#200) too, says "This file can't be shown here. Download it to open
 it.", and so does a video or PDF that this browser can't show.
 
 The integration tests cover the order, the sender's name (a CC's too), which types are shown and which only downloaded, and that each

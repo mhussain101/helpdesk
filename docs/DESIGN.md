@@ -750,7 +750,7 @@ https://claude.ai/artifact/DYabQk6MrVGWcdDi9a8Smr. The words on these screens ar
 - **A chosen file** is a **file chip** in a wrapping row between the text box and the bottom row: 36 px high, 10 px
   corners, a 1 px `field-border` edge, a file icon, the name in 13 px semibold (cut off in the middle when long),
   the size in `muted`, and a remove button with an X ("Remove lid-photo.jpg"). While it uploads the chip has a
-  dashed edge, a clock and "Uploading lid-photo.jpg" in `muted`. An error about a file is a field error under the
+  dashed edge, a clock and "Uploading lid-photo.jpg" in `muted`. A HEIC picture's chip then has its JPEG's name and size (#200). An error about a file is a field error under the
   row, one line for each file. On New ticket the row is under the button. On a phone a chip is 44 px high.
 - **The over-20 MB notice** is the info icon and its sentence in 13 px `muted` under the row of chips, on Reply only
   and not when the customer is emailed nothing. It never stops the reply.
