@@ -20,6 +20,8 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const after = (ms: number) => new Date(start.getTime() + ms);
 
+const files = testFiles("w-acme");
+
 let regionDb: RegionDb;
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
@@ -95,7 +97,7 @@ async function send(values: Partial<Submission> = {}, now = start): Promise<stri
 
 /** Opens the link, as its page does: a first opening's receipt is sent. */
 async function open(token: string, now = after(MINUTE), db = acme) {
-  const result = await confirmRequest(db, token, now);
+  const result = await confirmRequest(db, files, token, now);
   if (result.state === "sent" && result.receipt) await sendReceipt({ ...deps, db }, result.receipt);
   return result;
 }
@@ -460,7 +462,7 @@ describe("opening the link", () => {
     await open(token);
     await deleteTicket(acme, { staffId: "u-aisha", role: "owner" }, (await tickets())[0].id);
     expect(await open(token)).toEqual({ state: "already", number: 1 });
-    expect(await eraseDeletedTickets(acme, testFiles("w-acme"), new Date(Date.now() + 31 * DAY))).toBe(1);
+    expect(await eraseDeletedTickets(acme, files, new Date(Date.now() + 31 * DAY))).toBe(1);
     expect(await acme.select().from(heldMessage)).toEqual([]);
   });
 });

@@ -13,6 +13,7 @@ import { signingUpBrowser, unfinishedSignUp } from "@/db/schema";
 import { deployment } from "@/features/tenancy/site";
 import type { Mail, Mailer } from "@/lib/mailer";
 import { isRegion } from "@/lib/regions";
+import { supportEmail } from "./support-email";
 
 export type UnfinishedSignUp = typeof unfinishedSignUp.$inferSelect;
 
@@ -119,9 +120,10 @@ export async function sendVerificationEmail(
 ): Promise<void> {
   const token = `${id}.${randomBytes(32).toString("base64url")}`;
   const linkExpiresAt = new Date(Date.now() + VERIFICATION_LINK_MS);
+  let serviceId: string | null;
   try {
     const link = `${deployment().rootUrl}/verify-email?region=${region}&token=${encodeURIComponent(token)}`;
-    await mailer.send({ ...verificationEmail(email, link), region });
+    ({ id: serviceId } = await mailer.send({ ...verificationEmail(email, link), region }));
   } catch (error) {
     // The sign-up stands, and so does its last link: "Send the email again" is on the holding page.
     console.error("Verification email not sent for sign-up:", id, String(error));
@@ -130,13 +132,21 @@ export async function sendVerificationEmail(
   // Not if its address changed meanwhile: this link went to the old one.
   await db
     .update(unfinishedSignUp)
-    .set({ linkHash: hashToken(token), linkExpiresAt })
+    .set({ linkHash: hashToken(token), linkExpiresAt, emailServiceId: serviceId, emailBouncedAt: null })
     .where(and(eq(unfinishedSignUp.id, id), eq(unfinishedSignUp.email, email)));
 }
 
-const verificationEmail = (to: string, link: string): Omit<Mail, "region"> => ({
-  to,
-  subject: "Confirm your email address",
-  text: `Confirm your email address to open your helpdesk:\n\n${link}\n\nThe link works for 24 hours.`,
-  html: `<p>Confirm your email address to open your helpdesk:</p><p><a href="${link.replaceAll("&", "&amp;")}">Confirm your email address</a></p><p>The link works for 24 hours.</p>`,
-});
+// Apple refused a shorter version, which was little more than its link (#274): test any new wording on a real iCloud inbox.
+function verificationEmail(to: string, link: string): Omit<Mail, "region"> {
+  const why =
+    "Thanks for signing up to ChatNow, the shared inbox for your team's customer emails. " +
+    "Before we open your helpdesk, we need to know that this email address is yours.";
+  const ignore = "The link works for 24 hours. If you didn't sign up, you can ignore this email: nothing will be opened in your name.";
+  const help = `Questions? Write to ${supportEmail()} and we'll help.`;
+  return {
+    to,
+    subject: "Confirm your email address",
+    text: `${why}\n\nConfirm your email address:\n${link}\n\n${ignore}\n\n${help}`,
+    html: `<p>${why}</p><p><a href="${link.replaceAll("&", "&amp;")}">Confirm your email address</a></p><p>${ignore}</p><p>${help}</p>`,
+  };
+}

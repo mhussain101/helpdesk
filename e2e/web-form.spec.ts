@@ -386,3 +386,115 @@ test("the web form turns away bots and floods, and keeps what was typed", { tag:
   expect(toCloudflare).toEqual([]);
   await context.close();
 });
+
+// Files (#199): chosen on the form, uploaded only once it is sent and the bot check has passed, and on the ticket once confirmed.
+test("a customer adds files to a web form request, which reach the store only once the bot check has passed, and then the ticket", { tag: "@TC-199-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const email = `form-files-${Date.now()}@example.com`;
+  const tom = `tom-files-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email));
+
+  // A real picture of one pixel, so that the browser can draw it.
+  const buffer = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  const picture = (name: string) => ({ name, mimeType: "image/png", buffer });
+  const zip = { name: "order.zip", mimeType: "application/zip", buffer: Buffer.from("PK\x03\x04 order") };
+  const video = (name: string) => ({ name, mimeType: "video/mp4", buffer: Buffer.alloc(11 * 1024 * 1024) });
+
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const customer = await context.newPage();
+  const uploads: string[] = [];
+  customer.on("request", (request) => {
+    if (request.method() === "POST" && request.url().includes("/api/file-store")) uploads.push(request.url());
+  });
+  await customer.goto(`${site(subdomain)}/contact`);
+  for (const [label, value] of Object.entries({ "First name": "Tom", Surname: "Baker", Email: tom, Subject: "Broken lid", Message: "The lid is broken." })) {
+    await customer.getByLabel(label, { exact: true }).fill(value);
+  }
+  const choose = customer.getByRole("button", { name: "Choose files" });
+  const chooser = customer.locator('input[type="file"]');
+  const send = customer.getByRole("button", { name: "Send request" });
+  const remove = (name: string) => customer.getByRole("button", { name: `Remove ${name}`, exact: true }).click();
+  const chosen = customer.getByRole("list", { name: "Files" }).getByRole("listitem");
+  const box = customer.getByLabel("I'm not a robot");
+  await expect(customer.getByText("Up to 5 files, 20 MB in total. Photos, videos, PDFs and documents.")).toBeVisible();
+
+  // Each error shows as the files are chosen, stops the send, and goes with the file.
+  const wrongType = customer.getByText("order.zip can't be sent: that type of file isn't allowed");
+  await chooser.setInputFiles([picture("lid.png"), zip]);
+  await expect(wrongType).toBeVisible();
+  await box.check();
+  await send.click();
+  await expect(choose).toBeFocused();
+  await remove("order.zip");
+  await expect(wrongType).toHaveCount(0);
+  await expect(choose).toBeFocused();
+  const tooMany = customer.getByText("You can attach at most 5 files", { exact: true });
+  await chooser.setInputFiles([1, 2, 3, 4, 5].map((n) => picture(`extra-${n}.png`)));
+  await expect(tooMany).toBeVisible();
+  for (const n of [1, 2, 3, 4]) await remove(`extra-${n}.png`);
+  await expect(tooMany).toHaveCount(0);
+  const tooBig = customer.getByText("Your files are over 20 MB in total. Remove one or more.");
+  await chooser.setInputFiles([video("one.mp4"), video("two.mp4")]);
+  await expect(tooBig).toBeVisible();
+  for (const name of ["one.mp4", "two.mp4"]) await remove(name);
+  await expect(tooBig).toHaveCount(0);
+  await expect(chosen).toHaveCount(2);
+  expect(await customer.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+
+  // A bot check that is refused uploads nothing, and keeps the files.
+  await box.check();
+  await box.evaluate((input: HTMLInputElement) => (input.value = "made-up"));
+  await send.click();
+  await expect(customer.getByText("Tick the box to show you're not a robot", { exact: true })).toBeVisible();
+  await expect(chosen).toHaveCount(2);
+  expect(uploads).toEqual([]);
+
+  // An upload that fails says so, and can be tried again.
+  await customer.route("**/api/file-store", (route) => route.abort());
+  await box.check();
+  await send.click();
+  await expect(customer.getByText("We couldn't upload your files. Try again.")).toBeVisible();
+  await expect(box).not.toBeChecked();
+  await customer.unroute("**/api/file-store");
+
+  // So does losing the connection once they are uploaded, just before the request itself goes.
+  let sends = 0;
+  await customer.route("**/contact", (route) => (route.request().method() === "POST" && ++sends === 2 ? route.abort() : route.continue()));
+  await expect(box).not.toBeChecked();
+  await box.check();
+  await send.click();
+  await expect.poll(() => sends).toBe(2);
+  await expect(customer.getByText("We couldn't upload your files. Try again.")).toBeVisible();
+  await expect(chosen).toHaveCount(2);
+  await customer.unroute("**/contact");
+
+  // The button says so throughout: here, while the uploads are held up.
+  let letThrough = () => {};
+  const heldUp = new Promise<void>((resolve) => (letThrough = resolve));
+  await customer.route("**/api/file-store", async (route) => {
+    await heldUp;
+    await route.continue();
+  });
+  uploads.length = 0;
+  await box.check();
+  await send.click();
+  await expect.poll(() => uploads.length).toBe(2);
+  await expect(customer.getByRole("button", { name: "Sending request" })).toBeVisible();
+  await expect(customer.getByRole("button", { name: "Remove lid.png" })).toHaveCount(0);
+  letThrough();
+  await expect(customer.getByRole("heading", { level: 1 })).toHaveText("Check your email to send your request");
+  await customer.goBack();
+  await expect(send).toBeVisible();
+  await expect(chosen).toHaveCount(0);
+
+  // Confirmed, both pictures are on the ticket's first message.
+  await customer.goto(await linkFor(tom));
+  await expect(customer.getByText(`Your reference is #2. We'll reply by email to ${tom}.`)).toBeVisible();
+  await page.reload();
+  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /^Broken lid/ }).click();
+  const first = page.getByRole("region", { name: "Broken lid" }).getByRole("list", { name: "Conversation" }).locator(":scope > li").first();
+  for (const name of ["lid.png", "extra-5.png"]) await expect(first.getByRole("img", { name })).toBeVisible();
+  await context.close();
+});

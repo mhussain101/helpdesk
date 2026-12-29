@@ -58,10 +58,10 @@ export function FileChip({ name, size, uploading = false, onRemove }: { name: st
   );
 }
 
-/** The row files are in, which screen readers call "Files". It takes the width it is given: a long name never widens the ticket. */
-export function FileList({ children }: { children: ReactNode }) {
+/** The row files are in, which screen readers call "Files". It takes the width it is given: a long name never widens the ticket. stacked: one under another. */
+export function FileList({ stacked = false, children }: { stacked?: boolean; children: ReactNode }) {
   return (
-    <ul role="list" aria-label="Files" className="flex w-0 min-w-full flex-wrap gap-2">
+    <ul role="list" aria-label="Files" className={`flex w-0 min-w-full gap-2 ${stacked ? "flex-col items-start" : "flex-wrap"}`}>
       {children}
     </ul>
   );

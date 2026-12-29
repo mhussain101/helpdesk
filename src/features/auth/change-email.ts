@@ -53,10 +53,10 @@ export async function changeEmail(deps: Deps, signUpId: string, raw: { email: st
   if (await ipBlocked(deps)) return { ok: false, reason: "too-many" };
   if (email === signUp.email) return { ok: false, fieldErrors: { email: SAME_ADDRESS } };
 
-  // The change, its count and the end of every earlier link are one statement, so two submits at once can't make a 4th.
+  // The change, its count and the end of every earlier link (and of news of its email, #274) are one statement, so two submits at once can't make a 4th.
   const changed = await deps.db
     .update(unfinishedSignUp)
-    .set({ email, emailChanges: sql`${unfinishedSignUp.emailChanges} + 1`, linkHash: null, linkExpiresAt: null })
+    .set({ email, emailChanges: sql`${unfinishedSignUp.emailChanges} + 1`, linkHash: null, linkExpiresAt: null, emailServiceId: null, emailBouncedAt: null })
     .where(and(eq(unfinishedSignUp.id, signUpId), lt(unfinishedSignUp.emailChanges, EMAIL_CHANGES_ALLOWED)))
     .returning({ id: unfinishedSignUp.id });
   // Another tab made the last change, or opened the link.

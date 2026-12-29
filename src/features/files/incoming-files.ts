@@ -21,7 +21,7 @@ export type NewFile = KeptFile & { content: Buffer };
 
 type Tx = Pick<WorkspaceDb, "select" | "insert" | "update">;
 
-const heldKey = ({ workspace }: FileDeps, heldId: string, id: string) => `files/${workspace.id}/held/${heldId}/${id}`;
+export const heldKey = ({ workspace }: FileDeps, heldId: string, id: string) => `files/${workspace.id}/held/${heldId}/${id}`;
 
 /** Its name with an ending that says its type, if it has none; one with no name at all is "image.png", "file.pdf" or "file" (owner, 28 Dec 2026). */
 function fullName({ name, type }: IncomingFile): string {
@@ -97,7 +97,12 @@ export async function storeFiles(tx: Tx, files: FileDeps, on: { ticketId: string
 export async function storeHeldFiles(tx: Tx, files: FileDeps, heldMessageId: string, kept: NewFile[]): Promise<void> {
   if (kept.length === 0) return;
   await putAll(files, kept, (id) => heldKey(files, heldMessageId, id));
-  await tx.insert(heldFile).values(rowsOf(kept).map((file) => ({ ...file, heldMessageId })));
+  await recordHeldFiles(tx, heldMessageId, rowsOf(kept));
+}
+
+/** Records the files in a held message's folder. Call it in the transaction that saves the message. */
+export async function recordHeldFiles(tx: Pick<WorkspaceDb, "insert">, heldMessageId: string, kept: KeptFile[]): Promise<void> {
+  if (kept.length > 0) await tx.insert(heldFile).values(kept.map((file) => ({ ...file, heldMessageId })));
 }
 
 /** Records what was left out of a new message. */

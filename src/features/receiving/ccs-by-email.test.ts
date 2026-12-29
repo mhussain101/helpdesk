@@ -12,9 +12,13 @@ import { addCc, removeCc } from "@/features/tickets/ccs";
 import { addMessage, changeCustomer, changeTicket, getTicket, makeSampleTicket } from "@/features/tickets/tickets";
 import { sendReceipt, sendReply } from "@/features/workspace-mail/workspace-mail";
 import type { IncomingEmail, Mail, Mailer, Person } from "@/lib/mailer";
+import { memoryRegionDbs } from "@/test/region-dbs";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { receiveEmail } from "./receiving";
+
+/** Asked only about a forwarding test (#203), of which there are none here. */
+const regionDbs = memoryRegionDbs();
 
 const files = testFiles("w-acme");
 
@@ -56,7 +60,7 @@ let sent = 0;
 /** An email to Acme, from Tom unless it says otherwise, each with its own Message-ID; and its receipt, as the webhook does. */
 async function receive(values: Partial<IncomingEmail> = {}, now = start) {
   const [received] = await receiveEmail(
-    { main, workspaces, store: files.store },
+    { main, regionDbs, workspaces, store: files.store },
     {
       messageId: `<cc-${++sent}@example.com>`,
       to: ["acme@mail.chatnow.help"],

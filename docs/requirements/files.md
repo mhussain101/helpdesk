@@ -29,6 +29,11 @@ from and what it replaced: `docs/requirements/archive/`.
   The guard is ours: Amazon has no limit and charges for each GB. At 1 GB staff can't attach more, and the box says why;
   files on incoming email and the web form are left out, and the message lists them as left out because storage is full;
   Settings, Workspace shows a line, "Files: 310 MB of 1 GB used"; nobody is emailed. [§1l]
+- **What counts towards the 1 GB** (1 GB is 1,024 MB): the sizes in the workspace's own database, not what Amazon reports.
+  Files on tickets count, those of a deleted ticket too until it can no longer be restored. Files on held messages count
+  until the message expires or is deleted, and once, not twice, when it becomes a ticket. Amazon's raw copy of an email
+  and an upload that never joined a message don't count. The operator sees each workspace's total beside its emails
+  ([`email.md`](email.md)). [#249]
 
 ## How a customer gets files
 
@@ -44,6 +49,8 @@ from and what it replaced: `docs/requirements/archive/`.
 - **The web form**: files upload only when "Send request" is pressed, after the bot check passes. It allows **5 files
   and 20 MB in total**, because a stranger can send the form before confirming anything. A held request's files are
   deleted with it. A held email keeps its files, so "Make a ticket" brings them along. [§1l]
+- **Time to upload**: a passed bot check is good for uploading one request's files for 30 minutes. After that: "We
+  couldn't upload your files. Try again.", and the bot check starts again. (owner, 28 Dec 2026, #199)
 - **The web form's files**: the field "Files (optional)", the button "Choose files", the help "Up to 5 files, 20 MB in
   total. Photos, videos, PDFs and documents." Each chosen file has a remove button. Errors: "You can attach at most 5
   files", "Your files are over 20 MB in total. Remove one or more.", "order.zip can't be sent: that type of file isn't

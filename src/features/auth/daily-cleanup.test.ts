@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
 import { workspaceList } from "@/db/main-schema";
 import { emailsSentToAddress, signingUpBrowser, unfinishedSignUp, verifiedStaffEmail } from "@/db/schema";
-import { customer, heldMessage, message, session, signInEvent, ticket, ticketEvent, user as staffLogin } from "@/db/workspace-schema";
+import { forwardingTest, customer, heldMessage, message, session, signInEvent, ticket, ticketEvent, user as staffLogin } from "@/db/workspace-schema";
 import {
   createWorkspaceDirectory,
   databaseNameFor,
@@ -310,6 +310,15 @@ describe("deleted tickets (#93)", () => {
     for (const its of own) await its.insert(heldMessage).values([held("Old", new Date(now)), held("Recent", new Date(now + DAY))]);
     expect(await runDailyCleanup({ regionDbs, main, workspaces, store: testFileStore() })).toMatchObject({ deletedHeldMessages: 2, failedWorkspaces: 0 });
     for (const its of own) expect((await its.select().from(heldMessage)).map((row) => row.subject)).toEqual(["Recent"]);
+  });
+
+  it("so are forwarding tests, in every workspace, 30 days after they were sent (#203)", async () => {
+    const own = [await workspace("w-acme"), await workspace("w-bolt", "uk")];
+    at(40 * DAY);
+    const sent = (id: string, days: number) => ({ id, address: "support@acme.com", sentAt: new Date(Date.now() - days * DAY) });
+    for (const its of own) await its.insert(forwardingTest).values([sent("old", 30), sent("recent", 29)]);
+    expect(await runDailyCleanup({ regionDbs, main, workspaces, store: testFileStore() })).toMatchObject({ failedWorkspaces: 0 });
+    for (const its of own) expect((await its.select().from(forwardingTest)).map((row) => row.id)).toEqual(["recent"]);
   });
 
   it("are still erased in the others when one workspace's database fails, and the failure is counted and logged", async () => {

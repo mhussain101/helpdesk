@@ -359,7 +359,7 @@ test("a reply that couldn't be delivered says so and reopens the ticket, without
     await mail.goto("/test-email");
     await mail.getByLabel("Workspace's address").fill(address);
     await mail.getByLabel("Bounce the last reply on ticket #").fill(number);
-    await mail.getByRole("button", { name: "Bounce" }).click();
+    await mail.getByRole("button", { name: "Bounce", exact: true }).click();
     return mail.getByRole("status");
   };
   await mail.goto("/test-email");
@@ -485,7 +485,7 @@ test("a reply on a solved ticket that bounces brings that ticket back to Open an
   await mail.goto("/test-email");
   await mail.getByLabel("Workspace's address").fill(address);
   await mail.getByLabel("Bounce the last reply on ticket #").fill("2");
-  await mail.getByRole("button", { name: "Bounce" }).click();
+  await mail.getByRole("button", { name: "Bounce", exact: true }).click();
   await expect(mail.getByRole("status")).toHaveText(`The last reply on ticket #2 in Smoke Test Co couldn't be delivered to ${tom}.`);
   await context.close();
 

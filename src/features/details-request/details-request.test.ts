@@ -15,9 +15,13 @@ import { changeCustomer, makeSampleTicket } from "@/features/tickets/tickets";
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
 import { emailsUsedToday, type MailDeps } from "@/features/workspace-mail/workspace-mail";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
+import { memoryRegionDbs } from "@/test/region-dbs";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { askForDetails, detailsAsk, openDetailsLink, saveDetails } from "./details-request";
+
+/** Asked only about a forwarding test (#203), of which there are none here. */
+const regionDbs = memoryRegionDbs();
 
 const files = testFiles("w-acme");
 
@@ -68,7 +72,7 @@ let emails = 0;
 /** An email comes in to Acme, as from Tom Baker unless it says otherwise. */
 const receive = (values: Partial<IncomingEmail> = {}, now = start) =>
   receiveEmail(
-    { main, workspaces, store: files.store },
+    { main, regionDbs, workspaces, store: files.store },
     {
       to: ["acme@mail.chatnow.help"],
       toList: [],
@@ -145,18 +149,18 @@ describe("who can be asked", () => {
     const { id } = await withEmail("tom@example.com");
     expect(await shown(id)).toBeNull();
     // Opening the link after that counts all the same.
-    await confirmRequest(acme, token, start);
+    await confirmRequest(acme, files, token, start);
     expect(await shown(id)).toEqual(BUTTON);
 
     await acme.update(customer).set({ knownEmail: null });
-    await confirmRequest(acme, await send(), start);
+    await confirmRequest(acme, files, await send(), start);
     expect(await shown(id)).toEqual(BUTTON);
 
     // Suspended before they opened it: known once that is lifted.
     await acme.update(customer).set({ knownEmail: null });
     const last = await send();
     await suspendCustomer(acme, owner, id);
-    await confirmRequest(acme, last, start);
+    await confirmRequest(acme, files, last, start);
     expect(await shown(id)).toBeNull();
     await liftSuspension(acme, files, owner, id, start);
     expect(await shown(id)).toEqual(BUTTON);

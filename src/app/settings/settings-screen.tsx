@@ -7,6 +7,7 @@ import { Fragment } from "react";
 import { AppFrame, Pane } from "@/components/app-frame";
 import { EmailSettingsForm } from "@/components/email-settings-form";
 import { Icon } from "@/components/icon";
+import { SupportAddresses } from "@/components/support-addresses";
 import { linkClass, pageTitleClass } from "@/components/ui";
 import { WorkspaceSettingsForm } from "@/components/workspace-settings-form";
 import { getMainDb } from "@/db/client";
@@ -15,7 +16,9 @@ import { addressDomain } from "@/features/auth/address-availability";
 import { timezoneList } from "@/features/auth/timezone";
 import { subdomainChangeableOn } from "@/features/settings/change-subdomain";
 import { emailSettings } from "@/features/settings/email-settings";
+import { supportAddresses } from "@/features/settings/support-addresses";
 import { workspaceSettings } from "@/features/settings/workspace-settings";
+import { ticketTime } from "@/features/tickets/tickets";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
 import { regionLabel } from "@/lib/regions";
@@ -96,10 +99,18 @@ async function WorkspacePage(inWorkspace: StaffInWorkspace) {
 }
 
 async function EmailPage(inWorkspace: StaffInWorkspace) {
-  const settings = await emailSettings(inWorkspace);
-  if (!settings) notFound();
+  const [settings, support] = await Promise.all([emailSettings(inWorkspace), supportAddresses(inWorkspace)]);
+  if (!settings || !support) notFound();
   const { address, usedToday, ...values } = settings;
-  return <EmailSettingsForm values={values} address={address} usedToday={usedToday} />;
+  const timezone = inWorkspace.workspace.timezone || "UTC";
+  return (
+    <EmailSettingsForm values={values} address={address} usedToday={usedToday}>
+      <SupportAddresses
+        builtIn={address}
+        addresses={support.map(({ testedAt, ...one }) => ({ ...one, tested: testedAt && ticketTime(testedAt, timezone) }))}
+      />
+    </EmailSettingsForm>
+  );
 }
 
 function BackLink({ href, children }: { href: string; children: string }) {

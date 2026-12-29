@@ -14,9 +14,13 @@ import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets"
 import { confirmRequest, sendLateConfirmEmails, sendRequest } from "@/features/web-form/requests";
 import { findPublicWorkspace, openStaffWorkspace, type PublicWorkspace } from "@/features/workspaces/workspaces";
 import type { Mail, Mailer } from "@/lib/mailer";
+import { memoryRegionDbs } from "@/test/region-dbs";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { claimReplyAgain, sendReceipt, sendReply } from "./workspace-mail";
+
+/** Asked only about a forwarding test (#203), of which there are none here. */
+const regionDbs = memoryRegionDbs();
 
 const files = testFiles("w-acme");
 
@@ -101,7 +105,7 @@ describe.each([
 
   it("the confirm email, the receipt and the email to staff go the same way", async () => {
     const { db, workspace } = await request(slug);
-    const confirmed = await confirmRequest(db, mails[0].text.match(/token=(\S+)/)![1]);
+    const confirmed = await confirmRequest(db, files, mails[0].text.match(/token=(\S+)/)![1]);
     if (confirmed.state !== "sent") throw new Error("not sent");
     await sendReceipt({ db, workspace, mailer, pause }, confirmed.receipt!);
     await sendTicketNews({ main, db, workspace, mailer, pause }, confirmed.news);
@@ -133,8 +137,8 @@ describe.each([
   });
 
   it("an email to the regional address reaches it, and one to the old address reaches nobody", async () => {
-    expect(await receiveEmail({ main, workspaces, store: files.store }, { ...incoming, to: [address] })).toMatchObject([{ workspace: { slug }, number: 1 }]);
-    expect(await receiveEmail({ main, workspaces, store: files.store }, { ...incoming, messageId: "<2@example.com>", to: [`${slug}@mail.chatnow.help`] })).toEqual([]);
+    expect(await receiveEmail({ main, regionDbs, workspaces, store: files.store }, { ...incoming, to: [address] })).toMatchObject([{ workspace: { slug }, number: 1 }]);
+    expect(await receiveEmail({ main, regionDbs, workspaces, store: files.store }, { ...incoming, messageId: "<2@example.com>", to: [`${slug}@mail.chatnow.help`] })).toEqual([]);
   });
 
   it("after a change of subdomain the old regional address still receives for 90 days, answered from the new one (#191)", async () => {
@@ -144,14 +148,14 @@ describe.each([
     await main.update(workspaceList).set({ slug: moved }).where(eq(workspaceList.id, `w-${slug}`));
     await main.insert(subdomainChange).values({ workspaceId: `w-${slug}`, oldSubdomain: slug, changedAt });
     try {
-      const [received] = await receiveEmail({ main, workspaces, store: files.store }, { ...incoming, to: [address] }, new Date(changedAt.getTime() + 90 * DAY - 1));
+      const [received] = await receiveEmail({ main, regionDbs, workspaces, store: files.store }, { ...incoming, to: [address] }, new Date(changedAt.getTime() + 90 * DAY - 1));
       expect(received).toMatchObject({ workspace: { slug: moved }, number: 1 });
       await sendReceipt({ db: received.db, workspace: received.workspace, mailer, pause }, received.receipt!);
       const now = `${moved}@${region}.mail.chatnow.help`;
       expect(mails).toMatchObject([{ region, from: `${name} Support <${now}>`, replyTo: now, subject: "Re: Hi [#1]" }]);
 
       const dropped = async (to: string, days: number, messageId: string) =>
-        expect(await receiveEmail({ main, workspaces, store: files.store }, { ...incoming, messageId, to: [to] }, new Date(changedAt.getTime() + days * DAY))).toEqual([]);
+        expect(await receiveEmail({ main, regionDbs, workspaces, store: files.store }, { ...incoming, messageId, to: [to] }, new Date(changedAt.getTime() + days * DAY))).toEqual([]);
       await dropped(address, 90, "<2@example.com>");
       await dropped(`${slug}@mail.chatnow.help`, 1, "<3@example.com>");
       await dropped(`${slug}@${region === "uk" ? "eu" : "uk"}.mail.chatnow.help`, 1, "<4@example.com>");
@@ -165,8 +169,8 @@ describe.each([
     vi.stubEnv("MAIL_SERVICE", "");
     await reply(slug);
     expect(mails).toMatchObject([{ from: `${name} Support <${slug}@mail.chatnow.help>`, replyTo: `${slug}@mail.chatnow.help` }]);
-    expect(await receiveEmail({ main, workspaces, store: files.store }, { ...incoming, to: [address] })).toEqual([]);
-    expect(await receiveEmail({ main, workspaces, store: files.store }, { ...incoming, to: [`${slug}@mail.chatnow.help`] })).toMatchObject([{ workspace: { slug } }]);
+    expect(await receiveEmail({ main, regionDbs, workspaces, store: files.store }, { ...incoming, to: [address] })).toEqual([]);
+    expect(await receiveEmail({ main, regionDbs, workspaces, store: files.store }, { ...incoming, to: [`${slug}@mail.chatnow.help`] })).toMatchObject([{ workspace: { slug } }]);
   });
 });
 

@@ -78,18 +78,24 @@ const wentOrGoing = (now: Date) => or(inArray(outgoingEmail.state, ["sent", "bou
 const notPastLimit = () => ne(outgoingEmail.state, "limit");
 
 /**
- * How many emails of these kinds, one for each person they are to, were set to be sent since midnight UTC, of those worth counting (wentOrGoing or
- * notPastLimit). One sent again counts once, on the day it went. UTC's day, not the
- * workspace's, so that a change of timezone in Settings can't start the count again, and the same day as the mail
- * service's own daily quota (owner, 25 Dec 2026).
+ * When a daily limit's day began: at midnight UTC, not the workspace's, so that a change of timezone in Settings can't start
+ * the count again, and the same day as the mail service's own daily quota (owner, 25 Dec 2026).
  */
-async function countToday(db: Pick<WorkspaceDb, "select">, kinds: EmailKind[], counting: SQL | undefined, now: Date): Promise<number> {
+export function startOfDay(now: Date): Date {
   const midnight = new Date(now);
   midnight.setUTCHours(0, 0, 0, 0);
+  return midnight;
+}
+
+/**
+ * How many emails of these kinds, one for each person they are to, were set to be sent today, of those worth counting (wentOrGoing or
+ * notPastLimit). One sent again counts once, on the day it went.
+ */
+async function countToday(db: Pick<WorkspaceDb, "select">, kinds: EmailKind[], counting: SQL | undefined, now: Date): Promise<number> {
   const [{ people }] = await db
     .select({ people: sql<number>`coalesce(sum(1 + cardinality(${outgoingEmail.cc})), 0)::int` })
     .from(outgoingEmail)
-    .where(and(inArray(outgoingEmail.kind, kinds), gte(outgoingEmail.attemptedAt, midnight), counting));
+    .where(and(inArray(outgoingEmail.kind, kinds), gte(outgoingEmail.attemptedAt, startOfDay(now)), counting));
   return people;
 }
 
@@ -238,7 +244,7 @@ export type MailDeps = {
   db: WorkspaceDb;
   workspace: MailingWorkspace;
   mailer: Mailer;
-  /** Where a reply's files are (#197): only sendReply needs it, and only for a reply that has some. */
+  /** Where files are: needed only for a reply (#197) or a web form request (#199) that has some. */
   files?: FileDeps;
   /** Waits between tries; tests don't. */
   pause?: (ms: number) => Promise<void>;

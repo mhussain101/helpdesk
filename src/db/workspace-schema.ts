@@ -186,6 +186,31 @@ export const customer = pgTable(
   (t) => [uniqueIndex("customer_email_unique").on(sql`lower(${t.email})`)],
 );
 
+// The business's own addresses that forward to the built-in one (#203, "Support address" in CONTEXT.md). Kept by
+// features/settings/support-addresses, as is forwarding_test.
+export const supportAddress = pgTable("support_address", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** In lower case. */
+  address: text("address").notNull().unique(),
+  /** When its latest test was sent, or none. It is being watched for, or didn't arrive, while this is later than testedAt. */
+  testSentAt: timestamp("test_sent_at", { withTimezone: true }),
+  /** When a test last arrived, or none. */
+  testedAt: timestamp("tested_at", { withTimezone: true }),
+  /** The order they are shown in. */
+  seq: integer("seq").generatedAlwaysAsIdentity().notNull(),
+});
+
+// Each forwarding test sent (#203), for 30 days: to know one that arrives, however late, and to count the day's. It outlives
+// its support address, so that taking one off and adding it again doesn't start the count again.
+export const forwardingTest = pgTable("forwarding_test", {
+  /** The random half of the code in the email. The other half is made from it with the app's secret, so this alone passes no test. */
+  id: text("id").primaryKey(),
+  address: text("address").notNull(),
+  sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
+  /** When it first arrived, or none. Only that time counts. */
+  arrivedAt: timestamp("arrived_at", { withTimezone: true }),
+});
+
 // Ticket numbers (#84, baseline §1d): gapless per workspace from #1. One row holding the last number given; making a
 // ticket raises it in the same transaction, so two tickets made at once wait for each other and get consecutive
 // numbers, and a create that fails gives its number back. Numbers are never reused.
@@ -301,6 +326,8 @@ export const message = pgTable(
     body: text("body").notNull(),
     /** The Message-ID of the email it came in (#148), so the same email delivered twice is kept once; none for any other message. */
     mailMessageId: text("mail_message_id").unique(),
+    /** Which of the workspace's addresses that email was written to (#203): a support address, or the built-in one. None for one from before #203. */
+    writtenTo: text("written_to"),
     /** The files on that email that weren't kept (#198), if any. */
     leftOut: jsonb("left_out").$type<LeftOut[]>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -347,8 +374,8 @@ export const ticketFile = pgTable(
  */
 export const HELD_REASONS = ["unconfirmed", "virus", "spam", "delivery_failure", "automatic_reply", "own_address", "staff", "suspended_customer", "too_many"] as const;
 
-/** An email as it came in, all that receiving it again needs (#150). copied: who else it was to (#193); leftOut: its files that weren't kept (#198), the others being in held_file; neither on one held before that. */
-export type HeldEmail = Omit<IncomingEmail, "to" | "toList" | "ccList" | "files" | "automatic" | "verdict"> & { copied?: Person[]; leftOut?: LeftOut[] };
+/** An email as it came in, all that receiving it again needs (#150). copied: who else it was to (#193); leftOut: its files that weren't kept (#198), the others being in held_file; writtenTo: as message has it (#203). None of them on one held before that. */
+export type HeldEmail = Omit<IncomingEmail, "to" | "toList" | "ccList" | "files" | "automatic" | "verdict"> & { copied?: Person[]; leftOut?: LeftOut[]; writtenTo?: string };
 
 // Messages that haven't become a ticket (#144, "Held message" in CONTEXT.md): web form requests, and emails (#150). A confirmed
 // one keeps its row, naming its ticket, so its link can still say what became of it. The owner reads the waiting ones in

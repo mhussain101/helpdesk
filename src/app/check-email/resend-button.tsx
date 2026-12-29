@@ -6,9 +6,10 @@ import { resendVerificationAction, type ResendState } from "@/features/auth/acti
 
 /**
  * "Send the email again" (D82): disabled until a minute after the last email; stops after 3 emails a day. Refused,
- * with the button left as it was, after 5 presses an hour from one IP address (#45).
+ * with the button left as it was, after 5 presses an hour from one IP address (#45). bounced: the page says that the last
+ * email bounced (#274), so this no longer says that it went.
  */
-export function ResendButton({ initial }: { initial: ResendState }) {
+export function ResendButton({ initial, bounced }: { initial: ResendState; bounced: boolean }) {
   const [state, formAction, pending] = useActionState(resendVerificationAction, initial);
   const until = state.state === "wait" && state.until ? new Date(state.until).getTime() : null;
   // The clock is read only in the browser, so the server's HTML and the first render agree.
@@ -38,7 +39,7 @@ export function ResendButton({ initial }: { initial: ResendState }) {
   return (
     <form action={formAction} className="mb-6">
       {state.tooManyTries && <TooManyTries />}
-      {state.sent && (
+      {state.sent && !bounced && (
         <Notice tone="success" role="status">
           We sent a new link. Links in earlier emails no longer work.
         </Notice>

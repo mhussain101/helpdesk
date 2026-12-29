@@ -1,3 +1,5 @@
+import { getRegionDb } from "@/db/client";
+import { recordSignUpBounce } from "@/features/auth/bounced-email";
 import { receiveBounceNow, receiveDeliveryNow, receiveNow } from "@/features/receiving/receive-now";
 import { readWebhook } from "@/lib/mail-service";
 
@@ -10,7 +12,9 @@ export async function POST(request: Request) {
     const call = await readWebhook(request);
     if (call.state === "refused") return new Response("Unauthorized", { status: 401 });
     if (call.state === "received") await receiveNow(call.email);
-    if (call.state === "undelivered") await receiveBounceNow(call.email);
+    // One that no workspace sent may be a sign-up's (#274).
+    if (call.state === "undelivered" && !(await receiveBounceNow(call.email))) await recordSignUpBounce(getRegionDb, call.email);
+    if (call.state === "undelivered-now") await recordSignUpBounce(getRegionDb, call.email);
     if (call.state === "delivered") await receiveDeliveryNow(call.email);
     return new Response("OK");
   } catch (error) {

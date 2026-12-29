@@ -137,6 +137,16 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] #206 Emails to customers come from your reply address (EML-03, §1k, §1l). *After #205, #202.*
 - [ ] #207 A domain that stops being verified falls back, and comes back by itself (§1k, §1l). *After #206.*
 
+**AWS setup**
+*Planned with the owner in #249 on 28 Dec: ADR-0014 and `docs/agents/aws.md`. Beside 3b, in any order the blockers allow. The rest is under Go-live.*
+
+- [ ] #283 Email and files in London and Frankfurt come from one template, with descriptions and tags (ADR-0014). *Owner: say yes to AWS's list of changes.*
+- [ ] #284 The app's access to Amazon, and a look-only role for Claude, come from a template (ADR-0014). *After #283.* *Owner: say yes to AWS's list of changes, and add the role to the CLI profile.*
+- [ ] #285 Amazon's account settings: email only from its own region, the lower price, and the locks (`email.md`, ADR-0014). *Owner: say yes before they are changed.*
+- [ ] #286 AWS cost alerts: a $10 monthly budget, and tags in cost reports (ADR-0014). *After #283.* *Owner: say yes to AWS's list of changes, and confirm the alerts' email address.*
+- [ ] #287 Count each workspace's emails, day by day (EML-01, EML-03, `email.md`).
+- [ ] #292 A script shows each workspace's emails and files together (`email.md`, `files.md`). *After #287, #201.*
+
 **3c: Customer portal**
 - [ ] Customer logins: sign up, sign in, forgot password, with separate customer and agent sign-in pages (baseline §1g, §1k, ADR-0007)
 - [ ] My requests, reply, new request, mark one as solved, and a profile with a personal time zone (WEB-03, WEB-05, baseline §1g, §1i, §1k)
@@ -207,11 +217,14 @@ In that order unless customer conversations say otherwise. Release 11 also bring
 
 - [ ] Plans and payment, owner only; no trial, a business pays from day one; prices and any limits; legal pages. The Pro plan can remove "Powered by ChatNow" from the widget (baseline §1h)
 - [ ] Test workspaces deleted (30 days' notice); unpaid workspaces deleted 30 days after sign-up
-- [ ] Operator dashboard on `chatnow.help`: counts only
+- [ ] Operator dashboard on `chatnow.help`: counts only, each workspace's emails by month (#287) and the size of its files among them
 - [ ] Operator access to a workspace, granted by its owner for a limited time
 - [ ] Virus scanner for attachments
 - [ ] Vercel moves from Hobby to Pro (commercial use; jobs that run every minute, so failed emails are retried on a schedule). *(Email moves to Amazon SES at go-live, below.)*
-- [ ] The live site moves to Amazon for email (baseline §1l, ADR-0008): set `MAIL_SERVICE=amazon` and `AMAZON_ACCOUNT_ID` for Production, and point Amazon's calls at the live site (`WebhookUrl` of the stack `chatnow-receiving`, in both regions). Every workspace's address then names its region, and `mail.chatnow.help` stops receiving
+- [ ] #281 Previews and the live site each have their own AWS setup (ADR-0014). *After #284, and before the live site moves to Amazon.* *Owner: choose the previews' mail domains.*
+- [ ] #282 Keep a record of changes made in AWS (ADR-0014). *After #283.* *Owner: choose how long it is kept.*
+- [ ] AWS before the first customer (ADR-0014): raise the $10 budget; decide whether each workspace becomes an Amazon "tenant", so that one sender can be paused alone (about $0.005 a month each, and $0.005 per 1,000 emails); decide whether deleted files can be recovered for a few days; compare the files Amazon stores with our records (`later/releases.md`); go through the account's safety again
+- [ ] The live site moves to Amazon for email (baseline §1l, ADR-0008): set `MAIL_SERVICE=amazon` and `AMAZON_ACCOUNT_ID` for Production, and point the calls of the live site's own AWS setup (#281) at it, in both regions. Before that, check that `chatnow.help` has the configuration set `chatnow` in both regions, so that a bounced sign-up email is told of (#274). Every workspace's address then names its region, and `mail.chatnow.help` stops receiving
 - [ ] Then remove `MAIL_SERVICE` and all of Resend: its adapter, webhook handling and settings in the code, its DNS records and those of `mail.chatnow.help`, its webhook, and its key in Vercel
 - [x] ~~An automatic spam filter for incoming email~~ *(Amazon's spam and virus verdicts hold email once the live site is on Amazon, baseline §1l.)*
 - [ ] Must a paying business verify its own email domain before emailing customers? (optional until then, baseline §1k)

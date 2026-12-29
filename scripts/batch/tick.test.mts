@@ -8,7 +8,7 @@ import type { ChangedFile } from "./risk.mts";
 import { openFix, tick } from "./tick.mts";
 
 type State = Pull & {
-  files: ChangedFile[]; review: Result; talk: { id: number; body: string }[]; raised?: boolean; asked?: boolean; conflicts?: boolean; broken?: boolean;
+  files: ChangedFile[]; review: Result; talk: { id: number; body: string }[]; raised?: boolean; asked?: boolean; conflicts?: boolean; broken?: boolean; assignee?: string;
 };
 
 function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
@@ -17,7 +17,7 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
   const dispatched: string[] = [];
   const gitCalls: string[] = [];
   const running = new Set<string>();
-  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true };
+  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true };
   let count = 0;
 
   function add(pull: Partial<State> & { head: string; base: string }): State {
@@ -56,6 +56,10 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
     labelledByPerson: async (number) => at(number).raised ?? false,
     async setLabels(number, more, less) {
       at(number).labels = [...at(number).labels.filter((l) => !less.includes(l)), ...more];
+    },
+    async assign(number, login) {
+      if (!world.assigns) throw new Error("GitHub answered 502");
+      at(number).assignee = login;
     },
     checks: async (sha) => suites.get(sha)?.result ?? "none",
     verdict: async (sha) => pulls.find((p) => p.sha === sha)?.review ?? "none",
@@ -378,10 +382,20 @@ describe("after a batch merged", () => {
     await w.tick();
     await w.tick();
     const open = w.pulls.filter((pull) => pull.open && pull.head.startsWith("batch/"));
-    expect(open).toMatchObject([{ title: "Batch 2026-12-29 #2", draft: true, base: "main" }]);
+    expect(open).toMatchObject([{ title: "Batch 2026-12-29 #2", draft: true, base: "main", assignee: "owner" }]);
     expect(late.base).toBe("batch/2026-12-29-2");
     expect(w.said(batch)).toContain("Not checked before this batch merged: TC-10-02.");
     expect(batch.talk).toHaveLength(1);
+  });
+
+  it("still moves what missed it when the owner can't be assigned", async () => {
+    const w = setUp();
+    const batch = w.openBatch({ draft: false });
+    const late = w.ticket(11, { review: "none" });
+    w.mergeNow(batch);
+    w.world.assigns = false;
+    await w.tick();
+    expect(late.base).toBe("batch/2026-12-29-2");
   });
 
   it("opens none when the owner closed the last one without merging", async () => {

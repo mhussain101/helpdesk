@@ -15,9 +15,13 @@ import { addMessage, changeTicket, createTicket, deleteTicket } from "@/features
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
 import { emailsUsedToday, sendReply } from "@/features/workspace-mail/workspace-mail";
 import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
+import { memoryRegionDbs } from "@/test/region-dbs";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { sendTicketNews, type TicketNews } from "./staff-mail";
+
+/** Asked only about a forwarding test (#203), of which there are none here. */
+const regionDbs = memoryRegionDbs();
 
 const files = testFiles("w-acme");
 
@@ -95,7 +99,7 @@ const to = (sent: Mail[]) => sent.map((mail) => mail.to);
 let count = 0;
 async function emailIn(values: Partial<IncomingEmail> = {}) {
   const [received] = await receiveEmail(
-    { main, workspaces, store: files.store },
+    { main, regionDbs, workspaces, store: files.store },
     {
       messageId: `<tom-${++count}@example.com>`,
       to: ["acme@mail.chatnow.help"],
@@ -158,11 +162,11 @@ describe("a new ticket", () => {
 
   it("from the web form: tells staff once its sender confirms it, and not when the link is opened again", async () => {
     const token = await requestIn();
-    const confirmed = await confirmRequest(acme, token);
+    const confirmed = await confirmRequest(acme, files, token);
     const sent = await tell(confirmed.state === "sent" ? confirmed.news : null);
     expect(to(sent)).toEqual(everyone);
     expect(sent[0]).toMatchObject({ subject: "New ticket #1: Where is my parcel", text: expect.stringContaining("It was due on Monday.") });
-    expect(await confirmRequest(acme, token)).toEqual({ state: "already", number: 1 });
+    expect(await confirmRequest(acme, files, token)).toEqual({ state: "already", number: 1 });
   });
 
   it("typed in: tells its assignee, or every other staff member, but never the one who typed it", async () => {

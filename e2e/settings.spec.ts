@@ -473,6 +473,95 @@ test("the owner copies the helpdesk's address, and changes the sender name and t
   await expect(menu.getByRole("link", { name: "Email" })).toBeVisible();
 });
 
+test("the owner adds support addresses and tests one, whose status changes without a reload, and a ticket says which one it was written to", { tag: "@TC-203-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const now = Date.now();
+  const [email, support, billing] = [`support-${now}@example.com`, `help-${now}@example.com`, `billing-${now}@example.com`];
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email)); // the owner is Priya Shah, of Smoke Test Co
+  const builtIn = `${subdomain}@mail.chatnow.help`;
+
+  await openHere(page, "/settings/email");
+  const part = page.getByRole("region", { name: "Your own support addresses" });
+  const field = part.getByRole("textbox", { name: "Support address" });
+  const add = part.getByRole("button", { name: "Add address" });
+  const rows = part.getByRole("list", { name: "Your own support addresses" }).getByRole("listitem");
+  await expect(part).toContainText(`to ${builtIn} and email sent to them becomes a ticket. Up to 5.`);
+
+  // Refused in place, with the cursor back in the field.
+  for (const [typed, error] of [["help", "Enter a valid email address"], [builtIn, "That's your helpdesk's own address"]]) {
+    await field.fill(typed);
+    await add.click();
+    await expect(part.getByText(error)).toBeVisible();
+    await expect(field).toBeFocused();
+  }
+
+  // A new address isn't tested yet, and says what to do.
+  await field.fill(support);
+  await add.click();
+  await expect(rows).toHaveCount(1);
+  await expect(field).toHaveValue("");
+  await expect(rows.first().getByRole("status")).toHaveText("Not tested yet");
+  await expect(rows.first()).toContainText(`In your email provider, forward ${support} to ${builtIn}. Then press Send test email.`);
+  await field.fill(support.toUpperCase());
+  await add.click();
+  await expect(part.getByText("You've already added that address")).toBeVisible();
+
+  // The test email goes out, is forwarded in, and the status changes by itself.
+  await rows.first().getByRole("button", { name: "Send test email" }).click();
+  await expect(rows.first().getByRole("status")).toHaveText("Waiting for the test email. This can take 2 minutes.");
+  const tests = (await readCapturedEmails()).filter((m) => m.to === support);
+  expect(tests).toHaveLength(1);
+  expect(tests[0].subject).toBe("ChatNow forwarding test");
+  const context = await browser.newContext();
+  const mail = await context.newPage();
+  await mail.goto("/test-email");
+  await mail.getByLabel("Workspace it is forwarded to").fill(builtIn);
+  await mail.getByLabel("Support address", { exact: true }).fill(support);
+  await mail.getByRole("button", { name: "Forward" }).click();
+  await expect(mail.getByRole("status")).toHaveText(`The test email to ${support} was forwarded to Smoke Test Co.`);
+  await expect(rows.first().getByRole("status")).toHaveText(/^Forwarding works · tested \d{1,2} [A-Z][a-z]+ \d{4}, \d{2}:\d{2}$/, { timeout: 15_000 });
+
+  // An email to the only address just says "By email"; with two, it says which one it was written to.
+  await mail.goto("/test-email");
+  await mail.getByLabel("From").fill(`Tom Baker <tom-${now}@example.com>`);
+  await mail.getByLabel("To", { exact: true }).fill(`${billing}, ${builtIn}`);
+  await field.fill(billing);
+  await add.click();
+  await expect(rows).toHaveCount(2);
+  await mail.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(mail.getByRole("status")).toHaveText("Ticket #2 made in Smoke Test Co. Its receipt is being sent.");
+  // From one of the business's own addresses it is held.
+  await mail.getByRole("link", { name: "Start a new email" }).click();
+  await mail.getByLabel("From").fill(support);
+  await mail.getByLabel("To", { exact: true }).fill(builtIn);
+  await mail.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(mail.getByRole("status")).toHaveText("Held in Smoke Test Co: From one of your own addresses. Nothing was sent.");
+  await context.close();
+
+  const inbox = page.getByRole("region", { name: "Inbox", exact: true });
+  const byEmail = (words: string) => page.getByRole("list", { name: "Conversation" }).getByText(words, { exact: true });
+  await openHere(page, "/inbox");
+  await inbox.getByRole("link", { name: /^Where is my parcel/ }).click();
+  await expect(byEmail(`By email to ${billing}`)).toBeVisible();
+  const ticketUrl = page.url();
+
+  // Remove takes an address off at once, with no dialog. With one left the ticket says "By email".
+  await openHere(page, "/settings/email");
+  await part.getByRole("button", { name: `Remove ${billing}` }).click();
+  await expect(rows).toHaveCount(1);
+  await page.goto(ticketUrl);
+  await expect(byEmail("By email")).toBeVisible();
+
+  // A phone: each button is full width and 44 px high, and nothing scrolls sideways.
+  await openHere(page, "/settings/email");
+  await page.setViewportSize({ width: 320, height: 700 });
+  const sendAgain = (await rows.first().getByRole("button", { name: "Send test email" }).boundingBox())!;
+  expect([sendAgain.width, sendAgain.height]).toEqual([(await rows.first().boundingBox())!.width, 44]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
 test("a staff member switches on emails about tickets, and Open ticket leads to the ticket even when signed out", { tag: "@TC-154-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(90_000);
   const email = `staff-mail-${Date.now()}@example.com`;
@@ -549,7 +638,7 @@ test("a staff member switches on emails about tickets, and Open ticket leads to 
   await mail.goto("/test-email");
   await mail.getByLabel("Workspace's address").fill(`${subdomain}@mail.chatnow.help`);
   await mail.getByLabel("Bounce the last reply on ticket #").fill("3");
-  await mail.getByRole("button", { name: "Bounce" }).click();
+  await mail.getByRole("button", { name: "Bounce", exact: true }).click();
   const third = await latest(3);
   expect(third.subject).toBe("Your reply on #3 couldn't be delivered");
   expect(third.text).toContain(`couldn't be delivered to ${tom}. Check the address is right. The ticket is Open again.`);

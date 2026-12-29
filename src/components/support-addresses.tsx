@@ -1,0 +1,170 @@
+"use client";
+// Your own support addresses, on the Email page of Settings (#203, docs/DESIGN.md "Settings, Email in 3b"): the list, each with
+// what its test showed, and the field that adds one. While a test is watched for the page is redrawn every three seconds.
+// One that didn't arrive may still come, so then it is every 15 seconds; not while the tab is hidden, but as it comes back.
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { addSupportAddressAction, removeSupportAddressAction, sendForwardingTestAction } from "@/features/settings/actions";
+import { SUPPORT_ADDRESSES_MAX } from "@/features/settings/support-address-limit";
+import type { SupportAddress } from "@/features/settings/support-addresses";
+import { Field, FieldError } from "./fields";
+import { alertIcon, circledTickIcon, clockIcon, Icon, infoIcon } from "./icon";
+import { Button, Strong } from "./ui";
+
+const WAITING_MS = 3_000;
+const LATE_MS = 15_000;
+
+/** tested: when its test last arrived, as it is shown. */
+type Shown = Omit<SupportAddress, "testedAt"> & { tested: string | null };
+
+/** builtIn: the helpdesk's own address, which they forward to. */
+export function SupportAddresses({ builtIn, addresses }: { builtIn: string; addresses: Shown[] }) {
+  const router = useRouter();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const every = addresses.some(({ status }) => status === "waiting") ? WAITING_MS : addresses.some(({ status }) => status === "failed") ? LATE_MS : null;
+
+  useEffect(() => {
+    if (every === null) return;
+    const look = () => {
+      if (document.visibilityState === "visible") router.refresh();
+    };
+    const timer = setInterval(look, every);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [every, router]);
+
+  return (
+    <section aria-labelledby="support-addresses" className="mt-6 flex flex-col gap-4 border-t border-line pt-5">
+      <div className="flex flex-col gap-1.5">
+        <h3 ref={heading} tabIndex={-1} id="support-addresses" className="text-base font-semibold text-ink outline-none">
+          Your own support addresses
+        </h3>
+        <p className="text-sm text-muted">
+          Forward your own addresses, like support@acme.com, to <Strong>{builtIn}</Strong> and email sent to them becomes a ticket. Up to{" "}
+          {SUPPORT_ADDRESSES_MAX}.
+        </p>
+      </div>
+      {addresses.length > 0 && (
+        <ul aria-label="Your own support addresses" className="flex flex-col divide-y divide-line">
+          {addresses.map((one) => (
+            // Its button goes with the row, so the cursor goes to the heading.
+            <AddressRow key={one.id} builtIn={builtIn} one={one} onRemoved={() => heading.current?.focus()} />
+          ))}
+        </ul>
+      )}
+      {addresses.length < SUPPORT_ADDRESSES_MAX && <AddAddress />}
+    </section>
+  );
+}
+
+const looks = {
+  untested: { icon: infoIcon, colour: "text-muted" },
+  waiting: { icon: clockIcon, colour: "text-muted" },
+  works: { icon: circledTickIcon, colour: "text-success" },
+  failed: { icon: alertIcon, colour: "text-danger" },
+};
+
+function AddressRow({ builtIn, one: { id, address, status, tested }, onRemoved }: { builtIn: string; one: Shown; onRemoved: () => void }) {
+  const [error, setError] = useState<string>();
+  const [sending, startSending] = useTransition();
+  const [removing, startRemoving] = useTransition();
+  const { icon, colour } = looks[status];
+  const words = {
+    untested: "Not tested yet",
+    waiting: "Waiting for the test email. This can take 2 minutes.",
+    works: `Forwarding works · tested ${tested}`,
+    failed: "The test email didn't arrive",
+  }[status];
+  const help = {
+    untested: `In your email provider, forward ${address} to ${builtIn}. Then press Send test email.`,
+    waiting: null,
+    works: null,
+    failed: "It didn't arrive within 2 minutes. Check the forwarding, then send it again. If it arrives later, this changes by itself.",
+  }[status];
+
+  const send = () =>
+    startSending(async () => {
+      setError(undefined);
+      const answer = await sendForwardingTestAction(id);
+      startSending(() => setError(answer.error));
+    });
+  const remove = () =>
+    startRemoving(async () => {
+      await removeSupportAddressAction(id);
+      onRemoved();
+    });
+
+  return (
+    <li className="flex flex-col gap-1.5 py-4 first:pt-0">
+      <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-3">
+        <p className="min-w-0 text-base font-semibold text-ink [overflow-wrap:anywhere]">{address}</p>
+        <div className="flex shrink-0 gap-2 max-md:flex-col">
+          <Button look="outline" size="row" busy={sending} busyLabel="Sending test email" unavailable={status === "waiting" && !sending} onClick={send} aria-describedby={`${id}-status`}>
+            Send test email
+          </Button>
+          <Button look="danger" size="row" busy={removing} busyLabel="Removing" onClick={remove} aria-label={removing ? undefined : `Remove ${address}`}>
+            Remove
+          </Button>
+        </div>
+      </div>
+      {/* Always here, so that a screen reader hears each change of status politely. */}
+      <p id={`${id}-status`} role="status" className={`flex items-start gap-1.5 text-[13px] font-semibold ${colour}`}>
+        <Icon path={icon} className="mt-0.5 size-4 shrink-0" />
+        <span>{words}</span>
+      </p>
+      {help && <p className="text-[13px] text-muted [overflow-wrap:anywhere]">{help}</p>}
+      <div role="alert">{error && !sending && <FieldError>{error}</FieldError>}</div>
+    </li>
+  );
+}
+
+function AddAddress() {
+  const [address, setAddress] = useState("");
+  const [error, setError] = useState<string>();
+  const [adding, startAdding] = useTransition();
+  const form = useRef<HTMLFormElement>(null);
+  const id = useId();
+
+  // Refused: back to the field.
+  useEffect(() => {
+    if (error) form.current?.querySelector("input")?.focus();
+  }, [error]);
+
+  const add = (event: FormEvent) => {
+    event.preventDefault();
+    if (adding) return;
+    startAdding(async () => {
+      setError(undefined);
+      const answer = await addSupportAddressAction(address);
+      startAdding(() => {
+        setError(answer.error);
+        if (!answer.error) setAddress("");
+      });
+    });
+  };
+
+  return (
+    <form ref={form} onSubmit={add} noValidate className="flex items-start gap-2 max-md:flex-col max-md:items-stretch">
+      <div className="min-w-0 flex-1">
+        <Field
+          label="Support address"
+          fieldSize="app"
+          id={`${id}-address`}
+          name="supportAddress"
+          type="email"
+          autoComplete="off"
+          value={address}
+          onChange={(event) => setAddress(event.target.value)}
+          error={error}
+        />
+      </div>
+      {/* On the field's own line: under its label (20 px) and the gap below that. */}
+      <Button type="submit" look="outline" size="app" busy={adding} busyLabel="Adding address" className="md:mt-6.5">
+        Add address
+      </Button>
+    </form>
+  );
+}

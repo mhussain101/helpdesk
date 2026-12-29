@@ -10,6 +10,7 @@
 // - The scrambled IP addresses of "Forgot your subdomain?" whose hour has passed are forgotten, if no press has done it (#218).
 // In every workspace's own database, every expired session gets its "Signed out after 12 hours idle" row and is closed
 //   (#43), a ticket deleted 30 days ago is erased with its files (#93, #195, TKT-09), and so is a held message whose days are up (#147, EML-04): 7 for an unconfirmed web form request.
+//   Forwarding tests sent 30 days ago are forgotten (#203).
 import { timingSafeEqual } from "node:crypto";
 import { and, eq, inArray, isNull, lte, notExists } from "drizzle-orm";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
@@ -17,6 +18,7 @@ import { workspaceList } from "@/db/main-schema";
 import { emailsSentToAddress, unfinishedSignUp } from "@/db/schema";
 import type { WorkspaceDirectory } from "@/db/workspaces";
 import { deleteExpiredHeldMessages } from "@/features/held-messages/held-messages";
+import { forgetOldForwardingTests } from "@/features/settings/support-addresses";
 import type { FileStore } from "@/lib/file-store";
 import { REGIONS } from "@/lib/regions";
 import { releaseOldSubdomains } from "@/features/tenancy/old-subdomains";
@@ -106,6 +108,7 @@ async function cleanUpWorkspaces(workspaces: WorkspaceDirectory, store: FileStor
     try {
       const db = await workspaces.open(workspaceId);
       idleSignOuts += await closeEveryExpiredSession(db);
+      await forgetOldForwardingTests(db);
       // Last: they need the file store too, which must not hold up the rest when it is down.
       const files = { store, workspace: { id: workspaceId, region } };
       deletedHeldMessages += await deleteExpiredHeldMessages(db, files);

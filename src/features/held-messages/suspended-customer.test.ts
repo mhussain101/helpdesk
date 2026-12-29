@@ -11,9 +11,13 @@ import { changeTicket, getTicket } from "@/features/tickets/tickets";
 import { asksForPhone, confirmRequest, sendLateConfirmEmails, sendRequest, type RequestDeps, type Submission } from "@/features/web-form/requests";
 import { sendReceipt } from "@/features/workspace-mail/workspace-mail";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
+import { memoryRegionDbs } from "@/test/region-dbs";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { deleteExpiredHeldMessages, heldList, liftSuspension, openHeldMessage, ticketFromHeldMessage } from "./held-messages";
+
+/** Asked only about a forwarding test (#203), of which there are none here. */
+const regionDbs = memoryRegionDbs();
 
 const files = testFiles("w-acme");
 
@@ -79,7 +83,7 @@ let sent = 0;
 /** Tom's email to Acme arrives, and its receipt, if any, goes. */
 async function email(values: Partial<IncomingEmail> = {}, now = start) {
   const received = await receiveEmail(
-    { main, workspaces, store: files.store },
+    { main, regionDbs, workspaces, store: files.store },
     {
       messageId: `<tom-${++sent}@example.com>`,
       to: ["acme@mail.chatnow.help"],
@@ -169,8 +173,8 @@ describe("a web form request from a suspended customer", () => {
     await sendRequest(deps, form, start);
     const token = tokenOf(mails[0]);
     await suspendTom();
-    expect(await confirmRequest(acme, token, after(6 * DAY))).toEqual({ state: "held", email: "tom@example.com" });
-    expect(await confirmRequest(acme, token, after(7 * DAY))).toEqual({ state: "held", email: "tom@example.com" });
+    expect(await confirmRequest(acme, files, token, after(6 * DAY))).toEqual({ state: "held", email: "tom@example.com" });
+    expect(await confirmRequest(acme, files, token, after(7 * DAY))).toEqual({ state: "held", email: "tom@example.com" });
     expect(await asksForPhone(acme, token, after(7 * DAY))).toBe(false);
     expect(await waiting(after(6 * DAY))).toMatchObject([{ reason: "suspended_customer", daysLeft: 14 }]);
     expect(await waiting(after(20 * DAY - 1))).toHaveLength(1);
@@ -181,7 +185,7 @@ describe("a web form request from a suspended customer", () => {
     // Let through, its link says which ticket, as any other's.
     const [{ id }] = await waiting(after(7 * DAY));
     await ticketFromHeldMessage(acme, files, priya, id, after(7 * DAY));
-    expect(await confirmRequest(acme, token, after(7 * DAY))).toEqual({ state: "already", number: 1 });
+    expect(await confirmRequest(acme, files, token, after(7 * DAY))).toEqual({ state: "already", number: 1 });
   });
 
   it("whose confirm email couldn't go before the suspension isn't sent it by the daily job until that is lifted", async () => {

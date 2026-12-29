@@ -1,5 +1,6 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getMainDb, getRegionDb } from "@/db/client";
@@ -7,7 +8,7 @@ import { getStaffAuth, requestIp } from "@/lib/auth";
 import { afterSignIn, ticketAsked } from "./after-sign-in";
 import { requestPasswordReset, resetPassword } from "./password-reset";
 import { createMailer } from "@/lib/mailer";
-import { signOutHere, waitingSignUp } from "./current-user";
+import { emailBouncedForRequest, signOutHere, waitingSignUp } from "./current-user";
 import { signIn } from "./sign-in";
 import { changeEmail, resendFromHoldingPage } from "./change-email";
 import { addressAvailability } from "./address-availability";
@@ -138,6 +139,8 @@ export async function resendVerificationAction(): Promise<ResendState> {
     case "verified":
       redirect("/inbox");
     case "sent":
+      // The page stops saying that the last one bounced, and watches for news of this one (#274).
+      refresh();
       return { state: "wait", until: result.until.toISOString(), sent: true };
     case "wait":
       return { state: "wait", until: result.until.toISOString() };
@@ -146,6 +149,11 @@ export async function resendVerificationAction(): Promise<ResendState> {
     case "too-many":
       return { state: "ready", tooManyTries: true };
   }
+}
+
+/** For the open holding page, which asks now and then: whether its email has bounced (#274). */
+export async function emailBouncedAction(): Promise<boolean> {
+  return emailBouncedForRequest();
 }
 
 export type ChangeEmailState = { email: string; error?: string; tooManyTries?: boolean };

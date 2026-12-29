@@ -1,9 +1,36 @@
 # AWS for Helpdesk
 
-- Helpdesk uses AWS for email (SES) and files (S3) only. Vercel hosts the app and Neon the databases.
+- Helpdesk uses AWS for email (SES) and files (S3) only, with what keeps those safe and their costs in view. Vercel hosts the app and Neon the databases.
 - It uses two Regions: London (`eu-west-2`) for UK workspaces and Frankfurt (`eu-central-1`) for EU ones. Set up each
   resource in both, and keep a workspace's email and files in its own Region. Why: `docs/adr/0008-amazon-for-email-and-files.md`.
 - The account is a standard ("advanced") AWS account, not a project in the "new AWS experience", which allows one Region only.
+- **Change AWS through a template, never by hand** ([ADR 0014](../adr/0014-aws-is-built-from-templates.md)):
+  1. Change the template in a PR.
+  2. Have AWS list what would change (a CloudFormation change set), without running it.
+  3. Show the owner the list in chat, in plain words. Say what would be replaced or deleted, and whether email or files
+     stop meanwhile.
+  4. Run it only after their yes to that list, in both Regions if the template is for both. If the list has changed
+     since, ask again.
+  5. Check that email and files still work, and say in the PR that it was sent.
+
+  The console steps still in `docs/runbooks/` go with #283 and #284.
+- **Tags**, on every resource that takes them, set only by templates and always spelled like this:
+
+  | Tag | Value |
+  | --- | --- |
+  | `Project` | `ChatNow` |
+  | `Environment` | `shared`. From #281 `live` or `test`, and `shared` only for what serves the whole account |
+  | `Purpose` | One plain sentence saying what it is for, at most 256 characters |
+
+  Use only letters, digits, spaces and `_ . : / = + -` in a value: some services refuse commas, brackets and `@`. Never
+  put a customer's or workspace's name, an email address or a secret in a tag or a description.
+- **Descriptions**: fill the field wherever AWS has one, even if optional. Where it has none, `Purpose` does that job. What
+  takes neither (receipt rules, a store's policy) gets a clear name and a comment in the template. A policy's
+  description can't be changed later: make a new policy, attach it, check the app, then remove the old one. Leave a
+  topic's "display name" empty, as people who get its emails see it.
+- **The repository is public**: keep the account number, the owner's email address, webhook URLs, and what you read from the
+  live account (such as its users, keys and weak spots) out of files, issues, PRs and workflow logs. Templates, and the
+  settings a template can't hold, may be here.
 - AWS CLI profile: `helpdesk`, with London as its default Region. Pass `--region eu-central-1` for Frankfurt.
 
 The rules below are AWS's own, copied unchanged from

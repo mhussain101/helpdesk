@@ -58,10 +58,22 @@ from and what it replaced: `docs/requirements/archive/`.
 - Confirmation link lasts **24 hours** (D72). In the browser that signed up, the link signs you straight in. In another
   browser or device it shows "Email address verified", then a sign-in form with the email pre-filled; nobody chooses a
   password again, and the account opens only with link plus correct password (D77, D84). [§3 Slice 1]
+- The email that carries the link, "Confirm your email address", says: "Thanks for signing up to ChatNow, the shared inbox for
+  your team's customer emails. Before we open your helpdesk, we need to know that this email address is yours."; the link
+  "Confirm your email address"; "The link works for 24 hours. If you didn't sign up, you can ignore this email: nothing will be
+  opened in your name."; "Questions? Write to support@chatnow.help and we'll help." (the `SUPPORT_EMAIL` address). Apple refused
+  a shorter version, so test any new wording on a real iCloud inbox first. (owner, 29 Dec 2026, #274)
 - Holding page: heading "Check your email"; shows the address in full; "The link works for 24 hours."; buttons "Send the
   email again" (enabled one minute after each email, D82) and "Change email address"; a support email line; "Sign out".
   Up to **3 emails per address per 24 hours** (counting the first) and **3 address changes** (D79). Each new email makes
   earlier links stop working. Signed out, it says "Sign in to continue" with the email pre-filled (D84). [§3 Slice 1]
+- **When the newest verification email bounces** (its address doesn't exist, or its mail server refused it, for good or
+  not), the holding page says so in place of "We sent a link to …" and "The link works for 24 hours.": "Our email to
+  sam@example.com couldn't be delivered. Check the address is right, or use a different one." An open page shows it by
+  itself within the first 3 minutes. Both buttons stay; after 3 address changes the second sentence goes and the "changed
+  the address 3 times" line is there as usual; after 3 emails in a day the line about them, which points to the spam folder,
+  goes. It goes once another email is sent or the address is changed. Only a browser that waits on the sign-up sees it, and it
+  says nothing about who has an account. (owner, 28 Dec 2026, #274)
 - Offered to whoever sees "Send the email again": signed in, or in the browser that signed up. A "Change email address"
   button opens a page of its own: one email field with the same checks as sign-up, no password asked (D84), and a "Back"
   link. After a change the holding page shows the new address, a new email goes to it, and every earlier link stops

@@ -257,14 +257,15 @@ Urgent (a double chevron and "Urgent" in `danger`, 13 px bold); Low and Normal s
 - **Outline button**: the same pill, with a 1.5 px `accent-text` edge and `accent-text` label (hover:
   `accent-text-hover`). Used for "Sign in" on the landing page and "Change email address" on the holding page.
 - Busy labels in use: "Creating workspace", "Signing in", "Sending link", "Setting new password",
-  "Sending the email again", "Saving and sending email", "Sending reply" (owner, 24 Dec 2026, #142).
+  "Sending the email again", "Saving and sending email", "Sending reply" (owner, 24 Dec 2026, #142),
+  "Sending test email", "Adding address", "Removing" (#203).
 - **Not available yet** (e.g. "Send the email again" during its one-minute wait): Unavailable, below, with the reason
   written under it.
 
 - **One component** (#224): `Button` in `src/components/ui.tsx`, and `ButtonLink` for a link that looks like one;
   `SubmitButton` is a form's main one. Never style a button on its own. Looks: primary, outline, danger (outline in
-  `danger`: Delete, Suspend customer) and text (words only: Edit, Cancel). Sizes: 50, 40, 36 and 32 px (a list row's),
-  44 px on phones except the 50 px one; a text button is always 36 px (44 px on phones). `/components` shows every look, size
+  `danger`: Delete, Suspend customer) and text (words only: Edit, Cancel). Sizes: 50, 44 (among a page's fields: Choose files), 40, 36
+  and 32 px (a list row's), the last three 44 px on phones; a text button is always 36 px (44 px on phones). `/components` shows every look, size
   and state (locally and on previews, never on the live site).
 - A button that can't be pressed while its form saves, such as Cancel in a dialog, is Unavailable for that time.
 
@@ -330,7 +331,7 @@ With reduced motion asked for, the 1 px move and the glow transition are dropped
 
 - **Messages at the top of a card** (not tied to one field): a box with 12 px corners and a 1 px outline,
   text in the outline's colour. `success` for a confirmation ("Email address verified", "We sent a new link"),
-  `danger` for a refusal (account locked, too many tries), `field-border` edge with `ink` text for plain
+  `danger` for a refusal (account locked, too many tries) and for a verification email that bounced (#274), `field-border` edge with `ink` text for plain
   information (the 3-emails limit). Confirmations are `role="status"`, refusals `role="alert"`.
 
 ## Layout

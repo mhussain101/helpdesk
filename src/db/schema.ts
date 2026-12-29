@@ -17,6 +17,16 @@ export const verifiedStaffEmail = pgTable(
   (t) => [primaryKey({ columns: [t.email, t.workspaceId] })],
 );
 
+// The support addresses that have passed their forwarding test (#203), each with the one workspace of this region that has it:
+// what "Another helpdesk already uses that address" looks in, in every region. One that nobody has shown to be theirs isn't
+// here, so it keeps nobody else out (owner, 28 Dec 2026). Kept by features/settings/support-addresses; the rest about an
+// address is in its workspace's own database.
+export const provenSupportAddress = pgTable("proven_support_address", {
+  /** In lower case. */
+  address: text("address").primaryKey(),
+  workspaceId: text("workspace_id").notNull(),
+});
+
 // An unfinished sign-up (#216, baseline §1m): someone who has signed up and not verified their email yet. Kept by
 // features/auth/unfinished-sign-ups until the emailed link finishes it, or for 7 days (D65). Two with one email are two
 // sign-ups, so the email is not unique. id: the ID its workspace gets, and its owner's login; the main database's
@@ -33,6 +43,9 @@ export const unfinishedSignUp = pgTable(
     /** The SHA-256 hash of the newest link's token, the only one that works, and when it stops. None: no link works. */
     linkHash: text("link_hash"),
     linkExpiresAt: timestamp("link_expires_at", { withTimezone: true }),
+    /** The mail service's ID for the newest email to its present address, and when we heard that it bounced (#274). */
+    emailServiceId: text("email_service_id"),
+    emailBouncedAt: timestamp("email_bounced_at", { withTimezone: true }),
     /** Address changes made from the holding page (#42), at most 3 for the sign-up's life. */
     emailChanges: integer("email_changes").notNull().default(0),
     firstSubmittedAt: timestamp("first_submitted_at", { withTimezone: true }).notNull(),

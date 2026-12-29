@@ -41,6 +41,7 @@ import { customerName, getCustomer } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
 import type { HeldPlace } from "@/features/held-messages/actions";
 import { heldList, HELD_REASON_LABELS, openHeldMessage, type HeldList, type OpenHeldMessage } from "@/features/held-messages/held-messages";
+import { supportAddressesOf } from "@/features/receiving/own-addresses";
 import { search } from "@/features/search/search";
 import { searchText } from "@/features/search/search-text";
 import { detailsAsk } from "@/features/details-request/details-request";
@@ -120,7 +121,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
   const staffByName = workspaceStaff(db);
   // Straight after onboarding a cookie names the sample ticket to reply to (#90); the sheet takes it as it opens.
   const sampleAsked = id !== undefined || openCustomer || message ? undefined : (await cookies()).get(SAMPLE_SHEET_COOKIE)?.value;
-  const [{ account, details }, staff, list, results, others, sample, emailsUsed, canStay, ask] = await Promise.all([
+  const [{ account, details }, staff, list, results, others, sample, emailsUsed, canStay, ask, support] = await Promise.all([
     frameAccount(inWorkspace),
     staffByName,
     held ? null : staffByName.then((all) => inboxList(db, all, asked)),
@@ -130,6 +131,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
     open ? emailsUsedToday(db) : 0,
     open ? getMainDb().then((main) => canStayAsCc(db, { main, workspace }, open, open.customer)) : false,
     open ? detailsAsk(db, open.customer.id, timezone) : null,
+    open ? supportAddressesOf(db) : null,
   ]);
   // The list as it is now, with another ticket open, or with a change to its status, sort, page or search.
   const view = { ...(list ? { status: list.status, sort: list.sort, page: list.page } : heldView), q: query };
@@ -258,7 +260,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
         ) : openCustomer ? (
           <CustomerPage customer={openCustomer} inWorkspace={inWorkspace} staff={staff} back={{ label: "Back to inbox", href: inboxHref(view) }} />
         ) : open && panel ? (
-          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} emailsLeft={Math.max(0, DAILY_EMAIL_LIMIT - emailsUsed)} maySpam={isOwner(you) && canBeSpam(open, open.customer)} back={backToInbox} ticketHref={(ticketId) => listHref({}, ticketId)} />
+          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} emailsLeft={Math.max(0, DAILY_EMAIL_LIMIT - emailsUsed)} severalAddresses={support !== null && support.size > 1} maySpam={isOwner(you) && canBeSpam(open, open.customer)} back={backToInbox} ticketHref={(ticketId) => listHref({}, ticketId)} />
         ) : (
           <EmptyState title={held && !deleted ? "No message open." : "No ticket open."}>Choose one from the list.</EmptyState>
         )}
@@ -387,7 +389,7 @@ function HeldMessagePage({ message, place, authors, timezone, back }: { message:
       <div className="border-t border-line pt-5">
         <Message
           as="div"
-          entry={{ kind: "message", type: "customer", id: message.id, body: message.body, addedBy: null, at: message.receivedAt, delivery: null, byEmail: message.byEmail, cc: null, files: [], leftOut: message.leftOut }}
+          entry={{ kind: "message", type: "customer", id: message.id, body: message.body, addedBy: null, at: message.receivedAt, delivery: null, byEmail: message.byEmail, writtenTo: null, cc: null, files: [], leftOut: message.leftOut }}
           heldFiles={message.files}
           customer={message.senderName || message.senderEmail}
           came={CAME.web_form}
@@ -420,6 +422,7 @@ function TicketPage({
   authors,
   timezone,
   emailsLeft,
+  severalAddresses,
   maySpam,
   back,
   ticketHref,
@@ -434,6 +437,8 @@ function TicketPage({
   timezone: string;
   /** How many of today's emails to customers are left (#143). */
   emailsLeft: number;
+  /** The helpdesk has more than one support address, so the first message says which it was written to (#203). */
+  severalAddresses: boolean;
   /** Whether the ticket can be marked as spam here (#187). */
   maySpam: boolean;
   /** "Back to inbox". */
@@ -449,6 +454,7 @@ function TicketPage({
   const came = ticket.source === "staff" ? null : CAME[ticket.source];
   const deliveries = Object.fromEntries(ticket.thread.flatMap((entry) => (entry.kind === "message" && entry.type === "reply" ? [[entry.id, entry.delivery]] : [])));
   const files = ticketFiles(ticket, authors).map(({ at, ...file }) => ({ ...file, at: { text: ticketTime(at, timezone), iso: at.toISOString() } }));
+  const firstMessage = ticket.thread.find((entry) => entry.kind === "message");
   const undelivered = ticket.thread.findLast((entry) => entry.kind === "undelivered");
   return (
     <>
@@ -474,7 +480,7 @@ function TicketPage({
         <ol id="conversation" aria-label="Conversation" className="flex flex-col gap-4 border-t border-line pt-5">
           {ticket.thread.map((entry) =>
             entry.kind === "message" ? (
-              <Message key={entry.id} entry={entry} customer={customerName(ticket.customer)} customerSuspended={panel.customer.suspended} came={came} authors={authors} timezone={timezone} />
+              <Message key={entry.id} entry={entry} customer={customerName(ticket.customer)} customerSuspended={panel.customer.suspended} came={came} writtenTo={severalAddresses && entry === firstMessage ? entry.writtenTo : null} authors={authors} timezone={timezone} />
             ) : (
               <li key={entry.id} className="text-center text-[13px] text-muted [overflow-wrap:anywhere]">
                 <HistoryLine entry={entry} came={came} names={names} authors={authors} ticketHref={ticketHref} /> · <time dateTime={entry.at.toISOString()}>{ticketTime(entry.at, timezone)}</time>
@@ -524,6 +530,7 @@ function Message({
   customerSuspended = false,
   came = null,
   heldFiles = [],
+  writtenTo = null,
   authors,
   timezone,
 }: {
@@ -534,6 +541,8 @@ function Message({
   /** How the ticket came, unless staff made it: a customer's message that nobody typed in, and that isn't an email, came the same way. */
   came?: Came | null;
   heldFiles?: OpenHeldMessage["files"];
+  /** The address its email was written to, where that is to be shown (#203). */
+  writtenTo?: string | null;
   authors: Names;
   timezone: string;
 }) {
@@ -559,7 +568,7 @@ function Message({
         <HeldFilesLine files={heldFiles} />
         <LeftOutLine leftOut={entry.leftOut} />
         {entry.type === "customer" && (
-          <p className="text-[13px] text-muted">{entry.byEmail ? CAME.email.label : came && entry.addedBy === null ? came.label : `Added by ${authors(entry.addedBy)}`}</p>
+          <p className="text-[13px] text-muted [overflow-wrap:anywhere]">{entry.byEmail ? `${CAME.email.label}${writtenTo === null ? "" : ` to ${writtenTo}`}` : came && entry.addedBy === null ? came.label : `Added by ${authors(entry.addedBy)}`}</p>
         )}
         {entry.type === "reply" && <NotSentLine messageId={entry.id} delivery={entry.delivery} customerSuspended={customerSuspended} />}
       </Tag>

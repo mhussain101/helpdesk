@@ -168,10 +168,13 @@ from and what it replaced: `docs/requirements/archive/`.
 - **Deleting workspaces**: those made before go-live are test data and are deleted, each owner emailed 30 days before.
   After go-live, one that never pays is deleted 30 days after sign-up, warned by email 7 days before. [§1g]
 - **Operator dashboard** on `chatnow.help`: number of workspaces, and for each its owner's name and email, its numbers
-  of agents and customers, tickets raised and solved per month, and features in use (such as AI assist; voice only if it
-  is ever built). Counts only, never customers' names or messages. Only the operator's own login, with two-factor. [§1g]
+  of agents and customers, tickets raised and solved per month, emails sent, received and bounced per month
+  ([`../email.md`](../email.md)) and the size of its files ([`../files.md`](../files.md)) [#249], and features in use (such as AI assist; voice only if it is ever built). Counts
+  only, never customers' names or messages. Only the operator's own login, with two-factor. [§1g]
 - **Operator access to a workspace**: only when its owner grants it, for a limited time, with everything recorded. [§1g]
 - A **virus scanner** for attachments, beside the allowed file types and 5-minute private links. [§1g]
+- **Files against Amazon**: compare what each workspace's records say with what Amazon stores, and report any leftovers.
+  Nothing is deleted by it. [#249]
 
 ## After go-live
 

@@ -25,6 +25,8 @@ from and what it replaced: `docs/requirements/archive/`.
   breaks. [§1l]
 - **Vercel stays on the Hobby plan until go-live.** Its scheduled jobs run once a day at most, so nothing may need a job
   that runs more often. [§1k]
+- **Amazon sends each email only from the workspace's own region**: its default, which may use its servers in other
+  regions, is switched off (from #285). We pay per email, with no plan. [#249]
 
 ## Addresses
 
@@ -45,6 +47,17 @@ from and what it replaced: `docs/requirements/archive/`.
   and the receipt, have their own limit of **200 a day** per workspace. Past the 200, a form request is held with no
   confirm email, and an emailed ticket is still made but gets no receipt. Both counts start again at midnight UTC,
   whatever the workspace's timezone. "37 used today" in Settings counts the replies. [§1k]
+
+## Counting each workspace's emails
+
+- Each workspace's database keeps daily totals (UTC) of its emails: sent (to customers, to staff about tickets, and
+  account emails), received, and bounced. Numbers only, never an address, a name or a subject. They stay when tickets
+  are deleted. [#249]
+- **Each address counts as one**, Cc's included, as in the daily limit and Amazon's bill. Emails sent before a workspace
+  exists, and "Forgot your subdomain?", are in no workspace's totals. [#249]
+- **Only the operator sees them**, by month, on the operator dashboard at go-live
+  ([`later/releases.md`](later/releases.md)). Until then a script prints them. [#249]
+- Files are counted from the workspace's own records too: [`files.md`](files.md). Cost per workspace isn't tracked. [#249]
 
 ## What goes out
 
