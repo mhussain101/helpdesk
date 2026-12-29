@@ -42,6 +42,8 @@ Read this before changing the database, sign-in, workspaces or files.
   app code writes or reads `ticket_event`. A new kind of line starts in the table's `kind`, and the compiler then asks for the rest,
   its words in `history-words.ts` included.
   Tests move a ticket's updated time with `backdate()` (`src/test/tickets.ts`).
+- `src/features/tickets/inbox-page.ts`: `inboxPage()`, everything the inbox shows: what is open, the menus, the empty messages, every link that keeps
+  the list, and where to go instead. `src/app/inbox/inbox-screen.tsx` only draws it.
 - `src/features/email-counts/email-counts.ts`: `countEmails()`, called after every email a workspace sends, takes in or has bounce.
   A new kind of email calls it too, never inside a transaction. One to staff, from ChatNow's own address, calls `countStaffEmail()` (`staff-emails.ts`) instead.
 - `src/features/<area>/`: the logic for a feature, its server actions and its tests, kept together.
