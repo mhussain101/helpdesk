@@ -57,6 +57,7 @@ from and what it replaced: `docs/requirements/archive/`.
   exists, and "Forgot your subdomain?", are in no workspace's totals. [#249]
 - **Only the operator sees them**, by month, on the operator dashboard at go-live
   ([`later/releases.md`](later/releases.md)). Until then a script prints them. [#249]
+- Files are counted from the workspace's own records too: [`files.md`](files.md). Cost per workspace isn't tracked. [#249]
 
 ## What goes out
 
