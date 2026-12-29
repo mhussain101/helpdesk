@@ -31,7 +31,7 @@ work either way. Only the owner changes it: `gh variable set AUTO_MERGE --body o
 
 ## The batch PR
 
-The Action writes its tickets, decisions and test cases between two marker lines, from the ticket PRs' descriptions, and keeps
+The Action writes its tickets, the rules they changed, decisions and test cases between two marker lines, from the ticket PRs' descriptions, and keeps
 the owner's ticks. Text outside the markers is left alone. So a ticket PR needs "(#<issue>)" at the end of its title and its test
 cases as `npm run -s test-scripts:pr` prints them.
 

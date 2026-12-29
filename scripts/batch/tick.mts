@@ -170,7 +170,8 @@ async function mergedInto({ github }: Context, batch: Pull): Promise<InBatch> {
       .sort((a, b) => a.mergedAt!.getTime() - b.mergedAt!.getTime())
       .map(async (pull) => {
         const risk: Risk = pull.labels.includes(LABELS.low) ? "low" : "high";
-        const files = (await github.files(pull.number)).map((file) => file.path);
+        // A moved file counts under its old name too, so a rule moved out of its folder is still named.
+        const files = (await github.files(pull.number)).flatMap(({ path, previousPath }) => (previousPath ? [previousPath, path] : [path]));
         return { pull, merged: { number: pull.number, title: pull.title, body: pull.body, url: pull.url, risk, files } };
       }),
   );

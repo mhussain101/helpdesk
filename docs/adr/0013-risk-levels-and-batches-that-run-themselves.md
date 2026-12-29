@@ -16,11 +16,17 @@ closes. At most 12 ticket PRs wait for the owner.
 **Risk levels.** A script in CI labels every ticket PR from the files it changes, using the batch branch's copy of the
 script, so a PR can't loosen its own rules. Claude or the owner can raise a level, never lower it.
 
-- **High**: sign-in, workspace separation, any database change, deletion, money, privacy; also CI, permissions, new
-  dependencies, the rules themselves (product rules, `CLAUDE.md`, `HOW-WE-WORK.md`, `DESIGN.md`, ADRs), and any ticket
-  whose setup isn't finished. The owner tests it on its own preview and merges it.
-- **Low**: everything else, including test scripts, the roadmap and the decision log. It merges into the batch by itself
-  once CI and the review pass.
+- **High**: where a mistake is hard to undo or shows data to the wrong person. Sign-in with its pages, workspace separation, a
+  migration that touches data already stored, who can open a file, automatic clean-up (the daily jobs and the code they delete with), money, new dependencies, CI and the
+  automation (with the settings files in the top folder, `CLAUDE.md`, `HOW-WE-WORK.md`, and `batches.md` and `aws.md` in `docs/agents/`), and anything raised by hand, always while a
+  ticket's setup isn't finished. The owner tests it on its own preview and merges it.
+- **Low**: everything else, including new tables and optional columns, the forms on sign-in pages (`*-form.tsx`), product rules,
+  `DESIGN.md`, ADRs and the other guides in `docs/agents/`. It merges into the batch by itself once CI and the review pass. The batch PR lists the rules
+  that changed, so the owner reads them before merging.
+
+Shortened by the owner on 29 Dec 2026. The first list also had any database change, deletion, privacy, every product rule and
+runbook, and marked 39 of the last 40 ticket PRs high. On the same 40 this one
+marks 35, of which 15 only touch CI, what the tests run on, and the automation.
 
 **The review must say pass.** A clear pass for the newest commit is needed. No verdict, an error or an open finding
 blocks the merge: 17 merged PRs in the 100 had a green review check and no verdict at all.
