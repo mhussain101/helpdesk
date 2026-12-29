@@ -46,7 +46,8 @@ import { search } from "@/features/search/search";
 import { searchText } from "@/features/search/search-text";
 import { detailsAsk } from "@/features/details-request/details-request";
 import { asksForHeld, INBOX_SORTS, INBOX_STATUSES, inboxHref, inboxView, statusName, type InboxSort, type InboxStatus, type InboxView } from "@/features/tickets/inbox-view";
-import { goneIn, PRIORITY_LABELS, STATUS_LABELS } from "@/features/tickets/labels";
+import { historyWords, type HistoryEntry } from "@/features/tickets/history-words";
+import { CAME, goneIn, STATUS_LABELS, type CameBy } from "@/features/tickets/labels";
 import { messageParts } from "@/features/tickets/message-text";
 import { SAMPLE_SHEET_COOKIE } from "@/features/tickets/sample-sheet";
 import {
@@ -67,7 +68,6 @@ import {
   type InboxList,
   type OpenTicket,
   type StaffMember,
-  type ThreadEntry,
   type ThreadMessage,
 } from "@/features/tickets/tickets";
 import { emailsToday } from "@/features/customer-email/customer-email";
@@ -503,13 +503,6 @@ function TicketPage({
   );
 }
 
-/** How a ticket its customer started came, on the web form (#144) or by email (#148): in its header and history, and on its first message. Every message sent by email says so too (#149). */
-const CAME = {
-  web_form: { how: "from the web form", label: "From the web form" },
-  email: { how: "by email", label: "By email" },
-};
-type Came = (typeof CAME)[keyof typeof CAME];
-
 const messageLook = {
   customer: "bg-message-fill",
   reply: "border border-line bg-surface",
@@ -538,7 +531,7 @@ function Message({
   customer: string;
   customerSuspended?: boolean;
   /** How the ticket came, unless staff made it: a customer's message that nobody typed in, and that isn't an email, came the same way. */
-  came?: Came | null;
+  came?: CameBy | null;
   heldFiles?: OpenHeldMessage["files"];
   /** The address its email was written to, where that is to be shown (#203). */
   writtenTo?: string | null;
@@ -575,16 +568,7 @@ function Message({
   );
 }
 
-/**
- * A history line's words (TKT-02, owner 23 Dec 2026): "**Aisha Khan** created the ticket" (or deleted, or restored), "**Tom Baker** created the ticket from the web form" (#144) or "… by email" (#148), "**Priya Shah** made the ticket from a held message" (#147), or "**Aisha Khan** changed
- * status from **New** to **Pending**", and the same for priority, assignee, subject and customer. A customer's emailed reply
- * (#149): "**Tom Baker** replied, so status changed from **Pending** to **Open**"; and on the new ticket of one that
- * couldn't join the ticket it answered, "**Sam Lee** sent this in reply to ticket **#101**", a link while that ticket exists.
- * With the old customer kept as a CC (#194): "**Priya Shah** changed customer from **Tom Baker** to **Ana Diaz** and kept **Tom Baker** as a CC".
- * A CC (#192): "**Priya Shah** added **Sam Lee** as a CC" or "… removed **Sam Lee** from the CCs". By email (#193): "**Tom Baker**
- * copied in **Sam Lee** and **Ana Diaz**", and "**Lee Wong** wasn't added as a CC: a ticket can have at most 10".
- * A bounce (#151): "A reply couldn't be delivered, so status changed from **Pending** to **Open**".
- */
+/** A history line (TKT-02): its words (historyWords), with the names in bold, and the ticket it is about a link while that ticket exists. */
 function HistoryLine({
   entry,
   came,
@@ -592,109 +576,27 @@ function HistoryLine({
   authors,
   ticketHref,
 }: {
-  entry: Exclude<ThreadEntry, { kind: "message" }>;
-  came: Came | null;
+  entry: HistoryEntry;
+  came: CameBy | null;
   names: Names;
   authors: Names;
   ticketHref: (id: string) => string;
 }) {
-  if (entry.kind === "in_reply_to") {
-    const { number, id } = entry.ticket;
-    return (
-      <>
-        <span className="font-semibold text-ink">{entry.customer}</span> sent this in reply to ticket{" "}
-        {id === null ? (
-          <span className="font-semibold text-ink">#{number}</span>
-        ) : (
-          <Link href={ticketHref(id)} className={linkClass}>
-            #{number}
-          </Link>
-        )}
-      </>
-    );
-  }
-  if (entry.kind === "copied_in") {
-    // "Sam Lee, Ana Diaz and Lee Wong", each name in bold.
-    const listed = new Intl.ListFormat("en-GB").formatToParts(entry.ccs);
-    return (
-      <>
-        <span className="font-semibold text-ink">{entry.customer}</span> copied in{" "}
-        {listed.map(({ type, value }, i) =>
-          type === "element" ? (
-            <span key={i} className="font-semibold text-ink">
-              {value}
-            </span>
-          ) : (
-            value
-          ),
-        )}
-      </>
-    );
-  }
-  if (entry.kind === "cc_left_out") {
-    return (
-      <>
-        <span className="font-semibold text-ink">{entry.name}</span> wasn&apos;t added as a CC: a ticket can have at most {CCS_MAX}
-      </>
-    );
-  }
-  if (entry.kind === "undelivered") {
-    return (
-      <>
-        A reply couldn&apos;t be delivered, so status changed from <span className="font-semibold text-ink">{STATUS_LABELS[entry.from]}</span> to{" "}
-        <span className="font-semibold text-ink">{STATUS_LABELS[entry.to]}</span>
-      </>
-    );
-  }
-  const customer = entry.kind === "created" || entry.kind === "changed" ? entry.customer : null;
-  const actor = <span className="font-semibold text-ink">{customer ?? authors(entry.actorId)}</span>;
-  if (entry.kind === "let_through") return <>{actor} made the ticket from a held message</>;
-  if (entry.kind === "marked_as_spam") return <>{actor} marked the ticket as spam</>;
-  if (entry.kind === "cc_added" || entry.kind === "cc_removed") {
-    const cc = <span className="font-semibold text-ink">{entry.cc}</span>;
-    return entry.kind === "cc_added" ? (
-      <>
-        {actor} added {cc} as a CC
-      </>
-    ) : (
-      <>
-        {actor} removed {cc} from the CCs
-      </>
-    );
-  }
-  if (entry.kind !== "changed") {
-    return (
-      <>
-        {actor} {entry.kind} the ticket{customer !== null && came && ` ${came.how}`}
-      </>
-    );
-  }
-  const word = (value: string | null) => {
-    switch (entry.field) {
-      case "status":
-        return STATUS_LABELS[value as keyof typeof STATUS_LABELS];
-      case "priority":
-        return PRIORITY_LABELS[value as keyof typeof PRIORITY_LABELS];
-      case "assignee":
-        return names(value);
-      case "subject":
-      case "customer":
-        return value;
+  return historyWords(entry, { names, authors, came }).map((part, i) => {
+    if (typeof part === "string") return part;
+    if ("ticket" in part && part.ticket.id !== null) {
+      return (
+        <Link key={i} href={ticketHref(part.ticket.id)} className={linkClass}>
+          #{part.ticket.number}
+        </Link>
+      );
     }
-  };
-  return (
-    <>
-      {actor} {customer !== null && "replied, so "}
-      {customer === null ? `changed ${entry.field}` : `${entry.field} changed`} from <span className="font-semibold text-ink">{word(entry.from)}</span> to{" "}
-      <span className="font-semibold text-ink">{word(entry.to)}</span>
-      {entry.keptAsCc && (
-        <>
-          {" "}
-          and kept <span className="font-semibold text-ink">{word(entry.from)}</span> as a CC
-        </>
-      )}
-    </>
-  );
+    return (
+      <span key={i} className="font-semibold text-ink">
+        {"ticket" in part ? `#${part.ticket.number}` : part.strong}
+      </span>
+    );
+  });
 }
 
 /** Plain text with its line breaks; web addresses are links that open in a new tab and tell that page nothing. */

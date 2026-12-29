@@ -1,4 +1,4 @@
-// The words for a ticket's status and priority (TKT-01, baseline §1d). Kept apart from tickets.ts so the browser's
+// The words for a ticket's status and priority (TKT-01, baseline §1d), and for how it came. Kept apart from tickets.ts so the browser's
 // forms can use them without the database code. The database's own lists are in src/db/workspace-schema.ts.
 
 export const STATUS_LABELS = {
@@ -16,6 +16,14 @@ export type TicketStatus = keyof typeof STATUS_LABELS;
 export const PRIORITY_LABELS = { low: "Low", normal: "Normal", high: "High", urgent: "Urgent" } as const;
 
 export type TicketPriority = keyof typeof PRIORITY_LABELS;
+
+/** How a ticket its customer started came, on the web form (#144) or by email (#148): in its header and history, and on its first message. Every message sent by email says so too (#149). */
+export const CAME = {
+  web_form: { how: "from the web form", label: "From the web form" },
+  email: { how: "by email", label: "By email" },
+} as const;
+
+export type CameBy = (typeof CAME)[keyof typeof CAME];
 
 /** How long a deleted ticket has left (#92): "in 29 days", or "in 1 day" on its last. */
 export const goneIn = (daysLeft: number) => `in ${daysLeft} ${daysLeft === 1 ? "day" : "days"}`;
