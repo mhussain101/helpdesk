@@ -20,3 +20,4 @@ Newest last. Numbers are never reused.
 | 9 | 28 Dec 2026 | #274 | The open "Check your email" page asks every 10 seconds, for 3 minutes, whether its email bounced | Showing it only after a reload, which nobody would think of | `sign-in.md`, `DESIGN.md`, #274 |
 | 10 | 28 Dec 2026 | #274 | After a bounce, the "We've sent 3 emails … look in your spam" line is left out | Keeping it, though it contradicts the bounce | `sign-in.md`, #274 |
 | 11 | 28 Dec 2026 | ADR 0012 | A PR change reaches the batch automation through a small workflow with no permissions, "PR changed" | Allowing `pull_request_target` again in the repository's Actions policies, or waiting for the half-hourly look | ADR 0012, 0013, GitHub's docs |
+| 16 | 29 Dec 2026 | ADR 0013 | When GitHub can't assign a new batch PR to the owner, the automation notes it in its log and carries on | Stopping, which would leave the PRs that missed the last batch behind | ADR 0013, `batches.md` |

@@ -53,7 +53,7 @@ merge into a closed batch. To put a small fix for a problem found on its preview
 
 ## After the merge
 
-The Action opens the next batch, moves the ticket PRs that missed the last one into it, notes the cases nobody ticked as "not
+The Action opens the next batch and assigns it to the owner, moves the ticket PRs that missed the last one into it, notes the cases nobody ticked as "not
 checked", and opens a PR for each ticket that was taken out. That PR is always high risk and still has the fault: fix it there.
 
 Vercel puts the version live once `checks` passes on `main`, and the production smoke test opens an issue labelled
