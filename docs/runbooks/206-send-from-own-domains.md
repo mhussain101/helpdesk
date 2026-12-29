@@ -12,7 +12,7 @@ from our own mail domains so far. Without this, every email from a business's ow
 
 IAM isn't in a region: this is done once, for London and Frankfurt together.
 
-1. Open <https://console.aws.amazon.com/iam/> → Users → `chatnow-app` → Add permissions → Create inline policy → **JSON**.
+1. Open <https://console.aws.amazon.com/iam/> → Policies → Create policy → **JSON**.
 2. Paste this, with your 12 digits in place of each `ACCOUNT` (four times). Next.
 
    ```json
@@ -36,7 +36,14 @@ IAM isn't in a region: this is done once, for London and Frankfurt together.
    }
    ```
 
-3. Policy name `chatnow-send-from-own-domains`. Create policy.
+3. Fill in the last page, then Create policy:
+   - Policy name: `chatnow-send-from-own-domains`
+   - Description, which can't be changed later: `Lets the app send email from the domains that businesses add`
+   - Tags: `Project` is `ChatNow`, `Environment` is `shared`, `Purpose` is `Lets the app send email from the domains that businesses add`
+4. Users → `chatnow-app` → Add permissions → Add permissions → **Attach policies directly** → tick `chatnow-send-from-own-domains` → Next → Add permissions.
+
+It is a policy of its own, not an inline one: Amazon allows a user [2,048 characters of inline policies in all](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_iam-quotas.html),
+which the app's would pass. If you added it as an inline policy before, do the steps above first, then remove the inline one.
 
 It lets the app send only from domains that the app added for a business, never from any other. What it may send from our own mail domains stays as it is
 (`chatnow-send-email`). The template for the app's access (#284) is to take this policy in, with the one from #205.
