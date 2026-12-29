@@ -254,9 +254,9 @@ test("the components page shows every shared component, and each button look in 
     }
 
     const looks = [
-      { look: "primary", label: "Save changes", busyLabel: "Saving", over: ["background-color", primary], sizes: 4 },
-      { look: "outline", label: "Restore", busyLabel: "Restoring", over: ["color", violet], sizes: 4 },
-      { look: "danger", label: "Delete", busyLabel: "Deleting", over: ["color", danger], sizes: 4 },
+      { look: "primary", label: "Save changes", busyLabel: "Saving", over: ["background-color", primary], sizes: 5 },
+      { look: "outline", label: "Restore", busyLabel: "Restoring", over: ["color", violet], sizes: 5 },
+      { look: "danger", label: "Delete", busyLabel: "Deleting", over: ["color", danger], sizes: 5 },
       { look: "text", label: "Cancel", busyLabel: "Cancelling", over: ["color", violet], sizes: 1 },
     ] as const;
     for (const { look, label, busyLabel, over, sizes } of looks) {

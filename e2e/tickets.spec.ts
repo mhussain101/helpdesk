@@ -809,7 +809,7 @@ test("people are copied in on a ticket and taken off, a reply goes to everyone, 
   await mail.getByLabel("Workspace's address").fill(`${subdomain}@mail.chatnow.help`);
   await mail.getByLabel("Bounce the last reply on ticket #").fill("3");
   await mail.getByLabel("Address it can't be delivered to").fill(sam);
-  await mail.getByRole("button", { name: "Bounce" }).click();
+  await mail.getByRole("button", { name: "Bounce", exact: true }).click();
   await expect(mail.getByRole("status")).toContainText(`couldn't be delivered to ${sam}.`);
   await context.close();
   await expect(toasts).toHaveText(`Couldn't be delivered to ${sam}`, { timeout: 75_000 });
