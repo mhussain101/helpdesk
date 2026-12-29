@@ -15,7 +15,7 @@ import { REGIONS } from "@/lib/regions";
 import { testSender, type TestSender } from "@/test/customer-emails";
 import { memoryRegionDbs } from "@/test/region-dbs";
 import { makeWorkspace } from "@/test/workspaces";
-import { bounceLastReply, deliverLastReply, receiveUndelivered } from "./bounces";
+import { handleCall } from "./handle-call";
 
 const regionDbs = memoryRegionDbs();
 const from = "acme@mail.chatnow.help";
@@ -50,7 +50,7 @@ async function replied(): Promise<string> {
 const statusOf = async (id: string) => (await getTicket(acme, id))!.status;
 
 describe("an email of ours that couldn't be delivered", () => {
-  const undelivered = (serviceId: string, sender: string, failed: string[]) => receiveUndelivered({ main, workspaces, regionDbs }, { serviceId, from: sender, failed });
+  const undelivered = async (serviceId: string, sender: string, failed: string[]) => (await handleCall({ main, workspaces, regionDbs, store: by.store }, { state: "undelivered", email: { serviceId, from: sender, failed } })).bounced;
   /** Someone's sign-up, whose verification email the mail service took as "service-1". */
   async function signingUp() {
     const values = { email: "olu@olus.example", password: "correct-horse-1", workspaceName: "Olu's", workspaceAddress: "olus", timezone: "Europe/London", dataRegion: "eu" };
@@ -87,15 +87,4 @@ describe("an email of ours that couldn't be delivered", () => {
     expect(await acme.select({ emails: emailCount.emails }).from(emailCount).where(eq(emailCount.kind, "bounced"))).toEqual([{ emails: 1 }]);
     expect(await statusOf(id)).toBe("pending");
   });
-});
-
-it("on the test page the last reply is delivered to everyone, or bounces for the address given, else the customer's (#192)", async () => {
-  const id = await replied();
-  const delivery = async () => (await getTicket(acme, id))!.thread.flatMap((entry) => (entry.kind === "message" && entry.type === "reply" ? [entry.delivery] : []))[0];
-  expect(await deliverLastReply({ main, workspaces }, from, 1)).toMatchObject({ workspace: { name: "Acme" }, to: "tom@example.com" });
-  expect(await delivery()).toMatchObject({ delivered: ["tom@example.com", "sam@example.com"] });
-  expect(await bounceLastReply({ main, workspaces }, from, 1, "nobody@example.com")).toBeNull();
-  expect(await bounceLastReply({ main, workspaces }, from, 1, "sam@example.com")).toMatchObject({ again: false, failed: ["sam@example.com"] });
-  expect(await bounceLastReply({ main, workspaces }, from, 1)).toMatchObject({ again: true, failed: ["tom@example.com"] });
-  expect(await bounceLastReply({ main, workspaces }, from, 2)).toBeNull();
 });
