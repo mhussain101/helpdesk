@@ -3,7 +3,7 @@
 import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteMainDb, type MainDb } from "@/db/client";
-import { heldMessage, message, outgoingEmail, ticket, user } from "@/db/workspace-schema";
+import { heldMessage, message, outgoingEmail, supportAddress, ticket, user } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { addSupportAddress, sendForwardingTest, supportAddresses } from "@/features/settings/support-addresses";
 import { memoryRegionDbs } from "@/test/region-dbs";
@@ -356,6 +356,21 @@ describe("the test page", () => {
       }
       expect(await supportAddresses(priyas())).toMatchObject([{ status: "waiting" }]);
     });
+  });
+
+  it("sends Google's code to a workspace (#204), but not on the live site", async () => {
+    const google = (googleAddress: string) => {
+      const body = new FormData();
+      for (const [name, value] of Object.entries({ googleAddress, googleFrom: "support@acme.com" })) body.set(name, value);
+      return testSend(new Request("http://localhost/test-email", { method: "POST", body }));
+    };
+    expect((await google("acme@mail.chatnow.help")).status).toBe(404);
+    vi.stubEnv("VERCEL_ENV", "preview");
+    await acme.insert(supportAddress).values({ address: "support@acme.com" });
+    const [, code] = (await (await google("acme@mail.chatnow.help")).text()).match(/code (\d{9}) for support@acme\.com was sent to Acme\./)!;
+    expect(await acme.select({ code: supportAddress.googleCode }).from(supportAddress)).toEqual([{ code }]);
+    expect(await acme.$count(ticket)).toBe(0);
+    expect(await (await google("nobody@mail.chatnow.help")).text()).toContain("Nothing sent");
   });
 
   it("shows what was typed as text, never as part of the page", async () => {

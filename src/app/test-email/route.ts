@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { getRegionDb } from "@/db/client";
 import { bounceSignUpEmails } from "@/features/auth/bounced-email";
 import { HELD_REASON_LABELS } from "@/features/held-messages/held-messages";
-import { bounceLastReplyNow, deliverLastReplyNow, forwardTestNow, lastEmailNow, receiveNow } from "@/features/receiving/receive-now";
+import { bounceLastReplyNow, confirmGoogleNow, deliverLastReplyNow, forwardTestNow, lastEmailNow, receiveNow } from "@/features/receiving/receive-now";
 import { builtInAddress, escapeHtml } from "@/features/workspace-mail/workspace-mail";
 import { automaticKind } from "@/lib/automatic-mail";
 import { parseSender } from "@/lib/email-address";
@@ -13,7 +13,7 @@ import { REGIONS } from "@/lib/regions";
 // The test page (#148): sends an email in without the mail service, which only calls production. What it sends is
 // handled exactly as a real email, receipt and all. Its other forms deliver a reply (#250), or bounce it (#151) or a sign-up
 // email (#274), as the service would, and forward a support address's test email in (#203), as the business's own email
-// provider would. Locally and on previews only: "not found" on the live site. It is a tool for us, not a screen of the
+// provider would, and send Google's code to confirm forwarding (#204). Locally and on previews only: "not found" on the live site. It is a tool for us, not a screen of the
 // product, so it is one plain page of HTML.
 
 /** Off unless this is surely not the live site. */
@@ -22,8 +22,8 @@ const notFound = () => new Response("Not found", { status: 404 });
 
 type Fields = { from: string; to: string; cc: string; subject: string; message: string; messageId: string; inReplyTo: string; kind: string };
 
-/** The other forms': a workspace's address, the ticket whose last reply is delivered, or bounces, and who it bounces for (#192), or the support address whose test is forwarded (#203). */
-type OutcomeFields = { deliverAddress: string; deliverTicket: string; bounceAddress: string; bounceTicket: string; bounceFor: string; signUpEmail: string; forwardAddress: string; forwardFrom: string };
+/** The other forms': a workspace's address, the ticket whose last reply is delivered, or bounces, and who it bounces for (#192), or the support address whose test is forwarded (#203), or that Google is to forward (#204). */
+type OutcomeFields = { deliverAddress: string; deliverTicket: string; bounceAddress: string; bounceTicket: string; bounceFor: string; signUpEmail: string; forwardAddress: string; forwardFrom: string; googleAddress: string; googleFrom: string };
 
 /** The kinds of email it can send (#150), each with what marks a real one: a header, or the mail service's verdict (#189). */
 const KINDS: { value: string; label: string; headers?: Record<string, string>; verdict?: Verdict }[] = [
@@ -44,7 +44,7 @@ export async function GET() {
 /** What the forms start with, and their help names. */
 const exampleAddress = () => builtInAddress({ slug: "acme", region: REGIONS[0].code });
 
-const noOutcome = (): OutcomeFields => ({ deliverAddress: exampleAddress(), deliverTicket: "", bounceAddress: exampleAddress(), bounceTicket: "", bounceFor: "", signUpEmail: "", forwardAddress: exampleAddress(), forwardFrom: "" });
+const noOutcome = (): OutcomeFields => ({ deliverAddress: exampleAddress(), deliverTicket: "", bounceAddress: exampleAddress(), bounceTicket: "", bounceFor: "", signUpEmail: "", forwardAddress: exampleAddress(), forwardFrom: "", googleAddress: exampleAddress(), googleFrom: "" });
 
 const newEmail = (): Fields => ({
   from: "Tom Baker <tom@example.com>",
@@ -97,6 +97,15 @@ async function forward(form: FormData): Promise<Response> {
   return page(newEmail(), [outcome], { ...noOutcome(), forwardAddress: address, forwardFrom: supportAddress });
 }
 
+async function confirmGoogle(form: FormData): Promise<Response> {
+  const [address, supportAddress] = ["googleAddress", "googleFrom"].map((name) => String(form.get(name) ?? "").trim());
+  const confirmed = supportAddress ? await confirmGoogleNow(address, supportAddress) : null;
+  const outcome = confirmed
+    ? `Google's code ${confirmed.code} for ${supportAddress} was sent to ${confirmed.workspace}.`
+    : "Nothing sent: no workspace has that address, or no support address was typed.";
+  return page(newEmail(), [outcome], { ...noOutcome(), googleAddress: address, googleFrom: supportAddress });
+}
+
 export async function POST(request: Request) {
   if (!isOn()) return notFound();
   const form = await request.formData();
@@ -104,6 +113,7 @@ export async function POST(request: Request) {
   if (form.has("bounceTicket")) return bounce(form);
   if (form.has("signUpEmail")) return bounceSignUp(form);
   if (form.has("forwardFrom")) return forward(form);
+  if (form.has("googleFrom")) return confirmGoogle(form);
   const field = (name: keyof Fields) => String(form.get(name) ?? "");
   const fields: Fields = {
     from: field("from"),
@@ -218,6 +228,13 @@ ${input("signUpEmail", "Email address of the sign-up")}
 ${input("forwardAddress", "Workspace it is forwarded to", `Such as ${exampleAddress()}.`)}
 ${input("forwardFrom", "Support address", "The one whose test email was sent, such as support@acme.com.")}
 <p><button>Forward</button></p>
+</form>
+<h2>Send Google's code</h2>
+<p>Does what Google does when Gmail is told to forward a support address to the workspace: emails a code to confirm it.</p>
+<form method="post" enctype="multipart/form-data">
+${input("googleAddress", "Workspace the code is sent to", `Such as ${exampleAddress()}.`)}
+${input("googleFrom", "Address Gmail is to forward", "A support address, such as billing@acme.com.")}
+<p><button>Send the code</button></p>
 </form>
 </body>
 </html>`;

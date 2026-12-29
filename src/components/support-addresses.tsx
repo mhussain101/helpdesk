@@ -1,7 +1,8 @@
 "use client";
 // Your own support addresses, on the Email page of Settings (#203, docs/DESIGN.md "Settings, Email in 3b"): the list, each with
 // what its test showed, and the field that adds one. While a test is watched for the page is redrawn every three seconds.
-// One that didn't arrive may still come, so then it is every 15 seconds; not while the tab is hidden, but as it comes back.
+// One that didn't arrive may still come, so then it is every 15 seconds; not while the tab is hidden. It always is as the tab
+// comes back, as Google's code (#204) comes while the owner is in Gmail.
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { addSupportAddressAction, removeSupportAddressAction, sendForwardingTestAction } from "@/features/settings/actions";
@@ -9,7 +10,7 @@ import { SUPPORT_ADDRESSES_MAX } from "@/features/settings/support-address-limit
 import type { SupportAddress } from "@/features/settings/support-addresses";
 import { Field, FieldError } from "./fields";
 import { alertIcon, circledTickIcon, clockIcon, Icon, infoIcon } from "./icon";
-import { Button, Strong } from "./ui";
+import { Button, linkClass, Notice, Strong } from "./ui";
 
 const WAITING_MS = 3_000;
 const LATE_MS = 15_000;
@@ -24,11 +25,10 @@ export function SupportAddresses({ builtIn, addresses }: { builtIn: string; addr
   const every = addresses.some(({ status }) => status === "waiting") ? WAITING_MS : addresses.some(({ status }) => status === "failed") ? LATE_MS : null;
 
   useEffect(() => {
-    if (every === null) return;
     const look = () => {
       if (document.visibilityState === "visible") router.refresh();
     };
-    const timer = setInterval(look, every);
+    const timer = every === null ? undefined : setInterval(look, every);
     document.addEventListener("visibilitychange", look);
     return () => {
       clearInterval(timer);
@@ -67,7 +67,7 @@ const looks = {
   failed: { icon: alertIcon, colour: "text-danger" },
 };
 
-function AddressRow({ builtIn, one: { id, address, status, tested }, onRemoved }: { builtIn: string; one: Shown; onRemoved: () => void }) {
+function AddressRow({ builtIn, one: { id, address, status, tested, google }, onRemoved }: { builtIn: string; one: Shown; onRemoved: () => void }) {
   const [error, setError] = useState<string>();
   const [sending, startSending] = useTransition();
   const [removing, startRemoving] = useTransition();
@@ -116,8 +116,36 @@ function AddressRow({ builtIn, one: { id, address, status, tested }, onRemoved }
         <span>{words}</span>
       </p>
       {help && <p className="text-[13px] text-muted [overflow-wrap:anywhere]">{help}</p>}
+      {google && <GoogleCode address={address} {...google} />}
       <div role="alert">{error && !sending && <FieldError>{error}</FieldError>}</div>
     </li>
+  );
+}
+
+/** Google's code (#204), in threes to read; the gaps are only drawn, so that a copied code pastes into Gmail as it is. */
+function GoogleCode({ address, code, link }: { address: string; code: string; link: string }) {
+  return (
+    <div className="mt-1.5 -mb-5">
+      <Notice tone="info">
+        <p className="[overflow-wrap:anywhere]">
+          Google sent a code to confirm forwarding from {address}:{" "}
+          <b className="font-semibold whitespace-nowrap">
+            {code.match(/.{1,3}/g)?.map((three, i) => (
+              <span key={i} className={i > 0 ? "ml-1" : undefined}>
+                {three}
+              </span>
+            ))}
+          </b>
+        </p>
+        <p className="mt-1">
+          Enter it in Gmail&apos;s forwarding settings, or{" "}
+          <a href={link} target="_blank" rel="noopener noreferrer" className={linkClass}>
+            open Google&apos;s confirmation link
+          </a>
+          . Then send a test email.
+        </p>
+      </Notice>
+    </div>
   );
 }
 
