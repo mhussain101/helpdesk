@@ -60,14 +60,17 @@ export async function sendTicketNews(deps: StaffMailDeps, news: TicketNews): Pro
     // Other systems don't answer it, and one forwarded to a helpdesk's address is held there, so no loop starts (#150).
     headers: { "Auto-Submitted": "auto-generated" },
   };
+  let sent = 0;
   for (const { id, email } of staff) {
     try {
       await handOver(deps, { to: email, ...content, idempotencyKey: `staff/${written.key}/${id}` });
-      await countEmails(deps.db, "staff", 1);
+      sent += 1;
     } catch (error) {
       console.error(`Email to staff not sent (${news.kind}). Workspace:`, deps.workspace.id, String(error));
     }
   }
+  // After the last one, so that counting holds none up.
+  if (sent > 0) await countEmails(deps.db, "staff", sent);
 }
 
 /** The email's words (baseline §1k). key: names this news, and no other. Null when what it is about is gone. */

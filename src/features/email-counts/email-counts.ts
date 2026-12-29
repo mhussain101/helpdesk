@@ -4,7 +4,7 @@
 //
 // scripts/email-totals.mts loads this file with plain Node, so what it imports as it runs carries its .ts extension.
 import { and, gte, lt, sql } from "drizzle-orm";
-import { emailCount, type COUNTED_EMAILS } from "../../db/workspace-schema.ts";
+import { emailCount, SENT_EMAILS, type COUNTED_EMAILS } from "../../db/workspace-schema.ts";
 import type { DatabaseServer, WorkspaceDb, WorkspaceDirectory } from "../../db/workspaces.ts";
 
 export type CountedEmail = (typeof COUNTED_EMAILS)[number];
@@ -38,8 +38,8 @@ export async function monthlyEmails(
   month: string,
 ): Promise<MonthlyEmails[]> {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error(`Not a month: "${month}". Write it as 2026-12.`);
-  const [year, number] = month.split("-").map(Number);
-  const inMonth = and(gte(emailCount.day, `${month}-01`), lt(emailCount.day, dayOf(new Date(Date.UTC(year, number, 1)))));
+  const [year, monthNumber] = month.split("-").map(Number);
+  const inMonth = and(gte(emailCount.day, `${month}-01`), lt(emailCount.day, dayOf(new Date(Date.UTC(year, monthNumber, 1)))));
 
   const totals: MonthlyEmails[] = [];
   for (const { workspaceId, region, databaseName } of await workspaces.all()) {
@@ -51,8 +51,8 @@ export async function monthlyEmails(
         .where(inMonth)
         .groupBy(emailCount.kind);
       const kinds: Partial<Record<CountedEmail, number>> = Object.fromEntries(rows.map(({ kind, emails }) => [kind, emails]));
-      const { received = 0, bounced = 0, ...out } = kinds;
-      totals.push({ workspaceId, region, sent: Object.values(out).reduce((sum, emails) => sum + emails, 0), received, bounced, kinds });
+      const sent = SENT_EMAILS.reduce((sum, kind) => sum + (kinds[kind] ?? 0), 0);
+      totals.push({ workspaceId, region, sent, received: kinds.received ?? 0, bounced: kinds.bounced ?? 0, kinds });
     } catch (error) {
       const { message, cause } = error as Error;
       totals.push({ workspaceId, region, error: cause instanceof Error ? cause.message : message });

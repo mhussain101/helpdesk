@@ -562,8 +562,10 @@ export const ticketEvent = pgTable(
   (t) => [index("ticket_event_ticket_id_idx").on(t.ticketId)],
 );
 
-/** What a day's emails are counted by (#287): those to customers, those to staff, the owner's forwarding tests (#203), and what came in and what couldn't be delivered. */
-export const COUNTED_EMAILS = [...EMAIL_KINDS, "staff", "account", "forwarding_test", "received", "bounced"] as const;
+/** The emails a workspace sends, as they are counted (#287): those to customers, those to staff, and the owner's forwarding tests (#203). */
+export const SENT_EMAILS = [...EMAIL_KINDS, "staff", "account", "forwarding_test"] as const;
+/** What a day's emails are counted by: those, what came in, and what couldn't be delivered. */
+export const COUNTED_EMAILS = [...SENT_EMAILS, "received", "bounced"] as const;
 
 // How many emails the workspace sent, received and had bounce each day (#287, EML-01, EML-03): numbers only, and tied to
 // nothing, so they stay when tickets and emails are deleted. No row: none that day, or from before this was counted.

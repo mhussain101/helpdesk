@@ -4,7 +4,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import type { MainDb } from "../src/db/client.ts";
 import * as mainSchema from "../src/db/main-schema.ts";
-import { COUNTED_EMAILS } from "../src/db/workspace-schema.ts";
+import { SENT_EMAILS } from "../src/db/workspace-schema.ts";
 import { createWorkspaceDirectory, serversFromEnv } from "../src/db/workspaces.ts";
 import { monthlyEmails } from "../src/features/email-counts/email-counts.ts";
 
@@ -26,8 +26,7 @@ try {
       totals.flatMap((total) => {
         if ("error" in total) return [];
         const { workspaceId, region, sent, received, bounced, kinds } = total;
-        const sentKinds = COUNTED_EMAILS.filter((kind) => kind !== "received" && kind !== "bounced");
-        return [[workspaceId, { region, sent, received, bounced, ...Object.fromEntries(sentKinds.map((kind) => [kind, kinds[kind] ?? 0])) }]];
+        return [[workspaceId, { region, sent, received, bounced, ...Object.fromEntries(SENT_EMAILS.map((kind) => [kind, kinds[kind] ?? 0])) }]];
       }),
     ),
   );

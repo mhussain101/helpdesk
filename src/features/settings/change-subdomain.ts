@@ -123,14 +123,17 @@ export async function changeSubdomain(
 export async function sendSubdomainChanged({ db, mailer }: { db: WorkspaceDb; mailer: Mailer }, changed: SubdomainChanged): Promise<void> {
   const staff = await db.select({ email: user.email }).from(user);
   const content = changedEmail(changed);
+  let sent = 0;
   for (const { email } of staff) {
     try {
       await mailer.send({ to: email, region: changed.region, ...content });
-      await countEmails(db, "account", 1);
+      sent += 1;
     } catch (error) {
       console.error("Email about a changed subdomain not sent. Workspace:", changed.workspaceId, String(error));
     }
   }
+  // After the last one, so that counting holds none up.
+  if (sent > 0) await countEmails(db, "account", sent);
 }
 
 function changedEmail({ workspaceName, region, from, to, by }: SubdomainChanged) {

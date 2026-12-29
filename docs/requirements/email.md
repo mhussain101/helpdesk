@@ -55,7 +55,9 @@ from and what it replaced: `docs/requirements/archive/`.
   are deleted. [#249]
 - **Each address counts as one**, Cc's included, as in the daily limit and Amazon's bill. Emails sent before a workspace
   exists, and "Forgot your subdomain?", are in no workspace's totals. [#249]
-- **Received** counts an email once for each workspace that takes it in, held ones included, however often it is delivered.
+- **Sent** includes the forwarding tests of support addresses, which have a count of their own. [#287]
+- **Received** counts an email once for each workspace that takes it in, held ones included, however often it is delivered. A
+  forwarding test that comes back, and Google's confirmation code, count when they change something in Settings.
   **Bounced** counts each address once, for emails to customers only: news of the others names no workspace. [#287]
 - **Only the operator sees them**, by month, on the operator dashboard at go-live
   ([`later/releases.md`](later/releases.md)). Until then a script prints them

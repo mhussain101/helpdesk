@@ -277,7 +277,7 @@ it("when counting fails, every email still goes and comes in, and the error is l
     await sendTicketNews({ main, db: acme, workspace, mailer, pause }, { kind: "new_ticket", ticketId: id, by: null });
     await requestPasswordReset({ auth: acmeAuth }, { email: "priya@example.com" });
     expect(mails.map(({ to }) => to)).toEqual(["tom@example.com", "priya@example.com", "sam@example.com", "priya@example.com"]);
-    expect(logged).toHaveBeenCalledTimes(5);
+    expect(logged).toHaveBeenCalledTimes(4);
     expect(logged.mock.calls.flat().join(" ")).not.toContain("@");
   } finally {
     await acme.execute(sql`alter table email_count_gone rename to email_count`);
