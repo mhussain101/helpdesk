@@ -39,7 +39,7 @@ from and what it replaced: `docs/requirements/archive/`.
   Files on tickets count, those of a deleted ticket too until it can no longer be restored. Files on held messages count
   until the message expires or is deleted, and once, not twice, when it becomes a ticket. Amazon's raw copy of an email
   and an upload that never joined a message don't count. The operator sees each workspace's total beside its emails
-  ([`email.md`](email.md)). [#249]
+  ([`email.md`](email.md)), counted and worded as in Settings, and as it is now whichever month is asked for. [#249, #292]
 
 ## How a customer gets files
 

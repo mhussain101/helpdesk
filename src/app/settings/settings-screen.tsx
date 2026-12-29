@@ -13,7 +13,7 @@ import { linkClass, pageTitleClass } from "@/components/ui";
 import { WorkspaceSettingsForm } from "@/components/workspace-settings-form";
 import { getMainDb } from "@/db/client";
 import { storageShown } from "@/features/files/file-rules";
-import { storageUsed } from "@/features/files/storage";
+import { storageUsed } from "@/features/files/storage-used";
 import { frameAccount } from "@/features/app-frame/frame-account";
 import { timezoneList } from "@/features/auth/timezone";
 import { subdomainChangeableOn } from "@/features/settings/change-subdomain";

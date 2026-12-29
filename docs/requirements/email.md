@@ -62,8 +62,8 @@ from and what it replaced: `docs/requirements/archive/`.
 - Emails to staff and forwarding tests all come from ChatNow's one address, so to tell whose one was that bounced, the region
   database keeps the mail service's ID for each with its workspace, and no address, until it bounces or for 30 days. [#287]
 - **Only the operator sees them**, by month, on the operator dashboard at go-live
-  ([`later/releases.md`](later/releases.md)). Until then a script prints them
-  ([the guide](../runbooks/287-email-totals.md)). [#249]
+  ([`later/releases.md`](later/releases.md)). Until then a script prints them, beside the size of each
+  workspace's files ([the guide](../runbooks/287-email-totals.md)). [#249, #292]
 - Files are counted from the workspace's own records too: [`files.md`](files.md). Cost per workspace isn't tracked. [#249]
 
 ## What goes out
