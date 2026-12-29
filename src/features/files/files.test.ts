@@ -158,7 +158,7 @@ describe("a store that is down", () => {
 describe("what a file really is", () => {
   const allowed = Object.entries(CONTENT).filter(([extension]) => extension !== "zip");
   it.each(allowed)("a .%s is taken when its content is one", async (extension, content) => {
-    expect(await checkUpload(files, await upload(files, `file.${extension.toUpperCase()}`, content))).toEqual({ ok: true, size: content.length });
+    expect(await checkUpload(files, await upload(files, `file.${extension.toUpperCase()}`, content))).toEqual({ ok: true, name: `file.${extension.toUpperCase()}`, size: content.length });
   });
 
   it.each(allowed.map(([extension]) => extension))("a .%s that is really something else isn't", async (extension) => {

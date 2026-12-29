@@ -12,6 +12,7 @@ import type { Attachment } from "@/lib/mailer";
 import { scramble } from "@/lib/secret";
 import { isReally } from "./file-content";
 import { FILE_LINK_DAYS, FILE_MAX_BYTES, FILES_MAX, isPicture, notUploaded, refusal, shownAs, TOO_MANY_FILES, typeOf, typeRefused } from "./file-rules";
+import { storedAsJpeg } from "./heic-pictures";
 
 /** The store, and whose files: a workspace and its data region. */
 export type FileDeps = { store: FileStore; workspace: { id: string; region: string } };
@@ -43,23 +44,31 @@ export async function startUpload(deps: FileDeps, asked: { name: string; size: n
   return { ok: true, uploadId, ...target };
 }
 
-/** The size of the stored file, or why it can't be attached. One that breaks a rule is removed. */
-async function check({ store, workspace }: FileDeps, key: string, name: string): Promise<{ ok: true; size: number } | { ok: false; error: string }> {
+/** The stored file as it is kept, a HEIC picture as a JPEG in its place (#200), or why it can't be attached. One that breaks a rule is removed. */
+async function check(deps: FileDeps, key: string, name: string): Promise<{ ok: true; file: FileFacts } | { ok: false; error: string }> {
+  const { store, workspace } = deps;
   const stored = await store.look(workspace.region, key);
   if (!stored) return { ok: false, error: notUploaded(name) };
   const type = typeOf(name);
   const error = refusal({ name, size: stored.size }) ?? (type && isReally(type, stored) ? null : typeRefused(name));
-  if (!error) return { ok: true, size: stored.size };
+  if (!error) return { ok: true, file: await storedAsJpeg(deps, key, { name, type: type!, size: stored.size }) };
   await store.remove(workspace.region, [key]);
   return { ok: false, error };
 }
 
-/** Checks an upload as soon as it is there, so that a refusal shows before the message is sent. */
-export async function checkUpload(deps: FileDeps, { uploadId, name }: Chosen) {
-  return isId(uploadId) ? check(deps, uploadKey(deps, uploadId), nameOf(name)) : { ok: false as const, error: notUploaded(nameOf(name)) };
+/**
+ * Checks an upload as soon as it is there, so that a refusal shows before the message is sent. Its name and size are those to go
+ * on with: a HEIC picture is a JPEG now.
+ */
+export async function checkUpload(deps: FileDeps, { uploadId, name }: Chosen): Promise<{ ok: true; name: string; size: number } | { ok: false; error: string }> {
+  if (!isId(uploadId)) return { ok: false, error: notUploaded(nameOf(name)) };
+  const checked = await check(deps, uploadKey(deps, uploadId), nameOf(name));
+  return checked.ok ? { ok: true, name: checked.file.name, size: checked.file.size } : checked;
 }
 
 export type KeptFile = { id: string; name: string; type: string; size: number };
+/** What a file is, before it has an ID. */
+export type FileFacts = Omit<KeptFile, "id">;
 
 async function keep(deps: FileDeps, ticketId: string, chosen: Chosen): Promise<{ ok: true; file: KeptFile } | { ok: false; error: string }> {
   const name = nameOf(chosen.name);
@@ -72,7 +81,7 @@ async function keep(deps: FileDeps, ticketId: string, chosen: Chosen): Promise<{
   try {
     if (!(await store.copy(workspace.region, uploaded, key))) return lost;
     const checked = await check(deps, key, name);
-    if (checked.ok) return { ok: true, file: { id, name, type: typeOf(name)!, size: checked.size } };
+    if (checked.ok) return { ok: true, file: { id, ...checked.file } };
     await store.remove(workspace.region, [uploaded]);
     return checked;
   } catch (error) {

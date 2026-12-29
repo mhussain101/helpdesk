@@ -4,7 +4,7 @@ Release: R3 · Requirements: TKT-04, baseline §1h, §1k, §1l, ADR-0008
 "Attach files" is under the box of an internal note and under the message on New ticket. Files can also be dropped on the box, and a
 picture pasted into it. Up to 10 a message and 50 MB each: pictures (PNG, JPG, GIF, WebP, HEIC), PDF, TXT, CSV, Word, Excel,
 PowerPoint, MP4, MOV and WebM. In the ticket a picture is a thumbnail that opens in a new tab; any other file is its name and size, and
-downloads. A HEIC picture is a name and size too. Files on a reply are #197.
+downloads. A HEIC picture becomes a JPEG (#200). Files on a reply are #197.
 
 Files are kept in Amazon's private store of the workspace's data region. Only signed-in staff of the workspace can open one, by an
 address that works for 5 minutes, made afresh at each press.
