@@ -1,6 +1,6 @@
 "use client";
 // The Email page of Settings (#153, docs/DESIGN.md "Settings"): the helpdesk's address to copy, the sender name and the
-// "Powered by ChatNow" switch to change, then the support addresses (#203), then how much of the day's email limit is used.
+// "Powered by ChatNow" switch to change, then the support addresses (#203) and the own domain (#205), then how much of the day's email limit is used.
 import { useId, useState, type ReactNode } from "react";
 import { saveEmailSettingsAction, type EmailSettingsState } from "@/features/settings/actions";
 import type { EmailSettingsValues } from "@/features/settings/email-settings";

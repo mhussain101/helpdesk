@@ -6,10 +6,13 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { unfinishedSignUp } from "@/db/schema";
-import { ticket } from "@/db/workspace-schema";
+import { ownDomain, ticket } from "@/db/workspace-schema";
 import type { DatabaseServer, WorkspaceDb } from "@/db/workspaces";
 import { signUpOwner } from "@/features/auth/sign-up";
+import { addOwnDomain } from "@/features/settings/own-domain";
 import { createTicket, deleteTicket } from "@/features/tickets/tickets";
+import { createDnsLookup } from "@/lib/dns-lookup";
+import { createDomainService } from "@/lib/domain-service";
 import { fileMailer } from "@/lib/mailer";
 import { testDatabases, type MemoryServer } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
@@ -46,7 +49,14 @@ beforeEach(async () => {
   );
   if (!made.ok) throw new Error("ticket refused");
   await deleteTicket(bolt, { staffId: "u-bo", role: "owner" }, made.id);
+  // Its own domain, 8 days unproven by then.
   vi.setSystemTime(new Date(start.getTime() + 23 * DAY));
+  const added = await addOwnDomain(
+    { main, regionDbs, service: createDomainService()!, dns: createDnsLookup() },
+    { staff: { role: "owner" }, workspace: { id: "w-bolt", region: "eu" }, db: bolt },
+    "bolt.example",
+  );
+  if (!added?.ok) throw new Error("domain refused");
 
   // An unfinished sign-up, 8 days old by then.
   const mailer = fileMailer(await mkdtemp(path.join(tmpdir(), "mail-")));
@@ -87,9 +97,10 @@ describe("the daily cleanup route", () => {
   it("runs the cleanup with the secret, and says what it did", async () => {
     const response = await call(`Bearer ${SECRET}`);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ deletedSignUps: 1, failedRegions: 0, releasedSubdomains: 0, idleSignOuts: 0, erasedTickets: 1, deletedHeldMessages: 0, failedWorkspaces: 0, lateEmails: 0 });
+    expect(await response.json()).toEqual({ deletedSignUps: 1, failedRegions: 0, releasedSubdomains: 0, idleSignOuts: 0, erasedTickets: 1, deletedHeldMessages: 0, failedWorkspaces: 0, removedDomains: 1, failedDomainChecks: 0, lateEmails: 0 });
     expect(await db.select().from(unfinishedSignUp)).toEqual([]);
     expect(await bolt.select().from(ticket)).toEqual([]);
+    expect(await bolt.select().from(ownDomain)).toEqual([]);
   });
 
   it("answers 500 when a workspace's database failed, with the rest of the work done", async () => {
@@ -99,7 +110,7 @@ describe("the daily cleanup route", () => {
     const response = await call(`Bearer ${SECRET}`);
     error.mockRestore();
     expect(response.status).toBe(500);
-    expect(await response.json()).toEqual({ deletedSignUps: 1, failedRegions: 0, releasedSubdomains: 0, idleSignOuts: 0, erasedTickets: 0, deletedHeldMessages: 0, failedWorkspaces: 1, lateEmails: 0 });
+    expect(await response.json()).toEqual({ deletedSignUps: 1, failedRegions: 0, releasedSubdomains: 0, idleSignOuts: 0, erasedTickets: 0, deletedHeldMessages: 0, failedWorkspaces: 1, removedDomains: 0, failedDomainChecks: 1, lateEmails: 0 });
     expect(await db.select().from(unfinishedSignUp)).toEqual([]);
   });
 

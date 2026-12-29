@@ -84,7 +84,7 @@ it("a reply that was delivered", async () => {
     outcomes.push({ name: outcome!.workspace.name, to: outcome!.to, rest, shown: await shown(id) });
   }
   expect(outcomes[0]).toEqual(outcomes[1]);
-  expect(outcomes[0]).toMatchObject({ name: "Acme", to: "tom@example.com", rest: { received: [], bounced: null, signUpBounced: false }, shown: { status: "pending", delivery: { state: "sent", delivered: ["tom@example.com", "sam@example.com"] } } });
+  expect(outcomes[0]).toMatchObject({ name: "Acme", to: "tom@example.com", rest: { received: [], bounced: null, signUpBounced: false, domain: null }, shown: { status: "pending", delivery: { state: "sent", delivered: ["tom@example.com", "sam@example.com"] } } });
 });
 
 it("a sign-up email that bounced", async () => {
@@ -101,11 +101,11 @@ it("a sign-up email that bounced", async () => {
     outcomes.push({ handled, recorded: at !== null });
   }
   expect(outcomes[0]).toEqual(outcomes[1]);
-  expect(outcomes[0]).toEqual({ handled: { received: [], bounced: null, delivered: null, signUpBounced: true }, recorded: true });
+  expect(outcomes[0]).toEqual({ handled: { received: [], bounced: null, delivered: null, signUpBounced: true, domain: null }, recorded: true });
 });
 
 it("a call to ignore, or one that the service didn't sign, comes to nothing", async () => {
-  for (const state of ["ignored", "refused"] as const) expect(await handleCall(deps(), { state })).toEqual({ received: [], bounced: null, delivered: null, signUpBounced: false });
+  for (const state of ["ignored", "refused"] as const) expect(await handleCall(deps(), { state })).toEqual({ received: [], bounced: null, delivered: null, signUpBounced: false, domain: null });
 });
 
 it("the test page names the From address the reply was sent from, whatever address is typed to find the workspace", async () => {

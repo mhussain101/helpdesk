@@ -64,7 +64,7 @@ it("drops the old accounts tables with their rows, and keeps sign-ups, staff ema
     "verified_staff_email",
     "web_form_send_by_ip",
   ];
-  const addedSince = ["proven_support_address", "sent_staff_email"];
+  const addedSince = ["claimed_domain", "proven_support_address", "sent_staff_email"];
   expect(rows.map((row) => row.name)).toEqual([...kept, ...addedSince].sort());
   for (const name of kept) expect((await client.query(`SELECT 1 FROM "${name}"`)).rows, name).toHaveLength(1);
 });

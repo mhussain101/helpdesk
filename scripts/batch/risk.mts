@@ -30,7 +30,7 @@ const paths: [reason: string, path: RegExp][] = [
 ];
 
 /**
- * What the daily job (src/features/auth/daily-cleanup.ts) runs to delete for good, and how long things are kept first. They
+ * What the daily job (src/features/auth/daily-cleanup.ts and its route) runs to delete for good, and how long things are kept first. They
  * sit in files that change often for other reasons, so only a change to these is high. Not here: the subdomains it lets go of, as
  * any change to src/db/workspace-list.ts is high.
  */
@@ -39,6 +39,7 @@ export const CLEAN_UP = [
   "deleteExpiredHeldMessages", "deleteHeldFiles", "HELD_FOR_MS", "REQUEST_FOR_MS",
   "forgetOldForwardingTests", "TESTS_KEPT_MS",
   "forgetOldStaffEmails", "STAFF_EMAILS_KEPT_MS",
+  "removeUnprovenDomains", "PROVE_WITHIN_MS", "ALL_FOUND_MS", "ADDED_WITHIN_MS",
 ];
 const cleanUp = new RegExp(`\\b(${CLEAN_UP.join("|")})\\b`);
 /** What the limits are counted in. Used all over, so only its own line counts. */

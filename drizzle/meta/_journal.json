@@ -225,6 +225,13 @@
       "when": 1798556051726,
       "tag": "0031_staff_emails",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798579033062,
+      "tag": "0032_claimed_domains",
+      "breakpoints": true
     }
   ]
 }
