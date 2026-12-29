@@ -262,7 +262,7 @@ test("a reply's mark goes from emailed to delivered to undelivered without a rel
   // Bounced after all: red, with a toast, no Send again, and the ticket is Open.
   await mail.getByLabel("Workspace's address").fill(address);
   await mail.getByLabel("Bounce the last reply on ticket #").fill("2");
-  await mail.getByRole("button", { name: "Bounce" }).click();
+  await mail.getByRole("button", { name: "Bounce", exact: true }).click();
   await expect(mail.getByRole("status")).toContainText("couldn't be delivered");
   await context.close();
   await expect(toasts).toHaveText(`Couldn't be delivered to ${tom}`, { timeout: 75_000 });

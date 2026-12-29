@@ -638,7 +638,7 @@ test("a staff member switches on emails about tickets, and Open ticket leads to 
   await mail.goto("/test-email");
   await mail.getByLabel("Workspace's address").fill(`${subdomain}@mail.chatnow.help`);
   await mail.getByLabel("Bounce the last reply on ticket #").fill("3");
-  await mail.getByRole("button", { name: "Bounce" }).click();
+  await mail.getByRole("button", { name: "Bounce", exact: true }).click();
   const third = await latest(3);
   expect(third.subject).toBe("Your reply on #3 couldn't be delivered");
   expect(third.text).toContain(`couldn't be delivered to ${tom}. Check the address is right. The ticket is Open again.`);
