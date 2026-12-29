@@ -30,6 +30,9 @@ Read this before changing the database, sign-in, workspaces or files.
 - `src/features/customer-email/customer-email.ts`: every email to a customer. Record it in the transaction that saves what it is about, then
   send it with `sendAfterResponse()` (`send-afterwards.ts`), or `send()` while the caller waits. It refuses a suspended or the sample customer
   by itself. Tests: `testSender()`, `emailsAre()` and `emailsIn()` (`src/test/customer-emails.ts`), never `outgoing_email` rows by hand.
+- `src/features/tickets/ticket-change.ts`: how a ticket changes. In a transaction, `openForChange()` locks it, `change()` sets its columns and updated
+  time, and only what that gives writes a history line (`line()`). A new kind of line is added there, and nothing else writes or reads `ticket_event`.
+  Tests move a ticket's updated time with `backdate()` (`src/test/tickets.ts`).
 - `src/features/email-counts/email-counts.ts`: `countEmails()`, called after every email a workspace sends, takes in or has bounce.
   A new kind of email calls it too, never inside a transaction. One to staff, from ChatNow's own address, calls `countStaffEmail()` (`staff-emails.ts`) instead.
 - `src/features/<area>/`: the logic for a feature, its server actions and its tests, kept together.

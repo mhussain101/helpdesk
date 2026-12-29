@@ -52,3 +52,6 @@ Newest last. Numbers are never reused.
 | 41 | 29 Dec 2026 | #306 | The daily confirm-email job goes through the workspaces oldest first, with one question to the main database in place of two | Asking for the workspaces and then for their subdomains | #306 |
 | 42 | 29 Dec 2026 | #306 | Tests change a subdomain with the real change, by one shared helper, and leave the old one behind as it would be | Rewriting the rows and deleting them after | #306 |
 | 43 | 29 Dec 2026 | #306 | Any change to the workspace list's file, or to the check for a duplicate, makes a PR high risk, as changes to the files they came from did | Only changes to what the daily job lets go of | `scripts/batch/risk.mts`, #306 |
+| 44 | 29 Dec 2026 | #305 | What an action does when the ticket was deleted meanwhile, which is to redraw, is one helper in `tickets/actions.ts` | The same branch copied into each action | `tickets.md`, #305 |
+| 45 | 29 Dec 2026 | #305 | Tests move a ticket's updated time back with one shared helper, `backdate()` in `src/test/tickets.ts` | Each test rewriting the ticket's row | #305 |
+| 46 | 29 Dec 2026 | #305 | The lines about the CCs an email copies in are written by the change that added its message, which is handed on to them | Locking the ticket a second time and reading its updated time back | `ccs.md`, #305 |
