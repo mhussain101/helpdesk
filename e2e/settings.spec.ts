@@ -628,6 +628,106 @@ test("Google's code to confirm forwarding shows under its support address, and g
   await expect(page.getByRole("region", { name: "Inbox", exact: true }).getByText(/Gmail Forwarding Confirmation/)).toHaveCount(0);
 });
 
+test("the owner adds their own domain, sees its records found and the domain verified without a reload, and removes it", { tag: "@TC-205-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const now = Date.now();
+  const [email, domain] = [`domain-${now}@example.com`, `acme-${now}.example`];
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email));
+  const builtIn = `${subdomain}@mail.chatnow.help`;
+
+  await openHere(page, "/settings/email");
+  const part = page.getByRole("region", { name: "Send from your own domain" });
+  const field = part.getByRole("textbox", { name: "Your domain" });
+  const add = part.getByRole("button", { name: "Add domain" });
+  await expect(part).toContainText(`Your emails to customers come from ${builtIn}.`);
+
+  // Refused in place, with the cursor back in the field.
+  for (const [typed, error] of [
+    ["", "Enter a domain, like acme.com"],
+    ["https://acme.com", "That isn't a domain. Enter it like acme.com"],
+    ["gmail.com", "Free email domains like gmail.com can't be used. Enter a domain your business owns."],
+    ["chatnow.help", "Another helpdesk already uses that domain"],
+  ]) {
+    await field.fill(typed);
+    await add.click();
+    await expect(part.getByText(error)).toBeVisible();
+    await expect(field).toBeFocused();
+  }
+
+  // Added: 3 records, none found yet, each to copy, and the days left.
+  await field.fill(domain.toUpperCase());
+  await add.click();
+  await expect(part.getByText("Not verified yet")).toBeVisible();
+  await expect(part.getByRole("heading", { name: "Send from your own domain" })).toBeFocused();
+  await expect(part).toContainText(`Add these 3 records where you manage ${domain}'s DNS, then press Check now.`);
+  await expect(part).toContainText("A domain that isn't verified within 7 days is removed. 7 days left.");
+  const records = part.getByRole("table").getByRole("row").filter({ hasText: "CNAME" });
+  await expect(records).toHaveCount(3);
+  await expect(records.getByText("Not found", { exact: true })).toHaveCount(3);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const name = await records.first().getByRole("cell").nth(1).locator("span").first().innerText();
+  expect(name).toMatch(new RegExp(`^[0-9a-f]{32}\\._domainkey\\.${domain.replace(".", "\\.")}$`));
+  // Only the page's own part scrolls, never the window.
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(900);
+  await records.first().getByRole("button", { name: "Copy name" }).click();
+  await expect(records.first().getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(name);
+
+  // A phone: the page doesn't scroll sideways, the table does.
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  expect(await part.getByRole("region", { name: "DNS records" }).evaluate((table) => table.scrollWidth > table.clientWidth)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  // The mail service says it is verified while Check now looks: the page changes by itself.
+  const context = await browser.newContext();
+  const service = await context.newPage();
+  /** The mail service says this of the domain from now on. */
+  const say = async (state: "Verified" | "Not verified") => {
+    await service.goto("/test-email");
+    await service.getByLabel("Own domain").fill(domain);
+    await service.getByRole("button", { name: state, exact: true }).click();
+    await expect(service.getByRole("status")).toHaveText(`${domain} in Smoke Test Co is ${state.toLowerCase()} now.`);
+  };
+  await part.getByRole("button", { name: "Check now" }).click();
+  await expect(part.getByRole("button", { name: "Checking" })).toBeVisible();
+  await expect(part).toContainText("This page updates by itself.");
+  await say("Verified");
+  await expect(part.getByRole("status")).toHaveText(`${domain} is verified.`, { timeout: 15_000 });
+  await expect(part.getByText("Verified", { exact: true })).toBeVisible();
+  await expect(part.getByRole("table")).toHaveCount(0);
+  await expect(part).not.toContainText("days left");
+  await expect(part.getByText(/^Last checked \d{1,2} [A-Z][a-z]+ \d{4}, \d{2}:\d{2}\. All 3 records found\.$/)).toBeVisible();
+  // And back: its records show again.
+  await say("Not verified");
+  await openHere(page, "/settings/email");
+  await expect(records.getByText("Not found", { exact: true })).toHaveCount(3);
+  await context.close();
+
+  // Removing asks first: Cancel changes nothing.
+  const dialog = page.getByRole("dialog", { name: `Remove ${domain}?` });
+  const remove = part.getByRole("button", { name: "Remove domain" });
+  await remove.click();
+  await expect(dialog).toContainText(
+    `Your emails to customers will come from ${builtIn} again, at most 100 a day. Your support addresses stay, and customers can still write to them.`,
+  );
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(remove).toBeFocused();
+  await expect(records).toHaveCount(3);
+  await remove.click();
+  await dialog.getByRole("button", { name: "Remove domain" }).click();
+  await expect(field).toBeVisible();
+  await expect(records).toHaveCount(0);
+
+  // It can be added again.
+  await field.fill(domain);
+  await add.click();
+  await expect(records).toHaveCount(3);
+});
+
 test("a staff member switches on emails about tickets, and Open ticket leads to the ticket even when signed out", { tag: "@TC-154-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(90_000);
   const email = `staff-mail-${Date.now()}@example.com`;

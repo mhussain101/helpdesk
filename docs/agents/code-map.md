@@ -5,7 +5,7 @@ Read this before changing the database, sign-in, workspaces or files.
 - Three schemas (ADR-0002, ADR-0010), each with its own migrations: after changing one, run its command and commit the new file.
   `src/db/main-schema.ts`: the **main database** in London (the workspace list, old subdomains, one limit count): never a
   person's name, email or readable IP address. `npm run db:generate:main`, `drizzle-main/`.
-  `src/db/schema.ts`: a **region database** in each data region (its unfinished sign-ups, verified staff emails, tested support addresses, IDs of emails sent to staff, limit counts;
+  `src/db/schema.ts`: a **region database** in each data region (its unfinished sign-ups, verified staff emails, tested support addresses, own domains, IDs of emails sent to staff, limit counts;
   no staff login). `npm run db:generate`, `drizzle/`.
   `src/db/workspace-schema.ts`: each **workspace database** (its name and settings, staff logins and sessions, customers,
   tickets, messages, history). `npm run db:generate:workspace`, `drizzle-workspace/`.
@@ -35,6 +35,9 @@ Read this before changing the database, sign-in, workspaces or files.
 - `src/lib/file-store.ts`: `createFileStore()`, where files on tickets are kept: Amazon's store of the workspace's data region on
   Vercel, `.data/files` locally. `src/features/files/files.ts` has the rules. Tests: `testFiles()` (`src/test/files.ts`).
   `src/lib/heic.ts` makes a JPEG of a HEIC picture, in a thread (`heic-worker.mjs`) that `next.config.ts` adds to each function.
+- `src/features/settings/own-domain.ts`: a business's own domain (#205). What the mail service knows of it comes through `src/lib/domain-service.ts`
+  (Amazon, `amazon-domains.ts`; locally a stand-in that never says a domain is verified, which `/test-email` does), and the public DNS through
+  `src/lib/dns-lookup.ts`. Tests: `testDomains()` (`src/test/domains.ts`), whose answers a test changes.
 - `src/features/customer-email/customer-email.ts`: every email to a customer. Record it in the transaction that saves what it is about, then
   send it with `sendAfterResponse()` (`send-afterwards.ts`), or `send()` while the caller waits. It refuses a suspended or the sample customer
   by itself. Tests: `testSender()`, `emailsAre()` and `emailsIn()` (`src/test/customer-emails.ts`), never `outgoing_email` rows by hand.

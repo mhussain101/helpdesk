@@ -7,6 +7,7 @@ import { Fragment } from "react";
 import { AppFrame, Pane } from "@/components/app-frame";
 import { EmailSettingsForm } from "@/components/email-settings-form";
 import { Icon } from "@/components/icon";
+import { OwnDomain } from "@/components/own-domain";
 import { SupportAddresses } from "@/components/support-addresses";
 import { linkClass, pageTitleClass } from "@/components/ui";
 import { WorkspaceSettingsForm } from "@/components/workspace-settings-form";
@@ -17,12 +18,14 @@ import { frameAccount } from "@/features/app-frame/frame-account";
 import { timezoneList } from "@/features/auth/timezone";
 import { subdomainChangeableOn } from "@/features/settings/change-subdomain";
 import { emailSettings } from "@/features/settings/email-settings";
+import { ownDomain } from "@/features/settings/own-domain";
 import { supportAddresses } from "@/features/settings/support-addresses";
 import { workspaceSettings } from "@/features/settings/workspace-settings";
 import { addressDomain } from "@/features/tenancy/site";
 import { ticketTime } from "@/features/tickets/tickets";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
+import { createDomainService } from "@/lib/domain-service";
 import { regionLabel } from "@/lib/regions";
 
 const focusRing = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text";
@@ -102,16 +105,23 @@ async function WorkspacePage(inWorkspace: StaffInWorkspace) {
 }
 
 async function EmailPage(inWorkspace: StaffInWorkspace) {
-  const [settings, support] = await Promise.all([emailSettings(inWorkspace), supportAddresses(inWorkspace)]);
-  if (!settings || !support) notFound();
+  const [settings, support, own] = await Promise.all([emailSettings(inWorkspace), supportAddresses(inWorkspace), ownDomain(inWorkspace)]);
+  if (!settings || !support || !own) notFound();
   const { address, usedToday, ...values } = settings;
   const timezone = inWorkspace.workspace.timezone || "UTC";
+  const shownDomain = () => {
+    if (!own.domain) return null;
+    const { checkedAt, ...domain } = own.domain;
+    return { ...domain, checked: checkedAt && ticketTime(checkedAt, timezone) };
+  };
   return (
     <EmailSettingsForm values={values} address={address} usedToday={usedToday}>
       <SupportAddresses
         builtIn={address}
         addresses={support.map(({ testedAt, ...one }) => ({ ...one, tested: testedAt && ticketTime(testedAt, timezone) }))}
       />
+      {/* Only where the mail service has own domains: not on the live site before go-live. */}
+      {createDomainService() && <OwnDomain builtIn={address} domain={shownDomain()} />}
     </EmailSettingsForm>
   );
 }

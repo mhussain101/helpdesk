@@ -14,7 +14,7 @@ import { REGIONS } from "@/lib/regions";
 
 // The test page (#148): stands in for the mail service, which calls neither a laptop nor an ordinary preview. Its forms send an email in, deliver a
 // reply (#250), bounce one (#151) or a sign-up email (#274), forward a support address's test email in (#203), as the business's
-// own email provider would, and send Google's code to confirm forwarding (#204). Locally and on previews only: "not found" on the
+// own email provider would, send Google's code to confirm forwarding (#204), and say whether a business's own domain is verified (#205). Locally and on previews only: "not found" on the
 // live site. It is a tool for us, not a screen of the product, so it is one plain page of HTML.
 //
 // The rule (#313): it says what the mail service would say, the way the service says it. Each form builds the WebhookCall that the
@@ -29,8 +29,8 @@ const notFound = () => new Response("Not found", { status: 404 });
 
 type Fields = { from: string; to: string; cc: string; subject: string; message: string; messageId: string; inReplyTo: string; kind: string };
 
-/** The other forms': a workspace's address, the ticket whose last reply is delivered, or bounces, and who it bounces for (#192), or the support address whose test is forwarded (#203), or that Google is to forward (#204). */
-type OutcomeFields = { deliverAddress: string; deliverTicket: string; bounceAddress: string; bounceTicket: string; bounceFor: string; signUpEmail: string; forwardAddress: string; forwardFrom: string; googleAddress: string; googleFrom: string };
+/** The other forms': a workspace's address, the ticket whose last reply is delivered, or bounces, and who it bounces for (#192), or the support address whose test is forwarded (#203), or that Google is to forward (#204), or the own domain that is verified or not (#205). */
+type OutcomeFields = { deliverAddress: string; deliverTicket: string; bounceAddress: string; bounceTicket: string; bounceFor: string; signUpEmail: string; forwardAddress: string; forwardFrom: string; googleAddress: string; googleFrom: string; ownDomain: string };
 
 /** Why a new ticket's customer gets no receipt. A suspended one's email is held, so it makes no ticket. */
 const NO_RECEIPT: Record<Refusal, string> = {
@@ -59,7 +59,7 @@ export async function GET() {
 /** What the forms start with, and their help names. */
 const exampleAddress = () => builtInAddress({ slug: "acme", region: REGIONS[0].code });
 
-const noOutcome = (): OutcomeFields => ({ deliverAddress: exampleAddress(), deliverTicket: "", bounceAddress: exampleAddress(), bounceTicket: "", bounceFor: "", signUpEmail: "", forwardAddress: exampleAddress(), forwardFrom: "", googleAddress: exampleAddress(), googleFrom: "" });
+const noOutcome = (): OutcomeFields => ({ deliverAddress: exampleAddress(), deliverTicket: "", bounceAddress: exampleAddress(), bounceTicket: "", bounceFor: "", signUpEmail: "", forwardAddress: exampleAddress(), forwardFrom: "", googleAddress: exampleAddress(), googleFrom: "", ownDomain: "" });
 
 const newEmail = (): Fields => ({
   from: "Tom Baker <tom@example.com>",
@@ -127,6 +127,14 @@ async function confirmGoogle(form: FormData): Promise<Response> {
   return page(newEmail(), [outcome], { ...noOutcome(), googleAddress: address, googleFrom: supportAddress });
 }
 
+async function sayOfDomain(form: FormData): Promise<Response> {
+  const domain = String(form.get("ownDomain") ?? "").trim().toLowerCase();
+  const verified = form.get("domainState") === "verified";
+  const { domain: found } = await handleNow({ state: "domain", domain, verified });
+  const outcome = found ? `${domain} in ${found.workspace} is ${verified ? "" : "not "}verified now.` : "Nothing changed: no workspace has that domain.";
+  return page(newEmail(), [outcome], { ...noOutcome(), ownDomain: domain });
+}
+
 export async function POST(request: Request) {
   if (!isOn()) return notFound();
   const form = await request.formData();
@@ -135,6 +143,7 @@ export async function POST(request: Request) {
   if (form.has("signUpEmail")) return bounceSignUp(form);
   if (form.has("forwardFrom")) return forward(form);
   if (form.has("googleFrom")) return confirmGoogle(form);
+  if (form.has("ownDomain")) return sayOfDomain(form);
   const field = (name: keyof Fields) => String(form.get(name) ?? "");
   const fields: Fields = {
     from: field("from"),
@@ -257,6 +266,12 @@ ${input("forwardFrom", "Support address", "The one whose test email was sent, su
 ${input("googleAddress", "Workspace the code is sent to", `Such as ${exampleAddress()}.`)}
 ${input("googleFrom", "Address Gmail is to forward", "A support address, such as billing@acme.com.")}
 <p><button>Send the code</button></p>
+</form>
+<h2>Verify a domain</h2>
+<p>Says what the mail service would of an own domain added in Settings, Email. Where the real service is used, the next Check now asks that again.</p>
+<form method="post" enctype="multipart/form-data">
+${input("ownDomain", "Own domain", "Such as acme.com.")}
+<p><button name="domainState" value="verified">Verified</button> <button name="domainState" value="not-verified">Not verified</button></p>
 </form>
 </body>
 </html>`;

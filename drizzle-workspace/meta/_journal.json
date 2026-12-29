@@ -225,6 +225,13 @@
       "when": 1798571352186,
       "tag": "0031_sent_from",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798577925708,
+      "tag": "0032_own_domain",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,276 @@
+// The business's own domain (#205, baseline §1k, §1l; "Own domain" in CONTEXT.md): added, proven with 3 DNS records, and removed. As in
+// email-settings.ts, each function that takes the signed-in staff member answers null to anyone who may not change settings.
+//
+// "Found" is our own look at the DNS; "verified" is the mail service's answer, and the only one that counts. A domain is one
+// helpdesk's from the moment it is added, in every data region; which one's, is in the region database. Someone who adds a domain that isn't
+// theirs can't prove it, and after 7 days it is free again.
+import { domainToASCII } from "node:url";
+import { and, eq, ne, sql } from "drizzle-orm";
+import type { MainDb, RegionDbs } from "@/db/client";
+import { claimedDomain } from "@/db/schema";
+import * as list from "@/db/workspace-list";
+import { ownDomain as ownDomainRow, user, type OwnDomainRecord } from "@/db/workspace-schema";
+import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
+import { builtInAddress } from "@/features/customer-email/built-in-address";
+import { countStaffEmail } from "@/features/email-counts/staff-emails";
+import { workspaceLink } from "@/features/tenancy/links";
+import { addressDomain } from "@/features/tenancy/site";
+import { may } from "@/features/workspaces/permissions";
+import { settingsOf, type StaffInWorkspace } from "@/features/workspaces/workspaces";
+import type { DnsLookup } from "@/lib/dns-lookup";
+import type { DomainService } from "@/lib/domain-service";
+import { emailBody } from "@/lib/email-body";
+import { handOver, type HandOverDeps } from "@/lib/hand-over";
+import { mailDomains } from "@/lib/mail-service";
+import { REGIONS } from "@/lib/regions";
+import type { Asking as AskingHere } from "./workspace-settings";
+
+/** Who is asking, and in which workspace: what these functions need of a StaffInWorkspace. */
+type Asking = AskingHere & { workspace: Pick<StaffInWorkspace["workspace"], "id" | "region"> };
+/** The databases that workspaces share: whose a domain is, is asked across them all. */
+type Shared = { main: MainDb; regionDbs: RegionDbs };
+/** service: what the mail service knows of domains. dns: the public DNS. */
+type Outside = { service: DomainService; dns: DnsLookup };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const PROVE_WITHIN_MS = 7 * DAY_MS;
+
+const NONE_TYPED = "Enter a domain, like acme.com";
+const NOT_A_DOMAIN = "That isn't a domain. Enter it like acme.com";
+const FREE_MAIL = "Free email domains like gmail.com can't be used. Enter a domain your business owns.";
+const ANOTHERS = "Another helpdesk already uses that domain";
+const NOT_ADDED = "We couldn't add the domain. Try again in a moment.";
+const NOT_CHECKED = "We couldn't check the domain. Try again in a moment.";
+const NOT_REMOVED = "We couldn't remove the domain. Try again in a moment.";
+
+/** Where anyone can have an address. Not every one there is: nobody can prove one of these, so this only says so sooner. */
+const FREE_MAIL_DOMAINS = [
+  ...["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "hotmail.co.uk", "live.com", "live.co.uk", "msn.com", "yahoo.com", "yahoo.co.uk", "ymail.com"],
+  ...["icloud.com", "me.com", "mac.com", "aol.com", "proton.me", "protonmail.com", "gmx.com", "gmx.de", "gmx.net", "web.de", "mail.com", "zoho.com", "yandex.com"],
+  ...["btinternet.com", "sky.com", "talktalk.net", "virginmedia.com"],
+];
+
+/** The product's own domain, wherever the app runs. */
+const CHATNOW = "chatnow.help";
+
+/** daysLeft: until it is removed for not being proven, or null once it has been. noDmarc: we looked, and it has none. checkedAt: null before the first check. */
+export type OwnDomain = { domain: string; verified: boolean; records: OwnDomainRecord[]; noDmarc: boolean; checkedAt: Date | null; daysLeft: number | null };
+
+export type Changed = { ok: true } | { ok: false; error: string };
+const refused = (error: string) => ({ ok: false, error }) as const;
+
+const isUnder = (domain: string, parents: string[]) => parents.some((parent) => domain === parent || domain.endsWith(`.${parent}`));
+const isLabel = (label: string) => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(label);
+
+/** What was typed as a domain, in lower case and as the DNS writes it (müller.de is xn--mller-kva.de), or why it can't be used. */
+function domainOf(typed: string): { domain: string } | { error: string } {
+  const bare = typed.trim().replace(/\.$/, "");
+  if (bare === "") return { error: NONE_TYPED };
+  // Before domainToASCII, which reads some of these as part of a link.
+  const domain = /[\s/\\:@?#%]/.test(bare) ? "" : domainToASCII(bare);
+  const labels = domain.split(".");
+  if (domain.length > 253 || labels.length < 2 || !labels.every(isLabel) || /^\d+$/.test(labels.at(-1)!)) return { error: NOT_A_DOMAIN };
+  if (isUnder(domain, FREE_MAIL_DOMAINS)) return { error: FREE_MAIL };
+  // Ours are proven already, so a helpdesk that had one could send as ChatNow, or as another helpdesk.
+  if (isUnder(domain, [CHATNOW, addressDomain(), ...mailDomains()])) return { error: ANOTHERS };
+  return { domain };
+}
+
+const saved = async (db: Pick<WorkspaceDb, "select">) => (await db.select().from(ownDomainRow))[0] ?? null;
+
+/** The workspace's own domain, or none. */
+export async function ownDomain({ staff, db }: AskingHere, now = new Date()): Promise<{ domain: OwnDomain | null } | null> {
+  if (!may(staff, "settings")) return null;
+  const row = await saved(db);
+  if (!row) return { domain: null };
+  const { domain, verified, records, hasDmarc, checkedAt, proveBy } = row;
+  // One day at least, until the daily job comes round.
+  const daysLeft = proveBy && Math.max(1, Math.ceil((proveBy.getTime() - now.getTime()) / DAY_MS));
+  return { domain: { domain, verified, records, noDmarc: hasDmarc === false, checkedAt, daysLeft } };
+}
+
+/** Makes the domain this workspace's, unless it is another's. Two workspaces at once, in any regions, take turns on a lock in the one database they share, which keeps no trace of it. */
+async function claim({ main, regionDbs }: Shared, domain: string, workspace: Asking["workspace"]): Promise<boolean> {
+  return main.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`own-domain:${domain}`}, 0))`);
+    const others = await Promise.all(
+      REGIONS.map(async ({ code }) => (await regionDbs(code)).$count(claimedDomain, and(eq(claimedDomain.domain, domain), ne(claimedDomain.workspaceId, workspace.id)))),
+    );
+    if (others.some((found) => found > 0)) return false;
+    await (await regionDbs(workspace.region)).insert(claimedDomain).values({ domain, workspaceId: workspace.id }).onConflictDoNothing();
+    return true;
+  });
+}
+
+/** Lets go of a domain that was this workspace's. */
+async function release(regionDbs: RegionDbs, domain: string, workspace: Asking["workspace"]): Promise<void> {
+  await (await regionDbs(workspace.region)).delete(claimedDomain).where(and(eq(claimedDomain.domain, domain), eq(claimedDomain.workspaceId, workspace.id)));
+}
+
+/** Adds the domain, and registers it with the mail service, which gives its records. A workspace that has one keeps it: the page shows it. */
+export async function addOwnDomain({ service, dns, ...shared }: Shared & Outside, { staff, workspace, db }: Asking, typed: string, now = new Date()): Promise<Changed | null> {
+  if (!may(staff, "settings")) return null;
+  if (await saved(db)) return { ok: true };
+  const read = domainOf(typed);
+  if ("error" in read) return refused(read.error);
+  const { domain } = read;
+  if (!(await claim(shared, domain, workspace))) return refused(ANOTHERS);
+  try {
+    const [asked, hasDmarc] = await Promise.all([service.add(workspace.region, domain), dns.hasDmarc(domain)]);
+    const records = asked.map((record) => ({ ...record, found: false }));
+    await db.insert(ownDomainRow).values({ domain, records, hasDmarc, proveBy: new Date(now.getTime() + PROVE_WITHIN_MS) }).onConflictDoNothing();
+    // Another was added at the same moment, and there is room for one.
+    if ((await saved(db))?.domain !== domain) {
+      await service.remove(workspace.region, domain);
+      await release(shared.regionDbs, domain, workspace);
+    }
+    return { ok: true };
+  } catch (error) {
+    console.error("Own domain not added. Workspace:", workspace.id, String(error));
+    if ((await saved(db))?.domain !== domain) await release(shared.regionDbs, domain, workspace);
+    return refused(NOT_ADDED);
+  }
+}
+
+/** What a check found. verified, hasDmarc: null when nobody could say, which leaves what was known. */
+type Answer = { verified: boolean | null; records: OwnDomainRecord[]; hasDmarc: boolean | null };
+
+/** Keeps what was found out about the domain, unless it was removed meanwhile. Once verified it is never removed for not being proven. */
+async function recordAnswer(db: WorkspaceDb, domain: string, { verified, records, hasDmarc }: Answer, now: Date): Promise<void> {
+  await db
+    .update(ownDomainRow)
+    .set({ records, checkedAt: now, ...(verified !== null && { verified }), ...(verified && { proveBy: null }), ...(hasDmarc !== null && { hasDmarc }) })
+    .where(eq(ownDomainRow.domain, domain));
+}
+
+/** Looks for the domain's records and asks the mail service about it. Throws when that can't be reached. Whether it is verified now. */
+async function check({ service, dns }: Outside, db: WorkspaceDb, region: string, now: Date): Promise<boolean> {
+  const known = await saved(db);
+  if (!known) return false;
+  const [hasDmarc, ...looked] = await Promise.all([dns.hasDmarc(known.domain), ...known.records.map(({ name, value }) => dns.hasCname(name, value))]);
+  const records = known.records.map((record, i) => ({ ...record, found: looked[i] ?? record.found }));
+  const answer = await service.look(region, known.domain, records.every(({ found }) => found));
+  // It may ask for other records than before: those nobody has looked for yet.
+  const asked = answer.records.map(({ name, value }) => ({ name, value, found: records.some((one) => one.name === name && one.value === value && one.found) }));
+  await recordAnswer(db, known.domain, { verified: answer.verified, records: asked, hasDmarc }, now);
+  return answer.verified ?? known.verified;
+}
+
+/** "Check now". */
+export async function checkOwnDomain(outside: Outside, { staff, workspace, db }: Asking, now = new Date()): Promise<{ ok: true; verified: boolean } | { ok: false; error: string } | null> {
+  if (!may(staff, "settings")) return null;
+  try {
+    return { ok: true, verified: await check(outside, db, workspace.region, now) };
+  } catch (error) {
+    console.error("Own domain not checked. Workspace:", workspace.id, String(error));
+    return refused(NOT_CHECKED);
+  }
+}
+
+/** Takes the domain from the mail service and from the workspace, and lets any helpdesk add it: all of that, or it can be done again. False when someone else just did. */
+async function takeOff({ service, regionDbs }: Pick<Shared, "regionDbs"> & Pick<Outside, "service">, db: WorkspaceDb, workspace: Asking["workspace"], domain: string): Promise<boolean> {
+  await service.remove(workspace.region, domain);
+  return db.transaction(async (tx) => {
+    const gone = await tx.delete(ownDomainRow).where(eq(ownDomainRow.domain, domain)).returning({ domain: ownDomainRow.domain });
+    if (gone.length > 0) await release(regionDbs, domain, workspace);
+    return gone.length > 0;
+  });
+}
+
+/** "Remove domain". With none there it changes nothing. */
+export async function removeOwnDomain(deps: Pick<Shared, "regionDbs"> & Pick<Outside, "service">, { staff, workspace, db }: Asking): Promise<Changed | null> {
+  if (!may(staff, "settings")) return null;
+  const known = await saved(db);
+  if (!known) return { ok: true };
+  try {
+    await takeOff(deps, db, workspace, known.domain);
+    return { ok: true };
+  } catch (error) {
+    console.error("Own domain not removed. Workspace:", workspace.id, String(error));
+    return refused(NOT_REMOVED);
+  }
+}
+
+/**
+ * What the mail service says of a domain by itself (WebhookCall): its records with it, all there or all gone. Which helpdesk's
+ * it is, by name, or null when nobody has it.
+ */
+export async function receiveDomainState(
+  { regionDbs, workspaces }: { regionDbs: RegionDbs; workspaces: Pick<WorkspaceDirectory, "open"> },
+  { domain, verified }: { domain: string; verified: boolean },
+  now = new Date(),
+): Promise<{ workspace: string } | null> {
+  for (const { code } of REGIONS) {
+    const [claimed] = await (await regionDbs(code)).select().from(claimedDomain).where(eq(claimedDomain.domain, domain));
+    if (!claimed) continue;
+    const db = await workspaces.open(claimed.workspaceId);
+    const known = await saved(db);
+    if (known?.domain !== domain) return null;
+    await recordAnswer(db, domain, { verified, records: known.records.map((record) => ({ ...record, found: verified })), hasDmarc: null }, now);
+    return { workspace: (await settingsOf(db)).name };
+  }
+  return null;
+}
+
+/**
+ * The daily job: removes each domain that wasn't proven within its 7 days, and emails the workspace's owner. It checks once
+ * more first, as its records may be there though nobody pressed Check now. One it can't check stays until tomorrow's, and so does all of a region
+ * whose database is down (failedDomainChecks). service: null where the mail service has no own domains.
+ */
+export async function removeUnprovenDomains(
+  deps: Shared & HandOverDeps & { workspaces: Pick<WorkspaceDirectory, "open">; service: DomainService | null; dns: DnsLookup },
+  now = new Date(),
+): Promise<{ removedDomains: number; failedDomainChecks: number }> {
+  const result = { removedDomains: 0, failedDomainChecks: 0 };
+  const { regionDbs, workspaces, service, dns } = deps;
+  if (!service) return result;
+  const failed = (what: string, error: unknown) => {
+    console.error("Own domain not checked or removed; tomorrow's job tries again.", what, String(error));
+    result.failedDomainChecks += 1;
+  };
+  for (const { code: region } of REGIONS) {
+    let claimed: { workspaceId: string }[] = [];
+    try {
+      claimed = await (await regionDbs(region)).select({ workspaceId: claimedDomain.workspaceId }).from(claimedDomain);
+    } catch (error) {
+      failed(`Region: ${region}`, error);
+    }
+    for (const { workspaceId } of claimed) {
+      try {
+        const db = await workspaces.open(workspaceId);
+        const known = await saved(db);
+        if (!known?.proveBy || known.proveBy > now || (await check({ service, dns }, db, region, now))) continue;
+        if (!(await takeOff({ service, regionDbs }, db, { id: workspaceId, region }, known.domain))) continue;
+        result.removedDomains += 1;
+        await emailOwner({ ...deps, db }, { id: workspaceId, region }, known.domain, known.proveBy);
+      } catch (error) {
+        failed(`Workspace: ${workspaceId}`, error);
+      }
+    }
+  }
+  return result;
+}
+
+/** Tells the owner that the domain was removed. Never throws for a mail problem: the domain is gone, so nothing would try again. */
+async function emailOwner(deps: Shared & HandOverDeps & { db: WorkspaceDb }, { id, region }: Asking["workspace"], domain: string, proveBy: Date): Promise<void> {
+  const { main, db } = deps;
+  try {
+    const [{ name }, found, link] = [await settingsOf(db), await list.workspace(main, id), await workspaceLink(main, id, "/settings/email")];
+    const content = {
+      region,
+      subject: `${domain} was removed from ${name}'s helpdesk`,
+      ...emailBody([
+        `${domain} wasn't verified within 7 days, so we removed it. ${name}'s emails to customers still come from ${builtInAddress({ slug: found!.subdomain, region })}.`,
+        "You can add it again at any time.",
+        { button: "Open email settings", link },
+      ]),
+      headers: { "Auto-Submitted": "auto-generated" },
+    };
+    for (const owner of await db.select({ id: user.id, email: user.email }).from(user).where(eq(user.role, "owner"))) {
+      const taken = await handOver(deps, { to: owner.email, ...content, idempotencyKey: `domain-removed/${owner.id}/${domain}/${proveBy.getTime()}` });
+      await countStaffEmail({ ...deps, workspace: { id, region } }, "account", taken.id);
+    }
+  } catch (error) {
+    console.error("Email about a removed domain not sent. Workspace:", id, String(error));
+  }
+}

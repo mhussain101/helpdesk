@@ -86,6 +86,11 @@ export function BadgeSamples() {
             </div>
           </Sample>
         ))}
+        <Sample caption="Waiting">
+          <div>
+            <Pill tone="waiting">Not verified yet</Pill>
+          </div>
+        </Sample>
       </ComponentSamples>
       <ComponentSamples name="CcChip">
         {[false, true].map((suspended) => (
@@ -254,6 +259,11 @@ export function LayoutSamples() {
         <Sample caption="Normal">
           <div>
             <CopyButton text="acme.chatnow.help" />
+          </div>
+        </Sample>
+        <Sample caption="In a table">
+          <div>
+            <CopyButton asText text="acme.chatnow.help" label="Copy name" />
           </div>
         </Sample>
       </ComponentSamples>

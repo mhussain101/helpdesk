@@ -27,6 +27,15 @@ export const provenSupportAddress = pgTable("proven_support_address", {
   workspaceId: text("workspace_id").notNull(),
 });
 
+// The own domains that workspaces of this region have added (#205), each with the one workspace that has it, from the moment it is
+// added: what "Another helpdesk already uses that domain" looks in, in every region. Kept by features/settings/own-domain; the rest
+// about a domain is in its workspace's own database.
+export const claimedDomain = pgTable("claimed_domain", {
+  /** In lower case. */
+  domain: text("domain").primaryKey(),
+  workspaceId: text("workspace_id").notNull(),
+});
+
 // An unfinished sign-up (#216, baseline §1m): someone who has signed up and not verified their email yet. Kept by
 // features/auth/unfinished-sign-ups until the emailed link finishes it, or for 7 days (D65). Two with one email are two
 // sign-ups, so the email is not unique. id: the ID its workspace gets, and its owner's login; the main database's

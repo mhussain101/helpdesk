@@ -1,7 +1,7 @@
 // The mail service's adapter (baseline §1k, §1l). MAIL_SERVICE picks who sends: Resend, as now, or Amazon, each email from
 // its own data region (#188). It picks who receives too (#189). Production stays on Resend until go-live; previews use Amazon (#191).
-// Resend is called over plain HTTPS; Amazon through its own clients, which sign each call. Only this file and
-// amazon-notices.ts, which checks and fetches what Amazon received, know which service it is, its settings and its formats,
+// Resend is called over plain HTTPS; Amazon through its own clients, which sign each call. Only this file,
+// amazon-notices.ts, which checks and fetches what Amazon received, and amazon-domains.ts, for own domains (#205), know which service it is, its settings and its formats,
 // so that another can take its place; regions.ts holds the names of the places it is in. The rest of the app has a Mailer, an IncomingEmail for each email that was sent to us (#148), and an
 // UndeliveredEmail for each of ours that couldn't be delivered (#151).
 import { createHmac, timingSafeEqual } from "node:crypto";
@@ -133,7 +133,7 @@ export function amazonMailer(opts: {
 const IN_VERCEL = "Add them in Vercel > Settings > Environment Variables.";
 
 /** Whether MAIL_SERVICE picks Amazon. Left empty, or "resend", it picks Resend; anything else is a mistake to stop at. */
-function usesAmazon({ MAIL_SERVICE: service }: Env): boolean {
+export function usesAmazon({ MAIL_SERVICE: service }: Env): boolean {
   if (service && service !== "resend" && service !== "amazon") throw new Error('MAIL_SERVICE must be "resend" or "amazon".');
   return service === "amazon";
 }
@@ -167,7 +167,8 @@ const SIGNED_WITHIN_MS = 5 * 60_000;
 /**
  * What a call to our webhook is: refused, when the service didn't sign it, or not lately; an email that was sent to us;
  * one of ours that couldn't be delivered, or that was; or something else, to ignore. undelivered-now: one that was refused though
- * not for good (#274), which Amazon tells apart: only a sign-up's holding page says so.
+ * not for good (#274), which Amazon tells apart: only a sign-up's holding page says so. domain: whether a business's own domain is
+ * verified (#205). No service calls about that, as we ask (domain-service.ts): only the test page says it.
  */
 export type WebhookCall =
   | { state: "refused" }
@@ -175,7 +176,8 @@ export type WebhookCall =
   | { state: "received"; email: IncomingEmail }
   | { state: "undelivered"; email: UndeliveredEmail }
   | { state: "undelivered-now"; email: UndeliveredEmail }
-  | { state: "delivered"; email: DeliveredEmail };
+  | { state: "delivered"; email: DeliveredEmail }
+  | { state: "domain"; domain: string; verified: boolean };
 
 /** What may be missing or null is taken as empty. */
 const text = z.string().nullish().transform((value) => value ?? "");
