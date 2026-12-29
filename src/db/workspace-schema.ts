@@ -228,6 +228,15 @@ export const ownDomain = pgTable(
   (t) => [check("own_domain_one_row", sql`${t.one}`)],
 );
 
+// Each domain that was removed before it was proven (#205), so that adding it again doesn't start its 7 days again. It goes when the domain is
+// added again. Kept by features/settings/own-domain.
+export const unprovenDomain = pgTable("unproven_domain", {
+  /** In lower case. */
+  domain: text("domain").primaryKey(),
+  /** Until when it could be proven, or when the daily job removed it, if later. */
+  proveBy: timestamp("prove_by", { withTimezone: true }).notNull(),
+});
+
 // Each forwarding test sent (#203), for 30 days: to know one that arrives, however late, and to count the day's. It outlives
 // its support address, so that taking one off and adding it again doesn't start the count again.
 export const forwardingTest = pgTable("forwarding_test", {

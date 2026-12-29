@@ -6,7 +6,7 @@ import { DAILY_EMAIL_LIMIT } from "@/features/customer-email/daily-limit";
 import { addOwnDomainAction, checkOwnDomainAction, removeOwnDomainAction } from "@/features/settings/actions";
 import type { OwnDomain as SavedDomain } from "@/features/settings/own-domain";
 import { CopyButton } from "./copy-button";
-import { closeDialogOf, Dialog } from "./dialog";
+import { closeDialogOf, Dialog, useFocusOnceGone } from "./dialog";
 import { Field, FieldError } from "./fields";
 import { ReadOnlyValue } from "./read-only-value";
 import { Button, Notice, Pill, Strong, SubmitButton } from "./ui";
@@ -251,14 +251,16 @@ function Records({ records }: { records: Shown["records"] }) {
 function RemoveDialog({ domain, builtIn, onRemoved, onClose }: { domain: string; builtIn: string; onRemoved: () => void; onClose: () => void }) {
   const [error, setError] = useState<string>();
   const [removing, startRemoving] = useTransition();
+  const onItsWay = useFocusOnceGone(onRemoved);
 
   const remove = (event: FormEvent) => {
     event.preventDefault();
     if (removing) return;
     startRemoving(async () => {
       setError(undefined);
+      onItsWay.current = true;
       const answer = await removeOwnDomainAction();
-      if (!answer.error) onRemoved();
+      if (answer.error) onItsWay.current = false;
       startRemoving(() => setError(answer.error));
     });
   };

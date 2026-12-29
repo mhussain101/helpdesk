@@ -3,13 +3,13 @@
 //
 // "Found" is our own look at the DNS; "verified" is the mail service's answer, and the only one that counts. A domain is one
 // helpdesk's from the moment it is added, in every data region; which one's, is in the region database. Someone who adds a domain that isn't
-// theirs can't prove it, and after 7 days it is free again.
+// theirs can't prove it, and after 7 days it is free for any other helpdesk, and 7 days later for theirs.
 import { domainToASCII } from "node:url";
 import { and, eq, lte, ne, sql } from "drizzle-orm";
 import type { MainDb, RegionDbs } from "@/db/client";
 import { claimedDomain } from "@/db/schema";
 import * as list from "@/db/workspace-list";
-import { ownDomain as ownDomainRow, user, type OwnDomainRecord } from "@/db/workspace-schema";
+import { ownDomain as ownDomainRow, unprovenDomain, user, type OwnDomainRecord } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { builtInAddress } from "@/features/customer-email/built-in-address";
 import { countStaffEmail } from "@/features/email-counts/staff-emails";
@@ -34,6 +34,8 @@ type Outside = { service: DomainService; dns: DnsLookup };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PROVE_WITHIN_MS = 7 * DAY_MS;
+/** How long a helpdesk waits to add one again that it didn't prove in time (owner, 29 Dec 2026), so that it can't keep a domain from the business it belongs to. */
+const ADD_AGAIN_AFTER_MS = 7 * DAY_MS;
 /** How much longer one has whose records are all there: the mail service may only just have begun to look again. */
 const ALL_FOUND_MS = DAY_MS;
 /** By when an "Add domain" is over, whatever became of it. */
@@ -43,6 +45,7 @@ const NONE_TYPED = "Enter a domain, like acme.com";
 const NOT_A_DOMAIN = "That isn't a domain. Enter it like acme.com";
 const FREE_MAIL = "Free email domains like gmail.com can't be used. Enter a domain your business owns.";
 const ANOTHERS = "Another helpdesk already uses that domain";
+const tooSoon = (domain: string, days: number) => `${domain} wasn't verified within 7 days. You can add it again in ${days} ${days === 1 ? "day" : "days"}.`;
 const NOT_ADDED = "We couldn't add the domain. Try again in a moment.";
 const NOT_CHECKED = "We couldn't check the domain. Try again in a moment.";
 const NOT_REMOVED = "We couldn't remove the domain. Try again in a moment.";
@@ -82,6 +85,8 @@ function domainOf(typed: string): { domain: string } | { error: string } {
 
 const saved = async (db: Pick<WorkspaceDb, "select">) => (await db.select().from(ownDomainRow))[0] ?? null;
 
+const daysUntil = (then: Date, now: Date) => Math.ceil((then.getTime() - now.getTime()) / DAY_MS);
+
 /** The workspace's own domain, or none. */
 export async function ownDomain({ staff, db }: AskingHere, now = new Date()): Promise<{ domain: OwnDomain | null } | null> {
   if (!may(staff, "settings")) return null;
@@ -89,7 +94,7 @@ export async function ownDomain({ staff, db }: AskingHere, now = new Date()): Pr
   if (!row) return { domain: null };
   const { domain, verified, records, hasDmarc, checkedAt, proveBy } = row;
   // One day at least, until the daily job comes round.
-  const daysLeft = proveBy && Math.max(1, Math.ceil((proveBy.getTime() - now.getTime()) / DAY_MS));
+  const daysLeft = proveBy && Math.max(1, daysUntil(proveBy, now));
   return { domain: { domain, verified, records, noDmarc: hasDmarc === false, checkedAt, daysLeft } };
 }
 
@@ -113,6 +118,18 @@ async function release(regionDbs: RegionDbs, domain: string, workspace: Asking["
     .where(and(eq(claimedDomain.domain, domain), eq(claimedDomain.workspaceId, workspace.id), claimedBy && lte(claimedDomain.claimedAt, claimedBy)));
 }
 
+/**
+ * Until when the domain may be proven, if it is added now: 7 days, or what is left of them when this helpdesk had it before. Or the days to wait,
+ * once those are over.
+ */
+async function timeToProve(db: WorkspaceDb, domain: string, now: Date): Promise<{ proveBy: Date } | { wait: number }> {
+  const [before] = await db.select().from(unprovenDomain).where(eq(unprovenDomain.domain, domain));
+  if (before && before.proveBy > now) return { proveBy: before.proveBy };
+  const again = before && new Date(before.proveBy.getTime() + ADD_AGAIN_AFTER_MS);
+  if (again && again > now) return { wait: daysUntil(again, now) };
+  return { proveBy: new Date(now.getTime() + PROVE_WITHIN_MS) };
+}
+
 /** Adds the domain, and registers it with the mail service, which gives its records. A workspace that has one keeps it: the page shows it. */
 export async function addOwnDomain({ service, dns, ...shared }: Shared & Outside, { staff, workspace, db }: Asking, typed: string, now = new Date()): Promise<Changed | null> {
   if (!may(staff, "settings")) return null;
@@ -120,11 +137,16 @@ export async function addOwnDomain({ service, dns, ...shared }: Shared & Outside
   const read = domainOf(typed);
   if ("error" in read) return refused(read.error);
   const { domain } = read;
+  const time = await timeToProve(db, domain, now);
+  if ("wait" in time) return refused(tooSoon(domain, time.wait));
   if (!(await claim(shared, domain, workspace, now))) return refused(ANOTHERS);
   try {
     const [asked, hasDmarc] = await Promise.all([service.add(workspace.region, domain), dns.hasDmarc(domain)]);
     const records = asked.map((record) => ({ ...record, found: false }));
-    await db.insert(ownDomainRow).values({ domain, records, hasDmarc, proveBy: new Date(now.getTime() + PROVE_WITHIN_MS) }).onConflictDoNothing();
+    await db.transaction(async (tx) => {
+      const added = await tx.insert(ownDomainRow).values({ domain, records, hasDmarc, proveBy: time.proveBy }).onConflictDoNothing().returning({ domain: ownDomainRow.domain });
+      if (added.length > 0) await tx.delete(unprovenDomain).where(eq(unprovenDomain.domain, domain));
+    });
     // Another was added at the same moment, and there is room for one.
     if ((await saved(db))?.domain !== domain) {
       await service.remove(workspace.region, domain);
@@ -188,7 +210,7 @@ export async function checkOwnDomain(outside: Outside, { staff, workspace, db }:
 
 /**
  * Takes the domain from the workspace and from the mail service, and lets any helpdesk add it: all of that, or it can be done again.
- * False when someone else just did. unprovenBy: only if it still had to be proven by then.
+ * False when someone else just did. unprovenBy: only if it still had to be proven by then. One that wasn't proven is remembered, for timeToProve.
  */
 async function takeOff(
   { service, regionDbs }: Pick<Shared, "regionDbs"> & Pick<Outside, "service">,
@@ -198,11 +220,15 @@ async function takeOff(
   unprovenBy?: Date,
 ): Promise<boolean> {
   return db.transaction(async (tx) => {
-    const gone = await tx
+    const [gone] = await tx
       .delete(ownDomainRow)
       .where(and(eq(ownDomainRow.domain, domain), unprovenBy && lte(ownDomainRow.proveBy, unprovenBy)))
-      .returning({ domain: ownDomainRow.domain });
-    if (gone.length === 0) return false;
+      .returning({ proveBy: ownDomainRow.proveBy });
+    if (!gone) return false;
+    if (gone.proveBy) {
+      const proveBy = unprovenBy ?? gone.proveBy;
+      await tx.insert(unprovenDomain).values({ domain, proveBy }).onConflictDoUpdate({ target: unprovenDomain.domain, set: { proveBy } });
+    }
     await service.remove(workspace.region, domain);
     await release(regionDbs, domain, workspace);
     return true;
@@ -304,7 +330,7 @@ async function emailOwner(deps: Shared & HandOverDeps & { db: WorkspaceDb }, { i
       subject: `${domain} was removed from ${name}'s helpdesk`,
       ...emailBody([
         `${domain} wasn't verified within 7 days, so we removed it. ${name}'s emails to customers still come from ${builtInAddress({ slug: found!.subdomain, region })}.`,
-        "You can add it again at any time.",
+        "You can add it again after 7 days.",
         { button: "Open email settings", link },
       ]),
       headers: { "Auto-Submitted": "auto-generated" },

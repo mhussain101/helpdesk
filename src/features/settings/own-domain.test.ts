@@ -37,7 +37,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  for (const db of [acmeDb, boltDb]) await db.execute(sql`truncate own_domain, email_count`);
+  for (const db of [acmeDb, boltDb]) await db.execute(sql`truncate own_domain, unproven_domain, email_count`);
   for (const region of ["eu", "uk"]) await (await regionDbs(region)).delete(claimedDomain);
   domains = testDomains();
   mails = [];
@@ -298,6 +298,49 @@ describe("removing a domain", () => {
   });
 });
 
+describe("adding a domain again that wasn't proven (owner, 29 Dec 2026)", () => {
+  const daily = (now: Date) => removeUnprovenDomains(deps(), now);
+  const wait = (words: string) => ({ ok: false, error: `acme.com wasn't verified within 7 days. You can add it again in ${words}.` });
+
+  it("waits 7 days after the daily job removed it, while any other helpdesk can add it at once", async () => {
+    await add("acme.com");
+    await daily(after(9 * DAY)); // two days late
+    expect(await add("ACME.com", acme, after(9 * DAY))).toEqual(wait("7 days"));
+    expect(await add("acme.com", acme, after(16 * DAY - 1))).toEqual(wait("1 day"));
+    expect(domains.registered.size).toBe(0);
+    expect(await add("other.example", acme, after(9 * DAY))).toEqual({ ok: true });
+    expect(await add("acme.com", bolt, after(9 * DAY))).toEqual({ ok: true });
+  });
+
+  it("starts 7 new days once the wait is over", async () => {
+    await add("acme.com");
+    await daily(after(7 * DAY));
+    expect(await add("acme.com", acme, after(14 * DAY))).toEqual({ ok: true });
+    expect(await shown(after(14 * DAY))).toMatchObject({ daysLeft: 7 });
+  });
+
+  it("goes on with its 7 days when the owner removed it and adds it again, so that nobody can keep a domain by doing so", async () => {
+    await add("acme.com");
+    await remove();
+    expect(await add("acme.com", acme, after(6 * DAY))).toEqual({ ok: true });
+    expect(await shown(after(6 * DAY))).toMatchObject({ daysLeft: 1 });
+    await remove();
+    expect(await add("acme.com", acme, after(8 * DAY))).toEqual(wait("6 days"));
+  });
+
+  it("has no wait and 7 new days for one that was verified", async () => {
+    await add("acme.com");
+    await remove();
+    await add("acme.com", acme, after(DAY));
+    domains.addRecords("acme.com");
+    domains.say("uk", "acme.com", true);
+    await check(after(DAY));
+    await remove();
+    expect(await add("acme.com", acme, after(8 * DAY))).toEqual({ ok: true });
+    expect(await shown(after(8 * DAY))).toMatchObject({ daysLeft: 7 });
+  });
+});
+
 it("is only for the owner", async () => {
   await add("acme.com");
   const agent = as("agent");
@@ -324,7 +367,7 @@ describe("the daily job", () => {
     expect(mails[0].from).toBeUndefined();
     expect(mails[0].text.split("\n\n")).toEqual([
       "acme.com wasn't verified within 7 days, so we removed it. Acme's emails to customers still come from acme@mail.chatnow.help.",
-      "You can add it again at any time.",
+      "You can add it again after 7 days.",
       expect.stringMatching(/\/settings\/email$/),
     ]);
     expect(mails[0].html).toContain("Open email settings");

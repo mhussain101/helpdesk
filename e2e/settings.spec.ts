@@ -720,6 +720,7 @@ test("the owner adds their own domain, sees its records found and the domain ver
   await remove.click();
   await dialog.getByRole("button", { name: "Remove domain" }).click();
   await expect(field).toBeVisible();
+  await expect(part.getByRole("heading", { name: "Send from your own domain" })).toBeFocused();
   await expect(records).toHaveCount(0);
 
   // It can be added again.

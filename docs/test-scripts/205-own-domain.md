@@ -6,7 +6,7 @@ whether the domain is verified. A domain that isn't verified within 7 days is re
 it yet: that is #206.
 
 The integration tests cover the rest: what counts as a domain; a domain another helpdesk has, in the other data region too; two added at once; the
-mail service or the DNS that doesn't answer; the DMARC advice; the 7 days, their one email and "1 day left."; the data region a domain is registered
+mail service or the DNS that doesn't answer; the DMARC advice; the 7 days, their one email and "1 day left."; the 7 days to wait before the same helpdesk adds it again; the data region a domain is registered
 in; and that a staff member who isn't the owner can neither see nor change any of it.
 
 /test-email, "Verify a domain", says what the mail service would. On a preview the real service is asked too, so the next "Check now" shows its

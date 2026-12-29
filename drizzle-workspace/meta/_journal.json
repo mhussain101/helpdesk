@@ -232,6 +232,13 @@
       "when": 1798577925708,
       "tag": "0032_own_domain",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798580322499,
+      "tag": "0033_unproven_domains",
+      "breakpoints": true
     }
   ]
 }
