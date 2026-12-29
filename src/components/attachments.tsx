@@ -16,14 +16,14 @@ import { Button } from "./ui";
 type Attached = { key: string; name: string; size: number; uploadId: string | null };
 type Upload = { stop: AbortController; done: Promise<boolean> };
 
-/** Uploads one file, checked by the server once it is there. */
-async function uploadFile(file: File, signal: AbortSignal): Promise<{ ok: true; uploadId: string } | { ok: false; error: string }> {
+/** Uploads one file, checked by the server once it is there. Its name and size are then the server's: a HEIC picture is a JPEG by now (#200). */
+async function uploadFile(file: File, signal: AbortSignal): Promise<{ ok: true; uploadId: string; name: string; size: number } | { ok: false; error: string }> {
   try {
     const target = await startUploadAction({ name: file.name, size: file.size });
     if (!target.ok) return target;
     if (!(await postFile(target, file, signal))) return { ok: false, error: notUploaded(file.name) };
     const checked = await checkUploadAction({ uploadId: target.uploadId, name: file.name });
-    return checked.ok ? { ok: true, uploadId: target.uploadId } : checked;
+    return checked.ok ? { ...checked, uploadId: target.uploadId } : checked;
   } catch {
     return { ok: false, error: notUploaded(file.name) };
   }
@@ -59,8 +59,8 @@ export function useAttachments() {
       // Removed meanwhile: neither attached nor an error.
       if (stop.signal.aborted) return true;
       if (result.ok) {
-        change(now.current.map((one) => (one.key === key ? { ...one, uploadId: result.uploadId } : one)));
-        setNews(`${file.name} attached`);
+        change(now.current.map((one) => (one.key === key ? { ...one, uploadId: result.uploadId, name: result.name, size: result.size } : one)));
+        setNews(`${result.name} attached`);
       } else {
         change(now.current.filter((one) => one.key !== key));
         setErrors((shown) => [...shown, result.error]);

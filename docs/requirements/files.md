@@ -24,6 +24,11 @@ from and what it replaced: `docs/requirements/archive/`.
 - **HEIC pictures are converted to JPEG**, since only Safari can show them: when they arrive, from staff, the web form
   or email. Only the JPEG is kept, shown and sent, so "photo.heic" becomes "photo.jpg". One that can't be converted is
   kept as a file, with its name and size. It needs one new library. [§1l]
+- **Which HEIC pictures are converted** (owner, 29 Dec 2026, #200): those of up to **50 megapixels**; an iPhone's largest has
+  48. A bigger or broken one is kept as a file, and never stops the message it came with. The JPEG has as many pixels, the
+  right way up, and **none of the HEIC's hidden details** (where and when it was taken, and on what). A HEIC that is kept as
+  a file, and a picture that comes as a JPEG, keep theirs. The size shown and counted is the JPEG's, but the web form's 20 MB
+  counts the files as they were sent.
 - **A held email that may contain a virus, made a ticket**: its files come along, like any held email's. [§1l]
 - **Each workspace may store 1 GB of files until go-live** sets the plans' limits, so no test workspace runs up a bill.
   The guard is ours: Amazon has no limit and charges for each GB. At 1 GB staff can't attach more, and the box says why;

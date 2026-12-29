@@ -1,5 +1,5 @@
 // For tests: a file store in a folder of its own, and files as people attach them (#195).
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { startUpload, type Chosen, type FileDeps } from "@/features/files/files";
@@ -35,6 +35,13 @@ export const CONTENT = {
   webm: "\x1a\x45\xdf\xa3\x42\x82\x84webm",
   zip: zipOf("order.txt"),
 };
+
+/**
+ * A real HEIC picture (#200), in tiles and stored on its side as an iPhone's are, drawn for these tests and made by macOS: nobody's
+ * photo. Upright it is 1536 × 2048: red and green over blue and yellow, a white lid in the middle. Its hidden details name a camera
+ * from "Hidden Camera Co", and it has a colour profile.
+ */
+export const realHeic = (): Buffer => readFileSync(path.join(process.cwd(), "src/test/photo.heic"));
 
 export const bytes = (content: string) => Buffer.from(content, "latin1");
 

@@ -7,6 +7,7 @@ import { scramble } from "@/lib/secret";
 import { isReally } from "./file-content";
 import { FORM_FILES_NOT_UPLOADED, formFileErrors, formTypeRefused, typeOf } from "./file-rules";
 import { nameOf, tidy, uploadKey, type FileDeps, type KeptFile } from "./files";
+import { storedAsJpeg } from "./heic-pictures";
 import { heldKey } from "./incoming-files";
 
 /** How long a sender has to upload their files, on a slow phone too (owner, 28 Dec 2026). */
@@ -72,7 +73,11 @@ export async function keepFormFiles(files: FileDeps, { heldId, uploads }: Pass, 
     const untrue = found.filter(({ file, look }) => file.size > 0 && !isReally(file.type, look)).map(({ file }) => formTypeRefused(file.name));
     const errors = [...formFileErrors(kept), ...untrue];
     if (errors.length > 0) return { ok: false, errors };
-    saved = await save(kept);
+    // After the limits, which count what was sent: a JPEG can be bigger than its HEIC (#200).
+    const converted = await Promise.allSettled(kept.map(async (file) => ({ id: file.id, ...(await storedAsJpeg(files, keyOf(file.id), file)) })));
+    const usable = converted.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
+    if (usable.length < kept.length) return { ok: false, errors: [FORM_FILES_NOT_UPLOADED] };
+    saved = await save(usable);
     return { ok: true };
   } finally {
     await tidy(files, [...copies.map(({ from }) => from), ...(saved ? [] : copies.map(({ id }) => keyOf(id)))]);

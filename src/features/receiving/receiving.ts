@@ -12,6 +12,7 @@ import type { MainDb, RegionDbs } from "@/db/client";
 import { customer, heldMessage, message, outgoingEmail, ticket, type HELD_REASONS, type HeldEmail, type LeftOut } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { NAME_MAX, rememberAddress, suspendedSender } from "@/features/customers/customers";
+import { asJpegs } from "@/features/files/heic-pictures";
 import { recordLeftOut, sortIncoming, storeFiles, storeHeldFiles, storingFiles, type NewFile } from "@/features/files/incoming-files";
 import type { FileDeps } from "@/features/files/files";
 import { receiveForwardingTest } from "@/features/settings/support-addresses";
@@ -100,8 +101,9 @@ export async function receiveEmail(deps: ReceivingDeps & { regionDbs: RegionDbs;
     const reason = await reasonOf(deps.main, found, support, email, from, now);
     const copied = await copiedOn(deps.main, found, support, email, now);
     const { files: sentFiles, ...rest } = email;
-    // Sorted for each workspace, as each keeps files of its own.
-    const arrived = { ...rest, copied, writtenTo: writtenToOf(email, support) ?? builtInAddress(found.workspace), ...sortIncoming(sentFiles) };
+    // Sorted for each workspace, as each keeps files of its own. Pictures are converted before the transaction, which would wait for them.
+    const { kept, leftOut } = sortIncoming(sentFiles);
+    const arrived = { ...rest, copied, writtenTo: writtenToOf(email, support) ?? builtInAddress(found.workspace), kept: await asJpegs(kept), leftOut };
     const outcome = await storingFiles({ store: deps.store, workspace: found.workspace }, (files) => take(db, files, arrived, from, reason, now));
     received.push({ workspace: found.workspace, db, ...outcome });
   }
