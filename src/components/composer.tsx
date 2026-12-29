@@ -23,13 +23,14 @@ const kinds = [
 ] as const;
 
 /**
- * threadId: the thread's element; after adding, its newest entry (latest) is scrolled into view. sample: the ticket is the sample customer's, who is never emailed (#142). emailsLeft: how many of today's emails are left (#143): a reply that needs more, one for the customer and one for each CC (#192), is saved but not sent. customer: what they are called; a reply to a suspended one (#185) is saved but not sent. ccs: the people copied in; null when the ticket can't have any, which hides who a reply goes to. Give each ticket its own composer (key), so no draft moves to another ticket.
+ * threadId: the thread's element; after adding, its newest entry (latest) is scrolled into view. sample: the ticket is the sample customer's, who is never emailed (#142). emailsLeft: how many of today's emails are left (#143), of emailLimit: a reply that needs more, one for the customer and one for each CC (#192), is saved but not sent. customer: what they are called; a reply to a suspended one (#185) is saved but not sent. ccs: the people copied in; null when the ticket can't have any, which hides who a reply goes to. Give each ticket its own composer (key), so no draft moves to another ticket.
  */
 export function Composer({
   id,
   status,
   sample,
   emailsLeft,
+  emailLimit,
   customer,
   ccs,
   threadId,
@@ -39,6 +40,7 @@ export function Composer({
   status: TicketStatus;
   sample: boolean;
   emailsLeft: number;
+  emailLimit: number;
   customer: { name: string; suspended: boolean };
   ccs: ShownCc[] | null;
   threadId: string;
@@ -68,7 +70,7 @@ export function Composer({
   const drop = useFileDrop(attachments, saving);
   // Suspended CCs are left off a reply.
   const copied = (ccs ?? []).filter((cc) => !cc.suspended).length;
-  const warning = sample ? null : customer.suspended ? `${customer.name} is suspended, so this reply won't be emailed.` : tooFewLeft(1 + copied, emailsLeft);
+  const warning = sample ? null : customer.suspended ? `${customer.name} is suspended, so this reply won't be emailed.` : tooFewLeft(1 + copied, emailsLeft, emailLimit);
   // Not for a customer who is emailed nothing.
   const asLinks = !note && !sample && !customer.suspended && goAsLinks(attachments.files);
   const choices = statusChoices(status);

@@ -118,7 +118,7 @@ async function bouncedReply(id: string, status = "pending", deleted = false) {
   await send(by, added.email);
   if (deleted) await deleteTicket(acme, priya, id);
   const [email] = await acme.select().from(outgoingEmail).where(eq(outgoingEmail.id, added.email.id));
-  const bounce = () => receiveBounce({ main, workspaces }, { serviceId: email.serviceId!, from: "acme@mail.chatnow.help", failed: [email.to] });
+  const bounce = () => receiveBounce({ main, regionDbs, workspaces }, { serviceId: email.serviceId!, from: "acme@mail.chatnow.help", failed: [email.to] });
   return { news: (await bounce())!.news, again: bounce };
 }
 
@@ -235,7 +235,7 @@ describe("a reply that couldn't be delivered", () => {
     const added = await addMessage(acme, priya, id, { kind: "reply", body: "It's on its way.", status: "pending" });
     if (!added.ok || !added.email || added.email.refused) throw new Error("not emailed");
     await send(by, added.email);
-    const bounced = await receiveBounce({ main, workspaces }, { serviceId: "service-1", from: "acme@mail.chatnow.help", failed: ["lee@example.com", "ana@example.com"] });
+    const bounced = await receiveBounce({ main, regionDbs, workspaces }, { serviceId: "service-1", from: "acme@mail.chatnow.help", failed: ["lee@example.com", "ana@example.com"] });
     const [mail] = await tell(bounced!.news);
     expect(mail.text).toContain("couldn't be delivered to lee@example.com and ana@example.com. Check the address is right. The ticket is Open again.");
   });
@@ -254,7 +254,7 @@ describe("a reply that couldn't be delivered", () => {
   it("tells nobody about a receipt's bounce", async () => {
     await emailIn();
     await emailsAre(acme, "sent", { serviceId: "receipt-1" });
-    expect(await receiveBounce({ main, workspaces }, { serviceId: "receipt-1", from: "acme@mail.chatnow.help", failed: [] })).toMatchObject({ again: false, news: null });
+    expect(await receiveBounce({ main, regionDbs, workspaces }, { serviceId: "receipt-1", from: "acme@mail.chatnow.help", failed: [] })).toMatchObject({ again: false, news: null });
   });
 });
 

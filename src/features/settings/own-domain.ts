@@ -12,6 +12,7 @@ import * as list from "@/db/workspace-list";
 import { ownDomain as ownDomainRow, unprovenDomain, user, type OwnDomainRecord } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { builtInAddress } from "@/features/customer-email/built-in-address";
+import { settleReplyAddress } from "@/features/customer-email/reply-address";
 import { countStaffEmail } from "@/features/email-counts/staff-emails";
 import { workspaceLink } from "@/features/tenancy/links";
 import { addressDomain } from "@/features/tenancy/site";
@@ -167,12 +168,13 @@ export async function addOwnDomain({ service, dns, ...shared }: Shared & Outside
 /** What a check found. verified, hasDmarc: null when nobody could say, which leaves what was known. */
 type Answer = { verified: boolean | null; records: OwnDomainRecord[]; hasDmarc: boolean | null };
 
-/** Keeps what was found out about the domain, unless it was removed meanwhile. Once verified it is never removed for not being proven. */
-async function recordAnswer(db: Pick<WorkspaceDb, "update">, domain: string, { verified, records, hasDmarc }: Answer, now: Date): Promise<void> {
-  await db
+/** Keeps what was found out about the domain, in a transaction, unless it was removed meanwhile. Once verified it is never removed for not being proven, and may have a reply address (#206). */
+async function recordAnswer(tx: Pick<WorkspaceDb, "select" | "update">, domain: string, { verified, records, hasDmarc }: Answer, now: Date): Promise<void> {
+  await tx
     .update(ownDomainRow)
     .set({ records, checkedAt: now, ...(verified !== null && { verified }), ...(verified && { proveBy: null }), ...(hasDmarc !== null && { hasDmarc }) })
     .where(eq(ownDomainRow.domain, domain));
+  await settleReplyAddress(tx);
 }
 
 /**
@@ -264,7 +266,8 @@ export async function receiveDomainState(
     const db = await workspaces.open(claimed.workspaceId);
     const known = await saved(db);
     if (known?.domain !== domain) return null;
-    await recordAnswer(db, domain, { verified, records: known.records.map((record) => ({ ...record, found: verified })), hasDmarc: null }, now);
+    const records = known.records.map((record) => ({ ...record, found: verified }));
+    await db.transaction((tx) => recordAnswer(tx, domain, { verified, records, hasDmarc: null }, now));
     return { workspace: (await settingsOf(db)).name };
   }
   return null;

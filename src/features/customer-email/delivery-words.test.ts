@@ -5,7 +5,7 @@ import type { Delivery } from "./deliveries";
 const TOM = "tom@example.com";
 const SAM = "sam@example.com";
 const ANA = "ana@example.com";
-const about = (state: Delivery["state"], more: Partial<Delivery> = {}): Delivery => ({ state, attempt: 1, to: TOM, cc: [], left: null, delivered: [], failed: [], asLinks: false, ...more });
+const about = (state: Delivery["state"], more: Partial<Delivery> = {}): Delivery => ({ state, attempt: 1, to: TOM, cc: [], left: null, dayLimit: null, delivered: [], failed: [], asLinks: false, ...more });
 const words = (delivery: Delivery | null) => deliveryDetails(delivery).map((line) => `${line.look}: ${line.words}`);
 
 describe("a reply's mark and its details", () => {
@@ -21,6 +21,8 @@ describe("a reply's mark and its details", () => {
     ["over the limit", about("limit"), "failed", "Not sent: today's limit of 100 emails is used up"],
     ["over the limit, none left", about("limit", { cc: [SAM, ANA], left: 0 }), "failed", "Not sent: today's limit of 100 emails is used up"],
     ["needing more than are left", about("limit", { cc: [SAM, ANA], left: 2 }), "failed", "Not sent: it needs 3 emails and only 2 of today's 100 are left"],
+    ["over the limit of its own address (#206)", about("limit", { left: 0, dayLimit: 1000 }), "failed", "Not sent: today's limit of 1,000 emails is used up"],
+    ["needing more than are left of those", about("limit", { cc: [SAM, ANA], left: 2, dayLimit: 1000 }), "failed", "Not sent: it needs 3 emails and only 2 of today's 1,000 are left"],
     ["with one left", about("limit", { cc: [SAM], left: 1 }), "failed", "Not sent: it needs 2 emails and only 1 of today's 100 is left"],
     ["to a suspended customer", about("suspended"), "not_emailed", "Not emailed: the customer was suspended"],
   ] as const)("%s", (_, delivery, look, line) => {
@@ -112,10 +114,12 @@ describe("toasts", () => {
 
 it("under the reply box, warns only when fewer emails are left than the reply needs", () => {
   const saved = "Your reply is saved, and you can send it again tomorrow.";
-  expect(tooFewLeft(1, 1)).toBeNull();
-  expect(tooFewLeft(3, 3)).toBeNull();
-  expect(tooFewLeft(3, 2)).toBe(`This reply needs 3 emails and only 2 of today's 100 are left. ${saved}`);
-  expect(tooFewLeft(3, 1)).toBe(`This reply needs 3 emails and only 1 of today's 100 is left. ${saved}`);
-  expect(tooFewLeft(3, 0)).toBe(`Today's limit of 100 emails is used up. ${saved}`);
-  expect(tooFewLeft(1, 0)).toBe(`Today's limit of 100 emails is used up. ${saved}`);
+  expect(tooFewLeft(1, 1, 100)).toBeNull();
+  expect(tooFewLeft(3, 3, 100)).toBeNull();
+  expect(tooFewLeft(3, 2, 100)).toBe(`This reply needs 3 emails and only 2 of today's 100 are left. ${saved}`);
+  expect(tooFewLeft(3, 1, 100)).toBe(`This reply needs 3 emails and only 1 of today's 100 is left. ${saved}`);
+  expect(tooFewLeft(3, 0, 100)).toBe(`Today's limit of 100 emails is used up. ${saved}`);
+  expect(tooFewLeft(3, 2, 1000)).toBe(`This reply needs 3 emails and only 2 of today's 1,000 are left. ${saved}`);
+  expect(tooFewLeft(1, 0, 1000)).toBe(`Today's limit of 1,000 emails is used up. ${saved}`);
+  expect(tooFewLeft(1, 0, 100)).toBe(`Today's limit of 100 emails is used up. ${saved}`);
 });

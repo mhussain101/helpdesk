@@ -3,7 +3,7 @@
 // details" (#202) is only recorded: it shows nowhere. An email that was delivered (#250) changes nothing on its ticket.
 import type { WorkspaceDb } from "@/db/workspaces";
 import { recordOutcome, type WhenFirstBounced } from "@/features/customer-email/customer-email";
-import type { FindingDeps } from "@/features/customer-email/sender";
+import type { FindingSenderDeps } from "@/features/customer-email/sender";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { reopenUndelivered } from "@/features/tickets/tickets";
 import type { UndeliveredEmail } from "@/lib/mailer";
@@ -22,7 +22,7 @@ export const reopenItsTicket: WhenFirstBounced<TicketNews | null> = async (tx, {
 };
 
 /** Records that an email to a customer couldn't be delivered. Null, with nothing changed, for one that the workspace it names never sent; throws as recordOutcome does. */
-export async function receiveBounce(deps: FindingDeps, news: UndeliveredEmail): Promise<Bounced | null> {
+export async function receiveBounce(deps: FindingSenderDeps, news: UndeliveredEmail): Promise<Bounced | null> {
   const about = await recordOutcome(deps, news, reopenItsTicket);
   return about && { workspace: about.workspace, db: about.db, failed: news.failed, again: about.bounced === "again", news: about.step };
 }

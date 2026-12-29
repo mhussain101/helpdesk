@@ -13,7 +13,7 @@ the domain. Try again in a moment."
 
 IAM isn't in a region: this is done once, for London and Frankfurt together.
 
-1. Open <https://console.aws.amazon.com/iam/> → Users → `chatnow-app` → Add permissions → Create inline policy → **JSON**.
+1. Open <https://console.aws.amazon.com/iam/> → Policies → Create policy → **JSON**.
 2. Paste this, with your 12 digits in place of each `ACCOUNT` (eight times). Next.
 
    ```json
@@ -50,7 +50,14 @@ IAM isn't in a region: this is done once, for London and Frankfurt together.
    }
    ```
 
-3. Policy name `chatnow-own-domains`. Create policy.
+3. Fill in the last page, then Create policy:
+   - Policy name: `chatnow-own-domains`
+   - Description, which can't be changed later: `Lets the app add, read and remove the domains that businesses add`
+   - Tags: `Project` is `ChatNow`, `Environment` is `shared`, `Purpose` is `Lets the app add, read and remove the domains that businesses add`
+4. Users → `chatnow-app` → Add permissions → Add permissions → **Attach policies directly** → tick `chatnow-own-domains` → Next → Add permissions.
+
+It is a policy of its own, not an inline one: Amazon allows a user [2,048 characters of inline policies in all](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_iam-quotas.html),
+which the app's would pass. If you added it as an inline policy before, do the steps above first, then remove the inline one.
 
 It lets the app add domains with our Purpose tag, and change or delete only those. It can never touch `chatnow.help` or our two mail
 domains. It gives no right to send from a business's domain: that comes with #206.

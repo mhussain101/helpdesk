@@ -220,7 +220,7 @@ it("bounced counts each address once, however often and in whatever order the ma
   const id = await newTicket();
   await copyIn(id, "ann@example.com");
   const { serviceId } = await reply(id);
-  const bounce = (...failed: string[]) => receiveBounce({ main, workspaces }, { serviceId: serviceId!, from: "acme@mail.chatnow.help", failed });
+  const bounce = (...failed: string[]) => receiveBounce({ main, regionDbs, workspaces }, { serviceId: serviceId!, from: "acme@mail.chatnow.help", failed });
   await bounce("ann@example.com");
   await Promise.all([bounce("ann@example.com"), bounce("ann@example.com")]);
   expect(await counts()).toEqual({ reply: 2, bounced: 1 });
@@ -285,7 +285,7 @@ it("counts on Amazon too, where the region is in the address", async () => {
   vi.stubEnv("MAIL_SERVICE", "amazon");
   const { serviceId } = await reply(await newTicket());
   await receive({ to: ["acme@uk.mail.chatnow.help"] });
-  await receiveBounce({ main, workspaces }, { serviceId: serviceId!, from: "acme@uk.mail.chatnow.help", failed: [] });
+  await receiveBounce({ main, regionDbs, workspaces }, { serviceId: serviceId!, from: "acme@uk.mail.chatnow.help", failed: [] });
   expect(await counts()).toEqual({ reply: 1, received: 1, bounced: 1 });
 });
 

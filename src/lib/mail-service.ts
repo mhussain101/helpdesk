@@ -74,6 +74,12 @@ function asciiSender(from: string): string {
 }
 
 /**
+ * Has Amazon tell us what became of an email (docs/runbooks/190-amazon-bounces.md). Our own mail domains name it themselves; a business's own
+ * domain (#206) doesn't, so an email from one does.
+ */
+const CONFIGURATION_SET = "chatnow";
+
+/**
  * Sends each email from its own data region. Amazon gives every email a Message-ID of its own and refuses one that names
  * another, so ours is left out. It knows no idempotency keys. requestHandler: the network, for tests.
  */
@@ -97,7 +103,10 @@ export function amazonMailer(opts: {
       const headers = Object.entries(mail.headers ?? {}).filter(
         ([name, value]) => name.toLowerCase() !== "message-id" && name.length + value.length <= AMAZON_HEADER_MAX,
       );
+      const { place, domain } = regionOf(mail.region).mail;
+      const fromOwnDomain = mail.from !== undefined && !parseSender(mail.from).address.endsWith(`@${domain}`);
       const command = new SendEmailCommand({
+        ConfigurationSetName: fromOwnDomain ? CONFIGURATION_SET : undefined,
         FromEmailAddress: asciiSender(mail.from ?? opts.from),
         Destination: { ToAddresses: [mail.to], CcAddresses: mail.cc },
         ReplyToAddresses: mail.replyTo ? [mail.replyTo] : undefined,
@@ -117,7 +126,7 @@ export function amazonMailer(opts: {
           },
         },
       });
-      const client = clientIn(regionOf(mail.region).mail.place);
+      const client = clientIn(place);
       try {
         const { MessageId } = await client.send(command, { abortSignal: sendTimeout(mail) });
         return { id: MessageId ?? null };

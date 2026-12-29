@@ -134,7 +134,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] #203 Support addresses: forward your own addresses in, and test them (EML-01, §1k, §1l). *After #191.*
 - [ ] #204 Google's confirmation code is shown in Settings (§1l). *After #203.*
 - [ ] #205 Your own domain: add it, see its 3 records and check them (§1k, §1l, ADR-0008). *After #203.* *Owner: give the access key the right to add, read and remove domains in SES, in both regions. Guide: `docs/runbooks/205-own-domains.md`.*
-- [ ] #206 Emails to customers come from your reply address (EML-03, §1k, §1l). *After #205, #202.*
+- [ ] #206 Emails to customers come from your reply address (EML-03, §1k, §1l). *After #205, #202.* *Owner: let the access key send from businesses' own domains. Guide: `docs/runbooks/206-send-from-own-domains.md`.*
 - [ ] #207 A domain that stops being verified falls back, and comes back by itself (§1k, §1l). *After #206.*
 
 **AWS setup**

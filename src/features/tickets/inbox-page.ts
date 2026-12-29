@@ -78,8 +78,8 @@ export type TicketPageData = {
   writtenTo: { messageId: string; address: string } | null;
   /** Whether it can be marked as spam here (#187). */
   maySpam: boolean;
-  /** emailsLeft: how many of today's emails to customers are left (#143). ccs: null when it can't have any (#192). */
-  composer: { sample: boolean; emailsLeft: number; ccs: { id: string; name: string; suspended: boolean }[] | null };
+  /** emailsLeft: how many of today's emails to customers are left (#143), of emailLimit (#206). ccs: null when it can't have any (#192). */
+  composer: { sample: boolean; emailsLeft: number; emailLimit: number; ccs: { id: string; name: string; suspended: boolean }[] | null };
 };
 
 export type InboxPage = {
@@ -251,6 +251,7 @@ async function ticketPageData({ db, staff: you, workspace }: StaffInWorkspace, t
     composer: {
       sample: isSampleCustomer(customer.email),
       emailsLeft: Math.max(0, emails.limit - emails.used),
+      emailLimit: emails.limit,
       ccs: canHaveCcs(ticket, customer) ? ticket.ccs.map((cc) => ({ id: cc.id, name: customerName(cc), suspended: cc.suspended })) : null,
     },
   };

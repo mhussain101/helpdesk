@@ -16,6 +16,7 @@ import { countStaffEmail } from "@/features/email-counts/staff-emails";
 import { isBuiltInAddress } from "@/features/receiving/own-addresses";
 import { emailInput, emailOf } from "@/features/tickets/tickets";
 import { subdomainOfAddress } from "@/features/customer-email/built-in-address";
+import { replyAddresses, settleReplyAddress } from "@/features/customer-email/reply-address";
 import { escapeHtml } from "@/lib/email-body";
 import { handOver } from "@/lib/hand-over";
 import { may } from "@/features/workspaces/permissions";
@@ -51,8 +52,11 @@ const TESTS_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** untested: no test was ever sent. waiting: one is being watched for. works: the latest one arrived. failed: it didn't, so far. */
 export type ForwardingStatus = "untested" | "waiting" | "works" | "failed";
-/** testedAt: when a test last arrived, even if a later one hasn't. google: what Google sent to confirm forwarding from it (#204), until a test passes. */
-export type SupportAddress = { id: string; address: string; status: ForwardingStatus; testedAt: Date | null; google: { code: string; link: string } | null };
+/**
+ * testedAt: when a test last arrived, even if a later one hasn't. reply: whether it is the reply address (#206), or can be; null when it can't.
+ * google: what Google sent to confirm forwarding from it (#204), until a test passes.
+ */
+export type SupportAddress = { id: string; address: string; status: ForwardingStatus; testedAt: Date | null; reply: "in_use" | "can_be" | null; google: { code: string; link: string } | null };
 
 export type Changed = { ok: true } | { ok: false; error: string };
 const refused = (error: string): Changed => ({ ok: false, error });
@@ -66,12 +70,13 @@ function statusOf({ testSentAt, testedAt }: Pick<typeof supportAddress.$inferSel
 /** The workspace's support addresses, in the order they were added. */
 export async function supportAddresses({ staff, db }: AskingHere, now = new Date()): Promise<SupportAddress[] | null> {
   if (!may(staff, "settings")) return null;
-  const rows = await db.select().from(supportAddress).orderBy(asc(supportAddress.seq));
+  const [rows, { inUse, possible }] = await Promise.all([db.select().from(supportAddress).orderBy(asc(supportAddress.seq)), replyAddresses(db)]);
   return rows.map((row) => ({
     id: row.id,
     address: row.address,
     status: statusOf(row, now),
     testedAt: row.testedAt,
+    reply: row.address === inUse ? "in_use" : possible.includes(row.address) ? "can_be" : null,
     google: row.googleCode && row.googleLink ? { code: row.googleCode, link: row.googleLink } : null,
   }));
 }
@@ -131,16 +136,30 @@ export async function addSupportAddress({ main, regionDbs }: Shared, { staff, wo
   });
 }
 
-/** Takes an address off, and lets another helpdesk have it. One that isn't there (any more) changes nothing. */
+/** "Use for replies" (#206): emails to customers come from this address from now on. One that can't be the reply address (any more) changes nothing. */
+export async function chooseReplyAddress({ staff, db }: Pick<Asking, "staff" | "db">, id: string): Promise<Changed | null> {
+  if (!may(staff, "settings")) return null;
+  if (!isId(id)) return { ok: true };
+  await db.transaction(async (tx) => {
+    const [chosen] = await tx.select({ address: supportAddress.address }).from(supportAddress).where(eq(supportAddress.id, id));
+    if (chosen) await settleReplyAddress(tx, chosen.address);
+  });
+  return { ok: true };
+}
+
+/** Takes an address off, and lets another helpdesk have it. If it was the reply address, the oldest other one takes over (#206). One that isn't there (any more) changes nothing. */
 export async function removeSupportAddress({ regionDbs }: Pick<Shared, "regionDbs">, { staff, workspace, db }: Asking, id: string): Promise<true | null> {
   if (!may(staff, "settings")) return null;
   if (!isId(id)) return true;
   const [found] = await db.select({ address: supportAddress.address }).from(supportAddress).where(eq(supportAddress.id, id));
   if (!found) return true;
-  // Let go of on both sides of taking it off: first, so that pressing Remove again finishes one that failed half way; and
-  // after, for a test that passed in between.
-  await release(regionDbs, found.address, workspace);
-  await db.delete(supportAddress).where(eq(supportAddress.id, id));
+  // Let go of twice: as it is taken off, so that it stays whole when that fails, as emails may come from it (#206); and after, for a
+  // test that passed in between.
+  await db.transaction(async (tx) => {
+    await tx.delete(supportAddress).where(eq(supportAddress.id, id));
+    await settleReplyAddress(tx);
+    await release(regionDbs, found.address, workspace);
+  });
   await release(regionDbs, found.address, workspace);
   return true;
 }
@@ -230,7 +249,9 @@ export async function receiveForwardingTest(
     const passed = await db.transaction(async (tx) => {
       const first = await tx.update(forwardingTest).set({ arrivedAt: now }).where(and(eq(forwardingTest.id, id), isNull(forwardingTest.arrivedAt))).returning({ id: forwardingTest.id });
       if (first.length > 0) isFirstCopy = true;
-      return tx.update(supportAddress).set({ testedAt: now, googleCode: null, googleLink: null }).where(eq(supportAddress.address, test.address)).returning({ id: supportAddress.id });
+      const listed = await tx.update(supportAddress).set({ testedAt: now, googleCode: null, googleLink: null }).where(eq(supportAddress.address, test.address)).returning({ id: supportAddress.id });
+      await settleReplyAddress(tx);
+      return listed;
     });
     // Taken off meanwhile: nobody would ever let go of it.
     if (passed.length === 0) await release(shared.regionDbs, test.address, workspace);

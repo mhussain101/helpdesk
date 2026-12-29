@@ -2,8 +2,8 @@
 Release: R3 · Requirements: baseline §1k, §1l (The own domain), ADR-0008
 
 The owner adds the business's own domain in Settings, Email, and gets 3 DNS records that prove it. "Check now" shows which records are found and
-whether the domain is verified. A domain that isn't verified within 7 days is removed, and the owner emailed. Emails to customers don't come from
-it yet: that is #206.
+whether the domain is verified. A domain that isn't verified within 7 days is removed, and the owner emailed. Emails to customers come from
+it once a support address at it has passed its test: that is #206.
 
 The integration tests cover the rest: what counts as a domain; a domain another helpdesk has, in the other data region too; two added at once; the
 mail service or the DNS that doesn't answer; the DMARC advice; the 7 days, their one email and "1 day left."; the 7 days to wait before the same helpdesk adds it again; the data region a domain is registered
@@ -34,7 +34,7 @@ Expected: Step 1 shows "Enter a domain, like acme.com", "That isn't a domain. En
 used. Enter a domain your business owns." and "Another helpdesk already uses that domain". Step 2: the domain shows in small letters with "Not verified yet", and 3
 records, each CNAME and "Not found"; the button reads "Copied" for 2 seconds, and what is pasted is the record's name; at the bottom, "A domain
 that isn't verified within 7 days is removed. 7 days left." Step 3: only the table scrolls sideways. Step 4: the button reads "Checking", with "This
-page updates by itself."; within a few seconds the page says "Verified" and "acme-tc20501.example is verified.", the table is gone, and it says "Last
+page updates by itself."; within a few seconds the page says "Verified" and "acme-tc20501.example is verified.", the table is gone, a box starts "One step left." (#206), and it says "Last
 checked" with today's date and the time, then "All 3 records found." Step 5: "Not verified yet" and the table are back, each record "Not found".
 Step 6: the dialog says "Remove acme-tc20501.example?" and that emails to customers will come from the helpdesk's address again, at most 100 a
 day. Cancel changes nothing; the second time the field is back, empty. Step 7: it is added, with 3 records.

@@ -17,7 +17,6 @@ import { makeWorkspace, moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { emailsToday, lastSentReply, recordAgain, recordOutcome, send } from "./customer-email";
 
-/** Asked only about a forwarding test (#203), of which there are none here. */
 let regionDbs: RegionDbs;
 
 const files = testFiles("w-acme");
@@ -71,7 +70,7 @@ const lines = (ticket: OpenTicket) =>
 
 /** The mail service says that this email, from Acme's address, couldn't be delivered; as in the app, a reply's ticket is then reopened. */
 const bounce = (serviceId: string, from = "acme@mail.chatnow.help", failed = ["tom@example.com"]) =>
-  recordOutcome({ main, workspaces }, { serviceId, from, failed }, reopenItsTicket);
+  recordOutcome({ main, regionDbs, workspaces }, { serviceId, from, failed }, reopenItsTicket);
 const failedOf = async (serviceId: string) =>
   (await acme.select({ failed: outgoingEmail.failed }).from(outgoingEmail).where(eq(outgoingEmail.serviceId, serviceId)))[0].failed;
 

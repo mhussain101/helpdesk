@@ -1,10 +1,11 @@
 // Settings, Email (#153, baseline §1k): the helpdesk's address and how much of the day's email limit is used, which are
-// only shown, and the sender name and the "Powered by ChatNow" switch, which the owner changes. As in
+// only shown, with the reply address (#206), and the sender name and the "Powered by ChatNow" switch, which the owner changes. As in
 // workspace-settings.ts, each function answers null to anyone who may not change settings.
 import { z } from "zod";
 import { settings } from "@/db/workspace-schema";
 import { builtInAddress } from "@/features/customer-email/built-in-address";
 import { emailsToday } from "@/features/customer-email/customer-email";
+import { replyAddressOf } from "@/features/customer-email/reply-address";
 import { defaultSenderName, senderNameOf } from "@/features/customer-email/sender";
 import { oneLine } from "@/lib/email-body";
 import { may } from "@/features/workspaces/permissions";
@@ -17,6 +18,8 @@ export type EmailSettingsErrors = { senderName?: string };
 export type EmailSettings = EmailSettingsValues & {
   /** The built-in address of the subdomain the workspace has now. */
   address: string;
+  /** The support address that emails to customers come from (#206), or null: then they come from the built-in one. */
+  replyAddress: string | null;
   /** How many of today's reply emails have gone, counted as the limit does. */
   usedToday: number;
 };
@@ -26,8 +29,8 @@ export async function emailSettings(
   now = new Date(),
 ): Promise<EmailSettings | null> {
   if (!may(staff, "settings")) return null;
-  const [found, emails] = await Promise.all([settingsOf(db), emailsToday(db, now)]);
-  return { address: builtInAddress(workspace), senderName: senderNameOf(found), poweredByOnEmails: found.poweredByOnEmails, usedToday: emails.used };
+  const [found, emails, replyAddress] = await Promise.all([settingsOf(db), emailsToday(db, now), replyAddressOf(db)]);
+  return { address: builtInAddress(workspace), replyAddress, senderName: senderNameOf(found), poweredByOnEmails: found.poweredByOnEmails, usedToday: emails.used };
 }
 
 const senderNameInput = z.string().min(1, { error: "Enter a sender name" }).max(60, { error: "Use 60 characters or fewer" });

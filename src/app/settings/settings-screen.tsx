@@ -107,7 +107,7 @@ async function WorkspacePage(inWorkspace: StaffInWorkspace) {
 async function EmailPage(inWorkspace: StaffInWorkspace) {
   const [settings, support, own] = await Promise.all([emailSettings(inWorkspace), supportAddresses(inWorkspace), ownDomain(inWorkspace)]);
   if (!settings || !support || !own) notFound();
-  const { address, usedToday, ...values } = settings;
+  const { address, replyAddress, usedToday, ...values } = settings;
   const timezone = inWorkspace.workspace.timezone || "UTC";
   const shownDomain = () => {
     if (!own.domain) return null;
@@ -115,13 +115,13 @@ async function EmailPage(inWorkspace: StaffInWorkspace) {
     return { ...domain, checked: checkedAt && ticketTime(checkedAt, timezone) };
   };
   return (
-    <EmailSettingsForm values={values} address={address} usedToday={usedToday}>
+    <EmailSettingsForm values={values} address={address} replyAddress={replyAddress} usedToday={usedToday}>
       <SupportAddresses
         builtIn={address}
         addresses={support.map(({ testedAt, ...one }) => ({ ...one, tested: testedAt && ticketTime(testedAt, timezone) }))}
       />
       {/* Only where the mail service has own domains: not on the live site before go-live. */}
-      {createDomainService() && <OwnDomain builtIn={address} domain={shownDomain()} />}
+      {createDomainService() && <OwnDomain builtIn={address} replyAddress={replyAddress} domain={shownDomain()} />}
     </EmailSettingsForm>
   );
 }
