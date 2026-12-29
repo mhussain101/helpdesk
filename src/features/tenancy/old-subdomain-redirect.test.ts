@@ -3,7 +3,8 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteMainDb, type MainDb } from "@/db/client";
-import { subdomainChange, workspaceList } from "@/db/main-schema";
+import { hold, madeDatabase } from "@/db/workspace-list";
+import { moveTo } from "@/test/workspaces";
 import { oldSubdomainRedirect } from "./old-subdomain-redirect";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -11,11 +12,10 @@ let main: MainDb;
 
 beforeAll(async () => {
   main = await createPgliteMainDb("memory://");
-  await main.insert(workspaceList).values({ id: "w-acme", slug: "acme-help", dataRegion: "eu" });
-  await main.insert(subdomainChange).values([
-    { workspaceId: "w-acme", oldSubdomain: "acme", changedAt: new Date(Date.now() - 89 * DAY) },
-    { workspaceId: "w-acme", oldSubdomain: "acme-old", changedAt: new Date(Date.now() - 90 * DAY) },
-  ]);
+  await hold(main, { id: "w-acme", subdomain: "acme-old", region: "eu" });
+  await madeDatabase(main, "w-acme", "ws_acme");
+  await moveTo(main, "w-acme", "acme", new Date(Date.now() - 90 * DAY));
+  await moveTo(main, "w-acme", "acme-help", new Date(Date.now() - 89 * DAY));
 });
 
 const open = (url: string, { method = "GET", cookie = "" } = {}) => {

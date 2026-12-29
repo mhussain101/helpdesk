@@ -7,9 +7,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
-import { workspaceList } from "@/db/main-schema";
 import { unfinishedSignUp, verifiedStaffEmail } from "@/db/schema";
 import { user as staffLogin } from "@/db/workspace-schema";
+import * as list from "@/db/workspace-list";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { settingsOf } from "@/features/workspaces/workspaces";
 import { createAuth } from "@/lib/auth";
@@ -71,7 +71,7 @@ const emailOf = async (signUpId: string) => (await findSignUp(db, signUpId))?.em
 /** The workspace an email's verified login is in, read from its own database (#214, #215), with that login's id and role. */
 async function workspaceOf(email: string) {
   const [{ id }] = await db.select({ id: verifiedStaffEmail.workspaceId }).from(verifiedStaffEmail).where(eq(verifiedStaffEmail.email, email));
-  const [{ slug }] = await main.select({ slug: workspaceList.slug }).from(workspaceList).where(eq(workspaceList.id, id));
+  const { subdomain: slug } = (await list.workspace(main, id))!;
   const own = await workspaces.open(id);
   const [{ id: userId, role }] = await own.select().from(staffLogin).where(eq(staffLogin.email, email));
   const { name, timezone } = await settingsOf(own);

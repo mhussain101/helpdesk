@@ -147,6 +147,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] #304 Everything about emailing customers is in one place in the code; nothing changes for a user (EML-03). *Before #206 and #207, which change what it holds.*
 - [ ] #287 Count each workspace's emails, day by day (EML-01, EML-03, `email.md`).
 - [ ] #292 A script shows each workspace's emails and files together (`email.md`, `files.md`). *After #287, #201.*
+- [ ] #306 Who has which subdomain is in one place in the code; nothing changes for a user. *Before Release 4's "Delete workspace", which adds to it.*
 
 **3c: Customer portal**
 - [ ] Customer logins: sign up, sign in, forgot password, with separate customer and agent sign-in pages (baseline §1g, §1k, ADR-0007)

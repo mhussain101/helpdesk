@@ -3,7 +3,6 @@
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteMainDb, type MainDb } from "@/db/client";
-import { subdomainChange } from "@/db/main-schema";
 import { outgoingEmail, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { heldList } from "@/features/held-messages/held-messages";
@@ -14,7 +13,7 @@ import { readWebhook } from "@/lib/mail-service";
 import { amazonCall, amazonNetwork, bounced, bounceTopicIn, received, sampleEmail } from "@/test/amazon";
 import { memoryRegionDbs } from "@/test/region-dbs";
 import { emailsIn, testSender } from "@/test/customer-emails";
-import { makeWorkspace } from "@/test/workspaces";
+import { makeWorkspace, moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { receiveBounce } from "./bounces";
 import { receiveEmail } from "./receiving";
@@ -33,14 +32,12 @@ beforeAll(async () => {
   main = await createPgliteMainDb("memory://");
   workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer(), uk: memoryServer() } });
   const staff = (id: string) => [{ id, name: "Priya Shah", firstName: "Priya", surname: "Shah", email: `${id}@example.com` }];
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme", dataRegion: "uk" }, staff("u-acme"));
-  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt", dataRegion: "eu" }, staff("u-bolt"));
+  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "parcels", dataRegion: "uk" }, staff("u-acme"));
+  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolts", dataRegion: "eu" }, staff("u-bolt"));
   // Acme left "parcels" a month ago, and Bolt left "bolts".
   const changedAt = new Date(Date.now() - 30 * 24 * 60 * 60_000);
-  await main.insert(subdomainChange).values([
-    { workspaceId: "w-acme", oldSubdomain: "parcels", changedAt },
-    { workspaceId: "w-bolt", oldSubdomain: "bolts", changedAt },
-  ]);
+  await moveTo(main, "w-acme", "acme", changedAt);
+  await moveTo(main, "w-bolt", "bolt", changedAt);
 });
 beforeEach(() => void vi.stubEnv("MAIL_SERVICE", "amazon"));
 afterEach(async () => {

@@ -51,7 +51,7 @@ Where a workspace's own data is stored: its customers, tickets, messages and his
 _Avoid_: Region (alone, when it could mean where the app runs), location
 
 **Workspace list**:
-ChatNow's own record of every workspace: its subdomain, its data region and where its database is. It says nothing about a person.
+ChatNow's own record of who has which subdomain: every workspace with its data region and where its database is, the subdomains that unfinished sign-ups hold, and those that workspaces left in the last 90 days. It says nothing about a person.
 _Avoid_: Workspace directory (the code's name for it), accounts database
 
 ### Tickets and customers

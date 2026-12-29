@@ -8,9 +8,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
-import { workspaceList } from "@/db/main-schema";
 import { emailsSentToAddress, signingUpBrowser, unfinishedSignUp, verifiedStaffEmail } from "@/db/schema";
 import { forwardingTest, customer, heldMessage, message, session, signInEvent, ticket, ticketEvent, user as staffLogin } from "@/db/workspace-schema";
+import * as list from "@/db/workspace-list";
 import {
   createWorkspaceDirectory,
   databaseNameFor,
@@ -94,7 +94,7 @@ const rowsOf = async (signUpId: string, email: string) => ({
   signUps: await db.$count(unfinishedSignUp, eq(unfinishedSignUp.id, signUpId)),
   browsers: await db.$count(signingUpBrowser, eq(signingUpBrowser.signUpId, signUpId)),
   sent: await db.$count(emailsSentToAddress, eq(emailsSentToAddress.email, email)),
-  holds: await main.$count(workspaceList, eq(workspaceList.id, signUpId)),
+  holds: (await list.entry(main, signUpId)) ? 1 : 0,
 });
 
 const none = { signUps: 0, browsers: 0, sent: 0, holds: 0 };
@@ -136,7 +136,7 @@ describe("an unfinished sign-up", () => {
     const { db: own } = await newOwner("priya@example.com", "acme");
     at(30 * DAY);
     expect(await deleteUnfinishedSignUps()).toBe(0);
-    expect(await main.$count(workspaceList, eq(workspaceList.slug, "acme"))).toBe(1);
+    expect(await list.at(main, "acme")).toMatchObject({ workspace: { subdomain: "acme" } });
     expect(await db.select({ email: verifiedStaffEmail.email }).from(verifiedStaffEmail)).toEqual([{ email: "priya@example.com" }]);
     expect(await own.select({ email: staffLogin.email }).from(staffLogin)).toEqual([{ email: "priya@example.com" }]);
   });
@@ -172,13 +172,13 @@ describe("two unfinished sign-ups with one email (#216)", () => {
 });
 
 describe("a subdomain held with no sign-up behind it (#216)", () => {
-  const hold = (id: string) => main.insert(workspaceList).values({ id, slug: id, dataRegion: "eu", createdAt: new Date() });
+  const hold = (id: string) => list.hold(main, { id, subdomain: id, region: "eu" });
 
   it("is let go after 8 days", async () => {
     await hold("half-way");
     at(8 * DAY - MINUTE);
     await deleteUnfinishedSignUps();
-    expect(await main.$count(workspaceList)).toBe(1);
+    expect(await list.isFree(main, "half-way")).toBe(false);
     at(8 * DAY + MINUTE);
     await deleteUnfinishedSignUps();
     expect(await addressIsFree("half-way")).toBe(true);
@@ -188,7 +188,7 @@ describe("a subdomain held with no sign-up behind it (#216)", () => {
     await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" });
     at(100 * DAY);
     await deleteUnfinishedSignUps();
-    expect(await main.select({ id: workspaceList.id }).from(workspaceList)).toEqual([{ id: "w-acme" }]);
+    expect(await list.workspaces(main)).toMatchObject([{ id: "w-acme" }]);
   });
 });
 

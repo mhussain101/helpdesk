@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
-import { workspaceList } from "@/db/main-schema";
 import { signingUpBrowser, unfinishedSignUp, verifiedStaffEmail } from "@/db/schema";
 import { account as staffAccount, session as staffSession, user as staffLogin } from "@/db/workspace-schema";
+import * as list from "@/db/workspace-list";
 import { createWorkspaceDirectory, databaseNameFor, memoryServer, type DatabaseServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { createAuth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
@@ -271,7 +271,7 @@ describe("when the workspace's database can't be made (#215)", () => {
 
     expect(await db.select().from(unfinishedSignUp)).toMatchObject([{ id: userId, workspaceName: "Acme", timezone: "Europe/London" }]);
         expect(await db.select().from(verifiedStaffEmail)).toEqual([]);
-    expect(await main.select().from(workspaceList)).toMatchObject([{ id: workspaceId, slug: "acme", databaseName: null }]);
+    expect(await list.at(main, "acme")).toEqual({ held: { id: workspaceId, region: "eu" } });
     expect((await signUpOfBrowser(regionDbs, pendingCookie))?.id).toBe(userId);
 
     expect(await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token, cookie: pendingCookie })).toMatchObject({ status: "hand-over", subdomain: "acme" });
@@ -303,7 +303,7 @@ describe("when the workspace's database can't be made (#215)", () => {
     const { workspaceId, token } = await signUp();
     expect(await failAtTheEnd(() => verifyLink({ regionDbs, main, workspaces }, { region: "eu", token }))).toEqual({ status: "not-set-up" });
     expect(await db.$count(unfinishedSignUp)).toBe(1);
-    expect(await main.select({ databaseName: workspaceList.databaseName }).from(workspaceList)).toEqual([{ databaseName: databaseNameFor(workspaceId) }]);
+    expect(await list.workspaces(main)).toMatchObject([{ id: workspaceId, databaseName: databaseNameFor(workspaceId) }]);
     expect(await (await eu.open(databaseNameFor(workspaceId))).$count(staffLogin)).toBe(1);
 
     expect(await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token })).toMatchObject({ status: "verified", subdomain: "acme" });

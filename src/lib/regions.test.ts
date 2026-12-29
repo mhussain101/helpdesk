@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SignUpForm } from "@/app/sign-up/sign-up-form";
 import { createPgliteMainDb, getRegionDb } from "@/db/client";
-import { workspaceList } from "@/db/main-schema";
+import * as list from "@/db/workspace-list";
 import { unfinishedSignUp } from "@/db/schema";
 import { createWorkspaceDirectory, serversFromEnv } from "@/db/workspaces";
 import { signUpOwner } from "@/features/auth/sign-up";
@@ -111,10 +111,10 @@ describe("a third region added to the list", () => {
     const [mail] = await readCapturedEmails(emailDir);
     await verifyLink({ regionDbs, main, workspaces }, { ...linkIn(mail.text), cookie: result.pendingCookie });
 
-    const [row] = await main.select().from(workspaceList);
-    expect(row.dataRegion).toBe("us");
+    const [made] = await list.workspaces(main);
+    expect(made.region).toBe("us");
     expect(readdirSync(path.join(cwd, ".data"))).toEqual(["workspaces-us"]);
-    expect(readdirSync(path.join(cwd, ".data", "workspaces-us"))).toEqual([row.databaseName]);
+    expect(readdirSync(path.join(cwd, ".data", "workspaces-us"))).toEqual([made.databaseName]);
   });
 
   it("gets a region database of its own, in a local folder named by its code", async () => {
