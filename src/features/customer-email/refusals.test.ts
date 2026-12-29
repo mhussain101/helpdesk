@@ -3,7 +3,7 @@
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteMainDb } from "@/db/client";
-import { customer, heldMessage, outgoingEmail, ticket } from "@/db/workspace-schema";
+import { customer, heldMessage, outgoingEmail, settings, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
 import { emailsAre, emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { makeWorkspace } from "@/test/workspaces";
@@ -107,7 +107,7 @@ it("one that was refused sends nothing", async () => {
   expect(by.tries).toEqual([]);
 });
 
-it("a problem with anything the email needs is a failed email, not an error", async () => {
+it("a mail service that is down is a failed email, not an error", async () => {
   const { ticketId } = await known("tom@example.com");
   const email = await recordReceipt(acme, ticketId, "tom@example.com", now);
   by.failNext(Infinity);
@@ -116,4 +116,17 @@ it("a problem with anything the email needs is a failed email, not an error", as
   await emailsAre(acme, "sending");
   by.failNext(0);
   expect(await send(by, email)).toBe(true);
+});
+
+it("so is a workspace whose sender name can't be read as the email goes", async () => {
+  const { ticketId } = await known("tom@example.com");
+  const email = await recordReceipt(acme, ticketId, "tom@example.com", now);
+  const [saved] = await acme.delete(settings).returning();
+  try {
+    expect(await send(by, email)).toBe(false);
+  } finally {
+    await acme.insert(settings).values(saved);
+  }
+  expect(by.tries).toEqual([]);
+  expect(await acme.select({ state: outgoingEmail.state }).from(outgoingEmail)).toEqual([{ state: "failed" }]);
 });

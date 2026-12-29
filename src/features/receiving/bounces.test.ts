@@ -1,9 +1,10 @@
 // What an email that couldn't be delivered does (#151), whoever it was to, against real Postgres: PGlite in memory. What it does to
 // a customer's email and its ticket is in ../customer-email/bounces.test.ts, a sign-up's in ../auth/bounced-email.test.ts.
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createPgliteMainDb, type MainDb } from "@/db/client";
 import { sentStaffEmail, unfinishedSignUp } from "@/db/schema";
+import { emailCount } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { signUpOwner } from "@/features/auth/sign-up";
 import { send } from "@/features/customer-email/customer-email";
@@ -83,6 +84,7 @@ describe("an email of ours that couldn't be delivered", () => {
     expect(await remembered()).toBe(1);
     expect(await undelivered("service-2", "accounts@chatnow.help", ["priya@example.com"])).toBeNull();
     expect(await remembered()).toBe(0);
+    expect(await acme.select({ emails: emailCount.emails }).from(emailCount).where(eq(emailCount.kind, "bounced"))).toEqual([{ emails: 1 }]);
     expect(await statusOf(id)).toBe("pending");
   });
 });

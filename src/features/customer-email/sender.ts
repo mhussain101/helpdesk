@@ -15,6 +15,12 @@ const CHATNOW_URL = "https://chatnow.help";
 /** What sending takes: the workspace's own database, its subdomain and data region, the mail service, and where its files are. */
 export type Sender = HandOverDeps & { db: WorkspaceDb; workspace: { slug: string; region: string }; store: FileStore };
 
+/** What sends any workspace's emails: a Sender without the workspace. */
+export type MailService = Omit<Sender, "db" | "workspace">;
+
+/** What writes an email, or null when it isn't to be sent any more. */
+export type Written = Promise<(() => Promise<Mail>) | null>;
+
 /** The sender name of a workspace whose owner hasn't typed their own. */
 export const defaultSenderName = (workspaceName: string) => oneLine(`${workspaceName} Support`);
 

@@ -6,10 +6,10 @@ import { fileSize, goAsLinks, LINKS_WORK_FOR } from "@/features/files/file-rules
 import { fileLinksEnd, filesToSend, readFiles, sharedFilePath } from "@/features/files/files";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import { oneLine, type FileLinks } from "@/lib/email-body";
-import type { Attachment, Mail } from "@/lib/mailer";
+import type { Attachment } from "@/lib/mailer";
 import { ccsOf } from "./ccs";
-import { fromOf, mailFrom, workspaceIdOf, type Sender } from "./sender";
-import { stillToSend } from "./states";
+import { fromOf, mailFrom, workspaceIdOf, type Sender, type Written } from "./sender";
+import { stillToSend, type ToSend } from "./states";
 
 /**
  * The email of a reply that is still to be sent, as an answer to the latest email on the ticket, if there is one, and to the customer's own latest when
@@ -18,7 +18,7 @@ import { stillToSend } from "./states";
  * else then; a CC suspended since is left off (#192). Its files go with it (#197): attached, or as links that work from now when they
  * are too big together.
  */
-export async function writeReply(by: Sender, email: { id: string; attempt: number }, now: Date): Promise<(() => Promise<Mail>) | null> {
+export async function writeReply(by: Sender, email: ToSend, now: Date): Written {
   const { db } = by;
   const [reply] = await db
     .select({

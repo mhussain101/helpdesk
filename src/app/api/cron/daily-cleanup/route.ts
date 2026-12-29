@@ -1,6 +1,6 @@
 import { getMainDb, getRegionDb } from "@/db/client";
 import { isCronRequest, runDailyCleanup } from "@/features/auth/daily-cleanup";
-import { liveSender } from "@/features/customer-email/send-afterwards";
+import { liveMailService } from "@/features/customer-email/send-afterwards";
 import { sendLateConfirmEmails } from "@/features/web-form/requests";
 import { getWorkspaceDirectory } from "@/features/workspaces/directory";
 import { createFileStore } from "@/lib/file-store";
@@ -13,6 +13,6 @@ export async function GET(request: Request) {
   if (!isCronRequest(request, process.env.CRON_SECRET)) return new Response("Unauthorized", { status: 401 });
   const [main, workspaces] = [await getMainDb(), await getWorkspaceDirectory()];
   const result = await runDailyCleanup({ regionDbs: getRegionDb, main, workspaces, store: createFileStore() });
-  const lateEmails = await sendLateConfirmEmails({ main, workspaces, sender: liveSender });
+  const lateEmails = await sendLateConfirmEmails({ main, workspaces, service: liveMailService() });
   return Response.json({ ...result, lateEmails }, { status: result.failedRegions + result.failedWorkspaces > 0 ? 500 : 200 });
 }

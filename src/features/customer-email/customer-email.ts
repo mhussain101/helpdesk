@@ -16,20 +16,17 @@ import { isId } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
 import { countEmails } from "@/features/email-counts/email-counts";
 import { handOver } from "@/lib/hand-over";
-import type { Mail } from "@/lib/mailer";
 import { writeConfirm, writeDetails, writeReceipt } from "./automatic-emails";
 import { ccAddresses } from "./ccs";
 import { lockAndCheckAutomaticRoom, lockAndCheckRoom } from "./limits";
 import { writeReply } from "./reply-email";
-import type { Sender } from "./sender";
-import { notPastLimit, stillToSend, unsent, wentOrGoing } from "./states";
+import type { Sender, Written } from "./sender";
+import { notPastLimit, stillToSend, unsent, wentOrGoing, type Kind, type ToSend } from "./states";
 
 export { detailsAskedAt, replyDeliveries, type Delivery } from "./deliveries";
 export { emailsToday } from "./limits";
 export { lastSentReply, recordOutcome, type Outcome, type WhenFirstBounced } from "./outcome";
-export type { Sender } from "./sender";
-
-export type Kind = "reply" | "receipt" | "confirm" | "details";
+export type { MailService, Sender } from "./sender";
 
 /**
  * Why an email doesn't go. limit: too few of the day's emails are left (#143, #145). suspended, sample: who it is to. nothing: only
@@ -38,10 +35,10 @@ export type Kind = "reply" | "receipt" | "confirm" | "details";
 export type Refusal = "limit" | "suspended" | "sample" | "nothing";
 
 /**
- * An email that was recorded, for send, or why it won't go; never null, so a caller can pass it straight on. attempt: which send
- * of it this is (Send reply, each Send again, the daily job's); only the latest one sends.
+ * An email that was recorded, for send, or why it won't go; never null, so a caller can pass it straight on. Send reply,
+ * each Send again and the daily job's are attempts of their own.
  */
-export type CustomerEmail<K extends Kind = Kind> = { kind: K; id: string; attempt: number; refused?: undefined } | { kind: K; refused: Refusal };
+export type CustomerEmail<K extends Kind = Kind> = ({ kind: K; refused?: undefined } & ToSend) | { kind: K; refused: Refusal };
 
 type Tx = Pick<WorkspaceDb, "insert" | "select" | "$count">;
 
@@ -57,7 +54,7 @@ async function refusalOf(db: Pick<WorkspaceDb, "select">, address: string): Prom
 }
 
 /** Writes the email's row, to be sent now unless its state says otherwise. */
-async function insert(tx: Tx, values: Omit<typeof outgoingEmail.$inferInsert, "mailMessageId" | "attemptedAt" | "updatedAt">, now: Date): Promise<{ id: string; attempt: number }> {
+async function insert(tx: Tx, values: Omit<typeof outgoingEmail.$inferInsert, "mailMessageId" | "attemptedAt" | "updatedAt">, now: Date): Promise<ToSend> {
   const [email] = await tx
     .insert(outgoingEmail)
     .values({ ...values, mailMessageId: newMailMessageId(), attemptedAt: now, updatedAt: now })
@@ -169,7 +166,7 @@ async function confirmAgain(tx: AgainTx, heldMessageId: string, now: Date): Prom
 }
 
 /** Starts one more attempt at an email that is still unsent; undefined when another got there first. */
-async function takeBack(tx: AgainTx, id: string, set: Partial<typeof outgoingEmail.$inferInsert>, now: Date): Promise<{ id: string; attempt: number } | undefined> {
+async function takeBack(tx: AgainTx, id: string, set: Partial<typeof outgoingEmail.$inferInsert>, now: Date): Promise<ToSend | undefined> {
   const [email] = await tx
     .update(outgoingEmail)
     .set({ ...set, attempt: sql`${outgoingEmail.attempt} + 1`, attemptedAt: now, updatedAt: now })
@@ -237,8 +234,7 @@ export async function send(by: Sender, email: CustomerEmail, told: Told = {}): P
 /** What any kind is told as it is sent: send's own types say which must be. */
 type Told = { now?: Date; link?: string; asksName?: boolean };
 
-/** What writes the email, or null when it isn't to be sent any more. */
-function writing(by: Sender, email: { kind: Kind; id: string; attempt: number }, { now = new Date(), link = "", asksName = false }: Told): Promise<(() => Promise<Mail>) | null> {
+function writing(by: Sender, email: { kind: Kind } & ToSend, { now = new Date(), link = "", asksName = false }: Told): Written {
   switch (email.kind) {
     case "reply":
       return writeReply(by, email, now);

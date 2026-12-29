@@ -1,6 +1,5 @@
 // For tests of customer email (src/features/customer-email): what sends it, with a mail service that is a list, and emails in a
 // state that takes long to reach. The only place where a test writes outgoing_email rows.
-import type { SQL } from "drizzle-orm";
 import { heldMessage, message, outgoingEmail } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import type { Sender } from "@/features/customer-email/customer-email";
@@ -51,9 +50,9 @@ export function testSender(
   return { ...service, db, workspace, tries, mails, failNext: (count) => void (failures = count), sender: (inWorkspace) => ({ ...service, ...inWorkspace }) };
 }
 
-/** Puts the workspace's emails, or those that match, in this state. at: when their state changed, if that matters. */
-export async function emailsAre(db: WorkspaceDb, state: State, { at, where, serviceId }: { at?: Date; where?: SQL; serviceId?: string } = {}): Promise<void> {
-  await db.update(outgoingEmail).set({ state, serviceId, updatedAt: at }).where(where);
+/** Puts the workspace's emails in this state. at: when their state changed, if that matters. */
+export async function emailsAre(db: WorkspaceDb, state: State, { at, serviceId }: { at?: Date; serviceId?: string } = {}): Promise<void> {
+  await db.update(outgoingEmail).set({ state, serviceId, updatedAt: at });
 }
 
 /**

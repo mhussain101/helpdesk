@@ -118,7 +118,7 @@ describe("the sender name and the \"Powered by ChatNow\" switch of Settings, Ema
     by.failNext(0);
     await acme.update(settings).set(saved);
     try {
-      expect(await sendLateConfirmEmails({ main, workspaces, sender: by.sender }, after(DAY))).toBe(1);
+      expect(await sendLateConfirmEmails({ main, workspaces, service: by }, after(DAY))).toBe(1);
     } finally {
       await acme.update(settings).set({ senderName: null, poweredByOnEmails: true });
     }
@@ -299,7 +299,7 @@ describe("the limit of 3 confirm emails to one address in 24 hours", () => {
     by.failNext(Infinity);
     for (let n = 0; n < 5; n++) await sendRequest(deps, tom, start);
     by.failNext(0);
-    for (let day = 1; day < 7; day++) await sendLateConfirmEmails({ main, workspaces, sender: by.sender }, after(day * DAY));
+    for (let day = 1; day < 7; day++) await sendLateConfirmEmails({ main, workspaces, service: by }, after(day * DAY));
     expect(by.mails).toHaveLength(3);
     expect(await held()).toHaveLength(5);
   });
@@ -310,8 +310,8 @@ describe("the limit of 3 confirm emails to one address in 24 hours", () => {
     by.failNext(0);
     for (let n = 0; n < 3; n++) await sendRequest(deps, tom, after(DAY));
     expect(by.mails).toHaveLength(3);
-    expect(await sendLateConfirmEmails({ main, workspaces, sender: by.sender }, after(DAY + 60 * MINUTE))).toBe(0);
-    expect(await sendLateConfirmEmails({ main, workspaces, sender: by.sender }, after(2 * DAY + 60 * MINUTE))).toBe(1);
+    expect(await sendLateConfirmEmails({ main, workspaces, service: by }, after(DAY + 60 * MINUTE))).toBe(0);
+    expect(await sendLateConfirmEmails({ main, workspaces, service: by }, after(2 * DAY + 60 * MINUTE))).toBe(1);
   });
 });
 
@@ -329,7 +329,7 @@ describe("the limit of 200 automatic emails a day", () => {
     expect(await sendRequest(deps, tom, new Date(midnight.getTime() - 1))).toEqual(usualPage);
     expect(by.mails).toHaveLength(1);
     expect(await held()).toHaveLength(202);
-    expect(await sendLateConfirmEmails({ main, workspaces, sender: by.sender }, new Date(midnight.getTime() + 3 * 60 * MINUTE))).toBe(0);
+    expect(await sendLateConfirmEmails({ main, workspaces, service: by }, new Date(midnight.getTime() + 3 * 60 * MINUTE))).toBe(0);
     expect(by.mails).toHaveLength(1);
     await send({ email: "sam@example.com" }, midnight);
     expect(by.mails).toHaveLength(2);
@@ -354,7 +354,7 @@ describe("the limit of 200 automatic emails a day", () => {
     by.failNext(0);
     expect(await sendRequest(deps, { ...tom, email: "sam@example.com" }, noon)).toEqual({ ...usualPage, email: "sam@example.com" });
     expect(by.mails).toEqual([]);
-    expect(await sendLateConfirmEmails({ main, workspaces, sender: by.sender }, new Date(midnight.getTime() + 3 * 60 * MINUTE))).toBe(200);
+    expect(await sendLateConfirmEmails({ main, workspaces, service: by }, new Date(midnight.getTime() + 3 * 60 * MINUTE))).toBe(200);
     expect(by.mails.map((mail) => mail.to)).not.toContain("sam@example.com");
   });
 
@@ -370,8 +370,8 @@ describe("the limit of 200 automatic emails a day", () => {
     await used(3, noon, "failed");
     const job = new Date(midnight.getTime() + 3 * 60 * MINUTE);
     await used(198, midnight);
-    expect(await sendLateConfirmEmails({ main, workspaces, sender: by.sender }, job)).toBe(2);
-    expect(await sendLateConfirmEmails({ main, workspaces, sender: by.sender }, new Date(job.getTime() + DAY))).toBe(1);
+    expect(await sendLateConfirmEmails({ main, workspaces, service: by }, job)).toBe(2);
+    expect(await sendLateConfirmEmails({ main, workspaces, service: by }, new Date(job.getTime() + DAY))).toBe(1);
   });
 });
 
@@ -561,7 +561,7 @@ describe("one more thing: the phone number", () => {
 });
 
 describe("when the mail service can't be reached", () => {
-  const late = (now: Date, forMs?: number) => sendLateConfirmEmails({ main, workspaces, sender: by.sender }, now, forMs);
+  const late = (now: Date, forMs?: number) => sendLateConfirmEmails({ main, workspaces, service: by }, now, forMs);
 
   it("the request is kept and said to be delayed, and the daily job sends its link, which then works for 7 days", async () => {
     by.failNext(Infinity);

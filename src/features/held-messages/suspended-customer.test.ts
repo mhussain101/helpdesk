@@ -183,7 +183,7 @@ describe("a web form request from a suspended customer", () => {
     await sendRequest(deps, form, start);
     by.failNext(0);
     const id = await suspendTom();
-    const job = () => sendLateConfirmEmails({ main, workspaces, sender: by.sender }, after(DAY));
+    const job = () => sendLateConfirmEmails({ main, workspaces, service: by }, after(DAY));
     expect(await job()).toBe(0);
     expect(by.mails).toEqual([]);
     await lift(id);

@@ -3,13 +3,8 @@
 import { and, asc, eq, isNotNull } from "drizzle-orm";
 import { heldMessage, message, outgoingEmail, ticket } from "@/db/workspace-schema";
 import { oneLine } from "@/lib/email-body";
-import type { Mail } from "@/lib/mailer";
-import { fromOf, mailFrom, type Sender } from "./sender";
-import { stillToSend } from "./states";
-
-type ToSend = { id: string; attempt: number };
-/** Writes the email, or null when there is nothing to send. */
-type Written = Promise<(() => Promise<Mail>) | null>;
+import { fromOf, mailFrom, type Sender, type Written } from "./sender";
+import { stillToSend, type ToSend } from "./states";
 
 /**
  * The receipt of a ticket the customer sent themselves (#144): its reference, and that they can reply to it. That

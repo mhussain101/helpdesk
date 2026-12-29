@@ -1,8 +1,12 @@
 // What the states of a recorded email (outgoing_email) mean, for the files of this folder alone.
 import { and, eq, gt, inArray, lt, ne, or } from "drizzle-orm";
-import { outgoingEmail, type EMAIL_STATES } from "@/db/workspace-schema";
+import { outgoingEmail, type EMAIL_KINDS, type EMAIL_STATES } from "@/db/workspace-schema";
 
+export type Kind = (typeof EMAIL_KINDS)[number];
 export type EmailState = (typeof EMAIL_STATES)[number];
+
+/** A recorded email that is to be sent. attempt: which send of it this is; only the latest one sends. */
+export type ToSend = { id: string; attempt: number };
 
 /** Past this, a "sending" email counts as failed: whatever was sending it has stopped. */
 const SENDING_FOR_MS = 60_000;
@@ -25,5 +29,5 @@ export const wentOrGoing = (now: Date) => or(inArray(outgoingEmail.state, ["sent
 export const notPastLimit = () => ne(outgoingEmail.state, "limit");
 
 /** Still this send's to make: not sent already, nor taken over by a later one ("Send again"). */
-export const stillToSend = ({ id, attempt }: { id: string; attempt: number }) =>
+export const stillToSend = ({ id, attempt }: ToSend) =>
   and(eq(outgoingEmail.id, id), eq(outgoingEmail.attempt, attempt), eq(outgoingEmail.state, "sending"));

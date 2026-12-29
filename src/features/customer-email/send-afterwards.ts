@@ -2,14 +2,17 @@ import "server-only";
 import { after } from "next/server";
 import { createFileStore } from "@/lib/file-store";
 import { createMailer } from "@/lib/mailer";
-import { send, type CustomerEmail, type Sender } from "./customer-email";
+import { send, type CustomerEmail, type MailService, type Sender } from "./customer-email";
 
 // The only file that gives customer email the app's own mail service and file store, and that knows Next.js's after().
 
 type InWorkspace = Pick<Sender, "db" | "workspace">;
 
-/** What sends a workspace's emails in the app: for one that the caller waits for, and the daily job's. */
-export const liveSender = ({ db, workspace }: InWorkspace): Sender => ({ db, workspace, mailer: createMailer(), store: createFileStore() });
+/** What sends any workspace's emails in the app, for the daily job. Throws when the mail service isn't set up. */
+export const liveMailService = (): MailService => ({ mailer: createMailer(), store: createFileStore() });
+
+/** What sends this workspace's, for an email that the caller waits for. */
+export const liveSender = ({ db, workspace }: InWorkspace): Sender => ({ db, workspace, ...liveMailService() });
 
 /**
  * Sends replies and receipts, one after another, once the response has gone, so nobody waits for the mail service. Takes what was

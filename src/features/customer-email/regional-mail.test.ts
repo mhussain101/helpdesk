@@ -109,7 +109,7 @@ describe.each([
     mail.failNext(Infinity);
     await request(slug);
     mail.failNext(0);
-    expect(await sendLateConfirmEmails({ main, workspaces, sender: mail.sender })).toBe(1);
+    expect(await sendLateConfirmEmails({ main, workspaces, service: mail })).toBe(1);
     expect(mail.mails).toMatchObject([fromHere]);
   });
 

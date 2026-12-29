@@ -20,7 +20,7 @@ import { HELD_FOR_MS } from "@/features/receiving/receiving";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import { emailInput, emailOf, messageInput, subjectInput } from "@/features/tickets/tickets";
-import { lateConfirmEmails, recordAgain, recordConfirm, send, type CustomerEmail, type Sender } from "@/features/customer-email/customer-email";
+import { lateConfirmEmails, recordAgain, recordConfirm, send, type CustomerEmail, type MailService, type Sender } from "@/features/customer-email/customer-email";
 import { INVALID_PHONE, parsePhone } from "@/lib/phone";
 import type { BotCheck } from "./bot-check";
 import { countSend } from "./ip-limit";
@@ -264,10 +264,10 @@ const LATE_EMAILS_FOR_MS = 60_000;
 /**
  * The daily job: sends the confirm emails that couldn't go when their request was sent, in every workspace, and returns
  * how many went. Only a link's hash is kept, so each gets a new link, whose 7 days count from now. One that fails again
- * waits for the next day's job, until its request's own 7 days are up. sender: what sends a workspace's emails.
+ * waits for the next day's job, until its request's own 7 days are up. service: what sends every workspace's emails.
  */
 export async function sendLateConfirmEmails(
-  deps: { main: MainDb; workspaces: WorkspaceDirectory; sender: (inWorkspace: Pick<Sender, "db" | "workspace">) => Sender },
+  deps: { main: MainDb; workspaces: WorkspaceDirectory; service: MailService },
   now = new Date(),
   forMs = LATE_EMAILS_FOR_MS,
 ): Promise<number> {
@@ -282,7 +282,7 @@ export async function sendLateConfirmEmails(
   for (const { id: workspaceId, slug, region } of found) {
     try {
       const db = await deps.workspaces.open(workspaceId);
-      const by = deps.sender({ db, workspace: { slug, region } });
+      const by = { ...deps.service, db, workspace: { slug, region } };
       for (const late of await lateConfirmEmails(db, now)) {
         if (performance.now() >= until) {
           console.error("Late confirm emails: out of time; tomorrow's job sends the rest. Sent:", sent);

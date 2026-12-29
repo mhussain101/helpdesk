@@ -5,13 +5,13 @@
 import { and, eq, gt, gte, inArray, sql, type SQL } from "drizzle-orm";
 import { outgoingEmail, workspaceIdentity } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
+import { startOfDay } from "@/lib/start-of-day";
 import { DAILY_EMAIL_LIMIT } from "./daily-limit";
-import { wentOrGoing } from "./states";
+import { wentOrGoing, type Kind } from "./states";
 
-type EmailKind = (typeof outgoingEmail.$inferSelect)["kind"];
-const AUTOMATIC: EmailKind[] = ["confirm", "receipt"];
+const AUTOMATIC: Kind[] = ["confirm", "receipt"];
 /** Those a staff member sends, which share the day's 100. */
-const BY_STAFF: EmailKind[] = ["reply", "details"];
+const BY_STAFF: Kind[] = ["reply", "details"];
 
 /** How many confirm emails and receipts together go in a day (#145), apart from the replies. */
 const AUTOMATIC_EMAIL_LIMIT = 200;
@@ -19,20 +19,10 @@ const AUTOMATIC_EMAIL_LIMIT = 200;
 const CONFIRM_EMAILS_PER_ADDRESS = 3;
 
 /**
- * When a daily limit's day began: at midnight UTC, not the workspace's, so that a change of timezone in Settings can't start
- * the count again, and the same day as the mail service's own daily quota (owner, 25 Dec 2026).
- */
-export function startOfDay(now: Date): Date {
-  const midnight = new Date(now);
-  midnight.setUTCHours(0, 0, 0, 0);
-  return midnight;
-}
-
-/**
  * How many emails of these kinds, one for each person they are to, were set to be sent today, of those worth counting (wentOrGoing or
  * notPastLimit). One sent again counts once, on the day it went.
  */
-async function countToday(db: Pick<WorkspaceDb, "select">, kinds: EmailKind[], counting: SQL | undefined, now: Date): Promise<number> {
+async function countToday(db: Pick<WorkspaceDb, "select">, kinds: Kind[], counting: SQL | undefined, now: Date): Promise<number> {
   const [{ people }] = await db
     .select({ people: sql<number>`coalesce(sum(1 + cardinality(${outgoingEmail.cc})), 0)::int` })
     .from(outgoingEmail)
