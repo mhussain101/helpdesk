@@ -7,16 +7,17 @@ import sharp from "sharp";
 
 /** The largest picture that is converted (owner, 29 Dec 2026): an iPhone's largest is 48 megapixels. */
 const MAX_PIXELS = 50_000_000;
-/** How long one picture may take, its wait for those before it included. So all of an email's are done, or given up, in this time. */
-const WITHIN_MS = 60_000;
-/** How long reading one may take, so that one that hangs leaves time for the rest. The largest takes a few seconds. */
+/** How long one picture may take, its wait for those before it included: Vercel stops us after 5 minutes. Ten ordinary photos take 18 seconds there. */
+const WITHIN_MS = 120_000;
+/** How long reading one may take, so that one that hangs leaves time for the rest. The largest takes 5 seconds on Vercel. */
 const READ_WITHIN_MS = 20_000;
 const QUALITY = 85;
 
 /** data: red, green, blue and transparency, a byte each, the right way up. profile: which colours those mean, if it says. */
 type Picture = { width: number; height: number; data: Uint8Array; profile: Uint8Array | null };
 
-let before: Promise<unknown> = Promise.resolve();
+/** Done once the last picture asked for is. */
+let queue: Promise<void> = Promise.resolve();
 
 /**
  * The JPEG, the right way up and as many pixels, without the HEIC's hidden details (where and when it was taken, and on what;
@@ -24,7 +25,7 @@ let before: Promise<unknown> = Promise.resolve();
  */
 export function heicToJpeg(content: Buffer, { maxPixels = MAX_PIXELS, withinMs = WITHIN_MS } = {}): Promise<Buffer | null> {
   const until = Date.now() + withinMs;
-  const jpeg = before.then(async () => {
+  const jpeg = queue.then(async () => {
     try {
       if (!isWhole(content)) throw new Error("It is cut off");
       return await encode(await read(content, maxPixels, Math.min(until - Date.now(), READ_WITHIN_MS)));
@@ -33,7 +34,8 @@ export function heicToJpeg(content: Buffer, { maxPixels = MAX_PIXELS, withinMs =
       return null;
     }
   });
-  before = jpeg;
+  // Not the JPEG itself, which would stay in memory until the next one.
+  queue = jpeg.then(() => {});
   return jpeg;
 }
 
@@ -54,7 +56,9 @@ function isWhole(content: Buffer): boolean {
 function read(content: Buffer, maxPixels: number, withinMs: number): Promise<Picture> {
   if (withinMs <= 0) return Promise.reject(new Error("There was no time left for it"));
   return new Promise<Picture>((resolve, reject) => {
-    const worker = new Worker(/* turbopackIgnore: true */ path.join(process.cwd(), "src/lib/heic-worker.mjs"), { workerData: { content, maxPixels }, stdout: true });
+    // A copy of its own, which the thread takes over: a Buffer can be a part of something bigger, such as the whole email.
+    const own = Uint8Array.from(content);
+    const worker = new Worker(/* turbopackIgnore: true */ path.join(process.cwd(), "src/lib/heic-worker.mjs"), { workerData: { content: own, maxPixels }, transferList: [own.buffer], stdout: true });
     const timer = setTimeout(() => end(() => reject(new Error("It took too long"))), withinMs);
     let ended = false;
     /** The first of these counts: every thread stops in the end. */

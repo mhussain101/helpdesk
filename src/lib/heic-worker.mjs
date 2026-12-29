@@ -27,5 +27,7 @@ function profileOf({ handle }) {
   if (size === 0) return null;
   const [profile, error] = [libheif._malloc(size), libheif._malloc(16)];
   libheif._heif_image_handle_get_raw_color_profile(error, pointer, profile);
+  // An error starts with its code, 0 when there is none.
+  if (libheif.HEAPU8[error] !== 0) return null;
   return libheif.HEAPU8.slice(profile, profile + size);
 }

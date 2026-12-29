@@ -45,7 +45,7 @@ export async function startUpload(deps: FileDeps, asked: { name: string; size: n
 }
 
 /** The stored file as it is kept, a HEIC picture as a JPEG in its place (#200), or why it can't be attached. One that breaks a rule is removed. */
-async function check(deps: FileDeps, key: string, name: string): Promise<{ ok: true; file: Omit<KeptFile, "id"> } | { ok: false; error: string }> {
+async function check(deps: FileDeps, key: string, name: string): Promise<{ ok: true; file: FileFacts } | { ok: false; error: string }> {
   const { store, workspace } = deps;
   const stored = await store.look(workspace.region, key);
   if (!stored) return { ok: false, error: notUploaded(name) };
@@ -67,6 +67,8 @@ export async function checkUpload(deps: FileDeps, { uploadId, name }: Chosen): P
 }
 
 export type KeptFile = { id: string; name: string; type: string; size: number };
+/** What a file is, before it has an ID. */
+export type FileFacts = Omit<KeptFile, "id">;
 
 async function keep(deps: FileDeps, ticketId: string, chosen: Chosen): Promise<{ ok: true; file: KeptFile } | { ok: false; error: string }> {
   const name = nameOf(chosen.name);
