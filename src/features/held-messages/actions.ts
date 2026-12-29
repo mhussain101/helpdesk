@@ -3,9 +3,8 @@
 import { refresh } from "next/cache";
 import { redirect, RedirectType } from "next/navigation";
 import { searchText } from "@/features/search/search-text";
-import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
 import { askedPage, inboxHref, inboxView } from "@/features/tickets/inbox-view";
-import { sendAfterResponse } from "@/features/customer-email/send-afterwards";
+import { sendPlaced } from "@/features/tickets/send-placed";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import { createFileStore } from "@/lib/file-store";
 import { deleteHeldMessage, ticketFromHeldMessage } from "./held-messages";
@@ -26,10 +25,8 @@ export async function makeTicketAction(id: string, place: HeldPlace): Promise<vo
   const { db, staff, workspace } = await requireWorkspace();
   const result = await ticketFromHeldMessage(db, { store: createFileStore(), workspace }, { staffId: staff.id, role: staff.role }, String(id));
   if (!result.ok) throw new Error(`Refused (${result.status}): ${staff.id} can't make a ticket of held message ${id}.`);
-  const { ticketId, receipt, news } = result;
-  sendAfterResponse({ db, workspace }, receipt);
-  sendNewsAfterwards({ db, workspace }, news);
-  leave(place, ticketId);
+  sendPlaced({ db, workspace }, result);
+  leave(place, result.ticketId);
 }
 
 /** "Delete" on a held message in the signed-in owner's own workspace (#147): gone at once. One that became a ticket meanwhile opens it. */

@@ -268,7 +268,7 @@ describe("a Customers link", () => {
 
 describe("suspending a customer (#185)", () => {
   const owner = { staffId: "u-priya", role: "owner" };
-  const nothingHeld = { ok: true, tickets: 0, receipts: [], news: [] };
+  const nothingHeld = { ok: true, placed: [] };
   const suspended = async (id: string) => (await getCustomer(acme, id))!.suspendedAt !== null;
 
   it("marks them suspended, on their page and in the list, until it is lifted, and leaves their details alone", async () => {

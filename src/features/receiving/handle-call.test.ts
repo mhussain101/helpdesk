@@ -51,10 +51,10 @@ async function replied(slug = "acme"): Promise<string> {
   await send(testSender(acme, { workspace, serviceId: () => ID }), added.email);
   return made.id;
 }
-/** What the ticket shows, without its IDs and times, which differ each time it is made. */
+/** What the ticket shows, without its IDs and times, which differ each time it is made, and so may the order of what was saved in one millisecond. */
 async function shown(id: string) {
   const { status, thread } = (await getTicket(acme, id))!;
-  return { status, kinds: thread.map((entry) => entry.kind), delivery: thread.flatMap((entry) => (entry.kind === "message" && entry.type === "reply" ? [entry.delivery] : []))[0] };
+  return { status, kinds: thread.map((entry) => entry.kind).sort(), delivery: thread.flatMap((entry) => (entry.kind === "message" && entry.type === "reply" ? [entry.delivery] : []))[0] };
 }
 
 /** What the webhook reads of this news from Amazon. */

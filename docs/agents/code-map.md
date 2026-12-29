@@ -37,6 +37,9 @@ Read this before changing the database, sign-in, workspaces or files.
   by itself. Tests: `testSender()`, `emailsAre()` and `emailsIn()` (`src/test/customer-emails.ts`), never `outgoing_email` rows by hand.
 - `src/features/receiving/handle-call.ts`: `handleCall()`, what is done about each thing the mail service says. The webhook and the test page
   both call it through `handleNow()` (`receive-now.ts`), which also sends the emails that follow.
+- `src/features/tickets/place.ts`: `place()`, the one way a customer's message becomes a ticket or a reply on one: the customer, the CCs, the files, the
+  receipt and who gets one, and the news for staff. A new way in (the portal, a chat) is one more kind of `Message`, and decides for itself first
+  whether to hold it. A held message goes through `placeHeld()` (`held-messages.ts`). Then send what is left with `sendPlaced()` (`send-placed.ts`).
 - `src/features/tickets/ticket-change.ts`: how a ticket changes. In a transaction, `openForChange()` locks it, `change()` sets its columns and updated
   time, and what that gives writes the history lines (`line()`). A ticket just made has `justMade()`, and deleting and restoring have `writeDeletion()`. No other
   app code writes or reads `ticket_event`. A new kind of line starts in the table's `kind`, and the compiler then asks for the rest,

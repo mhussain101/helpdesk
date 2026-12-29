@@ -9,12 +9,12 @@ import { customer, heldFile, heldMessage, outgoingEmail, type HELD_REASONS, type
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isId, suspendedSender, type SuspendResult } from "@/features/customers/customers";
 import type { FileDeps } from "@/features/files/files";
-import { copyHeldFiles, deleteHeldFiles, heldFiles, recordLeftOut, storingFiles } from "@/features/files/incoming-files";
-import { placeHeldEmail } from "@/features/receiving/receiving";
+import { deleteHeldFiles, heldFiles, storingFiles } from "@/features/files/incoming-files";
+import { emailMessage } from "@/features/receiving/read-email";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { askedPage } from "@/features/tickets/inbox-view";
-import { ticketFromRequest } from "@/features/tickets/tickets";
-import { recordReceipt, type CustomerEmail } from "@/features/customer-email/customer-email";
+import { place, type Message, type Placed } from "@/features/tickets/place";
+import type { CustomerEmail } from "@/features/customer-email/customer-email";
 import { may } from "@/features/workspaces/permissions";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -123,33 +123,25 @@ export async function openHeldMessage(db: WorkspaceDb, by: By, id: string, now =
 }
 
 /**
- * Makes the ticket of a held message that is waiting, with its receipt, which the caller sends (sendAfterResponse): when its
- * sender confirms it, or, with `madeBy`, when that staff member lets it through, which the ticket's history then says.
- * An email (#150) can join the ticket it answers instead, and never gets a receipt.
- * Call it in a transaction that has the message's row locked (lockHeld), so it makes one ticket at most. receipt: refused past
- * the day's limit (#145), or when its sender is a suspended customer, who is emailed nothing (#186). files: where its own are (#198, #199), in storingFiles. news: to email the other staff (sendTicketNews, #154).
+ * Places a held message that is waiting, and marks it with the ticket it became: when its sender confirms it, or, with `by`, when
+ * that staff member lets it through. An email (#150) is handled as if it had never been held, but for its receipt (place).
+ * Call it in a transaction that has the message's row locked (lockHeld), so it makes one ticket at most, in storingFiles.
  */
-export async function ticketFromHeld(
+export async function placeHeld(
   tx: Pick<WorkspaceDb, "select" | "insert" | "update" | "$count" | "execute">,
+  files: FileDeps,
   held: typeof heldMessage.$inferSelect,
-  { files, now, madeBy = null }: { files: FileDeps; now: Date; madeBy?: string | null },
-): Promise<{ ticketId: string; number: number; receipt: CustomerEmail<"receipt"> | null; news: TicketNews }> {
-  if (held.email) {
-    const { id: ticketId, number, messageId, news } = await placeHeldEmail(tx, held.email, now, madeBy);
-    await copyHeldFiles(tx, files, held.id, { ticketId, messageId });
-    await tx.update(heldMessage).set({ ticketId }).where(eq(heldMessage.id, held.id));
-    return { ticketId, number, receipt: null, news };
-  }
-  const { id: ticketId, number, messageId } = await ticketFromRequest(
-    tx,
-    { email: held.senderEmail, name: held.senderName, subject: held.subject, body: held.body },
-    madeBy,
-  );
-  await copyHeldFiles(tx, files, held.id, { ticketId, messageId });
-  await recordLeftOut(tx, messageId, held.leftOut ?? []);
-  await tx.update(heldMessage).set({ ticketId }).where(eq(heldMessage.id, held.id));
-  const receipt = await recordReceipt(tx, ticketId, held.senderEmail, now);
-  return { ticketId, number, receipt, news: { kind: "new_ticket", ticketId, by: madeBy } };
+  { by, now }: { by: string | null; now: Date },
+): Promise<Placed> {
+  const message: Message = held.email
+    ? emailMessage(held.email)
+    : { by: "web_form", email: held.senderEmail, name: held.senderName, subject: held.subject, body: held.body };
+  const leftOut = held.email?.leftOut ?? held.leftOut ?? [];
+  // Staff letting a form request through says nothing of whose address it is; its sender's own link does.
+  const provesAddress = message.by === "email" || by === null;
+  const placed = await place(tx, { ...files, leftOut }, message, { now, held: { id: held.id, by }, provesAddress });
+  await tx.update(heldMessage).set({ ticketId: placed.ticketId }).where(eq(heldMessage.id, held.id));
+  return placed;
 }
 
 /**
@@ -187,7 +179,7 @@ export async function ticketFromHeldMessage(
   return storingFiles(deps, (files) => db.transaction(async (tx) => {
     const found = await lockHeld(tx, withId(id), now);
     if (!found || found.held.ticketId) return { ok: true as const, ticketId: found?.held.ticketId ?? null, receipt: null, news: null };
-    const { ticketId, receipt, news } = await ticketFromHeld(tx, found.held, { files, now, madeBy: by.staffId });
+    const { ticketId, receipt, news } = await placeHeld(tx, files, found.held, { by: by.staffId, now });
     return { ok: true as const, ticketId, receipt, news };
   }));
 }
@@ -218,8 +210,8 @@ export async function deleteHeldMessage(
 
 /**
  * Lifts a customer's suspension (#185) and, with it, lets through everything still held for it, oldest first, as if "Make
- * a ticket" were pressed on each (#186, baseline §1l). tickets: how many messages that was. receipts, news: to send now, as
- * ticketFromHeldMessage's. One who isn't suspended stays as they are.
+ * a ticket" were pressed on each (#186, baseline §1l). placed: what each became, whose receipts and
+ * emails to staff are to be sent now (sendPlaced). One who isn't suspended stays as they are.
  */
 export async function liftSuspension(
   db: WorkspaceDb,
@@ -227,38 +219,30 @@ export async function liftSuspension(
   by: By,
   id: string,
   now = new Date(),
-): Promise<({ ok: true } & LetThrough) | Extract<SuspendResult, { ok: false }>> {
+): Promise<{ ok: true; placed: Placed[] } | Extract<SuspendResult, { ok: false }>> {
   if (!may(by, "delete tickets")) return refused;
   if (!isId(id)) return { ok: false, status: 404 };
   return storingFiles(deps, (files) => db.transaction(async (tx) => {
     const lifted = await tx.update(customer).set({ suspendedAt: null }).where(eq(customer.id, id)).returning({ id: customer.id });
     if (lifted.length === 0) return { ok: false as const, status: 404 as const };
-    return { ok: true as const, ...(await letThroughFrom(tx, files, by, id, now)) };
+    return { ok: true as const, placed: await letThroughFrom(tx, files, by, id, now) };
   }));
 }
-
-/** What lifting a suspension let through. tickets: how many messages. receipts, news: to send now (sendLetThrough). */
-export type LetThrough = { tickets: number; receipts: CustomerEmail<"receipt">[]; news: TicketNews[] };
 
 /**
  * Makes tickets of everything held from this customer for being suspended, oldest first. Call it in the transaction that
  * lifted the suspension, which has the customer locked, in storingFiles.
  */
-export async function letThroughFrom(tx: Parameters<typeof ticketFromHeld>[0], files: FileDeps, by: { staffId: string }, customerId: string, now: Date): Promise<LetThrough> {
+export async function letThroughFrom(tx: Parameters<typeof placeHeld>[0], files: FileDeps, by: { staffId: string }, customerId: string, now: Date): Promise<Placed[]> {
   const waiting = await tx
     .select()
     .from(heldMessage)
     .where(and(eq(heldMessage.suspendedCustomerId, customerId), isNull(heldMessage.ticketId), gt(heldMessage.expiresAt, now)))
     .orderBy(asc(heldMessage.receivedAt), asc(heldMessage.id))
     .for("update");
-  const receipts: CustomerEmail<"receipt">[] = [];
-  const news: TicketNews[] = [];
-  for (const held of waiting) {
-    const made = await ticketFromHeld(tx, held, { files, now, madeBy: by.staffId });
-    if (made.receipt) receipts.push(made.receipt);
-    news.push(made.news);
-  }
-  return { tickets: waiting.length, receipts, news };
+  const placed: Placed[] = [];
+  for (const held of waiting) placed.push(await placeHeld(tx, files, held, { by: by.staffId, now }));
+  return placed;
 }
 
 /**
