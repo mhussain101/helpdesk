@@ -66,7 +66,7 @@ describe("the sample ticket (#90)", () => {
 
   it("takes a reply like any ticket, which sets it Pending", async () => {
     const made = await makeSampleTicket(acme, { ownerId: "u-aisha" });
-    expect(await addMessage(acme, { staffId: "u-aisha" }, made!.id, { kind: "reply", body: "Try the link again.", status: "pending" })).toEqual({ ok: true });
+    expect(await addMessage(acme, { staffId: "u-aisha" }, made!.id, { kind: "reply", body: "Try the link again.", status: "pending" })).toEqual({ ok: true, email: { kind: "reply", refused: "sample" } });
     const open = await getTicket(acme, made!.id);
     expect(open!.status).toBe("pending");
     expect(open!.thread.at(-1)).toMatchObject({ kind: "changed", actorId: "u-aisha", field: "status", from: "new", to: "pending" });

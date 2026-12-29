@@ -13,9 +13,10 @@ import { receiveEmail } from "@/features/receiving/receiving";
 import { addCc } from "@/features/tickets/ccs";
 import { addMessage, changeTicket, createTicket, deleteTicket } from "@/features/tickets/tickets";
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
-import { emailsUsedToday, sendReply } from "@/features/workspace-mail/workspace-mail";
-import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
+import { emailsToday, send } from "@/features/customer-email/customer-email";
+import type { IncomingEmail, Mail } from "@/lib/mailer";
 import { memoryRegionDbs } from "@/test/region-dbs";
+import { emailsAre, testSender, type TestSender } from "@/test/customer-emails";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { sendTicketNews, type TicketNews } from "./staff-mail";
@@ -29,24 +30,8 @@ let regionDb: RegionDb;
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let acme: WorkspaceDb;
-/** The emails the mail service took, and how many more tries it fails. */
-let mails: Mail[];
-let failures: number;
-let tries: number;
-const mailer: Mailer = {
-  async send(mail) {
-    tries += 1;
-    if (failures > 0) {
-      failures -= 1;
-      throw new Error("The mail service is down");
-    }
-    mails.push(mail);
-    return { id: `service-${++taken}` };
-  },
-};
-let taken = 0;
+let by: TestSender;
 
-const acmeWorkspace = { id: "w-acme", name: "Acme", slug: "acme", region: "eu", senderName: null, poweredByOnEmails: true };
 const staff = [
   { id: "u-priya", name: "Priya Shah" },
   { id: "u-sam", name: "Sam Lee" },
@@ -73,9 +58,7 @@ beforeEach(async () => {
   vi.stubEnv("VERCEL_ENV", "production");
   await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
   await main.update(workspaceList).set({ slug: "acme" }).where(eq(workspaceList.id, "w-acme"));
-  mails = [];
-  failures = 0;
-  tries = 0;
+  by = testSender(acme);
   await switchOn("u-priya", "u-sam", "u-aisha");
 });
 afterEach(() => {
@@ -90,9 +73,9 @@ async function switchOn(...ids: string[]) {
 
 /** Sends the news as the actions do, and returns the emails that staff were sent, by address. */
 async function tell(news: TicketNews | null): Promise<Mail[]> {
-  mails = [];
-  if (news) await sendTicketNews({ main, regionDbs, db: acme, workspace: acmeWorkspace, mailer, pause: async () => {} }, news);
-  return mails.sort((a, b) => a.to.localeCompare(b.to));
+  by.mails.length = 0;
+  if (news) await sendTicketNews({ ...by, main, regionDbs }, news);
+  return by.mails.toSorted((a, b) => a.to.localeCompare(b.to));
 }
 const to = (sent: Mail[]) => sent.map((mail) => mail.to);
 
@@ -118,8 +101,8 @@ async function emailIn(values: Partial<IncomingEmail> = {}) {
 const form = { firstName: "Tom", surname: "Baker", email: "tom@example.com", subject: "Where is my parcel", message: "It was due on Monday.", botCheck: "a-token", trap: "" };
 /** Holds a web form request, and returns its link's token. */
 async function requestIn(): Promise<string> {
-  await sendRequest({ regionDb, ip: null, botCheck: async () => "passed", db: acme, workspace: acmeWorkspace, mailer, pause: async () => {} }, form);
-  return mails.at(-1)!.text.match(/token=(\S+)/)![1];
+  await sendRequest({ ...by, regionDb, ip: null, botCheck: async () => "passed" }, form);
+  return by.mails.at(-1)!.text.match(/token=(\S+)/)![1];
 }
 
 /** Ticket #1, typed in by Priya. */
@@ -133,8 +116,8 @@ const assign = (id: string, staffId: string) => changeTicket(acme, priya, id, { 
 /** Priya's reply on the ticket, emailed, which then bounces: the news of it. */
 async function bouncedReply(id: string, status = "pending", deleted = false) {
   const added = await addMessage(acme, priya, id, { kind: "reply", body: "It's on its way.", status });
-  if (!added.ok || !added.email) throw new Error("not emailed");
-  await sendReply({ db: acme, workspace: acmeWorkspace, mailer }, added.email);
+  if (!added.ok || !added.email || added.email.refused) throw new Error("not emailed");
+  await send(by, added.email);
   if (deleted) await deleteTicket(acme, priya, id);
   const [email] = await acme.select().from(outgoingEmail).where(eq(outgoingEmail.id, added.email.id));
   const bounce = () => receiveBounce({ main, workspaces }, { serviceId: email.serviceId!, from: "acme@mail.chatnow.help", failed: [email.to] });
@@ -250,11 +233,11 @@ describe("a reply that couldn't be delivered", () => {
 
   it("names the CCs' addresses that failed, not the customer's (#192)", async () => {
     const id = await typedIn("u-priya");
-    for (const email of ["lee@example.com", "ana@example.com"]) await addCc({ main, db: acme, workspace: acmeWorkspace }, priya, id, email);
+    for (const email of ["lee@example.com", "ana@example.com"]) await addCc({ main, db: acme, workspace: by.workspace }, priya, id, email);
     const added = await addMessage(acme, priya, id, { kind: "reply", body: "It's on its way.", status: "pending" });
-    if (!added.ok || !added.email) throw new Error("not emailed");
-    await sendReply({ db: acme, workspace: acmeWorkspace, mailer }, added.email);
-    const bounced = await receiveBounce({ main, workspaces }, { serviceId: `service-${taken}`, from: "acme@mail.chatnow.help", failed: ["lee@example.com", "ana@example.com"] });
+    if (!added.ok || !added.email || added.email.refused) throw new Error("not emailed");
+    await send(by, added.email);
+    const bounced = await receiveBounce({ main, workspaces }, { serviceId: "service-1", from: "acme@mail.chatnow.help", failed: ["lee@example.com", "ana@example.com"] });
     const [mail] = await tell(bounced!.news);
     expect(mail.text).toContain("couldn't be delivered to lee@example.com and ana@example.com. Check the address is right. The ticket is Open again.");
   });
@@ -272,7 +255,7 @@ describe("a reply that couldn't be delivered", () => {
 
   it("tells nobody about a receipt's bounce", async () => {
     await emailIn();
-    await acme.update(outgoingEmail).set({ state: "sent", serviceId: "receipt-1" });
+    await emailsAre(acme, "sent", { serviceId: "receipt-1" });
     expect(await receiveBounce({ main, workspaces }, { serviceId: "receipt-1", from: "acme@mail.chatnow.help", failed: [] })).toMatchObject({ again: false, news: null });
   });
 });
@@ -295,7 +278,7 @@ describe("every email to staff", () => {
     expect(mail.headers).toEqual({ "Auto-Submitted": "auto-generated" });
     expect(mail.text).not.toContain("Powered by");
     expect(await acme.$count(outgoingEmail)).toBe(before);
-    expect(await emailsUsedToday(acme)).toBe(0);
+    expect(await emailsToday(acme)).toMatchObject({ used: 0 });
   });
 
   it("opens the ticket at the subdomain the workspace has by then", async () => {
@@ -332,13 +315,13 @@ describe("every email to staff", () => {
   it("is tried three times, with one key per person, and one that can't go doesn't stop the rest", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { news } = await emailIn();
-    failures = 2;
+    by.failNext(2);
     const all = await tell(news);
     expect(to(all)).toEqual(everyone);
     expect(new Set(all.map((mail) => mail.idempotencyKey)).size).toBe(3);
-    failures = 3;
-    tries = 0;
+    by.failNext(3);
+    by.tries.length = 0;
     expect(await tell(news)).toHaveLength(2);
-    expect(tries).toBe(5);
+    expect(by.tries).toHaveLength(5);
   });
 });

@@ -144,6 +144,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [ ] #284 The app's access to Amazon, and a look-only role for Claude, come from a template (ADR-0014). *After #283.* *Owner: say yes to AWS's list of changes, and add the role to the CLI profile.*
 - [ ] #285 Amazon's account settings: email only from its own region, the lower price, and the locks (`email.md`, ADR-0014). *Owner: say yes before they are changed.*
 - [ ] #286 AWS cost alerts: a $10 monthly budget, and tags in cost reports (ADR-0014). *After #283.* *Owner: say yes to AWS's list of changes, and confirm the alerts' email address.*
+- [ ] #304 Everything about emailing customers is in one place in the code; nothing changes for a user (EML-03). *Before #206 and #207, which change what it holds.*
 - [ ] #287 Count each workspace's emails, day by day (EML-01, EML-03, `email.md`).
 - [ ] #292 A script shows each workspace's emails and files together (`email.md`, `files.md`). *After #287, #201.*
 

@@ -10,10 +10,10 @@ import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type Workspac
 import { openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { receiveEmail } from "@/features/receiving/receiving";
 import { addMessage, createTicket, getTicket, workspaceStaff } from "@/features/tickets/tickets";
-import { sendReply, type MailDeps } from "@/features/workspace-mail/workspace-mail";
-import type { Mail } from "@/lib/mailer";
+import { send } from "@/features/customer-email/customer-email";
 import { bytes, CONTENT, realHeic, testFiles, upload } from "@/test/files";
 import { memoryRegionDbs } from "@/test/region-dbs";
+import { testSender } from "@/test/customer-emails";
 import { makeWorkspace } from "@/test/workspaces";
 import { checkUpload, fileLink, type Chosen } from "./files";
 
@@ -100,11 +100,9 @@ describe("a HEIC picture from staff", () => {
     const chosen = await upload(files, "photo.heic", realHeic());
     const result = await addMessage(acme, aisha, id, { kind: "reply", body: "Like this.", status: "pending" }, { files: { ...files, chosen: [chosen] } });
     if (!result.ok || !result.email) throw new Error("no email");
-    const sent: Mail[] = [];
-    const workspace = { id: "w-acme", name: "Acme", slug: "acme", region: "eu", senderName: null, poweredByOnEmails: true };
-    const deps: MailDeps = { db: acme, workspace, files, pause: async () => {}, mailer: { send: async (mail) => ({ id: `service-${sent.push(mail)}` }) } };
-    await sendReply(deps, result.email);
-    const [attachment] = sent[0].attachments!;
+    const by = testSender(acme, { store: files.store });
+    await send(by, result.email);
+    const [attachment] = by.mails[0].attachments!;
     expect(attachment).toMatchObject({ name: "photo.jpg", type: "image/jpeg" });
     expect(isJpeg(Buffer.from(attachment.content))).toBe(true);
     // A link to it opens the JPEG as well.

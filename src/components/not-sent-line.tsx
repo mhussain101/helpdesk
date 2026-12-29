@@ -4,8 +4,8 @@
 // again until that is lifted.
 import { useRef } from "react";
 import { sendReplyAgainAction } from "@/features/tickets/actions";
-import { notSentWords } from "@/features/workspace-mail/delivery-words";
-import type { Delivery } from "@/features/workspace-mail/workspace-mail";
+import { notSentWords } from "@/features/customer-email/delivery-words";
+import type { Delivery } from "@/features/customer-email/customer-email";
 import { alertIcon, crossedEnvelopeIcon, Icon } from "./icon";
 import { useReplyEmail } from "./reply-email";
 import { linkClass } from "./ui";

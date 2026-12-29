@@ -1,17 +1,18 @@
 import "server-only";
 import { randomInt, randomUUID } from "node:crypto";
-import { after } from "next/server";
 import { getMainDb, getRegionDb } from "@/db/client";
-import { countStaffBounce } from "@/features/email-counts/staff-emails";
 import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
 import { googleConfirmationEmail } from "@/features/settings/google-confirmation";
 import { latestForwardingTest } from "@/features/settings/support-addresses";
-import { builtInAddress, sendReceipt } from "@/features/workspace-mail/workspace-mail";
+import { builtInAddress } from "@/features/customer-email/built-in-address";
+import { recordOutcome } from "@/features/customer-email/customer-email";
+import { sendAfterResponse } from "@/features/customer-email/send-afterwards";
+import { workspaceWithAddress } from "@/features/customer-email/sender";
 import { getWorkspaceDirectory } from "@/features/workspaces/directory";
 import { createFileStore } from "@/lib/file-store";
-import { createMailer, type DeliveredEmail, type IncomingEmail, type UndeliveredEmail } from "@/lib/mailer";
-import { bounceLastReply, deliverLastReply, receiveBounce, receiveDelivery, type Bounced } from "./bounces";
-import { lastEmailOf, receiveEmail, workspaceWithAddress, type Received } from "./receiving";
+import type { DeliveredEmail, IncomingEmail, UndeliveredEmail } from "@/lib/mailer";
+import { bounceLastReply, deliverLastReply, receiveUndelivered, type Bounced } from "./bounces";
+import { lastEmailOf, receiveEmail, type Received } from "./receiving";
 
 const deps = async () => ({ main: await getMainDb(), workspaces: await getWorkspaceDirectory() });
 
@@ -24,17 +25,14 @@ function tellOf(bounced: Bounced | null): Bounced | null {
   return bounced;
 }
 
-/** Records that an email of ours couldn't be delivered (#151), as the mail service says. */
-export const receiveBounceNow = async (email: UndeliveredEmail) => tellOf(await receiveBounce(await deps(), email));
-
-/** Counts that an email to staff couldn't be delivered (#287). False when it was none. */
-export const receiveStaffBounceNow = async (email: UndeliveredEmail) => countStaffBounce({ regionDbs: getRegionDb, workspaces: await getWorkspaceDirectory() }, email);
+/** Records that an email of ours couldn't be delivered (#151), whoever it was to, as the mail service says. */
+export const receiveUndeliveredNow = async (email: UndeliveredEmail) => tellOf(await receiveUndelivered({ ...(await deps()), regionDbs: getRegionDb }, email));
 
 /** Bounces the last reply on ticket #number, for this address or the customer's, for the test page (#151). */
 export const bounceLastReplyNow = async (address: string, number: number, failed?: string) => tellOf(await bounceLastReply(await deps(), address, number, failed));
 
 /** Records that an email of ours was delivered (#250), as the mail service says. */
-export const receiveDeliveryNow = async (email: DeliveredEmail) => receiveDelivery(await deps(), email);
+export const receiveDeliveryNow = async (email: DeliveredEmail) => recordOutcome(await deps(), email);
 
 /** Delivers the last reply on ticket #number, for the test page (#250). */
 export const deliverLastReplyNow = async (address: string, number: number) => deliverLastReply(await deps(), address, number);
@@ -43,7 +41,7 @@ export const deliverLastReplyNow = async (address: string, number: number) => de
 export async function receiveNow(email: IncomingEmail): Promise<Received[]> {
   const received = await receiveEmail({ ...(await deps()), regionDbs: getRegionDb, store: createFileStore() }, email);
   for (const { db, workspace, receipt, news } of received) {
-    if (receipt) after(() => sendReceipt({ db, workspace, mailer: createMailer() }, receipt));
+    sendAfterResponse({ db, workspace }, receipt);
     sendNewsAfterwards({ db, workspace }, news);
   }
   return received;

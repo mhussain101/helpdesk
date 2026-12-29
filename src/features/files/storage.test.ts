@@ -10,9 +10,10 @@ import { deleteHeldMessage, openHeldMessage, ticketFromHeldMessage } from "@/fea
 import { receiveEmail } from "@/features/receiving/receiving";
 import { addMessage, createTicket, deleteTicket, eraseDeletedTickets, getTicket, workspaceStaff } from "@/features/tickets/tickets";
 import { confirmRequest, sendRequest, sendUploadedRequest, type RequestDeps } from "@/features/web-form/requests";
-import type { IncomingEmail, Mail } from "@/lib/mailer";
+import type { IncomingEmail } from "@/lib/mailer";
 import { bytes, CONTENT, post, realHeic, testFiles, upload } from "@/test/files";
 import { memoryRegionDbs } from "@/test/region-dbs";
+import { testSender } from "@/test/customer-emails";
 import { makeWorkspace } from "@/test/workspaces";
 import { leftOutLine, storageShown } from "./file-rules";
 import type { Chosen } from "./files";
@@ -192,24 +193,20 @@ describe("a customer's files when storage is full", () => {
 
   it("are left out of a web form request, which its sender still confirms, and go from the store", async () => {
     await fill(GB - JPG);
-    const mails: Mail[] = [];
-    const deps: RequestDeps = {
-      regionDb, ip: null, botCheck: async () => "passed", db: acme, files, pause: async () => {},
-      workspace: { name: "Acme", slug: "acme", region: files.workspace.region, senderName: null, poweredByOnEmails: true },
-      mailer: { send: async (mail) => (mails.push(mail), { id: "service-1" }) },
-    };
+    const by = testSender(acme, { store: files.store });
+    const deps: RequestDeps = { ...by, regionDb, ip: null, botCheck: async () => "passed" };
     const request = { firstName: "Tom", surname: "Baker", email: "tom@example.com", subject: "Broken lid", message: "The lid is broken." };
     const begun = await sendRequest(deps, { ...request, botCheck: "a-token", trap: "", files: ["lid.jpg", "box.jpg"].map((name) => ({ name, size: JPG })) });
     if (!("uploads" in begun)) throw new Error("No uploads");
     for (const target of begun.uploads.targets) await post(files, target, bytes(CONTENT.jpg));
     const removed: string[] = [];
     const store = { ...files.store, remove: async (region: string, keys: string[]) => (removed.push(...keys), files.store.remove(region, keys)) };
-    expect(await sendUploadedRequest({ ...deps, files: { ...files, store } }, { ...request, pass: begun.uploads.pass })).toMatchObject({ ok: true });
+    expect(await sendUploadedRequest({ ...deps, store }, { ...request, pass: begun.uploads.pass })).toMatchObject({ ok: true });
 
     const [{ id }] = await acme.select().from(heldMessage);
     expect(await openHeldMessage(acme, priya, id)).toMatchObject({ message: { files: [{ name: "lid.jpg" }], leftOut: [{ name: "box.jpg", reason: "storage" }] } });
     expect(removed.filter((key) => key.includes(`/held/${id}/`))).toHaveLength(1);
-    await confirmRequest(acme, files, mails[0].text.match(/token=(\S+)/)![1]);
+    await confirmRequest(acme, files, by.mails[0].text.match(/token=(\S+)/)![1]);
     expect(await firstMessage(2)).toEqual({ body: "The lid is broken.", files: ["lid.jpg"], leftOut: "Left out: box.jpg (your file storage is full)" });
   });
 });

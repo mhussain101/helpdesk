@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PublicPage } from "@/components/public-page";
 import { Card } from "@/components/ui";
-import { senderNameOf } from "@/features/workspace-mail/workspace-mail";
+import { senderNameOf } from "@/features/customer-email/sender";
 import { publicWorkspace, requirePublicWorkspace } from "@/features/workspaces/public-workspace";
 
 export async function generateMetadata(): Promise<Metadata> {

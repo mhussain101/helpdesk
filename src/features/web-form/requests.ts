@@ -20,15 +20,7 @@ import { HELD_FOR_MS } from "@/features/receiving/receiving";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import { emailInput, emailOf, messageInput, subjectInput } from "@/features/tickets/tickets";
-import {
-  claimConfirmEmail,
-  recordAutomaticEmail,
-  sendConfirmEmail,
-  unsentConfirmEmails,
-  type EmailToSend,
-  type MailDeps,
-} from "@/features/workspace-mail/workspace-mail";
-import { settingsOf } from "@/features/workspaces/workspaces";
+import { lateConfirmEmails, recordAgain, recordConfirm, send, type CustomerEmail, type MailService, type Sender } from "@/features/customer-email/customer-email";
 import { INVALID_PHONE, parsePhone } from "@/lib/phone";
 import type { BotCheck } from "./bot-check";
 import { countSend } from "./ip-limit";
@@ -45,8 +37,8 @@ export type Submission = RequestInput & { botCheck: string; trap: string; files?
 /** files: a line for each thing wrong with them. */
 export type RequestErrors = Partial<Record<keyof RequestInput | "botCheck", string>> & { files?: string[] };
 
-/** files: the workspace's file store, for a request with files. regionDb: of the workspace's data region, for the limit per IP. ip: the sender's, or null if unknown: then that limit doesn't apply. */
-export type RequestDeps = MailDeps & { regionDb: RegionDb; ip: string | null; botCheck: BotCheck };
+/** What sends its confirm email, and keeps its files. regionDb: of the workspace's data region, for the limit per IP. ip: the sender's, or null if unknown: then that limit doesn't apply. */
+export type RequestDeps = Sender & { workspace: { id: string }; regionDb: RegionDb; ip: string | null; botCheck: BotCheck };
 
 const NOT_TICKED = "Tick the box to show you're not a robot";
 const NOT_CHECKED = "We couldn't check you're not a robot. Try again in a moment.";
@@ -119,7 +111,7 @@ export async function sendRequest(deps: RequestDeps, raw: Submission, now = new 
 
   if (chosen.length > 0) {
     try {
-      return { ok: false, uploads: await startFormUploads(fileStoreOf(deps), chosen, now) };
+      return { ok: false, uploads: await startFormUploads(deps, chosen, now) };
     } catch (error) {
       console.error("The file store failed:", deps.workspace.slug, String(error));
       return { ok: false, fieldErrors: { files: [FORM_FILES_NOT_UPLOADED] } };
@@ -138,15 +130,14 @@ export async function sendRequest(deps: RequestDeps, raw: Submission, now = new 
 export async function sendUploadedRequest(deps: RequestDeps, raw: RequestInput & { pass: string }, now = new Date()): Promise<SendResult> {
   const fields = checkFields(raw);
   if (!fields.ok) return fields;
-  const files = fileStoreOf(deps);
-  const pass = openPass(files, raw.pass, now);
+  const pass = openPass(deps, raw.pass, now);
   if (!pass) return { ok: false, fieldErrors: { files: [FORM_FILES_NOT_UPLOADED] } };
   const sentAlready: SendResult = { ok: true, email: fields.request.senderEmail, delayed: false };
   if ((await deps.db.$count(heldMessage, eq(heldMessage.id, pass.heldId))) > 0) return sentAlready;
 
   const token = newToken();
   let held: HeldRequest | null = null;
-  const result = await keepFormFiles(files, pass, async (kept) => {
+  const result = await keepFormFiles(deps, pass, async (kept) => {
     held = await holdRequest(deps.db, fields.request, { id: pass.heldId, token, kept }, now);
     return held?.kept ?? null;
   });
@@ -154,13 +145,8 @@ export async function sendUploadedRequest(deps: RequestDeps, raw: RequestInput &
   return emailLink(deps, fields.request, held, token);
 }
 
-function fileStoreOf({ files }: RequestDeps): FileDeps {
-  if (!files) throw new Error("A request with files needs the file store.");
-  return files;
-}
-
-/** confirm: the email to send its sender, or null when none goes. kept: which of its files are held with it. */
-type HeldRequest = { confirm: EmailToSend | null; kept: KeptFile[] };
+/** confirm: the email to send its sender, or why none goes. kept: which of its files are held with it. */
+type HeldRequest = { confirm: CustomerEmail<"confirm">; kept: KeptFile[] };
 
 /** Saves the request, with those of its files that fit in the workspace's storage (#201). Null when one with this ID is held already. */
 async function holdRequest(db: WorkspaceDb, request: Request, { id, token, kept: sent }: { id: string; token: string; kept: KeptFile[] }, now: Date): Promise<HeldRequest | null> {
@@ -173,19 +159,19 @@ async function holdRequest(db: WorkspaceDb, request: Request, { id, token, kept:
     const held = await tx.insert(heldMessage).values({ id, ...request, receivedAt: now, leftOut: leftOut.length > 0 ? leftOut : null, ...why }).onConflictDoNothing({ target: heldMessage.id }).returning({ id: heldMessage.id });
     if (held.length === 0) return null;
     await recordHeldFiles(tx, id, kept);
-    return { kept, confirm: suspendedCustomerId ? null : await recordAutomaticEmail(tx, { heldMessageId: id, to: request.senderEmail }, now) };
+    return { kept, confirm: await recordConfirm(tx, id, now) };
   });
 }
 
 /** Emails a request that was just held its link, if one goes, and says what its sender sees. */
 async function emailLink(deps: RequestDeps, { senderEmail: email }: Request, held: HeldRequest | null, token: string): Promise<SendResult> {
-  const sent = !held?.confirm || (await sendConfirmEmail(deps, held.confirm, confirmLink(deps.workspace.slug, token)));
+  const sent = !held || held.confirm.refused || (await send(deps, held.confirm, { link: confirmLink(deps.workspace.slug, token) }));
   return { ok: true, email, delayed: !sent };
 }
 
 export type ConfirmResult =
-  /** The request is now ticket #number. email: the sender's address. receipt: to be sent now (sendReceipt), or null past the day's limit. news: to email staff now (sendTicketNews, #154). */
-  | { state: "sent"; number: number; email: string; receipt: EmailToSend | null; news: TicketNews }
+  /** The request is now ticket #number. email: the sender's address. receipt: to be sent now (sendAfterResponse), or refused, as past the day's limit. news: to email staff now (sendTicketNews, #154). */
+  | { state: "sent"; number: number; email: string; receipt: CustomerEmail<"receipt"> | null; news: TicketNews }
   | { state: "already"; number: number }
   /** Its sender was suspended since (#186): it waits in the Held list, which nothing tells them (owner, 27 Dec 2026). */
   | { state: "held"; email: string }
@@ -218,7 +204,7 @@ export async function confirmRequest(db: WorkspaceDb, deps: FileDeps, token: str
       }
       return { state: "held" as const, email: held.senderEmail };
     }
-    const { number, receipt, news } = await ticketFromHeld(tx, held, { files, now, suspended: false });
+    const { number, receipt, news } = await ticketFromHeld(tx, held, { files, now });
     await rememberAddress(tx, held.senderEmail);
     return { state: "sent" as const, number, email: held.senderEmail, receipt, news };
   }));
@@ -278,10 +264,10 @@ const LATE_EMAILS_FOR_MS = 60_000;
 /**
  * The daily job: sends the confirm emails that couldn't go when their request was sent, in every workspace, and returns
  * how many went. Only a link's hash is kept, so each gets a new link, whose 7 days count from now. One that fails again
- * waits for the next day's job, until its request's own 7 days are up.
+ * waits for the next day's job, until its request's own 7 days are up. service: what sends every workspace's emails.
  */
 export async function sendLateConfirmEmails(
-  deps: Pick<MailDeps, "mailer" | "pause"> & { main: MainDb; workspaces: WorkspaceDirectory },
+  deps: { main: MainDb; workspaces: WorkspaceDirectory; service: MailService },
   now = new Date(),
   forMs = LATE_EMAILS_FOR_MS,
 ): Promise<number> {
@@ -296,24 +282,22 @@ export async function sendLateConfirmEmails(
   for (const { id: workspaceId, slug, region } of found) {
     try {
       const db = await deps.workspaces.open(workspaceId);
-      const unsent = await unsentConfirmEmails(db, now);
-      if (unsent.length === 0) continue;
-      const workspace = { ...(await settingsOf(db)), slug, region };
-      for (const late of unsent) {
+      const by = { ...deps.service, db, workspace: { slug, region } };
+      for (const late of await lateConfirmEmails(db, now)) {
         if (performance.now() >= until) {
           console.error("Late confirm emails: out of time; tomorrow's job sends the rest. Sent:", sent);
           return sent;
         }
         const token = newToken();
-        const waiting = and(eq(heldMessage.id, late.heldMessageId), isNull(heldMessage.ticketId));
+        const waiting = and(eq(heldMessage.id, late.confirm), isNull(heldMessage.ticketId));
         const email = await db.transaction(async (tx) => {
           // Locked first, as opening its link does. None: its sender has just opened a first link that did arrive.
           const [held] = await tx.select({ id: heldMessage.id }).from(heldMessage).where(waiting).for("update");
-          const claimed = held ? await claimConfirmEmail(tx, late, now) : null;
-          if (claimed) await tx.update(heldMessage).set({ lateTokenHash: hashOf(token) }).where(waiting);
-          return claimed;
+          const again = held ? await recordAgain(tx, late, now) : null;
+          if (again && !again.refused) await tx.update(heldMessage).set({ lateTokenHash: hashOf(token) }).where(waiting);
+          return again;
         });
-        if (!email || !(await sendConfirmEmail({ ...deps, db, workspace }, email, confirmLink(slug, token)))) continue;
+        if (!email || !(await send(by, email, { link: confirmLink(slug, token) }))) continue;
         await db.update(heldMessage).set({ expiresAt: new Date(now.getTime() + REQUEST_FOR_MS) }).where(waiting);
         sent += 1;
       }

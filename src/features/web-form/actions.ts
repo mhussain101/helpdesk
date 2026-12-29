@@ -5,13 +5,12 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getRegionDb } from "@/db/client";
+import { liveSender } from "@/features/customer-email/send-afterwards";
 import { FORM_FILES_NOT_UPLOADED } from "@/features/files/file-rules";
 import type { FormUploads } from "@/features/files/form-files";
 import { deployment } from "@/features/tenancy/site";
 import { requirePublicWorkspace } from "@/features/workspaces/public-workspace";
 import { requestIp } from "@/lib/auth";
-import { createFileStore } from "@/lib/file-store";
-import { createMailer } from "@/lib/mailer";
 import { createBotCheck } from "./bot-check";
 import { REQUEST_COOKIE, type SentRequest } from "./request-cookie";
 import { saveRequestPhone, sendRequest, sendUploadedRequest, type RequestErrors, type RequestInput } from "./requests";
@@ -51,13 +50,11 @@ export async function sendRequestAction(prev: RequestState, formData: FormData):
     message: field("message"),
   };
   const deps = {
-    db,
+    ...liveSender({ db, workspace }),
     workspace,
-    mailer: createMailer(),
     regionDb: await getRegionDb(workspace.region),
     ip: requestIp(await headers()),
     botCheck: createBotCheck(),
-    files: { store: createFileStore(), workspace },
   };
   const botCheck = field("botCheck");
   const pass = field("pass");

@@ -70,8 +70,7 @@ import {
   type ThreadEntry,
   type ThreadMessage,
 } from "@/features/tickets/tickets";
-import { DAILY_EMAIL_LIMIT } from "@/features/workspace-mail/daily-limit";
-import { emailsUsedToday } from "@/features/workspace-mail/workspace-mail";
+import { emailsToday } from "@/features/customer-email/customer-email";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import { isOwner } from "@/features/workspaces/workspaces";
 import { fullPhone } from "@/lib/phone";
@@ -121,14 +120,14 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
   const staffByName = workspaceStaff(db);
   // Straight after onboarding a cookie names the sample ticket to reply to (#90); the sheet takes it as it opens.
   const sampleAsked = id !== undefined || openCustomer || message ? undefined : (await cookies()).get(SAMPLE_SHEET_COOKIE)?.value;
-  const [{ account, details }, staff, list, results, others, sample, emailsUsed, canStay, ask, support] = await Promise.all([
+  const [{ account, details }, staff, list, results, others, sample, emails, canStay, ask, support] = await Promise.all([
     frameAccount(inWorkspace),
     staffByName,
     held ? null : staffByName.then((all) => inboxList(db, all, asked)),
     query ? search(db, query) : null,
     open ? otherTickets(db, open) : [],
     sampleAsked ? sampleToReply(db, sampleAsked) : null,
-    open ? emailsUsedToday(db) : 0,
+    open ? emailsToday(db) : null,
     open ? getMainDb().then((main) => canStayAsCc(db, { main, workspace }, open, open.customer)) : false,
     open ? detailsAsk(db, open.customer.id, timezone) : null,
     open ? supportAddressesOf(db) : null,
@@ -260,7 +259,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
         ) : openCustomer ? (
           <CustomerPage customer={openCustomer} inWorkspace={inWorkspace} staff={staff} back={{ label: "Back to inbox", href: inboxHref(view) }} />
         ) : open && panel ? (
-          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} emailsLeft={Math.max(0, DAILY_EMAIL_LIMIT - emailsUsed)} severalAddresses={support !== null && support.size > 1} maySpam={isOwner(you) && canBeSpam(open, open.customer)} back={backToInbox} ticketHref={(ticketId) => listHref({}, ticketId)} />
+          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} emailsLeft={emails ? Math.max(0, emails.limit - emails.used) : 0} severalAddresses={support !== null && support.size > 1} maySpam={isOwner(you) && canBeSpam(open, open.customer)} back={backToInbox} ticketHref={(ticketId) => listHref({}, ticketId)} />
         ) : (
           <EmptyState title={held && !deleted ? "No message open." : "No ticket open."}>Choose one from the list.</EmptyState>
         )}

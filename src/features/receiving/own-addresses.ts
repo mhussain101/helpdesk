@@ -4,7 +4,7 @@ import type { MainDb } from "@/db/client";
 import { supportAddress, user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { helpdeskAt } from "@/features/tenancy/old-subdomains";
-import { subdomainOfAddress } from "@/features/workspace-mail/workspace-mail";
+import { subdomainOfAddress } from "@/features/customer-email/built-in-address";
 
 /** Whether an address (in lower case) is this workspace's built-in one, or that of a subdomain it left (#152). */
 export async function isBuiltInAddress(main: MainDb, { slug, region }: { slug: string; region: string }, address: string, now = new Date()): Promise<boolean> {

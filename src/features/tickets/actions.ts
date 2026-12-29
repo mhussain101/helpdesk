@@ -1,16 +1,14 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { after } from "next/server";
 import type { Chosen, FileDeps, FileRefusal, FilesToAttach } from "@/features/files/files";
 import { sendLetThrough } from "@/features/held-messages/send-let-through";
 import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
-import { claimReplyAgain, sendReply, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
+import { recordAgain } from "@/features/customer-email/customer-email";
+import { sendAfterResponse } from "@/features/customer-email/send-afterwards";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
-import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
 import { getMainDb } from "@/db/client";
 import { createFileStore } from "@/lib/file-store";
-import { createMailer } from "@/lib/mailer";
 import { addCc, removeCc } from "./ccs";
 import { newTicketValues } from "./new-ticket-values";
 import {
@@ -167,7 +165,7 @@ export async function addMessageAction(id: string, input: NewMessage, chosen: Ch
     if ("status" in result) throw new Error(`Bad request (${result.status}): that message can't be added to ticket ${id}.`);
     return { error: result.error };
   }
-  if (result.email) sendAfterwards(inWorkspace, result.email);
+  sendAfterResponse(inWorkspace, result.email ?? null);
   refresh();
   return {};
 }
@@ -179,14 +177,8 @@ export async function addMessageAction(id: string, input: NewMessage, chosen: Ch
  */
 export async function sendReplyAgainAction(messageId: string): Promise<void> {
   const inWorkspace = await requireWorkspace();
-  const email = await claimReplyAgain(inWorkspace.db, String(messageId));
-  if (email) sendAfterwards(inWorkspace, email);
+  sendAfterResponse(inWorkspace, await recordAgain(inWorkspace.db, { reply: String(messageId) }));
   refresh();
-}
-
-/** Sends a reply's email once the response has gone. If this never finishes, the line says "Not sent" within a minute. */
-function sendAfterwards({ db, workspace }: StaffInWorkspace, email: EmailToSend) {
-  after(async () => sendReply({ db, workspace, mailer: createMailer(), files: { store: createFileStore(), workspace } }, email));
 }
 
 /**

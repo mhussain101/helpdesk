@@ -11,7 +11,7 @@ import { ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { receiveEmail } from "@/features/receiving/receiving";
 import { addCc, removeCc } from "@/features/tickets/ccs";
 import { getTicket } from "@/features/tickets/tickets";
-import { emailsUsedToday } from "@/features/workspace-mail/workspace-mail";
+import { emailsToday } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
 import { testFiles } from "@/test/files";
 import { memoryRegionDbs } from "@/test/region-dbs";
@@ -193,7 +193,7 @@ describe("the test email", () => {
     expect(mails[0]).toMatchObject({ to: "support@acme.com", region: "uk", subject: "ChatNow forwarding test" });
     expect(mails[0].from).toBeUndefined();
     expect(mails[0].text).toMatch(/^This is a test email from ChatNow to check that support@acme\.com forwards to your helpdesk\. You don't need to do anything\.\n\nTest code: [0-9a-f]{32}$/);
-    expect(await emailsUsedToday(acmeDb, noon)).toBe(0);
+    expect(await emailsToday(acmeDb, noon)).toMatchObject({ used: 0 });
   });
 
   it("is watched for 2 minutes, then didn't arrive", async () => {

@@ -10,7 +10,8 @@ import { customerName } from "@/features/customers/customers";
 import { countStaffEmail } from "@/features/email-counts/staff-emails";
 import { filesLine } from "@/features/files/file-rules";
 import { workspaceLink } from "@/features/tenancy/links";
-import { emailBody, handOver, oneLine, type MailDeps, type Part } from "@/features/workspace-mail/workspace-mail";
+import { emailBody, oneLine, type Part } from "@/lib/email-body";
+import { handOver, type HandOverDeps } from "@/lib/hand-over";
 
 /** Something that happened on a ticket that staff may want to know. by: the staff member who did it, who isn't told, or null. */
 export type TicketNews = { ticketId: string } & (
@@ -22,7 +23,7 @@ export type TicketNews = { ticketId: string } & (
 );
 
 /** main: the main database, which knows the workspace's subdomain now. regionDbs: for counting them (#287). workspace.region: its data region, where these are sent from (#188), as they carry what a customer wrote. */
-type StaffMailDeps = Pick<MailDeps, "mailer" | "pause"> & { main: MainDb; regionDbs: RegionDbs; db: WorkspaceDb; workspace: { id: string; region: string } };
+type StaffMailDeps = HandOverDeps & { main: MainDb; regionDbs: RegionDbs; db: WorkspaceDb; workspace: { id: string; region: string } };
 
 const LAST_LINE = "You can't answer by replying to this email. To stop these emails, open Your details.";
 

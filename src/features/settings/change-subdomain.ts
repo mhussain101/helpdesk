@@ -15,7 +15,8 @@ import { checkAddress, TAKEN } from "@/features/auth/workspace-address";
 import { countStaffEmail } from "@/features/email-counts/staff-emails";
 import { subdomainChangesSince } from "@/features/tenancy/old-subdomains";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
-import { builtInAddress, escapeHtml } from "@/features/workspace-mail/workspace-mail";
+import { builtInAddress } from "@/features/customer-email/built-in-address";
+import { escapeHtml } from "@/lib/email-body";
 import { isOwner, type StaffInWorkspace } from "@/features/workspaces/workspaces";
 import type { Mailer } from "@/lib/mailer";
 

@@ -1,7 +1,7 @@
 // The CCs of a ticket (#192, TKT-05, baseline §1k, §1l; "CC" in CONTEXT.md): an email adds the people it copies in (#193), and
 // a staff member adds and removes them above the reply box. Each change is saved at once, with a line in the ticket's history, whether or not a reply follows. Who a
-// reply then goes to is src/features/workspace-mail's to say.
-import { and, eq, inArray, or, sql } from "drizzle-orm";
+// reply then goes to is src/features/customer-email's to say.
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import type { MainDb } from "@/db/client";
 import { CCS_MAX, customer, ticket, ticketCc, ticketEvent } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
@@ -21,6 +21,18 @@ export type AddCcResult =
   | Refusal;
 
 type Tx = Pick<WorkspaceDb, "select" | "insert" | "update" | "delete" | "$count">;
+
+/** Someone copied on a ticket (#192). suspended: they are now, so they are emailed nothing. */
+export type Cc = { id: string; name: string | null; email: string; suspended: boolean };
+
+/** The people copied on a ticket, in the order they were added. */
+export const ticketCcs = (db: Pick<WorkspaceDb, "select">, ticketId: string): Promise<Cc[]> =>
+  db
+    .select({ id: customer.id, name: customer.name, email: customer.email, suspended: sql<boolean>`${customer.suspendedAt} is not null` })
+    .from(ticketCc)
+    .innerJoin(customer, eq(ticketCc.customerId, customer.id))
+    .where(eq(ticketCc.ticketId, ticketId))
+    .orderBy(asc(ticketCc.seq));
 
 /** The ticket, locked until the transaction ends, so changes to its CCs take turns; or why it can't be changed. */
 async function lockTicket(tx: Tx, id: string) {

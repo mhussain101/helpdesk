@@ -4,7 +4,9 @@ import { getRegionDb } from "@/db/client";
 import { bounceSignUpEmails } from "@/features/auth/bounced-email";
 import { HELD_REASON_LABELS } from "@/features/held-messages/held-messages";
 import { bounceLastReplyNow, confirmGoogleNow, deliverLastReplyNow, forwardTestNow, lastEmailNow, receiveNow } from "@/features/receiving/receive-now";
-import { builtInAddress, escapeHtml } from "@/features/workspace-mail/workspace-mail";
+import { builtInAddress } from "@/features/customer-email/built-in-address";
+import type { Refusal } from "@/features/customer-email/customer-email";
+import { escapeHtml } from "@/lib/email-body";
 import { automaticKind } from "@/lib/automatic-mail";
 import { parseSender } from "@/lib/email-address";
 import type { Verdict } from "@/lib/mailer";
@@ -24,6 +26,14 @@ type Fields = { from: string; to: string; cc: string; subject: string; message: 
 
 /** The other forms': a workspace's address, the ticket whose last reply is delivered, or bounces, and who it bounces for (#192), or the support address whose test is forwarded (#203), or that Google is to forward (#204). */
 type OutcomeFields = { deliverAddress: string; deliverTicket: string; bounceAddress: string; bounceTicket: string; bounceFor: string; signUpEmail: string; forwardAddress: string; forwardFrom: string; googleAddress: string; googleFrom: string };
+
+/** Why a new ticket's customer gets no receipt. A suspended one's email is held, so it makes no ticket. */
+const NO_RECEIPT: Record<Refusal, string> = {
+  limit: "No receipt: today's limit is used up.",
+  sample: "No receipt: the sample customer is never emailed.",
+  suspended: "No receipt: its customer is suspended.",
+  nothing: "No receipt.",
+};
 
 /** The kinds of email it can send (#150), each with what marks a real one: a header, or the mail service's verdict (#189). */
 const KINDS: { value: string; label: string; headers?: Record<string, string>; verdict?: Verdict }[] = [
@@ -165,7 +175,7 @@ export async function POST(request: Request) {
       ? `Ticket #${number} in ${workspace.name} was already made from this email. Nothing new was made or sent.`
       : joined
         ? `Reply added to ticket #${number} in ${workspace.name}. A reply gets no receipt.`
-        : `Ticket #${number} made in ${workspace.name}. ${receipt ? "Its receipt is being sent." : "No receipt: today's limit is used up."}`;
+        : `Ticket #${number} made in ${workspace.name}. ${receipt?.refused ? NO_RECEIPT[receipt.refused] : "Its receipt is being sent."}`;
   });
   return page(fields, outcomes.length > 0 ? outcomes : ["Dropped: no workspace has that address, or From has no email address. Nothing was made or sent."]);
 }

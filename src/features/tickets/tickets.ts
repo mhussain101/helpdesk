@@ -30,7 +30,8 @@ import { attachFiles, deleteFilesOf, filesOn, recordFiles, type FileDeps, type F
 import { STORAGE_FULL } from "@/features/files/file-rules";
 import { whatFits } from "@/features/files/storage";
 import { isOwnAddress, isStaffAddress, supportAddressesOf } from "@/features/receiving/own-addresses";
-import { recordReplyEmail, replyDeliveries, ticketCcs, type Cc, type Delivery, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
+import { ticketCcs, type Cc } from "./ccs";
+import { recordReply, replyDeliveries, type CustomerEmail, type Delivery } from "@/features/customer-email/customer-email";
 import { askedPage, inboxView, type InboxSort, type TicketsView } from "./inbox-view";
 import { statusChoices, type TicketPriority, type TicketStatus } from "./labels";
 
@@ -585,8 +586,8 @@ export async function changeCustomer(db: WorkspaceDb, by: { staffId: string }, i
 export type NewMessage = { kind: "reply"; body: string; status: string } | { kind: "note"; body: string };
 
 export type AddMessageResult =
-  /** email: a public reply's, saved with it and now to be sent (sendReply). None for a note, or the sample or a suspended customer. */
-  | { ok: true; email?: EmailToSend }
+  /** email: a public reply's, saved with it and now to be sent, or why it won't be. None for a note. */
+  | { ok: true; email?: CustomerEmail<"reply"> }
   /** Files that can't be attached (#195): nothing is saved. */
   | { ok: false; fileErrors: FileRefusal[] }
   /** Refused in place: the text, or because the ticket was deleted meanwhile, so what was typed is kept. */
@@ -639,15 +640,7 @@ export async function addMessage(
       .values({ ticketId: id, kind: input.kind, addedBy: by.staffId, body: body.data, createdAt })
       .returning({ id: message.id });
     await recordFiles(tx, { ticketId: id, messageId: added.id }, kept);
-    let email: EmailToSend | null = null;
-    if (input.kind === "reply") {
-      // Read after the lock, not joined to it: a join finds nothing if the ticket's customer changed while this waited.
-      const [{ to, suspendedAt }] = await tx
-        .select({ to: customer.email, suspendedAt: customer.suspendedAt })
-        .from(customer)
-        .where(eq(customer.id, current.customerId));
-      email = await recordReplyEmail(tx, { ticketId: id, messageId: added.id, to, suspended: suspendedAt !== null }, now);
-    }
+    const email = input.kind === "reply" ? await recordReply(tx, added.id, now) : null;
     if (status !== current.status) {
       await tx.insert(ticketEvent).values({
         ticketId: id,
@@ -977,7 +970,7 @@ export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): 
   const [messages, events, deliveries, ccs, files] = await Promise.all([
     db.select().from(message).where(eq(message.ticketId, id)).orderBy(asc(message.createdAt), asc(message.id)),
     db.select().from(ticketEvent).where(eq(ticketEvent.ticketId, id)).orderBy(asc(ticketEvent.createdAt), asc(ticketEvent.seq)),
-    replyDeliveries(db, { ticketId: id, customerEmail: found.customer.email }, now),
+    replyDeliveries(db, id, now),
     ticketCcs(db, id),
     filesOn(db, id),
   ]);

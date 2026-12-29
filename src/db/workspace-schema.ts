@@ -499,7 +499,7 @@ export const outgoingEmail = pgTable(
     /** When it was last set to be sent, such as by Send reply or Send again: the day a reply counts towards (#143). */
     attemptedAt: timestamp("attempted_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
-    /** When its state last changed: "sending" for over a minute counts as failed (workspace-mail.ts). */
+    /** When its state last changed: "sending" for over a minute counts as failed (src/features/customer-email). */
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
   },
   (t) => [
