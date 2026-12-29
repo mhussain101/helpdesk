@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Inbox · ChatNow" };
 type Params = Promise<{ id: string }>;
 
 // An open held message (#147), beside the Held list. One that became a ticket since opens the ticket, and one that is
-// gone the list; anyone but the owner sees the not-found page.
+// gone the list; anyone who may not see the list gets the not-found page.
 export default function HeldMessagePage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   return (
     <Suspense fallback={<p className="p-8 text-muted">Loading this message…</p>}>

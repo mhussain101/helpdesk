@@ -8,7 +8,7 @@ import { isId } from "@/features/customers/customers";
 import type { FileDeps } from "@/features/files/files";
 import { storingFiles } from "@/features/files/incoming-files";
 import { letThroughFrom, type LetThrough } from "@/features/held-messages/held-messages";
-import { isOwner } from "@/features/workspaces/workspaces";
+import { may } from "@/features/workspaces/permissions";
 import { canBeSpam, setDeletedIn, suspendedWith, type DeleteResult } from "./tickets";
 
 type By = { staffId: string; role: string };
@@ -33,7 +33,7 @@ function checkStillTheirs(changed: { customerId: string }, sender: { id: string 
  * customer too. 400: the sample ticket, or the sample customer's (canBeSpam). 403, 404: as deleteTicket.
  */
 export async function markAsSpam(db: WorkspaceDb, by: By, id: string): Promise<{ ok: true } | Refused | { ok: false; status: 400 }> {
-  if (!isOwner(by)) return { ok: false, status: 403 };
+  if (!may(by, "delete tickets")) return { ok: false, status: 403 };
   if (!isId(id)) return { ok: false, status: 404 };
   return db.transaction(async (tx) => {
     const locked = await lockCustomerOf(tx, id);
@@ -66,7 +66,7 @@ export async function undoDelete(
   id: string,
   now = new Date(),
 ): Promise<({ ok: true } & Pick<LetThrough, "receipts" | "news">) | Refused> {
-  if (!isOwner(by)) return { ok: false, status: 403 };
+  if (!may(by, "delete tickets")) return { ok: false, status: 403 };
   if (!isId(id)) return { ok: false, status: 404 };
   return storingFiles(deps, (files) => db.transaction(async (tx) => {
     const locked = await lockCustomerOf(tx, id);
