@@ -13,6 +13,9 @@ while that version was already live.
   merges only. CI's `hold` and `release` jobs and the `batch-closed` label are gone.
 - **A skipped `checks` never counts.** GitHub treats a skipped check as passed, and drafts skip CI. So on a draft the check has
   another name, and on a cancelled run it fails instead of being skipped.
+- **A suite the batch automation starts says its result as a commit status too**, also called `checks`. GitHub counts no check from
+  a run started by `workflow_dispatch`, and holds a PR's own run until a person approves it when the automation opened the PR. So
+  two fixes that passed (29 Dec 2026) were refused. The status comes from the same job as the check, and says a failure too.
 - **The owner still merges the batch**, after testing its preview (ADR 0013). GitHub refuses the merge until `checks` passes.
 - **Vercel waits too.** Its Deployment Checks hold each new version until `checks` passes on `main`. After a batch that takes about
   a minute, as the suite already passed on the same files ([ADR 0011](0011-ci-in-parallel.md)).
