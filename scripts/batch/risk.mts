@@ -27,6 +27,18 @@ const paths: [reason: string, path: RegExp][] = [
   ["CI and automation", /^(CLAUDE|AGENTS)\.md$|^docs\/(HOW-WE-WORK|agents\/(batches|aws))\.md$/],
 ];
 
+/**
+ * What the daily job (src/features/auth/daily-cleanup.ts) runs to delete for good, and how long things are kept first. They
+ * sit in files that change often for other reasons, so only a change to these is high.
+ */
+export const CLEAN_UP = [
+  "eraseDeletedTickets", "deleteFilesOf", "goneIfDeletedBy", "DELETED_DAYS",
+  "deleteExpiredHeldMessages", "deleteHeldFiles", "HELD_FOR_MS", "REQUEST_FOR_MS",
+  "forgetOldForwardingTests", "TESTS_KEPT_MS",
+  "releaseOldSubdomains", "endedBy", "OLD_SUBDOMAIN_MS",
+];
+const cleanUp = new RegExp(`\\b(${CLEAN_UP.join("|")})\\b`);
+
 const isMigration = (path: string) => /^drizzle[^/]*\/.*\.sql$/.test(path);
 /** A feature's own test, which is low wherever it sits. */
 const isTest = (path: string) => /^src\/.*\.test\.tsx?$/.test(path) && !/^src\/(test\/|db\/migration-safety\.)/.test(path);
@@ -49,6 +61,7 @@ export function riskOf(files: ChangedFile[]): { level: Risk; reasons: string[] }
     if (file.path === "package.json" && !onlyUpdates(patch)) note("Dependencies", file.path);
     // Packages that change without package.json saying so, or that come from somewhere else.
     if (file.path === "package-lock.json" && (!files.some(({ path }) => path === "package.json") || elsewhere(patch))) note("Dependencies", file.path);
+    if (file.path.startsWith("src/") && changesCleanUp(patch)) note("Automatic clean-up", file.path);
     // A page or action that no longer asks whose workspace it is.
     if (file.path.startsWith("src/") && /^-.*\brequire(Public)?Workspace\(/m.test(patch)) note("Workspace separation", file.path);
   }
@@ -60,6 +73,20 @@ export function riskOf(files: ChangedFile[]): { level: Risk; reasons: string[] }
 }
 
 const linesOf = (patch: string, sign: "+" | "-") => patch.split("\n").filter((line) => line.startsWith(sign)).map((line) => line.slice(1));
+
+/** Whether a changed line names something in CLEAN_UP, or is inside a function that is one. */
+function changesCleanUp(patch: string): boolean {
+  let inside = false;
+  for (const line of patch.split("\n")) {
+    // After the numbers, git names the function the lines are in.
+    const hunk = line.match(/^@@ .*? @@ ?(.*)$/);
+    const code = hunk ? hunk[1] : line.slice(1);
+    if (/^(export|async|function|const|let|class|type|interface)\b/.test(code)) inside = cleanUp.test(code.split(/[=(]/)[0]);
+    if (!hunk && /^[+-]/.test(line) && (inside || cleanUp.test(code))) return true;
+    if (/^\}/.test(code)) inside = false;
+  }
+  return false;
+}
 
 /**
  * Whether a migration leaves the data there is alone: it adds tables with their constraints and indexes, columns that may be

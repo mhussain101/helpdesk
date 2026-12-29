@@ -1,5 +1,8 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { type ChangedFile, riskOf } from "./risk.mts";
+import { type ChangedFile, CLEAN_UP, riskOf } from "./risk.mts";
 
 const changed = (path: string, patch = "@@ -1 +1 @@\n-a\n+b"): ChangedFile => ({ path, patch, changes: 2 });
 
@@ -129,6 +132,35 @@ describe("riskOf", () => {
     expect(riskOf([lock("registry.npmjs.org")]).reasons).toEqual(["Dependencies: package-lock.json"]);
     expect(riskOf([update, lock("registry.npmjs.org.example.com")]).reasons).toEqual(["Dependencies: package-lock.json"]);
     expect(riskOf([update, { path: "package-lock.json", changes: 9000 }]).level).toBe("high");
+  });
+
+  describe("what the daily job deletes, wherever its code is", () => {
+    const file = "src/features/tickets/tickets.ts";
+    const high = [`Automatic clean-up: ${file}`];
+
+    it.each([
+      ["a line inside, named by the hunk's own header", "@@ -746,3 +746,3 @@ export async function eraseDeletedTickets(db: WorkspaceDb): Promise<number> {\n       a();\n-      if (!over) return;\n+      b();"],
+      ["a line inside, below its first line", "@@ -738,4 +738,4 @@ const other = 1;\n \n export async function eraseDeletedTickets(\n   db: WorkspaceDb,\n ): Promise<number> {\n-  const isOver = a;\n+  const isOver = b;"],
+      ["its time limit", "@@ -660 +660 @@ const other = 1;\n-const DELETED_DAYS = 30;\n+const DELETED_DAYS = 3;"],
+    ])("calls a change to it high: %s", (_, patch) => {
+      expect(riskOf([changed(file, patch)]).reasons).toEqual(high);
+    });
+
+    it("calls a change beside it low", () => {
+      const after = "@@ -758,5 +758,5 @@ export async function eraseDeletedTickets(db: WorkspaceDb): Promise<number> {\n   return erased;\n }\n \n-const a = 1;\n+const a = 2;";
+      const uses = "@@ -868,3 +868,3 @@ export async function listTickets(db: WorkspaceDb) {\n     ? gt(ticket.deletedAt, goneIfDeletedBy(now))\n-    : a;\n+    : b;";
+      expect(riskOf([changed(file, after), changed(file, uses)])).toEqual({ level: "low", reasons: [] });
+    });
+
+    it("knows every function the daily job takes from elsewhere, and names only what exists", () => {
+      const root = path.join(import.meta.dirname, "../..");
+      const job = readFileSync(path.join(root, "src/features/auth/daily-cleanup.ts"), "utf8");
+      const taken = [...job.matchAll(/^import \{([^}]+)\} from "@\/features\//gm)].flatMap(([, names]) => names.split(",").map((name) => name.trim()).filter(Boolean));
+      expect(taken).toContain("eraseDeletedTickets");
+      expect(CLEAN_UP).toEqual(expect.arrayContaining(taken));
+      const defined = execFileSync("git", ["grep", "-howE", `(function|const) (${CLEAN_UP.join("|")})`, "--", "src/features"], { cwd: root, encoding: "utf8" });
+      expect(new Set(defined.trim().split("\n").map((line) => line.split(" ")[1]))).toEqual(new Set(CLEAN_UP));
+    });
   });
 
   it("looks at where a moved file came from", () => {
