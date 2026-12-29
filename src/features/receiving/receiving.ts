@@ -12,6 +12,7 @@ import type { MainDb, RegionDbs } from "@/db/client";
 import { customer, heldMessage, message, outgoingEmail, ticket, type HELD_REASONS, type HeldEmail, type LeftOut } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { NAME_MAX, rememberAddress, suspendedSender } from "@/features/customers/customers";
+import { countEmails } from "@/features/email-counts/email-counts";
 import { asJpegs } from "@/features/files/heic-pictures";
 import { recordLeftOut, sortIncoming, storeFiles, storeHeldFiles, storingFiles, type NewFile } from "@/features/files/incoming-files";
 import type { FileDeps } from "@/features/files/files";
@@ -96,7 +97,7 @@ export async function receiveEmail(deps: ReceivingDeps & { regionDbs: RegionDbs;
     // One sent to a workspace's old and new address alike (#152) is one email.
     if (!found || received.some(({ workspace }) => workspace.id === found.workspace.id)) continue;
     const { db } = found;
-    if ((await receiveForwardingTest(deps, found, email, now)) || (await receiveGoogleConfirmation(db, email))) continue;
+    if ((await receiveForwardingTest(deps, found, email, now)) || (await receiveGoogleConfirmation(db, email, now))) continue;
     if (!from) continue;
     const support = await supportAddressesOf(db);
     const reason = await reasonOf(deps.main, found, support, email, from, now);
@@ -112,6 +113,7 @@ export async function receiveEmail(deps: ReceivingDeps & { regionDbs: RegionDbs;
     const { kept, leftOut } = sortIncoming(sentFiles);
     const arrived = { ...rest, copied, writtenTo: writtenToOf(email, support) ?? builtInAddress(found.workspace), kept: await asJpegs(kept), leftOut };
     const outcome = await storingFiles({ store: deps.store, workspace: found.workspace }, (files) => take(db, files, arrived, from, reason, now));
+    if (!outcome.again) await countEmails(db, "received", 1, now);
     received.push({ workspace: found.workspace, db, ...outcome });
   }
   return received;

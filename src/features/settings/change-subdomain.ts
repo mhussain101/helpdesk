@@ -12,6 +12,7 @@ import { addressAvailability, addressDomain, isUniqueViolation } from "@/feature
 import { confirmPassword, type ConfirmPasswordDeps } from "@/features/auth/confirm-password";
 import { endWorkspaceSessions } from "@/features/auth/sign-in-audit";
 import { checkAddress, TAKEN } from "@/features/auth/workspace-address";
+import { countEmails } from "@/features/email-counts/email-counts";
 import { subdomainChangesSince } from "@/features/tenancy/old-subdomains";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import { builtInAddress, escapeHtml } from "@/features/workspace-mail/workspace-mail";
@@ -125,6 +126,7 @@ export async function sendSubdomainChanged({ db, mailer }: { db: WorkspaceDb; ma
   for (const { email } of staff) {
     try {
       await mailer.send({ to: email, region: changed.region, ...content });
+      await countEmails(db, "account", 1);
     } catch (error) {
       console.error("Email about a changed subdomain not sent. Workspace:", changed.workspaceId, String(error));
     }

@@ -7,6 +7,7 @@ import type { MainDb } from "@/db/client";
 import { customer, message, outgoingEmail, ticket, ticketFile, user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { customerName } from "@/features/customers/customers";
+import { countEmails } from "@/features/email-counts/email-counts";
 import { filesLine } from "@/features/files/file-rules";
 import { workspaceLink } from "@/features/tenancy/links";
 import { emailBody, handOver, oneLine, type MailDeps, type Part } from "@/features/workspace-mail/workspace-mail";
@@ -62,6 +63,7 @@ export async function sendTicketNews(deps: StaffMailDeps, news: TicketNews): Pro
   for (const { id, email } of staff) {
     try {
       await handOver(deps, { to: email, ...content, idempotencyKey: `staff/${written.key}/${id}` });
+      await countEmails(deps.db, "staff", 1);
     } catch (error) {
       console.error(`Email to staff not sent (${news.kind}). Workspace:`, deps.workspace.id, String(error));
     }

@@ -24,5 +24,7 @@ Read this before changing the database, sign-in, workspaces or files.
 - `src/lib/file-store.ts`: `createFileStore()`, where files on tickets are kept: Amazon's store of the workspace's data region on
   Vercel, `.data/files` locally. `src/features/files/files.ts` has the rules. Tests: `testFiles()` (`src/test/files.ts`).
   `src/lib/heic.ts` makes a JPEG of a HEIC picture, in a thread (`heic-worker.mjs`) that `next.config.ts` adds to each function.
+- `src/features/email-counts/email-counts.ts`: `countEmails()`, called after every email a workspace sends, takes in or has bounce.
+  A new kind of email calls it too, never inside a transaction.
 - `src/features/<area>/`: the logic for a feature, its server actions and its tests, kept together.
   Pages in `src/app` stay thin and call into `src/features`.

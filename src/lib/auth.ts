@@ -9,6 +9,7 @@ import { workspaceLink } from "@/features/tenancy/links";
 import { createLeakedPasswords, fixedLeakedPasswords, LOCAL_LEAKED_PASSWORDS, type LeakedPasswords } from "@/lib/leaked-passwords";
 import { IDLE_SIGN_OUT_SECONDS } from "@/features/auth/session-cookie";
 import { clearWrongPasswords, countWrongPassword, isLocked, LOCKED_CODE } from "@/features/auth/lockout";
+import { countEmails } from "@/features/email-counts/email-counts";
 import { countFailedSignIn, isIpBlocked, TOO_MANY_TRIES_CODE } from "@/features/auth/ip-limit";
 import { closeExpiredSessions, recordFailedSignIn, recordSessionEnd, recordSignIn, type RequestOrigin } from "@/features/auth/sign-in-audit";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -160,6 +161,7 @@ export function createAuth(
           text: `Choose a new password with this link:\n\n${link}\n\nThe link works for 60 minutes, once. If you didn't ask for this, you can ignore this email: your password stays the same.`,
           html: `<p>Choose a new password with this link:</p><p><a href="${link}">Reset your password</a></p><p>The link works for 60 minutes, once. If you didn't ask for this, you can ignore this email: your password stays the same.</p>`,
         });
+        await countEmails(db, "account", 1);
       },
     },
     // Closed to browsers. Password reset goes through features/auth/password-reset, which applies our password rule.

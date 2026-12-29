@@ -3,7 +3,7 @@
 // `npm run db:generate:workspace` and commit the new file in drizzle-workspace/.
 // Imports here carry their .ts extension: scripts/migrate.mts loads this file with plain Node.
 import { sql, type SQL } from "drizzle-orm";
-import { boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { IncomingEmail, Person } from "../lib/mailer.ts";
 
 // Which workspace this database belongs to: exactly one row, written when the database is made. Opening a workspace
@@ -560,4 +560,21 @@ export const ticketEvent = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("ticket_event_ticket_id_idx").on(t.ticketId)],
+);
+
+/** What a day's emails are counted by (#287): those to customers, those to staff, the owner's forwarding tests (#203), and what came in and what couldn't be delivered. */
+export const COUNTED_EMAILS = [...EMAIL_KINDS, "staff", "account", "forwarding_test", "received", "bounced"] as const;
+
+// How many emails the workspace sent, received and had bounce each day (#287, EML-01, EML-03): numbers only, and tied to
+// nothing, so they stay when tickets and emails are deleted. No row: none that day, or from before this was counted.
+export const emailCount = pgTable(
+  "email_count",
+  {
+    /** The day in UTC, as the daily limits have it. */
+    day: date("day").notNull(),
+    kind: text("kind", { enum: COUNTED_EMAILS }).notNull(),
+    /** Each address is one, but an email received is one however many it was to. */
+    emails: integer("emails").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.kind] }), check("email_count_kind", oneOf(t.kind, COUNTED_EMAILS))],
 );

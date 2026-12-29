@@ -6,6 +6,7 @@
 import { and, eq, gt, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
+import { countEmails } from "@/features/email-counts/email-counts";
 import type { Mailer } from "@/lib/mailer";
 
 export const WRONG_PASSWORDS_TO_LOCK = 5;
@@ -54,6 +55,7 @@ export async function countWrongPassword(
     text: `Someone entered the wrong password for your account ${WRONG_PASSWORDS_TO_LOCK} times, so we locked it for ${LOCK_MINUTES} minutes. If this wasn't you, reset your password:\n\n${deps.resetPageLink}`,
     html: `<p>Someone entered the wrong password for your account ${WRONG_PASSWORDS_TO_LOCK} times, so we locked it for ${LOCK_MINUTES} minutes. If this wasn't you, reset your password:</p><p><a href="${deps.resetPageLink}">Reset your password</a></p>`,
   });
+  await countEmails(deps.db, "account", 1);
   return true;
 }
 
