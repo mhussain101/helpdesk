@@ -210,8 +210,8 @@ export async function deleteHeldMessage(
 
 /**
  * Lifts a customer's suspension (#185) and, with it, lets through everything still held for it, oldest first, as if "Make
- * a ticket" were pressed on each (#186, baseline §1l). tickets: how many messages that was. receipts, news: to send now, as
- * ticketFromHeldMessage's. One who isn't suspended stays as they are.
+ * a ticket" were pressed on each (#186, baseline §1l). placed: what each became, whose receipts and
+ * emails to staff are to be sent now (sendPlaced). One who isn't suspended stays as they are.
  */
 export async function liftSuspension(
   db: WorkspaceDb,
@@ -219,38 +219,30 @@ export async function liftSuspension(
   by: By,
   id: string,
   now = new Date(),
-): Promise<({ ok: true } & LetThrough) | Extract<SuspendResult, { ok: false }>> {
+): Promise<{ ok: true; placed: Placed[] } | Extract<SuspendResult, { ok: false }>> {
   if (!may(by, "delete tickets")) return refused;
   if (!isId(id)) return { ok: false, status: 404 };
   return storingFiles(deps, (files) => db.transaction(async (tx) => {
     const lifted = await tx.update(customer).set({ suspendedAt: null }).where(eq(customer.id, id)).returning({ id: customer.id });
     if (lifted.length === 0) return { ok: false as const, status: 404 as const };
-    return { ok: true as const, ...(await letThroughFrom(tx, files, by, id, now)) };
+    return { ok: true as const, placed: await letThroughFrom(tx, files, by, id, now) };
   }));
 }
-
-/** What lifting a suspension let through. tickets: how many messages. receipts, news: to send now (sendLetThrough). */
-export type LetThrough = { tickets: number; receipts: CustomerEmail<"receipt">[]; news: TicketNews[] };
 
 /**
  * Makes tickets of everything held from this customer for being suspended, oldest first. Call it in the transaction that
  * lifted the suspension, which has the customer locked, in storingFiles.
  */
-export async function letThroughFrom(tx: Parameters<typeof placeHeld>[0], files: FileDeps, by: { staffId: string }, customerId: string, now: Date): Promise<LetThrough> {
+export async function letThroughFrom(tx: Parameters<typeof placeHeld>[0], files: FileDeps, by: { staffId: string }, customerId: string, now: Date): Promise<Placed[]> {
   const waiting = await tx
     .select()
     .from(heldMessage)
     .where(and(eq(heldMessage.suspendedCustomerId, customerId), isNull(heldMessage.ticketId), gt(heldMessage.expiresAt, now)))
     .orderBy(asc(heldMessage.receivedAt), asc(heldMessage.id))
     .for("update");
-  const receipts: CustomerEmail<"receipt">[] = [];
-  const news: TicketNews[] = [];
-  for (const held of waiting) {
-    const made = await placeHeld(tx, files, held, { by: by.staffId, now });
-    if (made.receipt) receipts.push(made.receipt);
-    news.push(made.news);
-  }
-  return { tickets: waiting.length, receipts, news };
+  const placed: Placed[] = [];
+  for (const held of waiting) placed.push(await placeHeld(tx, files, held, { by: by.staffId, now }));
+  return placed;
 }
 
 /**

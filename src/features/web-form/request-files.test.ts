@@ -132,7 +132,7 @@ describe("a request with files", () => {
     const [{ customerId }] = await acme.select().from(ticket);
     await suspendCustomer(acme, priya, customerId);
     expect(await send([box], {}, after(MINUTE))).toEqual({ ok: true, email: "tom@example.com", delayed: false });
-    expect(await liftSuspension(acme, files, priya, customerId, after(MINUTE))).toMatchObject({ tickets: 1 });
+    expect(await liftSuspension(acme, files, priya, customerId, after(MINUTE))).toMatchObject({ placed: [{ joined: false }] });
     const second = (await acme.select().from(ticket)).find(({ number }) => number === 2)!;
     const [first] = (await getTicket(acme, second.id))!.thread;
     expect(first).toMatchObject({ files: [{ name: "box.jpg" }] });

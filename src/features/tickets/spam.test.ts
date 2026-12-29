@@ -147,7 +147,7 @@ describe("Undo after marking as spam", () => {
     const { thread: threadBefore, ...before } = (await getTicket(acme, id))!;
     await markAsSpam(acme, priya, id);
 
-    expect(await undoDelete(acme, files, priya, id)).toEqual({ ok: true, receipts: [], news: [] });
+    expect(await undoDelete(acme, files, priya, id)).toEqual({ ok: true, placed: [] });
 
     const { thread, ...after } = (await getTicket(acme, id))!;
     expect(after).toEqual(before);
@@ -168,7 +168,7 @@ describe("Undo after marking as spam", () => {
 
     const undone = await undoDelete(acme, files, priya, id);
 
-    expect(undone).toMatchObject({ ok: true, news: [{ kind: "new_ticket" }, { ticketId: id }] });
+    expect(undone).toMatchObject({ ok: true, placed: [{ joined: false, news: { kind: "new_ticket" } }, { joined: true, ticketId: id }] });
     expect(await subjects()).toEqual(["Cheap watches", "Refund"]);
     expect((await getTicket(acme, id))!.thread.at(-1)).toMatchObject({ kind: "message", body: "About Cheap watches." });
     expect((await heldList(acme, priya, undefined))!.total).toBe(0);
@@ -179,7 +179,7 @@ describe("Undo after marking as spam", () => {
     await suspendCustomer(acme, priya, (await tom()).id);
     await markAsSpam(acme, priya, first.id);
     await email("Refund");
-    expect(await undoDelete(acme, files, priya, first.id)).toEqual({ ok: true, receipts: [], news: [] });
+    expect(await undoDelete(acme, files, priya, first.id)).toEqual({ ok: true, placed: [] });
     expect(await getTicket(acme, first.id)).not.toBeNull();
     expect((await tom()).suspendedAt).not.toBeNull();
     expect((await heldList(acme, priya, undefined))!.total).toBe(1);
@@ -233,7 +233,7 @@ describe("in the same millisecond", () => {
     await markAsSpam(acme, priya, id);
     await email("Refund");
     expect(await deletedTicket(acme, id)).toMatchObject({ spam: true, suspended: null });
-    expect(await undoDelete(acme, files, priya, id)).toEqual({ ok: true, receipts: [], news: [] });
+    expect(await undoDelete(acme, files, priya, id)).toEqual({ ok: true, placed: [] });
     expect((await tom()).suspendedAt).not.toBeNull();
     expect((await heldList(acme, priya, undefined))!.total).toBe(1);
   });

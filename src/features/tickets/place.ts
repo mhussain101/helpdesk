@@ -68,7 +68,7 @@ export type Placed = {
 export async function place(tx: Tx, files: MessageFiles, message: Message, { now, held, provesAddress }: How): Promise<Placed> {
   const letBy = held?.by ?? null;
   const from = message.by === "email" ? message.from : { address: message.email, name: message.name };
-  const { at, ...on } = message.by === "email" ? await joinOrMake(tx, message, letBy, now) : await make(tx, "web_form", from.address, message, letBy);
+  const { at, ...on } = message.by === "email" ? await joinOrMake(tx, message, letBy, now) : await make(tx, message.by, from.address, message, letBy);
 
   await fillName(tx, from.address, from.name);
   if (provesAddress) await rememberAddress(tx, from.address);
@@ -105,11 +105,11 @@ async function joinOrMake(tx: Tx, email: EmailMessage, letBy: string | null, now
   const { from: { address }, mailMessageId, writtenTo, answers } = email;
   const came = { mailMessageId, writtenTo };
   const answered = answers && (await answeredTicket(tx, address, answers.tickets, now));
-  if (!answered) return make(tx, "email", address, email.asTicket, letBy, came);
+  if (!answered) return make(tx, email.by, address, email.asTicket, letBy, came);
   const { id: ticketId, number } = answered;
   const added = answered.joins ? await addCustomerReply(tx, ticketId, { address, body: answers.reply, ...came }) : null;
   if (added) return { ticketId, number, ...added, joined: true };
-  return make(tx, "email", address, answers.asTicket, letBy, came, number);
+  return make(tx, email.by, address, answers.asTicket, letBy, came, number);
 }
 
 /** Makes the ticket. letBy: the staff member who let the message through (#147), who gets the last history line. came: an email's. inReplyTo: the number of the ticket it couldn't join (#149). */

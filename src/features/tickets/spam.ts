@@ -7,8 +7,9 @@ import type { WorkspaceDb } from "@/db/workspaces";
 import { isId } from "@/features/customers/customers";
 import type { FileDeps } from "@/features/files/files";
 import { storingFiles } from "@/features/files/incoming-files";
-import { letThroughFrom, type LetThrough } from "@/features/held-messages/held-messages";
+import { letThroughFrom } from "@/features/held-messages/held-messages";
 import { may } from "@/features/workspaces/permissions";
+import type { Placed } from "./place";
 import { canBeSpam, setDeletedIn, suspendedWith, type DeleteResult } from "./tickets";
 
 type By = { staffId: string; role: string };
@@ -57,7 +58,7 @@ export async function markAsSpam(db: WorkspaceDb, by: By, id: string): Promise<{
 /**
  * Undo, on the bar a deleted ticket shows: restores it, as restoreTicket does, and, when marking it as spam is what
  * suspended its customer, lifts that and lets through what was held from them meanwhile. The ticket is back first, so a
- * held reply to it joins it. receipts, news: to send now (sendLetThrough).
+ * held reply to it joins it. placed: what each became, to send what is left of (sendPlaced).
  */
 export async function undoDelete(
   db: WorkspaceDb,
@@ -65,7 +66,7 @@ export async function undoDelete(
   by: By,
   id: string,
   now = new Date(),
-): Promise<({ ok: true } & Pick<LetThrough, "receipts" | "news">) | Refused> {
+): Promise<{ ok: true; placed: Placed[] } | Refused> {
   if (!may(by, "delete tickets")) return { ok: false, status: 403 };
   if (!isId(id)) return { ok: false, status: 404 };
   return storingFiles(deps, (files) => db.transaction(async (tx) => {
@@ -74,9 +75,8 @@ export async function undoDelete(
     if (!changed) return { ok: false as const, status: 404 as const };
     const { sender } = locked;
     checkStillTheirs(changed, sender);
-    if (!suspendedWith(changed.before, sender.suspendedAt)) return { ok: true as const, receipts: [], news: [] };
+    if (!suspendedWith(changed.before, sender.suspendedAt)) return { ok: true as const, placed: [] };
     await tx.update(customer).set({ suspendedAt: null }).where(eq(customer.id, sender.id));
-    const { receipts, news } = await letThroughFrom(tx, files, by, sender.id, now);
-    return { ok: true as const, receipts, news };
+    return { ok: true as const, placed: await letThroughFrom(tx, files, by, sender.id, now) };
   }));
 }
