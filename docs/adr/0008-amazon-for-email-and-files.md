@@ -7,7 +7,7 @@ Email moves from Resend to Amazon SES, and attachments are stored in Amazon S3, 
 What the check found:
 
 - **Resend keeps its data in the United States**, whatever sending region is chosen. Baseline §1k had said a UK workspace's email was kept in Ireland.
-- **Resend's paid plan is $20 a month and allows 10 own domains.** Amazon SES charges about $0.10 per 1,000 emails each way, has no monthly fee, and allows 10,000 domains at no charge each.
+- **Resend's paid plan is $20 a month and allows 10 own domains.** Amazon SES charges about $0.10 per 1,000 emails each way when paying per email (a new account starts on a plan at $0.16 per 1,000 sent, which #285 leaves), has no monthly fee, and allows 10,000 domains at no charge each.
 - **Vercel's free plan holds 1 GB of files in all**, across every workspace, and locks file storage for 30 days when that is passed. Amazon S3 charges about $0.024 per GB a month, with no monthly fee and nothing that locks.
 - **Cloudflare's storage can't keep files in the UK only**, so it fails the promise to UK workspaces (baseline §1d).
 
