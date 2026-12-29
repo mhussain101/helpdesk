@@ -184,7 +184,7 @@ const noRoom: { ok: false; fileErrors: FileRefusal[] } = { ok: false, fileErrors
  * message came in, if it did, and which of the workspace's addresses that was written to (#203). at: for more lines
  * written with it. Call it in a transaction.
  */
-async function insertTicket(
+export async function insertTicket(
   tx: Writing,
   values: Pick<typeof ticket.$inferSelect, "subject" | "priority" | "customerId" | "assigneeId" | "createdBy" | "source"> & { id?: string },
   body: string,
@@ -208,51 +208,6 @@ async function insertTicket(
   const at = justMade(tx, made.id);
   await at.line({ kind: "created", by: values.source !== "staff" ? { customerId } : createdBy ? { staffId: createdBy } : null });
   return { id: made.id, number, messageId: first.id, at };
-}
-
-/**
- * Makes a ticket of a customer's own web form request (#144): New, Normal and Unassigned, for the customer with this
- * email, or a new one. The name they gave fills an empty saved name but never replaces one. madeBy: the staff member who
- * let it through from the Held list (#147), who gets a history line after the customer's. Call it in a transaction.
- */
-export async function ticketFromRequest(
-  tx: Writing,
-  request: { email: string; name: string; subject: string; body: string },
-  madeBy: string | null = null,
-): Promise<{ id: string; number: number; messageId: string }> {
-  const customerId = await customerFor(tx, request.email, request.name);
-  await fillName(tx, emailOf(request.email), request.name);
-  const made = await insertTicket(
-    tx,
-    { subject: request.subject, priority: "normal", customerId, assigneeId: null, createdBy: null, source: "web_form" },
-    request.body,
-  );
-  if (madeBy) await made.at.line({ kind: "let_through", by: { staffId: madeBy } });
-  return made;
-}
-
-/**
- * Makes a ticket of a customer's email (#148): New, Normal and Unassigned, for the customer with this address (in lower
- * case), who stays as they are, or a new one with this name. inReplyTo: the number of the ticket it answered but
- * couldn't join (#149), which gets a history line. madeBy: the staff member who let it through from the Held list (#150),
- * who gets one after it. at: for the lines of the CCs it copies in (copyIn). Call it in a transaction.
- */
-export async function ticketFromEmail(
-  tx: Writing,
-  email: { address: string; name: string; subject: string; body: string; mailMessageId: string; writtenTo: string | null },
-  inReplyTo: number | null = null,
-  madeBy: string | null = null,
-): Promise<{ id: string; number: number; messageId: string; at: MadeTicket }> {
-  const customerId = await customerFor(tx, email.address, email.name);
-  const made = await insertTicket(
-    tx,
-    { subject: email.subject, priority: "normal", customerId, assigneeId: null, createdBy: null, source: "email" },
-    email.body,
-    email,
-  );
-  if (inReplyTo !== null) await made.at.line({ kind: "in_reply_to", number: inReplyTo, by: { customerId } });
-  if (madeBy) await made.at.line({ kind: "let_through", by: { staffId: madeBy } });
-  return made;
 }
 
 /** What an email names as the ticket it answers: Message-IDs from its headers, then ticket numbers from its subject, each the likeliest first. */

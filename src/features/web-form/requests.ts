@@ -14,7 +14,7 @@ import type { FileDeps, KeptFile } from "@/features/files/files";
 import { formFileName, keepFormFiles, openPass, startFormUploads, type FormUploads } from "@/features/files/form-files";
 import { recordHeldFiles, storingFiles } from "@/features/files/incoming-files";
 import { whatFits } from "@/features/files/storage";
-import { lockHeld, ticketFromHeld } from "@/features/held-messages/held-messages";
+import { lockHeld, placeHeld } from "@/features/held-messages/held-messages";
 import { parseNames } from "@/features/onboarding/onboarding";
 import { HELD_FOR_MS } from "@/features/receiving/receiving";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
@@ -170,7 +170,7 @@ async function emailLink(deps: RequestDeps, { senderEmail: email }: Request, hel
 }
 
 export type ConfirmResult =
-  /** The request is now ticket #number. email: the sender's address. receipt: to be sent now (sendAfterResponse), or refused, as past the day's limit. news: to email staff now (sendTicketNews, #154). */
+  /** The request is now ticket #number. email: the sender's address. receipt: to be sent now (sendPlaced), or refused, as past the day's limit. news: to email staff now (#154). */
   | { state: "sent"; number: number; email: string; receipt: CustomerEmail<"receipt"> | null; news: TicketNews }
   | { state: "already"; number: number }
   /** Its sender was suspended since (#186): it waits in the Held list, which nothing tells them (owner, 27 Dec 2026). */
@@ -204,8 +204,7 @@ export async function confirmRequest(db: WorkspaceDb, deps: FileDeps, token: str
       }
       return { state: "held" as const, email: held.senderEmail };
     }
-    const { number, receipt, news } = await ticketFromHeld(tx, held, { files, now });
-    await rememberAddress(tx, held.senderEmail);
+    const { number, receipt, news } = await placeHeld(tx, files, held, { by: null, now });
     return { state: "sent" as const, number, email: held.senderEmail, receipt, news };
   }));
 }
