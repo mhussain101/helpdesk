@@ -16,6 +16,7 @@ import { asJpegs } from "@/features/files/heic-pictures";
 import { recordLeftOut, sortIncoming, storeFiles, storeHeldFiles, storingFiles, type NewFile } from "@/features/files/incoming-files";
 import type { FileDeps } from "@/features/files/files";
 import { receiveForwardingTest, receiveGoogleConfirmation } from "@/features/settings/support-addresses";
+import { whatFits } from "@/features/files/storage";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { copyIn } from "@/features/tickets/ccs";
 import { addCustomerReply, answeredTicket, emailOf, fillName, SUBJECT_MAX, ticketFromEmail, type Answering } from "@/features/tickets/tickets";
@@ -162,13 +163,16 @@ async function receivedBefore(db: Pick<WorkspaceDb, "select">, mailMessageId: st
 }
 
 /** What the email becomes, its files and its receipt, saved together. Mail services deliver an email again when unsure it arrived: it counts once. */
-async function take(db: WorkspaceDb, files: FileDeps, email: Arrived, from: Sender, reason: EmailHeldReason | null, now: Date): Promise<Outcome> {
-  const mailMessageId = storedMessageId(email.messageId);
+async function take(db: WorkspaceDb, files: FileDeps, arrived: Arrived, from: Sender, reason: EmailHeldReason | null, now: Date): Promise<Outcome> {
+  const mailMessageId = storedMessageId(arrived.messageId);
   return db.transaction(async (tx) => {
     // Two deliveries at once take turns until the first one is saved.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${mailMessageId}, 0))`);
     const before = await receivedBefore(tx, mailMessageId);
     if (before) return before;
+
+    const { kept, leftOut } = await whatFits(tx, arrived.kept, now);
+    const email = { ...arrived, kept, leftOut: [...arrived.leftOut, ...leftOut] };
 
     // One sender's emails at once are counted one after another.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`sender:${from.address}`}, 0))`);

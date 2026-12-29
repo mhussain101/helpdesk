@@ -13,6 +13,7 @@ import { FORM_FILES_NOT_UPLOADED, formFileErrors } from "@/features/files/file-r
 import type { FileDeps, KeptFile } from "@/features/files/files";
 import { formFileName, keepFormFiles, openPass, startFormUploads, type FormUploads } from "@/features/files/form-files";
 import { recordHeldFiles, storingFiles } from "@/features/files/incoming-files";
+import { whatFits } from "@/features/files/storage";
 import { lockHeld, ticketFromHeld } from "@/features/held-messages/held-messages";
 import { parseNames } from "@/features/onboarding/onboarding";
 import { HELD_FOR_MS } from "@/features/receiving/receiving";
@@ -147,7 +148,7 @@ export async function sendUploadedRequest(deps: RequestDeps, raw: RequestInput &
   let held: HeldRequest | null = null;
   const result = await keepFormFiles(files, pass, async (kept) => {
     held = await holdRequest(deps.db, fields.request, { id: pass.heldId, token, kept }, now);
-    return held !== null;
+    return held?.kept ?? null;
   });
   if (!result.ok) return { ok: false, fieldErrors: { files: result.errors } };
   return emailLink(deps, fields.request, held, token);
@@ -158,20 +159,21 @@ function fileStoreOf({ files }: RequestDeps): FileDeps {
   return files;
 }
 
-/** confirm: the email to send its sender, or null when none goes. */
-type HeldRequest = { confirm: EmailToSend | null };
+/** confirm: the email to send its sender, or null when none goes. kept: which of its files are held with it. */
+type HeldRequest = { confirm: EmailToSend | null; kept: KeptFile[] };
 
-/** Saves the request, with the files kept for it. Null when one with this ID is held already. */
-async function holdRequest(db: WorkspaceDb, request: Request, { id, token, kept }: { id: string; token: string; kept: KeptFile[] }, now: Date): Promise<HeldRequest | null> {
+/** Saves the request, with those of its files that fit in the workspace's storage (#201). Null when one with this ID is held already. */
+async function holdRequest(db: WorkspaceDb, request: Request, { id, token, kept: sent }: { id: string; token: string; kept: KeptFile[] }, now: Date): Promise<HeldRequest | null> {
   return db.transaction(async (tx) => {
+    const { kept, leftOut } = await whatFits(tx, sent, now);
     const suspendedCustomerId = await suspendedSender(tx, request.senderEmail);
     const why = suspendedCustomerId
       ? heldAsSuspended(suspendedCustomerId, now)
       : { reason: "unconfirmed" as const, tokenHash: hashOf(token), expiresAt: new Date(now.getTime() + REQUEST_FOR_MS) };
-    const held = await tx.insert(heldMessage).values({ id, ...request, receivedAt: now, ...why }).onConflictDoNothing({ target: heldMessage.id }).returning({ id: heldMessage.id });
+    const held = await tx.insert(heldMessage).values({ id, ...request, receivedAt: now, leftOut: leftOut.length > 0 ? leftOut : null, ...why }).onConflictDoNothing({ target: heldMessage.id }).returning({ id: heldMessage.id });
     if (held.length === 0) return null;
     await recordHeldFiles(tx, id, kept);
-    return { confirm: suspendedCustomerId ? null : await recordAutomaticEmail(tx, { heldMessageId: id, to: request.senderEmail }, now) };
+    return { kept, confirm: suspendedCustomerId ? null : await recordAutomaticEmail(tx, { heldMessageId: id, to: request.senderEmail }, now) };
   });
 }
 

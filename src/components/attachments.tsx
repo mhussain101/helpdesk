@@ -16,10 +16,13 @@ import { Button } from "./ui";
 type Attached = { key: string; name: string; size: number; uploadId: string | null };
 type Upload = { stop: AbortController; done: Promise<boolean> };
 
-/** Uploads one file, checked by the server once it is there. Its name and size are then the server's: a HEIC picture is a JPEG by now (#200). */
-async function uploadFile(file: File, signal: AbortSignal): Promise<{ ok: true; uploadId: string; name: string; size: number } | { ok: false; error: string }> {
+/**
+ * Uploads one file, checked by the server once it is there. before: the bytes of those chosen before it. Its name and size are
+ * then the server's: a HEIC picture is a JPEG by now (#200).
+ */
+async function uploadFile(file: File, before: number, signal: AbortSignal): Promise<{ ok: true; uploadId: string; name: string; size: number } | { ok: false; error: string }> {
   try {
-    const target = await startUploadAction({ name: file.name, size: file.size });
+    const target = await startUploadAction({ name: file.name, size: file.size }, before);
     if (!target.ok) return target;
     if (!(await postFile(target, file, signal))) return { ok: false, error: notUploaded(file.name) };
     const checked = await checkUploadAction({ uploadId: target.uploadId, name: file.name });
@@ -52,9 +55,9 @@ export function useAttachments() {
     return () => running.forEach(({ stop }) => stop.abort());
   }, []);
 
-  const start = (key: string, file: File) => {
+  const start = (key: string, file: File, before: number) => {
     const stop = new AbortController();
-    const done = uploadFile(file, stop.signal).then((result) => {
+    const done = uploadFile(file, before, stop.signal).then((result) => {
       uploads.current.delete(key);
       // Removed meanwhile: neither attached nor an error.
       if (stop.signal.aborted) return true;
@@ -87,8 +90,12 @@ export function useAttachments() {
       }
       setErrors(full ? [...refused, TOO_MANY_FILES] : refused);
       setNews("");
+      let before = now.current.reduce((total, { size }) => total + size, 0);
       change([...now.current, ...added.map(({ key, file }) => ({ key, name: file.name, size: file.size, uploadId: null }))]);
-      for (const { key, file } of added) start(key, file);
+      for (const { key, file } of added) {
+        start(key, file, before);
+        before += file.size;
+      }
     },
     remove(key: string) {
       uploads.current.get(key)?.stop.abort();

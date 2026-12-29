@@ -305,8 +305,8 @@ export const ticketCc = pgTable(
   (t) => [primaryKey({ columns: [t.ticketId, t.customerId] }), index("ticket_cc_customer_id_idx").on(t.customerId)],
 );
 
-/** A file on a customer's email that wasn't kept, and why (#198): its size, or its type. */
-export type LeftOut = { name: string; reason: "size" | "type" };
+/** A file a customer sent that wasn't kept, and why (#198): its size, its type, or that the workspace's storage is full (#201). */
+export type LeftOut = { name: string; reason: "size" | "type" | "storage" };
 
 /** Who a message is from and for (#87): the customer's own, a public reply to them, or an internal note only staff see. */
 export const MESSAGE_KINDS = ["customer", "reply", "note"] as const;
@@ -331,7 +331,7 @@ export const message = pgTable(
     mailMessageId: text("mail_message_id").unique(),
     /** Which of the workspace's addresses that email was written to (#203): a support address, or the built-in one. None for one from before #203. */
     writtenTo: text("written_to"),
-    /** The files on that email that weren't kept (#198), if any. */
+    /** The customer's files that weren't kept (#198), if any. */
     leftOut: jsonb("left_out").$type<LeftOut[]>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -404,6 +404,8 @@ export const heldMessage = pgTable(
     lateTokenHash: text("late_token_hash").unique(),
     /** The suspended customer it is from (#186): lifting their suspension lets it through, even if their address has changed. */
     suspendedCustomerId: uuid("suspended_customer_id").references(() => customer.id),
+    /** The files on a web form request that weren't kept (#201), if any. An email's are in email. */
+    leftOut: jsonb("left_out").$type<LeftOut[]>(),
     /** The ticket it became, or none while it waits. */
     ticketId: uuid("ticket_id").references(() => ticket.id, { onDelete: "cascade" }),
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
