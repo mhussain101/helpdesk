@@ -2,7 +2,7 @@
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
-import { linkFor, signUp, verify } from "./helpers";
+import { linkFor, openHere, signUp, verify } from "./helpers";
 
 // Attaching files (#195): on an internal note and on a new ticket, uploaded straight to the file store, and opened from the ticket.
 test("files go on a new ticket and an internal note, and open for signed-in staff only", { tag: "@TC-195-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
@@ -260,4 +260,28 @@ test("a reply's files reach the customer attached, or as links when they are ove
   await customer.getByRole("main").getByRole("link", { name: "Contact us" }).click();
   await expect(customer.getByRole("heading", { level: 1 })).toHaveText("Contact Smoke Test Co");
   await stranger.close();
+});
+
+// The 1 GB a workspace can store (#201). What happens when it is full is in the integration tests: filling it takes too long here.
+test("Settings shows how much of its 1 GB of files a workspace uses, and it goes up when a file is attached", { tag: "@TC-201-01" }, async ({ page }) => {
+  const email = `storage-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signUp(page, email);
+  await verify(page, await linkFor(email));
+  await openHere(page, "/settings/workspace");
+  await expect(page.getByText("Files: 0 MB of 1 GB used", { exact: true })).toBeVisible();
+
+  await openHere(page, "/inbox");
+  const sheet = page.getByRole("dialog", { name: "New ticket" });
+  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("button", { name: "New ticket" }).first().click();
+  await sheet.getByLabel("Customer email").fill("tom@example.com");
+  await sheet.getByLabel("Customer name").fill("Tom Baker");
+  await sheet.getByLabel("Subject").fill("Where is my lid");
+  await sheet.getByLabel("Customer's message").fill("The lid came broken.");
+  await sheet.locator('input[type="file"]').setInputFiles({ name: "invoice.pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.7 ${"x".repeat(2 * 1024 * 1024)}`) });
+  await sheet.getByRole("button", { name: "Create ticket" }).click();
+  await expect(sheet).toHaveCount(0);
+
+  await openHere(page, "/settings/workspace");
+  await expect(page.getByText("Files: 2 MB of 1 GB used", { exact: true })).toBeVisible();
 });

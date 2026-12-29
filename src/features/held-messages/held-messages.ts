@@ -9,7 +9,7 @@ import { customer, heldFile, heldMessage, outgoingEmail, type HELD_REASONS, type
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isId, suspendedSender, type SuspendResult } from "@/features/customers/customers";
 import type { FileDeps } from "@/features/files/files";
-import { copyHeldFiles, deleteHeldFiles, heldFiles, storingFiles } from "@/features/files/incoming-files";
+import { copyHeldFiles, deleteHeldFiles, heldFiles, recordLeftOut, storingFiles } from "@/features/files/incoming-files";
 import { placeHeldEmail } from "@/features/receiving/receiving";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { askedPage } from "@/features/tickets/inbox-view";
@@ -97,7 +97,7 @@ export async function heldList(db: WorkspaceDb, by: By, page: string | undefined
   };
 }
 
-/** byEmail: it came by email, not from the web form. files: its own (#198, #199), which nothing opens until it is a ticket. leftOut: an email's. */
+/** byEmail: it came by email, not from the web form. files: its own (#198, #199), which nothing opens until it is a ticket. leftOut: those that weren't kept. */
 export type OpenHeldMessage = HeldRow & { body: string; byEmail: boolean; files: { name: string; size: number }[]; leftOut: LeftOut[] };
 
 export type OpenHeldResult =
@@ -112,14 +112,14 @@ export async function openHeldMessage(db: WorkspaceDb, by: By, id: string, now =
   if (!isOwner(by)) return null;
   if (!isId(id)) return { state: "gone" };
   const [found] = await db
-    .select({ ...rowColumns, body: heldMessage.body, email: heldMessage.email, ticketId: heldMessage.ticketId, expiresAt: heldMessage.expiresAt })
+    .select({ ...rowColumns, body: heldMessage.body, email: heldMessage.email, leftOut: heldMessage.leftOut, ticketId: heldMessage.ticketId, expiresAt: heldMessage.expiresAt })
     .from(heldMessage)
     .where(and(eq(heldMessage.id, id), gt(heldMessage.expiresAt, now)));
   if (!found) return { state: "gone" };
-  const { ticketId, expiresAt, email, ...message } = found;
+  const { ticketId, expiresAt, email, leftOut, ...message } = found;
   if (ticketId) return { state: "ticket", ticketId };
   const files = (await heldFiles(db, id)).map(({ name, size }) => ({ name, size }));
-  return { state: "held", message: { ...message, byEmail: email !== null, files, leftOut: email?.leftOut ?? [], daysLeft: daysLeft(expiresAt, now) } };
+  return { state: "held", message: { ...message, byEmail: email !== null, files, leftOut: email?.leftOut ?? leftOut ?? [], daysLeft: daysLeft(expiresAt, now) } };
 }
 
 /**
@@ -147,6 +147,7 @@ export async function ticketFromHeld(
     madeBy,
   );
   await copyHeldFiles(tx, files, held.id, { ticketId, messageId });
+  await recordLeftOut(tx, messageId, held.leftOut ?? []);
   await tx.update(heldMessage).set({ ticketId }).where(eq(heldMessage.id, held.id));
   const receipt = suspended ? null : await recordAutomaticEmail(tx, { ticketId, to: held.senderEmail }, now);
   return { ticketId, number, receipt, news: { kind: "new_ticket", ticketId, by: madeBy } };
