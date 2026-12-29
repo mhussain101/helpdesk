@@ -32,6 +32,7 @@ import { whatFits } from "@/features/files/storage";
 import { isOwnAddress, isStaffAddress, supportAddressesOf } from "@/features/receiving/own-addresses";
 import { ticketCcs, type Cc } from "./ccs";
 import { recordReply, replyDeliveries, type CustomerEmail, type Delivery } from "@/features/customer-email/customer-email";
+import { may } from "@/features/workspaces/permissions";
 import { askedPage, inboxView, type InboxSort, type TicketsView } from "./inbox-view";
 import { statusChoices, type TicketPriority, type TicketStatus } from "./labels";
 
@@ -696,7 +697,7 @@ async function setDeleted(
   deleted: boolean,
   now = new Date(),
 ): Promise<DeleteResult> {
-  if (by.role !== "owner") return { ok: false, status: 403 };
+  if (!may(by, "delete tickets")) return { ok: false, status: 403 };
   if (!isId(id)) return { ok: false, status: 404 };
   const found = await db.transaction((tx) => setDeletedIn(tx, by, id, deleted ? "deleted" : "restored", now));
   return found ? { ok: true } : { ok: false, status: 404 };

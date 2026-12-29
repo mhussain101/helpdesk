@@ -6,7 +6,7 @@ import { z } from "zod";
 import { customer, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isUniqueViolation } from "@/lib/unique-violation";
-import { isOwner } from "@/features/workspaces/workspaces";
+import { may } from "@/features/workspaces/permissions";
 import { parsePhone, shownPhone } from "@/lib/phone";
 import { isSampleCustomer } from "./sample-customer";
 
@@ -121,7 +121,7 @@ export type SuspendResult = { ok: true } | { ok: false; status: 400 | 403 | 404 
  * until it is lifted (liftSuspension, src/features/held-messages). Their tickets and details stay as they are. One who is suspended already stays so, since when they first were.
  */
 export async function suspendCustomer(db: WorkspaceDb, by: { role: string }, id: string): Promise<SuspendResult> {
-  if (!isOwner(by)) return { ok: false, status: 403 };
+  if (!may(by, "delete tickets")) return { ok: false, status: 403 };
   const found = await getCustomer(db, id);
   if (!found) return { ok: false, status: 404 };
   if (isSampleCustomer(found.email)) return { ok: false, status: 400 };

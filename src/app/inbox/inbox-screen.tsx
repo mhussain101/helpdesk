@@ -72,7 +72,7 @@ import {
 } from "@/features/tickets/tickets";
 import { emailsToday } from "@/features/customer-email/customer-email";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
-import { isOwner } from "@/features/workspaces/workspaces";
+import { may } from "@/features/workspaces/permissions";
 import { fullPhone } from "@/lib/phone";
 import { CustomerPage } from "../customers/customer-page";
 
@@ -139,7 +139,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
     inboxHref({ ...view, ...change }, item);
   /** The list in this status, from its first page. A held message is only ever open beside the Held list. */
   const statusHref = (status: InboxStatus | null) => listHref({ status, page: 1 }, message && status !== "held" ? undefined : nowOpen);
-  const statuses = [null, ...INBOX_STATUSES, "deleted" as const, ...(isOwner(you) ? ["held" as const] : [])];
+  const statuses = [null, ...INBOX_STATUSES, "deleted" as const, ...(may(you, "the held list") ? ["held" as const] : [])];
   const showAllStatuses = (
     <ButtonLink href={statusHref(null)} look="outline" size="small">
       Show all statuses
@@ -259,7 +259,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
         ) : openCustomer ? (
           <CustomerPage customer={openCustomer} inWorkspace={inWorkspace} staff={staff} back={{ label: "Back to inbox", href: inboxHref(view) }} />
         ) : open && panel ? (
-          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} emailsLeft={emails ? Math.max(0, emails.limit - emails.used) : 0} severalAddresses={support !== null && support.size > 1} maySpam={isOwner(you) && canBeSpam(open, open.customer)} back={backToInbox} ticketHref={(ticketId) => listHref({}, ticketId)} />
+          <TicketPage ticket={open} panel={panel} staff={staff} names={names} authors={authors} timezone={timezone} emailsLeft={emails ? Math.max(0, emails.limit - emails.used) : 0} severalAddresses={support !== null && support.size > 1} maySpam={may(you, "delete tickets") && canBeSpam(open, open.customer)} back={backToInbox} ticketHref={(ticketId) => listHref({}, ticketId)} />
         ) : (
           <EmptyState title={held && !deleted ? "No message open." : "No ticket open."}>Choose one from the list.</EmptyState>
         )}

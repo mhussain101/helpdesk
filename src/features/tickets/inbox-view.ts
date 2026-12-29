@@ -43,7 +43,7 @@ export function inboxView(asked: { status?: string; sort?: string }): TicketsVie
   };
 }
 
-/** Whether a URL asks for the Held list, which only the owner is shown. */
+/** Whether a URL asks for the Held list, which only some staff are shown (permissions.ts). */
 export const asksForHeld = (asked: { status?: string }) => asked.status === "held";
 
 /** The page a URL asks for: 1 for none, or for anything that isn't a page number. */

@@ -1,6 +1,6 @@
 // Support addresses (#203, EML-01, baseline §1k, §1l; "Support address" in CONTEXT.md): the business's own addresses that
 // forward to the built-in one, and the test email that shows whether one does. As in email-settings.ts, each function that
-// takes the signed-in staff member answers null to anyone but the workspace's owner.
+// takes the signed-in staff member answers null to anyone who may not change settings.
 //
 // Anyone can type any address, so one counts as a helpdesk's own only once its test has passed (owner, 28 Dec 2026): then no
 // other helpdesk, in any data region, can add or test it. Which helpdesk that is, is in the region database.
@@ -18,7 +18,8 @@ import { emailInput, emailOf } from "@/features/tickets/tickets";
 import { subdomainOfAddress } from "@/features/customer-email/built-in-address";
 import { escapeHtml } from "@/lib/email-body";
 import { handOver } from "@/lib/hand-over";
-import { isOwner, type StaffInWorkspace } from "@/features/workspaces/workspaces";
+import { may } from "@/features/workspaces/permissions";
+import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
 import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
 import { REGIONS } from "@/lib/regions";
 import { scramble } from "@/lib/secret";
@@ -64,7 +65,7 @@ function statusOf({ testSentAt, testedAt }: Pick<typeof supportAddress.$inferSel
 
 /** The workspace's support addresses, in the order they were added. */
 export async function supportAddresses({ staff, db }: AskingHere, now = new Date()): Promise<SupportAddress[] | null> {
-  if (!isOwner(staff)) return null;
+  if (!may(staff, "settings")) return null;
   const rows = await db.select().from(supportAddress).orderBy(asc(supportAddress.seq));
   return rows.map((row) => ({
     id: row.id,
@@ -106,7 +107,7 @@ async function release(regionDbs: RegionDbs, address: string, workspace: Asking[
 const takeTurns = (tx: Pick<WorkspaceDb, "select">) => tx.select().from(workspaceIdentity).for("update");
 
 export async function addSupportAddress({ main, regionDbs }: Shared, { staff, workspace, db }: Asking, raw: string, now = new Date()): Promise<Changed | null> {
-  if (!isOwner(staff)) return null;
+  if (!may(staff, "settings")) return null;
   const address = emailOf(raw);
   if (address.length > ADDRESS_MAX || !emailInput.safeParse(address).success) return refused(NOT_AN_ADDRESS);
   if (await isBuiltInAddress(main, workspace, address, now)) return refused(BUILT_IN);
@@ -132,7 +133,7 @@ export async function addSupportAddress({ main, regionDbs }: Shared, { staff, wo
 
 /** Takes an address off, and lets another helpdesk have it. One that isn't there (any more) changes nothing. */
 export async function removeSupportAddress({ regionDbs }: Pick<Shared, "regionDbs">, { staff, workspace, db }: Asking, id: string): Promise<true | null> {
-  if (!isOwner(staff)) return null;
+  if (!may(staff, "settings")) return null;
   if (!isId(id)) return true;
   const [found] = await db.select({ address: supportAddress.address }).from(supportAddress).where(eq(supportAddress.id, id));
   if (!found) return true;
@@ -164,7 +165,7 @@ export async function sendForwardingTest(
   id: string,
   now = new Date(),
 ): Promise<Changed | null> {
-  if (!isOwner(staff)) return null;
+  if (!may(staff, "settings")) return null;
   if (!isId(id)) return { ok: true };
   const [asked] = await db.select({ address: supportAddress.address }).from(supportAddress).where(eq(supportAddress.id, id));
   if (!asked) return { ok: true };
