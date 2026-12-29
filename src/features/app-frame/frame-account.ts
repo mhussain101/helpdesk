@@ -3,7 +3,7 @@ import "server-only";
 // with. Read fresh on every page, so a change in "Your details" shows at once.
 import { headers } from "next/headers";
 import type { AccountMenuProps } from "@/components/account-menu";
-import { addressDomain } from "@/features/auth/address-availability";
+import { addressDomain } from "@/features/tenancy/site";
 import type { DetailsValues } from "@/features/your-details/actions";
 import { getDetails } from "@/features/your-details/your-details";
 import { isOwner, type StaffInWorkspace } from "@/features/workspaces/workspaces";

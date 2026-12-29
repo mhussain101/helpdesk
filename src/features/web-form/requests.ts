@@ -3,9 +3,9 @@
 // their address is already a customer's, or that a limit (#145) kept their email from going. Every function takes the
 // workspace of the subdomain the page is at (requirePublicWorkspace), so a link works only there.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { MainDb, RegionDb } from "@/db/client";
-import { workspaceList } from "@/db/main-schema";
+import { workspaces } from "@/db/workspace-list";
 import { customer, heldMessage, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { rememberAddress, suspendedSender } from "@/features/customers/customers";
@@ -273,13 +273,7 @@ export async function sendLateConfirmEmails(
 ): Promise<number> {
   const until = performance.now() + forMs;
   let sent = 0;
-  const ids = (await deps.workspaces.all()).map(({ workspaceId }) => workspaceId);
-  if (ids.length === 0) return 0;
-  const found = await deps.main
-    .select({ id: workspaceList.id, slug: workspaceList.slug, region: workspaceList.dataRegion })
-    .from(workspaceList)
-    .where(inArray(workspaceList.id, ids));
-  for (const { id: workspaceId, slug, region } of found) {
+  for (const { id: workspaceId, subdomain: slug, region } of await workspaces(deps.main)) {
     try {
       const db = await deps.workspaces.open(workspaceId);
       const by = { ...deps.service, db, workspace: { slug, region } };

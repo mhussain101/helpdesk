@@ -13,17 +13,16 @@
 //   (#43), a ticket deleted 30 days ago is erased with its files (#93, #195, TKT-09), and so is a held message whose days are up (#147, EML-04): 7 for an unconfirmed web form request.
 //   Forwarding tests sent 30 days ago are forgotten (#203).
 import { timingSafeEqual } from "node:crypto";
-import { and, eq, inArray, isNull, lte, notExists } from "drizzle-orm";
+import { and, eq, inArray, lte, notExists } from "drizzle-orm";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
-import { workspaceList } from "@/db/main-schema";
 import { emailsSentToAddress, unfinishedSignUp } from "@/db/schema";
+import { heldBefore, letGo, releaseOldSubdomains } from "@/db/workspace-list";
 import type { WorkspaceDirectory } from "@/db/workspaces";
 import { forgetOldStaffEmails } from "@/features/email-counts/staff-emails";
 import { deleteExpiredHeldMessages } from "@/features/held-messages/held-messages";
 import { forgetOldForwardingTests } from "@/features/settings/support-addresses";
 import type { FileStore } from "@/lib/file-store";
 import { REGIONS } from "@/lib/regions";
-import { releaseOldSubdomains } from "@/features/tenancy/old-subdomains";
 import { eraseDeletedTickets } from "@/features/tickets/tickets";
 import { closeEveryExpiredSession } from "./sign-in-audit";
 import { forgetOldPresses, forgetQuietReminders } from "./subdomain-reminder";
@@ -80,22 +79,11 @@ async function deleteUnfinishedSignUps({ db, main }: { db: RegionDb; main: MainD
   });
   // Then their subdomains, in the main database. Any missed, if this fails now, are over 8 days old tomorrow.
   await letGo(main, deleted);
-  const held = await main
-    .select({ id: workspaceList.id })
-    .from(workspaceList)
-    .where(and(isHold, eq(workspaceList.dataRegion, region), lte(workspaceList.createdAt, daysAgo(EMPTY_HOLD_DAYS))));
-  const oldIds = held.map(({ id }) => id);
+  const oldIds = await heldBefore(main, region, daysAgo(EMPTY_HOLD_DAYS));
   const waiting = await db.select({ id: unfinishedSignUp.id }).from(unfinishedSignUp).where(inArray(unfinishedSignUp.id, oldIds));
   const stillWaiting = new Set(waiting.map(({ id }) => id));
   await letGo(main, oldIds.filter((id) => !stillWaiting.has(id)));
   return deleted.length;
-}
-
-/** No workspace behind the subdomain: it has no database. */
-const isHold = isNull(workspaceList.databaseName);
-
-async function letGo(main: MainDb, ids: string[]) {
-  await main.delete(workspaceList).where(and(inArray(workspaceList.id, ids), isHold));
 }
 
 /**

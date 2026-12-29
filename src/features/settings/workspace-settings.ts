@@ -2,9 +2,8 @@
 // rules and words, in the workspace's own database (#214). The subdomain and the data region are only shown, from the
 // main database. Each function takes the signed-in staff member
 // as requireWorkspace() gives them, and answers null to anyone but the workspace's owner: to them there is no such page.
-import { eq } from "drizzle-orm";
 import type { MainDb } from "@/db/client";
-import { workspaceList } from "@/db/main-schema";
+import { workspace as workspaceWith } from "@/db/workspace-list";
 import { settings } from "@/db/workspace-schema";
 import { signUpInput } from "@/features/auth/sign-up";
 import { senderNameOf } from "@/features/customer-email/sender";
@@ -27,14 +26,10 @@ export async function workspaceSettings(
   { staff, workspace, db }: Asking & { workspace: Pick<StaffInWorkspace["workspace"], "id"> },
 ): Promise<WorkspaceSettings | null> {
   if (!isOwner(staff)) return null;
-  const [found] = await main
-    .select({ subdomain: workspaceList.slug, dataRegion: workspaceList.dataRegion })
-    .from(workspaceList)
-    .where(eq(workspaceList.id, workspace.id))
-    .limit(1);
+  const found = await workspaceWith(main, workspace.id);
   if (!found) throw new Error(`Workspace ${workspace.id} not found.`);
   const { name, timezone } = await settingsOf(db);
-  return { ...found, name, timezone: timezone ?? "" };
+  return { name, subdomain: found.subdomain, dataRegion: found.region, timezone: timezone ?? "" };
 }
 
 const settingsInput = signUpInput.pick({ workspaceName: true, timezone: true });

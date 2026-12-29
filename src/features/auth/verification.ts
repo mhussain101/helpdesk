@@ -1,9 +1,9 @@
 // Finishing a sign-up: the link in the verification email, and what the holding page shows until it is opened.
-import { and, eq, gt, isNotNull } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
-import { workspaceList } from "@/db/main-schema";
 import { unfinishedSignUp, verifiedStaffEmail } from "@/db/schema";
 import { account, user as staffLogin, verification } from "@/db/workspace-schema";
+import { workspace } from "@/db/workspace-list";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { isRegion } from "@/lib/regions";
 import { startHandover } from "./handover";
@@ -79,7 +79,7 @@ export async function verifyLink(
   }
   // The same link pressed twice at once: the other press has just finished it.
   if (!finished && !(await alreadyFinished(deps, link))) return refuse("the sign-up changed meanwhile");
-  const [{ subdomain }] = await main.select({ subdomain: workspaceList.slug }).from(workspaceList).where(eq(workspaceList.id, id));
+  const { subdomain } = (await workspace(main, id))!;
   if (!sameBrowser) return { status: "verified", email, subdomain };
   const handover = await startHandover(await workspaces.open(id), { userId: id, userAgent: headers?.get("user-agent") ?? null });
   return { status: "hand-over", email, subdomain, handover };
@@ -131,16 +131,13 @@ async function writeLogin(own: WorkspaceDb, signUp: UnfinishedSignUp, token: str
 
 /** The link that finished a sign-up, pressed again: on to its workspace's sign-in page. Null if it isn't one, names another region, or is over 24 hours old. */
 async function alreadyFinished({ main, workspaces }: Deps, { region, token }: Link): Promise<VerifyResult | null> {
-  const [workspace] = await main
-    .select({ id: workspaceList.id, subdomain: workspaceList.slug })
-    .from(workspaceList)
-    .where(and(eq(workspaceList.id, signUpIdIn(token)), eq(workspaceList.dataRegion, region), isNotNull(workspaceList.databaseName)));
-  if (!workspace) return null;
-  const own = await workspaces.open(workspace.id);
+  const finished = await workspace(main, signUpIdIn(token));
+  if (finished?.region !== region) return null;
+  const own = await workspaces.open(finished.id);
   const [login] = await own
     .select({ email: staffLogin.email })
     .from(verification)
     .innerJoin(staffLogin, eq(staffLogin.id, verification.value))
     .where(and(eq(verification.identifier, finishedLink(token)), gt(verification.expiresAt, new Date())));
-  return login ? { status: "verified", email: login.email, subdomain: workspace.subdomain } : null;
+  return login ? { status: "verified", email: login.email, subdomain: finished.subdomain } : null;
 }

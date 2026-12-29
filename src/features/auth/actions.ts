@@ -11,7 +11,6 @@ import { createMailer } from "@/lib/mailer";
 import { emailBouncedForRequest, signOutHere, waitingSignUp } from "./current-user";
 import { signIn } from "./sign-in";
 import { changeEmail, resendFromHoldingPage } from "./change-email";
-import { addressAvailability } from "./address-availability";
 import { signUpOwner, type FieldErrors } from "./sign-up";
 import { sendSubdomainReminder } from "./subdomain-reminder";
 import { TAKEN, checkAddress } from "./workspace-address";
@@ -19,7 +18,7 @@ import type { ResendStatus } from "./verification-email";
 import { SIGNING_UP_BROWSER_MS } from "./unfinished-sign-ups";
 import { PENDING_COOKIE } from "./verification";
 import { currentSite, helpdeskExists, NO_HELPDESK } from "@/features/tenancy/current-site";
-import { helpdeskAt } from "@/features/tenancy/old-subdomains";
+import { at, isFree } from "@/db/workspace-list";
 import { openSignIn } from "@/features/tenancy/open-sign-in";
 import { PREVIEW_WORKSPACE_COOKIE } from "@/features/tenancy/site";
 import { staffWorkspaceHere } from "@/features/workspaces/staff-workspace";
@@ -61,7 +60,7 @@ async function toHoldingPage({ email, pendingCookie }: { email: string; pendingC
 export async function checkAddressAction(address: string): Promise<{ error: string | null }> {
   const problem = checkAddress(address);
   if (problem) return { error: problem };
-  return { error: (await addressAvailability(await getMainDb(), address)) === "taken" ? TAKEN : null };
+  return { error: (await isFree(await getMainDb(), address)) ? null : TAKEN };
 }
 
 export type SignInState = { error: string | null; locked?: boolean; tooManyTries?: boolean; email: string };
@@ -76,8 +75,8 @@ export async function signInAction(_prev: SignInState, formData: FormData): Prom
   if (site.kind !== "workspace") redirect("/sign-in");
   // The workspace moved while this page was open (#152): on to its sign-in page, rather than a wrong password.
   const main = await getMainDb();
-  const current = await helpdeskAt(main, site.subdomain);
-  if (current && current !== site.subdomain) return openSignIn(current, { email, ...(ticket && { ticket }) });
+  const found = await at(main, site.subdomain);
+  if (found?.movedFrom) return openSignIn(found.workspace.subdomain, { email, ...(ticket && { ticket }) });
   const workspace = await staffWorkspaceHere();
   const staffAuth = workspace && (await getStaffAuth(workspace));
   const result = await signIn(

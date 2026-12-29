@@ -21,7 +21,7 @@ export const workspaceList = pgTable("workspace", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-// Each change of a workspace's subdomain (#152, baseline §1g, §1k), kept by features/tenancy/old-subdomains. For 90 days
+// Each change of a workspace's subdomain (#152, baseline §1g, §1k), kept by ./workspace-list.ts. For 90 days
 // from changedAt, oldSubdomain takes people to the workspace's subdomain of the day, receives its email and is nobody
 // else's to take; then the daily cleanup deletes the row. The rows of the last 30 days are also the count of changes, so
 // a switch back leaves the older row where it is.

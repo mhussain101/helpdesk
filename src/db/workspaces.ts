@@ -16,7 +16,7 @@
 //
 // scripts/migrate.mts loads this file with plain Node, so imports carry their .ts extension.
 import { PGlite } from "@electric-sql/pglite";
-import { asc, eq, isNotNull, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { migrate as migratePg } from "drizzle-orm/node-postgres/migrator";
@@ -29,7 +29,7 @@ import path from "node:path";
 import pg from "pg";
 import { REGIONS } from "../lib/regions.ts";
 import type { MainDb } from "./client.ts";
-import { workspaceList } from "./main-schema.ts";
+import { entry, madeDatabase, workspaces, type Workspace } from "./workspace-list.ts";
 import * as workspaceSchema from "./workspace-schema.ts";
 import { settings, workspaceIdentity } from "./workspace-schema.ts";
 
@@ -237,17 +237,11 @@ export function createWorkspaceDirectory({
       return fn(tx);
     });
 
-  const find = async (reader: Pick<Tx, "select">, workspaceId: string) => {
-    const [row] = await reader
-      .select({ region: workspaceList.dataRegion, databaseName: workspaceList.databaseName })
-      .from(workspaceList)
-      .where(eq(workspaceList.id, workspaceId));
-    return row ?? null;
-  };
+  const recordOf = ({ id, region, databaseName }: Workspace): WorkspaceRecord => ({ workspaceId: id, region, databaseName });
 
-  const findRecord = async (reader: Pick<Tx, "select">, workspaceId: string): Promise<WorkspaceRecord | null> => {
-    const row = await find(reader, workspaceId);
-    return row?.databaseName ? { workspaceId, region: row.region, databaseName: row.databaseName } : null;
+  const findRecord = async (workspaceId: string): Promise<WorkspaceRecord | null> => {
+    const found = await entry(main, workspaceId);
+    return found?.workspace ? recordOf(found.workspace) : null;
   };
 
   async function checkIdentity(db: WorkspaceDb, workspaceId: string, databaseName: string) {
@@ -283,13 +277,12 @@ export function createWorkspaceDirectory({
     fill?: (db: WorkspaceDb) => Promise<void>,
   ): Promise<WorkspaceRecord> {
     return (
-      (await findRecord(main, workspaceId)) ??
+      (await findRecord(workspaceId)) ??
       locked(workspaceId, async (tx) => {
-        const existing = await findRecord(tx, workspaceId);
-        if (existing) return existing;
-        const held = await find(tx, workspaceId);
-        if (!held) throw new Error(`No workspace ${workspaceId}.`);
-        const { region } = held;
+        const found = await entry(tx, workspaceId);
+        if (!found) throw new Error(`No workspace ${workspaceId}.`);
+        if (found.workspace) return recordOf(found.workspace);
+        const { region } = found.held;
         const databaseName = databaseNameFor(workspaceId);
         const server = serverFor(region);
         await server.createDatabase(databaseName);
@@ -299,7 +292,7 @@ export function createWorkspaceDirectory({
         await checkIdentity(db, workspaceId, databaseName);
         await db.insert(settings).values({ name, timezone }).onConflictDoNothing();
         await fill?.(db);
-        await tx.update(workspaceList).set({ databaseName }).where(eq(workspaceList.id, workspaceId));
+        await madeDatabase(tx, workspaceId, databaseName);
         return { workspaceId, region, databaseName };
       })
     );
@@ -316,7 +309,7 @@ export function createWorkspaceDirectory({
 
   /** The workspace's own database, ready and migrated. Throws for a workspace with none: its email isn't verified yet. */
   async function open(workspaceId: string): Promise<WorkspaceDb> {
-    const record = await findRecord(main, workspaceId);
+    const record = await findRecord(workspaceId);
     if (!record) throw new Error(`Workspace ${workspaceId} has no database.`);
     const key = `${record.workspaceId}/${record.region}/${record.databaseName}`;
     let opening = ready.get(key);
@@ -330,12 +323,7 @@ export function createWorkspaceDirectory({
 
   /** Every workspace that has a database, oldest first. */
   async function all(): Promise<WorkspaceRecord[]> {
-    const rows = await main
-      .select({ workspaceId: workspaceList.id, region: workspaceList.dataRegion, databaseName: workspaceList.databaseName })
-      .from(workspaceList)
-      .where(isNotNull(workspaceList.databaseName))
-      .orderBy(asc(workspaceList.createdAt));
-    return rows.map((row) => ({ ...row, databaseName: row.databaseName! }));
+    return (await workspaces(main)).map(recordOf);
   }
 
   /** At deploy: migrate every workspace database. Returns which were migrated and which failed, and why. */

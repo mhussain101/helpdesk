@@ -10,10 +10,11 @@
 // - Per IP: at most 5 presses an hour, the hour starting at the first. Every press with a well-formed email counts,
 //   whether or not it sends: counting only the ones that send would tell who has an account. Counted once, in the main
 //   database, by the address scrambled (#218).
-import { asc, eq, inArray, lte, sql } from "drizzle-orm";
+import { eq, lte, sql } from "drizzle-orm";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
-import { reminderPressByIp, workspaceList } from "@/db/main-schema";
+import { reminderPressByIp } from "@/db/main-schema";
 import { subdomainReminderSent, verifiedStaffEmail } from "@/db/schema";
+import { workspaces } from "@/db/workspace-list";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import type { Mail, Mailer } from "@/lib/mailer";
 import { REGIONS } from "@/lib/regions";
@@ -57,12 +58,8 @@ async function remindFrom({ regionDbs, main, mailer }: Deps, region: string, ema
 async function staffSubdomains({ db, main }: { db: RegionDb; main: MainDb }, email: string): Promise<string[]> {
   const theirs = await db.select({ id: verifiedStaffEmail.workspaceId }).from(verifiedStaffEmail).where(eq(verifiedStaffEmail.email, email));
   if (theirs.length === 0) return [];
-  const found = await main
-    .select({ slug: workspaceList.slug })
-    .from(workspaceList)
-    .where(inArray(workspaceList.id, theirs.map(({ id }) => id)))
-    .orderBy(asc(workspaceList.slug));
-  return found.map(({ slug }) => slug);
+  const found = await workspaces(main, theirs.map(({ id }) => id));
+  return found.map(({ subdomain }) => subdomain).sort();
 }
 
 /** One email, however many helpdesks (at least one). */
