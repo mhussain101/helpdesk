@@ -1,5 +1,5 @@
 // Settings (#140, #153, docs/DESIGN.md "Settings", baseline §1g, §1k): the menu pane and the Workspace or Email page
-// beside it, with no tickets on screen. The owner's only: any other staff member gets "not found". Under 1024 px one shows at a time:
+// beside it, with no tickets on screen. Only for who may (permissions.ts): any other staff member gets "not found". Under 1024 px one shows at a time:
 // the menu, or the page with a "Settings" back link.
 import Link from "next/link";
 import { notFound } from "next/navigation";

@@ -1,7 +1,7 @@
 // Settings, "Change subdomain" (#152, baseline §1g, §1k): the owner moves the workspace to another subdomain, with their
 // password. It takes effect at once: everyone is signed out, and the built-in address changes with it. What becomes of
 // the subdomain left behind is in src/db/workspace-list.ts, which also makes the change. As workspace-settings, each function that takes the
-// signed-in staff member answers null to anyone but the owner.
+// signed-in staff member answers null to anyone who may not change the workspace.
 import type { MainDb, RegionDbs } from "@/db/client";
 import * as list from "@/db/workspace-list";
 import { user } from "@/db/workspace-schema";
@@ -14,7 +14,8 @@ import { countStaffEmail } from "@/features/email-counts/staff-emails";
 import { addressDomain, deployment, workspaceOrigin } from "@/features/tenancy/site";
 import { builtInAddress } from "@/features/customer-email/built-in-address";
 import { escapeHtml } from "@/lib/email-body";
-import { isOwner, type StaffInWorkspace } from "@/features/workspaces/workspaces";
+import { may } from "@/features/workspaces/permissions";
+import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
 import type { Mailer } from "@/lib/mailer";
 
 /** Who is asking, and in which workspace: what these functions need of a StaffInWorkspace. */
@@ -41,9 +42,9 @@ export type ChangeSubdomainResult =
   /** Both changes are used up: the day the next can be made, "23 Jan 2027". */
   | { ok: false; changeableOn: string };
 
-/** Why the workspace can't have this subdomain, in the words shown under the field; null if it can, and to anyone but the owner. */
+/** Why the workspace can't have this subdomain, in the words shown under the field; null if it can, and to anyone who may not change it. */
 export async function newSubdomainError(main: MainDb, { staff, workspace }: Asking, subdomain: string): Promise<string | null> {
-  return isOwner(staff) ? subdomainError(main, workspace.id, subdomain) : null;
+  return may(staff, "the workspace") ? subdomainError(main, workspace.id, subdomain) : null;
 }
 
 async function subdomainError(main: MainDb, workspaceId: string, subdomain: string): Promise<string | null> {
@@ -73,7 +74,7 @@ export async function changeSubdomain(
   now = new Date(),
 ): Promise<ChangeSubdomainResult | null> {
   const { staff, workspace } = asking;
-  if (!isOwner(staff)) return null;
+  if (!may(staff, "the workspace")) return null;
   const changeableOn = await subdomainChangeableOn(deps.main, asking, now);
   if (changeableOn) return { ok: false, changeableOn };
 

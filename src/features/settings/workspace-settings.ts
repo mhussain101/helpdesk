@@ -1,13 +1,14 @@
 // Settings, Workspace (#140, baseline §1g, §1k): the owner changes the workspace's name and timezone, with sign-up's
 // rules and words, in the workspace's own database (#214). The subdomain and the data region are only shown, from the
 // main database. Each function takes the signed-in staff member
-// as requireWorkspace() gives them, and answers null to anyone but the workspace's owner: to them there is no such page.
+// as requireWorkspace() gives them, and answers null to anyone who may not (permissions.ts): to them there is no such page.
 import type { MainDb } from "@/db/client";
 import * as list from "@/db/workspace-list";
 import { settings } from "@/db/workspace-schema";
 import { signUpInput } from "@/features/auth/sign-up";
 import { senderNameOf } from "@/features/customer-email/sender";
-import { isOwner, settingsOf, type StaffInWorkspace } from "@/features/workspaces/workspaces";
+import { may } from "@/features/workspaces/permissions";
+import { settingsOf, type StaffInWorkspace } from "@/features/workspaces/workspaces";
 
 /** Who is asking, and their workspace's database: what these functions need of a StaffInWorkspace. */
 export type Asking = { staff: Pick<StaffInWorkspace["staff"], "role">; db: StaffInWorkspace["db"] };
@@ -21,11 +22,12 @@ export type WorkspaceSettings = {
   timezone: string;
 };
 
+/** What the page shows. The time zone is only for who may change the workspace: today that is everyone who may open Settings. */
 export async function workspaceSettings(
   main: MainDb,
   { staff, workspace, db }: Asking & { workspace: Pick<StaffInWorkspace["workspace"], "id"> },
 ): Promise<WorkspaceSettings | null> {
-  if (!isOwner(staff)) return null;
+  if (!may(staff, "settings")) return null;
   const found = await list.workspace(main, workspace.id);
   if (!found) throw new Error(`Workspace ${workspace.id} not found.`);
   const { name, timezone } = await settingsOf(db);
@@ -51,7 +53,7 @@ export async function saveWorkspaceSettings(
 ): Promise<
   { ok: true; saved: WorkspaceSettingsValues } | { ok: false; fieldErrors: WorkspaceSettingsErrors; senderNameChange?: SenderNameChange } | null
 > {
-  if (!isOwner(staff)) return null;
+  if (!may(staff, "the workspace")) return null;
   const parsed = settingsInput.safeParse(raw);
   if (!parsed.success) {
     const fieldErrors: WorkspaceSettingsErrors = {};

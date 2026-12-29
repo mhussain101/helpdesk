@@ -20,6 +20,9 @@ Read this before changing the database, sign-in, workspaces or files.
   and their own workspace's database. A customer's page or action calls `requirePublicWorkspace()`
   (`public-workspace.ts` there), which gives the subdomain's workspace with no staff session. Tests use
   `createWorkspaceDirectory` with `memoryServer()`.
+- `src/features/workspaces/permissions.ts`: `may(staff, "delete tickets")`, what each role may do. The function that does the work asks it,
+  and a screen that hides something asks the same. Nothing else compares a role, except onboarding. Not hidden yet from who may not, as
+  everyone is the owner: Delete, Restore, and saving Settings, Workspace.
 - `src/lib/auth.ts`: `getStaffAuth(workspace)` / `createAuth(db, …)`, one workspace's staff logins (Better Auth).
   `src/features/auth/unfinished-sign-ups.ts`: sign-ups until their email is verified, in their region's database, without Better
   Auth. `src/features/auth/current-user.ts` says who is signed in. Tests make

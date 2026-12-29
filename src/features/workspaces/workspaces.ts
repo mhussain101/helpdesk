@@ -26,9 +26,6 @@ export type StaffInWorkspace = {
   db: WorkspaceDb;
 };
 
-/** Whether this staff member is their workspace's owner, the only one who has Settings (#140) until roles arrive (Release 4). */
-export const isOwner = (staff: Pick<StaffInWorkspace["staff"], "role">) => staff.role === "owner";
-
 /** A signed-in staff member with their workspace's name and settings. */
 export async function openStaffWorkspace(user: {
   id: string;
