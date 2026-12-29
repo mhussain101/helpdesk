@@ -128,6 +128,15 @@ describe("a ticket PR", () => {
     expect(batch.draft).toBe(true);
   });
 
+  it("is named under the rules changed when it moves a rule out of its folder", async () => {
+    const w = setUp();
+    const batch = w.openBatch();
+    w.ticket(10, { files: [{ path: "notes/security.md", previousPath: "docs/requirements/security.md" }] });
+    await w.tick();
+    expect(batch.body).toContain("## Rules changed");
+    expect(batch.body).toContain("`docs/requirements/security.md`");
+  });
+
   it("only says so in a dry run", async () => {
     const w = setUp({ autoMerge: false });
     w.openBatch();
