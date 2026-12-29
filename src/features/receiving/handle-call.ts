@@ -4,7 +4,7 @@ import { recordSignUpBounce } from "@/features/auth/bounced-email";
 import { recordOutcome, type Outcome } from "@/features/customer-email/customer-email";
 import type { FindingSenderDeps } from "@/features/customer-email/sender";
 import { countStaffBounce } from "@/features/email-counts/staff-emails";
-import { receiveDomainState } from "@/features/settings/own-domain";
+import { receiveDomainState, type DomainState } from "@/features/settings/own-domain";
 import type { FileStore } from "@/lib/file-store";
 import type { WebhookCall } from "@/lib/mail-service";
 import { receiveBounce, type Bounced } from "./bounces";
@@ -12,9 +12,9 @@ import { receiveEmail, type Received } from "./receiving";
 
 /**
  * What came of a call. received: what an email that came in became, in each workspace it was to. bounced, delivered: the customer's
- * email that it was about. signUpBounced: it was a sign-up's newest email. domain: the workspace, by name, whose own domain it was about.
+ * email that it was about. signUpBounced: it was a sign-up's newest email. domain: whose own domain it was about.
  */
-export type Handled = { received: Received[]; bounced: Bounced | null; delivered: Outcome<null> | null; signUpBounced: boolean; domain: { workspace: string } | null };
+export type Handled = { received: Received[]; bounced: Bounced | null; delivered: Outcome<null> | null; signUpBounced: boolean; domain: DomainState | null };
 
 const NOTHING: Handled = { received: [], bounced: null, delivered: null, signUpBounced: false, domain: null };
 

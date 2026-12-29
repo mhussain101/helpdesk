@@ -135,7 +135,8 @@ from and what it replaced: `docs/requirements/archive/`.
   helpdesk"; "ChatNow can no longer send email as acme.com, because its DNS records have changed." then "Until they are
   back, Acme's emails to customers come from acme@uk.mail.chatnow.help, at most 100 a day. Settings shows which record
   is missing."; the button "Open email settings". It works again: subject "acme.com is verified again"; "Acme's emails
-  to customers come from support@acme.com again." Removed after 7 days: subject "acme.com was removed from Acme's
+  to customers come from support@acme.com again."; or, with no reply address, "To send Acme's emails to customers from it, add a
+  support address at acme.com and send it a test email." and the button "Open email settings" [owner, 29 Dec 2026, #207]. Removed after 7 days: subject "acme.com was removed from Acme's
   helpdesk"; "acme.com wasn't verified within 7 days, so we removed it. Acme's emails to customers still come from
   acme@uk.mail.chatnow.help." then "You can add it again after 7 days."; the button "Open email settings". [§1l; owner, 29 Dec 2026, #205]
 - Browser tab titles for customers' pages: "Your details · Acme", "Details saved · Acme", "This link no longer works ·

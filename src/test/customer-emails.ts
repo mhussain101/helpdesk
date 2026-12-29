@@ -35,6 +35,7 @@ export function testSender(
   const service = {
     store,
     pause: async () => {},
+    domainRefused: async () => {},
     mailer: {
       async send(mail: Mail) {
         tries.push(mail);

@@ -1,15 +1,29 @@
 import "server-only";
 import { after } from "next/server";
+import { getMainDb, getRegionDb } from "@/db/client";
+import { refuseOwnDomain } from "@/features/settings/own-domain";
+import { createDnsLookup } from "@/lib/dns-lookup";
 import { createFileStore } from "@/lib/file-store";
 import { createMailer } from "@/lib/mailer";
 import { send, type CustomerEmail, type MailService, type Sender } from "./customer-email";
+import { workspaceIdOf } from "./sender";
 
 // The only file that gives customer email the app's own mail service and file store, and that knows Next.js's after().
 
 type InWorkspace = Pick<Sender, "db" | "workspace">;
 
 /** What sends any workspace's emails in the app, for the daily job. Throws when the mail service isn't set up. */
-export const liveMailService = (): MailService => ({ mailer: createMailer(), store: createFileStore() });
+export function liveMailService(): MailService {
+  const mailer = createMailer();
+  return {
+    mailer,
+    store: createFileStore(),
+    async domainRefused({ db, workspace: { region } }, domain) {
+      const deps = { main: await getMainDb(), regionDbs: getRegionDb, mailer, dns: createDnsLookup() };
+      await refuseOwnDomain(deps, { db, workspace: { id: await workspaceIdOf(db), region } }, domain);
+    },
+  };
+}
 
 /** What sends this workspace's, for an email that the caller waits for. */
 export const liveSender = ({ db, workspace }: InWorkspace): Sender => ({ db, workspace, ...liveMailService() });

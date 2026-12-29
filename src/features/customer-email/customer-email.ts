@@ -16,7 +16,8 @@ import { isId } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
 import { countEmails } from "@/features/email-counts/email-counts";
 import { parseSender } from "@/lib/email-address";
-import { handOver } from "@/lib/hand-over";
+import { handOver, UnverifiedSender } from "@/lib/hand-over";
+import type { Mail } from "@/lib/mailer";
 import { writeConfirm, writeDetails, writeReceipt } from "./automatic-emails";
 import { ccAddresses } from "./ccs";
 import { lockAndCheckAutomaticRoom, lockAndCheckRoom } from "./limits";
@@ -219,9 +220,9 @@ export async function send(by: Sender, email: CustomerEmail, told: Told = {}): P
   let sentFrom: string | null = null;
   let people = 0;
   try {
-    const mail = await write();
+    const { mail, id } = await handOverFromEither(by, write, `${email.kind}/${email.id}/${email.attempt}`);
+    taken = { id };
     people = 1 + (mail.cc?.length ?? 0);
-    taken = await handOver(by, { ...mail, idempotencyKey: `${email.kind}/${email.id}/${email.attempt}` });
     sentFrom = mail.from ? parseSender(mail.from).address : null;
   } catch (error) {
     console.error(`Email to a customer not sent (${email.kind}):`, email.id, String(error));
@@ -232,6 +233,22 @@ export async function send(by: Sender, email: CustomerEmail, told: Told = {}): P
     .where(stillToSend(email));
   if (taken) await countEmails(by.db, email.kind, people);
   return taken !== null;
+}
+
+/**
+ * Hands the email over. When it is refused because the workspace's own domain isn't verified any more (#207), it is written again, now from the
+ * built-in address, and goes in the same try, also past that address's limit for the day. The email that went, and the mail service's ID for it.
+ */
+async function handOverFromEither(by: Sender, write: () => Promise<Mail>, key: string): Promise<{ mail: Mail; id: string | null }> {
+  const mail = await write();
+  try {
+    return { mail, ...(await handOver(by, { ...mail, idempotencyKey: key })) };
+  } catch (error) {
+    if (!(error instanceof UnverifiedSender) || !mail.from) throw error;
+    await by.domainRefused(by, parseSender(mail.from).address.split("@")[1]);
+    const again = await write();
+    return { mail: again, ...(await handOver(by, { ...again, idempotencyKey: `${key}/built-in` })) };
+  }
 }
 
 /** What any kind is told as it is sent: send's own types say which must be. */
