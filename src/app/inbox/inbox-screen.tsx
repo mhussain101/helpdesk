@@ -568,7 +568,7 @@ function Message({
   );
 }
 
-/** A history line (TKT-02): its words (historyWords), with the names in bold, and the ticket it is about a link while that ticket exists. */
+/** A history line (TKT-02): its words (historyWords), with the names and values in bold, and the ticket it is about a link while that ticket exists. */
 function HistoryLine({
   entry,
   came,

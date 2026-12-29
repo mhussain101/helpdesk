@@ -1,10 +1,11 @@
-// A history line's words (#310, TKT-02, owner 23 Dec 2026), beside ./ticket-change, which says what each kind of line holds. A new
-// kind doesn't compile until it has its words here. They are words only: the inbox screen makes the names bold and the ticket a link.
+// A history line's words (#310, TKT-02, owner 23 Dec 2026). ./ticket-change stores the lines, and getTicket (./tickets) gives them here
+// with people's names looked up. A new kind doesn't compile until it has its words here. They are words only: the inbox screen makes
+// the names and values bold and the ticket a link.
 import { CCS_MAX } from "@/db/workspace-schema";
 import { PRIORITY_LABELS, STATUS_LABELS, type CameBy } from "./labels";
 import type { ThreadEntry } from "./tickets";
 
-/** An entry of a ticket's thread that is a history line. */
+/** A history line as the ticket's thread has it: with what customers are called now, where ticket-change's HistoryLine has their IDs. */
 export type HistoryEntry = Exclude<ThreadEntry, { kind: "message" }>;
 
 /** Plain words, a name or value to show in bold, or a ticket to link to: its ID is null once it is gone for good, and it is then bold. */
@@ -14,7 +15,7 @@ export type HistoryPart = string | { strong: string } | { ticket: { number: numb
 type Named = { names: (id: string | null) => string; authors: (id: string | null) => string; came: CameBy | null };
 
 /**
- * "**Aisha Khan** created the ticket" (or deleted, or restored, or marked it as spam), "**Tom Baker** created the ticket from the web
+ * "**Aisha Khan** created the ticket" (or deleted, or restored), "**Aisha Khan** marked the ticket as spam", "**Tom Baker** created the ticket from the web
  * form" (#144) or "… by email" (#148), "**Priya Shah** made the ticket from a held message" (#147), or "**Aisha Khan** changed status
  * from **New** to **Pending**", and the same for priority, assignee, subject and customer. A customer's emailed reply (#149):
  * "**Tom Baker** replied, so status changed from **Pending** to **Open**"; and on the new ticket of one that couldn't join the ticket it
