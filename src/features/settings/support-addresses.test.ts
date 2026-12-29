@@ -116,8 +116,8 @@ describe("adding a support address", () => {
     expect(await add(" Support@Acme.com ")).toEqual({ ok: true });
     expect(await add("acme.team@gmail.com")).toEqual({ ok: true });
     expect(await list()).toEqual([
-      { id: expect.any(String), address: "support@acme.com", status: "untested", testedAt: null, google: null },
-      { id: expect.any(String), address: "acme.team@gmail.com", status: "untested", testedAt: null, google: null },
+      { id: expect.any(String), address: "support@acme.com", status: "untested", testedAt: null, reply: null, google: null },
+      { id: expect.any(String), address: "acme.team@gmail.com", status: "untested", testedAt: null, reply: null, google: null },
     ]);
     expect(await list(bolt)).toEqual([]);
     expect(mails).toEqual([]);

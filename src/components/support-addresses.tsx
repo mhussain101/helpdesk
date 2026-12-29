@@ -2,15 +2,17 @@
 // Your own support addresses, on the Email page of Settings (#203, docs/DESIGN.md "Settings, Email in 3b"): the list, each with
 // what its test showed, and the field that adds one. While a test is watched for the page is redrawn every three seconds.
 // One that didn't arrive may still come, so then it is every 15 seconds; not while the tab is hidden. It always is as the tab
-// comes back, as Google's code (#204) comes while the owner is in Gmail.
+// comes back, as Google's code (#204) comes while the owner is in Gmail. The one that emails to customers come from (#206) has a pill.
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
-import { addSupportAddressAction, removeSupportAddressAction, sendForwardingTestAction } from "@/features/settings/actions";
+import { DAILY_EMAIL_LIMIT } from "@/features/customer-email/daily-limit";
+import { addSupportAddressAction, chooseReplyAddressAction, removeSupportAddressAction, sendForwardingTestAction } from "@/features/settings/actions";
 import { SUPPORT_ADDRESSES_MAX } from "@/features/settings/support-address-limit";
 import type { SupportAddress } from "@/features/settings/support-addresses";
+import { closeDialogOf, Dialog, useFocusOnceGone } from "./dialog";
 import { Field, FieldError } from "./fields";
 import { alertIcon, circledTickIcon, clockIcon, Icon, infoIcon } from "./icon";
-import { Button, linkClass, Notice, Strong } from "./ui";
+import { Button, linkClass, Notice, Pill, Strong, SubmitButton } from "./ui";
 
 const WAITING_MS = 3_000;
 const LATE_MS = 15_000;
@@ -36,6 +38,12 @@ export function SupportAddresses({ builtIn, addresses }: { builtIn: string; addr
     };
   }, [every, router]);
 
+  // Chosen here, or by itself as a test passed, the domain was verified or another was removed: said once, until the page is left.
+  const replyAddress = addresses.find(({ reply }) => reply === "in_use")?.address ?? null;
+  const [shown, setShown] = useState({ replyAddress, isNew: false });
+  if (shown.replyAddress !== replyAddress) setShown({ replyAddress, isNew: replyAddress !== null });
+  const next = addresses.find(({ reply }) => reply === "can_be")?.address ?? null;
+
   return (
     <section aria-labelledby="support-addresses" className="mt-6 flex flex-col gap-4 border-t border-line pt-5">
       <div className="flex flex-col gap-1.5">
@@ -47,11 +55,19 @@ export function SupportAddresses({ builtIn, addresses }: { builtIn: string; addr
           {SUPPORT_ADDRESSES_MAX}.
         </p>
       </div>
+      {/* Always here, so that a screen reader hears it when it comes. */}
+      <div role="status" className="empty:hidden *:mb-0">
+        {shown.isNew && (
+          <Notice tone="success">
+            Your emails to customers now come from <Strong>{shown.replyAddress}</Strong>.
+          </Notice>
+        )}
+      </div>
       {addresses.length > 0 && (
         <ul aria-label="Your own support addresses" className="flex flex-col divide-y divide-line">
           {addresses.map((one) => (
             // Its button goes with the row, so the cursor goes to the heading.
-            <AddressRow key={one.id} builtIn={builtIn} one={one} onRemoved={() => heading.current?.focus()} />
+            <AddressRow key={one.id} builtIn={builtIn} one={one} next={next} onRemoved={() => heading.current?.focus()} />
           ))}
         </ul>
       )}
@@ -67,10 +83,15 @@ const looks = {
   failed: { icon: alertIcon, colour: "text-danger" },
 };
 
-function AddressRow({ builtIn, one: { id, address, status, tested, google }, onRemoved }: { builtIn: string; one: Shown; onRemoved: () => void }) {
+/** next: the address that takes over when the reply address is removed, or null: then the built-in one does. */
+function AddressRow({ builtIn, one: { id, address, status, tested, reply, google }, next, onRemoved }: { builtIn: string; one: Shown; next: string | null; onRemoved: () => void }) {
   const [error, setError] = useState<string>();
   const [sending, startSending] = useTransition();
   const [removing, startRemoving] = useTransition();
+  const [choosing, startChoosing] = useTransition();
+  const [asking, setAsking] = useState(false);
+  const name = useRef<HTMLParagraphElement>(null);
+  const removeButton = useRef<HTMLButtonElement>(null);
   const { icon, colour } = looks[status];
   const words = {
     untested: "Not tested yet",
@@ -91,6 +112,12 @@ function AddressRow({ builtIn, one: { id, address, status, tested, google }, onR
       const answer = await sendForwardingTestAction(id);
       startSending(() => setError(answer.error));
     });
+  const choose = () =>
+    startChoosing(async () => {
+      await chooseReplyAddressAction(id);
+      // Its button goes, so the cursor goes to the address, which now has the pill.
+      name.current?.focus();
+    });
   const remove = () =>
     startRemoving(async () => {
       await removeSupportAddressAction(id);
@@ -100,12 +127,22 @@ function AddressRow({ builtIn, one: { id, address, status, tested, google }, onR
   return (
     <li className="flex flex-col gap-1.5 py-4 first:pt-0">
       <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-3">
-        <p className="min-w-0 text-base font-semibold text-ink [overflow-wrap:anywhere]">{address}</p>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <p ref={name} tabIndex={-1} className="min-w-0 text-base font-semibold text-ink outline-none [overflow-wrap:anywhere]">
+            {address}
+          </p>
+          {reply === "in_use" && <Pill tone="available">Reply address</Pill>}
+        </div>
         <div className="flex shrink-0 gap-2 max-md:flex-col">
+          {reply === "can_be" && (
+            <Button look="outline" size="row" busy={choosing} busyLabel="Saving" onClick={choose} aria-label={choosing ? undefined : `Use for replies: ${address}`}>
+              Use for replies
+            </Button>
+          )}
           <Button look="outline" size="row" busy={sending} busyLabel="Sending test email" unavailable={status === "waiting" && !sending} onClick={send} aria-describedby={`${id}-status`}>
             Send test email
           </Button>
-          <Button look="danger" size="row" busy={removing} busyLabel="Removing" onClick={remove} aria-label={removing ? undefined : `Remove ${address}`}>
+          <Button ref={removeButton} look="danger" size="row" busy={removing && !asking} busyLabel="Removing" onClick={reply === "in_use" ? () => setAsking(true) : remove} aria-label={removing ? undefined : `Remove ${address}`}>
             Remove
           </Button>
         </div>
@@ -118,7 +155,48 @@ function AddressRow({ builtIn, one: { id, address, status, tested, google }, onR
       {help && <p className="text-[13px] text-muted [overflow-wrap:anywhere]">{help}</p>}
       {google && <GoogleCode address={address} {...google} />}
       <div role="alert">{error && !sending && <FieldError>{error}</FieldError>}</div>
+      {asking && (
+        <RemoveReplyAddress
+          address={address}
+          builtIn={builtIn}
+          next={next}
+          removing={removing}
+          onRemove={remove}
+          onRemoved={onRemoved}
+          onClose={() => {
+            setAsking(false);
+            removeButton.current?.focus();
+          }}
+        />
+      )}
     </li>
+  );
+}
+
+/** Asks first, as the emails to customers will come from elsewhere: from next, or else from the built-in address. */
+function RemoveReplyAddress({ address, builtIn, next, removing, onRemove, onRemoved, onClose }: { address: string; builtIn: string; next: string | null; removing: boolean; onRemove: () => void; onRemoved: () => void; onClose: () => void }) {
+  const onItsWayRef = useFocusOnceGone(onRemoved);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (removing) return;
+    onItsWayRef.current = true;
+    onRemove();
+  };
+  return (
+    <Dialog title={`Remove ${address}?`} busy={removing} onClose={onClose}>
+      <p className="mb-5 [overflow-wrap:anywhere]">
+        It&apos;s your reply address. Your emails to customers will come from {next ? `${next} instead` : `${builtIn} again, at most ${DAILY_EMAIL_LIMIT} a day`}, and
+        email sent to {address} will no longer become a ticket.
+      </p>
+      <form onSubmit={submit} className="flex items-center gap-3">
+        <SubmitButton inApp pending={removing} busyLabel="Removing">
+          Remove address
+        </SubmitButton>
+        <Button look="text" unavailable={removing} onClick={(event) => closeDialogOf(event.currentTarget)}>
+          Cancel
+        </Button>
+      </form>
+    </Dialog>
   );
 }
 

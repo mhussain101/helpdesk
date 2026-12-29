@@ -4,7 +4,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { saveEmailSettingsAction, type EmailSettingsState } from "@/features/settings/actions";
 import type { EmailSettingsValues } from "@/features/settings/email-settings";
-import { DAILY_EMAIL_LIMIT } from "@/features/customer-email/daily-limit";
+import { DAILY_EMAIL_LIMIT, inThousands, OWN_ADDRESS_DAILY_LIMIT, OWN_ADDRESS_LIMIT_SHOWN_FROM } from "@/features/customer-email/daily-limit";
 import { CopyButton } from "./copy-button";
 import { ReadOnlyValue } from "./read-only-value";
 import { Switch } from "./switch";
@@ -12,8 +12,8 @@ import { Field } from "./fields";
 import { Notice, SubmitButton } from "./ui";
 import { useSettingsForm } from "./use-settings-form";
 
-/** values: the sender name and the switch as they are stored. address: the built-in one. usedToday: how many of today's reply emails have gone. children: the page's parts between the form and the daily limit. */
-export function EmailSettingsForm({ values, address, usedToday, children }: { values: EmailSettingsValues; address: string; usedToday: number; children: ReactNode }) {
+/** values: the sender name and the switch as they are stored. address: the built-in one. replyAddress: the support address that emails to customers come from (#206), or null. usedToday: how many of today's reply emails have gone. children: the page's parts between the form and the daily limit. */
+export function EmailSettingsForm({ values, address, replyAddress, usedToday, children }: { values: EmailSettingsValues; address: string; replyAddress: string | null; usedToday: number; children: ReactNode }) {
   const { state, pending, form, formAction, submit, answered } = useSettingsForm<EmailSettingsState>(saveEmailSettingsAction, {
     values,
     fieldErrors: {},
@@ -42,7 +42,7 @@ export function EmailSettingsForm({ values, address, usedToday, children }: { va
       <form ref={form} action={formAction} onSubmit={submit} noValidate className="flex flex-col gap-5">
         <ReadOnlyValue
           label="Your helpdesk's email address"
-          help="Email sent to this address becomes a ticket, and your replies come from it."
+          help={replyAddress ? `Email sent to this address becomes a ticket. Your replies come from ${replyAddress}.` : "Email sent to this address becomes a ticket, and your replies come from it."}
           action={<CopyButton text={address} />}
         >
           <span className="min-w-0 truncate">{address}</span>
@@ -67,11 +67,14 @@ export function EmailSettingsForm({ values, address, usedToday, children }: { va
         </div>
       </form>
       {children}
-      <div className="mt-6 border-t border-line pt-5">
-        <Notice tone="info">
-          You can email customers {DAILY_EMAIL_LIMIT} times a day. <b className="font-semibold">{usedToday} used today.</b>
-        </Notice>
-      </div>
+      {(!replyAddress || usedToday >= OWN_ADDRESS_LIMIT_SHOWN_FROM) && (
+        <div className="mt-6 border-t border-line pt-5">
+          <Notice tone="info">
+            You can email customers {inThousands(replyAddress ? OWN_ADDRESS_DAILY_LIMIT : DAILY_EMAIL_LIMIT)} times a day.{" "}
+            <b className="font-semibold">{inThousands(usedToday)} used today.</b>
+          </Notice>
+        </div>
+      )}
     </div>
   );
 }

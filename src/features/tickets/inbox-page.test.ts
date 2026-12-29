@@ -64,7 +64,7 @@ describe("what is open in the inbox", () => {
       came: null,
       maySpam: true,
       panel: { ticketId: id, customer: { name: "Priya Shah", email: "priya@example.com", phone: null, suspended: false }, keepAsCc: { full: false, ccs: [] }, others: [{ id: other.id }] },
-      composer: { sample: false, emailsLeft: 100, ccs: [] },
+      composer: { sample: false, emailsLeft: 100, emailLimit: 100, ccs: [] },
     });
   });
 

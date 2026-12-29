@@ -138,6 +138,13 @@ describe("sending through Amazon", () => {
     });
   });
 
+  it("asks to be told what became of an email from a business's own domain (#206), as only our own mail domains do that by themselves", async () => {
+    const { calls, mailer } = amazon(TAKEN);
+    await mailer.send({ ...mail, region: "uk", from: "Acme Support <support@acme.com>", replyTo: "support@acme.com" });
+    await mailer.send({ ...mail, region: "uk", from: "Acme Support <acme@uk.mail.chatnow.help>" });
+    expect(calls.map(({ body }) => body.ConfigurationSetName)).toEqual(["chatnow", undefined]);
+  });
+
   it("puts the people copied in on its Cc line (#192)", async () => {
     const { calls, mailer } = amazon(TAKEN);
     await mailer.send({ ...mail, cc: ["b@example.com", "c@example.com"] });

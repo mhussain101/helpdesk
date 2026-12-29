@@ -38,6 +38,7 @@ describe("opening the Email page", () => {
   it("shows the built-in address, the pre-filled sender name, the switch on and nothing used today", async () => {
     expect(await emailSettings(owner, noon)).toEqual({
       address: "acme@mail.chatnow.help",
+      replyAddress: null,
       senderName: "Acme Support",
       poweredByOnEmails: true,
       usedToday: 0,

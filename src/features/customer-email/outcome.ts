@@ -8,7 +8,7 @@ import { countEmails } from "@/features/email-counts/email-counts";
 import type { PublicWorkspace } from "@/features/workspaces/workspaces";
 import type { DeliveredEmail, UndeliveredEmail } from "@/lib/mailer";
 import { builtInAddress } from "./built-in-address";
-import { workspaceWithAddress, type FindingDeps } from "./sender";
+import { workspaceSendingFrom, workspaceWithAddress, type FindingDeps, type FindingSenderDeps } from "./sender";
 import { going } from "./states";
 
 type Tx = Parameters<Parameters<WorkspaceDb["transaction"]>[0]>[0];
@@ -28,8 +28,8 @@ export type Outcome<T> = PublicWorkspace & { to: string; bounced: "first" | "aga
  * changed, for an email that the workspace with its From address never sent. Throws when that can't be told yet, as an email is being
  * sent whose ID isn't saved: the mail service then tells us again.
  */
-export async function recordOutcome<T = null>(deps: FindingDeps, notice: UndeliveredEmail | DeliveredEmail, whenFirstBounced?: WhenFirstBounced<T>): Promise<Outcome<T> | null> {
-  const found = await workspaceWithAddress(deps, notice.from);
+export async function recordOutcome<T = null>(deps: FindingSenderDeps, notice: UndeliveredEmail | DeliveredEmail, whenFirstBounced?: WhenFirstBounced<T>): Promise<Outcome<T> | null> {
+  const found = await workspaceSendingFrom(deps, notice.from);
   if (!found) return null;
   const { db } = found;
   const [email] = await db.select().from(outgoingEmail).where(eq(outgoingEmail.serviceId, notice.serviceId));

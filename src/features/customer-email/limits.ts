@@ -1,16 +1,18 @@
 // How many emails a workspace sends its customers in a day. At most 100 that staff send (#143): replies, one for each person a
 // reply goes to (#192), and "Ask for details" (#202). That protects the shared domain from someone who signs up to send spam.
+// From the workspace's own reply address it is 1,000 (#206).
 // The web form's confirm email and the receipt (#144) go by themselves and have their own limits (#145): 200 a day together,
 // and 3 confirm emails to one address in 24 hours.
 import { and, eq, gt, gte, inArray, sql, type SQL } from "drizzle-orm";
 import { outgoingEmail, workspaceIdentity } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { startOfDay } from "@/lib/start-of-day";
-import { DAILY_EMAIL_LIMIT } from "./daily-limit";
+import { DAILY_EMAIL_LIMIT, OWN_ADDRESS_DAILY_LIMIT } from "./daily-limit";
+import { replyAddressOf } from "./reply-address";
 import { wentOrGoing, type Kind } from "./states";
 
 const AUTOMATIC: Kind[] = ["confirm", "receipt"];
-/** Those a staff member sends, which share the day's 100. */
+/** Those a staff member sends, which share the day's limit. */
 const BY_STAFF: Kind[] = ["reply", "details"];
 
 /** How many confirm emails and receipts together go in a day (#145), apart from the replies. */
@@ -32,7 +34,8 @@ async function countToday(db: Pick<WorkspaceDb, "select">, kinds: Kind[], counti
 
 /** How many of the day's emails by staff (replies, and "Ask for details") are used up, and how many there are. One that couldn't be sent doesn't count. */
 export async function emailsToday(db: Pick<WorkspaceDb, "select">, now = new Date()): Promise<{ used: number; limit: number }> {
-  return { used: await countToday(db, BY_STAFF, wentOrGoing(now), now), limit: DAILY_EMAIL_LIMIT };
+  const used = await countToday(db, BY_STAFF, wentOrGoing(now), now);
+  return { used, limit: (await replyAddressOf(db)) ? OWN_ADDRESS_DAILY_LIMIT : DAILY_EMAIL_LIMIT };
 }
 
 /**
@@ -43,12 +46,12 @@ async function lockCounts(tx: Pick<WorkspaceDb, "select">): Promise<void> {
   await tx.select().from(workspaceIdentity).for("update");
 }
 
-/** The state of an email by staff to this many people that is to be sent now: "limit" when fewer of today's emails are left, and then how many (#192). */
-export async function lockAndCheckRoom(tx: Pick<WorkspaceDb, "select">, people: number, now: Date): Promise<{ state: "sending" | "limit"; left: number | null }> {
+/** The state of an email by staff to this many people that is to be sent now: "limit" when fewer of today's emails are left, and then how many (#192), of how many. */
+export async function lockAndCheckRoom(tx: Pick<WorkspaceDb, "select">, people: number, now: Date): Promise<{ state: "sending" | "limit"; left: number | null; dayLimit: number | null }> {
   await lockCounts(tx);
   const { used, limit } = await emailsToday(tx, now);
   const left = Math.max(0, limit - used);
-  return left < people ? { state: "limit", left } : { state: "sending", left: null };
+  return left < people ? { state: "limit", left, dayLimit: limit } : { state: "sending", left: null, dayLimit: null };
 }
 
 /**

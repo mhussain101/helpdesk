@@ -106,8 +106,8 @@ it("a sender at another region's mail domain isn't the workspace itself", async 
 
 it("a bounce is a workspace's only at its own region's domain", async () => {
   await emailsIn(acme, "sent", 1, { kind: "confirm" }, new Date(), "s-1");
-  expect(await receiveBounce({ main, workspaces }, { serviceId: "s-1", from: `acme@${EU}`, failed: [] })).toBeNull();
-  expect(await receiveBounce({ main, workspaces }, { serviceId: "s-1", from: `acme@${UK}`, failed: [] })).toMatchObject({ again: false });
+  expect(await receiveBounce({ main, regionDbs, workspaces }, { serviceId: "s-1", from: `acme@${EU}`, failed: [] })).toBeNull();
+  expect(await receiveBounce({ main, regionDbs, workspaces }, { serviceId: "s-1", from: `acme@${UK}`, failed: [] })).toMatchObject({ again: false });
 });
 
 it.each([
@@ -142,12 +142,12 @@ describe("a bounce that Amazon tells of", () => {
     const id = await replied();
     const call = await comesBack({ failed: ["tom@example.com", "ana@example.com"] });
     if (call.state !== "undelivered") throw new Error(call.state);
-    expect(await receiveBounce({ main, workspaces }, call.email)).toMatchObject({ failed: ["tom@example.com", "ana@example.com"], again: false, news: { kind: "undelivered", ticketId: id, reopened: true } });
-    expect(await receiveBounce({ main, workspaces }, call.email)).toMatchObject({ again: true, news: null });
+    expect(await receiveBounce({ main, regionDbs, workspaces }, call.email)).toMatchObject({ failed: ["tom@example.com", "ana@example.com"], again: false, news: { kind: "undelivered", ticketId: id, reopened: true } });
+    expect(await receiveBounce({ main, regionDbs, workspaces }, call.email)).toMatchObject({ again: true, news: null });
     const { status, thread } = (await getTicket(acme, id))!;
     expect(status).toBe("open");
     expect(thread.filter((entry) => entry.kind === "undelivered")).toMatchObject([{ from: "pending", to: "open" }]);
-    expect(thread).toContainEqual(expect.objectContaining({ body: "It's on its way.", delivery: { state: "bounced", attempt: 1, to: "tom@example.com", cc: [], left: null, delivered: [], failed: ["tom@example.com", "ana@example.com"], asLinks: false } }));
+    expect(thread).toContainEqual(expect.objectContaining({ body: "It's on its way.", delivery: { state: "bounced", attempt: 1, to: "tom@example.com", cc: [], left: null, dayLimit: null, delivered: [], failed: ["tom@example.com", "ana@example.com"], asLinks: false } }));
     expect(await acme.select({ failed: outgoingEmail.failed }).from(outgoingEmail).where(eq(outgoingEmail.serviceId, ID))).toEqual([{ failed: ["tom@example.com", "ana@example.com"] }]);
   });
 
@@ -157,7 +157,7 @@ describe("a bounce that Amazon tells of", () => {
     expect((await comesBack({ type: "Transient", subType: "MailboxFull" })).state).toBe("undelivered-now");
     const call = await comesBack({ id: "someone-elses" });
     if (call.state !== "undelivered") throw new Error(call.state);
-    expect(await receiveBounce({ main, workspaces }, call.email)).toBeNull();
+    expect(await receiveBounce({ main, regionDbs, workspaces }, call.email)).toBeNull();
     expect(await getTicket(acme, id)).toEqual(before);
   });
 });

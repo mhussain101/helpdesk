@@ -224,6 +224,8 @@ export const ownDomain = pgTable(
     proveBy: timestamp("prove_by", { withTimezone: true }),
     /** When it was last checked, or none. */
     checkedAt: timestamp("checked_at", { withTimezone: true }),
+    /** The reply address (#206): the tested support address at it that emails to customers come from while it is verified, or none. Kept by features/customer-email/reply-address. */
+    replyAddress: text("reply_address"),
   },
   (t) => [check("own_domain_one_row", sql`${t.one}`)],
 );
@@ -516,6 +518,8 @@ export const outgoingEmail = pgTable(
     cc: text("cc").array().notNull().default(sql`'{}'`),
     /** How many of the day's emails were left, when that was too few for it: only in the state "limit". None for one from before #192, and then none were. */
     left: integer("left"),
+    /** The day's limit then (#206), also only in the state "limit". None for one from before #206: it was 100. */
+    dayLimit: integer("day_limit"),
     /**
      * The Message-ID we give the email, the same each time it is sent, for matching the customer's answer to it. A mail
      * service that writes its own instead (#188) is matched by serviceId.

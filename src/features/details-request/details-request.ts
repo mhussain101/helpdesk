@@ -10,8 +10,8 @@ import type { WorkspaceDb } from "@/db/workspaces";
 import { isId, NAME_MAX, type Customer } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
-import { DAILY_EMAIL_LIMIT } from "@/features/customer-email/daily-limit";
-import { detailsAskedAt, recordDetails, send, type Sender } from "@/features/customer-email/customer-email";
+import { inThousands } from "@/features/customer-email/daily-limit";
+import { detailsAskedAt, emailsToday, recordDetails, send, type Sender } from "@/features/customer-email/customer-email";
 import { INVALID_PHONE, parsePhone } from "@/lib/phone";
 
 /** How long the link works, and how long until the customer can be asked again. */
@@ -19,7 +19,7 @@ const ASK_FOR_MS = 7 * 24 * 60 * 60 * 1000;
 const lastAsksFrom = (now: Date) => new Date(now.getTime() - ASK_FOR_MS);
 
 const NOT_SENT = "The email couldn't be sent. Try again.";
-const LIMIT_USED_UP = `Today's limit of ${DAILY_EMAIL_LIMIT} emails is used up. Try again tomorrow.`;
+const limitUsedUp = (limit: number) => `Today's limit of ${inThousands(limit)} emails is used up. Try again tomorrow.`;
 
 const hashOf = (token: string) => createHash("sha256").update(token).digest("hex");
 
@@ -68,7 +68,7 @@ export async function askForDetails(by: Sender, customerId: string, now = new Da
     return { email, asksName: isNameMissing(found) };
   });
   if (!recorded) return {};
-  if (recorded.email.refused === "limit") return { error: LIMIT_USED_UP };
+  if (recorded.email.refused === "limit") return { error: limitUsedUp((await emailsToday(by.db, now)).limit) };
   const link = `${workspaceOrigin(by.workspace.slug, deployment())}/details?token=${token}`;
   return (await send(by, recorded.email, { link, asksName: recorded.asksName })) ? {} : { error: NOT_SENT };
 }

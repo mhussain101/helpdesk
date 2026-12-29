@@ -38,6 +38,9 @@ Read this before changing the database, sign-in, workspaces or files.
 - `src/features/settings/own-domain.ts`: a business's own domain (#205). What the mail service knows of it comes through `src/lib/domain-service.ts`
   (Amazon, `amazon-domains.ts`; locally a stand-in that never says a domain is verified, which `/test-email` does), and the public DNS through
   `src/lib/dns-lookup.ts`. Tests: `testDomains()` (`src/test/domains.ts`), whose answers a test changes.
+- `src/features/customer-email/reply-address.ts`: which support address emails to customers come from (#206). Whatever changes a support address's test, the
+  addresses or the own domain's state calls `settleReplyAddress` in its transaction. News of a bounce or a delivery finds its workspace by the address
+  the email came from (`workspaceSendingFrom`, `sender.ts`).
 - `src/features/customer-email/customer-email.ts`: every email to a customer. Record it in the transaction that saves what it is about, then
   send it with `sendAfterResponse()` (`send-afterwards.ts`), or `send()` while the caller waits. It refuses a suspended or the sample customer
   by itself. Tests: `testSender()`, `emailsAre()` and `emailsIn()` (`src/test/customer-emails.ts`), never `outgoing_email` rows by hand.

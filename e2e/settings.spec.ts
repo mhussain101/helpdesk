@@ -729,6 +729,112 @@ test("the owner adds their own domain, sees its records found and the domain ver
   await expect(records).toHaveCount(3);
 });
 
+test("emails to customers come from a tested address at the verified domain, the owner chooses another, and removing it hands over", { tag: "@TC-206-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(120_000);
+  const now = Date.now();
+  const domain = `acme-${now}.example`;
+  const [email, tom, support, billing] = [`reply-${now}@example.com`, `tom-${now}@example.com`, `support@${domain}`, `billing@${domain}`];
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email)); // the owner is Priya Shah, of Smoke Test Co
+  const builtIn = `${subdomain}@mail.chatnow.help`;
+  const context = await browser.newContext();
+  const service = await context.newPage();
+
+  await openHere(page, "/settings/email");
+  const addresses = page.getByRole("region", { name: "Your own support addresses" });
+  const own = page.getByRole("region", { name: "Send from your own domain" });
+  const row = (address: string) => addresses.getByRole("listitem").filter({ hasText: address });
+  const chooseButton = (address: string) => addresses.getByRole("button", { name: `Use for replies: ${address}` });
+  const limit = page.getByText("You can email customers 100 times a day.");
+
+  // A verified domain isn't enough: one step is left.
+  await own.getByRole("textbox", { name: "Your domain" }).fill(domain);
+  await own.getByRole("button", { name: "Add domain" }).click();
+  await expect(own.getByText("Not verified yet")).toBeVisible();
+  await service.goto("/test-email");
+  await service.getByLabel("Own domain").fill(domain);
+  await service.getByRole("button", { name: "Verified", exact: true }).click();
+  await expect(service.getByRole("status")).toHaveText(`${domain} in Smoke Test Co is verified now.`);
+  await openHere(page, "/settings/email");
+  await expect(own).toContainText(`One step left. Add a support address at ${domain} and send it a test email. Until then your emails to customers come from ${builtIn}.`);
+  await expect(limit).toBeVisible();
+
+  /** Adds the address and sends its test, which the business's email provider forwards in. */
+  const addTested = async (address: string) => {
+    await addresses.getByRole("textbox", { name: "Support address" }).fill(address);
+    await addresses.getByRole("button", { name: "Add address" }).click();
+    await expect(row(address)).toBeVisible();
+    await expect(chooseButton(address)).toHaveCount(0);
+    await row(address).getByRole("button", { name: "Send test email" }).click();
+    await expect(row(address).getByRole("status")).toHaveText("Waiting for the test email. This can take 2 minutes.");
+    await service.goto("/test-email");
+    await service.getByLabel("Workspace it is forwarded to").fill(builtIn);
+    await service.getByLabel("Support address", { exact: true }).fill(address);
+    await service.getByRole("button", { name: "Forward" }).click();
+    await expect(service.getByRole("status")).toHaveText(`The test email to ${address} was forwarded to Smoke Test Co.`);
+    await expect(row(address).getByRole("status")).toHaveText(/^Forwarding works/, { timeout: 15_000 });
+  };
+
+  // The first tested address becomes the reply address without a click or a reload.
+  await addTested(support);
+  await expect(row(support).getByText("Reply address", { exact: true })).toBeVisible();
+  await expect(addresses.getByText(`Your emails to customers now come from ${support}.`)).toBeVisible();
+  await expect(own).toContainText(`Your emails to customers come from ${support}.`);
+  await expect(page.getByText(`Email sent to this address becomes a ticket. Your replies come from ${support}.`)).toBeVisible();
+  await expect(limit).toHaveCount(0);
+
+  // A second one can be chosen instead.
+  await addTested(billing);
+  await expect(row(billing).getByText("Reply address", { exact: true })).toHaveCount(0);
+  await chooseButton(billing).click();
+  await expect(row(billing).getByText("Reply address", { exact: true })).toBeVisible();
+  await expect(addresses.getByText(`Your emails to customers now come from ${billing}.`)).toBeVisible();
+  await expect(chooseButton(support)).toBeVisible();
+
+  // A receipt and a reply come from it; the reply's bounce is told of by that address, and finds its ticket.
+  const settingsUrl = page.url();
+  await service.goto("/test-email");
+  await service.getByLabel("From").fill(`Tom Baker <${tom}>`);
+  await service.getByLabel("To", { exact: true }).fill(builtIn);
+  await service.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(service.getByRole("status")).toHaveText("Ticket #2 made in Smoke Test Co. Its receipt is being sent.");
+  await openHere(page, "/inbox");
+  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /^Where is my parcel/ }).click();
+  await page.getByLabel("Your reply").fill("It's on its way.");
+  await page.getByRole("button", { name: "Send reply" }).click();
+  const emails = async () => (await readCapturedEmails()).filter((m) => m.to === tom);
+  await expect.poll(async () => (await emails()).map(({ from, replyTo }) => ({ from, replyTo }))).toEqual(Array(2).fill({ from: `Smoke Test Co Support <${billing}>`, replyTo: billing }));
+  await service.goto("/test-email");
+  await service.getByLabel("Workspace's address").fill(builtIn);
+  await service.getByLabel("Bounce the last reply on ticket #").fill("2");
+  await service.getByRole("button", { name: "Bounce", exact: true }).click();
+  await expect(service.getByRole("status")).toHaveText(`The last reply on ticket #2 in Smoke Test Co couldn't be delivered to ${tom}.`);
+  await context.close();
+
+  // Removing the reply address asks first, and says who takes over: the other address, then the built-in one.
+  await page.goto(settingsUrl);
+  await addresses.getByRole("button", { name: `Remove ${billing}` }).click();
+  const dialog = (address: string) => page.getByRole("dialog", { name: `Remove ${address}?` });
+  await expect(dialog(billing)).toContainText(
+    `It's your reply address. Your emails to customers will come from ${support} instead, and email sent to ${billing} will no longer become a ticket.`,
+  );
+  await dialog(billing).getByRole("button", { name: "Cancel" }).click();
+  await expect(row(billing).getByText("Reply address", { exact: true })).toBeVisible();
+  await addresses.getByRole("button", { name: `Remove ${billing}` }).click();
+  await dialog(billing).getByRole("button", { name: "Remove address" }).click();
+  await expect(row(billing)).toHaveCount(0);
+  await expect(addresses.getByRole("heading", { name: "Your own support addresses" })).toBeFocused();
+  await expect(row(support).getByText("Reply address", { exact: true })).toBeVisible();
+  await addresses.getByRole("button", { name: `Remove ${support}` }).click();
+  await expect(dialog(support)).toContainText(
+    `It's your reply address. Your emails to customers will come from ${builtIn} again, at most 100 a day, and email sent to ${support} will no longer become a ticket.`,
+  );
+  await dialog(support).getByRole("button", { name: "Remove address" }).click();
+  await expect(own).toContainText("One step left.");
+  await expect(limit).toBeVisible();
+});
+
 test("a staff member switches on emails about tickets, and Open ticket leads to the ticket even when signed out", { tag: "@TC-154-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(90_000);
   const email = `staff-mail-${Date.now()}@example.com`;

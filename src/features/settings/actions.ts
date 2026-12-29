@@ -15,7 +15,7 @@ import { createMailer } from "@/lib/mailer";
 import { changeSubdomain, newSubdomainError, sendSubdomainChanged, type ChangeSubdomainErrors } from "./change-subdomain";
 import { saveEmailSettings, type EmailSettingsErrors, type EmailSettingsValues } from "./email-settings";
 import { addOwnDomain, checkOwnDomain, removeOwnDomain } from "./own-domain";
-import { addSupportAddress, removeSupportAddress, sendForwardingTest, type Changed } from "./support-addresses";
+import { addSupportAddress, chooseReplyAddress, removeSupportAddress, sendForwardingTest, type Changed } from "./support-addresses";
 import { saveWorkspaceSettings, type SenderNameChange, type WorkspaceSettingsErrors, type WorkspaceSettingsValues } from "./workspace-settings";
 
 /** senderNameChange: nothing is saved yet, as the new name changes the sender name too: send it again with renameSender to agree (#153). */
@@ -69,6 +69,11 @@ export async function addSupportAddressAction(address: string): Promise<Settings
 export async function sendForwardingTestAction(id: string): Promise<SettingsAnswer> {
   const inWorkspace = await requireWorkspace();
   return answer(await sendForwardingTest({ regionDbs: getRegionDb, mailer: createMailer() }, inWorkspace, String(id)));
+}
+
+/** Has emails to customers come from this support address (#206), then redraws the page, which says so. */
+export async function chooseReplyAddressAction(id: string): Promise<SettingsAnswer> {
+  return answer(await chooseReplyAddress(await requireWorkspace(), String(id)));
 }
 
 /** Takes a support address off (#203), then redraws the page. */

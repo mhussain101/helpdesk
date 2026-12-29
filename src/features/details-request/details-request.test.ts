@@ -277,7 +277,7 @@ describe("the email", () => {
   it("that bounces changes no ticket, and still counts as the ask", async () => {
     const id = await writer();
     await ask(id);
-    const bounced = await receiveBounce({ main, workspaces }, { serviceId: "service-1", from: "acme@mail.chatnow.help", failed: ["tom@example.com"] } as Parameters<typeof receiveBounce>[1]);
+    const bounced = await receiveBounce({ main, regionDbs, workspaces }, { serviceId: "service-1", from: "acme@mail.chatnow.help", failed: ["tom@example.com"] } as Parameters<typeof receiveBounce>[1]);
     expect(bounced).toMatchObject({ failed: ["tom@example.com"], again: false, news: null });
     expect(await shown(id)).toEqual({ asked: "Asked for details on 28 Dec 2026" });
   });
