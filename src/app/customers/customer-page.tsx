@@ -14,7 +14,7 @@ import { isSampleCustomer } from "@/features/customers/sample-customer";
 import { detailsAsk } from "@/features/details-request/details-request";
 import { customerTickets, ticketTime, type StaffMember } from "@/features/tickets/tickets";
 import type { requireWorkspace } from "@/features/workspaces/require-workspace";
-import { isOwner } from "@/features/workspaces/workspaces";
+import { may } from "@/features/workspaces/permissions";
 import { countryFromHeaders, phoneCountries } from "@/lib/phone";
 
 /**
@@ -55,7 +55,7 @@ export async function CustomerPage({
         id={customer.id}
         name={customerName(customer)}
         suspended={customer.suspendedAt !== null}
-        maySuspend={isOwner(you) && !isSampleCustomer(customer.email)}
+        maySuspend={may(you, "delete tickets") && !isSampleCustomer(customer.email)}
         since={<time dateTime={customer.createdAt.toISOString()}>{customerSince(customer.createdAt, timezone)}</time>}
       >
         <EmailMenu email={customer.email} />
