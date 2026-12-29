@@ -51,4 +51,4 @@ Newest last. Numbers are never reused.
 | 40 | 29 Dec 2026 | #306 | What the workspace list says of a workspace includes its database's name, for the one file that opens it | Functions of their own for that file, which would ask the same thing | #306 |
 | 41 | 29 Dec 2026 | #306 | The daily confirm-email job goes through the workspaces oldest first, with one question to the main database in place of two | Asking for the workspaces and then for their subdomains | #306 |
 | 42 | 29 Dec 2026 | #306 | Tests change a subdomain with the real change, by one shared helper, and leave the old one behind as it would be | Rewriting the rows and deleting them after | #306 |
-| 43 | 29 Dec 2026 | #306 | Any change to the workspace list's file makes a PR high risk, as changes to the files it came from did | Only changes to what the daily job lets go of | `scripts/batch/risk.mts`, #306 |
+| 43 | 29 Dec 2026 | #306 | Any change to the workspace list's file, or to the check for a duplicate, makes a PR high risk, as changes to the files they came from did | Only changes to what the daily job lets go of | `scripts/batch/risk.mts`, #306 |

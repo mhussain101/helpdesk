@@ -29,7 +29,7 @@ import path from "node:path";
 import pg from "pg";
 import { REGIONS } from "../lib/regions.ts";
 import type { MainDb } from "./client.ts";
-import { entry, madeDatabase, workspaces, type Workspace } from "./workspace-list.ts";
+import { entry, madeDatabase, workspace, workspaces, type Workspace } from "./workspace-list.ts";
 import * as workspaceSchema from "./workspace-schema.ts";
 import { settings, workspaceIdentity } from "./workspace-schema.ts";
 
@@ -240,8 +240,8 @@ export function createWorkspaceDirectory({
   const recordOf = ({ id, region, databaseName }: Workspace): WorkspaceRecord => ({ workspaceId: id, region, databaseName });
 
   const findRecord = async (workspaceId: string): Promise<WorkspaceRecord | null> => {
-    const found = await entry(main, workspaceId);
-    return found?.workspace ? recordOf(found.workspace) : null;
+    const found = await workspace(main, workspaceId);
+    return found && recordOf(found);
   };
 
   async function checkIdentity(db: WorkspaceDb, workspaceId: string, databaseName: string) {

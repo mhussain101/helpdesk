@@ -44,6 +44,7 @@ describe("riskOf", () => {
     ["Workspace separation", "src/features/settings/change-subdomain.ts"],
     ["Workspace separation", "src/db/client.ts"],
     ["Workspace separation", "src/db/workspace-list.ts"],
+    ["Workspace separation", "src/lib/unique-violation.ts"],
     ["Workspace separation", "src/proxy.ts"],
     ["Who can open a file", "src/app/files/[id]/route.ts"],
     ["Who can open a file", "src/features/files/files.ts"],

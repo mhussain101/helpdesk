@@ -3,7 +3,7 @@
 // the subdomain left behind is in src/db/workspace-list.ts, which also makes the change. As workspace-settings, each function that takes the
 // signed-in staff member answers null to anyone but the owner.
 import type { MainDb, RegionDbs } from "@/db/client";
-import { changeSubdomain as moveTo, isFree, noChangeUntil, workspace as workspaceWith } from "@/db/workspace-list";
+import * as list from "@/db/workspace-list";
 import { user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { staffName } from "@/features/app-frame/staff-name";
@@ -49,13 +49,13 @@ export async function newSubdomainError(main: MainDb, { staff, workspace }: Aski
 async function subdomainError(main: MainDb, workspaceId: string, subdomain: string): Promise<string | null> {
   const problem = checkAddress(subdomain);
   if (problem) return problem;
-  if ((await workspaceWith(main, workspaceId))?.subdomain === subdomain) return SAME_SUBDOMAIN;
-  return (await isFree(main, subdomain, { for: workspaceId })) ? null : TAKEN;
+  if ((await list.workspace(main, workspaceId))?.subdomain === subdomain) return SAME_SUBDOMAIN;
+  return (await list.isFree(main, subdomain, { for: workspaceId })) ? null : TAKEN;
 }
 
 /** The day the subdomain can be changed again, "23 Jan 2027", in the workspace's timezone; null when it can be now. */
 export async function subdomainChangeableOn(main: MainDb, { workspace }: Pick<Asking, "workspace">, now = new Date()): Promise<string | null> {
-  const until = await noChangeUntil(main, workspace.id, TWICE_IN_30_DAYS, now);
+  const until = await list.noChangeUntil(main, workspace.id, TWICE_IN_30_DAYS, now);
   return until && dayIn(workspace.timezone, until);
 }
 
@@ -90,7 +90,7 @@ export async function changeSubdomain(
   if (Object.keys(fieldErrors).length > 0) return { ok: false, fieldErrors };
 
   // Checked again there, in one step with the change: another may have come first.
-  const change = await moveTo(deps.main, workspace.id, to, now, TWICE_IN_30_DAYS);
+  const change = await list.changeSubdomain(deps.main, workspace.id, to, now, TWICE_IN_30_DAYS);
   if (!change.ok) {
     if (change.why === "too-many") return { ok: false, changeableOn: dayIn(workspace.timezone, change.until) };
     return { ok: false, fieldErrors: { subdomain: change.why === "same" ? SAME_SUBDOMAIN : TAKEN } };

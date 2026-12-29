@@ -5,7 +5,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { MainDb, RegionDb } from "@/db/client";
-import { workspaces } from "@/db/workspace-list";
+import * as list from "@/db/workspace-list";
 import { customer, heldMessage, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { rememberAddress, suspendedSender } from "@/features/customers/customers";
@@ -273,7 +273,7 @@ export async function sendLateConfirmEmails(
 ): Promise<number> {
   const until = performance.now() + forMs;
   let sent = 0;
-  for (const { id: workspaceId, subdomain: slug, region } of await workspaces(deps.main)) {
+  for (const { id: workspaceId, subdomain: slug, region } of await list.workspaces(deps.main)) {
     try {
       const db = await deps.workspaces.open(workspaceId);
       const by = { ...deps.service, db, workspace: { slug, region } };
