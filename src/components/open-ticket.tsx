@@ -6,7 +6,7 @@ import { customerName } from "@/features/customers/customers";
 import type { HeldPlace } from "@/features/held-messages/actions";
 import { HELD_REASON_LABELS, type OpenHeldMessage } from "@/features/held-messages/held-messages";
 import { historyWords, type HistoryEntry } from "@/features/tickets/history-words";
-import type { Names, TicketOpen } from "@/features/tickets/inbox-page";
+import type { Names, TicketPageData } from "@/features/tickets/inbox-page";
 import { CAME, goneIn, type CameBy } from "@/features/tickets/labels";
 import { messageParts } from "@/features/tickets/message-text";
 import { messageSender, ticketDate, ticketFiles, ticketTime, type ThreadMessage } from "@/features/tickets/tickets";
@@ -86,7 +86,7 @@ export function TicketPage({
   back,
   ticketHref,
 }: {
-  open: TicketOpen;
+  open: TicketPageData;
   /** Its customer, with the times written out. */
   panel: CustomerPanelProps;
   names: Names;

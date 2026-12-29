@@ -2,7 +2,7 @@
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
-import { linkFor, openHere, password, signUp, site, toastsOn, verify } from "./helpers";
+import { linkFor, openHere, password, sampleSubject, signUp, site, toastsOn, verify } from "./helpers";
 
 test("the owner reads held messages, makes a ticket of one and deletes another", { tag: "@TC-147-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(90_000);
@@ -115,6 +115,43 @@ test("the owner reads held messages, makes a ticket of one and deletes another",
   await expect(statusButton).toHaveText("Status: All");
   await expect(rows).toHaveCount(3);
   await context.close();
+});
+
+test("choosing another status while a held message is open leaves it and shows that list", { tag: "@TC-311-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(60_000);
+  const email = `leave-held-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email));
+
+  // Tom sends a request and doesn't open its link.
+  const context = await browser.newContext();
+  const customer = await context.newPage();
+  await customer.goto(`${site(subdomain)}/contact`);
+  await customer.getByLabel("First name").fill("Tom");
+  await customer.getByLabel("Surname").fill("Baker");
+  await customer.getByLabel("Email").fill(`tom-${email}`);
+  await customer.getByLabel("Subject").fill("Where is my parcel");
+  await customer.getByLabel("Message").fill("It was due on Monday.");
+  await customer.getByLabel("I'm not a robot").check();
+  await customer.getByRole("button", { name: "Send request" }).click();
+  await expect(customer.getByRole("heading", { level: 1 })).toHaveText("Check your email to send your request");
+  await context.close();
+
+  const inbox = page.getByRole("region", { name: "Inbox", exact: true });
+  const statusButton = inbox.getByRole("button", { name: /^Status: / });
+  const title = page.getByRole("heading", { level: 1 });
+  await openHere(page, "/inbox?status=held");
+  await inbox.getByRole("link", { name: /Where is my parcel/ }).click();
+  await expect(title).toHaveText("Where is my parcel");
+
+  await statusButton.click();
+  await page.getByRole("menu", { name: "Status" }).getByRole("menuitemradio", { name: "New", exact: true }).click();
+  await expect(page).toHaveURL(/\/inbox\?status=new$/);
+  await expect(statusButton).toHaveText("Status: New");
+  await expect(inbox.getByRole("link", { name: new RegExp(sampleSubject) })).toBeVisible();
+  await expect(title).toHaveText("Inbox");
+  await expect(page.getByRole("region", { name: "No ticket open" })).toBeVisible();
 });
 
 test("an email to the built-in address becomes a ticket, and its sender gets one receipt", { tag: "@TC-148-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {

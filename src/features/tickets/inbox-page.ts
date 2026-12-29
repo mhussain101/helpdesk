@@ -54,7 +54,7 @@ export type EmptyInbox = { title: string; text?: string; action: "new ticket" | 
 /** One of the list's menus. current: the chosen one's short name. */
 type Menu = { current: string; items: ListMenuItem[] };
 
-/** The list as it is, with a change. What is open stays open, unless the link opens something else. */
+/** The list as it is, with a change. ticket, customer and held open that instead; page, allStatuses and clearSearch keep open what is, but for a held message, which allStatuses leaves. */
 export type InboxLinks = {
   /** Nothing open: "Back to inbox". */
   back: string;
@@ -67,7 +67,7 @@ export type InboxLinks = {
 };
 
 /** The open ticket, and what its page needs to know besides. */
-export type TicketOpen = {
+export type TicketPageData = {
   ticket: OpenTicket;
   panel: Omit<CustomerPanelProps, "others"> & { others: CustomerTicket[] };
   /** The assignee menu's staff: a former staff member who still has the ticket is among them, so that it shows who has it. */
@@ -92,7 +92,7 @@ export type InboxPage = {
   /** Why the list has no rows; null when it has some, and with a search. */
   empty: EmptyInbox | null;
   /** deleted: its address shows a bar with Undo (#92), and otherwise nothing is open. */
-  open: TicketOpen | { customer: Customer } | { held: OpenHeldMessage } | { deleted: DeletedTicket } | null;
+  open: TicketPageData | { customer: Customer } | { held: OpenHeldMessage } | { deleted: DeletedTicket } | null;
   /** The main pane's name: what is open there, or that nothing is. */
   label: string;
   links: InboxLinks;
@@ -136,12 +136,12 @@ export async function inboxPage(
 
   const staffByName = workspaceStaff(db);
   const nothingAsked = id === undefined && !customer && !message;
-  const [staff, list, results, sample, ticketOpen] = await Promise.all([
+  const [staff, list, results, sample, ticketPage] = await Promise.all([
     staffByName,
     held ? { ...held, status: "held" as const, sort } : staffByName.then((all) => inboxList(db, all, asked, now)),
     query ? search(db, query) : null,
     nothingAsked && sampleAsked ? sampleToReply(db, sampleAsked) : null,
-    ticket ? staffByName.then((all) => openTicket(inWorkspace, ticket, all, { main, now })) : null,
+    ticket ? ticketPageData(inWorkspace, ticket, staffByName, { main, now }) : null,
   ]);
   const names = staffNames(staff);
   const { links, menus } = linksAndMenus({ status: list.status, sort: list.sort, page: list.page, q: query }, message ? { held: message.id } : customer ? { customer: customer.id } : ticket?.id, may(signedIn, "the held list"));
@@ -151,7 +151,7 @@ export async function inboxPage(
     list,
     menus: results ? null : menus,
     empty: results ? null : emptyMessage(list),
-    open: message ? { held: message } : customer ? { customer } : (ticketOpen ?? (deleted && { deleted })),
+    open: message ? { held: message } : customer ? { customer } : (ticketPage ?? (deleted && { deleted })),
     label: message ? message.subject : customer ? customerName(customer) : ticket ? ticket.subject : held && !deleted ? "No message open" : "No ticket open",
     links,
     sample,
@@ -218,9 +218,10 @@ function emptyMessage(list: List): EmptyInbox | null {
 }
 
 /** What the open ticket's page needs, read together. */
-async function openTicket({ db, staff: you, workspace }: StaffInWorkspace, ticket: OpenTicket, staff: StaffMember[], { main, now }: { main: () => Promise<MainDb>; now: Date }): Promise<TicketOpen> {
+async function ticketPageData({ db, staff: you, workspace }: StaffInWorkspace, ticket: OpenTicket, staffByName: Promise<StaffMember[]>, { main, now }: { main: () => Promise<MainDb>; now: Date }): Promise<TicketPageData> {
   const { customer, assigneeId } = ticket;
-  const [others, emails, canStay, ask, support] = await Promise.all([
+  const [staff, others, emails, canStay, ask, support] = await Promise.all([
+    staffByName,
     otherTickets(db, ticket),
     emailsToday(db, now),
     main().then((opened) => canStayAsCc(db, { main: opened, workspace }, ticket, customer)),
