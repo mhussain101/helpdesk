@@ -562,6 +562,72 @@ test("the owner adds support addresses and tests one, whose status changes witho
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
+test("Google's code to confirm forwarding shows under its support address, and goes once that address's test passes", { tag: "@TC-204-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const now = Date.now();
+  const [email, support, billing] = [`google-${now}@example.com`, `help-google-${now}@example.com`, `billing-google-${now}@example.com`];
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email));
+  const builtIn = `${subdomain}@mail.chatnow.help`;
+
+  await openHere(page, "/settings/email");
+  const part = page.getByRole("region", { name: "Your own support addresses" });
+  const rows = part.getByRole("list", { name: "Your own support addresses" }).getByRole("listitem");
+  for (const [i, address] of [support, billing].entries()) {
+    await part.getByRole("textbox", { name: "Support address" }).fill(address);
+    await part.getByRole("button", { name: "Add address" }).click();
+    await expect(rows).toHaveCount(i + 1);
+  }
+
+  const context = await browser.newContext();
+  const mail = await context.newPage();
+  /** Google writes to the workspace about this address. Returns its code. */
+  const sendCode = async (address: string) => {
+    await mail.goto("/test-email");
+    await mail.getByLabel("Workspace the code is sent to").fill(builtIn);
+    await mail.getByLabel("Address Gmail is to forward").fill(address);
+    await mail.getByRole("button", { name: "Send the code" }).click();
+    await expect(mail.getByRole("status")).toContainText(`for ${address} was sent to Smoke Test Co.`);
+    return (await mail.getByRole("status").innerText()).match(/\d{9}/)![0];
+  };
+
+  // Under the address it names, and a second code takes the first one's place.
+  const first = await sendCode(billing);
+  await openHere(page, "/settings/email");
+  await expect(rows.nth(1)).toContainText(`Google sent a code to confirm forwarding from ${billing}: ${first}`);
+  await expect(rows.nth(0)).not.toContainText("Google sent a code");
+  const second = await sendCode(billing);
+  // One for an address that isn't listed shows nowhere.
+  await sendCode(`someone-${now}@example.com`);
+  await openHere(page, "/settings/email");
+  await expect(part.getByText("Google sent a code")).toHaveCount(1);
+  await expect(rows.nth(1)).toContainText(`forwarding from ${billing}: ${second}`);
+  await expect(rows.nth(1)).toContainText("Enter it in Gmail's forwarding settings, or open Google's confirmation link. Then send a test email.");
+  const link = rows.nth(1).getByRole("link", { name: "open Google's confirmation link" });
+  await expect(link).toHaveAttribute("href", /^https:\/\/mail-settings\.google\.com\/mail\/vf-/);
+
+  // A phone: nothing scrolls sideways.
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  // Once the address's test passes, the box goes.
+  await rows.nth(1).getByRole("button", { name: "Send test email" }).click();
+  await expect(rows.nth(1).getByRole("status")).toHaveText("Waiting for the test email. This can take 2 minutes.");
+  await mail.goto("/test-email");
+  await mail.getByLabel("Workspace it is forwarded to").fill(builtIn);
+  await mail.getByLabel("Support address", { exact: true }).fill(billing);
+  await mail.getByRole("button", { name: "Forward" }).click();
+  await expect(rows.nth(1).getByRole("status")).toHaveText(/^Forwarding works/, { timeout: 15_000 });
+  await expect(part.getByText("Google sent a code")).toHaveCount(0);
+  await context.close();
+
+  // None of Google's emails became a ticket.
+  await openHere(page, "/inbox");
+  await expect(page.getByRole("region", { name: "Inbox", exact: true }).getByText(/Gmail Forwarding Confirmation/)).toHaveCount(0);
+});
+
 test("a staff member switches on emails about tickets, and Open ticket leads to the ticket even when signed out", { tag: "@TC-154-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(90_000);
   const email = `staff-mail-${Date.now()}@example.com`;

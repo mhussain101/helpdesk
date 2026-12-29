@@ -18,6 +18,7 @@ import { isOwner, type StaffInWorkspace } from "@/features/workspaces/workspaces
 import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
 import { REGIONS } from "@/lib/regions";
 import { scramble } from "@/lib/secret";
+import { googleConfirmation } from "./google-confirmation";
 import { SUPPORT_ADDRESSES_MAX } from "./support-address-limit";
 import type { Asking as AskingHere } from "./workspace-settings";
 
@@ -44,8 +45,8 @@ const TESTS_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** untested: no test was ever sent. waiting: one is being watched for. works: the latest one arrived. failed: it didn't, so far. */
 export type ForwardingStatus = "untested" | "waiting" | "works" | "failed";
-/** testedAt: when a test last arrived, even if a later one hasn't. */
-export type SupportAddress = { id: string; address: string; status: ForwardingStatus; testedAt: Date | null };
+/** testedAt: when a test last arrived, even if a later one hasn't. google: what Google sent to confirm forwarding from it (#204), until a test passes. */
+export type SupportAddress = { id: string; address: string; status: ForwardingStatus; testedAt: Date | null; google: { code: string; link: string } | null };
 
 export type Changed = { ok: true } | { ok: false; error: string };
 const refused = (error: string): Changed => ({ ok: false, error });
@@ -60,7 +61,13 @@ function statusOf({ testSentAt, testedAt }: Pick<typeof supportAddress.$inferSel
 export async function supportAddresses({ staff, db }: AskingHere, now = new Date()): Promise<SupportAddress[] | null> {
   if (!isOwner(staff)) return null;
   const rows = await db.select().from(supportAddress).orderBy(asc(supportAddress.seq));
-  return rows.map((row) => ({ id: row.id, address: row.address, status: statusOf(row, now), testedAt: row.testedAt }));
+  return rows.map((row) => ({
+    id: row.id,
+    address: row.address,
+    status: statusOf(row, now),
+    testedAt: row.testedAt,
+    google: row.googleCode && row.googleLink ? { code: row.googleCode, link: row.googleLink } : null,
+  }));
 }
 
 /** Whether a test has passed for this address at another workspace, in any data region. */
@@ -214,12 +221,25 @@ export async function receiveForwardingTest(
     if (test.arrivedAt || !test.listed || !(await claim(shared, test.address, workspace))) continue;
     const passed = await db.transaction(async (tx) => {
       await tx.update(forwardingTest).set({ arrivedAt: now }).where(eq(forwardingTest.id, id));
-      return tx.update(supportAddress).set({ testedAt: now }).where(eq(supportAddress.address, test.address)).returning({ id: supportAddress.id });
+      return tx.update(supportAddress).set({ testedAt: now, googleCode: null, googleLink: null }).where(eq(supportAddress.address, test.address)).returning({ id: supportAddress.id });
     });
     // Taken off meanwhile: nobody would ever let go of it.
     if (passed.length === 0) await release(shared.regionDbs, test.address, workspace);
   }
   return isOurs;
+}
+
+/**
+ * Whether an email that came in is Google's, to confirm forwarding to this workspace (#204): then it is nothing else, not a
+ * ticket and not held. Its code and link are kept with the support address it is for, in place of an earlier one's; for any
+ * other address it is dropped.
+ */
+export async function receiveGoogleConfirmation(db: Pick<WorkspaceDb, "update">, email: Pick<IncomingEmail, "from" | "subject" | "text" | "html">): Promise<boolean> {
+  const confirmation = googleConfirmation(email);
+  if (!confirmation) return false;
+  const { address, code, link } = confirmation;
+  await db.update(supportAddress).set({ googleCode: code, googleLink: link }).where(eq(supportAddress.address, address));
+  return true;
 }
 
 /** For the test page: the words of the latest test sent to this address, as it would arrive; null when none was. */

@@ -15,7 +15,7 @@ import { NAME_MAX, rememberAddress, suspendedSender } from "@/features/customers
 import { asJpegs } from "@/features/files/heic-pictures";
 import { recordLeftOut, sortIncoming, storeFiles, storeHeldFiles, storingFiles, type NewFile } from "@/features/files/incoming-files";
 import type { FileDeps } from "@/features/files/files";
-import { receiveForwardingTest } from "@/features/settings/support-addresses";
+import { receiveForwardingTest, receiveGoogleConfirmation } from "@/features/settings/support-addresses";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { copyIn } from "@/features/tickets/ccs";
 import { addCustomerReply, answeredTicket, emailOf, fillName, SUBJECT_MAX, ticketFromEmail, type Answering } from "@/features/tickets/tickets";
@@ -86,7 +86,7 @@ export async function workspaceWithAddress(deps: ReceivingDeps, address: string,
   return found && subdomainOfAddress(address, found.workspace.region) ? found : null;
 }
 
-/** Makes the email a ticket, or a reply on one, or holds it, in each workspace it was sent to, nearly always one. None: it is dropped, or it was a forwarding test that the workspace sent (#203), which is never anything else. store: for its files. */
+/** Makes the email a ticket, or a reply on one, or holds it, in each workspace it was sent to, nearly always one. None: it is dropped, or it was a forwarding test that the workspace sent (#203) or Google's code to confirm forwarding (#204), which are never anything else. store: for its files. */
 export async function receiveEmail(deps: ReceivingDeps & { regionDbs: RegionDbs; store: FileStore }, email: IncomingEmail, now = new Date()): Promise<Received[]> {
   const from = senderOf(email);
   const received: Received[] = [];
@@ -95,7 +95,7 @@ export async function receiveEmail(deps: ReceivingDeps & { regionDbs: RegionDbs;
     // One sent to a workspace's old and new address alike (#152) is one email.
     if (!found || received.some(({ workspace }) => workspace.id === found.workspace.id)) continue;
     const { db } = found;
-    if (await receiveForwardingTest(deps, found, email, now)) continue;
+    if ((await receiveForwardingTest(deps, found, email, now)) || (await receiveGoogleConfirmation(db, email))) continue;
     if (!from) continue;
     const support = await supportAddressesOf(db);
     const reason = await reasonOf(deps.main, found, support, email, from, now);
