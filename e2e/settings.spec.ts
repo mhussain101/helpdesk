@@ -704,6 +704,7 @@ test("the owner adds their own domain, sees its records found and the domain ver
   await say("Not verified");
   await openHere(page, "/settings/email");
   await expect(records.getByText("Not found", { exact: true })).toHaveCount(3);
+  await expect(part.getByText("Not verified", { exact: true })).toBeVisible();
   await context.close();
 
   // Removing asks first: Cancel changes nothing.

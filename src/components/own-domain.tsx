@@ -90,13 +90,11 @@ function AddDomain({ onAdded }: { onAdded: () => void }) {
   );
 }
 
-function AddedDomain({ builtIn, replyAddress, domain, verified, records, noDmarc, checked, daysLeft, onRemoved }: Shown & { builtIn: string; replyAddress: string | null; onRemoved: () => void }) {
+function AddedDomain({ builtIn, replyAddress, domain, verified, broken, records, noDmarc, checked, daysLeft, onRemoved }: Shown & { builtIn: string; replyAddress: string | null; onRemoved: () => void }) {
   const { checking, foundVerified, error, check } = useChecks();
   const [removing, setRemoving] = useState(false);
   const removeButton = useRef<HTMLButtonElement>(null);
   const allFound = records.every(({ found }) => found);
-  // It was verified before, so it isn't removed for not being.
-  const broken = !verified && daysLeft === null;
   const lastChecked = checked && `Last checked ${checked}.`;
 
   return (

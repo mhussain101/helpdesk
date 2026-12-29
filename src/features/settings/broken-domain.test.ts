@@ -20,6 +20,7 @@ import { testFileStore } from "@/test/files";
 import { makeWorkspace } from "@/test/workspaces";
 import { emailSettings } from "./email-settings";
 import { addOwnDomain, checkOwnDomain, checkOwnDomains, ownDomain, refuseOwnDomain, removeOwnDomain } from "./own-domain";
+import { tellOwner } from "./own-domain-emails";
 import { addSupportAddress, removeSupportAddress, sendForwardingTest, supportAddresses } from "./support-addresses";
 
 let main: MainDb;
@@ -60,7 +61,10 @@ const store = testFileStore();
 const deps = () => ({ main, regionDbs, workspaces, store, service: domains.service, dns: domains.dns, mailer, pause: async () => {} });
 const inWorkspace = () => ({ db, workspace: { id: "w-acme", slug: "acme", region: "uk" } });
 const owner = () => ({ staff: { role: "owner" }, ...inWorkspace() });
-const by = (): Sender => ({ ...deps(), ...inWorkspace(), domainRefused: (_, domain) => refuseOwnDomain(deps(), inWorkspace(), domain) });
+const by = (): Sender => ({ ...deps(), ...inWorkspace(), domainRefused: async (_, domain) => {
+  const news = await refuseOwnDomain(deps(), inWorkspace(), domain);
+  return news && (() => tellOwner(deps(), news));
+} });
 const daily = () => checkOwnDomains(deps());
 const shown = async () => (await ownDomain(owner()))!.domain!;
 const replyAddress = async () => (await emailSettings(owner()))!.replyAddress;
@@ -124,7 +128,7 @@ describe.each([
     domains.say("uk", "acme.com", false);
     await look();
     const domain = await shown();
-    expect(domain).toMatchObject({ verified: false, daysLeft: null });
+    expect(domain).toMatchObject({ verified: false, broken: true, daysLeft: null });
     expect(domain.records.map(({ found }) => found)).toEqual([true, false, false]);
     expect(await replyAddress()).toBeNull();
     expect((await emailsToday(db)).limit).toBe(100);
@@ -229,6 +233,8 @@ describe("an email that the mail service refuses because of the domain", () => {
     const toTom = () => tries.filter(({ to }) => to === "tom@example.com").map(({ from }) => from);
     // Not tried three times: it would be refused again.
     expect(toTom()).toEqual([FROM_SUPPORT, FROM_BUILT_IN]);
+    // The customer doesn't wait for the email to the owner.
+    expect(mails.map(({ to }) => to)).toEqual(["tom@example.com", "priya@example.com"]);
     expect(mails.find(({ to }) => to === "tom@example.com")).toMatchObject({ from: FROM_BUILT_IN, replyTo: BUILT_IN, subject: "Re: Where is my parcel [#1]" });
     const domain = await shown();
     expect(domain).toMatchObject({ verified: false, daysLeft: null });
@@ -276,6 +282,8 @@ describe("an email that the mail service refuses because of the domain", () => {
     const added = await addMessage(db, priya, id, { kind: "reply", body: "Hi", status: "pending" });
     if (!added.ok || !added.email) throw new Error("not recorded");
     expect(await send(failing, added.email)).toBe(false);
+    // The owner is told all the same.
+    expect(subjects()).toEqual([BROKE]);
   });
 });
 

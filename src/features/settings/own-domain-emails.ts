@@ -14,17 +14,17 @@ import { settingsOf } from "@/features/workspaces/workspaces";
 import { emailBody, type Part } from "@/lib/email-body";
 import { handOver, type HandOverDeps } from "@/lib/hand-over";
 
-type Deps = HandOverDeps & { main: MainDb; regionDbs: RegionDbs; db: WorkspaceDb };
+type Deps = HandOverDeps & { main: MainDb; regionDbs: RegionDbs };
 
 /**
- * removed: it wasn't proven within its 7 days. broke: it is no longer verified. works: it is again. at: with the owner and the domain, what
- * makes this news one of its own.
+ * What happened to a workspace's domain, which its owner is told once. removed: it wasn't proven within its 7 days. broke: it was verified, and no
+ * longer is. works: it is again. at: with the owner and the domain, what makes this news one of its own.
  */
-type News = { what: "removed" | "broke" | "works"; at: Date };
+export type OwnersNews = { db: WorkspaceDb; workspace: { id: string; region: string }; domain: string; what: "removed" | "broke" | "works"; at: Date };
 
 type About = { domain: string; name: string; builtIn: string; replyAddress: string | null; button: Part };
 
-function written(what: News["what"], { domain, name, builtIn, replyAddress, button }: About): { subject: string; parts: Part[] } {
+function written(what: OwnersNews["what"], { domain, name, builtIn, replyAddress, button }: About): { subject: string; parts: Part[] } {
   switch (what) {
     case "removed":
       return {
@@ -51,8 +51,9 @@ function written(what: News["what"], { domain, name, builtIn, replyAddress, butt
 }
 
 /** Never throws for a mail problem: what it tells of is saved already, so nothing would try again. */
-export async function emailOwner(deps: Deps, { id, region }: { id: string; region: string }, domain: string, { what, at }: News): Promise<void> {
-  const { main, db } = deps;
+export async function tellOwner(deps: Deps, { db, workspace, domain, what, at }: OwnersNews): Promise<void> {
+  const { main } = deps;
+  const { id, region } = workspace;
   try {
     const [{ name }, found, link, replyAddress] = [await settingsOf(db), await list.workspace(main, id), await workspaceLink(main, id, "/settings/email"), await replyAddressOf(db)];
     const builtIn = builtInAddress({ slug: found!.subdomain, region });
@@ -60,7 +61,7 @@ export async function emailOwner(deps: Deps, { id, region }: { id: string; regio
     const content = { region, subject, ...emailBody(parts), headers: { "Auto-Submitted": "auto-generated" } };
     for (const owner of await db.select({ id: user.id, email: user.email }).from(user).where(eq(user.role, "owner"))) {
       const taken = await handOver(deps, { to: owner.email, ...content, idempotencyKey: `domain-${what}/${owner.id}/${domain}/${at.getTime()}` });
-      await countStaffEmail({ ...deps, workspace: { id, region } }, "account", taken.id);
+      await countStaffEmail({ ...deps, db, workspace }, "account", taken.id);
     }
   } catch (error) {
     console.error(`Email about an own domain not sent (${what}). Workspace:`, id, String(error));

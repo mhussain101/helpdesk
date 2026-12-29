@@ -2,6 +2,7 @@ import "server-only";
 import { after } from "next/server";
 import { getMainDb, getRegionDb } from "@/db/client";
 import { refuseOwnDomain } from "@/features/settings/own-domain";
+import { tellOwner } from "@/features/settings/own-domain-emails";
 import { createDnsLookup } from "@/lib/dns-lookup";
 import { createFileStore } from "@/lib/file-store";
 import { createMailer } from "@/lib/mailer";
@@ -19,8 +20,8 @@ export function liveMailService(): MailService {
     mailer,
     store: createFileStore(),
     async domainRefused({ db, workspace: { region } }, domain) {
-      const deps = { main: await getMainDb(), regionDbs: getRegionDb, mailer, dns: createDnsLookup() };
-      await refuseOwnDomain(deps, { db, workspace: { id: await workspaceIdOf(db), region } }, domain);
+      const news = await refuseOwnDomain({ dns: createDnsLookup() }, { db, workspace: { id: await workspaceIdOf(db), region } }, domain);
+      return news && (async () => tellOwner({ main: await getMainDb(), regionDbs: getRegionDb, mailer }, news));
     },
   };
 }

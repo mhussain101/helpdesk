@@ -219,8 +219,10 @@ export async function send(by: Sender, email: CustomerEmail, told: Told = {}): P
   let taken: { id: string | null } | null = null;
   let sentFrom: string | null = null;
   let people = 0;
+  /** What the owner is told once the customer's email has gone, or couldn't: that their domain broke (#207). */
+  const forOwner: (() => Promise<void>)[] = [];
   try {
-    const { mail, id } = await handOverFromEither(by, write, `${email.kind}/${email.id}/${email.attempt}`);
+    const { mail, id } = await handOverFromEither(by, write, `${email.kind}/${email.id}/${email.attempt}`, forOwner);
     taken = { id };
     people = 1 + (mail.cc?.length ?? 0);
     sentFrom = mail.from ? parseSender(mail.from).address : null;
@@ -232,20 +234,23 @@ export async function send(by: Sender, email: CustomerEmail, told: Told = {}): P
     .set({ state: taken ? "sent" : "failed", serviceId: taken?.id ?? null, sentFrom, updatedAt: sql`clock_timestamp()` })
     .where(stillToSend(email));
   if (taken) await countEmails(by.db, email.kind, people);
+  for (const tell of forOwner) await tell();
   return taken !== null;
 }
 
 /**
  * Hands the email over. When it is refused because the workspace's own domain isn't verified any more (#207), it is written again, now from the
- * built-in address, and goes in the same try, also past that address's limit for the day. The email that went, and the mail service's ID for it.
+ * built-in address, and goes in the same try, also past that address's limit for the day. What tells
+ * the owner is added to forOwner. The email that went, and the mail service's ID for it.
  */
-async function handOverFromEither(by: Sender, write: () => Promise<Mail>, key: string): Promise<{ mail: Mail; id: string | null }> {
+async function handOverFromEither(by: Sender, write: () => Promise<Mail>, key: string, forOwner: (() => Promise<void>)[]): Promise<{ mail: Mail; id: string | null }> {
   const mail = await write();
   try {
     return { mail, ...(await handOver(by, { ...mail, idempotencyKey: key })) };
   } catch (error) {
     if (!(error instanceof UnverifiedSender) || !mail.from) throw error;
-    await by.domainRefused(by, parseSender(mail.from).address.split("@")[1]);
+    const tell = await by.domainRefused(by, parseSender(mail.from).address.split("@")[1]);
+    if (tell) forOwner.push(tell);
     const again = await write();
     return { mail: again, ...(await handOver(by, { ...again, idempotencyKey: `${key}/built-in` })) };
   }

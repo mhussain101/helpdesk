@@ -81,7 +81,7 @@ describe("adding a domain", () => {
     expect(await add("acme.com")).toEqual({ ok: true });
     expect(await shown()).toEqual({
       domain: "acme.com",
-      verified: false,
+      verified: false, broken: false,
       records: recordsFor("acme.com").map((record) => ({ ...record, found: false })),
       noDmarc: true,
       checkedAt: null,

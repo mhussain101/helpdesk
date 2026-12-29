@@ -1,7 +1,7 @@
 import "server-only";
 import { after } from "next/server";
 import { getMainDb, getRegionDb } from "@/db/client";
-import { tellOwner } from "@/features/settings/own-domain";
+import { tellOwner } from "@/features/settings/own-domain-emails";
 import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
 import { sendPlaced } from "@/features/tickets/send-placed";
 import { getWorkspaceDirectory } from "@/features/workspaces/directory";

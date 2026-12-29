@@ -35,7 +35,8 @@ used. Enter a domain your business owns." and "Another helpdesk already uses tha
 records, each CNAME and "Not found"; the button reads "Copied" for 2 seconds, and what is pasted is the record's name; at the bottom, "A domain
 that isn't verified within 7 days is removed. 7 days left." Step 3: only the table scrolls sideways. Step 4: the button reads "Checking", with "This
 page updates by itself."; within a few seconds the page says "Verified" and "acme-tc20501.example is verified.", the table is gone, a box starts "One step left." (#206), and it says "Last
-checked" with today's date and the time, then "All 3 records found." Step 5: "Not verified yet" and the table are back, each record "Not found".
+checked" with today's date and the time, then "All 3 records found." Step 5: the pill says
+"Not verified", a red box says that the domain is no longer verified (#207), and the table is back, each record "Not found".
 Step 6: the dialog says "Remove acme-tc20501.example?" and that emails to customers will come from the helpdesk's address again, at most 100 a
 day. Cancel changes nothing; the second time the field is back, empty. Step 7: it is added, with 3 records.
 

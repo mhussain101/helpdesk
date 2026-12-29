@@ -59,4 +59,6 @@ The reply says "Not sent", and Vercel's log has a line that starts "Email to a c
 
 - **AccessDenied**: part 1. Check the 12 digits, and that the Purpose is copied exactly. The tag is on each domain: SES → Identities → the domain → Tags.
 - **The configuration set doesn't exist**: it is missing in that region. The [receiving guide](189-amazon-receiving.md)'s template makes it.
-- **The domain isn't verified**: its DNS records are gone. In Settings, Email, "Check now" shows which.
+- **The domain isn't verified**: its DNS records are gone. The email still goes, from the helpdesk's own address, and the owner is told (#207).
+- **The domain isn't in SES → Identities at all**, as someone deleted it there: Amazon may say AccessDenied for that too. "Check now" in Settings, Email
+  adds it again.
