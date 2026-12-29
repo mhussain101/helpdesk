@@ -32,8 +32,8 @@ Every Friday: `/improve-codebase-architecture`, then `/retro`.
 
 | Risk | What | You |
 | --- | --- | --- |
-| High | Sign-in, workspace separation, database changes, deletion, money, privacy, CI and permissions, new dependencies, the rules themselves, a ticket whose setup isn't finished | Test it on its own preview, then merge it |
-| Low | Everything else | Nothing until the batch |
+| High | Sign-in with its pages, workspace separation, changes to data already stored, who can open a file, automatic clean-up, money, new dependencies, CI and the automation (with `CLAUDE.md`, the AWS guide and this page), and anything raised by hand, such as a ticket whose setup isn't finished | Test it on its own preview, then merge it |
+| Low | Everything else, including new tables and product rules | Nothing until the batch, whose PR lists the rules that changed |
 
 A script in CI decides from the files changed. You or Claude can raise a level, never lower it.
 

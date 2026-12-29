@@ -163,6 +163,15 @@ describe("batchBody", () => {
     expect(body).toContain("- [ ] **[TC-198-01]");
   });
 
+  it("names the rules its tickets changed", () => {
+    const tickets = [merged(7, 198, ["docs/requirements/files.md", "src/a.ts", "docs/DESIGN.md", "docs/agents/code-map.md"]), merged(8, 199, ["src/b.ts", "docs/decisions.md"])];
+    const body = batchBody(firstBody, tickets, [], [])!;
+    expect(body).toContain("## Rules changed");
+    expect(body).toMatch(/- \[PR 7\]\(\S+\/files\): `docs\/requirements\/files.md`, `docs\/DESIGN.md`, `docs\/agents\/code-map.md`\n/);
+    expect(body).not.toMatch(/- \[PR 8\]\(\S+\/files\)/);
+    expect(batchBody(firstBody, [tickets[1]], [], [])).not.toContain("## Rules changed");
+  });
+
   it("keeps the owner's ticks and their own text, and changes nothing the second time", () => {
     const tickets = [merged(7, 198, [], testCase("TC-198-01"))];
     const first = batchBody(`My note\n\n${firstBody}`, tickets, [], [])!;
