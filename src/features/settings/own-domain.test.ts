@@ -151,7 +151,7 @@ describe("adding a domain", () => {
     await Promise.all([add("acme.com"), add("other.example")]);
     const { domain } = (await shown())!;
     expect([...domains.registered.keys()]).toEqual([`uk/${domain}`]);
-    expect(await (await regionDbs("uk")).select().from(claimedDomain)).toEqual([{ domain, workspaceId: "w-acme" }]);
+    expect(await (await regionDbs("uk")).select().from(claimedDomain)).toMatchObject([{ domain, workspaceId: "w-acme" }]);
   });
 
   it("when the mail service is down, says so and keeps nobody else from the domain", async () => {
@@ -236,6 +236,21 @@ describe("checking a domain", () => {
     await check(after(30 * DAY));
     expect(await shown(after(30 * DAY))).toMatchObject({ verified: false, daysLeft: null });
     expect(await found()).toEqual([false, false, false]);
+  });
+
+  it("doesn't bring a domain back that is removed during it", async () => {
+    await add("acme.com");
+    const look = domains.service.look;
+    let removing: ReturnType<typeof remove> | undefined;
+    domains.service.look = async (...asked) => {
+      removing = remove();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      return look(...asked);
+    };
+    await check();
+    expect(await removing).toEqual({ ok: true });
+    expect(await shown()).toBeNull();
+    expect(domains.registered.size).toBe(0);
   });
 
   it("does nothing once the domain is removed", async () => {
@@ -325,6 +340,44 @@ describe("the daily job", () => {
     domains.say("uk", "acme.com", true);
     expect(await daily(after(7 * DAY))).toEqual({ removedDomains: 0, failedDomainChecks: 0 });
     expect(await shown()).toMatchObject({ verified: true });
+    expect(mails).toEqual([]);
+  });
+
+  it("waits one day more for the mail service when all 3 records are there", async () => {
+    await add("acme.com");
+    domains.addRecords("acme.com");
+    expect(await daily(after(7 * DAY))).toEqual({ removedDomains: 0, failedDomainChecks: 0 });
+    expect(await shown(after(7 * DAY))).toMatchObject({ verified: false, daysLeft: 1 });
+    expect(await daily(after(8 * DAY))).toEqual({ removedDomains: 1, failedDomainChecks: 0 });
+    expect(mails).toHaveLength(1);
+  });
+
+  it("keeps one that turns out verified just before it is removed", async () => {
+    await add("acme.com");
+    const look = domains.service.look;
+    let verifying: Promise<unknown> | undefined;
+    domains.service.look = async (...asked) => {
+      verifying = Promise.resolve(acmeDb.execute(sql`update own_domain set verified = true, prove_by = null`));
+      return look(...asked);
+    };
+    expect(await daily(after(7 * DAY))).toEqual({ removedDomains: 0, failedDomainChecks: 0 });
+    await verifying;
+    expect(await shown()).toMatchObject({ verified: true });
+    expect(domains.registered.size).toBe(1);
+    expect(mails).toEqual([]);
+  });
+
+  it("lets go of a domain whose adding broke off half way, once it can't still be going on", async () => {
+    await (await regionDbs("uk")).insert(claimedDomain).values({ domain: "acme.com", workspaceId: "w-acme", claimedAt: noon });
+    domains.say("uk", "acme.com", false);
+    await add("other.example");
+    await daily(after(60_000));
+    expect(await add("acme.com", bolt)).toEqual({ ok: false, error: "Another helpdesk already uses that domain" });
+
+    expect(await daily(after(DAY))).toEqual({ removedDomains: 0, failedDomainChecks: 0 });
+    expect([...domains.registered.keys()]).toEqual(["uk/other.example"]);
+    expect(await add("acme.com", bolt)).toEqual({ ok: true });
+    expect((await shown())!.domain).toBe("other.example");
     expect(mails).toEqual([]);
   });
 

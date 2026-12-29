@@ -86,9 +86,9 @@ export function BadgeSamples() {
             </div>
           </Sample>
         ))}
-        <Sample caption="Waiting">
+        <Sample caption="Unverified">
           <div>
-            <Pill tone="waiting">Not verified yet</Pill>
+            <Pill tone="unverified">Not verified yet</Pill>
           </div>
         </Sample>
       </ComponentSamples>

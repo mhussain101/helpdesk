@@ -1,5 +1,5 @@
 {
-  "id": "b3eeca11-00b5-46d2-a8ac-75678a3635fb",
+  "id": "00e925d1-847a-4f66-b45a-a6f702846ebd",
   "prevId": "bc6e1179-d50d-4206-94bf-a7e2d3f79466",
   "version": "7",
   "dialect": "postgresql",
@@ -17,6 +17,12 @@
         "workspace_id": {
           "name": "workspace_id",
           "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "claimed_at": {
+          "name": "claimed_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
         }

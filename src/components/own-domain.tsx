@@ -102,7 +102,7 @@ function AddedDomain({ builtIn, domain, verified, records, noDmarc, checked, day
         label="Your domain"
         action={
           <>
-            {verified ? <Pill tone="available">Verified</Pill> : <Pill tone="waiting">Not verified yet</Pill>}
+            {verified ? <Pill tone="available">Verified</Pill> : <Pill tone="unverified">Not verified yet</Pill>}
             <Button ref={removeButton} look="danger" size="small" onClick={() => setRemoving(true)}>
               Remove domain
             </Button>

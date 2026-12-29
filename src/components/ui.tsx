@@ -158,7 +158,7 @@ export function Notice({
 /**
  * A pill (docs/DESIGN.md, Pills): fully rounded, 24 px high, 13 px semibold, an icon then a word, with a 1 px
  * outline in its text colour. "available" has a tick, "taken" an X, "suspended" (#185, in Taken's colours) a circle
- * with a bar, "waiting" (#205, in Solved's colours) a clock; the word is what it says.
+ * with a bar, "unverified" (#205, in Solved's colours) a clock; the word is what it says.
  */
 export function Pill({ tone, children }: { tone: keyof typeof pillIcons; children: ReactNode }) {
   const taken = "border-pill-taken-text bg-pill-taken text-pill-taken-text";
@@ -166,7 +166,7 @@ export function Pill({ tone, children }: { tone: keyof typeof pillIcons; childre
     available: "border-pill-available-text bg-pill-available text-pill-available-text",
     taken,
     suspended: taken,
-    waiting: "border-pill-solved-text bg-pill-solved text-pill-solved-text",
+    unverified: "border-pill-solved-text bg-pill-solved text-pill-solved-text",
   };
   return (
     <span className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[13px] leading-none font-semibold ${colours[tone]}`}>
@@ -180,7 +180,7 @@ const pillIcons = {
   available: "M4 10.5l4 4 8-9",
   taken: "M5.5 5.5l9 9M14.5 5.5l-9 9",
   suspended: "M10 2.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 0 0 0-15zM6 10h8",
-  waiting: "M10 2.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 0 0 0-15zM10 6v4l2.5 1.5",
+  unverified: "M10 2.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 0 0 0-15zM10 6v4l2.5 1.5",
 };
 
 /** A pill's icon, also for the same word inside something else, such as a CC's chip (#192). */

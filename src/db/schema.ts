@@ -34,6 +34,8 @@ export const claimedDomain = pgTable("claimed_domain", {
   /** In lower case. */
   domain: text("domain").primaryKey(),
   workspaceId: text("workspace_id").notNull(),
+  /** When it was last asked for: an old one whose workspace doesn't have the domain is left over from an "Add domain" that broke off. */
+  claimedAt: timestamp("claimed_at", { withTimezone: true }).notNull(),
 });
 
 // An unfinished sign-up (#216, baseline §1m): someone who has signed up and not verified their email yet. Kept by

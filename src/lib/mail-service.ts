@@ -1,8 +1,8 @@
 // The mail service's adapter (baseline §1k, §1l). MAIL_SERVICE picks who sends: Resend, as now, or Amazon, each email from
 // its own data region (#188). It picks who receives too (#189). Production stays on Resend until go-live; previews use Amazon (#191).
 // Resend is called over plain HTTPS; Amazon through its own clients, which sign each call. Only this file,
-// amazon-notices.ts, which checks and fetches what Amazon received, and amazon-domains.ts, for own domains (#205), know which service it is, its settings and its formats,
-// so that another can take its place; regions.ts holds the names of the places it is in. The rest of the app has a Mailer, an IncomingEmail for each email that was sent to us (#148), and an
+// amazon-notices.ts, which checks and fetches what Amazon received, and domain-service.ts with its amazon-domains.ts, for own domains (#205),
+// know which service it is, its settings and its formats, so that another can take its place; regions.ts holds the names of the places it is in. The rest of the app has a Mailer, an IncomingEmail for each email that was sent to us (#148), and an
 // UndeliveredEmail for each of ours that couldn't be delivered (#151).
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { SendEmailCommand, SESv2Client, type SESv2ClientConfig } from "@aws-sdk/client-sesv2";

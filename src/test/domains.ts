@@ -22,8 +22,9 @@ export function testDomains() {
       return recordsFor(domain);
     },
     async look(region, domain) {
-      up();
-      return { verified: registered.get(`${region}/${domain}`)?.verified ?? null, records: recordsFor(domain) };
+      // As Amazon's: one that it no longer has is registered again.
+      const records = await service.add(region, domain);
+      return { verified: registered.get(`${region}/${domain}`)!.verified, records };
     },
     async remove(region, domain) {
       up();
