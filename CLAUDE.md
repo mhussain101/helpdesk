@@ -44,9 +44,12 @@ Neon. Pages in `src/app` stay thin; a feature's logic, server actions and tests 
   rollback: remove, rename or require something only in a later batch than the one that stopped using it.
   `src/db/migration-safety.test.ts` checks it; `docs/adr/0012-production-needs-less-watching.md` says how.
 - Work on a branch, open a PR into the open batch, never push to `main` or a batch branch. Never merge a PR yourself.
-- PR description: what a user can now do, how to check it on the preview, the requirement IDs, the decisions logged, and
-  "Test cases": the pasted output of `npm run -s test-scripts:pr -- TC-<issue> …`, never written by hand (or "No test
-  cases" and why).
+- When a ticket is built and committed, and before its PR is opened, run the skill `mattpocock-skills:code-review` (its full
+  name: plain `code-review` is another skill) against `origin/<batch>`, without asking. Fix what is right, then open the PR.
+  How: `docs/agents/batches.md`, "Review it first".
+- PR description: what a user can now do, how to check it on the preview, the requirement IDs, the decisions logged,
+  "Review" (what the review found, and what you fixed or left and why), and "Test cases": the pasted output of
+  `npm run -s test-scripts:pr -- TC-<issue> …`, never written by hand (or "No test cases" and why).
 - After opening a PR, turn on Auto-fix for it (`ccd_pr` `set_monitor`, `auto_fix` and `address_comments` on), without
   asking. A ticket is done when its CI is green.
 - Do a ticket's setup yourself with the AWS and Vercel CLIs. Leave the owner only what those can't do, with steps.

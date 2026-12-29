@@ -16,6 +16,20 @@ The repository variable `AUTO_MERGE` is `on`: low-risk PRs merge by themselves. 
 each PR says "It would have merged by itself now" and the owner merges it. Labels, and batches that open, close and get mended,
 work either way. Only the owner changes it: `gh variable set AUTO_MERGE --body on` (or `off`).
 
+## Review it first
+
+The last step of every ticket, before its PR is opened, because a low-risk PR can merge soon after. GitHub's own review of the PR
+still follows: it looks for bugs, this one also checks the work against the ticket.
+
+1. Commit, `git fetch origin <batch>`, then run the skill `mattpocock-skills:code-review` with `origin/<batch>` as its fixed point.
+2. Its spec is the ticket's issue. Its standards are `CLAUDE.md`, the area's file in `docs/requirements/`, `docs/DESIGN.md` for a
+   screen, and the ADRs that apply.
+3. Fix broken rules and anything the ticket asked for that is missing or wrong, and take out what it didn't ask for. Code smells are
+   suggestions: fix one only if it is in this ticket's code and makes it simpler.
+4. If you changed anything, run `npm run check` and commit. Review again only if the fix was large.
+5. Say in the PR, under "Review", what it found and what you left, with the reason. If the skill isn't there, as in `@claude` on
+   GitHub, say that it wasn't run.
+
 ## Your ticket PR
 
 - The Action labels it `risk: high` or `risk: low` and keeps one comment on it: the level, why, and what it waits for. The rules
