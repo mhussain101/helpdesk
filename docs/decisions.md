@@ -55,3 +55,6 @@ Newest last. Numbers are never reused.
 | 44 | 29 Dec 2026 | #305 | What an action does when the ticket was deleted meanwhile, which is to redraw, is one helper in `tickets/actions.ts` | The same branch copied into each action | `tickets.md`, #305 |
 | 45 | 29 Dec 2026 | #305 | Tests move a ticket's updated time back with one shared helper, `backdate()` in `src/test/tickets.ts` | Each test rewriting the ticket's row | #305 |
 | 46 | 29 Dec 2026 | #305 | The lines about the CCs an email copies in are written by the change that added its message, which is handed on to them | Locking the ticket a second time and reading its updated time back | `ccs.md`, #305 |
+| 53 | 29 Dec 2026 | #313 | What the test page looks up for a notice is in one file, `receiving/test-notices.ts`, and what the service says is handled in another, `receiving/handle-call.ts` | Leaving each look-up in the feature it is about | #313 |
+| 54 | 29 Dec 2026 | #313 | The handler answers one shape for every call: what came in, the bounce, the delivery, and whether a sign-up's email bounced | A result type for each kind of call | #313 |
+| 55 | 29 Dec 2026 | #313 | The test page's bounced sign-up email names accounts@chatnow.help as its From, as its forwarded test does | Reading `EMAIL_FROM`, which may be unset on a laptop | #313 |

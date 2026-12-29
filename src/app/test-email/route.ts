@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { connection } from "next/server";
 import { getRegionDb } from "@/db/client";
-import { bounceSignUpEmails } from "@/features/auth/bounced-email";
 import { HELD_REASON_LABELS } from "@/features/held-messages/held-messages";
-import { bounceLastReplyNow, confirmGoogleNow, deliverLastReplyNow, forwardTestNow, lastEmailNow, receiveNow } from "@/features/receiving/receive-now";
+import { findingNow, handleNow } from "@/features/receiving/receive-now";
+import { bouncedReply, bouncedSignUps, deliveredReply, forwardedTest, googlesCode, lastEmailOf } from "@/features/receiving/test-notices";
 import { builtInAddress } from "@/features/customer-email/built-in-address";
 import type { Refusal } from "@/features/customer-email/customer-email";
 import { escapeHtml } from "@/lib/email-body";
@@ -12,11 +12,16 @@ import { parseSender } from "@/lib/email-address";
 import type { Verdict } from "@/lib/mailer";
 import { REGIONS } from "@/lib/regions";
 
-// The test page (#148): sends an email in without the mail service, which only calls production. What it sends is
-// handled exactly as a real email, receipt and all. Its other forms deliver a reply (#250), or bounce it (#151) or a sign-up
-// email (#274), as the service would, and forward a support address's test email in (#203), as the business's own email
-// provider would, and send Google's code to confirm forwarding (#204). Locally and on previews only: "not found" on the live site. It is a tool for us, not a screen of the
-// product, so it is one plain page of HTML.
+// The test page (#148): stands in for the mail service, which only calls production. Its forms send an email in, deliver a
+// reply (#250), bounce one (#151) or a sign-up email (#274), forward a support address's test email in (#203), as the business's
+// own email provider would, and send Google's code to confirm forwarding (#204). Locally and on previews only: "not found" on the
+// live site. It is a tool for us, not a screen of the product, so it is one plain page of HTML.
+//
+// The rule (#313): it says what the mail service would say, the way the service says it. Each form builds the WebhookCall that the
+// webhook would read (src/features/receiving/test-notices.ts looks up what goes in it) and gives it to handleNow, as the webhook
+// does. So for a new thing the service can say, teach WebhookCall (src/lib/mail-service.ts) and its handler
+// (src/features/receiving/handle-call.ts) about it, then add a form here that builds that call. Never give a feature a function for
+// this page that does the handler's work another way: a preview could then pass where the live site fails.
 
 /** Off unless this is surely not the live site. */
 const isOn = (env = process.env) => !env.VERCEL || env.VERCEL_ENV === "preview";
@@ -71,7 +76,8 @@ const isTicketNumber = (text: string) => /^\d{1,9}$/.test(text);
 
 async function deliver(form: FormData): Promise<Response> {
   const [address, number] = ["deliverAddress", "deliverTicket"].map((name) => String(form.get(name) ?? "").trim());
-  const delivered = isTicketNumber(number) ? await deliverLastReplyNow(address, Number(number)) : null;
+  const call = isTicketNumber(number) ? await deliveredReply(await findingNow(), address, Number(number)) : null;
+  const delivered = call && (await handleNow(call)).delivered;
   const outcome = delivered
     ? `The last reply on ticket #${number} in ${delivered.workspace.name} was delivered to ${delivered.to}.`
     : "Nothing delivered: that workspace has no such ticket, or no reply on it was emailed.";
@@ -80,7 +86,8 @@ async function deliver(form: FormData): Promise<Response> {
 
 async function bounce(form: FormData): Promise<Response> {
   const [address, number, failed] = ["bounceAddress", "bounceTicket", "bounceFor"].map((name) => String(form.get(name) ?? "").trim());
-  const bounced = isTicketNumber(number) ? await bounceLastReplyNow(address, Number(number), failed.toLowerCase()) : null;
+  const call = isTicketNumber(number) ? await bouncedReply(await findingNow(), address, Number(number), failed.toLowerCase()) : null;
+  const bounced = call && (await handleNow(call)).bounced;
   const outcome = !bounced
     ? `Nothing bounced: that workspace has no such ticket, or no reply on it was emailed${failed && " to that address"}.`
     : bounced.again
@@ -91,25 +98,26 @@ async function bounce(form: FormData): Promise<Response> {
 
 async function bounceSignUp(form: FormData): Promise<Response> {
   const email = String(form.get("signUpEmail") ?? "").trim();
-  const outcome =
-    (await bounceSignUpEmails(getRegionDb, email)) > 0
-      ? `The sign-up email to ${email} couldn't be delivered.`
-      : "Nothing bounced: no sign-up waits on an email to that address.";
+  let anyBounced = false;
+  for (const call of await bouncedSignUps(getRegionDb, email)) if ((await handleNow(call)).signUpBounced) anyBounced = true;
+  const outcome = anyBounced ? `The sign-up email to ${email} couldn't be delivered.` : "Nothing bounced: no sign-up waits on an email to that address.";
   return page(newEmail(), [outcome], { ...noOutcome(), signUpEmail: email });
 }
 
 async function forward(form: FormData): Promise<Response> {
   const [address, supportAddress] = ["forwardAddress", "forwardFrom"].map((name) => String(form.get(name) ?? "").trim());
-  const workspace = await forwardTestNow(address, supportAddress.toLowerCase());
-  const outcome = workspace
-    ? `The test email to ${supportAddress} was forwarded to ${workspace}.`
+  const forwarded = await forwardedTest(await findingNow(), address, supportAddress.toLowerCase());
+  if (forwarded) await handleNow(forwarded.call);
+  const outcome = forwarded
+    ? `The test email to ${supportAddress} was forwarded to ${forwarded.workspace}.`
     : "Nothing forwarded: that workspace has sent no test email to that address.";
   return page(newEmail(), [outcome], { ...noOutcome(), forwardAddress: address, forwardFrom: supportAddress });
 }
 
 async function confirmGoogle(form: FormData): Promise<Response> {
   const [address, supportAddress] = ["googleAddress", "googleFrom"].map((name) => String(form.get(name) ?? "").trim());
-  const confirmed = supportAddress ? await confirmGoogleNow(address, supportAddress) : null;
+  const confirmed = supportAddress ? await googlesCode(await findingNow(), address, supportAddress) : null;
+  if (confirmed) await handleNow(confirmed.call);
   const outcome = confirmed
     ? `Google's code ${confirmed.code} for ${supportAddress} was sent to ${confirmed.workspace}.`
     : "Nothing sent: no workspace has that address, or no support address was typed.";
@@ -139,7 +147,7 @@ export async function POST(request: Request) {
   // A mail service delivers it for each of them.
   const to = [...toList, ...ccList].map(({ address }) => address);
   // As an email app's Reply does, it names the email it answers in its headers (#149).
-  const answers = isTicketNumber(fields.inReplyTo) ? await lastEmailNow(to, Number(fields.inReplyTo)) : [];
+  const answers = isTicketNumber(fields.inReplyTo) ? await lastEmailOf(await findingNow(), to, Number(fields.inReplyTo)) : [];
   if (fields.inReplyTo && answers.length === 0) {
     return page(fields, ["Not sent: that workspace has no such ticket, or it has no email to reply to."]);
   }
@@ -148,7 +156,7 @@ export async function POST(request: Request) {
   const chosen = form.getAll("files").filter((file) => file instanceof File && file.name !== "") as File[];
   const files = await Promise.all(chosen.map(async (file) => ({ name: file.name, type: file.type, content: new Uint8Array(await file.arrayBuffer()), inline: false })));
   const { headers = {}, verdict = null } = KINDS.find(({ value }) => value === fields.kind) ?? {};
-  const received = await receiveNow({
+  const email = {
     messageId: fields.messageId,
     to,
     toList,
@@ -161,16 +169,17 @@ export async function POST(request: Request) {
     answers,
     automatic: automaticKind({ headers, address: from.address, attachmentTypes: [] }),
     verdict,
-  });
-  const outcomes = received.map((email) => {
-    const { workspace, again, receipt } = email;
-    if (email.held) {
-      const reason = HELD_REASON_LABELS[email.held];
+  };
+  const { received } = await handleNow({ state: "received", email });
+  const outcomes = received.map((became) => {
+    const { workspace, again, receipt } = became;
+    if (became.held) {
+      const reason = HELD_REASON_LABELS[became.held];
       return again
         ? `Already held in ${workspace.name} from this email: ${reason}. Nothing new was held or sent.`
         : `Held in ${workspace.name}: ${reason}. Nothing was sent.`;
     }
-    const { number, joined } = email;
+    const { number, joined } = became;
     return again
       ? `Ticket #${number} in ${workspace.name} was already made from this email. Nothing new was made or sent.`
       : joined

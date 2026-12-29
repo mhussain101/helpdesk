@@ -7,9 +7,9 @@
 // along (#198). One to an address no
 // workspace has is dropped with no answer, so nobody can use ChatNow to send mail to forged senders.
 import { createHash } from "node:crypto";
-import { and, count, desc, eq, gt, isNotNull, notExists, sql } from "drizzle-orm";
+import { and, count, eq, gt, isNotNull, notExists, sql } from "drizzle-orm";
 import type { MainDb, RegionDbs } from "@/db/client";
-import { customer, heldMessage, message, outgoingEmail, ticket, type HELD_REASONS, type HeldEmail, type LeftOut } from "@/db/workspace-schema";
+import { customer, heldMessage, message, ticket, type HELD_REASONS, type HeldEmail, type LeftOut } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { NAME_MAX, rememberAddress, suspendedSender } from "@/features/customers/customers";
 import { countEmails } from "@/features/email-counts/email-counts";
@@ -272,36 +272,6 @@ function namedIn({ answers, subject }: HeldEmail): Answering {
     mailMessageIds: [...new Set(answers.map(storedMessageId))].slice(0, NAMED_MAX),
     numbers: [...new Set([...subject.matchAll(TICKET_TAG)].map(([, number]) => Number(number)).reverse())].slice(0, NAMED_MAX),
   };
-}
-
-/**
- * For the test page (#149): the Message-ID of the last email on ticket #number, sent or received, in the workspaces these
- * addresses belong to; what a reply to it names. None when there is no such ticket, or no email on it.
- */
-export async function lastEmailOf(deps: FindingDeps, to: string[], number: number): Promise<string[]> {
-  const last: string[] = [];
-  for (const address of new Set(to)) {
-    const found = await workspaceWithAddress(deps, address);
-    if (!found) continue;
-    const { db } = found;
-    const [received] = await db
-      .select({ id: message.mailMessageId, at: message.createdAt })
-      .from(message)
-      .innerJoin(ticket, eq(message.ticketId, ticket.id))
-      .where(and(eq(ticket.number, number), isNotNull(message.mailMessageId)))
-      .orderBy(desc(message.createdAt))
-      .limit(1);
-    const [sent] = await db
-      .select({ id: outgoingEmail.mailMessageId, at: outgoingEmail.createdAt })
-      .from(outgoingEmail)
-      .innerJoin(ticket, eq(outgoingEmail.ticketId, ticket.id))
-      .where(and(eq(ticket.number, number), eq(outgoingEmail.state, "sent")))
-      .orderBy(desc(outgoingEmail.createdAt))
-      .limit(1);
-    const email = sent && (!received || sent.at >= received.at) ? sent : received;
-    if (email?.id) last.push(email.id);
-  }
-  return last;
 }
 
 type Sender = { address: string; wholeName: string };

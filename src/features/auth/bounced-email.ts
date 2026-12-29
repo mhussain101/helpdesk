@@ -40,16 +40,15 @@ async function maybeSending(db: RegionDb, addresses: string[]): Promise<boolean>
   return false;
 }
 
-/** For the test page: what recordSignUpBounce does when the mail service says that the newest email of each unfinished sign-up with this address bounced. How many there were. */
-export async function bounceSignUpEmails(regionDbs: RegionDbs, address: string): Promise<number> {
-  const email = address.trim().toLowerCase();
-  let bounced = 0;
-  for (const { code } of REGIONS) {
-    const waiting = await (await regionDbs(code))
-      .select({ serviceId: unfinishedSignUp.emailServiceId })
-      .from(unfinishedSignUp)
-      .where(and(eq(unfinishedSignUp.email, email), isNotNull(unfinishedSignUp.emailServiceId)));
-    for (const { serviceId } of waiting) if (await recordSignUpBounce(regionDbs, { serviceId: serviceId!, failed: [email] })) bounced++;
-  }
-  return bounced;
+/** For the test page: the mail service's ID for the newest email of each unfinished sign-up with this address, in any region. */
+export async function newestSignUpEmails(regionDbs: RegionDbs, email: string): Promise<string[]> {
+  const found = await Promise.all(
+    REGIONS.map(async ({ code }) =>
+      (await regionDbs(code))
+        .select({ serviceId: unfinishedSignUp.emailServiceId })
+        .from(unfinishedSignUp)
+        .where(and(eq(unfinishedSignUp.email, email), isNotNull(unfinishedSignUp.emailServiceId))),
+    ),
+  );
+  return found.flat().map(({ serviceId }) => serviceId!);
 }

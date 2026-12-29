@@ -62,6 +62,11 @@ Expected: …
   case says @mail.chatnow.help, use the address in Settings, Email instead. TC-188-02,
   TC-189-02 and #191's cases name the address they mean, so type that one. Real emails come in on #191's own preview only: on any other,
   send them in with /test-email. The live site has @mail.chatnow.help until go-live.
+- **The test page, /test-email**: stands in for the mail service on a laptop and on previews; the live site has none. It says what
+  the service would say, the way the service says it, to the code that the service's own calls go to (#313). For whoever builds the
+  next one: a new thing the service can say (a domain verified, say) is added by teaching `WebhookCall` (`src/lib/mail-service.ts`)
+  and its handler (`src/features/receiving/handle-call.ts`) about it, and giving the test page a form that builds that call. No
+  feature gets a function "for the test page" that does the handler's work another way.
 - **Workspace names and subdomains** start with `qa-`, e.g. `qa-r{N}-tc401`.
 - **Password**: any password of 10 or more characters that you note for the case.
 - **"A private window"** means a new private or incognito window, which shares no sign-in with your other windows.

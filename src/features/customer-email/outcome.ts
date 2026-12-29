@@ -7,6 +7,7 @@ import type { WorkspaceDb } from "@/db/workspaces";
 import { countEmails } from "@/features/email-counts/email-counts";
 import type { PublicWorkspace } from "@/features/workspaces/workspaces";
 import type { DeliveredEmail, UndeliveredEmail } from "@/lib/mailer";
+import { builtInAddress } from "./built-in-address";
 import { workspaceWithAddress, type FindingDeps } from "./sender";
 import { going } from "./states";
 
@@ -76,16 +77,19 @@ async function markDelivered(db: WorkspaceDb, id: string, delivered: string[]): 
   });
 }
 
-/** For the test page: the last reply emailed on ticket #number, in the workspace with this address, as the mail service's news names it. Null when there is none. */
-export async function lastSentReply(deps: FindingDeps, from: string, number: number): Promise<{ serviceId: string; from: string; to: string; cc: string[] } | null> {
-  const found = await workspaceWithAddress(deps, from);
+/**
+ * For the test page: the last reply emailed on ticket #number, in the workspace with this address, as the mail service's news names it:
+ * from the address it was sent from (#313), which for one from before that was recorded is the workspace's built-in address. Null when there is none.
+ */
+export async function lastSentReply(deps: FindingDeps, address: string, number: number): Promise<{ serviceId: string; from: string; to: string; cc: string[] } | null> {
+  const found = await workspaceWithAddress(deps, address);
   if (!found) return null;
   const [last] = await found.db
-    .select({ serviceId: outgoingEmail.serviceId, to: outgoingEmail.to, cc: outgoingEmail.cc })
+    .select({ serviceId: outgoingEmail.serviceId, sentFrom: outgoingEmail.sentFrom, to: outgoingEmail.to, cc: outgoingEmail.cc })
     .from(outgoingEmail)
     .innerJoin(ticket, eq(outgoingEmail.ticketId, ticket.id))
     .where(and(eq(ticket.number, number), eq(outgoingEmail.kind, "reply"), inArray(outgoingEmail.state, ["sent", "bounced"]), isNotNull(outgoingEmail.serviceId)))
     .orderBy(desc(outgoingEmail.createdAt))
     .limit(1);
-  return last?.serviceId ? { serviceId: last.serviceId, from, to: last.to, cc: last.cc } : null;
+  return last?.serviceId ? { serviceId: last.serviceId, from: last.sentFrom ?? builtInAddress(found.workspace), to: last.to, cc: last.cc } : null;
 }

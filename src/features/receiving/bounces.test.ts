@@ -11,11 +11,14 @@ import { send } from "@/features/customer-email/customer-email";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { addCc } from "@/features/tickets/ccs";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
+import type { WebhookCall } from "@/lib/mail-service";
 import { REGIONS } from "@/lib/regions";
 import { testSender, type TestSender } from "@/test/customer-emails";
+import { testFileStore } from "@/test/files";
 import { memoryRegionDbs } from "@/test/region-dbs";
 import { makeWorkspace } from "@/test/workspaces";
-import { bounceLastReply, deliverLastReply, receiveUndelivered } from "./bounces";
+import { handleCall } from "./handle-call";
+import { bouncedReply, deliveredReply } from "./test-notices";
 
 const regionDbs = memoryRegionDbs();
 const from = "acme@mail.chatnow.help";
@@ -32,6 +35,9 @@ beforeAll(async () => {
   workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com", ticketEmails: true }]);
 });
+/** What comes of a call; for null, one the test page has none for, nothing. */
+const handled = async (call: WebhookCall | null) => call && handleCall({ main, workspaces, regionDbs, store: testFileStore() }, call);
+
 beforeEach(async () => {
   by = testSender(acme);
   await acme.execute(sql`truncate email_count, ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
@@ -50,7 +56,7 @@ async function replied(): Promise<string> {
 const statusOf = async (id: string) => (await getTicket(acme, id))!.status;
 
 describe("an email of ours that couldn't be delivered", () => {
-  const undelivered = (serviceId: string, sender: string, failed: string[]) => receiveUndelivered({ main, workspaces, regionDbs }, { serviceId, from: sender, failed });
+  const undelivered = async (serviceId: string, sender: string, failed: string[]) => (await handled({ state: "undelivered", email: { serviceId, from: sender, failed } }))!.bounced;
   /** Someone's sign-up, whose verification email the mail service took as "service-1". */
   async function signingUp() {
     const values = { email: "olu@olus.example", password: "correct-horse-1", workspaceName: "Olu's", workspaceAddress: "olus", timezone: "Europe/London", dataRegion: "eu" };
@@ -92,10 +98,11 @@ describe("an email of ours that couldn't be delivered", () => {
 it("on the test page the last reply is delivered to everyone, or bounces for the address given, else the customer's (#192)", async () => {
   const id = await replied();
   const delivery = async () => (await getTicket(acme, id))!.thread.flatMap((entry) => (entry.kind === "message" && entry.type === "reply" ? [entry.delivery] : []))[0];
-  expect(await deliverLastReply({ main, workspaces }, from, 1)).toMatchObject({ workspace: { name: "Acme" }, to: "tom@example.com" });
+  const bounce = async (number: number, failed?: string) => (await handled(await bouncedReply({ main, workspaces }, from, number, failed)))?.bounced;
+  expect(await handled(await deliveredReply({ main, workspaces }, from, 1))).toMatchObject({ delivered: { workspace: { name: "Acme" }, to: "tom@example.com" } });
   expect(await delivery()).toMatchObject({ delivered: ["tom@example.com", "sam@example.com"] });
-  expect(await bounceLastReply({ main, workspaces }, from, 1, "nobody@example.com")).toBeNull();
-  expect(await bounceLastReply({ main, workspaces }, from, 1, "sam@example.com")).toMatchObject({ again: false, failed: ["sam@example.com"] });
-  expect(await bounceLastReply({ main, workspaces }, from, 1)).toMatchObject({ again: true, failed: ["tom@example.com"] });
-  expect(await bounceLastReply({ main, workspaces }, from, 2)).toBeNull();
+  expect(await bounce(1, "nobody@example.com")).toBeUndefined();
+  expect(await bounce(1, "sam@example.com")).toMatchObject({ again: false, failed: ["sam@example.com"] });
+  expect(await bounce(1)).toMatchObject({ again: true, failed: ["tom@example.com"] });
+  expect(await bounce(2)).toBeUndefined();
 });

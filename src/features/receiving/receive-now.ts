@@ -1,82 +1,22 @@
 import "server-only";
-import { randomInt, randomUUID } from "node:crypto";
 import { getMainDb, getRegionDb } from "@/db/client";
-import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
-import { googleConfirmationEmail } from "@/features/settings/google-confirmation";
-import { latestForwardingTest } from "@/features/settings/support-addresses";
-import { builtInAddress } from "@/features/customer-email/built-in-address";
-import { recordOutcome } from "@/features/customer-email/customer-email";
 import { sendAfterResponse } from "@/features/customer-email/send-afterwards";
-import { workspaceWithAddress } from "@/features/customer-email/sender";
+import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
 import { getWorkspaceDirectory } from "@/features/workspaces/directory";
 import { createFileStore } from "@/lib/file-store";
-import type { DeliveredEmail, IncomingEmail, UndeliveredEmail } from "@/lib/mailer";
-import { bounceLastReply, deliverLastReply, receiveUndelivered, type Bounced } from "./bounces";
-import { lastEmailOf, receiveEmail, type Received } from "./receiving";
+import type { WebhookCall } from "@/lib/mail-service";
+import { handleCall, type Handled } from "./handle-call";
 
-const deps = async () => ({ main: await getMainDb(), workspaces: await getWorkspaceDirectory() });
+/** The app's own databases, for finding whose email it is. */
+export const findingNow = async () => ({ main: await getMainDb(), workspaces: await getWorkspaceDirectory() });
 
-/** The Message-ID of ticket #number's last email, for the test page to answer (#149). */
-export const lastEmailNow = async (to: string[], number: number) => lastEmailOf(await deps(), to, number);
-
-/** Emails staff about a bounce (#154) after the answer. */
-function tellOf(bounced: Bounced | null): Bounced | null {
-  if (bounced) sendNewsAfterwards(bounced, bounced.news);
-  return bounced;
-}
-
-/** Records that an email of ours couldn't be delivered (#151), whoever it was to, as the mail service says. */
-export const receiveUndeliveredNow = async (email: UndeliveredEmail) => tellOf(await receiveUndelivered({ ...(await deps()), regionDbs: getRegionDb }, email));
-
-/** Bounces the last reply on ticket #number, for this address or the customer's, for the test page (#151). */
-export const bounceLastReplyNow = async (address: string, number: number, failed?: string) => tellOf(await bounceLastReply(await deps(), address, number, failed));
-
-/** Records that an email of ours was delivered (#250), as the mail service says. */
-export const receiveDeliveryNow = async (email: DeliveredEmail) => recordOutcome(await deps(), email);
-
-/** Delivers the last reply on ticket #number, for the test page (#250). */
-export const deliverLastReplyNow = async (address: string, number: number) => deliverLastReply(await deps(), address, number);
-
-/** Receives an email that has just come in (#148), from the mail service or the test page alike. Its receipt, and the emails to staff (#154), are sent after the answer. */
-export async function receiveNow(email: IncomingEmail): Promise<Received[]> {
-  const received = await receiveEmail({ ...(await deps()), regionDbs: getRegionDb, store: createFileStore() }, email);
-  for (const { db, workspace, receipt, news } of received) {
+/** Handles what the mail service says, or the test page in its place (#313). Receipts, and the emails to staff (#154), are sent after the answer. */
+export async function handleNow(call: WebhookCall): Promise<Handled> {
+  const handled = await handleCall({ ...(await findingNow()), regionDbs: getRegionDb, store: createFileStore() }, call);
+  for (const { db, workspace, receipt, news } of handled.received) {
     sendAfterResponse({ db, workspace }, receipt);
     sendNewsAfterwards({ db, workspace }, news);
   }
-  return received;
+  if (handled.bounced) sendNewsAfterwards(handled.bounced, handled.bounced.news);
+  return handled;
 }
-
-/**
- * For the test page (#203): the latest forwarding test sent to this support address comes in at the workspace with this
- * built-in address, forwarded. Its name, or null: no such workspace, or no test was sent there.
- */
-export async function forwardTestNow(address: string, supportAddress: string): Promise<string | null> {
-  const found = await workspaceWithAddress(await deps(), address);
-  const test = found && (await latestForwardingTest(found.db, supportAddress));
-  if (!test) return null;
-  await receiveNow({
-    ...plainEmail(),
-    ...test,
-    to: [builtInAddress(found.workspace)],
-    toList: [{ name: null, address: supportAddress }],
-    from: { name: "ChatNow", address: "accounts@chatnow.help" },
-  });
-  return found.workspace.name;
-}
-
-/**
- * For the test page (#204): Google's email to confirm forwarding from this support address comes in at the workspace with this
- * built-in address. Its name and the code, or null when there is no such workspace.
- */
-export async function confirmGoogleNow(address: string, supportAddress: string): Promise<{ workspace: string; code: string } | null> {
-  const found = await workspaceWithAddress(await deps(), address);
-  if (!found) return null;
-  const builtIn = builtInAddress(found.workspace);
-  const code = String(randomInt(100_000_000, 1_000_000_000));
-  await receiveNow({ ...plainEmail(), ...googleConfirmationEmail(supportAddress, builtIn, code), to: [builtIn], toList: [{ name: null, address: builtIn }] });
-  return { workspace: found.workspace.name, code };
-}
-
-/** What the test page's own emails have in common. */
-const plainEmail = () => ({ messageId: `<${randomUUID()}@example.com>`, ccList: [], files: [], answers: [], automatic: null, verdict: null });
