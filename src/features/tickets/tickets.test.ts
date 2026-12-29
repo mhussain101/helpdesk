@@ -1,11 +1,11 @@
 // Tickets (#84, baseline §1d): creating, opening, changing and answering them.
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { ticket, ticketCounter, ticketEvent } from "@/db/workspace-schema";
+import { ticketCounter } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { addMessage, changeTicket, createTicket, type TicketChange, getTicket, inboxList, knownCustomer, ticketDate, ticketTime, type NewMessage } from "./tickets";
 import { statusChoices } from "./labels";
-import { acme, addNameless, blank, bolt, create, rows, staff, newWorkspacesEachTest } from "@/test/tickets";
+import { acme, addNameless, backdate, blank, bolt, create, rows, staff, newWorkspacesEachTest } from "@/test/tickets";
 
 newWorkspacesEachTest();
 
@@ -170,10 +170,6 @@ describe("changing a ticket (#86)", () => {
   const changes = async (id: string) => (await getTicket(acme, id))!.thread.filter((entry) => entry.kind === "changed");
   const updatedAt = async (id: string) => (await getTicket(acme, id))!.updatedAt;
 
-  /** Moves a ticket's updated time an hour back, so a change that moves it shows. */
-  const backdate = (id: string) =>
-    acme.update(ticket).set({ updatedAt: new Date(Date.now() - 3_600_000) }).where(sql`${ticket.id} = ${id}`);
-
   it("saves each of status, priority, assignee and subject with one history line of who, before and after", async () => {
     const { id } = await create(acme, { assignee: "" });
     expect(await change(acme, id, "status", "pending")).toEqual({ ok: true, changed: true });
@@ -197,8 +193,8 @@ describe("changing a ticket (#86)", () => {
   it("moves the ticket's updated time, so it rises in the inbox, and the line has that time", async () => {
     const one = await create(acme, { subject: "First" });
     const two = await create(acme, { subject: "Second" });
-    await backdate(one.id);
-    await backdate(two.id);
+    await backdate(acme, one.id);
+    await backdate(acme, two.id);
     await change(acme, one.id, "priority", "high");
     expect((await inboxList(acme, staff)).rows.map((row) => row.subject)).toEqual(["First", "Second"]);
     const [line] = await changes(one.id);
@@ -208,7 +204,7 @@ describe("changing a ticket (#86)", () => {
 
   it("to the value it already has writes nothing and leaves the updated time alone", async () => {
     const { id } = await create(acme, { priority: "high", assignee: "u-ben" });
-    await backdate(id);
+    await backdate(acme, id);
     const before = await updatedAt(id);
     expect(await change(acme, id, "status", "new")).toEqual({ ok: true, changed: false });
     expect(await change(acme, id, "priority", "high")).toEqual({ ok: true, changed: false });
@@ -274,12 +270,12 @@ describe("changing a ticket (#86)", () => {
   it("never changes an earlier history line", async () => {
     const { id } = await create(acme);
     await change(acme, id, "status", "open");
-    const first = await acme.select().from(ticketEvent);
+    const first = (await getTicket(acme, id))!.thread;
     await change(acme, id, "status", "pending");
     await change(acme, id, "subject", "Another subject");
-    const after = await acme.select().from(ticketEvent);
-    expect(after).toHaveLength(4);
-    expect(after).toEqual(expect.arrayContaining(first));
+    const after = (await getTicket(acme, id))!.thread;
+    expect(after).toHaveLength(first.length + 2);
+    expect(after.slice(0, first.length)).toEqual(first);
   });
 });
 
@@ -290,12 +286,10 @@ describe("replying to a ticket or adding a note (#87)", () => {
 
   /** The thread after the customer's message and the "created" line. */
   const added = async (id: string) => (await getTicket(acme, id))!.thread.slice(2);
-  const backdate = (id: string) =>
-    acme.update(ticket).set({ updatedAt: new Date(Date.now() - 3_600_000) }).where(sql`${ticket.id} = ${id}`);
 
   it("a reply joins the thread, sets the chosen status and writes its history line, all at one time", async () => {
     const { id } = await create(acme);
-    await backdate(id);
+    await backdate(acme, id);
     expect(await reply(id, "  Try this link.\n\nIt lasts an hour. ", "pending", "u-ben")).toMatchObject({ ok: true });
     const open = (await getTicket(acme, id))!;
     expect(open.status).toBe("pending");
@@ -316,7 +310,7 @@ describe("replying to a ticket or adding a note (#87)", () => {
 
   it("a note joins the thread as a note, leaves the status alone and moves the updated time", async () => {
     const { id } = await create(acme);
-    await backdate(id);
+    await backdate(acme, id);
     // Even a request that carries a status, which the composer never sends for a note.
     expect(await addMessage(acme, { staffId: "u-ben" }, id, { kind: "note", body: "Known bug", status: "solved" } as NewMessage)).toEqual({ ok: true });
     const open = (await getTicket(acme, id))!;

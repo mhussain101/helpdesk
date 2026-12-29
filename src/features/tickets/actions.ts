@@ -1,16 +1,14 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { after } from "next/server";
 import type { Chosen, FileDeps, FileRefusal, FilesToAttach } from "@/features/files/files";
 import { sendLetThrough } from "@/features/held-messages/send-let-through";
 import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
-import { claimReplyAgain, sendReply, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
+import { recordAgain } from "@/features/customer-email/customer-email";
+import { sendAfterResponse } from "@/features/customer-email/send-afterwards";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
-import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
 import { getMainDb } from "@/db/client";
 import { createFileStore } from "@/lib/file-store";
-import { createMailer } from "@/lib/mailer";
 import { addCc, removeCc } from "./ccs";
 import { newTicketValues } from "./new-ticket-values";
 import {
@@ -62,6 +60,13 @@ export async function createTicketAction(_prev: NewTicketState, formData: FormDa
   return { values, fieldErrors: {}, created: result.id };
 }
 
+/** For a ticket deleted meanwhile, in another tab (#92): redraws the screen, which shows that with Undo. Whether it was one. */
+function redrawIfDeleted(result: { ok: boolean; status?: number }): boolean {
+  const deleted = !result.ok && result.status === 410;
+  if (deleted) refresh();
+  return deleted;
+}
+
 /** What the browser says it uploaded, for the workspace whose store it can be in. */
 const filesFor = (workspace: FileDeps["workspace"], chosen: Chosen[]): FilesToAttach => ({
   store: createFileStore(),
@@ -88,11 +93,8 @@ export async function changeTicketAction(id: string, change: TicketChange): Prom
     field: change.field,
     value: String(change.value),
   });
+  if (redrawIfDeleted(result)) return {};
   if (!result.ok) {
-    if ("status" in result && result.status === 410) {
-      refresh();
-      return {};
-    }
     if ("status" in result) throw new Error(`Bad request (${result.status}): that change can't be made to ticket ${id}.`);
     return { error: result.error };
   }
@@ -115,11 +117,8 @@ export async function changeCustomerAction(id: string, to: ChosenCustomer, keepA
     workspace,
     keepAsCc: keepAsCc === undefined ? undefined : keepAsCc === true,
   });
+  if (redrawIfDeleted(result)) return {};
   if (!result.ok) {
-    if ("status" in result && result.status === 410) {
-      refresh();
-      return {};
-    }
     if ("status" in result) throw new Error(`Bad request (${result.status}): ticket ${id} can't be moved to that customer.`);
     return { fieldErrors: result.fieldErrors };
   }
@@ -135,8 +134,9 @@ export async function changeCustomerAction(id: string, to: ChosenCustomer, keepA
 export async function addCcAction(id: string, email: string): Promise<{ error?: string }> {
   const { db, staff, workspace } = await requireWorkspace();
   const result = await addCc({ main: await getMainDb(), db, workspace }, { staffId: staff.id }, String(id), String(email));
+  if (redrawIfDeleted(result)) return {};
   if (!result.ok && "error" in result) return { error: result.error };
-  if (!result.ok && result.status !== 410) throw new Error(`Bad request (${result.status}): nobody can be copied in on ticket ${id}.`);
+  if (!result.ok) throw new Error(`Bad request (${result.status}): nobody can be copied in on ticket ${id}.`);
   refresh();
   return {};
 }
@@ -145,7 +145,8 @@ export async function addCcAction(id: string, email: string): Promise<{ error?: 
 export async function removeCcAction(id: string, customerId: string): Promise<void> {
   const { db, staff } = await requireWorkspace();
   const result = await removeCc(db, { staffId: staff.id }, String(id), String(customerId));
-  if (!result.ok && result.status !== 410) throw new Error(`Bad request (${result.status}): that CC can't be removed from ticket ${id}.`);
+  if (redrawIfDeleted(result)) return;
+  if (!result.ok) throw new Error(`Bad request (${result.status}): that CC can't be removed from ticket ${id}.`);
   refresh();
 }
 
@@ -167,7 +168,7 @@ export async function addMessageAction(id: string, input: NewMessage, chosen: Ch
     if ("status" in result) throw new Error(`Bad request (${result.status}): that message can't be added to ticket ${id}.`);
     return { error: result.error };
   }
-  if (result.email) sendAfterwards(inWorkspace, result.email);
+  sendAfterResponse(inWorkspace, result.email ?? null);
   refresh();
   return {};
 }
@@ -179,19 +180,13 @@ export async function addMessageAction(id: string, input: NewMessage, chosen: Ch
  */
 export async function sendReplyAgainAction(messageId: string): Promise<void> {
   const inWorkspace = await requireWorkspace();
-  const email = await claimReplyAgain(inWorkspace.db, String(messageId));
-  if (email) sendAfterwards(inWorkspace, email);
+  sendAfterResponse(inWorkspace, await recordAgain(inWorkspace.db, { reply: String(messageId) }));
   refresh();
-}
-
-/** Sends a reply's email once the response has gone. If this never finishes, the line says "Not sent" within a minute. */
-function sendAfterwards({ db, workspace }: StaffInWorkspace, email: EmailToSend) {
-  after(async () => sendReply({ db, workspace, mailer: createMailer(), files: { store: createFileStore(), workspace } }, email));
 }
 
 /**
  * Deletes a ticket in the signed-in staff member's own workspace, as them (#92), then redraws the screen: the ticket's
- * address now says so, with Undo. Anyone but the owner, or another workspace's ticket, is refused and nothing changes.
+ * address now says so, with Undo. Anyone who may not delete tickets, or another workspace's ticket, is refused and nothing changes.
  */
 export async function deleteTicketAction(id: string): Promise<void> {
   await deleteOrRestore(id, deleteTicket);

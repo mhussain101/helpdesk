@@ -2,20 +2,20 @@
 // a ticket of or deletes: web form requests whose sender hasn't confirmed them (src/features/web-form), and emails that
 // shouldn't become a ticket by themselves (#150, src/features/receiving), and either from a suspended customer (#186),
 // until lifting the suspension lets them through.
-// Every function takes the signed-in staff member's own workspace database (requireWorkspace) and refuses anyone but
-// the owner. A message counts only until its days are up, whether or not the daily job has deleted it yet.
+// Every function takes the signed-in staff member's own workspace database (requireWorkspace) and refuses anyone who may
+// not (permissions.ts). A message counts only until its days are up, whether or not the daily job has deleted it yet.
 import { and, asc, count, desc, eq, gt, inArray, isNull, lte, notExists, type SQL } from "drizzle-orm";
 import { customer, heldFile, heldMessage, outgoingEmail, type HELD_REASONS, type LeftOut } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isId, suspendedSender, type SuspendResult } from "@/features/customers/customers";
 import type { FileDeps } from "@/features/files/files";
-import { copyHeldFiles, deleteHeldFiles, heldFiles, storingFiles } from "@/features/files/incoming-files";
+import { copyHeldFiles, deleteHeldFiles, heldFiles, recordLeftOut, storingFiles } from "@/features/files/incoming-files";
 import { placeHeldEmail } from "@/features/receiving/receiving";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { askedPage } from "@/features/tickets/inbox-view";
 import { ticketFromRequest } from "@/features/tickets/tickets";
-import { recordAutomaticEmail, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
-import { isOwner } from "@/features/workspaces/workspaces";
+import { recordReceipt, type CustomerEmail } from "@/features/customer-email/customer-email";
+import { may } from "@/features/workspaces/permissions";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PAGE_SIZE = 50;
@@ -71,9 +71,9 @@ const rowColumns = {
   receivedAt: heldMessage.receivedAt,
 };
 
-/** The messages waiting, the newest first, 50 to a page: a page past the end is the last. Null for anyone but the owner. */
+/** The messages waiting, the newest first, 50 to a page: a page past the end is the last. Null for anyone who may not see them. */
 export async function heldList(db: WorkspaceDb, by: By, page: string | undefined, now = new Date()): Promise<HeldList | null> {
-  if (!isOwner(by)) return null;
+  if (!may(by, "the held list")) return null;
   const waiting = and(isNull(heldMessage.ticketId), gt(heldMessage.expiresAt, now));
   const [{ total }] = await db.select({ total: count() }).from(heldMessage).where(waiting);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -97,7 +97,7 @@ export async function heldList(db: WorkspaceDb, by: By, page: string | undefined
   };
 }
 
-/** byEmail: it came by email, not from the web form. files: its own (#198, #199), which nothing opens until it is a ticket. leftOut: an email's. */
+/** byEmail: it came by email, not from the web form. files: its own (#198, #199), which nothing opens until it is a ticket. leftOut: those that weren't kept. */
 export type OpenHeldMessage = HeldRow & { body: string; byEmail: boolean; files: { name: string; size: number }[]; leftOut: LeftOut[] };
 
 export type OpenHeldResult =
@@ -107,34 +107,33 @@ export type OpenHeldResult =
   /** Deleted, its days are up, or never this workspace's. */
   | { state: "gone" };
 
-/** The whole held message with this ID, or what became of it. Null for anyone but the owner. */
+/** The whole held message with this ID, or what became of it. Null for anyone who may not see it. */
 export async function openHeldMessage(db: WorkspaceDb, by: By, id: string, now = new Date()): Promise<OpenHeldResult | null> {
-  if (!isOwner(by)) return null;
+  if (!may(by, "the held list")) return null;
   if (!isId(id)) return { state: "gone" };
   const [found] = await db
-    .select({ ...rowColumns, body: heldMessage.body, email: heldMessage.email, ticketId: heldMessage.ticketId, expiresAt: heldMessage.expiresAt })
+    .select({ ...rowColumns, body: heldMessage.body, email: heldMessage.email, leftOut: heldMessage.leftOut, ticketId: heldMessage.ticketId, expiresAt: heldMessage.expiresAt })
     .from(heldMessage)
     .where(and(eq(heldMessage.id, id), gt(heldMessage.expiresAt, now)));
   if (!found) return { state: "gone" };
-  const { ticketId, expiresAt, email, ...message } = found;
+  const { ticketId, expiresAt, email, leftOut, ...message } = found;
   if (ticketId) return { state: "ticket", ticketId };
   const files = (await heldFiles(db, id)).map(({ name, size }) => ({ name, size }));
-  return { state: "held", message: { ...message, byEmail: email !== null, files, leftOut: email?.leftOut ?? [], daysLeft: daysLeft(expiresAt, now) } };
+  return { state: "held", message: { ...message, byEmail: email !== null, files, leftOut: email?.leftOut ?? leftOut ?? [], daysLeft: daysLeft(expiresAt, now) } };
 }
 
 /**
- * Makes the ticket of a held message that is waiting, with its receipt, which the caller sends (sendReceipt): when its
+ * Makes the ticket of a held message that is waiting, with its receipt, which the caller sends (sendAfterResponse): when its
  * sender confirms it, or, with `madeBy`, when that staff member lets it through, which the ticket's history then says.
  * An email (#150) can join the ticket it answers instead, and never gets a receipt.
- * Call it in a transaction that has the message's row locked (lockHeld), so it makes one ticket at most. suspended:
- * whether its sender is a suspended customer, who is emailed nothing (#186). receipt: null then, and past the day's
- * limit (#145). files: where its own are (#198, #199), in storingFiles. news: to email the other staff (sendTicketNews, #154).
+ * Call it in a transaction that has the message's row locked (lockHeld), so it makes one ticket at most. receipt: refused past
+ * the day's limit (#145), or when its sender is a suspended customer, who is emailed nothing (#186). files: where its own are (#198, #199), in storingFiles. news: to email the other staff (sendTicketNews, #154).
  */
 export async function ticketFromHeld(
   tx: Pick<WorkspaceDb, "select" | "insert" | "update" | "$count" | "execute">,
   held: typeof heldMessage.$inferSelect,
-  { files, now, suspended, madeBy = null }: { files: FileDeps; now: Date; suspended: boolean; madeBy?: string | null },
-): Promise<{ ticketId: string; number: number; receipt: EmailToSend | null; news: TicketNews }> {
+  { files, now, madeBy = null }: { files: FileDeps; now: Date; madeBy?: string | null },
+): Promise<{ ticketId: string; number: number; receipt: CustomerEmail<"receipt"> | null; news: TicketNews }> {
   if (held.email) {
     const { id: ticketId, number, messageId, news } = await placeHeldEmail(tx, held.email, now, madeBy);
     await copyHeldFiles(tx, files, held.id, { ticketId, messageId });
@@ -147,8 +146,9 @@ export async function ticketFromHeld(
     madeBy,
   );
   await copyHeldFiles(tx, files, held.id, { ticketId, messageId });
+  await recordLeftOut(tx, messageId, held.leftOut ?? []);
   await tx.update(heldMessage).set({ ticketId }).where(eq(heldMessage.id, held.id));
-  const receipt = suspended ? null : await recordAutomaticEmail(tx, { ticketId, to: held.senderEmail }, now);
+  const receipt = await recordReceipt(tx, ticketId, held.senderEmail, now);
   return { ticketId, number, receipt, news: { kind: "new_ticket", ticketId, by: madeBy } };
 }
 
@@ -167,7 +167,7 @@ export async function lockHeld(tx: Pick<WorkspaceDb, "select">, which: SQL | und
 
 const withId = (id: string) => eq(heldMessage.id, id);
 
-/** Only the owner decides what gets through (and admins from Release 4). */
+/** Not everyone decides what gets through (permissions.ts). */
 type Refused = { ok: false; status: 403 };
 const refused: Refused = { ok: false, status: 403 };
 
@@ -181,14 +181,13 @@ export async function ticketFromHeldMessage(
   by: By,
   id: string,
   now = new Date(),
-): Promise<{ ok: true; ticketId: string | null; receipt: EmailToSend | null; news: TicketNews | null } | Refused> {
-  if (!isOwner(by)) return refused;
+): Promise<{ ok: true; ticketId: string | null; receipt: CustomerEmail<"receipt"> | null; news: TicketNews | null } | Refused> {
+  if (!may(by, "the held list")) return refused;
   if (!isId(id)) return { ok: true, ticketId: null, receipt: null, news: null };
   return storingFiles(deps, (files) => db.transaction(async (tx) => {
     const found = await lockHeld(tx, withId(id), now);
     if (!found || found.held.ticketId) return { ok: true as const, ticketId: found?.held.ticketId ?? null, receipt: null, news: null };
-    const suspended = found.suspendedCustomerId !== null;
-    const { ticketId, receipt, news } = await ticketFromHeld(tx, found.held, { files, now, suspended, madeBy: by.staffId });
+    const { ticketId, receipt, news } = await ticketFromHeld(tx, found.held, { files, now, madeBy: by.staffId });
     return { ok: true as const, ticketId, receipt, news };
   }));
 }
@@ -204,7 +203,7 @@ export async function deleteHeldMessage(
   id: string,
   now = new Date(),
 ): Promise<{ ok: true; ticketId: string | null } | Refused> {
-  if (!isOwner(by)) return refused;
+  if (!may(by, "the held list")) return refused;
   if (!isId(id)) return { ok: true, ticketId: null };
   return db.transaction(async (tx) => {
     const held = (await lockHeld(tx, withId(id), now))?.held;
@@ -229,7 +228,7 @@ export async function liftSuspension(
   id: string,
   now = new Date(),
 ): Promise<({ ok: true } & LetThrough) | Extract<SuspendResult, { ok: false }>> {
-  if (!isOwner(by)) return refused;
+  if (!may(by, "delete tickets")) return refused;
   if (!isId(id)) return { ok: false, status: 404 };
   return storingFiles(deps, (files) => db.transaction(async (tx) => {
     const lifted = await tx.update(customer).set({ suspendedAt: null }).where(eq(customer.id, id)).returning({ id: customer.id });
@@ -239,7 +238,7 @@ export async function liftSuspension(
 }
 
 /** What lifting a suspension let through. tickets: how many messages. receipts, news: to send now (sendLetThrough). */
-export type LetThrough = { tickets: number; receipts: EmailToSend[]; news: TicketNews[] };
+export type LetThrough = { tickets: number; receipts: CustomerEmail<"receipt">[]; news: TicketNews[] };
 
 /**
  * Makes tickets of everything held from this customer for being suspended, oldest first. Call it in the transaction that
@@ -252,10 +251,10 @@ export async function letThroughFrom(tx: Parameters<typeof ticketFromHeld>[0], f
     .where(and(eq(heldMessage.suspendedCustomerId, customerId), isNull(heldMessage.ticketId), gt(heldMessage.expiresAt, now)))
     .orderBy(asc(heldMessage.receivedAt), asc(heldMessage.id))
     .for("update");
-  const receipts: EmailToSend[] = [];
+  const receipts: CustomerEmail<"receipt">[] = [];
   const news: TicketNews[] = [];
   for (const held of waiting) {
-    const made = await ticketFromHeld(tx, held, { files, now, suspended: false, madeBy: by.staffId });
+    const made = await ticketFromHeld(tx, held, { files, now, madeBy: by.staffId });
     if (made.receipt) receipts.push(made.receipt);
     news.push(made.news);
   }

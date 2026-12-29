@@ -3,18 +3,17 @@
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteMainDb, type MainDb } from "@/db/client";
-import { subdomainChange } from "@/db/main-schema";
 import { outgoingEmail, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { heldList } from "@/features/held-messages/held-messages";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
-import { sendReply } from "@/features/workspace-mail/workspace-mail";
+import { send } from "@/features/customer-email/customer-email";
 import { findPublicWorkspace } from "@/features/workspaces/workspaces";
 import { readWebhook } from "@/lib/mail-service";
-import type { Mail } from "@/lib/mailer";
 import { amazonCall, amazonNetwork, bounced, bounceTopicIn, received, sampleEmail } from "@/test/amazon";
 import { memoryRegionDbs } from "@/test/region-dbs";
-import { makeWorkspace } from "@/test/workspaces";
+import { emailsIn, testSender } from "@/test/customer-emails";
+import { makeWorkspace, moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { receiveBounce } from "./bounces";
 import { receiveEmail } from "./receiving";
@@ -33,14 +32,12 @@ beforeAll(async () => {
   main = await createPgliteMainDb("memory://");
   workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer(), uk: memoryServer() } });
   const staff = (id: string) => [{ id, name: "Priya Shah", firstName: "Priya", surname: "Shah", email: `${id}@example.com` }];
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme", dataRegion: "uk" }, staff("u-acme"));
-  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt", dataRegion: "eu" }, staff("u-bolt"));
+  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "parcels", dataRegion: "uk" }, staff("u-acme"));
+  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolts", dataRegion: "eu" }, staff("u-bolt"));
   // Acme left "parcels" a month ago, and Bolt left "bolts".
   const changedAt = new Date(Date.now() - 30 * 24 * 60 * 60_000);
-  await main.insert(subdomainChange).values([
-    { workspaceId: "w-acme", oldSubdomain: "parcels", changedAt },
-    { workspaceId: "w-bolt", oldSubdomain: "bolts", changedAt },
-  ]);
+  await moveTo(main, "w-acme", "acme", changedAt);
+  await moveTo(main, "w-bolt", "bolt", changedAt);
 });
 beforeEach(() => void vi.stubEnv("MAIL_SERVICE", "amazon"));
 afterEach(async () => {
@@ -77,8 +74,7 @@ it("a reply joins its ticket and reopens it by the ID Amazon gave our email, wit
   const added = await addMessage(acme, { staffId: "u-acme" }, id, { kind: "reply", body: "Is this the right address?", status: "pending" });
   if (!added.ok || !added.email) throw new Error("not emailed");
   const { workspace } = (await findPublicWorkspace({ main, workspaces }, "acme"))!;
-  const mailer = { send: async (mail: Mail) => ({ id: mail && "0107018dc83ba7e0-7b3149d7-3616-49c2-92b6-00e7d574f567-000000" }) };
-  await sendReply({ db: acme, workspace, mailer }, added.email);
+  await send(testSender(acme, { workspace, serviceId: () => "0107018dc83ba7e0-7b3149d7-3616-49c2-92b6-00e7d574f567-000000" }), added.email);
 
   const answer = sampleEmail("apple-mail").replace("Subject: Re: Where is my parcel [#1]", "Subject: Hello again").replace("References: <first@icloud.com>", "References: <unknown@icloud.com>");
   expect(await comesIn({}, answer)).toMatchObject([{ number: 1, joined: true, receipt: null }]);
@@ -110,7 +106,7 @@ it("a sender at another region's mail domain isn't the workspace itself", async 
 });
 
 it("a bounce is a workspace's only at its own region's domain", async () => {
-  await acme.insert(outgoingEmail).values({ kind: "confirm", to: "tom@example.com", mailMessageId: "<1@x>", serviceId: "s-1", state: "sent" });
+  await emailsIn(acme, "sent", 1, { kind: "confirm" }, new Date(), "s-1");
   expect(await receiveBounce({ main, workspaces }, { serviceId: "s-1", from: `acme@${EU}`, failed: [] })).toBeNull();
   expect(await receiveBounce({ main, workspaces }, { serviceId: "s-1", from: `acme@${UK}`, failed: [] })).toMatchObject({ again: false });
 });
@@ -137,7 +133,7 @@ describe("a bounce that Amazon tells of", () => {
     const added = await addMessage(acme, { staffId: "u-acme" }, id, { kind: "reply", body: "It's on its way.", status: "pending" });
     if (!added.ok || !added.email) throw new Error("not emailed");
     const { workspace } = (await findPublicWorkspace({ main, workspaces }, "acme"))!;
-    await sendReply({ db: acme, workspace, mailer: { send: async () => ({ id: ID }) } }, added.email);
+    await send(testSender(acme, { workspace, serviceId: () => ID }), added.email);
     return id;
   }
   const comesBack = (values: Parameters<typeof bounced>[0] = {}) =>
@@ -147,7 +143,7 @@ describe("a bounce that Amazon tells of", () => {
     const id = await replied();
     const call = await comesBack({ failed: ["tom@example.com", "ana@example.com"] });
     if (call.state !== "undelivered") throw new Error(call.state);
-    expect(await receiveBounce({ main, workspaces }, call.email)).toMatchObject({ to: "tom@example.com", again: false, news: { kind: "undelivered", ticketId: id, reopened: true } });
+    expect(await receiveBounce({ main, workspaces }, call.email)).toMatchObject({ failed: ["tom@example.com", "ana@example.com"], again: false, news: { kind: "undelivered", ticketId: id, reopened: true } });
     expect(await receiveBounce({ main, workspaces }, call.email)).toMatchObject({ again: true, news: null });
     const { status, thread } = (await getTicket(acme, id))!;
     expect(status).toBe("open");

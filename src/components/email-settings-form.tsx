@@ -4,7 +4,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { saveEmailSettingsAction, type EmailSettingsState } from "@/features/settings/actions";
 import type { EmailSettingsValues } from "@/features/settings/email-settings";
-import { DAILY_EMAIL_LIMIT } from "@/features/workspace-mail/daily-limit";
+import { DAILY_EMAIL_LIMIT } from "@/features/customer-email/daily-limit";
 import { CopyButton } from "./copy-button";
 import { ReadOnlyValue } from "./read-only-value";
 import { Switch } from "./switch";

@@ -9,10 +9,11 @@
 // lockout, lock email or sign-in history: failures count for the IP address only (baseline §1m).
 import { isAPIError } from "better-auth/api";
 import type { MainDb, RegionDbs } from "@/db/client";
+import { at } from "@/db/workspace-list";
 import { requestIp, type Auth } from "@/lib/auth";
-import { TOO_MANY_TRIES_CODE, countFailedSignIn, isIpBlocked } from "./ip-limit";
+import { TOO_MANY_TRIES_CODE, failedSignIns } from "./ip-limit";
 import { LOCKED_CODE } from "./lockout";
-import { checkSignUpPassword, heldAt, rememberBrowser } from "./unfinished-sign-ups";
+import { checkSignUpPassword, rememberBrowser } from "./unfinished-sign-ups";
 
 /** verified: false at an unfinished sign-up, where no session opens; pendingCookie is the value of the browser's holding page cookie. */
 export type SignInResult = { ok: true; verified: true } | { ok: true; verified: false; pendingCookie: string } | { ok: false; error: "wrong" | "locked" | "too-many" };
@@ -39,7 +40,7 @@ async function signInUnfinished(
   body: { email: string; password: string },
 ): Promise<SignInResult> {
   const ip = headers ? requestIp(headers) : null;
-  const held = await heldAt(main, subdomain);
+  const held = (await at(main, subdomain))?.held;
   // Nothing is held here (it was let go while the page was open): the same answer, with no region to count it in.
   if (!held) {
     await checkSignUpPassword(null, null, body);
@@ -47,8 +48,8 @@ async function signInUnfinished(
   }
   const { id, region } = held;
   const db = await regionDbs(region);
-  if (ip && (await isIpBlocked(db, ip))) return { ok: false, error: "too-many" };
+  if (ip && (await failedSignIns.isUsedUp(db, ip, new Date()))) return { ok: false, error: "too-many" };
   if (await checkSignUpPassword(db, id, body)) return { ok: true, verified: false, pendingCookie: await rememberBrowser({ db, region }, id) };
-  if (ip) await countFailedSignIn(db, ip);
+  if (ip) await failedSignIns.count(db, ip, new Date());
   return { ok: false, error: "wrong" };
 }

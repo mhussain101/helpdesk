@@ -51,8 +51,8 @@ Where a workspace's own data is stored: its customers, tickets, messages and his
 _Avoid_: Region (alone, when it could mean where the app runs), location
 
 **Workspace list**:
-ChatNow's own record of every workspace: its subdomain, its data region and where its database is. It says nothing about a person.
-_Avoid_: Workspace directory (the code's name for it), accounts database
+ChatNow's own record of who has which subdomain: every workspace with its data region and where its database is, the subdomains that unfinished sign-ups hold, and those that workspaces left in the last 90 days. It says nothing about a person.
+_Avoid_: Workspace directory (in the code, what opens the workspaces' databases), accounts database
 
 ### Tickets and customers
 
@@ -117,6 +117,10 @@ _Avoid_: Custom domain, sending domain, verified domain (as its name)
 **Reply address**:
 The one support address a workspace's emails to customers come from, once its own domain is verified and that address has been shown to forward in. Until then they come from the built-in address.
 _Avoid_: From address, sender address, default address
+
+**Customer email**:
+An email a workspace sends one of its customers: a public reply, a receipt, the email that confirms a web form request, or "Ask for details". Never an email to staff, or one of ChatNow's own about an account.
+_Avoid_: Workspace mail, outgoing email, notification
 
 **Held message**:
 An incoming email or web form request that has not become a ticket, kept in the Held list until a staff member lets it through or it is deleted: a form request not yet confirmed, an automatic reply, a delivery failure notice, mail from the business itself, a mail loop, an email judged on arrival to be spam or to carry a virus, or mail from a suspended customer.

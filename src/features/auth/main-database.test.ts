@@ -5,6 +5,7 @@ import { PgTable } from "drizzle-orm/pg-core";
 import { beforeEach, expect, it, vi } from "vitest";
 import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
 import * as mainSchema from "@/db/main-schema";
+import * as list from "@/db/workspace-list";
 import { unfinishedSignUp, verifiedStaffEmail } from "@/db/schema";
 import { createWorkspaceDirectory, databaseNameFor, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { changeSubdomain } from "@/features/settings/change-subdomain";
@@ -73,7 +74,7 @@ it("names nobody and holds no readable IP address after a sign-up, sign-in, chan
   expect(await signIn({ regionDbs, main, staffAuth: auth, subdomain: "acme", headers }, { email, password })).toMatchObject({ ok: true });
   const staff = { id, email, role: "owner", firstName: "Priya", surname: "Shah" };
   const workspace = { id, name: input.workspaceName, region: "uk", timezone: input.timezone };
-  expect(await changeSubdomain({ auth, region: "uk", main, mailer }, { staff, workspace, db: own }, { subdomain: "acme-help", password })).toMatchObject({ ok: true });
+  expect(await changeSubdomain({ auth, region: "uk", regionDbs, main, mailer }, { staff, workspace, db: own }, { subdomain: "acme-help", password })).toMatchObject({ ok: true });
   expect(await sendSubdomainReminder({ regionDbs, main, mailer, ip: IP }, { email })).toEqual({ ok: true });
   expect(mails.at(-1)).toMatchObject({ to: email, subject: "Your helpdesk's address" });
 
@@ -104,7 +105,7 @@ it("a sign-up that can't be saved lets go of the subdomain it held", async () =>
   await db.execute(sql`alter table "unfinished_sign_up" rename to "away"`);
   await expect(signUp()).rejects.toThrow();
   await db.execute(sql`alter table "away" rename to "unfinished_sign_up"`);
-  expect(await main.$count(mainSchema.workspaceList)).toBe(0);
+  expect(await list.at(main, "acme")).toBeNull();
   await signUp();
 });
 

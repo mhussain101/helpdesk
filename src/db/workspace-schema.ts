@@ -3,7 +3,7 @@
 // `npm run db:generate:workspace` and commit the new file in drizzle-workspace/.
 // Imports here carry their .ts extension: scripts/migrate.mts loads this file with plain Node.
 import { sql, type SQL } from "drizzle-orm";
-import { boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { IncomingEmail, Person } from "../lib/mailer.ts";
 
 // Which workspace this database belongs to: exactly one row, written when the database is made. Opening a workspace
@@ -196,6 +196,9 @@ export const supportAddress = pgTable("support_address", {
   testSentAt: timestamp("test_sent_at", { withTimezone: true }),
   /** When a test last arrived, or none. */
   testedAt: timestamp("tested_at", { withTimezone: true }),
+  /** The code and link of Google's latest confirmation email for it (#204), until a test passes. Both or neither. */
+  googleCode: text("google_code"),
+  googleLink: text("google_link"),
   /** The order they are shown in. */
   seq: integer("seq").generatedAlwaysAsIdentity().notNull(),
 });
@@ -302,8 +305,8 @@ export const ticketCc = pgTable(
   (t) => [primaryKey({ columns: [t.ticketId, t.customerId] }), index("ticket_cc_customer_id_idx").on(t.customerId)],
 );
 
-/** A file on a customer's email that wasn't kept, and why (#198): its size, or its type. */
-export type LeftOut = { name: string; reason: "size" | "type" };
+/** A file a customer sent that wasn't kept, and why (#198): its size, its type, or that the workspace's storage is full (#201). */
+export type LeftOut = { name: string; reason: "size" | "type" | "storage" };
 
 /** Who a message is from and for (#87): the customer's own, a public reply to them, or an internal note only staff see. */
 export const MESSAGE_KINDS = ["customer", "reply", "note"] as const;
@@ -328,7 +331,7 @@ export const message = pgTable(
     mailMessageId: text("mail_message_id").unique(),
     /** Which of the workspace's addresses that email was written to (#203): a support address, or the built-in one. None for one from before #203. */
     writtenTo: text("written_to"),
-    /** The files on that email that weren't kept (#198), if any. */
+    /** The customer's files that weren't kept (#198), if any. */
     leftOut: jsonb("left_out").$type<LeftOut[]>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -401,6 +404,8 @@ export const heldMessage = pgTable(
     lateTokenHash: text("late_token_hash").unique(),
     /** The suspended customer it is from (#186): lifting their suspension lets it through, even if their address has changed. */
     suspendedCustomerId: uuid("suspended_customer_id").references(() => customer.id),
+    /** The files on a web form request that weren't kept (#201), if any. An email's are in email. */
+    leftOut: jsonb("left_out").$type<LeftOut[]>(),
     /** The ticket it became, or none while it waits. */
     ticketId: uuid("ticket_id").references(() => ticket.id, { onDelete: "cascade" }),
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
@@ -484,6 +489,8 @@ export const outgoingEmail = pgTable(
     mailMessageId: text("mail_message_id").notNull().unique(),
     /** The mail service's ID for it, once taken. */
     serviceId: text("service_id"),
+    /** The address it was sent from (#313), once taken. None for one from before #313. */
+    sentFrom: text("sent_from"),
     /** Each address it couldn't be delivered to (#190), once it has bounced. */
     failed: text("failed").array().notNull().default(sql`'{}'`),
     /** Each address whose mail server took it (#250). One that then bounced is in failed too, which counts. */
@@ -494,7 +501,7 @@ export const outgoingEmail = pgTable(
     /** When it was last set to be sent, such as by Send reply or Send again: the day a reply counts towards (#143). */
     attemptedAt: timestamp("attempted_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
-    /** When its state last changed: "sending" for over a minute counts as failed (workspace-mail.ts). */
+    /** When its state last changed: "sending" for over a minute counts as failed (src/features/customer-email). */
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
   },
   (t) => [
@@ -555,4 +562,23 @@ export const ticketEvent = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("ticket_event_ticket_id_idx").on(t.ticketId)],
+);
+
+/** The emails a workspace sends, as they are counted (#287): those to customers, those to staff, and the owner's forwarding tests (#203). */
+export const SENT_EMAILS = [...EMAIL_KINDS, "staff", "account", "forwarding_test"] as const;
+/** What a day's emails are counted by: those, what came in, and what couldn't be delivered. */
+export const COUNTED_EMAILS = [...SENT_EMAILS, "received", "bounced"] as const;
+
+// How many emails the workspace sent, received and had bounce each day (#287, EML-01, EML-03): numbers only, and tied to
+// nothing, so they stay when tickets and emails are deleted. No row: none that day, or from before this was counted.
+export const emailCount = pgTable(
+  "email_count",
+  {
+    /** The day in UTC, as the daily limits have it. */
+    day: date("day").notNull(),
+    kind: text("kind", { enum: COUNTED_EMAILS }).notNull(),
+    /** Each address is one, but an email received is one however many it was to. */
+    emails: integer("emails").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.kind] }), check("email_count_kind", oneOf(t.kind, COUNTED_EMAILS))],
 );

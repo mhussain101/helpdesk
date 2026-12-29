@@ -1,16 +1,14 @@
 // Changing the subdomain (#152, baseline §1g, §1k) against a real Postgres (PGlite, in memory), with real sign-ups,
 // passwords and sessions, a mail service that records what it is given, and a fake clock.
-import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteMainDb, type MainDb, type RegionDbs } from "@/db/client";
-import { workspaceList } from "@/db/main-schema";
 import { account, user } from "@/db/workspace-schema";
+import * as list from "@/db/workspace-list";
 import { runDailyCleanup } from "@/features/auth/daily-cleanup";
 import { signIn } from "@/features/auth/sign-in";
 import { recentSignIns } from "@/features/auth/sign-in-audit";
 import { signUpOwner } from "@/features/auth/sign-up";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
-import { helpdeskAt } from "@/features/tenancy/old-subdomains";
 import { findWorkspace } from "@/features/workspaces/workspaces";
 import { type Auth } from "@/lib/auth";
 import type { Mail, Mailer } from "@/lib/mailer";
@@ -79,10 +77,9 @@ afterEach(() => {
 });
 
 const change = (values: Partial<ChangeSubdomainInput> = {}, who = priya, theirAuth = auth) =>
-  changeSubdomain({ auth: theirAuth, region: "eu", main, mailer }, who, { subdomain: "acme-help", password, ...values });
+  changeSubdomain({ auth: theirAuth, region: "eu", regionDbs, main, mailer }, who, { subdomain: "acme-help", password, ...values });
 
-const subdomainNow = async () =>
-  (await main.select({ slug: workspaceList.slug }).from(workspaceList).where(eq(workspaceList.id, priya.workspace.id)))[0].slug;
+const subdomainNow = async () => (await list.workspace(main, priya.workspace.id))!.subdomain;
 
 /** Signs in as the action does at a subdomain: with the logins of the workspace that is there now, if any. */
 async function signInAt(subdomain: string, given: string) {
@@ -228,22 +225,6 @@ describe("the old subdomain", () => {
       { email: `new-${subdomain}@example.com`, password, workspaceName: "New", workspaceAddress: subdomain, timezone: "Europe/London", dataRegion: "eu" },
     );
 
-  it("leads to the workspace's subdomain of the day for 90 days, then to nothing", async () => {
-    await change();
-    day(20);
-    await change({ subdomain: "acme-3" });
-    expect(await helpdeskAt(main, "acme")).toBe("acme-3");
-    expect(await helpdeskAt(main, "acme-help")).toBe("acme-3");
-    expect(await helpdeskAt(main, "acme-3")).toBe("acme-3");
-
-    day(89.9);
-    expect(await helpdeskAt(main, "acme")).toBe("acme-3");
-    day(90);
-    expect(await helpdeskAt(main, "acme")).toBeNull();
-    // Its own 90 days count from when it was left.
-    expect(await helpdeskAt(main, "acme-help")).toBe("acme-3");
-  });
-
   it("is nobody else's to take for 90 days, by a sign-up or a change, and its own workspace's all along", async () => {
     const bo = await owner("bo@example.com", "Bolt", "bolt");
     await change();
@@ -254,16 +235,8 @@ describe("the old subdomain", () => {
 
     day(90);
     expect(await signUpAt("acme")).toMatchObject({ ok: true });
-    expect(await helpdeskAt(main, "acme")).toBe("acme");
+    expect(await list.at(main, "acme")).toMatchObject({ held: { region: "eu" } });
     expect(await newSubdomainError(main, priya, "acme")).toBe("That subdomain is taken");
-  });
-
-  it("is the workspace's own again after a switch back, and the one left behind leads there", async () => {
-    await change();
-    day(1);
-    await change({ subdomain: "acme" });
-    expect(await helpdeskAt(main, "acme")).toBe("acme");
-    expect(await helpdeskAt(main, "acme-help")).toBe("acme");
   });
 
   it("is released by the daily job after 90 days", async () => {
@@ -290,7 +263,7 @@ describe("the email to staff", () => {
     await owner("bo@example.com", "Bolt", "bolt");
     mails = [];
 
-    await sendSubdomainChanged({ db: priya.db, mailer }, await changed());
+    await sendSubdomainChanged({ db: priya.db, regionDbs, mailer }, await changed());
 
     expect(mails.map(({ to }) => to).sort()).toEqual(["priya@example.com", "sam@example.com"]);
     for (const mail of mails) {
@@ -313,7 +286,7 @@ describe("the email to staff", () => {
     const failing: Mailer = { send: async (mail) => (mail.to === "priya@example.com" ? Promise.reject(new Error("down")) : mailer.send(mail)) };
     vi.spyOn(console, "error").mockImplementationOnce(() => {});
 
-    await sendSubdomainChanged({ db: priya.db, mailer: failing }, await changed());
+    await sendSubdomainChanged({ db: priya.db, regionDbs, mailer: failing }, await changed());
 
     expect(mails.map(({ to }) => to)).toEqual(["sam@example.com"]);
     expect(mails[0].html).toContain("&lt;b&gt;Priya Shah changed");

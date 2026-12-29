@@ -693,7 +693,7 @@ test("an owner marks a ticket as spam, undoes it, and restores one from Deleted 
   await outside.getByLabel("To", { exact: true }).fill(`${subdomain}@mail.chatnow.help`);
   await outside.getByLabel("Subject").fill("Refund");
   await outside.getByLabel("Message", { exact: true }).fill("Hello.");
-  await outside.getByRole("button", { name: "Send" }).click();
+  await outside.getByRole("button", { name: "Send", exact: true }).click();
   await expect(outside.getByRole("status")).toHaveText("Held in Smoke Test Co: From a suspended customer. Nothing was sent.");
   await context.close();
 

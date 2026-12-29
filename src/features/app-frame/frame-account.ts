@@ -3,10 +3,11 @@ import "server-only";
 // with. Read fresh on every page, so a change in "Your details" shows at once.
 import { headers } from "next/headers";
 import type { AccountMenuProps } from "@/components/account-menu";
-import { addressDomain } from "@/features/auth/address-availability";
+import { addressDomain } from "@/features/tenancy/site";
 import type { DetailsValues } from "@/features/your-details/actions";
 import { getDetails } from "@/features/your-details/your-details";
-import { isOwner, type StaffInWorkspace } from "@/features/workspaces/workspaces";
+import { may } from "@/features/workspaces/permissions";
+import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
 import { countryFromHeaders } from "@/lib/phone";
 import { initials, staffName } from "./staff-name";
 
@@ -20,7 +21,7 @@ export async function frameAccount({ staff, workspace, db }: StaffInWorkspace): 
       email: staff.email,
       workspaceName: workspace.name,
       address: `${workspace.slug}.${addressDomain()}`,
-      hasSettings: isOwner(staff),
+      hasSettings: may(staff, "settings"),
     },
     // With no phone saved, the country the visitor is in, as onboarding chooses it.
     details: { firstName, surname, country: phone?.country ?? countryFromHeaders(await headers()), number: phone?.number ?? "", ticketEmails },

@@ -5,8 +5,8 @@ import path from "node:path";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
-import { workspaceList } from "@/db/main-schema";
 import { unfinishedSignUp } from "@/db/schema";
+import * as list from "@/db/workspace-list";
 import { createWorkspaceDirectory, memoryServer } from "@/db/workspaces";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
@@ -39,7 +39,7 @@ describe("signUpOwner", () => {
 
     const [signUp] = await db.select().from(unfinishedSignUp);
     expect(signUp).toMatchObject({ email: "priya@example.com", workspaceName: "Acme Support", timezone: "Europe/Berlin", emailChanges: 0 });
-    expect(await main.select().from(workspaceList)).toMatchObject([{ id: signUp.id, slug: "acme" }]);
+    expect(await list.at(main, "acme")).toMatchObject({ held: { id: signUp.id } });
     expect(result).toMatchObject({ workspaceId: signUp.id });
   });
 
@@ -52,19 +52,18 @@ describe("signUpOwner", () => {
   it.each(["Mars/Olympus_Mons", "+01:00", "UTC", "Etc/UTC", "utc", "GMT", "Etc/GMT+5", "Zulu", ""])("refuses %j as a timezone, and creates nothing", async (timezone) => {
     const result = await signUpOwner({ regionDbs, main, mailer }, { ...valid, timezone });
     expect(result).toEqual({ ok: false, fieldErrors: { timezone: "Choose a timezone from the list" } });
-    expect(await main.select().from(workspaceList)).toHaveLength(0);
+    expect(await list.isFree(main, "acme")).toBe(true);
   });
 
   it.each(["eu", "uk"])("saves the chosen data region %j on the workspace (#94)", async (dataRegion) => {
     await signUpOwner({ regionDbs, main, mailer }, { ...valid, dataRegion });
-    const [workspace] = await main.select({ dataRegion: workspaceList.dataRegion }).from(workspaceList).where(eq(workspaceList.slug, "acme"));
-    expect(workspace).toEqual({ dataRegion });
+    expect(await list.at(main, "acme")).toMatchObject({ held: { region: dataRegion } });
   });
 
   it.each(["us", "UK", "London", "eu ", ""])("refuses %j as a data region, and creates nothing (#94)", async (dataRegion) => {
     const result = await signUpOwner({ regionDbs, main, mailer }, { ...valid, dataRegion });
     expect(result).toEqual({ ok: false, fieldErrors: { dataRegion: "Choose a data region from the list" } });
-    expect(await main.select().from(workspaceList)).toHaveLength(0);
+    expect(await list.isFree(main, "acme")).toBe(true);
     expect(await db.select().from(unfinishedSignUp)).toHaveLength(0);
   });
 
@@ -89,8 +88,9 @@ describe("signUpOwner", () => {
     ]);
     expect(results.filter((r) => r.ok)).toHaveLength(1);
     expect(results.filter((r) => !r.ok)).toEqual([{ ok: false, fieldErrors: { workspaceAddress: "That subdomain is taken" } }]);
-    expect(await db.select().from(unfinishedSignUp)).toHaveLength(1);
-    expect(await main.select().from(workspaceList)).toHaveLength(1);
+    const signUps = await db.select().from(unfinishedSignUp);
+    expect(signUps).toHaveLength(1);
+    expect(await list.at(main, "acme")).toMatchObject({ held: { id: signUps[0].id } });
   });
 
   it("refuses an address that breaks the rules", async () => {
@@ -115,7 +115,7 @@ describe("signUpOwner", () => {
     const result = await signUpOwner({ regionDbs, main, mailer }, { ...valid, password: "password1234" });
     expect(result).toEqual({ ok: false, fieldErrors: { password: LEAKED } });
     expect(await db.select().from(unfinishedSignUp)).toHaveLength(0);
-    expect(await main.select().from(workspaceList)).toHaveLength(0);
+    expect(await list.isFree(main, "acme")).toBe(true);
   });
 
   it("refuses a leaked password the same way when the email already has a sign-up", async () => {

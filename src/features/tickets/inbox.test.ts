@@ -4,13 +4,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { ticket } from "@/db/workspace-schema";
 import { inboxList } from "./tickets";
 import { inboxHref, inboxView } from "./inbox-view";
-import { acme, addNameless, bolt, create, staff, newWorkspacesEachTest } from "@/test/tickets";
+import { acme, addNameless, backdate, bolt, create, staff, newWorkspacesEachTest } from "@/test/tickets";
 
 newWorkspacesEachTest();
 
 describe("the inbox", () => {
-  /** Sets a ticket's fields directly, by its number: the state a sort or filter starts from. */
-  const set = (number: number, values: Partial<typeof ticket.$inferInsert>) =>
+  /** Sets a ticket's fields directly, by its number: the state a sort or filter starts from. Its updated time is backdate's. */
+  const set = (number: number, values: Partial<Pick<typeof ticket.$inferInsert, "status" | "priority" | "assigneeId">>) =>
     acme.update(ticket).set(values).where(sql`${ticket.number} = ${number}`);
   /** The numbers of the tickets a list shows, in its order. */
   const numbers = async (asked: Parameters<typeof inboxList>[2] = {}) => (await inboxList(acme, staff, asked)).rows.map((row) => row.number);
@@ -19,7 +19,7 @@ describe("the inbox", () => {
     await addNameless(acme, "sam@example.com");
     const one = await create(acme, { subject: "First", name: "Priya Shah" });
     const two = await create(acme, { subject: "Second", email: "sam@example.com" });
-    await acme.update(ticket).set({ updatedAt: new Date(Date.now() + 60_000) }).where(sql`${ticket.id} = ${one.id}`);
+    await backdate(acme, two.id);
     const list = await inboxList(acme, staff);
     expect(list.rows).toEqual([
       expect.objectContaining({ id: one.id, number: 1, subject: "First", status: "new", customer: { name: "Priya Shah", email: "priya@example.com" } }),
@@ -55,19 +55,22 @@ describe("the inbox", () => {
     // Six tickets, numbered 1 to 6 as made. Updated: 3 newest, then 1, then the rest together.
     beforeEach(async () => {
       const at = (minutes: number) => new Date(Date.UTC(2026, 11, 23, 9, minutes));
-      await create(acme, { email: "zoe@example.com", name: "Zoe Adams" });
       await addNameless(acme, "adam@example.com");
-      await create(acme, { email: "adam@example.com", name: "" });
-      await create(acme, { email: "ben@example.com", name: "ben carter" });
-      await create(acme, { email: "zoe@example.com" });
-      await create(acme, { email: "carla@example.com", name: "Carla Diaz" });
-      await create(acme, { email: "adam@example.com" });
-      await set(1, { updatedAt: at(20), priority: "normal", status: "pending", assigneeId: "u-ben" });
-      await set(2, { updatedAt: at(10), priority: "urgent", status: "new", assigneeId: null });
-      await set(3, { updatedAt: at(30), priority: "low", status: "solved", assigneeId: "u-aisha" });
-      await set(4, { updatedAt: at(10), priority: "high", status: "open", assigneeId: "u-gone" });
-      await set(5, { updatedAt: at(10), priority: "urgent", status: "on_hold", assigneeId: "u-aisha" });
-      await set(6, { updatedAt: at(10), priority: "normal", status: "pending", assigneeId: null });
+      const made = [
+        await create(acme, { email: "zoe@example.com", name: "Zoe Adams" }),
+        await create(acme, { email: "adam@example.com", name: "" }),
+        await create(acme, { email: "ben@example.com", name: "ben carter" }),
+        await create(acme, { email: "zoe@example.com" }),
+        await create(acme, { email: "carla@example.com", name: "Carla Diaz" }),
+        await create(acme, { email: "adam@example.com" }),
+      ];
+      for (const [i, minutes] of [20, 10, 30, 10, 10, 10].entries()) await backdate(acme, made[i].id, at(minutes));
+      await set(1, { priority: "normal", status: "pending", assigneeId: "u-ben" });
+      await set(2, { priority: "urgent", status: "new", assigneeId: null });
+      await set(3, { priority: "low", status: "solved", assigneeId: "u-aisha" });
+      await set(4, { priority: "high", status: "open", assigneeId: "u-gone" });
+      await set(5, { priority: "urgent", status: "on_hold", assigneeId: "u-aisha" });
+      await set(6, { priority: "normal", status: "pending", assigneeId: null });
     });
     const all = { status: undefined };
 

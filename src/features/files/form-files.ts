@@ -7,6 +7,7 @@ import { scramble } from "@/lib/secret";
 import { isReally } from "./file-content";
 import { FORM_FILES_NOT_UPLOADED, formFileErrors, formTypeRefused, typeOf } from "./file-rules";
 import { nameOf, tidy, uploadKey, type FileDeps, type KeptFile } from "./files";
+import { storedAsJpeg } from "./heic-pictures";
 import { heldKey } from "./incoming-files";
 
 /** How long a sender has to upload their files, on a slow phone too (owner, 28 Dec 2026). */
@@ -43,14 +44,14 @@ export function openPass(files: FileDeps, pass: string, now: Date): Pass | null 
 
 /**
  * Puts what was uploaded in the held request's folder and saves the request with it: save gets the files, for recordHeldFiles, and
- * says whether it used them. When one is missing or breaks a rule nothing is saved. The uploads go either way: another try
+ * says which it used, or null when it didn't save the request. Those it didn't use are removed. When one is missing or breaks a rule nothing is saved. The uploads go either way: another try
  * brings its own.
  */
-export async function keepFormFiles(files: FileDeps, { heldId, uploads }: Pass, save: (kept: KeptFile[]) => Promise<boolean>): Promise<{ ok: true } | { ok: false; errors: string[] }> {
+export async function keepFormFiles(files: FileDeps, { heldId, uploads }: Pass, save: (kept: KeptFile[]) => Promise<KeptFile[] | null>): Promise<{ ok: true } | { ok: false; errors: string[] }> {
   const { store, workspace } = files;
   const copies = uploads.map(({ uploadId, name }) => ({ id: randomUUID(), name, type: typeOf(name)!, from: uploadKey(files, uploadId) }));
   const keyOf = (id: string) => heldKey(files, heldId, id);
-  let saved = false;
+  let used: KeptFile[] = [];
   try {
     // Each waits for its own errors, so that none is stored after the rest are removed.
     const looks = await Promise.all(
@@ -72,9 +73,13 @@ export async function keepFormFiles(files: FileDeps, { heldId, uploads }: Pass, 
     const untrue = found.filter(({ file, look }) => file.size > 0 && !isReally(file.type, look)).map(({ file }) => formTypeRefused(file.name));
     const errors = [...formFileErrors(kept), ...untrue];
     if (errors.length > 0) return { ok: false, errors };
-    saved = await save(kept);
+    // After the limits, which count what was sent: a JPEG can be bigger than its HEIC (#200).
+    const converted = await Promise.allSettled(kept.map(async (file) => ({ id: file.id, ...(await storedAsJpeg(files, keyOf(file.id), file)) })));
+    const usable = converted.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
+    if (usable.length < kept.length) return { ok: false, errors: [FORM_FILES_NOT_UPLOADED] };
+    used = (await save(usable)) ?? [];
     return { ok: true };
   } finally {
-    await tidy(files, [...copies.map(({ from }) => from), ...(saved ? [] : copies.map(({ id }) => keyOf(id)))]);
+    await tidy(files, [...copies.map(({ from }) => from), ...copies.filter(({ id }) => !used.some((one) => one.id === id)).map(({ id }) => keyOf(id))]);
   }
 }

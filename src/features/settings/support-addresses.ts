@@ -1,6 +1,6 @@
 // Support addresses (#203, EML-01, baseline §1k, §1l; "Support address" in CONTEXT.md): the business's own addresses that
 // forward to the built-in one, and the test email that shows whether one does. As in email-settings.ts, each function that
-// takes the signed-in staff member answers null to anyone but the workspace's owner.
+// takes the signed-in staff member answers null to anyone who may not change settings.
 //
 // Anyone can type any address, so one counts as a helpdesk's own only once its test has passed (owner, 28 Dec 2026): then no
 // other helpdesk, in any data region, can add or test it. Which helpdesk that is, is in the region database.
@@ -11,13 +11,20 @@ import { provenSupportAddress } from "@/db/schema";
 import { forwardingTest, supportAddress, workspaceIdentity } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isId } from "@/features/customers/customers";
+import { countEmails } from "@/features/email-counts/email-counts";
+import { countStaffEmail } from "@/features/email-counts/staff-emails";
 import { isBuiltInAddress } from "@/features/receiving/own-addresses";
 import { emailInput, emailOf } from "@/features/tickets/tickets";
-import { escapeHtml, handOver, startOfDay, subdomainOfAddress } from "@/features/workspace-mail/workspace-mail";
-import { isOwner, type StaffInWorkspace } from "@/features/workspaces/workspaces";
+import { subdomainOfAddress } from "@/features/customer-email/built-in-address";
+import { escapeHtml } from "@/lib/email-body";
+import { handOver } from "@/lib/hand-over";
+import { may } from "@/features/workspaces/permissions";
+import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
 import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
 import { REGIONS } from "@/lib/regions";
 import { scramble } from "@/lib/secret";
+import { startOfDay } from "@/lib/start-of-day";
+import { googleConfirmation } from "./google-confirmation";
 import { SUPPORT_ADDRESSES_MAX } from "./support-address-limit";
 import type { Asking as AskingHere } from "./workspace-settings";
 
@@ -44,8 +51,8 @@ const TESTS_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** untested: no test was ever sent. waiting: one is being watched for. works: the latest one arrived. failed: it didn't, so far. */
 export type ForwardingStatus = "untested" | "waiting" | "works" | "failed";
-/** testedAt: when a test last arrived, even if a later one hasn't. */
-export type SupportAddress = { id: string; address: string; status: ForwardingStatus; testedAt: Date | null };
+/** testedAt: when a test last arrived, even if a later one hasn't. google: what Google sent to confirm forwarding from it (#204), until a test passes. */
+export type SupportAddress = { id: string; address: string; status: ForwardingStatus; testedAt: Date | null; google: { code: string; link: string } | null };
 
 export type Changed = { ok: true } | { ok: false; error: string };
 const refused = (error: string): Changed => ({ ok: false, error });
@@ -58,9 +65,15 @@ function statusOf({ testSentAt, testedAt }: Pick<typeof supportAddress.$inferSel
 
 /** The workspace's support addresses, in the order they were added. */
 export async function supportAddresses({ staff, db }: AskingHere, now = new Date()): Promise<SupportAddress[] | null> {
-  if (!isOwner(staff)) return null;
+  if (!may(staff, "settings")) return null;
   const rows = await db.select().from(supportAddress).orderBy(asc(supportAddress.seq));
-  return rows.map((row) => ({ id: row.id, address: row.address, status: statusOf(row, now), testedAt: row.testedAt }));
+  return rows.map((row) => ({
+    id: row.id,
+    address: row.address,
+    status: statusOf(row, now),
+    testedAt: row.testedAt,
+    google: row.googleCode && row.googleLink ? { code: row.googleCode, link: row.googleLink } : null,
+  }));
 }
 
 /** Whether a test has passed for this address at another workspace, in any data region. */
@@ -94,7 +107,7 @@ async function release(regionDbs: RegionDbs, address: string, workspace: Asking[
 const takeTurns = (tx: Pick<WorkspaceDb, "select">) => tx.select().from(workspaceIdentity).for("update");
 
 export async function addSupportAddress({ main, regionDbs }: Shared, { staff, workspace, db }: Asking, raw: string, now = new Date()): Promise<Changed | null> {
-  if (!isOwner(staff)) return null;
+  if (!may(staff, "settings")) return null;
   const address = emailOf(raw);
   if (address.length > ADDRESS_MAX || !emailInput.safeParse(address).success) return refused(NOT_AN_ADDRESS);
   if (await isBuiltInAddress(main, workspace, address, now)) return refused(BUILT_IN);
@@ -120,7 +133,7 @@ export async function addSupportAddress({ main, regionDbs }: Shared, { staff, wo
 
 /** Takes an address off, and lets another helpdesk have it. One that isn't there (any more) changes nothing. */
 export async function removeSupportAddress({ regionDbs }: Pick<Shared, "regionDbs">, { staff, workspace, db }: Asking, id: string): Promise<true | null> {
-  if (!isOwner(staff)) return null;
+  if (!may(staff, "settings")) return null;
   if (!isId(id)) return true;
   const [found] = await db.select({ address: supportAddress.address }).from(supportAddress).where(eq(supportAddress.id, id));
   if (!found) return true;
@@ -152,7 +165,7 @@ export async function sendForwardingTest(
   id: string,
   now = new Date(),
 ): Promise<Changed | null> {
-  if (!isOwner(staff)) return null;
+  if (!may(staff, "settings")) return null;
   if (!isId(id)) return { ok: true };
   const [asked] = await db.select({ address: supportAddress.address }).from(supportAddress).where(eq(supportAddress.id, id));
   if (!asked) return { ok: true };
@@ -172,7 +185,8 @@ export async function sendForwardingTest(
   if (!started) return { ok: true };
   if ("ok" in started) return started;
   try {
-    await handOver({ mailer, pause }, { to: asked.address, region: workspace.region, idempotencyKey: `forwarding-test/${testId}`, ...testEmail(asked.address, codeOf(testId)) });
+    const taken = await handOver({ mailer, pause }, { to: asked.address, region: workspace.region, idempotencyKey: `forwarding-test/${testId}`, ...testEmail(asked.address, codeOf(testId)) });
+    await countStaffEmail({ db, regionDbs, workspace }, "forwarding_test", taken.id);
     return { ok: true };
   } catch (error) {
     // The test itself stays: it may have gone after all, and it counts towards the day's.
@@ -203,6 +217,7 @@ export async function receiveForwardingTest(
   now = new Date(),
 ): Promise<boolean> {
   let isOurs = false;
+  let isFirstCopy = false;
   for (const id of testsIn(email)) {
     const [test] = await db
       .select({ address: forwardingTest.address, arrivedAt: forwardingTest.arrivedAt, listed: supportAddress.id })
@@ -213,13 +228,34 @@ export async function receiveForwardingTest(
     isOurs = true;
     if (test.arrivedAt || !test.listed || !(await claim(shared, test.address, workspace))) continue;
     const passed = await db.transaction(async (tx) => {
-      await tx.update(forwardingTest).set({ arrivedAt: now }).where(eq(forwardingTest.id, id));
-      return tx.update(supportAddress).set({ testedAt: now }).where(eq(supportAddress.address, test.address)).returning({ id: supportAddress.id });
+      const first = await tx.update(forwardingTest).set({ arrivedAt: now }).where(and(eq(forwardingTest.id, id), isNull(forwardingTest.arrivedAt))).returning({ id: forwardingTest.id });
+      if (first.length > 0) isFirstCopy = true;
+      return tx.update(supportAddress).set({ testedAt: now, googleCode: null, googleLink: null }).where(eq(supportAddress.address, test.address)).returning({ id: supportAddress.id });
     });
     // Taken off meanwhile: nobody would ever let go of it.
     if (passed.length === 0) await release(shared.regionDbs, test.address, workspace);
   }
+  if (isFirstCopy) await countEmails(db, "received", 1, now);
   return isOurs;
+}
+
+/**
+ * Whether an email that came in is Google's, to confirm forwarding to this workspace (#204): then it is nothing else, not a
+ * ticket and not held. Its code and link are kept with the support address it is for, in place of an earlier one's; for any
+ * other address it is dropped.
+ */
+export async function receiveGoogleConfirmation(db: Pick<WorkspaceDb, "insert" | "update">, email: Pick<IncomingEmail, "from" | "subject" | "text" | "html">, now = new Date()): Promise<boolean> {
+  const confirmation = googleConfirmation(email);
+  if (!confirmation) return false;
+  const { address, code, link } = confirmation;
+  // Delivered again it changes nothing, and isn't counted again.
+  const kept = await db
+    .update(supportAddress)
+    .set({ googleCode: code, googleLink: link })
+    .where(and(eq(supportAddress.address, address), sql`(${supportAddress.googleCode}, ${supportAddress.googleLink}) is distinct from (${code}::text, ${link}::text)`))
+    .returning({ id: supportAddress.id });
+  if (kept.length > 0) await countEmails(db, "received", 1, now);
+  return true;
 }
 
 /** For the test page: the words of the latest test sent to this address, as it would arrive; null when none was. */

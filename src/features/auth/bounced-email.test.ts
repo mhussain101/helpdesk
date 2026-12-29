@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
 import { fileMailer, type Mailer } from "@/lib/mailer";
 import { memoryRegionDbs } from "@/test/region-dbs";
-import { bounceSignUpEmails, recordSignUpBounce } from "./bounced-email";
+import { newestSignUpEmails, recordSignUpBounce } from "./bounced-email";
 import { changeEmail, resendFromHoldingPage } from "./change-email";
 import { signUpOwner } from "./sign-up";
 import { findSignUp } from "./unfinished-sign-ups";
@@ -133,10 +133,13 @@ describe("news of an email no sign-up waits on", () => {
 describe("the test page's bounce", () => {
   it("bounces the newest email of each sign-up with that address, in any region", async () => {
     const [first, second, other] = [await signUp(), await signUp({ slug: "bolt", region: "eu" }), await signUp({ slug: "cog", address: "sam@example.com" })];
-    expect(await bounceSignUpEmails(regionDbs, " Priya@Example.com ")).toBe(2);
+    const newest = await newestSignUpEmails(regionDbs, "priya@example.com");
+    expect(newest).toHaveLength(2);
+    expect(await first.bounced()).toBeNull();
+    for (const serviceId of newest) expect(await bounce(serviceId)).toBe(true);
     expect(await first.bounced()).not.toBeNull();
     expect(await second.bounced()).not.toBeNull();
     expect(await other.bounced()).toBeNull();
-    expect(await bounceSignUpEmails(regionDbs, "nobody@example.com")).toBe(0);
+    expect(await newestSignUpEmails(regionDbs, "nobody@example.com")).toEqual([]);
   });
 });

@@ -6,7 +6,8 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts", "scripts/**/*.test.mts"],
     environment: "node",
-    globalSetup: ["src/test/database-snapshots.ts"],
+    // In this order: the snapshots go in the run's own temporary folder.
+    globalSetup: ["src/test/temp-folder.ts", "src/test/database-snapshots.ts"],
     setupFiles: ["src/test/close-databases.ts"],
     // The slowest take 11 seconds on CI's usual machine and over 20 on its slow ones, about half as fast.
     testTimeout: 40_000,

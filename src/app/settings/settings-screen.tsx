@@ -1,5 +1,5 @@
 // Settings (#140, #153, docs/DESIGN.md "Settings", baseline §1g, §1k): the menu pane and the Workspace or Email page
-// beside it, with no tickets on screen. The owner's only: any other staff member gets "not found". Under 1024 px one shows at a time:
+// beside it, with no tickets on screen. Only for who may (permissions.ts): any other staff member gets "not found". Under 1024 px one shows at a time:
 // the menu, or the page with a "Settings" back link.
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -11,13 +11,15 @@ import { SupportAddresses } from "@/components/support-addresses";
 import { linkClass, pageTitleClass } from "@/components/ui";
 import { WorkspaceSettingsForm } from "@/components/workspace-settings-form";
 import { getMainDb } from "@/db/client";
+import { storageShown } from "@/features/files/file-rules";
+import { storageUsed } from "@/features/files/storage";
 import { frameAccount } from "@/features/app-frame/frame-account";
-import { addressDomain } from "@/features/auth/address-availability";
 import { timezoneList } from "@/features/auth/timezone";
 import { subdomainChangeableOn } from "@/features/settings/change-subdomain";
 import { emailSettings } from "@/features/settings/email-settings";
 import { supportAddresses } from "@/features/settings/support-addresses";
 import { workspaceSettings } from "@/features/settings/workspace-settings";
+import { addressDomain } from "@/features/tenancy/site";
 import { ticketTime } from "@/features/tickets/tickets";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
@@ -94,6 +96,7 @@ async function WorkspacePage(inWorkspace: StaffInWorkspace) {
       timezones={timezoneList()}
       email={inWorkspace.staff.email}
       subdomainChangeableOn={await subdomainChangeableOn(main, inWorkspace)}
+      storage={storageShown(await storageUsed(inWorkspace.db))}
     />
   );
 }

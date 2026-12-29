@@ -3,10 +3,9 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { getMainDb } from "@/db/client";
-import { addressDomain } from "@/features/auth/address-availability";
 import { ticketAsked } from "@/features/auth/after-sign-in";
 import { currentSite, helpdeskExists } from "@/features/tenancy/current-site";
-import { deployment } from "@/features/tenancy/site";
+import { addressDomain, deployment } from "@/features/tenancy/site";
 import { SignInForm } from "./sign-in-form";
 import { SubdomainForm } from "./subdomain-form";
 

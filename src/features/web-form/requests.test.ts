@@ -4,12 +4,13 @@ import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "@/db/client";
 import { webFormSendByIp } from "@/db/schema";
-import { customer, heldMessage, outgoingEmail, settings, ticket, ticketEvent } from "@/db/workspace-schema";
+import { customer, heldMessage, outgoingEmail, settings, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { addCustomer } from "@/features/customers/customers";
 import { addMessage, changeCustomer, eraseDeletedTickets, deleteTicket, getTicket, sampleToReply } from "@/features/tickets/tickets";
-import { emailsUsedToday, sendReceipt } from "@/features/workspace-mail/workspace-mail";
+import { emailsToday, send as sendEmail } from "@/features/customer-email/customer-email";
 import type { Mail } from "@/lib/mailer";
+import { emailsAre, emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import type { BotCheckResult } from "./bot-check";
@@ -27,9 +28,7 @@ let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
-/** The emails the mail service took, and whether it is down. */
-let mails: Mail[];
-let down: boolean;
+let by: TestSender;
 let deps: RequestDeps;
 /** What the bot check says, and the tokens it was asked about. */
 let botCheck: BotCheckResult;
@@ -51,8 +50,7 @@ beforeEach(async () => {
     await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
   }
   await regionDb.delete(webFormSendByIp);
-  mails = [];
-  down = false;
+  by = testSender(acme);
   botCheck = "passed";
   checked = [];
   deps = {
@@ -62,16 +60,7 @@ beforeEach(async () => {
       checked.push(token);
       return botCheck;
     },
-    db: acme,
-    workspace: { name: "Acme", slug: "acme", region: "eu", senderName: null, poweredByOnEmails: true },
-    mailer: {
-      async send(mail) {
-        if (down) throw new Error("The mail service is down");
-        mails.push(mail);
-        return { id: `service-${mails.length}` };
-      },
-    },
-    pause: async () => {},
+    ...by,
   };
 });
 
@@ -92,13 +81,13 @@ const tokenIn = (mail: Mail) => new URL(mail.text.match(/https?:\/\/\S+\/contact
 async function send(values: Partial<Submission> = {}, now = start): Promise<string> {
   const result = await sendRequest(deps, { ...tom, ...values }, now);
   if (!result.ok) throw new Error(`refused: ${JSON.stringify(result)}`);
-  return tokenIn(mails.at(-1)!);
+  return tokenIn(by.mails.at(-1)!);
 }
 
 /** Opens the link, as its page does: a first opening's receipt is sent. */
 async function open(token: string, now = after(MINUTE), db = acme) {
   const result = await confirmRequest(db, files, token, now);
-  if (result.state === "sent" && result.receipt) await sendReceipt({ ...deps, db }, result.receipt);
+  if (result.state === "sent" && result.receipt) await sendEmail({ ...by, db }, result.receipt);
   return result;
 }
 
@@ -109,9 +98,13 @@ describe("the sender name and the \"Powered by ChatNow\" switch of Settings, Ema
   const saved = { senderName: "Acme Customer Care", poweredByOnEmails: false };
 
   it("are the confirm email's and the receipt's", async () => {
-    deps.workspace = { ...deps.workspace, ...saved };
-    await open(await send());
-    const [confirm, receipt] = mails;
+    await acme.update(settings).set(saved);
+    try {
+      await open(await send());
+    } finally {
+      await acme.update(settings).set({ senderName: null, poweredByOnEmails: true });
+    }
+    const [confirm, receipt] = by.mails;
     expect(confirm).toMatchObject({ from: "Acme Customer Care <acme@mail.chatnow.help>", subject: "Confirm your request to Acme Customer Care" });
     expect(confirm.text).toContain('You wrote to Acme Customer Care about "Where is my parcel".');
     expect(receipt).toMatchObject({ from: "Acme Customer Care <acme@mail.chatnow.help>", subject: "Where is my parcel [#1]" });
@@ -120,17 +113,17 @@ describe("the sender name and the \"Powered by ChatNow\" switch of Settings, Ema
   });
 
   it("are a late confirm email's too, which the daily job sends", async () => {
-    down = true;
+    by.failNext(Infinity);
     await sendRequest(deps, tom, start);
-    down = false;
+    by.failNext(0);
     await acme.update(settings).set(saved);
     try {
-      expect(await sendLateConfirmEmails({ ...deps, main, workspaces }, after(DAY))).toBe(1);
+      expect(await sendLateConfirmEmails({ main, workspaces, service: by }, after(DAY))).toBe(1);
     } finally {
       await acme.update(settings).set({ senderName: null, poweredByOnEmails: true });
     }
-    expect(mails[0].from).toBe("Acme Customer Care <acme@mail.chatnow.help>");
-    expect(mails[0].text).not.toContain("Powered by");
+    expect(by.mails[0].from).toBe("Acme Customer Care <acme@mail.chatnow.help>");
+    expect(by.mails[0].text).not.toContain("Powered by");
   });
 });
 
@@ -147,7 +140,7 @@ describe("the form's fields", () => {
       },
     });
     expect(await acme.select().from(heldMessage)).toEqual([]);
-    expect(mails).toEqual([]);
+    expect(by.mails).toEqual([]);
   });
 
   it("each say when they are too long, and take the longest that fits", async () => {
@@ -179,10 +172,10 @@ describe("sending a request", () => {
       delayed: false,
     });
 
-    expect(mails).toHaveLength(1);
-    const token = tokenIn(mails[0]);
+    expect(by.mails).toHaveLength(1);
+    const token = tokenIn(by.mails[0]);
     const link = `http://acme.localhost:3000/contact/confirm?token=${token}`;
-    expect(mails[0]).toMatchObject({
+    expect(by.mails[0]).toMatchObject({
       to: "tom@example.com",
       from: "Acme Support <acme@mail.chatnow.help>",
       replyTo: "acme@mail.chatnow.help",
@@ -192,9 +185,9 @@ describe("sending a request", () => {
         `You wrote to Acme Support about "Where is "it" <b>". Confirm your email address to send your request:\n\n${link}\n\n` +
         "The link works for 7 days, once. If this wasn't you, ignore this email and nothing is sent.\n\nPowered by ChatNow: https://chatnow.help",
     });
-    expect(mails[0].html).toContain("Where is &quot;it&quot; &lt;b&gt;");
-    expect(mails[0].html).toContain(`<a href="${link}"`);
-    expect(mails[0].html).toContain(">Send my request</a>");
+    expect(by.mails[0].html).toContain("Where is &quot;it&quot; &lt;b&gt;");
+    expect(by.mails[0].html).toContain(`<a href="${link}"`);
+    expect(by.mails[0].html).toContain(">Send my request</a>");
 
     const [held] = await acme.select().from(heldMessage);
     expect(held).toMatchObject({ reason: "unconfirmed", senderName: "Tom Baker", senderEmail: "tom@example.com", ticketId: null, expiresAt: after(7 * DAY) });
@@ -207,7 +200,7 @@ describe("sending a request", () => {
     const stranger = await sendRequest(deps, tom, start);
     await addCustomer(acme, { email: tom.email, name: "Tom Baker", country: "GB", number: "" });
     expect(await sendRequest(deps, tom, start)).toEqual(stranger);
-    expect(mails).toHaveLength(2);
+    expect(by.mails).toHaveLength(2);
   });
 });
 
@@ -238,7 +231,7 @@ describe("the bot check", () => {
     expect(await sendRequest(deps, tom, start)).toEqual({ ok: false, problem: "We couldn't check you're not a robot. Try again in a moment." });
     expect(checked).toEqual(["a-token", "a-token"]);
     expect(await held()).toEqual([]);
-    expect(mails).toEqual([]);
+    expect(by.mails).toEqual([]);
   });
 });
 
@@ -248,7 +241,7 @@ describe("the trap field", () => {
     expect(await sendRequest(deps, { ...tom, trap: "Cheap pills", botCheck: "" }, start)).toEqual(usualPage);
     expect(await held()).toEqual([]);
     expect(await acme.select().from(outgoingEmail)).toEqual([]);
-    expect(mails).toEqual([]);
+    expect(by.mails).toEqual([]);
   });
 });
 
@@ -292,33 +285,33 @@ describe("the limit of 3 confirm emails to one address in 24 hours", () => {
   it("holds the 4th with no email, looking the same to its sender; other addresses are unaffected", async () => {
     for (let n = 0; n < 3; n++) expect(await sendRequest(deps, tom, after(n * MINUTE))).toEqual(usualPage);
     expect(await sendRequest(deps, { ...tom, email: "TOM@example.com" }, after(DAY - 1))).toEqual(usualPage);
-    expect(mails).toHaveLength(3);
+    expect(by.mails).toHaveLength(3);
     expect(await held()).toHaveLength(4);
     await send({ email: "sam@example.com" }, after(DAY - 1));
-    expect(mails).toHaveLength(4);
+    expect(by.mails).toHaveLength(4);
     // The first is 24 hours old: there is room for one.
     await sendRequest(deps, tom, after(DAY));
     await sendRequest(deps, tom, after(DAY));
-    expect(mails).toHaveLength(5);
+    expect(by.mails).toHaveLength(5);
   });
 
   it("holds while email is down too: at most 3 wait for the daily job, which never sends the rest", async () => {
-    down = true;
+    by.failNext(Infinity);
     for (let n = 0; n < 5; n++) await sendRequest(deps, tom, start);
-    down = false;
-    for (let day = 1; day < 7; day++) await sendLateConfirmEmails({ ...deps, main, workspaces }, after(day * DAY));
-    expect(mails).toHaveLength(3);
+    by.failNext(0);
+    for (let day = 1; day < 7; day++) await sendLateConfirmEmails({ main, workspaces, service: by }, after(day * DAY));
+    expect(by.mails).toHaveLength(3);
     expect(await held()).toHaveLength(5);
   });
 
   it("holds for the daily job: a late email waits a day when 3 have gone since", async () => {
-    down = true;
+    by.failNext(Infinity);
     await sendRequest(deps, tom, start);
-    down = false;
+    by.failNext(0);
     for (let n = 0; n < 3; n++) await sendRequest(deps, tom, after(DAY));
-    expect(mails).toHaveLength(3);
-    expect(await sendLateConfirmEmails({ ...deps, main, workspaces }, after(DAY + 60 * MINUTE))).toBe(0);
-    expect(await sendLateConfirmEmails({ ...deps, main, workspaces }, after(2 * DAY + 60 * MINUTE))).toBe(1);
+    expect(by.mails).toHaveLength(3);
+    expect(await sendLateConfirmEmails({ main, workspaces, service: by }, after(DAY + 60 * MINUTE))).toBe(0);
+    expect(await sendLateConfirmEmails({ main, workspaces, service: by }, after(2 * DAY + 60 * MINUTE))).toBe(1);
   });
 });
 
@@ -326,78 +319,59 @@ describe("the limit of 200 automatic emails a day", () => {
   const noon = new Date("2026-12-24T12:00:00Z");
   const midnight = new Date("2026-12-25T00:00:00Z");
   /** Confirm emails already sent today, to as many addresses. */
-  async function used(count: number, at = noon, state: "sent" | "failed" = "sent") {
-    const rows = await acme
-      .insert(heldMessage)
-      .values(
-        Array.from({ length: count }, (_, n) => ({
-          reason: "unconfirmed" as const,
-          senderName: "A B",
-          senderEmail: `a-${n}@example.com`,
-          subject: "s",
-          body: "b",
-          tokenHash: `${state}-${at.getTime()}-${n}`,
-          receivedAt: at,
-          expiresAt: new Date(at.getTime() + 7 * DAY),
-        })),
-      )
-      .returning({ id: heldMessage.id, to: heldMessage.senderEmail });
-    await acme.insert(outgoingEmail).values(
-      rows.map(({ id, to }) => ({ kind: "confirm" as const, heldMessageId: id, to, mailMessageId: `<${id}@x>`, state, attemptedAt: at, updatedAt: at })),
-    );
-  }
+  const used = (count: number, at = noon, state: "sent" | "failed" = "sent") => emailsIn(acme, state, count, { kind: "confirm", held: true }, at);
 
   it("holds a request past it with no email, ever, looking the same to its sender, until midnight UTC", async () => {
     await used(199);
     expect(await sendRequest(deps, tom, noon)).toEqual(usualPage);
-    expect(mails).toHaveLength(1);
+    expect(by.mails).toHaveLength(1);
     expect(await sendRequest(deps, { ...tom, subject: "One too many" }, noon)).toEqual(usualPage);
     expect(await sendRequest(deps, tom, new Date(midnight.getTime() - 1))).toEqual(usualPage);
-    expect(mails).toHaveLength(1);
+    expect(by.mails).toHaveLength(1);
     expect(await held()).toHaveLength(202);
-    expect(await sendLateConfirmEmails({ ...deps, main, workspaces }, new Date(midnight.getTime() + 3 * 60 * MINUTE))).toBe(0);
-    expect(mails).toHaveLength(1);
+    expect(await sendLateConfirmEmails({ main, workspaces, service: by }, new Date(midnight.getTime() + 3 * 60 * MINUTE))).toBe(0);
+    expect(by.mails).toHaveLength(1);
     await send({ email: "sam@example.com" }, midnight);
-    expect(mails).toHaveLength(2);
+    expect(by.mails).toHaveLength(2);
   });
 
   it("counts receipts too: past it a ticket is still made, with no receipt, and replies still go", async () => {
     const [first, second] = [await send({}, noon), await send({ email: "sam@example.com" }, noon)];
     await used(197);
     expect(await open(first, noon)).toMatchObject({ state: "sent", number: 1 });
-    expect(mails).toHaveLength(3);
-    expect(await open(second, noon)).toMatchObject({ state: "sent", number: 2, receipt: null });
-    expect(mails).toHaveLength(3);
+    expect(by.mails).toHaveLength(3);
+    expect(await open(second, noon)).toMatchObject({ state: "sent", number: 2, receipt: { refused: "limit" } });
+    expect(by.mails).toHaveLength(3);
     const [{ id }] = await tickets();
     expect(await addMessage(acme, { staffId: "u-aisha" }, id, { kind: "reply", body: "Hi", status: "open" }, { now: noon })).toMatchObject({ ok: true, email: { attempt: 1 } });
-    expect(await emailsUsedToday(acme, noon)).toBe(1);
+    expect(await emailsToday(acme, noon)).toMatchObject({ used: 1 });
   });
 
   it("holds while email is down too, so no more than a day's 200 wait for the daily job", async () => {
     await used(199, noon, "failed");
-    down = true;
+    by.failNext(Infinity);
     expect(await sendRequest(deps, tom, noon)).toMatchObject({ delayed: true });
-    down = false;
+    by.failNext(0);
     expect(await sendRequest(deps, { ...tom, email: "sam@example.com" }, noon)).toEqual({ ...usualPage, email: "sam@example.com" });
-    expect(mails).toEqual([]);
-    expect(await sendLateConfirmEmails({ ...deps, main, workspaces }, new Date(midnight.getTime() + 3 * 60 * MINUTE))).toBe(200);
-    expect(mails.map((mail) => mail.to)).not.toContain("sam@example.com");
+    expect(by.mails).toEqual([]);
+    expect(await sendLateConfirmEmails({ main, workspaces, service: by }, new Date(midnight.getTime() + 3 * 60 * MINUTE))).toBe(200);
+    expect(by.mails.map((mail) => mail.to)).not.toContain("sam@example.com");
   });
 
   it("isn't used up by another workspace", async () => {
     await used(200);
     await sendRequest(deps, tom, noon);
-    expect(mails).toHaveLength(0);
-    await sendRequest({ ...deps, db: bolt, workspace: { name: "Bolt", slug: "bolt", region: "eu", senderName: null, poweredByOnEmails: true } }, tom, noon);
-    expect(mails).toHaveLength(1);
+    expect(by.mails).toHaveLength(0);
+    await sendRequest({ ...deps, db: bolt, workspace: { id: "w-bolt", slug: "bolt", region: "eu" } }, tom, noon);
+    expect(by.mails).toHaveLength(1);
   });
 
   it("holds for the daily job, whose emails count towards the day they go; the rest go the next day", async () => {
     await used(3, noon, "failed");
     const job = new Date(midnight.getTime() + 3 * 60 * MINUTE);
     await used(198, midnight);
-    expect(await sendLateConfirmEmails({ ...deps, main, workspaces }, job)).toBe(2);
-    expect(await sendLateConfirmEmails({ ...deps, main, workspaces }, new Date(job.getTime() + DAY))).toBe(1);
+    expect(await sendLateConfirmEmails({ main, workspaces, service: by }, job)).toBe(2);
+    expect(await sendLateConfirmEmails({ main, workspaces, service: by }, new Date(job.getTime() + DAY))).toBe(1);
   });
 });
 
@@ -412,8 +386,8 @@ describe("opening the link", () => {
       { number: 1, subject: "Where is my parcel", status: "new", priority: "normal", assigneeId: null, createdBy: null, source: "web_form" },
     ]);
     expect(await customers()).toMatchObject([{ email: "tom@example.com", name: "Tom Baker", phone: null }]);
-    expect(mails).toHaveLength(2);
-    expect(mails[1]).toMatchObject({
+    expect(by.mails).toHaveLength(2);
+    expect(by.mails[1]).toMatchObject({
       to: "tom@example.com",
       from: "Acme Support <acme@mail.chatnow.help>",
       replyTo: "acme@mail.chatnow.help",
@@ -423,7 +397,7 @@ describe("opening the link", () => {
         "Acme Support\n\nPowered by ChatNow: https://chatnow.help",
     });
     const [receipt] = await acme.select().from(outgoingEmail).where(eq(outgoingEmail.kind, "receipt"));
-    expect(receipt).toMatchObject({ state: "sent", mailMessageId: mails[1].headers!["Message-ID"] });
+    expect(receipt).toMatchObject({ state: "sent", mailMessageId: by.mails[1].headers!["Message-ID"] });
   });
 
   it("twice at the same moment makes one ticket", async () => {
@@ -431,7 +405,7 @@ describe("opening the link", () => {
     const states = (await Promise.all([open(token), open(token)])).map((r) => r.state);
     expect(states.sort()).toEqual(["already", "sent"]);
     expect(await tickets()).toHaveLength(1);
-    expect(mails).toHaveLength(2);
+    expect(by.mails).toHaveLength(2);
   });
 
   it("no longer works 7 days after sending, for a made-up link, or at another workspace", async () => {
@@ -479,8 +453,8 @@ describe("the ticket", () => {
       ],
     });
     await changeCustomer(acme, { staffId: "u-aisha" }, id, { email: "sam@example.com", name: "Sam Lee" });
-    expect((await getTicket(acme, id))!.thread.find((entry) => entry.kind === "created")).toMatchObject({ customer: "Tom Baker" });
-    expect(await acme.select().from(ticketEvent)).toHaveLength(2);
+    const lines = (await getTicket(acme, id))!.thread.filter((entry) => entry.kind !== "message");
+    expect(lines).toMatchObject([{ kind: "created", customer: "Tom Baker" }, { kind: "changed", field: "customer" }]);
   });
 
   it("isn't taken for the sample ticket, though no staff member made it", async () => {
@@ -491,12 +465,12 @@ describe("the ticket", () => {
   it("can be replied to, and neither the confirm email nor the receipt counts towards the 100 replies", async () => {
     await open(await send());
     const now = new Date();
-    expect(await emailsUsedToday(acme, now)).toBe(0);
-    expect(await emailsUsedToday(acme, after(MINUTE))).toBe(0);
+    expect(await emailsToday(acme, now)).toMatchObject({ used: 0 });
+    expect(await emailsToday(acme, after(MINUTE))).toMatchObject({ used: 0 });
     const [{ id }] = await tickets();
     const added = await addMessage(acme, { staffId: "u-aisha" }, id, { kind: "reply", body: "On its way", status: "open" }, { now });
     expect(added).toMatchObject({ ok: true, email: { attempt: 1 } });
-    expect(await emailsUsedToday(acme, now)).toBe(1);
+    expect(await emailsToday(acme, now)).toMatchObject({ used: 1 });
   });
 });
 
@@ -587,27 +561,27 @@ describe("one more thing: the phone number", () => {
 });
 
 describe("when the mail service can't be reached", () => {
-  const late = (now: Date, forMs?: number) => sendLateConfirmEmails({ ...deps, main, workspaces }, now, forMs);
+  const late = (now: Date, forMs?: number) => sendLateConfirmEmails({ main, workspaces, service: by }, now, forMs);
 
   it("the request is kept and said to be delayed, and the daily job sends its link, which then works for 7 days", async () => {
-    down = true;
+    by.failNext(Infinity);
     expect(await sendRequest(deps, tom, start)).toEqual({ ok: true, email: "tom@example.com", delayed: true });
     expect(await late(after(5 * MINUTE))).toBe(0);
-    down = false;
+    by.failNext(0);
     expect(await late(after(DAY))).toBe(1);
-    expect(mails).toHaveLength(1);
-    expect(mails[0]).toMatchObject({ to: "tom@example.com", subject: "Confirm your request to Acme Support" });
+    expect(by.mails).toHaveLength(1);
+    expect(by.mails[0]).toMatchObject({ to: "tom@example.com", subject: "Confirm your request to Acme Support" });
     // Once sent, never again.
     expect(await late(after(2 * DAY))).toBe(0);
 
-    expect(await open(tokenIn(mails[0]), after(8 * DAY - 1))).toMatchObject({ state: "sent", number: 1 });
+    expect(await open(tokenIn(by.mails[0]), after(8 * DAY - 1))).toMatchObject({ state: "sent", number: 1 });
   });
 
   it("a first link that arrived after all keeps working beside the late one", async () => {
     const first = await send();
-    await acme.update(outgoingEmail).set({ state: "failed" });
+    await emailsAre(acme, "failed");
     expect(await late(after(DAY))).toBe(1);
-    const second = tokenIn(mails.at(-1)!);
+    const second = tokenIn(by.mails.at(-1)!);
     expect(second).not.toBe(first);
     expect(await open(first, after(2 * DAY))).toMatchObject({ state: "sent", number: 1 });
     expect(await open(second, after(2 * DAY))).toEqual({ state: "already", number: 1 });
@@ -615,29 +589,29 @@ describe("when the mail service can't be reached", () => {
 
   it("the daily job gives up 7 days after sending, and leaves requests whose link has gone alone", async () => {
     await send();
-    down = true;
+    by.failNext(Infinity);
     await sendRequest(deps, { ...tom, email: "sam@example.com" }, start);
     expect(await late(after(6 * DAY))).toBe(0);
-    down = false;
-    mails = [];
+    by.failNext(0);
+    by.mails.length = 0;
     expect(await late(after(7 * DAY))).toBe(0);
-    expect(mails).toEqual([]);
+    expect(by.mails).toEqual([]);
   });
 
   it("the daily job sends for every workspace, from its own address, and stops when its time is up", async () => {
-    down = true;
+    by.failNext(Infinity);
     await sendRequest(deps, tom, start);
-    await sendRequest({ ...deps, db: bolt, workspace: { name: "Bolt", slug: "bolt", region: "eu", senderName: null, poweredByOnEmails: true } }, tom, start);
-    down = false;
+    await sendRequest({ ...deps, db: bolt, workspace: { id: "w-bolt", slug: "bolt", region: "eu" } }, tom, start);
+    by.failNext(0);
     expect(await late(after(DAY), 0)).toBe(0);
     expect(await late(after(DAY))).toBe(2);
-    expect(mails.map((mail) => mail.from).sort()).toEqual(["Acme Support <acme@mail.chatnow.help>", "Bolt Support <bolt@mail.chatnow.help>"]);
-    expect(mails.find((mail) => mail.from!.startsWith("Bolt"))!.text).toContain("http://bolt.localhost:3000/contact/confirm?token=");
+    expect(by.mails.map((mail) => mail.from).sort()).toEqual(["Acme Support <acme@mail.chatnow.help>", "Bolt Support <bolt@mail.chatnow.help>"]);
+    expect(by.mails.find((mail) => mail.from!.startsWith("Bolt"))!.text).toContain("http://bolt.localhost:3000/contact/confirm?token=");
   });
 
   it("one that was cut off while sending is sent by the daily job too", async () => {
     await send();
-    await acme.update(outgoingEmail).set({ state: "sending", updatedAt: start });
+    await emailsAre(acme, "sending", { at: start });
     expect(await late(after(30_000))).toBe(0);
     expect(await late(after(DAY))).toBe(1);
   });

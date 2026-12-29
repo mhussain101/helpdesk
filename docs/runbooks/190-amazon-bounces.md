@@ -21,7 +21,7 @@ Update → replace the template with [`189-amazon-receiving.yaml`](189-amazon-re
 3. Configuration set tab → Default configuration set → Edit. Choose `chatnow`, and save.
 
 `chatnow.help` has it too, in both regions, since 28 Dec 2026 (#274): sign-in emails come from it, and the "Check your email" page says when the
-one that confirms an address bounced. ChatNow does nothing with news of the others from it.
+one that confirms an address bounced. Those to staff that bounce are only counted (#287).
 
 **Don't delete the configuration set `chatnow` afterwards**: Amazon then refuses every email from that domain.
 

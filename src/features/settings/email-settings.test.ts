@@ -1,11 +1,12 @@
 // Settings, Email (#153, baseline §1k) against real Postgres (PGlite, in memory): Acme's own database, and Bolt's, which must not change.
-import { eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createPgliteMainDb } from "@/db/client";
-import { outgoingEmail, settings } from "@/db/workspace-schema";
+import { settings } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
-import { addMessage, createTicket } from "@/features/tickets/tickets";
+import { createTicket } from "@/features/tickets/tickets";
 import { settingsOf } from "@/features/workspaces/workspaces";
+import { emailsIn } from "@/test/customer-emails";
 import { makeWorkspace } from "@/test/workspaces";
 import { emailSettings, saveEmailSettings } from "./email-settings";
 
@@ -56,11 +57,7 @@ describe("opening the Email page", () => {
       { email: "tom@example.com", name: "Tom Baker", subject: "Where is my parcel", message: "Hello", priority: "normal", assignee: "" },
     );
     if (!made.ok) throw new Error("refused");
-    const reply = async (state: "sent" | "failed", now: Date) => {
-      const added = await addMessage(acme, { staffId: "u-aisha" }, made.id, { kind: "reply", body: "Hi", status: "pending" }, { now });
-      if (!added.ok) throw new Error("refused");
-      await acme.update(outgoingEmail).set({ state }).where(eq(outgoingEmail.id, added.email!.id));
-    };
+    const reply = (state: "sent" | "failed", now: Date) => emailsIn(acme, state, 1, { repliesOn: made.id }, now);
     await reply("sent", new Date("2026-12-24T23:59:59Z"));
     await reply("sent", new Date("2026-12-25T00:00:00Z"));
     await reply("sent", new Date("2026-12-25T11:00:00Z"));

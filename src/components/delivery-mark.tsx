@@ -2,8 +2,8 @@
 // What became of a public reply's email (#142, #250, docs/DESIGN.md "Emailing a reply"): a mark beside the reply's date and
 // time, whose details say it in words, person by person, never by colour alone. One that wasn't sent has a line too (not-sent-line.tsx).
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { deliveryDetails, deliveryLook, type DeliveryLook } from "@/features/workspace-mail/delivery-words";
-import type { Delivery } from "@/features/workspace-mail/workspace-mail";
+import { deliveryDetails, deliveryLook, type DeliveryLook } from "@/features/customer-email/delivery-words";
+import type { Delivery } from "@/features/customer-email/customer-email";
 import { alertIcon, circledTickIcon, clockIcon, crossedEnvelopeIcon, Icon } from "./icon";
 import { useReplyEmail } from "./reply-email";
 

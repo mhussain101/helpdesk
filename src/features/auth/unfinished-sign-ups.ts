@@ -6,9 +6,8 @@
 // cookies name that region; one that names none, or one that isn't on the list, finds nothing.
 import { createHash, randomBytes } from "node:crypto";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
-import { and, eq, gt, isNull } from "drizzle-orm";
-import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
-import { workspaceList } from "@/db/main-schema";
+import { and, eq, gt } from "drizzle-orm";
+import type { RegionDb, RegionDbs } from "@/db/client";
 import { signingUpBrowser, unfinishedSignUp } from "@/db/schema";
 import { deployment } from "@/features/tenancy/site";
 import type { Mail, Mailer } from "@/lib/mailer";
@@ -76,15 +75,6 @@ export async function signUpOfBrowserIn({ db, region }: { db: RegionDb; region: 
     .innerJoin(unfinishedSignUp, eq(unfinishedSignUp.id, signingUpBrowser.signUpId))
     .where(and(eq(signingUpBrowser.secretHash, hashToken(waiting.secret)), gt(signingUpBrowser.expiresAt, new Date())));
   return found ? { ...found.signUp, region } : null;
-}
-
-/** The ID and data region of the unfinished sign-up that holds this subdomain, from the main database. */
-export async function heldAt(main: MainDb, subdomain: string): Promise<{ id: string; region: string } | null> {
-  const [held] = await main
-    .select({ id: workspaceList.id, region: workspaceList.dataRegion })
-    .from(workspaceList)
-    .where(and(eq(workspaceList.slug, subdomain), isNull(workspaceList.databaseName)));
-  return held ?? null;
 }
 
 /**

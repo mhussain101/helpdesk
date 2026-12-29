@@ -4,7 +4,7 @@
 import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
-import { workspaceList } from "@/db/main-schema";
+import * as list from "@/db/workspace-list";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { countSend } from "@/features/web-form/ip-limit";
 import { findPublicWorkspace } from "@/features/workspaces/workspaces";
@@ -15,7 +15,7 @@ import { verifiedOwner } from "@/test/workspaces";
 import { testFileStore } from "@/test/files";
 import { changeEmail, resendFromHoldingPage } from "./change-email";
 import { runDailyCleanup } from "./daily-cleanup";
-import { countFailedSignIn } from "./ip-limit";
+import { failedSignIns } from "./ip-limit";
 import { requestPasswordReset } from "./password-reset";
 import { signIn } from "./sign-in";
 import { signUpOwner } from "./sign-up";
@@ -243,7 +243,7 @@ describe("a limit for each IP address", () => {
     const attempt = (at: { auth: typeof acme.auth; subdomain: string }, pw: string, who = email) =>
       signIn({ regionDbs, main, staffAuth: at.auth, subdomain: at.subdomain, headers: from(IP) }, { email: who, password: pw });
     // One at each workspace, and the rest straight into the region's count: each real one is a slow password check.
-    for (let i = 0; i < 18; i++) await countFailedSignIn(await regionDbs("uk"), IP);
+    for (let i = 0; i < 18; i++) await failedSignIns.count(await regionDbs("uk"), IP, new Date());
     for (const at of [acme, bolt]) expect(await attempt(at, wrong, "nobody@example.com")).toEqual({ ok: false, error: "wrong" });
     const blocked = { ok: false, error: "too-many" };
     expect(await attempt(acme, password)).toEqual(blocked);
@@ -322,8 +322,9 @@ describe("the daily job", () => {
     for (const region of ["eu", "uk"]) {
       expect(await tablesNaming(await regionDbs(region), email)).toEqual([]);
       expect(await tablesNaming(await regionDbs(region), "sam@example.com")).toEqual(["verified_staff_email"]);
+      expect(await list.at(main, `acme-${region}`)).toBeNull();
     }
-    expect((await main.select({ slug: workspaceList.slug }).from(workspaceList)).map((row) => row.slug).sort()).toEqual(["kept-eu", "kept-uk"]);
+    expect((await list.workspaces(main)).map(({ subdomain }) => subdomain).sort()).toEqual(["kept-eu", "kept-uk"]);
   });
 
   it("does the other regions when one can't be reached, and keeps the subdomains held there", async () => {
@@ -334,8 +335,9 @@ describe("the daily job", () => {
     const lost: RegionDbs = (region) => (region === "eu" ? Promise.reject(new Error("eu is down")) : regionDbs(region));
     expect(await runDailyCleanup({ regionDbs: lost, main, workspaces, store: testFileStore() })).toMatchObject({ deletedSignUps: 1, failedRegions: 1 });
     error.mockRestore();
-    expect((await main.select({ slug: workspaceList.slug }).from(workspaceList)).map((row) => row.slug)).toEqual(["acme-eu"]);
+    expect(await list.at(main, "acme-eu")).toMatchObject({ held: { region: "eu" } });
+    expect(await list.at(main, "acme-uk")).toBeNull();
     expect(await runDailyCleanup({ regionDbs, main, workspaces, store: testFileStore() })).toMatchObject({ deletedSignUps: 1, failedRegions: 0 });
-    expect(await main.$count(workspaceList)).toBe(0);
+    expect(await list.at(main, "acme-eu")).toBeNull();
   });
 });

@@ -7,7 +7,7 @@ import { and, eq, lt, sql } from "drizzle-orm";
 import type { RegionDb } from "@/db/client";
 import { unfinishedSignUp } from "@/db/schema";
 import type { Mailer } from "@/lib/mailer";
-import { countHoldingPagePress, isHoldingPageIpBlocked } from "./holding-page-ip-limit";
+import { holdingPagePresses } from "./holding-page-ip-limit";
 import { signUpInput } from "./sign-up";
 import { findSignUp, sendVerificationEmail, type UnfinishedSignUp } from "./unfinished-sign-ups";
 import { claimEmailSend, type ClaimResult } from "./verification-email";
@@ -18,9 +18,9 @@ export const SAME_ADDRESS = "This is the address we already have. Change it, or 
 /** db: the database of the sign-up's data region (region). ip: the client's IP address, for the per-IP limit (#45). Null if unknown: then the limit doesn't apply. */
 type Deps = { db: RegionDb; region: string; mailer: Mailer; ip?: string | null };
 
-const ipBlocked = (deps: Deps) => (deps.ip ? isHoldingPageIpBlocked(deps.db, deps.ip) : Promise.resolve(false));
+const ipBlocked = (deps: Deps) => (deps.ip ? holdingPagePresses.isUsedUp(deps.db, deps.ip, new Date()) : Promise.resolve(false));
 const countPress = async (deps: Deps) => {
-  if (deps.ip) await countHoldingPagePress(deps.db, deps.ip);
+  if (deps.ip) await holdingPagePresses.count(deps.db, deps.ip, new Date());
 };
 
 export type ChangeEmailOffer = { state: "offered" } | { state: "used-up" } | null;

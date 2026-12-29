@@ -2,15 +2,14 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
+import { liveSender } from "@/features/customer-email/send-afterwards";
 import { requirePublicWorkspace } from "@/features/workspaces/public-workspace";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
-import { createMailer } from "@/lib/mailer";
 import { askForDetails, saveDetails, type DetailsErrors, type DetailsInput } from "./details-request";
 
 /** "Ask for details" (#202) on a customer of the signed-in staff member's own workspace, then redraws the page. Returns why the email didn't go, if it didn't. */
 export async function askForDetailsAction(customerId: string): Promise<{ error?: string }> {
-  const { db, workspace } = await requireWorkspace();
-  const result = await askForDetails({ db, workspace, mailer: createMailer() }, String(customerId));
+  const result = await askForDetails(liveSender(await requireWorkspace()), String(customerId));
   if (!result.error) refresh();
   return result;
 }

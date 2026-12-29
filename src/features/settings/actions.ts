@@ -97,11 +97,11 @@ export async function changeSubdomainAction(_prev: ChangeSubdomainState, formDat
   const here = await staffWorkspaceHere();
   if (!here) notFound();
   const auth = await getStaffAuth(here);
-  const deps = { auth, region: here.region, main: await getMainDb(), mailer: createMailer(), headers: requestHeaders };
+  const deps = { auth, region: here.region, regionDbs: getRegionDb, main: await getMainDb(), mailer: createMailer(), headers: requestHeaders };
   const result = await changeSubdomain(deps, inWorkspace, { subdomain, password: String(formData.get("password") ?? "") });
   if (!result) notFound();
   if (!result.ok) return { subdomain, fieldErrors: {}, ...result };
-  after(() => sendSubdomainChanged({ db: inWorkspace.db, mailer: deps.mailer }, result.changed));
+  after(() => sendSubdomainChanged({ db: inWorkspace.db, regionDbs: getRegionDb, mailer: deps.mailer }, result.changed));
   // Every session is over already: this takes the dead one's cookie from this browser.
   await auth.api.signOut({ headers: requestHeaders }).catch(() => undefined);
   return openSignIn(result.changed.to, { moved: "1" });
