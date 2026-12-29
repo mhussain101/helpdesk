@@ -12,7 +12,7 @@ const START = new Date("2026-12-29T10:00:00.000Z");
 const MINUTE = 60_000;
 const after = (ms: number) => new Date(START.getTime() + ms);
 
-const limit = ipLimit(signInFailureByIp, { counts: "failures", atMost: 3, withinMs: 10 * MINUTE });
+const limit = ipLimit(signInFailureByIp, { countColumn: "failures", atMost: 3, withinMs: 10 * MINUTE });
 
 let db: RegionDb;
 beforeEach(async () => {
@@ -91,7 +91,7 @@ describe("what is kept", () => {
 
 it("works on the main database's table too, where the address's column has another name", async () => {
   const main: MainDb = await createPgliteMainDb("memory://");
-  const presses = ipLimit(reminderPressByIp, { counts: "presses", atMost: 1, withinMs: MINUTE });
+  const presses = ipLimit(reminderPressByIp, { countColumn: "presses", atMost: 1, withinMs: MINUTE });
   expect(await presses.count(main, "scrambled", START)).toBe(true);
   expect(await presses.isUsedUp(main, "scrambled", START)).toBe(true);
   expect(await presses.count(main, "scrambled", START)).toBe(false);

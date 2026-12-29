@@ -13,7 +13,7 @@ export const IP_WINDOW_MINUTES = 15;
 export const TOO_MANY_TRIES_CODE = "TOO_MANY_TRIES";
 
 export const failedSignIns = ipLimit(signInFailureByIp, {
-  counts: "failures",
+  countColumn: "failures",
   atMost: FAILED_SIGN_INS_PER_IP,
   withinMs: IP_WINDOW_MINUTES * 60_000,
 });

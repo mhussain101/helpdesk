@@ -8,7 +8,7 @@ import { ipLimit } from "@/lib/ip-limit";
 export const HOLDING_PAGE_PRESSES_PER_IP = 5;
 
 export const holdingPagePresses = ipLimit(holdingPagePressByIp, {
-  counts: "presses",
+  countColumn: "presses",
   atMost: HOLDING_PAGE_PRESSES_PER_IP,
   withinMs: 60 * 60_000,
 });

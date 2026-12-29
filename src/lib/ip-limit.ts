@@ -1,7 +1,7 @@
 // At most N from one IP address in a window of time (#309): the one counter behind every such limit. Each limit has a small
 // table of its own (an IP address, a count, when its window started) and is one declaration, next to the feature it guards:
 //
-//   const signIns = ipLimit(signInFailureByIp, { counts: "failures", atMost: 20, withinMs: 15 * 60_000 });
+//   const signIns = ipLimit(signInFailureByIp, { countColumn: "failures", atMost: 20, withinMs: 15 * 60_000 });
 //
 // - The window starts at an address's first count, and a new one starts once it has passed.
 // - The counts are in a database, so a limit holds across serverless instances.
@@ -10,46 +10,48 @@
 import { and, eq, gt, gte, lte, sql } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import type { MainDb, RegionDb } from "@/db/client";
+import type * as mainSchema from "@/db/main-schema";
 
 type IpTable = PgTable & { ip: PgColumn; windowStartedAt: PgColumn };
-/** The database the limit's table is in. */
-type Db = RegionDb | MainDb;
+/** The database the table is in, so that a limit can't be counted in the other one. */
+type DbOf<T> = T extends (typeof mainSchema)[keyof typeof mainSchema] ? MainDb : RegionDb;
 
-/** counts: the table's column with the count. */
 export function ipLimit<T extends IpTable>(
   table: T,
-  { counts, atMost, withinMs }: { counts: Exclude<keyof T["$inferSelect"] & string, "ip" | "windowStartedAt">; atMost: number; withinMs: number },
+  { countColumn, atMost, withinMs }: { countColumn: Exclude<keyof T["$inferSelect"] & string, "ip" | "windowStartedAt">; atMost: number; withinMs: number },
 ) {
   const columns: IpTable = table;
-  const counted = (table as unknown as Record<string, PgColumn>)[counts];
+  const counted = (table as unknown as Record<string, PgColumn>)[countColumn];
+  // The queries are the same in either.
+  const open = (db: DbOf<T>) => db as RegionDb;
   /** A window that started then, or before, has passed. */
-  const passedSince = (now: Date) => new Date(now.getTime() - withinMs);
+  const windowOpenSince = (now: Date) => new Date(now.getTime() - withinMs);
 
   /** Deletes the rows whose window has passed. Every count does; for a daily job, which takes what the last count left. */
-  async function forgetOld(db: Db, now: Date): Promise<void> {
-    await (db as RegionDb).delete(columns).where(lte(columns.windowStartedAt, passedSince(now)));
+  async function forgetOld(db: DbOf<T>, now: Date): Promise<void> {
+    await open(db).delete(columns).where(lte(columns.windowStartedAt, windowOpenSince(now)));
   }
 
   return {
     /** Whether this address has used up its count for the current window. Counts nothing. */
-    async isUsedUp(db: Db, ip: string, now: Date): Promise<boolean> {
-      const [found] = await (db as RegionDb)
+    async isUsedUp(db: DbOf<T>, ip: string, now: Date): Promise<boolean> {
+      const [found] = await open(db)
         .select({ ip: columns.ip })
         .from(columns)
-        .where(and(eq(columns.ip, ip), gt(columns.windowStartedAt, passedSince(now)), gte(counted, atMost)));
+        .where(and(eq(columns.ip, ip), gt(columns.windowStartedAt, windowOpenSince(now)), gte(counted, atMost)));
       return Boolean(found);
     },
 
     /** Counts one from this address, and says whether it is within the limit. One statement, so those at the same instant all count. */
-    async count(db: Db, ip: string, now: Date): Promise<boolean> {
-      const passed = sql`${columns.windowStartedAt} <= ${passedSince(now).toISOString()}::timestamptz`;
-      const [row] = await (db as RegionDb)
+    async count(db: DbOf<T>, ip: string, now: Date): Promise<boolean> {
+      const passed = sql`${columns.windowStartedAt} <= ${windowOpenSince(now).toISOString()}::timestamptz`;
+      const [row] = await open(db)
         .insert(columns)
-        .values({ ip, [counts]: 1, windowStartedAt: now })
+        .values({ ip, [countColumn]: 1, windowStartedAt: now })
         .onConflictDoUpdate({
           target: columns.ip,
           set: {
-            [counts]: sql`case when ${passed} then 1 else ${counted} + 1 end`,
+            [countColumn]: sql`case when ${passed} then 1 else ${counted} + 1 end`,
             windowStartedAt: sql`case when ${passed} then ${now.toISOString()}::timestamptz else ${columns.windowStartedAt} end`,
           },
         })

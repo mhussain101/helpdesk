@@ -4,5 +4,7 @@
 import { webFormSendByIp } from "@/db/schema";
 import { ipLimit } from "@/lib/ip-limit";
 
+const SENDS_PER_IP = 10;
+
 /** Counts one send from this IP, and says whether it is within the limit. */
-export const { count: countSend } = ipLimit(webFormSendByIp, { counts: "sends", atMost: 10, withinMs: 60_000 });
+export const { count: countSend } = ipLimit(webFormSendByIp, { countColumn: "sends", atMost: SENDS_PER_IP, withinMs: 60_000 });

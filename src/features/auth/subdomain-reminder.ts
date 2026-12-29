@@ -28,9 +28,11 @@ export const REMINDER_PRESSES_PER_IP = 5;
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
-/** Presses this hour, by the scrambled address. The daily cleanup forgets those that no later press has. */
-export const reminderPresses = ipLimit(reminderPressByIp, { counts: "presses", atMost: REMINDER_PRESSES_PER_IP, withinMs: HOUR_MS });
+/** Presses this hour, by the scrambled address: never the address as it is, so nothing outside this file counts them. */
+const reminderPresses = ipLimit(reminderPressByIp, { countColumn: "presses", atMost: REMINDER_PRESSES_PER_IP, withinMs: HOUR_MS });
 const scrambledIp = (ip: string) => scramble("subdomain reminder: IP address", ip);
+/** For the daily cleanup: forgets the addresses whose hour has passed, which no later press has. */
+export const forgetOldPresses = reminderPresses.forgetOld;
 
 export type ReminderResult = { ok: true } | { ok: false; fieldErrors: { email: string } } | { ok: false; reason: "too-many" };
 
