@@ -10,7 +10,7 @@ import { createLeakedPasswords, fixedLeakedPasswords, LOCAL_LEAKED_PASSWORDS, ty
 import { IDLE_SIGN_OUT_SECONDS } from "@/features/auth/session-cookie";
 import { clearWrongPasswords, countWrongPassword, isLocked, LOCKED_CODE } from "@/features/auth/lockout";
 import { countStaffEmail } from "@/features/email-counts/staff-emails";
-import { countFailedSignIn, isIpBlocked, TOO_MANY_TRIES_CODE } from "@/features/auth/ip-limit";
+import { failedSignIns, TOO_MANY_TRIES_CODE } from "@/features/auth/ip-limit";
 import { closeExpiredSessions, recordFailedSignIn, recordSessionEnd, recordSignIn, type RequestOrigin } from "@/features/auth/sign-in-audit";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
@@ -174,7 +174,7 @@ export function createAuth(
         if (ctx.path !== "/sign-in/email") return;
         const origin = requestOrigin(ctx);
         // Per-IP limit (#12): an IP with 20 failures in its window is refused, whatever the account.
-        if (origin.ipAddress && (await isIpBlocked(regionDb, origin.ipAddress))) throw tooManyTriesError();
+        if (origin.ipAddress && (await failedSignIns.isUsedUp(regionDb, origin.ipAddress, new Date()))) throw tooManyTriesError();
         // Lockout (#11): a locked account is refused before the password is even checked.
         if (typeof ctx.body?.email === "string" && (await isLocked(db, ctx.body.email.toLowerCase()))) {
           await recordFailedSignIn(db, { email: ctx.body.email.toLowerCase(), event: "locked", ...origin });
@@ -190,7 +190,7 @@ export function createAuth(
         }
         // A wrong email or password. (Attempts refused by the before hook never get here, so aren't counted.)
         const origin = requestOrigin(ctx);
-        if (origin.ipAddress) await countFailedSignIn(regionDb, origin.ipAddress);
+        if (origin.ipAddress) await failedSignIns.count(regionDb, origin.ipAddress, new Date());
         await recordFailedSignIn(db, { email, event: "wrong-password", ...origin });
         // The 5th wrong password in a row locks the account, and already says so.
         const resetPageLink = await workspaceLink(main, workspaceId, "/forgot-password");

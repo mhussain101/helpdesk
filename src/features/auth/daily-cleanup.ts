@@ -25,7 +25,7 @@ import type { FileStore } from "@/lib/file-store";
 import { REGIONS } from "@/lib/regions";
 import { eraseDeletedTickets } from "@/features/tickets/tickets";
 import { closeEveryExpiredSession } from "./sign-in-audit";
-import { forgetOldPresses, forgetQuietReminders } from "./subdomain-reminder";
+import { forgetQuietReminders, reminderPresses } from "./subdomain-reminder";
 import { forgetQuietAddresses } from "./verification-email";
 
 export const UNFINISHED_SIGN_UP_DAYS = 7;
@@ -134,7 +134,7 @@ export async function runDailyCleanup({
   store: FileStore;
 }): Promise<DailyCleanupResult> {
   const regions = await cleanUpRegions(regionDbs, main);
-  await forgetOldPresses(main);
+  await reminderPresses.forgetOld(main, new Date());
   const releasedSubdomains = await releaseOldSubdomains(main);
   return { ...regions, releasedSubdomains, ...(await cleanUpWorkspaces(workspaces, store)) };
 }
