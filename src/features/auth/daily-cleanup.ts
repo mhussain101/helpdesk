@@ -134,7 +134,7 @@ export async function runDailyCleanup({
   store: FileStore;
 }): Promise<DailyCleanupResult> {
   const regions = await cleanUpRegions(regionDbs, main);
-  await forgetOldPresses(main);
+  await forgetOldPresses(main, new Date());
   const releasedSubdomains = await releaseOldSubdomains(main);
   return { ...regions, releasedSubdomains, ...(await cleanUpWorkspaces(workspaces, store)) };
 }

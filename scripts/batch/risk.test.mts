@@ -39,6 +39,7 @@ describe("riskOf", () => {
     ["Sign-in", "src/app/reset-password/page.tsx"],
     ["Sign-in", "src/app/sign-in/layout.tsx"],
     ["Sign-in", "src/lib/auth.ts"],
+    ["Sign-in", "src/lib/ip-limit.ts"],
     ["Workspace separation", "src/features/workspaces/require-workspace.ts"],
     ["Workspace separation", "src/features/tenancy/current-site.ts"],
     ["Workspace separation", "src/features/settings/change-subdomain.ts"],

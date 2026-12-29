@@ -1,0 +1,99 @@
+// The one counter behind every "at most N from one IP address in a window" (#309), on a real in-memory database: a region
+// table, which is counted after the check, and the main database's, whose column for the address has another name.
+import { beforeEach, describe, expect, it } from "vitest";
+import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "@/db/client";
+import { reminderPressByIp } from "@/db/main-schema";
+import { signInFailureByIp } from "@/db/schema";
+import { ipLimit } from "./ip-limit";
+
+const HOME = "192.0.2.1";
+const OTHER = "192.0.2.2";
+const START = new Date("2026-12-29T10:00:00.000Z");
+const MINUTE = 60_000;
+const after = (ms: number) => new Date(START.getTime() + ms);
+
+const limit = ipLimit(signInFailureByIp, { countColumn: "failures", atMost: 3, withinMs: 10 * MINUTE });
+
+let db: RegionDb;
+beforeEach(async () => {
+  db = await createPgliteDb("memory://");
+});
+
+const rows = () => db.select().from(signInFailureByIp).orderBy(signInFailureByIp.ip);
+
+describe("counting", () => {
+  it("says whether each one is still within the limit", async () => {
+    const answers = [];
+    for (let i = 0; i < 5; i++) answers.push(await limit.count(db, HOME, after(i)));
+    expect(answers).toEqual([true, true, true, false, false]);
+    expect(await rows()).toEqual([{ ip: HOME, failures: 5, windowStartedAt: START }]);
+  });
+
+  it("counts each address apart", async () => {
+    for (let i = 0; i < 3; i++) await limit.count(db, HOME, START);
+    expect(await limit.count(db, OTHER, START)).toBe(true);
+    expect(await limit.count(db, HOME, START)).toBe(false);
+  });
+
+  it("counts all that arrive at the same instant", async () => {
+    const answers = await Promise.all(Array.from({ length: 5 }, () => limit.count(db, HOME, START)));
+    expect(answers.filter(Boolean)).toHaveLength(3);
+    expect((await rows())[0].failures).toBe(5);
+  });
+});
+
+describe("the window", () => {
+  it("starts at the first count, and a later one doesn't move it", async () => {
+    await limit.count(db, HOME, START);
+    await limit.count(db, HOME, after(9 * MINUTE));
+    expect(await rows()).toEqual([{ ip: HOME, failures: 2, windowStartedAt: START }]);
+  });
+
+  it("is still open just before its end, and a new one starts at its end", async () => {
+    for (let i = 0; i < 3; i++) await limit.count(db, HOME, START);
+    expect(await limit.count(db, HOME, after(10 * MINUTE - 1))).toBe(false);
+    expect(await limit.count(db, HOME, after(10 * MINUTE))).toBe(true);
+    expect(await rows()).toEqual([{ ip: HOME, failures: 1, windowStartedAt: after(10 * MINUTE) }]);
+  });
+});
+
+describe("asking without counting", () => {
+  it("says used up from the last one allowed until the window ends, and counts nothing", async () => {
+    expect(await limit.isUsedUp(db, HOME, START)).toBe(false);
+    expect(await rows()).toEqual([]);
+    for (let i = 0; i < 2; i++) await limit.count(db, HOME, START);
+    expect(await limit.isUsedUp(db, HOME, START)).toBe(false);
+    await limit.count(db, HOME, START);
+    expect(await limit.isUsedUp(db, HOME, START)).toBe(true);
+    expect(await limit.isUsedUp(db, OTHER, START)).toBe(false);
+    expect(await limit.isUsedUp(db, HOME, after(10 * MINUTE - 1))).toBe(true);
+    expect(await limit.isUsedUp(db, HOME, after(10 * MINUTE))).toBe(false);
+    expect((await rows())[0].failures).toBe(3);
+  });
+});
+
+describe("what is kept", () => {
+  it("is no address past its window: every count deletes those", async () => {
+    await limit.count(db, HOME, START);
+    await limit.count(db, OTHER, after(10 * MINUTE - 1));
+    expect((await rows()).map((row) => row.ip)).toEqual([HOME, OTHER]);
+    await limit.count(db, OTHER, after(10 * MINUTE));
+    expect((await rows()).map((row) => row.ip)).toEqual([OTHER]);
+  });
+
+  it("nor after the daily job, which keeps those still in theirs", async () => {
+    await limit.count(db, HOME, START);
+    await limit.count(db, OTHER, after(MINUTE));
+    await limit.forgetOld(db, after(10 * MINUTE));
+    expect((await rows()).map((row) => row.ip)).toEqual([OTHER]);
+  });
+});
+
+it("works on the main database's table too, where the address's column has another name", async () => {
+  const main: MainDb = await createPgliteMainDb("memory://");
+  const presses = ipLimit(reminderPressByIp, { countColumn: "presses", atMost: 1, withinMs: MINUTE });
+  expect(await presses.count(main, "scrambled", START)).toBe(true);
+  expect(await presses.isUsedUp(main, "scrambled", START)).toBe(true);
+  expect(await presses.count(main, "scrambled", START)).toBe(false);
+  expect(await main.select().from(reminderPressByIp)).toEqual([{ ip: "scrambled", presses: 2, windowStartedAt: START }]);
+});

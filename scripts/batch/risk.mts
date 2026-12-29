@@ -14,7 +14,7 @@ export const MAX_FILES = 3000;
 
 const paths: [reason: string, path: RegExp][] = [
   // The pages too, as they decide things: whose reset link works, who is sent on. Only their forms (*-form.tsx) are low.
-  ["Sign-in", /^src\/features\/(auth|your-details)\/|^src\/lib\/(auth|secret|leaked-passwords)\./],
+  ["Sign-in", /^src\/features\/(auth|your-details)\/|^src\/lib\/(auth|secret|leaked-passwords|ip-limit)\./],
   ["Sign-in", /^src\/app\/(api\/auth|sign-in|sign-up|forgot-[a-z]+|reset-password|verify-email|check-email|change-email|recent-sign-ins)\/(?!.*-form\.tsx$)/],
   ["Workspace separation", /^src\/features\/(workspaces|tenancy)\/|^src\/features\/settings\/change-subdomain\.|^src\/(proxy|lib\/regions|lib\/unique-violation|db\/client|db\/workspaces|db\/workspace-list)\./],
   ["Who can open a file", /^src\/app\/(files|api\/file-store)\/(.*\/)?route\.ts$|^src\/features\/files\/files\.|^src\/lib\/[a-z-]*file-store\./],
