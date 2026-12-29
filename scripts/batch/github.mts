@@ -36,6 +36,7 @@ export interface GitHub {
   /** Whether a person, not this automation, ever put this label on the PR. */
   labelledByPerson(number: number, label: string): Promise<boolean>;
   setLabels(number: number, add: string[], remove: string[]): Promise<void>;
+  assign(number: number, login: string): Promise<void>;
   /** The "checks" check on this commit. */
   checks(sha: string): Promise<Result>;
   /** The "review verdict" status on this commit. */
@@ -159,6 +160,7 @@ export function connect(options: { repo: string; token: string; api?: string; fe
       if (add.length > 0) await call("POST", `issues/${number}/labels`, { labels: add });
       for (const label of remove) await call("DELETE", `issues/${number}/labels/${encodeURIComponent(label)}`);
     },
+    assign: async (number, login) => void (await call("POST", `issues/${number}/assignees`, { assignees: [login] })),
     async checks(sha) {
       const runs = (await all(`commits/${sha}/check-runs?check_name=checks&filter=all`, "check_runs"))
         .filter((run) => run.app?.id === ACTIONS_APP)

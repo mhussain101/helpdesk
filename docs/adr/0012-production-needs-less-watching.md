@@ -43,7 +43,8 @@ Anyone can open an issue, comment, or open a PR from their own copy (a fork).
 | CI | No secret. One job writes a commit status | Run it from a fork, once the owner approves that run. GitHub makes a fork's token read-only |
 | Claude Code (`@claude`) | `CLAUDE_CODE_OAUTH_TOKEN` | Nothing: only the owner starts it, and an issue counts only if the owner wrote it |
 | Claude Code Review | `CLAUDE_CODE_OAUTH_TOKEN`. One job writes comments and the verdict | Nothing: forks are skipped, and the reviewer is shown only what people with access and our own bots said |
-| Batch | Merges, branches, PRs, issues, starting workflows | Cause a run by opening a PR, which leaves PRs from forks alone. It never runs a PR's own code. An unresolved comment, or a review asking for changes, holds up a low-risk merge |
+| Batch | Merges, branches, PRs, issues, starting workflows | Nothing from a fork: its runs are skipped. It never runs a PR's own code. An unresolved comment, or a review asking for changes, holds up a low-risk merge |
+| PR changed | No secret, and its token can do nothing | Run it from a fork, once the owner approves that run. It only starts Batch, which GitHub no longer lets a PR start itself (`pull_request_target` is blocked on public repositories) |
 | Batch fix | `CLAUDE_CODE_OAUTH_TOKEN`. One job writes branches and PRs | Nothing: started by hand or by Batch |
 | Neon preview cleanup | `NEON_API_KEY` | Cause a run by closing a fork's PR. GitHub gives it no secret, so it fails |
 | Sync test sheet | `GOOGLE_SERVICE_ACCOUNT_JSON` | Nothing: only `main` |
