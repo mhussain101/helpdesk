@@ -39,7 +39,7 @@ IAM isn't in a region: this is done once, for London and Frankfurt together.
 3. Policy name `chatnow-send-from-own-domains`. Create policy.
 
 It lets the app send only from domains that the app added for a business, never from any other. What it may send from our own mail domains stays as it is
-(`chatnow-send-email`).
+(`chatnow-send-email`). The template for the app's access (#284) is to take this policy in, with the one from #205.
 
 Nothing has to be set for each domain: every email from one names the configuration set `chatnow`, so that Amazon tells the app when it is
 delivered or bounces ([the guide for that](190-amazon-bounces.md)).

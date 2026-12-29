@@ -805,12 +805,18 @@ test("emails to customers come from a tested address at the verified domain, the
   await page.getByRole("button", { name: "Send reply" }).click();
   const emails = async () => (await readCapturedEmails()).filter((m) => m.to === tom);
   await expect.poll(async () => (await emails()).map(({ from, replyTo }) => ({ from, replyTo }))).toEqual(Array(2).fill({ from: `Smoke Test Co Support <${billing}>`, replyTo: billing }));
+  const ticket = page.getByRole("region", { name: "Where is my parcel" });
+  const conversation = ticket.getByRole("list", { name: "Conversation" });
+  await expect(conversation).toContainText(`Emailed to ${tom}`);
   await service.goto("/test-email");
   await service.getByLabel("Workspace's address").fill(builtIn);
   await service.getByLabel("Bounce the last reply on ticket #").fill("2");
   await service.getByRole("button", { name: "Bounce", exact: true }).click();
   await expect(service.getByRole("status")).toHaveText(`The last reply on ticket #2 in Smoke Test Co couldn't be delivered to ${tom}.`);
   await context.close();
+  await page.reload();
+  await expect(conversation).toContainText(`Couldn't be delivered to ${tom}`);
+  await expect(ticket.getByLabel("Status", { exact: true })).toHaveValue("open");
 
   // Removing the reply address asks first, and says who takes over: the other address, then the built-in one.
   await page.goto(settingsUrl);

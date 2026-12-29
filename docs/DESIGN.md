@@ -258,7 +258,7 @@ Urgent (a double chevron and "Urgent" in `danger`, 13 px bold); Low and Normal s
   `accent-text-hover`). Used for "Sign in" on the landing page and "Change email address" on the holding page.
 - Busy labels in use: "Creating workspace", "Signing in", "Sending link", "Setting new password",
   "Sending the email again", "Saving and sending email", "Sending reply" (owner, 24 Dec 2026, #142),
-  "Sending test email", "Adding address", "Removing" (#203), "Adding domain", "Checking" (#205).
+  "Sending test email", "Adding address", "Removing" (#203), "Adding domain", "Checking" (#205), "Saving" (#206).
 - **Not available yet** (e.g. "Send the email again" during its one-minute wait): Unavailable, below, with the reason
   written under it.
 

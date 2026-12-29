@@ -10,7 +10,7 @@ import type { WorkspaceDb } from "@/db/workspaces";
 import { isId, NAME_MAX, type Customer } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
-import { inThousands } from "@/features/customer-email/daily-limit";
+import { withCommas } from "@/features/customer-email/daily-limit";
 import { detailsAskedAt, emailsToday, recordDetails, send, type Sender } from "@/features/customer-email/customer-email";
 import { INVALID_PHONE, parsePhone } from "@/lib/phone";
 
@@ -19,7 +19,7 @@ const ASK_FOR_MS = 7 * 24 * 60 * 60 * 1000;
 const lastAsksFrom = (now: Date) => new Date(now.getTime() - ASK_FOR_MS);
 
 const NOT_SENT = "The email couldn't be sent. Try again.";
-const limitUsedUp = (limit: number) => `Today's limit of ${inThousands(limit)} emails is used up. Try again tomorrow.`;
+const limitUsedUp = (limit: number) => `Today's limit of ${withCommas(limit)} emails is used up. Try again tomorrow.`;
 
 const hashOf = (token: string) => createHash("sha256").update(token).digest("hex");
 

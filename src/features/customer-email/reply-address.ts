@@ -5,12 +5,6 @@ import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
 import { ownDomain, supportAddress } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 
-/** The address emails to customers come from now, or null: then it is the built-in one. */
-export async function replyAddressOf(db: Pick<WorkspaceDb, "select">): Promise<string | null> {
-  const [{ address } = { address: null }] = await db.select({ address: ownDomain.replyAddress }).from(ownDomain).where(eq(ownDomain.verified, true));
-  return address;
-}
-
 /** The support addresses at this domain that a test has reached, the oldest first. A later test that hasn't arrived changes nothing. */
 async function testedAt(db: Pick<WorkspaceDb, "select">, domain: string): Promise<string[]> {
   const found = await db
@@ -21,14 +15,23 @@ async function testedAt(db: Pick<WorkspaceDb, "select">, domain: string): Promis
   return found.map(({ address }) => address);
 }
 
-/** Every address that could be the reply address now, the oldest first: none while there is no verified domain. */
-export async function possibleReplyAddresses(db: Pick<WorkspaceDb, "select">): Promise<string[]> {
-  const [own] = await db.select({ domain: ownDomain.domain }).from(ownDomain).where(eq(ownDomain.verified, true));
-  return own ? testedAt(db, own.domain) : [];
+/**
+ * inUse: the address emails to customers come from now, or null: then it is the built-in one. possible: every address that could be it, the
+ * oldest first: none while there is no verified domain. The stored choice counts only while it is one of those, as the version of the app before
+ * #206, which a rollback brings back, changes addresses without settling it.
+ */
+export async function replyAddresses(db: Pick<WorkspaceDb, "select">): Promise<{ inUse: string | null; possible: string[] }> {
+  const [own] = await db.select({ domain: ownDomain.domain, stored: ownDomain.replyAddress }).from(ownDomain).where(eq(ownDomain.verified, true));
+  if (!own) return { inUse: null, possible: [] };
+  const possible = await testedAt(db, own.domain);
+  return { inUse: possible.find((address) => address === own.stored) ?? possible[0] ?? null, possible };
 }
 
+/** The address emails to customers come from now, or null: then it is the built-in one. */
+export const replyAddressOf = async (db: Pick<WorkspaceDb, "select">): Promise<string | null> => (await replyAddresses(db)).inUse;
+
 /**
- * Puts the reply address right, in the transaction of whatever may have changed it: a test that passed, an address or a domain's
+ * Puts the stored choice right, in the transaction of whatever may have changed it: a test that passed, an address or a domain's
  * state. The one there is stays while it can; else the oldest takes over. chosen: the one the owner wants instead, if it can be.
  */
 export async function settleReplyAddress(tx: Pick<WorkspaceDb, "select" | "update">, chosen?: string): Promise<void> {
@@ -36,7 +39,7 @@ export async function settleReplyAddress(tx: Pick<WorkspaceDb, "select" | "updat
   const [own] = await tx.select().from(ownDomain).for("update");
   if (!own) return;
   const tested = await testedAt(tx, own.domain);
-  const kept = [chosen, own.replyAddress].find((address) => address && tested.includes(address));
+  const kept = [own.verified ? chosen : undefined, own.replyAddress].find((address) => address && tested.includes(address));
   const replyAddress = kept ?? (own.verified ? tested[0] : undefined) ?? null;
   if (replyAddress !== own.replyAddress) await tx.update(ownDomain).set({ replyAddress });
 }

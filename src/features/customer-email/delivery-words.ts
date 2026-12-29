@@ -1,6 +1,6 @@
 // What the screen says became of a public reply's email (#250, docs/DESIGN.md "Emailing a reply"): the mark by its time,
 // the mark's details, the line under one that wasn't sent, and the toasts. Without customer-email.ts, as it runs in the browser.
-import { DAILY_EMAIL_LIMIT, inThousands } from "./daily-limit";
+import { DAILY_EMAIL_LIMIT, withCommas } from "./daily-limit";
 import type { Delivery } from "./deliveries";
 
 /** How the mark, or one line of its details, is drawn. */
@@ -13,12 +13,12 @@ const couldNot = (addresses: string) => `Couldn't be delivered to ${addresses}`;
 const failedOf = ({ state, to, failed }: Delivery) => (state === "bounced" && failed.length === 0 ? [to] : failed);
 
 /** "3 emails and only 2 of today's 100 are left": what a reply to this many people needs, when some are left but too few (#192). */
-const needsMore = (needed: number, left: number, limit: number) => `${needed} emails and only ${left} of today's ${inThousands(limit)} ${left === 1 ? "is" : "are"} left`;
+const needsMore = (needed: number, left: number, limit: number) => `${needed} emails and only ${left} of today's ${withCommas(limit)} ${left === 1 ? "is" : "are"} left`;
 
 /** Under the reply box: that a reply to this many people won't be emailed, as fewer of the day's emails are left, of so many a day; null when it will be. */
 export function tooFewLeft(needed: number, left: number, limit: number): string | null {
   if (left >= needed) return null;
-  const why = left === 0 ? `Today's limit of ${inThousands(limit)} emails is used up.` : `This reply needs ${needsMore(needed, left, limit)}.`;
+  const why = left === 0 ? `Today's limit of ${withCommas(limit)} emails is used up.` : `This reply needs ${needsMore(needed, left, limit)}.`;
   return `${why} Your reply is saved, and you can send it again tomorrow.`;
 }
 
@@ -30,7 +30,7 @@ export function notSentWords(delivery: Delivery | null): string | null {
     case "limit": {
       const { left, cc, dayLimit } = delivery;
       const limit = dayLimit ?? DAILY_EMAIL_LIMIT;
-      return left ? `Not sent: it needs ${needsMore(1 + cc.length, left, limit)}` : `Not sent: today's limit of ${inThousands(limit)} emails is used up`;
+      return left ? `Not sent: it needs ${needsMore(1 + cc.length, left, limit)}` : `Not sent: today's limit of ${withCommas(limit)} emails is used up`;
     }
     case "suspended":
       return "Not emailed: the customer was suspended";

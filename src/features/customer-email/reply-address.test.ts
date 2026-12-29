@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { MainDb, RegionDbs } from "@/db/client";
 import { claimedDomain, provenSupportAddress } from "@/db/schema";
-import { customer, supportAddress, user } from "@/db/workspace-schema";
+import { customer, ownDomain as ownDomainRow, supportAddress, user } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { askForDetails } from "@/features/details-request/details-request";
 import { handleCall } from "@/features/receiving/handle-call";
@@ -22,6 +22,7 @@ import { testDomains } from "@/test/domains";
 import { testFileStore } from "@/test/files";
 import { makeWorkspace } from "@/test/workspaces";
 import { emailsToday, recordReceipt, send } from "./customer-email";
+import { limitInSettings } from "./daily-limit";
 
 const BUILT_IN = "acme@mail.chatnow.help";
 const priya = { staffId: "u-priya", staff: [{ id: "u-priya", name: "Priya Shah" }] };
@@ -162,6 +163,28 @@ describe("which address is the reply address", () => {
     expect(await address()).toBeNull();
   });
 
+  it("is right after the version before it ran, which keeps no choice: one tested meanwhile is used, and one removed meanwhile isn't", async () => {
+    await verifiedDomain();
+    await tested("support@acme.com", "billing@acme.com");
+    await db.update(ownDomainRow).set({ replyAddress: null });
+    expect(await replies()).toEqual({ "support@acme.com": "in_use", "billing@acme.com": "can_be" });
+
+    await db.update(ownDomainRow).set({ replyAddress: "support@acme.com" });
+    await db.delete(supportAddress).where(eq(supportAddress.address, "support@acme.com"));
+    expect(await address()).toBe("billing@acme.com");
+    await db.delete(supportAddress);
+    expect(await address()).toBeNull();
+  });
+
+  it("can't be chosen while the domain isn't verified, as from a tab that is out of date", async () => {
+    await verifiedDomain();
+    await tested("support@acme.com", "billing@acme.com");
+    await domainIs(false);
+    expect(await chooseReplyAddress(owner, await idOf("billing@acme.com"))).toEqual({ ok: true });
+    await domainIs(true);
+    expect(await address()).toBe("support@acme.com");
+  });
+
   it("is none once the domain is removed", async () => {
     await verifiedDomain();
     await tested("support@acme.com");
@@ -262,6 +285,17 @@ describe("emails to customers", () => {
 });
 
 describe("the day's limit", () => {
+  it.each([
+    [false, 0, 100],
+    [false, 100, 100],
+    [true, 0, null],
+    [true, 799, null],
+    [true, 800, 1000],
+    [true, 1000, 1000],
+  ])("in Settings, with a reply address (%s) and %i used, is %s", (hasReplyAddress, used, limit) => {
+    expect(limitInSettings(hasReplyAddress, used)).toBe(limit);
+  });
+
   const noon = new Date("2026-12-26T12:00:00Z");
 
   it("is 1,000 with a reply address and 100 without, whatever has gone", async () => {

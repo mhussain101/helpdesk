@@ -94,3 +94,4 @@ Newest last. Numbers are never reused.
 | 83 | 29 Dec 2026 | #206 | "Your emails to customers now come from …" shows whenever the reply address changes while the page is open: by "Use for replies", by itself, or when another takes over | Only after "Use for replies" | `email-setup.md`, #206 |
 | 84 | 29 Dec 2026 | #206 | A reply that a day's limit stopped goes on naming the limit of that moment (100 or 1,000) | The limit the helpdesk has now, which may not be the one that stopped it | `DESIGN.md`, #206 |
 | 85 | 29 Dec 2026 | #206 | While "Use for replies" runs its button reads "Saving" | A new busy label | `DESIGN.md` ("Buttons"), #206 |
+| 86 | 29 Dec 2026 | #206 | When several addresses can be the reply address and none was chosen, the one added first is it: as the domain is verified after their tests, or the reply address is removed | The one whose test passed first | #206 ("The oldest other eligible address takes over"), `email-setup.md` |

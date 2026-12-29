@@ -7,7 +7,7 @@ import { and, eq, gt, gte, inArray, sql, type SQL } from "drizzle-orm";
 import { outgoingEmail, workspaceIdentity } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { startOfDay } from "@/lib/start-of-day";
-import { DAILY_EMAIL_LIMIT, OWN_ADDRESS_DAILY_LIMIT } from "./daily-limit";
+import { DAILY_EMAIL_LIMIT, REPLY_ADDRESS_DAILY_LIMIT } from "./daily-limit";
 import { replyAddressOf } from "./reply-address";
 import { wentOrGoing, type Kind } from "./states";
 
@@ -35,7 +35,7 @@ async function countToday(db: Pick<WorkspaceDb, "select">, kinds: Kind[], counti
 /** How many of the day's emails by staff (replies, and "Ask for details") are used up, and how many there are. One that couldn't be sent doesn't count. */
 export async function emailsToday(db: Pick<WorkspaceDb, "select">, now = new Date()): Promise<{ used: number; limit: number }> {
   const used = await countToday(db, BY_STAFF, wentOrGoing(now), now);
-  return { used, limit: (await replyAddressOf(db)) ? OWN_ADDRESS_DAILY_LIMIT : DAILY_EMAIL_LIMIT };
+  return { used, limit: (await replyAddressOf(db)) ? REPLY_ADDRESS_DAILY_LIMIT : DAILY_EMAIL_LIMIT };
 }
 
 /**

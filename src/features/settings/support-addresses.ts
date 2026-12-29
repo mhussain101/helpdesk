@@ -16,7 +16,7 @@ import { countStaffEmail } from "@/features/email-counts/staff-emails";
 import { isBuiltInAddress } from "@/features/receiving/own-addresses";
 import { emailInput, emailOf } from "@/features/tickets/tickets";
 import { subdomainOfAddress } from "@/features/customer-email/built-in-address";
-import { possibleReplyAddresses, replyAddressOf, settleReplyAddress } from "@/features/customer-email/reply-address";
+import { replyAddresses, settleReplyAddress } from "@/features/customer-email/reply-address";
 import { escapeHtml } from "@/lib/email-body";
 import { handOver } from "@/lib/hand-over";
 import { may } from "@/features/workspaces/permissions";
@@ -70,13 +70,13 @@ function statusOf({ testSentAt, testedAt }: Pick<typeof supportAddress.$inferSel
 /** The workspace's support addresses, in the order they were added. */
 export async function supportAddresses({ staff, db }: AskingHere, now = new Date()): Promise<SupportAddress[] | null> {
   if (!may(staff, "settings")) return null;
-  const [rows, replyAddress, possible] = await Promise.all([db.select().from(supportAddress).orderBy(asc(supportAddress.seq)), replyAddressOf(db), possibleReplyAddresses(db)]);
+  const [rows, { inUse, possible }] = await Promise.all([db.select().from(supportAddress).orderBy(asc(supportAddress.seq)), replyAddresses(db)]);
   return rows.map((row) => ({
     id: row.id,
     address: row.address,
     status: statusOf(row, now),
     testedAt: row.testedAt,
-    reply: row.address === replyAddress ? "in_use" : possible.includes(row.address) ? "can_be" : null,
+    reply: row.address === inUse ? "in_use" : possible.includes(row.address) ? "can_be" : null,
     google: row.googleCode && row.googleLink ? { code: row.googleCode, link: row.googleLink } : null,
   }));
 }
@@ -153,12 +153,12 @@ export async function removeSupportAddress({ regionDbs }: Pick<Shared, "regionDb
   if (!isId(id)) return true;
   const [found] = await db.select({ address: supportAddress.address }).from(supportAddress).where(eq(supportAddress.id, id));
   if (!found) return true;
-  // Let go of on both sides of taking it off: first, so that pressing Remove again finishes one that failed half way; and
-  // after, for a test that passed in between.
-  await release(regionDbs, found.address, workspace);
+  // Let go of twice: as it is taken off, so that it stays whole when that fails, as emails may come from it (#206); and after, for a
+  // test that passed in between.
   await db.transaction(async (tx) => {
     await tx.delete(supportAddress).where(eq(supportAddress.id, id));
     await settleReplyAddress(tx);
+    await release(regionDbs, found.address, workspace);
   });
   await release(regionDbs, found.address, workspace);
   return true;

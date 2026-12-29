@@ -4,7 +4,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { saveEmailSettingsAction, type EmailSettingsState } from "@/features/settings/actions";
 import type { EmailSettingsValues } from "@/features/settings/email-settings";
-import { DAILY_EMAIL_LIMIT, inThousands, OWN_ADDRESS_DAILY_LIMIT, OWN_ADDRESS_LIMIT_SHOWN_FROM } from "@/features/customer-email/daily-limit";
+import { limitInSettings, withCommas } from "@/features/customer-email/daily-limit";
 import { CopyButton } from "./copy-button";
 import { ReadOnlyValue } from "./read-only-value";
 import { Switch } from "./switch";
@@ -22,6 +22,7 @@ export function EmailSettingsForm({ values, address, replyAddress, usedToday, ch
   const [senderName, setSenderName] = useState(values.senderName);
   const [poweredBy, setPoweredBy] = useState(values.poweredByOnEmails);
   const id = useId();
+  const limit = limitInSettings(replyAddress !== null, usedToday);
 
   // After a save, or when the workspace's new name changed the sender name, the fields show what is stored: otherwise a
   // form Next kept would come back with the old values and save them again.
@@ -67,11 +68,11 @@ export function EmailSettingsForm({ values, address, replyAddress, usedToday, ch
         </div>
       </form>
       {children}
-      {(!replyAddress || usedToday >= OWN_ADDRESS_LIMIT_SHOWN_FROM) && (
+      {limit !== null && (
         <div className="mt-6 border-t border-line pt-5">
           <Notice tone="info">
-            You can email customers {inThousands(replyAddress ? OWN_ADDRESS_DAILY_LIMIT : DAILY_EMAIL_LIMIT)} times a day.{" "}
-            <b className="font-semibold">{inThousands(usedToday)} used today.</b>
+            You can email customers {withCommas(limit)} times a day.{" "}
+            <b className="font-semibold">{withCommas(usedToday)} used today.</b>
           </Notice>
         </div>
       )}
