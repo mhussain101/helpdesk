@@ -185,6 +185,26 @@ Resources:
         SnsDestination:
           TopicARN: !Ref BounceTopic
 
+  # The domains emails come from. Both were made by hand in Dec 2026 and moved in here (#283), with the DNS records that prove
+  # them. If one is ever rebuilt it gets other records, and no email leaves from it until they are in the DNS.
+  MailDomain:
+    Type: AWS::SES::EmailIdentity
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      EmailIdentity: !FindInMap [MailDomain, !Ref AWS::Region, Name]
+      ConfigurationSetAttributes:
+        ConfigurationSetName: !Ref SentEmail
+
+  AccountsDomain:
+    Type: AWS::SES::EmailIdentity
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      EmailIdentity: chatnow.help
+      ConfigurationSetAttributes:
+        ConfigurationSetName: !Ref SentEmail
+
 Outputs:
   AccountId:
     Description: For AMAZON_ACCOUNT_ID in Vercel
