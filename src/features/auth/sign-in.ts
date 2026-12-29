@@ -11,7 +11,7 @@ import { isAPIError } from "better-auth/api";
 import type { MainDb, RegionDbs } from "@/db/client";
 import { at } from "@/db/workspace-list";
 import { requestIp, type Auth } from "@/lib/auth";
-import { TOO_MANY_TRIES_CODE, countFailedSignIn, isIpBlocked } from "./ip-limit";
+import { TOO_MANY_TRIES_CODE, failedSignIns } from "./ip-limit";
 import { LOCKED_CODE } from "./lockout";
 import { checkSignUpPassword, rememberBrowser } from "./unfinished-sign-ups";
 
@@ -48,8 +48,8 @@ async function signInUnfinished(
   }
   const { id, region } = held;
   const db = await regionDbs(region);
-  if (ip && (await isIpBlocked(db, ip))) return { ok: false, error: "too-many" };
+  if (ip && (await failedSignIns.isUsedUp(db, ip, new Date()))) return { ok: false, error: "too-many" };
   if (await checkSignUpPassword(db, id, body)) return { ok: true, verified: false, pendingCookie: await rememberBrowser({ db, region }, id) };
-  if (ip) await countFailedSignIn(db, ip);
+  if (ip) await failedSignIns.count(db, ip, new Date());
   return { ok: false, error: "wrong" };
 }
