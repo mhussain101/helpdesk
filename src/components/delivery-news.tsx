@@ -6,7 +6,7 @@
 // What changed also shows in a toast, gone after five seconds: the reply's mark keeps saying it.
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
-import { deliveryToasts, type Deliveries, type DeliveryLook, type DeliveryToast } from "@/features/workspace-mail/delivery-words";
+import { deliveryToasts, type Deliveries, type DeliveryLook, type DeliveryToast } from "@/features/customer-email/delivery-words";
 import { DeliveryIcon } from "./delivery-mark";
 
 const SENDING_MS = 2_000;

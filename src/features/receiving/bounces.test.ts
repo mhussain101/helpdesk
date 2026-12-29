@@ -8,7 +8,7 @@ import { outgoingEmail } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { addCc } from "@/features/tickets/ccs";
 import { addMessage, changeTicket, createTicket, deleteTicket, getTicket, inboxList, restoreTicket, type OpenTicket } from "@/features/tickets/tickets";
-import { claimReplyAgain, emailsUsedToday, sendReceipt, sendReply } from "@/features/workspace-mail/workspace-mail";
+import { claimReplyAgain, emailsUsedToday, sendReceipt, sendReply } from "@/features/customer-email/customer-email";
 import { heldList } from "@/features/held-messages/held-messages";
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
 import type { Mailer } from "@/lib/mailer";

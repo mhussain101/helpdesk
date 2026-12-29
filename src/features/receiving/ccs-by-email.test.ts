@@ -10,7 +10,7 @@ import { heldList, liftSuspension, ticketFromHeldMessage } from "@/features/held
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { addCc, removeCc } from "@/features/tickets/ccs";
 import { addMessage, changeCustomer, changeTicket, getTicket, makeSampleTicket } from "@/features/tickets/tickets";
-import { sendReceipt, sendReply } from "@/features/workspace-mail/workspace-mail";
+import { sendReceipt, sendReply } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Mail, Mailer, Person } from "@/lib/mailer";
 import { memoryRegionDbs } from "@/test/region-dbs";
 import { makeWorkspace } from "@/test/workspaces";

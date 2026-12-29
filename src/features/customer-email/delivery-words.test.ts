@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deliveryDetails, deliveryLook, deliveryToasts, notSentWords, tooFewLeft } from "./delivery-words";
-import type { Delivery } from "./workspace-mail";
+import type { Delivery } from "./customer-email";
 
 const TOM = "tom@example.com";
 const SAM = "sam@example.com";

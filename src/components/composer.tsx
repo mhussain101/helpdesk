@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState, useTransition, type FormEvent } fro
 import { addMessageAction } from "@/features/tickets/actions";
 import { goAsLinks, linksNotice } from "@/features/files/file-rules";
 import { STATUS_LABELS, statusChoices, type TicketStatus } from "@/features/tickets/labels";
-import { tooFewLeft } from "@/features/workspace-mail/delivery-words";
+import { tooFewLeft } from "@/features/customer-email/delivery-words";
 import { AttachButton, AttachedFiles, useAttachments, useFileDrop } from "./attachments";
 import type { ShownCc } from "./cc-chip";
 import { CcRow } from "./cc-row";

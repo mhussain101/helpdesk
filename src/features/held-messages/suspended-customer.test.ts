@@ -9,7 +9,7 @@ import { saveCustomer, suspendCustomer } from "@/features/customers/customers";
 import { receiveEmail } from "@/features/receiving/receiving";
 import { changeTicket, getTicket } from "@/features/tickets/tickets";
 import { asksForPhone, confirmRequest, sendLateConfirmEmails, sendRequest, type RequestDeps, type Submission } from "@/features/web-form/requests";
-import { sendReceipt } from "@/features/workspace-mail/workspace-mail";
+import { sendReceipt } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
 import { memoryRegionDbs } from "@/test/region-dbs";
 import { makeWorkspace } from "@/test/workspaces";

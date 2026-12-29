@@ -8,7 +8,7 @@ import { outgoingEmail, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { heldList } from "@/features/held-messages/held-messages";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
-import { sendReply } from "@/features/workspace-mail/workspace-mail";
+import { sendReply } from "@/features/customer-email/customer-email";
 import { findPublicWorkspace } from "@/features/workspaces/workspaces";
 import { readWebhook } from "@/lib/mail-service";
 import type { Mail } from "@/lib/mailer";

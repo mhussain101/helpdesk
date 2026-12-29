@@ -10,8 +10,8 @@ import type { WorkspaceDb } from "@/db/workspaces";
 import { isId, NAME_MAX, type Customer } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
-import { DAILY_EMAIL_LIMIT } from "@/features/workspace-mail/daily-limit";
-import { detailsAskedAt, recordDetailsEmail, sendDetailsEmail, type MailDeps } from "@/features/workspace-mail/workspace-mail";
+import { DAILY_EMAIL_LIMIT } from "@/features/customer-email/daily-limit";
+import { detailsAskedAt, recordDetailsEmail, sendDetailsEmail, type MailDeps } from "@/features/customer-email/customer-email";
 import { INVALID_PHONE, parsePhone } from "@/lib/phone";
 
 /** How long the link works, and how long until the customer can be asked again. */

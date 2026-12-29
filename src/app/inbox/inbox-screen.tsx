@@ -70,8 +70,8 @@ import {
   type ThreadEntry,
   type ThreadMessage,
 } from "@/features/tickets/tickets";
-import { DAILY_EMAIL_LIMIT } from "@/features/workspace-mail/daily-limit";
-import { emailsUsedToday } from "@/features/workspace-mail/workspace-mail";
+import { DAILY_EMAIL_LIMIT } from "@/features/customer-email/daily-limit";
+import { emailsUsedToday } from "@/features/customer-email/customer-email";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import { isOwner } from "@/features/workspaces/workspaces";
 import { fullPhone } from "@/lib/phone";

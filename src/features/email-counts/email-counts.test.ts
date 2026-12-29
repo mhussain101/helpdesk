@@ -19,7 +19,7 @@ import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { addCc } from "@/features/tickets/ccs";
 import { addMessage, createTicket } from "@/features/tickets/tickets";
 import { sendRequest } from "@/features/web-form/requests";
-import { claimReplyAgain, sendReceipt, sendReply } from "@/features/workspace-mail/workspace-mail";
+import { claimReplyAgain, sendReceipt, sendReply } from "@/features/customer-email/customer-email";
 import { createAuth, type Auth } from "@/lib/auth";
 import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
 import { testFiles } from "@/test/files";

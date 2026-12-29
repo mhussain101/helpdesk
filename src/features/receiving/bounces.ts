@@ -8,7 +8,7 @@ import type { WorkspaceDb } from "@/db/workspaces";
 import { countEmails } from "@/features/email-counts/email-counts";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { reopenUndelivered } from "@/features/tickets/tickets";
-import { isSendingNow, markBounced, markDelivered } from "@/features/workspace-mail/workspace-mail";
+import { isSendingNow, markBounced, markDelivered } from "@/features/customer-email/customer-email";
 import type { DeliveredEmail, UndeliveredEmail } from "@/lib/mailer";
 import { workspaceWithAddress, type ReceivingDeps } from "./receiving";
 

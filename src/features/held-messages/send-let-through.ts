@@ -2,7 +2,7 @@ import "server-only";
 import { after } from "next/server";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
-import { sendReceipt } from "@/features/workspace-mail/workspace-mail";
+import { sendReceipt } from "@/features/customer-email/customer-email";
 import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
 import { createMailer } from "@/lib/mailer";
 import type { LetThrough } from "./held-messages";

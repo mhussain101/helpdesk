@@ -6,7 +6,7 @@ import { createPgliteMainDb, type MainDb } from "@/db/client";
 import { outgoingEmail } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
-import { sendReply, type Delivery } from "@/features/workspace-mail/workspace-mail";
+import { sendReply, type Delivery } from "@/features/customer-email/customer-email";
 import type { Mailer } from "@/lib/mailer";
 import { makeWorkspace } from "@/test/workspaces";
 import { receiveBounce, receiveDelivery } from "./bounces";

@@ -9,7 +9,7 @@ import { liftSuspension } from "@/features/held-messages/held-messages";
 import { suspendCustomer } from "@/features/customers/customers";
 import { addCc } from "@/features/tickets/ccs";
 import { addMessage, createTicket, deleteTicket, getTicket, restoreTicket, workspaceStaff } from "@/features/tickets/tickets";
-import { claimReplyAgain, sendReply, type MailDeps } from "@/features/workspace-mail/workspace-mail";
+import { claimReplyAgain, sendReply, type MailDeps } from "@/features/customer-email/customer-email";
 import { readLocalFile } from "@/lib/local-file-store";
 import type { Mail } from "@/lib/mailer";
 import { bytes, CONTENT, testFiles, upload, type TestFiles } from "@/test/files";

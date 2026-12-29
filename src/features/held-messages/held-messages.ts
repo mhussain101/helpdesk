@@ -14,7 +14,7 @@ import { placeHeldEmail } from "@/features/receiving/receiving";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { askedPage } from "@/features/tickets/inbox-view";
 import { ticketFromRequest } from "@/features/tickets/tickets";
-import { recordAutomaticEmail, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
+import { recordAutomaticEmail, type EmailToSend } from "@/features/customer-email/customer-email";
 import { isOwner } from "@/features/workspaces/workspaces";
 
 const DAY_MS = 24 * 60 * 60 * 1000;

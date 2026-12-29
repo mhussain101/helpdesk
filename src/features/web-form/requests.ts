@@ -20,14 +20,7 @@ import { HELD_FOR_MS } from "@/features/receiving/receiving";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import { emailInput, emailOf, messageInput, subjectInput } from "@/features/tickets/tickets";
-import {
-  claimConfirmEmail,
-  recordAutomaticEmail,
-  sendConfirmEmail,
-  unsentConfirmEmails,
-  type EmailToSend,
-  type MailDeps,
-} from "@/features/workspace-mail/workspace-mail";
+import { claimConfirmEmail, recordAutomaticEmail, sendConfirmEmail, unsentConfirmEmails, type EmailToSend, type MailDeps } from "@/features/customer-email/customer-email";
 import { settingsOf } from "@/features/workspaces/workspaces";
 import { INVALID_PHONE, parsePhone } from "@/lib/phone";
 import type { BotCheck } from "./bot-check";

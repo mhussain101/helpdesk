@@ -3,7 +3,9 @@
 // workspace-settings.ts, each function answers null to anyone but the workspace's owner.
 import { z } from "zod";
 import { settings } from "@/db/workspace-schema";
-import { builtInAddress, defaultSenderName, emailsUsedToday, oneLine, senderNameOf } from "@/features/workspace-mail/workspace-mail";
+import { builtInAddress } from "@/features/customer-email/built-in-address";
+import { defaultSenderName, emailsUsedToday, senderNameOf } from "@/features/customer-email/customer-email";
+import { oneLine } from "@/lib/email-body";
 import { isOwner, settingsOf, type StaffInWorkspace } from "@/features/workspaces/workspaces";
 import type { Asking } from "./workspace-settings";
 

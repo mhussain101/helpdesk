@@ -1,4 +1,4 @@
-// Workspace mail (#142, baseline §1k) against real Postgres: PGlite in memory, with a mail service that records what
+// Customer email (#142, baseline §1k) against real Postgres: PGlite in memory, with a mail service that records what
 // it is given and can be told to fail.
 import { desc, eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,7 +12,7 @@ import { addMessage, changeCustomer, createTicket, deleteTicket, getTicket, make
 import type { Mail } from "@/lib/mailer";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
-import { claimReplyAgain, emailsUsedToday, sendReply, type MailDeps } from "./workspace-mail";
+import { claimReplyAgain, emailsUsedToday, sendReply, type MailDeps } from "./customer-email";
 
 const files = testFiles("w-acme");
 

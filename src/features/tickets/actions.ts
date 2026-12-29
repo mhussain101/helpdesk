@@ -5,7 +5,7 @@ import { after } from "next/server";
 import type { Chosen, FileDeps, FileRefusal, FilesToAttach } from "@/features/files/files";
 import { sendLetThrough } from "@/features/held-messages/send-let-through";
 import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
-import { claimReplyAgain, sendReply, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
+import { claimReplyAgain, sendReply, type EmailToSend } from "@/features/customer-email/customer-email";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
 import { getMainDb } from "@/db/client";

@@ -7,7 +7,7 @@ import { customer, heldMessage, outgoingEmail, ticket } from "@/db/workspace-sch
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
 import { deleteTicket, getTicket } from "@/features/tickets/tickets";
 import { confirmRequest, sendRequest, type RequestDeps, type Submission } from "@/features/web-form/requests";
-import { sendReceipt } from "@/features/workspace-mail/workspace-mail";
+import { sendReceipt } from "@/features/customer-email/customer-email";
 import type { Mail } from "@/lib/mailer";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";

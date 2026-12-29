@@ -7,7 +7,7 @@ import { workspaceList } from "@/db/main-schema";
 import { settings } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { helpdeskAt } from "@/features/tenancy/old-subdomains";
-import type { MailingWorkspace } from "@/features/workspace-mail/workspace-mail";
+import type { MailingWorkspace } from "@/features/customer-email/customer-email";
 
 export type WorkspaceSettingsRow = Omit<typeof settings.$inferSelect, "one">;
 

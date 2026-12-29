@@ -8,7 +8,7 @@ import { customer, heldMessage, outgoingEmail, settings, ticket, ticketEvent } f
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { addCustomer } from "@/features/customers/customers";
 import { addMessage, changeCustomer, eraseDeletedTickets, deleteTicket, getTicket, sampleToReply } from "@/features/tickets/tickets";
-import { emailsUsedToday, sendReceipt } from "@/features/workspace-mail/workspace-mail";
+import { emailsUsedToday, sendReceipt } from "@/features/customer-email/customer-email";
 import type { Mail } from "@/lib/mailer";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";

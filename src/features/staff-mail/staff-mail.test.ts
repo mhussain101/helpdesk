@@ -13,7 +13,7 @@ import { receiveEmail } from "@/features/receiving/receiving";
 import { addCc } from "@/features/tickets/ccs";
 import { addMessage, changeTicket, createTicket, deleteTicket } from "@/features/tickets/tickets";
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
-import { emailsUsedToday, sendReply } from "@/features/workspace-mail/workspace-mail";
+import { emailsUsedToday, sendReply } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
 import { memoryRegionDbs } from "@/test/region-dbs";
 import { makeWorkspace } from "@/test/workspaces";

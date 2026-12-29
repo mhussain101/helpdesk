@@ -1,7 +1,7 @@
 // What the screen says became of a public reply's email (#250, docs/DESIGN.md "Emailing a reply"): the mark by its time,
-// the mark's details, the line under one that wasn't sent, and the toasts. Without workspace-mail.ts, as it runs in the browser.
+// the mark's details, the line under one that wasn't sent, and the toasts. Without customer-email.ts, as it runs in the browser.
 import { DAILY_EMAIL_LIMIT } from "./daily-limit";
-import type { Delivery } from "./workspace-mail";
+import type { Delivery } from "./customer-email";
 
 /** How the mark, or one line of its details, is drawn. */
 export type DeliveryLook = "sending" | "emailed" | "delivered" | "failed" | "not_emailed";

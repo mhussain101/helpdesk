@@ -10,7 +10,9 @@ import { customerName } from "@/features/customers/customers";
 import { countStaffEmail } from "@/features/email-counts/staff-emails";
 import { filesLine } from "@/features/files/file-rules";
 import { workspaceLink } from "@/features/tenancy/links";
-import { emailBody, handOver, oneLine, type MailDeps, type Part } from "@/features/workspace-mail/workspace-mail";
+import { type MailDeps } from "@/features/customer-email/customer-email";
+import { emailBody, oneLine, type Part } from "@/lib/email-body";
+import { handOver } from "@/lib/hand-over";
 
 /** Something that happened on a ticket that staff may want to know. by: the staff member who did it, who isn't told, or null. */
 export type TicketNews = { ticketId: string } & (

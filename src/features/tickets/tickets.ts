@@ -30,7 +30,8 @@ import { attachFiles, deleteFilesOf, filesOn, recordFiles, type FileDeps, type F
 import { STORAGE_FULL } from "@/features/files/file-rules";
 import { whatFits } from "@/features/files/storage";
 import { isOwnAddress, isStaffAddress, supportAddressesOf } from "@/features/receiving/own-addresses";
-import { recordReplyEmail, replyDeliveries, ticketCcs, type Cc, type Delivery, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
+import { ticketCcs, type Cc } from "./ccs";
+import { recordReplyEmail, replyDeliveries, type Delivery, type EmailToSend } from "@/features/customer-email/customer-email";
 import { askedPage, inboxView, type InboxSort, type TicketsView } from "./inbox-view";
 import { statusChoices, type TicketPriority, type TicketStatus } from "./labels";
 

@@ -10,7 +10,7 @@ import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type Workspac
 import { openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { receiveEmail } from "@/features/receiving/receiving";
 import { addMessage, createTicket, getTicket, workspaceStaff } from "@/features/tickets/tickets";
-import { sendReply, type MailDeps } from "@/features/workspace-mail/workspace-mail";
+import { sendReply, type MailDeps } from "@/features/customer-email/customer-email";
 import type { Mail } from "@/lib/mailer";
 import { bytes, CONTENT, realHeic, testFiles, upload } from "@/test/files";
 import { memoryRegionDbs } from "@/test/region-dbs";

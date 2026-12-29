@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { searchText } from "@/features/search/search-text";
 import { sendNewsAfterwards } from "@/features/staff-mail/send-afterwards";
 import { askedPage, inboxHref, inboxView } from "@/features/tickets/inbox-view";
-import { sendReceipt } from "@/features/workspace-mail/workspace-mail";
+import { sendReceipt } from "@/features/customer-email/customer-email";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import { createFileStore } from "@/lib/file-store";
 import { createMailer } from "@/lib/mailer";

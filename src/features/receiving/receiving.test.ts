@@ -19,7 +19,7 @@ import {
   inboxList,
   type OpenTicket,
 } from "@/features/tickets/tickets";
-import { sendReceipt, sendReply } from "@/features/workspace-mail/workspace-mail";
+import { sendReceipt, sendReply } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
 import { memoryRegionDbs } from "@/test/region-dbs";
 import { makeWorkspace } from "@/test/workspaces";

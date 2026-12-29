@@ -9,7 +9,7 @@ import { addSupportAddress, sendForwardingTest, supportAddresses } from "@/featu
 import { memoryRegionDbs } from "@/test/region-dbs";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
-import { sendReply } from "@/features/workspace-mail/workspace-mail";
+import { sendReply } from "@/features/customer-email/customer-email";
 import { createMailer } from "@/lib/mailer";
 import { POST as webhook } from "@/app/api/email/webhook/route";
 import { GET as testPage, POST as testSend } from "@/app/test-email/route";

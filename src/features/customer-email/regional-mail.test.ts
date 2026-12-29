@@ -17,7 +17,7 @@ import type { Mail, Mailer } from "@/lib/mailer";
 import { memoryRegionDbs } from "@/test/region-dbs";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
-import { claimReplyAgain, sendReceipt, sendReply } from "./workspace-mail";
+import { claimReplyAgain, sendReceipt, sendReply } from "./customer-email";
 
 /** Asked only about a forwarding test (#203), of which there are none here. */
 const regionDbs = memoryRegionDbs();

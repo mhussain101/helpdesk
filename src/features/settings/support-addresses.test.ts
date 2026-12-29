@@ -11,7 +11,7 @@ import { ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { receiveEmail } from "@/features/receiving/receiving";
 import { addCc, removeCc } from "@/features/tickets/ccs";
 import { getTicket } from "@/features/tickets/tickets";
-import { emailsUsedToday } from "@/features/workspace-mail/workspace-mail";
+import { emailsUsedToday } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
 import { testFiles } from "@/test/files";
 import { memoryRegionDbs } from "@/test/region-dbs";
