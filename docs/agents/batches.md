@@ -19,16 +19,19 @@ work either way. Only the owner changes it: `gh variable set AUTO_MERGE --body o
 ## Review it first
 
 The last step of every ticket, before its PR is opened, because a low-risk PR can merge soon after. GitHub's own review of the PR
-still follows: it looks for bugs, this one also checks the work against the ticket.
+still follows: it looks for bugs, security and broken rules, and this one checks the work against the ticket and our standards.
 
-1. Commit, `git fetch origin <batch>`, then run the skill `mattpocock-skills:code-review` with `origin/<batch>` as its fixed point.
-2. Its spec is the ticket's issue. Its standards are `CLAUDE.md`, the area's file in `docs/requirements/`, `docs/DESIGN.md` for a
+1. Commit first, as it only sees committed work. `git fetch origin <batch>`, then run the skill `mattpocock-skills:code-review` with `origin/<batch>` as its fixed point.
+2. Its spec is the ticket's issue; with no ticket, what the owner asked for. Its standards are `CLAUDE.md`, the area's file in `docs/requirements/`, `docs/DESIGN.md` for a
    screen, and the ADRs that apply.
 3. Fix broken rules and anything the ticket asked for that is missing or wrong, and take out what it didn't ask for. Code smells are
    suggestions: fix one only if it is in this ticket's code and makes it simpler.
 4. If you changed anything, run `npm run check` and commit. Review again only if the fix was large.
-5. Say in the PR, under "Review", what it found and what you left, with the reason. If the skill isn't there, as in `@claude` on
-   GitHub, say that it wasn't run.
+5. Say in the PR, under "Review", what it found, what you fixed, and what you left and why. Never write "fixed #2" or "closes #2"
+   there for a finding: GitHub and the batch automation read that as closing issue 2.
+
+Where the skill isn't installed, as for `@claude` on GitHub, make the same two checks yourself, against the ticket and against the
+standards in step 2, and say so under "Review".
 
 ## Your ticket PR
 

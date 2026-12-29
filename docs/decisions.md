@@ -30,3 +30,4 @@ Newest last. Numbers are never reused.
 | 22 | 29 Dec 2026 | #204 | The gaps in Google's code, "482 913 075", are only drawn: copied, it is "482913075" | Real spaces, which Gmail's field might refuse | `email-setup.md`, `DESIGN.md`, #204 |
 | 23 | 29 Dec 2026 | #204 | The Email page looks again each time its tab comes back, so the code is there when the owner returns from Gmail | Showing it only after a reload | `email-setup.md`, `DESIGN.md`, #204 |
 | 24 | 29 Dec 2026 | #204 | An email from Google's address without a code or a link to Gmail, as when Google changes its wording, is handled like any email | Dropping it, so the owner would never see the code | `email-setup.md`, #204 |
+| 25 | 29 Dec 2026 | Review before the PR | The review against the ticket runs before the PR is opened, and code smells are only suggestions | After the PR is opened, when a low-risk one could already have merged | ADR 0013, `batches.md` |
