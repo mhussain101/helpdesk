@@ -9,7 +9,7 @@ import { customerName, isId } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
 import { isOwnAddress, isStaffAddress, supportAddressesOf } from "@/features/receiving/own-addresses";
 import type { Person } from "@/lib/mailer";
-import { keptOffCcs, openForChange, REFUSED, type MadeChange } from "./ticket-change";
+import { keptOffCcs, openForChange, REFUSED, type MadeTicket } from "./ticket-change";
 import { canHaveCcs, customerFor, customerWithEmail, emailInput, emailOf, fillName } from "./tickets";
 
 /** 400: a ticket that can't have CCs. 404: no such ticket here. 410: it is deleted. */
@@ -95,7 +95,7 @@ export async function removeCc(db: WorkspaceDb, by: { staffId: string }, id: str
  * ticket. sender: the address (in lower case) of the customer who wrote. copied: without the helpdesk's built-in addresses; its support addresses (#203) are left out here. at: the change that added
  * their message, or made its ticket, in this transaction, so the ticket is locked already; the lines are at its time.
  */
-export async function copyIn(tx: Pick<WorkspaceDb, "select" | "insert" | "update" | "$count">, ticketId: string, at: MadeChange, sender: string, copied: Person[]): Promise<void> {
+export async function copyIn(tx: Pick<WorkspaceDb, "select" | "insert" | "update" | "$count">, ticketId: string, at: MadeTicket, sender: string, copied: Person[]): Promise<void> {
   if (copied.length === 0) return;
   const [current] = await tx.select().from(ticket).where(eq(ticket.id, ticketId));
   const [theirs] = await tx.select({ id: customer.id, email: customer.email }).from(customer).where(eq(customer.id, current.customerId));

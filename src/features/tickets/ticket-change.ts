@@ -48,12 +48,15 @@ type Line = ChangeLine | DeletionLine;
 export type HistoryLine = Line & { id: string; at: Date };
 
 /** A change that has been made: what goes with it is written at its time. */
-export type MadeChange = {
+export type MadeChange<L extends ChangeLine = ChangeLine> = {
   /** The ticket's updated time, for a message written with the change. */
   time: SQL;
   /** Writes these history lines, in this order, at that time. */
-  line: (...lines: ChangeLine[]) => Promise<void>;
+  line: (...lines: L[]) => Promise<void>;
 };
+
+/** The same for a ticket that has just been made: only the lines that can be written with a new ticket or a customer's message. */
+export type MadeTicket = MadeChange<Extract<ChangeLine, { kind: "created" | "let_through" | "in_reply_to" | "copied_in" | "cc_left_out" }>>;
 
 /** A ticket locked for a change. Nothing is written, and its updated time stays, until `change`. */
 export type OpenForChange = {
@@ -89,7 +92,7 @@ export const REFUSED = {
 } as const;
 
 /** A ticket this transaction has just made, for the lines written then: at its created time, which is its first updated time. */
-export const justMade = (tx: Tx, id: string): MadeChange => madeChange(tx, id);
+export const justMade = (tx: Tx, id: string): MadeTicket => madeChange(tx, id);
 
 function madeChange(tx: Tx, id: string): MadeChange {
   // Read in the database, as a Date would lose the microseconds.

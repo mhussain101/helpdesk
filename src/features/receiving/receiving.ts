@@ -20,7 +20,7 @@ import { receiveForwardingTest, receiveGoogleConfirmation } from "@/features/set
 import { whatFits } from "@/features/files/storage";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { copyIn } from "@/features/tickets/ccs";
-import type { MadeChange } from "@/features/tickets/ticket-change";
+import type { MadeTicket } from "@/features/tickets/ticket-change";
 import { addCustomerReply, answeredTicket, emailOf, fillName, SUBJECT_MAX, ticketFromEmail, type Answering } from "@/features/tickets/tickets";
 import { builtInAddress } from "@/features/customer-email/built-in-address";
 import { recordReceipt, type CustomerEmail } from "@/features/customer-email/customer-email";
@@ -233,7 +233,7 @@ async function hold(tx: Tx, email: Arrived, from: Sender, reason: EmailHeldReaso
 }
 
 /** messageId: the message it became there. at: the change that added it, or made the ticket. */
-type Placed = { id: string; number: number; messageId: string; at: MadeChange; joined: boolean; news: TicketNews };
+type Placed = { id: string; number: number; messageId: string; at: MadeTicket; joined: boolean; news: TicketNews };
 
 /** The email's own ticket: the one it answers, which it joins, or a new one, with the people it copies in as CCs (#193). madeBy: who let it through from the Held list. */
 async function place(tx: Tx, email: HeldEmail, from: Sender, now: Date, madeBy: string | null = null): Promise<Placed> {

@@ -32,7 +32,7 @@ import { ticketCcs, type Cc } from "./ccs";
 import { recordReply, replyDeliveries, type CustomerEmail, type Delivery } from "@/features/customer-email/customer-email";
 import { askedPage, inboxView, type InboxSort, type TicketsView } from "./inbox-view";
 import { statusChoices, type TicketPriority, type TicketStatus } from "./labels";
-import { deletedAsSpam, justMade, openForChange, REFUSED, ticketHistory, writeDeletion, type By, type HeaderField, type HistoryLine, type MadeChange, type TicketField } from "./ticket-change";
+import { deletedAsSpam, justMade, openForChange, REFUSED, ticketHistory, writeDeletion, type By, type HeaderField, type HistoryLine, type MadeChange, type MadeTicket, type TicketField } from "./ticket-change";
 
 export type { HeaderField };
 
@@ -188,7 +188,7 @@ async function insertTicket(
   values: Pick<typeof ticket.$inferSelect, "subject" | "priority" | "customerId" | "assigneeId" | "createdBy" | "source"> & { id?: string },
   body: string,
   from: { mailMessageId: string; writtenTo: string | null } | null = null,
-): Promise<{ id: string; number: number; messageId: string; at: MadeChange }> {
+): Promise<{ id: string; number: number; messageId: string; at: MadeTicket }> {
   // The next number: the counter's row stays locked until this transaction ends, so numbers are gapless.
   const [{ number }] = await tx
     .insert(ticketCounter)
@@ -241,7 +241,7 @@ export async function ticketFromEmail(
   email: { address: string; name: string; subject: string; body: string; mailMessageId: string; writtenTo: string | null },
   inReplyTo: number | null = null,
   madeBy: string | null = null,
-): Promise<{ id: string; number: number; messageId: string; at: MadeChange }> {
+): Promise<{ id: string; number: number; messageId: string; at: MadeTicket }> {
   const customerId = await customerFor(tx, email.address, email.name);
   const made = await insertTicket(
     tx,
@@ -870,7 +870,7 @@ export function ticketFiles(open: Pick<OpenTicket, "customer" | "thread">, autho
     .flatMap((entry) => entry.files.map((file) => ({ ...file, from: messageSender(entry, customerName(open.customer), authors), at: entry.at })));
 }
 
-/** The IDs of the customers a history line names. */
+/** The IDs of the customers a history line names. Each kind is listed, so that a new one must say whether it names any. */
 function customersIn(line: HistoryLine): string[] {
   const by = "by" in line && line.by && "customerId" in line.by ? [line.by.customerId] : [];
   switch (line.kind) {
@@ -881,7 +881,14 @@ function customersIn(line: HistoryLine): string[] {
       return [...by, line.cc];
     case "copied_in":
       return [...by, ...line.ccs];
-    default:
+    case "created":
+    case "let_through":
+    case "in_reply_to":
+    case "undelivered":
+    case "cc_left_out":
+    case "deleted":
+    case "marked_as_spam":
+    case "restored":
       return by;
   }
 }
