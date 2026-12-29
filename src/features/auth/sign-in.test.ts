@@ -6,13 +6,13 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteMainDb, type MainDb, type RegionDbs } from "@/db/client";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
+import type { MainDb, RegionDbs } from "@/db/client";
+import type { WorkspaceDirectory } from "@/db/workspaces";
 import { type Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
+import { testDatabases } from "@/test/databases";
 import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
-import { memoryRegionDbs } from "@/test/region-dbs";
 import { requestPasswordReset } from "./password-reset";
 import { signIn } from "./sign-in";
 import { recentSignIns } from "./sign-in-audit";
@@ -36,11 +36,9 @@ const MINUTE = 60 * 1000;
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
-  regionDbs = memoryRegionDbs();
-  main = await createPgliteMainDb("memory://");
+  ({ main, regionDbs, workspaces } = await testDatabases());
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
-  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
 });
 afterEach(() => vi.useRealTimers());
 

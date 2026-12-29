@@ -2,23 +2,23 @@
 // service that takes every email and gives each its own ID.
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "@/db/client";
+import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { outgoingEmail } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { addCc } from "@/features/tickets/ccs";
 import { addMessage, changeTicket, createTicket, deleteTicket, getTicket, inboxList, restoreTicket, type OpenTicket } from "@/features/tickets/tickets";
 import { heldList } from "@/features/held-messages/held-messages";
 import { reopenItsTicket } from "@/features/receiving/bounces";
 import { receiveEmail } from "@/features/receiving/receiving";
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
-import { memoryRegionDbs } from "@/test/region-dbs";
 import { testSender, type TestSender } from "@/test/customer-emails";
+import { testDatabases } from "@/test/databases";
 import { makeWorkspace, moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { emailsToday, lastSentReply, recordAgain, recordOutcome, send } from "./customer-email";
 
 /** Asked only about a forwarding test (#203), of which there are none here. */
-const regionDbs = memoryRegionDbs();
+let regionDbs: RegionDbs;
 
 const files = testFiles("w-acme");
 
@@ -32,9 +32,9 @@ let by: TestSender;
 const lastId = () => `service-${by.mails.length}`;
 
 beforeAll(async () => {
-  regionDb = await createPgliteDb("memory://");
-  main = await createPgliteMainDb("memory://");
-  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  const dbs = await testDatabases();
+  ({ main, regionDbs, workspaces } = dbs);
+  regionDb = await dbs.regionDbs("eu");
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
   bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-bo", name: "Bo Lt", email: "bo@example.com" }]);
 });

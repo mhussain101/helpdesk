@@ -1,19 +1,19 @@
 // Changing the subdomain (#152, baseline §1g, §1k) against a real Postgres (PGlite, in memory), with real sign-ups,
 // passwords and sessions, a mail service that records what it is given, and a fake clock.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteMainDb, type MainDb, type RegionDbs } from "@/db/client";
+import type { MainDb, RegionDbs } from "@/db/client";
 import { account, user } from "@/db/workspace-schema";
 import * as list from "@/db/workspace-list";
 import { runDailyCleanup } from "@/features/auth/daily-cleanup";
 import { signIn } from "@/features/auth/sign-in";
 import { recentSignIns } from "@/features/auth/sign-in-audit";
 import { signUpOwner } from "@/features/auth/sign-up";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
+import type { WorkspaceDirectory } from "@/db/workspaces";
 import { findWorkspace } from "@/features/workspaces/workspaces";
 import { type Auth } from "@/lib/auth";
 import type { Mail, Mailer } from "@/lib/mailer";
+import { testDatabases } from "@/test/databases";
 import { verifiedOwner } from "@/test/workspaces";
-import { memoryRegionDbs } from "@/test/region-dbs";
 import { testFileStore } from "@/test/files";
 import { changeSubdomain, newSubdomainError, sendSubdomainChanged, subdomainChangeableOn, type ChangeSubdomainInput } from "./change-subdomain";
 
@@ -63,9 +63,7 @@ async function addSam() {
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
   mails = [];
-  regionDbs = memoryRegionDbs();
-  main = await createPgliteMainDb("memory://");
-  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  ({ main, regionDbs, workspaces } = await testDatabases());
   const acme = await owner("priya@example.com", "Acme", "acme");
   auth = acme.auth;
   priya = acme.asking;

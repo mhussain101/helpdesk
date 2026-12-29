@@ -2,9 +2,9 @@
 // workspace, a mail service that records what it is given, and MAIL_SERVICE as each environment sets it.
 import { sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "@/db/client";
+import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { outgoingEmail, user } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
+import type { WorkspaceDirectory } from "@/db/workspaces";
 import { receiveEmail } from "@/features/receiving/receiving";
 import { sendSubdomainChanged } from "@/features/settings/change-subdomain";
 import { emailSettings } from "@/features/settings/email-settings";
@@ -12,14 +12,14 @@ import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
 import { confirmRequest, sendLateConfirmEmails, sendRequest } from "@/features/web-form/requests";
 import { findPublicWorkspace, openStaffWorkspace, type PublicWorkspace } from "@/features/workspaces/workspaces";
-import { memoryRegionDbs } from "@/test/region-dbs";
 import { testSender, type TestSender } from "@/test/customer-emails";
+import { testDatabases } from "@/test/databases";
 import { makeWorkspace, moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { recordAgain, send } from "./customer-email";
 
 /** Asked only about a forwarding test (#203), of which there are none here. */
-const regionDbs = memoryRegionDbs();
+let regionDbs: RegionDbs;
 
 const files = testFiles("w-acme");
 
@@ -29,9 +29,9 @@ let workspaces: WorkspaceDirectory;
 let mail: TestSender;
 
 beforeAll(async () => {
-  main = await createPgliteMainDb("memory://");
-  regionDb = await createPgliteDb("memory://");
-  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer(), uk: memoryServer() } });
+  const dbs = await testDatabases({ regions: ["eu", "uk"] });
+  ({ main, regionDbs, workspaces } = dbs);
+  regionDb = await dbs.regionDbs("eu");
   for (const [slug, name, dataRegion] of [["acme", "Acme", "uk"], ["bolt", "Bolt", "eu"]]) {
     const staff = { id: `u-${slug}`, name: "Priya Shah", firstName: "Priya", surname: "Shah", email: `priya@${slug}.example`, ticketEmails: true };
     await makeWorkspace({ main, workspaces }, { id: `w-${slug}`, name, slug, dataRegion }, [staff]);

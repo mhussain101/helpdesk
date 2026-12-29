@@ -2,11 +2,10 @@
 // on previews. Their handlers are called directly with a Request, on a real Postgres (PGlite, in memory).
 import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
+import type { MainDb, RegionDbs } from "@/db/client";
 import { emailCount, heldMessage, message, outgoingEmail, supportAddress, ticket, user } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import type { WorkspaceDb } from "@/db/workspaces";
 import { addSupportAddress, sendForwardingTest, supportAddresses } from "@/features/settings/support-addresses";
-import { memoryRegionDbs } from "@/test/region-dbs";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
 import { send as sendEmail } from "@/features/customer-email/customer-email";
@@ -14,6 +13,7 @@ import { createMailer } from "@/lib/mailer";
 import { POST as webhook } from "@/app/api/email/webhook/route";
 import { GET as testPage, POST as testSend } from "@/app/test-email/route";
 import { testSender } from "@/test/customer-emails";
+import { testDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 
 vi.mock("server-only", () => ({}));
@@ -25,8 +25,8 @@ vi.mock("next/server", async (original) => ({
   connection: async () => {},
 }));
 
-const app = globalThis as unknown as { helpdeskMainDb?: Promise<MainDb>; helpdeskRegionDbs?: Map<string, Promise<RegionDb>>; helpdeskWorkspaces?: Promise<WorkspaceDirectory> };
 let acme: WorkspaceDb;
+let main: MainDb;
 let regionDbs: RegionDbs;
 
 const SECRET = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
@@ -41,15 +41,10 @@ beforeEach(async () => {
   serviceIsDown = false;
   taken = [];
   headers = { from: "Tom Baker <tom@example.com>" };
-  const main = await createPgliteMainDb("memory://");
-  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
-  app.helpdeskMainDb = Promise.resolve(main);
-  regionDbs = memoryRegionDbs();
-  // Ready before the test, which may use neither, as they are closed after it.
-  await Promise.all([regionDbs("eu"), regionDbs("uk")]);
-  app.helpdeskRegionDbs = new Map(["eu", "uk"].map((code) => [code, regionDbs(code)]));
-  app.helpdeskWorkspaces = Promise.resolve(workspaces);
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
+  const dbs = await testDatabases();
+  await dbs.asTheApps();
+  ({ main, regionDbs } = dbs);
+  acme = await makeWorkspace(dbs, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
   vi.stubEnv("RESEND_WEBHOOK_SECRET", SECRET);
   vi.stubEnv("RESEND_API_KEY", "re_key");
   vi.stubEnv("EMAIL_FROM", "ChatNow <accounts@chatnow.help>");
@@ -68,9 +63,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  delete app.helpdeskMainDb;
-  delete app.helpdeskRegionDbs;
-  delete app.helpdeskWorkspaces;
 });
 
 const priya = { staffId: "u-priya", staff: [{ id: "u-priya", name: "Priya Shah" }] };
@@ -152,7 +144,7 @@ describe("the webhook", () => {
   it("counts an email to staff that couldn't be delivered, once (#287)", async () => {
     await acme.update(user).set({ ticketEmails: true });
     const id = await repliedTicket({ sent: false });
-    await sendTicketNews({ main: await app.helpdeskMainDb!, regionDbs, db: acme, workspace: { id: "w-acme", region: "eu" }, mailer: createMailer() }, { kind: "new_ticket", ticketId: id, by: null });
+    await sendTicketNews({ main, regionDbs, db: acme, workspace: { id: "w-acme", region: "eu" }, mailer: createMailer() }, { kind: "new_ticket", ticketId: id, by: null });
     const event = { type: "email.bounced", data: { email_id: "sent-1", from: "ChatNow <accounts@chatnow.help>", to: ["priya@example.com"] } };
     expect((await call(event)).status).toBe(200);
     expect((await call(event)).status).toBe(200);
@@ -349,7 +341,6 @@ describe("the test page", () => {
     const priyas = () => ({ staff: { role: "owner" }, workspace: { id: "w-acme", slug: "acme", region: "eu" }, db: acme });
     beforeEach(async () => {
       vi.stubEnv("BETTER_AUTH_SECRET", "a-secret-for-this-test");
-      const main = await (globalThis as unknown as { helpdeskMainDb: Promise<MainDb> }).helpdeskMainDb;
       await addSupportAddress({ main, regionDbs }, priyas(), "support@acme.com");
       const [{ id }] = (await supportAddresses(priyas()))!;
       await sendForwardingTest({ regionDbs, mailer: { send: async () => ({ id: null }) } }, priyas(), id);

@@ -2,13 +2,14 @@
 // holds them, with a mail service that records what it is given.
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "@/db/client";
+import type { RegionDb } from "@/db/client";
 import { customer, heldMessage, outgoingEmail, ticket } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
+import type { WorkspaceDb } from "@/db/workspaces";
 import { deleteTicket, getTicket } from "@/features/tickets/tickets";
 import { confirmRequest, sendRequest, type RequestDeps, type Submission } from "@/features/web-form/requests";
 import { send } from "@/features/customer-email/customer-email";
 import { testSender, type TestSender } from "@/test/customer-emails";
+import { testDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { deleteExpiredHeldMessages, deleteHeldMessage, heldList, openHeldMessage, ticketFromHeldMessage } from "./held-messages";
@@ -24,18 +25,16 @@ const priya = { staffId: "u-priya", role: "owner" };
 const agent = { staffId: "u-sam", role: "member" };
 
 let regionDb: RegionDb;
-let main: MainDb;
 let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
 let by: TestSender;
 let deps: RequestDeps;
 
 beforeAll(async () => {
-  regionDb = await createPgliteDb("memory://");
-  main = await createPgliteMainDb("memory://");
-  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" });
-  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
+  const dbs = await testDatabases();
+  regionDb = await dbs.regionDbs("eu");
+  acme = await makeWorkspace(dbs, { id: "w-acme", name: "Acme", slug: "acme" });
+  bolt = await makeWorkspace(dbs, { id: "w-bolt", name: "Bolt", slug: "bolt" });
 });
 
 beforeEach(async () => {

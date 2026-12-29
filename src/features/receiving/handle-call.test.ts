@@ -2,10 +2,10 @@
 // come to the same. Against real Postgres (PGlite in memory); Amazon is stood in for (src/test/amazon.ts).
 import { sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { createPgliteMainDb, type MainDb } from "@/db/client";
+import type { MainDb, RegionDbs } from "@/db/client";
 import { unfinishedSignUp } from "@/db/schema";
 import { outgoingEmail } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { signUpOwner } from "@/features/auth/sign-up";
 import { send } from "@/features/customer-email/customer-email";
 import { addCc } from "@/features/tickets/ccs";
@@ -14,8 +14,8 @@ import { readWebhook, type WebhookCall } from "@/lib/mail-service";
 import { REGIONS } from "@/lib/regions";
 import { amazonCall, amazonNetwork, bounced, bounceTopicIn, delivered } from "@/test/amazon";
 import { testSender } from "@/test/customer-emails";
+import { testDatabases } from "@/test/databases";
 import { testFileStore } from "@/test/files";
-import { memoryRegionDbs } from "@/test/region-dbs";
 import { makeWorkspace, moveTo } from "@/test/workspaces";
 import { handleCall } from "./handle-call";
 import { bouncedReply, bouncedSignUps, deliveredReply } from "./test-notices";
@@ -23,7 +23,7 @@ import { bouncedReply, bouncedSignUps, deliveredReply } from "./test-notices";
 const ID = "0107018dc83ba7e0-7b3149d7-3616-49c2-92b6-00e7d574f567-000000";
 const ACME = "acme@uk.mail.chatnow.help";
 const priya = { staffId: "u-priya", staff: [{ id: "u-priya", name: "Priya Shah" }] };
-const regionDbs = memoryRegionDbs();
+let regionDbs: RegionDbs;
 
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
@@ -33,9 +33,8 @@ const deps = () => ({ main, workspaces, regionDbs, store: testFileStore() });
 beforeEach(() => void vi.stubEnv("MAIL_SERVICE", "amazon"));
 afterEach(() => vi.unstubAllEnvs());
 beforeAll(async () => {
-  main = await createPgliteMainDb("memory://");
+  ({ main, regionDbs, workspaces } = await testDatabases({ regions: ["uk"] }));
   await Promise.all(REGIONS.map(({ code }) => regionDbs(code)));
-  workspaces = createWorkspaceDirectory({ main, servers: { uk: memoryServer() } });
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme", dataRegion: "uk" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
 });
 

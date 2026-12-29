@@ -8,14 +8,14 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SignUpForm } from "@/app/sign-up/sign-up-form";
-import { createPgliteMainDb, getRegionDb } from "@/db/client";
+import { getRegionDb } from "@/db/client";
 import * as list from "@/db/workspace-list";
 import { unfinishedSignUp } from "@/db/schema";
-import { createWorkspaceDirectory, serversFromEnv } from "@/db/workspaces";
+import { serversFromEnv } from "@/db/workspaces";
 import { signUpOwner } from "@/features/auth/sign-up";
 import { verifyLink } from "@/features/auth/verification";
 import { readCapturedEmails } from "./captured-emails";
-import { memoryRegionDbs } from "@/test/region-dbs";
+import { testDatabases } from "@/test/databases";
 import { linkIn } from "@/test/workspaces";
 import { fileMailer } from "./mailer";
 import { isRegion, REGIONS, regionLabel, suggestedRegion, type Region } from "./regions";
@@ -99,10 +99,8 @@ describe("a third region added to the list", () => {
 
     const cwd = mkdtempSync(path.join(tmpdir(), "regions-"));
     const emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
-    const regionDbs = memoryRegionDbs();
-    const main = await createPgliteMainDb("memory://");
+    const { main, regionDbs, workspaces } = await testDatabases({ servers: serversFromEnv({}, cwd) });
     const mailer = fileMailer(emailDir);
-    const workspaces = createWorkspaceDirectory({ main, servers: serversFromEnv({}, cwd) });
     const result = await signUpOwner(
       { regionDbs, main, mailer },
       { email: "sam@example.com", password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "America/New_York", dataRegion: "us" },

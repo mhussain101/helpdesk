@@ -4,32 +4,22 @@ import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as webhook } from "@/app/api/email/webhook/route";
 import { POST as testSend } from "@/app/test-email/route";
-import { createPgliteMainDb, type MainDb, type RegionDbs } from "@/db/client";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { amazonCall, amazonEnv, amazonNetwork, bounced, bounceTopicIn } from "@/test/amazon";
-import { memoryRegionDbs } from "@/test/region-dbs";
+import { testDatabases } from "@/test/databases";
 import { signUpOwner } from "./sign-up";
 import { findSignUp } from "./unfinished-sign-ups";
 
-const regions = vi.hoisted(() => ({ dbs: null as unknown }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: () => {}, connection: async () => {} }));
-vi.mock("@/db/client", async (original) => ({
-  ...(await original<typeof import("@/db/client")>()),
-  getRegionDb: (region: string) => (regions.dbs as RegionDbs)(region),
-}));
 
-const app = globalThis as unknown as { helpdeskMainDb?: Promise<MainDb>; helpdeskWorkspaces?: Promise<WorkspaceDirectory> };
 const SECRET = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
 const email = "priya@example.com";
 let isBounced: () => Promise<boolean>;
 
 beforeEach(async () => {
-  const main = await createPgliteMainDb("memory://");
-  app.helpdeskMainDb = Promise.resolve(main);
-  app.helpdeskWorkspaces = Promise.resolve(createWorkspaceDirectory({ main, servers: { eu: memoryServer(), uk: memoryServer() } }));
-  const regionDbs = memoryRegionDbs();
-  regions.dbs = regionDbs;
+  const dbs = await testDatabases({ regions: ["eu", "uk"] });
+  await dbs.asTheApps();
+  const { main, regionDbs } = dbs;
   vi.stubEnv("RESEND_WEBHOOK_SECRET", SECRET);
   const result = await signUpOwner(
     { regionDbs, main, mailer: { send: async () => ({ id: "sent-1" }) } },

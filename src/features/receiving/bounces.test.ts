@@ -2,10 +2,10 @@
 // a customer's email and its ticket is in ../customer-email/bounces.test.ts, a sign-up's in ../auth/bounced-email.test.ts.
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createPgliteMainDb, type MainDb } from "@/db/client";
+import type { MainDb, RegionDbs } from "@/db/client";
 import { sentStaffEmail, unfinishedSignUp } from "@/db/schema";
 import { emailCount } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { signUpOwner } from "@/features/auth/sign-up";
 import { send } from "@/features/customer-email/customer-email";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
@@ -13,11 +13,11 @@ import { addCc } from "@/features/tickets/ccs";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
 import { REGIONS } from "@/lib/regions";
 import { testSender, type TestSender } from "@/test/customer-emails";
-import { memoryRegionDbs } from "@/test/region-dbs";
+import { testDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { handleCall } from "./handle-call";
 
-const regionDbs = memoryRegionDbs();
+let regionDbs: RegionDbs;
 const from = "acme@mail.chatnow.help";
 const priya = { staffId: "u-priya", staff: [{ id: "u-priya", name: "Priya Shah" }] };
 
@@ -27,9 +27,8 @@ let acme: WorkspaceDb;
 let by: TestSender;
 
 beforeAll(async () => {
-  main = await createPgliteMainDb("memory://");
+  ({ main, regionDbs, workspaces } = await testDatabases());
   await Promise.all(REGIONS.map(({ code }) => regionDbs(code)));
-  workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com", ticketEmails: true }]);
 });
 beforeEach(async () => {

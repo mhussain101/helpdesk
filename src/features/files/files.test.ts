@@ -2,17 +2,16 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteMainDb, type MainDb } from "@/db/client";
 import { customer, message, ticket, ticketFile } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
+import type { WorkspaceDb } from "@/db/workspaces";
 import { addMessage, createTicket, deleteTicket, eraseDeletedTickets, getTicket, restoreTicket, staffNames, ticketFiles, workspaceStaff, type NewTicketInput, type StaffMember } from "@/features/tickets/tickets";
 import { readLocalFile } from "@/lib/local-file-store";
+import { testDatabases } from "@/test/databases";
 import { bytes, CONTENT, post, testFiles, testFileStore, upload, zipOf, type TestFiles } from "@/test/files";
 import { makeWorkspace } from "@/test/workspaces";
 import { fileSize } from "./file-rules";
 import { checkUpload, fileLink, startUpload, type Chosen, type FileDeps } from "./files";
 
-let main: MainDb;
 let acme: WorkspaceDb;
 let bolt: WorkspaceDb;
 let staff: StaffMember[];
@@ -21,10 +20,9 @@ const aisha = { staffId: "u-aisha" };
 const MB = 1024 * 1024;
 
 beforeEach(async () => {
-  main = await createPgliteMainDb("memory://");
-  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer(), uk: memoryServer() } });
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" }]);
-  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
+  const dbs = await testDatabases({ regions: ["eu", "uk"] });
+  acme = await makeWorkspace(dbs, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" }]);
+  bolt = await makeWorkspace(dbs, { id: "w-bolt", name: "Bolt", slug: "bolt" });
   staff = await workspaceStaff(acme);
   files = testFiles("w-acme");
 });

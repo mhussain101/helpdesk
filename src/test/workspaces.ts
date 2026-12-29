@@ -7,10 +7,7 @@ import { signUpOwner, type SignUpInput } from "@/features/auth/sign-up";
 import { verifyLink } from "@/features/auth/verification";
 import { createAuth, type Auth } from "@/lib/auth";
 import type { Mailer } from "@/lib/mailer";
-import { REGIONS } from "@/lib/regions";
-
-/** Where a test's workspace is unless it says otherwise. */
-const DEFAULT_REGION = REGIONS[0].code;
+import { DEFAULT_REGION } from "./databases";
 
 type Staff = Pick<typeof user.$inferInsert, "id" | "email" | "name"> & Partial<typeof user.$inferInsert>;
 

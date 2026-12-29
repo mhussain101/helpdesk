@@ -11,7 +11,10 @@ Read this before changing the database, sign-in, workspaces or files.
   tickets, messages, history). `npm run db:generate:workspace`, `drizzle-workspace/`.
 - `src/db/client.ts`: `getMainDb()`, and `getRegionDb(region)` for the data region of the sign-up or workspace in hand.
   With `DATABASE_URL` set (the main one's address) each region's is at its own setting; without it all are PGlite (local
-  Postgres in `.data/main` and `.data/region-<code>`). Tests: `memoryRegionDbs()` (`src/test/region-dbs.ts`).
+  Postgres in `.data/main` and `.data/region-<code>`).
+- `src/test/databases.ts`: `testDatabases()`, the databases of a test, in memory: `{ main, regionDbs, workspaces, servers }`. Only the tests of `src/db`
+  build theirs any other way. `asTheApps()` puts them in the app's place until the test is over, for tests of routes. A server that is down, or a
+  database that fails, is passed in.
 - `src/db/workspace-list.ts`: who has which subdomain. It alone reads and writes the main database's `workspace` and
   `subdomain_change`. `at(main, subdomain)` answers with a workspace (`movedFrom` set when it has moved), a held subdomain or
   nothing. Tests: `hold()`, and `moveTo()` (`src/test/workspaces.ts`) for a change of subdomain, never rows by hand.
@@ -19,7 +22,7 @@ Read this before changing the database, sign-in, workspaces or files.
   call `requireWorkspace()` (`src/features/workspaces/require-workspace.ts`), which gives the signed-in staff member
   and their own workspace's database. A customer's page or action calls `requirePublicWorkspace()`
   (`public-workspace.ts` there), which gives the subdomain's workspace with no staff session. Tests use
-  `createWorkspaceDirectory` with `memoryServer()`.
+  `testDatabases()`.
 - `src/features/workspaces/permissions.ts`: `may(staff, "delete tickets")`, what each role may do. The function that does the work asks it,
   and a screen that hides something asks the same. Nothing else compares a role, except onboarding. Not hidden yet from who may not, as
   everyone is the owner: Delete, Restore, and saving Settings, Workspace.

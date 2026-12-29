@@ -2,10 +2,10 @@
 // customer. Each kind is recorded through the module's own functions, against real Postgres: PGlite in memory.
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteMainDb } from "@/db/client";
 import { customer, heldMessage, outgoingEmail, settings, ticket } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb } from "@/db/workspaces";
+import type { WorkspaceDb } from "@/db/workspaces";
 import { emailsAre, emailsIn, testSender, type TestSender } from "@/test/customer-emails";
+import { testDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { lateConfirmEmails, recordAgain, recordConfirm, recordDetails, recordReceipt, send, type CustomerEmail } from "./customer-email";
 
@@ -17,8 +17,7 @@ let acme: WorkspaceDb;
 let by: TestSender;
 
 beforeAll(async () => {
-  const main = await createPgliteMainDb("memory://");
-  const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
+  const { main, workspaces } = await testDatabases();
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" });
 });
 beforeEach(async () => {

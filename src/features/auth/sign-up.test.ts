@@ -4,29 +4,29 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
+import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { unfinishedSignUp } from "@/db/schema";
 import * as list from "@/db/workspace-list";
-import { createWorkspaceDirectory, memoryServer } from "@/db/workspaces";
+import type { WorkspaceDirectory } from "@/db/workspaces";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
+import { testDatabases } from "@/test/databases";
 import { verifiedOwner } from "@/test/workspaces";
 import { pwnedPasswords } from "@/lib/leaked-passwords";
-import { memoryRegionDbs } from "@/test/region-dbs";
 import { signUpOwner } from "./sign-up";
 
 let regionDbs: RegionDbs;
 /** The EU's region database, where these sign-ups are. */
 let db: RegionDb;
 let main: MainDb;
+let workspaces: WorkspaceDirectory;
 let emailDir: string;
 let mailer: Mailer;
 
 beforeEach(async () => {
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
-  regionDbs = memoryRegionDbs();
+  ({ main, regionDbs, workspaces } = await testDatabases());
   db = await regionDbs("eu");
-  main = await createPgliteMainDb("memory://");
   mailer = fileMailer(emailDir);
 });
 
@@ -68,7 +68,6 @@ describe("signUpOwner", () => {
   });
 
   it("lets the new owner sign in with the same password once verified", async () => {
-    const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
     const owner = await verifiedOwner({ regionDbs, main, workspaces, mailer }, valid);
     const signedIn = await owner.auth.api.signInEmail({ body: { email: "priya@example.com", password: valid.password } });
     expect(signedIn.user.email).toBe("priya@example.com");
@@ -161,7 +160,6 @@ describe("an email that already has a sign-up or a workspace (#216)", () => {
   });
 
   it("does the same when the first is verified", async () => {
-    const workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
     await verifiedOwner({ regionDbs, main, workspaces, mailer }, valid);
     expect(await signUpOwner({ regionDbs, main, mailer }, again)).toMatchObject({ ok: true, workspaceSlug: "acme-two" });
     expect(await emails()).toEqual([link, link]);
