@@ -140,11 +140,11 @@ describe("a ticket PR", () => {
   it("waits for the owner when high risk, with the reasons", async () => {
     const w = setUp();
     w.openBatch();
-    const pull = w.ticket(10, { files: [{ path: "src/db/schema.ts", patch: "+a" }] });
+    const pull = w.ticket(10, { files: [{ path: "src/lib/auth.ts", patch: "+a" }] });
     await w.tick();
     expect(pull.open).toBe(true);
     expect(pull.labels).toEqual(["risk: high"]);
-    expect(w.said(pull)).toContain("Database: src/db/schema.ts");
+    expect(w.said(pull)).toContain("Sign-in: src/lib/auth.ts");
   });
 
   it("stays high once a person raised it, even with the label taken off", async () => {

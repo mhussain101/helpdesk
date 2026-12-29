@@ -183,6 +183,9 @@ export function newDecisions(now: string, before: string): Decision[] {
   });
 }
 
+/** Product rules, design and decisions of record: a ticket that changes one can merge by itself, so the batch PR names it. */
+const isRule = (path: string) => /^docs\/(requirements|adr)\/|^(docs\/DESIGN|CONTEXT)\.md$/.test(path);
+
 const START = "<!-- batch:start (written by scripts/batch; text outside these two lines is yours) -->";
 const END = "<!-- batch:end -->";
 /** GitHub refuses a description over 65,536 characters. */
@@ -228,6 +231,13 @@ export function batchBody(body: string, merged: Merged[], takenOut: Merged[], de
       ),
       ...(takenOut.length > 0
         ? ["Taken out because the suite failed. They come back in the next batch:", takenOut.map((pr) => `- ${link(pr)}`).join("\n")]
+        : []),
+      ...(merged.some((pr) => pr.files.some(isRule))
+        ? [
+            "## Rules changed",
+            "Read these before you merge: a low-risk ticket can change a rule without waiting for you.",
+            merged.filter((pr) => pr.files.some(isRule)).map((pr) => `- [PR ${pr.number}](${pr.url}/files): ${pr.files.filter(isRule).map((file) => `\`${file}\``).join(", ")}`).join("\n"),
+          ]
         : []),
       "## Decisions",
       decisions.length > 0 ? 'Reply "change 14 to …" for any you want different. Merging the batch accepts the rest.' : "",

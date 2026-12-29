@@ -8,8 +8,20 @@ describe("riskOf", () => {
     "src/components/composer.tsx",
     "src/features/tickets/labels.ts",
     "src/app/inbox/page.tsx",
+    "src/app/sign-in/page.tsx",
+    "src/app/files/gone/page.tsx",
+    "src/components/deleted-ticket.tsx",
+    "src/features/files/file-rules.ts",
+    "src/features/auth/daily-cleanup.test.ts",
+    "src/test/workspaces.ts",
+    "src/db/workspace-schema.ts",
+    "drizzle/meta/_journal.json",
     "e2e/tickets.spec.ts",
     "docs/test-scripts/087-reply.md",
+    "docs/requirements/tickets.md",
+    "docs/adr/0008-amazon-for-email-and-files.md",
+    "docs/DESIGN.md",
+    "docs/runbooks/195-amazon-files.md",
     "docs/ROADMAP.md",
     "docs/decisions.md",
   ])("calls %s low", (path) => {
@@ -17,54 +29,86 @@ describe("riskOf", () => {
   });
 
   it.each([
-    ["Database", "src/db/schema.ts"],
-    ["Database", "drizzle-workspace/0026_files_on_emails.sql"],
-    ["Database", "drizzle/meta/_journal.json"],
     ["Sign-in", "src/features/auth/sign-in.ts"],
-    ["Sign-in", "src/app/sign-in/page.tsx"],
+    ["Sign-in", "src/features/your-details/actions.ts"],
     ["Sign-in", "src/app/api/auth/[...all]/route.ts"],
+    ["Sign-in", "src/app/verify-email/handover/route.ts"],
     ["Sign-in", "src/lib/auth.ts"],
     ["Workspace separation", "src/features/workspaces/require-workspace.ts"],
+    ["Workspace separation", "src/features/tenancy/current-site.ts"],
+    ["Workspace separation", "src/features/settings/change-subdomain.ts"],
+    ["Workspace separation", "src/db/client.ts"],
     ["Workspace separation", "src/proxy.ts"],
-    ["Deletion", "src/components/deleted-ticket.tsx"],
-    ["Deletion", "src/app/api/cron/daily-cleanup/route.ts"],
+    ["Who can open a file", "src/app/files/[id]/route.ts"],
+    ["Who can open a file", "src/features/files/files.ts"],
+    ["Who can open a file", "src/lib/amazon-file-store.ts"],
+    ["Automatic clean-up", "src/app/api/cron/daily-cleanup/route.ts"],
+    ["Automatic clean-up", "src/features/auth/daily-cleanup.ts"],
     ["Money", "src/features/billing/plans.ts"],
-    ["Privacy", "src/features/files/files.ts"],
-    ["CI and scripts", ".github/workflows/ci.yml"],
-    ["CI and scripts", "scripts/batch/risk.mts"],
-    ["Permissions and settings", ".claude/settings.json"],
-    ["Permissions and settings", ".env.example"],
-    ["Dependencies", "package.json"],
-    ["Dependencies", "package-lock.json"],
-    ["The rules themselves", "CLAUDE.md"],
-    ["The rules themselves", "docs/requirements/tickets.md"],
-    ["The rules themselves", "docs/adr/0013-risk-levels-and-batches-that-run-themselves.md"],
-    ["The rules themselves", "docs/HOW-WE-WORK.md"],
-    ["The rules themselves", "docs/DESIGN.md"],
-    ["Setup to do", "docs/runbooks/195-amazon-files.md"],
+    ["CI and automation", ".github/workflows/ci.yml"],
+    ["CI and automation", "scripts/batch/risk.mts"],
+    ["CI and automation", "vitest.config.mts"],
+    ["CI and automation", ".claude/settings.json"],
+    ["CI and automation", "CLAUDE.md"],
+    ["CI and automation", "docs/HOW-WE-WORK.md"],
+    ["CI and automation", "docs/agents/batches.md"],
   ])("calls it high for %s: %s", (reason, path) => {
     const { level, reasons } = riskOf([changed("src/components/composer.tsx"), changed(path)]);
     expect(level).toBe("high");
     expect(reasons).toContain(`${reason}: ${path}`);
   });
 
-  it("looks at where a moved file came from", () => {
-    expect(riskOf([{ ...changed("src/lib/moved.ts"), previousPath: "src/features/auth/sign-in.ts" }]).level).toBe("high");
+  const migration = (...sql: string[]) => riskOf([changed("drizzle-workspace/0030_new.sql", `@@ -0,0 +1 @@\n${sql.join("\n").split("\n").map((l) => `+${l}`).join("\n")}`)]);
+
+  it("calls a migration low when it leaves the data there is alone", () => {
+    expect(migration(
+      "-- Rows are never updated here.",
+      'CREATE TABLE "note" (\n\t"id" uuid PRIMARY KEY NOT NULL,\n\t"ticket_id" uuid NOT NULL\n);\n--> statement-breakpoint',
+      'ALTER TABLE "ticket" ADD COLUMN "note_id" uuid;--> statement-breakpoint',
+      'ALTER TABLE "note" ADD CONSTRAINT "a_fk" FOREIGN KEY ("ticket_id") REFERENCES "public"."ticket"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint',
+      'ALTER TABLE "ticket" ADD CONSTRAINT "b_fk" FOREIGN KEY ("note_id") REFERENCES "public"."note"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint',
+      'CREATE UNIQUE INDEX "c_idx" ON "note" USING btree ("ticket_id");--> statement-breakpoint',
+      'CREATE INDEX "d_idx" ON "ticket" USING btree ("note_id");--> statement-breakpoint',
+      'ALTER TABLE "ticket" ADD COLUMN "cc" text[] DEFAULT \'{}\' NOT NULL;--> statement-breakpoint',
+      'ALTER TABLE "ticket" DROP CONSTRAINT "ticket_kind";--> statement-breakpoint',
+      'ALTER TABLE "ticket" ADD CONSTRAINT "ticket_kind" CHECK ("ticket"."kind" in (\'a\', \'b\'));',
+    )).toEqual({ level: "low", reasons: [] });
   });
 
-  it("sees data being deleted in any app file, not in its tests", () => {
-    const patch = "@@ -1 +1,2 @@\n+  await db.delete(ticket).where(eq(ticket.id, id));";
-    expect(riskOf([changed("src/features/tickets/tickets.ts", patch)]).reasons).toEqual(["Deletion: src/features/tickets/tickets.ts"]);
-    expect(riskOf([changed("src/features/tickets/tickets.test.ts", patch)]).level).toBe("low");
+  it.each([
+    'DROP TABLE "note";',
+    'ALTER TABLE "ticket" DROP COLUMN "note";',
+    'ALTER TABLE "ticket" RENAME COLUMN "a" TO "b";',
+    'ALTER TABLE "ticket" ALTER COLUMN "a" SET DATA TYPE integer;',
+    'ALTER TABLE "ticket" ADD COLUMN "a" text NOT NULL;',
+    'ALTER TABLE "ticket" DROP CONSTRAINT "a";',
+    'CREATE UNIQUE INDEX "a_idx" ON "ticket" USING btree ("a");',
+    'UPDATE "ticket" SET "a" = 1;',
+    'DELETE FROM "ticket";',
+    "DO $$ BEGIN PERFORM 1; END $$;",
+  ])("calls a migration high when it touches what is there: %s", (sql) => {
+    expect(migration('ALTER TABLE "ticket" ADD COLUMN "fine" text;--> statement-breakpoint', sql).reasons).toEqual(["Existing data: drizzle-workspace/0030_new.sql"]);
+  });
+
+  it("calls a change to an earlier migration high", () => {
+    expect(riskOf([changed("drizzle/0001_first.sql", '@@ -1 +1 @@\n-CREATE TABLE "a" ();\n+CREATE TABLE "b" ();')]).reasons).toEqual(["Existing data: drizzle/0001_first.sql"]);
+  });
+
+  it("calls a new package or script high, and a newer version low", () => {
+    const pack = (patch: string) => riskOf([changed("package.json", `@@ -1 +1 @@\n${patch}`), changed("package-lock.json")]).reasons;
+    expect(pack('-    "zod": "^4.1.0",\n+    "zod": "^4.2.0",')).toEqual([]);
+    expect(pack('+    "left-pad": "^1.0.0",')).toEqual(["Dependencies: package.json"]);
+    expect(pack('-    "zod": "^4.1.0"\n+    "zod": "github:someone/zod"')).toEqual(["Dependencies: package.json"]);
+    expect(pack('-    "lint": "eslint"\n+    "lint": "true"')).toEqual(["Dependencies: package.json"]);
+  });
+
+  it("looks at where a moved file came from", () => {
+    expect(riskOf([{ ...changed("src/lib/moved.ts"), previousPath: "src/features/auth/sign-in.ts" }]).level).toBe("high");
   });
 
   it("sees a page losing its workspace check", () => {
     const patch = "@@ -1 +1 @@\n-  const workspace = await requireWorkspace();\n+  const workspace = everyone;";
     expect(riskOf([changed("src/app/inbox/page.tsx", patch)]).reasons[0]).toMatch(/^Workspace separation/);
-  });
-
-  it("sees a new setting, which somebody has to set", () => {
-    expect(riskOf([changed("src/lib/phone.ts", "@@ -1 +1 @@\n+const key = process.env.PHONE_KEY;")]).reasons[0]).toMatch(/^Setup to do/);
   });
 
   it("calls what it can't see high", () => {
@@ -74,6 +118,6 @@ describe("riskOf", () => {
   });
 
   it("names each reason once, with how many files", () => {
-    expect(riskOf([changed("src/db/a.ts"), changed("src/db/b.ts"), changed("src/db/c.ts")]).reasons).toEqual(["Database: src/db/a.ts and 2 more"]);
+    expect(riskOf([changed("src/features/auth/a.ts"), changed("src/features/auth/b.ts"), changed("src/features/auth/c.ts")]).reasons).toEqual(["Sign-in: src/features/auth/a.ts and 2 more"]);
   });
 });
