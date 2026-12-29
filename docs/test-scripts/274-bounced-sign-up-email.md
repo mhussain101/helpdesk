@@ -40,5 +40,8 @@ address. Workspace name qa-r{N}-tc27402.
 Steps:
 1. Sign up with the iCloud address, spelled carefully, with "UK (London)" as the data region.
 2. Look in the iCloud inbox, then in Junk, for up to 5 minutes.
+3. Open the email and click "Confirm your email address".
 
-Expected: "Confirm your email address" from ChatNow is in the inbox. Note on #274 if it is in Junk or doesn't arrive.
+Expected: "Confirm your email address" from ChatNow is in the inbox. Note on #274 if it is in Junk or doesn't arrive. It starts
+"Thanks for signing up to ChatNow", says the link works for 24 hours and that you can ignore it if you didn't sign up, and ends
+"Questions? Write to support@chatnow.help and we'll help." Step 3 opens "Set up your helpdesk".
