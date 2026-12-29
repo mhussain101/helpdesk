@@ -44,6 +44,8 @@ const cleanUp = new RegExp(`\\b(${CLEAN_UP.join("|")})\\b`);
 const unit = /^(export )?const (DAY|HOUR)_MS\b/;
 
 const isMigration = (path: string) => /^drizzle[^/]*\/.*\.sql$/.test(path);
+/** Drizzle runs what this lists, in each database that hasn't had an entry as late. */
+const isJournal = (path: string) => /^drizzle[^/]*\/meta\/_journal\.json$/.test(path);
 /** A feature's own test, which is low wherever it sits. */
 const isTest = (path: string) => /^src\/.*\.test\.tsx?$/.test(path) && !/^src\/(test\/|db\/migration-safety\.)/.test(path);
 
@@ -62,6 +64,7 @@ export function riskOf(files: ChangedFile[]): { level: Risk; reasons: string[] }
     if (read && file.patch === undefined && file.changes) note("Too big for GitHub to show", file.path);
     const patch = file.patch ?? "";
     if ([file.path, file.previousPath].some((path) => path && isMigration(path)) && (file.previousPath || !onlyAdds(patch))) note("Existing data", file.path);
+    if ([file.path, file.previousPath].some((path) => path && isJournal(path)) && !addsToJournal(file, files)) note("Existing data", file.path);
     if (file.path === "package.json" && !onlyUpdates(patch)) note("Dependencies", file.path);
     // Packages that change without package.json saying so, or that come from somewhere else.
     if (file.path === "package-lock.json" && (!files.some(({ path }) => path === "package.json") || elsewhere(patch))) note("Dependencies", file.path);
@@ -77,6 +80,31 @@ export function riskOf(files: ChangedFile[]): { level: Risk; reasons: string[] }
 }
 
 const linesOf = (patch: string, sign: "+" | "-") => patch.split("\n").filter((line) => line.startsWith(sign)).map((line) => line.slice(1));
+
+/** Whether the patch is of a file that wasn't there before. */
+const isNew = (patch: string) => /^@@ -0,0 \+/.test(patch);
+
+/**
+ * Whether a migration journal only gains entries at its end, each later than the one before and for a migration that is new in
+ * this PR. Anything else could run an earlier migration again, or skip one.
+ */
+function addsToJournal({ path, previousPath, patch = "" }: ChangedFile, files: ChangedFile[]): boolean {
+  // Three lines of the last entry there was, the new entries, and the end of the file.
+  const [, before, added, end] = patch.match(/^@@ [^\n]*\n((?: [^\n]*\n){3})((?:(?:\+[^\n]*\n){7})+)( {5}\}\n {3}\]\n \})(?:\n\\[^\n]*)?\n?$/) ?? [];
+  if (!added || previousPath) return false;
+  let entries: { when?: unknown; tag?: unknown }[];
+  try {
+    entries = JSON.parse(`{"entries":[{${`${before}${added}${end}`.replace(/^[ +]/gm, "")}`).entries;
+  } catch {
+    return false;
+  }
+  const folder = path.replace(/meta\/_journal\.json$/, "");
+  return entries.length === 1 + added.trimEnd().split("\n").length / 7 && entries.slice(1).every(({ when, tag }, i) => {
+    const last = entries[i].when;
+    return typeof when === "number" && typeof last === "number" && when > last
+      && files.some((file) => file.path === `${folder}${tag}.sql` && !file.previousPath && isNew(file.patch ?? ""));
+  });
+}
 
 /** Whether a changed line names something in CLEAN_UP, is inside a function that is one, or sets a unit. */
 function changesCleanUp(patch: string): boolean {
@@ -98,8 +126,8 @@ function changesCleanUp(patch: string): boolean {
  * statement goes to the owner.
  */
 function onlyAdds(patch: string): boolean {
-  // Only a new file. One that was there may have run already, and a database that ran it never sees what is added to it.
-  if (!/^@@ -0,0 \+/.test(patch)) return false;
+  // One that was there may have run already, and a database that ran it never sees what is added to it.
+  if (!isNew(patch)) return false;
   const statements = linesOf(patch, "+").filter((line) => !/^\s*--(?!> statement-breakpoint)/.test(line)).join("\n")
     .split(/--> statement-breakpoint|;/).map((statement) => statement.trim()).filter((statement) => statement !== "");
   const created = new Set(statements.flatMap((sql) => sql.match(/^CREATE TABLE "([^"]+)"/i)?.[1] ?? []));

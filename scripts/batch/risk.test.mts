@@ -17,7 +17,6 @@ describe("riskOf", () => {
     "src/features/files/file-rules.ts",
     "src/features/auth/daily-cleanup.test.ts",
     "src/db/workspace-schema.ts",
-    "drizzle/meta/_journal.json",
     "e2e/tickets.spec.ts",
     "docs/test-scripts/087-reply.md",
     "docs/requirements/tickets.md",
@@ -121,6 +120,35 @@ describe("riskOf", () => {
     ["inserted into", '@@ -4,0 +5 @@\n+CREATE INDEX "x_idx" ON "ticket" USING btree ("x");'],
   ])("calls an earlier migration high when something harmless is %s it, as it may have run already", (_, patch) => {
     expect(riskOf([changed("drizzle/0001_first.sql", patch)]).reasons).toEqual(["Existing data: drizzle/0001_first.sql"]);
+  });
+
+  describe("the journal, which says which migrations run", () => {
+    const journal = "drizzle-workspace/meta/_journal.json";
+    const sql = changed("drizzle-workspace/0028_new.sql", '@@ -0,0 +1 @@\n+ALTER TABLE "ticket" ADD COLUMN "x" text;');
+    const entry = (when: number, tag: string) => `+    },\n+    {\n+      "idx": 28,\n+      "version": "7",\n+      "when": ${when},\n+      "tag": "${tag}",\n+      "breakpoints": true\n`;
+    const adds = (...entries: string[]) => changed(journal, `@@ -197,6 +197,13 @@\n       "when": 1000,\n       "tag": "0027_old",\n       "breakpoints": true\n${entries.join("")}     }\n   ]\n }\n\\ No newline at end of file`);
+
+    it("is low when it only adds a new migration at the end", () => {
+      expect(riskOf([adds(entry(2000, "0028_new")), sql])).toEqual({ level: "low", reasons: [] });
+      const second = changed("drizzle-workspace/0029_newer.sql", '@@ -0,0 +1 @@\n+ALTER TABLE "ticket" ADD COLUMN "y" text;');
+      expect(riskOf([adds(entry(2000, "0028_new"), entry(3000, "0029_newer")), sql, second]).level).toBe("low");
+    });
+
+    it.each<[string, ChangedFile[]]>([
+      ["it changes when an earlier one was made", [changed(journal, '@@ -8 +8 @@\n-      "when": 1000,\n+      "when": 9000,'), sql]],
+      ["the new entry names an earlier migration", [adds(entry(2000, "0005_sample_ticket")), sql]],
+      ["the migration it names was only changed", [adds(entry(2000, "0028_new")), changed(sql.path)]],
+      ["the migration it names is another database's", [adds(entry(2000, "0028_new")), { ...sql, path: "drizzle/0028_new.sql" }]],
+      ["the new entry is older than the last", [adds(entry(900, "0028_new")), sql]],
+      ["the second new entry is older than the first", [adds(entry(3000, "0028_new"), entry(2000, "0028_new")), sql]],
+      ["the entry isn't at the end", [changed(journal, `@@ -8,3 +8,10 @@\n       "when": 1000,\n       "tag": "0001_old",\n       "breakpoints": true\n${entry(2000, "0028_new")}     },\n     {\n       "idx": 2,`), sql]],
+      ["it can't be seen", [{ path: journal, changes: 9000 }, sql]],
+      ["it was moved", [{ ...adds(entry(2000, "0028_new")), previousPath: "drizzle/meta/_journal.json" }, sql]],
+    ])("is high when %s", (_, files) => {
+      const { level, reasons } = riskOf(files);
+      expect(level).toBe("high");
+      expect(reasons.join()).toContain(`Existing data: ${journal}`);
+    });
   });
 
   it("calls a new package or script high, and a newer version low", () => {
