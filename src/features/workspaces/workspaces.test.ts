@@ -1,14 +1,14 @@
 // Workspace databases through the real sign-up and verification (#75): PGlite in memory for the accounts
 // database and for each workspace database, and the file-capturing mailer.
-import { eq, isNotNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteMainDb, type MainDb, type RegionDbs } from "@/db/client";
-import { subdomainChange, workspaceList } from "@/db/main-schema";
 import { unfinishedSignUp } from "@/db/schema";
 import { user, workspaceIdentity } from "@/db/workspace-schema";
+import * as list from "@/db/workspace-list";
 import { createWorkspaceDirectory, databaseNameFor, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { cleanUpRegions } from "@/features/auth/daily-cleanup";
 import { signUpOwner } from "@/features/auth/sign-up";
@@ -17,6 +17,7 @@ import { saveEmailSettings } from "@/features/settings/email-settings";
 import { saveWorkspaceSettings } from "@/features/settings/workspace-settings";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
+import { moveTo } from "@/test/workspaces";
 import { memoryRegionDbs } from "@/test/region-dbs";
 import { findPublicWorkspace, findWorkspace, openStaffWorkspace, settingsOf } from "./workspaces";
 
@@ -64,11 +65,7 @@ async function staffAt(subdomain: string, email: string) {
 }
 
 /** Every workspace that has a database. */
-const mapRows = () =>
-  main
-    .select({ workspaceId: workspaceList.id, region: workspaceList.dataRegion, databaseName: workspaceList.databaseName })
-    .from(workspaceList)
-    .where(isNotNull(workspaceList.databaseName));
+const mapRows = () => list.workspaces(main);
 
 async function identityOf(staff: Awaited<ReturnType<typeof openStaffWorkspace>>) {
   const [row] = await staff.db.select().from(workspaceIdentity);
@@ -83,7 +80,7 @@ describe("verifying the email", () => {
     });
 
     const rows = await mapRows();
-    expect(rows).toMatchObject([{ workspaceId: owner.workspaceId, region: "eu" }]);
+    expect(rows).toMatchObject([{ id: owner.workspaceId, region: "eu" }]);
     expect(eu.databaseNames()).toEqual([rows[0].databaseName]);
 
     await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: owner.token });
@@ -97,7 +94,7 @@ describe("verifying the email", () => {
     await verifyLink({ regionDbs, main, workspaces }, { region: "uk", token: owner.token, cookie: owner.pendingCookie });
 
     const rows = await mapRows();
-    expect(rows).toMatchObject([{ workspaceId: owner.workspaceId, region: "uk" }]);
+    expect(rows).toMatchObject([{ id: owner.workspaceId, region: "uk" }]);
     expect(uk.databaseNames()).toEqual([rows[0].databaseName]);
     expect(eu.databaseNames()).toEqual([]);
     expect(await identityOf(await staffAt("acme", "priya@example.com"))).toBe(owner.workspaceId);
@@ -122,7 +119,7 @@ describe("a workspace's name and settings (#214)", () => {
     });
     expect(staff.workspace).toMatchObject({ name: "Acme Ltd", slug: "acme", timezone: "Europe/Berlin" });
     expect(await ukDb.$count(unfinishedSignUp)).toBe(0);
-    expect(await main.select().from(workspaceList)).toEqual([{ id: owner.workspaceId, slug: "acme", dataRegion: "uk", databaseName: databaseNameFor(owner.workspaceId), createdAt: expect.any(Date) }]);
+    expect(await mapRows()).toEqual([{ id: owner.workspaceId, subdomain: "acme", region: "uk", databaseName: databaseNameFor(owner.workspaceId) }]);
   });
 
   it("are each workspace's own: a change in one shows to its staff and customers, and never in the other", async () => {
@@ -152,7 +149,7 @@ describe("an unfinished sign-up", () => {
 
     vi.setSystemTime(new Date(start.getTime() + 7 * DAY + 1));
     expect(await cleanUpRegions(regionDbs, main)).toEqual({ deletedSignUps: 1, failedRegions: 0 });
-    expect(await main.select().from(workspaceList).where(eq(workspaceList.id, pending.workspaceId))).toEqual([]);
+    expect(await list.entry(main, pending.workspaceId)).toBeNull();
     expect(eu.databaseNames()).toEqual([]);
   });
 });
@@ -209,8 +206,7 @@ describe("the public way in, for a visitor with no staff session (#141)", () => 
   it("finds the workspace at the subdomain it left, for 90 days, so a form opened before the change can still be sent (#152)", async () => {
     const owner = await signUp("priya@example.com", "acme");
     await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: owner.token });
-    await main.update(workspaceList).set({ slug: "acme-help" }).where(eq(workspaceList.id, owner.workspaceId));
-    await main.insert(subdomainChange).values({ workspaceId: owner.workspaceId, oldSubdomain: "acme", changedAt: start });
+    await moveTo(main, owner.workspaceId, "acme-help", start);
 
     for (const subdomain of ["acme", "acme-help"]) {
       expect(await findPublicWorkspace({ main, workspaces }, subdomain)).toMatchObject({ workspace: { id: owner.workspaceId, slug: "acme-help" } });

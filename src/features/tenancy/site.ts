@@ -19,6 +19,11 @@ export function deployment(env: NodeJS.ProcessEnv = process.env): Deployment {
   return { rootUrl, preview: env.VERCEL_ENV === "preview" };
 }
 
+/** The domain workspace addresses sit under: the production address (chatnow.help), on previews too; localhost in dev. */
+export function addressDomain(): string {
+  return process.env.VERCEL_PROJECT_PRODUCTION_URL ?? "localhost";
+}
+
 /**
  * The address the browser asked for. x-forwarded-host first: Vercel sets it, and Next keeps it when it renders the
  * page a server action redirects to through its own fetch to the server's address, where host is lost.

@@ -3,7 +3,6 @@
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "@/db/client";
-import { subdomainChange, workspaceList } from "@/db/main-schema";
 import { outgoingEmail } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { addCc } from "@/features/tickets/ccs";
@@ -14,7 +13,7 @@ import { receiveEmail } from "@/features/receiving/receiving";
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
 import { memoryRegionDbs } from "@/test/region-dbs";
 import { testSender, type TestSender } from "@/test/customer-emails";
-import { makeWorkspace } from "@/test/workspaces";
+import { makeWorkspace, moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { emailsToday, lastSentReply, recordAgain, recordOutcome, send } from "./customer-email";
 
@@ -250,14 +249,12 @@ describe("an email that went by itself and couldn't be delivered", () => {
 it("a bounce of an email sent from the old address, before a change of subdomain, still reaches its reply (#152)", async () => {
   const id = await newTicket();
   const email = await reply(id);
-  await main.update(workspaceList).set({ slug: "acme-help" }).where(eq(workspaceList.id, "w-acme"));
-  await main.insert(subdomainChange).values({ workspaceId: "w-acme", oldSubdomain: "acme", changedAt: new Date() });
+  await moveTo(main, "w-acme", "acme-help");
   try {
     expect(await bounce(email)).toMatchObject({ workspace: { name: "Acme" }, to: "tom@example.com", bounced: "first" });
     expect((await open(id)).status).toBe("open");
   } finally {
-    await main.delete(subdomainChange);
-    await main.update(workspaceList).set({ slug: "acme" }).where(eq(workspaceList.id, "w-acme"));
+    await moveTo(main, "w-acme", "acme");
   }
 });
 

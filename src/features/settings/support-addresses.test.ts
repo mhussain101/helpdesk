@@ -3,7 +3,6 @@
 import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteMainDb, type MainDb, type RegionDbs } from "@/db/client";
-import { subdomainChange } from "@/db/main-schema";
 import { provenSupportAddress } from "@/db/schema";
 import { customer, forwardingTest, heldMessage, message, settings, supportAddress, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
@@ -15,7 +14,7 @@ import { emailsToday } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
 import { testFiles } from "@/test/files";
 import { memoryRegionDbs } from "@/test/region-dbs";
-import { makeWorkspace } from "@/test/workspaces";
+import { makeWorkspace, moveTo } from "@/test/workspaces";
 import { googleConfirmationEmail } from "./google-confirmation";
 import { addSupportAddress, forgetOldForwardingTests, receiveForwardingTest, removeSupportAddress, sendForwardingTest, supportAddresses } from "./support-addresses";
 
@@ -46,9 +45,9 @@ beforeAll(async () => {
   // Opened here, as one first opened in a test is closed after it.
   await Promise.all([regionDbs("eu"), regionDbs("uk")]);
   workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer(), uk: memoryServer() } });
-  acmeDb = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme", dataRegion: "uk" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
+  acmeDb = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme-old", dataRegion: "uk" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
   boltDb = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt", dataRegion: "eu" });
-  await main.insert(subdomainChange).values({ workspaceId: "w-acme", oldSubdomain: "acme-old", changedAt: noon });
+  await moveTo(main, "w-acme", "acme", noon);
 });
 
 beforeEach(async () => {

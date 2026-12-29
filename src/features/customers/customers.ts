@@ -5,7 +5,7 @@ import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { customer, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
-import { isUniqueViolation } from "@/features/auth/address-availability";
+import { isUniqueViolation } from "@/lib/unique-violation";
 import { isOwner } from "@/features/workspaces/workspaces";
 import { parsePhone, shownPhone } from "@/lib/phone";
 import { isSampleCustomer } from "./sample-customer";

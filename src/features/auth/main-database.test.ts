@@ -5,6 +5,7 @@ import { PgTable } from "drizzle-orm/pg-core";
 import { beforeEach, expect, it, vi } from "vitest";
 import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
 import * as mainSchema from "@/db/main-schema";
+import * as list from "@/db/workspace-list";
 import { unfinishedSignUp, verifiedStaffEmail } from "@/db/schema";
 import { createWorkspaceDirectory, databaseNameFor, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { changeSubdomain } from "@/features/settings/change-subdomain";
@@ -104,7 +105,7 @@ it("a sign-up that can't be saved lets go of the subdomain it held", async () =>
   await db.execute(sql`alter table "unfinished_sign_up" rename to "away"`);
   await expect(signUp()).rejects.toThrow();
   await db.execute(sql`alter table "away" rename to "unfinished_sign_up"`);
-  expect(await main.$count(mainSchema.workspaceList)).toBe(0);
+  expect(await list.at(main, "acme")).toBeNull();
   await signUp();
 });
 

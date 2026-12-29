@@ -1,9 +1,8 @@
 // Email goes from the workspace's own data region (#188, baseline §1l, ADR-0008), against real Postgres: one UK and one EU
 // workspace, a mail service that records what it is given, and MAIL_SERVICE as each environment sets it.
-import { eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "@/db/client";
-import { subdomainChange, workspaceList } from "@/db/main-schema";
 import { outgoingEmail, user } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { receiveEmail } from "@/features/receiving/receiving";
@@ -15,7 +14,7 @@ import { confirmRequest, sendLateConfirmEmails, sendRequest } from "@/features/w
 import { findPublicWorkspace, openStaffWorkspace, type PublicWorkspace } from "@/features/workspaces/workspaces";
 import { memoryRegionDbs } from "@/test/region-dbs";
 import { testSender, type TestSender } from "@/test/customer-emails";
-import { makeWorkspace } from "@/test/workspaces";
+import { makeWorkspace, moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { recordAgain, send } from "./customer-email";
 
@@ -133,8 +132,7 @@ describe.each([
     const DAY = 24 * 60 * 60_000;
     const changedAt = new Date();
     const moved = `${slug}-help`;
-    await main.update(workspaceList).set({ slug: moved }).where(eq(workspaceList.id, `w-${slug}`));
-    await main.insert(subdomainChange).values({ workspaceId: `w-${slug}`, oldSubdomain: slug, changedAt });
+    await moveTo(main, `w-${slug}`, moved, changedAt);
     try {
       const [received] = await receiveEmail({ main, regionDbs, workspaces, store: files.store }, { ...incoming, to: [address] }, new Date(changedAt.getTime() + 90 * DAY - 1));
       expect(received).toMatchObject({ workspace: { slug: moved }, number: 1 });
@@ -148,8 +146,7 @@ describe.each([
       await dropped(`${slug}@mail.chatnow.help`, 1, "<3@example.com>");
       await dropped(`${slug}@${region === "uk" ? "eu" : "uk"}.mail.chatnow.help`, 1, "<4@example.com>");
     } finally {
-      await main.delete(subdomainChange);
-      await main.update(workspaceList).set({ slug }).where(eq(workspaceList.id, `w-${slug}`));
+      await moveTo(main, `w-${slug}`, slug);
     }
   });
 

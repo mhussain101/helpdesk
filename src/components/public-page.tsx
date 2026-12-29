@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { addressDomain } from "@/features/auth/address-availability";
-import { deployment } from "@/features/tenancy/site";
+import { addressDomain, deployment } from "@/features/tenancy/site";
 import { ButtonLink, linkClass, PageTitle } from "./ui";
 
 /** ChatNow's own site. A preview's root address is the remembered workspace's page, so there it is the live one. */

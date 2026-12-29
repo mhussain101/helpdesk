@@ -4,7 +4,7 @@
 import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteMainDb, type MainDb, type RegionDb, type RegionDbs } from "@/db/client";
-import { workspaceList } from "@/db/main-schema";
+import * as list from "@/db/workspace-list";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { countSend } from "@/features/web-form/ip-limit";
 import { findPublicWorkspace } from "@/features/workspaces/workspaces";
@@ -322,8 +322,9 @@ describe("the daily job", () => {
     for (const region of ["eu", "uk"]) {
       expect(await tablesNaming(await regionDbs(region), email)).toEqual([]);
       expect(await tablesNaming(await regionDbs(region), "sam@example.com")).toEqual(["verified_staff_email"]);
+      expect(await list.at(main, `acme-${region}`)).toBeNull();
     }
-    expect((await main.select({ slug: workspaceList.slug }).from(workspaceList)).map((row) => row.slug).sort()).toEqual(["kept-eu", "kept-uk"]);
+    expect((await list.workspaces(main)).map(({ subdomain }) => subdomain).sort()).toEqual(["kept-eu", "kept-uk"]);
   });
 
   it("does the other regions when one can't be reached, and keeps the subdomains held there", async () => {
@@ -334,8 +335,9 @@ describe("the daily job", () => {
     const lost: RegionDbs = (region) => (region === "eu" ? Promise.reject(new Error("eu is down")) : regionDbs(region));
     expect(await runDailyCleanup({ regionDbs: lost, main, workspaces, store: testFileStore() })).toMatchObject({ deletedSignUps: 1, failedRegions: 1 });
     error.mockRestore();
-    expect((await main.select({ slug: workspaceList.slug }).from(workspaceList)).map((row) => row.slug)).toEqual(["acme-eu"]);
+    expect(await list.at(main, "acme-eu")).toMatchObject({ held: { region: "eu" } });
+    expect(await list.at(main, "acme-uk")).toBeNull();
     expect(await runDailyCleanup({ regionDbs, main, workspaces, store: testFileStore() })).toMatchObject({ deletedSignUps: 1, failedRegions: 0 });
-    expect(await main.$count(workspaceList)).toBe(0);
+    expect(await list.at(main, "acme-eu")).toBeNull();
   });
 });

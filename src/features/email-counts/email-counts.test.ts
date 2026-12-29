@@ -3,10 +3,9 @@
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "@/db/client";
-import { workspaceList } from "@/db/main-schema";
 import { sentStaffEmail } from "@/db/schema";
 import { emailCount, outgoingEmail, supportAddress, ticket } from "@/db/workspace-schema";
-import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import { createWorkspaceDirectory, databaseNameFor, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { requestPasswordReset } from "@/features/auth/password-reset";
 import { sendSubdomainReminder } from "@/features/auth/subdomain-reminder";
 import { askForDetails } from "@/features/details-request/details-request";
@@ -346,14 +345,10 @@ describe("a month's totals", () => {
   });
 
   it("a workspace whose database can't be read says so, and the others still show", async () => {
-    await main.insert(workspaceList).values({ id: "w-lost", slug: "lost", dataRegion: "eu", databaseName: "ws_lost" });
-    try {
-      const totals = await monthlyEmails({ workspaces, servers }, "2026-12");
-      expect(totals.find(({ workspaceId }) => workspaceId === "w-lost")).toEqual({ workspaceId: "w-lost", region: "eu", error: expect.stringContaining("ws_lost") });
-      expect(totals.find(({ workspaceId }) => workspaceId === "w-acme")).toMatchObject({ sent: 0 });
-    } finally {
-      await main.delete(workspaceList).where(eq(workspaceList.id, "w-lost"));
-    }
+    const lost = { ...servers, eu: { ...servers.eu, open: (name: string) => Promise.reject(new Error(`No database ${name}`)) } };
+    const totals = await monthlyEmails({ workspaces, servers: lost }, "2026-12");
+    expect(totals.find(({ workspaceId }) => workspaceId === "w-bolt")).toEqual({ workspaceId: "w-bolt", region: "eu", error: expect.stringContaining(databaseNameFor("w-bolt")) });
+    expect(totals.find(({ workspaceId }) => workspaceId === "w-acme")).toMatchObject({ sent: 0 });
   });
 
   it.each(["2026", "2026-13", "2026-1", "December"])("refuses %s as a month", async (month) => {

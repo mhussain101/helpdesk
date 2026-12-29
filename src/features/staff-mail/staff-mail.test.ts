@@ -4,7 +4,6 @@
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "@/db/client";
-import { workspaceList } from "@/db/main-schema";
 import { customer, heldMessage, outgoingEmail, ticket, user } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { ticketFromHeldMessage } from "@/features/held-messages/held-messages";
@@ -17,7 +16,7 @@ import { emailsToday, send } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
 import { memoryRegionDbs } from "@/test/region-dbs";
 import { emailsAre, testSender, type TestSender } from "@/test/customer-emails";
-import { makeWorkspace } from "@/test/workspaces";
+import { makeWorkspace, moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { sendTicketNews, type TicketNews } from "./staff-mail";
 
@@ -57,7 +56,6 @@ beforeEach(async () => {
   vi.stubEnv("BETTER_AUTH_URL", "https://chatnow.help");
   vi.stubEnv("VERCEL_ENV", "production");
   await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
-  await main.update(workspaceList).set({ slug: "acme" }).where(eq(workspaceList.id, "w-acme"));
   by = testSender(acme);
   await switchOn("u-priya", "u-sam", "u-aisha");
 });
@@ -283,8 +281,12 @@ describe("every email to staff", () => {
 
   it("opens the ticket at the subdomain the workspace has by then", async () => {
     const { news } = await emailIn();
-    await main.update(workspaceList).set({ slug: "acme-help" }).where(eq(workspaceList.id, "w-acme"));
-    expect((await tell(news))[0].text).toContain("https://acme-help.chatnow.help/inbox/");
+    await moveTo(main, "w-acme", "acme-help");
+    try {
+      expect((await tell(news))[0].text).toContain("https://acme-help.chatnow.help/inbox/");
+    } finally {
+      await moveTo(main, "w-acme", "acme");
+    }
   });
 
   it("names a customer who has no name by their address alone (owner, 26 Dec 2026)", async () => {

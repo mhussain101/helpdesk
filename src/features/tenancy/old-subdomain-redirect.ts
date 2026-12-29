@@ -2,7 +2,7 @@
 // before every page, so emailed links and bookmarks keep working whatever page they open.
 import { NextResponse, type NextRequest } from "next/server";
 import type { MainDb } from "@/db/client";
-import { newSubdomainOf } from "./old-subdomains";
+import { at } from "@/db/workspace-list";
 import { deployment, PREVIEW_WORKSPACE_COOKIE, previewWorkspaceCookie, requestHost, siteFor, workspaceOrigin } from "./site";
 
 /**
@@ -16,8 +16,9 @@ export async function oldSubdomainRedirect(main: () => Promise<MainDb>, request:
   const host = requestHost(request.headers);
   const site = siteFor({ ...here, host, previewWorkspace: request.cookies.get(PREVIEW_WORKSPACE_COOKIE)?.value });
   if (site.kind === "root") return null;
-  const subdomain = await newSubdomainOf(await main(), site.subdomain);
-  if (!subdomain) return null;
+  const found = await at(await main(), site.subdomain);
+  if (!found?.movedFrom) return null;
+  const { subdomain } = found.workspace;
   const { pathname, search, protocol } = request.nextUrl;
   // A preview is all one address: it remembers the new subdomain, and opens the page again.
   const origin = here.preview && host ? `${protocol}//${host}` : workspaceOrigin(subdomain, here);

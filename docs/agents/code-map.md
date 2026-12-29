@@ -12,6 +12,9 @@ Read this before changing the database, sign-in, workspaces or files.
 - `src/db/client.ts`: `getMainDb()`, and `getRegionDb(region)` for the data region of the sign-up or workspace in hand.
   With `DATABASE_URL` set (the main one's address) each region's is at its own setting; without it all are PGlite (local
   Postgres in `.data/main` and `.data/region-<code>`). Tests: `memoryRegionDbs()` (`src/test/region-dbs.ts`).
+- `src/db/workspace-list.ts`: who has which subdomain. It alone reads and writes the main database's `workspace` and
+  `subdomain_change`. `at(main, subdomain)` answers with a workspace (`movedFrom` set when it has moved), a held subdomain or
+  nothing. Tests: `hold()`, and `moveTo()` (`src/test/workspaces.ts`) for a change of subdomain, never rows by hand.
 - `src/db/workspaces.ts`: the workspace directory (provision, open, migrate). Pages and actions never import it: they
   call `requireWorkspace()` (`src/features/workspaces/require-workspace.ts`), which gives the signed-in staff member
   and their own workspace's database. A customer's page or action calls `requirePublicWorkspace()`

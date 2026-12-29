@@ -1,10 +1,10 @@
 // Receiving email (#148, EML-01, baseline §1k) against real Postgres: PGlite in memory, with a mail service that records
 // what it is given.
-import { eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createPgliteMainDb, type MainDb } from "@/db/client";
-import { subdomainChange, workspaceList } from "@/db/main-schema";
 import { customer, heldMessage, message, outgoingEmail, settings, ticket } from "@/db/workspace-schema";
+import * as list from "@/db/workspace-list";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { deleteExpiredHeldMessages, deleteHeldMessage, heldList, openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { search } from "@/features/search/search";
@@ -23,7 +23,7 @@ import { send } from "@/features/customer-email/customer-email";
 import type { IncomingEmail } from "@/lib/mailer";
 import { memoryRegionDbs } from "@/test/region-dbs";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
-import { makeWorkspace } from "@/test/workspaces";
+import { makeWorkspace, moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { receiveEmail } from "./receiving";
 
@@ -44,7 +44,7 @@ beforeAll(async () => {
   main = await createPgliteMainDb("memory://");
   workspaces = createWorkspaceDirectory({ main, servers: { eu: memoryServer() } });
   // An unfinished sign-up, whose subdomain receives nothing.
-  await main.insert(workspaceList).values({ id: "w-new", slug: "newco", dataRegion: "eu" });
+  await list.hold(main, { id: "w-new", subdomain: "newco", region: "eu" });
   acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
   bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-bo", name: "Bo Lt", email: "bo@example.com" }]);
 });
@@ -769,14 +769,8 @@ it("the receipt of an email has the sender name and the switch saved in Settings
 
 describe("after a change of subdomain (#152)", () => {
   // Acme left "acme" for "acme-help" at the start.
-  beforeAll(async () => {
-    await main.update(workspaceList).set({ slug: "acme-help" }).where(eq(workspaceList.id, "w-acme"));
-    await main.insert(subdomainChange).values({ workspaceId: "w-acme", oldSubdomain: "acme", changedAt: start });
-  });
-  afterAll(async () => {
-    await main.delete(subdomainChange);
-    await main.update(workspaceList).set({ slug: "acme" }).where(eq(workspaceList.id, "w-acme"));
-  });
+  beforeAll(() => moveTo(main, "w-acme", "acme-help", start));
+  afterAll(() => moveTo(main, "w-acme", "acme"));
   const oldAddress = "acme@mail.chatnow.help";
   const newAddress = "acme-help@mail.chatnow.help";
 

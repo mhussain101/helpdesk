@@ -1,12 +1,10 @@
 // Workspace routing (#75, ADR-0002): the one place that turns a subdomain into "this workspace, in its own
 // database", and its signed-in person into one of its staff (#215). Pages and actions call requireWorkspace() (require-workspace.ts), which uses this. A public
 // page's visitor has no staff session: they get the subdomain's workspace, through public-workspace.ts (#141).
-import { and, eq, isNotNull } from "drizzle-orm";
 import type { MainDb } from "@/db/client";
-import { workspaceList } from "@/db/main-schema";
+import { at } from "@/db/workspace-list";
 import { settings } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
-import { helpdeskAt } from "@/features/tenancy/old-subdomains";
 
 export type WorkspaceSettingsRow = Omit<typeof settings.$inferSelect, "one">;
 
@@ -51,20 +49,17 @@ export type OpenWorkspace = { id: string; slug: string; region: string; db: Work
 
 /**
  * The workspace a subdomain belongs to, in its own database. Null when no workspace has it, and for one an
- * unfinished sign-up holds, which nobody has verified and so has no database. A subdomain that its workspace left in the last 90 days still finds it (#152), at its slug of the day.
+ * unfinished sign-up holds, which nobody has verified. A subdomain that its workspace left in the last 90 days still finds it (#152), at its slug of the day.
  */
 export async function findWorkspace(
   deps: { main: MainDb; workspaces: WorkspaceDirectory },
   subdomain: string,
   now = new Date(),
 ): Promise<OpenWorkspace | null> {
-  const current = await helpdeskAt(deps.main, subdomain, now);
-  if (!current) return null;
-  const [found] = await deps.main
-    .select({ id: workspaceList.id, slug: workspaceList.slug, region: workspaceList.dataRegion })
-    .from(workspaceList)
-    .where(and(eq(workspaceList.slug, current), isNotNull(workspaceList.databaseName)));
-  return found ? { ...found, db: await deps.workspaces.open(found.id) } : null;
+  const found = (await at(deps.main, subdomain, now))?.workspace;
+  if (!found) return null;
+  const { id, region } = found;
+  return { id, slug: found.subdomain, region, db: await deps.workspaces.open(id) };
 }
 
 export type PublicWorkspace = {

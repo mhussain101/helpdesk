@@ -16,7 +16,7 @@ const paths: [reason: string, path: RegExp][] = [
   // The pages too, as they decide things: whose reset link works, who is sent on. Only their forms (*-form.tsx) are low.
   ["Sign-in", /^src\/features\/(auth|your-details)\/|^src\/lib\/(auth|secret|leaked-passwords)\./],
   ["Sign-in", /^src\/app\/(api\/auth|sign-in|sign-up|forgot-[a-z]+|reset-password|verify-email|check-email|change-email|recent-sign-ins)\/(?!.*-form\.tsx$)/],
-  ["Workspace separation", /^src\/features\/(workspaces|tenancy)\/|^src\/features\/settings\/change-subdomain\.|^src\/(proxy|lib\/regions|db\/client|db\/workspaces)\./],
+  ["Workspace separation", /^src\/features\/(workspaces|tenancy)\/|^src\/features\/settings\/change-subdomain\.|^src\/(proxy|lib\/regions|lib\/unique-violation|db\/client|db\/workspaces|db\/workspace-list)\./],
   ["Who can open a file", /^src\/app\/(files|api\/file-store)\/(.*\/)?route\.ts$|^src\/features\/files\/files\.|^src\/lib\/[a-z-]*file-store\./],
   ["Automatic clean-up", /^src\/app\/api\/cron\/|^src\/.*(cleanup|retention)/],
   ["Dependencies", /^\.npmrc$/],
@@ -31,14 +31,14 @@ const paths: [reason: string, path: RegExp][] = [
 
 /**
  * What the daily job (src/features/auth/daily-cleanup.ts) runs to delete for good, and how long things are kept first. They
- * sit in files that change often for other reasons, so only a change to these is high.
+ * sit in files that change often for other reasons, so only a change to these is high. Not here: the subdomains it lets go of, as
+ * any change to src/db/workspace-list.ts is high.
  */
 export const CLEAN_UP = [
   "eraseDeletedTickets", "deleteFilesOf", "goneIfDeletedBy", "DELETED_DAYS",
   "deleteExpiredHeldMessages", "deleteHeldFiles", "HELD_FOR_MS", "REQUEST_FOR_MS",
   "forgetOldForwardingTests", "TESTS_KEPT_MS",
   "forgetOldStaffEmails", "STAFF_EMAILS_KEPT_MS",
-  "releaseOldSubdomains", "endedBy", "OLD_SUBDOMAIN_MS",
 ];
 const cleanUp = new RegExp(`\\b(${CLEAN_UP.join("|")})\\b`);
 /** What the limits are counted in. Used all over, so only its own line counts. */

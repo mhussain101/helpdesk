@@ -1,12 +1,12 @@
 // The workspace directory (#75, ADR-0002) against real Postgres: PGlite in memory for the main database and
 // for each workspace database, plus a PGlite folder as on a laptop.
-import { eq, isNotNull, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createPgliteMainDb, type MainDb } from "./client";
-import { workspaceList } from "./main-schema";
+import * as list from "./workspace-list";
 import { settings, workspaceIdentity } from "./workspace-schema";
 import {
   createWorkspaceDirectory,
@@ -32,7 +32,7 @@ beforeEach(async () => {
 
 async function aWorkspace(dataRegion: "eu" | "uk" = "eu"): Promise<string> {
   const id = crypto.randomUUID();
-  await main.insert(workspaceList).values({ id, slug: `acme-${id.slice(0, 8)}`, dataRegion });
+  await list.hold(main, { id, subdomain: `acme-${id.slice(0, 8)}`, region: dataRegion });
   return id;
 }
 
@@ -43,11 +43,7 @@ const directory = (servers: Record<string, DatabaseServer> = { eu }, migrationsF
   createWorkspaceDirectory({ main, servers, migrationsFolder });
 
 /** What the main database says of every workspace that has a database. */
-const mapRows = () =>
-  main
-    .select({ workspaceId: workspaceList.id, region: workspaceList.dataRegion, databaseName: workspaceList.databaseName })
-    .from(workspaceList)
-    .where(isNotNull(workspaceList.databaseName));
+const mapRows = async () => (await list.workspaces(main)).map(({ id, region, databaseName }) => ({ workspaceId: id, region, databaseName }));
 
 async function identityOf(db: WorkspaceDb) {
   const [row] = await db.select().from(workspaceIdentity);
@@ -166,8 +162,8 @@ describe("opening a workspace", () => {
     await directory().provision(a, acme);
     await directory().provision(b, acme);
     // A row pointing at the wrong database, by mistake or by a bad restore.
-    await main.update(workspaceList).set({ databaseName: "swap" }).where(eq(workspaceList.id, b));
-    await main.update(workspaceList).set({ databaseName: databaseNameFor(b) }).where(eq(workspaceList.id, a));
+    await list.madeDatabase(main, b, "swap");
+    await list.madeDatabase(main, a, databaseNameFor(b));
 
     await expect(directory().open(a)).rejects.toThrow(/belongs to another workspace/);
   });
@@ -175,8 +171,7 @@ describe("opening a workspace", () => {
   it("refuses a workspace whose region has no database server here", async () => {
     const id = await aWorkspace();
     await directory().provision(id, acme);
-    await main.update(workspaceList).set({ dataRegion: "uk" });
-    await expect(directory().open(id)).rejects.toThrow(/region "uk"/);
+    await expect(directory({ uk }).open(id)).rejects.toThrow(/region "eu"/);
   });
 });
 

@@ -1,7 +1,7 @@
 // For tests: workspaces with their own database and staff logins (#215), without a mail to read or a page to click.
 import type { MainDb, RegionDbs } from "@/db/client";
-import { workspaceList } from "@/db/main-schema";
 import { user } from "@/db/workspace-schema";
+import { changeSubdomain, hold } from "@/db/workspace-list";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { signUpOwner, type SignUpInput } from "@/features/auth/sign-up";
 import { verifyLink } from "@/features/auth/verification";
@@ -20,11 +20,17 @@ export async function makeWorkspace(
   { id, name, slug, timezone = null, dataRegion = DEFAULT_REGION }: { id: string; name: string; slug: string; timezone?: string | null; dataRegion?: string },
   staff: Staff[] = [],
 ): Promise<WorkspaceDb> {
-  await main.insert(workspaceList).values({ id, slug, dataRegion });
+  if ((await hold(main, { id, subdomain: slug, region: dataRegion })) === "taken") throw new Error(`Taken: ${slug}`);
   await workspaces.provision(id, { name, timezone }, async (db) => {
     for (const person of staff) await db.insert(user).values({ role: "owner", emailVerified: true, ...person });
   });
   return workspaces.open(id);
+}
+
+/** Changes a workspace's subdomain, as often as a test likes. The one it leaves is kept for it for 90 days from now. */
+export async function moveTo(main: MainDb, id: string, subdomain: string, now = new Date()): Promise<void> {
+  const changed = await changeSubdomain(main, id, subdomain, now, { changes: 1000, withinMs: 1 });
+  if (!changed.ok) throw new Error(`Not moved to ${subdomain}: ${changed.why}`);
 }
 
 /** What a verification link says, or the first one in this text: the data region and the token, for verifyLink. */

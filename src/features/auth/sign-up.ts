@@ -1,15 +1,13 @@
 // Sign-up: one owner, one new workspace. Used by the sign-up page's server action and by tests.
-import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
-import { workspaceList } from "@/db/main-schema";
+import { hold, isFree, letGo } from "@/db/workspace-list";
 import { createLeakedPasswords, type LeakedPasswords } from "@/lib/leaked-passwords";
 import { isRegion } from "@/lib/regions";
 import { leakedPasswordError, newPassword } from "./password-rule";
 import type { Mailer } from "@/lib/mailer";
 import { makeSignUp, rememberBrowser, sendVerificationEmail } from "./unfinished-sign-ups";
 import { claimEmailSend } from "./verification-email";
-import { addressAvailability, isUniqueViolation } from "./address-availability";
 import { TAKEN, checkAddress } from "./workspace-address";
 import { TIMEZONE_INVALID, isTimezone, placeTimezone } from "./timezone";
 
@@ -73,24 +71,19 @@ export async function signUpOwner(
   const leaked = await leakedPasswordError(leakedPasswords, password);
   if (leaked) return { ok: false, fieldErrors: { password: leaked } };
 
-  if ((await addressAvailability(main, workspaceAddress)) === "taken") return taken();
+  if (!(await isFree(main, workspaceAddress))) return taken();
 
-  // Hold the subdomain first, in the main database: the unique constraint picks one winner of a race, before any sign-up or email exists.
+  // Hold the subdomain first, in the main database: it picks one winner of a race, before any sign-up or email exists.
   const id = crypto.randomUUID();
   const now = new Date();
-  try {
-    await main.insert(workspaceList).values({ id, slug: workspaceAddress, dataRegion: region, createdAt: now });
-  } catch (error) {
-    if (isUniqueViolation(error)) return taken();
-    throw error;
-  }
+  if ((await hold(main, { id, subdomain: workspaceAddress, region }, now)) === "taken") return taken();
   let db: RegionDb;
   try {
     db = await regionDbs(region);
     await makeSignUp(db, { id, email, password, workspaceName, timezone, firstSubmittedAt: now });
   } catch (error) {
     // Two databases, so no transaction undoes the hold. If this fails too, the daily cleanup lets go of it.
-    await main.delete(workspaceList).where(eq(workspaceList.id, id));
+    await letGo(main, [id]);
     throw error;
   }
 
