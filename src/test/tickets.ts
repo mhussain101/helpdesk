@@ -1,5 +1,6 @@
 // For tests of tickets: two workspaces, Acme with Aisha and Ben, and Bolt, against real Postgres: PGlite in memory for the main
 // database and for each workspace's own database, as the app makes them (ADR-0002). No mocks.
+import { eq } from "drizzle-orm";
 import { beforeEach } from "vitest";
 import { createPgliteMainDb, type MainDb } from "@/db/client";
 import { customer, message, ticket, ticketEvent } from "@/db/workspace-schema";
@@ -42,6 +43,10 @@ export async function create(db: WorkspaceDb, values: Partial<NewTicketInput> = 
   if (!result.ok) throw new Error(`refused: ${JSON.stringify(result)}`);
   return result;
 }
+
+/** Moves a ticket's updated time back, an hour unless `to` is given, so a change that moves it shows. The only way a test moves time on a ticket. */
+export const backdate = (db: WorkspaceDb, id: string, to = new Date(Date.now() - 3_600_000)) =>
+  db.update(ticket).set({ updatedAt: to }).where(eq(ticket.id, id));
 
 /** A customer from before names were required (#82), saved with only an email. */
 export const addNameless = (db: WorkspaceDb, email: string) => db.insert(customer).values({ email });

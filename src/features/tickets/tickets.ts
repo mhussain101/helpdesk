@@ -12,11 +12,9 @@ import {
   ticket,
   ticketCc,
   ticketCounter,
-  ticketEvent,
   TICKET_PRIORITIES,
   TICKET_STATUSES,
   type MESSAGE_KINDS,
-  type TICKET_FIELDS,
   user,
   type LeftOut,
 } from "@/db/workspace-schema";
@@ -34,12 +32,9 @@ import { ticketCcs, type Cc } from "./ccs";
 import { recordReply, replyDeliveries, type CustomerEmail, type Delivery } from "@/features/customer-email/customer-email";
 import { askedPage, inboxView, type InboxSort, type TicketsView } from "./inbox-view";
 import { statusChoices, type TicketPriority, type TicketStatus } from "./labels";
+import { deletedAsSpam, justMade, openForChange, REFUSED, ticketHistory, writeDeletion, type By, type HeaderField, type HistoryLine, type MadeChange, type MadeTicket, type TicketField } from "./ticket-change";
 
-/** What a history line can be about. */
-export type TicketField = (typeof TICKET_FIELDS)[number];
-
-/** What the ticket's header changes (#86); the customer is changed from the customer panel (changeCustomer). */
-export type HeaderField = Exclude<TicketField, "customer">;
+export type { HeaderField };
 
 /** The customer's own message, a public reply, or an internal note (#87). */
 export type MessageKind = (typeof MESSAGE_KINDS)[number];
@@ -167,13 +162,13 @@ export async function createTicket(
     db.transaction(async (tx) => {
       if ((await whatFits(tx, kept, new Date())).leftOut.length > 0) return noRoom;
       const customerId = await customerFor(tx, email.data, name.data);
-      const { messageId, ...made } = await insertTicket(
+      const { number, messageId } = await insertTicket(
         tx,
         { id, subject: subject.data, priority, customerId, assigneeId: assignee, createdBy: by.staffId, source: "staff" },
         body.data,
       );
       await recordFiles(tx, { ticketId: id, messageId }, kept);
-      return { ok: true as const, ...made };
+      return { ok: true as const, id, number };
     }),
   );
 }
@@ -185,14 +180,15 @@ const noRoom: { ok: false; fileErrors: FileRefusal[] } = { ok: false, fileErrors
 
 /**
  * Saves a ticket with the next number, the customer's first message and its "created" line. from: the email the
- * message came in, if it did, and which of the workspace's addresses that was written to (#203). Call it in a transaction.
+ * message came in, if it did, and which of the workspace's addresses that was written to (#203). at: for more lines
+ * written with it. Call it in a transaction.
  */
 async function insertTicket(
   tx: Writing,
   values: Pick<typeof ticket.$inferSelect, "subject" | "priority" | "customerId" | "assigneeId" | "createdBy" | "source"> & { id?: string },
   body: string,
   from: { mailMessageId: string; writtenTo: string | null } | null = null,
-): Promise<{ id: string; number: number; messageId: string }> {
+): Promise<{ id: string; number: number; messageId: string; at: MadeTicket }> {
   // The next number: the counter's row stays locked until this transaction ends, so numbers are gapless.
   const [{ number }] = await tx
     .insert(ticketCounter)
@@ -208,14 +204,9 @@ async function insertTicket(
     .insert(message)
     .values({ ticketId: made.id, customerId, addedBy: createdBy, body, mailMessageId: from?.mailMessageId, writtenTo: from?.writtenTo, createdAt: made.createdAt })
     .returning({ id: message.id });
-  await tx.insert(ticketEvent).values({
-    ticketId: made.id,
-    actorId: createdBy,
-    customerId: values.source === "staff" ? null : customerId,
-    kind: "created",
-    createdAt: made.createdAt,
-  });
-  return { id: made.id, number, messageId: first.id };
+  const at = justMade(tx, made.id);
+  await at.line({ kind: "created", by: values.source !== "staff" ? { customerId } : createdBy ? { staffId: createdBy } : null });
+  return { id: made.id, number, messageId: first.id, at };
 }
 
 /**
@@ -235,8 +226,7 @@ export async function ticketFromRequest(
     { subject: request.subject, priority: "normal", customerId, assigneeId: null, createdBy: null, source: "web_form" },
     request.body,
   );
-  // At the transaction's time, as everything insertTicket wrote; seq keeps it after the "created" line.
-  if (madeBy) await tx.insert(ticketEvent).values({ ticketId: made.id, actorId: madeBy, kind: "let_through" });
+  if (madeBy) await made.at.line({ kind: "let_through", by: { staffId: madeBy } });
   return made;
 }
 
@@ -244,14 +234,14 @@ export async function ticketFromRequest(
  * Makes a ticket of a customer's email (#148): New, Normal and Unassigned, for the customer with this address (in lower
  * case), who stays as they are, or a new one with this name. inReplyTo: the number of the ticket it answered but
  * couldn't join (#149), which gets a history line. madeBy: the staff member who let it through from the Held list (#150),
- * who gets one after it. Call it in a transaction.
+ * who gets one after it. at: for the lines of the CCs it copies in (copyIn). Call it in a transaction.
  */
 export async function ticketFromEmail(
   tx: Writing,
   email: { address: string; name: string; subject: string; body: string; mailMessageId: string; writtenTo: string | null },
   inReplyTo: number | null = null,
   madeBy: string | null = null,
-): Promise<{ id: string; number: number; messageId: string }> {
+): Promise<{ id: string; number: number; messageId: string; at: MadeTicket }> {
   const customerId = await customerFor(tx, email.address, email.name);
   const made = await insertTicket(
     tx,
@@ -259,8 +249,8 @@ export async function ticketFromEmail(
     email.body,
     email,
   );
-  if (inReplyTo !== null) await tx.insert(ticketEvent).values({ ticketId: made.id, customerId, kind: "in_reply_to", toValue: String(inReplyTo) });
-  if (madeBy) await tx.insert(ticketEvent).values({ ticketId: made.id, actorId: madeBy, kind: "let_through" });
+  if (inReplyTo !== null) await made.at.line({ kind: "in_reply_to", number: inReplyTo, by: { customerId } });
+  if (madeBy) await made.at.line({ kind: "let_through", by: { staffId: madeBy } });
   return made;
 }
 
@@ -318,45 +308,31 @@ const REOPENED: TicketStatus[] = ["pending", "on_hold", "solved"];
 /**
  * Adds a customer's emailed reply to their ticket (#149), or to one they are a CC on (#193): the message, the ticket's updated time and, when it was
  * Pending, On-hold or Solved, Open with a history line, all at the same time. The assignee stays. Returns the message's
- * ID, or null, with nothing
- * written, when it can't join after all: the ticket was deleted, moved to another customer or lost them as a CC meanwhile. Call it in a
- * transaction.
+ * ID, and at, for the lines of the CCs it copies in (copyIn); or null, with nothing written, when it can't join after all:
+ * the ticket was deleted, moved to another customer or lost them as a CC meanwhile. Call it in a transaction.
  */
-export async function addCustomerReply(tx: Writing & Pick<WorkspaceDb, "$count">, id: string, email: { address: string; body: string; mailMessageId: string; writtenTo: string | null }): Promise<string | null> {
-  const [current] = await tx
-    .select({ status: ticket.status, deletedAt: ticket.deletedAt, customerId: ticket.customerId })
-    .from(ticket)
-    .where(eq(ticket.id, id))
-    .for("update");
-  if (!current || current.deletedAt) return null;
-  // Read after the lock, as in addMessage.
+export async function addCustomerReply(
+  tx: Writing & Pick<WorkspaceDb, "$count">,
+  id: string,
+  email: { address: string; body: string; mailMessageId: string; writtenTo: string | null },
+): Promise<{ messageId: string; at: MadeChange } | null> {
+  const open = await openForChange(tx, id);
+  if (open === "missing" || open === "deleted") return null;
+  const { status, customerId } = open.ticket;
+  // Read after the lock, so that a move to another customer or a CC taken off at the same moment counts.
   const from = await customerWithEmail(tx, email.address);
   if (!from) return null;
   const isCc = async () => (await tx.$count(ticketCc, and(eq(ticketCc.ticketId, id), eq(ticketCc.customerId, from.id)))) > 0;
-  if (from.id !== current.customerId && !(await isCc())) return null;
+  if (from.id !== customerId && !(await isCc())) return null;
 
-  const reopens = REOPENED.includes(current.status);
-  await tx
-    .update(ticket)
-    .set({ ...(reopens && { status: "open" }), updatedAt: sql`clock_timestamp()` })
-    .where(eq(ticket.id, id));
-  const createdAt = sql`(select ${ticket.updatedAt} from ${ticket} where ${ticket.id} = ${id})`;
+  const reopens = REOPENED.includes(status);
+  const at = await open.change(reopens ? { status: "open" } : {});
   const [added] = await tx
     .insert(message)
-    .values({ ticketId: id, customerId: from.id, body: email.body, mailMessageId: email.mailMessageId, writtenTo: email.writtenTo, createdAt })
+    .values({ ticketId: id, customerId: from.id, body: email.body, mailMessageId: email.mailMessageId, writtenTo: email.writtenTo, createdAt: at.time })
     .returning({ id: message.id });
-  if (reopens) {
-    await tx.insert(ticketEvent).values({
-      ticketId: id,
-      customerId: from.id,
-      kind: "changed",
-      field: "status",
-      fromValue: current.status,
-      toValue: "open",
-      createdAt,
-    });
-  }
-  return added.id;
+  if (reopens) await at.line({ kind: "changed", field: "status", from: status, to: "open", by: { customerId: from.id } });
+  return { messageId: added.id, at };
 }
 
 /**
@@ -365,23 +341,13 @@ export async function addCustomerReply(tx: Writing & Pick<WorkspaceDb, "$count">
  * (owner, 25 Dec 2026). Returns whether it made the ticket Open, or null for a deleted one. Call it in a transaction.
  */
 export async function reopenUndelivered(tx: Writing, id: string): Promise<{ reopened: boolean } | null> {
-  const [current] = await tx.select({ status: ticket.status, deletedAt: ticket.deletedAt }).from(ticket).where(eq(ticket.id, id)).for("update");
-  if (!current || current.deletedAt) return null;
-  const reopens = REOPENED.includes(current.status);
-  await tx
-    .update(ticket)
-    .set({ ...(reopens && { status: "open" }), updatedAt: sql`clock_timestamp()` })
-    .where(eq(ticket.id, id));
-  if (!reopens) return { reopened: false };
-  await tx.insert(ticketEvent).values({
-    ticketId: id,
-    kind: "undelivered",
-    field: "status",
-    fromValue: current.status,
-    toValue: "open",
-    createdAt: sql`(select ${ticket.updatedAt} from ${ticket} where ${ticket.id} = ${id})`,
-  });
-  return { reopened: true };
+  const open = await openForChange(tx, id);
+  if (open === "missing" || open === "deleted") return null;
+  const { status } = open.ticket;
+  const reopened = REOPENED.includes(status);
+  const at = await open.change(reopened ? { status: "open" } : {});
+  if (reopened) await at.line({ kind: "undelivered", from: status, to: "open" });
+  return { reopened };
 }
 
 /** The sample ticket (#90, baseline §1e), word for word. Its message: owner, 23 Dec 2026. */
@@ -413,7 +379,7 @@ export async function makeSampleTicket(db: WorkspaceDb, by: { ownerId: string })
       .values({ number: first.number, subject: SAMPLE.subject, customerId, assigneeId: by.ownerId, createdBy: null })
       .returning({ id: ticket.id, createdAt: ticket.createdAt });
     await tx.insert(message).values({ ticketId: made.id, customerId, addedBy: null, body: SAMPLE.message, createdAt: made.createdAt });
-    await tx.insert(ticketEvent).values({ ticketId: made.id, actorId: null, kind: "created", createdAt: made.createdAt });
+    await justMade(tx, made.id).line({ kind: "created", by: null });
     return { id: made.id };
   });
 }
@@ -468,30 +434,16 @@ export async function changeTicket(
   }
   if (!isId(id)) return { ok: false, status: 404 };
   const property = ({ status: "status", priority: "priority", assignee: "assigneeId", subject: "subject" } as const)[change.field];
-  const column = ticket[property];
 
   return db.transaction(async (tx) => {
-    const [current] = await tx.select({ status: ticket.status, deletedAt: ticket.deletedAt, value: column }).from(ticket).where(eq(ticket.id, id)).for("update");
-    if (!current) return { ok: false as const, status: 404 as const };
-    if (current.deletedAt) return { ok: false as const, status: 410 as const };
-    if (current.value === value) return { ok: true as const, changed: false };
-    if (change.field === "status" && !(statusChoices(current.status) as string[]).includes(value!)) return { ok: false as const, status: 400 as const };
+    const open = await openForChange(tx, id);
+    if (open === "missing" || open === "deleted") return REFUSED[open];
+    const before = open.ticket[property];
+    if (before === value) return { ok: true as const, changed: false };
+    if (change.field === "status" && !(statusChoices(open.ticket.status) as string[]).includes(value!)) return { ok: false as const, status: 400 as const };
 
-    // The clock now, after the lock, not when the transaction began: a change that waited comes after the one it waited for.
-    await tx
-      .update(ticket)
-      .set({ [property]: value, updatedAt: sql`clock_timestamp()` })
-      .where(eq(ticket.id, id));
-    await tx.insert(ticketEvent).values({
-      ticketId: id,
-      actorId: by.staffId,
-      kind: "changed",
-      field: change.field,
-      fromValue: current.value,
-      toValue: value,
-      // Exactly the ticket's new updated time.
-      createdAt: sql`(select ${ticket.updatedAt} from ${ticket} where ${ticket.id} = ${id})`,
-    });
+    const at = await open.change({ [property]: value });
+    await at.line({ kind: "changed", field: change.field, from: before, to: value, by });
     return { ok: true as const, changed: true };
   });
 }
@@ -539,9 +491,9 @@ export async function changeCustomer(db: WorkspaceDb, by: { staffId: string }, i
   if (!isId(id)) return { ok: false, status: 404 };
 
   return db.transaction(async (tx) => {
-    const [current] = await tx.select().from(ticket).where(eq(ticket.id, id)).for("update");
-    if (!current) return { ok: false as const, status: 404 as const };
-    if (current.deletedAt) return { ok: false as const, status: 410 as const };
+    const open = await openForChange(tx, id);
+    if (open === "missing" || open === "deleted") return REFUSED[open];
+    const current = open.ticket;
     const customerId = await find(tx);
     if (!customerId) return { ok: false as const, status: 400 as const };
     if (customerId === current.customerId) return { ok: true as const, changed: false };
@@ -555,11 +507,7 @@ export async function changeCustomer(db: WorkspaceDb, by: { staffId: string }, i
       (await tx.$count(ticketCc, eq(ticketCc.ticketId, id))) < CCS_MAX &&
       (await canStayAsCc(tx, old, current, await person(current.customerId)));
 
-    // As in changeTicket: the clock now, after the lock, and the same time on the line.
-    await tx
-      .update(ticket)
-      .set({ customerId, updatedAt: sql`clock_timestamp()` })
-      .where(eq(ticket.id, id));
+    const at = await open.change({ customerId });
     if (kept) await tx.insert(ticketCc).values({ ticketId: id, customerId: current.customerId });
     else {
       await tx
@@ -567,17 +515,9 @@ export async function changeCustomer(db: WorkspaceDb, by: { staffId: string }, i
         .set({ customerId })
         .where(and(eq(message.ticketId, id), eq(message.customerId, current.customerId)));
     }
-    await tx.insert(ticketEvent).values({
-      ticketId: id,
-      actorId: by.staffId,
-      kind: "changed",
-      field: "customer",
-      fromValue: current.customerId,
-      toValue: customerId,
-      // Null when it was asked for but couldn't be done: that isn't a staff member's no.
-      keptAsCc: kept || (old?.keepAsCc === false ? false : null),
-      createdAt: sql`(select ${ticket.updatedAt} from ${ticket} where ${ticket.id} = ${id})`,
-    });
+    // Null when it was asked for but couldn't be done: that isn't a staff member's no.
+    const keptAsCc = kept || (old?.keepAsCc === false ? false : null);
+    await at.line({ kind: "changed", field: "customer", from: current.customerId, to: customerId, keptAsCc, by });
     return { ok: true as const, changed: true };
   });
 }
@@ -619,39 +559,21 @@ export async function addMessage(
 
   return attachFiles(files, id, (kept) => db.transaction(async (tx) => {
     if ((await whatFits(tx, kept, now)).leftOut.length > 0) return noRoom;
-    const [current] = await tx
-      .select({ status: ticket.status, deletedAt: ticket.deletedAt, customerId: ticket.customerId })
-      .from(ticket)
-      .where(eq(ticket.id, id))
-      .for("update");
-    if (!current) return { ok: false as const, status: 404 as const };
-    if (current.deletedAt) return { ok: false as const, error: TICKET_DELETED };
-    const status = input.kind === "reply" ? statusChoices(current.status).find((choice) => choice === input.status) : current.status;
+    const open = await openForChange(tx, id);
+    if (open === "missing") return REFUSED[open];
+    if (open === "deleted") return { ok: false as const, error: TICKET_DELETED };
+    const before = open.ticket.status;
+    const status = input.kind === "reply" ? statusChoices(before).find((choice) => choice === input.status) : before;
     if (!status) return { ok: false as const, status: 400 as const };
 
-    // As in changeTicket: the clock now, after the lock, and the same time on everything written.
-    await tx
-      .update(ticket)
-      .set({ status, updatedAt: sql`clock_timestamp()` })
-      .where(eq(ticket.id, id));
-    const createdAt = sql`(select ${ticket.updatedAt} from ${ticket} where ${ticket.id} = ${id})`;
+    const at = await open.change({ status });
     const [added] = await tx
       .insert(message)
-      .values({ ticketId: id, kind: input.kind, addedBy: by.staffId, body: body.data, createdAt })
+      .values({ ticketId: id, kind: input.kind, addedBy: by.staffId, body: body.data, createdAt: at.time })
       .returning({ id: message.id });
     await recordFiles(tx, { ticketId: id, messageId: added.id }, kept);
     const email = input.kind === "reply" ? await recordReply(tx, added.id, now) : null;
-    if (status !== current.status) {
-      await tx.insert(ticketEvent).values({
-        ticketId: id,
-        actorId: by.staffId,
-        kind: "changed",
-        field: "status",
-        fromValue: current.status,
-        toValue: status,
-        createdAt,
-      });
-    }
+    if (status !== before) await at.line({ kind: "changed", field: "status", from: before, to: status, by });
     return email ? { ok: true as const, email } : { ok: true as const };
   }));
 }
@@ -718,14 +640,11 @@ export async function setDeletedIn(
   if (!current || (current.deletedAt && current.deletedAt <= goneIfDeletedBy(now))) return null;
   const { customerId, deletedAt: before } = current;
   if ((before === null) === (kind === "restored")) return { customerId, before, after: before };
-  // As in changeTicket: the clock now, after the lock. But always later than a suspension the customer already has, even
+  // The clock now, after the lock, as for any change (openForChange). But always later than a suspension the customer already has, even
   // one from this same millisecond: the same time means that this suspended them (suspendedWith).
   const suspendedAt = sql`(select ${customer.suspendedAt} from ${customer} where ${customer.id} = ${customerId})`;
-  const [line] = await tx
-    .insert(ticketEvent)
-    .values({ ticketId: id, actorId: by.staffId, kind, createdAt: sql`greatest(clock_timestamp(), ${suspendedAt} + interval '1 millisecond')` })
-    .returning({ at: ticketEvent.createdAt });
-  const after = kind === "restored" ? null : line.at;
+  const at = await writeDeletion(tx, id, { kind, by }, sql`greatest(clock_timestamp(), ${suspendedAt} + interval '1 millisecond')`);
+  const after = kind === "restored" ? null : at;
   await tx.update(ticket).set({ deletedAt: after }).where(eq(ticket.id, id));
   return { customerId, before, after };
 }
@@ -758,13 +677,6 @@ export async function eraseDeletedTickets(db: WorkspaceDb, files: FileDeps, now 
   if (failures.length > 0) throw failures[0];
   return erased;
 }
-
-/** Whether a deleted ticket was deleted by "Mark as spam" (#187): the last line that deleted it says so. */
-const deletedAsSpam = sql<boolean>`coalesce((
-  select ${ticketEvent.kind} from ${ticketEvent}
-  where ${ticketEvent.ticketId} = ${ticket.id} and ${ticketEvent.kind} in ('deleted', 'marked_as_spam')
-  order by ${ticketEvent.seq} desc limit 1
-) = 'marked_as_spam', false)`;
 
 /**
  * Whether marking this deleted ticket as spam is what suspended its customer (#187), and still does: markAsSpam gives both
@@ -958,6 +870,29 @@ export function ticketFiles(open: Pick<OpenTicket, "customer" | "thread">, autho
     .flatMap((entry) => entry.files.map((file) => ({ ...file, from: messageSender(entry, customerName(open.customer), authors), at: entry.at })));
 }
 
+/** The IDs of the customers a history line names. Each kind is listed, so that a new one must say whether it names any. */
+function customersIn(line: HistoryLine): string[] {
+  const by = "by" in line && line.by && "customerId" in line.by ? [line.by.customerId] : [];
+  switch (line.kind) {
+    case "changed":
+      return line.field === "customer" ? [...by, line.from, line.to] : by;
+    case "cc_added":
+    case "cc_removed":
+      return [...by, line.cc];
+    case "copied_in":
+      return [...by, ...line.ccs];
+    case "created":
+    case "let_through":
+    case "in_reply_to":
+    case "undelivered":
+    case "cc_left_out":
+    case "deleted":
+    case "marked_as_spam":
+    case "restored":
+      return by;
+  }
+}
+
 /** A ticket of this workspace with its customer and thread, or null: an unknown ID, one that isn't an ID at all, or a deleted ticket. */
 export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): Promise<OpenTicket | null> {
   if (!isId(id)) return null;
@@ -967,30 +902,27 @@ export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): 
     .innerJoin(customer, eq(ticket.customerId, customer.id))
     .where(and(eq(ticket.id, id), isNull(ticket.deletedAt)));
   if (!found) return null;
-  const [messages, events, deliveries, ccs, files] = await Promise.all([
+  const [messages, history, deliveries, ccs, files] = await Promise.all([
     db.select().from(message).where(eq(message.ticketId, id)).orderBy(asc(message.createdAt), asc(message.id)),
-    db.select().from(ticketEvent).where(eq(ticketEvent.ticketId, id)).orderBy(asc(ticketEvent.createdAt), asc(ticketEvent.seq)),
+    ticketHistory(db, id),
     replyDeliveries(db, id, now),
     ticketCcs(db, id),
     filesOn(db, id),
   ]);
-  // A "changed customer" line stores the two customers' IDs, one about CCs theirs, and one a customer wrote their own.
-  const isAboutCc = (e: (typeof events)[number]) => e.kind === "cc_added" || e.kind === "cc_removed";
-  const copiedIn = (e: (typeof events)[number]) => (e.kind === "copied_in" ? e.toValue!.split(",") : []);
-  const ids = [
-    ...events.flatMap((e) => [...(e.field === "customer" ? [e.fromValue!, e.toValue!] : isAboutCc(e) ? [e.toValue!] : copiedIn(e)), ...(e.customerId ? [e.customerId] : [])]),
-    ...messages.flatMap((m) => m.customerId ?? []),
-  ];
+  const ids = [...history.flatMap(customersIn), ...messages.flatMap((m) => m.customerId ?? [])];
   const named = ids.length ? await db.select().from(customer).where(inArray(customer.id, ids)) : [];
   const called = new Map(named.map((c) => [c.id, customerName(c)]));
-  const answered = events.flatMap((e) => (e.kind === "in_reply_to" ? [Number(e.toValue)] : []));
+  const answered = history.flatMap((line) => (line.kind === "in_reply_to" ? [line.number] : []));
   const there = answered.length
     ? await db
         .select({ id: ticket.id, number: ticket.number })
         .from(ticket)
         .where(and(inArray(ticket.number, answered), or(isNull(ticket.deletedAt), gt(ticket.deletedAt, goneIfDeletedBy(now)))))
     : [];
-  const shown = (field: TicketField, value: string | null) => (field === "customer" ? called.get(value!)! : value);
+  const who = (by: By | null) => ({
+    actorId: by && "staffId" in by ? by.staffId : null,
+    customer: by && "customerId" in by ? called.get(by.customerId)! : null,
+  });
   // Oldest first; at the same moment a message comes before the history line it goes with.
   const thread: ThreadEntry[] = [
     ...messages.map((m) => ({
@@ -1007,29 +939,30 @@ export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): 
       files: files.get(m.id) ?? [],
       leftOut: m.leftOut ?? [],
     })),
-    ...events.map((e): ThreadEntry => {
-      const { id: eventId, actorId, createdAt: at } = e;
-      const by = e.customerId && called.get(e.customerId)!;
-      switch (e.kind) {
+    ...history.map((line): ThreadEntry => {
+      const { id: lineId, at } = line;
+      switch (line.kind) {
         case "changed":
-          return { kind: e.kind, id: eventId, actorId, customer: by, field: e.field!, from: shown(e.field!, e.fromValue), to: shown(e.field!, e.toValue), keptAsCc: e.keptAsCc === true, at };
+          return line.field === "customer"
+            ? { kind: line.kind, id: lineId, ...who(line.by), field: line.field, from: called.get(line.from)!, to: called.get(line.to)!, keptAsCc: line.keptAsCc === true, at }
+            : { kind: line.kind, id: lineId, ...who(line.by), field: line.field, from: line.from, to: line.to, keptAsCc: false, at };
         case "created":
-          return { kind: e.kind, id: eventId, actorId, customer: by, at };
+          return { kind: line.kind, id: lineId, ...who(line.by), at };
         case "cc_added":
         case "cc_removed":
-          return { kind: e.kind, id: eventId, actorId, cc: called.get(e.toValue!)!, at };
+          return { kind: line.kind, id: lineId, actorId: line.by.staffId, cc: called.get(line.cc)!, at };
         case "copied_in":
-          return { kind: e.kind, id: eventId, customer: by!, ccs: copiedIn(e).map((cc) => called.get(cc)!), at };
+          return { kind: line.kind, id: lineId, customer: called.get(line.by.customerId)!, ccs: line.ccs.map((cc) => called.get(cc)!), at };
         case "cc_left_out":
-          return { kind: e.kind, id: eventId, name: e.toValue!, at };
+          return { kind: line.kind, id: lineId, name: line.name, at };
         case "undelivered":
-          return { kind: e.kind, id: eventId, from: e.fromValue as TicketStatus, to: e.toValue as TicketStatus, at };
+          return { kind: line.kind, id: lineId, from: line.from, to: line.to, at };
         case "in_reply_to": {
-          const number = Number(e.toValue);
-          return { kind: e.kind, id: eventId, customer: by!, ticket: { number, id: there.find((t) => t.number === number)?.id ?? null }, at };
+          const { number } = line;
+          return { kind: line.kind, id: lineId, customer: called.get(line.by.customerId)!, ticket: { number, id: there.find((t) => t.number === number)?.id ?? null }, at };
         }
         default:
-          return { kind: e.kind, id: eventId, actorId, at };
+          return { kind: line.kind, id: lineId, actorId: line.by.staffId, at };
       }
     }),
   ].sort((a, b) => a.at.getTime() - b.at.getTime() || (a.kind === "message" ? 0 : 1) - (b.kind === "message" ? 0 : 1));
