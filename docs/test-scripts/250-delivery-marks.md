@@ -8,7 +8,7 @@ says so in words. A toast at the top says "Emailed to …", "Not sent" or "Could
 seconds. Only a reply that wasn't sent keeps a line under it, with **Send again**. Nothing shows under **Send reply** unless
 the reply won't be emailed.
 
-The mail service calls the live site only, and #191's kind of preview. On any other the page /test-email stands in for it,
+The mail service calls the live site and one preview only. On any other the page /test-email stands in for it,
 with its forms "Deliver a reply" and "Bounce a reply".
 
 The integration tests cover the rest: a forged notice refused; the same notice twice, also at once; a notice of an email we
