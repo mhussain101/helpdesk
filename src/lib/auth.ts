@@ -9,6 +9,7 @@ import { workspaceLink } from "@/features/tenancy/links";
 import { createLeakedPasswords, fixedLeakedPasswords, LOCAL_LEAKED_PASSWORDS, type LeakedPasswords } from "@/lib/leaked-passwords";
 import { IDLE_SIGN_OUT_SECONDS } from "@/features/auth/session-cookie";
 import { clearWrongPasswords, countWrongPassword, isLocked, LOCKED_CODE } from "@/features/auth/lockout";
+import { countStaffEmail } from "@/features/email-counts/staff-emails";
 import { countFailedSignIn, isIpBlocked, TOO_MANY_TRIES_CODE } from "@/features/auth/ip-limit";
 import { closeExpiredSessions, recordFailedSignIn, recordSessionEnd, recordSignIn, type RequestOrigin } from "@/features/auth/sign-in-audit";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -97,7 +98,7 @@ type Options = { mailer: Mailer; nextjs?: boolean; leakedPasswords?: LeakedPassw
 /**
  * The staff logins of one workspace, in its own database (#215, ADR-0010): sign-in, lockout, password reset, sessions and
  * their history. A login is only ever made by verifying a sign-up (features/auth/verification), never here.
- * region: its data region, for its emails. regionDb: that region's database, for the limit per IP. main: the main one, for the workspace's subdomain of the day.
+ * region: its data region, for its emails. regionDb: that region's database, for the limit per IP and the emails sent. main: the main one, for the workspace's subdomain of the day.
  */
 export function createAuth(
   db: WorkspaceDb,
@@ -111,6 +112,8 @@ export function createAuth(
     leakedPasswords = fixedLeakedPasswords(LOCAL_LEAKED_PASSWORDS),
   }: Options & { regionDb: RegionDb; main: MainDb; workspaceId: string; region: string },
 ) {
+  /** Where its emails are counted (#287). */
+  const counting = { db, regionDbs: async () => regionDb, workspace: { id: workspaceId, region } };
   return betterAuth({
     baseURL: appUrl(),
     secret: appSecret(),
@@ -153,13 +156,14 @@ export function createAuth(
       async sendResetPassword({ user, token }) {
         // At the workspace's own subdomain (#78).
         const link = await workspaceLink(main, workspaceId, `/reset-password?token=${encodeURIComponent(token)}`);
-        await mailer.send({
+        const { id } = await mailer.send({
           to: user.email,
           region,
           subject: "Reset your password",
           text: `Choose a new password with this link:\n\n${link}\n\nThe link works for 60 minutes, once. If you didn't ask for this, you can ignore this email: your password stays the same.`,
           html: `<p>Choose a new password with this link:</p><p><a href="${link}">Reset your password</a></p><p>The link works for 60 minutes, once. If you didn't ask for this, you can ignore this email: your password stays the same.</p>`,
         });
+        await countStaffEmail(counting, "account", id);
       },
     },
     // Closed to browsers. Password reset goes through features/auth/password-reset, which applies our password rule.
@@ -190,7 +194,7 @@ export function createAuth(
         await recordFailedSignIn(db, { email, event: "wrong-password", ...origin });
         // The 5th wrong password in a row locks the account, and already says so.
         const resetPageLink = await workspaceLink(main, workspaceId, "/forgot-password");
-        if (await countWrongPassword({ db, region, mailer, resetPageLink }, email)) throw lockedError();
+        if (await countWrongPassword({ ...counting, mailer, resetPageLink }, email)) throw lockedError();
       }),
     },
     plugins: [

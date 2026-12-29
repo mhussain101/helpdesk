@@ -79,7 +79,7 @@ afterEach(() => {
 });
 
 const change = (values: Partial<ChangeSubdomainInput> = {}, who = priya, theirAuth = auth) =>
-  changeSubdomain({ auth: theirAuth, region: "eu", main, mailer }, who, { subdomain: "acme-help", password, ...values });
+  changeSubdomain({ auth: theirAuth, region: "eu", regionDbs, main, mailer }, who, { subdomain: "acme-help", password, ...values });
 
 const subdomainNow = async () =>
   (await main.select({ slug: workspaceList.slug }).from(workspaceList).where(eq(workspaceList.id, priya.workspace.id)))[0].slug;
@@ -290,7 +290,7 @@ describe("the email to staff", () => {
     await owner("bo@example.com", "Bolt", "bolt");
     mails = [];
 
-    await sendSubdomainChanged({ db: priya.db, mailer }, await changed());
+    await sendSubdomainChanged({ db: priya.db, regionDbs, mailer }, await changed());
 
     expect(mails.map(({ to }) => to).sort()).toEqual(["priya@example.com", "sam@example.com"]);
     for (const mail of mails) {
@@ -313,7 +313,7 @@ describe("the email to staff", () => {
     const failing: Mailer = { send: async (mail) => (mail.to === "priya@example.com" ? Promise.reject(new Error("down")) : mailer.send(mail)) };
     vi.spyOn(console, "error").mockImplementationOnce(() => {});
 
-    await sendSubdomainChanged({ db: priya.db, mailer: failing }, await changed());
+    await sendSubdomainChanged({ db: priya.db, regionDbs, mailer: failing }, await changed());
 
     expect(mails.map(({ to }) => to)).toEqual(["sam@example.com"]);
     expect(mails[0].html).toContain("&lt;b&gt;Priya Shah changed");

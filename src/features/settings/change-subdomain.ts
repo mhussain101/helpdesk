@@ -3,7 +3,7 @@
 // the subdomain left behind is in features/tenancy/old-subdomains. As workspace-settings, each function that takes the
 // signed-in staff member answers null to anyone but the owner.
 import { eq } from "drizzle-orm";
-import type { MainDb } from "@/db/client";
+import type { MainDb, RegionDbs } from "@/db/client";
 import { subdomainChange, workspaceList } from "@/db/main-schema";
 import { user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
@@ -12,6 +12,7 @@ import { addressAvailability, addressDomain, isUniqueViolation } from "@/feature
 import { confirmPassword, type ConfirmPasswordDeps } from "@/features/auth/confirm-password";
 import { endWorkspaceSessions } from "@/features/auth/sign-in-audit";
 import { checkAddress, TAKEN } from "@/features/auth/workspace-address";
+import { countStaffEmail } from "@/features/email-counts/staff-emails";
 import { subdomainChangesSince } from "@/features/tenancy/old-subdomains";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import { builtInAddress, escapeHtml } from "@/features/workspace-mail/workspace-mail";
@@ -119,16 +120,21 @@ export async function changeSubdomain(
 }
 
 /** Emails every staff member that the subdomain changed. Never throws: one that can't go is logged, and the rest still go. */
-export async function sendSubdomainChanged({ db, mailer }: { db: WorkspaceDb; mailer: Mailer }, changed: SubdomainChanged): Promise<void> {
+export async function sendSubdomainChanged({ db, regionDbs, mailer }: { db: WorkspaceDb; regionDbs: RegionDbs; mailer: Mailer }, changed: SubdomainChanged): Promise<void> {
   const staff = await db.select({ email: user.email }).from(user);
   const content = changedEmail(changed);
+  const workspace = { id: changed.workspaceId, region: changed.region };
+  const counting: Promise<void>[] = [];
   for (const { email } of staff) {
     try {
-      await mailer.send({ to: email, region: changed.region, ...content });
+      const { id } = await mailer.send({ to: email, region: changed.region, ...content });
+      counting.push(countStaffEmail({ db, regionDbs, workspace }, "account", id));
     } catch (error) {
       console.error("Email about a changed subdomain not sent. Workspace:", changed.workspaceId, String(error));
     }
   }
+  // After the last one, so that counting holds none up.
+  await Promise.all(counting);
 }
 
 function changedEmail({ workspaceName, region, from, to, by }: SubdomainChanged) {

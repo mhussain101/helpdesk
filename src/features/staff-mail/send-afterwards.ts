@@ -1,6 +1,6 @@
 import "server-only";
 import { after } from "next/server";
-import { getMainDb } from "@/db/client";
+import { getMainDb, getRegionDb } from "@/db/client";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { createMailer } from "@/lib/mailer";
 import { sendTicketNews, type TicketNews } from "./staff-mail";
@@ -10,7 +10,7 @@ export function sendNewsAfterwards({ db, workspace }: { db: WorkspaceDb; workspa
   const all = [news ?? []].flat();
   if (all.length === 0) return;
   after(async () => {
-    const deps = { main: await getMainDb(), db, workspace, mailer: createMailer() };
+    const deps = { main: await getMainDb(), regionDbs: getRegionDb, db, workspace, mailer: createMailer() };
     for (const each of all) await sendTicketNews(deps, each);
   });
 }

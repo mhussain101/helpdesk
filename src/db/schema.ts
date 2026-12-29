@@ -107,3 +107,17 @@ export const webFormSendByIp = pgTable("web_form_send_by_ip", {
   sends: integer("sends").notNull(),
   windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
 });
+
+// The emails ChatNow itself sent for a workspace (#287): to staff about tickets, for their accounts, and forwarding tests. Only
+// to tell whose one was that bounced, so it holds no address. Kept by features/email-counts/staff-emails, until it bounces or
+// for 30 days.
+export const sentStaffEmail = pgTable(
+  "sent_staff_email",
+  {
+    /** The mail service's ID for it. */
+    serviceId: text("service_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("sent_staff_email_sent_at_idx").on(t.sentAt)],
+);

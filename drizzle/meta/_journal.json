@@ -218,6 +218,13 @@
       "when": 1798496856302,
       "tag": "0030_support_addresses",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798556051726,
+      "tag": "0031_staff_emails",
+      "breakpoints": true
     }
   ]
 }

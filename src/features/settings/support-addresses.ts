@@ -11,6 +11,8 @@ import { provenSupportAddress } from "@/db/schema";
 import { forwardingTest, supportAddress, workspaceIdentity } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isId } from "@/features/customers/customers";
+import { countEmails } from "@/features/email-counts/email-counts";
+import { countStaffEmail } from "@/features/email-counts/staff-emails";
 import { isBuiltInAddress } from "@/features/receiving/own-addresses";
 import { emailInput, emailOf } from "@/features/tickets/tickets";
 import { escapeHtml, handOver, startOfDay, subdomainOfAddress } from "@/features/workspace-mail/workspace-mail";
@@ -179,7 +181,8 @@ export async function sendForwardingTest(
   if (!started) return { ok: true };
   if ("ok" in started) return started;
   try {
-    await handOver({ mailer, pause }, { to: asked.address, region: workspace.region, idempotencyKey: `forwarding-test/${testId}`, ...testEmail(asked.address, codeOf(testId)) });
+    const taken = await handOver({ mailer, pause }, { to: asked.address, region: workspace.region, idempotencyKey: `forwarding-test/${testId}`, ...testEmail(asked.address, codeOf(testId)) });
+    await countStaffEmail({ db, regionDbs, workspace }, "forwarding_test", taken.id);
     return { ok: true };
   } catch (error) {
     // The test itself stays: it may have gone after all, and it counts towards the day's.
@@ -210,6 +213,7 @@ export async function receiveForwardingTest(
   now = new Date(),
 ): Promise<boolean> {
   let isOurs = false;
+  let isFirstCopy = false;
   for (const id of testsIn(email)) {
     const [test] = await db
       .select({ address: forwardingTest.address, arrivedAt: forwardingTest.arrivedAt, listed: supportAddress.id })
@@ -220,12 +224,14 @@ export async function receiveForwardingTest(
     isOurs = true;
     if (test.arrivedAt || !test.listed || !(await claim(shared, test.address, workspace))) continue;
     const passed = await db.transaction(async (tx) => {
-      await tx.update(forwardingTest).set({ arrivedAt: now }).where(eq(forwardingTest.id, id));
+      const first = await tx.update(forwardingTest).set({ arrivedAt: now }).where(and(eq(forwardingTest.id, id), isNull(forwardingTest.arrivedAt))).returning({ id: forwardingTest.id });
+      if (first.length > 0) isFirstCopy = true;
       return tx.update(supportAddress).set({ testedAt: now, googleCode: null, googleLink: null }).where(eq(supportAddress.address, test.address)).returning({ id: supportAddress.id });
     });
     // Taken off meanwhile: nobody would ever let go of it.
     if (passed.length === 0) await release(shared.regionDbs, test.address, workspace);
   }
+  if (isFirstCopy) await countEmails(db, "received", 1, now);
   return isOurs;
 }
 
@@ -234,11 +240,17 @@ export async function receiveForwardingTest(
  * ticket and not held. Its code and link are kept with the support address it is for, in place of an earlier one's; for any
  * other address it is dropped.
  */
-export async function receiveGoogleConfirmation(db: Pick<WorkspaceDb, "update">, email: Pick<IncomingEmail, "from" | "subject" | "text" | "html">): Promise<boolean> {
+export async function receiveGoogleConfirmation(db: Pick<WorkspaceDb, "insert" | "update">, email: Pick<IncomingEmail, "from" | "subject" | "text" | "html">, now = new Date()): Promise<boolean> {
   const confirmation = googleConfirmation(email);
   if (!confirmation) return false;
   const { address, code, link } = confirmation;
-  await db.update(supportAddress).set({ googleCode: code, googleLink: link }).where(eq(supportAddress.address, address));
+  // Delivered again it changes nothing, and isn't counted again.
+  const kept = await db
+    .update(supportAddress)
+    .set({ googleCode: code, googleLink: link })
+    .where(and(eq(supportAddress.address, address), sql`(${supportAddress.googleCode}, ${supportAddress.googleLink}) is distinct from (${code}::text, ${link}::text)`))
+    .returning({ id: supportAddress.id });
+  if (kept.length > 0) await countEmails(db, "received", 1, now);
   return true;
 }
 

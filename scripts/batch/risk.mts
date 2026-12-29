@@ -37,6 +37,7 @@ export const CLEAN_UP = [
   "eraseDeletedTickets", "deleteFilesOf", "goneIfDeletedBy", "DELETED_DAYS",
   "deleteExpiredHeldMessages", "deleteHeldFiles", "HELD_FOR_MS", "REQUEST_FOR_MS",
   "forgetOldForwardingTests", "TESTS_KEPT_MS",
+  "forgetOldStaffEmails", "STAFF_EMAILS_KEPT_MS",
   "releaseOldSubdomains", "endedBy", "OLD_SUBDOMAIN_MS",
 ];
 const cleanUp = new RegExp(`\\b(${CLEAN_UP.join("|")})\\b`);

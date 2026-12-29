@@ -11,6 +11,7 @@ import { customer, heldMessage, message, outgoingEmail, settings, ticket, ticket
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isId } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
+import { countEmails } from "@/features/email-counts/email-counts";
 import { fileSize, goAsLinks, LINKS_WORK_FOR } from "@/features/files/file-rules";
 import { fileLinksEnd, filesToSend, readFiles, sharedFilePath, type FileDeps } from "@/features/files/files";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
@@ -263,8 +264,11 @@ const stillToSend = ({ id, attempt }: EmailToSend) =>
  */
 async function deliver(deps: MailDeps, email: EmailToSend, kind: EmailKind, write: () => Mail | Promise<Mail>): Promise<boolean> {
   let taken: { id: string | null } | null = null;
+  let people = 0;
   try {
-    taken = await handOver(deps, { ...(await write()), idempotencyKey: `${kind}/${email.id}/${email.attempt}` });
+    const mail = await write();
+    people = 1 + (mail.cc?.length ?? 0);
+    taken = await handOver(deps, { ...mail, idempotencyKey: `${kind}/${email.id}/${email.attempt}` });
   } catch (error) {
     console.error(`Email to a customer not sent (${kind}):`, email.id, String(error));
   }
@@ -272,6 +276,7 @@ async function deliver(deps: MailDeps, email: EmailToSend, kind: EmailKind, writ
     .update(outgoingEmail)
     .set({ state: taken ? "sent" : "failed", serviceId: taken?.id ?? null, updatedAt: sql`clock_timestamp()` })
     .where(stillToSend(email));
+  if (taken) await countEmails(deps.db, kind, people);
   return taken !== null;
 }
 
@@ -346,16 +351,17 @@ export const isSendingNow = async (db: WorkspaceDb, now = new Date()): Promise<b
 
 /**
  * Records, in a transaction, that an email the mail service took couldn't be delivered (#151), and to which addresses
- * (#190): the one it was for, when the service names none. False when it was known to have bounced already. The service can
- * tell of each address on its own, so one it names later is still added.
+ * (#190): the one it was for, when the service names none. The service can tell of each address on its own, so one it names
+ * later is still added. first: it wasn't known to have bounced. added: how many of the addresses are new.
  */
-export async function markBounced(tx: Pick<WorkspaceDb, "select" | "update">, id: string, failed: string[]): Promise<boolean> {
+export async function markBounced(tx: Pick<WorkspaceDb, "select" | "update">, id: string, failed: string[]): Promise<{ first: boolean; added: number }> {
   const [email] = await tx.select().from(outgoingEmail).where(eq(outgoingEmail.id, id)).for("update");
-  if (email?.state !== "sent" && email?.state !== "bounced") return false;
+  if (email?.state !== "sent" && email?.state !== "bounced") return { first: false, added: 0 };
   const all = [...new Set([...email.failed, ...(failed.length > 0 ? failed : [email.to])])];
-  if (email.state === "bounced" && all.length === email.failed.length) return false;
+  const added = all.length - email.failed.length;
+  if (email.state === "bounced" && added === 0) return { first: false, added };
   await tx.update(outgoingEmail).set({ state: "bounced", failed: all, updatedAt: sql`clock_timestamp()` }).where(eq(outgoingEmail.id, id));
-  return email.state === "sent";
+  return { first: email.state === "sent", added };
 }
 
 /** Records the addresses that an email the mail service took was delivered to (#250): the one it was for, when the service names none. */

@@ -5,6 +5,7 @@
 import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { outgoingEmail, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
+import { countEmails } from "@/features/email-counts/email-counts";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { reopenUndelivered } from "@/features/tickets/tickets";
 import { isSendingNow, markBounced, markDelivered } from "@/features/workspace-mail/workspace-mail";
@@ -50,14 +51,16 @@ export async function receiveBounce(deps: ReceivingDeps, news: UndeliveredEmail)
   const about = await sentEmail(deps, news);
   if (!about) return null;
   const { workspace, db, email } = about;
-  const outcome = await db.transaction(async (tx): Promise<Pick<Bounced, "again" | "news">> => {
+  const { added, ...outcome } = await db.transaction(async (tx): Promise<Pick<Bounced, "again" | "news"> & { added: number }> => {
     // The ticket before its email, the order everything else locks them in.
     if (email.ticketId) await tx.select({ id: ticket.id }).from(ticket).where(eq(ticket.id, email.ticketId)).for("update");
-    if (!(await markBounced(tx, email.id, news.failed))) return { again: true, news: null };
+    const { first, added } = await markBounced(tx, email.id, news.failed);
+    if (!first) return { again: true, news: null, added };
     const ticketId = email.kind === "reply" ? email.ticketId : null;
     const undelivered = ticketId && (await reopenUndelivered(tx, ticketId));
-    return { again: false, news: ticketId && undelivered ? { kind: "undelivered", ticketId, emailId: email.id, ...undelivered } : null };
+    return { again: false, added, news: ticketId && undelivered ? { kind: "undelivered", ticketId, emailId: email.id, ...undelivered } : null };
   });
+  if (added > 0) await countEmails(db, "bounced", added);
   return { workspace, db, to: email.to, failed: news.failed, ...outcome };
 }
 

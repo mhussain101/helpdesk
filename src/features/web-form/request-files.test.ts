@@ -124,7 +124,7 @@ describe("a request with files", () => {
     expect(await messageFiles()).toHaveLength(1);
 
     if (confirmed.state !== "sent") throw new Error("not sent");
-    await sendTicketNews({ main, db: acme, workspace: files.workspace, mailer: deps.mailer, pause: deps.pause }, confirmed.news);
+    await sendTicketNews({ main, regionDbs: async () => regionDb, db: acme, workspace: files.workspace, mailer: deps.mailer, pause: deps.pause }, confirmed.news);
     expect(mails.at(-1)!.text).toContain("2 files: lid.png (1 KB), box.jpg (1 KB). Open the ticket to see them.");
   });
 

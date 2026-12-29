@@ -5,6 +5,7 @@
 //   workspaces are never touched.
 // - A subdomain held for over 8 days with no sign-up behind it (one that failed half way) is let go (#216).
 // - Addresses with no email, or no subdomain reminder (#79), in the last 24 hours are forgotten.
+// - The emails sent to staff 30 days ago are forgotten, by the mail service's IDs (#287).
 // In the main database:
 // - A subdomain that its workspace left 90 days ago is released (#152).
 // - The scrambled IP addresses of "Forgot your subdomain?" whose hour has passed are forgotten, if no press has done it (#218).
@@ -17,6 +18,7 @@ import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { workspaceList } from "@/db/main-schema";
 import { emailsSentToAddress, unfinishedSignUp } from "@/db/schema";
 import type { WorkspaceDirectory } from "@/db/workspaces";
+import { forgetOldStaffEmails } from "@/features/email-counts/staff-emails";
 import { deleteExpiredHeldMessages } from "@/features/held-messages/held-messages";
 import { forgetOldForwardingTests } from "@/features/settings/support-addresses";
 import type { FileStore } from "@/lib/file-store";
@@ -45,6 +47,7 @@ export async function cleanUpRegions(regionDbs: RegionDbs, main: MainDb) {
       deletedSignUps += await deleteUnfinishedSignUps({ db, main }, code);
       await forgetQuietAddresses(db);
       await forgetQuietReminders(db);
+      await forgetOldStaffEmails(db);
     } catch (error) {
       failedRegions += 1;
       console.error("Daily cleanup: a data region not all cleaned up; tomorrow's job tries again. Region:", code, String(error));
