@@ -85,7 +85,7 @@ export async function workspaceWithAddress(deps: ReceivingDeps, address: string,
   return found && subdomainOfAddress(address, found.workspace.region) ? found : null;
 }
 
-/** Makes the email a ticket, or a reply on one, or holds it, in each workspace it was sent to, nearly always one. None: it is dropped, or it was a forwarding test of ours (#203), which is never anything else. store: for its files. */
+/** Makes the email a ticket, or a reply on one, or holds it, in each workspace it was sent to, nearly always one. None: it is dropped, or it was a forwarding test that the workspace sent (#203), which is never anything else. store: for its files. */
 export async function receiveEmail(deps: ReceivingDeps & { regionDbs: RegionDbs; store: FileStore }, email: IncomingEmail, now = new Date()): Promise<Received[]> {
   const from = senderOf(email);
   const received: Received[] = [];

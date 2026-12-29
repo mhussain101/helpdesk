@@ -133,10 +133,10 @@ export async function removeSupportAddress({ regionDbs }: Pick<Shared, "regionDb
 }
 
 const HALF_CODE = 16;
-/** A test's code: its ID, then as much again that only the app can make from it. So a test of ours is known as one anywhere, and nobody can make one up. */
+/** A test's code: its ID, then as much again that only the app can make from it. So nobody can make one up, and only an email that has one is looked up. */
 const codeOf = (id: string) => `${id}${scramble("forwarding-test", id).slice(0, HALF_CODE)}`;
 
-/** The IDs of the forwarding tests of ours whose codes are in the email. A forward may change its sender, subject and headers, so only its words are looked at. */
+/** The IDs of the forwarding tests, any workspace's, whose codes are in the email. A forward may change its sender, subject and headers, so only its words are looked at. */
 function testsIn({ subject, text, html }: Pick<IncomingEmail, "subject" | "text" | "html">): string[] {
   const codes = new Set([subject, text, html].flatMap((part) => part.match(/\b[0-9a-f]{32}\b/g) ?? []));
   return [...codes].map((code) => code.slice(0, HALF_CODE)).filter((id) => codes.has(codeOf(id)));
@@ -192,8 +192,9 @@ function testEmail(address: string, code: string): Pick<Mail, "subject" | "text"
 }
 
 /**
- * Whether an email that came in to this workspace is a forwarding test of ours, any workspace's: then it is nothing else, not a
- * ticket and not held. If it is this one's, its address passes, however late it is; only the first copy of it counts.
+ * Whether an email that came in to this workspace is a forwarding test that it sent: then it is nothing else, not a ticket and
+ * not held. Its address passes, however late it is; only the first copy of it counts. Another workspace's test is an ordinary
+ * email here, as it may be a customer who asks about one (owner, 29 Dec 2026).
  */
 export async function receiveForwardingTest(
   shared: Shared,
@@ -201,14 +202,16 @@ export async function receiveForwardingTest(
   email: Pick<IncomingEmail, "subject" | "text" | "html">,
   now = new Date(),
 ): Promise<boolean> {
-  const ids = testsIn(email);
-  for (const id of ids) {
+  let isOurs = false;
+  for (const id of testsIn(email)) {
     const [test] = await db
-      .select({ address: supportAddress.address })
+      .select({ address: forwardingTest.address, arrivedAt: forwardingTest.arrivedAt, listed: supportAddress.id })
       .from(forwardingTest)
-      .innerJoin(supportAddress, eq(supportAddress.address, forwardingTest.address))
-      .where(and(eq(forwardingTest.id, id), isNull(forwardingTest.arrivedAt)));
-    if (!test || !(await claim(shared, test.address, workspace))) continue;
+      .leftJoin(supportAddress, eq(supportAddress.address, forwardingTest.address))
+      .where(eq(forwardingTest.id, id));
+    if (!test) continue;
+    isOurs = true;
+    if (test.arrivedAt || !test.listed || !(await claim(shared, test.address, workspace))) continue;
     const passed = await db.transaction(async (tx) => {
       await tx.update(forwardingTest).set({ arrivedAt: now }).where(eq(forwardingTest.id, id));
       return tx.update(supportAddress).set({ testedAt: now }).where(eq(supportAddress.address, test.address)).returning({ id: supportAddress.id });
@@ -216,7 +219,7 @@ export async function receiveForwardingTest(
     // Taken off meanwhile: nobody would ever let go of it.
     if (passed.length === 0) await release(shared.regionDbs, test.address, workspace);
   }
-  return ids.length > 0;
+  return isOurs;
 }
 
 /** For the test page: the words of the latest test sent to this address, as it would arrive; null when none was. */

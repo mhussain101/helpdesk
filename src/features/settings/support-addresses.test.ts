@@ -245,13 +245,14 @@ describe("the test email", () => {
     await nothingMade();
   });
 
-  it("is no ticket at another helpdesk, nor once its address is taken off, and passes nothing there", async () => {
+  it("is an ordinary email at another helpdesk, where it passes nothing, and is still no ticket here once its address is taken off", async () => {
     await add("support@acme.com");
     await add("support@acme.com", bolt);
     await test("support@acme.com");
-    expect(await forward(mails[0], noon, { to: ["bolt@mail.chatnow.help"] })).toEqual([]);
+    // A customer of Bolt's who got it asks what it is.
+    const asks = { to: ["bolt@mail.chatnow.help"], from: { name: "Tom Baker", address: "tom@example.com" }, text: `What is this?\n\n${mails[0].text}` };
+    expect(await forward(mails[0], noon, asks)).toMatchObject([{ held: null, number: 1 }]);
     expect(await statuses(bolt)).toEqual(["untested"]);
-    await nothingMade(boltDb);
     await removeSupportAddress(deps(), acme, await idOf("support@acme.com"));
     expect(await forward(mails[0])).toEqual([]);
     await nothingMade();
@@ -329,9 +330,9 @@ describe("the test email", () => {
     await forgetOldForwardingTests(acmeDb, after(30 * DAY));
     expect(await acmeDb.$count(forwardingTest)).toBe(0);
     expect(await statuses(acme, after(30 * DAY))).toEqual(["failed"]);
-    // One that turns up even now is still not a ticket.
-    expect(await forward(mails[0], after(30 * DAY))).toEqual([]);
-    await nothingMade();
+    // One that turns up even now is an ordinary email, and passes nothing.
+    expect(await forward(mails[0], after(30 * DAY))).toMatchObject([{ held: null, number: 1 }]);
+    expect(await statuses(acme, after(30 * DAY))).toEqual(["failed"]);
   });
 });
 

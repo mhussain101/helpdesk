@@ -20,6 +20,9 @@ from and what it replaced: `docs/requirements/archive/`.
 - **Forwarding isn't tested again by itself** after it passed. "Send test email" stays available, up to **20 test emails a
   day per workspace** (UTC's day), apart from the limits on emails to customers; nothing more is sent to an address while
   its test is being watched for, also if it is removed and added again. A record of each test is kept for 30 days. [§1l; owner, 28 Dec 2026, #203]
+- **What counts as a test**: an email with the code of a test that this helpdesk sent, while its record is kept. It makes no
+  ticket and isn't held, whoever it is from. Any other email with a code, such as a customer asking about another helpdesk's
+  test, is handled like any email. [owner, 29 Dec 2026, #203]
 - Mail sent from a support address is held as "From one of your own addresses". A support address can be at any
   provider, `gmail.com` included; only the reply address needs the own domain. [§1l]
 - "Send test email" watches for 2 minutes. A test that arrives later still passes. [§1l]

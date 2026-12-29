@@ -8,7 +8,7 @@ An address counts as a helpdesk's own once its test has passed. Until then anoth
 test gets it. A workspace can send 20 test emails a day.
 
 The integration tests cover the rest: an address another helpdesk uses, in the other data region too; two tests or two addresses at
-once; a test that is late, comes twice, comes with another sender or subject, or comes to another helpdesk; the mail service refusing
+once; a test that is late, comes twice, comes with another sender or subject, or comes to another helpdesk, where it is an ordinary email; the mail service refusing
 one; a support address never made a CC; and that a staff member who isn't the owner can neither see nor change any of it.
 
 On a preview no real email comes in: /test-email, "Forward a test email", does what the business's email provider would.
