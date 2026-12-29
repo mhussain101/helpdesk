@@ -31,6 +31,15 @@
 - **The repository is public**: keep the account number, the owner's email address, webhook URLs, and what you read from the
   live account (such as its users, keys and weak spots) out of files, issues, PRs and workflow logs. Templates, and the
   settings a template can't hold, may be here.
+- **Settings of the account that no template can hold** (#285, on since 29 Dec 2026). Change one with the CLI, only after the
+  owner's yes, and read it back. The first three are set in each Region, so check both:
+
+  | Setting | Value | Read it back with |
+  | --- | --- | --- |
+  | Email is sent only from its own Region, not through Amazon's servers in others | `REGIONAL` | `aws sesv2 get-account --query DeliveryAttributes` |
+  | Email is paid for by the email, with no plan. This gives up Amazon's deliverability reports | `NONE` | `aws sesv2 get-account --query PricingAttributes` |
+  | A stack can't be deleted until its lock is taken off. Lock each new one when you make it | `true` | `aws cloudformation describe-stacks --query 'Stacks[].[StackName,EnableTerminationProtection]'` |
+  | Nothing in any file store can be made public, for the whole account | all four `true` | `aws s3control get-public-access-block --account-id <account>` |
 - AWS CLI profile: `helpdesk`, with London as its default Region. Pass `--region eu-central-1` for Frankfurt.
 
 The rules below are AWS's own, copied unchanged from
