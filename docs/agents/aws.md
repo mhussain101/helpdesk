@@ -10,7 +10,7 @@
   3. Show the owner the list in chat, in plain words. Say what would be replaced or deleted, and whether email or files
      stop meanwhile.
   4. Run it only after their yes to that list, in both Regions if the template is for both. If the list has changed
-     since, ask again.
+     since, ask again. Lock a new stack against deletion when you make it (`--enable-termination-protection`).
   5. Check that email and files still work, and say in the PR that it was sent.
 
   The console steps still in `docs/runbooks/` go with #283 and #284.
@@ -31,6 +31,16 @@
 - **The repository is public**: keep the account number, the owner's email address, webhook URLs, and what you read from the
   live account (such as its users, keys and weak spots) out of files, issues, PRs and workflow logs. Templates, and the
   settings a template can't hold, may be here.
+- **Settings of the account that no template can hold** (#285, on since 29 Dec 2026; the rules on email are in
+  `docs/requirements/email.md`, "The mail service"). Change one with the CLI, only after the
+  owner's yes, and read it back. The first three are set in each Region, so check both:
+
+  | Setting | Value | Read it back with |
+  | --- | --- | --- |
+  | Email is sent only from its own Region, not through Amazon's servers in others | `SharedPoolDeliveryMode` is `REGIONAL` | `aws sesv2 get-account --query DeliveryAttributes` |
+  | Email is paid for by the email, with no plan. This gives up Amazon's deliverability reports | `CurrentPlan` is `NONE` | `aws sesv2 get-account --query PricingAttributes` |
+  | No stack can be deleted until its lock, "termination protection", is taken off | `true` for each | `aws cloudformation describe-stacks --query 'Stacks[].[StackName,EnableTerminationProtection]'` |
+  | Nothing in any file store can be made public, for the whole account | all four `true` | `aws s3control get-public-access-block --account-id <account>` |
 - AWS CLI profile: `helpdesk`, with London as its default Region. Pass `--region eu-central-1` for Frankfurt.
 
 The rules below are AWS's own, copied unchanged from
