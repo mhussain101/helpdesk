@@ -33,7 +33,8 @@ Read this before changing the database, sign-in, workspaces or files.
 - `src/features/customer-email/customer-email.ts`: every email to a customer. Record it in the transaction that saves what it is about, then
   send it with `sendAfterResponse()` (`send-afterwards.ts`), or `send()` while the caller waits. It refuses a suspended or the sample customer
   by itself. Tests: `testSender()`, `emailsAre()` and `emailsIn()` (`src/test/customer-emails.ts`), never `outgoing_email` rows by hand.
-- `src/features/receiving/handle-call.ts`: `handleCall()`, all that is done about what the mail service says, for the webhook and the test page alike.
+- `src/features/receiving/handle-call.ts`: `handleCall()`, what is done about each thing the mail service says. The webhook and the test page
+  both call it through `handleNow()` (`receive-now.ts`), which also sends the emails that follow.
 - `src/features/tickets/ticket-change.ts`: how a ticket changes. In a transaction, `openForChange()` locks it, `change()` sets its columns and updated
   time, and what that gives writes the history lines (`line()`). A ticket just made has `justMade()`, and deleting and restoring have `writeDeletion()`. No other
   app code writes or reads `ticket_event`. A new kind of line starts in the table's `kind`, and the compiler then asks for the rest.

@@ -50,7 +50,7 @@ export async function forwardedTest(deps: FindingDeps, address: string, supportA
 }
 
 /** Google's email to confirm forwarding from this support address came in there (#204), with this code. Null when there is no such workspace. */
-export async function googlesCode(deps: FindingDeps, address: string, supportAddress: string): Promise<{ workspace: string; code: string; call: Notice<"received"> } | null> {
+export async function googleSendsCode(deps: FindingDeps, address: string, supportAddress: string): Promise<{ workspace: string; code: string; call: Notice<"received"> } | null> {
   const found = await workspaceWithAddress(deps, address);
   if (!found) return null;
   const builtIn = builtInAddress(found.workspace);

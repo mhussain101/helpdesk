@@ -57,7 +57,8 @@ async function shown(id: string) {
   return { status, kinds: thread.map((entry) => entry.kind), delivery: thread.flatMap((entry) => (entry.kind === "message" && entry.type === "reply" ? [entry.delivery] : []))[0] };
 }
 
-const amazonSays = (notice: unknown) => readWebhook(amazonCall(notice, { values: { TopicArn: bounceTopicIn("uk") } }), amazonNetwork("").options);
+/** What the webhook reads of this news from Amazon. */
+const amazonSays = (news: unknown) => readWebhook(amazonCall(news, { values: { TopicArn: bounceTopicIn("uk") } }), amazonNetwork("").options);
 
 it("a reply that bounced: the same notice, and the same comes of it", async () => {
   const outcomes = [];
@@ -118,6 +119,8 @@ it("the test page names the From address the reply was sent from, whatever addre
     const call = (await bouncedReply(deps(), typed, 1))!;
     expect(call).toMatchObject({ email: { from: ACME, failed: ["tom@example.com"] } });
     expect((await handleCall(deps(), call)).bounced).toMatchObject({ workspace: { name: "Acme" }, again: false });
+    // It can bounce for someone else too (#192).
+    expect((await handleCall(deps(), (await bouncedReply(deps(), typed, 1, "sam@example.com"))!)).bounced).toMatchObject({ again: true, failed: ["sam@example.com"] });
     // One sent before that was recorded came from the built-in address.
     await acme.update(outgoingEmail).set({ sentFrom: null });
     expect(await deliveredReply(deps(), typed, 1)).toMatchObject({ email: { from: typed } });
