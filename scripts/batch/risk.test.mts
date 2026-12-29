@@ -146,6 +146,18 @@ describe("riskOf", () => {
       expect(riskOf([changed(file, patch)]).reasons).toEqual(high);
     });
 
+    it.each([
+      [file, "-const DAY_MS = 24 * 60 * 60 * 1000;\n+const DAY_MS = 60 * 1000;"],
+      ["src/features/receiving/receiving.ts", "-const HOUR_MS = 60 * 60 * 1000;\n+const HOUR_MS = 1000;"],
+      [file, '-const DAY_MS = 24 * 60 * 60 * 1000;\n+import { DAY_MS } from "@/lib/time";'],
+    ])("calls a change to the unit its limits are counted in high: %s", (path, lines) => {
+      expect(riskOf([changed(path, `@@ -661 +661 @@ const other = 1;\n${lines}`)]).reasons).toEqual([`Automatic clean-up: ${path}`]);
+    });
+
+    it("calls a line that only uses such a unit low", () => {
+      expect(riskOf([changed(file, "@@ -9 +9 @@ const other = 1;\n-const a = 2 * DAY_MS;\n+const a = 3 * DAY_MS;")]).level).toBe("low");
+    });
+
     it("calls a change beside it low", () => {
       const after = "@@ -758,5 +758,5 @@ export async function eraseDeletedTickets(db: WorkspaceDb): Promise<number> {\n   return erased;\n }\n \n-const a = 1;\n+const a = 2;";
       const uses = "@@ -868,3 +868,3 @@ export async function listTickets(db: WorkspaceDb) {\n     ? gt(ticket.deletedAt, goneIfDeletedBy(now))\n-    : a;\n+    : b;";
@@ -160,6 +172,23 @@ describe("riskOf", () => {
       expect(CLEAN_UP).toEqual(expect.arrayContaining(taken));
       const defined = execFileSync("git", ["grep", "-howE", `(function|const) (${CLEAN_UP.join("|")})`, "--", "src/features"], { cwd: root, encoding: "utf8" });
       expect(new Set(defined.trim().split("\n").map((line) => line.split(" ")[1]))).toEqual(new Set(CLEAN_UP));
+    });
+
+    it("covers every constant those are worked out from", () => {
+      const root = path.join(import.meta.dirname, "../..");
+      const names = `(function|const) (${CLEAN_UP.join("|")})`;
+      const found = execFileSync("git", ["grep", "-lwE", names, "--", "src/features"], { cwd: root, encoding: "utf8" }).trim().split("\n").filter((name) => !name.includes(".test."));
+      const uses = new Set<string>();
+      for (const name of found) {
+        // Each statement at the left margin: a constant's line, or a function up to its closing brace.
+        const code = readFileSync(path.join(root, name), "utf8").replace(/^\s*(\/\/|\/?\*).*$/gm, "");
+        for (const [statement] of code.matchAll(new RegExp(`^(export )?(async )?${names}\\b(.*;$|[^]*?^\\})`, "gm"))) {
+          for (const [constant] of statement.matchAll(/\b[A-Z][A-Z\d]*_[A-Z\d_]+\b/g)) uses.add(constant);
+        }
+      }
+      expect([...uses]).toEqual(expect.arrayContaining(["DELETED_DAYS", "DAY_MS", "HOUR_MS"]));
+      const low = [...uses].filter((constant) => riskOf([changed("src/lib/a.ts", `@@ -1 +1 @@\n-const ${constant} = 1;\n+const ${constant} = 2;`)]).level === "low");
+      expect(low).toEqual([]);
     });
   });
 

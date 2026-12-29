@@ -38,6 +38,8 @@ export const CLEAN_UP = [
   "releaseOldSubdomains", "endedBy", "OLD_SUBDOMAIN_MS",
 ];
 const cleanUp = new RegExp(`\\b(${CLEAN_UP.join("|")})\\b`);
+/** What the limits are counted in. Used all over, so only its own line counts. */
+const unit = /^(export )?const (DAY|HOUR)_MS\b/;
 
 const isMigration = (path: string) => /^drizzle[^/]*\/.*\.sql$/.test(path);
 /** A feature's own test, which is low wherever it sits. */
@@ -74,7 +76,7 @@ export function riskOf(files: ChangedFile[]): { level: Risk; reasons: string[] }
 
 const linesOf = (patch: string, sign: "+" | "-") => patch.split("\n").filter((line) => line.startsWith(sign)).map((line) => line.slice(1));
 
-/** Whether a changed line names something in CLEAN_UP, or is inside a function that is one. */
+/** Whether a changed line names something in CLEAN_UP, is inside a function that is one, or sets a unit. */
 function changesCleanUp(patch: string): boolean {
   let inside = false;
   for (const line of patch.split("\n")) {
@@ -82,7 +84,7 @@ function changesCleanUp(patch: string): boolean {
     const hunk = line.match(/^@@ .*? @@ ?(.*)$/);
     const code = hunk ? hunk[1] : line.slice(1);
     if (/^(export|async|function|const|let|class|type|interface)\b/.test(code)) inside = cleanUp.test(code.split(/[=(]/)[0]);
-    if (!hunk && /^[+-]/.test(line) && (inside || cleanUp.test(code))) return true;
+    if (!hunk && /^[+-]/.test(line) && (inside || cleanUp.test(code) || unit.test(code))) return true;
     if (/^\}/.test(code)) inside = false;
   }
   return false;
