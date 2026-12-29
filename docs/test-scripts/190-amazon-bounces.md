@@ -36,7 +36,7 @@ status changed from Solved to Open".
 ## TC-190-02 — Real bounces from Amazon, in London and in Frankfurt
 Type: Manual only
 
-Preconditions: The Vercel preview of #191's PR, after docs/runbooks/190-amazon-bounces.md, and the two workspaces from
+Preconditions: A preview that Amazon calls (docs/runbooks/189-amazon-receiving.md), and the two workspaces from
 TC-188-02 on it: qa-r{N}-tc18802uk (UK) and qa-r{N}-tc18802eu (EU), with "Email me about new tickets and customer replies" on.
 The customers below are Amazon's own test addresses, which don't harm our sending.
 

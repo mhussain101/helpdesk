@@ -13,7 +13,18 @@
      since, ask again. Lock a new stack against deletion when you make it (`--enable-termination-protection`).
   5. Check that email and files still work, and say in the PR that it was sent.
 
-  The console steps still in `docs/runbooks/` go with #283 and #284.
+  The templates are in `aws/`, each named for what it makes. `scripts/aws/templates.test.mts` checks their tags, and that they hold nothing private. A PR that
+  changes one is `risk: high`. The console steps still in `docs/runbooks/`, for the app's access, go with #284.
+
+  | Template | Stack | Where |
+  | --- | --- | --- |
+  | `aws/email-and-files.yaml` | `chatnow-receiving` | London and Frankfurt |
+
+  AWS's own check that a stack is still as its template says ("drift detection") can't see the store's policy, the bounce topic's policy or the subscriptions.
+  Read those back yourself.
+- **AWS's access checker** looks in both Regions, at no charge, for anything that someone outside the account can open. It emails nobody: read what it
+  found at each change of AWS, and tell the owner of anything new (`aws accessanalyzer list-analyzers`, then
+  `aws accessanalyzer list-findings-v2 --analyzer-arn <arn>`). There should be nothing.
 - **Tags**, on every resource that takes them, set only by templates and always spelled like this:
 
   | Tag | Value |

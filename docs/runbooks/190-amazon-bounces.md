@@ -1,49 +1,22 @@
 # Hear about bounces and deliveries from Amazon (#190, #250)
 
-For the owner, once, as part of #191. About five minutes, after [the receiving guide](189-amazon-receiving.md): its template
-already makes everything Amazon needs to tell the app about a bounce. What is left is to say which emails it is about.
+Amazon tells the app when an email it sent is delivered or bounces.
 
 **The live site stays on Resend**, and nothing here changes that.
 
-## 1. Check the app is told (in London, then in Frankfurt)
+**All of it is set up**, by the same template as [receiving](189-amazon-receiving.md), [`aws/email-and-files.yaml`](../../aws/email-and-files.yaml). Every email
+from the region's mail domain or from `chatnow.help` uses the configuration set `chatnow`, which tells the topic `chatnow-bounces`, which calls the app.
+Emails to staff that bounce are only counted (#287), but the "Check your email" page says when the one that confirms an address did (#274).
 
-1. Open <https://console.aws.amazon.com/sns/> and pick the region at the top right → Subscriptions.
-2. There are two to your address, one for the topic `chatnow-incoming-email` and one for `chatnow-bounces`. Both must say
-   **Confirmed**. If one says "Pending confirmation", select it and click "Request confirmation".
+**Never delete the configuration set `chatnow`**: Amazon then refuses every email from those domains.
 
-If `chatnow-bounces` isn't there, the stack was made before #190. Open CloudFormation in that region → `chatnow-receiving` →
-Update → replace the template with [`189-amazon-receiving.yaml`](189-amazon-receiving.yaml), and keep the WebhookUrl.
+It calls the same one preview as for incoming email: [how to change which](189-amazon-receiving.md#have-amazon-call-another-preview). Then follow TC-190-02
+and TC-250-02.
 
-## 2. Switch it on for our emails (in London, then in Frankfurt)
-
-1. Open <https://console.aws.amazon.com/ses/> in the same region → Configuration → Identities.
-2. Click the mail domain: `uk.mail.chatnow.help` in London, `eu.mail.chatnow.help` in Frankfurt.
-3. Configuration set tab → Default configuration set → Edit. Choose `chatnow`, and save.
-
-`chatnow.help` has it too, in both regions, since 28 Dec 2026 (#274): sign-in emails come from it, and the "Check your email" page says when the
-one that confirms an address bounced. Those to staff that bounce are only counted (#287).
-
-**Don't delete the configuration set `chatnow` afterwards**: Amazon then refuses every email from that domain.
-
-Then follow TC-190-02.
-
-## 3. Deliveries too (#250; in London, then in Frankfurt)
-
-A stack made before #250 tells the app of bounces only, so a reply's tick stays grey. To turn it green once delivered:
-
-1. Open <https://console.aws.amazon.com/cloudformation/> and pick the region at the top right → `chatnow-receiving` → Update.
-2. Replace the existing template → Upload a template file: [`189-amazon-receiving.yaml`](189-amazon-receiving.yaml), as it is
-   in #250's PR. Next.
-3. Keep the WebhookUrl as it is. Next, Next.
-4. The list of changes must have one line, `Bounces`, "Modify", with Replacement "False". If it has more, stop and ask. Submit,
-   and wait for `UPDATE_COMPLETE`.
-
-Nothing stops while it updates, and until it is done everything else works as before. Then follow TC-250-02.
-
-On Resend, which the live site uses, the same is one tick: Webhooks → the app's webhook → add the event `email.delivered`.
+On Resend, which the live site uses, deliveries are one tick: Webhooks → the app's webhook → add the event `email.delivered`.
 
 ## If a bounce doesn't show
 
-- **No call in Vercel's log**: part 2 isn't done in that region, or the subscription isn't confirmed.
+- **No call in Vercel's log**: Amazon calls another preview, or one that is gone, or the subscription isn't confirmed (SNS → Subscriptions, in that region).
 - **The log has a call that was refused**: `AMAZON_ACCOUNT_ID` in Vercel isn't this account's ([sending guide](188-amazon-email.md), part 1).
 - A full mailbox or an out-of-office answer isn't a bounce for good, so nothing shows.

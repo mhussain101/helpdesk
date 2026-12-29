@@ -42,8 +42,7 @@ a red circled exclamation mark and its box says the same; there is no "Send agai
 ## TC-250-02 — Real deliveries from Amazon, in London and in Frankfurt
 Type: Manual only
 
-Preconditions: A preview that Amazon calls (docs/runbooks/189-amazon-receiving.md), after part 3 of
-docs/runbooks/190-amazon-bounces.md, and the two workspaces from TC-188-02 on it: qa-r{N}-tc18802uk (UK) and
+Preconditions: A preview that Amazon calls (docs/runbooks/189-amazon-receiving.md), and the two workspaces from TC-188-02 on it: qa-r{N}-tc18802uk (UK) and
 qa-r{N}-tc18802eu (EU).
 
 Steps:
