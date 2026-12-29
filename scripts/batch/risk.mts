@@ -22,6 +22,8 @@ const paths: [reason: string, path: RegExp][] = [
   ["Dependencies", /^\.npmrc$/],
   ["Money", /^src\/.*(billing|payment|pricing|checkout|invoice|subscription|stripe)/],
   ["CI and automation", /^\.github\/|^scripts\/|^\.claude\/|^(playwright|vitest|eslint)\.config\.|^(tsconfig|vercel)\.json$/],
+  // How the app is built and served, which Node runs everything, and what stays out of the repository.
+  ["CI and automation", /^(next|drizzle[^/]*)\.config\.|^\.(nvmrc|gitignore)$|^\.env(?!\.example$)/],
   // What every test runs on, and the check that a migration is safe.
   ["CI and automation", /^src\/test\/|^src\/db\/migration-safety\./],
   ["CI and automation", /^(CLAUDE|AGENTS)\.md$|^docs\/(HOW-WE-WORK|agents\/(batches|aws))\.md$/],

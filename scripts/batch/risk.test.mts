@@ -26,6 +26,7 @@ describe("riskOf", () => {
     "docs/agents/code-map.md",
     "docs/runbooks/195-amazon-files.md",
     "docs/ROADMAP.md",
+    ".env.example",
     "docs/decisions.md",
   ])("calls %s low", (path) => {
     expect(riskOf([changed(path)])).toEqual({ level: "low", reasons: [] });
@@ -53,6 +54,11 @@ describe("riskOf", () => {
     ["CI and automation", ".github/workflows/ci.yml"],
     ["CI and automation", "scripts/batch/risk.mts"],
     ["CI and automation", "vitest.config.mts"],
+    ["CI and automation", ".nvmrc"],
+    ["CI and automation", "next.config.ts"],
+    ["CI and automation", "drizzle-main.config.ts"],
+    ["CI and automation", ".gitignore"],
+    ["CI and automation", ".env.production"],
     ["CI and automation", "src/test/database-snapshots.ts"],
     ["CI and automation", "src/db/migration-safety.ts"],
     ["CI and automation", "src/db/migration-safety.test.ts"],
@@ -190,6 +196,14 @@ describe("riskOf", () => {
       const low = [...uses].filter((constant) => riskOf([changed("src/lib/a.ts", `@@ -1 +1 @@\n-const ${constant} = 1;\n+const ${constant} = 2;`)]).level === "low");
       expect(low).toEqual([]);
     });
+  });
+
+  it("calls every file in the top folder high, but those named here", () => {
+    const root = path.join(import.meta.dirname, "../..");
+    const top = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8" }).trim().split("\n").filter((name) => !name.includes("/"));
+    // The packages have rules of their own, by what changed in them. .env.example says which settings there are, and holds none.
+    const others = [".env.example", "CONTEXT.md", "README.md", "package-lock.json", "package.json"];
+    expect(top.filter((name) => !others.includes(name) && riskOf([changed(name)]).level === "low")).toEqual([]);
   });
 
   it("looks at where a moved file came from", () => {

@@ -18,7 +18,7 @@ script, so a PR can't loosen its own rules. Claude or the owner can raise a leve
 
 - **High**: where a mistake is hard to undo or shows data to the wrong person. Sign-in with its pages, workspace separation, a
   migration that touches data already stored, who can open a file, automatic clean-up (the daily jobs and the code they delete with), money, new dependencies, CI and the
-  automation (with `CLAUDE.md`, `HOW-WE-WORK.md`, and `batches.md` and `aws.md` in `docs/agents/`), and anything raised by hand, always while a
+  automation (with the settings files in the top folder, `CLAUDE.md`, `HOW-WE-WORK.md`, and `batches.md` and `aws.md` in `docs/agents/`), and anything raised by hand, always while a
   ticket's setup isn't finished. The owner tests it on its own preview and merges it.
 - **Low**: everything else, including new tables and optional columns, the forms on sign-in pages (`*-form.tsx`), product rules,
   `DESIGN.md`, ADRs and the other guides in `docs/agents/`. It merges into the batch by itself once CI and the review pass. The batch PR lists the rules
