@@ -30,6 +30,9 @@ export type InboxView = { status: InboxStatus | null; sort: InboxSort };
 /** An InboxView of tickets: any but Held. */
 export type TicketsView = InboxView & { status: TicketsStatus | null };
 
+/** What the URL asks the list for (#89): its status, sort and page, as written there, and a search (#91). */
+export type InboxSearch = { status?: string; sort?: string; page?: string; q?: string };
+
 export const DEFAULT_VIEW: TicketsView = { status: null, sort: "updated" };
 
 /** A status as the URL writes it: "on-hold", like its label. */
