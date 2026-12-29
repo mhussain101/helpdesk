@@ -15,6 +15,7 @@ import { NAME_MAX, rememberAddress, suspendedSender } from "@/features/customers
 import { recordLeftOut, sortIncoming, storeFiles, storeHeldFiles, storingFiles, type NewFile } from "@/features/files/incoming-files";
 import type { FileDeps } from "@/features/files/files";
 import { receiveForwardingTest, receiveGoogleConfirmation } from "@/features/settings/support-addresses";
+import { whatFits } from "@/features/files/storage";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { copyIn } from "@/features/tickets/ccs";
 import { addCustomerReply, answeredTicket, emailOf, fillName, SUBJECT_MAX, ticketFromEmail, type Answering } from "@/features/tickets/tickets";
@@ -142,8 +143,8 @@ async function reasonOf(
 }
 
 /** What the email becomes, its files and its receipt, saved together. Mail services deliver an email again when unsure it arrived: it counts once. */
-async function take(db: WorkspaceDb, files: FileDeps, email: Arrived, from: Sender, reason: EmailHeldReason | null, now: Date): Promise<Outcome> {
-  const mailMessageId = storedMessageId(email.messageId);
+async function take(db: WorkspaceDb, files: FileDeps, arrived: Arrived, from: Sender, reason: EmailHeldReason | null, now: Date): Promise<Outcome> {
+  const mailMessageId = storedMessageId(arrived.messageId);
   return db.transaction(async (tx) => {
     // Two deliveries at once take turns until the first one is saved.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${mailMessageId}, 0))`);
@@ -155,6 +156,9 @@ async function take(db: WorkspaceDb, files: FileDeps, email: Arrived, from: Send
     if (before) return { held: null, number: before.number, joined: false, again: true, receipt: null, news: null };
     const [heldBefore] = await tx.select({ reason: heldMessage.reason }).from(heldMessage).where(eq(heldMessage.mailMessageId, mailMessageId));
     if (heldBefore) return { held: heldBefore.reason as EmailHeldReason, again: true, receipt: null, news: null };
+
+    const { kept, leftOut } = await whatFits(tx, arrived.kept, now);
+    const email = { ...arrived, kept, leftOut: [...arrived.leftOut, ...leftOut] };
 
     // One sender's emails at once are counted one after another.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`sender:${from.address}`}, 0))`);

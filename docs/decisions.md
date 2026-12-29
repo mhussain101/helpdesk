@@ -30,3 +30,7 @@ Newest last. Numbers are never reused.
 | 22 | 29 Dec 2026 | #204 | The gaps in Google's code, "482 913 075", are only drawn: copied, it is "482913075" | Real spaces, which Gmail's field might refuse | `email-setup.md`, `DESIGN.md`, #204 |
 | 23 | 29 Dec 2026 | #204 | The Email page looks again each time its tab comes back, so the code is there when the owner returns from Gmail | Showing it only after a reload | `email-setup.md`, `DESIGN.md`, #204 |
 | 24 | 29 Dec 2026 | #204 | An email from Google's address without a code or a link to Gmail, as when Google changes its wording, is handled like any email | Dropping it, so the owner would never see the code | `email-setup.md`, #204 |
+| 25 | 29 Dec 2026 | #201 | With less than 1 MB left, Settings says storage is full | Only at 1 GB exactly, which files that must fit hardly ever add up to | `files.md`, `DESIGN.md`, #201 |
+| 26 | 29 Dec 2026 | #201 | Under 10 MB the line has one decimal, "0.3 MB", and never rounds up to more than is used above that | Whole MB, so that a small file changes nothing | `files.md`, `DESIGN.md`, #201 |
+| 27 | 29 Dec 2026 | #201 | When a message's files turn out not to fit together as it is saved, none is attached, all stay listed, and staff choose which to remove | Attaching the first ones and sending the message without the rest | `files.md`, `DESIGN.md`, #201 |
+| 28 | 29 Dec 2026 | #201 | The web form's sender isn't told that a file was left out; staff see it on the message | A sentence for customers about the business's storage | `files.md`, `web-form-and-held.md`, #201 |

@@ -27,6 +27,8 @@ import { signInTime } from "@/features/auth/sign-in-audit";
 import { customerName, isId, NAME_MAX } from "@/features/customers/customers";
 import { isSampleCustomer, SAMPLE_CUSTOMER_EMAIL } from "@/features/customers/sample-customer";
 import { attachFiles, deleteFilesOf, filesOn, recordFiles, type FileDeps, type FileRefusal, type FilesToAttach, type ShownFile } from "@/features/files/files";
+import { STORAGE_FULL } from "@/features/files/file-rules";
+import { whatFits } from "@/features/files/storage";
 import { isOwnAddress, isStaffAddress, supportAddressesOf } from "@/features/receiving/own-addresses";
 import { recordReplyEmail, replyDeliveries, ticketCcs, type Cc, type Delivery, type EmailToSend } from "@/features/workspace-mail/workspace-mail";
 import { askedPage, inboxView, type InboxSort, type TicketsView } from "./inbox-view";
@@ -162,6 +164,7 @@ export async function createTicket(
   const id = randomUUID();
   return attachFiles(files, id, (kept) =>
     db.transaction(async (tx) => {
+      if ((await whatFits(tx, kept, new Date())).leftOut.length > 0) return noRoom;
       const customerId = await customerFor(tx, email.data, name.data);
       const { messageId, ...made } = await insertTicket(
         tx,
@@ -175,6 +178,9 @@ export async function createTicket(
 }
 
 type Writing = Pick<WorkspaceDb, "select" | "insert" | "update">;
+
+/** Its files don't all fit in the workspace's storage (#201): nothing is saved, and staff choose which to take off. */
+const noRoom: { ok: false; fileErrors: FileRefusal[] } = { ok: false, fileErrors: [{ uploadId: null, error: STORAGE_FULL }] };
 
 /**
  * Saves a ticket with the next number, the customer's first message and its "created" line. from: the email the
@@ -611,6 +617,7 @@ export async function addMessage(
   if (!isId(id)) return { ok: false, status: 404 };
 
   return attachFiles(files, id, (kept) => db.transaction(async (tx) => {
+    if ((await whatFits(tx, kept, now)).leftOut.length > 0) return noRoom;
     const [current] = await tx
       .select({ status: ticket.status, deletedAt: ticket.deletedAt, customerId: ticket.customerId })
       .from(ticket)
@@ -667,7 +674,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const goneAt = (deletedAt: Date) => new Date(deletedAt.getTime() + DELETED_DAYS * DAY_MS);
 
 /** A ticket deleted at this moment or before is gone for good by `now`; one deleted after it can still be restored. */
-const goneIfDeletedBy = (now: Date) => new Date(now.getTime() - DELETED_DAYS * DAY_MS);
+export const goneIfDeletedBy = (now: Date) => new Date(now.getTime() - DELETED_DAYS * DAY_MS);
 
 /** The days a ticket deleted at `deletedAt` has left: 30 on the day it is deleted, 1 on the last. */
 const daysLeft = (deletedAt: Date, now: Date) => Math.min(DELETED_DAYS, Math.ceil((goneAt(deletedAt).getTime() - now.getTime()) / DAY_MS));

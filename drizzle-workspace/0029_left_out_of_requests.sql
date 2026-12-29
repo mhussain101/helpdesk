@@ -1,0 +1,1 @@
+ALTER TABLE "held_message" ADD COLUMN "left_out" jsonb;
