@@ -15,6 +15,7 @@ import type { WorkspaceDb } from "@/db/workspaces";
 import { isId } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
 import { countEmails } from "@/features/email-counts/email-counts";
+import { parseSender } from "@/lib/email-address";
 import { handOver } from "@/lib/hand-over";
 import { writeConfirm, writeDetails, writeReceipt } from "./automatic-emails";
 import { ccAddresses } from "./ccs";
@@ -215,17 +216,19 @@ export async function send(by: Sender, email: CustomerEmail, told: Told = {}): P
   const write = await writing(by, email, told);
   if (!write) return false;
   let taken: { id: string | null } | null = null;
+  let sentFrom: string | null = null;
   let people = 0;
   try {
     const mail = await write();
     people = 1 + (mail.cc?.length ?? 0);
     taken = await handOver(by, { ...mail, idempotencyKey: `${email.kind}/${email.id}/${email.attempt}` });
+    sentFrom = mail.from ? parseSender(mail.from).address : null;
   } catch (error) {
     console.error(`Email to a customer not sent (${email.kind}):`, email.id, String(error));
   }
   await by.db
     .update(outgoingEmail)
-    .set({ state: taken ? "sent" : "failed", serviceId: taken?.id ?? null, updatedAt: sql`clock_timestamp()` })
+    .set({ state: taken ? "sent" : "failed", serviceId: taken?.id ?? null, sentFrom, updatedAt: sql`clock_timestamp()` })
     .where(stillToSend(email));
   if (taken) await countEmails(by.db, email.kind, people);
   return taken !== null;

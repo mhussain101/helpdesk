@@ -130,7 +130,7 @@ test("an email to the built-in address becomes a ticket, and its sender gets one
   const context = await browser.newContext();
   const mail = await context.newPage();
   const outcome = mail.getByRole("status");
-  const send = mail.getByRole("button", { name: "Send" });
+  const send = mail.getByRole("button", { name: "Send", exact: true });
   await mail.goto("/test-email");
   await mail.getByLabel("From").fill(`Tom Baker <${tom}>`);
   await mail.getByLabel("To", { exact: true }).fill(`${subdomain}@mail.chatnow.help`);
@@ -193,7 +193,7 @@ test("a reply by email joins its ticket and reopens it, and someone else's makes
     await mail.getByLabel("Subject").fill(values.subject);
     await mail.getByLabel("Message", { exact: true }).fill(values.message);
     await mail.getByLabel("In reply to ticket #").fill(values.inReplyTo ?? "");
-    await mail.getByRole("button", { name: "Send" }).click();
+    await mail.getByRole("button", { name: "Send", exact: true }).click();
     return mail.getByRole("status");
   };
   const quoted = "\n\nOn Thu, 24 Dec 2026 at 10:02, Smoke Test Co Support <smoke@mail.chatnow.help> wrote:\n\n> Is this the right address?";
@@ -265,7 +265,7 @@ test("automatic replies, failure notices, staff mail and a loop are held, and on
     await mail.getByLabel("Message", { exact: true }).fill(values.message ?? "Hello.");
     await mail.getByLabel("In reply to ticket #").fill(values.inReplyTo ?? "");
     await mail.getByLabel("Kind of email").selectOption({ label: values.kind ?? "Ordinary email" });
-    await mail.getByRole("button", { name: "Send" }).click();
+    await mail.getByRole("button", { name: "Send", exact: true }).click();
     return mail.getByRole("status");
   };
 
@@ -289,7 +289,7 @@ test("automatic replies, failure notices, staff mail and a loop are held, and on
   // An out-of-office answer, delivered twice, a failure notice and Priya's own email are held.
   const away = { from: `Tom Baker <${tom}>`, subject: "Out of office", message: "I am away until Monday.", inReplyTo: "2", kind: "Automatic reply" };
   await expect(await sendIn(away)).toHaveText("Held in Smoke Test Co: Automatic reply. Nothing was sent.");
-  await mail.getByRole("button", { name: "Send" }).click();
+  await mail.getByRole("button", { name: "Send", exact: true }).click();
   await expect(mail.getByRole("status")).toHaveText("Already held in Smoke Test Co from this email: Automatic reply. Nothing new was held or sent.");
   await expect(await sendIn({ from: "Mail Delivery <mailer-daemon@example.com>", subject: "Undelivered mail", kind: "Delivery failure notice" })).toHaveText(
     "Held in Smoke Test Co: Delivery failure notice. Nothing was sent.",
@@ -366,7 +366,7 @@ test("a reply that couldn't be delivered says so and reopens the ticket, without
   await mail.getByLabel("From").fill(`Tom Baker <${tom}>`);
   await mail.getByLabel("To", { exact: true }).fill(address);
   await mail.getByLabel("Subject").fill("Where is my parcel");
-  await mail.getByRole("button", { name: "Send" }).click();
+  await mail.getByRole("button", { name: "Send", exact: true }).click();
   await expect(mail.getByRole("status")).toContainText("Ticket #2 made");
   await expect(await bounceLastReply("2")).toHaveText("Nothing bounced: that workspace has no such ticket, or no reply on it was emailed.");
 
@@ -427,7 +427,7 @@ test("an email that may contain a virus and one that looks like spam are held, a
     await mail.getByLabel("Subject").fill(subject);
     await mail.getByLabel("Message", { exact: true }).fill("Please have a look.");
     await mail.getByLabel("Kind of email").selectOption({ label: kind });
-    await mail.getByRole("button", { name: "Send" }).click();
+    await mail.getByRole("button", { name: "Send", exact: true }).click();
     await expect(mail.getByRole("status")).toHaveText(`Held in Smoke Test Co: ${kind}. Nothing was sent.`);
   }
   await context.close();
@@ -466,7 +466,7 @@ test("a reply on a solved ticket that bounces brings that ticket back to Open an
     await mail.getByLabel("From").fill(from);
     await mail.getByLabel("To", { exact: true }).fill(address);
     await mail.getByLabel("Subject").fill(subject);
-    await mail.getByRole("button", { name: "Send" }).click();
+    await mail.getByRole("button", { name: "Send", exact: true }).click();
     await expect(mail.getByRole("status")).toContainText(`Ticket #${number} made`);
   }
 
@@ -522,7 +522,7 @@ test("while Resend is in use, a UK and an EU workspace each receive and answer a
       await mail.getByLabel("Subject").fill("Where is my parcel");
       await mail.getByLabel("Message", { exact: true }).fill(message);
       await mail.getByLabel("In reply to ticket #").fill(inReplyTo);
-      await mail.getByRole("button", { name: "Send" }).click();
+      await mail.getByRole("button", { name: "Send", exact: true }).click();
     };
     const outcome = mail.getByRole("status");
 
@@ -574,7 +574,7 @@ test("people copied in on an email become CCs, and a CC's reply joins the ticket
     await mail.getByLabel("Subject").fill("Where is my parcel");
     await mail.getByLabel("Message", { exact: true }).fill(values.message);
     await mail.getByLabel("In reply to ticket #").fill(values.inReplyTo ?? "");
-    await mail.getByRole("button", { name: "Send" }).click();
+    await mail.getByRole("button", { name: "Send", exact: true }).click();
     return mail.getByRole("status");
   };
 
@@ -655,7 +655,7 @@ test("files on a customer's email are on their message, one of another type is l
     await mail.getByLabel("Files").setInputFiles(files);
     await mail.getByLabel("In reply to ticket #").fill(inReplyTo);
     await mail.getByLabel("Kind of email").selectOption({ label: kind });
-    await mail.getByRole("button", { name: "Send" }).click();
+    await mail.getByRole("button", { name: "Send", exact: true }).click();
   };
   await send("Broken lid", [photo, zip]);
   await expect(mail.getByRole("status")).toContainText("Ticket #2 made");
