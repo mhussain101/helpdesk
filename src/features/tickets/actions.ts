@@ -60,6 +60,13 @@ export async function createTicketAction(_prev: NewTicketState, formData: FormDa
   return { values, fieldErrors: {}, created: result.id };
 }
 
+/** For a ticket deleted meanwhile, in another tab (#92): redraws the screen, which shows that with Undo. Whether it was one. */
+function redrawIfDeleted(result: { ok: boolean; status?: number }): boolean {
+  const deleted = !result.ok && result.status === 410;
+  if (deleted) refresh();
+  return deleted;
+}
+
 /** What the browser says it uploaded, for the workspace whose store it can be in. */
 const filesFor = (workspace: FileDeps["workspace"], chosen: Chosen[]): FilesToAttach => ({
   store: createFileStore(),
@@ -86,11 +93,8 @@ export async function changeTicketAction(id: string, change: TicketChange): Prom
     field: change.field,
     value: String(change.value),
   });
+  if (redrawIfDeleted(result)) return {};
   if (!result.ok) {
-    if ("status" in result && result.status === 410) {
-      refresh();
-      return {};
-    }
     if ("status" in result) throw new Error(`Bad request (${result.status}): that change can't be made to ticket ${id}.`);
     return { error: result.error };
   }
@@ -113,11 +117,8 @@ export async function changeCustomerAction(id: string, to: ChosenCustomer, keepA
     workspace,
     keepAsCc: keepAsCc === undefined ? undefined : keepAsCc === true,
   });
+  if (redrawIfDeleted(result)) return {};
   if (!result.ok) {
-    if ("status" in result && result.status === 410) {
-      refresh();
-      return {};
-    }
     if ("status" in result) throw new Error(`Bad request (${result.status}): ticket ${id} can't be moved to that customer.`);
     return { fieldErrors: result.fieldErrors };
   }
@@ -133,8 +134,9 @@ export async function changeCustomerAction(id: string, to: ChosenCustomer, keepA
 export async function addCcAction(id: string, email: string): Promise<{ error?: string }> {
   const { db, staff, workspace } = await requireWorkspace();
   const result = await addCc({ main: await getMainDb(), db, workspace }, { staffId: staff.id }, String(id), String(email));
+  if (redrawIfDeleted(result)) return {};
   if (!result.ok && "error" in result) return { error: result.error };
-  if (!result.ok && result.status !== 410) throw new Error(`Bad request (${result.status}): nobody can be copied in on ticket ${id}.`);
+  if (!result.ok) throw new Error(`Bad request (${result.status}): nobody can be copied in on ticket ${id}.`);
   refresh();
   return {};
 }
@@ -143,7 +145,8 @@ export async function addCcAction(id: string, email: string): Promise<{ error?: 
 export async function removeCcAction(id: string, customerId: string): Promise<void> {
   const { db, staff } = await requireWorkspace();
   const result = await removeCc(db, { staffId: staff.id }, String(id), String(customerId));
-  if (!result.ok && result.status !== 410) throw new Error(`Bad request (${result.status}): that CC can't be removed from ticket ${id}.`);
+  if (redrawIfDeleted(result)) return;
+  if (!result.ok) throw new Error(`Bad request (${result.status}): that CC can't be removed from ticket ${id}.`);
   refresh();
 }
 

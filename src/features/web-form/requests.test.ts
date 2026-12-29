@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPgliteDb, createPgliteMainDb, type MainDb, type RegionDb } from "@/db/client";
 import { webFormSendByIp } from "@/db/schema";
-import { customer, heldMessage, outgoingEmail, settings, ticket, ticketEvent } from "@/db/workspace-schema";
+import { customer, heldMessage, outgoingEmail, settings, ticket } from "@/db/workspace-schema";
 import { createWorkspaceDirectory, memoryServer, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { addCustomer } from "@/features/customers/customers";
 import { addMessage, changeCustomer, eraseDeletedTickets, deleteTicket, getTicket, sampleToReply } from "@/features/tickets/tickets";
@@ -453,8 +453,8 @@ describe("the ticket", () => {
       ],
     });
     await changeCustomer(acme, { staffId: "u-aisha" }, id, { email: "sam@example.com", name: "Sam Lee" });
-    expect((await getTicket(acme, id))!.thread.find((entry) => entry.kind === "created")).toMatchObject({ customer: "Tom Baker" });
-    expect(await acme.select().from(ticketEvent)).toHaveLength(2);
+    const lines = (await getTicket(acme, id))!.thread.filter((entry) => entry.kind !== "message");
+    expect(lines).toMatchObject([{ kind: "created", customer: "Tom Baker" }, { kind: "changed", field: "customer" }]);
   });
 
   it("isn't taken for the sample ticket, though no staff member made it", async () => {
