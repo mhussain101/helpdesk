@@ -79,6 +79,8 @@ async function openNext(context: Context, last: Pull): Promise<Pull> {
   await github.startBranch(branch, `Start ${title.toLowerCase()}`);
   const batch = await github.createPull({ title, body: firstBody, head: branch, base: "main", draft: true });
   log(`Opened ${title}.`);
+  // GitHub Actions opens it, so it isn't in the owner's own list of PRs. Not worth stopping for: the rest happens only now.
+  await github.assign(batch.number, context.owner).catch((error) => log(`Couldn't assign ${title} to ${context.owner}: ${error}`));
 
   // GitHub points a PR at main when the batch it was for is merged and deleted.
   for (const pull of await github.openPulls()) {

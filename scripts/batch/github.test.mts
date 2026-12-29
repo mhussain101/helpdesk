@@ -52,6 +52,12 @@ it("takes the review's verdict only from the automation itself, and the newest",
   expect(await verdict([status("success", bot, "full suite")])).toBe("none");
 });
 
+it("assigns a PR to someone", async () => {
+  const { github, asked } = answering({ "POST issues/7/assignees": {} });
+  await github.assign(7, "owner");
+  expect(asked).toEqual([{ method: "POST", path: "/repos/o/r/issues/7/assignees", body: { assignees: ["owner"] } }]);
+});
+
 it("merges the commit it looked at, as one commit titled with the PR's number", async () => {
   const pull = { number: 7, sha: "abc", title: "Files (#198)" } as Parameters<ReturnType<typeof connect>["merge"]>[0];
   const { github, asked } = answering({ "PUT pulls/7/merge": {} });
