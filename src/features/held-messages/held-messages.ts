@@ -2,8 +2,8 @@
 // a ticket of or deletes: web form requests whose sender hasn't confirmed them (src/features/web-form), and emails that
 // shouldn't become a ticket by themselves (#150, src/features/receiving), and either from a suspended customer (#186),
 // until lifting the suspension lets them through.
-// Every function takes the signed-in staff member's own workspace database (requireWorkspace) and refuses anyone but
-// the owner. A message counts only until its days are up, whether or not the daily job has deleted it yet.
+// Every function takes the signed-in staff member's own workspace database (requireWorkspace) and refuses anyone who may
+// not (permissions.ts). A message counts only until its days are up, whether or not the daily job has deleted it yet.
 import { and, asc, count, desc, eq, gt, inArray, isNull, lte, notExists, type SQL } from "drizzle-orm";
 import { customer, heldFile, heldMessage, outgoingEmail, type HELD_REASONS, type LeftOut } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
@@ -167,7 +167,7 @@ export async function lockHeld(tx: Pick<WorkspaceDb, "select">, which: SQL | und
 
 const withId = (id: string) => eq(heldMessage.id, id);
 
-/** Only the owner decides what gets through (and admins from Release 4). */
+/** Not everyone decides what gets through (permissions.ts). */
 type Refused = { ok: false; status: 403 };
 const refused: Refused = { ok: false, status: 403 };
 

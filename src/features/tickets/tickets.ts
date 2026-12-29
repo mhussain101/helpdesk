@@ -673,7 +673,7 @@ export const goneIfDeletedBy = (now: Date) => new Date(now.getTime() - DELETED_D
 /** The days a ticket deleted at `deletedAt` has left: 30 on the day it is deleted, 1 on the last. */
 const daysLeft = (deletedAt: Date, now: Date) => Math.min(DELETED_DAYS, Math.ceil((goneAt(deletedAt).getTime() - now.getTime()) / DAY_MS));
 
-/** 403: only the workspace's owner deletes and restores (until roles, Release 4). 404: no such ticket here, or it is gone for good. */
+/** 403: they may not delete tickets (permissions.ts). 404: no such ticket here, or it is gone for good. */
 export type DeleteResult = { ok: true } | { ok: false; status: 403 | 404 };
 
 /**

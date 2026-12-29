@@ -113,7 +113,7 @@ export async function saveCustomer(db: WorkspaceDb, id: string, raw: CustomerInp
   }
 }
 
-/** 400: the sample customer, who can't be suspended. 403: only who may delete tickets, the owner until roles (Release 4). 404: no such customer here. */
+/** 400: the sample customer, who can't be suspended. 403: only who may delete tickets (permissions.ts). 404: no such customer here. */
 export type SuspendResult = { ok: true } | { ok: false; status: 400 | 403 | 404 };
 
 /**

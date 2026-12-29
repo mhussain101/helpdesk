@@ -183,7 +183,7 @@ export async function sendReplyAgainAction(messageId: string): Promise<void> {
 
 /**
  * Deletes a ticket in the signed-in staff member's own workspace, as them (#92), then redraws the screen: the ticket's
- * address now says so, with Undo. Anyone but the owner, or another workspace's ticket, is refused and nothing changes.
+ * address now says so, with Undo. Anyone who may not delete tickets, or another workspace's ticket, is refused and nothing changes.
  */
 export async function deleteTicketAction(id: string): Promise<void> {
   await deleteOrRestore(id, deleteTicket);

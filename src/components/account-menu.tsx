@@ -18,7 +18,7 @@ export type AccountMenuProps = {
   workspaceName: string;
   /** The workspace's address, e.g. acme.chatnow.help. */
   address: string;
-  /** Whether they have Settings (#140): the owner only, until roles arrive. */
+  /** Whether they have Settings (#140). */
   hasSettings: boolean;
 };
 

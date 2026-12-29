@@ -22,7 +22,7 @@ export type WorkspaceSettings = {
   timezone: string;
 };
 
-/** What the page shows. The time zone is only for who may change the workspace: today, everyone who may open Settings. */
+/** What the page shows. The time zone is only for who may change the workspace: today that is everyone who may open Settings. */
 export async function workspaceSettings(
   main: MainDb,
   { staff, workspace, db }: Asking & { workspace: Pick<StaffInWorkspace["workspace"], "id"> },

@@ -101,7 +101,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: InboxS
   const inWorkspace = await requireWorkspace(id);
   const { db, staff: you, workspace } = inWorkspace;
   const timezone = workspace.timezone || "UTC";
-  // The Held list is the owner's (#147); a held message always shows beside it.
+  // Not everyone may see the Held list (#147); a held message always shows beside it.
   const by = { staffId: you.id, role: you.role };
   const held = asksForHeld(asked) || heldId !== undefined ? await heldList(db, by, asked.page) : null;
   const openHeld = heldId === undefined ? null : await openHeldMessage(db, by, heldId);

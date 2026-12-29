@@ -1,5 +1,5 @@
-// What a staff member may do in their workspace (#312): the one place that knows which roles may. Whoever does the work asks,
-// and so does the screen that shows or hides the button. Until roles arrive (IAM-07, Release 4) every staff member is the owner.
+// What a staff member may do in their workspace (#312): the one place that knows which roles may. The function that does the
+// work asks, and a screen that hides something asks the same. Until roles arrive (IAM-07, Release 4) every staff member is the owner.
 // Onboarding asks something else, whether this is the person who signed up, so it reads the role itself.
 
 export type Permission = "settings" | "the workspace" | "delete tickets" | "the held list";
