@@ -37,7 +37,10 @@ beforeEach(async () => {
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 const email = "priya@example.com";
 const password = "correct-horse-1";
@@ -125,6 +128,35 @@ describe("asking for a reset", () => {
     await requestPasswordReset(asking(), { email });
     await resetPassword({ auth, db: own }, { token: await resetToken(), password: newPassword });
     await requestPasswordReset(asking(), { email });
+    expect(await resetEmails(email)).toHaveLength(1);
+  });
+
+  it("doesn't spend the minute, or cancel the link already sent, on an email that couldn't be sent", async () => {
+    const failing = vi.spyOn(mailer, "send");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await acmeOwner();
+    await requestPasswordReset(asking(), { email });
+    const first = await resetToken();
+
+    at(MINUTE);
+    failing.mockRejectedValueOnce(new Error("The mail service is down"));
+    expect(await requestPasswordReset(asking(), { email })).toEqual({ ok: true });
+    expect(await resetEmails(email)).toHaveLength(1);
+    expect(await resetLinkWorks({ auth }, first)).toBe(true);
+
+    await requestPasswordReset(asking(), { email });
+    expect(await resetEmails(email)).toHaveLength(2);
+    expect(await resetLinkWorks({ auth }, first)).toBe(false);
+  });
+
+  it("answers before it looks whether the email has an account, so the time it takes tells nothing", async () => {
+    await acmeOwner();
+    const later: (() => Promise<void>)[] = [];
+    const afterwards = (work: () => Promise<void>) => void later.push(work);
+    expect(await requestPasswordReset({ ...asking(), afterwards }, { email })).toEqual({ ok: true });
+    expect(await requestPasswordReset({ ...asking(), afterwards }, { email: "nobody@example.com" })).toEqual({ ok: true });
+    expect(await resetEmails(email)).toHaveLength(0);
+    for (const work of later) await work();
     expect(await resetEmails(email)).toHaveLength(1);
   });
 

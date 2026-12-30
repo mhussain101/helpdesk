@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { getMainDb, getRegionDb } from "@/db/client";
 import { getStaffAuth, requestIp } from "@/lib/auth";
 import { afterSignIn, ticketAsked } from "./after-sign-in";
@@ -177,7 +178,10 @@ export type ForgotPasswordState = { sent: boolean; email: string; error?: string
 export async function forgotPasswordAction(_prev: ForgotPasswordState, formData: FormData): Promise<ForgotPasswordState> {
   const email = String(formData.get("email") ?? "");
   const workspace = await staffWorkspaceHere();
-  const result = await requestPasswordReset({ workspace: workspace && { auth: await getStaffAuth(workspace), db: workspace.db } }, { email });
+  const result = await requestPasswordReset(
+    { workspace: workspace && { auth: await getStaffAuth(workspace), db: workspace.db }, afterwards: after },
+    { email },
+  );
   if (!result.ok) return { sent: false, email, error: result.fieldErrors.email };
   return { sent: true, email };
 }

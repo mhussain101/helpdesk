@@ -73,7 +73,7 @@ test("a password reset is emailed once a minute, only the newest link works, and
   const answer = page.getByText("If an account exists for that email, we've sent a link.");
   await expect(answer).toBeVisible();
   const sent = Date.now();
-  expect(await resets()).toHaveLength(1);
+  await expect.poll(async () => (await resets()).length).toBe(1);
 
   // Within the minute: the same answer, no second email.
   const ask = async () => {
@@ -83,10 +83,10 @@ test("a password reset is emailed once a minute, only the newest link works, and
     await expect(answer).toBeVisible();
   };
   await ask();
+  await page.waitForTimeout(Math.max(0, sent + 65_000 - Date.now()));
   expect(await resets()).toHaveLength(1);
-
-  await page.waitForTimeout(Math.max(0, sent + 61_000 - Date.now()));
   await ask();
+  await expect.poll(async () => (await resets()).length).toBe(2);
   const [older, newest] = (await resets()).map(linkIn);
 
   await page.goto(older);
