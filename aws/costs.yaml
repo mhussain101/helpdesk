@@ -1,0 +1,96 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  ChatNow, the emails that warn about AWS costs. A budget of $10 a month, and AWS's watch for sudden jumps. They warn and stop nothing. Costs have no region,
+  so there is one stack, in London.
+
+# Claude sends this after the owner's yes to AWS's list of changes: docs/agents/aws.md, which also says what each email means.
+
+Parameters:
+  AlertsAddress:
+    Type: String
+    Description: Who gets the emails. Never put it in the repository
+    AllowedPattern: ^[^@\s]+@[^@\s]+$
+    NoEcho: true
+
+Resources:
+  Budget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: chatnow-monthly
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: 10
+          Unit: USD
+      # In percentages, so that raising the amount only changes the budget. Changing one of these makes AWS replace it, which needs a new name too.
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 50
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertsAddress
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertsAddress
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertsAddress
+      ResourceTags:
+        - Key: Project
+          Value: ChatNow
+        - Key: Environment
+          Value: shared
+        - Key: Purpose
+          Value: Warns by email when AWS costs near or pass 10 dollars in a month
+
+  # AWS made this and the next one with the account, and they were moved in. An account can have only one watch over all its services. Their tags can't be
+  # changed later: AWS would replace them.
+  JumpWatch:
+    Type: AWS::CE::AnomalyMonitor
+    DeletionPolicy: Retain
+    Properties:
+      MonitorName: chatnow-services
+      MonitorType: DIMENSIONAL
+      MonitorDimension: SERVICE
+      ResourceTags:
+        - Key: Project
+          Value: ChatNow
+        - Key: Environment
+          Value: shared
+        - Key: Purpose
+          Value: Looks for sudden jumps in the cost of each AWS service
+
+  JumpEmails:
+    Type: AWS::CE::AnomalySubscription
+    DeletionPolicy: Retain
+    Properties:
+      SubscriptionName: chatnow-sudden-jumps
+      # One email a day at most, with the jumps of that day.
+      Frequency: DAILY
+      ThresholdExpression: '{"Dimensions":{"Key":"ANOMALY_TOTAL_IMPACT_ABSOLUTE","MatchOptions":["GREATER_THAN_OR_EQUAL"],"Values":["5"]}}'
+      MonitorArnList:
+        - !Ref JumpWatch
+      Subscribers:
+        - Type: EMAIL
+          Address: !Ref AlertsAddress
+      ResourceTags:
+        - Key: Project
+          Value: ChatNow
+        - Key: Environment
+          Value: shared
+        - Key: Purpose
+          Value: Tells by email of a sudden jump in AWS costs from 5 dollars

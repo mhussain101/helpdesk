@@ -130,3 +130,26 @@ describe("access.yaml", () => {
     });
   });
 });
+
+describe("costs.yaml", () => {
+  const text = templates.find(({ name }) => name === "costs.yaml")?.text ?? "";
+  const blockOf = (type: string) => resourcesOf(text).find((resource) => resource.type === type)?.block ?? "";
+
+  it("warns at half of $10 a month, at all of it, and when more is forecast", () => {
+    const budget = blockOf("AWS::Budgets::Budget");
+    expect(budget).toMatch(/BudgetLimit:\n +Amount: 10\n +Unit: USD\n/);
+    expect(budget).toContain("TimeUnit: MONTHLY\n");
+    const alerts = [...budget.matchAll(/NotificationType: (\w+)\n +ComparisonOperator: GREATER_THAN\n +Threshold: (\d+)\n +ThresholdType: PERCENTAGE\n/g)];
+    expect(alerts.map(([, type, percent]) => `${type} ${percent}`)).toEqual(["ACTUAL 50", "ACTUAL 100", "FORECASTED 100"]);
+  });
+
+  it("tells of a sudden jump from $5, whatever its percentage", () => {
+    const rule = JSON.parse(blockOf("AWS::CE::AnomalySubscription").match(/ThresholdExpression: '(.+)'/)?.[1] ?? "{}");
+    expect(rule).toEqual({ Dimensions: { Key: "ANOMALY_TOTAL_IMPACT_ABSOLUTE", MatchOptions: ["GREATER_THAN_OR_EQUAL"], Values: ["5"] } });
+  });
+
+  it("hides the address that the alerts go to, and uses it for every one", () => {
+    expect(text).toMatch(/^  AlertsAddress:\n(?:    .+\n)*    NoEcho: true$/m);
+    expect(text.match(/Address: .+/g)).toEqual(Array(4).fill("Address: !Ref AlertsAddress"));
+  });
+});
