@@ -64,7 +64,16 @@ export const colours = {
   ink: "rgb(28, 21, 48)",
   red: "rgb(185, 28, 28)",
   green: "rgb(22, 101, 52)",
+  fieldEdge: "rgb(139, 132, 163)",
+  /** A filled button that is busy or can't be pressed yet, in dark mode too. */
+  busy: "rgb(107, 114, 128)",
 };
+
+/** A random IP address, so hardly ever one that another test has used (in the 198.18.0.0/15 benchmarking range): the app reads it from x-forwarded-for locally. */
+export const freshIp = () => `198.18.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}`;
+
+/** Gives the page its own IP address. The tests share one otherwise, and one may send only 5 emails an hour from the holding page (#45). */
+export const useOwnIp = (page: Page) => page.setExtraHTTPHeaders({ "x-forwarded-for": freshIp() });
 
 /** What a page outside the app says, from top to bottom, its logo first. Its own words only: Next.js keeps earlier pages, hidden. */
 export const expectPageSays = (page: Page, words: string | RegExp) => expect(page.getByRole("main")).toHaveText(words, { useInnerText: true });
@@ -102,21 +111,25 @@ export async function expectLightCard(page: Page) {
   }
 }
 
-/** The field is refused: this message under it in red, a thick red edge, and the cursor in it, with its violet ring. */
+/** The field is refused: this message under it in red with its icon, a thick red edge, and the cursor in it, with its violet ring. */
 export async function expectRefused(page: Page, label: string, message: string) {
   const field = page.getByRole("main").getByLabel(label);
   const under = page.locator(`#${await field.getAttribute("id")}-error`);
   await expect(under).toHaveText(message);
   await expect(under).toHaveCSS("color", colours.red);
+  await expect(under.locator("svg")).toBeVisible();
   await expect(field).toHaveCSS("border-top-color", colours.red);
   await expect(field).toHaveCSS("border-top-width", "2px");
   await expect(field).toBeFocused();
   await expect(field).toHaveCSS("outline-color", colours.violet);
 }
 
-/** A page outside the app follows the device's dark mode (docs/DESIGN.md): a card with an edge and no shadow, and no light box left. */
-export async function expectDark(page: Page) {
-  const dark = { page: "rgb(18, 16, 25)", card: "rgb(28, 24, 41)", button: "rgb(124, 58, 237)", edge: "rgb(42, 36, 64)", ink: "rgb(238, 235, 245)", violetText: "rgb(196, 181, 253)" };
+/**
+ * A page outside the app follows the device's dark mode (docs/DESIGN.md): a card with an edge and no shadow, and no light box left.
+ * button: the fill of its button, grey while it can't be pressed.
+ */
+export async function expectDark(page: Page, button = "rgb(124, 58, 237)") {
+  const dark = { page: "rgb(18, 16, 25)", card: "rgb(28, 24, 41)", edge: "rgb(42, 36, 64)", ink: "rgb(238, 235, 245)", violetText: "rgb(196, 181, 253)" };
   // Off the buttons, whose colour changes under the pointer.
   await page.mouse.move(0, 0);
   const fills = () =>
@@ -124,7 +137,7 @@ export async function expectDark(page: Page) {
       const shownNow = [document.body, ...document.body.querySelectorAll("*")].filter((e) => e.checkVisibility());
       return [...new Set(shownNow.map((e) => getComputedStyle(e).backgroundColor))].filter((fill) => fill !== "rgba(0, 0, 0, 0)").sort();
     });
-  await expect.poll(fills).toEqual([dark.page, dark.card, dark.button].sort());
+  await expect.poll(fills).toEqual([dark.page, dark.card, button].sort());
   const main = page.getByRole("main");
   const card = main.locator("> div").last();
   await expect(card).toHaveCSS("background-color", dark.card);

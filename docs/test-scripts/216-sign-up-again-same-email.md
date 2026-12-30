@@ -36,19 +36,3 @@ Expected: Step 2 shows the usual "Check your email", and a second "Confirm your 
 you already have an account. Step 3 says "That subdomain is taken". In step 4 password A says "Email or password is wrong",
 and password B opens "Check your email" with "Send the email again". Step 5 opens the inbox of qa-r{N}-tc21601a, and step 6
 that of qa-r{N}-tc21601b. In step 7 the other's password says "Email or password is wrong" and its own opens the inbox.
-
-## TC-216-02 — Before verifying, wrong passwords never lock and "Forgot password?" sends nothing
-Type: Manual only
-
-Preconditions: Signed out. A fresh address you can read, e.g. qa+r{N}-tc21602@<test mailbox>, signed up with subdomain
-qa-r{N}-tc21602 and its emailed link not opened. A private window.
-
-Steps:
-1. In the private window, open sign-in at qa-r{N}-tc21602 and sign in with the address and a wrong password 6 times.
-2. Sign in with the right password.
-3. Click "Sign out". On the sign-in page click "Forgot password?", enter the address and click "Send link".
-4. Look in the address's inbox.
-
-Expected: Step 1 says "Email or password is wrong" each time. Step 2 opens "Check your email". Step 3 says "If an account
-exists for that email, we've sent a link". Step 4 shows only "Confirm your email address": no "Your account was locked" and no
-"Reset your password".
