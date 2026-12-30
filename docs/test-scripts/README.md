@@ -81,7 +81,7 @@ By hand because: <what no browser test can check>
 
 - **The app**: the Vercel preview link on the PR before merging; https://chatnow.help in a release run.
 - **Email addresses**: in a release run use `qa+r{N}-tc<case>@<test mailbox>`, where `{N}` is the release
-  number and `<case>` is the TC ID without dashes (TC-4-01 → `tc401`). A fresh address for each case keeps the
+  number and `<case>` is the TC ID without dashes (TC-11-01 → `tc1101`). A fresh address for each case keeps the
   per-email sign-up and per-IP sign-in limits from blocking the run. On a preview, any fresh address you can read works.
 - **A workspace's own email address** (#191): previews use Amazon, where the address names the data region:
   <subdomain>@uk.mail.chatnow.help for "UK (London)", <subdomain>@eu.mail.chatnow.help for "EU (Frankfurt)". On a preview, wherever a

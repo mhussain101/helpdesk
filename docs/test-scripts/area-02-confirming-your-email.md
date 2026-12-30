@@ -63,12 +63,14 @@ Preconditions: A minute or more after TC-202
 Steps:
 1. Click "Send the email again"
 2. Reload the page
+3. In Window 2, open the link in the first of the three emails
 
 Expected: Step 1, message: "We sent a new link. Links in earlier emails no longer work.", in the green box. This was the third email.
 Step 2, message: "We've sent 3 emails to this address in the last 24 hours, which is the most we send. Look for the newest one in your spam or junk folder."
 Step 2, where: in dark letters, in a box with a thin grey outline, where the button was.
 Goes away: the button "Send the email again".
 Stays the same: "Change email address", "Need help?" and "Sign out".
+Step 3, message: "That link has expired or is no longer valid.", in red, on the "Sign in" page.
 
 ## TC-205 — You can ask a person for help from this page
 Type: Manual only
@@ -207,11 +209,13 @@ Playwright: change email finishes a provider's domain and offers to fix a typo i
 Preconditions: "Change email address" is open
 
 Steps:
-1. Replace the address with priya@gmail.con
-2. Click "gmail.com" in the line under the field
+1. Replace the address with priya@gma
+2. Replace it with priya@gmail.con
+3. Click "gmail.com" in the line under the field
 
-Expected: Step 1, message: "Did you mean gmail.com?", in small grey letters just under the field, with "gmail.com" in violet and underlined. The field has no red outline.
-Step 2, on screen: the field says priya@gmail.com and the line is gone. Don't save it.
+Expected: Step 1, on screen: "il.com" in grey, straight after what you typed.
+Step 2, message: "Did you mean gmail.com?", in small grey letters just under the field, with "gmail.com" in violet and underlined. The field has no red outline.
+Step 3, on screen: the field says priya@gmail.com and the line is gone. Don't save it.
 
 ## TC-215 — A new address is saved, and gets the email
 Type: Playwright
@@ -367,7 +371,7 @@ No red message, although you got the password wrong 6 times.
 
 ## TC-226 — You can sign out of "Check your email"
 Type: Playwright
-Playwright: the holding page offers a support email to the person who signed up and to a signed-out visitor
+Playwright: the holding page offers a support email, signed in or out, and its Sign out leads to an empty sign-in page
 
 Preconditions: TC-225 done
 
@@ -392,7 +396,7 @@ Step 3, email: no "Reset your password".
 
 ## TC-228 — A stranger can't send or change anything on this page
 Type: Playwright
-Playwright: the holding page only asks a signed-out visitor to sign in, and sends and changes nothing
+Playwright: the holding page only asks a signed-out visitor to sign in, and offers nothing to send or change
 
 Preconditions: Window 2, signed out
 
@@ -400,10 +404,12 @@ Steps:
 1. In Window 2, go to https://chatnow.help/check-email?email=someone@example.com
 2. Read the page
 3. Click "Sign in to continue"
+4. Go to https://chatnow.help/change-email
 
 Expected: Step 2, on screen: the title "Check your email", "We sent a link to", "someone@example.com" in bold, "The link works for 24 hours.", "Need help? Email support@chatnow.help" and the link "Sign in to continue".
 Not there: "Send the email again", "Change email address" or "Sign out".
 Step 3, on screen: the title "Sign in", with a "Subdomain" field.
+Step 4, on screen: the title "Sign in" again, not "Change email address".
 
 ## TC-229 — The link works in another browser, which then asks for your password
 Type: Playwright

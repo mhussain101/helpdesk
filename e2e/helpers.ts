@@ -69,7 +69,7 @@ export const colours = {
   busy: "rgb(107, 114, 128)",
 };
 
-/** An IP address nobody else has used (in the 198.18.0.0/15 benchmarking range): the app reads it from x-forwarded-for locally. */
+/** A random IP address, so hardly ever one that another test has used (in the 198.18.0.0/15 benchmarking range): the app reads it from x-forwarded-for locally. */
 export const freshIp = () => `198.18.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}`;
 
 /** Gives the page its own IP address. The tests share one otherwise, and one may send only 5 emails an hour from the holding page (#45). */

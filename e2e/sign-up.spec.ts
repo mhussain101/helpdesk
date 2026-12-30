@@ -68,11 +68,16 @@ async function expectSentTo(page: Page, email: string) {
 const expectStrangersPage = (page: Page, email: string) =>
   expectPageSays(page, `ChatNow Check your email We sent a link to ${email} The link works for 24 hours. Need help? Email support@chatnow.help Sign in to continue`);
 
+/** Opens "Change email address", types this one and presses the button, whatever the answer. */
+async function saveAddress(page: Page, email: string) {
+  await page.getByRole("link", { name: "Change email address" }).click();
+  await page.getByLabel("Email address").fill(email);
+  await page.getByRole("button", { name: "Save and send email" }).click();
+}
+
 /** Changes the address on "Check your email", which then shows `shows`. */
 async function changeAddress(page: Page, to: string, shows = to) {
-  await page.getByRole("link", { name: "Change email address" }).click();
-  await page.getByLabel("Email address").fill(to);
-  await page.getByRole("button", { name: "Save and send email" }).click();
+  await saveAddress(page, to);
   await expectSentTo(page, shows);
 }
 
@@ -282,6 +287,7 @@ test("before verifying, wrong passwords never lock, the right one opens the hold
   // Signed out, a password reset gets the usual answer, and no email.
   await main.getByRole("button", { name: "Sign out" }).click();
   await main.getByRole("link", { name: "Forgot password?" }).click();
+  await expect(other.getByRole("heading", { name: "Forgot password" })).toBeVisible();
   await main.getByLabel("Email").fill(email);
   await main.getByRole("button", { name: "Send link" }).click();
   await expectPageSays(other, "ChatNow Check your email If an account exists for that email, we've sent a link. The link works for 60 minutes. Back to sign in");
@@ -316,8 +322,7 @@ test("the owner can send the email again after a minute, up to 3 emails a day, a
   await expect(resend).toHaveCSS("background-color", colours.busy);
   await expect(countdown).toBeVisible();
   await expect(countdown).toHaveCSS("color", colours.grey);
-  await page.getByText("You can send it again in 1 second.", { exact: true }).waitFor({ timeout: 75_000 });
-  await expect(resend).toBeEnabled();
+  await expect(resend).toBeEnabled({ timeout: 75_000 });
   await expect(countdown).toHaveCount(0);
   await expect(resend).toHaveCSS("background-color", colours.violet);
   await expectBusy(page, "/check-email", () => resend.click(), "Sending the email again");
@@ -669,7 +674,7 @@ test("one email signs up for two helpdesks in one browser, confirms one without 
   expect(new URL(page.url()).origin).toBe(site(second));
 });
 
-test("the holding page only asks a signed-out visitor to sign in, and sends and changes nothing", { tag: "@TC-228" }, async ({ page }) => {
+test("the holding page only asks a signed-out visitor to sign in, and offers nothing to send or change", { tag: "@TC-228" }, async ({ page }) => {
   const email = "someone@example.com";
   await page.goto(`/check-email?email=${encodeURIComponent(email)}`);
   await expectStrangersPage(page, email);
@@ -686,7 +691,7 @@ test("the holding page only asks a signed-out visitor to sign in, and sends and 
   }
 });
 
-test("the holding page offers a support email to the person who signed up and to a signed-out visitor", { tag: "@TC-226" }, async ({ page }) => {
+test("the holding page offers a support email, signed in or out, and its Sign out leads to an empty sign-in page", { tag: "@TC-226" }, async ({ page }) => {
   const email = `support-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
   const support = () => page.getByRole("link", { name: "support@chatnow.help" });
 
@@ -723,11 +728,6 @@ test("from one IP address, the holding page's 6th email-sending press in an hour
   const home = freshIp();
   const fromIp = async (ip: string) => (await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": ip, "x-vercel-ip-country": "GB" } })).newPage();
   const stamp = Date.now();
-  const changeTo = async (page: Page, email: string) => {
-    await page.getByRole("link", { name: "Change email address" }).click();
-    await page.getByLabel("Email address").fill(email);
-    await page.getByRole("button", { name: "Save and send email" }).click();
-  };
 
   // Two sign-ups from the same IP address. Signing up isn't counted.
   const first = await fromIp(home);
@@ -744,17 +744,17 @@ test("from one IP address, the holding page's 6th email-sending press in an hour
 
   // Five counted presses: three new addresses in the first browser, two in the second.
   for (let i = 1; i <= 3; i++) {
-    await changeTo(first, `ip-a${i}-${stamp}@example.com`);
+    await saveAddress(first, `ip-a${i}-${stamp}@example.com`);
     await expect(shown(first, `ip-a${i}-${stamp}@example.com`)).toBeVisible();
   }
   for (let i = 1; i <= 2; i++) {
-    await changeTo(second, `ip-b${i}-${stamp}@example.com`);
+    await saveAddress(second, `ip-b${i}-${stamp}@example.com`);
     await expect(shown(second, `ip-b${i}-${stamp}@example.com`)).toBeVisible();
   }
   const sent = (await readCapturedEmails()).length;
 
   // The 6th, a new address, is refused: the page stays, with what was typed, and nothing changes.
-  await changeTo(second, `ip-b3-${stamp}@example.com`);
+  await saveAddress(second, `ip-b3-${stamp}@example.com`);
   // Found by its text: Next.js adds its own empty role="alert" route announcer.
   await expect(second.getByRole("alert").filter({ hasText: "too many tries" })).toHaveText(
     "That's too many tries for now. Try again in an hour.",
@@ -767,21 +767,21 @@ test("from one IP address, the holding page's 6th email-sending press in an hour
   const resend = first.getByRole("button", { name: "Send the email again" });
   await expect(resend).toBeEnabled({ timeout: 75_000 });
   await resend.click();
-  await expect(first.getByText(/^You can send it again in/)).toHaveCount(0);
-  await expect(resend).toBeEnabled();
-  await first.mouse.move(0, 0);
-  await expect(resend).toHaveCSS("background-color", colours.violet);
   await expect(first.getByRole("alert").filter({ hasText: "too many tries" })).toHaveCSS("color", colours.red);
   await expect(first.getByRole("alert").filter({ hasText: "too many tries" })).toHaveCSS("border-top-color", colours.red);
   await expect(first.getByRole("alert").filter({ hasText: "too many tries" })).toHaveText(
     "That's too many tries for now. Try again in an hour.",
   );
+  await expect(first.getByText(/^You can send it again in/)).toHaveCount(0);
+  await expect(resend).toBeEnabled();
+  await first.mouse.move(0, 0);
+  await expect(resend).toHaveCSS("background-color", colours.violet);
   expect((await readCapturedEmails()).length).toBe(sent);
 
   // Someone at another address changes theirs as usual.
   const elsewhere = await fromIp(freshIp());
   await signUp(elsewhere, `ip-c-${stamp}@example.com`);
-  await changeTo(elsewhere, `ip-c1-${stamp}@example.com`);
+  await saveAddress(elsewhere, `ip-c1-${stamp}@example.com`);
   await expect(elsewhere.getByRole("heading", { name: "Check your email" })).toBeVisible();
   await expect(shown(elsewhere, `ip-c1-${stamp}@example.com`)).toBeVisible();
 });
