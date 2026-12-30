@@ -135,6 +135,16 @@ test("the inbox sends signed-out visitors to sign in", { tag: "@TC-0-02" }, asyn
   await expect(page).toHaveURL(/\/sign-in$/);
 });
 
+test("invalid verification links are errors on root sign-in", async ({ page }) => {
+  await page.goto("/sign-in?error=invalid-link");
+  const expired = page.getByRole("alert").filter({ hasText: "That link has expired or is no longer valid." });
+  await expect(expired).toHaveClass(/border-danger/);
+
+  await page.goto("/sign-in?verified=1");
+  const verified = page.getByRole("status").filter({ hasText: "Email address verified" });
+  await expect(verified).toHaveClass(/border-success/);
+});
+
 test("each workspace works at its own subdomain, and sign-in on the main site asks which one", { tag: "@TC-78-01" }, async ({
   page,
   browser,
@@ -149,17 +159,32 @@ test("each workspace works at its own subdomain, and sign-in on the main site as
   // Verifying in the browser that signed up lands it, signed in, at its own subdomain. The one-time hand-over link
   // it passed through is refused anywhere else.
   const subdomain = await signUp(page, email);
+  const verificationLink = await linkFor(email);
+  const truncatedLink = new URL(verificationLink);
+  const token = truncatedLink.searchParams.get("token");
+  if (!token) throw new Error("Verification email did not contain a token");
+  truncatedLink.searchParams.set("token", token.slice(0, -1));
+  await page.goto(truncatedLink.toString());
+  await expect(page).toHaveURL(/\/sign-in\?error=invalid-link$/);
+  const truncatedAlert = page.getByRole("alert").filter({ hasText: "That link has expired or is no longer valid." });
+  await expect(truncatedAlert).toHaveClass(/border-danger/);
+
+  await page.goto("/sign-in?verified=1");
+  const verifiedNotice = page.getByRole("status").filter({ hasText: "Email address verified" });
+  await expect(verifiedNotice).toHaveClass(/border-success/);
+
   const handovers: string[] = [];
   page.on("request", (request) => {
     if (request.url().includes("/verify-email/handover")) handovers.push(request.url());
   });
-  await verify(page, await linkFor(email));
+  await verify(page, verificationLink);
   expect(new URL(page.url()).origin).toBe(site(subdomain));
   expect(handovers).toHaveLength(1);
   const copied = await (await browser.newContext()).newPage();
   await copied.goto(handovers[0]);
   await expect(copied).toHaveURL(/\/sign-in\?error=invalid-link$/);
-  await expect(copied.getByText("That link has expired or is no longer valid.")).toBeVisible();
+  const copiedAlert = copied.getByRole("alert").filter({ hasText: "That link has expired or is no longer valid." });
+  await expect(copiedAlert).toHaveClass(/border-danger/);
 
   // A second workspace, not verified yet: signing in at its subdomain leads to the holding page.
   const second = await (await browser.newContext()).newPage();
