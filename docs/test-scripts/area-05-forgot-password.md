@@ -66,10 +66,12 @@ Preconditions: Forgot password page is open
 Steps:
 1. Type not-an-email in "Email"
 2. Click "Send link"
+3. Type one more letter, without pressing the button
 
 Expected: Message: "Enter a valid email address"
 Where: just under the "Email" field, in red, with a red circle and exclamation mark in front. The field has a thick red outline.
 Stays the same: the field still says not-an-email, and you are still on "Forgot password".
+Step 3, on screen: the red message and the red outline are gone.
 
 ## TC-505 — The cursor moves to the field that has the error, so it can be fixed straight away
 Type: Playwright

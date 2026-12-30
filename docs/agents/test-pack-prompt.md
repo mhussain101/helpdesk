@@ -293,13 +293,12 @@ Area 2 (seen in the app on 30 Dec 2026, on #343's branch):
 
 Area 5:
 
-- **Likely bug, TC-519**: a new password over 128 characters shows "Too big: expected string to have <=128 characters".
-  `newPassword` in `src/features/auth/password-rule.ts` has no wording for its maximum. Sign-up uses the same rule. The row expects
-  "Use 128 characters or fewer", as other fields say; log that wording in `docs/decisions.md` in the PR that fixes it.
-- **Likely bug, TC-505**: after a refused email on Forgot password, focus stays on "Send link". The rule
+- **Fixed in #343, TC-519**: a new password over 128 characters showed "Too big: expected string to have <=128 characters".
+  `newPassword` in `src/features/auth/password-rule.ts` had no wording for its maximum. Now it says "Use 128 characters or fewer" (D104).
+- **Fixed in #343, TC-505**: after a refused email on Forgot password, focus stayed on "Send link". The rule
   (`product.md`, "Forms and errors") says it goes to the first bad field.
 - **Decided**: only the newest reset link works, and reset emails are at least 1 minute apart (#343).
-- **Automated (#350)**: 32 rows have a browser test, and 5 are by hand only. None failed because of a bug.
+- **Automated (#350)**: 32 rows have a browser test, and 5 are by hand only. Writing the tests found no bug.
 - **Moves to another area**: #215's reset at one helpdesk leaving the other alone (area 4), and #216's "Forgot password?" before
   the email is confirmed (area 2).
 

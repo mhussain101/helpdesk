@@ -24,7 +24,7 @@ Each case has a type:
 `npm test` (so `npm run check` and CI too) fails when a Playwright test has no `@TC-…` tag, a tag has no case,
 a Playwright case has no test or names another title, or two cases share an ID.
 `npm run test-scripts:export` prints every case as rows for the Google Sheet's Scripts tab.
-`npm run -s test-scripts:pr -- TC-10` prints an issue's cases as a PR description's "Test cases" list, steps included; `-- TC-101 TC-134` prints those two of area 1.
+`npm run -s test-scripts:pr -- TC-11` prints an issue's cases as a PR description's "Test cases" list, steps included; `-- TC-101 TC-134` prints those two of area 1.
 Where an area has a case with an issue's number (area 1's `TC-142` and issue 142), that is the one it prints: name the issue's cases in full (`TC-142-01`).
 
 ## The Google Sheet
