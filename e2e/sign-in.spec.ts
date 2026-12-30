@@ -187,7 +187,7 @@ test("a password reset is emailed once a minute, only the newest link works, and
 test("the main site asks which helpdesk before a password can be reset", { tag: "@TC-510" }, async ({ page }) => {
   await page.goto("/forgot-password");
   await expect(page).toHaveURL(/\/sign-in$/);
-  await expectPageSays(page, /^ChatNow Sign in Subdomain \.\S+ Forgot your subdomain\? Continue New here\? Create a helpdesk$/);
+  await expectPageSays(page, /^ChatNow\s+Sign in\s+Subdomain\s+\.\S+\s+Forgot your subdomain\?\s+Continue\s+New here\? Create a helpdesk$/);
   await expectLightCard(page);
   await expect(page.getByRole("link", { name: "Create a helpdesk" })).toBeVisible();
   await expect(page.getByLabel("Email")).toHaveCount(0);
@@ -296,6 +296,7 @@ test("the keyboard alone asks for a reset link, and both pages follow the device
   await expect(page).toHaveURL(/\/sign-in$/);
 
   await page.goto(`${site(subdomain)}/forgot-password`);
+  await expectPageSays(page, forgotPasswordPage);
   await page.keyboard.press("Tab");
   await expect(page.getByLabel("Email")).toBeFocused();
   await expectOneFocusOutline(page);
