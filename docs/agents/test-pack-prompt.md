@@ -135,10 +135,11 @@ data can't be seen; what the email says; phone size; dark mode; keyboard only.
 
 ## 7. The format
 
-**The 9 columns, in this order**, then 4 for reference:
+**The 10 columns, in this order**, then 5 for reference:
 
 `Test Case Number` · `Linked Requirement` · `Test Description` · `Preconditions` · `Test Steps` · `Expected Result` ·
-`Result (Pass/Fail)` · `Comments` · `UI Comments` ‖ `Release` · `Where to test` · `Replaces` · `Bug`
+`Automated E2E or manual` · `Result (Pass/Fail)` · `Comments` · `UI Comments` ‖ `Release` · `Where to test` ·
+`E2E test, or why it's manual` · `Replaces` · `Bug`
 
 - **One check per row**, so that a Fail says exactly what broke. Every error message has its own row. Looking over one
   screen's title, text and buttons is one check.
@@ -160,6 +161,13 @@ data can't be seen; what the email says; phone size; dark mode; keyboard only.
   - **Email:** sender, subject and full wording.
   Give a step's number when steps show different things. Never write "works correctly", "as expected", "an error shows" or "the
   same as TC-…": repeat the words instead. Take colours and looks from `docs/DESIGN.md` and the running app.
+- **Automated E2E or manual** (column G) is a formula that reads column M, so only write column M:
+  - `E2E test: <the test's exact title>` gives **E2E**. Only when that test checks what the row is about: read the test first. A test
+    that would pass while the row fails, such as one that doesn't look at a colour the row is about, doesn't count.
+  - `Manual only: <reason>` gives **Manual only**: a real inbox, a phone, another browser, a VPN, VoiceOver, a long wait.
+  - Anything else gives **E2E to write**: a browser could check it, but no test does. Write "No E2E test checks this row yet.", or
+    "Not covered yet: …" with what is missing. The owner has to run these rows until the test exists.
+  Change column M in the same sitting as the test it names, so that the sheet never says "E2E" for a test that doesn't exist.
 - **Result**, **Comments** and **UI Comments**: left empty for the owner. The drop-down offers Pass, Fail and Blocked. Comments is for
   what the app did wrong; UI Comments is for how it looks or reads, also on a row that passes.
 
@@ -200,8 +208,8 @@ per workspace. Use a fresh `qa-` subdomain and a new `+` address for each sittin
 
 1. **The areas**, one at a time, in number order. For each one:
    1. Duplicate the tab of a written area, name it "Run – <nn> <name>" as in "Run – Start here", and clear its rows. Keep the
-      layout: title (row 1), version, progress and how to mark (rows 2 to 4), header (row 5, columns A to M as in section 7, so
-      Result is G), italic guidance (row 6), the green setup row (row 7), then a heading row for each requirement. Write the version
+      layout: title (row 1), version, progress and how to mark (rows 2 to 4), header (row 5, columns A to O as in section 7, so
+      Result is H), italic guidance (row 6), the green setup row (row 7), then a heading row for each requirement. Write the version
       you tested against (`main`'s commit and the date).
    2. Write the rows (sections 6 and 7). End with a green note row: what isn't tested by hand in this area, and why.
    3. In "Run – Start here", make the area's name a link to its tab, set Status to "Written" and copy the counting formulas.
@@ -222,12 +230,12 @@ Blocked row, say what blocked it and how to unblock it, and file an issue only i
 ### The areas
 
 Each area starts with a setup row and is one or more sittings. "Old steps" is the size of the old scripts, not a target: the
-two written areas have 82 rows for 94 old steps, and 35 rows for 11.
+three written areas have 83, 44 and 37 rows.
 
 | Area | Name | Old scripts | Old steps |
 | --- | --- | --- | --- |
 | 1 | Landing page and sign-up form (**written**) | #0 #7 #8 #9 #40 #46 #50 #76 #94 | 94 |
-| 2 | Confirming your email, and the "Check your email" page | #4 #5 #6 #41 #42 #44 #45 #216 #274 | 77 |
+| 2 | Confirming your email, and the "Check your email" page (**written**) | #4 #5 #6 #41 #42 #44 #45 #216 #274 | 77 |
 | 3 | Setting up your helpdesk (first-time steps) | #77 | 23 |
 | 4 | Signing in and out, lockout, recent sign-ins, one email at two helpdesks | #11 #12 #13 #43 #78 #215 | 64 |
 | 5 | Forgot password (**written**) | #10 | 11 |
@@ -275,6 +283,14 @@ Area 1:
   address" (TC-46-01) in area 2, signing out and in (TC-0-01, TC-0-03) in area 4, and the subdomain in the inbox (TC-7-01) in area 7.
 - **Not seen in the app**: VPN countries, Firefox, Safari, a real phone and VoiceOver.
 
+Area 2 (seen in the app on 30 Dec 2026, on #343's branch):
+
+- **Likely bug, TC-217, TC-232, TC-233**: "That link has expired or is no longer valid." shows in green, like good news. It is a problem,
+  so it should be red. `src/app/sign-in/page.tsx` passes it as `notice`, not `problem`.
+- **E2E**: 15 rows are covered, 22 have a test to write and 7 are manual only. Area 5: 13, 19 and 5.
+- **Not seen in the app**: the box about 3 emails in 24 hours (TC-204, TC-239), Forgot password before confirming (TC-227), the bounce
+  (TC-235, TC-236), two helpdesks with one email (TC-237, TC-238), dark mode, keyboard only, a real phone, VoiceOver and a real inbox.
+
 Area 5:
 
 - **Likely bug, TC-519**: a new password over 128 characters shows "Too big: expected string to have <=128 characters".
@@ -304,13 +320,13 @@ passes. A ticket's PR runs only the Playwright tests it adds or changes. On 30 D
 `TC-<issue>-<nn>`, in one file per issue. Make it accept an area's file too (`docs/test-scripts/area-<nn>-<slug>.md`, IDs such as
 `TC-101`) and the types below, in the check in `npm test`, the export, the sheet sync, the PR list, the changed-tests pick, and the
 batch's own list and failure search (`casesIn` and `failuresIn` in `scripts/batch/rules.mts`). Then areas move over one at a time.
-#344 is this PR, together with area 1. If `docs/test-scripts/` has an `area-` file, it is done, and those files are the areas already
+#344 is this PR ([PR 347](https://github.com/mhussain101/helpdesk/pull/347)), together with area 1. If `docs/test-scripts/` has an `area-` file, it is done, and those files are the areas already
 automated. Update `docs/test-scripts/README.md`, `docs/HOW-WE-WORK.md`, `docs/agents/batches.md` and `CLAUDE.md`, so that later tickets add rows to an area.
 
 **Then one PR for each area** (area 1 goes with the first):
 
 1. Put the area's rows in its file, from the sheet. Delete the old cases that they fully replace, and only those.
-2. Sort every row into one of three, and write it in the file:
+2. Sort every row into one of three, and write it in the file and in the sheet's column M (section 7):
    - **Playwright**: what someone sees and does. Follow the row: same input, same exact words, and what must not be there.
    - **Vitest**: the variants of one rule, such as each reserved subdomain, when one Playwright test already shows the message.
    - **By hand only**, with the reason: a real inbox, a phone, another browser, a VPN, VoiceOver, how it looks.
