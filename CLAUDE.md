@@ -15,6 +15,7 @@ Built by one founder, shipped one vertical slice at a time.
 | Changing the database, sign-in, workspaces or files | `docs/agents/code-map.md` |
 | Risk labels, the review verdict, batches, merge commands | `docs/agents/batches.md` |
 | Writing test scripts | `docs/test-scripts/README.md` |
+| The owner's manual test pack: write or automate an area, file their failures | `docs/agents/test-pack-prompt.md` |
 | Issues, labels, the board | `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md` |
 | Product words | `CONTEXT.md` |
 | Any AWS task or question | `docs/agents/aws.md` first (London and Frankfurt; CLI profile `helpdesk-look`; `helpdesk` only for what the owner has just approved). This project's rules win |
