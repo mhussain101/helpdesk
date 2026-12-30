@@ -34,7 +34,7 @@ spam". Step 3 shows two rows, Cheap watches first, each with its reason and "Del
 ## TC-189-02 — Real emails in through Amazon, to London and to Frankfurt
 Type: Manual only
 
-Preconditions: The Vercel preview of #191's PR, after docs/runbooks/189-amazon-receiving.md, and the two workspaces from
+Preconditions: A preview that Amazon calls (docs/runbooks/189-amazon-receiving.md), and the two workspaces from
 TC-188-02 on it: qa-r{N}-tc18802uk (UK) and qa-r{N}-tc18802eu (EU). Mailboxes on Gmail, Outlook and an iPhone or Mac's Mail
 app, none of them an address you sign in with.
 

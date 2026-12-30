@@ -8,7 +8,7 @@ says so in words. A toast at the top says "Emailed to …", "Not sent" or "Could
 seconds. Only a reply that wasn't sent keeps a line under it, with **Send again**. Nothing shows under **Send reply** unless
 the reply won't be emailed.
 
-The mail service calls the live site only, and #191's kind of preview. On any other the page /test-email stands in for it,
+The mail service calls the live site and one preview only. On any other the page /test-email stands in for it,
 with its forms "Deliver a reply" and "Bounce a reply".
 
 The integration tests cover the rest: a forged notice refused; the same notice twice, also at once; a notice of an email we
@@ -42,8 +42,7 @@ a red circled exclamation mark and its box says the same; there is no "Send agai
 ## TC-250-02 — Real deliveries from Amazon, in London and in Frankfurt
 Type: Manual only
 
-Preconditions: A preview that Amazon calls (docs/runbooks/189-amazon-receiving.md), after part 3 of
-docs/runbooks/190-amazon-bounces.md, and the two workspaces from TC-188-02 on it: qa-r{N}-tc18802uk (UK) and
+Preconditions: A preview that Amazon calls (docs/runbooks/189-amazon-receiving.md), and the two workspaces from TC-188-02 on it: qa-r{N}-tc18802uk (UK) and
 qa-r{N}-tc18802eu (EU).
 
 Steps:

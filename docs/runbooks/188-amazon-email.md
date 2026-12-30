@@ -34,6 +34,6 @@ For the owner, once, as the first step of #191. About five minutes. Why Amazon:
 1. Change both settings from the one branch to **all of Preview**, so that every preview sends through Amazon.
 2. Leave `MAIL_SERVICE` out of Production. The live site moves at go-live (`docs/ROADMAP.md`, "Go-live").
 
-Amazon calls one address only, #191's preview. On every other preview, `/test-email` stands in for a customer's email.
+Amazon calls one preview only ([which, and how to change it](189-amazon-receiving.md#have-amazon-call-another-preview)). On every other, `/test-email` stands in for a customer's email.
 
 If an email isn't sent, its reply says "Not sent" and Vercel's log has Amazon's reason.

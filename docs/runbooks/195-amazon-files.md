@@ -8,17 +8,10 @@ Files on tickets go in the two private stores that already keep incoming email, 
 browser uploads a file straight to the store, into the folder `uploads`. When the message is saved, the app copies the file into the
 ticket's own folder, under `files`.
 
-## 1. The stores (in London, then in Frankfurt)
+## 1. The stores
 
-This lets the app's pages upload, and deletes an upload that nobody attached after a day.
-
-1. Open <https://console.aws.amazon.com/cloudformation/> and pick the region at the top right: Europe (London) first.
-2. Open the stack `chatnow-receiving` → Update → **Replace existing template** → Upload a template file:
-   [`189-amazon-receiving.yaml`](189-amazon-receiving.yaml), the one on #195's branch. Next.
-3. Under WebhookUrl, leave **Use existing value** ticked. Next, Next.
-4. On the last page, look at the changes. There must be only one: `Store`, "Modify", with Replacement "False". If there is anything
-   else, press Cancel and tell Claude what it lists. Otherwise Submit, and wait for `UPDATE_COMPLETE`.
-5. Do steps 2 to 4 again in Europe (Frankfurt).
+Done. [`aws/email-and-files.yaml`](../../aws/email-and-files.yaml) lets the app's pages upload, and deletes an upload that nobody attached after a day. To change
+it, see [the AWS guide](../agents/aws.md): Claude sends it, after your yes.
 
 ## 2. The access key's rights
 

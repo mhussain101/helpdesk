@@ -2,7 +2,7 @@
 // keeps each incoming email, raw, in its region's private store for 7 days, and calls our webhook with a notice that names
 // it. It tells us the same way, by a topic of its own, of an email of ours that bounced (#190). Anyone with an Amazon
 // account can have Amazon sign a notice to us, so only our own account's topics count, and only for the store beside each.
-// The names below are those that docs/runbooks/189-amazon-receiving.yaml gives them.
+// The names below are those that aws/email-and-files.yaml gives them.
 import { createPublicKey, verify } from "node:crypto";
 import { GetObjectCommand, S3Client, type S3ClientConfig } from "@aws-sdk/client-s3";
 import { z } from "zod";

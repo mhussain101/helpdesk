@@ -36,7 +36,7 @@ tick by its time. Step 5 is the same, with qa-r{N}-tc18801eu@mail.chatnow.help.
 ## TC-188-02 — Real emails through Amazon, from London and from Frankfurt
 Type: Manual only
 
-Preconditions: The Vercel preview of #191's PR, after part 1 of docs/runbooks/188-amazon-email.md. Two fresh addresses, one for each
+Preconditions: A Vercel preview (its settings: docs/runbooks/188-amazon-email.md). Two fresh addresses, one for each
 workspace, and a customer's address, all in Gmail.
 
 Steps:

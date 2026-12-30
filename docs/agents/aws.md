@@ -6,14 +6,28 @@
 - The account is a standard ("advanced") AWS account, not a project in the "new AWS experience", which allows one Region only.
 - **Change AWS through a template, never by hand** ([ADR 0014](../adr/0014-aws-is-built-from-templates.md)):
   1. Change the template in a PR.
-  2. Have AWS list what would change (a CloudFormation change set), without running it.
+  2. Have AWS list what would change (a CloudFormation change set), without running it. One list the owner makes, with a script: which preview Amazon calls, as
+     that address holds a secret ([how](../runbooks/189-amazon-receiving.md#have-amazon-call-another-preview)).
   3. Show the owner the list in chat, in plain words. Say what would be replaced or deleted, and whether email or files
      stop meanwhile.
   4. Run it only after their yes to that list, in both Regions if the template is for both. If the list has changed
      since, ask again. Lock a new stack against deletion when you make it (`--enable-termination-protection`).
   5. Check that email and files still work, and say in the PR that it was sent.
 
-  The console steps still in `docs/runbooks/` go with #283 and #284.
+  The templates are in `aws/`, each named for what it makes. `scripts/aws/templates.test.mts` checks their tags, and that they hold nothing private. A PR that
+  changes one is `risk: high`. The console steps still in `docs/runbooks/`, for the app's access, go with #284.
+
+  | Template | Stack | Where |
+  | --- | --- | --- |
+  | `aws/email-and-files.yaml` | `chatnow-receiving` | London and Frankfurt |
+
+  In a Region that has none yet, make the stack from the template, then make its rule set the active one (below) and put the domains' DNS records in.
+
+  AWS's own check that a stack is still as its template says ("drift detection") can't see the store's policy, the bounce topic's policy or the subscriptions.
+  Read those back yourself, but never a subscription's `Endpoint`, which holds a secret.
+- **AWS's access checker** looks in both Regions, at no charge, for anything that someone outside the account can open. It emails nobody: read what it
+  found at each change of AWS, and tell the owner of anything new (`aws accessanalyzer list-analyzers`, then
+  `aws accessanalyzer list-findings-v2 --analyzer-arn <arn>`). There should be nothing.
 - **Tags**, on every resource that takes them, set only by templates and always spelled like this:
 
   | Tag | Value |
@@ -33,13 +47,14 @@
   settings a template can't hold, may be here.
 - **Settings of the account that no template can hold** (#285, on since 29 Dec 2026; the rules on email are in
   `docs/requirements/email.md`, "The mail service"). Change one with the CLI, only after the
-  owner's yes, and read it back. The first three are set in each Region, so check both:
+  owner's yes, and read it back. All but the last are set in each Region, so check both:
 
   | Setting | Value | Read it back with |
   | --- | --- | --- |
   | Email is sent only from its own Region, not through Amazon's servers in others | `SharedPoolDeliveryMode` is `REGIONAL` | `aws sesv2 get-account --query DeliveryAttributes` |
   | Email is paid for by the email, with no plan. This gives up Amazon's deliverability reports | `CurrentPlan` is `NONE` | `aws sesv2 get-account --query PricingAttributes` |
   | No stack can be deleted until its lock, "termination protection", is taken off | `true` for each | `aws cloudformation describe-stacks --query 'Stacks[].[StackName,EnableTerminationProtection]'` |
+  | Incoming email goes by our rules: `chatnow` is the active rule set | `chatnow` | `aws ses describe-active-receipt-rule-set --query Metadata.Name` |
   | Nothing in any file store can be made public, for the whole account | all four `true` | `aws s3control get-public-access-block --account-id <account>` |
 - AWS CLI profile: `helpdesk`, with London as its default Region. Pass `--region eu-central-1` for Frankfurt.
 

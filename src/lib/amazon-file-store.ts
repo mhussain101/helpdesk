@@ -1,5 +1,5 @@
 // The file store under Amazon S3 (#195, ADR-0008): a private store in each data region, which also keeps that region's raw
-// emails (amazon-notices.ts). docs/runbooks/189-amazon-receiving.yaml makes them, lets the app's pages upload to them, and
+// emails (amazon-notices.ts). aws/email-and-files.yaml makes them, lets the app's pages upload to them, and
 // deletes an upload that nobody attached after a day; docs/runbooks/195-amazon-files.md has the access key's rights.
 import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client, type S3ClientConfig } from "@aws-sdk/client-s3";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";

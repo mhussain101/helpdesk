@@ -1,8 +1,12 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  ChatNow, receiving email in one region (#189). A private store that deletes raw emails after 7 days and keeps the files on tickets (#195), and the rule that
-  keeps each incoming email there and calls the app. Also calls the app when an email it sent bounces (#190) or is delivered (#250). Create it once in London and once in Frankfurt.
-  The app looks for these names (src/lib/amazon-notices.ts), so change both together.
+  ChatNow, email and files in one data region, the same in London and in Frankfurt. The domains that emails come from, a private store that keeps raw incoming
+  emails for 7 days and the files on tickets, the rule that stores each incoming email and calls the app, what tells the app that an email was delivered or
+  bounced, and AWS's check for access from outside. The app looks for these names (src/lib/amazon-notices.ts, amazon-file-store.ts and mail-service.ts).
+
+# Claude sends this after the owner's yes to AWS's list of changes, in both regions: docs/agents/aws.md. The stack is still named
+# chatnow-receiving, after the half that was made first, as AWS can't rename one.
+# Tags say what each thing is for. What takes neither tags nor a description has a comment.
 
 Parameters:
   WebhookUrl:
@@ -55,7 +59,16 @@ Resources:
             AllowedHeaders:
               - "*"
             MaxAge: 3000
+      Tags:
+        - Key: Project
+          Value: ChatNow
+        - Key: Environment
+          Value: shared
+        - Key: Purpose
+          Value: Keeps raw incoming emails for 7 days and the files on tickets for the workspaces of this data region
 
+  # Who may use the store besides our own account's users: Amazon's email service, to put incoming emails in. Nobody may use it
+  # over a connection that isn't encrypted.
   StorePolicy:
     Type: AWS::S3::BucketPolicy
     Properties:
@@ -63,6 +76,16 @@ Resources:
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
+          - Sid: OnlyEncryptedConnections
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource:
+              - !GetAtt Store.Arn
+              - !Sub ${Store.Arn}/*
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
           - Sid: OurRuleStoresIncomingEmail
             Effect: Allow
             Principal:
@@ -80,7 +103,15 @@ Resources:
       TopicName: chatnow-incoming-email
       # The app takes only version 2: Amazon's default, 1, signs with the weaker SHA-1.
       SignatureVersion: "2"
+      Tags:
+        - Key: Project
+          Value: ChatNow
+        - Key: Environment
+          Value: shared
+        - Key: Purpose
+          Value: Tells the app that an email came in and where it is kept
 
+  # Calls the app about each incoming email.
   Webhook:
     Type: AWS::SNS::Subscription
     Properties:
@@ -99,11 +130,13 @@ Resources:
           maxDelayTarget: 300
           backoffFunction: linear
 
+  # Holds the one rule below. A region uses one set at a time, and which one is set by hand: docs/runbooks/189-amazon-receiving.md.
   Rules:
     Type: AWS::SES::ReceiptRuleSet
     Properties:
       RuleSetName: chatnow
 
+  # Takes each email to the region's mail domain, checks it for spam and viruses, puts it in the store and tells the topic.
   IncomingEmail:
     Type: AWS::SES::ReceiptRule
     DependsOn: StorePolicy
@@ -122,14 +155,21 @@ Resources:
               TopicArn: !Ref Topic
 
   # Bounces (#190) and deliveries (#250): what became of an email sent with this configuration set is told on a topic of
-  # its own, still named for bounces as Amazon can't rename one. Each region's
-  # mail domain has it as its default, which docs/runbooks/190-amazon-bounces.md sets by hand.
+  # its own, still named for bounces as Amazon can't rename one. Both domains below have the set as their default.
   BounceTopic:
     Type: AWS::SNS::Topic
     Properties:
       TopicName: chatnow-bounces
       SignatureVersion: "2"
+      Tags:
+        - Key: Project
+          Value: ChatNow
+        - Key: Environment
+          Value: shared
+        - Key: Purpose
+          Value: Tells the app whether an email it sent was delivered or bounced
 
+  # Lets Amazon's email service put its news of our sent emails on the topic, and nobody else.
   BounceTopicPolicy:
     Type: AWS::SNS::TopicPolicy
     Properties:
@@ -149,6 +189,7 @@ Resources:
                 aws:SourceAccount: !Ref AWS::AccountId
                 aws:SourceArn: !Sub arn:aws:ses:${AWS::Region}:${AWS::AccountId}:configuration-set/chatnow
 
+  # Calls the app with that news.
   BounceWebhook:
     Type: AWS::SNS::Subscription
     Properties:
@@ -170,7 +211,15 @@ Resources:
     Type: AWS::SES::ConfigurationSet
     Properties:
       Name: chatnow
+      Tags:
+        - Key: Project
+          Value: ChatNow
+        - Key: Environment
+          Value: shared
+        - Key: Purpose
+          Value: Has Amazon tell the app what became of each email it sends
 
+  # Which news of an email goes to the topic.
   Bounces:
     Type: AWS::SES::ConfigurationSetEventDestination
     DependsOn: BounceTopicPolicy
@@ -184,6 +233,54 @@ Resources:
           - DELIVERY
         SnsDestination:
           TopicARN: !Ref BounceTopic
+
+  # The domains emails come from. Both were made by hand in Dec 2026 and moved in here (#283), with the DNS records that prove
+  # them. If one is ever rebuilt it gets other records, and no email leaves from it until they are in the DNS.
+  MailDomain:
+    Type: AWS::SES::EmailIdentity
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      EmailIdentity: !FindInMap [MailDomain, !Ref AWS::Region, Name]
+      ConfigurationSetAttributes:
+        ConfigurationSetName: !Ref SentEmail
+      Tags:
+        - Key: Project
+          Value: ChatNow
+        - Key: Environment
+          Value: shared
+        - Key: Purpose
+          Value: The domain of the built-in addresses that every workspace of this data region gets
+
+  AccountsDomain:
+    Type: AWS::SES::EmailIdentity
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      EmailIdentity: chatnow.help
+      ConfigurationSetAttributes:
+        ConfigurationSetName: !Ref SentEmail
+      Tags:
+        - Key: Project
+          Value: ChatNow
+        - Key: Environment
+          Value: shared
+        - Key: Purpose
+          Value: The domain of the emails that ChatNow sends in its own name such as sign-in links
+
+  # AWS's free check for anything here that someone outside the account can open. docs/agents/aws.md says how to read it.
+  OutsideAccess:
+    Type: AWS::AccessAnalyzer::Analyzer
+    Properties:
+      AnalyzerName: chatnow-outside-access
+      Type: ACCOUNT
+      Tags:
+        - Key: Project
+          Value: ChatNow
+        - Key: Environment
+          Value: shared
+        - Key: Purpose
+          Value: Finds anything in this region that someone outside the AWS account can open
 
 Outputs:
   AccountId:
