@@ -238,7 +238,7 @@ three written areas have 83, 44 and 37 rows.
 | 2 | Confirming your email, and the "Check your email" page (**written**) | #4 #5 #6 #41 #42 #44 #45 #216 #274 | 77 |
 | 3 | Setting up your helpdesk (first-time steps) | #77 | 23 |
 | 4 | Signing in and out, lockout, recent sign-ins, one email at two helpdesks | #11 #12 #13 #43 #78 #215 | 64 |
-| 5 | Forgot password (**written**) | #10 | 11 |
+| 5 | Forgot password (**written, automated**) | #10 | 11 |
 | 6 | Forgot your subdomain | #79 | 20 |
 | 7 | App frame, avatar menu and Your details | #80 #81 | 25 |
 | 8 | Customers | #82 #83 #85 #88 | 53 |
@@ -293,12 +293,12 @@ Area 2 (seen in the app on 30 Dec 2026, on #343's branch):
 
 Area 5:
 
-- **Likely bug, TC-519**: a new password over 128 characters shows "Too big: expected string to have <=128 characters".
-  `newPassword` in `src/features/auth/password-rule.ts` has no wording for its maximum. Sign-up uses the same rule. The row expects
-  "Use 128 characters or fewer", as other fields say; log that wording in `docs/decisions.md` in the PR that fixes it.
-- **Likely bug, TC-505**: after a refused email on Forgot password, focus stays on "Send link". The rule
+- **Fixed in #343, TC-519**: a new password over 128 characters showed "Too big: expected string to have <=128 characters".
+  `newPassword` in `src/features/auth/password-rule.ts` had no wording for its maximum. Now it says "Use 128 characters or fewer" (D104).
+- **Fixed in #343, TC-505**: after a refused email on Forgot password, focus stayed on "Send link". The rule
   (`product.md`, "Forms and errors") says it goes to the first bad field.
 - **Decided**: only the newest reset link works, and reset emails are at least 1 minute apart (#343).
+- **Automated (#350)**: 32 rows have a browser test, and 5 are by hand only. Writing the tests found no bug.
 - **Moves to another area**: #215's reset at one helpdesk leaving the other alone (area 4), and #216's "Forgot password?" before
   the email is confirmed (area 2).
 

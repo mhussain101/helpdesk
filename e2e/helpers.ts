@@ -38,8 +38,11 @@ export const shown = (page: Page, text: string) => page.getByText(text).filter({
 export async function linkFor(email: string): Promise<string> {
   await expect.poll(async () => (await readCapturedEmails()).some((m) => m.to === email)).toBe(true);
   const mail = (await readCapturedEmails()).filter((m) => m.to === email).at(-1)!;
-  return mail.text.match(/https?:\/\/\S+/)![0];
+  return linkIn(mail);
 }
+
+/** The first link in an email. */
+export const linkIn = (mail: { text: string }) => mail.text.match(/https?:\/\/\S+/)![0];
 
 /** One region's workspace databases: locally each is a PGlite folder in .data/workspaces (#75), UK's in workspaces-uk (#94). */
 export function databasesIn(region: "eu" | "uk"): string[] {
@@ -53,6 +56,84 @@ export const workspaceDatabases = () => [...databasesIn("eu"), ...databasesIn("u
 /** A computed style of the element, e.g. "rgb(18, 16, 25)" for a colour. */
 export const style = (element: Locator, property: "color" | "backgroundColor" | "borderTopColor" | "boxShadow" | "fontFamily") =>
   element.evaluate((e, p) => getComputedStyle(e)[p], property);
+
+/** docs/DESIGN.md's light colours. */
+export const colours = {
+  violet: "rgb(109, 40, 217)",
+  grey: "rgb(75, 67, 99)",
+  ink: "rgb(28, 21, 48)",
+  red: "rgb(185, 28, 28)",
+  green: "rgb(22, 101, 52)",
+};
+
+/** What a page outside the app says, from top to bottom, its logo first. Its own words only: Next.js keeps earlier pages, hidden. */
+export const expectPageSays = (page: Page, words: string | RegExp) => expect(page.getByRole("main")).toHaveText(words, { useInnerText: true });
+
+/** One thing has the violet outline of keyboard focus (light mode): the field or button that has it, or the box around it. */
+export const expectOneFocusOutline = (page: Page) =>
+  expect
+    .poll(() =>
+      page.evaluate((violet) =>
+        [...document.querySelectorAll("body *")]
+          .filter((e) => getComputedStyle(e).outlineStyle === "solid" && getComputedStyle(e).outlineColor === violet)
+          .map((e) => e.contains(document.activeElement)),
+        colours.violet,
+      ),
+    )
+    .toEqual([true]);
+
+/** A page outside the app in light mode: a rounded white card with a soft shadow under a centred title, violet underlined links and violet buttons. */
+export async function expectLightCard(page: Page) {
+  // Off the links and buttons, whose colour changes under the pointer.
+  await page.mouse.move(0, 0);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveCSS("text-align", "center");
+  const card = main.locator("> div").last();
+  await expect(card).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(card).toHaveCSS("border-top-left-radius", "20px");
+  await expect(card).toHaveCSS("box-shadow", /rgba\(60, 30, 120, 0\.1\) 0px 8px 30px/);
+  for (const link of await main.getByRole("link").all()) {
+    await expect(link).toHaveCSS("color", colours.violet);
+    await expect(link).toHaveCSS("text-decoration-line", "underline");
+  }
+  for (const button of await main.getByRole("button").all()) {
+    await expect(button).toHaveCSS("background-color", colours.violet);
+    await expect(button).toHaveCSS("color", "rgb(255, 255, 255)");
+  }
+}
+
+/** The field is refused: this message under it in red, a thick red edge, and the cursor in it, with its violet ring. */
+export async function expectRefused(page: Page, label: string, message: string) {
+  const field = page.getByRole("main").getByLabel(label);
+  const under = page.locator(`#${await field.getAttribute("id")}-error`);
+  await expect(under).toHaveText(message);
+  await expect(under).toHaveCSS("color", colours.red);
+  await expect(field).toHaveCSS("border-top-color", colours.red);
+  await expect(field).toHaveCSS("border-top-width", "2px");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveCSS("outline-color", colours.violet);
+}
+
+/** A page outside the app follows the device's dark mode (docs/DESIGN.md): a card with an edge and no shadow, and no light box left. */
+export async function expectDark(page: Page) {
+  const dark = { page: "rgb(18, 16, 25)", card: "rgb(28, 24, 41)", button: "rgb(124, 58, 237)", edge: "rgb(42, 36, 64)", ink: "rgb(238, 235, 245)", violetText: "rgb(196, 181, 253)" };
+  // Off the buttons, whose colour changes under the pointer.
+  await page.mouse.move(0, 0);
+  const fills = () =>
+    page.evaluate(() => {
+      const shownNow = [document.body, ...document.body.querySelectorAll("*")].filter((e) => e.checkVisibility());
+      return [...new Set(shownNow.map((e) => getComputedStyle(e).backgroundColor))].filter((fill) => fill !== "rgba(0, 0, 0, 0)").sort();
+    });
+  await expect.poll(fills).toEqual([dark.page, dark.card, dark.button].sort());
+  const main = page.getByRole("main");
+  const card = main.locator("> div").last();
+  await expect(card).toHaveCSS("background-color", dark.card);
+  await expect(card).toHaveCSS("border-top-color", dark.edge);
+  await expect(card).toHaveCSS("box-shadow", "none");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveCSS("color", dark.ink);
+  await expect(main.getByRole("img", { name: "ChatNow" }).locator("circle")).toHaveCSS("fill", dark.violetText);
+  for (const link of await main.getByRole("link").all()) await expect(link).toHaveCSS("color", dark.violetText);
+}
 
 /** Opens the avatar menu (#80), where the workspace, "Your details", "Your recent sign-ins" and "Sign out" are: More on a phone. */
 export async function openAccountMenu(page: Page) {

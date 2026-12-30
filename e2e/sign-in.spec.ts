@@ -2,116 +2,334 @@
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
-import { expectInboxOf, linkFor, openAccountMenu, openHere, password, signIn, signOutFromInbox, signUp, site, verify } from "./helpers";
+import {
+  colours, expectDark, expectInboxOf, expectLightCard, expectOneFocusOutline, expectPageSays, expectRefused, linkFor, linkIn, openAccountMenu, openHere, password, sampleSubject, signIn, signOutFromInbox, signUp,
+  site, verify,
+} from "./helpers";
 
-test("a forgotten password can be reset by email, which signs out other browsers and opens the inbox", { tag: "@TC-10-01" }, async ({
+const newPassword = "brand-new-horse-2";
+const signInPage = "ChatNow Sign in Email Password Sign in Forgot password? New here? Create a helpdesk";
+const forgotPasswordPage =
+  "ChatNow Forgot password Enter your email and we'll send you a link to choose a new password. Email Send link Back to sign in";
+const linkSentPage = "ChatNow Check your email If an account exists for that email, we've sent a link. The link works for 60 minutes. Back to sign in";
+const deadLinkPage =
+  "ChatNow This link no longer works This link has expired, has already been used, or a newer one was sent. Links work once, for 60 minutes. Send a new link";
+
+const resetEmails = async (email: string) => (await readCapturedEmails()).filter((m) => m.to === email && m.subject === "Reset your password");
+
+/** The link in this address's newest reset email, once there are this many. */
+async function resetLinkFor(email: string, emails = 1): Promise<string> {
+  await expect.poll(async () => (await resetEmails(email)).length).toBe(emails);
+  return linkIn((await resetEmails(email)).at(-1)!);
+}
+
+/** A helpdesk's sign-in page, with nothing typed and no message. */
+async function expectSignInPage(page: Page) {
+  await expectPageSays(page, signInPage);
+  await expect(page.getByRole("main").getByLabel("Email")).toHaveValue("");
+  await expect(page.getByRole("main").getByLabel("Password")).toHaveValue("");
+}
+
+/** Asks for a reset link on the Forgot password page, which gives everyone the same answer. */
+async function askForReset(page: Page, subdomain: string, email: string) {
+  await page.goto(`${site(subdomain)}/forgot-password`);
+  await page.getByLabel("Email").fill(email);
+  await page.getByRole("button", { name: "Send link" }).click();
+  await expectPageSays(page, linkSentPage);
+}
+
+test("a forgotten password can be reset by email, which signs out other browsers and opens the inbox", { tag: ["@TC-501", "@TC-502", "@TC-506", "@TC-517", "@TC-521", "@TC-522", "@TC-523", "@TC-524", "@TC-525", "@TC-526", "@TC-527"] }, async ({
   page,
   browser,
 }: {
   page: Page;
   browser: Browser;
 }) => {
+  test.setTimeout(60_000);
   const email = `reset-${Date.now()}@example.com`;
   const subdomain = await signUp(page, email);
   await verify(page, await linkFor(email));
 
   // Signed out on this computer, they forgot the password.
   const other = await (await browser.newContext()).newPage();
+  const main = other.getByRole("main");
   await other.goto(`${site(subdomain)}/sign-in`);
-  await other.getByRole("link", { name: "Forgot password?" }).click();
-  await expect(other.getByRole("heading", { name: "Forgot password" })).toBeVisible();
-  await other.getByLabel("Email").fill(email);
-  await other.getByRole("button", { name: "Send link" }).click();
-  await expect(other.getByText("If an account exists for that email, we've sent a link.")).toBeVisible();
+  await expectSignInPage(other);
+  await expectLightCard(other);
+  await main.getByRole("link", { name: "Forgot password?" }).click();
+  await expectPageSays(other, forgotPasswordPage);
+  await expectLightCard(other);
+  await expect(main.getByText("Enter your email and we'll send you a link")).toHaveCSS("color", colours.grey);
+  await expect(main.getByLabel("Email")).toHaveValue("");
+  await main.getByRole("link", { name: "Back to sign in" }).click();
+  await expectSignInPage(other);
 
-  await expect.poll(async () => (await readCapturedEmails()).some((m) => m.to === email && m.subject === "Reset your password")).toBe(true);
-  const mail = (await readCapturedEmails()).filter((m) => m.to === email && m.subject === "Reset your password").at(-1)!;
-  const link = mail.text.match(/https?:\/\/\S+/)![0];
+  await askForReset(other, subdomain, email);
+  await expectLightCard(other);
+  const link = await resetLinkFor(email);
   // The link opens the person's own subdomain (#78).
   expect(link.startsWith(`${site(subdomain)}/reset-password?token=`)).toBe(true);
 
   await other.goto(link);
   await other.getByLabel("New password").fill("short");
   await other.getByRole("button", { name: "Set new password" }).click();
-  await expect(other.getByText("Use at least 10 characters")).toBeVisible();
-  await other.getByLabel("New password").fill("brand-new-horse-2");
+  await expectRefused(other, "New password", "Use at least 10 characters");
+  await expect(other.getByLabel("New password")).toHaveValue("short");
+  await expect(other.getByRole("list", { name: "Must have" }).getByRole("listitem")).toHaveCSS("color", colours.red);
+  await other.getByLabel("New password").fill(newPassword);
   await other.getByRole("button", { name: "Set new password" }).click();
   await expect(other).toHaveURL(/\/inbox$/);
   await expectInboxOf(other, "Smoke Test Co");
+  const list = other.getByRole("region", { name: "Inbox", exact: true });
+  await expect(list.getByRole("listitem")).toHaveText([new RegExp(`^${sampleSubject}[\\s\\S]*New$`)]);
+  await expect(other.getByText("No ticket open.")).toBeVisible();
+  await expect(other.getByText("Choose one from the list.")).toBeVisible();
 
-  // The browser that was signed in before the reset is signed out.
+  // The browser that was signed in before the reset is signed out, and isn't told why.
   await openHere(page, "/inbox");
   await expect(page).toHaveURL(/\/sign-in$/);
+  await expectSignInPage(page);
+
+  // There the old password is refused, with only the password to type again, and the new one opens the inbox.
+  await signIn(page, email);
+  await expect(page.locator("#password-error")).toHaveText("Email or password is wrong");
+  await expect(page.locator("#password-error")).toHaveCSS("color", colours.red);
+  await expect(page.getByLabel("Password")).toHaveCSS("border-top-color", colours.red);
+  await expect(page.getByLabel("Password")).toHaveCSS("border-top-width", "2px");
+  await expect(page.getByLabel("Password")).toHaveValue("");
+  await expect(page.getByLabel("Email")).toHaveValue(email);
+  await expect(page.getByLabel("Email")).not.toHaveCSS("border-top-color", colours.red);
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await signIn(page, email, newPassword);
+  await expect(page).toHaveURL(/\/inbox$/);
+  await expectInboxOf(page, "Smoke Test Co");
+  await expect(page.getByRole("button", { name: "New ticket" }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: new RegExp(`^${sampleSubject}`) })).toBeVisible();
+
+  await openAccountMenu(page);
+  await page.getByRole("menuitem", { name: "Your recent sign-ins" }).click();
+  await expect(page.getByRole("heading", { name: "Your recent sign-ins" })).toBeVisible();
+  await expect(page.getByText("Your last 10 sign-ins, failed sign-ins and sign-outs, newest first. Times are in Europe/London.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to inbox" })).toBeVisible();
+  // The last line is the confirmation link's, after the sign-up.
+  const signIns = page.getByRole("listitem");
+  const line = (event: string) => new RegExp(`^${event}\\d{1,2} [A-Z][a-z]{2} \\d{4}, \\d{2}:\\d{2}\\d+\\.\\d+\\.\\d+\\.\\d+ · Chrome on \\w+$`);
+  await expect(signIns).toHaveText(["Signed in", "Wrong password", "Signed in", "Signed out: password reset", "Signed in"].map(line));
 
   // The link works once.
   await other.goto(link);
-  await expect(other.getByText("This link has expired, has already been used, or a newer one was sent.")).toBeVisible();
-  await expect(other.getByRole("link", { name: "Send a new link" })).toHaveAttribute("href", "/forgot-password");
+  await expectPageSays(other, deadLinkPage);
+  await expectLightCard(other);
+  await expect(main.getByText("This link has expired")).toHaveCSS("color", colours.ink);
+  await main.getByRole("link", { name: "Send a new link" }).click();
+  await expectPageSays(other, forgotPasswordPage);
+  await expect(main.getByLabel("Email")).toHaveValue("");
 });
 
-test("a password reset is emailed once a minute, only the newest link works, and a refused form puts the cursor in its field", { tag: "@TC-343-02" }, async ({ page }) => {
+test("a password reset is emailed once a minute, only the newest link works, and a refused form puts the cursor in its field", { tag: ["@TC-503", "@TC-504", "@TC-505", "@TC-519", "@TC-536", "@TC-537"] }, async ({ page }) => {
   // The one-minute wait is real: the server enforces it, so the test waits it out.
   test.setTimeout(150_000);
   const email = `reset-again-${Date.now()}@example.com`;
   const subdomain = await signUp(page, email);
   await verify(page, await linkFor(email));
   await signOutFromInbox(page);
-  const resets = async () => (await readCapturedEmails()).filter((m) => m.to === email && m.subject === "Reset your password");
-  const linkIn = (mail: { text: string }) => mail.text.match(/https?:\/\/\S+/)![0];
+  await expect(page).toHaveURL(/\/sign-in$/);
 
+  // Empty, then not an email address: told under the field and nowhere else, with what was typed still there.
   await page.goto(`${site(subdomain)}/forgot-password`);
   const box = page.getByLabel("Email");
   const send = page.getByRole("button", { name: "Send link" });
-  await box.fill("not-an-email");
+  const wrongEmail = "Enter a valid email address";
   await send.click();
-  await expect(page.getByText("Enter a valid email address")).toBeVisible();
-  await expect(box).toBeFocused();
+  await expectRefused(page, "Email", wrongEmail);
+  await expect(page.getByText(wrongEmail)).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "Forgot password" })).toBeVisible();
+  await page.keyboard.type("abc");
+  await expect(box).toHaveValue("abc");
+  await box.fill("not-an-email");
+  await expect(page.getByText(wrongEmail)).toHaveCount(0);
+  await send.click();
+  await expectRefused(page, "Email", wrongEmail);
   await expect(box).toHaveValue("not-an-email");
   await box.fill(email);
-  await expect(page.getByText("Enter a valid email address")).toHaveCount(0);
+  await expect(page.getByText(wrongEmail)).toHaveCount(0);
   await send.click();
-  const answer = page.getByText("If an account exists for that email, we've sent a link.");
-  await expect(answer).toBeVisible();
+  await expectPageSays(page, linkSentPage);
   const sent = Date.now();
-  await expect.poll(async () => (await resets()).length).toBe(1);
+  const older = await resetLinkFor(email);
 
-  // Within the minute: the same answer, no second email.
-  const ask = async () => {
-    await page.goto(`${site(subdomain)}/forgot-password`);
-    await box.fill(email);
-    await send.click();
-    await expect(answer).toBeVisible();
-  };
-  await ask();
+  // Within the minute: the same answer, no second email, and the first one's link still works.
+  await askForReset(page, subdomain, email);
+  await page.goto(older);
+  await expect(page.getByRole("heading", { name: "Choose a new password" })).toBeVisible();
   await page.waitForTimeout(Math.max(0, sent + 65_000 - Date.now()));
-  expect(await resets()).toHaveLength(1);
-  await ask();
-  await expect.poll(async () => (await resets()).length).toBe(2);
-  const [older, newest] = (await resets()).map(linkIn);
+  expect(await resetEmails(email)).toHaveLength(1);
+  await askForReset(page, subdomain, email);
+  const newest = await resetLinkFor(email, 2);
 
   await page.goto(older);
-  await expect(page.getByRole("heading", { name: "This link no longer works" })).toBeVisible();
-  await expect(page.getByText("This link has expired, has already been used, or a newer one was sent.")).toBeVisible();
+  await expectPageSays(page, deadLinkPage);
 
   await page.goto(newest);
-  const newPassword = page.getByLabel("New password");
-  await newPassword.fill("x".repeat(129));
+  const passwordBox = page.getByLabel("New password");
+  const tooLong = [..."abcdefghijklm"].map((letter) => letter.repeat(10)).join("").slice(0, 129);
+  await passwordBox.fill(tooLong);
   await page.getByRole("button", { name: "Set new password" }).click();
-  await expect(page.getByText("Use 128 characters or fewer")).toBeVisible();
-  await expect(newPassword).toBeFocused();
-  await newPassword.fill("brand-new-horse-2");
+  await expectRefused(page, "New password", "Use 128 characters or fewer");
+  await expect(passwordBox).toHaveValue(tooLong);
+  await expect(page.getByRole("list", { name: "Must have" }).getByRole("listitem")).toHaveCSS("color", colours.green);
+  await passwordBox.fill(newPassword);
   await expect(page.getByText("Use 128 characters or fewer")).toHaveCount(0);
   await page.getByRole("button", { name: "Set new password" }).click();
   await expect(page).toHaveURL(/\/inbox$/);
 });
 
-test("five wrong passwords lock the account, even against the right password, and offer a reset", { tag: "@TC-11-01" }, async ({
+test("the main site asks which helpdesk before a password can be reset", { tag: "@TC-510" }, async ({ page }) => {
+  await page.goto("/forgot-password");
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await expectPageSays(page, /^ChatNow\s+Sign in\s+Subdomain\s+\.\S+\s+Forgot your subdomain\?\s+Continue\s+New here\? Create a helpdesk$/);
+  await expectLightCard(page);
+  await expect(page.getByRole("link", { name: "Create a helpdesk" })).toBeVisible();
+  await expect(page.getByLabel("Email")).toHaveCount(0);
+});
+
+test("a reset email goes once for a double click, says what it is for, and never goes to an address with no account", { tag: ["@TC-507", "@TC-508", "@TC-509", "@TC-512"] }, async ({ page }) => {
+  const stamp = Date.now();
+  const email = `reset-once-${stamp}@example.com`;
+  const stranger = `no-account-${stamp}@example.com`;
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email));
+  await signOutFromInbox(page);
+  await expect(page).toHaveURL(/\/sign-in$/);
+
+  // Asked first, so that an email to it would come before the one below.
+  await askForReset(page, subdomain, stranger);
+
+  // The account's own address, in capitals. Slowed down, so that the busy button can be seen.
+  await page.goto(`${site(subdomain)}/forgot-password`);
+  await page.getByLabel("Email").fill(email.toUpperCase());
+  let presses = 0;
+  await page.route("**/forgot-password", async (route) => {
+    if (route.request().method() === "POST") presses++;
+    await new Promise((done) => setTimeout(done, 800));
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Send link" }).dblclick();
+  const busy = page.getByRole("button", { name: "Sending link" });
+  await expect(busy).toHaveAttribute("aria-disabled", "true");
+  await expect(busy).toHaveCSS("background-color", "rgb(107, 114, 128)");
+  await expectPageSays(page, linkSentPage);
+  await page.unrouteAll({ behavior: "wait" });
+  // The server allows one email a minute, so the second press is counted here.
+  expect(presses).toBe(1);
+
+  const link = await resetLinkFor(email);
+  // Time for another one to arrive, if there were one.
+  await page.waitForTimeout(2_000);
+  const mails = await readCapturedEmails();
+  expect(mails.filter((m) => m.to.toLowerCase() === email).map((m) => m.subject)).toEqual(["Confirm your email address", "Reset your password"]);
+  expect(mails.filter((m) => m.to.toLowerCase() === stranger)).toEqual([]);
+
+  // The whole email: no logo, picture or button.
+  const [mail] = await resetEmails(email);
+  const rest = "The link works for 60 minutes, once. If you didn't ask for this, you can ignore this email: your password stays the same.";
+  expect(mail.html).toBe(`<p>Choose a new password with this link:</p><p><a href="${link}">Reset your password</a></p><p>${rest}</p>`);
+  expect(mail.text).toBe(`Choose a new password with this link:\n\n${link}\n\n${rest}`);
+});
+
+test("choosing a new password ticks its rule, refuses an empty or leaked one, and leaves the link working", { tag: ["@TC-514", "@TC-515", "@TC-516", "@TC-518", "@TC-520", "@TC-528"] }, async ({ page }) => {
+  const email = `reset-rule-${Date.now()}@example.com`;
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email));
+
+  await page.goto(`${site(subdomain)}/reset-password?token=made-up`);
+  await expectPageSays(page, deadLinkPage);
+  await expectLightCard(page);
+  await expect(page.getByLabel("New password")).toHaveCount(0);
+
+  await askForReset(page, subdomain, email);
+  const link = await resetLinkFor(email);
+  await page.goto(link);
+  const box = page.getByLabel("New password");
+  const rule = page.getByRole("list", { name: "Must have" }).getByRole("listitem");
+  const set = page.getByRole("button", { name: "Set new password" });
+  const expectFresh = async () => {
+    await expectPageSays(page, "ChatNow Choose a new password New password At least 10 characters (not yet) Set new password");
+    await expect(box).toHaveValue("");
+    await expect(rule).toHaveCSS("color", colours.grey);
+    await expectLightCard(page);
+  };
+  await expectFresh();
+
+  // Red from the first letter, green from the 10th, and dots throughout.
+  await box.pressSequentially("n");
+  await expect(rule).toHaveCSS("color", colours.red);
+  await box.fill("nine-char");
+  await expect(rule).toHaveText("At least 10 characters (not yet)");
+  await expect(rule).toHaveCSS("color", colours.red);
+  await box.press("!");
+  await expect(rule).toHaveText("At least 10 characters (done)");
+  await expect(rule).toHaveCSS("color", colours.green);
+  await expect(box).toHaveAttribute("type", "password");
+
+  await box.fill("");
+  await set.click();
+  await expectRefused(page, "New password", "Use at least 10 characters");
+  await expect(rule).toHaveCSS("color", colours.grey);
+
+  // On the fixed leaked list that stands in for Have I Been Pwned outside Vercel. The rule itself is met.
+  await box.fill("password1234");
+  await set.click();
+  await expectRefused(page, "New password", "This password has appeared in a data breach. Choose a different password");
+  await expect(rule).toHaveCSS("color", colours.green);
+  await expect(box).toHaveValue("password1234");
+
+  await page.reload();
+  await expectFresh();
+});
+
+test("the keyboard alone asks for a reset link, and both pages follow the device's dark mode", { tag: ["@TC-533", "@TC-534"] }, async ({ page }) => {
+  const email = `reset-keys-${Date.now()}@example.com`;
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email));
+  await signOutFromInbox(page);
+  await expect(page).toHaveURL(/\/sign-in$/);
+
+  await page.goto(`${site(subdomain)}/forgot-password`);
+  await expectPageSays(page, forgotPasswordPage);
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Email")).toBeFocused();
+  await expectOneFocusOutline(page);
+  await page.keyboard.type(email);
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Send link" })).toBeFocused();
+  await expectOneFocusOutline(page);
+  await page.keyboard.press("Enter");
+  await expectPageSays(page, linkSentPage);
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  const dark = { ink: "rgb(238, 235, 245)", grey: "rgb(171, 164, 194)", fieldEdge: "rgb(119, 112, 143)" };
+  for (const [address, label, small] of [
+    [`${site(subdomain)}/forgot-password`, "Email", "Enter your email and we'll send you a link"],
+    [await resetLinkFor(email), "New password", "At least 10 characters"],
+  ]) {
+    await page.goto(address);
+    await expect(page.getByText(label, { exact: true })).toHaveCSS("color", dark.ink);
+    await expect(page.getByText(small)).toHaveCSS("color", dark.grey);
+    await expect(page.getByLabel(label)).toHaveCSS("border-top-color", dark.fieldEdge);
+    await expect(page.getByRole("button")).toHaveCSS("color", "rgb(255, 255, 255)");
+    await expectDark(page);
+  }
+});
+
+test("five wrong passwords lock the account, even against the right password, until a password reset", { tag: ["@TC-11-01", "@TC-530", "@TC-531"] }, async ({
   page,
   browser,
 }: {
   page: Page;
   browser: Browser;
 }) => {
+  test.setTimeout(60_000);
   const email = `locked-${Date.now()}@example.com`;
   const subdomain = await signUp(page, email);
   await verify(page, await linkFor(email));
@@ -124,14 +342,19 @@ test("five wrong passwords lock the account, even against the right password, an
     await other.getByRole("button", { name: "Sign in" }).click();
     // The form empties the password once the attempt is answered; wait for that before the next try.
     await expect(other.getByLabel("Password")).toHaveValue("");
-    await expect(other.getByText("Email or password is wrong")).toBeVisible();
+    await expect(other.locator("#password-error")).toHaveText("Email or password is wrong");
+    await expect(other.locator("#password-error")).toHaveCSS("color", colours.red);
   }
   await other.getByLabel("Password").fill("wrong-horse-9");
   await other.getByRole("button", { name: "Sign in" }).click();
   // Found by its text: Next.js adds its own empty role="alert" route announcer.
   const locked = other.getByRole("alert").filter({ hasText: "This account is locked" });
-  await expect(locked).toContainText("This account is locked for 15 minutes after too many wrong passwords.");
-  await expect(locked.getByRole("link", { name: "Reset your password" })).toHaveAttribute("href", "/forgot-password");
+  await expect(locked).toHaveText("This account is locked for 15 minutes after too many wrong passwords. Reset your password to sign in now.");
+  await expect(locked).toHaveCSS("color", colours.red);
+  await expect(locked).toHaveCSS("border-top-color", colours.red);
+  await expect(locked.getByRole("link", { name: "Reset your password" })).toHaveCSS("text-decoration-line", "underline");
+  await expect(other.getByLabel("Email")).toHaveValue(email);
+  await expect(other.getByLabel("Password")).toHaveValue("");
 
   // Even the right password is refused while locked.
   await signIn(other, email);
@@ -140,6 +363,20 @@ test("five wrong passwords lock the account, even against the right password, an
   await expect(other).toHaveURL(/\/sign-in$/);
 
   await expect.poll(async () => (await readCapturedEmails()).some((m) => m.to === email && m.subject === "Your account was locked")).toBe(true);
+
+  // A reset ends the lock at once.
+  await locked.getByRole("link", { name: "Reset your password" }).click();
+  await expectPageSays(other, forgotPasswordPage);
+  const main = other.getByRole("main");
+  await expect(main.getByLabel("Email")).toHaveValue("");
+  await main.getByLabel("Email").fill(email);
+  await main.getByRole("button", { name: "Send link" }).click();
+  await expectPageSays(other, linkSentPage);
+  await other.goto(await resetLinkFor(email));
+  await other.getByLabel("New password").fill(newPassword);
+  await other.getByRole("button", { name: "Set new password" }).click();
+  await expect(other).toHaveURL(/\/inbox$/);
+  await expectInboxOf(other, "Smoke Test Co");
 });
 
 test("twenty failed sign-ins from one IP address refuse the next, but not other addresses", { tag: "@TC-12-01" }, async ({

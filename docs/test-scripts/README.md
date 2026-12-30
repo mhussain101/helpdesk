@@ -8,7 +8,7 @@ The cases are moving from one file per issue to one file per area of the app, an
 - **An area's file**, `area-<nn>-<slug>.md` (e.g. `area-01-landing-and-sign-up.md`): one check per case. Area 1's cases are `TC-101`
   to `TC-199`, area 24's `TC-2401` to `TC-2499`. They are the rows of the owner's test pack, in the "Run – 01 …" tab of the
   Google Sheet.
-- **An issue's file**, `<NNN>-<slug>.md` (e.g. `010-forgot-password.md`), for the areas that haven't moved yet: cases
+- **An issue's file**, `<NNN>-<slug>.md` (e.g. `011-lockout.md`), for the areas that haven't moved yet: cases
   `TC-<issue>-<nn>`. Release 0 had no issue, so its cases are `TC-0-nn`.
 
 **A ticket that adds or changes something in an area that has a file** adds or changes cases there, at the next free number, and not
@@ -24,7 +24,7 @@ Each case has a type:
 `npm test` (so `npm run check` and CI too) fails when a Playwright test has no `@TC-…` tag, a tag has no case,
 a Playwright case has no test or names another title, or two cases share an ID.
 `npm run test-scripts:export` prints every case as rows for the Google Sheet's Scripts tab.
-`npm run -s test-scripts:pr -- TC-10` prints an issue's cases as a PR description's "Test cases" list, steps included; `-- TC-101 TC-134` prints those two of area 1.
+`npm run -s test-scripts:pr -- TC-11` prints an issue's cases as a PR description's "Test cases" list, steps included; `-- TC-101 TC-134` prints those two of area 1.
 Where an area has a case with an issue's number (area 1's `TC-142` and issue 142), that is the one it prints: name the issue's cases in full (`TC-142-01`).
 
 ## The Google Sheet
