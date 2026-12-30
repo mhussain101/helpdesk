@@ -28,7 +28,7 @@ async function ResetPassword({ searchParams }: { searchParams: Search }) {
   if (!works) {
     return (
       <AuthCard title="This link no longer works">
-        <p className="mb-6">This link has expired or has already been used. Links work once, for 60 minutes.</p>
+        <p className="mb-6">This link has expired, has already been used, or a newer one was sent. Links work once, for 60 minutes.</p>
         <TextLink href="/forgot-password">Send a new link</TextLink>
       </AuthCard>
     );

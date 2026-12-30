@@ -45,8 +45,64 @@ test("a forgotten password can be reset by email, which signs out other browsers
 
   // The link works once.
   await other.goto(link);
-  await expect(other.getByText("This link has expired or has already been used.")).toBeVisible();
+  await expect(other.getByText("This link has expired, has already been used, or a newer one was sent.")).toBeVisible();
   await expect(other.getByRole("link", { name: "Send a new link" })).toHaveAttribute("href", "/forgot-password");
+});
+
+test("a password reset is emailed once a minute, only the newest link works, and a refused form puts the cursor in its field", { tag: "@TC-343-02" }, async ({ page }) => {
+  // The one-minute wait is real: the server enforces it, so the test waits it out.
+  test.setTimeout(150_000);
+  const email = `reset-again-${Date.now()}@example.com`;
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email));
+  await signOutFromInbox(page);
+  const resets = async () => (await readCapturedEmails()).filter((m) => m.to === email && m.subject === "Reset your password");
+  const linkIn = (mail: { text: string }) => mail.text.match(/https?:\/\/\S+/)![0];
+
+  await page.goto(`${site(subdomain)}/forgot-password`);
+  const box = page.getByLabel("Email");
+  const send = page.getByRole("button", { name: "Send link" });
+  await box.fill("not-an-email");
+  await send.click();
+  await expect(page.getByText("Enter a valid email address")).toBeVisible();
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue("not-an-email");
+  await box.fill(email);
+  await expect(page.getByText("Enter a valid email address")).toHaveCount(0);
+  await send.click();
+  const answer = page.getByText("If an account exists for that email, we've sent a link.");
+  await expect(answer).toBeVisible();
+  const sent = Date.now();
+  expect(await resets()).toHaveLength(1);
+
+  // Within the minute: the same answer, no second email.
+  const ask = async () => {
+    await page.goto(`${site(subdomain)}/forgot-password`);
+    await box.fill(email);
+    await send.click();
+    await expect(answer).toBeVisible();
+  };
+  await ask();
+  expect(await resets()).toHaveLength(1);
+
+  await page.waitForTimeout(Math.max(0, sent + 61_000 - Date.now()));
+  await ask();
+  const [older, newest] = (await resets()).map(linkIn);
+
+  await page.goto(older);
+  await expect(page.getByRole("heading", { name: "This link no longer works" })).toBeVisible();
+  await expect(page.getByText("This link has expired, has already been used, or a newer one was sent.")).toBeVisible();
+
+  await page.goto(newest);
+  const newPassword = page.getByLabel("New password");
+  await newPassword.fill("x".repeat(129));
+  await page.getByRole("button", { name: "Set new password" }).click();
+  await expect(page.getByText("Use 128 characters or fewer")).toBeVisible();
+  await expect(newPassword).toBeFocused();
+  await newPassword.fill("brand-new-horse-2");
+  await expect(page.getByText("Use 128 characters or fewer")).toHaveCount(0);
+  await page.getByRole("button", { name: "Set new password" }).click();
+  await expect(page).toHaveURL(/\/inbox$/);
 });
 
 test("five wrong passwords lock the account, even against the right password, and offer a reset", { tag: "@TC-11-01" }, async ({

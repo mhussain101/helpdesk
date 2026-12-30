@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { sentStaffEmail } from "@/db/schema";
-import { emailCount, outgoingEmail, supportAddress, ticket } from "@/db/workspace-schema";
+import { emailCount, outgoingEmail, supportAddress, ticket, user } from "@/db/workspace-schema";
 import { databaseNameFor, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
 import { requestPasswordReset } from "@/features/auth/password-reset";
 import { sendSubdomainReminder } from "@/features/auth/subdomain-reminder";
@@ -63,6 +63,8 @@ beforeEach(async () => {
     await db.execute(sql`truncate email_count, support_address, forwarding_test, ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
   }
   for (const region of ["eu", "uk"]) await (await regionDbs(region)).delete(sentStaffEmail);
+  // A login is emailed a reset link at most once a minute (#343).
+  await acme.update(user).set({ resetEmailSentAt: null });
   by = testSender(acme, { workspace });
 });
 afterEach(() => {
@@ -156,9 +158,9 @@ describe("sent to staff", () => {
     expect(by.mails).toHaveLength(1);
     expect(await counts(owner.db)).toEqual({});
 
-    await requestPasswordReset({ auth: owner.auth }, { email: "olu@olus.example" });
+    await requestPasswordReset({ workspace: owner }, { email: "olu@olus.example" });
     expect(await counts(owner.db)).toEqual({ account: 1 });
-    await requestPasswordReset({ auth: owner.auth }, { email: "nobody@olus.example" });
+    await requestPasswordReset({ workspace: owner }, { email: "nobody@olus.example" });
     expect(await counts(owner.db)).toEqual({ account: 1 });
 
     for (let tries = 1; tries <= 5; tries++) await owner.auth.api.signInEmail({ body: { email: "olu@olus.example", password: "wrong-horse-1" } }).catch(() => {});
@@ -244,7 +246,7 @@ describe("an email to staff that bounced", () => {
   });
 
   it("counts for an account email and a forwarding test too", async () => {
-    await requestPasswordReset({ auth: acmeAuth }, { email: "priya@example.com" });
+    await requestPasswordReset({ workspace: { auth: acmeAuth, db: acme } }, { email: "priya@example.com" });
     const asking = { staff: { role: "owner" }, workspace, db: acme };
     await addSupportAddress({ main, regionDbs }, asking, "support@acme.com");
     const [{ id }] = await acme.select().from(supportAddress);
@@ -322,8 +324,9 @@ it("when counting fails, every email still goes and comes in, and the error is l
     expect(await reply(id)).toMatchObject({ state: "sent", serviceId: "service-1" });
     expect(await receive()).toMatchObject([{ held: null, again: false }]);
     await sendTicketNews({ ...by, main, regionDbs }, { kind: "new_ticket", ticketId: id, by: null });
-    await requestPasswordReset({ auth: acmeAuth }, { email: "priya@example.com" });
-    expect(by.mails.map(({ to }) => to)).toEqual(["tom@example.com", "priya@example.com", "sam@example.com", "priya@example.com"]);
+    await requestPasswordReset({ workspace: { auth: acmeAuth, db: acme } }, { email: "priya@example.com" });
+    // In any order: the news goes to each of the staff, in none of its own.
+    expect(by.mails.map(({ to }) => to).toSorted()).toEqual(["priya@example.com", "priya@example.com", "sam@example.com", "tom@example.com"]);
     expect(logged).toHaveBeenCalledTimes(5);
     expect(logged.mock.calls.flat().join(" ")).not.toContain("@");
   } finally {

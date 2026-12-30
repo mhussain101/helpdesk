@@ -177,7 +177,7 @@ export type ForgotPasswordState = { sent: boolean; email: string; error?: string
 export async function forgotPasswordAction(_prev: ForgotPasswordState, formData: FormData): Promise<ForgotPasswordState> {
   const email = String(formData.get("email") ?? "");
   const workspace = await staffWorkspaceHere();
-  const result = await requestPasswordReset({ auth: workspace && (await getStaffAuth(workspace)) }, { email });
+  const result = await requestPasswordReset({ workspace: workspace && { auth: await getStaffAuth(workspace), db: workspace.db } }, { email });
   if (!result.ok) return { sent: false, email, error: result.fieldErrors.email };
   return { sent: true, email };
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent } from "react";
 import { Field } from "@/components/fields";
 import { AuthCard, SubmitButton, TextLink } from "@/components/ui";
 import { forgotPasswordAction, type ForgotPasswordState } from "@/features/auth/actions";
@@ -8,6 +8,19 @@ import { forgotPasswordAction, type ForgotPasswordState } from "@/features/auth/
 /** Always the same answer once sent, so the page never reveals who has an account. */
 export function ForgotPasswordForm({ email = "" }: { email?: string }) {
   const [state, formAction, pending] = useActionState(forgotPasswordAction, { sent: false, email } satisfies ForgotPasswordState);
+  const [typed, setTyped] = useState(email);
+
+  // Refused on submit: straight to the field (D61, D62).
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), [state]);
+
+  // Submitting through startTransition, not the form's own action, so nothing typed is cleared on a refusal.
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    startTransition(() => formAction(data));
+  }
+
   if (state.sent) {
     return (
       <AuthCard title="Check your email">
@@ -22,8 +35,17 @@ export function ForgotPasswordForm({ email = "" }: { email?: string }) {
   return (
     <AuthCard title="Forgot password">
       <p className="mb-5 text-muted">Enter your email and we&apos;ll send you a link to choose a new password.</p>
-      <form action={formAction} className="flex flex-col gap-4.5" noValidate>
-        <Field label="Email" name="email" type="email" autoComplete="email" required defaultValue={state.email} error={state.error} />
+      <form ref={form} action={formAction} onSubmit={submit} className="flex flex-col gap-4.5" noValidate>
+        <Field
+          label="Email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          required
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
+          error={typed === state.email ? state.error : undefined}
+        />
         <SubmitButton pending={pending} busyLabel="Sending link">
           Send link
         </SubmitButton>
