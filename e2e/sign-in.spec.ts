@@ -3,7 +3,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import {
-  colours, expectDark, expectInboxOf, expectLightCard, expectOneFocusOutline, expectPageSays, expectRefused, linkFor, linkIn, openAccountMenu, openHere, password, sampleSubject, signIn, signOutFromInbox, signUp,
+  colours, expectDark, expectInboxOf, expectLightCard, expectOneFocusOutline, expectPageSays, expectRefused, freshIp, linkFor, linkIn, openAccountMenu, openHere, password, sampleSubject, signIn, signOutFromInbox, signUp,
   site, verify,
 } from "./helpers";
 
@@ -217,7 +217,7 @@ test("a reset email goes once for a double click, says what it is for, and never
   await page.getByRole("button", { name: "Send link" }).dblclick();
   const busy = page.getByRole("button", { name: "Sending link" });
   await expect(busy).toHaveAttribute("aria-disabled", "true");
-  await expect(busy).toHaveCSS("background-color", "rgb(107, 114, 128)");
+  await expect(busy).toHaveCSS("background-color", colours.busy);
   await expectPageSays(page, linkSentPage);
   await page.unrouteAll({ behavior: "wait" });
   // The server allows one email a minute, so the second press is counted here.
@@ -394,10 +394,9 @@ test("twenty failed sign-ins from one IP address refuse the next, but not other 
 
   // Locally the app reads the client's address from x-forwarded-for, so each browser can pose as its own IP.
   // A fresh one each run (in the 198.18.0.0/15 benchmarking range), so earlier runs don't count.
-  const randomIp = () => `198.18.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}`;
   const fromIp = async (ip: string) => (await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": ip } })).newPage();
 
-  const attacker = await fromIp(randomIp());
+  const attacker = await fromIp(freshIp());
   await attacker.goto(`${site(subdomain)}/sign-in`);
   // Addresses with no account, so the per-account lock never comes into it.
   await attacker.getByLabel("Email").fill(`nobody-${Date.now()}@example.com`);
@@ -417,7 +416,7 @@ test("twenty failed sign-ins from one IP address refuse the next, but not other 
   await expect(attacker).toHaveURL(/\/sign-in$/);
 
   // Someone at another address signs in as usual.
-  const colleague = await fromIp(randomIp());
+  const colleague = await fromIp(freshIp());
   await colleague.goto(`${site(subdomain)}/sign-in`);
   await signIn(colleague, email);
   await expect(colleague).toHaveURL(/\/inbox$/);
@@ -512,7 +511,7 @@ test("a forgotten subdomain is emailed to its staff, with one answer for every e
   await verify(page, await linkFor(email));
 
   // A visitor at one fresh IP address (locally the app reads it from x-forwarded-for).
-  const ip = `198.18.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}`;
+  const ip = freshIp();
   const visitor = await (await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": ip } })).newPage();
   await visitor.goto("/sign-in");
   await visitor.getByRole("link", { name: "Forgot your subdomain?" }).click();
@@ -584,7 +583,7 @@ test("an email with two workspaces asks for a reminder and one email names both"
   await verify(page, await linkFor(email));
 
   // A visitor at one fresh IP address (locally the app reads it from x-forwarded-for).
-  const ip = `198.18.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}`;
+  const ip = freshIp();
   const visitor = await (await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": ip } })).newPage();
   await visitor.goto("/forgot-subdomain");
   await visitor.getByLabel("Work email").fill(email);
@@ -640,7 +639,7 @@ test("the avatar menu links to your recent sign-ins, which lists sign-ins, a wro
   browser: Browser;
 }) => {
   // A browser with a known address and user-agent (locally the app reads the address from x-forwarded-for).
-  const ip = `198.18.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}`;
+  const ip = freshIp();
   const page = await (
     await browser.newContext({
       extraHTTPHeaders: { "x-forwarded-for": ip, "x-vercel-ip-country": "GB" },

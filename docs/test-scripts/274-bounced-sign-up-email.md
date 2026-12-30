@@ -12,7 +12,7 @@ arrives before the email's ID is saved; and what Resend and Amazon each send.
 
 ## TC-274-01 — A sign-up email that bounces says so on the open page
 Type: Playwright
-Playwright: a sign-up email that bounces says so on the open page, until the address is changed
+Playwright: a sign-up email that bounces says so on the open page, until it is sent again or the address is changed
 
 Preconditions: Signed out, on a preview. Two fresh addresses you can read, e.g. qa+r{N}-tc27401a@ and
 qa+r{N}-tc27401b@<test mailbox>. Workspace name qa-r{N}-tc27401.

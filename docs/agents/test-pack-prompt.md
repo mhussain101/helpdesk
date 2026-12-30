@@ -235,7 +235,7 @@ three written areas have 83, 44 and 37 rows.
 | Area | Name | Old scripts | Old steps |
 | --- | --- | --- | --- |
 | 1 | Landing page and sign-up form (**written**) | #0 #7 #8 #9 #40 #46 #50 #76 #94 | 94 |
-| 2 | Confirming your email, and the "Check your email" page (**written**) | #4 #5 #6 #41 #42 #44 #45 #216 #274 | 77 |
+| 2 | Confirming your email, and the "Check your email" page (**written, automated**) | #4 #5 #6 #41 #42 #44 #45 #216 #274 | 77 |
 | 3 | Setting up your helpdesk (first-time steps) | #77 | 23 |
 | 4 | Signing in and out, lockout, recent sign-ins, one email at two helpdesks | #11 #12 #13 #43 #78 #215 | 64 |
 | 5 | Forgot password (**written, automated**) | #10 | 11 |
@@ -287,7 +287,7 @@ Area 2 (seen in the app on 30 Dec 2026, on #343's branch):
 
 - **Fixed in #348, TC-217, TC-232, TC-233**: "That link has expired or is no longer valid." showed in green, like good news. It is a
   refusal, so it is red (`DESIGN.md`, "Messages at the top of a card").
-- **E2E**: 17 rows are covered, 20 have a test to write and 7 are manual only. Area 5: 13, 19 and 5.
+- **Automated (#351)**: 37 rows have a browser test, and 7 are by hand only. Writing the tests found no bug.
 - **Not seen in the app**: the box about 3 emails in 24 hours (TC-204, TC-239), Forgot password before confirming (TC-227), the bounce
   (TC-235, TC-236), two helpdesks with one email (TC-237, TC-238), dark mode, keyboard only, a real phone, VoiceOver and a real inbox.
 
