@@ -230,13 +230,13 @@ Blocked row, say what blocked it and how to unblock it, and file an issue only i
 ### The areas
 
 Each area starts with a setup row and is one or more sittings. "Old steps" is the size of the old scripts, not a target: the
-three written areas have 83, 44 and 37 rows.
+four written areas have 83, 44, 42 and 37 rows.
 
 | Area | Name | Old scripts | Old steps |
 | --- | --- | --- | --- |
 | 1 | Landing page and sign-up form (**written**) | #0 #7 #8 #9 #40 #46 #50 #76 #94 | 94 |
 | 2 | Confirming your email, and the "Check your email" page (**written, automated**) | #4 #5 #6 #41 #42 #44 #45 #216 #274 | 77 |
-| 3 | Setting up your helpdesk (first-time steps) | #77 | 23 |
+| 3 | Setting up your helpdesk (first-time steps) (**written, automated** except 5 rows that wait for #355) | #77 | 23 |
 | 4 | Signing in and out, lockout, recent sign-ins, one email at two helpdesks | #11 #12 #13 #43 #78 #215 | 64 |
 | 5 | Forgot password (**written, automated**) | #10 | 11 |
 | 6 | Forgot your subdomain | #79 | 20 |
@@ -290,6 +290,20 @@ Area 2 (seen in the app on 30 Dec 2026, on #343's branch):
 - **Automated (#351)**: 37 rows have a browser test, and 7 are by hand only. Writing the tests found no bug.
 - **Not seen in the app**: the box about 3 emails in 24 hours (TC-204, TC-239), Forgot password before confirming (TC-227), the bounce
   (TC-235, TC-236), two helpdesks with one email (TC-237, TC-238), dark mode, keyboard only, a real phone, VoiceOver and a real inbox.
+
+Area 3 (seen in the app on 30 Dec 2026, on the batch of that day at 59832fa):
+
+- **Likely bug (#355), TC-305, TC-315**: after a refused "Next" on the name or phone step, the cursor stays on "Next". The rule
+  (`product.md`, "Forms and errors") says it goes to the first bad field.
+- **Likely bug (#355), TC-306, TC-316**: the messages on those steps stay until "Next" is pressed again. The rule says they "clear when
+  fixed" (`product.md`, D103).
+- **Likely bug (#355), TC-334**: on the phone step, "Next" sticks out of the card in a window under about 354 px wide. `DESIGN.md` says
+  every page works at 320 px.
+- **Automated (#354)**: 31 rows have a browser test, and 6 are by hand only. The 5 rows above get theirs with the fix: until then they
+  are only in the sheet, not in the area's file.
+- **Moves to another area**: what "Reply to a sample ticket" says and does (area 10), and changing your name or number later (area 7).
+- **Dropped, TC-77-04**: an account from before onboarding going through it once. Nobody can make one now, and `onboarding.test.ts` checks it.
+- **Not seen in the app**: the French flag through a real VPN (TC-322), a real phone, VoiceOver, Safari and Firefox.
 
 Area 5:
 

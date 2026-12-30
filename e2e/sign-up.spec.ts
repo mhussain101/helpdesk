@@ -1,9 +1,10 @@
-// Signing up, from "Check your email" to the inbox: the holding page, verifying and onboarding. The form: sign-up-page.spec.ts.
+// Signing up, from "Check your email" to the confirmed address: the holding page and verifying. The form: sign-up-page.spec.ts.
+// "Set up your helpdesk", which comes after: onboarding.spec.ts.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import {
-  closeSampleSheet, colours, expectCountryShown, expectDark, expectInboxOf, expectOneFocusOutline, expectPageSays, expectRefused, expectLightCard, freshIp, linkFor, onboard,
+  colours, darkColours, expectBusy, expectDark, expectInboxOf, expectOneFocusOutline, expectPageSays, expectRefused, expectLightCard, freshIp, linkFor, onboard,
   openHere, password, sampleSubject, shown, signIn, signOutFromInbox, signUp, site, useOwnIp, verify, workspaceDatabases,
 } from "./helpers";
 
@@ -41,20 +42,6 @@ async function expectSentAgain(page: Page) {
   await expect(notice).toHaveCSS("color", colours.green);
   await expect(notice).toHaveCSS("border-top-color", colours.green);
   await expect(page.getByRole("button", { name: "Send the email again" })).toBeDisabled();
-}
-
-/** While a press is on its way to `path`, slowed down so that it can be seen, the button is grey and says `label`. */
-async function expectBusy(page: Page, path: string, press: () => Promise<void>, label: string) {
-  await page.route(`**${path}*`, async (route) => {
-    await new Promise((done) => setTimeout(done, 800));
-    await route.continue();
-  });
-  await press();
-  const button = page.getByRole("button", { name: label });
-  await expect(button).toHaveAttribute("aria-disabled", "true");
-  await expect(button).toHaveCSS("background-color", colours.busy);
-  await expect(button).toHaveCount(0);
-  await page.unrouteAll({ behavior: "wait" });
 }
 
 /** "Check your email" is open, and shows this address in bold. */
@@ -114,104 +101,6 @@ test("a new owner can sign up, verify, sign out and sign back in", { tag: ["@TC-
   await expectInboxOf(page, "Smoke Test Co");
   // Signing in again and opening the inbox uses the same one.
   expect(workspaceDatabases()).toEqual(databasesAfter);
-});
-
-test("a new owner sets up their helpdesk in three steps before the inbox opens", { tag: "@TC-77-01" }, async ({
-  page,
-  browser,
-}: {
-  page: Page;
-  browser: Browser;
-}) => {
-  const email = `onboard-${Date.now()}@example.com`;
-  const subdomain = await signUp(page, email);
-  await page.goto(await linkFor(email));
-  const next = (on: Page) => on.getByRole("button", { name: "Next", exact: true });
-
-  // Step 1, and the app stays closed until all three steps are done.
-  await expect(page).toHaveURL(/\/onboarding\/name$/);
-  await expect(page.getByRole("heading", { name: "Set up your helpdesk" })).toBeVisible();
-  await expect(page.getByText("Step 1 of 3")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Back" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
-  for (const closed of ["/inbox", "/recent-sign-ins", "/onboarding/team-size"]) {
-    await openHere(page, closed);
-    await expect(page).toHaveURL(/\/onboarding\/name$/);
-  }
-
-  // Each name rule has its own message, and the names are trimmed.
-  await next(page).click();
-  await expect(page.getByText("Enter your first name")).toBeVisible();
-  await expect(page.getByText("Enter your surname")).toBeVisible();
-  await page.getByLabel("First name").fill("x".repeat(51));
-  await page.getByLabel("Surname").fill("  Shah  ");
-  await next(page).click();
-  await expect(page.getByText("Use 50 characters or fewer")).toBeVisible();
-  await page.getByLabel("First name").fill("  Priya ");
-  await next(page).click();
-
-  // Step 2. On another device, from a French IP address, signing in resumes here, with France pre-selected.
-  await expect(page).toHaveURL(/\/onboarding\/phone$/);
-  const elsewhere = await (await browser.newContext({ extraHTTPHeaders: { "x-vercel-ip-country": "FR" } })).newPage();
-  await elsewhere.goto(`${site(subdomain)}/sign-in`);
-  await signIn(elsewhere, email);
-  await expect(elsewhere).toHaveURL(/\/onboarding\/phone$/);
-  await expect(elsewhere.getByRole("combobox", { name: "Country" })).toHaveValue("FR");
-
-  // Here the visitor's country isn't known: the United Kingdom.
-  await expect(page.getByRole("heading", { name: "Thanks, Priya. What's your phone number?" })).toBeVisible();
-  await expect(page.getByText("Step 2 of 3")).toBeVisible();
-  await expect(page.getByText("Optional")).toBeVisible();
-  const country = page.getByRole("combobox", { name: "Country" });
-  const number = page.getByRole("textbox", { name: "Number" });
-  await expect(country).toHaveValue("GB");
-  await expectCountryShown(page, "GB", "+44");
-  // By keyboard, the focus ring shows round the flag and code: the list over them is invisible.
-  await number.focus();
-  await page.keyboard.press("Shift+Tab");
-  await expect(country).toBeFocused();
-  await expect(country.locator("+ div")).toHaveCSS("outline-style", "solid");
-  await number.fill("12345");
-  await number.press("Enter");
-  await expect(page.getByText("Enter a valid phone number")).toBeVisible();
-  // A number valid only in Germany is refused for the United Kingdom and accepted for Germany.
-  await number.fill("030 1234567");
-  // The message is already showing, so wait for this answer before changing the country.
-  await Promise.all([page.waitForResponse((r) => r.request().method() === "POST"), next(page).click()]);
-  await expect(page.getByText("Enter a valid phone number")).toBeVisible();
-  await country.selectOption("DE");
-  await expectCountryShown(page, "DE", "+49");
-  await next(page).click();
-
-  // Step 3: Go to your inbox waits for a team size.
-  await expect(page).toHaveURL(/\/onboarding\/team-size$/);
-  await expect(page.getByRole("heading", { name: "How many people will answer customers at Smoke Test Co?" })).toBeVisible();
-  const go = page.getByRole("button", { name: "Go to your inbox" });
-  await expect(go).toBeDisabled();
-
-  // Back shows the earlier answers: the number in its own country, then the names.
-  await page.getByRole("link", { name: "Back" }).click();
-  await expect(page).toHaveURL(/\/onboarding\/phone$/);
-  await expect(country).toHaveValue("DE");
-  await expect(number).toHaveValue("030 1234567");
-  await page.getByRole("link", { name: "Back" }).click();
-  await expect(page.getByLabel("First name")).toHaveValue("Priya");
-  await expect(page.getByLabel("Surname")).toHaveValue("Shah");
-  await next(page).click();
-  await next(page).click();
-
-  await page.getByRole("radio", { name: "6–10" }).check();
-  await expect(go).toBeEnabled();
-  await go.click();
-  await expect(page).toHaveURL(/\/inbox$/);
-  await closeSampleSheet(page);
-  await expectInboxOf(page, "Smoke Test Co");
-
-  // Done once, and never again, on either device.
-  await openHere(page, "/onboarding/name");
-  await expect(page).toHaveURL(/\/inbox$/);
-  await openHere(elsewhere, "/inbox");
-  await expect(elsewhere).toHaveURL(/\/inbox$/);
 });
 
 test("the confirmation email says what it is for, and its link verifies in another browser, which still needs the password", { tag: ["@TC-207", "@TC-229", "@TC-230", "@TC-231"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
@@ -792,17 +681,16 @@ test("the holding page and Change email address follow the device's dark mode, a
   await page.emulateMedia({ colorScheme: "dark" });
   const email = `dark-${Date.now()}@example.com`;
   await signUp(page, email);
-  const dark = { ink: "rgb(238, 235, 245)", grey: "rgb(171, 164, 194)" };
-  await expect(shown(page, email)).toHaveCSS("color", dark.ink);
-  await expect(page.getByText("The link works for 24 hours.")).toHaveCSS("color", dark.grey);
-  await expect(page.getByText(/^You can send it again in/)).toHaveCSS("color", dark.grey);
+  await expect(shown(page, email)).toHaveCSS("color", darkColours.ink);
+  await expect(page.getByText("The link works for 24 hours.")).toHaveCSS("color", darkColours.grey);
+  await expect(page.getByText(/^You can send it again in/)).toHaveCSS("color", darkColours.grey);
   await expect(page.getByRole("button", { name: "Send the email again" })).toHaveCSS("color", "rgb(255, 255, 255)");
   // The one button that is filled counts down, in grey.
   await expectDark(page, colours.busy);
   await page.getByRole("link", { name: "Change email address" }).click();
   await expect(page.getByRole("heading", { name: "Change email address" })).toBeVisible();
-  await expect(page.getByText("Email address", { exact: true })).toHaveCSS("color", dark.ink);
-  await expect(page.getByText("We'll send a new link to this address.")).toHaveCSS("color", dark.grey);
+  await expect(page.getByText("Email address", { exact: true })).toHaveCSS("color", darkColours.ink);
+  await expect(page.getByText("We'll send a new link to this address.")).toHaveCSS("color", darkColours.grey);
   await expectDark(page);
 
   // From here on with the keyboard only, a minute later, when the first button works.
