@@ -4,7 +4,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import {
-  colours, expectDark, expectInboxOf, expectOneFocusOutline, expectPageSays, expectRefused, expectLightCard, freshIp, linkFor, onboard,
+  colours, darkColours, expectBusy, expectDark, expectInboxOf, expectOneFocusOutline, expectPageSays, expectRefused, expectLightCard, freshIp, linkFor, onboard,
   openHere, password, sampleSubject, shown, signIn, signOutFromInbox, signUp, site, useOwnIp, verify, workspaceDatabases,
 } from "./helpers";
 
@@ -42,20 +42,6 @@ async function expectSentAgain(page: Page) {
   await expect(notice).toHaveCSS("color", colours.green);
   await expect(notice).toHaveCSS("border-top-color", colours.green);
   await expect(page.getByRole("button", { name: "Send the email again" })).toBeDisabled();
-}
-
-/** While a press is on its way to `path`, slowed down so that it can be seen, the button is grey and says `label`. */
-async function expectBusy(page: Page, path: string, press: () => Promise<void>, label: string) {
-  await page.route(`**${path}*`, async (route) => {
-    await new Promise((done) => setTimeout(done, 800));
-    await route.continue();
-  });
-  await press();
-  const button = page.getByRole("button", { name: label });
-  await expect(button).toHaveAttribute("aria-disabled", "true");
-  await expect(button).toHaveCSS("background-color", colours.busy);
-  await expect(button).toHaveCount(0);
-  await page.unrouteAll({ behavior: "wait" });
 }
 
 /** "Check your email" is open, and shows this address in bold. */
@@ -695,17 +681,16 @@ test("the holding page and Change email address follow the device's dark mode, a
   await page.emulateMedia({ colorScheme: "dark" });
   const email = `dark-${Date.now()}@example.com`;
   await signUp(page, email);
-  const dark = { ink: "rgb(238, 235, 245)", grey: "rgb(171, 164, 194)" };
-  await expect(shown(page, email)).toHaveCSS("color", dark.ink);
-  await expect(page.getByText("The link works for 24 hours.")).toHaveCSS("color", dark.grey);
-  await expect(page.getByText(/^You can send it again in/)).toHaveCSS("color", dark.grey);
+  await expect(shown(page, email)).toHaveCSS("color", darkColours.ink);
+  await expect(page.getByText("The link works for 24 hours.")).toHaveCSS("color", darkColours.grey);
+  await expect(page.getByText(/^You can send it again in/)).toHaveCSS("color", darkColours.grey);
   await expect(page.getByRole("button", { name: "Send the email again" })).toHaveCSS("color", "rgb(255, 255, 255)");
   // The one button that is filled counts down, in grey.
   await expectDark(page, colours.busy);
   await page.getByRole("link", { name: "Change email address" }).click();
   await expect(page.getByRole("heading", { name: "Change email address" })).toBeVisible();
-  await expect(page.getByText("Email address", { exact: true })).toHaveCSS("color", dark.ink);
-  await expect(page.getByText("We'll send a new link to this address.")).toHaveCSS("color", dark.grey);
+  await expect(page.getByText("Email address", { exact: true })).toHaveCSS("color", darkColours.ink);
+  await expect(page.getByText("We'll send a new link to this address.")).toHaveCSS("color", darkColours.grey);
   await expectDark(page);
 
   // From here on with the keyboard only, a minute later, when the first button works.

@@ -70,6 +70,16 @@ export const colours = {
   busy: "rgb(107, 114, 128)",
 };
 
+/** docs/DESIGN.md's dark colours. line is a card's edge too. */
+export const darkColours = {
+  page: "rgb(18, 16, 25)",
+  card: "rgb(28, 24, 41)",
+  line: "rgb(42, 36, 64)",
+  ink: "rgb(238, 235, 245)",
+  grey: "rgb(171, 164, 194)",
+  violetText: "rgb(196, 181, 253)",
+};
+
 /** A random IP address, so hardly ever one that another test has used (in the 198.18.0.0/15 benchmarking range): the app reads it from x-forwarded-for locally. */
 export const freshIp = () => `198.18.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}`;
 
@@ -142,7 +152,6 @@ export async function expectRefused(page: Page, label: string, message: string) 
  * button: the fill of its button, grey while it can't be pressed. others: what else is filled, such as a progress bar.
  */
 export async function expectDark(page: Page, button = "rgb(124, 58, 237)", others: string[] = []) {
-  const dark = { page: "rgb(18, 16, 25)", card: "rgb(28, 24, 41)", edge: "rgb(42, 36, 64)", ink: "rgb(238, 235, 245)", violetText: "rgb(196, 181, 253)" };
   // Off the buttons, whose colour changes under the pointer.
   await page.mouse.move(0, 0);
   const fills = () =>
@@ -150,15 +159,29 @@ export async function expectDark(page: Page, button = "rgb(124, 58, 237)", other
       const shownNow = [document.body, ...document.body.querySelectorAll("*")].filter((e) => e.checkVisibility());
       return [...new Set(shownNow.map((e) => getComputedStyle(e).backgroundColor))].filter((fill) => fill !== "rgba(0, 0, 0, 0)").sort();
     });
-  await expect.poll(fills).toEqual([dark.page, dark.card, button, ...others].sort());
+  await expect.poll(fills).toEqual([darkColours.page, darkColours.card, button, ...others].sort());
   const main = page.getByRole("main");
   const card = main.locator("> div").last();
-  await expect(card).toHaveCSS("background-color", dark.card);
-  await expect(card).toHaveCSS("border-top-color", dark.edge);
+  await expect(card).toHaveCSS("background-color", darkColours.card);
+  await expect(card).toHaveCSS("border-top-color", darkColours.line);
   await expect(card).toHaveCSS("box-shadow", "none");
-  await expect(main.getByRole("heading", { level: 1 })).toHaveCSS("color", dark.ink);
-  await expect(main.getByRole("img", { name: "ChatNow" }).locator("circle")).toHaveCSS("fill", dark.violetText);
-  for (const link of await main.getByRole("link").all()) await expect(link).toHaveCSS("color", dark.violetText);
+  await expect(main.getByRole("heading", { level: 1 })).toHaveCSS("color", darkColours.ink);
+  await expect(main.getByRole("img", { name: "ChatNow" }).locator("circle")).toHaveCSS("fill", darkColours.violetText);
+  for (const link of await main.getByRole("link").all()) await expect(link).toHaveCSS("color", darkColours.violetText);
+}
+
+/** While a press is on its way to `path`, slowed down so that it can be seen, the button is grey and says `label`. */
+export async function expectBusy(page: Page, path: string, press: () => Promise<void>, label: string) {
+  await page.route(`**${path}*`, async (route) => {
+    await new Promise((done) => setTimeout(done, 800));
+    await route.continue();
+  });
+  await press();
+  const button = page.getByRole("button", { name: label });
+  await expect(button).toHaveAttribute("aria-disabled", "true");
+  await expect(button).toHaveCSS("background-color", colours.busy);
+  await expect(button).toHaveCount(0);
+  await page.unrouteAll({ behavior: "wait" });
 }
 
 /** Opens the avatar menu (#80), where the workspace, "Your details", "Your recent sign-ins" and "Sign out" are: More on a phone. */

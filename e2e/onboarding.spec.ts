@@ -1,7 +1,7 @@
 // "Set up your helpdesk" (#77): the three steps between confirming your email and the inbox. The cases: docs/test-scripts/area-03-….md.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import {
-  closeSampleSheet, colours, expectCountryShown, expectDark, expectOneFocusOutline, expectPageSays, expectRedMessage, expectWhiteCard, linkFor, openHere, sampleSheet, sampleSubject,
+  closeSampleSheet, colours, darkColours, expectBusy, expectCountryShown, expectDark, expectInboxOf, expectOneFocusOutline, expectPageSays, expectRedMessage, expectWhiteCard, linkFor, openHere, sampleSheet, sampleSubject,
   signIn, signOutFromInbox, signUp, site, verify,
 } from "./helpers";
 
@@ -20,6 +20,20 @@ async function startSetUp(page: Page) {
   return { email, subdomain };
 }
 
+/** Signs the owner in at their helpdesk in another browser. headers: what it sends, such as its country. */
+async function signInElsewhere(browser: Browser, subdomain: string, email: string, headers?: Record<string, string>) {
+  const elsewhere = await (await browser.newContext(headers && { extraHTTPHeaders: headers })).newPage();
+  await elsewhere.goto(`${site(subdomain)}/sign-in`);
+  await signIn(elsewhere, email);
+  return elsewhere;
+}
+
+/** The inbox's one ticket: the sample, in this new owner's name. */
+const expectOneSampleTicket = (page: Page) =>
+  expect(page.getByRole("region", { name: "Inbox", exact: true }).getByRole("listitem")).toHaveText([
+    new RegExp(`^${sampleSubject}[\\s\\S]*#1 · Sample customer · Priya Shah[\\s\\S]*New$`),
+  ]);
+
 /** Fills in the names and goes on to the phone step. */
 async function giveNames(page: Page, firstName = "Priya", surname = "Shah") {
   await page.getByLabel("First name").fill(firstName);
@@ -34,7 +48,7 @@ async function goBackTo(page: Page, step: "name" | "phone") {
   await expect(page).toHaveURL(new RegExp(`/onboarding/${step}$`));
 }
 
-const onTeamSize = (page: Page) => expect(page).toHaveURL(/\/onboarding\/team-size$/);
+const expectTeamSize = (page: Page) => expect(page).toHaveURL(/\/onboarding\/team-size$/);
 
 /** A step's look in light mode: a white card, a grey bar filled as far as the step, and the violet links and outlined buttons. */
 async function expectStepLook(page: Page, step: 1 | 2 | 3, outlined: string[]) {
@@ -42,6 +56,7 @@ async function expectStepLook(page: Page, step: 1 | 2 | 3, outlined: string[]) {
   await expectWhiteCard(page);
   const main = page.getByRole("main");
   await expect(main.getByText(`Step ${step} of 3`)).toHaveCSS("color", colours.grey);
+  await expect(main.getByRole("heading", { level: 2 })).toHaveCSS("font-weight", "700");
   const bar = main.getByRole("progressbar");
   await expect(bar).toHaveCSS("background-color", colours.line);
   await expect(bar.locator("div")).toHaveCSS("background-color", colours.grey);
@@ -72,6 +87,7 @@ test("a new owner starts with their name, and nothing else in the helpdesk opens
 });
 
 test("both names are needed, with at most 50 characters each, and lose the spaces around them", { tag: ["@TC-304", "@TC-307", "@TC-308", "@TC-309", "@TC-311"] }, async ({ page }) => {
+  test.setTimeout(60_000);
   await startSetUp(page);
   const first = page.getByLabel("First name");
   const surname = page.getByLabel("Surname");
@@ -96,18 +112,26 @@ test("both names are needed, with at most 50 characters each, and lose the space
   await expect(surname).toHaveValue("Shah");
   await expect(page).toHaveURL(/\/onboarding\/name$/);
 
+  // 50 are fine, and stay inside the card, also without a space to break the line at.
   const longest = tooLong.slice(0, 50);
-  await giveNames(page, longest);
-  await expect(page.getByRole("heading", { name: `Thanks, ${longest}. What's your phone number?` })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await first.fill(longest);
+  await expectBusy(page, "/onboarding/name", () => nextButton(page).click(), "Saving");
+  for (const name of [longest, "W".repeat(50)]) {
+    const question = page.getByRole("heading", { name: `Thanks, ${name}. What's your phone number?` });
+    await expect(question).toBeVisible();
+    expect(await question.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    await goBackTo(page, "name");
+    await expect(first).toHaveValue(name);
+    if (name === longest) await giveNames(page, "W".repeat(50));
+  }
 
-  await goBackTo(page, "name");
-  await expect(first).toHaveValue(longest);
   await giveNames(page, "  Priya ", "  Shah  ");
   await expect(page.getByRole("heading", { name: "Thanks, Priya. What's your phone number?" })).toBeVisible();
   await goBackTo(page, "name");
   await expect(first).toHaveValue("Priya");
   await expect(surname).toHaveValue("Shah");
+  await nextButton(page).click();
+  await expect(page.getByText("Step 2 of 3")).toBeVisible();
 });
 
 test("the phone step greets the owner by name, with the country they are in already chosen", { tag: ["@TC-310", "@TC-312", "@TC-313"] }, async ({ page, browser }) => {
@@ -122,27 +146,30 @@ test("the phone step greets the owner by name, with the country they are in alre
   await expect(nextButton(page)).toHaveCSS("background-color", colours.violet);
   await expect(page.getByText("Optional")).toHaveCSS("color", colours.grey);
   await expect(number(page)).toHaveValue("");
+  const rightEdge = async (of: Locator) => Math.round(await of.evaluate((e) => e.getBoundingClientRect().right));
+  expect(await rightEdge(page.getByText("Optional"))).toBe(await rightEdge(number(page)));
 
   // The visitor is in the United Kingdom, as Playwright's config says.
   await expect(country(page)).toHaveValue("GB");
   await expectCountryShown(page, "GB", "+44");
   const names = await country(page).locator("option").allTextContents();
-  expect(names).toContain("United Kingdom (+44)");
-  expect(names).toContain("Germany (+49)");
+  expect(names.filter((name) => !/^\S.* \(\+\d+\)$/.test(name))).toEqual([]);
+  expect(names).toEqual([...names].sort(new Intl.Collator("en-GB").compare));
   await country(page).selectOption({ label: "Germany (+49)" });
   await expectCountryShown(page, "DE", "+49");
   await expect(country(page).locator("+ div")).toHaveText("+49");
+  await country(page).selectOption({ label: "United Kingdom (+44)" });
+  await expectCountryShown(page, "GB", "+44");
 
   // Someone in France has theirs.
-  const inFrance = await (await browser.newContext({ extraHTTPHeaders: { "x-vercel-ip-country": "FR" } })).newPage();
-  await inFrance.goto(`${site(subdomain)}/sign-in`);
-  await signIn(inFrance, email);
+  const inFrance = await signInElsewhere(browser, subdomain, email, { "x-vercel-ip-country": "FR" });
   await expect(inFrance).toHaveURL(/\/onboarding\/phone$/);
   await expect(country(inFrance)).toHaveValue("FR");
   await expectCountryShown(inFrance, "FR", "+33");
 });
 
 test("a phone number has to be valid for its country, and is shown again the way it is written there", { tag: ["@TC-314", "@TC-317", "@TC-318", "@TC-319", "@TC-320", "@TC-321", "@TC-323"] }, async ({ page }) => {
+  test.setTimeout(60_000);
   await startSetUp(page);
   await giveNames(page);
   const refused = "Enter a valid phone number";
@@ -164,7 +191,7 @@ test("a phone number has to be valid for its country, and is shown again the way
   await expect(page).toHaveURL(/\/onboarding\/phone$/);
   await country(page).selectOption("DE");
   await nextButton(page).click();
-  await onTeamSize(page);
+  await expectTeamSize(page);
   await goBackTo(page, "phone");
   await expect(country(page)).toHaveValue("DE");
   await expectCountryShown(page, "DE", "+49");
@@ -174,20 +201,20 @@ test("a phone number has to be valid for its country, and is shown again the way
   // Skip goes on without a number, whatever was typed, and forgets the saved one.
   await number(page).fill("12345");
   await page.getByRole("button", { name: "Skip" }).click();
-  await onTeamSize(page);
+  await expectTeamSize(page);
   await goBackTo(page, "phone");
   await expect(number(page)).toHaveValue("");
   await expect(country(page)).toHaveValue("GB");
   // So does Next with nothing typed.
   await nextButton(page).click();
-  await onTeamSize(page);
+  await expectTeamSize(page);
   await goBackTo(page, "phone");
   await expect(number(page)).toHaveValue("");
 
   // The country's code may be typed too.
   await number(page).fill("+44 20 7946 0000");
   await nextButton(page).click();
-  await onTeamSize(page);
+  await expectTeamSize(page);
   await goBackTo(page, "phone");
   await expect(country(page)).toHaveValue("GB");
   await expect(number(page)).toHaveValue("020 7946 0000");
@@ -198,7 +225,7 @@ test("setup left halfway carries on in another browser at the first unfinished s
   await giveNames(page);
   await number(page).fill("020 7946 0000");
   await nextButton(page).click();
-  await onTeamSize(page);
+  await expectTeamSize(page);
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(`${site(subdomain)}/sign-in`);
@@ -207,11 +234,11 @@ test("setup left halfway carries on in another browser at the first unfinished s
   await openHere(page, "/onboarding/phone");
   await expect(page).toHaveURL(new RegExp(`^${site(subdomain)}/sign-in`));
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByText(/Priya|Shah|7946/)).toHaveCount(0);
+  await expect(number(page)).toHaveCount(0);
 
-  const elsewhere = await (await browser.newContext()).newPage();
-  await elsewhere.goto(`${site(subdomain)}/sign-in`);
-  await signIn(elsewhere, email);
-  await onTeamSize(elsewhere);
+  const elsewhere = await signInElsewhere(browser, subdomain, email);
+  await expectTeamSize(elsewhere);
   await expect(elsewhere.getByText("Step 3 of 3")).toBeVisible();
   await goBackTo(elsewhere, "phone");
   await expect(country(elsewhere)).toHaveValue("GB");
@@ -228,12 +255,12 @@ test("choosing a team size opens the inbox once, with one sample ticket, and set
   const { email, subdomain } = await startSetUp(page);
   await giveNames(page);
   await page.getByRole("button", { name: "Skip" }).click();
-  await onTeamSize(page);
-  // The person is signed in elsewhere too, and stopped at the same step.
-  const elsewhere = await (await browser.newContext()).newPage();
-  await elsewhere.goto(`${site(subdomain)}/sign-in`);
-  await signIn(elsewhere, email);
-  await onTeamSize(elsewhere);
+  await expectTeamSize(page);
+  // The person is signed in elsewhere too, and went back to the first step there.
+  const elsewhere = await signInElsewhere(browser, subdomain, email);
+  await expectTeamSize(elsewhere);
+  await goBackTo(elsewhere, "phone");
+  await goBackTo(elsewhere, "name");
 
   // "Team size" is for screen readers only.
   await expectPageSays(
@@ -245,11 +272,14 @@ test("choosing a team size opens the inbox once, with one sample ticket, and set
   await expect(goToInbox(page)).toBeDisabled();
   await expect(goToInbox(page)).toHaveCSS("background-color", colours.busy);
 
-  // One size at a time: the chosen one has a thick violet edge.
+  // One size at a time: the chosen one has a thicker, violet edge.
   const size = (label: string) => page.getByRole("radio", { name: label, exact: true });
   const expectChosen = async (label: string, chosen: boolean) => {
     await expect(size(label)).toBeChecked({ checked: chosen });
-    await expect(size(label).locator("+ span")).toHaveCSS("border-top-color", chosen ? colours.violet : colours.fieldEdge);
+    const pill = size(label).locator("+ span");
+    await expect(pill).toHaveCSS("border-top-color", chosen ? colours.violet : colours.fieldEdge);
+    // The others' 1.5 px is rounded to the screen's own dots.
+    await (chosen ? expect(pill) : expect(pill).not).toHaveCSS("border-top-width", "2px");
   };
   await size("6–10").check();
   await expectChosen("6–10", true);
@@ -262,26 +292,26 @@ test("choosing a team size opens the inbox once, with one sample ticket, and set
 
   await goBackTo(page, "phone");
   await nextButton(page).click();
-  await onTeamSize(page);
+  await expectTeamSize(page);
+  await page.mouse.move(0, 0);
   await expectChosen("2–5", true);
+  await expect(goToInbox(page)).toHaveCSS("background-color", colours.violet);
 
   // Pressed twice, it opens one inbox, with one sample ticket.
-  await goToInbox(page).dblclick();
+  await expectBusy(page, "/onboarding/team-size", () => goToInbox(page).dblclick(), "Opening your inbox");
   await expect(page).toHaveURL(/\/inbox$/);
   await expect(sampleSheet(page)).toBeVisible();
   await closeSampleSheet(page);
-  const tickets = page.getByRole("listitem").filter({ hasText: "SAMPLE" });
-  await expect(tickets).toHaveCount(1);
-  await expect(tickets).toContainText(sampleSubject);
+  await expectOneSampleTicket(page);
   await expect(page.getByText("1–1 of 1")).toBeVisible();
-  // It is the new owner's, whose initials are at the foot of the menu.
-  await expect(tickets).toContainText("Priya Shah");
+  // The owner's initials are at the foot of the menu.
   await expect(page.getByRole("button", { name: "Your account: Priya Shah" })).toHaveText("PS");
 
   // Done once, and never again: with the browser's Back, by address, in the other browser, or after signing in again.
   const expectInboxOnly = async (on: Page) => {
     await expect(on).toHaveURL(/\/inbox$/);
-    await expect(on.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
+    // It opens the avatar menu too, which works once the page's scripts do: only then could the sheet open.
+    await expectInboxOf(on, "Smoke Test Co");
     await expect(on.getByRole("heading", { name: "Set up your helpdesk" })).toHaveCount(0);
     await expect(sampleSheet(on)).toHaveCount(0);
   };
@@ -293,6 +323,7 @@ test("choosing a team size opens the inbox once, with one sample ticket, and set
   }
   await elsewhere.reload();
   await expectInboxOnly(elsewhere);
+  await expectOneSampleTicket(elsewhere);
   await signOutFromInbox(page);
   await expect(page).toHaveURL(/\/sign-in$/);
   await signIn(page, email);
@@ -300,29 +331,38 @@ test("choosing a team size opens the inbox once, with one sample ticket, and set
 });
 
 test("setup follows the device's dark mode, and works with the keyboard alone", { tag: ["@TC-335", "@TC-336"] }, async ({ page }) => {
+  test.setTimeout(60_000);
   await page.emulateMedia({ colorScheme: "dark" });
   await startSetUp(page);
-  const dark = { ink: "rgb(238, 235, 245)", grey: "rgb(171, 164, 194)", line: "rgb(42, 36, 64)", violetText: "rgb(196, 181, 253)" };
   const expectDarkStep = async (question: string, button?: string) => {
-    await expect(page.getByRole("heading", { name: question })).toHaveCSS("color", dark.ink);
-    await expect(page.getByText(/^Step \d of 3$/)).toHaveCSS("color", dark.grey);
-    await expect(page.getByRole("button", { name: "Sign out" })).toHaveCSS("color", dark.violetText);
-    await expectDark(page, button, [dark.grey, dark.line]);
+    await expect(page.getByRole("heading", { name: question })).toHaveCSS("color", darkColours.ink);
+    // On the page itself: Next.js keeps the earlier steps, hidden.
+    await expect(page.getByRole("main").getByText(/^Step \d of 3$/)).toHaveCSS("color", darkColours.grey);
+    await expect(page.getByRole("button", { name: "Sign out" })).toHaveCSS("color", darkColours.violetText);
+    await expectDark(page, button, [darkColours.grey, darkColours.line]);
+  };
+  const expectDarkOutline = async (button: Locator) => {
+    await expect(button).toHaveCSS("color", darkColours.violetText);
+    await expect(button).toHaveCSS("border-top-color", darkColours.violetText);
   };
   await expectDarkStep("What's your name?");
   await giveNames(page);
   await expectDarkStep("Thanks, Priya. What's your phone number?");
-  await expect(number(page)).toHaveCSS("color", dark.ink);
+  await expect(number(page)).toHaveCSS("color", darkColours.ink);
+  await expectDarkOutline(back(page));
+  await expectDarkOutline(page.getByRole("button", { name: "Skip" }));
   await page.getByRole("button", { name: "Skip" }).click();
-  await onTeamSize(page);
+  await expectTeamSize(page);
   await expectDarkStep("How many people will answer customers at Smoke Test Co?", colours.busy);
+  await expectDarkOutline(back(page));
+  await expect(goToInbox(page)).toHaveCSS("color", "rgb(255, 255, 255)");
 
   // From here on with the keyboard only, from the first step.
   await page.emulateMedia({ colorScheme: "light" });
   await openHere(page, "/onboarding/name");
   await expect(page.getByLabel("First name")).toHaveValue("Priya");
   /** Tab goes to each of these in turn, and one thing shows that it has the focus. */
-  const tabThrough = async (...stops: ReturnType<Page["locator"]>[]) => {
+  const tabThrough = async (...stops: Locator[]) => {
     for (const stop of stops) {
       await page.keyboard.press("Tab");
       await expect(stop).toBeFocused();
@@ -330,7 +370,7 @@ test("setup follows the device's dark mode, and works with the keyboard alone", 
     }
   };
   /** The first stop of a step that has just opened: Tab may still start from where the last step was. */
-  const tabTo = (stop: ReturnType<Page["locator"]>) =>
+  const tabTo = (stop: Locator) =>
     expect(async () => {
       await page.keyboard.press("Tab");
       await expect(stop).toBeFocused({ timeout: 500 });
@@ -350,15 +390,17 @@ test("setup follows the device's dark mode, and works with the keyboard alone", 
   await expect(number(page)).toBeFocused();
   await page.keyboard.type("020 7946 0000");
   await page.keyboard.press("Enter");
-  await onTeamSize(page);
+  await expectTeamSize(page);
   // Enter was Next, not Skip or Back: the number was saved.
-  await goBackTo(page, "phone");
+  await back(page).press("Enter");
+  await expect(page).toHaveURL(/\/onboarding\/phone$/);
   await expect(number(page)).toHaveValue("020 7946 0000");
   await number(page).press("Enter");
-  await onTeamSize(page);
+  await expectTeamSize(page);
 
   await tabTo(page.getByRole("radio", { name: "1", exact: true }));
   await expect(page.getByRole("radio", { name: "1", exact: true }).locator("+ span")).toHaveCSS("outline-style", "solid");
+  await expect(page.getByRole("radio", { name: "1", exact: true }).locator("+ span")).toHaveCSS("outline-color", colours.violet);
   await page.keyboard.press("Space");
   await expect(page.getByRole("radio", { name: "1", exact: true })).toBeChecked();
   await page.keyboard.press("ArrowRight");
@@ -369,21 +411,26 @@ test("setup follows the device's dark mode, and works with the keyboard alone", 
   await expect(sampleSheet(page)).toBeVisible();
 });
 
-test("a second helpdesk with the same email is set up on its own, from the first step", { tag: "@TC-340" }, async ({ page }) => {
+test("a second helpdesk with the same email is set up on its own, from the first step", { tag: "@TC-340" }, async ({ page, browser }) => {
   test.setTimeout(60_000);
   const email = `second-${Date.now()}@example.com`;
   const first = await signUp(page, email);
-  await verify(page, await linkFor(email));
+  const firstLink = await linkFor(email);
+  const other = await (await browser.newContext()).newPage();
+  const second = await signUp(other, email);
+  await expect.poll(() => linkFor(email)).not.toBe(firstLink);
+  await other.goto(await linkFor(email));
+  await expect(other).toHaveURL(`${site(second)}/onboarding/name`);
 
-  const link = await linkFor(email);
-  const second = await signUp(page, email);
-  await expect.poll(() => linkFor(email)).not.toBe(link);
-  await page.goto(await linkFor(email));
+  // Both are confirmed, and the first one is set up.
+  await verify(page, firstLink);
+  await page.goto(`${site(second)}/sign-in`);
+  await signIn(page, email);
   await expect(page).toHaveURL(`${site(second)}/onboarding/name`);
   await expect(page.getByText("Step 1 of 3")).toBeVisible();
   for (const label of ["First name", "Surname"]) await expect(page.getByLabel(label)).toHaveValue("");
 
   // The first one stays set up.
   await page.goto(`${site(first)}/inbox`);
-  await expect(page).toHaveURL(`${site(first)}/inbox`);
+  await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
 });

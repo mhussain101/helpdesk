@@ -5,6 +5,10 @@ Release: R2 · Requirements: REQ-301 to REQ-307
 The same rows are in the owner's test sheet, in the tab "Run – 03 Setting up your helpdesk", with the setup they start from. TC-305, TC-306, TC-315, TC-316 and TC-334
 are only there: the app doesn't do them yet, and they come here with their tests when #355 fixes it.
 
+Integration tests (`src/features/onboarding/onboarding.test.ts`, `src/lib/phone.test.ts`) check what nobody can see or make by hand: an account from before this
+release goes through the steps once and never again, a staff member who isn't the owner gets no team size step, what is saved, and the United Kingdom when the
+visitor's country isn't known.
+
 - REQ-301 (TC-301, TC-302, TC-303, TC-304, TC-307, TC-308, TC-309): As a new owner, I want to give my name before I start so that my helpdesk shows who I am.
 - REQ-302 (TC-310, TC-311, TC-312, TC-313, TC-314, TC-317, TC-318, TC-319, TC-320, TC-321, TC-322, TC-323): As a new owner, I want to give my phone number or skip it so that it is right, and mine to share or not.
 - REQ-303 (TC-324, TC-325): As a new owner, I want to stop halfway and carry on later so that I don't lose what I filled in.
@@ -430,7 +434,7 @@ Not there: "Set up your helpdesk", or the sheet "Reply to a sample ticket".
 Type: Playwright
 Playwright: setup follows the device's dark mode, and works with the keyboard alone
 
-Preconditions: TC-334 done. Your computer is switched to dark mode
+Preconditions: qa-other is at "Step 2 of 3" (TC-334), or at https://qa-other.chatnow.help/onboarding/phone. Your computer is switched to dark mode
 
 Steps:
 1. Look at "Step 2 of 3" for qa-other
@@ -528,12 +532,14 @@ Preconditions: A Mac with VoiceOver on (press Cmd + F5; the same keys turn it of
 
 Steps:
 1. Press Tab until you reach the box with the flag
-2. Press Tab once more
-3. Type 12345 and press Enter
+2. Press the down arrow key, go through the countries with the arrow keys, and press Enter on "France (+33)"
+3. Press Tab once more
+4. Type 12345 and press Enter
 
 Expected: Step 1, you hear: "Country", the full name of the country, such as "United Kingdom (+44)", and "Phone number".
-Step 2, you hear: "Number".
-Step 3, you hear, by itself: "Enter a valid phone number".
+Step 2, you hear: the name and code of each country you pass, and then of the one you chose. The box shows the French flag and "+33".
+Step 3, you hear: "Number".
+Step 4, you hear, by itself: "Enter a valid phone number".
 
 ## TC-342 — A blind person can choose a team size
 Type: Manual only

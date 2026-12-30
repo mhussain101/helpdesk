@@ -302,6 +302,7 @@ Area 3 (seen in the app on 30 Dec 2026, on the batch of that day at 59832fa):
 - **Automated (#354)**: 31 rows have a browser test, and 6 are by hand only. The 5 rows above get theirs with the fix: until then they
   are only in the sheet, not in the area's file.
 - **Moves to another area**: what "Reply to a sample ticket" says and does (area 10), and changing your name or number later (area 7).
+- **Dropped, TC-77-04**: an account from before onboarding going through it once. Nobody can make one now, and `onboarding.test.ts` checks it.
 - **Not seen in the app**: the French flag through a real VPN (TC-322), a real phone, VoiceOver, Safari and Firefox.
 
 Area 5:
