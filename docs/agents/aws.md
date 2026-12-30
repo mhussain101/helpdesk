@@ -30,18 +30,19 @@
   Read the policies back yourself. For the subscriptions, `aws sns get-topic-attributes` says how many are confirmed. Never read a subscription's `Endpoint`,
   which holds a secret. As `helpdesk-look` can't see the subscriptions either, the check says with it that `Topic` and `BounceTopic` of `chatnow-receiving` differ in
   `/Subscription`. That is expected, and anything else isn't. From London it can't check the budget: read that back with `aws budgets describe-budgets`.
-- **Costs.** AWS emails the owner, and stops nothing. The emails can come up to a day after the cost:
+- **Costs.** AWS emails the owner, and stops nothing. The emails come late: up to a day after the cost for the budget, and about two for a jump:
 
   | Email about | What it means | What to do |
   | --- | --- | --- |
   | The budget `chatnow-monthly`, over 50% | This month has cost more than $5, half of what the owner expects at most | Look at which service it is, below |
   | The same, over 100% | This month has cost more than $10 | The same, today |
   | The same, forecast over 100% | At this pace the month will end above $10. AWS forecasts only after about 5 weeks of costs | The same |
-  | A cost anomaly, from `chatnow-sudden-jumps` | One service costs at least $5 more than AWS expected from the weeks before. At most one email a day | Look at that service. If nobody here did it, someone may have the access key |
+  | A cost anomaly, from `chatnow-sudden-jumps` | One service costs at least $5 more than AWS expected from the weeks before. At most one email a day, and none about a service in its first 10 days | Look at that service. If nobody here did it, someone may have the access key |
 
   Where to look: <https://console.aws.amazon.com/costmanagement/> → Cost Explorer, by Service or by Tag, or `aws ce get-cost-and-usage`, which costs 1 cent each time. AWS
-  reports by the tags `Project` and `Environment` from 30 Dec 2026, not before. To raise the budget, change its amount in the template. Never show an alert's address:
-  it is the owner's.
+  reports by the tags `Project` and `Environment` from 30 Dec 2026, not before. To raise the budget, change its amount in the template. Never show an alert's address, as it is
+  the owner's: `aws ce get-anomaly-subscriptions`, `aws budgets describe-subscribers-for-notification` and AWS's check of `chatnow-costs` against its template can all
+  print it, so use `--query` to leave it out.
 - **AWS's access checker** looks in both Regions, at no charge, for anything that someone outside the account can open. It emails nobody: read what it
   found at each change of AWS, and tell the owner of anything new (`aws accessanalyzer list-analyzers`, then
   `aws accessanalyzer list-findings-v2 --analyzer-arn <arn>`). There should be nothing.
@@ -63,7 +64,7 @@
 - **The repository is public**: keep the account number, the owner's email address, webhook URLs, and what you read from the
   live account (such as its users, keys and weak spots) out of files, issues, PRs and workflow logs. Templates, and the
   settings a template can't hold, may be here.
-- **Settings of the account that no template can hold** (#285, on since 29 Dec 2026; the rules on email are in
+- **Settings of the account that no template can hold** (#285, on since 29 Dec 2026, and the cost tags since 30 Dec; the rules on email are in
   `docs/requirements/email.md`, "The mail service"). Change one with the CLI, only after the
   owner's yes, and read it back. All but the last two are set in each Region, so check both:
 
@@ -85,7 +86,7 @@
   Commands on this page that name no profile are for `helpdesk-look`. The AWS MCP server's tools use whatever access it was given, so don't use them on the account:
   only for AWS's documentation.
 
-  Never have AWS list a change from a template that doesn't hide `WebhookUrl` (`NoEcho`): the list would show the address.
+  Never have AWS list a change from a template that doesn't hide `WebhookUrl` and `AlertsAddress` (`NoEcho`): the list would show the address.
 
   If `helpdesk-look` is refused something, don't try it with `helpdesk`: say what was refused and ask. On a new Mac, once `helpdesk` works, the owner runs these
   three:

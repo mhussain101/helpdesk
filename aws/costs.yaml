@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  ChatNow, the emails that warn about AWS costs. A budget of $10 a month, and AWS's watch for sudden jumps. They warn and stop nothing. Costs have no region,
+  ChatNow, the emails that warn about AWS costs. A monthly budget, and AWS's watch for sudden jumps. They warn and stop nothing. Costs have no region,
   so there is one stack, in London.
 
 # Claude sends this after the owner's yes to AWS's list of changes: docs/agents/aws.md, which also says what each email means.
@@ -23,6 +23,9 @@ Resources:
         BudgetLimit:
           Amount: 10
           Unit: USD
+        # Counts what we use, even while a credit from AWS pays for it. Else the emails would start only once it ran out.
+        CostTypes:
+          IncludeCredit: false
       # In percentages, so that raising the amount only changes the budget. Changing one of these makes AWS replace it, which needs a new name too.
       NotificationsWithSubscribers:
         - Notification:
@@ -55,13 +58,14 @@ Resources:
         - Key: Environment
           Value: shared
         - Key: Purpose
-          Value: Warns by email when AWS costs near or pass 10 dollars in a month
+          Value: Warns by email when a month of AWS costs nears or passes the budget
 
   # AWS made this and the next one with the account, and they were moved in. An account can have only one watch over all its services. Their tags can't be
-  # changed later: AWS would replace them.
+  # changed later, as AWS would replace them, so they name no amounts.
   JumpWatch:
     Type: AWS::CE::AnomalyMonitor
     DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       MonitorName: chatnow-services
       MonitorType: DIMENSIONAL
@@ -77,6 +81,7 @@ Resources:
   JumpEmails:
     Type: AWS::CE::AnomalySubscription
     DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       SubscriptionName: chatnow-sudden-jumps
       # One email a day at most, with the jumps of that day.
@@ -93,4 +98,4 @@ Resources:
         - Key: Environment
           Value: shared
         - Key: Purpose
-          Value: Tells by email of a sudden jump in AWS costs from 5 dollars
+          Value: Tells by email of a sudden jump in AWS costs
