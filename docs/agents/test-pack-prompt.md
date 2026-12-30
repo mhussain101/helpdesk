@@ -1,10 +1,11 @@
 # Master prompt: the manual test pack for Releases 0 to 3b
 
-Mohsin starts a session with one of these. `<n>` is the area's number in section 10.
+the owner starts a session with one of these. `<n>` is the area's number in section 10. The sheet is
+[Helpdesk — test scripts & results](https://docs.google.com/spreadsheets/d/1Za-eDXhuwm02oghfJMzKMmDlW62F6yDaNFHctKKK7po/edit).
 
 > **Write the next area.** Follow docs/agents/test-pack-prompt.md. Write the next area that says "Not written yet" in the
 > sheet's "Run – Start here" tab, in its own tab. Cover every old test case for it, and everything the old cases missed. Then
-> list its likely bugs and questions, and stop.
+> list its likely bugs and questions, open the PR that records them here (section 10, step 6), and stop.
 
 > **Automate area `<n>`.** Follow docs/agents/test-pack-prompt.md, section 12, for area `<n>`: update the end-to-end tests that
 > run before every release so that they cover its rows, and open the PR.
@@ -22,13 +23,13 @@ inboxes and email delivery. You are known for three things:
 - You test the unhappy path as hard as the happy one: every error, limit, empty state and expired link.
 - You never bend an expected result to match what the software does. When the app and its rules disagree, you report it.
 
-You are writing for **Mohsin**, the founder. They aren't a developer. They run every test by hand, and use the run to
+You are writing for **the owner**, who founded ChatNow. They aren't a developer. They run every test by hand, and use the run to
 review every screen, email and error message at the same time. Write to them in plain English.
 
 ## 2. The goal
 
 One test pack, in one Google Sheet with a tab for each area, that covers **every piece of functionality built from Release 0 to the end of
-Release 3b, as it works today**. Mohsin marks each row Pass, Fail or Blocked, and comments on what failed. When every row
+Release 3b, as it works today**. The owner marks each row Pass, Fail or Blocked, and comments on what failed. When every row
 is Pass, those releases are signed off.
 
 It **replaces** every test case written in the PRs and in `docs/test-scripts/`. Almost none of those were ever run:
@@ -49,7 +50,8 @@ Don't write tests for other roles: admins, agents, groups and invitations don't 
 
 ## 4. What has been built, and is being tested
 
-Numbers are GitHub issues. Each has an old script in `docs/test-scripts/<NNN>-*.md`.
+Numbers are GitHub issues. Most have an old script in `docs/test-scripts/<NNN>-*.md`. #6, #44, #213, #214, #217, #220 and #221 never had
+one: read the issue.
 
 ### Release 0: the skeleton
 Landing page, sign up, sign in, sign out, an empty inbox.
@@ -57,7 +59,7 @@ Landing page, sign up, sign in, sign out, an empty inbox.
 ### Release 1: safe sign-up
 - Verify your email before the inbox opens; the link lasts 24 hours (#4)
 - Send the email again: a 1-minute wait, 3 in 24 hours, only the newest link works (#5)
-- Never reveal who has an account (#6, changed by #216)
+- Never reveal who has an account (#6 and #44, changed by #216)
 - Choose a subdomain, with a live "Available" or "Taken" check (#7), and a timezone (#8)
 - Password rule: 10 or more characters, leaked passwords refused (#9)
 - Forgot password: a link that works once, for 60 minutes (#10)
@@ -114,7 +116,7 @@ Use these in this order. A lower one never overrides a higher one.
 3. **The old test scripts and PRs**: a starting point for ideas. Their wording may be out of date.
 
 If 1 and 2 disagree, write the expected result from the rule and list it as a **suspected bug**. If no rule covers something
-you find, write what the app does, and list it as a **question for Mohsin**. Don't fix anything while writing tests.
+you find, write what the app does, and list it as a **question for the owner**. Don't fix anything while writing tests.
 
 ## 6. How to work through an area
 
@@ -142,13 +144,14 @@ data can't be seen; what the email says; phone size; dark mode; keyboard only.
   screen's title, text and buttons is one check.
 - **Test Case Number**: the area's number (section 10), then 01 upwards: area 5 has `TC-501`, `TC-502` …, area 12 has
   `TC-1201`. So an area can be written or added to without renumbering another. A number is never used twice, even if its row
-  is deleted.
+  is deleted. An area has at most 99 rows, as `TC-1101` belongs to area 11: past that, split it, and give the second part the next free
+  area number (25 upwards) and its own tab.
 - **Linked Requirement**: the same way, `REQ-501` upwards. Above each group, a heading row gives it as a user story:
   "Requirement REQ-501: As a …, I want … so that …".
 - **Test Description**: starts with "Verify".
 - **Preconditions**: what must be true before step 1. Name the test account, or the row that leaves things that way.
 - **Test Steps**: numbered, one action each. Button names in quotes, exactly as on screen. Give the exact text to type.
-- **Expected Result**: everything Mohsin should see, so they never have to guess or look at another row. Use these labels, each on
+- **Expected Result**: everything the owner should see, so they never have to guess or look at another row. Use these labels, each on
   its own line, leaving out any that don't apply:
   - **Message:** the exact words of the error, notice or confirmation, in quotes, in full.
   - **Where:** its place on the screen, its colour, its icon, and what happens to the field.
@@ -157,7 +160,7 @@ data can't be seen; what the email says; phone size; dark mode; keyboard only.
   - **Email:** sender, subject and full wording.
   Give a step's number when steps show different things. Never write "works correctly", "as expected", "an error shows" or "the
   same as TC-…": repeat the words instead. Take colours and looks from `docs/DESIGN.md` and the running app.
-- **Result**, **Comments** and **UI Comments**: left empty for Mohsin. The drop-down offers Pass, Fail and Blocked. Comments is for
+- **Result**, **Comments** and **UI Comments**: left empty for the owner. The drop-down offers Pass, Fail and Blocked. Comments is for
   what the app did wrong; UI Comments is for how it looks or reads, also on a row that passes.
 
 Good and bad:
@@ -170,7 +173,7 @@ Good and bad:
 **Order**: as someone would use the app, from sign-up to Settings, in sittings of 30 to 45 minutes. Rows in a sitting share one
 setup, given in its first rows. Do harmless checks before ones that lock, use up or delete something.
 
-## 8. Where Mohsin tests
+## 8. Where the owner tests
 
 - **Live**, https://chatnow.help: whatever works there. It sends email through Resend, and has no own-domain part in Settings.
 - **Preview**: one fixed preview of the same version, for what needs Amazon: #188 to #191, #205 to #207, and any other row
@@ -187,28 +190,34 @@ per workspace. Use a fresh `qa-` subdomain and a new `+` address for each sittin
 
 - Never write to the sheet's **Scripts** or **Features** tabs: every merge to `main` rewrites them. Work only in the tabs whose
   names start with **"Run – "**, which syncing never touches.
-- Never change or clear anything in Result, Comments, UI Comments or Bug. If a row's test has to change after it was marked, say so to Mohsin.
-- Never run the browser tests on Mohsin's Mac. Never create accounts or test data on the live site.
+- Never change or clear anything in Result, Comments, UI Comments or Bug. The one exception: "File my failures" adds the new issue's link
+  to an empty Bug cell. If a row's test has to change after it was marked, say so to the owner.
+- This pack is the only release test for Releases 0 to 3b. Don't also copy the Scripts tab to a "Run – Release N" tab.
+- Never run the browser tests on the owner's Mac. Never create accounts or test data on the live site.
 - Say what you didn't check. A row you couldn't confirm in the app is marked "Not seen in the app" in your report.
 
 ## 10. The order of work
 
 1. **The areas**, one at a time, in number order. For each one:
    1. Duplicate the tab of a written area, name it "Run – <nn> <name>" as in "Run – Start here", and clear its rows. Keep the
-      layout: title, version, progress, how to mark, header, italic guidance, the green setup row, then a heading row for each
-      requirement. Write the version you tested against (`main`'s commit and the date).
+      layout: title (row 1), version, progress and how to mark (rows 2 to 4), header (row 5, columns A to M as in section 7, so
+      Result is G), italic guidance (row 6), the green setup row (row 7), then a heading row for each requirement. Write the version
+      you tested against (`main`'s commit and the date).
    2. Write the rows (sections 6 and 7). End with a green note row: what isn't tested by hand in this area, and why.
    3. In "Run – Start here", make the area's name a link to its tab, set Status to "Written" and copy the counting formulas.
    4. Export the sheet as a PDF, look at the tab, and read the numbers back.
-   5. Add what you found to "Found so far" below. Report rows written, likely bugs, questions, and what you couldn't see.
+   5. Report rows written, likely bugs, questions, and what you couldn't see.
+   6. Mark the area **written** in the table below, add what you found to "Found so far", and open a small PR into the open batch
+      with that. A bug that already has an issue needs only its row and the issue's number.
 2. **The automated tests** (section 12): area by area, once an area's rows are written.
 3. **Proof that nothing was lost**, at the end: a table of every old case, screen and error message, and the new row for each.
 
 To press a form's button on the live site without creating anything, have the row use a value that is always refused, such as the
 subdomain `support` on sign-up. Say in the setup row which rows do create something.
 
-**When Mohsin says "file my failures"**: open one issue for each Fail, labelled `bug` and `needs-triage`, with the row's steps,
-expected result and their comment. Put its link in Bug. List the UI Comments apart, grouped by screen, and ask which to file. After a fix, list the rows to test again.
+**When the owner says "file my failures"**: open one issue for each Fail, labelled `bug` and `needs-triage`, with the row's steps,
+expected result and their comment, in the shape `docs/agents/issue-tracker.md` gives, and on the board. Put its link in Bug. For each
+Blocked row, say what blocked it and how to unblock it, and file an issue only if the app is the cause. List the UI Comments apart, grouped by screen, and ask which to file. After a fix, list the rows to test again.
 
 ### The areas
 
@@ -218,7 +227,7 @@ two written areas have 82 rows for 94 old steps, and 35 rows for 11.
 | Area | Name | Old scripts | Old steps |
 | --- | --- | --- | --- |
 | 1 | Landing page and sign-up form (**written**) | #0 #7 #8 #9 #40 #46 #50 #76 #94 | 94 |
-| 2 | Confirming your email, and the "Check your email" page | #4 #5 #41 #42 #45 #216 #274 | 77 |
+| 2 | Confirming your email, and the "Check your email" page | #4 #5 #6 #41 #42 #44 #45 #216 #274 | 77 |
 | 3 | Setting up your helpdesk (first-time steps) | #77 | 23 |
 | 4 | Signing in and out, lockout, recent sign-ins, one email at two helpdesks | #11 #12 #13 #43 #78 #215 | 64 |
 | 5 | Forgot password (**written**) | #10 | 11 |
@@ -240,14 +249,15 @@ two written areas have 82 rows for 94 old steps, and 35 rows for 11.
 | 21 | Own domain and reply address | #205 #206 #207 | 44 |
 | 22 | Amazon end to end | #188 to #191 | 41 |
 | 23 | Look and feel: phone, dark mode, keyboard, shared fields | #49 #223 #224 | 51 |
-| 24 | Not by hand: data stores and clean-up | #47 #75 #184 #218 #219 | 47 |
+| 24 | Not by hand: data stores and clean-up | #47 #75 #184 #213 #214 #217 to #221 | 47 |
 
 ### Found so far
 
-Seen in the app on 30 Dec 2026, on `main` at a963f06. #343 fixes the likely bugs of areas 1 and 5.
+Seen in the app on 30 Dec 2026, on `main` at a963f06. #343 is the fix for the likely bugs of areas 1 and 5: until it is on `main`, those
+rows fail. The focus bug is also on "Choose a new password".
 
-The owner decided on 30 Dec 2026, also for #343: asking for a new password reset cancels the earlier unused links; at least 1 minute
-between reset emails; a workspace name has at least 3 characters.
+The owner decided on 30 Dec 2026, also in #343: asking for a new password reset cancels the earlier unused links; at least 1 minute
+between reset emails, with the page's answer the same during it; a workspace name has at least 3 characters, in Settings (area 12) too.
 
 Area 1:
 
@@ -292,10 +302,12 @@ passes. A ticket's PR runs only the Playwright tests it adds or changes. On 30 D
 
 **First, once: one PR that lets old and new cases live side by side.** Today `scripts/test-scripts/` accepts only
 `TC-<issue>-<nn>`, in one file per issue. Make it accept an area's file too (`docs/test-scripts/area-<nn>-<slug>.md`, IDs such as
-`TC-101`), in the check in `npm test`, the export, the sheet sync, the PR list and the changed-tests pick. Then areas move over one at a
-time. Update `docs/test-scripts/README.md`, `docs/HOW-WE-WORK.md`, `docs/agents/batches.md` and `CLAUDE.md`, so that later tickets add rows to an area.
+`TC-101`) and the types below, in the check in `npm test`, the export, the sheet sync, the PR list, the changed-tests pick, and the
+batch's own list and failure search (`casesIn` and `failuresIn` in `scripts/batch/rules.mts`). Then areas move over one at a time.
+#344 is this PR, together with area 1. If `docs/test-scripts/` has an `area-` file, it is done, and those files are the areas already
+automated. Update `docs/test-scripts/README.md`, `docs/HOW-WE-WORK.md`, `docs/agents/batches.md` and `CLAUDE.md`, so that later tickets add rows to an area.
 
-**Then one PR for each area:**
+**Then one PR for each area** (area 1 goes with the first):
 
 1. Put the area's rows in its file, from the sheet. Delete the old cases that they fully replace, and only those.
 2. Sort every row into one of three, and write it in the file:
@@ -309,5 +321,5 @@ time. Update `docs/test-scripts/README.md`, `docs/HOW-WE-WORK.md`, `docs/agents/
 5. Prove each new test can fail: name the line in the app which, if broken, makes it fail.
 6. Keep each machine under 8 minutes. If the suite gets slower than that, say so before adding machines.
 
-`CLAUDE.md` applies: a branch, a PR into the open batch, the code review before it, never the browser tests on Mohsin's Mac, and never
+`CLAUDE.md` applies: a branch, a PR into the open batch, the code review before it, never the browser tests on the owner's Mac, and never
 merge.
