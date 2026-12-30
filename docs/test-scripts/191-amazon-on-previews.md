@@ -33,7 +33,7 @@ qa-r{N}-tc19101eu@mail.chatnow.help.
 ## TC-191-02 — On Amazon, the regional address follows a change of subdomain
 Type: Manual only
 
-Preconditions: The Vercel preview of #191's PR, with TC-188-02, TC-189-02 and TC-190-02 done, and their two workspaces on it:
+Preconditions: A preview that Amazon calls (docs/runbooks/189-amazon-receiving.md), with TC-188-02, TC-189-02 and TC-190-02 done, and their two workspaces on it:
 qa-r{N}-tc18802uk (UK) and qa-r{N}-tc18802eu (EU). A mailbox on Gmail that you don't sign in with.
 
 Steps:

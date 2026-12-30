@@ -43,7 +43,7 @@ day. Cancel changes nothing; the second time the field is back, empty. Step 7: i
 ## TC-205-02 — A real domain, proven in its DNS
 Type: Manual only
 
-Preconditions: The right in `docs/runbooks/205-own-domains.md` given. A preview. A domain whose DNS you can change and that isn't chatnow.help, or a
+Preconditions: A preview. A domain whose DNS you can change and that isn't chatnow.help, or a
 subdomain of one, such as help.<your domain>, with no DMARC record on it or above it. A verified workspace in "UK (London)".
 
 Steps:

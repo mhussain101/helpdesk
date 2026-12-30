@@ -84,17 +84,17 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [x] #141 What a subdomain opens: the business's page (§1g, §1k).
 - [x] #142 Public replies are emailed, with a delivery line (EML-03, §1k). *Owner: in Resend, add the domain `mail.chatnow.help` for sending and add its DNS records before merge.*
 - [x] #143 At most 100 reply emails a day (§1k). *After #142.*
-- [ ] #144 Web form: send a request, confirm it by email, get a receipt (WEB-01, §1g, §1k). *After #141, #142.*
-- [ ] #145 Bot check and limits on the web form (WEB-01, §1k). *After #144.* *Owner: create a free Cloudflare account and a Turnstile widget for `chatnow.help`, and add its two keys in Vercel before merge.*
-- [ ] #146 "One more thing": a phone number after confirming (§1k, §1j). *After #144.*
-- [ ] #147 The Held list: read a held message, make a ticket of it, or delete it (EML-04, §1k). *After #144.*
-- [ ] #148 An email to the built-in address becomes a ticket (EML-01, §1k). *After #144.* *Owner: in Resend, switch on receiving for `mail.chatnow.help`, create the webhook for received and bounced emails, and add its signing secret in Vercel before merge.*
-- [ ] #149 A reply by email joins its ticket and reopens it (EML-02, §1e, §1k). *After #148.*
-- [ ] #150 Automatic replies, delivery failures, own and staff mail, and loops are held (EML-04, §1k). *After #147, #149.*
-- [ ] #151 A reply that couldn't be delivered reopens the ticket (EML-03, §1k). *After #148.* *Owner: in Resend, add `email.suppressed` to the webhook's events, beside `email.received` and `email.bounced`, before merge.*
-- [ ] #152 Change the subdomain (§1g, §1k). *After #140, #148.*
-- [ ] #153 Settings: the Email page (§1k). *After #140, #143, #144.*
-- [ ] #154 Emails to staff about a new ticket, a customer reply and a bounce (§1k). *After #149, #151.*
+- [x] #144 Web form: send a request, confirm it by email, get a receipt (WEB-01, §1g, §1k). *After #141, #142.*
+- [x] #145 Bot check and limits on the web form (WEB-01, §1k). *After #144.* *Owner: create a free Cloudflare account and a Turnstile widget for `chatnow.help`, and add its two keys in Vercel before merge.*
+- [x] #146 "One more thing": a phone number after confirming (§1k, §1j). *After #144.*
+- [x] #147 The Held list: read a held message, make a ticket of it, or delete it (EML-04, §1k). *After #144.*
+- [x] #148 An email to the built-in address becomes a ticket (EML-01, §1k). *After #144.* *Owner: in Resend, switch on receiving for `mail.chatnow.help`, create the webhook for received and bounced emails, and add its signing secret in Vercel before merge.*
+- [x] #149 A reply by email joins its ticket and reopens it (EML-02, §1e, §1k). *After #148.*
+- [x] #150 Automatic replies, delivery failures, own and staff mail, and loops are held (EML-04, §1k). *After #147, #149.*
+- [x] #151 A reply that couldn't be delivered reopens the ticket (EML-03, §1k). *After #148.* *Owner: in Resend, add `email.suppressed` to the webhook's events, beside `email.received` and `email.bounced`, before merge.*
+- [x] #152 Change the subdomain (§1g, §1k). *After #140, #148.*
+- [x] #153 Settings: the Email page (§1k). *After #140, #143, #144.*
+- [x] #154 Emails to staff about a new ticket, a customer reply and a bounce (§1k). *After #149, #151.*
 
 **3b: Make it yours**
 *Spec: issue #183. Tickets #184–#207, in the build order of baseline §1l. The screens and wording were decided in a design session on 26 Dec: `docs/DESIGN.md` "Release 3b screens", and baseline §1l "Design session for 3b's screens" and "Wording for part 3b".*
@@ -103,51 +103,51 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 
 - [x] #184 The app runs in London (§1l, §1m, ADR-0009).
 - **Logins in each workspace's data region** (§1m, ADR-0010). *Spec: issue #212. Tickets #213–#221, built now, while only test data exists. #213 to #220 merge in one batch; until the move (#220) has run on production, today's test workspaces can't be signed in to. Can start at once: #213, #214.*
-  - [ ] #213 The "Data region" menu follows the visitor's country, and the regions are one list (§1m).
-  - [ ] #214 A workspace's name and settings are stored in its own database (§1m).
-  - [ ] #215 Staff logins are stored in their workspace's database (§1m, ADR-0010). *After #214.*
-  - [ ] #216 Sign up again with the same email: unfinished sign-ups stand alone, and "You already have an account" goes (§1m). *After #215.*
-  - [ ] #217 "Forgot your subdomain?" names every helpdesk (§1m). *After #215.*
-  - [ ] #218 The workspace list is stored in the main database, in London (§1m, ADR-0010). *After #213, #216.* *Owner: create the main database's Neon project in London. In Vercel, for previews first and for production just before the batch merges, point `DATABASE_URL` at it and give Frankfurt's connection the name `EU_DATABASE_URL`. Give previews a branch of the new project. The PR's guide has each step.*
-  - [ ] #219 A region database in each data region: sign-ups, staff email lists and limits (§1m, ADR-0010). *After #217, #218.*
-  - [ ] #220 Move today's test logins into their workspaces' databases (§1m). *After #219.* *Owner: once the batch is on production, run the move following the PR's guide and check its counts.*
-  - [ ] #221 Remove the old accounts tables (§1m). *After #220, in the next batch.* *Owner: before merging it, confirm the move was run on production and the test workspaces open.*
-- [ ] #185 Suspend a customer and lift the suspension (§1e, §1k, §1l).
-- [ ] #186 What a suspended customer sends is held (EML-04, §1l). *After #185.*
-- [ ] #187 Mark as spam (§1k, §1l). *After #186.*
-- [ ] #188 Emails go out through Amazon SES, in the workspace's own region (EML-03, §1l, ADR-0008). *After #184.*
-- [ ] #189 Emails come in through Amazon SES, and spam and viruses are held (EML-01, EML-02, EML-04, §1l, ADR-0008). *After #188, #186.*
-- [ ] #190 A bounce from Amazon names the address that failed (EML-03, §1l). *After #189.* *Owner: in each region, switch on bounce notices to the app for the emails ChatNow sends (guide: `docs/runbooks/190-amazon-bounces.md`), then TC-190-02, both as part of #191.*
-- [ ] #191 Amazon works end to end on previews, tested with real emails; the live site stays on Resend until go-live (§1l, ADR-0008). *After #188, #189, #190.* *Owner: the rest of the Amazon setup, on this ticket's preview (guides: `docs/runbooks/188-amazon-email.md`, `docs/runbooks/189-amazon-receiving.md`, `docs/runbooks/190-amazon-bounces.md`), then TC-188-02, TC-189-02, TC-190-02 and TC-191-02. Once it is merged, set `MAIL_SERVICE` and `AMAZON_ACCOUNT_ID` for all of Preview. Leave `MAIL_SERVICE` out of Production.*
-- [ ] #250 What became of a reply's email: a mark by its time, its details, and toasts (EML-03, §1k). *After #191.* *Owner: update the Amazon stack in each region (guide: `docs/runbooks/190-amazon-bounces.md`, part 3), then TC-250-02. In Resend, add `email.delivered` to the webhook's events.*
-- [ ] #192 CCs: add and remove them in the reply box, and a reply goes to everyone (TKT-05, §1k, §1l). *After #191, #185, #250.*
-- [ ] #193 People copied in on an email become CCs, and a CC's reply joins the ticket (TKT-05, EML-01, EML-02, §1l). *After #192.*
-- [ ] #194 Change customer: keep the old customer as a CC (TKT-05, §1l). *After #192.*
-- [ ] #195 Attach files to an internal note or a new ticket, and open them on the ticket (TKT-04, §1h, §1k, §1l, ADR-0008). *After #191.* *Owner: on the two stores, add the rule that lets the app's pages upload to them, and give the access key the right to their files folder; then set `AMAZON_ACCOUNT_ID` for Production, so that files work on the live site too. Guide: `docs/runbooks/195-amazon-files.md`.*
-- [ ] #196 The Files sheet: every file on a ticket in one place (TKT-04, §1l). *After #195.*
-- [ ] #197 Files on a reply: the customer gets attachments, or links over 20 MB (TKT-04, EML-03, §1l). *After #195, #192.*
-- [ ] #198 Files on a customer's email are attached to their message (TKT-04, EML-01, EML-02, §1k, §1l). *After #195.*
-- [ ] #199 Files on the web form (WEB-01, TKT-04, §1l). *After #195, #198.*
-- [ ] #200 HEIC pictures become JPEG (TKT-04, §1l). *After #197, #198, #199.*
-- [ ] #201 Each workspace can store 1 GB of files (TKT-04, §1l). *After #197, #198, #199.*
-- [ ] #202 Ask for details: email a customer a link to add their phone number (§1k, §1l, §1j). *After #191, #185.*
-- [ ] #203 Support addresses: forward your own addresses in, and test them (EML-01, §1k, §1l). *After #191.*
-- [ ] #204 Google's confirmation code is shown in Settings (§1l). *After #203.*
-- [ ] #205 Your own domain: add it, see its 3 records and check them (§1k, §1l, ADR-0008). *After #203.* *Owner: give the access key the right to add, read and remove domains in SES, in both regions. Guide: `docs/runbooks/205-own-domains.md`.*
-- [ ] #206 Emails to customers come from your reply address (EML-03, §1k, §1l). *After #205, #202.* *Owner: let the access key send from businesses' own domains. Guide: `docs/runbooks/206-send-from-own-domains.md`.*
-- [ ] #207 A domain that stops being verified falls back, and comes back by itself (§1k, §1l). *After #206.*
+  - [x] #213 The "Data region" menu follows the visitor's country, and the regions are one list (§1m).
+  - [x] #214 A workspace's name and settings are stored in its own database (§1m).
+  - [x] #215 Staff logins are stored in their workspace's database (§1m, ADR-0010). *After #214.*
+  - [x] #216 Sign up again with the same email: unfinished sign-ups stand alone, and "You already have an account" goes (§1m). *After #215.*
+  - [x] #217 "Forgot your subdomain?" names every helpdesk (§1m). *After #215.*
+  - [x] #218 The workspace list is stored in the main database, in London (§1m, ADR-0010). *After #213, #216.* *Owner: create the main database's Neon project in London. In Vercel, for previews first and for production just before the batch merges, point `DATABASE_URL` at it and give Frankfurt's connection the name `EU_DATABASE_URL`. Give previews a branch of the new project. The PR's guide has each step.*
+  - [x] #219 A region database in each data region: sign-ups, staff email lists and limits (§1m, ADR-0010). *After #217, #218.*
+  - [x] #220 Move today's test logins into their workspaces' databases (§1m). *After #219.* *Owner: once the batch is on production, run the move following the PR's guide and check its counts.*
+  - [x] #221 Remove the old accounts tables (§1m). *After #220, in the next batch.* *Owner: before merging it, confirm the move was run on production and the test workspaces open.*
+- [x] #185 Suspend a customer and lift the suspension (§1e, §1k, §1l).
+- [x] #186 What a suspended customer sends is held (EML-04, §1l). *After #185.*
+- [x] #187 Mark as spam (§1k, §1l). *After #186.*
+- [x] #188 Emails go out through Amazon SES, in the workspace's own region (EML-03, §1l, ADR-0008). *After #184.*
+- [x] #189 Emails come in through Amazon SES, and spam and viruses are held (EML-01, EML-02, EML-04, §1l, ADR-0008). *After #188, #186.*
+- [x] #190 A bounce from Amazon names the address that failed (EML-03, §1l). *After #189.* *Owner: in each region, switch on bounce notices to the app for the emails ChatNow sends (guide: `docs/runbooks/190-amazon-bounces.md`), then TC-190-02, both as part of #191.*
+- [x] #191 Amazon works end to end on previews, tested with real emails; the live site stays on Resend until go-live (§1l, ADR-0008). *After #188, #189, #190.* *Owner: the rest of the Amazon setup, on this ticket's preview (guides: `docs/runbooks/188-amazon-email.md`, `docs/runbooks/189-amazon-receiving.md`, `docs/runbooks/190-amazon-bounces.md`), then TC-188-02, TC-189-02, TC-190-02 and TC-191-02. Once it is merged, set `MAIL_SERVICE` and `AMAZON_ACCOUNT_ID` for all of Preview. Leave `MAIL_SERVICE` out of Production.*
+- [x] #250 What became of a reply's email: a mark by its time, its details, and toasts (EML-03, §1k). *After #191.* *Owner: update the Amazon stack in each region (guide: `docs/runbooks/190-amazon-bounces.md`, part 3), then TC-250-02. In Resend, add `email.delivered` to the webhook's events.*
+- [x] #192 CCs: add and remove them in the reply box, and a reply goes to everyone (TKT-05, §1k, §1l). *After #191, #185, #250.*
+- [x] #193 People copied in on an email become CCs, and a CC's reply joins the ticket (TKT-05, EML-01, EML-02, §1l). *After #192.*
+- [x] #194 Change customer: keep the old customer as a CC (TKT-05, §1l). *After #192.*
+- [x] #195 Attach files to an internal note or a new ticket, and open them on the ticket (TKT-04, §1h, §1k, §1l, ADR-0008). *After #191.* *Owner: on the two stores, add the rule that lets the app's pages upload to them, and give the access key the right to their files folder; then set `AMAZON_ACCOUNT_ID` for Production, so that files work on the live site too. Guide: `docs/runbooks/195-amazon-files.md`.*
+- [x] #196 The Files sheet: every file on a ticket in one place (TKT-04, §1l). *After #195.*
+- [x] #197 Files on a reply: the customer gets attachments, or links over 20 MB (TKT-04, EML-03, §1l). *After #195, #192.*
+- [x] #198 Files on a customer's email are attached to their message (TKT-04, EML-01, EML-02, §1k, §1l). *After #195.*
+- [x] #199 Files on the web form (WEB-01, TKT-04, §1l). *After #195, #198.*
+- [x] #200 HEIC pictures become JPEG (TKT-04, §1l). *After #197, #198, #199.*
+- [x] #201 Each workspace can store 1 GB of files (TKT-04, §1l). *After #197, #198, #199.*
+- [x] #202 Ask for details: email a customer a link to add their phone number (§1k, §1l, §1j). *After #191, #185.*
+- [x] #203 Support addresses: forward your own addresses in, and test them (EML-01, §1k, §1l). *After #191.*
+- [x] #204 Google's confirmation code is shown in Settings (§1l). *After #203.*
+- [x] #205 Your own domain: add it, see its 3 records and check them (§1k, §1l, ADR-0008). *After #203.* *Owner: give the access key the right to add, read and remove domains in SES, in both regions. Guide: `docs/runbooks/205-own-domains.md`.*
+- [x] #206 Emails to customers come from your reply address (EML-03, §1k, §1l). *After #205, #202.* *Owner: let the access key send from businesses' own domains. Guide: `docs/runbooks/206-send-from-own-domains.md`.*
+- [x] #207 A domain that stops being verified falls back, and comes back by itself (§1k, §1l). *After #206.*
 
 **AWS setup**
 *Planned with the owner in #249 on 28 Dec: ADR-0014 and `docs/agents/aws.md`. Beside 3b, in any order the blockers allow. The rest is under Go-live.*
 
 - [ ] #283 Email and files in London and Frankfurt come from one template, with descriptions and tags (ADR-0014). *Owner: say yes to AWS's list of changes.*
 - [ ] #284 The app's access to Amazon, and a look-only role for Claude, come from a template (ADR-0014). *After #283.* *Owner: say yes to AWS's list of changes, and add the role to the CLI profile.*
-- [ ] #285 Amazon's account settings: email only from its own region, the lower price, and the locks (`email.md`, ADR-0014). *Owner: say yes before they are changed.*
+- [x] #285 Amazon's account settings: email only from its own region, the lower price, and the locks (`email.md`, ADR-0014). *Owner: say yes before they are changed.*
 - [ ] #286 AWS cost alerts: a $10 monthly budget, and tags in cost reports (ADR-0014). *After #283.* *Owner: say yes to AWS's list of changes, and confirm the alerts' email address.*
-- [ ] #304 Everything about emailing customers is in one place in the code; nothing changes for a user (EML-03). *Before #206 and #207, which change what it holds.*
-- [ ] #287 Count each workspace's emails, day by day (EML-01, EML-03, `email.md`).
+- [x] #304 Everything about emailing customers is in one place in the code; nothing changes for a user (EML-03). *Before #206 and #207, which change what it holds.*
+- [x] #287 Count each workspace's emails, day by day (EML-01, EML-03, `email.md`).
 - [ ] #292 A script shows each workspace's emails and files together (`email.md`, `files.md`). *After #287, #201.*
-- [ ] #306 Who has which subdomain is in one place in the code; nothing changes for a user. *Before Release 4's "Delete workspace", which adds to it.*
+- [x] #306 Who has which subdomain is in one place in the code; nothing changes for a user. *Before Release 4's "Delete workspace", which adds to it.*
 
 **3c: Customer portal**
 - [ ] Customer logins: sign up, sign in, forgot password, with separate customer and agent sign-in pages (baseline §1g, §1k, ADR-0007)

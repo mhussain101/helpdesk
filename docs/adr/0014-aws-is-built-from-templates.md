@@ -12,7 +12,7 @@ ones below, before anything was built.
 
 - **What we set up in AWS comes from CloudFormation templates in this repo**: one used in both London and Frankfurt, and
   others sent once for what has no region, such as the app's user. What was made by hand is moved in without being rebuilt.
-  An access key never goes in a template, nor does an email address, an account number or a webhook URL: the repository
+  An access key never goes in a template, nor does an email address (except ChatNow's own), an account number or a webhook URL: the repository
   is public. Three things stay outside: that key, what the app makes itself, such as a business's own domain (#205), and
   account settings that CloudFormation has no resource for. `docs/agents/aws.md` lists those settings.
 - **Claude sends a template, after the owner's yes to that change.** Claude has AWS list what would change, shows the list

@@ -18,14 +18,15 @@ import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { addCc } from "@/features/tickets/ccs";
 import { addMessage, createTicket } from "@/features/tickets/tickets";
 import { sendRequest } from "@/features/web-form/requests";
+import { storageUsed } from "@/features/files/storage-used";
 import { recordAgain, send } from "@/features/customer-email/customer-email";
 import { createAuth, type Auth } from "@/lib/auth";
 import type { IncomingEmail } from "@/lib/mailer";
 import { testDatabases, type TestDatabases } from "@/test/databases";
-import { testFiles } from "@/test/files";
+import { bytes, CONTENT, testFiles } from "@/test/files";
 import { testSender, type TestSender } from "@/test/customer-emails";
 import { makeWorkspace, verifiedOwner } from "@/test/workspaces";
-import { countEmails, monthlyEmails } from "./email-counts";
+import { countEmails, monthlyTotals } from "./email-counts";
 import { countStaffBounce, forgetOldStaffEmails } from "./staff-emails";
 
 let regionDbs: RegionDbs;
@@ -331,6 +332,8 @@ it("when counting fails, every email still goes and comes in, and the error is l
 });
 
 describe("a month's totals", () => {
+  const totalsOf = async (workspaceId: string, month = "2026-12") => (await monthlyTotals({ workspaces, servers }, month)).find((total) => total.workspaceId === workspaceId);
+
   it("are every workspace's own, by its ID, for that month alone", async () => {
     await countEmails(acme, "reply", 3, new Date("2026-11-30T23:00:00Z"));
     await countEmails(acme, "reply", 1, new Date("2026-12-01T00:00:00Z"));
@@ -339,19 +342,34 @@ describe("a month's totals", () => {
     await countEmails(acme, "received", 7, new Date("2026-12-05T00:00:00Z"));
     await countEmails(acme, "bounced", 1, new Date("2026-12-05T00:00:00Z"));
     await countEmails(acme, "reply", 9, new Date("2027-01-01T00:00:00Z"));
-    const totals = await monthlyEmails({ workspaces, servers }, "2026-12");
-    expect(totals.find(({ workspaceId }) => workspaceId === "w-acme")).toEqual({ workspaceId: "w-acme", region: "uk", sent: 4, received: 7, bounced: 1, kinds: { reply: 3, account: 1, received: 7, bounced: 1 } });
-    expect(totals.find(({ workspaceId }) => workspaceId === "w-bolt")).toEqual({ workspaceId: "w-bolt", region: "eu", sent: 0, received: 0, bounced: 0, kinds: {} });
+    expect(await totalsOf("w-acme")).toEqual({ workspaceId: "w-acme", region: "uk", sent: 4, received: 7, bounced: 1, kinds: { reply: 3, account: 1, received: 7, bounced: 1 }, fileBytes: 0 });
+    expect(await totalsOf("w-bolt")).toEqual({ workspaceId: "w-bolt", region: "eu", sent: 0, received: 0, bounced: 0, kinds: {}, fileBytes: 0 });
+  });
+
+  it("have the size of each workspace's files now, as Settings counts it, whichever month is asked for (#292)", async () => {
+    const lid = { name: "lid.jpg", type: "image/jpeg", content: bytes(CONTENT.jpg), inline: false };
+    await receive({ files: [lid] });
+    await receive({ files: [lid], verdict: "spam" });
+    // On a ticket and on a held message, in the UK; none in the EU.
+    expect(await totalsOf("w-acme")).toMatchObject({ region: "uk", fileBytes: 2 * CONTENT.jpg.length });
+    expect(await totalsOf("w-acme", "2020-01")).toMatchObject({ received: 0, fileBytes: await storageUsed(acme) });
+    expect(await totalsOf("w-bolt")).toMatchObject({ region: "eu", fileBytes: 0 });
+    // A deleted ticket's count until it can no longer be restored.
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    await acme.update(ticket).set({ deletedAt: new Date(thirtyDaysAgo.getTime() + 60_000) });
+    expect(await totalsOf("w-acme")).toMatchObject({ fileBytes: 2 * CONTENT.jpg.length });
+    await acme.update(ticket).set({ deletedAt: thirtyDaysAgo });
+    expect(await totalsOf("w-acme")).toMatchObject({ fileBytes: CONTENT.jpg.length });
   });
 
   it("a workspace whose database can't be read says so, and the others still show", async () => {
     const lost = { ...servers, eu: { ...servers.eu, open: (name: string) => Promise.reject(new Error(`No database ${name}`)) } };
-    const totals = await monthlyEmails({ workspaces, servers: lost }, "2026-12");
+    const totals = await monthlyTotals({ workspaces, servers: lost }, "2026-12");
     expect(totals.find(({ workspaceId }) => workspaceId === "w-bolt")).toEqual({ workspaceId: "w-bolt", region: "eu", error: expect.stringContaining(databaseNameFor("w-bolt")) });
-    expect(totals.find(({ workspaceId }) => workspaceId === "w-acme")).toMatchObject({ sent: 0 });
+    expect(totals.find(({ workspaceId }) => workspaceId === "w-acme")).toMatchObject({ sent: 0, fileBytes: 0 });
   });
 
   it.each(["2026", "2026-13", "2026-1", "December"])("refuses %s as a month", async (month) => {
-    await expect(monthlyEmails({ workspaces, servers }, month)).rejects.toThrow("2026-12");
+    await expect(monthlyTotals({ workspaces, servers }, month)).rejects.toThrow("2026-12");
   });
 });

@@ -1,6 +1,6 @@
 # Keep files in Amazon (#195)
 
-For the owner, once, **before merging #195**. About ten minutes. Why Amazon:
+Only part 3 is by hand. Why Amazon:
 [ADR 0008](../adr/0008-amazon-for-email-and-files.md).
 
 Files on tickets go in the two private stores that already keep incoming email, `chatnow-store-<account>-eu-west-2` in London and
@@ -8,42 +8,14 @@ Files on tickets go in the two private stores that already keep incoming email, 
 browser uploads a file straight to the store, into the folder `uploads`. When the message is saved, the app copies the file into the
 ticket's own folder, under `files`.
 
-## 1. The stores (in London, then in Frankfurt)
+## 1. The stores
 
-This lets the app's pages upload, and deletes an upload that nobody attached after a day.
-
-1. Open <https://console.aws.amazon.com/cloudformation/> and pick the region at the top right: Europe (London) first.
-2. Open the stack `chatnow-receiving` → Update → **Replace existing template** → Upload a template file:
-   [`189-amazon-receiving.yaml`](189-amazon-receiving.yaml), the one on #195's branch. Next.
-3. Under WebhookUrl, leave **Use existing value** ticked. Next, Next.
-4. On the last page, look at the changes. There must be only one: `Store`, "Modify", with Replacement "False". If there is anything
-   else, press Cancel and tell Claude what it lists. Otherwise Submit, and wait for `UPDATE_COMPLETE`.
-5. Do steps 2 to 4 again in Europe (Frankfurt).
+Done. [`aws/email-and-files.yaml`](../../aws/email-and-files.yaml) lets the app's pages upload, and deletes an upload that nobody attached after a day. To change
+it, see [the AWS guide](../agents/aws.md): Claude sends it, after your yes.
 
 ## 2. The access key's rights
 
-1. Open <https://console.aws.amazon.com/iam/> → Users → `chatnow-app` → Add permissions → Create inline policy → **JSON**.
-2. Paste this, with your 12 digits in place of each `ACCOUNT` (four times). Next.
-
-   ```json
-   {
-     "Version": "2012-10-17",
-     "Statement": [
-       {
-         "Effect": "Allow",
-         "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
-         "Resource": [
-           "arn:aws:s3:::chatnow-store-ACCOUNT-eu-west-2/uploads/*",
-           "arn:aws:s3:::chatnow-store-ACCOUNT-eu-west-2/files/*",
-           "arn:aws:s3:::chatnow-store-ACCOUNT-eu-central-1/uploads/*",
-           "arn:aws:s3:::chatnow-store-ACCOUNT-eu-central-1/files/*"
-         ]
-       }
-     ]
-   }
-   ```
-
-3. Policy name `chatnow-files`. Create policy. It gives no right to the raw emails, nor to list what is in a store.
+Done, by the policy `chatnow-app-files` in [`aws/access.yaml`](../../aws/access.yaml). It gives no right to the raw emails, nor to list what is in a store.
 
 ## 3. Vercel
 
@@ -57,5 +29,6 @@ Then follow TC-195-02 on the preview.
 ## If a file can't be uploaded
 
 - **"… couldn't be uploaded. Try again."**, and Vercel's log says that the settings must all be set: part 3.
-- The log says "has no such file, or the access key has no right to it": part 2. Check the 12 digits and both regions.
+- The log says "has no such file, or the access key has no right to it": the policy
+  `chatnow-app-files` isn't on the user `chatnow-app`, or the file is gone.
 - Nothing in the log: the browser was stopped before the store. Part 1, in that workspace's region.

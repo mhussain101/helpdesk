@@ -17,7 +17,7 @@ import { regionOf } from "./regions";
 
 /**
  * On every domain the app registers (docs/agents/aws.md, ADR-0014), and never the business's name. The access key may only change a
- * domain that has this Purpose (docs/runbooks/205-own-domains.md), and so the app only takes over one that has it: our own mail domains don't.
+ * domain that has this Purpose (aws/access.yaml), and so the app only takes over one that has it: our own mail domains don't.
  */
 const TAGS = { Project: "ChatNow", Environment: "shared", Purpose: "An own domain that a business added in ChatNow" };
 

@@ -22,6 +22,8 @@ const paths: [reason: string, path: RegExp][] = [
   ["Dependencies", /^\.npmrc$/],
   ["Money", /^src\/.*(billing|payment|pricing|checkout|invoice|subscription|stripe)/],
   ["CI and automation", /^\.github\/|^scripts\/|^\.claude\/|^(playwright|vitest|eslint)\.config\.|^(tsconfig|vercel)\.json$/],
+  // The templates that AWS is built from (docs/adr/0014-aws-is-built-from-templates.md).
+  ["What we set up in AWS", /^aws\//],
   // How the app is built and served, which Node runs everything, and what stays out of the repository.
   ["CI and automation", /^(next|drizzle[^/]*)\.config\.|^\.(nvmrc|gitignore)$|^\.env(?!\.example$)/],
   // What every test runs on, and the check that a migration is safe.
