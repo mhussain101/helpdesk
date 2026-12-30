@@ -1,5 +1,8 @@
 # Manual test scripts
 
+These still say what each Playwright test checks. For testing Releases 0 to 3b by hand, the sheet's "Run – …" tabs replace them
+([how](../agents/test-pack-prompt.md)).
+
 One file per issue, `<NNN>-<slug>.md` (e.g. `010-forgot-password.md`), with one case per scenario.
 Each case has an ID `TC-<issue>-<nn>`. Release 0 had no issue, so its cases are `TC-0-nn`.
 
