@@ -6,7 +6,7 @@ Description: >-
 # Claude sends this after the owner's yes to AWS's list of changes: docs/agents/aws.md. The app's access key isn't here and never will be. It was made by
 # hand, and Vercel has it.
 # A policy takes no tags from a template, so its description says what it is for. A description can't be changed later: changing one makes AWS replace the
-# policy, which needs a new name too.
+# policy, which needs a new name too. Each thing the app does has a policy of its own, as Amazon allows a user only 2,048 characters of policies inside it.
 
 Resources:
   App:
@@ -156,7 +156,7 @@ Resources:
               - !Sub arn:aws:ses:eu-west-2:${AWS::AccountId}:configuration-set/chatnow
               - !Sub arn:aws:ses:eu-central-1:${AWS::AccountId}:configuration-set/chatnow
 
-  # For Claude. Anyone in this account who has the right to take on roles can use it: the owner has, the app hasn't.
+  # For Claude. Anyone in this account can use it who has the right to take on roles. No policy above gives the app that right.
   LookOnly:
     Type: AWS::IAM::Role
     Properties:
@@ -221,19 +221,22 @@ Resources:
               - cloudformation:CreateChangeSet
               - cloudformation:DeleteChangeSet
             Resource: !Sub arn:aws:cloudformation:*:${AWS::AccountId}:stack/chatnow-*
-          # Customers' files, emails and addresses. And the address Amazon calls, as it holds Vercel's secret.
+          # Customers' files, emails and addresses. And the address Amazon calls, as it holds Vercel's secret: the account's activity log shows it too.
           - Sid: NothingPrivate
             Effect: Deny
             Action:
+              - cloudtrail:LookupEvents
               - s3:GetObject*
               - s3:ListBucket*
               - ses:GetArchiveMessage*
               - ses:GetArchiveSearchResults
               - ses:GetContact
               - ses:GetExportJob
+              - ses:GetMemberOfAddressList
               - ses:GetMessageInsights
               - ses:GetSuppressedDestination
               - ses:ListContacts
+              - ses:ListMembersOfAddressList
               - ses:ListSuppressedDestinations
               - sns:GetSubscriptionAttributes
               - sns:ListSubscriptions*

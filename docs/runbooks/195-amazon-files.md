@@ -1,6 +1,6 @@
 # Keep files in Amazon (#195)
 
-For the owner, once, **before merging #195**. About ten minutes. Why Amazon:
+Only part 3 is by hand. Why Amazon:
 [ADR 0008](../adr/0008-amazon-for-email-and-files.md).
 
 Files on tickets go in the two private stores that already keep incoming email, `chatnow-store-<account>-eu-west-2` in London and

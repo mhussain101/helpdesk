@@ -17,7 +17,7 @@ Built by one founder, shipped one vertical slice at a time.
 | Writing test scripts | `docs/test-scripts/README.md` |
 | Issues, labels, the board | `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md` |
 | Product words | `CONTEXT.md` |
-| Any AWS task or question | `docs/agents/aws.md` first (London and Frankfurt; CLI profile `helpdesk`). This project's rules win |
+| Any AWS task or question | `docs/agents/aws.md` first (London and Frankfurt; CLI profile `helpdesk-look`; `helpdesk` only for what the owner has just approved). This project's rules win |
 
 Stack: Next.js 16 App Router, TypeScript, Tailwind 4, Drizzle on Postgres, Better Auth, Vitest, Playwright; Vercel and
 Neon. Pages in `src/app` stay thin; a feature's logic, server actions and tests sit together in `src/features/<area>/`.

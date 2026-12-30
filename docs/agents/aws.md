@@ -11,7 +11,8 @@
   3. Show the owner the list in chat, in plain words. Say what would be replaced or deleted, and whether email or files
      stop meanwhile.
   4. Run it only after their yes to that list, with the profile `helpdesk`, in both Regions if the template is for both. If the list has changed
-     since, ask again. Lock a new stack against deletion when you make it (`--enable-termination-protection`).
+     since, ask again. Lock a new stack against deletion as soon as it is made
+     (`aws cloudformation update-termination-protection --enable-termination-protection --stack-name <name>`).
   5. Check that email and files still work, and say in the PR that it was sent.
 
   The templates are in `aws/`, each named for what it makes. `scripts/aws/templates.test.mts` checks their tags, and that they hold nothing private. A PR that
@@ -25,7 +26,8 @@
   In a Region that has none yet, make the stack from the template, then make its rule set the active one (below) and put the domains' DNS records in.
 
   AWS's own check that a stack is still as its template says ("drift detection") can't see the store's policy, the bounce topic's policy or the subscriptions.
-  Read those back yourself, but never a subscription's `Endpoint`, which holds a secret.
+  Read the policies back yourself. For the subscriptions, `aws sns get-topic-attributes` says how many are confirmed. Never read a subscription's `Endpoint`,
+  which holds a secret.
 - **AWS's access checker** looks in both Regions, at no charge, for anything that someone outside the account can open. It emails nobody: read what it
   found at each change of AWS, and tell the owner of anything new (`aws accessanalyzer list-analyzers`, then
   `aws accessanalyzer list-findings-v2 --analyzer-arn <arn>`). There should be nothing.
@@ -62,8 +64,13 @@
 
   | Profile | What it is | Use it for |
   | --- | --- | --- |
-  | `helpdesk-look` | The role `chatnow-look-only`. It reads settings and costs, and makes and discards lists of changes for stacks named `chatnow-…`. It can't run a list, change anything, open or list stored files and emails, see who bounced, or see the address Amazon calls | Everything, unless a step needs more |
+  | `helpdesk-look` | The role `chatnow-look-only`. It reads settings and costs, and makes and discards lists of changes for stacks named `chatnow-…`. It can't run a list, change anything, open or list stored files and emails, see who bounced, or see the address Amazon calls (so not the account's activity log either, which shows it) | Everything, unless a step needs more |
   | `helpdesk` | The owner's own access, which can do anything | Only what the owner has just said yes to, and nothing else with it |
+
+  Commands on this page that name no profile are for `helpdesk-look`. The AWS MCP server's tools use whatever access it was given, so don't use them on the account:
+  only for AWS's documentation.
+
+  Never have AWS list a change from a template that doesn't hide `WebhookUrl` (`NoEcho`): the list would show the address.
 
   If `helpdesk-look` is refused something, don't try it with `helpdesk`: say what was refused and ask. On a new Mac, once `helpdesk` works, the owner runs these
   three:

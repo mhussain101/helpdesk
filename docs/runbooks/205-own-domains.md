@@ -12,7 +12,8 @@ tag, and change or delete only those. It can never touch `chatnow.help` or our t
 
 ## If a domain can't be added, checked or removed
 
-Vercel's log has a line that starts "Own domain not", with Amazon's reason.
+Settings says "We couldn't add the domain. Try again in a moment.", or the same with "check" or "remove". Vercel's log has a line that starts "Own domain not", with
+Amazon's reason.
 
 - **AccessDenied**: the policy isn't on the user `chatnow-app`, or its Purpose isn't the one that `src/lib/amazon-domains.ts` gives a domain.
 - **"Amazon has that domain already, and not as a business's own."**: someone added that domain in Amazon's console by hand. Delete it

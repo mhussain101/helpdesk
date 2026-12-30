@@ -71,6 +71,10 @@ describe("email-and-files.yaml", () => {
     expect(text.split("\n").map((each) => each.trim())).toContain(line);
   });
 
+  it("hides the address that Amazon calls, as it holds a secret", () => {
+    expect(text).toMatch(/^  WebhookUrl:\n(?:    .+\n)*    NoEcho: true$/m);
+  });
+
   it("keeps the email domains and the store if they leave the template or the stack is deleted", () => {
     const kept = resourcesOf(text).filter(({ type }) => ["AWS::SES::EmailIdentity", "AWS::S3::Bucket"].includes(type));
     expect(kept.map(({ id }) => id).sort()).toEqual(["AccountsDomain", "MailDomain", "Store"]);
@@ -86,9 +90,12 @@ describe("access.yaml", () => {
   const blockOf = (name: string) => resources.find(({ id }) => id === name)!.block;
   /** A policy's statements, by name: whether each allows or refuses, and what. */
   const statementsOf = (name: string) =>
-    Object.fromEntries(blockOf(name).split(/^ +- Sid: /m).slice(1).map((text) => {
-      const actions = text.match(/^( +)Action:(?: (\S+))?\n((?:\1  - .+\n)*)/m)!;
-      return [text.match(/^\w+/)![0], { effect: text.match(/Effect: (\w+)/)![1], actions: actions[2] ? [actions[2]] : actions[3].trim().split(/\s*- /).filter(Boolean) }];
+    Object.fromEntries(blockOf(name).split(/^ +- Sid: /m).slice(1).map((statement) => {
+      const sid = statement.match(/^\w+/)![0];
+      const effect = statement.match(/Effect: (\w+)/)![1];
+      const one = statement.match(/^ +Action: (\S+)$/m)?.[1];
+      const list = statement.match(/^( +)Action:\n((?:\1  - .+\n)+)/m)?.[2] ?? "";
+      return [sid, { effect, actions: one ? [one] : [...list.matchAll(/- (\S+)/g)].map(([, action]) => action) }];
     }));
 
   it("names the user whose access key the app has, and keeps it if it leaves the template", () => {
@@ -112,12 +119,14 @@ describe("access.yaml", () => {
     expect(allowed.length).toBeGreaterThan(5);
     expect(allowed.filter((action) => !/^[\w-]+:(Get|List|Describe|View|Detect|Validate)\w*\*?$/.test(action)).sort())
       .toEqual(["cloudformation:CreateChangeSet", "cloudformation:DeleteChangeSet"]);
+    expect(blockOf("LookOnly").match(/^ +ManagedPolicyArns:\n((?: +[-#] .+\n)+)/m)![1].match(/- .+/g))
+      .toEqual(["- arn:aws:iam::aws:policy/SecurityAudit", "- !Ref LookOnlyRights"]);
   });
 
   it("refuses the look-only role customers' files, emails and addresses, and the addresses Amazon calls", () => {
     expect(statementsOf("LookOnlyRights").NothingPrivate).toEqual({
       effect: "Deny",
-      actions: expect.arrayContaining(["s3:GetObject*", "s3:ListBucket*", "ses:ListSuppressedDestinations", "ses:GetSuppressedDestination", "sns:GetSubscriptionAttributes", "sns:ListSubscriptions*"]),
+      actions: expect.arrayContaining(["cloudtrail:LookupEvents", "s3:GetObject*", "s3:ListBucket*", "ses:ListSuppressedDestinations", "ses:GetSuppressedDestination", "sns:GetSubscriptionAttributes", "sns:ListSubscriptions*"]),
     });
   });
 });
