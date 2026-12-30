@@ -143,6 +143,24 @@ describe("signUpOwner", () => {
     });
     expect(await db.select().from(unfinishedSignUp)).toHaveLength(0);
   });
+
+  it("accepts an email address copied with a space before or after it", async () => {
+    expect(await signUpOwner({ regionDbs, main, mailer }, { ...valid, email: " Priya@Example.com " })).toMatchObject({ ok: true, email: "priya@example.com" });
+  });
+
+  it("asks for a workspace name of at least 3 characters (#343)", async () => {
+    const named = (workspaceName: string) => signUpOwner({ regionDbs, main, mailer }, { ...valid, workspaceName });
+    for (const tooShort of ["A", " Ab "]) {
+      expect(await named(tooShort)).toEqual({ ok: false, fieldErrors: { workspaceName: "Use at least 3 characters" } });
+    }
+    expect(await named("Abc")).toMatchObject({ ok: true });
+  });
+
+  it("allows a password of 128 characters, and says so in plain words when it is longer", async () => {
+    const withPassword = (password: string) => signUpOwner({ regionDbs, main, mailer }, { ...valid, password });
+    expect(await withPassword("a1".repeat(64) + "b")).toEqual({ ok: false, fieldErrors: { password: "Use 128 characters or fewer" } });
+    expect(await withPassword("a1".repeat(64))).toMatchObject({ ok: true });
+  });
 });
 
 describe("an email that already has a sign-up or a workspace (#216)", () => {

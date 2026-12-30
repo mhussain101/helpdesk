@@ -7,6 +7,8 @@ import { Field } from "./fields";
 /**
  * A new-password box with the password rules listed under it (#9). From the first key an unmet rule shows a red X
  * and red text, a met one a green tick (#49, baseline §1c); screen readers hear "(done)" / "(not yet)".
+ * error: the last submit's, which goes once the password is changed. answer: the state that submit gave, a new object each
+ * time, which tells its refusal from the one before.
  * name, and id if it needs to differ: for a page with another field called "password".
  */
 export function PasswordField({
@@ -14,6 +16,7 @@ export function PasswordField({
   name = "password",
   id = name,
   error,
+  answer,
   hint,
   disabled,
 }: {
@@ -21,10 +24,12 @@ export function PasswordField({
   name?: string;
   id?: string;
   error?: string;
+  answer: object | null;
   hint?: string;
   disabled?: boolean;
 }) {
   const [password, setPassword] = useState("");
+  const [changedSince, setChangedSince] = useState<unknown>();
   const rulesId = `${id}-rules`;
   return (
     <div className="flex flex-col gap-1.5">
@@ -37,8 +42,11 @@ export function PasswordField({
         required
         disabled={disabled}
         value={password}
-        onChange={(event) => setPassword(event.target.value)}
-        error={error}
+        onChange={(event) => {
+          setPassword(event.target.value);
+          setChangedSince(answer);
+        }}
+        error={changedSince === answer ? undefined : error}
         hint={hint}
         aria-describedby={rulesId}
       />

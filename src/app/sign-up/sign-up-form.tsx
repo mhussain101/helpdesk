@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Field, SelectField } from "@/components/fields";
 import { Card, SubmitButton } from "@/components/ui";
 import { EmailField } from "@/components/email-field";
@@ -48,10 +48,9 @@ export function SignUpForm({
   const [chosenRegion, setDataRegion] = useState(state.values.dataRegion || null);
   const dataRegion = chosenRegion ?? suggestedRegion ?? "";
 
-  // Taken on submit (someone else got it first): send the owner straight to the field.
-  useEffect(() => {
-    if (state.fieldErrors.workspaceAddress) document.getElementById("workspaceAddress")?.focus();
-  }, [state]);
+  // Refused on submit: straight to the first bad field (D61, D62).
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), [state]);
 
   // Submitting through startTransition, not the form's own action, so nothing typed is cleared on a refusal.
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -62,9 +61,9 @@ export function SignUpForm({
 
   return (
     <Card>
-      <form action={formAction} onSubmit={submit} className="flex flex-col gap-4.5" noValidate>
+      <form ref={form} action={formAction} onSubmit={submit} className="flex flex-col gap-4.5" noValidate>
         <EmailField label="Work email" defaultValue={state.values.email} error={e.email} />
-        <PasswordField label="Password" error={e.password} />
+        <PasswordField label="Password" error={e.password} answer={state} />
         <Field
           label="Workspace name"
           name="workspaceName"
@@ -76,7 +75,7 @@ export function SignUpForm({
             setWorkspaceName(event.target.value);
             if (!addressEdited) setAddress(suggestAddress(event.target.value));
           }}
-          error={e.workspaceName}
+          error={workspaceName === state.values.workspaceName ? e.workspaceName : undefined}
         />
         <SubdomainField
           label="Subdomain"

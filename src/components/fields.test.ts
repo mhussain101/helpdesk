@@ -34,7 +34,7 @@ const fields: [name: string, tag: string, field: (shared: Shared) => ReactElemen
   ["CheckboxField", "input", draw(CheckboxField, { label: "Checkbox", name: "tick" })],
   ["Switch", "input", draw(Switch, { label: "Switch", name: "switch", checked: true, onChange: nothing })],
   ["EmailField", "input", draw(EmailField, { label: "Email", defaultValue: "" })],
-  ["PasswordField", "input", draw(PasswordField, { label: "New password" })],
+  ["PasswordField", "input", draw(PasswordField, { label: "New password", answer: null })],
   [
     "SubdomainField",
     "input",
@@ -92,7 +92,7 @@ describe.each(fields)("%s", (name, tag, field) => {
 describe("the new password field", () => {
   it("keeps its rule list linked, beside its help or its error", () => {
     for (const message of [{ hint: "Some help" }, { error: "Some error" }]) {
-      const texts = described(html(createElement(PasswordField, { label: "New password", id: "one", ...message })), "input");
+      const texts = described(html(createElement(PasswordField, { label: "New password", id: "one", answer: null, ...message })), "input");
       expect(texts).toHaveLength(2);
       expect(texts[0]).toContain("At least 10 characters");
     }

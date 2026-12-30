@@ -60,6 +60,8 @@ export const user = pgTable("user", {
   // Lockout (#11): wrong passwords in a row, and when a lock ends. Kept by features/auth/lockout.
   failedSignIns: integer("failed_sign_ins").notNull().default(0),
   lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  /** When their last password reset email went, for the minute between two (#343). Kept by features/auth/password-reset. */
+  resetEmailSentAt: timestamp("reset_email_sent_at", { withTimezone: true }),
   // Onboarding (#77, baseline §1e): asked after verifying, kept by features/onboarding. name above becomes
   // "<first name> <surname>" once given. phone: one international form, e.g. +442079460000, or none.
   // phoneAnswered: the phone step was answered or skipped. onboardedAt: the last step was done; until then the

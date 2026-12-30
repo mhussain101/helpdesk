@@ -8,7 +8,7 @@ subdomain" beside the subdomain opens a dialog (#152). A new name also changes a
 themselves ("Acme Support"), so "Save changes" asks first (#153).
 The new name shows at once in the avatar menu. Under 1024 px one pane shows at a time: the menu, then the page.
 
-The integration tests cover the name's rules (2 to 60 characters, trimmed), the timezone's, that a save changes
+The integration tests cover the name's rules (3 to 60 characters, trimmed), the timezone's, that a save changes
 nothing when either field is wrong, when it asks about the sender name, that it never touches another workspace, and that a staff member who isn't the
 owner can neither see nor save the settings. That last one can't be tried by hand until a workspace can have a second
 staff member (Release 4).
@@ -35,7 +35,7 @@ Steps:
 Expected: Step 1 opens a page with the cog highlighted; a menu with "Back to inbox", the title "Settings",
 Workspace (highlighted) and Email; and the Workspace page beside it, with no tickets on screen. Step 2 shows
 qa-r{N}-tc14001.chatnow.help, with a "Change subdomain" button beside it, and the data region chosen at sign-up, with
-"Can't be changed" under it; neither box can be typed in. Step 3 shows "Enter your workspace name" under Workspace name, puts the cursor in it, and keeps the x and
+"Can't be changed" under it; neither box can be typed in. Step 3 shows "Use at least 3 characters" under Workspace name, puts the cursor in it, and keeps the x and
 the timezone you chose. Step 4 shows "Use 60 characters or fewer" and keeps what you typed. Step 5 opens "Change the
 sender name too?" with "The name customers see on your emails will also change, from qa-r{N}-tc14001 Support to qa-r{N}
 Renamed Support."; Cancel shuts it, keeps what you typed and doesn't say "Changes saved". Step 6 shows "Changes

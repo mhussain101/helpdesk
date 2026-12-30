@@ -484,6 +484,52 @@ test("sign-up lists the password rule, ticks it once met, and refuses a short or
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
 });
 
+test("a refused sign-up puts the cursor in the first bad field, and each message goes once its field is changed", { tag: "@TC-343-01" }, async ({ page }) => {
+  const email = `refused-${Date.now()}@example.com`;
+  await page.goto("/sign-up");
+  const create = page.getByRole("button", { name: "Create workspace" });
+  const field = { email: page.getByLabel("Work email"), password: page.getByLabel("Password"), name: page.getByLabel("Workspace name"), subdomain: page.getByLabel("Subdomain") };
+  const message = { email: page.locator("#email-error"), password: page.locator("#password-error"), name: page.locator("#workspaceName-error"), subdomain: page.locator("#workspaceAddress-error") };
+
+  // Empty: every field says what it needs, and the cursor is in the first.
+  await create.click();
+  await expect(message.email).toHaveText("Enter a valid email address");
+  await expect(message.password).toHaveText("Use at least 10 characters");
+  await expect(message.name).toHaveText("Enter your workspace name");
+  await expect(message.subdomain).toHaveText("Use at least 3 characters");
+  await expect(field.email).toBeFocused();
+
+  // Each message goes as its field is filled in, without pressing the button. The address was copied with a space after it.
+  await field.email.fill(`${email} `);
+  await expect(message.email).toHaveCount(0);
+  await field.password.fill("short");
+  await expect(message.password).toHaveCount(0);
+  await field.name.fill("Ab");
+  await expect(message.name).toHaveCount(0);
+  await field.subdomain.fill(`qa-refused-${Date.now()}`);
+  await expect(message.subdomain).toHaveCount(0);
+  await page.getByLabel("Data region").selectOption("eu");
+
+  // The first bad field is now the password: the same message comes back.
+  await create.click();
+  await expect(message.password).toHaveText("Use at least 10 characters");
+  await expect(message.email).toHaveCount(0);
+  await expect(message.name).toHaveText("Use at least 3 characters");
+  await expect(field.password).toBeFocused();
+
+  await field.password.fill("x".repeat(129));
+  await field.name.fill("Abc");
+  await create.click();
+  await expect(message.password).toHaveText("Use 128 characters or fewer");
+  await expect(message.name).toHaveCount(0);
+  await expect(field.password).toBeFocused();
+
+  await field.password.fill(password);
+  await create.click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await expect(shown(page, email)).toBeVisible();
+});
+
 test("the sign-up page, and no other, warns that this is a demo environment", { tag: "@TC-40-01" }, async ({ page }) => {
   const notice = page.getByRole("note").filter({ hasText: "Demo environment, do not enter real customer data" });
 

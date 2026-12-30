@@ -4,6 +4,7 @@ import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { hold, isFree, letGo } from "@/db/workspace-list";
 import { createLeakedPasswords, type LeakedPasswords } from "@/lib/leaked-passwords";
 import { isRegion } from "@/lib/regions";
+import { loginEmail } from "./login-email";
 import { leakedPasswordError, newPassword } from "./password-rule";
 import type { Mailer } from "@/lib/mailer";
 import { makeSignUp, rememberBrowser, sendVerificationEmail } from "./unfinished-sign-ups";
@@ -14,12 +15,13 @@ import { TIMEZONE_INVALID, isTimezone, placeTimezone } from "./timezone";
 const DATA_REGION_INVALID = "Choose a data region from the list";
 
 export const signUpInput = z.object({
-  email: z.email({ error: "Enter a valid email address" }).trim().toLowerCase(),
+  email: loginEmail,
   password: newPassword,
   workspaceName: z
     .string()
     .trim()
-    .min(2, { error: "Enter your workspace name" })
+    .min(1, { error: "Enter your workspace name" })
+    .min(3, { error: "Use at least 3 characters" })
     .max(60, { error: "Use 60 characters or fewer" }),
   workspaceAddress: z
     .string()

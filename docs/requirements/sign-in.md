@@ -19,15 +19,17 @@ from and what it replaced: `docs/requirements/archive/`.
 - A long subdomain is cut off before ".chatnow.help", never under it, and written out in full below the field. An
   "Available" (green) or "Taken" (red) pill sits on the label row; when taken, the field error shows too. Every pill and
   badge has a 1 px outline in its text colour. [§1c]
+- **Workspace name**: 3 to 60 characters, trimmed, on sign-up and in Settings: "Enter your workspace name" when empty, "Use at
+  least 3 characters", "Use 60 characters or fewer" (owner, 30 Dec 2026, #343).
 - A workspace is at `<subdomain>.chatnow.help`, with **no `www.`** (D81). [§3 Slice 1]
 - **Timezone** is asked on sign-up (D74), the browser's timezone pre-selected. [§1a]
-- **Password**: at least 10 characters, no character-type rules, refused if in Have I Been Pwned's leaked-password list
+- **Password**: at least 10 characters and at most 128, no character-type rules, refused if in Have I Been Pwned's leaked-password list
   ("This password has appeared in a data breach. Choose a different password"), checked before anything reveals whether
   the email has an account. Only a 5-character hash prefix leaves the server. The sign-up and reset pages list the
   length rule and tick it as it is met; the breach check is not listed as a rule (owner, 20 Dec). [§1a]
 - **Password rule list**: from the first key, a red X and red text until met, then a green tick. This list is live
   guidance, not a field error, so the "errors appear on submit" rule (D61, D62) doesn't apply to it. [§1c]
-- Email checks: format check ("Enter a valid email address") and a suggestion for typos after the @ only ("Did you mean
+- Email checks: format check, spaces around it left out ("Enter a valid email address") and a suggestion for typos after the @ only ("Did you mean
   gmail.com?"), never for the part before it. A mailbox-verification service is V1, not MVP (D67, D68). [§3 Slice 1]
 - **Email typo suggestion** (D67), after the @ only, on the sign-up and change-email pages, for these providers:
   gmail.com, googlemail.com, outlook.com, hotmail.com, hotmail.co.uk, live.com, yahoo.com, yahoo.co.uk, icloud.com,
@@ -133,6 +135,8 @@ from and what it replaced: `docs/requirements/archive/`.
 - **Two-factor**: not before Release 4. [§1a]
 - Password reset link: 60 minutes, single use (PRD IAM-01). The audit actor of a reset is the person who requested it
   (D29). [§3 Slice 1]
+- Asking for a new reset link cancels that login's earlier ones. One login is emailed at most one a minute; within the minute the
+  answer is the same, nothing is sent and the link already sent goes on working (owner, 30 Dec 2026, #343).
 
 ## Limits per IP address
 

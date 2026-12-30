@@ -2,7 +2,7 @@
 Release: R1 · Requirements: IAM-01
 
 "Forgot password?" on sign-in emails a link that works once, for 60 minutes (the integration tests cover the
-expiry). It always answers the same way, whether or not the email has an account. A reset signs out the person's
+expiry), until a newer one is sent, at most once a minute (#343). It always answers the same way, whether or not the email has an account. A reset signs out the person's
 other browsers and signs them in.
 
 ## TC-10-01 — A forgotten password can be reset by email, which signs out other browsers and opens the inbox
@@ -23,8 +23,8 @@ Steps:
 
 Expected: Step 1 shows "Forgot password". Step 2 shows "If an account exists for that email, we've sent a link.".
 Step 4 says "Use at least 10 characters". Step 5 opens the inbox with the workspace name.
-Step 6 opens the sign-in page: the earlier sign-in has ended. Step 7 says "This link has expired or has already been
-used." with a "Send a new link" link to the Forgot password page.
+Step 6 opens the sign-in page: the earlier sign-in has ended. Step 7 says "This link has expired, has already been used,
+or a newer one was sent." with a "Send a new link" link to the Forgot password page.
 
 ## TC-10-02 — The reset email reaches a real inbox, and an address with no account gets the same answer
 Type: Manual only

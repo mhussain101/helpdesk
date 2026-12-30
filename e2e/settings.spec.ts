@@ -158,7 +158,7 @@ test("the owner changes the workspace's name and timezone in Settings, and the a
   await timezone.selectOption("Asia/Tokyo");
   await name.fill(" x ");
   await save.click();
-  await expect(page.getByText("Enter your workspace name")).toBeVisible();
+  await expect(page.getByText("Use at least 3 characters")).toBeVisible();
   await expect(name).toBeFocused();
   await expect(name).toHaveValue(" x ");
   await expect(timezone).toHaveValue("Asia/Tokyo");

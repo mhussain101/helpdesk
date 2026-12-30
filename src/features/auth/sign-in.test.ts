@@ -230,7 +230,7 @@ describe("at an unfinished sign-up's subdomain (#215)", () => {
     const before = (await readCapturedEmails(emailDir)).length;
     for (let i = 0; i < 6; i++) expect(await at(wrong)).toEqual({ ok: false, error: "wrong" });
     // No workspace is open there, so there are no staff logins to reset.
-    expect(await requestPasswordReset({ auth: null }, { email })).toMatchObject({ ok: true });
+    expect(await requestPasswordReset({ workspace: null }, { email })).toMatchObject({ ok: true });
     expect(await readCapturedEmails(emailDir)).toHaveLength(before);
     expect(await at(password)).toMatchObject({ ok: true, verified: false });
   });
