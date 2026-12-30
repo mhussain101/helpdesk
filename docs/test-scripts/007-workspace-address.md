@@ -28,17 +28,3 @@ leaves the subdomain as typed. Step 5 shows "That subdomain is taken" under the 
 cursor in the field, and the email, password and workspace name still filled
 in. Step 6 shows "… is available", then the holding page, and the inbox's avatar menu shows qa-r{N}-tc701-2.chatnow.help.
 Nowhere does the page say "workspace address".
-
-## TC-7-02 — Every rule has its own message
-Type: Manual only
-
-Preconditions: The sign-up page on the preview.
-
-Steps:
-1. Type each of these as the subdomain: "ab", 31 letters, "-acme", "acme-", "admin", "www", "staging",
-   and the subdomain of a workspace that already exists.
-
-Expected: In order: "Use at least 3 characters", "Use 30 characters or fewer", "Don't start or end with a hyphen"
-(twice), "That subdomain is reserved" (three times), "That subdomain is taken" (with the red "Taken" pill; the other messages
-have no pill). A screen reader (VoiceOver) reads each
-message out as it changes.

@@ -19,7 +19,7 @@ export function originOf(id: string): Origin {
   return { pr, mergedOn: pr ? first.slice(0, 10) : "" };
 }
 
-/** Every case's ID in the scripts, e.g. "TC-10-01". */
+/** Every case's ID in the scripts, e.g. "TC-10-01" or an area's "TC-101". */
 export function caseIds(scripts: { text: string }[]): string[] {
-  return scripts.flatMap(({ text }) => [...text.matchAll(/^## (TC-\d+-\d+) —/gm)].map((m) => m[1]));
+  return scripts.flatMap(({ text }) => [...text.matchAll(/^## (TC-\d+(?:-\d+)?) —/gm)].map((m) => m[1]));
 }

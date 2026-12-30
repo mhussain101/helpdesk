@@ -94,7 +94,7 @@ in the Google Sheet.
 Sheet: [Helpdesk — test scripts & results](https://docs.google.com/spreadsheets/d/1Za-eDXhuwm02oghfJMzKMmDlW62F6yDaNFHctKKK7po/edit).
 
 1. **Sync.** Nothing to do: the sheet syncs itself on every merge to `main` (the "Sync test sheet" GitHub Action).
-   It rewrites the Scripts tab from the scripts, adds a Features row for each new issue (Status "Built — awaiting
+   It rewrites the Scripts tab from the scripts, adds a Features row for each new issue or area (Status "Built — awaiting
    preview check", Open bugs "0") and refreshes the generated Features columns. It never changes Status, Last release
    passed, Open bugs or Notes, nor PR and Merged on once filled in, and never touches Run tabs. Check the Action's
    last run on `main` is green; to sync again, run it from Actions → "Sync test sheet" → Run workflow. Fallback if

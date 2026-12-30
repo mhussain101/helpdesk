@@ -8,7 +8,7 @@ the Isle of Man, Jersey, Guernsey and Gibraltar; EU for the 27 EU countries, Ice
 Switzerland. From anywhere else, or when the country isn't known (always so when the app runs locally), it starts on
 "Choose a data region" and the person must pick. The browser's timezone has no say. Verifying the email makes the
 workspace's database in the region chosen, and no screen changes it afterwards. Workspaces from before #94 are EU. The
-sign-up panel says "Your data stored **in the EU or UK**" (TC-50-01).
+sign-up panel says "Your data stored **in the EU or UK**" (TC-104).
 
 On Vercel, UK databases are in the London Neon project, reached with `UK_DATABASE_URL`; a preview's are on its own
 branch there, as in Frankfurt. A deployment without that setting, or with it pointing at another database's server, stops
@@ -75,18 +75,3 @@ Steps:
 2. In Neon, on the preview's branch of `helpdesk-main`, run TC-94-02's query on `neondb` with their subdomain.
 
 Expected: Step 1 opens the inbox with its tickets as before. Step 2 shows one row with `eu`.
-
-## TC-94-04 — From a real UK and a real EU connection, the menu starts on that region
-Type: Manual only
-
-Preconditions: The PR's Vercel preview (or https://chatnow.help in a release run). A connection in the UK and one in an
-EU country, and one in neither, such as the United States: your own, and a VPN for the others.
-
-Steps:
-1. From the UK connection, open sign-up in a new private window and look at Data region.
-2. Switch to the EU connection and open sign-up in a new private window.
-3. Switch to the third connection, open sign-up in a new private window, and open the Data region menu.
-4. Pick "UK (London)", then "EU (Frankfurt)".
-
-Expected: Step 1 shows "UK (London)" selected and step 2 "EU (Frankfurt)", though your computer's time zone never changed.
-Step 3 shows "Choose a data region" selected, then "EU (Frankfurt)" and "UK (London)". Step 4 selects each as you pick it.

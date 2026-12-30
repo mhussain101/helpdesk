@@ -63,8 +63,8 @@ merge into a closed batch. To put a small fix for a problem found on its preview
 1. The failed jobs run once more, in case it was chance.
 2. Claude gets one try, in the "Batch fix" Action. Its PR runs the full suite and the review. A low-risk one merges by itself; a
    high-risk one waits for the owner.
-3. If that fails, a PR takes out the ticket behind each failing test: the one in its `@TC-<issue>-…` tag, else the only one that
-   changed the failing file. It merges by itself once the full suite passes without it.
+3. If that fails, a PR takes out the ticket behind each failing test: the one in its `@TC-<issue>-…` tag, else (always for an
+   area's `@TC-101`) the only one that changed the failing file. It merges by itself once the full suite passes without it.
 4. If the ticket can't be told or taken out, or the suite still fails, the Action calls the owner and stops. Then find the cause
    and fix it with a PR into the batch: no new behaviour.
 
