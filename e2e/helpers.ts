@@ -54,6 +54,45 @@ export const workspaceDatabases = () => [...databasesIn("eu"), ...databasesIn("u
 export const style = (element: Locator, property: "color" | "backgroundColor" | "borderTopColor" | "boxShadow" | "fontFamily") =>
   element.evaluate((e, p) => getComputedStyle(e)[p], property);
 
+/** What a page outside the app says, from top to bottom, its logo first. Its own words only: Next.js keeps earlier pages, hidden. */
+export const expectPageSays = (page: Page, words: string | RegExp) => expect(page.getByRole("main")).toHaveText(words, { useInnerText: true });
+
+/** One thing has the violet outline of keyboard focus (light mode): the field or button that has it, or the box around it. */
+export const expectOneFocusOutline = (page: Page) =>
+  expect
+    .poll(() =>
+      page.evaluate(() =>
+        [...document.querySelectorAll("body *")]
+          .filter((e) => getComputedStyle(e).outlineStyle === "solid" && getComputedStyle(e).outlineColor === "rgb(109, 40, 217)")
+          .map((e) => e.contains(document.activeElement)),
+      ),
+    )
+    .toEqual([true]);
+
+/**
+ * A page outside the app follows the device's dark mode (docs/DESIGN.md): a card with an edge and no shadow, and no light box left.
+ * buttons: the fill of its buttons, violet unless said otherwise.
+ */
+export async function expectDark(page: Page, buttons = "rgb(124, 58, 237)") {
+  const colours = { page: "rgb(18, 16, 25)", card: "rgb(28, 24, 41)", edge: "rgb(42, 36, 64)", ink: "rgb(238, 235, 245)", violetText: "rgb(196, 181, 253)" };
+  // Off the buttons, whose colour changes under the pointer.
+  await page.mouse.move(0, 0);
+  const fills = () =>
+    page.evaluate(() => {
+      const shownNow = [document.body, ...document.body.querySelectorAll("*")].filter((e) => e.checkVisibility());
+      return [...new Set(shownNow.map((e) => getComputedStyle(e).backgroundColor))].filter((fill) => fill !== "rgba(0, 0, 0, 0)").sort();
+    });
+  await expect.poll(fills).toEqual([colours.page, colours.card, buttons].sort());
+  const main = page.getByRole("main");
+  const card = main.locator("> div").last();
+  await expect(card).toHaveCSS("background-color", colours.card);
+  await expect(card).toHaveCSS("border-top-color", colours.edge);
+  await expect(card).toHaveCSS("box-shadow", "none");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveCSS("color", colours.ink);
+  await expect(main.getByRole("img", { name: "ChatNow" }).locator("circle")).toHaveCSS("fill", colours.violetText);
+  for (const link of await main.getByRole("link").all()) await expect(link).toHaveCSS("color", colours.violetText);
+}
+
 /** Opens the avatar menu (#80), where the workspace, "Your details", "Your recent sign-ins" and "Sign out" are: More on a phone. */
 export async function openAccountMenu(page: Page) {
   // Only one of the two is on screen at a time; the other is hidden from the page.

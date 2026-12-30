@@ -8,7 +8,7 @@ The cases are moving from one file per issue to one file per area of the app, an
 - **An area's file**, `area-<nn>-<slug>.md` (e.g. `area-01-landing-and-sign-up.md`): one check per case. Area 1's cases are `TC-101`
   to `TC-199`, area 24's `TC-2401` to `TC-2499`. They are the rows of the owner's test pack, in the "Run – 01 …" tab of the
   Google Sheet.
-- **An issue's file**, `<NNN>-<slug>.md` (e.g. `010-forgot-password.md`), for the areas that haven't moved yet: cases
+- **An issue's file**, `<NNN>-<slug>.md` (e.g. `011-lockout.md`), for the areas that haven't moved yet: cases
   `TC-<issue>-<nn>`. Release 0 had no issue, so its cases are `TC-0-nn`.
 
 **A ticket that adds or changes something in an area that has a file** adds or changes cases there, at the next free number, and not

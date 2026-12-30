@@ -7,9 +7,9 @@ and no further email is sent. When the lock ends the count starts again at 0. A 
 count; a password reset ends the lock. A lock is for one login, at one workspace: the same email's login at another isn't
 locked (#215, see 215). The integration tests cover the 15-minute expiry, the fresh count and the reset.
 
-## TC-11-01 — Five wrong passwords lock the account, even against the right password, and offer a reset
+## TC-11-01 — Five wrong passwords lock the account, even against the right password, until a password reset
 Type: Playwright
-Playwright: five wrong passwords lock the account, even against the right password, and offer a reset
+Playwright: five wrong passwords lock the account, even against the right password, until a password reset
 
 Preconditions: A verified account, e.g. a fresh sign-up with qa+r{N}-tc1101@<test mailbox> and workspace name
 qa-r{N}-tc1101. A private window, signed out.
@@ -18,11 +18,12 @@ Steps:
 1. In the private window, open sign-in, enter the address and a wrong password, and click "Sign in". Do this 4 times.
 2. Enter a wrong password a 5th time and click "Sign in".
 3. Enter the right password and click "Sign in".
-4. Click "Reset your password" in the message.
+4. Click "Reset your password" in the message, and set a new password with the emailed link.
 
 Expected: Each attempt in step 1 says "Email or password is wrong". Step 2 says "This account is locked for 15
 minutes after too many wrong passwords. Reset your password to sign in now.". Step 3 shows the same message and stays
-on sign-in. Step 4 opens the Forgot password page.
+on sign-in. Step 4 opens the Forgot password page, and the new
+password opens the inbox although the 15 minutes aren't over.
 
 ## TC-11-02 — The lock email reaches a real inbox, and a reset ends the lock
 Type: Manual only

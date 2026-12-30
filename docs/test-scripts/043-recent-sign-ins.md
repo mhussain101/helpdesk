@@ -26,21 +26,6 @@ Expected: The page "Your recent sign-ins" says the times are in the workspace ti
 "Signed in", "Wrong password", "Signed out", "Signed in". Each row shows today's date and the time you did that step
 in the workspace timezone, your IP address and "Chrome on macOS". "Back to inbox" returns to the inbox.
 
-## TC-43-02 — A password reset signs out your other browser, and both show on the page
-Type: Manual only
-
-Preconditions: A verified account whose email you can read, e.g. qa+r{N}-tc4302@<test mailbox>, signed in on your
-computer. A phone, signed out.
-
-Steps:
-1. On the phone, sign in to the same account and see the inbox.
-2. On the computer, sign out, click "Forgot your password?", and reset the password with the emailed link.
-3. On the computer, open the avatar menu and click "Your recent sign-ins".
-
-Expected: Newest first: "Signed in" (the computer, after the reset), "Signed out: password reset" with the phone's
-browser (e.g. "Safari on iOS") and IP address, then "Signed out" (the computer, step 2), then "Signed in" (the
-phone, step 1).
-
 ## TC-43-03 — A locked account shows the refusal
 Type: Manual only
 

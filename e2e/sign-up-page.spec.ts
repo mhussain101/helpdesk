@@ -2,7 +2,7 @@
 // Each @TC-… tag names the row a test checks.
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
-import { databasesIn, expectInboxOf, linkFor, openAccountMenu, password, shown, site, style, verify } from "./helpers";
+import { databasesIn, expectInboxOf, expectOneFocusOutline, linkFor, openAccountMenu, password, shown, site, style, verify } from "./helpers";
 
 /** Fills in the form as someone would, and leaves the timezone and data region that were chosen for them. */
 async function fillSignUp(page: Page, typed: { email: string; password?: string; workspaceName?: string; subdomain?: string }) {
@@ -701,13 +701,6 @@ test("the keyboard alone goes through the sign-up form in order", { tag: "@TC-17
   for (const next of inOrder) {
     await page.keyboard.press("Tab");
     await expect(next).toBeFocused();
-    // The violet outline is on the field itself or on the box around it, and nowhere else.
-    const outlined = () =>
-      page.evaluate(() =>
-        [...document.querySelectorAll("body *")]
-          .filter((e) => getComputedStyle(e).outlineStyle === "solid" && getComputedStyle(e).outlineColor === "rgb(109, 40, 217)")
-          .map((e) => e.contains(document.activeElement)),
-      );
-    await expect.poll(outlined).toEqual([true]);
+    await expectOneFocusOutline(page);
   }
 });
