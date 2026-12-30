@@ -1,5 +1,7 @@
 // The rules for a file on a ticket (TKT-04, baseline §1h, §1l) and their words. Kept apart from files.ts, so that the browser
 // can refuse a file before it uploads it. The server checks everything again.
+//
+// scripts/email-totals.mts loads this file with plain Node (#292), so what it imports as it runs must carry its .ts extension.
 
 import type { LeftOut } from "@/db/workspace-schema";
 
