@@ -18,8 +18,8 @@ changes ([how](../agents/aws.md)). You never upload it. Outside the template are
 
 - the MX records of both mail domains, in the DNS
 - the rule set `chatnow` being the active one: SES → Email receiving → "Set as active", in each region. Until then Amazon takes no email
-- the access key's right to read the stores: the policy `chatnow-read-incoming-email` allows `s3:GetObject` on `incoming-email/*` in both, and nothing
-  else
+
+The access key's right to read the stores is in a template of its own, [`aws/access.yaml`](../../aws/access.yaml).
 
 ## Have Amazon call another preview
 
@@ -35,14 +35,14 @@ secret for getting past the previews' sign-in, which the command copies from the
    ```
 
 2. Claude shows you the list, and sends it after your yes. In each region the two subscriptions, `Webhook` and `BounceWebhook`, are replaced.
-3. The app says yes to Amazon's first call by itself. Claude checks that neither subscription still says "PendingConfirmation", leaving out the address, as
-   it holds the secret:
+3. The app says yes to Amazon's first call by itself. Claude checks that both topics say 1 confirmed and 0 pending, which
+   doesn't show the address, as it holds the secret:
 
    ```bash
-   aws sns list-subscriptions --profile helpdesk --region eu-west-2 --query "Subscriptions[].[TopicArn,SubscriptionArn]" --output text
+   aws sns get-topic-attributes --profile helpdesk-look --region eu-west-2 --topic-arn <the topic's ARN> --query "Attributes.[SubscriptionsConfirmed,SubscriptionsPending]"
    ```
 
-   If one does, check that the preview is up and has `MAIL_SERVICE` and `AMAZON_ACCOUNT_ID` ([sending guide](188-amazon-email.md)). Then open
+   If one is pending, check that the preview is up and has `MAIL_SERVICE` and `AMAZON_ACCOUNT_ID` ([sending guide](188-amazon-email.md)). Then open
    <https://console.aws.amazon.com/sns/> in that region → Subscriptions, select it and click "Request confirmation".
 
 **If Vercel's secret was changed**, the command copies one that no longer works. In Vercel, Settings → Deployment Protection → "Protection Bypass for
@@ -56,6 +56,6 @@ Then follow TC-189-02, and [the bounces guide](190-amazon-bounces.md)'s TC-190-0
 
 - **Its sender gets it back**: the rule set isn't active, or the domain isn't verified in that region (Amazon's SES page → Identities).
 - **It is in the store but not in ChatNow**: Vercel's log for the preview says why. "The access key must be allowed to read it"
-  means the policy `chatnow-read-incoming-email` isn't on the user `chatnow-app`. No call in the log at all: Amazon calls another preview, or one that is gone (above).
+  means the policy `chatnow-app-read-incoming-email` isn't on the user `chatnow-app`. No call in the log at all: Amazon calls another preview, or one that is gone (above).
 - Amazon calls again for about an hour after an error. The raw email stays in the store, in the folder `incoming-email`, for 7
   days.

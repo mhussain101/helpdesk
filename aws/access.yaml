@@ -1,0 +1,240 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  ChatNow, who may do what in this AWS account. The user whose access key the app has, with a policy for each thing the app does, and a role for Claude that
+  can look at settings and costs but change nothing. None of it has a region, so there is one stack, in London.
+
+# Claude sends this after the owner's yes to AWS's list of changes: docs/agents/aws.md. The app's access key isn't here and never will be. It was made by
+# hand, and Vercel has it.
+# A policy takes no tags from a template, so its description says what it is for. A description can't be changed later: changing one makes AWS replace the
+# policy, which needs a new name too.
+
+Resources:
+  App:
+    Type: AWS::IAM::User
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserName: chatnow-app
+      ManagedPolicyArns:
+        - !Ref SendEmail
+        - !Ref ReadIncomingEmail
+        - !Ref Files
+        - !Ref OwnDomains
+        - !Ref SendFromOwnDomains
+      Tags:
+        - Key: Project
+          Value: ChatNow
+        - Key: Environment
+          Value: shared
+        - Key: Purpose
+          Value: The app itself. Vercel has its access key for the live site and the previews
+
+  SendEmail:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: chatnow-app-send-email
+      Description: Lets the app send email from accounts at chatnow.help and from the built-in addresses of workspaces
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: SendFromOurDomains
+            Effect: Allow
+            Action: ses:SendEmail
+            Resource: "*"
+            Condition:
+              StringLike:
+                ses:FromAddress:
+                  - accounts@chatnow.help
+                  - "*@uk.mail.chatnow.help"
+                  - "*@eu.mail.chatnow.help"
+
+  ReadIncomingEmail:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: chatnow-app-read-incoming-email
+      Description: Lets the app fetch each incoming email that Amazon put in the stores
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: ReadRawEmails
+            Effect: Allow
+            Action: s3:GetObject
+            Resource:
+              - !Sub arn:aws:s3:::chatnow-store-${AWS::AccountId}-eu-west-2/incoming-email/*
+              - !Sub arn:aws:s3:::chatnow-store-${AWS::AccountId}-eu-central-1/incoming-email/*
+
+  # No right to the raw emails, nor to list what is in a store.
+  Files:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: chatnow-app-files
+      Description: Lets the app keep, open and delete the files on tickets in both stores
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: FilesOnTickets
+            Effect: Allow
+            Action:
+              - s3:PutObject
+              - s3:GetObject
+              - s3:DeleteObject
+            Resource:
+              - !Sub arn:aws:s3:::chatnow-store-${AWS::AccountId}-eu-west-2/uploads/*
+              - !Sub arn:aws:s3:::chatnow-store-${AWS::AccountId}-eu-west-2/files/*
+              - !Sub arn:aws:s3:::chatnow-store-${AWS::AccountId}-eu-central-1/uploads/*
+              - !Sub arn:aws:s3:::chatnow-store-${AWS::AccountId}-eu-central-1/files/*
+
+  # Only domains with the tag that the app gives them (src/lib/amazon-domains.ts), and never ours.
+  OwnDomains:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: chatnow-app-own-domains
+      Description: Lets the app add, read and remove the domains that businesses add
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AddOwnDomains
+            Effect: Allow
+            Action:
+              - ses:CreateEmailIdentity
+              - ses:TagResource
+            Resource:
+              - !Sub arn:aws:ses:eu-west-2:${AWS::AccountId}:identity/*
+              - !Sub arn:aws:ses:eu-central-1:${AWS::AccountId}:identity/*
+            Condition:
+              StringEquals:
+                aws:RequestTag/Purpose: An own domain that a business added in ChatNow
+          - Sid: ReadDomains
+            Effect: Allow
+            Action: ses:GetEmailIdentity
+            Resource:
+              - !Sub arn:aws:ses:eu-west-2:${AWS::AccountId}:identity/*
+              - !Sub arn:aws:ses:eu-central-1:${AWS::AccountId}:identity/*
+          - Sid: ChangeOwnDomains
+            Effect: Allow
+            Action:
+              - ses:DeleteEmailIdentity
+              - ses:PutEmailIdentityDkimSigningAttributes
+            Resource:
+              - !Sub arn:aws:ses:eu-west-2:${AWS::AccountId}:identity/*
+              - !Sub arn:aws:ses:eu-central-1:${AWS::AccountId}:identity/*
+            Condition:
+              StringEquals:
+                aws:ResourceTag/Purpose: An own domain that a business added in ChatNow
+          - Sid: NeverOurOwnDomains
+            Effect: Deny
+            Action:
+              - ses:CreateEmailIdentity
+              - ses:TagResource
+              - ses:DeleteEmailIdentity
+              - ses:PutEmailIdentityDkimSigningAttributes
+            Resource:
+              - !Sub arn:aws:ses:eu-west-2:${AWS::AccountId}:identity/*chatnow.help
+              - !Sub arn:aws:ses:eu-central-1:${AWS::AccountId}:identity/*chatnow.help
+
+  SendFromOwnDomains:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: chatnow-app-send-from-own-domains
+      Description: Lets the app send email from the domains that businesses add
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: SendFromOwnDomains
+            Effect: Allow
+            Action: ses:SendEmail
+            Resource:
+              - !Sub arn:aws:ses:eu-west-2:${AWS::AccountId}:identity/*
+              - !Sub arn:aws:ses:eu-central-1:${AWS::AccountId}:identity/*
+            Condition:
+              StringEquals:
+                aws:ResourceTag/Purpose: An own domain that a business added in ChatNow
+          - Sid: HearWhatBecameOfThem
+            Effect: Allow
+            Action: ses:SendEmail
+            Resource:
+              - !Sub arn:aws:ses:eu-west-2:${AWS::AccountId}:configuration-set/chatnow
+              - !Sub arn:aws:ses:eu-central-1:${AWS::AccountId}:configuration-set/chatnow
+
+  # For Claude. Anyone in this account who has the right to take on roles can use it: the owner has, the app hasn't.
+  LookOnly:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: chatnow-look-only
+      Description: Claude looks around the account with this. It can read settings and costs, but not files or emails, and change nothing
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: OurOwnAccount
+            Effect: Allow
+            Principal:
+              AWS: !Sub arn:aws:iam::${AWS::AccountId}:root
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        # AWS's own, which it keeps up to date: the settings of every service.
+        - arn:aws:iam::aws:policy/SecurityAudit
+        - !Ref LookOnlyRights
+      Tags:
+        - Key: Project
+          Value: ChatNow
+        - Key: Environment
+          Value: shared
+        - Key: Purpose
+          Value: Claude looks around the account with this and can change nothing
+
+  LookOnlyRights:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: chatnow-look-only
+      Description: Adds costs and lists of changes to what the look-only role may see, and refuses it anything private
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: SettingsThatSecurityAuditLeavesOut
+            Effect: Allow
+            Action:
+              - access-analyzer:Get*
+              - access-analyzer:List*
+              - cloudformation:Describe*
+              - cloudformation:Detect*
+              - cloudformation:Get*
+              - cloudformation:List*
+              - cloudformation:ValidateTemplate
+              - cloudwatch:GetMetricStatistics
+              - ses:Get*
+              - ses:List*
+            Resource: "*"
+          - Sid: Costs
+            Effect: Allow
+            Action:
+              - budgets:Describe*
+              - budgets:List*
+              - budgets:ViewBudget
+              - ce:Describe*
+              - ce:Get*
+              - ce:List*
+            Resource: "*"
+          # A list of what a template would change, which the owner says yes to. Running one (ExecuteChangeSet) isn't here.
+          - Sid: ListChanges
+            Effect: Allow
+            Action:
+              - cloudformation:CreateChangeSet
+              - cloudformation:DeleteChangeSet
+            Resource: !Sub arn:aws:cloudformation:*:${AWS::AccountId}:stack/chatnow-*
+          # Customers' files, emails and addresses. And the address Amazon calls, as it holds Vercel's secret.
+          - Sid: NothingPrivate
+            Effect: Deny
+            Action:
+              - s3:GetObject*
+              - s3:ListBucket*
+              - ses:GetArchiveMessage*
+              - ses:GetArchiveSearchResults
+              - ses:GetContact
+              - ses:GetExportJob
+              - ses:GetMessageInsights
+              - ses:GetSuppressedDestination
+              - ses:ListContacts
+              - ses:ListSuppressedDestinations
+              - sns:GetSubscriptionAttributes
+              - sns:ListSubscriptions*
+            Resource: "*"
