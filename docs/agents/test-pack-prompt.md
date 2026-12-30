@@ -285,9 +285,9 @@ Area 1:
 
 Area 2 (seen in the app on 30 Dec 2026, on #343's branch):
 
-- **Likely bug, TC-217, TC-232, TC-233**: "That link has expired or is no longer valid." shows in green, like good news. It is a problem,
-  so it should be red. `src/app/sign-in/page.tsx` passes it as `notice`, not `problem`.
-- **E2E**: 15 rows are covered, 22 have a test to write and 7 are manual only. Area 5: 13, 19 and 5.
+- **Fixed in #348, TC-217, TC-232, TC-233**: "That link has expired or is no longer valid." showed in green, like good news. It is a
+  refusal, so it is red (`DESIGN.md`, "Messages at the top of a card").
+- **E2E**: 17 rows are covered, 20 have a test to write and 7 are manual only. Area 5: 13, 19 and 5.
 - **Not seen in the app**: the box about 3 emails in 24 hours (TC-204, TC-239), Forgot password before confirming (TC-227), the bounce
   (TC-235, TC-236), two helpdesks with one email (TC-237, TC-238), dark mode, keyboard only, a real phone, VoiceOver and a real inbox.
 
