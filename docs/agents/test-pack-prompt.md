@@ -1,6 +1,6 @@
 # Master prompt: the manual test pack for Releases 0 to 3b
 
-the owner starts a session with one of these. `<n>` is the area's number in section 10. The sheet is
+The owner starts a session with one of these. `<n>` is the area's number in section 10. The sheet is
 [Helpdesk — test scripts & results](https://docs.google.com/spreadsheets/d/1Za-eDXhuwm02oghfJMzKMmDlW62F6yDaNFHctKKK7po/edit).
 
 > **Write the next area.** Follow docs/agents/test-pack-prompt.md. Write the next area that says "Not written yet" in the
