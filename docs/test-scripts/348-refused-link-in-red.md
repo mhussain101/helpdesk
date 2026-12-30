@@ -15,7 +15,8 @@ Steps:
 2. Click "Change email address", enter the second one and click "Save and send email".
 3. In a private window, open the link from the first email.
 4. In the private window, open the link from the second email without its last 5 characters.
-5. In the private window, open the whole link from the second email.
+5. In the private window, open the helpdesk's own sign-in page with /sign-in?error=invalid-link after its address.
+6. In the private window, open the whole link from the second email.
 
-Expected: Steps 3 and 4 open "Sign in", with "That link has expired or is no longer valid." in red letters in a box with a thin red
-outline. Step 5 opens "Sign in" with "Email address verified" in green letters in a box with a thin green outline.
+Expected: Steps 3, 4 and 5 open "Sign in", with "That link has expired or is no longer valid." in red letters in a box with a thin red
+outline. Step 6 opens "Sign in" with "Email address verified" in green letters in a box with a thin green outline.

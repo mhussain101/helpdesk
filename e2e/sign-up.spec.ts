@@ -242,6 +242,8 @@ test("a confirmation link that was replaced or cut short is refused in red, and 
   const stamp = Date.now();
   const mistyped = `replaced-${stamp}@example.com`;
   const right = `newest-${stamp}@example.com`;
+  // Its own IP address: the other tests share one, and its 5 email-sending presses an hour (#45).
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": `198.18.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}` });
   const subdomain = await signUp(page, mistyped);
   const replaced = await linkFor(mistyped);
   await page.getByRole("link", { name: "Change email address" }).click();
@@ -265,6 +267,7 @@ test("a confirmation link that was replaced or cut short is refused in red, and 
   await visitor.goto(newest);
   const confirmed = visitor.getByRole("status").filter({ hasText: "Email address verified" });
   await expect(confirmed).toHaveCSS("color", "rgb(22, 101, 52)");
+  await expect(confirmed).toHaveCSS("border-top-color", "rgb(22, 101, 52)");
 });
 
 test("change email finishes a provider's domain and offers to fix a typo in the address it opens with", { tag: "@TC-46-01" }, async ({ page }) => {
