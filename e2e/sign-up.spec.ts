@@ -57,13 +57,23 @@ async function expectBusy(page: Page, path: string, press: () => Promise<void>, 
   await page.unrouteAll({ behavior: "wait" });
 }
 
+/** "Check your email" is open, and shows this address in bold. */
+async function expectSentTo(page: Page, email: string) {
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await expect(shown(page, email)).toHaveText(email);
+  await expect(shown(page, email)).toHaveCSS("font-weight", "600");
+}
+
+/** "Check your email" as anyone who isn't waiting on that sign-up sees it: nothing to send, change or sign out of. */
+const expectStrangersPage = (page: Page, email: string) =>
+  expectPageSays(page, `ChatNow Check your email We sent a link to ${email} The link works for 24 hours. Need help? Email support@chatnow.help Sign in to continue`);
+
 /** Changes the address on "Check your email", which then shows `shows`. */
 async function changeAddress(page: Page, to: string, shows = to) {
   await page.getByRole("link", { name: "Change email address" }).click();
   await page.getByLabel("Email address").fill(to);
   await page.getByRole("button", { name: "Save and send email" }).click();
-  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
-  await expect(shown(page, shows)).toHaveText(shows);
+  await expectSentTo(page, shows);
 }
 
 test("a new owner can sign up, verify, sign out and sign back in", { tag: ["@TC-0-01", "@TC-75-01", "@TC-221", "@TC-223"] }, async ({ page }) => {
@@ -253,6 +263,9 @@ test("before verifying, wrong passwords never lock, the right one opens the hold
     await expect(other.getByLabel("Password")).toHaveValue("");
     await expect(other.locator("#password-error")).toHaveText("Email or password is wrong");
     await expect(other.locator("#password-error")).toHaveCSS("color", colours.red);
+    await expect(other.locator("#password-error svg")).toBeVisible();
+    await expect(other.getByLabel("Password")).toHaveCSS("border-top-color", colours.red);
+    await expect(other.getByLabel("Password")).toHaveCSS("border-top-width", "2px");
     await expect(other.getByText("This account is locked")).toHaveCount(0);
   }
   await signIn(other, email);
@@ -431,7 +444,6 @@ test("the address can be changed three times, typed in capitals or with a space 
   await signUp(page, address(0));
   await changeAddress(page, address(1));
   await changeAddress(page, `${address(2).toUpperCase()} `, address(2));
-  await expect.poll(() => subjectsTo(address(2))).toEqual([confirmation]);
   await expect(page.getByText(threeChanges)).toHaveCount(0);
   await changeAddress(page, address(3));
 
@@ -441,6 +453,7 @@ test("the address can be changed three times, typed in capitals or with a space 
     await expect(page.getByRole("link", { name: "Change email address" })).toHaveCount(0);
   };
   await expectNoMoreChanges();
+  for (const n of [0, 1, 2, 3]) await expect.poll(() => subjectsTo(address(n))).toEqual([confirmation]);
 
   // Its own address leads back here too.
   await page.goto("/change-email");
@@ -474,6 +487,10 @@ test("a confirmation link that was replaced or cut short is refused in red, and 
     await expect(box).toHaveCSS("color", colours.red);
     await expect(box).toHaveCSS("border-top-color", colours.red);
     await expect(visitor.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    // An emailed link can't say which helpdesk it was for any more, so the main site asks.
+    const own = refused.startsWith(site(subdomain));
+    expect(new URL(visitor.url()).origin).toBe(own ? site(subdomain) : "http://localhost:3000");
+    await expect(visitor.getByLabel("Subdomain")).toHaveCount(own ? 0 : 1);
   }
 
   await visitor.goto(newest);
@@ -484,7 +501,7 @@ test("a confirmation link that was replaced or cut short is refused in red, and 
 
 test("change email finishes a provider's domain and offers to fix a typo in the address it opens with", { tag: "@TC-214" }, async ({ page }) => {
   const name = `priya-${Date.now()}`;
-  const typo = `${name}@gmial.com`;
+  const typo = `${name}@gmail.con`;
   const fixed = `${name}@gmail.com`;
   // A typo never blocks a sign-up.
   await signUp(page, typo);
@@ -493,12 +510,17 @@ test("change email finishes a provider's domain and offers to fix a typo in the 
   await page.getByRole("link", { name: "Change email address" }).click();
   const changeField = page.getByLabel("Email address");
   await expect(changeField).toHaveValue(typo);
-  await expect(page.getByText("Did you mean gmail.com?")).toBeVisible();
+  const offer = page.getByText("Did you mean gmail.com?");
+  await expect(offer).toHaveCSS("color", colours.grey);
+  await expect(page.getByRole("button", { name: "gmail.com" })).toHaveCSS("color", colours.violet);
+  await expect(page.getByRole("button", { name: "gmail.com" })).toHaveCSS("text-decoration-line", "underline");
+  await expect(changeField).not.toHaveCSS("border-top-color", colours.red);
   await changeField.fill(`${name}@gma`);
   await expect(page.getByText("il.com", { exact: true })).toBeVisible();
   await changeField.fill(typo);
   await page.getByRole("button", { name: "gmail.com" }).click();
   await expect(changeField).toHaveValue(fixed);
+  await expect(offer).toHaveCount(0);
   await page.getByRole("button", { name: "Save and send email" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
   await expect(shown(page, fixed)).toBeVisible();
@@ -528,6 +550,7 @@ test("a sign-up email that bounces says so on the open page, until it is sent ag
   const notice = page.getByRole("alert").filter({ hasText: `Our email to ${wrong} couldn't be delivered. Check the address is right, or use a different one.` });
   await expect(notice).toBeVisible({ timeout: 20_000 });
   await expect(notice).toHaveCSS("color", colours.red);
+  await expect(notice).toHaveCSS("border-top-color", colours.red);
   await expect(shown(page, "The link works for 24 hours.")).toHaveCount(0);
   await expect(shown(page, "We sent a link to")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Send the email again" })).toBeVisible();
@@ -553,15 +576,14 @@ test("a sign-up email that bounces says so on the open page, until it is sent ag
   await expect(notice).toHaveCount(0);
 });
 
-test("one email signs up for two workspaces before verifying either, and each is its own", { tag: ["@TC-216-01", "@TC-76-02", "@TC-237", "@TC-238", "@TC-239"] }, async ({
+test("one email signs up for two workspaces before verifying either, and each is its own", { tag: ["@TC-216-01", "@TC-76-02"] }, async ({
   page,
   browser,
 }: {
   page: Page;
   browser: Browser;
 }) => {
-  // The one-minute wait before "Send the email again" is real, so the test waits it out.
-  test.setTimeout(180_000);
+  test.setTimeout(90_000);
   const email = `both-${Date.now()}@example.com`;
   const passwords = ["first-password-1", "second-password-2"];
   const first = await signUp(page, email, passwords[0]);
@@ -569,12 +591,12 @@ test("one email signs up for two workspaces before verifying either, and each is
 
   // The same email again, in another browser: the usual holding page and its own link, straight away.
   const other = await (await browser.newContext()).newPage();
-  await useOwnIp(other);
   const second = await signUp(other, email, passwords[1]);
   await expect(shown(other, email)).toBeVisible();
   await expect(other.getByText("The link works for 24 hours.")).toBeVisible();
   await expect(other.getByRole("button", { name: "Send the email again" })).toBeDisabled();
   await expect.poll(() => linkFor(email)).not.toBe(firstLink);
+  const secondLink = await linkFor(email);
   const mails = (await readCapturedEmails()).filter((m) => m.to === email).map((m) => m.subject);
   expect(mails).toEqual(["Confirm your email address", "Confirm your email address"]);
 
@@ -595,26 +617,10 @@ test("one email signs up for two workspaces before verifying either, and each is
   await expect(rival.getByRole("heading", { name: "Check your email" })).toBeVisible();
   await expect(rival.getByRole("button", { name: "Send the email again" })).toBeVisible();
 
-  // The older link still works, as the newer one is the other workspace's, which goes on waiting for its own.
-  await rival.goto(firstLink);
-  await expect(rival.getByText("Email address verified")).toBeVisible();
-  expect(new URL(rival.url()).origin).toBe(site(first));
-  await rival.goto(`${site(second)}/sign-in`);
-  await signIn(rival, email, passwords[1]);
-  await expect(rival.getByRole("heading", { name: "Check your email" })).toBeVisible();
-
-  // The two sign-ups share the address's 3 emails a day: this is the third.
-  await other.getByRole("link", { name: "Back" }).click();
-  await sendAgain(other);
-  await expect.poll(() => subjectsTo(email)).toEqual([confirmation, confirmation, confirmation]);
-  await other.reload();
-  await expectNoMoreToday(other);
-
-  // Each opens its own workspace.
-  await page.goto(`${site(first)}/sign-in`);
-  await signIn(page, email, passwords[0]);
-  await onboard(page);
-  await verify(other, await linkFor(email));
+  // Each link opens its own workspace, in the browser that signed up for it.
+  await verify(page, firstLink);
+  expect(new URL(page.url()).origin).toBe(site(first));
+  await verify(other, secondLink);
   expect(new URL(other.url()).origin).toBe(site(second));
 
   // And each workspace takes its own password only.
@@ -628,16 +634,49 @@ test("one email signs up for two workspaces before verifying either, and each is
   }
 });
 
+test("one email signs up for two helpdesks in one browser, confirms one without the other, and shares its 3 emails a day", { tag: ["@TC-237", "@TC-238", "@TC-239"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  // The one-minute wait before "Send the email again" is real, so the test waits it out.
+  test.setTimeout(150_000);
+  await useOwnIp(page);
+  const email = `twin-${Date.now()}@example.com`;
+  // The whole page, so nothing says that the address is already in use.
+  const justSignedUp = new RegExp(
+    `^ChatNow\\s+Check your email\\s+We sent a link to\\s+${email}\\s+The link works for 24 hours\\.\\s+Send the email again\\s+(You can send it again in \\d+ seconds?\\.\\s+)?Change email address\\s+Need help\\? Email support@chatnow\\.help\\s+Sign out$`,
+  );
+  const first = await signUp(page, email);
+  await expectPageSays(page, justSignedUp);
+  const firstLink = await linkFor(email);
+  const second = await signUp(page, email, "second-password-2");
+  await expectPageSays(page, justSignedUp);
+  await expect.poll(() => subjectsTo(email)).toEqual([confirmation, confirmation]);
+
+  // The older link still works, as the newer one is the other helpdesk's, which goes on waiting for its own.
+  const other = await (await browser.newContext()).newPage();
+  await other.goto(firstLink);
+  await expect(other.getByText("Email address verified")).toBeVisible();
+  expect(new URL(other.url()).origin).toBe(site(first));
+  await other.goto(`${site(second)}/sign-in`);
+  await signIn(other, email, "second-password-2");
+  await expectSentTo(other, email);
+
+  // The third email to the address, counting both helpdesks', is the last for a day.
+  await sendAgain(page);
+  await expect.poll(() => subjectsTo(email)).toEqual([confirmation, confirmation, confirmation]);
+  await page.reload();
+  await expectNoMoreToday(page);
+  await page.goto(await linkFor(email));
+  await expect(page.getByRole("heading", { name: "Set up your helpdesk" })).toBeVisible();
+  expect(new URL(page.url()).origin).toBe(site(second));
+});
+
 test("the holding page only asks a signed-out visitor to sign in, and sends and changes nothing", { tag: "@TC-228" }, async ({ page }) => {
   const email = "someone@example.com";
   await page.goto(`/check-email?email=${encodeURIComponent(email)}`);
-  await expectPageSays(
-    page,
-    `ChatNow Check your email We sent a link to ${email} The link works for 24 hours. Need help? Email support@chatnow.help Sign in to continue`,
-  );
+  await expectStrangersPage(page, email);
   await page.getByRole("link", { name: "Sign in to continue" }).click();
   // On chatnow.help itself, sign-in first asks which helpdesk (#78).
   await expect(page).toHaveURL(/\/sign-in\?email=/);
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await expect(page.getByLabel("Subdomain")).toBeVisible();
 
   // With no email at all, there is nothing to hold or to change: straight to sign-in.
@@ -658,7 +697,7 @@ test("the holding page offers a support email to the person who signed up and to
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
   await page.goto(`/check-email?email=${encodeURIComponent(email)}`);
-  await expect(page.getByRole("link", { name: "Sign in to continue" })).toBeVisible();
+  await expectStrangersPage(page, email);
   await expect(page.getByText("Need help? Email support@chatnow.help")).toBeVisible();
   await expect(support()).toHaveAttribute("href", "mailto:support@chatnow.help");
 
@@ -668,6 +707,7 @@ test("the holding page offers a support email to the person who signed up and to
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(`${site(subdomain)}/sign-in`);
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await expect(page.getByRole("main").getByLabel("Email")).toHaveValue("");
   await expect(page.getByRole("main").getByLabel("Password")).toHaveValue("");
 });
@@ -729,7 +769,10 @@ test("from one IP address, the holding page's 6th email-sending press in an hour
   await resend.click();
   await expect(first.getByText(/^You can send it again in/)).toHaveCount(0);
   await expect(resend).toBeEnabled();
+  await first.mouse.move(0, 0);
+  await expect(resend).toHaveCSS("background-color", colours.violet);
   await expect(first.getByRole("alert").filter({ hasText: "too many tries" })).toHaveCSS("color", colours.red);
+  await expect(first.getByRole("alert").filter({ hasText: "too many tries" })).toHaveCSS("border-top-color", colours.red);
   await expect(first.getByRole("alert").filter({ hasText: "too many tries" })).toHaveText(
     "That's too many tries for now. Try again in an hour.",
   );

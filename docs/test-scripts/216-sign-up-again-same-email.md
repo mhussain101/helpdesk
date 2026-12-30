@@ -26,8 +26,8 @@ Steps:
 2. In the first private window, sign up with the same address, password B and subdomain qa-r{N}-tc21601b.
 3. In the second private window, open sign-up and type qa-r{N}-tc21601b as the subdomain.
 4. There, open sign-in at qa-r{N}-tc21601b. Sign in with the address and password A, then with password B.
-5. In the second private window, open the link in the older "Confirm your email address" email. Sign in at
-   qa-r{N}-tc21601a with password A in your normal window, and go through "Set up your helpdesk".
+5. In your normal window, open the link in the older "Confirm your email address" email, and go through "Set up your
+   helpdesk".
 6. In the first private window, open the link in the newer one, and go through "Set up your helpdesk".
 7. Close the second private window and open a new one. Sign in at each of the two subdomains, with the other's password and
    then its own.

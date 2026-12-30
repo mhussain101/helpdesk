@@ -23,13 +23,14 @@ Steps:
    sign-up email", type the first address and click "Bounce the sign-up email".
 3. Watch the first window for up to 20 seconds, without reloading or clicking.
 4. In the private window, open /check-email?email= followed by the first address, with + as %2B and @ as %40.
-5. In the first window, click "Change email address", type the second address and click "Save and send email".
+5. In the first window, a minute after signing up, click "Send the email again". Then do steps 2 and 3 again.
+6. In the first window, click "Change email address", type the second address and click "Save and send email".
 
 Expected: Step 2 says "The sign-up email to <first address> couldn't be delivered." In step 3 the first window by itself says, in
 red, "Our email to <first address> couldn't be delivered. Check the address is right, or use a different one.", and "The link
 works for 24 hours." is gone; "Send the email again" and "Change email address" are still there. Step 4 shows "Sign in to
-continue" and nothing about delivery. After step 5 the page says "We sent a link to" the second address, with nothing in red, and
-the email arrives there.
+continue" and nothing about delivery. After "Send the email again" the red box is gone until the second bounce. After step 6
+the page says "We sent a link to" the second address, with nothing in red, and the email arrives there.
 
 ## TC-274-02 — The sign-up email reaches a real iCloud inbox through Amazon
 Type: Manual only

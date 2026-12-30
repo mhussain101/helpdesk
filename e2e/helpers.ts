@@ -111,12 +111,13 @@ export async function expectLightCard(page: Page) {
   }
 }
 
-/** The field is refused: this message under it in red, a thick red edge, and the cursor in it, with its violet ring. */
+/** The field is refused: this message under it in red with its icon, a thick red edge, and the cursor in it, with its violet ring. */
 export async function expectRefused(page: Page, label: string, message: string) {
   const field = page.getByRole("main").getByLabel(label);
   const under = page.locator(`#${await field.getAttribute("id")}-error`);
   await expect(under).toHaveText(message);
   await expect(under).toHaveCSS("color", colours.red);
+  await expect(under.locator("svg")).toBeVisible();
   await expect(field).toHaveCSS("border-top-color", colours.red);
   await expect(field).toHaveCSS("border-top-width", "2px");
   await expect(field).toBeFocused();

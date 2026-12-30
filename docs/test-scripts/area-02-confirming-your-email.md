@@ -270,6 +270,7 @@ Expected: On screen: the title "Check your email", with your address with +b4 in
 Message: "You've changed the address 3 times. To use another address, sign up again."
 Where: in grey, where the button "Change email address" was.
 Goes away: the button "Change email address".
+Email: "Confirm your email address", sent to your address with +b4.
 
 ## TC-219 — The page can't be opened another way after three changes
 Type: Playwright
@@ -519,7 +520,7 @@ Message: "We sent a new link. Links in earlier emails no longer work.", in the g
 
 ## TC-237 — One email address can sign up for two helpdesks
 Type: Playwright
-Playwright: one email signs up for two workspaces before verifying either, and each is its own
+Playwright: one email signs up for two helpdesks in one browser, confirms one without the other, and shares its 3 emails a day
 
 Preconditions: Window 1
 
@@ -534,7 +535,7 @@ Step 3, email: two "Confirm your email address" emails.
 
 ## TC-238 — Confirming one helpdesk leaves the other as it is
 Type: Playwright
-Playwright: one email signs up for two workspaces before verifying either, and each is its own
+Playwright: one email signs up for two helpdesks in one browser, confirms one without the other, and shares its 3 emails a day
 
 Preconditions: TC-237 done, neither link opened yet
 
@@ -547,7 +548,7 @@ Step 2, on screen: the title "Check your email": this helpdesk still waits for i
 
 ## TC-239 — The most emails in a day counts both helpdesks together
 Type: Playwright
-Playwright: one email signs up for two workspaces before verifying either, and each is its own
+Playwright: one email signs up for two helpdesks in one browser, confirms one without the other, and shares its 3 emails a day
 
 Preconditions: TC-238 done, and an hour or more since TC-220
 
