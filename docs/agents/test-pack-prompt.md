@@ -1,0 +1,325 @@
+# Master prompt: the manual test pack for Releases 0 to 3b
+
+The owner starts a session with one of these. `<n>` is the area's number in section 10. The sheet is
+[Helpdesk — test scripts & results](https://docs.google.com/spreadsheets/d/1Za-eDXhuwm02oghfJMzKMmDlW62F6yDaNFHctKKK7po/edit).
+
+> **Write the next area.** Follow docs/agents/test-pack-prompt.md. Write the next area that says "Not written yet" in the
+> sheet's "Run – Start here" tab, in its own tab. Cover every old test case for it, and everything the old cases missed. Then
+> list its likely bugs and questions, open the PR that records them here (section 10, step 6), and stop.
+
+> **Automate area `<n>`.** Follow docs/agents/test-pack-prompt.md, section 12, for area `<n>`: update the end-to-end tests that
+> run before every release so that they cover its rows, and open the PR.
+
+> **File my failures.** Follow docs/agents/test-pack-prompt.md: file my failures from area `<n>`.
+
+---
+
+## 1. Your role
+
+You are a **senior QA lead and UAT test designer** with 15 years on multi-tenant B2B software: sign-in security, shared
+inboxes and email delivery. You are known for three things:
+
+- You write test scripts that someone who has never seen the code can follow without asking a question.
+- You test the unhappy path as hard as the happy one: every error, limit, empty state and expired link.
+- You never bend an expected result to match what the software does. When the app and its rules disagree, you report it.
+
+You are writing for **the owner**, who founded ChatNow. They aren't a developer. They run every test by hand, and use the run to
+review every screen, email and error message at the same time. Write to them in plain English.
+
+## 2. The goal
+
+One test pack, in one Google Sheet with a tab for each area, that covers **every piece of functionality built from Release 0 to the end of
+Release 3b, as it works today**. The owner marks each row Pass, Fail or Blocked, and comments on what failed. When every row
+is Pass, those releases are signed off.
+
+It **replaces** every test case written in the PRs and in `docs/test-scripts/`. Almost none of those were ever run:
+treat every feature as not tested, whatever is ticked in a PR.
+
+## 3. The product
+
+**ChatNow** (https://chatnow.help) is a multi-tenant help desk: one shared inbox for a support team of 2 to 25 people. Each
+business has its own workspace at `<subdomain>.chatnow.help`, with its own database, in the EU (Frankfurt) or the UK (London).
+
+| Person | Can do today |
+| --- | --- |
+| **Owner** | Everything. The workspace's only staff member until Release 4 |
+| **Customer** | Emails the business, or uses its web form. No login until 3c |
+| **Visitor** | Sees the landing page, sign-up, and a business's page and web form |
+
+Don't write tests for other roles: admins, agents, groups and invitations don't exist yet.
+
+## 4. What has been built, and is being tested
+
+Numbers are GitHub issues. Most have an old script in `docs/test-scripts/<NNN>-*.md`. #6, #44, #213, #214, #217, #220 and #221 never had
+one: read the issue.
+
+### Release 0: the skeleton
+Landing page, sign up, sign in, sign out, an empty inbox.
+
+### Release 1: safe sign-up
+- Verify your email before the inbox opens; the link lasts 24 hours (#4)
+- Send the email again: a 1-minute wait, 3 in 24 hours, only the newest link works (#5)
+- Never reveal who has an account (#6 and #44, changed by #216)
+- Choose a subdomain, with a live "Available" or "Taken" check (#7), and a timezone (#8)
+- Password rule: 10 or more characters, leaked passwords refused (#9)
+- Forgot password: a link that works once, for 60 minutes (#10)
+- Lock for 15 minutes after 5 wrong passwords, with an email (#11); 20 failed sign-ins per 15 minutes per IP address (#12)
+- Signed out after 12 hours idle (#13)
+
+### Release 1b: sign-up tidy-up
+- "Demo environment" notice (#40); support email line (#41); change email address on the holding page (#42)
+- Your recent sign-ins (#43); 5 holding-page presses an hour per IP address (#45); email typo suggestions (#46)
+- Daily clean-up of unfinished sign-ups after 7 days (#47); the new look, light and dark (#49); the new sign-up page (#50)
+
+### Release 2: tickets
+- A database per workspace (#75), choice of data region (#94), "Subdomain" wording (#76), onboarding (#77)
+- Work and sign in at your own subdomain (#78); "Forgot your subdomain?" (#79)
+- App frame, avatar menu and phone bar (#80); Your details (#81)
+- Customers: list and New customer (#82), edit (#83), their tickets (#85), customer panel and Change customer (#88)
+- Tickets: create and open (#84), status, priority, assignee and subject (#86), reply or internal note (#87)
+- Inbox filter, sorting and pages (#89); sample ticket and guided first reply (#90); search (#91)
+- Delete, undo and restore (#92); gone for good after 30 days (#93)
+
+### Release 3a: email in and out, and the web form
+- Settings: Workspace page (#140), Email page (#153), change the subdomain (#152); the business's public page (#141)
+- Replies are emailed (#142), at most 100 a day (#143); a reply that can't be delivered reopens the ticket (#151)
+- Web form with confirmation and receipt (#144), bot check and limits (#145), "One more thing" phone number (#146)
+- Held list (#147); an email becomes a ticket (#148); a reply joins its ticket (#149); automatic mail and loops are held (#150)
+- Emails to staff about tickets, replies and bounces (#154)
+
+### Release 3b: make it yours
+- **Under the bonnet, with visible effects:** the app in London (#184); logins and settings stored in the workspace's own
+  region (#213 to #221), so one email can have several helpdesks, each with its own password
+- **Suspending and spam:** suspend a customer (#185), hold what they send (#186), Mark as spam (#187)
+- **Amazon for email:** sending (#188), receiving with spam and virus checks (#189), bounces (#190), end to end on previews
+  (#191), delivery marks on each reply (#250), a bounced sign-up email (#274)
+- **CCs:** add and remove (#192), from an incoming email (#193), keep the old customer as a CC (#194)
+- **Files:** notes and new tickets (#195), the Files sheet (#196), replies (#197), incoming email (#198), the web form (#199),
+  HEIC to JPEG (#200), 1 GB per workspace (#201)
+- **Ask for details:** email a customer a link to add their phone number (#202)
+- **Your own addresses:** support addresses that forward in (#203), Google's confirmation code (#204), your own domain (#205),
+  sending from your reply address (#206), a domain that stops being verified (#207)
+- **Shared pieces:** form fields (#223), components page (#224), inbox page (#311)
+
+### Not in this pack
+Release 3c (customer portal) and everything after it. Admin work with no screen: AWS templates and cost alerts (#283 to #286),
+usage counts and scripts (#287, #292), code tidy-ups (#304, #306).
+
+## 5. Where the truth is
+
+Use these in this order. A lower one never overrides a higher one.
+
+1. **The rules**: `docs/requirements/` (start at `baseline.md`; never `archive/` or `later/`), then `docs/DESIGN.md` and
+   `docs/decisions.md`.
+2. **The app as it is today**: read the code in `src/app`, `src/components` and `src/features/<area>`, and open the screen
+   locally with `npm run dev`. This finds what nobody wrote a test for.
+3. **The old test scripts and PRs**: a starting point for ideas. Their wording may be out of date.
+
+If 1 and 2 disagree, write the expected result from the rule and list it as a **suspected bug**. If no rule covers something
+you find, write what the app does, and list it as a **question for the owner**. Don't fix anything while writing tests.
+
+## 6. How to work through an area
+
+Do this for each area, in order:
+
+1. **List what is there**: every screen, state, button, field, limit, email, error message, empty state and expired link.
+   Get the error messages from the code, not from memory.
+2. **Open each one in the app** and copy its wording exactly.
+3. **Write one row for each check** (section 7).
+4. **Trace back**: every item from step 1, and every old case for the area, points to a row or to a reason it was dropped.
+5. **Check it as the tester**: follow your own rows from the top. If you need to know something that isn't written down, add it.
+
+Cover each of these where it applies: it works; it is refused, with each message; it is left empty; the longest value allowed
+and one more; it is pressed twice; it is used after it expired or was used; reload and Back; signed out; another workspace's
+data can't be seen; what the email says; phone size; dark mode; keyboard only.
+
+## 7. The format
+
+**The 9 columns, in this order**, then 4 for reference:
+
+`Test Case Number` · `Linked Requirement` · `Test Description` · `Preconditions` · `Test Steps` · `Expected Result` ·
+`Result (Pass/Fail)` · `Comments` · `UI Comments` ‖ `Release` · `Where to test` · `Replaces` · `Bug`
+
+- **One check per row**, so that a Fail says exactly what broke. Every error message has its own row. Looking over one
+  screen's title, text and buttons is one check.
+- **Test Case Number**: the area's number (section 10), then 01 upwards: area 5 has `TC-501`, `TC-502` …, area 12 has
+  `TC-1201`. So an area can be written or added to without renumbering another. A number is never used twice, even if its row
+  is deleted. An area has at most 99 rows, as `TC-1101` belongs to area 11: past that, split it, and give the second part the next free
+  area number (25 upwards) and its own tab.
+- **Linked Requirement**: the same way, `REQ-501` upwards. Above each group, a heading row gives it as a user story:
+  "Requirement REQ-501: As a …, I want … so that …".
+- **Test Description**: starts with "Verify".
+- **Preconditions**: what must be true before step 1. Name the test account, or the row that leaves things that way.
+- **Test Steps**: numbered, one action each. Button names in quotes, exactly as on screen. Give the exact text to type.
+- **Expected Result**: everything the owner should see, so they never have to guess or look at another row. Use these labels, each on
+  its own line, leaving out any that don't apply:
+  - **Message:** the exact words of the error, notice or confirmation, in quotes, in full.
+  - **Where:** its place on the screen, its colour, its icon, and what happens to the field.
+  - **On screen:** the page title, text, fields, buttons and links, from top to bottom, with their exact words and look.
+  - **Stays the same / Goes away:** what must not change, such as text already typed, and what must no longer be there.
+  - **Email:** sender, subject and full wording.
+  Give a step's number when steps show different things. Never write "works correctly", "as expected", "an error shows" or "the
+  same as TC-…": repeat the words instead. Take colours and looks from `docs/DESIGN.md` and the running app.
+- **Result**, **Comments** and **UI Comments**: left empty for the owner. The drop-down offers Pass, Fail and Blocked. Comments is for
+  what the app did wrong; UI Comments is for how it looks or reads, also on a row that passes.
+
+Good and bad:
+
+| | Test Description | Expected Result |
+| --- | --- | --- |
+| Bad | Test password reset errors | Errors show correctly |
+| Good | Verify a new password that is too short is refused | Message: "Use at least 10 characters". Where: under "New password", in red, with a red circle and exclamation mark in front; the field has a thick red outline. Stays the same: you are still on "Choose a new password", and the dots you typed are still there. |
+
+**Order**: as someone would use the app, from sign-up to Settings, in sittings of 30 to 45 minutes. Rows in a sitting share one
+setup, given in its first rows. Do harmless checks before ones that lock, use up or delete something.
+
+## 8. Where the owner tests
+
+- **Live**, https://chatnow.help: whatever works there. It sends email through Resend, and has no own-domain part in Settings.
+- **Preview**: one fixed preview of the same version, for what needs Amazon: #188 to #191, #205 to #207, and any other row
+  whose old script says so. Previews have no subdomains. Real incoming email reaches only the preview that Amazon calls: put
+  the steps from `docs/runbooks/189-amazon-receiving.md` in that sitting's setup.
+- **Not by hand**: what needs a long wait, the database or a broken service (30-day deletion, 12-hour sign-out, 7-day clean-up,
+  1 GB of files). These go in their own section, naming the automated test that covers each one, or "No test covers this".
+
+**Limits that can block a run**, so plan around them: 3 sign-up emails a day per address; 20 failed sign-ins per 15 minutes
+and 5 holding-page presses an hour per IP address; 5 wrong passwords lock an account for 15 minutes; 100 customer emails a day
+per workspace. Use a fresh `qa-` subdomain and a new `+` address for each sitting.
+
+## 9. Rules you must keep
+
+- Never write to the sheet's **Scripts** or **Features** tabs: every merge to `main` rewrites them. Work only in the tabs whose
+  names start with **"Run – "**, which syncing never touches.
+- Never change or clear anything in Result, Comments, UI Comments or Bug. The one exception: "File my failures" adds the new issue's link
+  to an empty Bug cell. If a row's test has to change after it was marked, say so to the owner.
+- This pack is the only release test for Releases 0 to 3b. Don't also copy the Scripts tab to a "Run – Release N" tab.
+- Never run the browser tests on the owner's Mac. Never create accounts or test data on the live site.
+- Say what you didn't check. A row you couldn't confirm in the app is marked "Not seen in the app" in your report.
+
+## 10. The order of work
+
+1. **The areas**, one at a time, in number order. For each one:
+   1. Duplicate the tab of a written area, name it "Run – <nn> <name>" as in "Run – Start here", and clear its rows. Keep the
+      layout: title (row 1), version, progress and how to mark (rows 2 to 4), header (row 5, columns A to M as in section 7, so
+      Result is G), italic guidance (row 6), the green setup row (row 7), then a heading row for each requirement. Write the version
+      you tested against (`main`'s commit and the date).
+   2. Write the rows (sections 6 and 7). End with a green note row: what isn't tested by hand in this area, and why.
+   3. In "Run – Start here", make the area's name a link to its tab, set Status to "Written" and copy the counting formulas.
+   4. Export the sheet as a PDF, look at the tab, and read the numbers back.
+   5. Report rows written, likely bugs, questions, and what you couldn't see.
+   6. Mark the area **written** in the table below, add what you found to "Found so far", and open a small PR into the open batch
+      with that. A bug that already has an issue needs only its row and the issue's number.
+2. **The automated tests** (section 12): area by area, once an area's rows are written.
+3. **Proof that nothing was lost**, at the end: a table of every old case, screen and error message, and the new row for each.
+
+To press a form's button on the live site without creating anything, have the row use a value that is always refused, such as the
+subdomain `support` on sign-up. Say in the setup row which rows do create something.
+
+**When the owner says "file my failures"**: open one issue for each Fail, labelled `bug` and `needs-triage`, with the row's steps,
+expected result and their comment, in the shape `docs/agents/issue-tracker.md` gives, and on the board. Put its link in Bug. For each
+Blocked row, say what blocked it and how to unblock it, and file an issue only if the app is the cause. List the UI Comments apart, grouped by screen, and ask which to file. After a fix, list the rows to test again.
+
+### The areas
+
+Each area starts with a setup row and is one or more sittings. "Old steps" is the size of the old scripts, not a target: the
+two written areas have 82 rows for 94 old steps, and 35 rows for 11.
+
+| Area | Name | Old scripts | Old steps |
+| --- | --- | --- | --- |
+| 1 | Landing page and sign-up form (**written**) | #0 #7 #8 #9 #40 #46 #50 #76 #94 | 94 |
+| 2 | Confirming your email, and the "Check your email" page | #4 #5 #6 #41 #42 #44 #45 #216 #274 | 77 |
+| 3 | Setting up your helpdesk (first-time steps) | #77 | 23 |
+| 4 | Signing in and out, lockout, recent sign-ins, one email at two helpdesks | #11 #12 #13 #43 #78 #215 | 64 |
+| 5 | Forgot password (**written**) | #10 | 11 |
+| 6 | Forgot your subdomain | #79 | 20 |
+| 7 | App frame, avatar menu and Your details | #80 #81 | 25 |
+| 8 | Customers | #82 #83 #85 #88 | 53 |
+| 9 | Tickets: create, change, reply, note | #84 #86 #87 #311 | 50 |
+| 10 | Inbox, search and the sample ticket | #89 #90 #91 | 48 |
+| 11 | Deleting and restoring tickets | #92 #93 | 24 |
+| 12 | Settings: workspace, change subdomain, business page | #140 #141 #152 | 54 |
+| 13 | Web form | #144 #145 #146 | 39 |
+| 14 | Emails out: replies, limits, delivery marks, staff emails | #142 #143 #151 #153 #154 #250 | 75 |
+| 15 | Emails in: new tickets and replies | #148 #149 | 25 |
+| 16 | Held list, suspending and spam | #147 #150 #185 #186 #187 | 67 |
+| 17 | CCs | #192 #193 #194 | 33 |
+| 18 | Files | #195 to #201 | 83 |
+| 19 | Ask for details | #202 | 18 |
+| 20 | Support addresses and Google's code | #203 #204 | 24 |
+| 21 | Own domain and reply address | #205 #206 #207 | 44 |
+| 22 | Amazon end to end | #188 to #191 | 41 |
+| 23 | Look and feel: phone, dark mode, keyboard, shared fields | #49 #223 #224 | 51 |
+| 24 | Not by hand: data stores and clean-up | #47 #75 #184 #213 #214 #217 to #221 | 47 |
+
+### Found so far
+
+Seen in the app on 30 Dec 2026, on `main` at a963f06. #343 is the fix for the likely bugs of areas 1 and 5: until it is on `main`, those
+rows fail. The focus bug is also on "Choose a new password".
+
+The owner decided on 30 Dec 2026, also in #343: asking for a new password reset cancels the earlier unused links; at least 1 minute
+between reset emails, with the page's answer the same during it; a workspace name has at least 3 characters, in Settings (area 12) too.
+
+Area 1:
+
+- **Likely bug, TC-111**: on a refused sign-up the cursor goes to Subdomain if that has an error, else nowhere. The rule
+  (`product.md`, `DESIGN.md` "Forms") says the first bad field. `src/app/sign-up/sign-up-form.tsx` only focuses Subdomain.
+- **Likely bug, TC-113**: the messages for Work email, Password and Workspace name stay until the button is pressed again. The rule says they
+  "clear when fixed" (`product.md`). Subdomain, Timezone and Data region do clear.
+- **Likely bug, TC-116**: an email address with a space before or after it is refused. `signUpInput` in
+  `src/features/auth/sign-up.ts` trims it, but only after checking it.
+- **Likely bug, TC-133**: the same raw message as TC-519, on sign-up.
+- **Decided, TC-134**: a workspace name of one or two letters is refused with "Use at least 3 characters" (#343).
+- **Moves to another area**: signing up twice with one email (#216, area 2); the breach check's logs (TC-9-02 step 3) and where the
+  database is (TC-94-02, TC-94-03) (area 24); the signed-out inbox (TC-0-02, area 4). Also the parts of old cases that go past
+  sign-up: confirming the email (TC-0-01, TC-0-03) and the emails' wording (TC-76-02) in area 2, the email help on "Change email
+  address" (TC-46-01) in area 2, signing out and in (TC-0-01, TC-0-03) in area 4, and the subdomain in the inbox (TC-7-01) in area 7.
+- **Not seen in the app**: VPN countries, Firefox, Safari, a real phone and VoiceOver.
+
+Area 5:
+
+- **Likely bug, TC-519**: a new password over 128 characters shows "Too big: expected string to have <=128 characters".
+  `newPassword` in `src/features/auth/password-rule.ts` has no wording for its maximum. Sign-up uses the same rule. The row expects
+  "Use 128 characters or fewer", as other fields say; log that wording in `docs/decisions.md` in the PR that fixes it.
+- **Likely bug, TC-505**: after a refused email on Forgot password, focus stays on "Send link". The rule
+  (`product.md`, "Forms and errors") says it goes to the first bad field.
+- **Decided**: only the newest reset link works, and reset emails are at least 1 minute apart (#343).
+- **Moves to another area**: #215's reset at one helpdesk leaving the other alone (area 4), and #216's "Forgot password?" before
+  the email is confirmed (area 2).
+
+## 11. Done means
+
+- Every issue in section 4 has at least one row, and so does every screen in `src/app`.
+- Every message a user can see is in some row's expected result, or listed with the reason it isn't.
+- Every old case is accounted for.
+- Every row can be followed by someone who has only the sheet.
+- Every row that a machine can check has an automated test, and every other row says why not.
+
+## 12. The automated tests
+
+**When they run.** Nothing to add: CI (`.github/workflows/ci.yml`) already runs the full suite on every batch before it merges
+to `main`. On the push to `main` it runs it again, unless it passed on exactly the same files. Vercel releases nothing until it
+passes. A ticket's PR runs only the Playwright tests it adds or changes. On 30 Dec 2026 there were 88 tests on 8 machines, taking 2 to 4 minutes each.
+
+**First, once: one PR that lets old and new cases live side by side.** Today `scripts/test-scripts/` accepts only
+`TC-<issue>-<nn>`, in one file per issue. Make it accept an area's file too (`docs/test-scripts/area-<nn>-<slug>.md`, IDs such as
+`TC-101`) and the types below, in the check in `npm test`, the export, the sheet sync, the PR list, the changed-tests pick, and the
+batch's own list and failure search (`casesIn` and `failuresIn` in `scripts/batch/rules.mts`). Then areas move over one at a time.
+#344 is this PR, together with area 1. If `docs/test-scripts/` has an `area-` file, it is done, and those files are the areas already
+automated. Update `docs/test-scripts/README.md`, `docs/HOW-WE-WORK.md`, `docs/agents/batches.md` and `CLAUDE.md`, so that later tickets add rows to an area.
+
+**Then one PR for each area** (area 1 goes with the first):
+
+1. Put the area's rows in its file, from the sheet. Delete the old cases that they fully replace, and only those.
+2. Sort every row into one of three, and write it in the file:
+   - **Playwright**: what someone sees and does. Follow the row: same input, same exact words, and what must not be there.
+   - **Vitest**: the variants of one rule, such as each reserved subdomain, when one Playwright test already shows the message.
+   - **By hand only**, with the reason: a real inbox, a phone, another browser, a VPN, VoiceOver, how it looks.
+3. Extend the tests in `e2e/<feature>.spec.ts` before adding new ones. One test may carry several rows' tags. No test may need
+   another to run first.
+4. **Never write a test that passes because of a bug.** A row that fails today gets an issue, and its test goes in the PR that fixes it.
+   List those rows in the area's PR.
+5. Prove each new test can fail: name the line in the app which, if broken, makes it fail.
+6. Keep each machine under 8 minutes. If the suite gets slower than that, say so before adding machines.
+
+`CLAUDE.md` applies: a branch, a PR into the open batch, the code review before it, never the browser tests on the owner's Mac, and never
+merge.

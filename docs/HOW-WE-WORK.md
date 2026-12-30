@@ -84,6 +84,9 @@ To see what would go without deleting anything: `node scripts/claude-hooks/clean
 
 ## Release test run
 
+**For Releases 0 to 3b, use the "Run – Start here" tab instead of steps 2 to 4**: one tab for each area, written and filed as
+[the test pack's instructions](agents/test-pack-prompt.md) say.
+
 Before each release, a tester runs every case that passed on preview against production (https://chatnow.help),
 using the scripts in [`docs/test-scripts/`](test-scripts/README.md). The tester has no GitHub access and works only
 in the Google Sheet.

@@ -1,6 +1,6 @@
 // The landing page and the sign-up form, up to "Check your email": area 1 of the test pack, docs/test-scripts/area-01-….md.
 // Each @TC-… tag names the row a test checks.
-import { expect, test, type Browser, type Locator, type Page, type Route } from "@playwright/test";
+import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import { databasesIn, expectInboxOf, linkFor, openAccountMenu, password, shown, site, style, verify } from "./helpers";
 
@@ -639,17 +639,16 @@ test("a double click creates one workspace and sends one email, and going back s
   await page.goto("/sign-up");
   await fillSignUp(page, { email: email.toUpperCase(), subdomain: `qa-double-${Date.now()}` });
   // Slowed down, so that the busy button can be seen.
-  const slowly = async (route: Route) => {
+  await page.route("**/sign-up", async (route) => {
     await new Promise((done) => setTimeout(done, 800));
     await route.continue();
-  };
-  await page.route("**/sign-up", slowly);
+  });
   await page.getByRole("button", { name: "Create workspace" }).dblclick();
   await expect(page.getByRole("button", { name: "Creating workspace" })).toHaveAttribute("aria-disabled", "true");
-  await page.unroute("**/sign-up", slowly);
 
   // The address in small letters, and everything there is to do next.
   await expect(page.getByRole("heading", { level: 1, name: "Check your email" })).toBeVisible();
+  await page.unrouteAll({ behavior: "wait" });
   await expect(page.getByText("We sent a link to")).toBeVisible();
   await expect(shown(page, email)).toHaveText(email);
   await expect(page.getByText("The link works for 24 hours.")).toBeVisible();
