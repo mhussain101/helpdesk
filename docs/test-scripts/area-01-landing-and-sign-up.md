@@ -804,8 +804,8 @@ Expected: Step 1, on screen: "EU (Frankfurt)" and "UK (London)". A greyed-out "C
 Step 2, on screen: the field shows the region you picked. Under it, in grey: "Where your customers' conversations and your team's sign-in details are stored. You can't change this later."
 
 ## TC-158 — Someone in the UK finds the UK region chosen
-Type: Playwright
-Playwright: sign-up pre-selects the data region from the visitor's country, else asks for one, and the one chosen is where the workspace's database is made
+Type: Manual only
+By hand because: Only a real connection shows which country Vercel says it is in. The browser test of TC-157 makes the country up.
 
 Preconditions: An internet connection in the UK, without a VPN
 
@@ -816,8 +816,8 @@ Steps:
 Expected: On screen: "UK (London)".
 
 ## TC-159 — Someone in an EU country finds the EU region chosen
-Type: Playwright
-Playwright: sign-up pre-selects the data region from the visitor's country, else asks for one, and the one chosen is where the workspace's database is made
+Type: Manual only
+By hand because: Only a real connection shows which country Vercel says it is in. The browser test of TC-157 makes the country up.
 
 Preconditions: A VPN set to an EU country, such as Germany
 
@@ -828,8 +828,8 @@ Steps:
 Expected: On screen: "EU (Frankfurt)", even though your computer's timezone hasn't changed.
 
 ## TC-160 — Someone outside the UK and EU has to choose
-Type: Playwright
-Playwright: sign-up pre-selects the data region from the visitor's country, else asks for one, and the one chosen is where the workspace's database is made
+Type: Manual only
+By hand because: Only a real connection shows which country Vercel says it is in. The browser test of TC-157 makes the country up.
 
 Preconditions: A VPN set to a country such as the United States
 

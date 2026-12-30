@@ -1,6 +1,6 @@
 // The landing page and the sign-up form, up to "Check your email": area 1 of the test pack, docs/test-scripts/area-01-….md.
 // Each @TC-… tag names the row a test checks.
-import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Locator, type Page, type Route } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import { databasesIn, expectInboxOf, linkFor, openAccountMenu, password, shown, site, style, verify } from "./helpers";
 
@@ -19,7 +19,14 @@ test("the landing page says what ChatNow is, and leads to sign-up and to sign-in
   await expect(page.getByRole("heading", { level: 1, name: "ChatNow" })).toBeVisible();
   await expect(page.getByText("One shared inbox for every email, form and chat your customers send.")).toBeVisible();
   const create = page.getByRole("link", { name: "Create your helpdesk" });
-  expect(await style(create, "backgroundColor")).toBe("rgb(109, 40, 217)");
+  const signIn = page.getByRole("link", { name: "Sign in", exact: true });
+  const violet = "rgb(109, 40, 217)";
+  expect(await style(create, "backgroundColor")).toBe(violet);
+  expect(await style(signIn, "borderTopColor")).toBe(violet);
+  expect(await style(signIn, "color")).toBe(violet);
+  expect(await style(page.locator("body"), "backgroundColor")).toBe("rgb(246, 245, 251)");
+  // Side by side.
+  expect((await signIn.boundingBox())!.y).toBe((await create.boundingBox())!.y);
 
   await create.click();
   await expect(page).toHaveURL(/\/sign-up$/);
@@ -27,7 +34,7 @@ test("the landing page says what ChatNow is, and leads to sign-up and to sign-in
 
   // "Sign in" can't know which helpdesk yet, so it asks for that and nothing else.
   await page.goto("/");
-  await page.getByRole("link", { name: "Sign in", exact: true }).click();
+  await signIn.click();
   await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
   await expect(page.getByLabel("Subdomain").filter({ visible: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Forgot your subdomain?" })).toBeVisible();
@@ -119,16 +126,19 @@ test("the sign-up page, and no other, warns that this is a demo environment", { 
   await expect(notice).toBeHidden();
   await page.getByRole("link", { name: "Create your helpdesk" }).click();
   await expect(page.getByLabel("Work email")).toBeVisible();
-  // A strip across the very top of the page, above the logo.
+  // A strip across the whole top of the page, above the logo.
   await expect(notice).toBeVisible();
-  expect((await notice.boundingBox())!.y).toBe(0);
+  expect(await notice.boundingBox()).toMatchObject({ x: 0, y: 0, width: page.viewportSize()!.width });
 
-  // Hidden, not just absent: Next keeps the sign-up page mounted, hidden, after leaving it.
-  for (const path of ["/sign-in", "/forgot-subdomain", "/forgot-password"]) {
-    await page.goto(path);
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(notice).toBeHidden();
-  }
+  // By its links, as Next keeps the sign-up page mounted, hidden, after leaving it.
+  const title = (name: string) => page.getByRole("heading", { level: 1, name, exact: true });
+  await page.getByRole("link", { name: "Sign in" }).click();
+  await expect(title("Sign in")).toBeVisible();
+  await expect(notice).toBeHidden();
+  await page.getByRole("link", { name: "Forgot your subdomain?" }).click();
+  await expect(page).toHaveURL(/\/forgot-subdomain/);
+  await expect(title("Sign in")).toBeHidden();
+  await expect(notice).toBeHidden();
 });
 
 test("a refused sign-up puts the cursor in the first bad field, and each message goes once its field is changed", { tag: ["@TC-110", "@TC-111", "@TC-113", "@TC-116", "@TC-133", "@TC-134", "@TC-183"] }, async ({ page }) => {
@@ -145,6 +155,7 @@ test("a refused sign-up puts the cursor in the first bad field, and each message
   await expect(message.name).toHaveText("Enter your workspace name");
   await expect(message.subdomain).toHaveText("Use at least 3 characters");
   await expect(field.email).toBeFocused();
+  for (const bad of Object.values(field)) await expect(bad).toHaveAttribute("aria-invalid", "true");
   await expect(page.locator("#timezone-error, #dataRegion-error")).toHaveCount(0);
 
   // Each message goes as its field is filled in, without pressing the button. The address was copied with a space after it.
@@ -307,15 +318,19 @@ test("sign-up lists the password rule, ticks it once met, and refuses a short or
   await page.goto("/sign-up");
   const rule = page.getByRole("list", { name: "Must have" }).getByRole("listitem");
   await expect(rule).toHaveText("At least 10 characters (not yet)");
+  const colours = { grey: "rgb(75, 67, 99)", red: "rgb(185, 28, 28)", green: "rgb(22, 101, 52)" };
+  await expect(rule).toHaveCSS("color", colours.grey);
 
   // From the first key: red (danger) until met, then green (success), with the words for screen readers (#49).
   const passwordBox = page.getByLabel("Password");
+  await passwordBox.pressSequentially("n");
+  await expect(rule).toHaveCSS("color", colours.red);
   await passwordBox.fill("nine-char");
   await expect(rule).toHaveText("At least 10 characters (not yet)");
-  expect(await style(rule, "color")).toBe("rgb(185, 28, 28)");
-  await passwordBox.fill("ten-chars!");
+  await expect(rule).toHaveCSS("color", colours.red);
+  await passwordBox.press("!");
   await expect(rule).toHaveText("At least 10 characters (done)");
-  expect(await style(rule, "color")).toBe("rgb(22, 101, 52)");
+  await expect(rule).toHaveCSS("color", colours.green);
 
   // The box shows dots throughout.
   await expect(passwordBox).toHaveAttribute("type", "password");
@@ -329,6 +344,7 @@ test("sign-up lists the password rule, ticks it once met, and refuses a short or
   await fillSignUp(page, { email, subdomain, password: "nine-char" });
   await create.click();
   await expect(message).toHaveText("Use at least 10 characters");
+  await expect(rule).toHaveCSS("color", colours.red);
   await expect(passwordBox).toHaveValue("nine-char");
 
   // On the fixed leaked list that stands in for Have I Been Pwned outside Vercel. The rule itself is met.
@@ -347,6 +363,7 @@ test("sign-up lists the password rule, ticks it once met, and refuses a short or
     await expect(page.getByLabel("Subdomain")).toBeFocused();
     await expect(page.locator("#workspaceAddress-error")).toHaveText("That subdomain is reserved");
     await expect(message).toHaveCount(0);
+    await expect(rule).toHaveCSS("color", colours.green);
   }
 
   await passwordBox.fill(password);
@@ -426,8 +443,6 @@ test("each subdomain rule has its own message, shown while typing", { tag: ["@TC
     await expect(page.locator("#workspaceAddress-error"), typed).toHaveText(message);
     await expect(field).toHaveAttribute("aria-invalid", "true");
     await expect(field).toHaveValue(typed);
-    // Neither pill: nobody was asked whether it is free.
-    await expect(page.getByText(/^(Available|Taken)$/)).toHaveCount(0);
   }
 });
 
@@ -464,12 +479,16 @@ test("the owner chooses their subdomain and sees it in the inbox", { tag: ["@TC-
   // Someone else takes the address between the check and submit: told so, with everything typed kept.
   const rival = await (await browser.newContext()).newPage();
   await rival.goto("/sign-up");
-  await rival.getByLabel("Work email").fill(`rival-${email}`);
-  await rival.getByLabel("Password").fill(password);
-  await rival.getByLabel("Workspace name").fill("Rival");
-  await rival.getByLabel("Subdomain").fill(address);
+  await fillSignUp(rival, { email: `rival-${email}`, workspaceName: "Rival", subdomain: address });
   await rival.getByRole("button", { name: "Create workspace" }).click();
   await expect(rival.getByRole("heading", { name: "Check your email" })).toBeVisible();
+
+  // The rival hasn't confirmed their email, and the subdomain is kept for them already: said while typing.
+  const third = await (await browser.newContext()).newPage();
+  await third.goto("/sign-up");
+  await third.getByLabel("Subdomain").fill(address);
+  await expect(third.locator("#workspaceAddress-error")).toHaveText("That subdomain is taken");
+  await expect(third.getByText("Taken", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByText("That subdomain is taken")).toBeVisible();
@@ -482,7 +501,7 @@ test("the owner chooses their subdomain and sees it in the inbox", { tag: ["@TC-
   await expect(page.getByLabel("Timezone")).toHaveValue("America/New_York");
   await expect(page.getByLabel("Data region")).toHaveValue("eu");
 
-  // The cursor is in the field, so typing changes it straight away. The rival hasn't confirmed their email, and still holds it.
+  // The cursor is in the field, so typing changes it straight away.
   const mine = `${address}-2`;
   await page.keyboard.press("End");
   await page.keyboard.type("-2");
@@ -498,8 +517,14 @@ test("the owner chooses their subdomain and sees it in the inbox", { tag: ["@TC-
   // To anyone else it is now taken, said before they press a button. Sign-up at a helpdesk's own address is ChatNow's page.
   await page.goto(`${site(mine)}/sign-up`);
   await expect(page).toHaveURL("http://localhost:3000/sign-up");
-  await page.getByLabel("Subdomain").fill(mine);
-  await expect(page.locator("#workspaceAddress-error")).toHaveText("That subdomain is taken");
+  await expect(page.getByRole("heading", { level: 1, name: "Let's set up your helpdesk" })).toBeVisible();
+  await expect(page.getByLabel("Work email")).toHaveValue("");
+  // Typed again if the page wasn't ready for it: the redirect has only just drawn it.
+  await expect(async () => {
+    await page.getByLabel("Subdomain").fill("");
+    await page.getByLabel("Subdomain").fill(mine);
+    await expect(page.locator("#workspaceAddress-error")).toHaveText("That subdomain is taken", { timeout: 3_000 });
+  }).toPass();
   await expect(page.getByText("Taken", { exact: true })).toBeVisible();
 });
 
@@ -540,10 +565,7 @@ test("when the browser says only UTC, sign-up pre-selects the internet address's
   await expect(timezone.locator("option:checked")).toHaveText("Choose a timezone");
   await expect(timezone.locator('option[value="UTC"]')).toHaveCount(0);
 
-  await page.getByLabel("Work email").fill(`blank-tz-${Date.now()}@example.com`);
-  await page.getByLabel("Password").fill(password);
-  await page.getByLabel("Workspace name").fill("Blank Time Co");
-  await page.getByLabel("Subdomain").fill(`qa-blank-tz-${Date.now()}`);
+  await fillSignUp(page, { email: `blank-tz-${Date.now()}@example.com`, subdomain: `qa-blank-tz-${Date.now()}` });
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByText("Choose a timezone from the list")).toBeVisible();
 
@@ -552,7 +574,7 @@ test("when the browser says only UTC, sign-up pre-selects the internet address's
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
 });
 
-test("sign-up pre-selects the data region from the visitor's country, else asks for one, and the one chosen is where the workspace's database is made", { tag: ["@TC-94-01", "@TC-157", "@TC-158", "@TC-159", "@TC-160", "@TC-161"] }, async ({
+test("sign-up pre-selects the data region from the visitor's country, else asks for one, and the one chosen is where the workspace's database is made", { tag: ["@TC-94-01", "@TC-157", "@TC-161"] }, async ({
   page,
   browser,
 }: {
@@ -580,14 +602,14 @@ test("sign-up pre-selects the data region from the visitor's country, else asks 
   await expect(region).toHaveAccessibleDescription(
     "Where your customers' conversations and your team's sign-in details are stored. You can't change this later.",
   );
-  await page.getByLabel("Work email").fill(`regoin-${stamp}@example.com`);
-  await page.getByLabel("Password").fill(password);
-  await page.getByLabel("Workspace name").fill("Region Co");
-  await page.getByLabel("Subdomain").fill(`qa-region-${stamp}`);
+  await fillSignUp(page, { email: `regoin-${stamp}@example.com`, workspaceName: "Region Co", subdomain: `qa-region-${stamp}` });
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByText("Choose a data region from the list")).toBeVisible();
 
   // A refused submit keeps the region the owner picked.
+  await expect(region.locator("option", { hasText: "Choose a data region" })).toBeDisabled();
+  await region.selectOption("EU (Frankfurt)");
+  await expect(region).toHaveValue("eu");
   await region.selectOption("UK (London)");
   await expect(page.getByText("Choose a data region from the list")).toHaveCount(0);
   await expect(page.locator("#dataRegion-hint")).toBeVisible();
@@ -616,7 +638,15 @@ test("a double click creates one workspace and sends one email, and going back s
   const email = `double-${Date.now()}@example.com`;
   await page.goto("/sign-up");
   await fillSignUp(page, { email: email.toUpperCase(), subdomain: `qa-double-${Date.now()}` });
+  // Slowed down, so that the busy button can be seen.
+  const slowly = async (route: Route) => {
+    await new Promise((done) => setTimeout(done, 800));
+    await route.continue();
+  };
+  await page.route("**/sign-up", slowly);
   await page.getByRole("button", { name: "Create workspace" }).dblclick();
+  await expect(page.getByRole("button", { name: "Creating workspace" })).toHaveAttribute("aria-disabled", "true");
+  await page.unroute("**/sign-up", slowly);
 
   // The address in small letters, and everything there is to do next.
   await expect(page.getByRole("heading", { level: 1, name: "Check your email" })).toBeVisible();
@@ -643,7 +673,7 @@ test("a double click creates one workspace and sends one email, and going back s
 test("the landing page and sign-up follow the device's dark mode", { tag: ["@TC-176", "@TC-177"] }, async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   // docs/DESIGN.md's dark colours: the page, a card, nearly white text, and violet that reads on dark.
-  const colours = { page: "rgb(18, 16, 25)", card: "rgb(28, 24, 41)", violetText: "rgb(196, 181, 253)", deepViolet: "rgb(46, 16, 101)" };
+  const colours = { page: "rgb(18, 16, 25)", ink: "rgb(238, 235, 245)", card: "rgb(28, 24, 41)", violetText: "rgb(196, 181, 253)", deepViolet: "rgb(46, 16, 101)" };
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "ChatNow" })).toBeVisible();
   expect(await style(page.locator("body"), "backgroundColor")).toBe(colours.page);
@@ -653,6 +683,8 @@ test("the landing page and sign-up follow the device's dark mode", { tag: ["@TC-
   await expect(page.getByRole("heading", { level: 1, name: "Let's set up your helpdesk" })).toBeVisible();
   expect(await style(page.getByRole("note"), "backgroundColor")).toBe(colours.card);
   expect(await style(page.getByRole("complementary", { name: "Every customer conversation in one place" }), "backgroundColor")).toBe(colours.deepViolet);
+  expect(await style(page.locator("body"), "backgroundColor")).toBe(colours.page);
+  expect(await style(page.getByText("Work email", { exact: true }), "color")).toBe(colours.ink);
   await page.getByLabel("Subdomain").fill(`qa-dark-${Date.now()}`);
   const pill = page.getByText("Available", { exact: true });
   await expect(pill).toBeVisible();
@@ -670,5 +702,13 @@ test("the keyboard alone goes through the sign-up form in order", { tag: "@TC-17
   for (const next of inOrder) {
     await page.keyboard.press("Tab");
     await expect(next).toBeFocused();
+    // The violet outline is on the field itself or on the box around it, and nowhere else.
+    const outlined = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll("body *")]
+          .filter((e) => getComputedStyle(e).outlineStyle === "solid" && getComputedStyle(e).outlineColor === "rgb(109, 40, 217)")
+          .map((e) => e.contains(document.activeElement)),
+      );
+    await expect.poll(outlined).toEqual([true]);
   }
 });

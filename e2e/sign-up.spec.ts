@@ -249,6 +249,7 @@ test("change email finishes a provider's domain and offers to fix a typo in the 
   await page.getByRole("link", { name: "Change email address" }).click();
   const changeField = page.getByLabel("Email address");
   await expect(changeField).toHaveValue(typo);
+  await expect(page.getByText("Did you mean gmail.com?")).toBeVisible();
   await changeField.fill(`${name}@gma`);
   await expect(page.getByText("il.com", { exact: true })).toBeVisible();
   await changeField.fill(typo);
