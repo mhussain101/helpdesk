@@ -238,6 +238,38 @@ test("a new owner who mistyped their email can change it on the holding page and
   await expectInboxOf(page, "Smoke Test Co");
 });
 
+test("a confirmation link that was replaced or cut short is refused in red, and the good one confirms in green", { tag: "@TC-348-01" }, async ({ page, browser }) => {
+  const stamp = Date.now();
+  const mistyped = `replaced-${stamp}@example.com`;
+  const right = `newest-${stamp}@example.com`;
+  // Its own IP address: the other tests share one, and its 5 email-sending presses an hour (#45).
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": `198.18.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}` });
+  const subdomain = await signUp(page, mistyped);
+  const replaced = await linkFor(mistyped);
+  await page.getByRole("link", { name: "Change email address" }).click();
+  await page.getByLabel("Email address").fill(right);
+  await page.getByRole("button", { name: "Save and send email" }).click();
+  await expect(shown(page, right)).toBeVisible();
+  const newest = await linkFor(right);
+
+  // The last address is where a link meant for a workspace's own site ends up.
+  const visitor = await (await browser.newContext()).newPage();
+  for (const refused of [replaced, newest.slice(0, -5), `${site(subdomain)}/sign-in?error=invalid-link`]) {
+    await visitor.goto(refused);
+    await expect(visitor).toHaveURL(/\/sign-in\?error=invalid-link$/);
+    // Found by its text: Next.js adds its own empty role="alert" route announcer.
+    const box = visitor.getByRole("alert").filter({ hasText: "That link" });
+    await expect(box).toHaveText("That link has expired or is no longer valid.");
+    await expect(box).toHaveCSS("color", "rgb(185, 28, 28)");
+    await expect(box).toHaveCSS("border-top-color", "rgb(185, 28, 28)");
+  }
+
+  await visitor.goto(newest);
+  const confirmed = visitor.getByRole("status").filter({ hasText: "Email address verified" });
+  await expect(confirmed).toHaveCSS("color", "rgb(22, 101, 52)");
+  await expect(confirmed).toHaveCSS("border-top-color", "rgb(22, 101, 52)");
+});
+
 test("change email finishes a provider's domain and offers to fix a typo in the address it opens with", { tag: "@TC-46-01" }, async ({ page }) => {
   const name = `priya-${Date.now()}`;
   const typo = `${name}@gmial.com`;
