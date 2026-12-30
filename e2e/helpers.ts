@@ -65,6 +65,7 @@ export const colours = {
   red: "rgb(185, 28, 28)",
   green: "rgb(22, 101, 52)",
   fieldEdge: "rgb(139, 132, 163)",
+  line: "rgb(228, 225, 238)",
   /** A filled button that is busy or can't be pressed yet, in dark mode too. */
   busy: "rgb(107, 114, 128)",
 };
@@ -91,8 +92,8 @@ export const expectOneFocusOutline = (page: Page) =>
     )
     .toEqual([true]);
 
-/** A page outside the app in light mode: a rounded white card with a soft shadow under a centred title, violet underlined links and violet buttons. */
-export async function expectLightCard(page: Page) {
+/** A page outside the app in light mode: a rounded white card with a soft shadow under a centred title. */
+export async function expectWhiteCard(page: Page) {
   // Off the links and buttons, whose colour changes under the pointer.
   await page.mouse.move(0, 0);
   const main = page.getByRole("main");
@@ -101,6 +102,12 @@ export async function expectLightCard(page: Page) {
   await expect(card).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await expect(card).toHaveCSS("border-top-left-radius", "20px");
   await expect(card).toHaveCSS("box-shadow", /rgba\(60, 30, 120, 0\.1\) 0px 8px 30px/);
+}
+
+/** A white card whose links are all violet and underlined, and whose buttons are all violet. */
+export async function expectLightCard(page: Page) {
+  await expectWhiteCard(page);
+  const main = page.getByRole("main");
   for (const link of await main.getByRole("link").all()) {
     await expect(link).toHaveCSS("color", colours.violet);
     await expect(link).toHaveCSS("text-decoration-line", "underline");
@@ -111,8 +118,8 @@ export async function expectLightCard(page: Page) {
   }
 }
 
-/** The field is refused: this message under it in red with its icon, a thick red edge, and the cursor in it, with its violet ring. */
-export async function expectRefused(page: Page, label: string, message: string) {
+/** This message is under the field, in red with its icon, and the field has a thick red edge. */
+export async function expectRedMessage(page: Page, label: string, message: string) {
   const field = page.getByRole("main").getByLabel(label);
   const under = page.locator(`#${await field.getAttribute("id")}-error`);
   await expect(under).toHaveText(message);
@@ -120,15 +127,21 @@ export async function expectRefused(page: Page, label: string, message: string) 
   await expect(under.locator("svg")).toBeVisible();
   await expect(field).toHaveCSS("border-top-color", colours.red);
   await expect(field).toHaveCSS("border-top-width", "2px");
+}
+
+/** The field is refused: its red message, and the cursor in it, with its violet ring. */
+export async function expectRefused(page: Page, label: string, message: string) {
+  await expectRedMessage(page, label, message);
+  const field = page.getByRole("main").getByLabel(label);
   await expect(field).toBeFocused();
   await expect(field).toHaveCSS("outline-color", colours.violet);
 }
 
 /**
  * A page outside the app follows the device's dark mode (docs/DESIGN.md): a card with an edge and no shadow, and no light box left.
- * button: the fill of its button, grey while it can't be pressed.
+ * button: the fill of its button, grey while it can't be pressed. others: what else is filled, such as a progress bar.
  */
-export async function expectDark(page: Page, button = "rgb(124, 58, 237)") {
+export async function expectDark(page: Page, button = "rgb(124, 58, 237)", others: string[] = []) {
   const dark = { page: "rgb(18, 16, 25)", card: "rgb(28, 24, 41)", edge: "rgb(42, 36, 64)", ink: "rgb(238, 235, 245)", violetText: "rgb(196, 181, 253)" };
   // Off the buttons, whose colour changes under the pointer.
   await page.mouse.move(0, 0);
@@ -137,7 +150,7 @@ export async function expectDark(page: Page, button = "rgb(124, 58, 237)") {
       const shownNow = [document.body, ...document.body.querySelectorAll("*")].filter((e) => e.checkVisibility());
       return [...new Set(shownNow.map((e) => getComputedStyle(e).backgroundColor))].filter((fill) => fill !== "rgba(0, 0, 0, 0)").sort();
     });
-  await expect.poll(fills).toEqual([dark.page, dark.card, button].sort());
+  await expect.poll(fills).toEqual([dark.page, dark.card, button, ...others].sort());
   const main = page.getByRole("main");
   const card = main.locator("> div").last();
   await expect(card).toHaveCSS("background-color", dark.card);
