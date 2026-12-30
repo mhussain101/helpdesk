@@ -40,7 +40,7 @@ then the boxes of step 1 are back.
 ## TC-206-02 — Real emails from your own address
 Type: Manual only
 
-Preconditions: The right in `docs/runbooks/206-send-from-own-domains.md` given. A preview, with the real domain of TC-205-02 added and verified. A real
+Preconditions: A preview, with the real domain of TC-205-02 added and verified. A real
 mailbox at that domain, which forwards to the helpdesk's address where the preview receives real email; elsewhere use "Forward a test email" in /test-email.
 A mailbox of your own at another provider, as the customer.
 

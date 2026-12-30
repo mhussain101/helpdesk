@@ -11,8 +11,8 @@ For the owner, once, as the first step of #191. About five minutes. Why Amazon:
 - **The domains**, verified: `uk.mail.chatnow.help` and `chatnow.help` in London (`eu-west-2`), `eu.mail.chatnow.help` and
   `chatnow.help` in Frankfurt (`eu-central-1`).
 - **Approval to email anyone**, in both regions.
-- **The access key**, of the user `chatnow-app`. Its policy `chatnow-send-email` allows `ses:SendEmail` from `accounts@chatnow.help` and
-  from any address at the two mail domains, and from nowhere else (a condition on `ses:FromAddress`).
+- **The access key**, of the user `chatnow-app`. What it may do is in [`aws/access.yaml`](../../aws/access.yaml), such as sending from
+  `accounts@chatnow.help` and from any address at the two mail domains.
 - **Vercel**: `AMAZON_ACCESS_KEY_ID` and `AMAZON_SECRET_ACCESS_KEY`, for Production and all of Preview. No email goes through them
   until `MAIL_SERVICE` is `amazon`; files on tickets use them on the live site too ([#195's guide](195-amazon-files.md)).
 

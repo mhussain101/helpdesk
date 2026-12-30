@@ -7,8 +7,9 @@ import { describe, expect, it } from "vitest";
 const folder = path.join(import.meta.dirname, "../../aws");
 const templates = readdirSync(folder).map((name) => ({ name, text: readFileSync(path.join(folder, name), "utf8") }));
 
-/** Types that take neither tags nor a description. AWS says so: `aws cloudformation describe-type`, "taggable". */
+/** Types that take no tags from a template. AWS says so: `aws cloudformation describe-type`, "taggable". */
 const TAKES_NO_TAGS = [
+  "AWS::IAM::ManagedPolicy",
   "AWS::S3::BucketPolicy",
   "AWS::SES::ConfigurationSetEventDestination",
   "AWS::SES::ReceiptRule",
@@ -16,6 +17,9 @@ const TAKES_NO_TAGS = [
   "AWS::SNS::Subscription",
   "AWS::SNS::TopicPolicy",
 ];
+
+/** Types that take a description. */
+const TAKES_DESCRIPTION = ["AWS::IAM::ManagedPolicy", "AWS::IAM::Role"];
 
 /** Each resource of a template, with its type and its own lines. */
 function resourcesOf(text: string) {
@@ -42,9 +46,14 @@ describe.each(templates)("the template $name", ({ text }) => {
     expect(tagsOf(block)).toEqual({ Project: "ChatNow", Environment: "shared", Purpose: expect.stringMatching(/^[A-Za-z0-9 _.:/=+-]{1,256}$/) });
   });
 
-  it("holds no account number, email address or webhook address", () => {
+  const described = resources.filter(({ type }) => TAKES_DESCRIPTION.includes(type));
+  it("has a description wherever AWS takes one", () => {
+    expect(described.filter(({ block }) => !/^      Description: \S.{10,}$/m.test(block)).map(({ id }) => id)).toEqual([]);
+  });
+
+  it("holds no account number, no email address but ChatNow's own, and no webhook address", () => {
     expect(text).not.toMatch(/\d{12}/);
-    expect(text).not.toMatch(/[\w.+-]+@[\w-]+\.\w/);
+    expect(text).not.toMatch(/[\w.+-]+@(?!(\w+\.mail\.)?chatnow\.help\b)[\w-]+\.\w/);
     expect(text).not.toMatch(/https:\/\/[^\s*]+\.vercel\.app|protection-bypass/);
   });
 });
@@ -62,6 +71,10 @@ describe("email-and-files.yaml", () => {
     expect(text.split("\n").map((each) => each.trim())).toContain(line);
   });
 
+  it("hides the address that Amazon calls, as it holds a secret", () => {
+    expect(text).toMatch(/^  WebhookUrl:\n(?:    .+\n)*    NoEcho: true$/m);
+  });
+
   it("keeps the email domains and the store if they leave the template or the stack is deleted", () => {
     const kept = resourcesOf(text).filter(({ type }) => ["AWS::SES::EmailIdentity", "AWS::S3::Bucket"].includes(type));
     expect(kept.map(({ id }) => id).sort()).toEqual(["AccountsDomain", "MailDomain", "Store"]);
@@ -69,5 +82,51 @@ describe("email-and-files.yaml", () => {
       expect(block).toMatch(/^    DeletionPolicy: Retain/m);
       expect(block).toMatch(/^    UpdateReplacePolicy: Retain$/m);
     }
+  });
+});
+
+describe("access.yaml", () => {
+  const resources = resourcesOf(templates.find(({ name }) => name === "access.yaml")!.text);
+  const blockOf = (name: string) => resources.find(({ id }) => id === name)!.block;
+  /** A policy's statements, by name: whether each allows or refuses, and what. */
+  const statementsOf = (name: string) =>
+    Object.fromEntries(blockOf(name).split(/^ +- Sid: /m).slice(1).map((statement) => {
+      const sid = statement.match(/^\w+/)![0];
+      const effect = statement.match(/Effect: (\w+)/)![1];
+      const one = statement.match(/^ +Action: (\S+)$/m)?.[1];
+      const list = statement.match(/^( +)Action:\n((?:\1  - .+\n)+)/m)?.[2] ?? "";
+      return [sid, { effect, actions: one ? [one] : [...list.matchAll(/- (\S+)/g)].map(([, action]) => action) }];
+    }));
+
+  it("names the user whose access key the app has, and keeps it if it leaves the template", () => {
+    expect(blockOf("App")).toContain("UserName: chatnow-app\n");
+    expect(blockOf("App")).toMatch(/^    DeletionPolicy: Retain$/m);
+  });
+
+  it("never makes an access key", () => {
+    expect(resources.map(({ type }) => type)).not.toContain("AWS::IAM::AccessKey");
+  });
+
+  it("lets the app change only domains with the tag that the app gives them", () => {
+    const purpose = readFileSync(path.join(import.meta.dirname, "../../src/lib/amazon-domains.ts"), "utf8").match(/Purpose: "(.+?)"/)![1];
+    expect(blockOf("OwnDomains").match(/Tag\/Purpose: (.+)/g)).toEqual([`Tag/Purpose: ${purpose}`, `Tag/Purpose: ${purpose}`]);
+    expect(blockOf("SendFromOwnDomains")).toContain(`Tag/Purpose: ${purpose}\n`);
+  });
+
+  it("lets the look-only role read, and make or discard a list of changes, but nothing else", () => {
+    const statements = statementsOf("LookOnlyRights");
+    const allowed = Object.values(statements).filter(({ effect }) => effect === "Allow").flatMap(({ actions }) => actions);
+    expect(allowed.length).toBeGreaterThan(5);
+    expect(allowed.filter((action) => !/^[\w-]+:(Get|List|Describe|View|Detect|Validate)\w*\*?$/.test(action)).sort())
+      .toEqual(["cloudformation:CreateChangeSet", "cloudformation:DeleteChangeSet"]);
+    expect(blockOf("LookOnly").match(/^ +ManagedPolicyArns:\n((?: +[-#] .+\n)+)/m)![1].match(/- .+/g))
+      .toEqual(["- arn:aws:iam::aws:policy/SecurityAudit", "- !Ref LookOnlyRights"]);
+  });
+
+  it("refuses the look-only role customers' files, emails and addresses, and the addresses Amazon calls", () => {
+    expect(statementsOf("LookOnlyRights").NothingPrivate).toEqual({
+      effect: "Deny",
+      actions: expect.arrayContaining(["cloudtrail:LookupEvents", "s3:GetObject*", "s3:ListBucket*", "ses:ListSuppressedDestinations", "ses:GetSuppressedDestination", "sns:GetSubscriptionAttributes", "sns:ListSubscriptions*"]),
+    });
   });
 });
