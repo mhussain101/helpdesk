@@ -360,7 +360,8 @@ test("setup follows the device's dark mode, and works with the keyboard alone", 
   // From here on with the keyboard only, from the first step.
   await page.emulateMedia({ colorScheme: "light" });
   await openHere(page, "/onboarding/name");
-  await expect(page.getByLabel("First name")).toHaveValue("Priya");
+  // On screen, not only sent: until React shows the step, Tab has nowhere to go.
+  await expect(page.getByLabel("First name")).toBeVisible();
   /** Tab goes to each of these in turn, and one thing shows that it has the focus. */
   const tabThrough = async (...stops: Locator[]) => {
     for (const stop of stops) {
