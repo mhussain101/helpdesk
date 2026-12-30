@@ -5,25 +5,6 @@ A refused sign-up, Forgot password or new password puts the cursor in the first 
 changed. An email address may be typed with a space around it. A password has 10 to 128 characters and a workspace name 3 to 60. Asking for a
 new password reset cancels the earlier links, and one login is emailed at most once a minute; the page never says so.
 
-## TC-343-01 — A refused sign-up puts the cursor in the first bad field, and each message goes once its field is changed
-Type: Playwright
-Playwright: a refused sign-up puts the cursor in the first bad field, and each message goes once its field is changed
-
-Preconditions: Signed out. A fresh address qa+r{N}-tc34301@<test mailbox>.
-
-Steps:
-1. Open the sign-up page and click "Create workspace" with nothing filled in.
-2. Fill in the address with a space after it, the password "short", the workspace name "Ab" and the subdomain
-   qa-r{N}-tc34301, and pick a data region if none is picked.
-3. Click "Create workspace".
-4. Paste a password of 129 characters, change the workspace name to "Abc" and click "Create workspace".
-5. Type a password of 10 or more characters and click "Create workspace".
-
-Expected: Step 1 shows "Enter a valid email address", "Use at least 10 characters", "Enter your workspace name" and "Use at
-least 3 characters" under their fields, and the cursor is in Work email. In step 2 each message goes as its field is filled in.
-Step 3 shows "Use at least 10 characters" under Password and "Use at least 3 characters" under Workspace name, and the cursor is
-in Password. Step 4 shows "Use 128 characters or fewer" under Password only. Step 5 opens "Check your email" with the address.
-
 ## TC-343-02 — A password reset is emailed once a minute, only the newest link works, and a refused form puts the cursor in its field
 Type: Playwright
 Playwright: a password reset is emailed once a minute, only the newest link works, and a refused form puts the cursor in its field

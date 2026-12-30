@@ -9,25 +9,6 @@ rule: it is extra protection. On Vercel it asks Have I Been Pwned, sending only 
 password's SHA-1 hash; if the service is down, the length rule alone applies. Locally and in CI a fixed list stands
 in: `password1234`, `qwertyuiop`, `1234567890`, `iloveyou123`.
 
-## TC-9-01 — Sign-up lists the password rule, ticks it once met, and refuses a short or leaked password
-Type: Playwright
-Playwright: sign-up lists the password rule, ticks it once met, and refuses a short or leaked password
-
-Preconditions: A fresh address qa+r{N}-tc901@<test mailbox>.
-
-Steps:
-1. Open sign-up.
-2. Type `nine-char` as the password, then add `!` so it reads `nine-char!`.
-3. Fill in the email, workspace name qa-r{N}-tc901 and subdomain qa-r{N}-tc901. Change the password to `nine-char`
-   and click "Create workspace".
-4. Change the password to `password1234` and click "Create workspace".
-5. Change the password to one of your own of 10 or more characters and click "Create workspace".
-
-Expected: Step 1 shows "At least 10 characters" under the password box in grey with an empty circle. Step 2 shows
-a red X and red text from the first key until the 10th character, then a green tick and green text (#49). Step 3 says "Use at least 10 characters" under the password
-box. Step 4 says "This password has appeared in a data breach. Choose a different password". Step 5 shows the
-holding page.
-
 ## TC-9-02 — The real breach check works on the preview, and asks only for a hash prefix
 Type: Manual only
 

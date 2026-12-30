@@ -32,12 +32,39 @@ Steps:
 Expected: The email arrives, from the workspace sender.
 `;
 
+const area = `# Area 1: Landing page and sign-up form
+Release: R0 to R3b · Requirements: REQ-101 to REQ-111
+
+## TC-101 — The landing page looks right
+Type: Playwright
+Playwright: the landing page says what ChatNow is
+
+Preconditions: A private window.
+
+Steps:
+1. Open the app.
+
+Expected: The title "ChatNow".
+
+## TC-168 — The landing page fits a phone
+Type: Manual only
+By hand because: How it looks on a real phone.
+
+Preconditions: A phone.
+
+Steps:
+1. Open the app.
+
+Expected: Nothing is cut off.
+`;
+const areaFile = { file: "area-01-landing-and-sign-up.md", text: area };
+
 describe("parseScript", () => {
   it("reads the issue, feature, release and requirement IDs from the header", () => {
     const script = parseScript("010-forgot-password.md", forgotPassword);
     expect(script).toMatchObject({
       file: "010-forgot-password.md",
-      issue: 10,
+      source: "#10",
       feature: "Forgot password",
       release: "R1",
       requirements: "IAM-01, D65",
@@ -55,6 +82,7 @@ describe("parseScript", () => {
       preconditions: "Fresh address qa+r{N}-tc1001@example.com,\nalready verified.",
       steps: '1. Open /forgot-password.\n2. Enter the address and press "Send link".',
       expected: `"If an account exists for that email, we've sent a link" shows.\nThe email arrives within a minute.`,
+      byHandBecause: "",
     });
     expect(manual).toEqual({
       id: "TC-10-02",
@@ -64,6 +92,7 @@ describe("parseScript", () => {
       preconditions: "An address you can read on your phone.",
       steps: "1. Ask for a reset link.",
       expected: "The email arrives, from the workspace sender.",
+      byHandBecause: "",
     });
   });
 
@@ -82,6 +111,53 @@ describe("parseScript", () => {
   ])("reports a problem when %s", (_, file, markdown, problem) => {
     const { problems } = parseScript(file, markdown);
     expect(problems.join("\n")).toContain(problem);
+  });
+});
+
+describe("an area's file", () => {
+  it("numbers its cases in the area's own hundred, and says why a case is only done by hand", () => {
+    const script = parseScript(areaFile.file, areaFile.text);
+    expect(script).toMatchObject({ source: "Area 1", feature: "Landing page and sign-up form", problems: [] });
+    expect(script.cases.map((c) => [c.id, c.type, c.byHandBecause])).toEqual([
+      ["TC-101", "Playwright", ""],
+      ["TC-168", "Manual only", "How it looks on a real phone."],
+    ]);
+  });
+
+  it.each([
+    ["the file name has another area's number", "area-02-landing.md", area, "area-02-landing.md: the file is numbered 02 but its heading is for Area 1"],
+    ["the file name is an issue's", "001-landing.md", area, "001-landing.md: name it area-<nn>-<slug>.md, e.g. area-01-landing-and-sign-up.md"],
+    ["a case has another area's number", areaFile.file, area.replace("TC-168", "TC-268"), "TC-268 belongs to Area 2, not Area 1"],
+    ["a case has an issue's number", areaFile.file, area.replace("TC-168", "TC-1-68"), "TC-1-68 belongs to #1, not Area 1"],
+    ["a manual case gives no reason", areaFile.file, area.replace("By hand because: How it looks on a real phone.\n", ""), "TC-168: say why no browser test can check it, with a By hand because: line"],
+  ])("reports a problem when %s", (_, file, markdown, problem) => {
+    expect(parseScript(file, markdown).problems.join("\n")).toContain(problem);
+  });
+
+  it("stands beside the issues' files: tags, sheet rows and PR lists", () => {
+    const issue = { file: "010-forgot-password.md", text: forgotPassword };
+    const spec = {
+      file: "e2e/sign-up.spec.ts",
+      text: `test("the landing page says what ChatNow is", { tag: ["@TC-101"] }, async () => {});\ntest("a forgotten password can be reset by email", { tag: "@TC-10-01" }, async () => {});`,
+    };
+    expect(checkTestScripts([areaFile, issue], [spec])).toEqual([]);
+
+    // The issues' cases first, then the areas'.
+    const rows = toSheetRows([areaFile, issue], { "TC-101": "#347" }).slice(1);
+    expect(rows.map((row) => [row[0], row[1], row[12]])).toEqual([
+      ["TC-10-01", "#10", ""],
+      ["TC-10-02", "#10", ""],
+      ["TC-101", "Area 1", "#347"],
+      ["TC-168", "Area 1", ""],
+    ]);
+    expect(toPrChecklist([areaFile, issue], ["TC-168"], "main")).toContain("- [ ] **[TC-168](");
+  });
+
+  it("takes TC-101 as the area's case, not as all of issue 101's", () => {
+    const issue101 = { file: "101-files.md", text: forgotPassword.replaceAll("TC-10-", "TC-101-").replace("#10 ", "#101 ") };
+    const ids = (wanted: string) => toPrChecklist([areaFile, issue101], [wanted], "main").match(/\[TC-[\d-]+\]/g);
+    expect(ids("TC-101")).toEqual(["[TC-101]"]);
+    expect(ids("TC-101-02")).toEqual(["[TC-101-02]"]);
   });
 });
 

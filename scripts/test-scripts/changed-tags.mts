@@ -3,7 +3,7 @@
 // CI runs only these on a ticket PR (.github/workflows/ci.yml).
 import { execFileSync } from "node:child_process";
 import { readPlaywrightSpecs, repoRoot } from "./files.mts";
-import { changedCaseIds } from "./test-scripts.mts";
+import { changedCaseIds, tagPattern } from "./test-scripts.mts";
 
 const base = process.argv[2];
 if (!base) {
@@ -20,4 +20,4 @@ const ids = readPlaywrightSpecs().flatMap((spec) =>
     }),
   ),
 );
-console.log([...new Set(ids)].map((id) => `@${id}`).join("|"));
+console.log(tagPattern([...new Set(ids)]));

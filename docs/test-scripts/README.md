@@ -1,28 +1,39 @@
 # Manual test scripts
 
-One file per issue, `<NNN>-<slug>.md` (e.g. `010-forgot-password.md`), with one case per scenario.
-Each case has an ID `TC-<issue>-<nn>`. Release 0 had no issue, so its cases are `TC-0-nn`.
+The cases are moving from one file per issue to one file per area of the app, an area at a time. Both kinds work side by side.
+
+- **An area's file**, `area-<nn>-<slug>.md` (e.g. `area-01-landing-and-sign-up.md`): one check per case. Area 1's cases are `TC-101`
+  to `TC-199`, area 24's `TC-2401` to `TC-2499`. They are the rows of the owner's test pack, in the "Run – 01 …" tab of the
+  Google Sheet. `docs/agents/test-pack-prompt.md` says how the pack is written.
+- **An issue's file**, `<NNN>-<slug>.md` (e.g. `010-forgot-password.md`), for the areas that haven't moved yet: cases
+  `TC-<issue>-<nn>`. Release 0 had no issue, so its cases are `TC-0-nn`.
+
+**A ticket that adds or changes something in an area that has a file** adds or changes cases there, at the next free number, and not
+in a file of its own. Say so in the PR, as the sheet's "Run" tabs are changed by hand.
+
+Each case has a type:
 
 - **`Type: Playwright`**: mirrors exactly one Playwright `test()`, which carries the tag, e.g.
-  `test("…", { tag: "@TC-10-01" }, async …)`. The `Playwright:` line is that test's exact title.
-- **`Type: Manual only`**: what Playwright can't check, such as the real email in a real inbox, a phone or Safari.
+  `test("…", { tag: "@TC-10-01" }, async …)`. The `Playwright:` line is that test's exact title. One test may carry several cases' tags.
+- **`Type: Manual only`**: what Playwright can't check, such as the real email in a real inbox, a phone or Safari. In an area's file it
+  says why, on a `By hand because:` line.
 
 `npm test` (so `npm run check` and CI too) fails when a Playwright test has no `@TC-…` tag, a tag has no case,
 a Playwright case has no test or names another title, or two cases share an ID.
 `npm run test-scripts:export` prints every case as rows for the Google Sheet's Scripts tab.
-`npm run -s test-scripts:pr -- TC-10` prints an issue's cases as a PR description's "Test cases" list, steps included.
+`npm run -s test-scripts:pr -- TC-10` prints an issue's cases as a PR description's "Test cases" list, steps included; `-- TC-101 TC-134` prints those two of area 1.
 
 ## The Google Sheet
 
 On every merge to `main` the "Sync test sheet" GitHub Action (`npm run test-scripts:sync`) writes the sheet:
 
 - **Scripts tab**: rewritten from the export, one row per case; leftover rows below are cleared.
-- **Features tab**: one row per issue, matched by Issue. Issue, Feature, Release, Requirement IDs and Cases follow
+- **Features tab**: one row per issue or area, matched by Issue ("#10", "Area 1"). Issue, Feature, Release, Requirement IDs and Cases follow
   the scripts. PR and Merged on are filled in once (from the merge that added the issue's script) and then left as
   they are. Status, Last release passed, Open bugs and Notes are for people and never written, except that a new
   issue's row starts with Status "Built — awaiting preview check" and Open bugs "0". If the header row is changed,
   the sync stops without writing.
-- **"Run – Release N" tabs** are never touched.
+- **"Run – …" tabs** are never touched.
 
 It signs in as a Google Cloud service account whose JSON key is the `GOOGLE_SERVICE_ACCOUNT_JSON` Actions secret,
 shared on the sheet as Editor (to set that up or rotate the key, run `bash scripts/setup-test-sheet-sync.sh`).
@@ -49,6 +60,17 @@ Steps:
 2. …
 
 Expected: …
+```
+
+An area's file starts and is numbered like this instead:
+
+```markdown
+# Area 1: Landing page and sign-up form
+Release: R0 to R3b · Requirements: REQ-101 to REQ-111
+
+## TC-168 — <scenario title>
+Type: Manual only
+By hand because: <what no browser test can check>
 ```
 
 ## Running a case

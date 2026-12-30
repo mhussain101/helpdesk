@@ -159,7 +159,7 @@ export function casesIn(body: string): Case[] {
   const cases: Case[] = [];
   let open = false;
   for (const line of body.replace(/\r\n/g, "\n").split("\n")) {
-    const start = line.match(/^- \[([ xX])\] (\*\*\[(TC-\d+-\d+)\].*)$/);
+    const start = line.match(/^- \[([ xX])\] (\*\*\[(TC-\d+(?:-\d+)?)\].*)$/);
     if (start) cases.push({ id: start[3], ticked: start[1] !== " ", text: start[2] });
     else if (open && (line === "" || line.startsWith("  "))) cases.at(-1)!.text += `\n${line}`;
     open = start !== null || (open && (line === "" || line.startsWith("  ")));
