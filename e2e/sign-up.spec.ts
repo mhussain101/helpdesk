@@ -68,7 +68,7 @@ async function changeAddress(page: Page, to: string, shows = to) {
   await expectSentTo(page, shows);
 }
 
-test("a new owner can sign up, verify, sign out and sign back in", { tag: ["@TC-0-01", "@TC-75-01", "@TC-221", "@TC-223"] }, async ({ page }) => {
+test("a new owner can sign up, verify, sign out and sign back in", { tag: ["@TC-75-01", "@TC-221", "@TC-223"] }, async ({ page }) => {
   const email = `owner-${Date.now()}@example.com`;
   const databasesBefore = workspaceDatabases();
   const subdomain = await signUp(page, email);

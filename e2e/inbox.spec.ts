@@ -1,6 +1,6 @@
 // The inbox (#89), its search (#91) and the sample ticket a new owner starts with (#90). The cases: docs/test-scripts/area-10-inbox-and-search.md.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { closeSampleSheet, colours, darkColours, expectBusy, linkFor, openHere, sampleSheet, sampleSubject, signIn, signOutFromInbox, signUp, verify } from "./helpers";
+import { closeSampleSheet, colours, darkColours, expectBusy, expectFieldRefused, linkFor, openHere, sampleSheet, sampleSubject, signIn, signOutFromInbox, signUp, tabTo, verify } from "./helpers";
 
 const inbox = (page: Page) => page.getByRole("region", { name: "Inbox", exact: true });
 const rows = (page: Page) => inbox(page).getByRole("listitem");
@@ -17,7 +17,7 @@ const foundCustomers = (page: Page) => page.getByRole("region", { name: /^Custom
 
 const time = String.raw`\d{1,2} [A-Z][a-z]{2,3} \d{4}, \d\d:\d\d`;
 const [lamp, signInProblem, parcel, refund] = ["Broken lamp", "Can't sign in", "Where is my parcel", "Refund for order 1042"];
-const selectedRow = { light: "rgb(241, 245, 249)", dark: "rgb(42, 36, 64)" };
+const selectedRow = { light: colours.selected, dark: "rgb(42, 36, 64)" };
 
 /** A new owner, Priya Shah, on a computer unless the page has another size, at the inbox. */
 async function newOwner(page: Page, name: string, sample: "close" | "open" = "close") {
@@ -129,32 +129,11 @@ async function searchFor(page: Page, query: string, heard: string) {
   await expect(page.getByRole("search").locator("xpath=following-sibling::*[@role='status']")).toHaveText(heard);
 }
 
-/** The Sample ticket's reply is refused: this message under the box, in red with its icon, a thick red edge, and the cursor in the box. */
-async function expectReplyRefused(page: Page, message: string) {
-  const reply = sampleSheet(page).getByLabel("Reply");
-  const under = page.locator(`[id="${await reply.getAttribute("id")}-error"]`);
-  await expect(under).toHaveText(message);
-  await expect(under).toHaveCSS("color", colours.red);
-  await expect(under.locator("svg")).toBeVisible();
-  await expect(reply).toHaveCSS("border-top-color", colours.red);
-  await expect(reply).toHaveCSS("border-top-width", "2px");
-  await expect(reply).toBeFocused();
-}
-
 /** The keyboard is on this, and its violet outline shows it. */
 async function expectOutlined(stop: Locator, violet = colours.violet) {
   await expect(stop).toBeFocused();
   await expect(stop).toHaveCSS("outline-style", "solid");
   await expect(stop).toHaveCSS("outline-color", violet);
-}
-
-/** Presses Tab until the keyboard is on this. */
-async function tabTo(page: Page, stop: Locator, key: "Tab" | "Shift+Tab" = "Tab") {
-  for (let presses = 0; presses < 40; presses++) {
-    await page.keyboard.press(key);
-    if (await stop.evaluate((e) => e === document.activeElement)) return;
-  }
-  throw new Error("Tab never reached it");
 }
 
 /** In dark mode nothing bigger than a badge's dot has a light background. */
@@ -220,15 +199,15 @@ test("a new owner's inbox opens once with a sample ticket to reply to, and their
 
   // Refused in place. The longest in between, so that each message is that press's own.
   await add.click();
-  await expectReplyRefused(page, "Enter a reply");
+  await expectFieldRefused(reply, "Enter a reply");
   const tooLong = "m".repeat(20_001);
   await reply.fill(tooLong);
   await add.click();
-  await expectReplyRefused(page, "Keep it under 20,000 characters");
+  await expectFieldRefused(reply, "Keep it under 20,000 characters");
   await expect(reply).toHaveValue(tooLong);
   await reply.fill("   \n   ");
   await add.click();
-  await expectReplyRefused(page, "Enter a reply");
+  await expectFieldRefused(reply, "Enter a reply");
 
   // Close adds nothing: the ticket is #1, still New, and the owner's.
   await reply.fill("Never added");
@@ -326,7 +305,10 @@ test("the sample ticket's sheet follows dark mode, and works with the keyboard a
   }
   await page.keyboard.press("Tab");
   expect(await page.evaluate(() => document.activeElement === document.body || document.activeElement!.closest("dialog") !== null)).toBe(true);
-  await tabTo(page, close.first(), "Shift+Tab");
+  await expect(async () => {
+    await page.keyboard.press("Shift+Tab");
+    await expect(close.first()).toBeFocused({ timeout: 500 });
+  }).toPass({ timeout: 10_000 });
   await expectOutlined(close.first(), darkColours.violetText);
 
   // Escape shuts it, and the ticket is as it was.
@@ -874,7 +856,7 @@ test("the inbox and its search follow dark mode, work with the keyboard alone, a
   // The menus with the keyboard alone.
   await openInbox(page, "/inbox");
   await shows(page, parcel, lamp, signInProblem, sampleSubject);
-  await tabTo(page, statusButton(page));
+  await tabTo(statusButton(page));
   await expectOutlined(statusButton(page));
   await page.keyboard.press("Enter");
   const choice = (name: string) => page.getByRole("menuitemradio", { name, exact: true });
@@ -887,7 +869,7 @@ test("the inbox and its search follow dark mode, work with the keyboard alone, a
   await expect(statusButton(page)).toHaveText("Status: Pending");
   await expect(menu(page, "Status")).toHaveCount(0);
   await shows(page, parcel);
-  await tabTo(page, sortButton(page));
+  await tabTo(sortButton(page));
   await expectOutlined(sortButton(page));
   await page.keyboard.press("ArrowDown");
   await expectOutlined(choice("Updated, newest first"));
@@ -895,7 +877,7 @@ test("the inbox and its search follow dark mode, work with the keyboard alone, a
   await expectOutlined(choice("Number, newest first"));
   await page.keyboard.press("Enter");
   await expect(sortButton(page)).toHaveText("Sort: Number");
-  await tabTo(page, statusButton(page));
+  await tabTo(statusButton(page));
   for (const shut of ["Escape", "Tab"]) {
     await page.keyboard.press("Enter");
     await expect(menu(page, "Status")).toBeVisible();

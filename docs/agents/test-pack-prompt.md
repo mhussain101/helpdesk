@@ -237,13 +237,13 @@ areas written so far have 37 to 83 rows.
 | 1 | Landing page and sign-up form (**written**) | #0 #7 #8 #9 #40 #46 #50 #76 #94 | 94 |
 | 2 | Confirming your email, and the "Check your email" page (**written, automated**) | #4 #5 #6 #41 #42 #44 #45 #216 #274 | 77 |
 | 3 | Setting up your helpdesk (first-time steps) (**written, automated**) | #77 | 23 |
-| 4 | Signing in and out, lockout, recent sign-ins, one email at two helpdesks | #11 #12 #13 #43 #78 #215 | 64 |
+| 4 | Signing in and out, lockout, recent sign-ins, one email at two helpdesks (**written, automated** except 6 rows that wait for #368) | #11 #12 #13 #43 #78 #215 | 64 |
 | 5 | Forgot password (**written, automated**) | #10 | 11 |
 | 6 | Forgot your subdomain | #79 | 20 |
-| 7 | App frame, avatar menu and Your details | #80 #81 | 25 |
+| 7 | App frame, avatar menu and Your details (**written, automated** except 4 rows that wait for #377) | #80 #81 | 25 |
 | 8 | Customers | #82 #83 #85 #88 | 53 |
-| 9 | Tickets: create, change, reply, note | #84 #86 #87 #311 | 50 |
-| 10 | Inbox, search and the sample ticket (**written, automated**) | #89 #90 #91 | 48 |
+| 9 | Tickets: create, change, reply, note (**written, automated** except 4 rows that wait for #367) | #84 #86 #87 #311 | 50 |
+| 10 | Inbox, search and the sample ticket (**written, automated** except 1 row that waits for #375) | #89 #90 #91 | 48 |
 | 11 | Deleting and restoring tickets | #92 #93 | 24 |
 | 12 | Settings: workspace, change subdomain, business page | #140 #141 #152 | 54 |
 | 13 | Web form | #144 #145 #146 | 39 |
@@ -304,6 +304,23 @@ Area 3 (seen in the app on 30 Dec 2026, on the batch of that day at 59832fa):
 - **Dropped, TC-77-04**: an account from before onboarding going through it once. Nobody can make one now, and `onboarding.test.ts` checks it.
 - **Not seen in the app**: the French flag through a real VPN (TC-322), a real phone, VoiceOver, Safari and Firefox.
 
+Area 4 (written on 31 Dec 2026 from the code and the tests, on the batch of that day at 80ee74e):
+
+- **Likely bug (#368), TC-405, TC-418**: after a refused "Continue" or "Sign in", the cursor stays on the button. The rule
+  (`product.md`, "Forms and errors") says it goes to the first bad field.
+- **Likely bug (#368), TC-406, TC-419**: the messages on both sign-in pages stay until the button is pressed again. The rule says they "clear when
+  fixed" (`product.md`, D103).
+- **Likely bug (#368), TC-414, TC-416**: with the email empty, "Enter your email and password" and the red outline are on the password.
+- **Likely bug (#368), TC-459**: a screen reader may not read out a wrong password by itself, as the message isn't a live region and the cursor may not move.
+- **Automated (#359)**: 48 rows have a browser test, and 11 are by hand only. The 6 rows above get theirs with the fix: until then they are
+  only in the sheet, not in the area's file.
+- **Questions for the owner**: the main site's button says "Continue", which `DESIGN.md` says never to use (TC-407); an empty subdomain gets "There's no helpdesk
+  at this address" (TC-402); something that isn't an email address gets "Email or password is wrong" (TC-422); `/sign-in` shows the form to
+  someone who is signed in (TC-432).
+- **Moves to another area**: where the login is stored (TC-215-03, area 24), and the "Signed out: subdomain changed" line (area 12). The
+  12 hours idle (TC-13-02, TC-13-03, TC-43-04) are not by hand: `idle-sign-out.test.ts` and `sign-in-audit.test.ts` check them.
+- **Not seen in the app**: every row. The wording is from the code, and the browser tests check it for the 48 rows they cover.
+
 Area 5:
 
 - **Fixed in #343, TC-519**: a new password over 128 characters showed "Too big: expected string to have <=128 characters".
@@ -314,6 +331,34 @@ Area 5:
 - **Automated (#350)**: 32 rows have a browser test, and 5 are by hand only. Writing the tests found no bug.
 - **Moves to another area**: #215's reset at one helpdesk leaving the other alone (area 4), and #216's "Forgot password?" before
   the email is confirmed (area 2).
+
+Area 7 (seen in the app on 31 Dec 2026, on `main` at 8303c5e):
+
+- **Likely bug (#377), TC-737**: after a refused "Save changes" in "Your details", the switch for emails about tickets goes back to how it
+  was, while its words don't, and the next save keeps the wrong choice. The rule (`product.md`, "Forms and errors"): "nothing typed is lost".
+- **Likely bug (#377), TC-730**: the country goes back too, so a corrected number is checked for the wrong country.
+- **Likely bug (#377), TC-719, TC-728**: the messages stay until "Save changes" is pressed again. The rule says they "clear when fixed"
+  (`product.md`, D103).
+- **Question, TC-716**: a click on the dimmed page beside "Your details" does nothing. No rule says so: `DESIGN.md` ("Side sheets") only
+  names Escape and Close. The row expects what the app does today.
+- **Automated (#361)**: 43 rows have a browser test, and 5 are by hand only. The 4 rows above get theirs with the fix: until then they
+  are only in the sheet, not in the area's file.
+- **Moves to another area**: the emails that the switch turns on (area 14), what Settings does (area 12), the list of sign-ins (area 4).
+- **Not seen in the app**: two helpdesks with one email (TC-740, by its browser test only), the French flag through a real VPN (TC-750), a
+  real phone, VoiceOver, Safari and Firefox.
+
+Area 9 (seen in the app on 31 Dec 2026, on `main` at 8303c5e):
+
+- **Likely bug (#367), TC-911, TC-941, TC-948**: in New ticket, Edit and the reply and note box, a message stays while its field is changed. The
+  rule says it "clears when fixed" (`product.md`, D103). Customer email does clear.
+- **Likely bug (#367), TC-960**: a reply that would set New, sent from a tab opened before the ticket left New, breaks the page and loses the
+  text. The rule (`product.md`) says "nothing typed is lost".
+- **Automated (#366)**: 69 rows have a browser test, and 3 are by hand only. The 4 rows above get theirs with the fix: until then they
+  are only in the sheet, not in the area's file.
+- **Moves to another area**: times in the helpdesk's time zone (area 12), Change customer (area 8), the sample ticket (area 10), Delete (area 11),
+  what an email to the customer looks like and its mark (area 14), spam (area 16), CCs (area 17), files (area 18).
+- **Not seen in the app**: a real phone, VoiceOver, Safari and Firefox, the email in a real inbox, and a second helpdesk (TC-923, TC-924), which
+  only their browser test opens.
 
 Area 10 (seen in the app on 31 Dec 2026, on the batch of the day before at 20cb735):
 

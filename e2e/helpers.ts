@@ -1,5 +1,5 @@
 // What the browser tests share: signing up and in, onboarding, and reading the emails the app wrote.
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Browser, type BrowserContextOptions, type Locator, type Page } from "@playwright/test";
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { readCapturedEmails } from "../src/lib/captured-emails";
@@ -66,6 +66,14 @@ export const colours = {
   green: "rgb(22, 101, 52)",
   fieldEdge: "rgb(139, 132, 163)",
   line: "rgb(228, 225, 238)",
+  card: "rgb(255, 255, 255)",
+  /** A chosen row, and the chosen half of a switch. */
+  selected: "rgb(241, 245, 249)",
+  /** What a customer wrote. */
+  message: "rgb(243, 241, 249)",
+  note: "rgb(255, 251, 235)",
+  noteEdge: "rgb(253, 230, 138)",
+  noteText: "rgb(146, 64, 14)",
   /** A filled button that is busy or can't be pressed yet, in dark mode too. */
   busy: "rgb(107, 114, 128)",
 };
@@ -78,6 +86,11 @@ export const darkColours = {
   ink: "rgb(238, 235, 245)",
   grey: "rgb(171, 164, 194)",
   violetText: "rgb(196, 181, 253)",
+  fieldEdge: "rgb(119, 112, 143)",
+  message: "rgb(36, 31, 51)",
+  note: "rgb(43, 36, 16)",
+  noteEdge: "rgb(124, 94, 20)",
+  noteText: "rgb(252, 211, 77)",
 };
 
 /** A random IP address, so hardly ever one that another test has used (in the 198.18.0.0/15 benchmarking range): the app reads it from x-forwarded-for locally. */
@@ -85,6 +98,13 @@ export const freshIp = () => `198.18.${Math.floor(Math.random() * 256)}.${1 + Ma
 
 /** Gives the page its own IP address. The tests share one otherwise, and one may send only 5 emails an hour from the holding page (#45). */
 export const useOwnIp = (page: Page) => page.setExtraHTTPHeaders({ "x-forwarded-for": freshIp() });
+
+/** A page in another browser, signed out, at its own IP address: wrong passwords count for an address, 20 in 15 minutes (#12). */
+export async function otherBrowser(browser: Browser, options: BrowserContextOptions = {}): Promise<Page> {
+  // Setting headers replaces the ones in playwright.config.ts, so the country is given again.
+  const extraHTTPHeaders = { "x-forwarded-for": freshIp(), "x-vercel-ip-country": "GB" };
+  return (await browser.newContext({ extraHTTPHeaders, ...options })).newPage();
+}
 
 /** What a page outside the app says, from top to bottom, its logo first. Its own words only: Next.js keeps earlier pages, hidden. */
 export const expectPageSays = (page: Page, words: string | RegExp) => expect(page.getByRole("main")).toHaveText(words, { useInnerText: true });
@@ -129,9 +149,9 @@ export async function expectLightCard(page: Page) {
 }
 
 /** This message is under the field, in red with its icon, and the field has a thick red edge. */
-export async function expectRedMessage(page: Page, label: string, message: string) {
-  const field = page.getByRole("main").getByLabel(label);
-  const under = page.locator(`#${await field.getAttribute("id")}-error`);
+export async function expectFieldMessage(field: Locator, message: string) {
+  // By attribute: an ID that React made up isn't one that a CSS "#" can take.
+  const under = field.page().locator(`[id="${await field.getAttribute("id")}-error"]`);
   await expect(under).toHaveText(message);
   await expect(under).toHaveCSS("color", colours.red);
   await expect(under.locator("svg")).toBeVisible();
@@ -139,19 +159,32 @@ export async function expectRedMessage(page: Page, label: string, message: strin
   await expect(field).toHaveCSS("border-top-width", "2px");
 }
 
+/** Tab until this has the focus: where Tab starts isn't fixed on a page or step that has just opened. */
+export async function tabTo(stop: Locator) {
+  await expect(stop).toBeVisible();
+  await expect(async () => {
+    await stop.page().keyboard.press("Tab");
+    await expect(stop).toBeFocused({ timeout: 500 });
+  }).toPass({ timeout: 10_000 });
+}
+
 /** The field is refused: its red message, and the cursor in it, with its violet ring. */
-export async function expectRefused(page: Page, label: string, message: string) {
-  await expectRedMessage(page, label, message);
-  const field = page.getByRole("main").getByLabel(label);
+export async function expectFieldRefused(field: Locator, message: string) {
+  await expectFieldMessage(field, message);
   await expect(field).toBeFocused();
+  await expect(field).toHaveCSS("outline-style", "solid");
   await expect(field).toHaveCSS("outline-color", colours.violet);
 }
 
+/** The same two for a field of a page outside the app, by its label. */
+export const expectRedMessage = (page: Page, label: string, message: string) => expectFieldMessage(page.getByRole("main").getByLabel(label), message);
+export const expectRefused = (page: Page, label: string, message: string) => expectFieldRefused(page.getByRole("main").getByLabel(label), message);
+
 /**
  * A page outside the app follows the device's dark mode (docs/DESIGN.md): a card with an edge and no shadow, and no light box left.
- * button: the fill of its button, grey while it can't be pressed. others: what else is filled, such as a progress bar.
+ * button: the fill of its button, grey while it can't be pressed, or null when it has none. others: what else is filled, such as a progress bar.
  */
-export async function expectDark(page: Page, button = "rgb(124, 58, 237)", others: string[] = []) {
+export async function expectDark(page: Page, button: string | null = "rgb(124, 58, 237)", others: string[] = []) {
   // Off the buttons, whose colour changes under the pointer.
   await page.mouse.move(0, 0);
   const fills = () =>
@@ -159,7 +192,7 @@ export async function expectDark(page: Page, button = "rgb(124, 58, 237)", other
       const shownNow = [document.body, ...document.body.querySelectorAll("*")].filter((e) => e.checkVisibility());
       return [...new Set(shownNow.map((e) => getComputedStyle(e).backgroundColor))].filter((fill) => fill !== "rgba(0, 0, 0, 0)").sort();
     });
-  await expect.poll(fills).toEqual([darkColours.page, darkColours.card, button, ...others].sort());
+  await expect.poll(fills).toEqual([darkColours.page, darkColours.card, ...(button ? [button] : []), ...others].sort());
   const main = page.getByRole("main");
   const card = main.locator("> div").last();
   await expect(card).toHaveCSS("background-color", darkColours.card);
@@ -206,9 +239,11 @@ export async function expectInboxOf(page: Page, workspace: string) {
 }
 
 export async function signIn(page: Page, email: string, withPassword = password) {
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(withPassword);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  // In main, which leaves out an earlier page that Next.js keeps, hidden.
+  const main = page.getByRole("main");
+  await main.getByLabel("Email").fill(email);
+  await main.getByLabel("Password").fill(withPassword);
+  await main.getByRole("button", { name: "Sign in" }).click();
 }
 
 /** The sample ticket every new workspace starts with (#90): #1, from "Sample customer". */
