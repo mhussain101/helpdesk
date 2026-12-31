@@ -94,7 +94,7 @@ test("a public reply is emailed to the customer as it was typed, and its mark an
 test("the sample customer is never emailed, and the ticket says so", { tag: "@TC-1409" }, async ({ page }) => {
   await startHelpdesk(page);
   await openSample(page);
-  const { ticket, composer, lines, mark, details, send, sendAgain } = openTicketOn(page, sampleSubject);
+  const { composer, lines, mark, details, send, sendAgain } = openTicketOn(page, sampleSubject);
   const line = composer.getByText("Replies to the sample customer aren't emailed.", { exact: true });
   await expect(line).toBeVisible();
   await expect(line).toHaveCSS("color", colours.grey);
@@ -103,7 +103,7 @@ test("the sample customer is never emailed, and the ticket says so", { tag: "@TC
   await expect(mark("Not emailed").locator("svg")).toHaveCSS("color", colours.grey);
   await mark("Not emailed").hover();
   await expect(details("Not emailed")).toBeVisible();
-  await expect(lines.filter({ has: ticket.getByText("Try the newest link.") }).getByRole("paragraph")).toHaveCount(1);
+  await expect(lines.filter({ hasText: "Try the newest link." }).getByRole("paragraph")).toHaveCount(1);
   await expect(sendAgain).toHaveCount(0);
   await expect(toastsOn(page)).toHaveText("");
   expect(await emailsTo("sample.customer@example.com")).toEqual([]);
