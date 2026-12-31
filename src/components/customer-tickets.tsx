@@ -1,5 +1,6 @@
 // A customer's tickets, on their page (#85) and beside an open ticket (#88), docs/DESIGN.md "Customer panel and customer
 // page": a table where there's room for its four columns, else a list, each ticket opening from its subject.
+import type { MouseEventHandler } from "react";
 import Link from "next/link";
 import type { TicketStatus } from "@/features/tickets/labels";
 import { CcTag, StatusBadge } from "./ticket-marks";
@@ -17,13 +18,13 @@ export type ShownTicket = {
 
 const focusRing = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text";
 
-/** One to a row: the subject, then "#132 · 23 Dec 2026, 09:31" and the status. */
-export function TicketList({ tickets }: { tickets: ShownTicket[] }) {
+/** One to a row: the subject, then "#132 · 23 Dec 2026, 09:31" and the status. onOpen: a ticket's link was clicked. */
+export function TicketList({ tickets, onOpen }: { tickets: ShownTicket[]; onOpen?: MouseEventHandler<HTMLAnchorElement> }) {
   return (
     <ul className="divide-y divide-line">
       {tickets.map((ticket) => (
         <li key={ticket.id}>
-          <Link href={`/inbox/${ticket.id}`} className={`flex min-h-11 flex-col gap-1 rounded-sm py-2.5 hover:bg-selected-row ${focusRing}`}>
+          <Link href={`/inbox/${ticket.id}`} onClick={onOpen} className={`flex min-h-11 flex-col gap-1 rounded-sm py-2.5 hover:bg-selected-row ${focusRing}`}>
             <span className="flex items-center gap-2">
               <span className="truncate text-sm font-semibold text-ink">{ticket.subject}</span>
               {ticket.cc && <CcTag />}

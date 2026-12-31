@@ -2,8 +2,7 @@
 Release: R2 · Requirements: REQ-801 to REQ-812
 
 The Customers list, "New customer", a customer's page with their details and tickets, the pane "Customer" beside a ticket, and "Change customer".
-The same rows are in the owner's test sheet, in the tab "Run – 08 Customers", with the setup they start from. TC-863 is
-only there: the app doesn't do it yet, and it comes here with its test when #385 fixes it.
+The same rows are in the owner's test sheet, in the tab "Run – 08 Customers", with the setup they start from.
 
 Integration tests (`src/features/customers/customers.test.ts`, `src/features/tickets/ticket-customer.test.ts`) check what nobody can see or make by
 hand: customers saved without a name before names were required, two requests racing to add the same email, the same email in two workspaces,
@@ -15,7 +14,7 @@ and requests with another workspace's customer or ticket.
 - REQ-804 (TC-818, TC-819, TC-820, TC-821, TC-822, TC-823, TC-824, TC-825): As a support agent, I want to see and correct a customer's details so that they stay right.
 - REQ-805 (TC-826, TC-827, TC-828, TC-829): As a support agent, I want to use a customer's email address elsewhere so that I don't have to type it over.
 - REQ-806 (TC-830, TC-831, TC-832, TC-833, TC-834): As a support agent, I want to see all of a customer's tickets in one place so that I know their history.
-- REQ-807 (TC-835, TC-836, TC-837, TC-838): As a support agent, I want to see who is asking while I answer so that I don't have to look them up.
+- REQ-807 (TC-835, TC-836, TC-837, TC-838, TC-863): As a support agent, I want to see who is asking while I answer so that I don't have to look them up.
 - REQ-808 (TC-839, TC-840, TC-841, TC-842, TC-843, TC-844, TC-845, TC-846, TC-847, TC-848): As a support agent, I want to move a ticket to the right customer so that it isn't under the wrong name.
 - REQ-809 (TC-849, TC-850, TC-851): As a business, I want nobody else to see my customers so that their details stay private.
 - REQ-810 (TC-852, TC-853, TC-854, TC-855, TC-856, TC-857, TC-858): As a support agent, I want customers to work on any device so that I can help from anywhere.
@@ -594,6 +593,26 @@ Step 2, on screen: a white panel from the right edge, with the title "Customer" 
 Step 3, on screen: the panel is still open, with Sam Lee's details again.
 Step 4, on screen: the panel shuts, and the button has a thick violet outline around it.
 Step 5, on screen: the pane is back, and the button is gone.
+
+## TC-863 — What you open from that panel can be used
+Type: Playwright
+Playwright: what opens from the Customer panel of a narrower window can be used, and Back shows the ticket without the panel
+
+Preconditions: TC-838 done, on the ticket "Change my address". Make the window about 1000 px wide
+
+Steps:
+1. Click "Customer", and then "Refund for order 1042" under "Other tickets"
+2. Click in the large empty box under "Reply"
+3. Press the browser's Back button
+4. Click "Customer", and then "Open customer"
+5. Click in the field "Name"
+6. Press the browser's Back button, and make the window wide again
+
+Expected: Step 1, on screen: the ticket "Refund for order 1042", without the panel.
+Step 2, on screen: the cursor is in the box.
+Steps 3 and 6, on screen: the ticket "Change my address", without the panel.
+Step 4, on screen: Sam Lee's page, without the panel.
+Step 5, on screen: the cursor is in "Name".
 
 ## TC-839 — "Change customer" looks right
 Type: Playwright
