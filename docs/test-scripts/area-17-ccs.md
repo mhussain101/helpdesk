@@ -8,7 +8,9 @@ The same rows are in the owner's test sheet, in the tab "Run – 17 CCs", with t
 
 Integration tests (`src/features/tickets/ccs.test.ts`, `src/features/receiving/ccs-by-email.test.ts`, `src/features/staff-mail/staff-mail.test.ts`) check what
 nobody can make by hand: two staff members adding the tenth CC at once; the same email arriving twice; a name of over 100 characters in an email; someone left out
-past ten who isn't made a customer; a ticket that is deleted, unknown or another helpdesk's; and a held email whose sender became a CC in the meantime.
+past ten who isn't made a customer; a ticket that is deleted, unknown or another helpdesk's; a held email whose sender became a CC in the meantime;
+no box to keep an old customer who is a staff member or the helpdesk's own address; and a CC's message that keeps its name and tag when the ticket moves
+to another customer. The customer portal, where CCs never see the ticket, isn't built yet.
 
 - REQ-1701 (TC-1701, TC-1702, TC-1703, TC-1704): As a staff member, I want to see who a reply goes to so that I never write to the wrong people.
 - REQ-1702 (TC-1705, TC-1706, TC-1707, TC-1708, TC-1709, TC-1710, TC-1711, TC-1712, TC-1713): As a staff member, I want to copy people in on a ticket so that everyone who needs to know gets the reply.
@@ -216,7 +218,7 @@ Steps:
 
 Expected: Message: "Enter a valid email address"
 Where: under "CC's email", in red, with a red alert icon in front. The field has a thick red edge and the cursor is in it.
-Stays the same: what you typed is still in the field, and nobody is added.
+Stays the same: the field is empty, and nobody is added.
 
 ## TC-1715 — Something that isn't an email address is refused
 Type: Playwright
@@ -489,10 +491,11 @@ Preconditions: The email of a reply with two CCs is in your mailbox.
 Steps:
 1. Click "Reply all", and look at who the answer goes to.
 2. Type "Thank you all." and send it.
-3. In Window 1, open the ticket after a minute.
+3. In Window 1, open the ticket after a minute. Look at the message, at the CCs and at the history.
 
 Expected: Step 1: On screen: the helpdesk's address, and the other people on the email.
-Step 3: On screen: "Thank you all." in the conversation, with "By email" under it.
+Step 3: On screen: "Thank you all." in the conversation, with "By email" under it, without the email it answers. The CCs are the same as before.
+Must not be there: anyone copied in twice.
 
 ## TC-1735 — A CC who is suspended stays on the ticket, marked
 Type: Playwright
@@ -1103,29 +1106,37 @@ Step 3: Goes away: the form. "Change customer" has the focus, and nothing has ch
 Type: Manual only
 By hand because: it needs a real phone and its keyboard.
 
-Preconditions: You are signed in on your phone, with a ticket open.
+Preconditions: You are signed in on your phone, with a ticket open that has a message from a CC, as after TC-1778. Do it in light mode, then in dark mode.
 
 Steps:
 1. Tap "Add CC".
 2. Type an address, and press the keyboard's return key.
 3. Tap the X beside the CC.
+4. Look at the CC's message.
+5. Tap "Customer: …", then "Change customer", and tap the words "Keep … copied in as a CC" twice. Tap "Cancel".
 
-Expected: Step 1: On screen: the keyboard has an @ key, the page doesn't zoom in, and you can see the field.
+Expected: Step 1: On screen: the keyboard has an @ key, the page doesn't zoom in, and you can reach the field, both its buttons and "Send reply".
 Step 2: On screen: the CC is added, and the reply isn't sent.
 Step 3: Goes away: the CC. The X is easy to hit.
+Step 4: On screen: the tag "CC" is after the name and easy to read. Nothing moves sideways.
+Step 5: On screen: the words untick the box and tick it again. You can reach the box and both buttons.
 
 ## TC-1785 — A screen reader says who is copied in, and what each X does
 Type: Manual only
 By hand because: it needs a screen reader (VoiceOver).
 
-Preconditions: Window 1 shows "Where is my parcel" (#2, Tom Baker). Sam Lee and you+ana are CCs, and nobody is suspended. VoiceOver is on (Command and F5 on a Mac).
+Preconditions: Window 1 shows "Where is my parcel" (#2, Tom Baker). Sam Lee and you+ana are CCs, and nobody is suspended. Sam Lee has a message on it. VoiceOver is on (Command and F5 on a Mac).
 
 Steps:
 1. Move through the reply box.
 2. Open "Add CC", type "sam@" and press Enter.
+3. Move through the conversation to Sam Lee's message.
+4. Open "Change customer", press Tab until the box, and press Space.
 
 Expected: Step 1: You hear a list called "CCs" with two items, and the buttons "Remove Sam Lee from the CCs" and "Remove Ana Diaz from the CCs".
 Step 2: You hear "Enter a valid email address".
+Step 3: You hear "Sam Lee", "CC", then the date and time.
+Step 4: You hear "Keep Tom Baker copied in as a CC", that it is a tick box, and whether it is ticked.
 
 ## TC-1786 — A reply that needs more emails than are left says so before it is sent
 Type: Playwright

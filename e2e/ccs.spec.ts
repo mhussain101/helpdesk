@@ -193,6 +193,7 @@ test("the line over the reply box says who a reply goes to, and the sample ticke
   await inboxList(page).getByRole("button", { name: "New ticket" }).first().click();
   const sheet = page.getByRole("dialog", { name: "New ticket" });
   await expect(sheet.getByLabel("Customer email")).toBeFocused();
+  for (const label of ["Customer email", "Subject", "Customer's message", "Priority", "Assignee"]) await expect(sheet.getByLabel(label, { exact: true })).toBeVisible();
   await expect(sheet.getByText(/\bCCs?\b/)).toHaveCount(0);
   await sheet.getByRole("button", { name: "Cancel" }).click();
   await expect(sheet).toHaveCount(0);
@@ -211,6 +212,7 @@ test("the line over the reply box says who a reply goes to, and the sample ticke
   await expect(sample.pane.getByRole("heading", { name: "Tom Baker" })).toBeVisible();
   await expect(sample.reply).toBeVisible();
   await expect(sample.addCc).toHaveCount(0);
+  await expect(sample.composer.getByText("To", { exact: true })).toHaveCount(0);
 });
 
 test("a customer and someone new are copied in, once each, and nobody is emailed about it", { tag: ["@TC-1705", "@TC-1706", "@TC-1707", "@TC-1708", "@TC-1709", "@TC-1710", "@TC-1711", "@TC-1712", "@TC-1713"] }, async ({ page }) => {
@@ -220,6 +222,7 @@ test("a customer and someone new are copied in, once each, and nobody is emailed
   await createTicket(page, at("tom"), "Tom Baker", "Where is my parcel");
   await createTicket(page, sam, "Sam Lee", "Broken lid");
   const open = await openTicket(page, "Where is my parcel");
+  const entries = await open.entries.count();
   await open.reply.fill("Nearly ready");
 
   // The field opens in the row's place; Cancel and Escape shut it, and nothing is added.
@@ -228,7 +231,10 @@ test("a customer and someone new are copied in, once each, and nobody is emailed
     await expect(open.field).toBeFocused();
     await expect(open.field).toHaveValue("");
     await expect(open.addCc).toHaveCount(1);
-    await expect(open.addCc).toHaveCSS("background-color", /^rgb\(\d+, \d+, \d+\)$/); // the filled button beside the field, not the text one
+    await page.mouse.move(0, 0);
+    await expect(open.addCc).toHaveCSS("background-color", colours.violet);
+    const row = (await open.composer.getByText("Tom Baker", { exact: true }).boundingBox())!;
+    expect((await open.field.boundingBox())!.y).toBeGreaterThan(row.y + row.height);
     await open.field.fill(sam);
     await leave();
     await expect(open.field).toHaveCount(0);
@@ -236,12 +242,14 @@ test("a customer and someone new are copied in, once each, and nobody is emailed
     await expectTo(open, "Tom Baker");
     await expect(open.reply).toHaveValue("Nearly ready");
   }
+  await expect(open.entries).toHaveCount(entries);
 
   // Known, whatever the capitals. Enter adds them, and doesn't send the reply.
   await open.addCc.click();
   await open.field.fill(sam.toUpperCase());
   const known = open.composer.getByText("Known customer: Sam Lee");
   await expect(known).toHaveCSS("color", colours.green);
+  await expect(known.getByText("Sam Lee", { exact: true })).toHaveCSS("font-weight", "600");
   await open.field.press("Enter");
   await expect(open.chips).toHaveText(["Sam Lee"]);
   await expect(open.addCc).toBeFocused();
@@ -285,16 +293,18 @@ test("someone who can't be a CC is refused with the reason, which goes as soon a
   await openHere(page, "/customers");
   await addCustomer(page, at("ana"), "Ana Diaz");
   await suspend(page);
+  await openHere(page, "/customers");
+  await addCustomer(page, at("sam"), "Sam Lee");
   await openHere(page, "/inbox");
   const open = await createTicket(page, at("tom"), "Tom Baker", "Where is my parcel");
-  await copyIn(open, at("sam"));
+  await copyIn(open, at("sam"), "Sam Lee");
 
   await open.addCc.click();
   const refused: [typed: string, message: string][] = [
     ["", "Enter a valid email address"],
     ["sam@", "Enter a valid email address"],
     [at("tom").toUpperCase(), "Tom Baker is this ticket's customer"],
-    [at("sam"), `${at("sam")} is already a CC`],
+    [at("sam"), "Sam Lee is already a CC"],
     [owner, "A staff member can't be a CC"],
     [`${subdomain}@mail.chatnow.help`, "That's one of your helpdesk's own addresses"],
     ["sample.customer@example.com", "The sample customer can't be a CC"],
@@ -310,7 +320,7 @@ test("someone who can't be a CC is refused with the reason, which goes as soon a
     await open.field.pressSequentially("x");
     await expectNoMessage(open.field, message);
   }
-  await expect(open.chips).toHaveText([at("sam")]);
+  await expect(open.chips).toHaveText(["Sam Lee"]);
   await open.cancel.click();
 
   // Ten at most.
@@ -320,6 +330,7 @@ test("someone who can't be a CC is refused with the reason, which goes as soon a
   await open.field.fill(at("person11"));
   await open.addCc.click();
   await expectFieldRefused(open.field, "A ticket can have at most 10 CCs");
+  await expect(open.field).toHaveValue(at("person11"));
   await expect(open.chips).toHaveCount(10);
 });
 
@@ -348,6 +359,7 @@ test("a CC is taken off at once, and stays a customer, also when another window 
 
   // Added again, then taken off in another window: this one's X only catches up.
   await copyIn(open, sam, "Sam Lee");
+  await expect(open.line("Priya Shah added Sam Lee as a CC")).toHaveCount(2);
   const other = await page.context().newPage();
   await other.goto(page.url());
   const there = ticketOn(other, "Where is my parcel");
@@ -356,6 +368,7 @@ test("a CC is taken off at once, and stays a customer, also when another window 
   await open.remove("Sam Lee").click();
   await expect(open.chips).toHaveCount(0);
   await expect(open.line("Priya Shah removed Sam Lee from the CCs")).toHaveCount(2);
+  await expect(open.addCc).toBeFocused();
 
   // Deleted in the other window, the ticket takes no CC, and this one says so.
   await there.ticket.getByRole("button", { name: "Delete", exact: true }).click();
@@ -365,7 +378,7 @@ test("a CC is taken off at once, and stays a customer, also when another window 
   await open.field.fill(sam);
   await open.addCc.click();
   const gone = page.getByRole("region", { name: "No ticket open" });
-  await expect(gone.getByRole("status")).toContainText("Ticket #3 deleted.");
+  await expect(gone.getByRole("status")).toContainText(/Ticket #3 deleted\. It's deleted for good in 30 days, on \d{1,2} [A-Z][a-z]+ \d{4}, \d{2}:\d{2}\./);
   await gone.getByRole("button", { name: "Undo" }).click();
   await expect(open.ticket).toBeVisible();
   await expectTo(open, "Tom Baker");
@@ -388,14 +401,20 @@ test("a reply is one email to the customer and the CCs, and its mark has a line 
   const everyone = open.mark(`Emailed to ${tom}`, `Emailed to ${sam}`, `Emailed to ${ana}`);
   await expect(everyone.locator("svg")).toHaveCSS("color", colours.grey);
   await everyone.hover();
-  for (const address of [tom, sam, ana]) await expect(open.entries.getByText(`Emailed to ${address}`, { exact: true })).toBeVisible();
-  expect(await emails()).toMatchObject([{ to: tom, cc: [sam, ana], text: expect.stringContaining("It's on its way.") }]);
+  for (const address of [tom, sam, ana]) {
+    const line = open.entries.getByText(`Emailed to ${address}`, { exact: true });
+    await expect(line).toBeVisible();
+    await expect(line.locator("..").locator("svg")).toBeVisible();
+  }
+  expect(await emails()).toMatchObject([{ to: tom, cc: [sam, ana], subject: "Re: Where is my parcel [#2]", text: expect.stringContaining("It's on its way.") }]);
 
-  // A note is for staff.
+  // A note is for staff: once the reply's toast has gone, no other comes.
+  await expect(toastsOn(page).getByRole("paragraph")).toHaveCount(0, { timeout: 10_000 });
   await open.asNote.check();
   await open.composer.getByLabel("Your internal note").fill("Ask the depot.");
   await open.composer.getByRole("button", { name: "Add note" }).click();
   await expect(open.entries.filter({ hasText: "Ask the depot." })).toBeVisible();
+  await expect(toastsOn(page).getByRole("paragraph")).toHaveCount(0);
   expect(await emails()).toHaveLength(1);
 
   // Taken off, Ana gets no more.
@@ -431,7 +450,9 @@ test("a suspended CC is left out of replies until their suspension is lifted, an
   await suspend(page);
   await tickets.getByRole("link", { name: "Where is my parcel" }).click();
   await expect(open.chips).toHaveText(["Sam LeeSuspended", ana]);
-  await expect(open.chips.first().getByText("Suspended", { exact: true }).locator("svg")).toBeVisible();
+  const suspended = open.chips.first().getByText("Suspended", { exact: true });
+  await expect(suspended).toHaveCSS("color", "rgb(153, 27, 27)");
+  await expect(suspended.locator("svg")).toBeVisible();
   await sendReply(open, "It's on its way.");
   await expectToast(page, `Emailed to ${tom} and 1 CC`);
   await expect(open.mark(`Emailed to ${tom}`, `Emailed to ${ana}`)).toBeVisible();
@@ -454,6 +475,7 @@ test("a suspended CC is left out of replies until their suspension is lifted, an
   const before = (await emails()).length;
   await sendReply(open, "Did it come?");
   await expect(open.mark("Not emailed: the customer was suspended")).toBeVisible();
+  await expect(open.entries.filter({ hasText: "Did it come?" }).getByRole("paragraph").filter({ hasText: "Not emailed: the customer was suspended" })).toBeVisible();
   expect(await emails()).toHaveLength(before);
 
   // Off the ticket, it is off Sam's page.
@@ -586,12 +608,18 @@ test("a CC's address that fails is named in the mark, a toast and an email, and 
   const reopened = open.line("A reply couldn't be delivered, so status changed from Pending to Open");
 
   await sendReply(open, "It's on its way.");
+  await expectToast(page, `Emailed to ${tom} and 2 CCs`);
   await expect(open.status).toHaveValue("pending");
   await mail.bounce("2", sam, `couldn't be delivered to ${sam}.`);
   // The page finds out by itself.
   await expectToast(page, `Couldn't be delivered to ${sam}`, 75_000);
+  await expect(toastsOn(page).getByRole("paragraph").filter({ hasText: `Couldn't be delivered to ${sam}` }).locator("svg")).toHaveCSS("color", colours.red);
   const one = open.mark(`Emailed to ${tom}`, `Couldn't be delivered to ${sam}`, `Emailed to ${ana}`);
   await expect(one.locator("svg")).toHaveCSS("color", colours.red);
+  await one.hover();
+  for (const [words, colour] of [[`Emailed to ${tom}`, colours.grey], [`Couldn't be delivered to ${sam}`, colours.red], [`Emailed to ${ana}`, colours.grey]]) {
+    await expect(open.entries.getByText(words, { exact: true }).locator("..").locator("svg")).toHaveCSS("color", colour);
+  }
   await expect(open.status).toHaveValue("open");
   await expect(reopened).toHaveCount(1);
   await expect.poll(async () => (await told()).length).toBe(1);
@@ -599,7 +627,8 @@ test("a CC's address that fails is named in the mark, a toast and an email, and 
   expect(text).toContain(`couldn't be delivered to ${sam}. Check the address is right. The ticket is Open again.`);
   expect(text).not.toContain(tom);
 
-  // Ana's address fails later, with the ticket Pending again: only the mark and a toast say so.
+  // Ana's address fails later, with the ticket Pending again: it isn't reopened, and Priya isn't emailed again. The mark is read after a
+  // reload: that it shows by itself waits for #418.
   await open.status.selectOption("pending");
   await expect(open.line("Priya Shah changed status from Open to Pending")).toBeVisible();
   await page.reload();
@@ -612,6 +641,7 @@ test("a CC's address that fails is named in the mark, a toast and an email, and 
 
   // Delivered to all of them: green.
   await sendReply(open, "It arrives today.");
+  await expectToast(page, `Emailed to ${tom} and 2 CCs`);
   await mail.deliver("2");
   await mail.close();
   await page.reload();
@@ -659,12 +689,15 @@ test("people copied in on an email become CCs, but not the helpdesk, staff or an
   await page.reload();
   await expect(open.entries.filter({ hasText: "Lee again." })).toBeVisible();
   await expect(open.chips).toHaveText(["Ana Diaz", "Sam Lee"]);
+  await expect(open.line("Tom Baker copied in Lee Wong")).toHaveCount(1);
 
   // A held email's people come with it once it is a ticket.
   await mail.send({ from: `Tom Baker <${tom}>`, cc: [`Sam Lee <${sam}>`], subject: "Broken lid", message: "The lid is broken.", kind: "Looks like spam" }, "Held in Smoke Test Co");
   await mail.close();
   await openHere(page, "/inbox?status=held");
-  await inboxList(page).getByRole("listitem").filter({ hasText: "Broken lid" }).getByRole("button", { name: "Make a ticket" }).click();
+  const waiting = inboxList(page).getByRole("listitem").filter({ hasText: "Broken lid" });
+  await expect(waiting).toContainText("Looks like spam");
+  await waiting.getByRole("button", { name: "Make a ticket" }).click();
   const held = ticketOn(page, "Broken lid");
   await expect(held.chips).toHaveText(["Sam Lee"]);
   await expect(held.line("Tom Baker copied in Sam Lee")).toBeVisible();
@@ -707,6 +740,7 @@ test("a CC's reply joins the ticket with their tag and reopens it, and once they
   const open = await createTicket(page, tom, "Tom Baker", "Where is my parcel");
   await copyIn(open, sam);
   await sendReply(open, "Is this the right address?");
+  await expectToast(page, `Emailed to ${tom} and 1 CC`); // its email has gone, before they are counted
   await expect(open.status).toHaveValue("pending");
 
   // Sam answers, and copies in Lee. Nobody but Priya is emailed about it.
@@ -738,8 +772,14 @@ test("a CC's reply joins the ticket with their tag and reopens it, and once they
   await openHere(page, "/inbox");
   await inboxList(page).getByRole("link").filter({ hasText: "#3 · Sam Lee" }).click();
   await expect(open.ticket.getByText(/^#3 · created /)).toBeVisible();
-  await expect(open.line("Sam Lee sent this in reply to ticket #2")).toBeVisible();
+  const from = open.line("Sam Lee sent this in reply to ticket #2");
+  await expect(from).toBeVisible();
   await expectTo(open, "Sam Lee");
+  // The number leads to the old ticket, which has no new message.
+  await from.getByRole("link", { name: "#2", exact: true }).click();
+  await expect(open.ticket.getByText(/^#2 · created /)).toBeVisible();
+  await expect(open.entries.filter({ hasText: "Thank you, Sam." })).toBeVisible();
+  await expect(open.entries.filter({ hasText: "One more thing." })).toHaveCount(0);
 });
 
 test("a reply that needs more of the day's emails than are left isn't sent, until enough CCs are taken off", { tag: ["@TC-1786", "@TC-1787", "@TC-1788", "@TC-1789"] }, async ({ page, browser }) => {
@@ -766,20 +806,24 @@ test("a reply that needs more of the day's emails than are left isn't sent, unti
   await takeOff(2, 3, 4, 5, 6, 7, 8);
   await expect(open.chips).toHaveText(["Person 9", "Person 10"]);
 
-  const three = open.composer.getByText("This reply needs 3 emails and only 2 of today's 100 are left. Your reply is saved, and you can send it again tomorrow.", { exact: true });
-  await expect(three).toBeVisible();
-  const sentSoFar = (await emails()).length;
-  expect(sentSoFar).toBe(10);
+  /** The red line under the reply box, with its icon. */
+  const tooFew = (needs: string) => open.composer.getByRole("paragraph").filter({ hasText: new RegExp(`^This reply needs ${needs} left\\. Your reply is saved, and you can send it again tomorrow\\.$`) });
+  const needsThree = tooFew("3 emails and only 2 of today's 100 are");
+  await expect(needsThree).toHaveCSS("color", colours.red);
+  await expect(needsThree.locator("svg")).toBeVisible();
+  const sentSoFar = 10; // the receipt and nine replies
+  await expect.poll(async () => (await emails()).length).toBe(sentSoFar);
   await sendReply(open, "It's on its way.");
   const notSent = "Not sent: it needs 3 emails and only 2 of today's 100 are left";
   await expectToast(page, notSent);
   const refused = open.entries.filter({ hasText: "It's on its way." });
   await expect(open.mark(notSent).locator("svg")).toHaveCSS("color", colours.red);
+  await expect(refused.getByRole("paragraph").filter({ hasText: notSent })).toHaveCSS("color", colours.red);
   expect(await emails()).toHaveLength(sentSoFar);
 
   // Without the two CCs there is enough: "Send again" goes to those the ticket has now.
   await takeOff(9, 10);
-  await expect(three).toHaveCount(0);
+  await expect(needsThree).toHaveCount(0);
   await refused.getByRole("button", { name: "Send again" }).click();
   await expectToast(page, `Emailed to ${tom}`);
   await expect(refused.getByRole("button", { name: "Send again" })).toHaveCount(0);
@@ -788,7 +832,9 @@ test("a reply that needs more of the day's emails than are left isn't sent, unti
   expect(sent.text).toContain("It's on its way.");
 
   await copyIn(open, at("p1"), "Person 1");
-  await expect(open.composer.getByText("This reply needs 2 emails and only 1 of today's 100 is left. Your reply is saved, and you can send it again tomorrow.", { exact: true })).toBeVisible();
+  const needsTwo = tooFew("2 emails and only 1 of today's 100 is");
+  await expect(needsTwo).toHaveCSS("color", colours.red);
+  await expect(needsTwo.locator("svg")).toBeVisible();
 });
 
 test("ten CCs and the field fit on a phone, and are dark in dark mode", { tag: ["@TC-1779", "@TC-1780", "@TC-1781"] }, async ({ page, browser }) => {
@@ -811,11 +857,14 @@ test("ten CCs and the field fit on a phone, and are dark in dark mode", { tag: [
     await expect(open.remove(longest)).toBeVisible();
     await open.addCc.click();
     await open.field.fill(at("lee"));
-    await expect(open.composer.getByText(newCustomerHint, { exact: true })).toBeVisible();
+    const hint = open.composer.getByText(newCustomerHint, { exact: true });
+    await expect(hint).toBeVisible();
     await expectFits(page);
-    // The buttons go under the field.
-    const field = (await open.field.boundingBox())!;
-    for (const button of [open.addCc, open.cancel]) expect((await button.boundingBox())!.y).toBeGreaterThan(field.y + field.height);
+    // The field is as wide as the reply's, with its hint under it, and the buttons under that.
+    const [field, reply, under] = [(await open.field.boundingBox())!, (await open.reply.boundingBox())!, (await hint.boundingBox())!];
+    expect(field.width).toBeGreaterThan(reply.width - 30);
+    expect(under.y).toBeGreaterThanOrEqual(field.y + field.height);
+    for (const button of [open.addCc, open.cancel]) expect((await button.boundingBox())!.y).toBeGreaterThanOrEqual(under.y + under.height);
     await open.cancel.click();
   }
 
