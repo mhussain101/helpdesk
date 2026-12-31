@@ -597,7 +597,7 @@ test("Change subdomain can be shut without a change, and needs a free subdomain 
 
 test("Change subdomain is as it was left after Back and Forward, over a dimmed page, and still shuts", { tag: "@TC-1297" }, async ({ page }) => {
   await ownerInSettings(page);
-  const { open, dialog, subdomain, cancel } = changeSubdomainDialog(page);
+  const { open, dialog, subdomain } = changeSubdomainDialog(page);
   const senderName = page.getByRole("textbox", { name: "Sender name" });
   await settingsMenu(page).getByRole("link", { name: "Email" }).click();
   await expect(senderName).toBeVisible();
@@ -614,9 +614,10 @@ test("Change subdomain is as it was left after Back and Forward, over a dimmed p
   await expect(dialog).toBeVisible();
   await expectOverPage(dialog);
   await expect(subdomain).toHaveValue("half-typed");
-  await cancel.click();
+  await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(open).toBeFocused();
+  await expect(open).toHaveCSS("outline-style", "solid");
 });
 
 test("Change subdomain follows the device's dark mode, fits 320 px and keeps the keyboard inside", { tag: ["@TC-1267", "@TC-1268", "@TC-1269"] }, async ({ page }) => {

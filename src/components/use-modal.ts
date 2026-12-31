@@ -1,3 +1,4 @@
+"use client";
 // What the side sheet and the dialog share: a modal <dialog> that is open for as long as it is on the page.
 import { useLayoutEffect, useRef } from "react";
 

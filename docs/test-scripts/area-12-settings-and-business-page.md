@@ -1390,7 +1390,7 @@ Steps:
 1. Click "Change subdomain", and type half-typed as New subdomain
 2. Press the browser's Back button, and click in the field "Sender name"
 3. Press the browser's Forward button
-4. Click "Cancel"
+4. Press the Escape key
 
 Expected: Step 2, on screen: the page "Email", without the card. The cursor is in "Sender name".
 Step 3, on screen: the page "Workspace" is dimmed, with "Change subdomain" over it. half-typed is still there.
