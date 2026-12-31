@@ -230,7 +230,7 @@ Blocked row, say what blocked it and how to unblock it, and file an issue only i
 ### The areas
 
 Each area starts with a setup row and is one or more sittings. "Old steps" is the size of the old scripts, not a target: the
-written areas have between 34 and 83 rows each.
+areas written so far have between 34 and 83 rows each.
 
 | Area | Name | Old scripts | Old steps |
 | --- | --- | --- | --- |
@@ -243,7 +243,7 @@ written areas have between 34 and 83 rows each.
 | 7 | App frame, avatar menu and Your details (**written, automated** except 4 rows that wait for #377) | #80 #81 | 25 |
 | 8 | Customers (**written, automated** except 5 rows that wait for #370 and #385) | #82 #83 #85 #88 | 53 |
 | 9 | Tickets: create, change, reply, note (**written, automated** except 4 rows that wait for #367) | #84 #86 #87 #311 | 50 |
-| 10 | Inbox, search and the sample ticket | #89 #90 #91 | 48 |
+| 10 | Inbox, search and the sample ticket (**written, automated** except 1 row that waits for #375) | #89 #90 #91 | 48 |
 | 11 | Deleting and restoring tickets | #92 #93 | 24 |
 | 12 | Settings: workspace, change subdomain, business page | #140 #141 #152 | 54 |
 | 13 | Web form | #144 #145 #146 | 39 |
@@ -390,6 +390,16 @@ Area 6 (seen in the app on 31 Dec 2026, on the batch of 30 December at 20cb735):
   `sign-in.md` says it is on the root site. It has no row.
 - **Not seen in the app**: a reminder for two helpdesks or two data regions (TC-619, TC-620, TC-622), one after a change of subdomain (TC-621), the
   3 a day (TC-625), a preview (TC-633, TC-634), a real phone, a real inbox, and the page with the keyboard only.
+
+Area 10 (seen in the app on 31 Dec 2026, on the batch of the day before at 20cb735):
+
+- **Likely bug, TC-1004** (#375): in "Reply to a sample ticket", "Enter a reply" and "Keep it under 20,000 characters" stay until
+  "Add reply" is pressed again. The rule says they "clear when fixed" (`product.md`, D103).
+- **Automated (#358)**: 62 rows have a browser test, 6 are by hand only, and TC-1004 gets its test with #375.
+- **To decide**: after you choose a Status or Sort with Enter, the focus is on nothing, not on the button. In Chrome the next Tab goes on
+  from the right place. `product.md` asks for "full keyboard", but no rule says where the focus goes after a menu.
+- **Moves to another area**: deleted tickets in the list and in a search (area 11), and "Held" in the Status menu (area 16).
+- **Not seen in the app**: a real phone and its keyboard (TC-1013, TC-1065, TC-1066), VoiceOver (TC-1067 to TC-1069), Safari and Firefox.
 
 ## 11. Done means
 
