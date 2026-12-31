@@ -110,6 +110,43 @@ export const expectOneFocusOutline = (page: Page) =>
     )
     .toEqual([true]);
 
+/** Presses Tab until this has the focus. */
+export const tabTo = (page: Page, stop: Locator) =>
+  expect(async () => {
+    await page.keyboard.press("Tab");
+    await expect(stop).toBeFocused({ timeout: 200 });
+  }).toPass({ timeout: 15_000, intervals: [0] });
+
+/** Nothing sticks out of the window at the right, and the page doesn't move sideways. */
+export const expectFits = (page: Page) =>
+  expect
+    .poll(() =>
+      page.evaluate(() => [
+        ...(document.documentElement.scrollWidth > innerWidth ? ["the page"] : []),
+        ...[...document.querySelectorAll<HTMLElement>("body *")].filter((e) => e.checkVisibility() && e.getBoundingClientRect().right > innerWidth + 1).map((e) => `${e.tagName} ${e.innerText}`),
+      ]),
+    )
+    .toEqual([]);
+
+/** In dark mode, nothing on screen is filled with white or another light colour, but for a badge's dot. */
+export async function expectNoLightBox(page: Page) {
+  // Off the buttons, whose colour changes under the pointer.
+  await page.mouse.move(0, 0);
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        [document.body, ...document.body.querySelectorAll<HTMLElement>("*")]
+          .filter((e) => e.checkVisibility() && (e === document.body || e.getBoundingClientRect().width > 12))
+          .filter((e) => {
+            const [red, green, blue, opacity = 1] = getComputedStyle(e).backgroundColor.match(/[\d.]+/g)!.map(Number);
+            return opacity > 0 && red + green + blue > 450;
+          })
+          .map((e) => `${e.tagName} ${e.innerText}`),
+      ),
+    )
+    .toEqual([]);
+}
+
 /** A page outside the app in light mode: a rounded white card with a soft shadow under a centred title. */
 export async function expectWhiteCard(page: Page) {
   // Off the links and buttons, whose colour changes under the pointer.
@@ -137,15 +174,19 @@ export async function expectLightCard(page: Page) {
 }
 
 /** This message is under the field, in red with its icon, and the field has a thick red edge. */
-export async function expectRedMessage(page: Page, label: string, message: string) {
-  const field = page.getByRole("main").getByLabel(label);
-  const under = page.locator(`#${await field.getAttribute("id")}-error`);
+export async function expectRedUnder(field: Locator, message: string) {
+  // The field is refused before its ID is read, which it may get anew with the refusal.
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  const under = field.page().locator(`[id="${await field.getAttribute("id")}-error"]`);
   await expect(under).toHaveText(message);
   await expect(under).toHaveCSS("color", colours.red);
   await expect(under.locator("svg")).toBeVisible();
   await expect(field).toHaveCSS("border-top-color", colours.red);
   await expect(field).toHaveCSS("border-top-width", "2px");
 }
+
+/** The same, for a field of a page outside the app. */
+export const expectRedMessage = (page: Page, label: string, message: string) => expectRedUnder(page.getByRole("main").getByLabel(label), message);
 
 /** The field is refused: its red message, and the cursor in it, with its violet ring. */
 export async function expectRefused(page: Page, label: string, message: string) {

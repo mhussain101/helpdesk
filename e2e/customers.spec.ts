@@ -1,238 +1,573 @@
 // Customers: adding, editing, suspending and asking them for their details.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { chmodSync } from "node:fs";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import { EMAIL_DIR } from "../src/lib/mailer";
-import { expectCountryShown, linkFor, openHere, signUp, site, verify } from "./helpers";
+import {
+  colours, darkColours, expectBusy, expectCountryShown, expectFits, expectNoLightBox, expectOneFocusOutline, expectRedUnder, linkFor, openHere, otherBrowser, signOutFromInbox, signUp, site, tabTo, verify,
+} from "./helpers";
 
-test("an owner adds a customer, finds them in the list and opens their page", { tag: "@TC-82-01" }, async ({ page }) => {
+const customersList = (page: Page) => page.getByRole("region", { name: "Customers", exact: true });
+const newCustomerSheet = (page: Page) => page.getByRole("dialog", { name: "New customer" });
+const title = (page: Page) => page.getByRole("heading", { level: 1 });
+const selectedRow = "rgb(241, 245, 249)";
+const sameEmail = "Another customer has that email. Open customer";
+/** One character more than a customer's name may have. */
+const tooLong = "Maximilian Alexander Bartholomew Christopher Edward Montgomery Fitzgerald Wellington-Smythe of Hartley";
+
+/** Signs up an owner, Priya Shah, and opens Customers at 1280 px, which has the sample customer. */
+async function startCustomers(page: Page) {
   const email = `customers-${Date.now()}@example.com`;
   await page.setViewportSize({ width: 1280, height: 860 });
-  await signUp(page, email);
+  const subdomain = await signUp(page, email);
   await verify(page, await linkFor(email));
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Customers" }).click();
+  await expect(customersList(page).getByRole("listitem")).toHaveCount(1);
+  return { email, subdomain };
+}
 
-  // Customers joins the rail; the list starts with the sample ticket's customer (#90).
-  const rail = page.getByRole("navigation", { name: "Main" });
-  await rail.getByRole("link", { name: "Customers" }).click();
+/** Opens New customer, whose fields are empty, with the cursor in Email. */
+async function openNewCustomer(page: Page) {
+  await customersList(page).getByRole("button", { name: "New customer" }).click();
+  const sheet = newCustomerSheet(page);
+  await expect(sheet.getByLabel("Email")).toBeFocused();
+  for (const label of ["Email", "Name", "Number"]) await expect(sheet.getByLabel(label)).toHaveValue("");
+  return { sheet, email: sheet.getByLabel("Email"), name: sheet.getByLabel("Name"), number: sheet.getByLabel("Number"), add: sheet.getByRole("button", { name: "Add customer" }) };
+}
+
+/** Adds a customer, whose page opens. */
+async function addCustomer(page: Page, email: string, name: string, number = "") {
+  const form = await openNewCustomer(page);
+  await form.email.fill(email);
+  await form.name.fill(name);
+  await form.number.fill(number);
+  await form.add.click();
+  await expect(form.sheet).toHaveCount(0);
+  await expect(title(page)).toHaveText(name);
+}
+
+/** These are on screen from top to bottom. */
+async function expectInOrder(...things: Locator[]) {
+  let above = -1;
+  for (const thing of things) {
+    await expect(thing).toBeVisible();
+    const { y } = (await thing.boundingBox())!;
+    expect(y).toBeGreaterThan(above);
+    above = y;
+  }
+}
+
+/** A row of the list is the open one: light grey, with a violet bar at its left edge. */
+async function expectSelected(row: Locator) {
+  await expect(row).toHaveAttribute("aria-current", "page");
+  await expect(row).toHaveCSS("background-color", selectedRow);
+  await expect(row).toHaveCSS("box-shadow", /rgb\(109, 40, 217\) 3px 0px 0px 0px inset/);
+}
+
+test("Customers starts with the sample customer, and leaving New customer saves nothing", { tag: ["@TC-801", "@TC-802", "@TC-803"] }, async ({ page }) => {
+  await startCustomers(page);
+  const list = customersList(page);
+  const icon = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Customers" });
   await expect(page).toHaveURL(/\/customers$/);
-  await expect(rail.getByRole("link", { name: "Customers" })).toHaveAttribute("aria-current", "page");
-  const list = page.getByRole("region", { name: "Customers", exact: true });
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Customers");
+  await expect(page).toHaveTitle("Customers · ChatNow");
+  await expectSelected(icon);
+  await expect(icon).toHaveCSS("color", colours.violet);
+  await expect(title(page)).toHaveText("Customers");
   await expect(list.getByRole("listitem")).toHaveText([/^Sample customer\s*sample\.customer@example\.com$/]);
-  await expect(page.getByRole("region", { name: "No customer open" }).getByText("No customer open.")).toBeVisible();
+  await expectInOrder(title(page), list.getByPlaceholder("Search tickets and customers"), list.getByText("Sample customer", { exact: true }), list.getByText("sample.customer@example.com"), list.getByText("1–1 of 1"));
+  for (const name of ["Previous", "Next"]) await expect(list.getByRole("link", { name })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "No customer open" })).toHaveText("No customer open. Choose one from the list.", { useInnerText: true });
+  await expect(list.getByRole("button", { name: "New customer" })).toHaveCSS("background-color", colours.violet);
 
-  // The sheet: 480 px from the right, Email first, the phone on United Kingdom here. Cancel and Escape save nothing.
-  const newCustomer = list.getByRole("button", { name: "New customer" });
-  await newCustomer.first().click();
-  const sheet = page.getByRole("dialog", { name: "New customer" });
-  await expect(sheet).toBeVisible();
-  expect((await sheet.boundingBox())!.width).toBe(480);
-  const emailField = sheet.getByLabel("Email");
-  const nameField = sheet.getByLabel("Name");
-  const country = sheet.getByLabel("Country");
-  const number = sheet.getByLabel("Number");
-  await expect(emailField).toBeFocused();
-  await expect(country).toHaveValue("GB");
-  await expect(sheet.getByText("Optional")).toHaveCount(1); // only the phone
-  await emailField.fill("nobody@example.com");
-  await sheet.getByRole("button", { name: "Cancel" }).click();
-  await expect(sheet).toHaveCount(0);
-  await newCustomer.first().click();
-  await expect(emailField).toHaveValue("");
-  await emailField.fill("nobody@example.com");
-  await page.keyboard.press("Escape");
-  await expect(sheet).toHaveCount(0);
-  await expect(list.getByRole("listitem")).toHaveCount(1);
+  // The sheet: 480 px from the right edge, over a dimmed page, with the phone on the country the visitor is in.
+  const { sheet, email, name, add } = await openNewCustomer(page);
+  expect(await sheet.boundingBox()).toEqual({ x: 800, y: 0, width: 480, height: 860 });
+  expect(await sheet.evaluate((e) => getComputedStyle(e, "::backdrop").backgroundColor)).toBe("rgba(28, 21, 48, 0.32)");
+  const cancel = sheet.getByRole("button", { name: "Cancel" });
+  const close = sheet.getByRole("button", { name: "Close" });
+  await expectInOrder(sheet.getByRole("heading", { name: "New customer" }), email, name, sheet.getByLabel("Number"), add);
+  await expect(sheet.getByRole("group", { name: /^Phone/ }).getByText("Optional")).toBeVisible();
+  await expect(sheet.getByText("Optional")).toHaveCount(1);
+  await expectCountryShown(sheet, "GB", "+44");
+  await page.mouse.move(0, 0);
+  await expect(add).toHaveCSS("background-color", colours.violet);
+  await expect(cancel).toHaveCSS("border-top-color", colours.violet);
+  await expect(cancel).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await close.click();
 
-  // Each bad field is refused under itself, nothing typed is lost, and focus goes to the first.
-  await newCustomer.first().click();
-  await sheet.getByRole("button", { name: "Add customer" }).click();
-  await expect(sheet.getByText("Enter a valid email address")).toBeVisible();
-  await expect(sheet.getByText("Enter a name")).toBeVisible();
-  await nameField.fill("a".repeat(102));
-  await number.fill("030 1234567");
-  await sheet.getByRole("button", { name: "Add customer" }).click();
-  await expect(sheet.getByText("Enter a valid email address")).toBeVisible();
-  await expect(sheet.getByText("Use 100 characters or fewer")).toBeVisible();
-  await expect(sheet.getByText("Enter a valid phone number")).toBeVisible();
-  await expect(emailField).toBeFocused();
-  await expect(nameField).toHaveValue("a".repeat(102));
-  await expect(number).toHaveValue("030 1234567");
-  await emailField.fill("priya-at-example.com");
-  await nameField.fill("Priya Shah");
-  await number.fill("020 7946 0000");
-  await sheet.getByRole("button", { name: "Add customer" }).click();
-  await expect(sheet.getByText("Use 100 characters or fewer")).toHaveCount(0);
-  await expect(sheet.getByText("Enter a valid phone number")).toHaveCount(0);
-  await expect(sheet.getByText("Enter a valid email address")).toBeVisible();
+  // Each way out saves nothing, and the next time every field is empty (openNewCustomer).
+  for (const leave of [() => cancel.click(), () => page.keyboard.press("Escape"), () => close.click()]) {
+    await openNewCustomer(page);
+    await email.fill("nobody@example.com");
+    await name.fill("Nobody");
+    await leave();
+    await expect(sheet).toHaveCount(0);
+    await expect(list.getByRole("button", { name: "New customer" })).toBeFocused();
+    await page.reload();
+    await expect(list.getByRole("listitem")).toHaveText([/^Sample customer/]);
+  }
 
-  // Added: the sheet shuts, the customer is selected in the list and their page opens.
-  await emailField.fill("Priya@Example.com");
-  await sheet.getByRole("button", { name: "Add customer" }).click();
+  await page.setExtraHTTPHeaders({ "x-vercel-ip-country": "FR" });
+  await page.reload();
+  await openNewCustomer(page);
+  await expectCountryShown(sheet, "FR", "+33");
+});
+
+test("New customer refuses each bad field under itself, with the cursor in the first", { tag: ["@TC-804", "@TC-805", "@TC-806", "@TC-807", "@TC-808"] }, async ({ page }) => {
+  await startCustomers(page);
+  const { sheet, email, name, number, add } = await openNewCustomer(page);
+  /** These fields have these messages, and no other has one. The cursor is in the first. */
+  const expectOnly = async (...refused: [Locator, string][]) => {
+    for (const [field, message] of refused) await expectRedUnder(field, message);
+    await expect(sheet.locator('[aria-invalid="true"]')).toHaveCount(refused.length);
+    await expect(refused[0][0]).toBeFocused();
+  };
+  await add.click();
+  await expectOnly([email, "Enter a valid email address"], [name, "Enter a name"]);
+  await page.keyboard.type("p");
+  await expect(email).toHaveValue("p");
+
+  await email.fill("priya-at-example.com");
+  await name.fill("Priya Shah");
+  await add.click();
+  await expectOnly([email, "Enter a valid email address"]);
+  await expect(email).toHaveValue("priya-at-example.com");
+  await expect(name).toHaveValue("Priya Shah");
+
+  await email.fill("priya@example.com");
+  await name.fill("   ");
+  await add.click();
+  await expectOnly([name, "Enter a name"]);
+  await expect(email).toHaveValue("priya@example.com");
+
+  expect(tooLong).toHaveLength(102);
+  await name.fill(tooLong);
+  await add.click();
+  await expectOnly([name, "Use 100 characters or fewer"]);
+  await expect(email).toHaveValue("priya@example.com");
+  await expect(name).toHaveValue(tooLong);
+
+  await name.fill("Priya Shah");
+  await number.fill("12345");
+  await add.click();
+  await expectOnly([number, "Enter a valid phone number"]);
+  await expect(email).toHaveValue("priya@example.com");
+  await expect(name).toHaveValue("Priya Shah");
+  await expect(number).toHaveValue("12345");
+
+  // None of it was saved.
+  await page.reload();
+  await expect(customersList(page).getByRole("listitem")).toHaveText([/^Sample customer/]);
+});
+
+test("a customer is added once, another with the same email is refused, and the list is in order of name", { tag: ["@TC-811", "@TC-812", "@TC-813", "@TC-814", "@TC-815", "@TC-816", "@TC-817"] }, async ({ page }) => {
+  test.setTimeout(60_000);
+  await startCustomers(page);
+  const list = customersList(page);
+  const rows = list.getByRole("listitem");
+  const { sheet, email, name, number, add } = await openNewCustomer(page);
+  await email.fill("Priya@Example.com");
+  await name.fill("  Priya Shah");
+  await number.fill("+44 20 7946 0000");
+  await expectBusy(page, "/customers", () => add.click(), "Adding customer");
   await expect(sheet).toHaveCount(0);
   await expect(page).toHaveURL(/\/customers\/[0-9a-f-]{36}$/);
   const priyaUrl = page.url();
-  const priya = page.getByRole("region", { name: "Priya Shah" });
-  await expect(priya.getByRole("heading", { level: 1 })).toHaveText("Priya Shah");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-  await expect(priya.getByText(/^Customer since \d{1,2} [A-Z][a-z]{2,3}$/)).toBeVisible();
-  await expect(priya.getByText("priya@example.com")).toBeVisible();
-  await expect(priya.getByLabel("Country")).toHaveValue("GB");
+  const priya = page.getByRole("region", { name: "Priya Shah", exact: true });
+  await expect(title(page)).toHaveText("Priya Shah");
+  await expect(title(page)).toHaveCount(1);
+  await expect(priya.getByRole("button", { name: "priya@example.com", exact: true })).toBeVisible();
   await expect(priya.getByLabel("Number")).toHaveValue("020 7946 0000");
-  await expect(priya.getByText("No tickets yet")).toBeVisible();
-  await expect(list.getByRole("link", { name: /^Priya Shah/ })).toHaveAttribute("aria-current", "page");
+  await expectCountryShown(priya, "GB", "+44");
+  await expect(rows).toHaveText([/^Priya Shah/, /^Sample customer/]);
+  await page.mouse.move(0, 0);
+  await expectSelected(list.getByRole("link", { name: /^Priya Shah/ }));
   await expect(list.getByText("1–2 of 2")).toBeVisible();
-  await expect(list.getByRole("link", { name: "Next" })).toHaveCount(0);
-  await expect(list.getByRole("link", { name: "Previous" })).toHaveCount(0);
 
-  // The list is sorted by name.
-  await list.getByRole("button", { name: "New customer" }).click();
-  await emailField.fill("zed@example.com");
-  await nameField.fill("Aaron Cole");
-  await sheet.getByRole("button", { name: "Add customer" }).click();
+  await openNewCustomer(page);
+  await email.fill("sam@example.com");
+  await name.fill("Sam Lee");
+  await add.dblclick();
   await expect(sheet).toHaveCount(0);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Aaron Cole");
-  await expect(list.getByRole("listitem")).toHaveText([/^Aaron Cole/, /^Priya Shah/, /^Sample customer/]);
+  await expect(title(page)).toHaveText("Sam Lee");
+  await expect(rows).toHaveText([/^Priya Shah/, /^Sam Lee/, /^Sample customer/]);
   await expect(list.getByText("1–3 of 3")).toBeVisible();
 
   // A used email, in any case, is refused with a link that opens that customer.
-  await list.getByRole("button", { name: "New customer" }).click();
-  await emailField.fill("PRIYA@example.com");
-  await nameField.fill("Priya Shah");
-  await sheet.getByRole("button", { name: "Add customer" }).click();
-  await expect(sheet.getByText("Another customer has that email.")).toBeVisible();
-  await expect(emailField).toHaveValue("PRIYA@example.com");
-  await sheet.getByRole("link", { name: "Open customer" }).click();
+  await openNewCustomer(page);
+  await email.fill("PRIYA@EXAMPLE.COM");
+  await name.fill("Someone Else");
+  await add.click();
+  await expectRedUnder(email, sameEmail);
+  await expect(email).toBeFocused();
+  await expect(email).toHaveValue("PRIYA@EXAMPLE.COM");
+  await expect(name).toHaveValue("Someone Else");
+  const link = sheet.getByRole("link", { name: "Open customer" });
+  await expect(link).toHaveCSS("color", colours.violet);
+  await expect(link).toHaveCSS("text-decoration-line", "underline");
+  await link.click();
   await expect(sheet).toHaveCount(0);
   await expect(page).toHaveURL(priyaUrl);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Priya Shah");
+  await expect(title(page)).toHaveText("Priya Shah");
+  await expect(list.getByText("1–3 of 3")).toBeVisible();
 
-  // A customer this workspace hasn't got isn't found.
-  await openHere(page, "/customers/00000000-0000-4000-8000-000000000000");
-  await expect(page.getByText("This page could not be found.")).toBeVisible();
-  await expect(page.getByText("Priya Shah")).toHaveCount(0);
+  // The longest name wraps on the page and is cut off in the list.
+  const longest = tooLong.slice(0, 101);
+  await addCustomer(page, "long@example.com", longest);
+  expect(await title(page).evaluate((e) => e.scrollWidth <= e.clientWidth && e.clientHeight > 2 * parseFloat(getComputedStyle(e).fontSize))).toBe(true);
+  const inList = list.getByText(longest);
+  await expect(inList).toHaveCSS("text-overflow", "ellipsis");
+  expect(await inList.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+  await expectFits(page);
 
-  // The phone's country starts on the visitor's, from their IP address.
-  await page.setExtraHTTPHeaders({ "x-vercel-ip-country": "FR" });
-  await page.goto(priyaUrl);
-  await list.getByRole("button", { name: "New customer" }).click();
-  await expect(country).toHaveValue("FR");
-  await sheet.getByRole("button", { name: "Close" }).click();
+  // By name, whatever its letters' case.
+  await addCustomer(page, "zed@example.com", "aaron cole");
+  await expect(rows).toHaveText([/^aaron cole/, /^Maximilian/, /^Priya Shah/, /^Sam Lee/, /^Sample customer/]);
+  await expect(list.getByText("1–5 of 5")).toBeVisible();
 
-  // On a phone the customer's page fills the screen with a "Customers" back link, then the list does; the sheet
-  // is full screen.
-  await page.setViewportSize({ width: 375, height: 812 });
-  const bar = page.getByRole("navigation", { name: "Main" });
-  await expect(bar.getByRole("link", { name: "Customers" })).toHaveAttribute("aria-current", "page");
-  await expect(list).toBeHidden();
-  expect((await priya.boundingBox())!.width).toBe(375);
-  await priya.getByRole("link", { name: "Customers" }).click();
-  await expect(page).toHaveURL(/\/customers$/);
-  await expect(list).toBeVisible();
-  expect((await list.boundingBox())!.width).toBe(375);
   await list.getByRole("link", { name: /^Priya Shah/ }).click();
-  await expect(priya.getByRole("heading", { level: 1 })).toHaveText("Priya Shah");
-  await priya.getByRole("link", { name: "Customers" }).click();
-  await list.getByRole("button", { name: "New customer" }).click();
-  expect((await sheet.boundingBox())!.width).toBe(375);
-  await sheet.getByRole("button", { name: "Close" }).click();
-  await expect(sheet).toHaveCount(0);
+  await expect(title(page)).toHaveText("Priya Shah");
+  await page.goBack();
+  await expect(title(page)).toHaveText("aaron cole");
+  await page.reload();
+  await expect(title(page)).toHaveText("aaron cole");
+  await expectSelected(list.getByRole("link", { name: /^aaron cole/ }));
 });
 
-test("an owner edits a customer, then emails or copies their address", { tag: "@TC-83-01" }, async ({ page, context }) => {
-  const email = `edit-customer-${Date.now()}@example.com`;
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await signUp(page, email);
-  await verify(page, await linkFor(email));
+test("a customer's page shows who they are, refuses bad details and saves good ones", { tag: ["@TC-818", "@TC-819", "@TC-820", "@TC-821", "@TC-823", "@TC-824", "@TC-825"] }, async ({ page }) => {
+  test.setTimeout(60_000);
+  await startCustomers(page);
+  await addCustomer(page, "sam@example.com", "Sam Lee");
+  await addCustomer(page, "priya@example.com", "Priya Shah", "020 7946 0000");
+  const list = customersList(page);
+  const priya = page.getByRole("region", { name: "Priya Shah", exact: true });
+  const details = page.getByRole("region", { name: "Details" });
+  const [name, email, country, number] = ["Name", "Email", "Country", "Number"].map((label) => details.getByLabel(label));
+  const save = details.getByRole("button", { name: "Save changes" });
+  const saved = details.getByRole("status").filter({ hasText: "Changes saved" });
+  const [created, updated] = [details.locator("dd time").first(), details.locator("dd time").last()];
 
-  // Two customers: Sam, then Priya, whose page stays open.
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Customers" }).click();
-  const list = page.getByRole("region", { name: "Customers", exact: true });
-  const sheet = page.getByRole("dialog", { name: "New customer" });
-  for (const [address, name, number] of [
-    ["sam@example.com", "Sam Lee", ""],
-    ["priya@example.com", "Priya Shah", "020 7946 0000"],
-  ]) {
-    await list.getByRole("button", { name: "New customer" }).first().click();
-    await sheet.getByLabel("Email").fill(address);
-    await sheet.getByLabel("Name").fill(name);
-    await sheet.getByLabel("Number").fill(number);
-    await sheet.getByRole("button", { name: "Add customer" }).click();
-    await expect(sheet).toHaveCount(0);
-    // Their page is open: before that, the next click could find the button on the page being left.
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
-  }
-  const priyaUrl = page.url();
+  const since = priya.getByText(/^Customer since \d{1,2} [A-Z][a-z]{2,3}$/);
+  const newTicket = priya.getByRole("button", { name: "New ticket" });
+  await expectInOrder(since, title(page), priya.getByRole("button", { name: "priya@example.com" }), priya.getByRole("heading", { name: "Details" }), name, email, number, save, details.getByText("Created"), details.getByText("Updated"), priya.getByRole("heading", { name: "Tickets" }), priya.getByText("No tickets yet"));
+  await expect(name).toHaveValue("Priya Shah");
+  await expect(email).toHaveValue("priya@example.com");
+  await expect(country).toHaveValue("GB");
+  await expect(number).toHaveValue("020 7946 0000");
+  await expect(details.getByText("Optional")).toHaveCount(1);
+  for (const time of [created, updated]) await expect(time).toHaveText(/^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}$/);
+  await page.mouse.move(0, 0);
+  await expect(priya.getByRole("button", { name: "Suspend customer" })).toHaveCSS("border-top-color", colours.red);
+  await expect(save).toHaveCSS("background-color", colours.violet);
+  await expect(newTicket).toHaveCSS("border-top-color", colours.violet);
 
-  // The form opens with what was saved; a saved phone with its own country. Created and Updated are shown.
-  const main = page.getByRole("region", { name: "Priya Shah" });
-  const details = main.getByRole("region", { name: "Details" });
-  await expect(details.getByLabel("Name")).toHaveValue("Priya Shah");
-  await expect(details.getByLabel("Email")).toHaveValue("priya@example.com");
-  await expect(details.getByLabel("Country")).toHaveValue("GB");
-  await expect(details.getByLabel("Number")).toHaveValue("020 7946 0000");
-  await expectCountryShown(details, "GB", "+44");
-  await expect(details.getByText("Created")).toBeVisible();
-  const updated = details.locator("dd time").last();
-  await expect(updated).toHaveText(/^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}$/);
-  const updatedBefore = await updated.getAttribute("datetime");
+  await name.fill("");
+  await save.click();
+  await expectRedUnder(name, "Enter a name");
+  await expect(name).toBeFocused();
+  await expect(title(page)).toHaveText("Priya Shah");
+  await expect(list.getByRole("link", { name: /^Priya Shah/ })).toBeVisible();
+
+  // Three at once: each under its own field, and nothing typed is lost, the country too.
+  await name.fill(tooLong);
+  await email.fill("priya-at-example.com");
+  await country.selectOption("DE");
+  await number.fill("12345");
+  await save.click();
+  await expectRedUnder(name, "Use 100 characters or fewer");
+  await expectRedUnder(email, "Enter a valid email address");
+  await expectRedUnder(number, "Enter a valid phone number");
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue(tooLong);
+  await expect(email).toHaveValue("priya-at-example.com");
+  await expect(number).toHaveValue("12345");
+  await expectCountryShown(details, "DE", "+49");
 
   // Another customer's email, in any case, is refused with a link to them.
-  await details.getByLabel("Email").fill("SAM@example.com");
-  await details.getByRole("button", { name: "Save changes" }).click();
-  await expect(details.getByText("Another customer has that email.")).toBeVisible();
-  await expect(details.getByLabel("Email")).toBeFocused();
-  await expect(details.getByRole("link", { name: "Open customer" })).toHaveAttribute("href", /\/customers\/[0-9a-f-]{36}$/);
-
-  // Their own email in another case is fine. A new name and phone update the page and the list, and move Updated.
-  await details.getByLabel("Email").fill("Priya@EXAMPLE.com");
-  await details.getByLabel("Name").fill("Priya Patel");
-  await details.getByLabel("Country").selectOption("DE");
-  await details.getByLabel("Number").fill("030 1234567");
-  await details.getByRole("button", { name: "Save changes" }).click();
-  const patel = page.getByRole("region", { name: "Priya Patel" });
-  await expect(patel.getByRole("heading", { level: 1 })).toHaveText("Priya Patel");
-  await expect(patel.getByRole("status").filter({ hasText: "Changes saved" })).toBeVisible();
-  await expect(patel.getByLabel("Email")).toHaveValue("priya@example.com");
-  await expect(list.getByRole("link", { name: /^Priya Patel/ })).toHaveAttribute("aria-current", "page");
-  await expect(patel.locator("dd time").last()).not.toHaveAttribute("datetime", updatedBefore!);
-
-  // Opened again, the phone has its own country.
-  await page.goto(priyaUrl);
-  await expect(patel.getByLabel("Country")).toHaveValue("DE");
-  await expect(patel.getByLabel("Number")).toHaveValue("030 1234567");
-  await expectCountryShown(patel, "DE", "+49");
-
-  // A cleared name is refused and nothing is saved; a cleared phone is removed.
-  await patel.getByLabel("Name").fill("");
-  await patel.getByLabel("Number").fill("");
-  await patel.getByRole("button", { name: "Save changes" }).click();
-  await expect(patel.getByText("Enter a name")).toBeVisible();
-  await expect(patel.getByLabel("Name")).toBeFocused();
-  await expect(patel.getByRole("heading", { level: 1 })).toHaveText("Priya Patel");
-  await patel.getByLabel("Name").fill("Priya Patel");
-  await patel.getByRole("button", { name: "Save changes" }).click();
-  await expect(patel.getByRole("status").filter({ hasText: "Changes saved" })).toBeVisible();
   await page.reload();
-  await expect(patel.getByLabel("Number")).toHaveValue("");
-  await expect(list.getByRole("listitem")).toHaveText([/^Priya Patel/, /^Sam Lee/, /^Sample customer/]);
+  await expect(name).toHaveValue("Priya Shah");
+  await email.fill("SAM@example.com");
+  await save.click();
+  await expectRedUnder(email, sameEmail);
+  await expect(email).toBeFocused();
+  const link = details.getByRole("link", { name: "Open customer" });
+  await expect(link).toHaveCSS("color", colours.violet);
+  await expect(link).toHaveCSS("text-decoration-line", "underline");
+  await link.click();
+  await expect(title(page)).toHaveText("Sam Lee");
+  await list.getByRole("link", { name: /^Priya Shah/ }).click();
+  await expect(title(page)).toHaveText("Priya Shah");
+  await page.reload();
 
-  // The email under the name: Send email is a mailto: link, Copy puts the address on the clipboard and says so.
-  const emailButton = patel.getByRole("button", { name: "priya@example.com" });
-  await emailButton.click();
-  const menu = patel.getByRole("menu", { name: "priya@example.com" });
-  await expect(menu.getByRole("menuitem", { name: "Send email" })).toHaveAttribute("href", "mailto:priya@example.com");
-  await expect(menu.getByRole("menuitem", { name: "Send email" })).toBeFocused();
+  // Her own email in another case is fine. The page and the list follow, and Updated moves.
+  await expect(email).toHaveValue("priya@example.com");
+  const [createdBefore, updatedBefore] = [(await created.getAttribute("datetime"))!, (await updated.getAttribute("datetime"))!];
+  await name.fill("Priya Patel");
+  await email.fill("Priya@EXAMPLE.com");
+  await country.selectOption("DE");
+  await number.fill("030 1234567");
+  await expectBusy(page, new URL(page.url()).pathname, () => save.click(), "Saving");
+  await expect(saved).toBeVisible();
+  await expect(saved).toHaveCSS("color", colours.grey);
+  const expectPatel = async () => {
+    await expect(title(page)).toHaveText("Priya Patel");
+    await expect(list.getByRole("link", { name: /^Priya Patel\s*priya@example\.com$/ })).toBeVisible();
+    await expect(name).toHaveValue("Priya Patel");
+    await expect(email).toHaveValue("priya@example.com");
+    await expect(number).toHaveValue("030 1234567");
+    await expectCountryShown(details, "DE", "+49");
+  };
+  await expectPatel();
+  await expect(updated).not.toHaveAttribute("datetime", updatedBefore);
+  await expect(created).toHaveAttribute("datetime", createdBefore);
+  await page.reload();
+  await expectPatel();
+  await expect(saved).toHaveCount(0);
+
+  // A cleared phone is removed. Enter saves, as the button does.
+  await number.fill("");
+  await number.press("Enter");
+  await expect(saved).toBeVisible();
+  await page.reload();
+  await expect(name).toHaveValue("Priya Patel");
+  await expect(number).toHaveValue("");
+  await expectCountryShown(details, "GB", "+44");
+});
+
+test("the email on a customer's page opens a menu, to write to them or copy it", { tag: ["@TC-826", "@TC-828", "@TC-829"] }, async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await startCustomers(page);
+  await addCustomer(page, "priya@example.com", "Priya Shah");
+  const priya = page.getByRole("region", { name: "Priya Shah", exact: true });
+  const address = priya.getByRole("button", { name: "priya@example.com" });
+  const menu = priya.getByRole("menu", { name: "priya@example.com" });
+  const send = menu.getByRole("menuitem", { name: "Send email" });
+  const copy = menu.getByRole("menuitem", { name: "Copy email address" });
+  const copied = priya.getByRole("status").filter({ hasText: "Email address copied" });
+  const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+
+  await address.click();
+  await expect(menu.getByRole("menuitem")).toHaveText(["Send email", "Copy email address"]);
+  await expect(menu).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expectInOrder(address, send, copy);
+  await expect(send).toHaveAttribute("href", "mailto:priya@example.com");
+  await priya.getByRole("heading", { name: "Tickets" }).click();
+  await expect(menu).toHaveCount(0);
+  await address.click();
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
-  await expect(emailButton).toBeFocused();
-  await page.keyboard.press("ArrowUp");
-  await expect(menu.getByRole("menuitem", { name: "Copy email address" })).toBeFocused();
+
+  await page.evaluate(() => navigator.clipboard.writeText("something else"));
+  await address.click();
+  await copy.click();
+  await expect(copied).toBeVisible();
+  await expect(copied).toHaveCSS("color", colours.grey);
+  await expect(menu).toHaveCount(0);
+  expect(await clipboard()).toBe("priya@example.com");
+
+  // With the keyboard only.
+  await page.evaluate(() => navigator.clipboard.writeText("something else"));
+  await page.reload();
+  await expect(address).toBeVisible();
+  await expect(copied).toHaveCount(0);
+  await tabTo(page, address);
+  await expectOneFocusOutline(page);
   await page.keyboard.press("Enter");
-  await expect(patel.getByRole("status").filter({ hasText: "Email address copied" })).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("priya@example.com");
+  await expect(send).toBeFocused();
+  await expectOneFocusOutline(page);
+  await page.keyboard.press("ArrowDown");
+  await expect(copy).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(address).toBeFocused();
+  await expectOneFocusOutline(page);
+  await page.keyboard.press("ArrowUp");
+  await expect(copy).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(copied).toBeVisible();
+  expect(await clipboard()).toBe("priya@example.com");
+});
+
+test("a customer isn't found from another helpdesk, nor shown after signing out", { tag: ["@TC-849", "@TC-850", "@TC-851"] }, async ({ page, browser }) => {
+  test.setTimeout(60_000);
+  await startCustomers(page);
+  await addCustomer(page, "priya@example.com", "Priya Patel");
+  const priyaUrl = page.url();
+  const notFound = async (on: Page) => {
+    await expect(on.getByText("This page could not be found.")).toBeVisible();
+    await expect(on.getByText("404")).toBeVisible();
+    await expect(on.getByText("Priya Patel")).toHaveCount(0);
+  };
+  await openHere(page, "/customers/00000000-0000-4000-8000-000000000000");
+  await notFound(page);
+
+  // The same path at another helpdesk, whose owner is signed in there.
+  const other = await otherBrowser(browser);
+  const { subdomain } = await startCustomers(other);
+  await expect(customersList(other).getByRole("listitem")).toHaveText([/^Sample customer/]);
+  await other.goto(`${site(subdomain)}${new URL(priyaUrl).pathname}`);
+  await notFound(other);
+  await other.context().close();
+
+  await page.goto(priyaUrl);
+  await expect(title(page)).toHaveText("Priya Patel");
+  await signOutFromInbox(page);
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await page.goto(priyaUrl);
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await expect(title(page)).toHaveText("Sign in");
+  await expect(page.getByText("Priya Patel")).toHaveCount(0);
+});
+
+test("customers fit a phone and a narrow window, and follow the device's dark mode", { tag: ["@TC-852", "@TC-853"] }, async ({ page }) => {
+  test.setTimeout(60_000);
+  await startCustomers(page);
+  await addCustomer(page, "priya@example.com", "Priya Patel");
+  const list = customersList(page);
+  const priya = page.getByRole("region", { name: "Priya Patel", exact: true });
+  const ticketSheet = page.getByRole("dialog", { name: "New ticket" });
+  await priya.getByRole("button", { name: "New ticket" }).click();
+  await ticketSheet.getByLabel("Subject").fill("My order 1042 has not arrived and the tracking page has said out for delivery since Monday");
+  await ticketSheet.getByLabel("Customer's message").fill("Please help.");
+  await ticketSheet.getByRole("button", { name: "Create ticket" }).click();
+  const ticket = page.getByRole("region", { name: /^My order 1042/ });
+  await expect(ticket).toBeVisible();
+  const ticketUrl = page.url();
+
+  // One thing at a time, as wide as the window: 500 px is as narrow as Chrome goes on a computer, 320 px is DESIGN.md's narrowest.
+  for (const width of [500, 375, 320]) {
+    await page.setViewportSize({ width, height: 812 });
+    await openHere(page, "/customers");
+    const bar = page.getByRole("navigation", { name: "Main" });
+    await expect(bar.getByRole("link", { name: "Customers" })).toHaveCSS("color", colours.violet);
+    await expect(bar).toHaveText("Inbox Customers More", { useInnerText: true });
+    expect((await list.boundingBox())!.width).toBe(width);
+    await expectFits(page);
+    await list.getByRole("link", { name: /^Priya Patel/ }).click();
+    await expect(title(page)).toHaveText("Priya Patel");
+    await expect(list).toBeHidden();
+    expect((await priya.boundingBox())!.width).toBe(width);
+    const tickets = priya.getByRole("region", { name: "Tickets" });
+    await expect(tickets.getByRole("table")).toBeHidden();
+    await expect(tickets.getByRole("listitem")).toHaveText([/^My order 1042.*#2 · \d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d\s*New$/]);
+    await expectFits(page);
+    await priya.getByRole("link", { name: "Customers" }).click();
+    await expect(page).toHaveURL(/\/customers$/);
+    const { sheet, add } = await openNewCustomer(page);
+    expect(await sheet.boundingBox()).toEqual({ x: 0, y: 0, width, height: 812 });
+    await expectInOrder(add, sheet.getByRole("button", { name: "Cancel" }));
+    expect((await add.boundingBox())!.width).toBe(width - 48);
+    await expectFits(page);
+    await sheet.getByRole("button", { name: "Close" }).click();
+    await expect(sheet).toHaveCount(0);
+  }
+
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await list.getByRole("link", { name: /^Priya Patel/ }).click();
+  await expect(title(page)).toHaveCSS("color", darkColours.ink);
+  await expect(priya).toHaveCSS("background-color", darkColours.card);
+  await expect(priya.getByText(/^Customer since/)).toHaveCSS("color", darkColours.grey);
+  await expect(priya.getByLabel("Name")).toHaveCSS("color", darkColours.ink);
+  await expect(priya.getByRole("button", { name: "New ticket" })).toHaveCSS("color", darkColours.violetText);
+  await expect(list.getByText("Priya Patel", { exact: true })).toHaveCSS("color", darkColours.ink);
+  await expect(list.getByText("priya@example.com")).toHaveCSS("color", darkColours.grey);
+  await expectNoLightBox(page);
+  const { sheet } = await openNewCustomer(page);
+  await expect(sheet).toHaveCSS("background-color", darkColours.card);
+  await expect(sheet.getByRole("heading", { name: "New customer" })).toHaveCSS("color", darkColours.ink);
+  await expect(sheet.getByRole("button", { name: "Cancel" })).toHaveCSS("color", darkColours.violetText);
+  await expectNoLightBox(page);
+  await page.goto(ticketUrl);
+  const pane = page.getByRole("region", { name: "Customer", exact: true });
+  await expect(pane).toHaveCSS("background-color", darkColours.card);
+  await expect(pane.getByRole("heading", { name: "Priya Patel" })).toHaveCSS("color", darkColours.ink);
+  await expect(pane.getByRole("button", { name: "Change customer" })).toHaveCSS("color", darkColours.violetText);
+  await expectNoLightBox(page);
+});
+
+test("a customer can be added and changed with the keyboard alone", { tag: "@TC-854" }, async ({ page }) => {
+  await startCustomers(page);
+  await page.reload();
+  const open = customersList(page).getByRole("button", { name: "New customer" });
+  await expect(open).toBeVisible();
+  await tabTo(page, open);
+  await expectOneFocusOutline(page);
+  await page.keyboard.press("Enter");
+  const sheet = newCustomerSheet(page);
+  await expect(sheet.getByLabel("Email")).toBeFocused();
+  await expectOneFocusOutline(page);
+  await page.keyboard.type("nora@example.com");
+  await page.keyboard.press("Tab");
+  await expect(sheet.getByLabel("Name")).toBeFocused();
+  await page.keyboard.type("Nora Quinn");
+  // The list of countries is invisible, over the flag and code: the outline is round those.
+  await page.keyboard.press("Tab");
+  await expect(sheet.getByLabel("Country")).toBeFocused();
+  await expect(sheet.getByLabel("Country").locator("+ div")).toHaveCSS("outline-style", "solid");
+  await expect(sheet.getByLabel("Country").locator("+ div")).toHaveCSS("outline-color", colours.violet);
+  await page.keyboard.press("Tab");
+  await expect(sheet.getByLabel("Number")).toBeFocused();
+  await expectOneFocusOutline(page);
+  await page.keyboard.type("020 7946 0000");
+  await page.keyboard.press("Enter");
+  await expect(sheet).toHaveCount(0);
+  await expect(title(page)).toHaveText("Nora Quinn");
+
+  const details = page.getByRole("region", { name: "Details" });
+  await expect(details.getByLabel("Number")).toHaveValue("020 7946 0000");
+  // Tab selects what is in the field, so typing replaces it.
+  await tabTo(page, details.getByLabel("Name"));
+  await expectOneFocusOutline(page);
+  await page.keyboard.type("Nora Quinn-Lee");
+  await page.keyboard.press("Enter");
+  await expect(details.getByRole("status").filter({ hasText: "Changes saved" })).toBeVisible();
+  await expect(title(page)).toHaveText("Nora Quinn-Lee");
+});
+
+test("the list shows 50 customers at a time", { tag: "@TC-862" }, async ({ page }) => {
+  // Adding 50 is most of it: with the sample customer they make 51.
+  test.setTimeout(150_000);
+  await startCustomers(page);
+  const list = customersList(page);
+  const { sheet, email, name } = await openNewCustomer(page);
+  for (let i = 1; i <= 50; i++) {
+    const nn = String(i).padStart(2, "0");
+    if (i > 1) await list.getByRole("button", { name: "New customer" }).click();
+    await email.fill(`c${nn}@example.com`);
+    await name.fill(`Customer ${nn}`);
+    await name.press("Enter");
+    await expect(sheet).toHaveCount(0);
+    await expect(title(page)).toHaveText(`Customer ${nn}`);
+  }
+
+  await openHere(page, "/customers");
+  const next = list.getByRole("link", { name: "Next" });
+  const previous = list.getByRole("link", { name: "Previous" });
+  const expectFirstPage = async () => {
+    await expect(list.getByText("1–50 of 51")).toBeVisible();
+    await expect(list.getByRole("listitem")).toHaveCount(50);
+    await expect(list.getByRole("listitem").first()).toHaveText(/^Customer 01/);
+    await expect(list.getByRole("listitem").last()).toHaveText(/^Customer 50/);
+    await expect(next).toHaveCSS("border-top-color", colours.violet);
+    await expect(previous).toHaveCount(0);
+  };
+  const expectSecondPage = async () => {
+    await expect(list.getByText("51–51 of 51")).toBeVisible();
+    await expect(list.getByRole("listitem")).toHaveText([/^Sample customer/]);
+    await expect(previous).toBeVisible();
+    await expect(next).toHaveCount(0);
+  };
+  await expectFirstPage();
+  await next.click();
+  await expectSecondPage();
+  await list.getByRole("link", { name: /^Sample customer/ }).click();
+  await expect(title(page)).toHaveText("Sample customer");
+  await expectSecondPage();
+  await previous.click();
+  await expectFirstPage();
+  await expect(title(page)).toHaveText("Sample customer");
 });
 
 test("the owner suspends a customer, whose replies are then saved but not emailed, and lifts it", { tag: "@TC-185-01" }, async ({ page }) => {
