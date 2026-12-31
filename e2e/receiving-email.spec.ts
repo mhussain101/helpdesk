@@ -117,7 +117,7 @@ test("the owner reads held messages, makes a ticket of one and deletes another",
   await context.close();
 });
 
-test("choosing another status while a held message is open leaves it and shows that list", { tag: "@TC-311-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+test("choosing another status while a held message is open leaves it and shows that list", { tag: "@TC-968" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(60_000);
   const email = `leave-held-${Date.now()}@example.com`;
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -144,6 +144,7 @@ test("choosing another status while a held message is open leaves it and shows t
   await openHere(page, "/inbox?status=held");
   await inbox.getByRole("link", { name: /Where is my parcel/ }).click();
   await expect(title).toHaveText("Where is my parcel");
+  await expect(statusButton).toHaveText("Status: Held");
 
   await statusButton.click();
   await page.getByRole("menu", { name: "Status" }).getByRole("menuitemradio", { name: "New", exact: true }).click();

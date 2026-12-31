@@ -129,9 +129,9 @@ export async function expectLightCard(page: Page) {
 }
 
 /** This message is under the field, in red with its icon, and the field has a thick red edge. */
-export async function expectRedMessage(page: Page, label: string, message: string) {
-  const field = page.getByRole("main").getByLabel(label);
-  const under = page.locator(`#${await field.getAttribute("id")}-error`);
+export async function expectFieldMessage(field: Locator, message: string) {
+  // By attribute: an ID that React made up isn't one that a CSS "#" can take.
+  const under = field.page().locator(`[id="${await field.getAttribute("id")}-error"]`);
   await expect(under).toHaveText(message);
   await expect(under).toHaveCSS("color", colours.red);
   await expect(under.locator("svg")).toBeVisible();
@@ -140,12 +140,16 @@ export async function expectRedMessage(page: Page, label: string, message: strin
 }
 
 /** The field is refused: its red message, and the cursor in it, with its violet ring. */
-export async function expectRefused(page: Page, label: string, message: string) {
-  await expectRedMessage(page, label, message);
-  const field = page.getByRole("main").getByLabel(label);
+export async function expectFieldRefused(field: Locator, message: string) {
+  await expectFieldMessage(field, message);
   await expect(field).toBeFocused();
+  await expect(field).toHaveCSS("outline-style", "solid");
   await expect(field).toHaveCSS("outline-color", colours.violet);
 }
+
+/** The same two for a field of a page outside the app, by its label. */
+export const expectRedMessage = (page: Page, label: string, message: string) => expectFieldMessage(page.getByRole("main").getByLabel(label), message);
+export const expectRefused = (page: Page, label: string, message: string) => expectFieldRefused(page.getByRole("main").getByLabel(label), message);
 
 /**
  * A page outside the app follows the device's dark mode (docs/DESIGN.md): a card with an edge and no shadow, and no light box left.
