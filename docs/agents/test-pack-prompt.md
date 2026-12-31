@@ -243,7 +243,7 @@ four written areas have 83, 44, 42 and 37 rows.
 | 7 | App frame, avatar menu and Your details | #80 #81 | 25 |
 | 8 | Customers | #82 #83 #85 #88 | 53 |
 | 9 | Tickets: create, change, reply, note | #84 #86 #87 #311 | 50 |
-| 10 | Inbox, search and the sample ticket | #89 #90 #91 | 48 |
+| 10 | Inbox, search and the sample ticket (**written, automated**) | #89 #90 #91 | 48 |
 | 11 | Deleting and restoring tickets | #92 #93 | 24 |
 | 12 | Settings: workspace, change subdomain, business page | #140 #141 #152 | 54 |
 | 13 | Web form | #144 #145 #146 | 39 |
@@ -314,6 +314,16 @@ Area 5:
 - **Automated (#350)**: 32 rows have a browser test, and 5 are by hand only. Writing the tests found no bug.
 - **Moves to another area**: #215's reset at one helpdesk leaving the other alone (area 4), and #216's "Forgot password?" before
   the email is confirmed (area 2).
+
+Area 10 (seen in the app on 31 Dec 2026, on the batch of the day before at 20cb735):
+
+- **Likely bug, TC-1004** (#375): in "Reply to a sample ticket", "Enter a reply" and "Keep it under 20,000 characters" stay until
+  "Add reply" is pressed again. The rule says they "clear when fixed" (`product.md`, D103).
+- **Automated (#358)**: 62 rows have a browser test, 6 are by hand only, and TC-1004 gets its test with #375.
+- **To decide**: after you choose a Status or Sort with Enter, the focus is on nothing, not on the button. In Chrome the next Tab goes on
+  from the right place. No rule says where it goes.
+- **Moves to another area**: deleted tickets in the list and in a search (area 11), and "Held" in the Status menu (area 16).
+- **Not seen in the app**: a real phone and its keyboard (TC-1013, TC-1065, TC-1066), VoiceOver (TC-1067 to TC-1069), Safari and Firefox.
 
 ## 11. Done means
 
