@@ -24,6 +24,7 @@ import { SampleReply } from "@/components/sample-reply";
 import { SearchBox } from "@/components/search-box";
 import { SearchAnnouncement, SearchResults } from "@/components/search-results";
 import { ButtonLink, pageTitleClass } from "@/components/ui";
+import { UnsentMessage } from "@/components/unsent-message";
 import { frameAccount } from "@/features/app-frame/frame-account";
 import { inboxPage, type InboxAsked } from "@/features/tickets/inbox-page";
 import type { InboxSearch } from "@/features/tickets/inbox-view";
@@ -124,15 +125,18 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: Omit<I
           </div>
         )}
         <DeletedBar id={id} deleted={deleted && { ...deleted, goneAt: shownTime(deleted.goneAt) }} />
-        {held ? (
-          <HeldMessagePage message={held} place={{ sort: asked.sort, page: asked.page, q: asked.q, open: true }} authors={authors} timezone={timezone} back={backToInbox} />
-        ) : customer ? (
-          <CustomerPage customer={customer} inWorkspace={inWorkspace} staff={staff} back={{ label: "Back to inbox", href: links.back }} />
-        ) : ticket && panel ? (
-          <TicketPage open={ticket} panel={panel} names={names} authors={authors} timezone={timezone} back={backToInbox} ticketHref={links.ticket} />
-        ) : (
-          <EmptyState title={`${label}.`}>Choose one from the list.</EmptyState>
-        )}
+        {/* It stays as a deleted ticket goes and comes back with Undo (#389). */}
+        <UnsentMessage key={`${you.id} ${id}`}>
+          {held ? (
+            <HeldMessagePage message={held} place={{ sort: asked.sort, page: asked.page, q: asked.q, open: true }} authors={authors} timezone={timezone} back={backToInbox} />
+          ) : customer ? (
+            <CustomerPage customer={customer} inWorkspace={inWorkspace} staff={staff} back={{ label: "Back to inbox", href: links.back }} />
+          ) : ticket && panel ? (
+            <TicketPage open={ticket} panel={panel} names={names} authors={authors} timezone={timezone} back={backToInbox} ticketHref={links.ticket} />
+          ) : (
+            <EmptyState title={`${label}.`}>Choose one from the list.</EmptyState>
+          )}
+        </UnsentMessage>
       </Pane>
       {panel && (
         <Pane kind="panel" label="Customer">

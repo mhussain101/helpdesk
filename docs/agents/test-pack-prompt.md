@@ -397,9 +397,10 @@ Area 10 (seen in the app on 31 Dec 2026, on the batch of the day before at 20cb7
 Area 11 (seen in the app on 30 and 31 Dec 2026, on the batch of 30 December at 20cb735):
 
 - **No bug found**: everything tried follows `tickets.md` and `DESIGN.md`.
-- **Decided by the owner on 31 Dec 2026 (#389)**: a reply that is typed but not sent is gone after "Delete" and then "Undo" in the same window.
-  "Undo" will bring the words back. Until then no row or test says what happens to them.
-- **Automated (#363)**: 38 rows have a browser test, in `e2e/deleting.spec.ts`, and 4 are by hand only.
+- **Settled, TC-1143 (#389)**: a reply that was typed but not sent was gone after "Delete" and then "Undo" in the same window. "Undo" now brings it
+  back, with its files, as the reply or internal note it was, and so does "Undo" after "Mark as spam" (owner, 31 Dec 2026). The rule is in `tickets.md` and
+  `DESIGN.md` ("Deleting and restoring").
+- **Automated (#363, #389)**: 39 rows have a browser test, in `e2e/deleting.spec.ts`, and 4 are by hand only.
 - **Dropped, TC-93-01**: waiting 31 days for a ticket to go. `deleted-tickets.test.ts` and `daily-cleanup.test.ts` check it.
 - **Moves to another area**: the daily job's own run, TC-93-02 (area 24), and "Mark as spam" (area 16), the files of a deleted ticket (area 18),
   a customer's email to one (area 15) and a bounce on one (area 14).
