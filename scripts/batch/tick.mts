@@ -22,8 +22,8 @@ export type Context = {
 const LABELS: Record<Risk, string> = { high: "risk: high", low: "risk: low" };
 /** On a closed batch: the owner looks for it to know which batch to merge. */
 const CLOSED = "batch-closed";
-/** On a ticket's issue: free to build, and then merged into the open batch. */
-const READY = "ready-for-agent";
+/** On a ticket's issue: still to be triaged or built, and then merged into the open batch. */
+const WAITING = ["needs-triage", "ready-for-agent"];
 const MERGED = "merged-into-batch";
 /** "2026-12-29-2", from "batch/2026-12-29-2". */
 const nameOf = (batch: Pull) => batch.head.slice("batch/".length);
@@ -206,7 +206,7 @@ async function labelIssues({ github, log }: Context, { tickets }: InBatch): Prom
   const merged = new Set(tickets.flatMap((t) => ticketsOf(t.merged)));
   for (const { number, labels } of await github.openIssues()) {
     const add = merged.has(number) ? [MERGED] : [];
-    const remove = merged.has(number) ? [READY] : [MERGED];
+    const remove = merged.has(number) ? WAITING : [MERGED];
     await github
       .setLabels(number, add.filter((label) => !labels.includes(label)), remove.filter((label) => labels.includes(label)))
       .catch((error) => log(`Couldn't label issue ${number}: ${error}`));

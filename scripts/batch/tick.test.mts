@@ -210,7 +210,7 @@ describe("a ticket PR", () => {
 });
 
 describe("a ticket's own labels", () => {
-  it("say it is in the batch, and no longer ready for an agent, once its PR merged by itself or by the owner", async () => {
+  it("say it is in the batch, and no longer ready for an agent or to be triaged, once its PR merged by itself or by the owner", async () => {
     const w = setUp();
     w.openBatch();
     w.issues.set(110, ["bug", "ready-for-agent"]).set(111, ["ready-for-agent"]).set(112, ["needs-triage"]).set(113, ["ready-for-agent"]);
@@ -220,7 +220,7 @@ describe("a ticket's own labels", () => {
     await w.tick();
     await w.tick();
     expect(Object.fromEntries(w.issues)).toEqual({
-      110: ["bug", "merged-into-batch"], 111: ["merged-into-batch"], 112: ["needs-triage", "merged-into-batch"], 113: ["ready-for-agent"],
+      110: ["bug", "merged-into-batch"], 111: ["merged-into-batch"], 112: ["merged-into-batch"], 113: ["ready-for-agent"],
     });
   });
 
