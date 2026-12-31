@@ -493,7 +493,7 @@ Preconditions: TC-1632 done
 Steps:
 1. In your mail app, as Tom, open the email "Where is my parcel [#2]" and answer it with Any news on my parcel?
 2. Wait a minute, and reload Held in Window 1
-3. Choose "All statuses", and open "Where is my parcel"
+3. Choose "Solved" as Status, and open "Where is my parcel"
 
 Expected: Step 2, on screen: a row "Re: Where is my parcel [#2]" says "From a suspended customer" and "Deleted for good in 14 days".
 Step 3, on screen: the ticket is still "Solved".

@@ -409,8 +409,13 @@ test("a held message's address shows nothing to someone signed out or in another
 
 test("the owner suspends a customer, whose replies are then saved but not emailed, and lifts it", { tag: ["@TC-1623", "@TC-1624", "@TC-1625", "@TC-1626", "@TC-1627", "@TC-1628", "@TC-1629", "@TC-1637", "@TC-1638"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(90_000);
-  const { tom } = await startHelpdesk(page, browser);
-  await newTicket(page, tom, "Where is my parcel");
+  const { tom, subdomain, outside } = await startHelpdesk(page, browser);
+  // Tom writes himself: only then can he be asked for his details.
+  await outside.goto(await sendUnconfirmed(outside, subdomain, { email: tom, subject: "Where is my parcel" }));
+  await expect(title(outside)).toHaveText("Request sent");
+  await expect.poll(async () => (await emailsTo(tom)).length).toBe(2); // the link and the receipt
+  await openHere(page, "/inbox");
+  await open(page, "Where is my parcel");
   await expect(suspendedPill(panel(page))).toHaveCount(0);
   await expect(panel(page).getByRole("button", { name: "Ask for details" })).toBeVisible();
 
@@ -502,8 +507,8 @@ test("the owner suspends a customer, whose replies are then saved but not emaile
   await expect(suspendButton(page)).toBeVisible();
   await expect(customer.getByText("Suspension lifted.")).toHaveCount(0);
 
-  // The reply can now be sent.
-  await openHere(page, "/inbox");
+  // The reply can now be sent. All statuses leaves out Solved.
+  await openHere(page, "/inbox?status=solved");
   await open(page, "Where is my parcel");
   await expect(warning).toHaveCount(0);
   await expect(reply).toContainText(notEmailed);
@@ -546,8 +551,8 @@ test("a suspended customer's email, reply and form request are held, and lifting
   await expect(await sendIn(outside, address, { from, subject: "Cheap kettles", message: "Do you sell them?" })).toHaveText(heldNow);
   await expect(await sendIn(outside, address, { from, subject: "Any news", message: "Any news on my parcel?", inReplyTo: "2" })).toHaveText(heldNow);
 
-  // All four wait in Held, and the ticket is as it was.
-  await openHere(page, "/inbox");
+  // All four wait in Held, and the ticket is as it was. All statuses leaves out Solved.
+  await openHere(page, "/inbox?status=solved");
   await open(page, "Where is my parcel");
   await expect(status).toHaveValue("solved");
   await expect(lines(page)).toHaveCount(3);
