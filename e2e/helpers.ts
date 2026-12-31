@@ -94,6 +94,21 @@ export const darkColours = {
   noteText: "rgb(252, 211, 77)",
 };
 
+/** What a status badge looks like in light mode (docs/DESIGN.md "Pills and status badges"). */
+const badges = {
+  New: { color: "rgb(91, 33, 182)", fill: "rgb(237, 233, 254)" },
+  Open: { color: "rgb(6, 95, 70)", fill: "rgb(236, 253, 245)" },
+  Pending: { color: "rgb(30, 64, 175)", fill: "rgb(219, 234, 254)" },
+  "On-hold": { color: "rgb(21, 94, 117)", fill: "rgb(207, 250, 254)" },
+  Solved: { color: "rgb(71, 85, 105)", fill: "rgb(241, 245, 249)" },
+};
+export async function expectBadge(on: Locator, status: keyof typeof badges) {
+  const badge = on.getByText(status, { exact: true });
+  await expect(badge).toHaveCSS("color", badges[status].color);
+  await expect(badge).toHaveCSS("background-color", badges[status].fill);
+  await expect(badge.locator("span")).toHaveCSS("width", "8px"); // its dot
+}
+
 /** A random IP address, so hardly ever one that another test has used (in the 198.18.0.0/15 benchmarking range): the app reads it from x-forwarded-for locally. */
 export const freshIp = () => `198.18.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}`;
 

@@ -248,7 +248,7 @@ areas written so far have between 34 and 96 rows each.
 | 12 | Settings: workspace, change subdomain, business page (**written, automated**) | #140 #141 #152 | 54 |
 | 13 | Web form | #144 #145 #146 | 39 |
 | 14 | Emails out: replies, limits, delivery marks, staff emails | #142 #143 #151 #153 #154 #250 | 75 |
-| 15 | Emails in: new tickets and replies | #148 #149 | 25 |
+| 15 | Emails in: new tickets and replies (**written, automated**) | #148 #149 | 25 |
 | 16 | Held list, suspending and spam (**written, automated**) | #147 #150 #185 #186 #187 | 67 |
 | 17 | CCs | #192 #193 #194 | 33 |
 | 18 | Files | #195 to #201 | 83 |
@@ -419,10 +419,28 @@ Area 12 (seen in the app on 31 Dec 2026, on a build of the batch of 30 December,
 - **Question**: a workspace name that was refused and left comes back, with its message, when Settings is opened again with the cog, but
   not through "Workspace" in the menu. Should it be gone both times?
 - **Moves to another area**: the Email page (#153), what a reply looks like and staff emails (area 14), the web form past its first screen
-  (area 13), and an answer by email that opens a solved ticket again (`149-reply-joins-ticket.md`).
+  (area 13), and an answer by email that opens a solved ticket again (area 15, TC-1529).
 - **Not seen in the app**: the page for an address with no helpdesk, the refusal of a third change, "Taken" in "Change subdomain", a
   60-character name or HTML on the business's page, and email to the old address, all of which have a browser test; a preview, a real
   phone, VoiceOver, a password manager, Safari and Firefox.
+
+Area 15 (seen in the app on 31 Dec 2026, on a build of the batch `batch/2026-12-31-2` at 84c4755):
+
+- **Likely bug, TC-1550 (#412)**: a customer's name of 100 letters with no space pushes "Edit", "Mark as spam", "Delete", "Customer" and "Send
+  reply" out of a window 1024 px wide, where nothing scrolls to them. The rule says that nothing scrolls sideways (`DESIGN.md`). The name over a message
+  in `src/components/open-ticket.tsx` doesn't wrap. The row is only in the sheet until its fix has the test.
+- **Automated (#411)**: 49 rows have a browser test, in `e2e/emails-in.spec.ts`, and 11 are by hand only.
+- **Question, TC-1525**: a customer's answer shows on the open ticket by itself, but only if you have replied by email on that ticket. A new
+  ticket, or an answer to the receipt, shows after a reload. No rule covers it. Should the inbox show them by itself too?
+- **Question, TC-1510**: an email to two helpdesks makes each one a CC on the other's ticket, so a reply from one is emailed to the other. That follows
+  the rule (`ccs.md`: everyone on the To line but the workspace's own addresses). Is it what you want between two helpdesks?
+- **Question, TC-1513**: a sender with no name is saved under the first part of their address, and a later email with their real name doesn't
+  change it, as saved names are never replaced (`ccs.md`). Should it, when the name came from the address?
+- **Dropped from TC-148-03**: "The picture isn't shown". Pictures are kept as files now (`files.md`), which area 18 covers.
+- **Moves to another area**: held email (area 16), people copied in (area 17), files (area 18), your own addresses (area 20) and real email on a
+  preview (area 22).
+- **Not seen in the app**: moving a ticket to another customer (TC-1546), a ticket typed in by staff (TC-1535) and a second helpdesk (TC-1510, TC-1547),
+  all of which have a browser test; a preview, real mail apps on the live site, a real phone, Safari and Firefox.
 
 Area 16 (seen in the app on 31 Dec 2026, on the batch of 31 December at 84c4755):
 
