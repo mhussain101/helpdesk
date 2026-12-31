@@ -2,15 +2,14 @@
 Release: R0 to R3b · Requirements: REQ-401 to REQ-409
 
 Finding your helpdesk's sign-in page, signing in and out, the lock after 5 wrong passwords, "Your recent sign-ins", one email at two helpdesks, and the limit for each IP address.
-The same rows are in the owner's test sheet, in the tab "Run – 04 Signing in and out", with the setup they start from. TC-405, TC-406, TC-414, TC-416, TC-418 and TC-419
-are only there: the app doesn't do them yet, and they come here with their tests when #368 fixes it.
+The same rows are in the owner's test sheet, in the tab "Run – 04 Signing in and out", with the setup they start from.
 
 Integration tests check what nobody can see or wait for by hand: 12 hours idle, with a fake clock (`src/features/auth/idle-sign-out.test.ts`, `sign-in-audit.test.ts`),
 the end of a lock and of the IP address's 15 minutes (`sign-in.test.ts`, `ip-limit.test.ts`, `region-databases.test.ts`), the one-time hand-over link after confirming (`handover.test.ts`), and
 the browsers' names (`browser-label.test.ts`).
 
-- REQ-401 (TC-401, TC-402, TC-403, TC-404, TC-407, TC-408, TC-409, TC-410, TC-411): As a staff member, I want to find my helpdesk's sign-in page so that I can get to my inbox.
-- REQ-402 (TC-412, TC-413, TC-415, TC-417, TC-420, TC-421, TC-422, TC-423, TC-424): As a staff member, I want only the right email and password to open my helpdesk so that nobody else can read our tickets.
+- REQ-401 (TC-401, TC-402, TC-403, TC-404, TC-405, TC-406, TC-407, TC-408, TC-409, TC-410, TC-411): As a staff member, I want to find my helpdesk's sign-in page so that I can get to my inbox.
+- REQ-402 (TC-412, TC-413, TC-414, TC-415, TC-416, TC-417, TC-418, TC-419, TC-420, TC-421, TC-422, TC-423, TC-424): As a staff member, I want only the right email and password to open my helpdesk so that nobody else can read our tickets.
 - REQ-403 (TC-425, TC-426, TC-427, TC-428, TC-429, TC-430, TC-431, TC-432): As a staff member, I want to stay signed in until I sign out so that I can work without interruption, and leave safely.
 - REQ-404 (TC-433, TC-434, TC-435, TC-436, TC-437, TC-438, TC-439, TC-440): As a staff member, I want my account to lock after wrong passwords so that nobody can guess their way in.
 - REQ-405 (TC-441, TC-442, TC-443, TC-444, TC-445, TC-446): As a staff member, I want to see my recent sign-ins so that I notice when someone else tries my account.
@@ -81,6 +80,31 @@ Expected: Message: "There's no helpdesk at this address"
 Where: just under "Subdomain", in red, with a red circle and exclamation mark in front. The field has a thick red outline.
 Stays the same: the field says admin.
 Not there: any hint that this name is special.
+
+## TC-405 — The cursor goes back to the subdomain after it is refused
+Type: Playwright
+Playwright: the main site's sign-in asks for your subdomain, refuses one with no helpdesk, and leads to that helpdesk's own sign-in page
+
+Preconditions: https://chatnow.help/sign-in is open, with nothing typed
+
+Steps:
+1. Click "Continue"
+2. Type the letter q, without clicking anywhere first
+
+Expected: Step 1, where: the cursor is in "Subdomain".
+Step 2, on screen: the q is in "Subdomain".
+
+## TC-406 — The message goes away as soon as you change the subdomain
+Type: Playwright
+Playwright: the main site's sign-in asks for your subdomain, refuses one with no helpdesk, and leads to that helpdesk's own sign-in page
+
+Preconditions: https://chatnow.help/sign-in is open. Clear the field and click "Continue", so that the message shows
+
+Steps:
+1. Type one letter in "Subdomain", without pressing the button
+
+Expected: Goes away: "There's no helpdesk at this address" and the red outline.
+Stays the same: the letter you typed.
 
 ## TC-407 — The right subdomain opens that helpdesk's own sign-in page
 Type: Playwright
@@ -184,6 +208,19 @@ Steps:
 Expected: Step 3, on screen: your inbox opens.
 Step 4, on screen: the first line says "Signed in" and the second "Signed out". There is one "Signed in" line for this sign-in, not two.
 
+## TC-414 — Signing in with nothing filled in is refused
+Type: Playwright
+Playwright: signing in needs the right email and password, however the email is typed, and a double click signs in once
+
+Preconditions: Window 2, signed out (your initials, then "Sign out"), at https://qa-signin.chatnow.help/sign-in
+
+Steps:
+1. Click "Sign in"
+
+Expected: Message: "Enter your email and password"
+Where: just under "Email", the first empty field, in red, with a red circle and exclamation mark in front. The field has a thick red outline, and the cursor is in it.
+Stays the same: you are still on "Sign in".
+
 ## TC-415 — A missing password is refused, and your email is kept
 Type: Playwright
 Playwright: signing in needs the right email and password, however the email is typed, and a double click signs in once
@@ -197,6 +234,20 @@ Steps:
 Expected: Message: "Enter your email and password"
 Where: just under "Password", in red, with a red circle and exclamation mark in front. The field has a thick red outline. "Email" doesn't.
 Stays the same: your email is still filled in.
+
+## TC-416 — A missing email is shown at the email, not at the password
+Type: Playwright
+Playwright: signing in needs the right email and password, however the email is typed, and a double click signs in once
+
+Preconditions: https://qa-signin.chatnow.help/sign-in, freshly reloaded
+
+Steps:
+1. Leave Email empty, and type Password A as Password
+2. Click "Sign in"
+
+Expected: Message: "Enter your email and password"
+Where: just under "Email", in red, with a red circle and exclamation mark in front. That field has a thick red outline, and the cursor is in it.
+Not there: a red outline round "Password".
 
 ## TC-417 — A wrong password is refused
 Type: Playwright
@@ -212,6 +263,31 @@ Expected: Message: "Email or password is wrong"
 Where: just under "Password", in red, with a red circle and exclamation mark in front. The field has a thick red outline. "Email" doesn't.
 Stays the same: you are still on "Sign in", and your email is still filled in.
 Goes away: the password you typed. The field is empty.
+
+## TC-418 — The cursor goes back to the password after it is refused
+Type: Playwright
+Playwright: signing in needs the right email and password, however the email is typed, and a double click signs in once
+
+Preconditions: TC-417 done
+
+Steps:
+1. Type another wrong password and click "Sign in"
+2. Type the letter x, without clicking anywhere first
+
+Expected: Step 1, where: the cursor is in "Password".
+Step 2, on screen: one dot is in "Password".
+
+## TC-419 — The message goes away as soon as you change the password
+Type: Playwright
+Playwright: signing in needs the right email and password, however the email is typed, and a double click signs in once
+
+Preconditions: The message from TC-418 shows. If it doesn't, sign in with a wrong password once
+
+Steps:
+1. Type one letter in "Password", without pressing the button
+
+Expected: Goes away: "Email or password is wrong" and the red outline.
+Stays the same: your email, and what you typed.
 
 ## TC-420 — An email with no account gets the same answer, so nobody can find out who works here
 Type: Playwright
@@ -774,7 +850,7 @@ Step 6, on screen: "Sign in", with empty fields.
 
 ## TC-459 — A blind person hears why they can't sign in
 Type: Manual only
-By hand because: only a screen reader shows what is read out. It may fail until issue 368 is fixed.
+By hand because: only a screen reader shows what is read out.
 
 Preconditions: A Mac with VoiceOver on (press Cmd + F5; the same keys turn it off). In Safari, signed out, at https://qa-signin.chatnow.help/sign-in
 
