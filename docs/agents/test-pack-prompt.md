@@ -230,7 +230,7 @@ Blocked row, say what blocked it and how to unblock it, and file an issue only i
 ### The areas
 
 Each area starts with a setup row and is one or more sittings. "Old steps" is the size of the old scripts, not a target: the
-six written areas have 83, 44, 42, 65, 37 and 76 rows.
+written areas have between 34 and 83 rows each.
 
 | Area | Name | Old scripts | Old steps |
 | --- | --- | --- | --- |
@@ -239,8 +239,8 @@ six written areas have 83, 44, 42, 65, 37 and 76 rows.
 | 3 | Setting up your helpdesk (first-time steps) (**written, automated**) | #77 | 23 |
 | 4 | Signing in and out, lockout, recent sign-ins, one email at two helpdesks (**written, automated**) | #11 #12 #13 #43 #78 #215 | 64 |
 | 5 | Forgot password (**written, automated**) | #10 | 11 |
-| 6 | Forgot your subdomain | #79 | 20 |
-| 7 | App frame, avatar menu and Your details | #80 #81 | 25 |
+| 6 | Forgot your subdomain (**written, automated** except 2 rows that wait for #374) | #79 | 20 |
+| 7 | App frame, avatar menu and Your details (**written, automated** except 4 rows that wait for #377) | #80 #81 | 25 |
 | 8 | Customers | #82 #83 #85 #88 | 53 |
 | 9 | Tickets: create, change, reply, note (**written, automated** except 4 rows that wait for #367) | #84 #86 #87 #311 | 50 |
 | 10 | Inbox, search and the sample ticket | #89 #90 #91 | 48 |
@@ -328,6 +328,21 @@ Area 5:
 - **Moves to another area**: #215's reset at one helpdesk leaving the other alone (area 4), and #216's "Forgot password?" before
   the email is confirmed (area 2).
 
+Area 7 (seen in the app on 31 Dec 2026, on `main` at 8303c5e):
+
+- **Likely bug (#377), TC-737**: after a refused "Save changes" in "Your details", the switch for emails about tickets goes back to how it
+  was, while its words don't, and the next save keeps the wrong choice. The rule (`product.md`, "Forms and errors"): "nothing typed is lost".
+- **Likely bug (#377), TC-730**: the country goes back too, so a corrected number is checked for the wrong country.
+- **Likely bug (#377), TC-719, TC-728**: the messages stay until "Save changes" is pressed again. The rule says they "clear when fixed"
+  (`product.md`, D103).
+- **Question, TC-716**: a click on the dimmed page beside "Your details" does nothing. No rule says so: `DESIGN.md` ("Side sheets") only
+  names Escape and Close. The row expects what the app does today.
+- **Automated (#361)**: 43 rows have a browser test, and 5 are by hand only. The 4 rows above get theirs with the fix: until then they
+  are only in the sheet, not in the area's file.
+- **Moves to another area**: the emails that the switch turns on (area 14), what Settings does (area 12), the list of sign-ins (area 4).
+- **Not seen in the app**: two helpdesks with one email (TC-740, by its browser test only), the French flag through a real VPN (TC-750), a
+  real phone, VoiceOver, Safari and Firefox.
+
 Area 9 (seen in the app on 31 Dec 2026, on `main` at 8303c5e):
 
 - **Likely bug (#367), TC-911, TC-941, TC-948**: in New ticket, Edit and the reply and note box, a message stays while its field is changed. The
@@ -340,6 +355,19 @@ Area 9 (seen in the app on 31 Dec 2026, on `main` at 8303c5e):
   what an email to the customer looks like and its mark (area 14), spam (area 16), CCs (area 17), files (area 18).
 - **Not seen in the app**: a real phone, VoiceOver, Safari and Firefox, the email in a real inbox, and a second helpdesk (TC-923, TC-924), which
   only their browser test opens.
+
+Area 6 (seen in the app on 31 Dec 2026, on the batch of 30 December at 20cb735):
+
+- **Likely bug (#374), TC-606**: after a refused email on "Send reminder", the cursor stays on "Remind me". The rule
+  (`product.md`, "Forms and errors") says it goes to the first bad field.
+- **Likely bug (#374), TC-605**: "Enter a valid email address" stays there until "Remind me" is pressed again. The rule says it "clears when
+  fixed" (`product.md`, D103). #368 is the same two bugs on the sign-in pages.
+- **Automated (#373)**: 26 rows have a browser test, and 6 are by hand only. The 2 rows above get theirs with the fix: until then they
+  are only in the sheet, not in the area's file. The test of the 3 reminders a day waits out three real minutes.
+- **Question for the owner**: the page also opens at a helpdesk's own address (`acme.chatnow.help/forgot-subdomain`), where nothing links to it.
+  `sign-in.md` says it is on the root site. It has no row.
+- **Not seen in the app**: a reminder for two helpdesks or two data regions (TC-619, TC-620, TC-622), one after a change of subdomain (TC-621), the
+  3 a day (TC-625), a preview (TC-633, TC-634), a real phone, a real inbox, and the page with the keyboard only.
 
 ## 11. Done means
 

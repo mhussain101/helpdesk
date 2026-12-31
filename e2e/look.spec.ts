@@ -1,7 +1,7 @@
-// How the app looks: the design, the frame round the inbox and the components page.
+// How the app looks: the design and the components page.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser } from "@playwright/test";
-import { linkFor, sampleSubject, signUp, style, verify } from "./helpers";
+import { style } from "./helpers";
 
 test("the landing page and sign-in show the new look in dark mode, with fonts from our own domain", { tag: "@TC-49-01" }, async ({
   browser,
@@ -65,98 +65,6 @@ test("each field on sign-up shows the violet focus ring when reached with Tab, l
       await expect(ringed).toHaveCSS("outline-color", violet);
     }
   }
-});
-
-test("the inbox is the app's frame: a rail and avatar menu on a computer, a bottom bar with More on a phone", { tag: "@TC-80-01" }, async ({
-  page,
-}) => {
-  const email = `frame-${Date.now()}@example.com`;
-  await page.setViewportSize({ width: 1280, height: 860 });
-  const subdomain = await signUp(page, email);
-  // Onboarding names the owner Priya Shah.
-  await verify(page, await linkFor(email));
-
-  // 1280 px: the rail, then the list pane and the main pane side by side.
-  const rail = page.getByRole("navigation", { name: "Main" });
-  await expect(rail.getByRole("img", { name: "ChatNow" })).toBeVisible();
-  // Inbox and Customers, then the owner's Settings (#140).
-  await expect(rail.getByRole("link")).toHaveCount(3);
-  await expect(rail.getByRole("link", { name: "Customers" })).not.toHaveAttribute("aria-current");
-  const inboxLink = rail.getByRole("link", { name: "Inbox" });
-  await expect(inboxLink).toHaveAttribute("aria-current", "page");
-  await inboxLink.hover();
-  await expect(rail.locator("span", { hasText: /^Inbox$/ })).toBeVisible();
-  const list = page.getByRole("region", { name: "Inbox" });
-  const main = page.getByRole("region", { name: "No ticket open" });
-  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-  await expect(list.getByRole("heading", { level: 1 })).toHaveText("Inbox");
-  // The list has the sample ticket (#90), and nothing is open.
-  await expect(list.getByRole("link", { name: new RegExp(`^${sampleSubject}`) })).toBeVisible();
-  await expect(main.getByText("No ticket open.")).toBeVisible();
-  await expect(main.getByText("Choose one from the list.")).toBeVisible();
-  expect((await rail.boundingBox())!.width).toBe(72);
-  expect((await list.boundingBox())!.width).toBe(380);
-  expect((await main.boundingBox())!.width).toBeGreaterThanOrEqual(460);
-
-  // The avatar shows the initials; its menu opens, moves and closes by keyboard, and focus returns to it.
-  const avatar = page.getByRole("button", { name: "Your account: Priya Shah" });
-  await expect(avatar).toHaveText("PS");
-  await avatar.focus();
-  await page.keyboard.press("Enter");
-  const menu = page.getByRole("menu", { name: "Your account" });
-  const details = menu.getByRole("menuitem", { name: "Your details" });
-  const recent = menu.getByRole("menuitem", { name: "Your recent sign-ins" });
-  const signOut = menu.getByRole("menuitem", { name: "Sign out" });
-  await expect(details).toBeFocused();
-  for (const text of ["Priya Shah", email, "Smoke Test Co", `${subdomain}.localhost`]) {
-    await expect(page.getByText(text, { exact: true })).toBeVisible();
-  }
-  await page.keyboard.press("ArrowUp");
-  await expect(signOut).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  await expect(details).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(menu).toHaveCount(0);
-  await expect(avatar).toBeFocused();
-  await expect(avatar).toHaveCSS("outline-style", "solid");
-  await expect(avatar).toHaveCSS("outline-width", "2px");
-
-  // Your recent sign-ins opens from the menu.
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("ArrowDown");
-  await expect(recent).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/recent-sign-ins$/);
-  await page.getByRole("link", { name: "Back to inbox" }).click();
-  await expect(page).toHaveURL(/\/inbox$/);
-
-  // Dark mode comes from the tokens: the panes take the dark surface.
-  await page.emulateMedia({ colorScheme: "dark" });
-  await expect(list).toHaveCSS("background-color", "rgb(28, 24, 41)");
-  await page.emulateMedia({ colorScheme: "light" });
-
-  // 800 px: one pane beside the rail.
-  await page.setViewportSize({ width: 800, height: 900 });
-  await expect(rail).toBeVisible();
-  await expect(list).toBeVisible();
-  await expect(main).toBeHidden();
-
-  // 375 px: no rail, a 64 px bottom bar with Inbox, Customers and More, and More holds the avatar menu's items.
-  await page.setViewportSize({ width: 375, height: 812 });
-  await expect(avatar).toBeHidden();
-  const bar = page.getByRole("navigation", { name: "Main" });
-  expect((await bar.boundingBox())!.height).toBe(64);
-  await expect(bar.getByRole("link", { name: "Inbox" })).toHaveAttribute("aria-current", "page");
-  await expect(bar.getByRole("link", { name: "Customers" })).toBeVisible();
-  await expect(list.getByRole("link", { name: new RegExp(`^${sampleSubject}`) })).toBeVisible();
-  await bar.getByRole("button", { name: "More" }).click();
-  for (const text of ["Priya Shah", email, "Smoke Test Co", `${subdomain}.localhost`]) {
-    await expect(page.getByText(text, { exact: true })).toBeVisible();
-  }
-  await expect(menu.getByRole("menuitem", { name: "Your details" })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "Your recent sign-ins" })).toBeVisible();
-  await menu.getByRole("menuitem", { name: "Sign out" }).click();
-  await expect(page).toHaveURL(/\/sign-in$/);
 });
 
 test("the components page shows every form field in each of its states, without signing in", { tag: "@TC-223-01" }, async ({ page }) => {

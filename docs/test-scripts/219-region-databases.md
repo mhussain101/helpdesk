@@ -4,7 +4,7 @@ Release: R2 · Requirements: baseline §1m (Where logins are stored; Signing up,
 What is kept of a person outside their workspace's own database is now in the data region picked at sign-up: the unfinished
 sign-up, the email count of "Check your email", and, once verified, the email address that "Forgot your subdomain?" looks up.
 The link in "Confirm your email address" names its region; with the region changed or removed it says "That link has expired
-or is no longer valid." and verifies nothing. Someone with helpdesks in both regions gets a reminder from each (079).
+or is no longer valid." and verifies nothing. Someone with helpdesks in both regions gets a reminder from each (area 6).
 
 Each region also counts for itself: the holding page's 3 emails a day to an address, the reminder's one-minute wait and 3 a
 day, and per internet address the failed sign-ins (012), the holding page's presses (045) and the web form's sends (145). The

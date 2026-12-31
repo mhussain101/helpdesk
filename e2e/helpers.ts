@@ -86,6 +86,7 @@ export const darkColours = {
   ink: "rgb(238, 235, 245)",
   grey: "rgb(171, 164, 194)",
   violetText: "rgb(196, 181, 253)",
+  green: "rgb(134, 239, 172)",
   fieldEdge: "rgb(119, 112, 143)",
   message: "rgb(36, 31, 51)",
   note: "rgb(43, 36, 16)",
@@ -157,6 +158,15 @@ export async function expectFieldMessage(field: Locator, message: string) {
   await expect(under.locator("svg")).toBeVisible();
   await expect(field).toHaveCSS("border-top-color", colours.red);
   await expect(field).toHaveCSS("border-top-width", "2px");
+}
+
+/** Tab until this has the focus: where Tab starts isn't fixed on a page or step that has just opened. */
+export async function tabTo(stop: Locator) {
+  await expect(stop).toBeVisible();
+  await expect(async () => {
+    await stop.page().keyboard.press("Tab");
+    await expect(stop).toBeFocused({ timeout: 500 });
+  }).toPass({ timeout: 10_000 });
 }
 
 /** The field is refused: its red message, and the cursor in it, with its violet ring. */
@@ -236,6 +246,35 @@ export async function signIn(page: Page, email: string, withPassword = password)
   await main.getByLabel("Password").fill(withPassword);
   await main.getByRole("button", { name: "Sign in" }).click();
 }
+
+/** "Send reminder" (#79), with the message at the top of its card, if there is one. */
+export const reminderPage = (message = "") =>
+  `ChatNow Send reminder ${message && `${message} `}Fill in your email below and we'll send you a quick reminder of the unique web address you chose when setting up your account. Work email Remind me Back to sign in`;
+const reminderAnswer = "If that email has a workspace, we've sent a reminder";
+
+/** Presses "Remind me" with this address, and waits until that press is answered. */
+export async function remind(page: Page, address: string) {
+  await page.getByRole("main").getByLabel("Work email").fill(address);
+  await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/forgot-subdomain"),
+    page.getByRole("button", { name: "Remind me" }).click(),
+  ]);
+  // "Sending reminder" until the answer is on the page.
+  await expect(page.getByRole("button", { name: "Remind me" })).toBeVisible();
+}
+
+/** The answer every well-formed email gets, in green at the top of the card, over the form with the address still in it. */
+export async function expectReminderAnswer(page: Page, address: string) {
+  await expectPageSays(page, reminderPage(reminderAnswer));
+  const box = page.getByRole("main").getByRole("status");
+  await expect(box).toHaveText(reminderAnswer);
+  await expect(box).toHaveCSS("color", colours.green);
+  await expect(box).toHaveCSS("border-top-color", colours.green);
+  await expect(page.getByRole("main").getByLabel("Work email")).toHaveValue(address);
+}
+
+/** The reminders this address was sent, oldest first. */
+export const reminderEmails = async (email: string) => (await readCapturedEmails()).filter((m) => m.to.toLowerCase() === email && /^Your helpdesk/.test(m.subject));
 
 /** The sample ticket every new workspace starts with (#90): #1, from "Sample customer". */
 export const sampleSubject = "SAMPLE: Unable to sign in after a password reset";
