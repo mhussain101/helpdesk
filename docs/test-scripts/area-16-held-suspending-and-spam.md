@@ -7,7 +7,7 @@ The same rows are in the owner's test sheet, in the tab "Run – 16 Held list an
 
 Integration tests check what nobody can see or make by hand. `src/features/held-messages/held-messages.test.ts`: 50 to a page; the days counting down to 1; one ticket and one receipt however often, or at the same moment as the sender's link,
 "Make a ticket" is pressed; staff who may not see the list; another workspace's message. `src/features/held-messages/suspended-customer.test.ts`: messages held for another reason, or from someone else, stay held when a suspension is
-lifted; a customer whose address was changed meanwhile. `src/features/tickets/spam.test.ts`: a suspension lifted, or set again, before Undo; Undo pressed twice at once. `src/features/receiving/receiving.test.ts`: the headers of real automatic mail; the
+lifted; a customer whose address was changed meanwhile. `src/features/tickets/spam.test.ts`: a suspension lifted, or set again, before Undo; Undo pressed twice at once. `src/lib/automatic-mail.test.ts`: the headers of real automatic mail. `src/features/receiving/receiving.test.ts`: the
 order of the reasons; the 20th and 21st email in an hour, and the next one after it. `src/features/auth/daily-cleanup.test.ts`: the daily job deletes a message when its days are over.
 
 - REQ-1601 (TC-1601, TC-1602, TC-1603, TC-1604, TC-1605, TC-1606, TC-1607, TC-1608): As an owner, I want to see what is waiting and why, so that no real customer is missed.
@@ -22,7 +22,7 @@ order of the reasons; the 20th and 21st email in an hour, and the next one after
 - REQ-1610 (TC-1640, TC-1641, TC-1642, TC-1643, TC-1644, TC-1645, TC-1646, TC-1647): As an owner, I want to mark a ticket as spam so that the ticket goes and its sender stops.
 - REQ-1611 (TC-1648, TC-1649, TC-1650, TC-1651, TC-1652, TC-1653, TC-1654, TC-1655, TC-1656, TC-1657): As an owner, I want to do all this on any device, and with the keyboard, so that I can keep the inbox clean wherever I am.
 - REQ-1612 (TC-1658, TC-1659, TC-1660, TC-1661, TC-1662, TC-1663, TC-1664, TC-1665, TC-1666, TC-1667): As an owner, I want automatic and dangerous email held, with the reason, so that it never becomes a ticket or gets an answer.
-- REQ-1613 (TC-1668, TC-1669, TC-1670, TC-1671, TC-1672): As an owner, I want real automatic mail held and old messages deleted, so that Held looks after itself.
+- REQ-1613 (TC-1668, TC-1669, TC-1670, TC-1671): As an owner, I want real automatic mail held and old messages deleted, so that Held looks after itself.
 
 ## TC-1601 — "Held" is the last choice in the Status menu, and says when nothing is held
 Type: Playwright
@@ -74,7 +74,7 @@ Expected: Step 1, on screen, from top to bottom:
 - "Waiting for the sender to confirm"
 - "Deleted for good in 7 days", in grey
 - "Make a ticket" with violet words and outline, and "Delete" with red words and outline
-Step 2, on screen: the button under the pointer gets a light fill.
+Step 2, on screen: the violet of "Make a ticket" gets darker, and "Delete" gets a light red fill.
 
 ## TC-1604 — The newest held message comes first
 Type: Playwright
@@ -531,7 +531,7 @@ Step 2, message: "Suspension lifted. 2 held messages from Tom Baker are now tick
 Where: in a box with a green outline and green words, under the name.
 Goes away: the red label "Suspended", on the page and in the list, and the box with "Lift suspension". "Suspend customer" is back.
 Step 3, not there: any message from Tom Baker.
-Step 4, email: one, with the subject "Before" and the ticket's number, such as "Before [#9]". None for the answer.
+Step 4, email: one, with the subject "Before" and the ticket's number, such as "Before [#10]". None for the answer.
 
 ## TC-1636 — An answer that was held is on its ticket, which is open again
 Type: Playwright
@@ -709,7 +709,7 @@ Step 3, on screen: "Tom Baker" still has the red label "Suspended".
 Type: Playwright
 Playwright: held messages, suspending and spam work with the keyboard alone
 
-Preconditions: Held has two or more messages: send requests from Window 2 as Zoe Hill, you+zoe, Subject First, then Second. Window 1 is at Held, and you don't touch the mouse
+Preconditions: Held has two or more messages: send requests from Window 2 as Zoe Hill, you+zoe, Subject First, then Second. Window 1 is at Held, and you don't touch the mouse. In Safari, first turn on Settings, Advanced, "Press Tab to highlight each item on a webpage"
 
 Steps:
 1. Press Tab until the first row has a violet outline
@@ -762,14 +762,16 @@ Steps:
 2. Open a held message
 3. Click "Back to inbox"
 4. Open Tom Baker's page, and click "Suspend customer"
-5. Click "Lift suspension"
-6. Open "Where is my parcel" and click "Mark as spam"
-7. Click "Undo", and zoom back to 100% (Cmd and 0)
+5. Click "Customers" at the top, and look at the list
+6. Open Tom Baker's page again, and click "Lift suspension"
+7. Open "Where is my parcel" and click "Mark as spam"
+8. Click "Undo", and zoom back to 100% (Cmd and 0)
 
 Expected: Step 2, on screen, from top to bottom: "Back to inbox" with an arrow, "Held · " and the time, "Make a ticket" and under it "Delete", both as wide as the page, then the message.
 Step 3, on screen: the list, with "Make a ticket" and "Delete" whole on each row.
 Step 4, on screen: "Suspended" beside or under the name, and "Lift suspension" under the words, inside the box.
-Step 6, on screen: the message over several lines, with "Undo" under it, inside the box.
+Step 5, on screen: "Suspended" is whole, beside "Tom Baker".
+Step 7, on screen: the message over several lines, with "Undo" under it, inside the box.
 Nothing is cut off, and the page never moves sideways.
 
 ## TC-1652 — Held looks right in dark mode
@@ -814,20 +816,22 @@ Steps:
 1. Choose "Held" as Status, and tap the message
 2. Tap "Make a ticket"
 3. Tap "Customer:" and the name, then "Open customer"
-4. Tap "Suspend customer", then "Lift suspension"
-5. Go back to the ticket, tap "Mark as spam", then "Undo"
+4. Tap "Suspend customer", then "Customers" at the top
+5. Tap that customer in the list, then "Lift suspension"
+6. Go back to the ticket, tap "Mark as spam", then "Undo"
 
 Expected: Step 1, on screen: the message fills the screen. "Make a ticket" is above "Delete", and both are easy to tap.
 Step 2, on screen: the ticket fills the screen.
-Step 4, on screen: the label, the box and its button can all be read, and then "Suspension lifted." in green.
-Step 5, on screen: "Edit", "Mark as spam" and "Delete" don't touch each other. The whole message can be read, and "Undo" is easy to tap.
+Step 4, on screen: in the list, the label "Suspended" is whole, beside the name.
+Step 5, on screen: the label, the box and its button can all be read, and then "Suspension lifted." in green.
+Step 6, on screen: "Edit", "Mark as spam" and "Delete" don't touch each other. The whole message can be read, and "Undo" is easy to tap.
 Nothing is cut off, and the page never moves sideways.
 
 ## TC-1655 — A blind person hears which message each button is for
 Type: Manual only
 By hand because: only a screen reader shows what is read out.
 
-Preconditions: A Mac with VoiceOver on (press Cmd + F5; the same keys turn it off). In Safari, Held is open with two or more messages
+Preconditions: A Mac with VoiceOver on (press Cmd + F5; the same keys turn it off). In Safari, turn on Settings, Advanced, "Press Tab to highlight each item on a webpage", and open Held. If it has fewer than two messages, send a request or two from Window 2 as Zoe Hill
 
 Steps:
 1. Press Tab until you hear the first message
@@ -844,7 +848,7 @@ Step 4, you hear: the message that is first now, not the top of the page.
 Type: Manual only
 By hand because: only a screen reader shows what is read out.
 
-Preconditions: VoiceOver is on. In Safari, Tom Baker's page is open, and Tom isn't suspended
+Preconditions: VoiceOver is on, and Safari set as in TC-1655. In Safari, Tom Baker's page is open, and Tom isn't suspended
 
 Steps:
 1. Press Tab until you hear "Suspend customer", and press Space
@@ -859,7 +863,7 @@ Step 3, you hear: "Suspension lifted. 1 held message from Tom Baker is now a tic
 Type: Manual only
 By hand because: only a screen reader shows what is read out.
 
-Preconditions: VoiceOver is on. In Safari, "Where is my parcel" is open, and Tom isn't suspended
+Preconditions: VoiceOver is on, and Safari set as in TC-1655. In Safari, "Where is my parcel" is open, and Tom isn't suspended
 
 Steps:
 1. Press Tab until you hear "Mark as spam", and press Space
@@ -878,12 +882,12 @@ Steps:
 1. In the tab with the test page, click "Start a new email"
 2. Fill in From: Tom Baker <tom@example.com> (with the < and >), To: your workspace's address, Subject: Out of office, Message: I am away until Monday., In reply to ticket #: 2
 3. Choose "Automatic reply" as "Kind of email", and click "Send"
-4. In the other tab, reload the inbox and choose "Held" as Status
-5. Choose "All statuses", and open "Where is my parcel"
+4. In the other tab, reload the inbox and open "Where is my parcel"
+5. Choose "Held" as Status
 
 Expected: Step 3, message: "Held in QA Held 2: Automatic reply. Nothing was sent."
-Step 4, on screen: the row "Out of office" with "Tom Baker · tom@example.com", "Automatic reply" and "Deleted for good in 14 days".
-Step 5, on screen: the ticket is still "Pending", and "I am away until Monday." isn't in it.
+Step 4, on screen: the ticket is still "Pending", and "I am away until Monday." isn't in it.
+Step 5, on screen: the row "Out of office" with "Tom Baker · tom@example.com", "Automatic reply" and "Deleted for good in 14 days".
 
 ## TC-1659 — The same email twice is held once
 Type: Playwright
@@ -1071,16 +1075,3 @@ Steps:
 
 Expected: Step 1, on screen: "Deleted for good in 7 days".
 Step 2, on screen: "Deleted for good in 6 days".
-
-## TC-1672 — An unconfirmed request is gone after 7 days
-Type: Manual only
-By hand because: it takes a week's wait. Automated tests check it with a clock they set themselves.
-
-Preconditions: TC-1671 done. More than 7 days after the time you wrote down
-
-Steps:
-1. Choose "Held" as Status
-2. Open the link in the email about "Counting down"
-
-Expected: Step 1, not there: "Counting down".
-Step 2, on screen: "This link no longer works", then "Send your request again." and the button "Contact us".

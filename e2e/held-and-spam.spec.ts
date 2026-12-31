@@ -28,12 +28,12 @@ const bar = (page: Page) => page.getByRole("region", { name: "No ticket open" })
 const undo = (page: Page) => bar(page).getByRole("button", { name: "Undo" });
 
 const time = String.raw`\d{1,2} [A-Z][a-z]+ \d{4}, \d{2}:\d{2}`;
-const spamBar = (number: number, suspended = ", and Tom Baker is suspended") =>
-  new RegExp(String.raw`^Ticket #${number} marked as spam and deleted${suspended}\. It's deleted for good in 30 days, on ${time}\.Undo$`);
 const isSuspended = "Tom Baker is suspended. Anything new they send is held, and they are emailed nothing.";
+const darkerViolet = "rgb(76, 29, 149)";
+const redFill = "rgb(254, 226, 226)";
 const darkRed = "rgb(252, 165, 165)";
 
-type Request = { subject: string; message?: string; email: string; name?: string };
+type FormRequest = { subject: string; message?: string; email: string; name?: string };
 
 /** A new owner, Priya Shah of Smoke Test Co, in their inbox, wide enough for the customer panel; a customer's browser; and an address for Tom Baker. */
 async function startHelpdesk(page: Page, browser: Browser) {
@@ -48,7 +48,7 @@ async function startHelpdesk(page: Page, browser: Browser) {
 const emailsTo = async (address: string) => (await readCapturedEmails()).filter((mail) => mail.to === address);
 
 /** Sends the web form, and leaves the page that says to check your email open. */
-async function sendForm(outside: Page, subdomain: string, { subject, message = "Please help.", email, name = "Tom Baker" }: Request) {
+async function sendForm(outside: Page, subdomain: string, { subject, message = "Please help.", email, name = "Tom Baker" }: FormRequest) {
   await outside.goto(`${site(subdomain)}/contact`);
   const [first, last] = name.split(" ");
   await outside.getByLabel("First name").fill(first);
@@ -62,7 +62,7 @@ async function sendForm(outside: Page, subdomain: string, { subject, message = "
 }
 
 /** Sends the web form, and returns the link that would confirm it, not opened: until then the request is held. */
-async function sendUnconfirmed(outside: Page, subdomain: string, request: Request) {
+async function sendUnconfirmed(outside: Page, subdomain: string, request: FormRequest) {
   const before = (await emailsTo(request.email)).length;
   await sendForm(outside, subdomain, request);
   await expect.poll(async () => (await emailsTo(request.email)).length).toBe(before + 1);
@@ -128,6 +128,17 @@ async function expectOutlined(button: Locator, colour: string) {
   await expect(button).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 }
 
+/** The bar, word for word, for a ticket marked as spam just now, in London's time zone. suspended: what it says of its customer. Returns the date it gives. */
+async function expectSpamBar(page: Page, number: number, suspended = ", and Tom Baker is suspended") {
+  await expect(bar(page)).toContainText(`Ticket #${number} marked as spam and deleted${suspended}.`);
+  const goneAt = new Date((await bar(page).locator("time").getAttribute("datetime"))!);
+  const inThirtyDays = Date.now() + 30 * 24 * 60 * 60 * 1000;
+  expect(Math.abs(goneAt.getTime() - inThirtyDays)).toBeLessThan(2 * 60 * 1000);
+  const written = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(goneAt);
+  await expect(bar(page)).toHaveText(`Ticket #${number} marked as spam and deleted${suspended}. It's deleted for good in 30 days, on ${written}.Undo`);
+  return written;
+}
+
 const box = async (element: Locator) => (await element.boundingBox())!;
 
 test("Held is the last choice in Status, and says when nothing is held", { tag: "@TC-1601" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
@@ -136,6 +147,7 @@ test("Held is the last choice in Status, and says when nothing is held", { tag: 
   const menu = page.getByRole("menu", { name: "Status" });
   await expect(menu.getByRole("menuitemradio")).toHaveText(["All statuses", "New", "Open", "Pending", "On-hold", "Solved", "Deleted tickets", "Held"]);
   await expect(menu.getByRole("menuitemradio", { name: "All statuses" })).toBeChecked();
+  await expect(menu.locator("> li").nth(6)).toHaveRole("separator"); // between Solved and Deleted tickets
   await menu.getByRole("menuitemradio", { name: "Held" }).click();
   await expect(page).toHaveURL(/\/inbox\?status=held$/);
   await expect(statusButton(page)).toHaveText("Status: Held");
@@ -168,13 +180,17 @@ test("a request that isn't confirmed waits in Held, where the owner can read all
   await expectOutlined(parcel.getByRole("button", { name: "Make a ticket" }), colours.violet);
   await expectOutlined(parcel.getByRole("button", { name: "Delete" }), colours.red);
   expect((await box(parcel.getByRole("button", { name: "Delete" }))).height).toBe(32);
+  await parcel.getByRole("button", { name: "Make a ticket" }).hover();
+  await expect(parcel.getByRole("button", { name: "Make a ticket" })).toHaveCSS("color", darkerViolet);
+  await parcel.getByRole("button", { name: "Delete" }).hover();
+  await expect(parcel.getByRole("button", { name: "Delete" })).toHaveCSS("background-color", redFill);
 
   // A long subject is cut off on its one line, with the time whole beside it.
   const cut = rowOf(page, long).getByText(long);
   await expect(cut).toHaveCSS("text-overflow", "ellipsis");
   expect(await cut.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
-  const [words, at, whole] = [await box(cut), await box(rowOf(page, long).locator("time")), await box(rowOf(page, long))];
-  expect(at.x).toBeGreaterThanOrEqual(words.x + words.width);
+  const [subject, at, whole] = [await box(cut), await box(rowOf(page, long).locator("time")), await box(rowOf(page, long))];
+  expect(at.x).toBeGreaterThanOrEqual(subject.x + subject.width);
   expect(at.x + at.width).toBeLessThanOrEqual(whole.x + whole.width);
 
   // Choosing one opens the whole message, with nothing to reply in and no customer beside it.
@@ -184,9 +200,14 @@ test("a request that isn't confirmed waits in Held, where the owner can read all
   await expect(message.getByText(new RegExp(`^Held · ${time}$`))).toBeVisible();
   await expect(message.getByText(`Tom Baker · ${tom}`)).toBeVisible();
   await expect(message.getByText("Waiting for the sender to confirm · Deleted for good in 7 days")).toBeVisible();
-  await expect(message.getByText("It was due on Monday.\nIs it lost?")).toBeVisible();
+  const words = message.getByText("It was due on Monday.\nIs it lost?");
+  await expect(words).toBeVisible();
+  expect(await words.innerText()).toBe("It was due on Monday.\nIs it lost?");
   await expect(message.getByText("From the web form", { exact: true })).toBeVisible();
   await expect(message.getByRole("button")).toHaveText(["Delete", "Make a ticket"]);
+  await expectOutlined(message.getByRole("button", { name: "Delete" }), colours.red);
+  await expect(message.getByRole("button", { name: "Make a ticket" })).toHaveCSS("background-color", colours.violet);
+  await expect(parcel).toHaveCSS("background-color", colours.selected);
   await expect(page.getByLabel("Your reply")).toHaveCount(0);
   await expect(panel(page)).toHaveCount(0);
 
@@ -204,7 +225,7 @@ test("a request that isn't confirmed waits in Held, where the owner can read all
   await searchBox(page).fill("watches");
   await expect(inbox(page).getByText('No tickets or customers match "watches".')).toBeVisible();
   await expect(title(page)).toHaveText("Cheap watches");
-  await inbox(page).getByRole("link", { name: "Clear search" }).click();
+  await inbox(page).getByRole("search").getByRole("button", { name: "Clear search" }).click();
   await expect(statusButton(page)).toHaveText("Status: Held");
   await expect(rows(page)).toHaveCount(3);
 
@@ -303,7 +324,7 @@ test("a held message is deleted at once and for good", { tag: ["@TC-1614", "@TC-
   await expect(noMessageOpen(page)).toContainText("No message open.Choose one from the list.");
   await expect(inbox(page).getByText("Nothing is held.")).toBeVisible();
   await page.goBack();
-  await expect(title(page)).not.toHaveText("Broken lid");
+  await expect(title(page)).toHaveText("Where is my parcel");
   await expect(page.getByText("Broken lid").filter({ visible: true })).toHaveCount(0);
   await openHere(page, "/inbox");
   await expect(rows(page)).toHaveText([/^Where is my parcel/, new RegExp(`^${sampleSubject}`)]);
@@ -374,7 +395,7 @@ test("a held message's address shows nothing to someone signed out or in another
   await outside.goto(address);
   await expect(outside).toHaveURL(/\/sign-in/);
   await expect(title(outside)).toHaveText("Sign in");
-  await expect(outside.getByRole("main")).not.toContainText(/private|yourself|Tom Baker/i);
+  await expect(outside.getByRole("main")).not.toContainText(new RegExp(`private|yourself|Tom Baker|${tom}`, "i"));
   await signIn(outside, email);
   await expect(statusButton(outside)).toBeVisible();
 
@@ -398,7 +419,9 @@ test("the owner suspends a customer, whose replies are then saved but not emaile
   const customer = pane(page, "Tom Baker");
   await expectOutlined(suspendButton(page), colours.red);
   const [since, button] = [await box(customer.getByText(/^Customer since \d{1,2} [A-Z][a-z]+$/)), await box(suspendButton(page))];
+  const whole = await box(customer);
   expect(button.x).toBeGreaterThan(since.x + since.width);
+  expect(whole.x + whole.width - (button.x + button.width)).toBeLessThan(48); // the pane's edge and its scroll bar
   expect(Math.abs(button.y + button.height / 2 - (since.y + since.height / 2))).toBeLessThan(3);
   await expect(suspendedPill(customer)).toHaveCount(0);
 
@@ -410,6 +433,8 @@ test("the owner suspends a customer, whose replies are then saved but not emaile
   await expect(suspendButton(page)).toHaveCount(0);
   await expect(customer.getByRole("button", { name: "Ask for details" })).toHaveCount(0);
   await expect(suspendedPill(customer)).toHaveCSS("color", "rgb(153, 27, 27)");
+  await expect(suspendedPill(customer).locator("svg")).toBeVisible();
+  await expect(suspensionBox(page)).toHaveCSS("border-top-color", colours.fieldEdge);
   await expectOutlined(liftButton(page), colours.violet);
   const list = customersList(page);
   for (const again of [false, true]) {
@@ -452,6 +477,10 @@ test("the owner suspends a customer, whose replies are then saved but not emaile
   await expect(lines(page)).toHaveCount(4);
   const reply = lines(page).nth(2);
   await expect(reply).toContainText("It's on its way.");
+  // The crossed-out envelope is beside the reply's time, and again in the grey line under it.
+  const [crossedEnvelope, tick] = ['svg path[d$="M3 3l18 18"]', 'svg path[d*="M8 12.5l2.8 2.8"]'];
+  await expect(reply.getByRole("button", { name: notEmailed }).locator(crossedEnvelope)).toBeVisible();
+  await expect(reply.getByRole("paragraph").filter({ hasText: notEmailed }).locator(crossedEnvelope)).toBeVisible();
   await expect(reply.getByRole("paragraph").filter({ hasText: notEmailed })).toHaveCSS("color", colours.grey);
   await expect(lines(page).nth(3)).toContainText("Priya Shah changed status from New to Solved");
   await expect(status).toHaveValue("solved");
@@ -480,7 +509,7 @@ test("the owner suspends a customer, whose replies are then saved but not emaile
   await expect(reply).toContainText(notEmailed);
   await reply.getByRole("button", { name: "Send again" }).click();
   await expect(toastsOn(page)).toContainText(`Emailed to ${tom}`);
-  await expect(reply.getByRole("paragraph").filter({ hasText: notEmailed })).toHaveCount(0);
+  await expect(reply.getByRole("button", { name: `Emailed to ${tom}` }).locator(tick)).toBeVisible();
   await expect.poll(async () => (await emailsTo(tom)).length).toBe(before + 1);
   expect((await emailsTo(tom)).at(-1)!.text).toMatch(/^It's on its way\./);
 });
@@ -583,21 +612,21 @@ test("an owner marks a ticket as spam, undoes it, and restores one from Deleted 
   for (const [place, name] of ["Edit", "Mark as spam", "Delete"].entries()) await expect(buttons.nth(place)).toHaveText(name);
   await expectOutlined(spamButton(page), colours.red);
   await spamButton(page).hover();
-  await expect(spamButton(page)).toHaveCSS("background-color", "rgb(254, 226, 226)");
+  await expect(spamButton(page)).toHaveCSS("background-color", redFill);
 
   // One press, and no question: the ticket goes, its customer is suspended, and their other ticket stays.
   await expectBusy(page, "/inbox/", () => spamButton(page).click(), "Marking as spam");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(bar(page)).toHaveText(spamBar(3));
+  await expectSpamBar(page, 3);
   await expect(bar(page)).toBeFocused();
   await expect(page.getByRole("region", { name: "No ticket open" })).toContainText("No ticket open.Choose one from the list.");
   await expect(rows(page)).toHaveText([/^Gift card/, new RegExp(`^${sampleSubject}`)]);
   await page.reload();
-  await expect(bar(page)).toHaveText(spamBar(3));
+  await expectSpamBar(page, 3);
   await open(page, "Gift card");
   await expect(suspended).toBeVisible();
   await page.goBack();
-  await expect(bar(page)).toHaveText(spamBar(3));
+  await expectSpamBar(page, 3);
 
   // What Tom sends next is held. Undo takes both back, and lets that through without a word.
   await expect(await sendIn(outside, address, { from: `Tom Baker <${tom}>`, subject: "Refund please" })).toHaveText("Held in Smoke Test Co: From a suspended customer. Nothing was sent.");
@@ -611,8 +640,7 @@ test("an owner marks a ticket as spam, undoes it, and restores one from Deleted 
 
   // Deleted tickets says that it was spam; restoring it from there leaves the customer suspended.
   await spamButton(page).click();
-  await expect(bar(page)).toHaveText(spamBar(3));
-  const goneAt = await bar(page).locator("time").textContent();
+  const goneAt = await expectSpamBar(page, 3);
   await chooseStatus(page, "Deleted tickets", "Deleted");
   await expect(rows(page)).toHaveText([`Cheap watches#3 · Tom Baker · Marked as spamDeleted for good on ${goneAt}Restore`]);
   await rows(page).getByRole("button", { name: "Restore" }).click();
@@ -622,7 +650,7 @@ test("an owner marks a ticket as spam, undoes it, and restores one from Deleted 
 
   // Suspended already: the bar doesn't say so, and Undo leaves them suspended.
   await spamButton(page).click();
-  await expect(bar(page)).toHaveText(spamBar(3, ""));
+  await expectSpamBar(page, 3, "");
   await undo(page).click();
   await expect(title(page)).toHaveText("Cheap watches");
   await expect(suspended).toBeVisible();
@@ -792,12 +820,19 @@ test("Held, suspending and spam fit a narrow window, and follow dark mode", { ta
   await suspend(page);
   await below(liftButton(page), suspensionBox(page).getByRole("paragraph"));
   await expectFits(page);
+  await page.getByRole("link", { name: "Customers", exact: true }).first().click();
+  await expect(suspendedPill(customersList(page))).toBeVisible();
+  await expectFits(page);
+  await page.goto(ticketAddress);
+  await expect(page.getByText("Tom Baker is suspended, so this reply won't be emailed.")).toBeVisible();
+  await expectFits(page);
+  await page.goto(customerAddress);
   await liftButton(page).click();
   await expect(suspensionBox(page)).toHaveText("Suspension lifted.");
   await expectFits(page);
   await page.goto(ticketAddress);
   await spamButton(page).click();
-  await expect(bar(page)).toHaveText(spamBar(2));
+  await expectSpamBar(page, 2);
   await below(undo(page), bar(page).getByRole("paragraph"));
   await expectFits(page);
   await undo(page).click();

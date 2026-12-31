@@ -427,11 +427,13 @@ Area 12 (seen in the app on 31 Dec 2026, on a build of the batch of 30 December,
 Area 16 (seen in the app on 31 Dec 2026, on the batch of 31 December at 84c4755):
 
 - **No bug found**: everything tried follows `web-form-and-held.md` and `DESIGN.md`.
-- **Automated (#408)**: 63 rows have a browser test, in `e2e/held-and-spam.spec.ts` and, for a virus and spam, `e2e/receiving-email.spec.ts`. 9 are by hand only.
+- **Automated (#408)**: 63 rows have a browser test, in `e2e/held-and-spam.spec.ts` and, for a virus and spam, `e2e/receiving-email.spec.ts`. 8 are by hand only.
 - **Question**: a held email that is let through shows the time it was let through, on its ticket, not the time it came in. No rule says which. Should
   it be the time it came in?
 - **Rows 58 to 67 need a preview**: the live site has no page that sends in an email of a chosen kind (`/test-email`).
-- **Dropped**: waiting an hour after the 21st email for the next one to make a ticket (TC-150-02, step 4). `receiving.test.ts` checks it.
+- **Dropped**: waiting an hour after the 21st email for the next one to make a ticket (TC-150-02, step 4; `receiving.test.ts` checks it), and a request
+  being deleted after 7 days (TC-147-02; `held-messages.test.ts` and `daily-cleanup.test.ts`). The real out-of-office reply is tried from one mailbox, not from
+  both Gmail and Outlook (TC-150-03): `automatic-mail.test.ts` has the headers of both. That script's real failure notice had no steps, and has no row: one can't be made on demand.
 - **Moves to another area**: a held email's files (area 18) and its CCs (area 17), the web form itself (area 13), and what a failed delivery does to a
   ticket (area 14).
 - **Not seen in the app**: a real out-of-office reply or failure notice, a message a day or more old, the 21st email in an hour, "1 held message … is
