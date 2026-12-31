@@ -339,8 +339,8 @@ Area 7 (seen in the app on 31 Dec 2026, on `main` at 8303c5e):
 - **Likely bug (#377), TC-730**: the country goes back too, so a corrected number is checked for the wrong country.
 - **Likely bug (#377), TC-719, TC-728**: the messages stay until "Save changes" is pressed again. The rule says they "clear when fixed"
   (`product.md`, D103).
-- **Question, TC-716**: a click on the dimmed page beside "Your details" does nothing. No rule says so: `DESIGN.md` ("Side sheets") only
-  names Escape and Close. The row expects what the app does today.
+- **Settled, TC-716**: a click on the dimmed page beside "Your details" does nothing, and stays so (owner, 31 Dec 2026). The rule is in
+  `DESIGN.md` ("Side sheets").
 - **Automated (#361)**: 43 rows have a browser test, and 5 are by hand only. The 4 rows above get theirs with the fix: until then they
   are only in the sheet, not in the area's file.
 - **Moves to another area**: the emails that the switch turns on (area 14), what Settings does (area 12), the list of sign-ins (area 4).
