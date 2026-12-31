@@ -49,8 +49,8 @@ export function useAttachments() {
     setFiles(next);
   };
 
-  // Closing the sheet stops them, and so does the browser letting go of the ticket's page. Opening another ticket doesn't (#405):
-  // Next.js only hides the page then, which runs the cleanup of every kind of effect but this one.
+  // Closing the sheet stops them, and so does Next.js letting go of the ticket's page. Opening another ticket doesn't (#405): the
+  // page is only hidden then, which runs the cleanup of every kind of effect but this one.
   useInsertionEffect(() => {
     const running = uploads.current;
     return () => running.forEach(({ stop }) => stop.abort());
@@ -102,7 +102,10 @@ export function useAttachments() {
       uploads.current.get(key)?.stop.abort();
       change(now.current.filter((one) => one.key !== key));
     },
-    /** Waits for the uploads that are running. The files to send with the message, or null when one of them failed or was stopped: it never goes without a file that is still listed. */
+    /**
+     * Waits for the uploads that are running. The files to send with the message, or null when one of them failed or was
+     * stopped: it never goes without a file that is still listed.
+     */
     async ready(): Promise<Chosen[] | null> {
       const all = await Promise.all([...uploads.current.values()].map(({ done }) => done));
       if (all.includes(false) || now.current.some(({ uploadId }) => uploadId === null)) return null;
