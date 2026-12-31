@@ -776,11 +776,14 @@ test("a forgotten subdomain is emailed to its staff, with one answer for every e
     await expect(main.getByRole("heading", { name: "Send reminder" })).toBeVisible();
     await expect(field).toHaveValue("not-an-email");
   }
-  // One more letter takes the message away, without a press of the button.
+  // One more letter takes the message away, without a press of the button: a grey edge again, and the cursor's violet ring.
   await field.press("End");
   await visitor.keyboard.type("x");
   await expect(field).toHaveValue("not-an-emailx");
   await expectNoMessage(field, wrongEmail);
+  await expect(field).toHaveCSS("border-top-color", colours.fieldEdge);
+  await expect(field).toHaveCSS("outline-style", "solid");
+  await expect(field).toHaveCSS("outline-color", colours.violet);
 
   // 1: the owner's email is sent its subdomain. A refusal after it takes the answer away.
   await remind(visitor, email);
