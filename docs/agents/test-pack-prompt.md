@@ -167,7 +167,8 @@ data can't be seen; what the email says; phone size; dark mode; keyboard only.
   - `Manual only: <reason>` gives **Manual only**: a real inbox, a phone, another browser, a VPN, VoiceOver, a long wait.
   - Anything else gives **E2E to write**: a browser could check it, but no test does. Write "No E2E test checks this row yet.", or
     "Not covered yet: …" with what is missing. The owner has to run these rows until the test exists.
-  Change column M in the same sitting as the test it names, so that the sheet never says "E2E" for a test that doesn't exist.
+  Once the area has a file in `docs/test-scripts/`, write the case there and leave the sheet alone: the merge into `main` writes its row and column M
+  (`docs/test-scripts/README.md`, "The Google Sheet"), so that the sheet never says "E2E" for a test that doesn't exist.
 - **Result**, **Comments** and **UI Comments**: left empty for the owner. The drop-down offers Pass, Fail and Blocked. Comments is for
   what the app did wrong; UI Comments is for how it looks or reads, also on a row that passes.
 
@@ -197,9 +198,13 @@ per workspace. Use a fresh `qa-` subdomain and a new `+` address for each sittin
 ## 9. Rules you must keep
 
 - Never write to the sheet's **Scripts** or **Features** tabs: every merge to `main` rewrites them. Work only in the tabs whose
-  names start with **"Run – "**, which syncing never touches.
+  names start with **"Run – "**. There, the same merge adds and changes the rows of every area that has a file in `docs/test-scripts/`: change the
+  file, not the row (what it doesn't follow: `docs/test-scripts/README.md`, "The Google Sheet"). By hand, add only a row that waits for a fix
+  (section 12), and name it at the top of the area's file, so that no other case takes its number.
+- Don't tell the owner about a row that was added or changed, and don't ask them to add one. Only the rows to test again after a fix are
+  listed for them (section 10).
 - Never change or clear anything in Result, Comments, UI Comments or Bug. The one exception: "File my failures" adds the new issue's link
-  to an empty Bug cell. If a row's test has to change after it was marked, say so to the owner.
+  to an empty Bug cell. If a row's test changes after it passed, the sync leaves its words as they were tested.
 - This pack is the only release test for Releases 0 to 3b. Don't also copy the Scripts tab to a "Run – Release N" tab.
 - Never run the browser tests on the owner's Mac. Never create accounts or test data on the live site.
 - Say what you didn't check. A row you couldn't confirm in the app is marked "Not seen in the app" in your report.
@@ -525,7 +530,7 @@ automated. Update `docs/test-scripts/README.md`, `docs/HOW-WE-WORK.md`, `docs/ag
 **Then one PR for each area** (area 1 goes with the first):
 
 1. Put the area's rows in its file, from the sheet. Delete the old cases that they fully replace, and only those.
-2. Sort every row into one of three, and write it in the file and in the sheet's column M (section 7):
+2. Sort every row into one of three, and write it in the file (the merge into `main` fills in the sheet's column M):
    - **Playwright**: what someone sees and does. Follow the row: same input, same exact words, and what must not be there.
    - **Vitest**: the variants of one rule, such as each reserved subdomain, when one Playwright test already shows the message.
    - **By hand only**, with the reason: a real inbox, a phone, another browser, a VPN, VoiceOver, how it looks.
