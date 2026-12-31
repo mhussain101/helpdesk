@@ -2,7 +2,7 @@
 // Attaching files to a reply (#197), a note or a new ticket's message (#195, docs/DESIGN.md "Files"): chosen with Attach files, dropped on the
 // box, or a picture pasted into it. Each is uploaded at once, straight to the workspace's file store. Adding the message waits
 // for uploads that are still running, and stops when one of them fails.
-import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type RefObject } from "react";
+import { useInsertionEffect, useRef, useState, type ClipboardEvent, type DragEvent, type RefObject } from "react";
 import { checkUploadAction, startUploadAction } from "@/features/files/actions";
 import type { Chosen, FileRefusal } from "@/features/files/files";
 import { FILES_MAX, notUploaded, refusal, TOO_MANY_FILES } from "@/features/files/file-rules";
@@ -49,8 +49,9 @@ export function useAttachments() {
     setFiles(next);
   };
 
-  // Leaving the ticket, or closing the sheet, stops them.
-  useEffect(() => {
+  // Closing the sheet stops them, and so does the browser letting go of the ticket's page. Opening another ticket doesn't (#405):
+  // Next.js only hides the page then, which runs the cleanup of every kind of effect but this one.
+  useInsertionEffect(() => {
     const running = uploads.current;
     return () => running.forEach(({ stop }) => stop.abort());
   }, []);
@@ -101,10 +102,10 @@ export function useAttachments() {
       uploads.current.get(key)?.stop.abort();
       change(now.current.filter((one) => one.key !== key));
     },
-    /** Waits for the uploads that are running. The files to send with the message, or null when one of them failed. */
+    /** Waits for the uploads that are running. The files to send with the message, or null when one of them failed or was stopped: it never goes without a file that is still listed. */
     async ready(): Promise<Chosen[] | null> {
       const all = await Promise.all([...uploads.current.values()].map(({ done }) => done));
-      if (all.includes(false)) return null;
+      if (all.includes(false) || now.current.some(({ uploadId }) => uploadId === null)) return null;
       return now.current.flatMap(({ uploadId, name }) => (uploadId === null ? [] : [{ uploadId, name }]));
     },
     /** The server refused some as the message was saved: they go, and it says why. */
