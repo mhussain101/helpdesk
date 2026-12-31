@@ -197,22 +197,24 @@ test("a new owner's inbox opens once with a sample ticket to reply to, and their
   expect((await close.last().boundingBox())!.x).toBeLessThan((await openIt.boundingBox())!.x);
   await expect(sheet.getByRole("combobox")).toHaveCount(0);
 
-  // Refused in place, until the box is changed: "Enter a reply" goes with the first letter typed.
+  // Refused in place. Each message goes with the first key that changes the box, once it can be typed in again.
   await add.click();
   await expectFieldRefused(reply, "Enter a reply");
-  await reply.pressSequentially("T");
-  await expect(reply).toHaveValue("T");
-  await expectNoMessage(reply, "Enter a reply");
   const tooLong = "m".repeat(20_001);
   await reply.fill(tooLong);
   await add.click();
   await expectFieldRefused(reply, "Keep it under 20,000 characters");
   await expect(reply).toHaveValue(tooLong);
+  await expect(reply).toBeEditable();
   await reply.press("Backspace");
   await expectNoMessage(reply, "Keep it under 20,000 characters");
   await reply.fill("   \n   ");
   await add.click();
   await expectFieldRefused(reply, "Enter a reply");
+  await expect(reply).toBeEditable();
+  await reply.pressSequentially("T");
+  await expect(reply).toHaveValue("   \n   T");
+  await expectNoMessage(reply, "Enter a reply");
 
   // Close adds nothing: the ticket is #1, still New, and the owner's.
   await reply.fill("Never added");
