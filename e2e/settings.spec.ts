@@ -3,7 +3,7 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import {
-  anotherOwner, colours, darkColours, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectOneFocusOutline, expectRefused, linkFor, linkIn, openAccountMenu, openHere,
+  anotherOwner, colours, darkColours, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectOneFocusOutline, linkFor, linkIn, openAccountMenu, openHere,
   otherBrowser, password, sampleSubject, shown, signIn, signUp, site, useOwnIp, verify,
 } from "./helpers";
 
@@ -743,8 +743,9 @@ test("the owner changes the subdomain: everyone signs in at the new one, and the
   // Nobody else can have the old subdomain: not on sign-up, and not another helpdesk.
   const stranger = await otherBrowser(browser);
   await stranger.goto("/sign-up");
-  await stranger.getByLabel("Subdomain").fill(old);
-  await expectRefused(stranger, "Subdomain", "That subdomain is taken");
+  const wanted = stranger.getByLabel("Subdomain");
+  await wanted.fill(old);
+  await expectFieldRefused(wanted, "That subdomain is taken");
   await expect(stranger.getByText("Taken", { exact: true })).toBeVisible();
   const theirs = changeSubdomainDialog(othersPage);
   await openHere(othersPage, "/settings/workspace");
