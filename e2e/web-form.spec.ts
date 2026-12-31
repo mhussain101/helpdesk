@@ -393,6 +393,7 @@ test("a customer who confirms a request is asked once for a phone number, which 
   await customer.goto(link);
 
   // A good one is saved, and the page never asks again nor shows it.
+  await customer.getByLabel("Country").selectOption("GB");
   await number.fill("020 7946 0000");
   await save.click();
   await expect(customer.getByRole("status").getByText("Thanks, we've saved your number.")).toBeVisible();

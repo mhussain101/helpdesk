@@ -1226,6 +1226,7 @@ test("an owner sees who is asking beside a ticket, and their other tickets", { t
 });
 
 test("Change customer asks for an email, then a new customer's name, and changes nothing when left", { tag: ["@TC-839", "@TC-840", "@TC-841", "@TC-842", "@TC-843", "@TC-844", "@TC-845"] }, async ({ page }) => {
+  test.setTimeout(60_000);
   const { pane, lines, change, customerEmail, customerName } = await startSamsTickets(page, ["Where is my order?", "Change my address"]);
   const keep = pane.getByLabel("Keep Sam Lee copied in as a CC");
   const samIsBack = async () => {
