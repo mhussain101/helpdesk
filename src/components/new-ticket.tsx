@@ -14,6 +14,7 @@ import { knownCustomerLine, useKnownCustomer } from "./known-customer";
 import { closeSheetOf, SideSheet } from "./side-sheet";
 import { Field, SelectField, TextAreaField } from "./fields";
 import { Button, SubmitButton } from "./ui";
+import { useChangedFields } from "./use-changed-fields";
 
 export type NewTicketProps = {
   /** The workspace's staff, for the Assignee menu. */
@@ -63,6 +64,9 @@ function NewTicketForm({ staff, you, customer }: NewTicketProps) {
     values: { email: customer?.email ?? "", name: "", subject: "", message: "", priority: "normal", assignee: you.id },
     fieldErrors: {},
   } satisfies NewTicketState);
+  const { changed, onChange } = useChangedFields(state);
+  /** The field's message, until the field is changed. */
+  const errorOf = (name: keyof NewTicketState["fieldErrors"]) => (changed(name) ? undefined : state.fieldErrors[name]);
   const [email, setEmail] = useState(state.values.email);
   const known = useKnownCustomer(email, customer);
   const drop = useFileDrop(attachments, pending);
@@ -79,7 +83,7 @@ function NewTicketForm({ staff, you, customer }: NewTicketProps) {
   }, [state, router]);
 
   return (
-    <form ref={form} action={formAction} {...drop.form} noValidate className="flex min-h-0 flex-1 flex-col">
+    <form ref={form} action={formAction} onChange={onChange} {...drop.form} noValidate className="flex min-h-0 flex-1 flex-col">
       <div className="relative flex flex-1 flex-col gap-4.5 overflow-y-auto px-6 py-5">
         <Field
           label="Customer email"
@@ -94,8 +98,7 @@ function NewTicketForm({ staff, you, customer }: NewTicketProps) {
           onChange={(event) => setEmail(event.currentTarget.value)}
           hint={knownCustomerLine(known, "New customer: they're added when you create the ticket.")}
           live
-          // Once the email typed since is looked up, its answer replaces an earlier refusal.
-          error={known === undefined ? state.fieldErrors.email : undefined}
+          error={errorOf("email")}
         />
         {(known === null || (known === undefined && state.fieldErrors.name)) && (
           <Field
@@ -106,7 +109,7 @@ function NewTicketForm({ staff, you, customer }: NewTicketProps) {
             required
             readOnly={pending}
             defaultValue={state.values.name}
-            error={state.fieldErrors.name}
+            error={errorOf("name")}
           />
         )}
         <Field
@@ -117,7 +120,7 @@ function NewTicketForm({ staff, you, customer }: NewTicketProps) {
           required
           readOnly={pending}
           defaultValue={state.values.subject}
-          error={state.fieldErrors.subject}
+          error={errorOf("subject")}
         />
         <TextAreaField
           label="Customer's message"
@@ -126,7 +129,7 @@ function NewTicketForm({ staff, you, customer }: NewTicketProps) {
           required
           defaultValue={state.values.message}
           hint={`In their words. It shows as their message, marked "Added by ${you.name}".`}
-          error={state.fieldErrors.message}
+          error={errorOf("message")}
           readOnly={pending}
           dropping={drop.dropping}
           onPaste={drop.paste}

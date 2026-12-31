@@ -209,7 +209,13 @@ export async function expectFieldRefused(field: Locator, message: string) {
   await expect(field).toHaveCSS("outline-color", colours.violet);
 }
 
-/** The same two for a field of a page outside the app, by its label. */
+/** The field has neither this message nor a red edge. */
+export async function expectNoMessage(field: Locator, message: string) {
+  await expect(field.page().getByText(message, { exact: true }).filter({ visible: true })).toHaveCount(0);
+  await expect(field).not.toHaveCSS("border-top-color", colours.red);
+}
+
+/** expectFieldMessage and expectFieldRefused for a field of a page outside the app, by its label. */
 export const expectRedMessage = (page: Page, label: string, message: string) => expectFieldMessage(page.getByRole("main").getByLabel(label), message);
 export const expectRefused = (page: Page, label: string, message: string) => expectFieldRefused(page.getByRole("main").getByLabel(label), message);
 

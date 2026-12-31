@@ -242,7 +242,7 @@ areas written so far have between 34 and 83 rows each.
 | 6 | Forgot your subdomain (**written, automated** except 2 rows that wait for #374) | #79 | 20 |
 | 7 | App frame, avatar menu and Your details (**written, automated** except 4 rows that wait for #377) | #80 #81 | 25 |
 | 8 | Customers (**written, automated** except 5 rows that wait for #370 and #385) | #82 #83 #85 #88 | 53 |
-| 9 | Tickets: create, change, reply, note (**written, automated** except 4 rows that wait for #367) | #84 #86 #87 #311 | 50 |
+| 9 | Tickets: create, change, reply, note (**written, automated**) | #84 #86 #87 #311 | 50 |
 | 10 | Inbox, search and the sample ticket (**written, automated** except 1 row that waits for #375) | #89 #90 #91 | 48 |
 | 11 | Deleting and restoring tickets (**written, automated**) | #92 #93 | 24 |
 | 12 | Settings: workspace, change subdomain, business page | #140 #141 #152 | 54 |
@@ -363,12 +363,11 @@ Area 8 (seen in the app on 31 Dec 2026, on the batch of that day at 80ee74e):
 
 Area 9 (seen in the app on 31 Dec 2026, on `main` at 8303c5e):
 
-- **Likely bug (#367), TC-911, TC-941, TC-948**: in New ticket, Edit and the reply and note box, a message stays while its field is changed. The
-  rule says it "clears when fixed" (`product.md`, D103). Customer email does clear.
-- **Likely bug (#367), TC-960**: a reply that would set New, sent from a tab opened before the ticket left New, breaks the page and loses the
-  text. The rule (`product.md`) says "nothing typed is lost".
-- **Automated (#366)**: 69 rows have a browser test, and 3 are by hand only. The 4 rows above get theirs with the fix: until then they
-  are only in the sheet, not in the area's file.
+- **Fixed in #367, TC-911, TC-941, TC-948**: in New ticket, Edit and the reply and note box, a message stayed while its field was changed. The
+  rule says it "clears when fixed" (`product.md`, D103).
+- **Fixed in #367, TC-960**: a reply that would set New, sent from a tab opened before the ticket left New, broke the page and lost the
+  text. The rule (`product.md`) says "nothing typed is lost". Now it isn't sent, says why under the menu and keeps the text (D113).
+- **Automated (#366, #367)**: 73 rows have a browser test, and 3 are by hand only.
 - **Moves to another area**: times in the helpdesk's time zone (area 12), Change customer (area 8), the sample ticket (area 10), Delete (area 11),
   what an email to the customer looks like and its mark (area 14), spam (area 16), CCs (area 17), files (area 18).
 - **Not seen in the app**: a real phone, VoiceOver, Safari and Firefox, the email in a real inbox, and a second helpdesk (TC-923, TC-924), which

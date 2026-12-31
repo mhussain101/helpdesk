@@ -2,7 +2,7 @@
 // or error under it; the constants above it decide the box's edge, fill, height and states. Each kind of field below, and
 // the ones in phone-field.tsx and switch.tsx, draws only its own box. /components shows them all.
 // Errors follow D61/D62: a red edge on the field and a message under it, no summary box.
-import type { ComponentProps, ReactNode, SelectHTMLAttributes } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 /** How high the box is: "page" outside the app and in side sheets, "app" on a form inside it, "menu" for a ticket's menus. On a phone the last two are 44 px. */
 export type FieldSize = "page" | "app" | "menu";
@@ -337,7 +337,7 @@ export function SelectField({
   labelPlace?: "above" | "before" | "across";
   placeholder?: string;
   options: (SelectOption | { label: string; options: SelectOption[] })[];
-} & SelectHTMLAttributes<HTMLSelectElement>) {
+} & ComponentProps<"select">) {
   const menu = fieldSize === "menu";
   return (
     <FieldLayout id={id} label={label} place={labelPlace} error={error} hint={hint}>

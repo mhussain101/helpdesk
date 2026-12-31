@@ -434,6 +434,8 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
     reply", below).
   - Internal note: the box turns `note-fill` with a `note-edge` border, no status menu, the button reads **Add note**.
   - Enter adds a new line; only the button sends.
+  - A reply that would set New, when the ticket has left New in another tab, isn't sent and keeps its text, with "This ticket is no longer
+    New. Check the status and send again." under the status menu (#367).
 
 ### Customer panel and customer page
 
