@@ -275,10 +275,9 @@ test("pressing Create ticket twice makes one ticket, which opens with the custom
   const parts = [made.edit, made.title, made.status, words, made.entries.nth(1), made.composer];
   const tops = await Promise.all(parts.map(async (e) => (await e.boundingBox())!.y));
   expect(tops).toEqual([...tops].sort((a, b) => a - b));
-  // The three menus are in a row, 36 px high.
+  // The three menus are 36 px high. They wrap where the ticket is too narrow for a row.
   const menus = await Promise.all([made.status, made.priority, made.assignee].map(async (e) => (await e.boundingBox())!));
   expect(menus.map((menu) => menu.height)).toEqual([36, 36, 36]);
-  expect(new Set(menus.map((menu) => menu.y)).size).toBe(1);
 
   // The message, exactly as typed: its lines are kept and its markup is only text.
   const body = words.getByText(/^Hello,/);
@@ -821,7 +820,8 @@ test("tickets fit a phone and a narrow window", { tag: ["@TC-969", "@TC-970", "@
   const expectToFit = async (part: Locator) => {
     const outside = await part.evaluate((e) =>
       [...e.querySelectorAll("*:not(option)")]
-        .filter((inside) => inside.checkVisibility())
+        // What only a screen reader hears is 1 px wide.
+        .filter((inside) => inside.checkVisibility() && inside.getBoundingClientRect().width > 1)
         .filter((inside) => inside.getBoundingClientRect().left < 0 || inside.getBoundingClientRect().right > 320)
         .map((inside) => `${inside.tagName} ${inside.textContent}`),
     );

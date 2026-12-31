@@ -26,7 +26,7 @@ Type: Playwright
 Playwright: a new owner can sign up, verify, sign out and sign back in
 
 Preconditions: Running the app locally (`npm run dev`), signed out. Any fresh address. (The Playwright test is
-TC-0-01's, which also checks the folders as below.)
+also TC-221's and TC-223's.)
 
 Steps:
 1. Note the folders in `.data/workspaces` and `.data/workspaces-uk` (there may be none yet).
