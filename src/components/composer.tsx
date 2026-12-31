@@ -8,12 +8,13 @@ import { addMessageAction } from "@/features/tickets/actions";
 import { goAsLinks, linksNotice } from "@/features/files/file-rules";
 import { STATUS_LABELS, statusChoices, type TicketStatus } from "@/features/tickets/labels";
 import { tooFewLeft } from "@/features/customer-email/delivery-words";
-import { AttachButton, AttachedFiles, useAttachments, useFileDrop } from "./attachments";
+import { AttachButton, AttachedFiles, useFileDrop } from "./attachments";
 import type { ShownCc } from "./cc-chip";
 import { CcRow } from "./cc-row";
 import { alertIcon, Icon, infoIcon, lockIcon } from "./icon";
 import { SelectField, TextAreaField } from "./fields";
 import { Button } from "./ui";
+import { useUnsentMessage } from "./unsent-message";
 
 const replyIcon = "M9 7l-5 5 5 5M4 12h10a6 6 0 0 1 6 6v1";
 
@@ -23,7 +24,7 @@ const kinds = [
 ] as const;
 
 /**
- * threadId: the thread's element; after adding, its newest entry (latest) is scrolled into view. sample: the ticket is the sample customer's, who is never emailed (#142). emailsLeft: how many of today's emails are left (#143), of emailLimit: a reply that needs more, one for the customer and one for each CC (#192), is saved but not sent. customer: what they are called; a reply to a suspended one (#185) is saved but not sent. ccs: the people copied in; null when the ticket can't have any, which hides who a reply goes to. Give each ticket its own composer (key), so no draft moves to another ticket.
+ * threadId: the thread's element; after adding, its newest entry (latest) is scrolled into view. sample: the ticket is the sample customer's, who is never emailed (#142). emailsLeft: how many of today's emails are left (#143), of emailLimit: a reply that needs more, one for the customer and one for each CC (#192), is saved but not sent. customer: what they are called; a reply to a suspended one (#185) is saved but not sent. ccs: the people copied in; null when the ticket can't have any, which hides who a reply goes to. What is typed is kept by the UnsentMessage around it. Give each ticket its own composer (key), so no error moves to another ticket.
  */
 export function Composer({
   id,
@@ -46,9 +47,7 @@ export function Composer({
   threadId: string;
   latest: string;
 }) {
-  const [kind, setKind] = useState<"reply" | "note">("reply");
-  const [text, setText] = useState("");
-  const [chosen, setChosen] = useState<TicketStatus>("pending");
+  const { kind, setKind, text, setText, chosen, setChosen, attachments } = useUnsentMessage();
   // Each goes as soon as its field is changed.
   const [error, setError] = useState<string>();
   const [statusError, setStatusError] = useState<string>();
@@ -59,7 +58,6 @@ export function Composer({
   const statusMenu = useRef<HTMLSelectElement>(null);
   const added = useRef(false);
   const attachButton = useRef<HTMLButtonElement>(null);
-  const attachments = useAttachments();
   const fieldId = useId();
   useKeyboardRoom();
 

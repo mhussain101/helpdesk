@@ -9,7 +9,7 @@ erased with its messages and history, while its customer stays and its number is
 `src/features/auth/daily-cleanup.test.ts`: the daily job erases them in every workspace, also when one fails. Whether that job runs without failures on production is TC-93-02.
 
 - REQ-1101 (TC-1101, TC-1102, TC-1103, TC-1104, TC-1105, TC-1106): As an owner, I want to delete a ticket in one click so that junk is out of my way without a question.
-- REQ-1102 (TC-1107, TC-1108, TC-1109, TC-1110): As an owner, I want to undo a delete so that a slip costs me nothing.
+- REQ-1102 (TC-1107, TC-1108, TC-1109, TC-1110, TC-1143): As an owner, I want to undo a delete so that a slip costs me nothing.
 - REQ-1103 (TC-1111, TC-1112, TC-1113, TC-1114): As an owner, I want a deleted ticket out of sight everywhere so that nobody works on it by mistake.
 - REQ-1104 (TC-1115, TC-1116, TC-1117, TC-1118, TC-1141, TC-1142, TC-1119, TC-1120, TC-1121): As an owner with two windows open, I want to hear that a ticket was deleted so that I never lose a reply or change the wrong thing.
 - REQ-1105 (TC-1122, TC-1123, TC-1124, TC-1125, TC-1126, TC-1127, TC-1128, TC-1129, TC-1130, TC-1131, TC-1132): As an owner, I want a list of what was deleted so that I can bring a ticket back days later.
@@ -176,11 +176,32 @@ Step 3, message: "Ticket #2 deleted. It's deleted for good in 30 days, on 23 Jan
 Step 4, on screen: the outline is around "Undo".
 Step 5, on screen: "Broken lamp" is open again, with the outline around "Delete".
 
+## TC-1143 — "Undo" brings back a reply or note that you hadn't sent
+Type: Playwright
+Playwright: Undo brings back a reply or note that wasn't sent, in the window it was typed in
+
+Preconditions: TC-1110 done. "Broken lamp" is open in Window 1. You have a small picture on your computer
+
+Steps:
+1. Under the conversation, type in "Your reply": A new lamp is on its way.
+2. Click "Attach files" and choose the picture
+3. Click "Delete", then "Undo", and look at the box
+4. Click "Internal note", click "Mark as spam", then "Undo", and look at the box again
+5. In Window 2, open "Broken lamp" and look at the box
+6. In Window 1, open "Where is my parcel" and look at the box
+7. In Window 1, open "Broken lamp" again. If anything is still in the box or under it, take it out
+
+Expected: Step 3, on screen: "Reply" is still chosen, "A new lamp is on its way." is in "Your reply", and the picture's name and size are under it.
+Step 4, message after "Mark as spam": "Ticket #2 marked as spam and deleted, and Sam Lee is suspended. It's deleted for good in 30 days, on 23 Jan 2027, 14:05." with your own date and time.
+Step 4, on screen after "Undo": "Internal note" is still chosen, the same words are in "Your internal note", which is yellow, and the picture is under it. Sam Lee isn't suspended.
+Steps 5 and 6, on screen: "Your reply" is empty, with no file under it.
+Not there, in any step: "A new lamp is on its way." in the conversation.
+
 ## TC-1111 — Search doesn't find a deleted ticket
 Type: Playwright
 Playwright: a deleted ticket is in no search, list or customer page, and its number isn't used again
 
-Preconditions: "Broken lamp" is open in Window 1 (TC-1110)
+Preconditions: "Broken lamp" is open in Window 1 (TC-1143)
 
 Steps:
 1. Click "Delete"
