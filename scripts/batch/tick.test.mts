@@ -213,14 +213,15 @@ describe("a ticket's own labels", () => {
   it("say it is in the batch, and no longer ready for an agent or to be triaged, once its PR merged by itself or by the owner", async () => {
     const w = setUp();
     w.openBatch();
-    w.issues.set(110, ["bug", "ready-for-agent"]).set(111, ["ready-for-agent"]).set(112, ["needs-triage"]).set(113, ["ready-for-agent"]);
+    w.issues.set(110, ["bug", "ready-for-agent"]).set(111, ["ready-for-agent"]).set(112, ["needs-triage"]).set(113, ["ready-for-agent"]).set(114, ["needs-triage", "merged-into-batch"]);
     w.ticket(110);
-    w.mergeNow(w.ticket(111, { body: "Closes #111, closes #112", files: [{ path: "src/lib/auth.ts", patch: "+a" }] }));
+    w.mergeNow(w.ticket(111, { body: "Closes #111, closes #112, closes #114", files: [{ path: "src/lib/auth.ts", patch: "+a" }] }));
     w.ticket(113, { review: "none" });
     await w.tick();
     await w.tick();
     expect(Object.fromEntries(w.issues)).toEqual({
       110: ["bug", "merged-into-batch"], 111: ["merged-into-batch"], 112: ["merged-into-batch"], 113: ["ready-for-agent"],
+      114: ["merged-into-batch"],
     });
   });
 
