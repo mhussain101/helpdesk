@@ -240,12 +240,12 @@ areas written so far have between 34 and 96 rows each.
 | 4 | Signing in and out, lockout, recent sign-ins, one email at two helpdesks (**written, automated**) | #11 #12 #13 #43 #78 #215 | 64 |
 | 5 | Forgot password (**written, automated**) | #10 | 11 |
 | 6 | Forgot your subdomain (**written, automated**) | #79 | 20 |
-| 7 | App frame, avatar menu and Your details (**written, automated** except 4 rows that wait for #377) | #80 #81 | 25 |
+| 7 | App frame, avatar menu and Your details (**written, automated**) | #80 #81 | 25 |
 | 8 | Customers (**written, automated**) | #82 #83 #85 #88 | 53 |
 | 9 | Tickets: create, change, reply, note (**written, automated**) | #84 #86 #87 #311 | 50 |
 | 10 | Inbox, search and the sample ticket (**written, automated**) | #89 #90 #91 | 48 |
 | 11 | Deleting and restoring tickets (**written, automated**) | #92 #93 | 24 |
-| 12 | Settings: workspace, change subdomain, business page (**written, automated** except 2 rows that wait for #376) | #140 #141 #152 | 54 |
+| 12 | Settings: workspace, change subdomain, business page (**written, automated**) | #140 #141 #152 | 54 |
 | 13 | Web form | #144 #145 #146 | 39 |
 | 14 | Emails out: replies, limits, delivery marks, staff emails | #142 #143 #151 #153 #154 #250 | 75 |
 | 15 | Emails in: new tickets and replies | #148 #149 | 25 |
@@ -330,15 +330,14 @@ Area 5:
 
 Area 7 (seen in the app on 31 Dec 2026, on `main` at 8303c5e):
 
-- **Likely bug (#377), TC-737**: after a refused "Save changes" in "Your details", the switch for emails about tickets goes back to how it
-  was, while its words don't, and the next save keeps the wrong choice. The rule (`product.md`, "Forms and errors"): "nothing typed is lost".
-- **Likely bug (#377), TC-730**: the country goes back too, so a corrected number is checked for the wrong country.
-- **Likely bug (#377), TC-719, TC-728**: the messages stay until "Save changes" is pressed again. The rule says they "clear when fixed"
+- **Fixed in #377, TC-737**: after a refused "Save changes" in "Your details", the switch for emails about tickets went back to how it
+  was, while its words didn't, and the next save kept the wrong choice. The rule (`product.md`, "Forms and errors"): "nothing typed is lost".
+- **Fixed in #377, TC-730**: the country went back too, so a corrected number was checked for the wrong country.
+- **Fixed in #377, TC-719, TC-728**: the messages stayed until "Save changes" was pressed again. The rule says they "clear when fixed"
   (`product.md`, D103).
 - **Settled, TC-716**: a click on the dimmed page beside "Your details" does nothing, and stays so (owner, 31 Dec 2026). The rule is in
   `DESIGN.md` ("Side sheets").
-- **Automated (#361)**: 43 rows have a browser test, and 5 are by hand only. The 4 rows above get theirs with the fix: until then they
-  are only in the sheet, not in the area's file.
+- **Automated (#361, #377)**: 47 rows have a browser test, and 5 are by hand only.
 - **Moves to another area**: the emails that the switch turns on (area 14), what Settings does (area 12), the list of sign-ins (area 4).
 - **Not seen in the app**: two helpdesks with one email (TC-740, by its browser test only), the French flag through a real VPN (TC-750), a
   real phone, VoiceOver, Safari and Firefox.
@@ -409,11 +408,10 @@ Area 11 (seen in the app on 30 and 31 Dec 2026, on the batch of 30 December at 2
 
 Area 12 (seen in the app on 31 Dec 2026, on a build of the batch of 30 December, `main` at 8303c5e):
 
-- **Likely bug, TC-1210 (#376)**: a refused workspace name's message stays while the name is changed, until "Save changes" is pressed
-  again. The rule says messages "clear when fixed" (`product.md`).
-- **Likely bug, TC-1265 (#376)**: "Enter your password" and "That password is wrong" in "Change subdomain" stay in the same way.
-- **Automated (#362)**: 85 rows have a browser test, and 9 are by hand only. TC-1210 and TC-1265 get theirs with
-  the fix: until then they are only in the sheet, not in the area's file.
+- **Fixed in #376, TC-1210**: a refused workspace name's message stayed while the name was changed, until "Save changes" was pressed
+  again. The rule says messages "clear when fixed" (`product.md`, D103).
+- **Fixed in #376, TC-1265**: "Enter your password" and "That password is wrong" in "Change subdomain" stayed in the same way.
+- **Automated (#362, #376)**: 87 rows have a browser test, and 9 are by hand only.
 - **Question**: a space after a new subdomain is refused as it is typed ("Use only lowercase letters, numbers and hyphens"), although
   the server would take the space off. Should the field ignore it, as a space around the workspace name is ignored?
 - **Question**: a workspace name that was refused and left comes back, with its message, when Settings is opened again with the cog, but

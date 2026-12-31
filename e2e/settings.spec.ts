@@ -3,7 +3,7 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import {
-  anotherOwner, colours, darkColours, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectOneFocusOutline, linkFor, linkIn, openAccountMenu, openHere,
+  anotherOwner, colours, darkColours, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, linkFor, linkIn, openAccountMenu, openHere,
   otherBrowser, password, sampleSubject, shown, signIn, signUp, site, useOwnIp, verify,
 } from "./helpers";
 
@@ -152,7 +152,7 @@ test("Settings opens only for the helpdesk's own staff", { tag: ["@TC-1205", "@T
   for (const path of ["/settings", "/settings/workspace"]) await expectSignInOnly(other.page, path);
 });
 
-test("a workspace name needs 3 to 60 characters, and a refusal keeps what was typed", { tag: ["@TC-1207", "@TC-1208", "@TC-1209", "@TC-1211", "@TC-1212"] }, async ({ page }) => {
+test("a workspace name needs 3 to 60 characters, and a refusal keeps what was typed", { tag: ["@TC-1207", "@TC-1208", "@TC-1209", "@TC-1210", "@TC-1211", "@TC-1212"] }, async ({ page }) => {
   await ownerInSettings(page);
   await timezoneList(page).selectOption("Asia/Tokyo");
   // No message comes twice in a row, so that each is this press's own.
@@ -169,6 +169,9 @@ test("a workspace name needs 3 to 60 characters, and a refusal keeps what was ty
     await expect(timezoneList(page)).toHaveValue("Asia/Tokyo");
     await expect(changesSaved(page)).toHaveCount(0);
     await expect(senderQuestion(page)).toHaveCount(0);
+    // The message goes with the first letter typed, before another press.
+    await workspaceName(page).pressSequentially("X");
+    await expectNoMessage(workspaceName(page), message);
   }
 
   // Nothing was saved, the timezone neither.
@@ -518,7 +521,7 @@ test("Change subdomain says, as it is typed, whether the owner can have a subdom
 });
 
 test("Change subdomain can be shut without a change, and needs a free subdomain and the owner's password", {
-  tag: ["@TC-1250", "@TC-1251", "@TC-1262", "@TC-1263", "@TC-1264", "@TC-1266"],
+  tag: ["@TC-1250", "@TC-1251", "@TC-1262", "@TC-1263", "@TC-1264", "@TC-1265", "@TC-1266"],
 }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(60_000);
   const { subdomain: own } = await ownerInSettings(page);
@@ -559,6 +562,11 @@ test("Change subdomain can be shut without a change, and needs a free subdomain 
   await change.click();
   await expectFieldRefused(subdomain, "Use at least 3 characters");
   await expectFieldMessage(passwordBox, "Enter your password");
+  // The password's message goes with the first letter typed in it, and the subdomain's stays.
+  await passwordBox.pressSequentially("w");
+  await expectNoMessage(passwordBox, "Enter your password");
+  await expectFieldMessage(subdomain, "Use at least 3 characters");
+  await passwordBox.fill("");
   await subdomain.fill(free);
   await expect(dialog.getByText("Use at least 3 characters")).toHaveCount(0);
   await change.click();
@@ -567,6 +575,10 @@ test("Change subdomain can be shut without a change, and needs a free subdomain 
   await passwordBox.fill("wrong-password-1");
   await change.click();
   await expectFieldRefused(passwordBox, "That password is wrong");
+  await expect(subdomain).toHaveValue(free);
+  await passwordBox.fill("");
+  await passwordBox.pressSequentially("w");
+  await expectNoMessage(passwordBox, "That password is wrong");
   await expect(subdomain).toHaveValue(free);
 
   // The right password doesn't get someone else's subdomain.
