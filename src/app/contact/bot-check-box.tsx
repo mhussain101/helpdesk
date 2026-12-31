@@ -2,7 +2,7 @@
 // The bot check's box above "Send request" (#145, docs/DESIGN.md "What customers see"): Cloudflare Turnstile's on the
 // live site, else a stand-in tick box. Either gives the form its token in the field botCheck. Cloudflare's script is
 // loaded only here, so only on the form's page.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { FieldError } from "@/components/fields";
 import { BOX_UNREACHABLE, STAND_IN_PASS, type BotCheckKind } from "@/features/web-form/bot-check";
 
@@ -56,12 +56,15 @@ function loadTurnstile(): Promise<Turnstile> {
   return loading;
 }
 
-/** error: the message under the box. To start the check afresh, give it another key: a token works once. */
-export function BotCheckBox({ box, error }: { box: BotCheckKind; error?: string }) {
+/**
+ * error: the message under the box. onTicked: Cloudflare's box was ticked, which changes no field that the form can hear; the
+ * stand-in is a field like any other. To start the check afresh, give it another key: a token works once.
+ */
+export function BotCheckBox({ box, error, onTicked }: { box: BotCheckKind; error?: string; onTicked: () => void }) {
   if (box.kind === "none") return <input type="hidden" name="botCheck" value={BOX_UNREACHABLE} />;
   return (
     <div className="flex flex-col gap-1.5">
-      {box.kind === "stand-in" ? <StandInBox error={error} /> : <TurnstileBox siteKey={box.siteKey} error={error} />}
+      {box.kind === "stand-in" ? <StandInBox error={error} /> : <TurnstileBox siteKey={box.siteKey} error={error} onTicked={onTicked} />}
       {error && <FieldError id={ERROR_ID}>{error}</FieldError>}
     </div>
   );
@@ -92,10 +95,15 @@ function StandInBox({ error }: { error?: string }) {
   );
 }
 
-function TurnstileBox({ siteKey, error }: { siteKey: string; error?: string }) {
+function TurnstileBox({ siteKey, error, onTicked }: { siteKey: string; error?: string; onTicked: () => void }) {
   const container = useRef<HTMLDivElement>(null);
   // Unreachable until the box is really there, so a send meanwhile isn't told to tick a box that can't be seen.
   const [token, setToken] = useState(BOX_UNREACHABLE);
+  // The box outlives a send that it wasn't ticked for, so this is always the newest onTicked.
+  const ticked = useEffectEvent((given: string) => {
+    setToken(given);
+    onTicked();
+  });
 
   useEffect(() => {
     const element = container.current!;
@@ -109,7 +117,7 @@ function TurnstileBox({ siteKey, error }: { siteKey: string; error?: string }) {
           sitekey: siteKey,
           size: element.clientWidth < ORDINARY_WIDTH ? "compact" : "flexible",
           "response-field": false,
-          callback: setToken,
+          callback: (given) => ticked(given),
           "expired-callback": () => setToken(""),
           "error-callback": (code) => {
             console.error("Cloudflare Turnstile:", code);

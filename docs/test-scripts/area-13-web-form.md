@@ -3,15 +3,14 @@ Release: R3 · Requirements: REQ-1301 to REQ-1309
 
 The form on the business's own page, /contact, where a customer asks for help; the email that confirms it; the ticket it makes; and "One more thing", which
 asks for a phone number. Files on the form are in `199-files-on-the-web-form.md`, and the business's own page is in area 12.
-The same rows are in the owner's test sheet, in the tab "Run – 13 Web form", with the setup they start from. TC-1318 is only there: it fails until
-#414 is fixed.
+The same rows are in the owner's test sheet, in the tab "Run – 13 Web form", with the setup they start from.
 
 Integration tests (`src/features/web-form/`) check what nobody can see or make by hand: one ticket and one receipt however often the link is opened, or twice at once; the
 link after 7 days; the clean-up of requests nobody confirmed; a known customer with no name, who gets the one typed; the minute after the 10th send from one internet
 address, to the moment (TC-1350's browser test sends again from another address instead of waiting); the 3 emails a day to one address and the 200 a day for one helpdesk; the bot check's own answers; and the daily job sending a link that couldn't go.
 
 - REQ-1301 (TC-1301, TC-1302, TC-1303, TC-1304): As a customer, I want a short form on the business's own page so that I can ask for help without an account.
-- REQ-1302 (TC-1305, TC-1306, TC-1307, TC-1308, TC-1309, TC-1310, TC-1311, TC-1312, TC-1313, TC-1314, TC-1315, TC-1316, TC-1317, TC-1319, TC-1320): As a customer, I want to be told exactly what is wrong so that I can put it right.
+- REQ-1302 (TC-1305, TC-1306, TC-1307, TC-1308, TC-1309, TC-1310, TC-1311, TC-1312, TC-1313, TC-1314, TC-1315, TC-1316, TC-1317, TC-1318, TC-1319, TC-1320): As a customer, I want to be told exactly what is wrong so that I can put it right.
 - REQ-1303 (TC-1321, TC-1322, TC-1323, TC-1324): As a customer, I want the form to keep what I typed so that I never have to start again.
 - REQ-1304 (TC-1325, TC-1326, TC-1327, TC-1328, TC-1329, TC-1330, TC-1331): As a customer, I want to know that my request is on its way, and what is left to do, so that I don't send it twice.
 - REQ-1305 (TC-1332, TC-1333, TC-1334, TC-1335, TC-1336, TC-1337, TC-1338, TC-1339, TC-1340, TC-1341): As a customer, I want to confirm my request with one click so that the business can answer me.
@@ -263,6 +262,17 @@ Steps:
 Expected: Message: "Tick the box to show you're not a robot"
 Where: just under the box "I'm not a robot", in red, with a red circle and exclamation mark in front.
 Stays the same: everything you typed.
+
+## TC-1318 — That message goes away as soon as you tick the box
+Type: Playwright
+Playwright: the web form turns away bots and floods, and keeps what was typed
+
+Preconditions: TC-1317 done, with the message on screen
+
+Steps:
+1. Tick "I'm not a robot", without clicking "Send request"
+
+Expected: Goes away: "Tick the box to show you're not a robot" and its red icon.
 
 ## TC-1319 — The longest names, subject and message allowed are accepted
 Type: Playwright

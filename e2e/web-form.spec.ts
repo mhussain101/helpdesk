@@ -844,7 +844,7 @@ test("a request and a phone number can be sent with the keyboard alone", { tag: 
   await expect(visitor.getByRole("status").getByText("Thanks, we've saved your number.")).toBeVisible();
 });
 
-test("the web form turns away bots and floods, and keeps what was typed", { tag: ["@TC-1317", "@TC-1347", "@TC-1348", "@TC-1349", "@TC-1350"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+test("the web form turns away bots and floods, and keeps what was typed", { tag: ["@TC-1317", "@TC-1318", "@TC-1347", "@TC-1348", "@TC-1349", "@TC-1350"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(90_000);
   // The visitor has an internet address of its own: the other tests' sends don't count towards its 10 a minute.
   const { subdomain, visitor } = await businessAndVisitor(page, browser);
@@ -885,6 +885,13 @@ test("the web form turns away bots and floods, and keeps what was typed", { tag:
   expect(saidAt.y).toBeLessThan((await send.boundingBox())!.y);
   await expect(box).toBeFocused();
   await keptAsTyped();
+
+  // Ticking the box takes the message away, before anything is sent.
+  await expect(box).toHaveAttribute("aria-invalid", "true");
+  await box.check();
+  await expect(notTicked).toHaveCount(0);
+  await expect(box).not.toHaveAttribute("aria-invalid");
+  await expect(box).toBeChecked();
 
   // The page's own check bypassed: a made-up token is refused by the server. Opened again first, so that the message is a new one.
   await openAndFillIn();

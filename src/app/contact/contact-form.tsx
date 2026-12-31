@@ -41,12 +41,12 @@ export function ContactForm({ subdomain, box }: { subdomain: string; box: BotChe
     }
   }
   const [state, formAction, pending] = useActionState(send, { values: blank, fieldErrors: {}, checks: 0 } satisfies RequestState);
-  const { changed, onChange } = useChangedFields(state);
+  const { changed, onChange, change } = useChangedFields(state);
   const form = useRef<HTMLFormElement>(null);
   const problem = useRef<HTMLDivElement>(null);
   const typed = useRef(false);
   const e = state.fieldErrors;
-  const errorOf = (name: keyof RequestInput) => (changed(name) ? undefined : e[name]);
+  const errorOf = (name: keyof RequestInput | "botCheck") => (changed(name) ? undefined : e[name]);
   // What the server said of the files stands until they change.
   const [changedAfter, setChangedAfter] = useState<RequestState | null>(null);
   const wrongFiles = formFileErrors(files);
@@ -108,7 +108,7 @@ export function ContactForm({ subdomain, box }: { subdomain: string; box: BotChe
             <input name="topic" type="text" tabIndex={-1} autoComplete="off" data-1p-ignore data-lpignore="true" />
           </label>
         </div>
-        <BotCheckBox key={state.checks} box={box} error={e.botCheck} />
+        <BotCheckBox key={state.checks} box={box} error={errorOf("botCheck")} onTicked={() => change("botCheck")} />
         <SubmitButton pending={pending} busyLabel="Sending request">
           Send request
         </SubmitButton>
