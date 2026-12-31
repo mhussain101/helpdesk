@@ -17,7 +17,7 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
   const dispatched: string[] = [];
   const gitCalls: string[] = [];
   const running = new Set<string>();
-  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true };
+  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true };
   let count = 0;
 
   function add(pull: Partial<State> & { head: string; base: string }): State {
@@ -55,6 +55,7 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
     },
     labelledByPerson: async (number) => at(number).raised ?? false,
     async setLabels(number, more, less) {
+      if (!world.labels) throw new Error("GitHub answered 502");
       at(number).labels = [...at(number).labels.filter((l) => !less.includes(l)), ...more];
     },
     async assign(number, login) {
@@ -200,16 +201,18 @@ describe("a ticket PR", () => {
 });
 
 describe("closing", () => {
-  it("happens at 18:00 with a ticket in it: ready, suite started, and who misses it", async () => {
+  it("happens at 18:00 with a ticket in it: ready, labelled, suite started, and who misses it", async () => {
     const w = setUp({ now: "2026-12-29T17:00:00Z" });
     const batch = w.openBatch();
     w.mergeNow(w.ticket(10));
     const late = w.ticket(11, { review: "none" });
     await w.tick();
     expect(batch.draft).toBe(true);
+    expect(batch.labels).toEqual([]);
     w.world.now = new Date("2026-12-29T18:05:00Z");
     await w.tick();
     expect(batch.draft).toBe(false);
+    expect(batch.labels).toEqual(["batch-closed"]);
     expect(w.dispatched).toContain("ci.yml batch/2026-12-29");
     expect(w.said(batch)).toContain(late.url);
   });
@@ -220,6 +223,27 @@ describe("closing", () => {
     for (let i = 1; i <= 12; i++) w.ticket(i);
     await w.tick();
     expect(batch.draft).toBe(false);
+  });
+
+  it("labels a closed batch that has no label yet, and only once", async () => {
+    // Closed by hand, or by a run that GitHub stopped halfway.
+    const w = setUp();
+    const batch = w.openBatch({ draft: false });
+    await w.tick();
+    await w.tick();
+    expect(batch.labels).toEqual(["batch-closed"]);
+  });
+
+  it("starts the suite when GitHub refuses the label, which the next run puts on", async () => {
+    const w = setUp();
+    const batch = w.openBatch({ draft: false });
+    w.world.labels = false;
+    await w.tick();
+    expect(w.dispatched).toEqual(["ci.yml batch/2026-12-29"]);
+    expect(batch.labels).toEqual([]);
+    w.world.labels = true;
+    await w.tick();
+    expect(batch.labels).toEqual(["batch-closed"]);
   });
 
   it("keeps later low-risk tickets out, and starts the suite once", async () => {

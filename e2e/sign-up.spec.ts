@@ -4,8 +4,8 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import {
-  colours, darkColours, expectBusy, expectDark, expectInboxOf, expectOneFocusOutline, expectPageSays, expectRefused, expectLightCard, freshIp, linkFor, onboard,
-  openHere, password, sampleSubject, shown, signIn, signOutFromInbox, signUp, site, useOwnIp, verify, workspaceDatabases,
+  colours, darkColours, expectBusy, expectDark, expectInboxOf, expectOneFocusOutline, expectPageSays, expectRefused, expectReminderAnswer, expectLightCard, freshIp, linkFor, onboard,
+  openHere, password, remind, reminderEmails, sampleSubject, shown, signIn, signOutFromInbox, signUp, site, useOwnIp, verify, workspaceDatabases,
 } from "./helpers";
 
 const subjectsTo = async (email: string) => (await readCapturedEmails()).filter((m) => m.to.toLowerCase() === email).map((m) => m.subject);
@@ -68,7 +68,7 @@ async function changeAddress(page: Page, to: string, shows = to) {
   await expectSentTo(page, shows);
 }
 
-test("a new owner can sign up, verify, sign out and sign back in", { tag: ["@TC-0-01", "@TC-75-01", "@TC-221", "@TC-223"] }, async ({ page }) => {
+test("a new owner can sign up, verify, sign out and sign back in", { tag: ["@TC-75-01", "@TC-221", "@TC-223"] }, async ({ page }) => {
   const email = `owner-${Date.now()}@example.com`;
   const databasesBefore = workspaceDatabases();
   const subdomain = await signUp(page, email);
@@ -723,7 +723,7 @@ test("the holding page and Change email address follow the device's dark mode, a
   await expectRefused(page, "Email address", "This is the address we already have. Change it, or go back and send the email again.");
 });
 
-test("one email signs up in the UK and in the EU, each verified through its own link, and a reminder comes from each region", { tag: "@TC-219-01" }, async ({
+test("one email signs up in the UK and in the EU, each verified through its own link, and a reminder comes from each region", { tag: ["@TC-219-01", "@TC-622"] }, async ({
   page,
   browser,
 }: {
@@ -763,13 +763,12 @@ test("one email signs up in the UK and in the EU, each verified through its own 
 
   // One press of "Remind me": an email from each region, naming the helpdesk there.
   await visitor.goto("/forgot-subdomain");
-  await visitor.getByLabel("Work email").fill(email);
-  await visitor.getByRole("button", { name: "Remind me" }).click();
-  await expect(visitor.getByRole("status").filter({ hasText: "we've sent a reminder" })).toHaveText(
-    "If that email has a workspace, we've sent a reminder",
-  );
-  const reminders = async () => (await readCapturedEmails()).filter((m) => m.to === email && /^Your helpdesk/.test(m.subject));
-  await expect.poll(async () => (await reminders()).map((m) => m.subject)).toEqual(["Your helpdesk's address", "Your helpdesk's address"]);
-  const texts = (await reminders()).map((m) => m.text);
-  for (const subdomain of [uk, eu]) expect(texts.filter((text) => text.includes(`Your subdomain is ${subdomain}`))).toHaveLength(1);
+  await remind(visitor, email);
+  await expectReminderAnswer(visitor, email);
+  await expect.poll(async () => (await reminderEmails(email)).map((m) => m.subject)).toEqual(["Your helpdesk's address", "Your helpdesk's address"]);
+  const texts = (await reminderEmails(email)).map((m) => m.text);
+  for (const subdomain of [uk, eu]) {
+    const line = `Your subdomain is ${subdomain}, so your helpdesk is at ${new URL(site(subdomain)).host}.`;
+    expect(texts.filter((text) => text.includes(line))).toHaveLength(1);
+  }
 });

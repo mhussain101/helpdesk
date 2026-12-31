@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { Field } from "@/components/fields";
 import { AuthCard, linkClass, Notice, SubmitButton, TextLink } from "@/components/ui";
 import { forgetPreviewWorkspaceAction, signInAction, type SignInState } from "@/features/auth/actions";
@@ -9,7 +9,15 @@ import { forgetPreviewWorkspaceAction, signInAction, type SignInState } from "@/
 type Props = { email?: string; ticket: string | null; notice?: string; problem?: string; preview?: boolean };
 
 export function SignInForm({ email = "", ticket, notice, problem, preview = false }: Props) {
-  const [state, formAction, pending] = useActionState(signInAction, { error: null, email } satisfies SignInState);
+  const [state, formAction, pending] = useActionState(signInAction, { fieldErrors: {}, email } satisfies SignInState);
+  /** The refusal whose marked field has been changed since: its message goes (docs/decisions.md 103). */
+  const [changedSince, setChangedSince] = useState<SignInState>();
+  const errors = changedSince === state ? {} : state.fieldErrors;
+
+  // Refused on submit: straight to the field (D61, D62).
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), [state]);
+
   return (
     <AuthCard title="Sign in">
       {notice && (
@@ -36,10 +44,34 @@ export function SignInForm({ email = "", ticket, notice, problem, preview = fals
           That&apos;s too many tries for now. Try again in 15 minutes.
         </Notice>
       )}
-      <form action={formAction} className="flex flex-col gap-4.5" noValidate>
+      <form ref={form} action={formAction} className="flex flex-col gap-4.5" noValidate>
         {ticket && <input type="hidden" name="ticket" value={ticket} />}
-        <Field label="Email" name="email" type="email" autoComplete="email" required defaultValue={state.email} />
-        <Field label="Password" name="password" type="password" autoComplete="current-password" required error={state.error ?? undefined} />
+        {/*
+          live: after Enter in the field itself the cursor doesn't move, so a screen reader needs telling.
+          onInput, not onChange: React misses a change back to what was there before the form was emptied, such as the same
+          password filled in again by a password manager.
+        */}
+        <Field
+          label="Email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          required
+          defaultValue={state.email}
+          onInput={() => errors.email && setChangedSince(state)}
+          error={errors.email}
+          live
+        />
+        <Field
+          label="Password"
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          required
+          onInput={() => errors.password && setChangedSince(state)}
+          error={errors.password}
+          live
+        />
         <SubmitButton pending={pending} busyLabel="Signing in">
           Sign in
         </SubmitButton>

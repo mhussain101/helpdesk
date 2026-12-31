@@ -11,7 +11,8 @@ function answering(answers: Answers) {
     const { pathname } = new URL(String(url));
     const method = options?.method ?? "GET";
     asked.push({ method, path: pathname, body: options?.body ? JSON.parse(String(options.body)) : undefined });
-    const found = answers[`${method} ${pathname.replace("/repos/o/r/", "")}`];
+    const answer = answers[`${method} ${pathname.replace("/repos/o/r/", "")}`];
+    const found = typeof answer === "function" ? answer() : answer;
     if (found === undefined) return new Response("{}", { status: 404 });
     return found instanceof Response ? found.clone() : Response.json(found);
   };
@@ -97,6 +98,85 @@ it("posts findings without their lines when GitHub refuses one", async () => {
   expect((asked[1].body as { body: string }).body).toContain("`a.ts:3`: Loses data");
 });
 
+describe("when GitHub breaks for a moment", () => {
+  const broken = () => new Response("{}", { status: 502 });
+  /** Gives these answers one after another, then the last one again and again. */
+  const inTurn = (...list: (() => unknown)[]) => () => (list.length > 1 ? list.shift()! : list[0])();
+  const noAnswer = () => {
+    throw new TypeError("fetch failed");
+  };
+  // What GitHub said on 30 Dec 2026, with status 200.
+  const wentWrong = () => ({ errors: [{ message: "Something went wrong while executing your query" }] });
+  const posts = (asked: { method: string }[]) => asked.filter((a) => a.method === "POST");
+
+  it("reads again, three times in all", async () => {
+    expect(await answering({ "GET pulls": inTurn(broken, noAnswer, () => []) }).github.openPulls()).toEqual([]);
+    const { github, asked } = answering({ "GET pulls": broken });
+    await expect(github.openPulls()).rejects.toThrow("502");
+    expect(asked).toHaveLength(3);
+  });
+
+  it("reads again when an answer breaks off halfway", async () => {
+    const cutOff = () => new Response(new ReadableStream({ start: (body) => body.error(new TypeError("terminated")) }));
+    expect(await answering({ "GET pulls": inTurn(cutOff, () => []) }).github.openPulls()).toEqual([]);
+  });
+
+  it("doesn't read again when GitHub says no", async () => {
+    const { github, asked } = answering({});
+    await expect(github.openPulls()).rejects.toThrow("404");
+    expect(asked).toHaveLength(1);
+  });
+
+  it("asks again whether comments are open", async () => {
+    const pullRequest = { latestReviews: { nodes: [] }, reviewThreads: { totalCount: 0, nodes: [] } };
+    const { github } = answering({ "POST /graphql": inTurn(wentWrong, () => ({ data: { repository: { pullRequest } } })) });
+    expect(await github.openComments(7)).toBe(false);
+  });
+
+  it("carries on when a PR was marked ready though GitHub said it went wrong", async () => {
+    let draft = true;
+    const { github, asked } = answering({
+      "GET pulls/7": () => ({ node_id: "n", draft }),
+      "POST /graphql": () => {
+        draft = false;
+        return wentWrong();
+      },
+    });
+    await github.markReady(7);
+    expect(posts(asked)).toHaveLength(1);
+  });
+
+  it("marks a PR ready again when it is still a draft", async () => {
+    const { github, asked } = answering({ "GET pulls/7": { node_id: "n", draft: true }, "POST /graphql": inTurn(wentWrong, () => ({ data: {} })) });
+    await github.markReady(7);
+    expect(posts(asked)).toHaveLength(2);
+  });
+
+  it("looks at a PR to mark ready three times at most", async () => {
+    const { github, asked } = answering({ "GET pulls/7": broken });
+    await expect(github.markReady(7)).rejects.toThrow("502");
+    expect(asked).toHaveLength(3);
+  });
+
+  it("starts CI or the review again, but not a fix, which would be made twice", async () => {
+    const start = async (workflow: string) => {
+      const { github, asked } = answering({ [`POST actions/workflows/${workflow}/dispatches`]: inTurn(broken, () => ({})) });
+      const started = await github.dispatch(workflow).then(() => true, () => false);
+      return { started, asked: asked.length };
+    };
+    expect(await start("ci.yml")).toEqual({ started: true, asked: 2 });
+    expect(await start("claude-code-review.yml")).toEqual({ started: true, asked: 2 });
+    expect(await start("batch-fix.yml")).toEqual({ started: false, asked: 1 });
+  });
+
+  it("never writes twice what may have been written", async () => {
+    const { github, asked } = answering({ "POST issues/7/comments": broken, "PUT pulls/7/merge": broken });
+    await expect(github.comment(7, "Hello")).rejects.toThrow("502");
+    await expect(github.merge({ number: 7, sha: "abc", title: "" } as Parameters<typeof github.merge>[0])).rejects.toThrow("502");
+    expect(asked).toHaveLength(2);
+  });
+});
+
 describe("the workflows", () => {
   const workflow = (name: string) => readFileSync(path.join(import.meta.dirname, "../../.github/workflows", name), "utf8");
   const code = (name: string) => workflow(name).replace(/^\s*#.*$/gm, "");
@@ -116,6 +196,10 @@ describe("the workflows", () => {
     const woken = code("batch.yml").match(/workflows: \[(.*)\]/)![1].split(", ");
     const names = ["pr-changed.yml", "ci.yml", "claude-code-review.yml", "batch-fix.yml"].map((file) => workflow(file).match(/^name: (.*)$/m)![1]);
     expect(woken).toEqual(names);
+  });
+
+  it("started twice for one branch or PR, run once", () => {
+    for (const file of ["ci.yml", "claude-code-review.yml"]) expect(code(file)).toMatch(/^concurrency:\n {2}group: .*\n {2}cancel-in-progress: true$/m);
   });
 
   it("can be started by the automation, which GitHub needs told", () => {

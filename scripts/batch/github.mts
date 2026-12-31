@@ -72,6 +72,8 @@ type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- Gi
 const BOT = "github-actions[bot]";
 /** GitHub Actions' own app: a check of the same name from anywhere else doesn't count. */
 const ACTIONS_APP = 15368;
+/** A second run of these takes the place of the first, so asking for one twice does no harm. */
+const SAFE_TO_START_TWICE = ["ci.yml", "claude-code-review.yml"];
 
 function resultOf(status: string, conclusion: string | null): Result {
   if (status !== "completed") return "running";
@@ -81,17 +83,37 @@ function resultOf(status: string, conclusion: string | null): Result {
 export function connect(options: { repo: string; token: string; api?: string; fetch?: typeof fetch; retryMs?: number }): GitHub {
   const { repo, token, api = "https://api.github.com", fetch: get = fetch, retryMs = 2000 } = options;
 
-  async function send(method: string, path: string, body?: unknown): Promise<Response> {
-    const response = await get(path.startsWith("http") ? path : `${api}/${path}`, {
-      method,
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(60_000),
-    });
-    return response;
+  /**
+   * Up to three times, as GitHub sometimes breaks for a moment. It may have done what it says went wrong, so this is only for
+   * what does no harm done twice. Anything else stops the run, as before.
+   */
+  async function again<T>(attempt: () => Promise<T>): Promise<T> {
+    for (let tries = 1; ; tries++) {
+      try {
+        return await attempt();
+      } catch (error) {
+        if (tries === 3) throw error;
+        await new Promise((done) => setTimeout(done, retryMs * tries));
+      }
+    }
   }
-  async function call(method: string, path: string, body?: unknown): Promise<Json> {
-    const response = await send(method, `repos/${repo}/${path}`, body);
+  async function send(method: string, path: string, body?: unknown, repeatable = method === "GET"): Promise<Response> {
+    const ask = async () => {
+      const response = await get(path.startsWith("http") ? path : `${api}/${path}`, {
+        method,
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(60_000),
+      });
+      // Read here, as an answer can break off halfway too.
+      const text = await response.text();
+      if (response.status >= 500) throw new Error(`GitHub answered ${response.status} to ${method} ${path}: ${text.slice(0, 500)}`);
+      return new Response(text || null, { status: response.status });
+    };
+    return repeatable ? again(ask) : ask();
+  }
+  async function call(method: string, path: string, body?: unknown, repeatable?: boolean): Promise<Json> {
+    const response = await send(method, `repos/${repo}/${path}`, body, repeatable);
     const text = await response.text();
     if (!response.ok) throw new Error(`GitHub answered ${response.status} to ${method} ${path}: ${text.slice(0, 500)}`);
     return text ? JSON.parse(text) : null;
@@ -189,7 +211,7 @@ export function connect(options: { repo: string; token: string; api?: string; fe
     },
     async openComments(number) {
       const [owner, name] = repo.split("/");
-      const { repository } = await graphql(
+      const { repository } = await again(() => graphql(
         `query ($owner: String!, $name: String!, $number: Int!) {
           repository(owner: $owner, name: $name) { pullRequest(number: $number) {
             reviewDecision
@@ -198,7 +220,7 @@ export function connect(options: { repo: string; token: string; api?: string; fe
           } }
         }`,
         { owner, name, number },
-      );
+      ));
       const { latestReviews, reviewThreads } = repository.pullRequest;
       return (
         latestReviews.nodes.some((review: Json) => review.state === "CHANGES_REQUESTED") ||
@@ -223,8 +245,10 @@ export function connect(options: { repo: string; token: string; api?: string; fe
     },
     edit: async (number, change) => void (await call("PATCH", `pulls/${number}`, change)),
     async markReady(number) {
-      const { node_id } = await call("GET", `pulls/${number}`);
-      await graphql(`mutation ($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { clientMutationId } }`, { id: node_id });
+      await again(async () => {
+        const { node_id, draft } = await call("GET", `pulls/${number}`, undefined, false);
+        if (draft) await graphql(`mutation ($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { clientMutationId } }`, { id: node_id });
+      });
     },
     createPull: async (pull) => toPull(await call("POST", "pulls", pull)),
     async startBranch(branch, message) {
@@ -255,7 +279,7 @@ export function connect(options: { repo: string; token: string; api?: string; fe
         }),
       );
     },
-    dispatch: async (workflow, inputs = {}, ref = "main") => void (await call("POST", `actions/workflows/${workflow}/dispatches`, { ref, inputs })),
+    dispatch: async (workflow, inputs = {}, ref = "main") => void (await call("POST", `actions/workflows/${workflow}/dispatches`, { ref, inputs }, SAFE_TO_START_TWICE.includes(workflow))),
     isRunning: async (workflow, name) =>
       ((await call("GET", `actions/workflows/${workflow}/runs?per_page=30`)).workflow_runs as Json[]).some(
         (run) => run.status !== "completed" && run.display_title.includes(name),

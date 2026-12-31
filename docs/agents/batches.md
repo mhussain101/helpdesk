@@ -2,7 +2,8 @@
 
 Why: `docs/adr/0013-risk-levels-and-batches-that-run-themselves.md`. The "Batch" GitHub Action does what this page says
 (`scripts/batch/tick.mts`, `.github/workflows/batch.yml`). It looks at everything whenever a PR, CI run or review changes, and
-twice an hour. To make it look now: `gh workflow run batch.yml`.
+twice an hour. To make it look now: `gh workflow run batch.yml`. When GitHub breaks for a moment it asks up to three times, but only for
+what does no harm done twice (decision 112). Anything else stops that run.
 
 GitHub takes changes to `main` and `batch/*` only through a PR whose `checks` passed
 (`docs/adr/0012-production-needs-less-watching.md`). The one push to a batch is the one that creates it.
@@ -54,9 +55,10 @@ cases as `npm run -s test-scripts:pr` prints them.
 
 ## Closing
 
-At 12 tickets, or at 18:00 London time with at least one. When the owner says "close the batch": `gh pr ready <batch PR>`. The full
-suite then runs, and the Action calls the owner on the batch PR when it passes, with the merge command. A low-risk PR doesn't
-merge into a closed batch. To put a small fix for a problem found on its preview into it, give the owner that PR's merge command.
+At 12 tickets, or at 18:00 London time with at least one. When the owner says "close the batch": `gh pr ready <batch PR>`. The Action
+then puts the label `batch-closed` on it, the owner's sign that this batch is the one to merge. The full suite runs, and the Action calls
+the owner on the batch PR when it passes, with the merge command: GitHub refuses the merge until then. A low-risk PR doesn't merge into a
+closed batch. To put a small fix for a problem found on its preview into it, give the owner that PR's merge command.
 
 ## Red
 

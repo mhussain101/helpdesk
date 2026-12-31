@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { PhoneField, type PhoneCountry } from "@/components/phone-field";
 import { Field } from "@/components/fields";
@@ -13,34 +13,71 @@ import {
   type PhoneState,
 } from "@/features/onboarding/actions";
 
-/** Back, any other buttons, then the step's primary button, in one row. */
-function Buttons({ back, children }: { back?: string; children: React.ReactNode }) {
+/**
+ * A step's form. Refused: the cursor goes to the first bad field (D61, D62), nothing typed is lost, and a field's message goes
+ * as soon as that field is changed (docs/decisions.md 103). changed: whether the field of this name was, since the last answer.
+ */
+function useStep<State>(action: (previous: Awaited<State>, data: FormData) => Promise<State>, initial: Awaited<State>) {
+  const [state, formAction, pending] = useActionState(action, initial);
+  const [changes, setChanges] = useState<{ since: Awaited<State>; names: string[] }>({ since: initial, names: [] });
+  const names = changes.since === state ? changes.names : [];
+
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), [state]);
+
+  return {
+    state,
+    pending,
+    formAction,
+    changed: (name: string) => names.includes(name),
+    formProps: {
+      ref: form,
+      action: formAction,
+      // Submitting through startTransition, not the form's own action, so nothing typed is cleared on a refusal.
+      onSubmit(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        startTransition(() => formAction(data));
+      },
+      onChange(event: FormEvent<HTMLFormElement>) {
+        const { name } = event.target as HTMLInputElement | HTMLSelectElement;
+        if (!names.includes(name)) setChanges({ since: state, names: [...names, name] });
+      },
+      className: "flex flex-col gap-4.5",
+      noValidate: true,
+    },
+  };
+}
+
+/**
+ * Back, any other buttons (beside), then the step's primary button (children), in one row. Under 375 px (in rem, so also with
+ * larger text) the primary one has a row to itself: the longest of its words, "Opening your inbox", need it.
+ */
+function Buttons({ back, beside, children }: { back?: string; beside?: ReactNode; children: ReactNode }) {
   return (
-    <div className="mt-2 flex gap-3">
+    <div className="mt-2 flex flex-wrap gap-3">
       {back && (
         <ButtonLink href={back} look="outline" className="shrink-0">
           Back
         </ButtonLink>
       )}
-      {children}
+      {beside}
+      <div className="flex-1 max-[23.4rem]:basis-full">{children}</div>
     </div>
   );
 }
 
 export function NameForm({ firstName, surname }: { firstName: string; surname: string }) {
-  const [state, formAction, pending] = useActionState(saveNameAction, {
-    values: { firstName, surname },
-    fieldErrors: {},
-  } satisfies NameState);
+  const { state, pending, changed, formProps } = useStep<NameState>(saveNameAction, { values: { firstName, surname }, fieldErrors: {} });
   return (
-    <form action={formAction} className="flex flex-col gap-4.5" noValidate>
+    <form {...formProps}>
       <Field
         label="First name"
         name="firstName"
         autoComplete="given-name"
         required
         defaultValue={state.values.firstName}
-        error={state.fieldErrors.firstName}
+        error={changed("firstName") ? undefined : state.fieldErrors.firstName}
       />
       <Field
         label="Surname"
@@ -48,14 +85,12 @@ export function NameForm({ firstName, surname }: { firstName: string; surname: s
         autoComplete="family-name"
         required
         defaultValue={state.values.surname}
-        error={state.fieldErrors.surname}
+        error={changed("surname") ? undefined : state.fieldErrors.surname}
       />
       <Buttons>
-        <div className="flex-1">
-          <SubmitButton pending={pending} busyLabel="Saving">
-            Next
-          </SubmitButton>
-        </div>
+        <SubmitButton pending={pending} busyLabel="Saving">
+          Next
+        </SubmitButton>
       </Buttons>
     </form>
   );
@@ -72,21 +107,29 @@ export function PhoneForm({
   country: string;
   number: string;
 }) {
-  const [state, formAction, pending] = useActionState(savePhoneAction, { values: { country, number } } satisfies PhoneState);
+  const { state, formAction, pending, changed, formProps } = useStep<PhoneState>(savePhoneAction, { values: { country, number } });
   return (
     <>
-      <form action={formAction} className="flex flex-col gap-4.5" noValidate>
-        <PhoneField optional countries={countries} country={state.values.country} number={state.values.number} error={state.error} />
-        <Buttons back={back}>
-          {/* Skip belongs to its own form below, so Enter in the number field means Next. */}
-          <Button type="submit" form="skip-phone" look="outline" unavailable={pending} className="shrink-0">
-            Skip
-          </Button>
-          <div className="flex-1">
-            <SubmitButton pending={pending} busyLabel="Saving">
-              Next
-            </SubmitButton>
-          </div>
+      <form {...formProps}>
+        <PhoneField
+          optional
+          countries={countries}
+          country={state.values.country}
+          number={state.values.number}
+          error={changed("number") || changed("country") ? undefined : state.error}
+        />
+        <Buttons
+          back={back}
+          beside={
+            // Skip belongs to its own form below, so Enter in the number field means Next.
+            <Button type="submit" form="skip-phone" look="outline" unavailable={pending} className="shrink-0">
+              Skip
+            </Button>
+          }
+        >
+          <SubmitButton pending={pending} busyLabel="Saving">
+            Next
+          </SubmitButton>
         </Buttons>
       </form>
       <form id="skip-phone" action={formAction} hidden>
@@ -129,9 +172,7 @@ export function TeamSizeForm({
         </div>
       </fieldset>
       <Buttons back={back}>
-        <div className="flex-1">
-          <GoToInbox waiting={!size} />
-        </div>
+        <GoToInbox waiting={!size} />
       </Buttons>
     </form>
   );

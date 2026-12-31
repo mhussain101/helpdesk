@@ -1,8 +1,8 @@
 // "Set up your helpdesk" (#77): the three steps between confirming your email and the inbox. The cases: docs/test-scripts/area-03-….md.
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import {
-  closeSampleSheet, colours, darkColours, expectBusy, expectCountryShown, expectDark, expectInboxOf, expectOneFocusOutline, expectPageSays, expectRedMessage, expectWhiteCard, linkFor, openHere, sampleSheet, sampleSubject,
-  signIn, signOutFromInbox, signUp, site, verify,
+  closeSampleSheet, colours, darkColours, expectBusy, expectCountryShown, expectDark, expectInboxOf, expectOneFocusOutline, expectPageSays, expectRedMessage, expectRefused, expectWhiteCard, linkFor, openHere, sampleSheet, sampleSubject,
+  signIn, signOutFromInbox, signUp, site, tabTo, verify,
 } from "./helpers";
 
 const nextButton = (page: Page) => page.getByRole("button", { name: "Next", exact: true });
@@ -40,6 +40,12 @@ async function giveNames(page: Page, firstName = "Priya", surname = "Shah") {
   await page.getByLabel("Surname").fill(surname);
   await nextButton(page).click();
   await expect(page).toHaveURL(/\/onboarding\/phone$/);
+}
+
+/** The field has neither this message nor a red edge. */
+async function expectNoMessage(field: Locator, message: string) {
+  await expect(field.page().getByRole("main").getByText(message)).toHaveCount(0);
+  await expect(field).not.toHaveCSS("border-top-color", colours.red);
 }
 
 /** Goes back a step, to this one. */
@@ -86,21 +92,31 @@ test("a new owner starts with their name, and nothing else in the helpdesk opens
   }
 });
 
-test("both names are needed, with at most 50 characters each, and lose the spaces around them", { tag: ["@TC-304", "@TC-307", "@TC-308", "@TC-309", "@TC-311"] }, async ({ page }) => {
+test("both names are needed, with at most 50 characters each, and lose the spaces around them", { tag: ["@TC-304", "@TC-305", "@TC-306", "@TC-307", "@TC-308", "@TC-309", "@TC-311"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startSetUp(page);
   const first = page.getByLabel("First name");
   const surname = page.getByLabel("Surname");
   await nextButton(page).click();
-  await expectRedMessage(page, "First name", "Enter your first name");
+  await expectRefused(page, "First name", "Enter your first name");
   await expectRedMessage(page, "Surname", "Enter your surname");
 
-  // Spaces alone are no name. The other field keeps what was typed, and its message goes.
+  // The cursor is in the first of them: a letter lands there, and only that field's message goes.
+  await page.keyboard.type("P");
+  await expect(first).toHaveValue("P");
+  await expectNoMessage(first, "Enter your first name");
+  await expectRedMessage(page, "Surname", "Enter your surname");
+  // With only the surname missing, the cursor goes there.
+  await nextButton(page).click();
+  await expectRefused(page, "Surname", "Enter your surname");
+
+  // Spaces alone are no name. The other field keeps what was typed.
   await first.fill("   ");
   await surname.fill("Shah");
+  await expectNoMessage(surname, "Enter your surname");
   await nextButton(page).click();
-  await expect(page.getByText("Enter your surname")).toHaveCount(0);
-  await expectRedMessage(page, "First name", "Enter your first name");
+  await expectRefused(page, "First name", "Enter your first name");
+  await expectNoMessage(surname, "Enter your surname");
   await expect(surname).toHaveValue("Shah");
 
   const tooLong = "Maximilian Alexander Bartholomew Christopher Edward";
@@ -168,25 +184,35 @@ test("the phone step greets the owner by name, with the country they are in alre
   await expectCountryShown(inFrance, "FR", "+33");
 });
 
-test("a phone number has to be valid for its country, and is shown again the way it is written there", { tag: ["@TC-314", "@TC-317", "@TC-318", "@TC-319", "@TC-320", "@TC-321", "@TC-323"] }, async ({ page }) => {
+test("a phone number has to be valid for its country, and is shown again the way it is written there", { tag: ["@TC-314", "@TC-315", "@TC-316", "@TC-317", "@TC-318", "@TC-319", "@TC-320", "@TC-321", "@TC-323"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startSetUp(page);
   await giveNames(page);
   const refused = "Enter a valid phone number";
   await number(page).fill("12345");
   await nextButton(page).click();
-  await expectRedMessage(page, "Number", refused);
+  await expectRefused(page, "Number", refused);
   // Off the button, as a field under the pointer has a darker edge.
   await page.mouse.move(0, 0);
   await expect(country(page).locator("+ div")).toHaveCSS("border-top-color", colours.fieldEdge);
   await expect(number(page)).toHaveValue("12345");
 
+  // The cursor is in the number: a digit lands there, and the message goes.
+  await page.keyboard.type("6");
+  await expect(number(page)).toHaveValue(/6/);
+  await expectNoMessage(number(page), refused);
+  // It goes when another country is chosen too, and stays away when the first one is chosen again.
+  await nextButton(page).click();
+  await expectRefused(page, "Number", refused);
+  for (const chosen of ["DE", "GB"]) {
+    await country(page).selectOption(chosen);
+    await expectNoMessage(number(page), refused);
+  }
+
   // A number valid only in Germany is refused for the United Kingdom, and accepted for Germany.
   await number(page).fill("030 1234567");
-  // The message is already showing, so wait for this answer.
-  await Promise.all([page.waitForResponse((r) => r.request().method() === "POST"), nextButton(page).click()]);
-  await expect(nextButton(page)).toBeVisible();
-  await expectRedMessage(page, "Number", refused);
+  await nextButton(page).click();
+  await expectRefused(page, "Number", refused);
   await expect(number(page)).toHaveValue("030 1234567");
   await expect(page).toHaveURL(/\/onboarding\/phone$/);
   await country(page).selectOption("DE");
@@ -330,6 +356,66 @@ test("choosing a team size opens the inbox once, with one sample ticket, and set
   await expectInboxOnly(page);
 });
 
+test("every step of setup fits a narrow window", { tag: "@TC-334" }, async ({ page }) => {
+  test.setTimeout(60_000);
+  /** Nothing on the step is outside the card's padding, and the page doesn't move sideways. */
+  const expectToFit = async (question: string | RegExp) => {
+    const main = page.getByRole("main");
+    await expect(main.getByRole("heading", { name: question })).toBeVisible();
+    const outside = await main.locator("> div").last().evaluate((card) => {
+      const { left, right } = card.getBoundingClientRect();
+      const { paddingLeft, paddingRight } = getComputedStyle(card);
+      return [...card.querySelectorAll("*:not(option)")]
+        .filter((e) => e.checkVisibility())
+        .filter((e) => {
+          const box = e.getBoundingClientRect();
+          // Up to 1 px more for the card's edge.
+          return box.left < left + parseFloat(paddingLeft) - 1 || box.right > right - parseFloat(paddingRight) + 1;
+        })
+        .map((e) => `${e.tagName} ${e.textContent}`);
+    });
+    expect(outside).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  };
+  // 320 px is what every page must work at (docs/DESIGN.md); 360 px is a small phone.
+  const expectToFitBoth = async (question: string | RegExp) => {
+    for (const width of [320, 360]) {
+      await page.setViewportSize({ width, height: 700 });
+      await expectToFit(question);
+    }
+  };
+  await startSetUp(page);
+  await expectToFitBoth("What's your name?");
+  await giveNames(page);
+  await expectToFitBoth(/What's your phone number\?$/);
+  // "Next" has a line of its own, with as much space to its right as there is to the left of "Back".
+  for (const width of [320, 360]) {
+    await page.setViewportSize({ width, height: 700 });
+    const [backBox, nextBox, card] = await Promise.all(
+      [back(page), nextButton(page), page.getByRole("main").locator("> div").last()].map(async (e) => (await e.boundingBox())!),
+    );
+    expect(nextBox.y).toBeGreaterThanOrEqual(backBox.y + backBox.height);
+    expect(card.x + card.width - (nextBox.x + nextBox.width)).toBeCloseTo(backBox.x - card.x, 0);
+  }
+  await nextButton(page).click();
+  await expectTeamSize(page);
+  await expectToFitBoth(/^How many people/);
+
+  // Its longest words are those it says while the inbox opens: they fit too. The press waits until they are measured.
+  let send = () => {};
+  const measured = new Promise<void>((done) => (send = done));
+  await page.route("**/onboarding/team-size*", async (route) => {
+    await measured;
+    await route.continue();
+  });
+  await page.getByRole("radio", { name: "1", exact: true }).check();
+  await goToInbox(page).click();
+  await expect(page.getByRole("button", { name: "Opening your inbox" })).toBeVisible();
+  await expectToFitBoth(/^How many people/);
+  send();
+  await expect(page).toHaveURL(/\/inbox$/);
+});
+
 test("setup follows the device's dark mode, and works with the keyboard alone", { tag: ["@TC-335", "@TC-336"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await page.emulateMedia({ colorScheme: "dark" });
@@ -370,12 +456,6 @@ test("setup follows the device's dark mode, and works with the keyboard alone", 
       await expectOneFocusOutline(page);
     }
   };
-  /** The first stop of a step that has just opened: Tab may still start from where the last step was. */
-  const tabTo = (stop: Locator) =>
-    expect(async () => {
-      await page.keyboard.press("Tab");
-      await expect(stop).toBeFocused({ timeout: 500 });
-    }).toPass({ timeout: 10_000 });
   const signOut = page.getByRole("button", { name: "Sign out" });
   await tabThrough(page.getByLabel("First name"), page.getByLabel("Surname"), nextButton(page), signOut);
   await page.keyboard.press("Shift+Tab");
