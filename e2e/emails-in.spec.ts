@@ -493,11 +493,16 @@ test("a customer's name of 100 letters with no space fits the window, and so do 
     await expect(sender).toBeVisible();
     // All of the name is there, on more than one line.
     expect(await sender.evaluate((e) => e.clientHeight > 1.5 * parseFloat(getComputedStyle(e).lineHeight))).toBe(true);
-    // On a phone the customer's button has their name too, cut with "…".
     for (const button of ["Edit", "Mark as spam", "Delete", /^Customer/, "Add CC", "Send reply"]) {
       const box = (await page.getByRole("button", { name: button, exact: true }).boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }
+    if (width < 768) {
+      // On a phone the customer's button has their name too, cut short with "…".
+      const onButton = page.getByText(`Customer: ${name}`, { exact: true });
+      await expect(onButton).toHaveCSS("text-overflow", "ellipsis");
+      expect(await onButton.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
     }
     await expectFits(page);
     expect(await conversation.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);

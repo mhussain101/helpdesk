@@ -952,8 +952,8 @@ Then click "Send"
 3. Do step 2 again on a phone, or in a window about 320 px wide
 
 Expected: Step 1, message: "Ticket #25 made in QA Emails. Its receipt is being sent."
-Step 2, on screen: the name goes on to more lines. "Edit", "Mark as spam", "Delete", "Customer", "Add CC" and "Send reply" are all inside the window.
-Step 3, on screen: the same, but the button with the customer's name is cut with ….
+Step 2, on screen: the name over the message goes on to more lines, with all its letters. "Edit", "Mark as spam", "Delete", "Customer", "Add CC" and "Send reply" are all inside the window.
+Step 3, on screen: the name over the message goes on to more lines, with all its letters. "Edit", "Mark as spam", "Delete", "Add CC", "Send reply" and the button "Customer: NNN…", whose name is cut with …, are all inside the window.
 Step 3, not there: a bar to scroll the conversation sideways.
 
 ## TC-1551 — A real email is a ticket within seconds
