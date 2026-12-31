@@ -3,7 +3,7 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import {
-  addCustomer, colours, customersList, darkColours, expectBusy, expectFieldMessage, expectFieldRefused, expectFits, expectNoMessage, expectOneFocusOutline, expectOverPage, linkFor, longCustomerName, openHere, sampleSubject, signIn, signOutFromInbox,
+  addCustomer, colours, customersList, darkColours, expectBadge, expectBusy, expectFieldMessage, expectFieldRefused, expectFits, expectNoMessage, expectOneFocusOutline, expectOverPage, linkFor, longCustomerName, openHere, sampleSubject, signIn, signOutFromInbox,
   signUp, toastsOn, verify,
 } from "./helpers";
 
@@ -93,21 +93,6 @@ const row = (page: Page, subject: string) => inboxList(page).getByRole("link", {
 const firstRow = (page: Page) => inboxList(page).getByRole("listitem").first();
 /** The answer to the next change that the page sends. */
 const changeAnswered = (page: Page) => page.waitForResponse((response) => response.request().method() === "POST" && response.url().includes("/inbox"));
-
-/** What a status badge looks like in light mode (docs/DESIGN.md "Pills and status badges"). */
-const badges = {
-  New: { color: "rgb(91, 33, 182)", fill: "rgb(237, 233, 254)" },
-  Open: { color: "rgb(6, 95, 70)", fill: "rgb(236, 253, 245)" },
-  Pending: { color: "rgb(30, 64, 175)", fill: "rgb(219, 234, 254)" },
-  "On-hold": { color: "rgb(21, 94, 117)", fill: "rgb(207, 250, 254)" },
-  Solved: { color: "rgb(71, 85, 105)", fill: "rgb(241, 245, 249)" },
-};
-async function expectBadge(on: Locator, status: keyof typeof badges) {
-  const badge = on.getByText(status, { exact: true });
-  await expect(badge).toHaveCSS("color", badges[status].color);
-  await expect(badge).toHaveCSS("background-color", badges[status].fill);
-  await expect(badge.locator("span")).toHaveCSS("width", "8px"); // its dot
-}
 
 test("New ticket opens a sheet from the right, and leaving it saves nothing", { tag: ["@TC-901", "@TC-902"] }, async ({ page }) => {
   await startHelpdesk(page);

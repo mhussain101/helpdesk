@@ -432,6 +432,10 @@ Area 15 (seen in the app on 31 Dec 2026, on a build of the batch `batch/2026-12-
 - **Automated (#411)**: 49 rows have a browser test, in `e2e/emails-in.spec.ts`, and 11 are by hand only.
 - **Question, TC-1525**: a customer's answer shows on the open ticket by itself, but only if you have replied by email on that ticket. A new
   ticket, or an answer to the receipt, shows after a reload. No rule covers it. Should the inbox show them by itself too?
+- **Question, TC-1510**: an email to two helpdesks makes each one a CC on the other's ticket, so a reply from one is emailed to the other. That follows
+  the rule (`ccs.md`: everyone on the To line but the workspace's own addresses). Is it what you want between two helpdesks?
+- **Question, TC-1513**: a sender with no name is saved under the first part of their address, and a later email with their real name doesn't
+  change it, as saved names are never replaced (`ccs.md`). Should it, when the name came from the address?
 - **Dropped from TC-148-03**: "The picture isn't shown". Pictures are kept as files now (`files.md`), which area 18 covers.
 - **Moves to another area**: held email (area 16), people copied in (area 17), files (area 18), your own addresses (area 20) and real email on a
   preview (area 22).

@@ -193,7 +193,7 @@ Then click "Send"
 2. Reload the inbox in Window 1 and in Window 3
 
 Expected: Step 1, message, on two lines: "Ticket #7 made in QA Emails. Its receipt is being sent." and "Ticket #2 made in QA Second. Its receipt is being sent."
-Step 2, on screen, in both windows: "For both of you" is the first ticket, from Tom Baker.
+Step 2, on screen, in both windows: "For both of you" is the first ticket, from Tom Baker. Its last line is "Tom Baker copied in", the address of the other helpdesk, and the date and time.
 Step 2, not there, in Window 3: any other ticket of Tom Baker.
 
 ## TC-1511 — An email to an address that no helpdesk has is dropped
@@ -964,7 +964,7 @@ Not there: the receipt in the spam folder.
 
 ## TC-1553 — An email with formatting shows as plain text
 Type: Manual only
-By hand because: the test page can only send plain text. html-text.test.ts checks the formatted version.
+By hand because: the test page can only send plain text. html-text.test.ts checks emails that have only a formatted version.
 
 Preconditions: TC-1552 done
 
