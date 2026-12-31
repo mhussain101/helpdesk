@@ -244,7 +244,7 @@ areas written so far have between 34 and 83 rows each.
 | 8 | Customers (**written, automated** except 5 rows that wait for #370 and #385) | #82 #83 #85 #88 | 53 |
 | 9 | Tickets: create, change, reply, note (**written, automated** except 4 rows that wait for #367) | #84 #86 #87 #311 | 50 |
 | 10 | Inbox, search and the sample ticket (**written, automated** except 1 row that waits for #375) | #89 #90 #91 | 48 |
-| 11 | Deleting and restoring tickets | #92 #93 | 24 |
+| 11 | Deleting and restoring tickets (**written, automated**) | #92 #93 | 24 |
 | 12 | Settings: workspace, change subdomain, business page | #140 #141 #152 | 54 |
 | 13 | Web form | #144 #145 #146 | 39 |
 | 14 | Emails out: replies, limits, delivery marks, staff emails | #142 #143 #151 #153 #154 #250 | 75 |
@@ -396,6 +396,18 @@ Area 10 (seen in the app on 31 Dec 2026, on the batch of the day before at 20cb7
   from the right place. `product.md` asks for "full keyboard", but no rule says where the focus goes after a menu.
 - **Moves to another area**: deleted tickets in the list and in a search (area 11), and "Held" in the Status menu (area 16).
 - **Not seen in the app**: a real phone and its keyboard (TC-1013, TC-1065, TC-1066), VoiceOver (TC-1067 to TC-1069), Safari and Firefox.
+
+Area 11 (seen in the app on 30 and 31 Dec 2026, on the batch of 30 December at 20cb735):
+
+- **No bug found**: everything tried follows `tickets.md` and `DESIGN.md`.
+- **Decided by the owner on 31 Dec 2026 (#389)**: a reply that is typed but not sent is gone after "Delete" and then "Undo" in the same window.
+  "Undo" will bring the words back. Until then no row or test says what happens to them.
+- **Automated (#363)**: 38 rows have a browser test, in `e2e/deleting.spec.ts`, and 4 are by hand only.
+- **Dropped, TC-93-01**: waiting 31 days for a ticket to go. `deleted-tickets.test.ts` and `daily-cleanup.test.ts` check it.
+- **Moves to another area**: the daily job's own run, TC-93-02 (area 24), and "Mark as spam" (area 16), the files of a deleted ticket (area 18),
+  a customer's email to one (area 15) and a bounce on one (area 14).
+- **Not seen in the app**: a ticket deleted a day or more ago (TC-1135), another helpdesk's address (TC-1134), signing in on the way to a
+  deleted ticket (TC-1133, step 4), a real phone, VoiceOver, Safari and Firefox.
 
 ## 11. Done means
 
