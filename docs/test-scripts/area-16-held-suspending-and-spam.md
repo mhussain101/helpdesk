@@ -510,7 +510,7 @@ Steps:
 2. Look at "Customer" on the right
 3. Wait a few minutes and look in the inbox of Tom's address
 
-Expected: Step 1, on screen: the new ticket "Cheap kettles". Its message has the time the email came in, as it did in Held. Its last line is "Priya Shah made the ticket from a held message", with the time you clicked. The other messages from Tom are still in Held.
+Expected: Step 1, on screen: the new ticket "Cheap kettles". Its message and the line "Tom Baker created the ticket by email" have the time the email came in, as it did in Held. Its last line is "Priya Shah made the ticket from a held message", with the time you clicked. The other messages from Tom are still in Held.
 Step 2, on screen: "Tom Baker" still has the red label "Suspended".
 Step 3, email: none.
 
@@ -542,7 +542,7 @@ Preconditions: TC-1635 done
 Steps:
 1. Choose "All statuses", and open "Where is my parcel"
 
-Expected: On screen: the conversation ends with "Any news on my parcel?" and "Tom Baker replied, so status changed from Solved to Open". Status says "Open".
+Expected: On screen: the conversation ends with "Any news on my parcel?", with the time the email came in, and "Tom Baker replied, so status changed from Solved to Open", with the time you lifted the suspension. Status says "Open".
 Also in the list: "Before".
 
 ## TC-1637 — "Send again" sends the reply that wasn't emailed
@@ -988,7 +988,7 @@ Steps:
 2. Click "Make a ticket" above it
 
 Expected: Step 1, on screen: "Automatic reply · Deleted for good in 14 days", and the message "I am away until Monday." with "By email" under it.
-Step 2, on screen: the ticket "Where is my parcel" (#2), not a new one. It ends with "I am away until Monday." and "Tom Baker replied, so status changed from Pending to Open".
+Step 2, on screen: the ticket "Where is my parcel" (#2), not a new one. It ends with "I am away until Monday.", with the time the email came in, and "Tom Baker replied, so status changed from Pending to Open", with the time you clicked.
 Not there: "made the ticket from a held message".
 
 ## TC-1666 — Any other held email that you let through becomes a new ticket, and nobody gets a receipt
@@ -1001,7 +1001,7 @@ Steps:
 1. Click "Make a ticket" on the row "A note to myself"
 2. Wait a few minutes and look in the inbox of you+h2
 
-Expected: Step 1, on screen: the new ticket "A note to myself", with "by email" at the top. Its last line is "Priya Shah made the ticket from a held message".
+Expected: Step 1, on screen: the new ticket "A note to myself", with "by email" at the top. Its message has the time the email came in. Its last line is "Priya Shah made the ticket from a held message", with the time you clicked.
 Step 2, email: no "Re: A note to myself".
 
 ## TC-1667 — The 21st email from one sender in an hour is held

@@ -85,8 +85,8 @@ from and what it replaced: `docs/requirements/archive/`.
   leaves the list. While one opens: "Loading this message…".)* [§1k]
 - **A held email that is let through shows the time it came in**, however it is let through: on its message, and, for a new
   ticket, after "created" and in "Tom Baker created the ticket by email". An answer stands in its ticket's conversation
-  at that time. What was done when it was let through keeps its own time: "Priya Shah made the ticket from a held
-  message", a change of status, and the ticket's place in the inbox. *(Owner, 31 Dec 2026, #427. A web form request is
+  at that time. Every other line has the time it was let through ("Priya Shah made the ticket from a held message", a
+  change of status, "sent this in reply to", CCs), and so does the ticket's place in the inbox. *(Owner, 31 Dec 2026, #427. A web form request is
   as before: its ticket has the time it was let through or confirmed.)*
 - **Held automatically**: automatic replies (out-of-office), delivery-failure notices, anything from the workspace's own
   addresses, email from a staff member's address (reason "From a staff member": creating tickets by forwarding waits

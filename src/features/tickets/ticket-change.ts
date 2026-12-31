@@ -49,7 +49,7 @@ export type HistoryLine = Line & { id: string; at: Date };
 
 /** A change that has been made: what goes with it is written at its time. */
 export type MadeChange<L extends ChangeLine = ChangeLine> = {
-  /** The ticket's updated time, for a message written with the change. */
+  /** The ticket's updated time, for a message written with the change; or, for justMade with a cameAt, that time. */
   time: SQL;
   /** Writes these history lines, in this order, at that time. */
   line: (...lines: L[]) => Promise<void>;

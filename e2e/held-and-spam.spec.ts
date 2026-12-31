@@ -713,10 +713,12 @@ test("automatic replies, failure notices, staff mail and a loop are held, and on
   await expect(message.getByText("Automatic reply · Deleted for good in 14 days")).toBeVisible();
   await expect(message.getByText("I am away until Monday.")).toBeVisible();
   await expect(message.getByText("By email", { exact: true })).toBeVisible();
+  const cameIn = await message.getByText(/^Held · /).locator("time").getAttribute("datetime");
   await message.getByRole("button", { name: "Make a ticket" }).click();
   await expect(title(page)).toHaveText("Where is my parcel");
   await expect(lines(page)).toHaveCount(6);
   await expect(lines(page).nth(4)).toContainText("I am away until Monday.");
+  await expect(lines(page).nth(4).locator("time")).toHaveAttribute("datetime", cameIn!);
   await expect(lines(page).nth(5)).toContainText("Tom Baker replied, so status changed from Pending to Open");
 
   // Priya's own becomes a ticket of its own, which says who made it.
