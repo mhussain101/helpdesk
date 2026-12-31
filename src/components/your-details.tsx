@@ -3,13 +3,14 @@
 // name, surname and phone with onboarding's fields, rules and errors, and
 // to switch on the emails about tickets (#154). The email isn't editable here. One sheet for
 // the whole frame, so it stays open whichever of the rail and the bottom bar is on screen.
-import { createContext, useActionState, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, startTransition, useActionState, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { saveDetailsAction, type DetailsState, type DetailsValues } from "@/features/your-details/actions";
 import { PhoneField, type PhoneCountry } from "./phone-field";
 import { closeSheetOf, SideSheet } from "./side-sheet";
 import { Switch } from "./switch";
 import { Field } from "./fields";
 import { Button, SubmitButton } from "./ui";
+import { useChangedFields } from "./use-changed-fields";
 
 /** Opens the sheet; when it shuts, focus goes back to `returnTo` (the avatar or More), as the menu's own items do. */
 const OpenDetails = createContext<(returnTo: HTMLElement | null) => void>(() => {});
@@ -54,6 +55,7 @@ function DetailsForm({ details, countries }: { details: DetailsValues; countries
     fieldErrors: {},
     saved: false,
   } satisfies DetailsState);
+  const { changed, onChange } = useChangedFields(state);
   const [ticketEmails, setTicketEmails] = useState(details.ticketEmails);
   const form = useRef<HTMLFormElement>(null);
 
@@ -64,8 +66,15 @@ function DetailsForm({ details, countries }: { details: DetailsValues; countries
     else form.current.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [state]);
 
+  // Submitting through startTransition, not the form's own action, which puts the switch and the country back after a refusal.
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    startTransition(() => formAction(data));
+  }
+
   return (
-    <form ref={form} action={formAction} noValidate className="flex min-h-0 flex-1 flex-col">
+    <form ref={form} action={formAction} onSubmit={submit} onChange={onChange} noValidate className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-1 flex-col gap-4.5 overflow-y-auto px-6 py-5">
         <Field
           label="First name"
@@ -73,7 +82,7 @@ function DetailsForm({ details, countries }: { details: DetailsValues; countries
           autoComplete="given-name"
           required
           defaultValue={state.values.firstName}
-          error={state.fieldErrors.firstName}
+          error={changed("firstName") ? undefined : state.fieldErrors.firstName}
         />
         <Field
           label="Surname"
@@ -81,14 +90,14 @@ function DetailsForm({ details, countries }: { details: DetailsValues; countries
           autoComplete="family-name"
           required
           defaultValue={state.values.surname}
-          error={state.fieldErrors.surname}
+          error={changed("surname") ? undefined : state.fieldErrors.surname}
         />
         <PhoneField
           optional
           countries={countries}
           country={state.values.country}
           number={state.values.number}
-          error={state.fieldErrors.number}
+          error={changed("number") || changed("country") ? undefined : state.fieldErrors.number}
         />
         <Switch label="Email me about new tickets and customer replies" name="ticketEmails" checked={ticketEmails} onChange={setTicketEmails} />
       </div>
