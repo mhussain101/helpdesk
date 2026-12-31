@@ -5,12 +5,13 @@
 // selected in the list.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { addCustomerAction, type NewCustomerState } from "@/features/customers/actions";
 import { PhoneField, type PhoneCountry } from "./phone-field";
 import { closeSheetOf, SideSheet } from "./side-sheet";
 import { Field } from "./fields";
 import { Button, linkClass, SubmitButton } from "./ui";
+import { useChangedFields } from "./use-changed-fields";
 
 export function NewCustomer({ countries, country }: { countries: PhoneCountry[]; country: string }) {
   const [open, setOpen] = useState(false);
@@ -42,6 +43,7 @@ function NewCustomerForm({ countries, country }: { countries: PhoneCountry[]; co
     values: { email: "", name: "", country, number: "" },
     fieldErrors: {},
   } satisfies NewCustomerState);
+  const { changed, onChange } = useChangedFields(state);
   const form = useRef<HTMLFormElement>(null);
   const router = useRouter();
 
@@ -53,6 +55,13 @@ function NewCustomerForm({ countries, country }: { countries: PhoneCountry[]; co
       router.push(`/customers/${state.added}`);
     } else form.current.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [state, router]);
+
+  // Submitting through startTransition, not the form's own action, so nothing typed is cleared on a refusal, nor the country.
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    startTransition(() => formAction(data));
+  }
 
   const emailError =
     state.sameEmail && state.fieldErrors.email ? (
@@ -67,7 +76,7 @@ function NewCustomerForm({ countries, country }: { countries: PhoneCountry[]; co
     );
 
   return (
-    <form ref={form} action={formAction} noValidate className="flex min-h-0 flex-1 flex-col">
+    <form ref={form} action={formAction} onSubmit={submit} onChange={onChange} noValidate className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-1 flex-col gap-4.5 overflow-y-auto px-6 py-5">
         <Field
           label="Email"
@@ -78,7 +87,7 @@ function NewCustomerForm({ countries, country }: { countries: PhoneCountry[]; co
           autoComplete="off"
           required
           defaultValue={state.values.email}
-          error={emailError}
+          error={changed("email") ? undefined : emailError}
         />
         <Field
           label="Name"
@@ -87,7 +96,7 @@ function NewCustomerForm({ countries, country }: { countries: PhoneCountry[]; co
           autoComplete="off"
           required
           defaultValue={state.values.name}
-          error={state.fieldErrors.name}
+          error={changed("name") ? undefined : state.fieldErrors.name}
         />
         <PhoneField
           label="Phone"
@@ -96,7 +105,7 @@ function NewCustomerForm({ countries, country }: { countries: PhoneCountry[]; co
           countries={countries}
           country={state.values.country}
           number={state.values.number}
-          error={state.fieldErrors.number}
+          error={changed("number") || changed("country") ? undefined : state.fieldErrors.number}
         />
       </div>
       {/* On a phone: Add customer full width, Cancel under it. */}

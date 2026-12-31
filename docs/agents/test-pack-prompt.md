@@ -241,7 +241,7 @@ areas written so far have between 34 and 96 rows each.
 | 5 | Forgot password (**written, automated**) | #10 | 11 |
 | 6 | Forgot your subdomain (**written, automated**) | #79 | 20 |
 | 7 | App frame, avatar menu and Your details (**written, automated** except 4 rows that wait for #377) | #80 #81 | 25 |
-| 8 | Customers (**written, automated** except 5 rows that wait for #370 and #385) | #82 #83 #85 #88 | 53 |
+| 8 | Customers (**written, automated** except 1 row that waits for #385) | #82 #83 #85 #88 | 53 |
 | 9 | Tickets: create, change, reply, note (**written, automated**) | #84 #86 #87 #311 | 50 |
 | 10 | Inbox, search and the sample ticket (**written, automated**) | #89 #90 #91 | 48 |
 | 11 | Deleting and restoring tickets (**written, automated**) | #92 #93 | 24 |
@@ -345,13 +345,13 @@ Area 7 (seen in the app on 31 Dec 2026, on `main` at 8303c5e):
 
 Area 8 (seen in the app on 31 Dec 2026, on the batch of that day at 80ee74e):
 
-- **Bug #370, TC-809, TC-822, TC-845**: the messages on New customer, on a customer's details and under Change customer's "Customer name"
-  stay until the button is pressed again. The rule says they "clear when fixed" (`product.md`, D103).
-- **Bug #370, TC-810**: after a refused "Add customer", the country chosen for the phone goes back to the one you are in. A customer's
-  details keep it.
+- **Fixed in #370, TC-809, TC-822, TC-845**: the messages on New customer, on a customer's details and under Change customer's "Customer name"
+  stayed until the button was pressed again. The rule says they "clear when fixed" (`product.md`, D103).
+- **Fixed in #370, TC-810**: after a refused "Add customer", the country chosen for the phone went back to the one you are in. The web form's
+  "One more thing" (area 13) and the page that "Ask for details" emails (area 19) did the same, and keep it now too (TC-146-01, TC-202-01).
 - **Bug #385, TC-863**: under 1280 px, what you open from the "Customer" panel (their page, another ticket) can't be clicked until Escape or a reload,
   as the panel stays open behind it. Back shows the panel again.
-- **Automated (#369)**: 50 rows have a browser test, 8 are by hand only, and 5 wait for #370 and #385, in the sheet only.
+- **Automated (#369, #370)**: 54 rows have a browser test, 8 are by hand only, and TC-863 waits for #385, in the sheet only.
 - **Questions for the owner** (no rule says): on a customer's page, saving with Enter moves the cursor to the top of the page; "Changes saved" stays while
   new changes are typed; a customer's email has no maximum length; the open customer isn't scrolled into view in a long list.
 - **Moves to another area**: suspending (area 16), "Ask for details" (area 19), CCs and the ticked "Keep … copied in as a CC" (area 17), the

@@ -1,6 +1,6 @@
 "use client";
 // The form of "Your details" (#202, docs/DESIGN.md "What customers see in 3b"): only what is missing, and nothing saved.
-import { useActionState, useEffect, useRef } from "react";
+import { startTransition, useActionState, useEffect, useRef, type FormEvent } from "react";
 import { Field } from "@/components/fields";
 import { PhoneField, type PhoneCountry } from "@/components/phone-field";
 import { SubmitButton } from "@/components/ui";
@@ -16,8 +16,15 @@ export function DetailsForm({ token, asksName, countries, country }: { token: st
   // A refused save puts focus on the first bad field.
   useEffect(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), [state]);
 
+  // Submitting through startTransition, not the form's own action, so nothing typed is cleared on a refusal, nor the country.
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    startTransition(() => formAction(data));
+  }
+
   return (
-    <form ref={form} action={formAction} className="mt-5 flex flex-col gap-5" noValidate>
+    <form ref={form} action={formAction} onSubmit={submit} className="mt-5 flex flex-col gap-5" noValidate>
       {/* Not bound to the action: a bound one never finishes drawing the page after a press before its script has loaded. */}
       <input type="hidden" name="token" value={token} />
       {asksName && <Field label="Your name" name="name" autoComplete="name" required defaultValue={state.values.name} error={state.fieldErrors.name} />}

@@ -5,7 +5,7 @@ import { chmodSync } from "node:fs";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import { EMAIL_DIR } from "../src/lib/mailer";
 import {
-  addCustomer, colours, customersList, darkColours, expectBusy, expectCountryShown, expectFieldMessage, expectFits, expectNoLightBox, expectOneFocusOutline, linkFor, longCustomerName, openHere, openNewCustomer, otherBrowser, signOutFromInbox, signUp, site, tabTo, verify,
+  addCustomer, colours, customersList, darkColours, expectBusy, expectCountryShown, expectFieldMessage, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, linkFor, longCustomerName, openHere, openNewCustomer, otherBrowser, signOutFromInbox, signUp, site, tabTo, verify,
 } from "./helpers";
 
 const newCustomerSheet = (page: Page) => page.getByRole("dialog", { name: "New customer" });
@@ -93,7 +93,8 @@ test("Customers starts with the sample customer, and leaving New customer saves 
   await expectCountryShown(sheet, "FR", "+33");
 });
 
-test("New customer refuses each bad field under itself, with the cursor in the first", { tag: ["@TC-804", "@TC-805", "@TC-806", "@TC-807", "@TC-808"] }, async ({ page }) => {
+test("New customer refuses each bad field under itself, with the cursor in the first", { tag: ["@TC-804", "@TC-805", "@TC-806", "@TC-807", "@TC-808", "@TC-809", "@TC-810"] }, async ({ page }) => {
+  test.setTimeout(60_000);
   await startCustomers(page);
   const { sheet, email, name, number, add } = await openNewCustomer(page);
   /** These fields have these messages, and no other has one. The cursor is in the first. */
@@ -135,9 +136,48 @@ test("New customer refuses each bad field under itself, with the cursor in the f
   await expect(name).toHaveValue("Priya Shah");
   await expect(number).toHaveValue("12345");
 
+  // A field's message goes with the first letter typed in it, and the others stay.
+  await email.fill("");
+  await name.fill("");
+  await add.click();
+  await expectOnly([email, "Enter a valid email address"], [name, "Enter a name"], [number, "Enter a valid phone number"]);
+  await name.pressSequentially("P");
+  await expectNoMessage(name, "Enter a name");
+  await expectFieldMessage(email, "Enter a valid email address");
+  await expectFieldMessage(number, "Enter a valid phone number");
+  await number.pressSequentially("6");
+  await expectNoMessage(number, "Enter a valid phone number");
+  await expectFieldMessage(email, "Enter a valid email address");
+  await email.pressSequentially("p");
+  await expectNoMessage(email, "Enter a valid email address");
+  // Choosing another country changes the phone too.
+  await add.click();
+  await expectOnly([email, "Enter a valid email address"], [number, "Enter a valid phone number"]);
+  await sheet.getByLabel("Country").selectOption("FR");
+  await expectNoMessage(number, "Enter a valid phone number");
+  await expectFieldMessage(email, "Enter a valid email address");
+
   // None of it was saved.
   await page.reload();
   await expect(customersList(page).getByRole("listitem")).toHaveText([/^Sample customer/]);
+
+  // The country chosen stays after a refusal, so the right number is then saved with it.
+  await openNewCustomer(page);
+  await expectCountryShown(sheet, "GB", "+44");
+  await sheet.getByLabel("Country").selectOption("DE");
+  await number.fill("030 1234567");
+  await add.click();
+  await expectOnly([email, "Enter a valid email address"], [name, "Enter a name"]);
+  await expectCountryShown(sheet, "DE", "+49");
+  await expect(sheet.getByLabel("Country")).toHaveValue("DE");
+  await expect(number).toHaveValue("030 1234567");
+  await email.fill("priya@example.com");
+  await name.fill("Priya Shah");
+  await add.click();
+  await expect(title(page)).toHaveText("Priya Shah");
+  const priya = page.getByRole("region", { name: "Priya Shah", exact: true });
+  await expectCountryShown(priya, "DE", "+49");
+  await expect(priya.getByLabel("Number")).toHaveValue("030 1234567");
 });
 
 test("a customer is added once, another with the same email is refused, and the list is in order of name", { tag: ["@TC-811", "@TC-812", "@TC-813", "@TC-814", "@TC-815", "@TC-816", "@TC-817"] }, async ({ page }) => {
@@ -214,7 +254,7 @@ test("a customer is added once, another with the same email is refused, and the 
   await expectSelected(list.getByRole("link", { name: /^aaron cole/ }));
 });
 
-test("a customer's page shows who they are, refuses bad details and saves good ones", { tag: ["@TC-818", "@TC-819", "@TC-820", "@TC-821", "@TC-823", "@TC-824", "@TC-825"] }, async ({ page }) => {
+test("a customer's page shows who they are, refuses bad details and saves good ones", { tag: ["@TC-818", "@TC-819", "@TC-820", "@TC-821", "@TC-822", "@TC-823", "@TC-824", "@TC-825"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startCustomers(page);
   await addCustomer(page, "sam@example.com", "Sam Lee");
@@ -277,6 +317,32 @@ test("a customer's page shows who they are, refuses bad details and saves good o
   await expect(title(page)).toHaveText("Sam Lee");
   await list.getByRole("link", { name: /^Priya Shah/ }).click();
   await expect(title(page)).toHaveText("Priya Shah");
+  await page.reload();
+
+  // A field's message goes with the first letter typed in it, or another country for the phone, and the others stay.
+  await expect(name).toHaveValue("Priya Shah");
+  await name.fill("");
+  await email.fill("priya-at-example.com");
+  await number.fill("12345");
+  await save.click();
+  await expectFieldMessage(name, "Enter a name");
+  await name.pressSequentially("P");
+  await expectNoMessage(name, "Enter a name");
+  await expectFieldMessage(email, "Enter a valid email address");
+  await expectFieldMessage(number, "Enter a valid phone number");
+  await country.selectOption("DE");
+  await expectNoMessage(number, "Enter a valid phone number");
+  await expectFieldMessage(email, "Enter a valid email address");
+  // So does the message with a link in it.
+  await email.fill("sam@example.com");
+  await expectNoMessage(email, "Enter a valid email address");
+  await number.fill("");
+  await save.click();
+  await expectFieldMessage(email, sameEmail);
+  await email.press("End");
+  await email.pressSequentially("x");
+  await expectNoMessage(email, sameEmail);
+  await expect(link).toHaveCount(0);
   await page.reload();
 
   // Her own email in another case is fine. The page and the list follow, and Updated moves.
@@ -791,14 +857,19 @@ test("staff ask a customer who wrote by email for their details, and the emailed
   await expect(customer.getByText("Enter a phone number")).toBeVisible();
   await expect(name).toBeFocused();
   await customer.keyboard.type("Tom Baker");
+  await customer.getByLabel("Country").selectOption("DE");
   await number.focus();
   await customer.keyboard.type("123");
   await customer.keyboard.press("Enter");
   await expect(customer.getByText("Enter a valid phone number")).toBeVisible();
   await expect(name).toHaveValue("Tom Baker");
+  await expect(number).toHaveValue("123");
   await expect(number).toBeFocused();
+  await expectCountryShown(customer, "DE", "+49");
+  await expect(customer.getByLabel("Country")).toHaveValue("DE");
+  await customer.getByLabel("Country").selectOption("GB");
   await number.fill("020 7946 0000");
-  await customer.keyboard.press("Enter");
+  await number.press("Enter");
   await expect(customer.getByRole("heading", { level: 1 })).toHaveText("Details saved");
   await expect(customer.getByText("Thanks. Smoke Test Co Support has your details.")).toBeVisible();
 

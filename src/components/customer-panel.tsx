@@ -15,6 +15,7 @@ import { knownCustomerLine, useKnownCustomer } from "./known-customer";
 import { SideSheet } from "./side-sheet";
 import { CheckboxField, Field } from "./fields";
 import { Button, ButtonLink } from "./ui";
+import { useChangedFields } from "./use-changed-fields";
 
 export type CustomerPanelProps = {
   ticketId: string;
@@ -123,6 +124,7 @@ function OtherTickets({ others }: Pick<CustomerPanelProps, "others">) {
 function ChangeCustomerForm({ ticketId, old, keepAsCc, onDone }: { ticketId: string; old: string; onDone: () => void } & Pick<CustomerPanelProps, "keepAsCc">) {
   const [email, setEmail] = useState("");
   const [errors, setErrors] = useState<CustomerErrors>({});
+  const { changed, onChange } = useChangedFields(errors);
   const [keeps, setKeeps] = useState(true);
   const [saving, startSaving] = useTransition();
   const known = useKnownCustomer(email);
@@ -156,7 +158,7 @@ function ChangeCustomerForm({ ticketId, old, keepAsCc, onDone }: { ticketId: str
   };
 
   return (
-    <form ref={form} onSubmit={save} onKeyDown={cancelOnEscape} noValidate className="flex flex-col gap-4.5">
+    <form ref={form} onSubmit={save} onChange={onChange} onKeyDown={cancelOnEscape} noValidate className="flex flex-col gap-4.5">
       <h3 className="text-base font-semibold text-ink">Change customer</h3>
       <Field
         label="Customer email"
@@ -169,8 +171,7 @@ function ChangeCustomerForm({ ticketId, old, keepAsCc, onDone }: { ticketId: str
         onChange={(event) => setEmail(event.currentTarget.value)}
         hint={knownCustomerLine(known, "New customer: they're added when you change the customer.")}
         live
-        // Once the email typed since is looked up, its answer replaces an earlier refusal.
-        error={known === undefined ? errors.email : undefined}
+        error={changed(fields.email) ? undefined : errors.email}
       />
       {(known === null || (known === undefined && errors.name)) && (
         <Field
@@ -178,7 +179,7 @@ function ChangeCustomerForm({ ticketId, old, keepAsCc, onDone }: { ticketId: str
           name={fields.name}
           autoComplete="off"
           required
-          error={errors.name}
+          error={changed(fields.name) ? undefined : errors.name}
         />
       )}
       {offersCc && (

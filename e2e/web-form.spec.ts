@@ -5,7 +5,7 @@ import { chmodSync } from "node:fs";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import { EMAIL_DIR } from "../src/lib/mailer";
 import {
-  anotherOwner, colours, darkColours, expectCountryShown, expectFits, expectNoLightBox, expectOneFocusOutline, linkFor, otherBrowser, sampleSubject, shown,
+  anotherOwner, colours, darkColours, expectBusy, expectCountryShown, expectFits, expectNoLightBox, expectOneFocusOutline, linkFor, otherBrowser, sampleSubject, shown,
   signIn, signOutFromInbox, signUp, site, tabTo, verify,
 } from "./helpers";
 
@@ -372,9 +372,13 @@ test("a customer who confirms a request is asked once for a phone number, which 
   const error = customer.getByText("Enter a valid phone number");
   await save.click();
   await expect(error).toBeVisible();
+  await customer.getByLabel("Country").selectOption("DE");
   await number.fill("123");
-  await save.click();
+  // Waits for the answer: the message is there already, and the country went back only with the answer.
+  await expectBusy(customer, new URL(customer.url()).pathname, () => save.click(), "Saving");
   await expect(number).toHaveValue("123");
+  await expectCountryShown(customer, "DE", "+49");
+  await expect(customer.getByLabel("Country")).toHaveValue("DE");
   await expect(error).toBeVisible();
 
   // The same when pressed before the page's scripts have loaded, as on a slow phone: the browser posts the form itself.
@@ -389,6 +393,7 @@ test("a customer who confirms a request is asked once for a phone number, which 
   await customer.goto(link);
 
   // A good one is saved, and the page never asks again nor shows it.
+  await customer.getByLabel("Country").selectOption("GB");
   await number.fill("020 7946 0000");
   await save.click();
   await expect(customer.getByRole("status").getByText("Thanks, we've saved your number.")).toBeVisible();
