@@ -53,6 +53,19 @@ it("takes the review's verdict only from the automation itself, and the newest",
   expect(await verdict([status("success", bot, "full suite")])).toBe("none");
 });
 
+it("knows a run by the commit it is on, or by how its name ends", async () => {
+  const running = (run: object) =>
+    answering({ "GET actions/workflows/claude-code-review.yml/runs": { workflow_runs: [{ status: "in_progress", head_sha: "main", display_title: "A title", ...run }] } })
+      .github.isRunning("claude-code-review.yml", "PR 43", "abc");
+  expect(await running({})).toBe(false);
+  expect(await running({ head_sha: "abc" })).toBe(true);
+  expect(await running({ display_title: "Claude Code Review of PR 43" })).toBe(true);
+  expect(await running({ display_title: "Claude Code Review of PR 431" })).toBe(false);
+  expect(await running({ head_sha: "abc", status: "completed" })).toBe(false);
+  // Waits for a person's approval, which nobody gives on a PR the automation opened.
+  expect(await running({ head_sha: "abc", status: "action_required" })).toBe(false);
+});
+
 it("assigns a PR to someone", async () => {
   const { github, asked } = answering({ "POST issues/7/assignees": {} });
   await github.assign(7, "owner");
@@ -195,6 +208,11 @@ describe("the workflows", () => {
     const checkouts = job.split("actions/checkout@").slice(1);
     expect(checkouts).toHaveLength(1);
     expect(checkouts[0]).toMatch(/^v\d+\s+with:\s+ref: \$\{\{ needs\.claude-review\.outputs\.base \}\}/);
+  });
+
+  it("let the batch record a verdict, and name a review after its PR", () => {
+    expect(code("batch.yml")).toMatch(/^ {6}statuses: write/m);
+    expect(code("claude-code-review.yml")).toMatch(/^run-name: .* PR \$\{\{ github\.event\.pull_request\.number \|\| inputs\.pr \}\}$/m);
   });
 
   it("have the names that wake the batch", () => {

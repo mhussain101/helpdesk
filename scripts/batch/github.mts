@@ -65,8 +65,8 @@ export interface GitHub {
   /** The logs of the run's failed jobs, "checks" aside. */
   failedLogs(run: number): Promise<string[]>;
   dispatch(workflow: string, inputs?: Record<string, string>, ref?: string): Promise<void>;
-  /** Whether a run of this workflow whose name has `name` in it is waiting or going. */
-  isRunning(workflow: string, name: string): Promise<boolean>;
+  /** Whether a run of this workflow is waiting or going whose name ends with `name`, or that is on the commit `sha`. */
+  isRunning(workflow: string, name: string, sha?: string): Promise<boolean>;
   fileAt(path: string, ref: string): Promise<string>;
 }
 
@@ -287,9 +287,9 @@ export function connect(options: { repo: string; token: string; api?: string; fe
       );
     },
     dispatch: async (workflow, inputs = {}, ref = "main") => void (await call("POST", `actions/workflows/${workflow}/dispatches`, { ref, inputs }, SAFE_TO_START_TWICE.includes(workflow))),
-    isRunning: async (workflow, name) =>
-      ((await call("GET", `actions/workflows/${workflow}/runs?per_page=30`)).workflow_runs as Json[]).some(
-        (run) => run.status !== "completed" && run.display_title.includes(name),
+    isRunning: async (workflow, name, sha) =>
+      ((await call("GET", `actions/workflows/${workflow}/runs?per_page=100`)).workflow_runs as Json[]).some(
+        (run) => !["completed", "action_required"].includes(run.status) && (run.display_title.endsWith(name) || run.head_sha === sha),
       ),
     async fileAt(path, ref) {
       const response = await send("GET", `repos/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`);

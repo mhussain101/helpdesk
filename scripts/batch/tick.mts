@@ -141,11 +141,12 @@ async function lookAt(context: Context, batch: Pull, found: Pull): Promise<boole
     pull.labels.includes(other) ? [other] : [],
   );
 
+  const review = await github.verdict(pull.sha);
+  if (review === "none" && !pull.draft) await reviewAgain(context, pull);
   const gate = mayMerge({
-    risk, revert,
+    risk, revert, review,
     draft: pull.draft,
     ci: await github.checks(pull.sha),
-    review: await github.verdict(pull.sha),
     openComments: await github.openComments(pull.number),
     conflicts: pull.conflicts,
     missedBatch: !batch.draft && !mends(pull),
@@ -168,6 +169,22 @@ async function lookAt(context: Context, batch: Pull, found: Pull): Promise<boole
   const why = reasons.length > 0 ? `\n\n${reasons.map((reason) => `- ${reason}`).join("\n")}` : "";
   await sticky(context, pull, `**${risk === "high" ? "High" : "Low"} risk.** ${next}${why}`);
   return didMerge;
+}
+
+/**
+ * Starts the review again when it ended without a verdict for the newest commit, as when a batch merged while it ran (PR 436).
+ * Once for each commit: the comment says that it did.
+ */
+async function reviewAgain({ github, log }: Context, pull: Pull): Promise<void> {
+  const done = mark(`review-${pull.sha}`);
+  if ((await github.comments(pull.number)).some((c) => c.body.includes(done))) return;
+  if (await github.isRunning("claude-code-review.yml", `PR ${pull.number}`, pull.sha)) return;
+  // It may have ended since the verdict was read.
+  if ((await github.verdict(pull.sha)) !== "none") return;
+  // Said only once it started, so that a start that failed is tried again.
+  await github.dispatch("claude-code-review.yml", { pr: String(pull.number) });
+  await github.comment(pull.number, `There is no review verdict for the newest commit (${pull.sha.slice(0, 7)}), so the review starts again.\n\n${done}`);
+  log(`PR ${pull.number}: started the review again.`);
 }
 
 type InBatch = { tickets: { pull: Pull; merged: Merged }[]; takenOut: { pull: Pull; merged: Merged }[]; closed: Pull[] };
@@ -271,13 +288,19 @@ async function mend(context: Context, batch: Pull, { tickets, closed }: InBatch,
   if (!guilty) return stop("It isn't clear which ticket is behind it.");
   const out = tickets.filter((t) => guilty.includes(t.merged)).map((t) => t.pull);
   const names = out.map((pull) => `[PR ${pull.number}](${pull.url}) (${pull.title})`).join(" and ");
-  if (!git.revert(batch.head, REVERT + name, out.map((pull) => pull.mergeCommit!))) return stop(`${names} seems to be behind it, but can't be taken out by itself.`);
+  const undone = git.revert(batch.head, REVERT + name, out.map((pull) => pull.mergeCommit!));
+  if (!undone) return stop(`${names} seems to be behind it, but can't be taken out by itself.`);
+  const numbers = out.map((pull) => `PR ${pull.number}`).join(" and ");
+  const run = `https://github.com/${context.repo}/actions/runs/${suite.id}`;
+  // GitHub merges nothing into a batch without a verdict. It goes on the commit just made here, so nothing added to the branch
+  // later, and no PR that only looks like this one, gets it. If GitHub refuses it, the PR is reviewed like any other.
+  await github.setVerdict(undone, true, `Not reviewed: it only takes out ${numbers}`, run).catch((error) => log(`Couldn't record the verdict: ${error}`));
 
   const made = await openAutomatic(
     context,
     {
-      title: `Take out ${out.map((pull) => `PR ${pull.number}`).join(" and ")}: the full suite fails`,
-      body: `Takes ${names} out of the batch, because the [full suite](https://github.com/${context.repo}/actions/runs/${suite.id}) fails. ${out.length > 1 ? "They come" : "It comes"} back in the next batch.\n\n${out.map((pull) => `<!-- takes out PR ${pull.number} -->`).join("\n")}`,
+      title: `Take out ${numbers}: the full suite fails`,
+      body: `Takes ${names} out of the batch, because the [full suite](${run}) fails. ${out.length > 1 ? "They come" : "It comes"} back in the next batch.\n\n${out.map((pull) => `<!-- takes out PR ${pull.number} -->`).join("\n")}`,
       head: REVERT + name,
       base: batch.head,
     },

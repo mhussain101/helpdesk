@@ -34,14 +34,15 @@ it("undoes tickets on a branch of their own, and brings one back", () => {
   const [first, , third] = [commit("a", "new"), commit("b", "kept"), commit("c", "third")];
   run("push", "-q", "origin", "batch/1");
   const git = gitIn(clone);
-  expect(git.revert("batch/1", "batch-revert/1", [first, third])).toBe(true);
+  const made = git.revert("batch/1", "batch-revert/1", [first, third]);
   run("fetch", "-q");
+  expect(made).toBe(run("rev-parse", "origin/batch-revert/1"));
   expect(onOrigin("batch-revert/1", "a")).toBe("old");
   expect(onOrigin("batch-revert/1", "b")).toBe("kept");
   expect(() => onOrigin("batch-revert/1", "c")).toThrow();
   expect(onOrigin("batch/1", "a")).toBe("new");
 
-  expect(git.again("batch-revert/1", "again/1", first)).toBe(true);
+  expect(git.again("batch-revert/1", "again/1", first)).not.toBeNull();
   run("fetch", "-q");
   expect(onOrigin("again/1", "a")).toBe("new");
 });
@@ -51,8 +52,8 @@ it("pushes nothing when a later ticket built on it", () => {
   commit("a", "newer");
   run("push", "-q", "origin", "batch/1");
   const git = gitIn(clone);
-  expect(git.revert("batch/1", "batch-revert/1", [first])).toBe(false);
-  expect(git.again("batch/1", "again/1", first)).toBe(false);
+  expect(git.revert("batch/1", "batch-revert/1", [first])).toBeNull();
+  expect(git.again("batch/1", "again/1", first)).toBeNull();
   expect(run("status", "--porcelain")).toBe("");
   expect(run("ls-remote", "origin", "batch-revert/1", "again/1")).toBe("");
 });
@@ -63,10 +64,10 @@ it("turns a patch into a branch, and an empty one into nothing", () => {
   writeFileSync(path.join(clone, "a"), "fixed\n");
   writeFileSync(patch, execFileSync("git", ["diff", "--binary"], { cwd: clone }));
   const git = gitIn(clone);
-  expect(git.patch("batch/1", "batch-fix/1", patch, "Fix")).toBe(true);
+  expect(git.patch("batch/1", "batch-fix/1", patch, "Fix")).not.toBeNull();
   run("fetch", "-q");
   expect(onOrigin("batch-fix/1", "a")).toBe("fixed");
   writeFileSync(patch, "");
-  expect(git.patch("batch/1", "batch-fix/2", patch, "Fix")).toBe(false);
+  expect(git.patch("batch/1", "batch-fix/2", patch, "Fix")).toBeNull();
   expect(readFileSync(path.join(clone, "a"), "utf8")).toBe("old");
 });

@@ -11,7 +11,8 @@ while that version was already live.
 - **GitHub requires `checks`.** Two rulesets, "main" and "batch branches", take changes only through a PR whose `checks` passed.
   Nobody can bypass them, the owner included. `main` takes merge commits only and its PR must be up to date; a batch takes squash
   merges only. CI's `hold` and `release` jobs and the `batch-closed` label are gone. (The owner brought the label back on 31 Dec 2026,
-  as the sign that a batch has closed: the batch automation puts it on.)
+  as the sign that a batch has closed: the batch automation puts it on.) "batch branches" requires the `review verdict` too (#438,
+  [ADR 0013](0013-risk-levels-and-batches-that-run-themselves.md)).
 - **A skipped `checks` never counts.** GitHub treats a skipped check as passed, and drafts skip CI. So on a draft the check has
   another name, and on a cancelled run it fails instead of being skipped.
 - **A suite the batch automation starts says its result as a commit status too**, also called `checks`. GitHub counts no check from
@@ -47,7 +48,7 @@ Anyone can open an issue, comment, or open a PR from their own copy (a fork).
 | CI | No secret. One job writes a commit status | Run it from a fork, once the owner approves that run. GitHub makes a fork's token read-only |
 | Claude Code (`@claude`) | `CLAUDE_CODE_OAUTH_TOKEN` | Nothing: only the owner starts it, and an issue counts only if the owner wrote it |
 | Claude Code Review | `CLAUDE_CODE_OAUTH_TOKEN`. One job writes comments and the verdict | Nothing: forks are skipped, and the reviewer is shown only what people with access and our own bots said |
-| Batch | Merges, branches, PRs, issues, starting workflows | Nothing from a fork: its runs are skipped. It never runs a PR's own code. An unresolved comment, or a review asking for changes, holds up a low-risk merge |
+| Batch | Merges, branches, PRs, issues, the review verdict, starting workflows | Nothing from a fork: its runs are skipped. It never runs a PR's own code. An unresolved comment, or a review asking for changes, holds up a low-risk merge |
 | PR changed | No secret, and its token can do nothing | Run it from a fork, once the owner approves that run. It only starts Batch, which GitHub no longer lets a PR start itself (`pull_request_target` is blocked on public repositories) |
 | Batch fix | `CLAUDE_CODE_OAUTH_TOKEN`. One job writes branches and PRs | Nothing: started by hand or by Batch |
 | Neon preview cleanup | `NEON_API_KEY` | Cause a run by closing a fork's PR. GitHub gives it no secret, so it fails |
