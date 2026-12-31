@@ -23,7 +23,7 @@ Steps:
    and the subject `Where is my parcel`. Click "Send my request" in the email.
 2. Click "No thanks".
 3. Open the same link again. Click "Save number" with the number empty.
-4. Choose Germany (+49), type `123` and click "Save number".
+4. Choose Germany (+49). Click "Save number", type `123` and look under the field. Click "Save number".
 5. Choose United Kingdom (+44), type `020 7946 0000` instead and click "Save number".
 6. Open the same link again.
 7. Sign in, open the ticket "Where is my parcel" and look at the Customer panel. Click "Open customer".
@@ -31,8 +31,9 @@ Steps:
 Expected: Step 1 shows "Request sent" and, in a second card, "One more thing" with "Phone number", "Optional", a country
 with its flag and code, an empty number, "In case our emails don't reach you, we'll call or message you instead.", "Save
 number" and "No thanks". Step 2: the card goes away and "Request sent" stays. Step 3: the card is back; an empty number
-shows "Enter a valid phone number" under the field. Step 4 shows the same error, and the German flag, "+49" and `123` are still there. Step 5: "Thanks,
-we've saved your number." takes the card's place. Step 6 shows "Request sent" with no second card, and the number is
+shows "Enter a valid phone number" under the field, with the cursor in it. Step 4: the error and its red outline go when
+Germany is chosen, and again when `123` is typed; each click brings them back. The German flag, "+49" and `123` are still
+there. Step 5: "Thanks, we've saved your number." takes the card's place. Step 6 shows "Request sent" with no second card, and the number is
 nowhere on the page. Step 7: the panel shows "+44 20 7946 0000"; the customer's page has United Kingdom's flag, "+44" and
 "020 7946 0000".
 

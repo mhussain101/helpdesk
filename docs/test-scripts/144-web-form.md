@@ -32,7 +32,8 @@ Steps:
 
 Expected: Step 1 opens "Contact qa-r{N}-tc14401", and the tab says the same. Step 2 shows "Enter your first name", "Enter
 your surname", "Enter a valid email address", "Enter a subject", "Enter a message" and "Tick the box to show you're not a
-robot", each under its field, with the cursor in First name. Step 3: everything typed is still there after the reload. Step 4: the new tab's fields are empty.
+robot", each under its field, with the cursor in First name. Step 3: the message of each field you type in goes, with its
+red outline, and the others stay. Everything typed is still there after the reload. Step 4: the new tab's fields are empty.
 Step 5 shows "Check your email to send your request" and "We sent a link to <the customer's address>. Your request is
 sent when you open it. The link works for 7 days."; one email arrives, "Confirm your request to qa-r{N}-tc14401 Support",
 from the business. Step 6: the form is empty. Step 7 shows "Request sent" and "Your reference is #2. We'll reply by email

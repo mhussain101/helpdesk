@@ -856,8 +856,12 @@ test("staff ask a customer who wrote by email for their details, and the emailed
   await expect(customer.getByText("Enter your name")).toBeVisible();
   await expect(customer.getByText("Enter a phone number")).toBeVisible();
   await expect(name).toBeFocused();
+  // Each message goes once its own field is changed; for the phone, its country counts.
   await customer.keyboard.type("Tom Baker");
+  await expectNoMessage(name, "Enter your name");
+  await expect(customer.getByText("Enter a phone number")).toBeVisible();
   await customer.getByLabel("Country").selectOption("DE");
+  await expectNoMessage(number, "Enter a phone number");
   await number.focus();
   await customer.keyboard.type("123");
   await customer.keyboard.press("Enter");
@@ -867,8 +871,9 @@ test("staff ask a customer who wrote by email for their details, and the emailed
   await expect(number).toBeFocused();
   await expectCountryShown(customer, "DE", "+49");
   await expect(customer.getByLabel("Country")).toHaveValue("DE");
-  await customer.getByLabel("Country").selectOption("GB");
   await number.fill("020 7946 0000");
+  await expectNoMessage(number, "Enter a valid phone number");
+  await customer.getByLabel("Country").selectOption("GB");
   await number.press("Enter");
   await expect(customer.getByRole("heading", { level: 1 })).toHaveText("Details saved");
   await expect(customer.getByText("Thanks. Smoke Test Co Support has your details.")).toBeVisible();
