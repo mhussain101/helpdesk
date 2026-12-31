@@ -1227,7 +1227,7 @@ test("an owner sees who is asking beside a ticket, and their other tickets", { t
 
 test("what opens from the Customer panel of a narrower window can be used, and Back shows the ticket without the panel", { tag: "@TC-863" }, async ({ page }) => {
   test.setTimeout(60_000);
-  const { title } = await startSamsTickets(page, ["Refund for order 1042", "Change my address"]);
+  const { title, pane } = await startSamsTickets(page, ["Refund for order 1042", "Change my address"]);
   const customerButton = page.getByRole("button", { name: /^Customer/ });
   const sheet = page.getByRole("dialog", { name: "Customer", exact: true });
   const customerName = page.getByRole("region", { name: "Details" }).getByLabel("Name");
@@ -1260,6 +1260,11 @@ test("what opens from the Customer panel of a narrower window can be used, and B
     await expect(customerName).toBeFocused();
     await backToTicket();
   }
+
+  // Wide again, the pane is back beside the ticket, and no panel over it.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(pane.getByRole("heading", { name: "Sam Lee" })).toBeVisible();
+  await expect(sheet).toHaveCount(0);
 });
 
 test("Change customer asks for an email, then a new customer's name, and changes nothing when left", { tag: ["@TC-839", "@TC-840", "@TC-841", "@TC-842", "@TC-843", "@TC-844", "@TC-845"] }, async ({ page }) => {
