@@ -6,7 +6,7 @@ date it was made. It also holds the subdomains left in the last 90 days, and how
 from each internet address, with the address scrambled. It holds nobody's name, email or readable internet address. Unfinished
 sign-ups, verified staff emails and the other counts are in each data region's database (219). Nothing changes on screen, so the click-throughs of
 earlier tickets cover it: signing up and in (0, 078, 215, 216), a customer's pages (141, 144), an email coming in (148),
-changing the subdomain (152) and the reminder (079).
+changing the subdomain (152) and the reminder (area 6).
 
 On Vercel it is a Neon project of its own, `helpdesk-main`, reached with `DATABASE_URL`; Frankfurt is reached with
 `EU_DATABASE_URL`. A deployment without either, or with both on one server, stops while building. Locally it is the folder
