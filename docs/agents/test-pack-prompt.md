@@ -247,7 +247,7 @@ areas written so far have between 34 and 96 rows each.
 | 11 | Deleting and restoring tickets (**written, automated**) | #92 #93 | 24 |
 | 12 | Settings: workspace, change subdomain, business page (**written, automated**) | #140 #141 #152 | 54 |
 | 13 | Web form | #144 #145 #146 | 39 |
-| 14 | Emails out: replies, limits, delivery marks, staff emails | #142 #143 #151 #153 #154 #250 | 75 |
+| 14 | Emails out: replies, limits, delivery marks, staff emails (**written, automated** except 1 row, TC-1482, that waits for #420) | #142 #143 #151 #153 #154 #250 | 75 |
 | 15 | Emails in: new tickets and replies (**written, automated**) | #148 #149 | 25 |
 | 16 | Held list, suspending and spam | #147 #150 #185 #186 #187 | 67 |
 | 17 | CCs | #192 #193 #194 | 33 |
@@ -423,6 +423,21 @@ Area 12 (seen in the app on 31 Dec 2026, on a build of the batch of 30 December,
 - **Not seen in the app**: the page for an address with no helpdesk, the refusal of a third change, "Taken" in "Change subdomain", a
   60-character name or HTML on the business's page, and email to the old address, all of which have a browser test; a preview, a real
   phone, VoiceOver, a password manager, Safari and Firefox.
+
+Area 14 (seen in the app on 31 Dec 2026, on a build of the second batch of that day at 84c4755):
+
+- **Bug, TC-1482 (#420)**: signed out while a ticket is open, a person who signs in again sees the empty "Sign in" form a second time, with no
+  message, though they are signed in. A second try or a reload opens the ticket. TC-427 and TC-1477 don't show it: they open the link in a window
+  that didn't have the ticket open.
+- **Fixed in #402, TC-1426**: a refused sender name's message stayed while the name was changed.
+- **Automated (#407)**: 70 rows have a browser test, in `e2e/sending-email.spec.ts`, `e2e/receiving-email.spec.ts` and `e2e/settings.spec.ts`, and
+  11 are by hand only.
+- **Nothing for the owner to do, TC-1441 to TC-1453**: a reply that can't be sent, and the 100 a day. Only a browser test can stop the mail
+  service or send 100 replies, so those rows say "Browser test only".
+- **Moves to another area**: support addresses in Settings, Email (area 20), the web form's emails and their limits (area 13), and the switch in
+  "Your details" as a control (area 7).
+- **Not seen in the app**: the 100 a day, a refused sender name, a corrected address and an address too long for one line, all of which have a
+  browser test; real mail apps, a real phone, VoiceOver, a real bounce and Amazon.
 
 Area 15 (seen in the app on 31 Dec 2026, on a build of the batch `batch/2026-12-31-2` at 84c4755):
 
