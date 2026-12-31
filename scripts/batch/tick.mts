@@ -24,7 +24,7 @@ const LABELS: Record<Risk, string> = { high: "risk: high", low: "risk: low" };
 const CLOSED = "batch-closed";
 /** On a ticket's issue: free to build, and then merged into the open batch. */
 const READY = "ready-for-agent";
-const IN_BATCH = "merged-into-batch";
+const MERGED = "merged-into-batch";
 /** "2026-12-29-2", from "batch/2026-12-29-2". */
 const nameOf = (batch: Pull) => batch.head.slice("batch/".length);
 const mends = (pull: Pull) => pull.automatic && (pull.head.startsWith(FIX) || pull.head.startsWith(REVERT));
@@ -61,7 +61,7 @@ async function runBatch(context: Context, batch: Pull): Promise<void> {
   const merged = await mergedInto(context, batch);
   await fillIn(context, batch, merged);
   // Not worth stopping the batch for: the next run tries again.
-  await labelIssues(context, merged).catch((error) => log(`Couldn't label the batch's issues: ${error}`));
+  await labelIssues(context, merged).catch((error) => log(`Couldn't read the issues to label: ${error}`));
 
   if (batch.draft) {
     const because = closesBecause(merged.tickets.map(({ pull }) => pull.mergedAt!), context.now);
@@ -201,14 +201,15 @@ async function fillIn({ github, log }: Context, batch: Pull, { tickets, takenOut
   else if (now !== body.replace(/\r\n/g, "\n")) await github.edit(batch.number, { body: now });
 }
 
-/** Marks the issues of the batch's tickets as merged into it, and takes the mark off those since taken out. */
-async function labelIssues({ github }: Context, { tickets, takenOut }: InBatch): Promise<void> {
-  const inBatch = new Set(tickets.flatMap((t) => ticketsOf(t.merged)));
-  const out = new Set(takenOut.flatMap((t) => ticketsOf(t.merged)));
+/** Marks the issues of the batch's tickets as merged into it, and takes the mark off any other, such as a ticket taken out. */
+async function labelIssues({ github, log }: Context, { tickets }: InBatch): Promise<void> {
+  const merged = new Set(tickets.flatMap((t) => ticketsOf(t.merged)));
   for (const { number, labels } of await github.openIssues()) {
-    const has = (label: string) => labels.includes(label);
-    if (inBatch.has(number)) await github.setLabels(number, has(IN_BATCH) ? [] : [IN_BATCH], has(READY) ? [READY] : []);
-    else if (out.has(number) && has(IN_BATCH)) await github.setLabels(number, [], [IN_BATCH]);
+    const add = merged.has(number) ? [MERGED] : [];
+    const remove = merged.has(number) ? [READY] : [MERGED];
+    await github
+      .setLabels(number, add.filter((label) => !labels.includes(label)), remove.filter((label) => labels.includes(label)))
+      .catch((error) => log(`Couldn't label issue ${number}: ${error}`));
   }
 }
 

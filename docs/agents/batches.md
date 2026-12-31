@@ -54,8 +54,8 @@ the owner's ticks. Text outside the markers is left alone. So a ticket PR needs 
 cases as `npm run -s test-scripts:pr` prints them.
 
 It also labels those tickets' issues `merged-into-batch` and takes `ready-for-agent` off them. They stay open until the batch
-merges into `main`. A ticket that is taken out loses `merged-into-batch` and doesn't get `ready-for-agent` back: it has its own
-PR in the next batch.
+merges into `main`. Any other open issue loses `merged-into-batch`. A ticket that was taken out doesn't get `ready-for-agent`
+back, as the next batch opens a PR for it, or tells the owner that it can't.
 
 ## Closing
 

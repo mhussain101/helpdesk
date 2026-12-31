@@ -19,7 +19,7 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
   const running = new Set<string>();
   /** Open issues and their labels. */
   const issues = new Map<number, string[]>();
-  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true };
+  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true, badIssue: 0 };
   let count = 0;
 
   function add(pull: Partial<State> & { head: string; base: string }): State {
@@ -57,7 +57,7 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
     },
     labelledByPerson: async (number) => at(number).raised ?? false,
     async setLabels(number, more, less) {
-      if (!world.labels) throw new Error("GitHub answered 502");
+      if (!world.labels || number === world.badIssue) throw new Error("GitHub answered 502");
       const labels = issues.get(number);
       if (labels) {
         // As GitHub does for a label that isn't there.
@@ -224,16 +224,27 @@ describe("a ticket's own labels", () => {
     });
   });
 
-  it("no longer say so once the ticket is taken out", async () => {
+  it("no longer say so once the ticket is taken out, or when the issue is open again after its batch", async () => {
     const w = setUp();
     const batch = w.openBatch({ draft: false });
-    w.issues.set(110, ["bug", "merged-into-batch"]).set(111, ["merged-into-batch"]);
+    w.issues.set(110, ["bug", "merged-into-batch"]).set(111, ["merged-into-batch"]).set(90, ["merged-into-batch"]);
     const out = w.ticket(110);
     w.mergeNow(out);
     w.mergeNow(w.ticket(111));
     w.mergeNow(w.add({ head: "batch-revert/2026-12-29", base: batch.head, automatic: true, body: `<!-- takes out PR ${out.number} -->` }));
     await w.tick();
-    expect(Object.fromEntries(w.issues)).toEqual({ 110: ["bug"], 111: ["merged-into-batch"] });
+    expect(Object.fromEntries(w.issues)).toEqual({ 110: ["bug"], 111: ["merged-into-batch"], 90: [] });
+  });
+
+  it("are put on the others when one issue's can't be", async () => {
+    const w = setUp();
+    w.openBatch();
+    w.issues.set(110, ["ready-for-agent"]).set(111, ["ready-for-agent"]);
+    w.world.badIssue = 110;
+    w.mergeNow(w.ticket(110));
+    w.mergeNow(w.ticket(111));
+    await w.tick();
+    expect(Object.fromEntries(w.issues)).toEqual({ 110: ["ready-for-agent"], 111: ["merged-into-batch"] });
   });
 
   it("don't hold the suite up when GitHub refuses them, and the next run puts them on", async () => {
