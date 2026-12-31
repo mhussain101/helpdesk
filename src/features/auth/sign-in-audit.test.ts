@@ -165,7 +165,7 @@ describe("a password reset", () => {
     await signedInBrowser(browserAt("198.51.100.4", FIREFOX_WINDOWS));
 
     at(10 * MINUTE);
-    await requestPasswordReset({ auth }, { email });
+    await requestPasswordReset({ workspace: { auth, db: own } }, { email });
     const mail = (await readCapturedEmails(emailDir)).filter((m) => m.subject === "Reset your password").at(-1)!;
     const token = new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
     at(12 * MINUTE);

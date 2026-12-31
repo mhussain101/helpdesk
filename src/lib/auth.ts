@@ -10,6 +10,7 @@ import { createLeakedPasswords, fixedLeakedPasswords, LOCAL_LEAKED_PASSWORDS, ty
 import { IDLE_SIGN_OUT_SECONDS } from "@/features/auth/session-cookie";
 import { clearWrongPasswords, countWrongPassword, isLocked, LOCKED_CODE } from "@/features/auth/lockout";
 import { countStaffEmail } from "@/features/email-counts/staff-emails";
+import { cancelEarlierLinks, giveBackResetEmail } from "@/features/auth/reset-emails";
 import { failedSignIns, TOO_MANY_TRIES_CODE } from "@/features/auth/ip-limit";
 import { closeExpiredSessions, recordFailedSignIn, recordSessionEnd, recordSignIn, type RequestOrigin } from "@/features/auth/sign-in-audit";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -156,13 +157,18 @@ export function createAuth(
       async sendResetPassword({ user, token }) {
         // At the workspace's own subdomain (#78).
         const link = await workspaceLink(main, workspaceId, `/reset-password?token=${encodeURIComponent(token)}`);
-        const { id } = await mailer.send({
+        const mail = {
           to: user.email,
           region,
           subject: "Reset your password",
           text: `Choose a new password with this link:\n\n${link}\n\nThe link works for 60 minutes, once. If you didn't ask for this, you can ignore this email: your password stays the same.`,
           html: `<p>Choose a new password with this link:</p><p><a href="${link}">Reset your password</a></p><p>The link works for 60 minutes, once. If you didn't ask for this, you can ignore this email: your password stays the same.</p>`,
+        };
+        const { id } = await mailer.send(mail).catch(async (error) => {
+          await giveBackResetEmail(db, user.id);
+          throw error;
         });
+        await cancelEarlierLinks(db, { userId: user.id, token });
         await countStaffEmail(counting, "account", id);
       },
     },

@@ -42,7 +42,7 @@ export function FieldSamples({ countries, timezones }: { countries: PhoneCountry
     { component: "CheckboxField", draw: (sample) => <CheckboxField label="Checkbox" defaultChecked {...sample} /> },
     { component: "Switch", draw: (sample) => <SwitchSample {...sample} /> },
     { component: "EmailField", draw: (sample) => <EmailField label="Email" defaultValue="priya@example.com" {...sample} /> },
-    { component: "PasswordField", draw: (sample) => <PasswordField label="New password" {...sample} /> },
+    { component: "PasswordField", draw: (sample) => <PasswordField label="New password" answer={null} {...sample} /> },
     { component: "SubdomainField", draw: (sample) => <SubdomainSample {...sample} /> },
     { component: "TimezoneField", draw: (sample) => <TimezoneSample timezones={timezones} {...sample} /> },
   ];

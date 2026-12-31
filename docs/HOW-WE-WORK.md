@@ -84,6 +84,9 @@ To see what would go without deleting anything: `node scripts/claude-hooks/clean
 
 ## Release test run
 
+**For Releases 0 to 3b, use the "Run – Start here" tab instead of steps 2 to 4**: one tab for each area, written and filed as
+[the test pack's instructions](agents/test-pack-prompt.md) say.
+
 Before each release, a tester runs every case that passed on preview against production (https://chatnow.help),
 using the scripts in [`docs/test-scripts/`](test-scripts/README.md). The tester has no GitHub access and works only
 in the Google Sheet.
@@ -91,7 +94,7 @@ in the Google Sheet.
 Sheet: [Helpdesk — test scripts & results](https://docs.google.com/spreadsheets/d/1Za-eDXhuwm02oghfJMzKMmDlW62F6yDaNFHctKKK7po/edit).
 
 1. **Sync.** Nothing to do: the sheet syncs itself on every merge to `main` (the "Sync test sheet" GitHub Action).
-   It rewrites the Scripts tab from the scripts, adds a Features row for each new issue (Status "Built — awaiting
+   It rewrites the Scripts tab from the scripts, adds a Features row for each new issue or area (Status "Built — awaiting
    preview check", Open bugs "0") and refreshes the generated Features columns. It never changes Status, Last release
    passed, Open bugs or Notes, nor PR and Merged on once filled in, and never touches Run tabs. Check the Action's
    last run on `main` is green; to sync again, run it from Actions → "Sync test sheet" → Run workflow. Fallback if

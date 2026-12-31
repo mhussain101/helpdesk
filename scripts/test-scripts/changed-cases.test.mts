@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changedCaseIds } from "./test-scripts.mts";
+import { changedCaseIds, tagPattern } from "./test-scripts.mts";
 
 // Lines:                                                    1-3 helper, 4 blank, 5-8 first test, 9 blank, 10-12 second test
 const spec = {
@@ -34,4 +34,11 @@ describe("the cases whose Playwright test a diff changes", () => {
   ])("%s", (_, changes, expected) => {
     expect(changedCaseIds(spec, changes)).toEqual(expected);
   });
+});
+
+it("picks each tag and no longer one that starts the same", () => {
+  const pattern = new RegExp(tagPattern(["TC-101", "TC-10-01"]));
+  const picked = ["a @TC-101", "a @TC-101 @slow", "a @TC-10-01"];
+  expect(picked.filter((title) => pattern.test(title))).toEqual(picked);
+  expect(["a @TC-101-01", "a @TC-1010", "a @TC-10-011"].filter((title) => pattern.test(title))).toEqual([]);
 });

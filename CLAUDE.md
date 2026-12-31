@@ -15,6 +15,7 @@ Built by one founder, shipped one vertical slice at a time.
 | Changing the database, sign-in, workspaces or files | `docs/agents/code-map.md` |
 | Risk labels, the review verdict, batches, merge commands | `docs/agents/batches.md` |
 | Writing test scripts | `docs/test-scripts/README.md` |
+| The owner's manual test pack: write or automate an area, file their failures | `docs/agents/test-pack-prompt.md` |
 | Issues, labels, the board | `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md` |
 | Product words | `CONTEXT.md` |
 | Any AWS task or question | `docs/agents/aws.md` first (London and Frankfurt; CLI profile `helpdesk-look`; `helpdesk` only for what the owner has just approved). This project's rules win |
@@ -36,9 +37,9 @@ Neon. Pages in `src/app` stay thin; a feature's logic, server actions and tests 
 
 - Every ticket is a vertical slice: the table, logic and screen a user needs, and nothing for later tickets.
 - Test-first (`/tdd`), on a real database: `testDatabases()` (`src/test/databases.ts`). Don't mock the database.
-- Each slice adds or extends one Playwright test in its feature's `e2e/<feature>.spec.ts`, tagged `@TC-<issue>-<nn>`, and
-  its script in `docs/test-scripts/`. No test may need another to run first. A PR that changes a covered behaviour
-  updates that script.
+- Each slice adds or extends one Playwright test in its feature's `e2e/<feature>.spec.ts`, tagged with its case in
+  `docs/test-scripts/`: in the area's file if it has one (`@TC-101`), else in the issue's own (`@TC-<issue>-<nn>`). No test may
+  need another to run first. A PR that changes a covered behaviour updates that script.
 - No new dependency, service, abstraction or infrastructure unless the ticket in hand needs it. Say why in the PR.
 - A migration must work with the version of the app before it, which is live while the databases migrate and comes back in a
   rollback: remove, rename or require something only in a later batch than the one that stopped using it.

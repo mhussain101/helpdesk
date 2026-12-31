@@ -169,7 +169,7 @@ describe.each([
 
   it("sends every email about its login for its region", async () => {
     const acme = await owner(region, "acme");
-    await requestPasswordReset({ auth: acme.auth }, { email });
+    await requestPasswordReset({ workspace: acme }, { email });
     for (let i = 0; i < 5; i++) await signIn({ regionDbs, main, staffAuth: acme.auth, subdomain: "acme" }, { email, password: wrong });
     at(2 * MINUTE);
     await remind();

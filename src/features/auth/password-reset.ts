@@ -1,30 +1,42 @@
 // Forgot password (#10, IAM-01). Asking always gets the same answer, so it never reveals who has an account.
 // It is about one login, the one at this subdomain's workspace (#215): the same email's login elsewhere is untouched.
-// The emailed link works once, for 60 minutes. The new password follows the sign-up rule, leaked-password check included (#9). A reset signs out every
-// session (Better Auth's revokeSessionsOnPasswordReset), ends a lockout (#11) and then signs this browser in.
+// The emailed link works once, for 60 minutes, until a newer one is sent. The new password follows the sign-up rule,
+// leaked-password check included (#9). A reset signs out every session (Better Auth's revokeSessionsOnPasswordReset), ends a
+// lockout (#11) and then signs this browser in.
 import { isAPIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
-import { z } from "zod";
 import { user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import type { Auth } from "@/lib/auth";
+import { loginEmail } from "./login-email";
 import { clearWrongPasswords } from "./lockout";
 import { leakedPasswordError, newPassword } from "./password-rule";
-
-const emailInput = z.email({ error: "Enter a valid email address" }).trim().toLowerCase();
+import { claimResetEmail, resetId } from "./reset-emails";
 
 export type RequestResetResult = { ok: true } | { ok: false; fieldErrors: { email: string } };
 
-/** auth: null at a subdomain with no staff yet, an unfinished sign-up's: the answer is the same and nothing is sent. */
-export async function requestPasswordReset(deps: { auth: Auth | null }, input: { email: string }): Promise<RequestResetResult> {
-  const parsed = emailInput.safeParse(input.email);
+/**
+ * workspace: null at a subdomain with no staff yet, an unfinished sign-up's. There, for an email with no login, and within
+ * a minute of the last email (./reset-emails), the answer is the same and nothing is sent.
+ * afterwards: runs the work once the answer has gone, so that the time it takes doesn't tell who has an account.
+ */
+export async function requestPasswordReset(
+  { workspace, afterwards = (work) => work() }: {
+    workspace: { auth: Auth; db: WorkspaceDb } | null;
+    afterwards?: (work: () => Promise<void>) => void | Promise<void>;
+  },
+  input: { email: string },
+): Promise<RequestResetResult> {
+  const parsed = loginEmail.safeParse(input.email);
   if (!parsed.success) return { ok: false, fieldErrors: { email: parsed.error.issues[0].message } };
-  // Answers the same, and takes about as long, whether or not the email has an account.
-  await deps.auth?.api.requestPasswordReset({ body: { email: parsed.data } });
+  const email = parsed.data;
+  if (workspace) {
+    await afterwards(async () => {
+      if (await claimResetEmail(workspace.db, email)) await workspace.auth.api.requestPasswordReset({ body: { email } });
+    });
+  }
   return { ok: true };
 }
-
-const resetId = (token: string) => `reset-password:${token}`;
 
 /** The account a reset link is for, while the link works (unused and under 60 minutes old). */
 async function userIdForLink(auth: Auth, token: string): Promise<string | null> {

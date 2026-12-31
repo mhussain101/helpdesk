@@ -28,14 +28,13 @@ async function SignIn({ searchParams }: { searchParams: Search }) {
   const { verified, email, error, moved, ticket: asked } = await searchParams;
   // The ticket whose link was opened while signed out (#154): signing in leads on to it.
   const ticket = ticketAsked(asked);
-  const notice =
-    verified === "1"
-      ? "Email address verified"
-      : error === "invalid-link"
-        ? "That link has expired or is no longer valid."
-        : undefined;
+  const notice = verified === "1" ? "Email address verified" : undefined;
   const problem =
-    error === "not-set-up" ? "We couldn't set up your helpdesk just now. Open the link in your email again in a few minutes." : undefined;
+    error === "invalid-link"
+      ? "That link has expired or is no longer valid."
+      : error === "not-set-up"
+        ? "We couldn't set up your helpdesk just now. Open the link in your email again in a few minutes."
+        : undefined;
   const site = await currentSite();
   if (site.kind === "root") return <SubdomainForm domain={addressDomain()} email={email ?? ""} ticket={ticket} notice={notice} problem={problem} />;
   if (!(await helpdeskExists(await getMainDb(), site.subdomain))) redirect("/no-helpdesk");

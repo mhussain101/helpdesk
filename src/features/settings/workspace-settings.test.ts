@@ -59,13 +59,13 @@ describe("saving the Workspace page", () => {
     expect(await row("w2")).toEqual(before);
   });
 
-  it("allows 2 to 60 characters in the name, after trimming", async () => {
+  it("allows 3 to 60 characters in the name, after trimming", async () => {
     const save = (workspaceName: string) => saveWorkspaceSettings(owner, { workspaceName, timezone: "Europe/London" }, renameSender);
-    expect(await save(" a ")).toEqual({ ok: false, fieldErrors: { workspaceName: "Enter your workspace name" } });
+    expect(await save(" ab ")).toEqual({ ok: false, fieldErrors: { workspaceName: "Use at least 3 characters" } });
     expect(await save("")).toEqual({ ok: false, fieldErrors: { workspaceName: "Enter your workspace name" } });
     expect(await save("a".repeat(61))).toEqual({ ok: false, fieldErrors: { workspaceName: "Use 60 characters or fewer" } });
     expect((await row("w1")).name).toBe("Acme");
-    expect(await save("ab")).toMatchObject({ ok: true });
+    expect(await save("abc")).toMatchObject({ ok: true });
     expect(await save("a".repeat(60))).toMatchObject({ ok: true });
   });
 
@@ -115,6 +115,6 @@ describe("a new workspace name, when the sender name is made from it (#153)", ()
   });
 
   it("shows a field's error before it asks", async () => {
-    expect(await rename("x")).toEqual({ ok: false, fieldErrors: { workspaceName: "Enter your workspace name" } });
+    expect(await rename("x")).toEqual({ ok: false, fieldErrors: { workspaceName: "Use at least 3 characters" } });
   });
 });

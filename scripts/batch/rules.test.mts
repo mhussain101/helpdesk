@@ -144,6 +144,8 @@ it("reads a description's cases with their steps, and points their links at main
   expect(cases.map(({ id, ticked }) => [id, ticked])).toEqual([["TC-198-01", false], ["TC-198-02", true]]);
   expect(cases[0].text).toBe("**[TC-198-01](https://github.com/o/r/blob/main/docs/test-scripts/198-files.md) A case**\n\n  **Steps:**\n\n  1. Click it.");
   expect(cases[1].text).not.toContain("The end");
+  // An area's own numbers too.
+  expect(casesIn(`${testCase("TC-101")}\n${testCase("TC-2401", true)}`).map(({ id, ticked }) => [id, ticked])).toEqual([["TC-101", false], ["TC-2401", true]]);
 });
 
 it("finds the decisions a batch adds", () => {
