@@ -446,7 +446,7 @@ test("each subdomain rule has its own message, shown while typing", { tag: ["@TC
   }
 });
 
-test("the owner chooses their subdomain and sees it in the inbox", { tag: ["@TC-7-01", "@TC-109", "@TC-149", "@TC-150", "@TC-151", "@TC-166"] }, async ({
+test("the owner chooses their subdomain and sees it in the inbox", { tag: ["@TC-109", "@TC-149", "@TC-150", "@TC-151", "@TC-166"] }, async ({
   page,
   browser,
 }: {

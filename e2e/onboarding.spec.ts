@@ -463,8 +463,7 @@ test("setup follows the device's dark mode, and works with the keyboard alone", 
   await expect(page).toHaveURL(/\/onboarding\/phone$/);
 
   // The list of countries is invisible, over the flag and code: the outline is round those.
-  // A step that has just opened: Tab may still start from where the last step was.
-  await tabTo(page, country(page));
+  await tabTo(country(page));
   await expect(country(page).locator("+ div")).toHaveCSS("outline-style", "solid");
   await expect(country(page).locator("+ div")).toHaveCSS("outline-color", colours.violet);
   await tabThrough(number(page), back(page), page.getByRole("button", { name: "Skip" }), nextButton(page), signOut);
@@ -480,7 +479,7 @@ test("setup follows the device's dark mode, and works with the keyboard alone", 
   await number(page).press("Enter");
   await expectTeamSize(page);
 
-  await tabTo(page, page.getByRole("radio", { name: "1", exact: true }));
+  await tabTo(page.getByRole("radio", { name: "1", exact: true }));
   await expect(page.getByRole("radio", { name: "1", exact: true }).locator("+ span")).toHaveCSS("outline-style", "solid");
   await expect(page.getByRole("radio", { name: "1", exact: true }).locator("+ span")).toHaveCSS("outline-color", colours.violet);
   await page.keyboard.press("Space");

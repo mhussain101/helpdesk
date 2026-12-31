@@ -5,7 +5,7 @@ import { chmodSync } from "node:fs";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import { EMAIL_DIR } from "../src/lib/mailer";
 import {
-  addCustomer, colours, customersList, darkColours, expectBusy, expectCountryShown, expectFits, expectNoLightBox, expectOneFocusOutline, expectRedUnder, linkFor, longCustomerName, openHere, openNewCustomer, otherBrowser, signOutFromInbox, signUp, site, tabTo, verify,
+  addCustomer, colours, customersList, darkColours, expectBusy, expectCountryShown, expectFieldMessage, expectFits, expectNoLightBox, expectOneFocusOutline, linkFor, longCustomerName, openHere, openNewCustomer, otherBrowser, signOutFromInbox, signUp, site, tabTo, verify,
 } from "./helpers";
 
 const newCustomerSheet = (page: Page) => page.getByRole("dialog", { name: "New customer" });
@@ -37,7 +37,7 @@ async function expectInOrder(...things: Locator[]) {
 /** A row of the list is the open one: light grey, with a violet bar at its left edge. */
 async function expectSelected(row: Locator) {
   await expect(row).toHaveAttribute("aria-current", "page");
-  await expect(row).toHaveCSS("background-color", colours.selectedRow);
+  await expect(row).toHaveCSS("background-color", colours.selected);
   await expect(row).toHaveCSS("box-shadow", /rgb\(109, 40, 217\) 3px 0px 0px 0px inset/);
 }
 
@@ -59,7 +59,7 @@ test("Customers starts with the sample customer, and leaving New customer saves 
   // The sheet: 480 px from the right edge, over a dimmed page, with the phone on the country the visitor is in.
   const { sheet, email, name, add } = await openNewCustomer(page);
   expect(await sheet.boundingBox()).toEqual({ x: 800, y: 0, width: 480, height: 860 });
-  await expect(sheet).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(sheet).toHaveCSS("background-color", colours.card);
   expect(await sheet.evaluate((e) => getComputedStyle(e, "::backdrop").backgroundColor)).toBe("rgba(28, 21, 48, 0.32)");
   const cancel = sheet.getByRole("button", { name: "Cancel" });
   const close = sheet.getByRole("button", { name: "Close" });
@@ -98,7 +98,7 @@ test("New customer refuses each bad field under itself, with the cursor in the f
   const { sheet, email, name, number, add } = await openNewCustomer(page);
   /** These fields have these messages, and no other has one. The cursor is in the first. */
   const expectOnly = async (...refused: [Locator, string][]) => {
-    for (const [field, message] of refused) await expectRedUnder(field, message);
+    for (const [field, message] of refused) await expectFieldMessage(field, message);
     await expect(sheet.locator('[aria-invalid="true"]')).toHaveCount(refused.length);
     await expect(refused[0][0]).toBeFocused();
   };
@@ -178,7 +178,7 @@ test("a customer is added once, another with the same email is refused, and the 
   await email.fill("PRIYA@EXAMPLE.COM");
   await name.fill("Someone Else");
   await add.click();
-  await expectRedUnder(email, sameEmail);
+  await expectFieldMessage(email, sameEmail);
   await expect(email).toBeFocused();
   await expect(email).toHaveValue("PRIYA@EXAMPLE.COM");
   await expect(name).toHaveValue("Someone Else");
@@ -243,7 +243,7 @@ test("a customer's page shows who they are, refuses bad details and saves good o
 
   await name.fill("");
   await save.click();
-  await expectRedUnder(name, "Enter a name");
+  await expectFieldMessage(name, "Enter a name");
   await expect(name).toBeFocused();
   await expect(title(page)).toHaveText("Priya Shah");
   await expect(list.getByRole("link", { name: /^Priya Shah/ })).toBeVisible();
@@ -254,9 +254,9 @@ test("a customer's page shows who they are, refuses bad details and saves good o
   await country.selectOption("DE");
   await number.fill("12345");
   await save.click();
-  await expectRedUnder(name, "Use 100 characters or fewer");
-  await expectRedUnder(email, "Enter a valid email address");
-  await expectRedUnder(number, "Enter a valid phone number");
+  await expectFieldMessage(name, "Use 100 characters or fewer");
+  await expectFieldMessage(email, "Enter a valid email address");
+  await expectFieldMessage(number, "Enter a valid phone number");
   await expect(name).toBeFocused();
   await expect(name).toHaveValue(longCustomerName);
   await expect(email).toHaveValue("priya-at-example.com");
@@ -268,7 +268,7 @@ test("a customer's page shows who they are, refuses bad details and saves good o
   await expect(name).toHaveValue("Priya Shah");
   await email.fill("SAM@example.com");
   await save.click();
-  await expectRedUnder(email, sameEmail);
+  await expectFieldMessage(email, sameEmail);
   await expect(email).toBeFocused();
   const link = details.getByRole("link", { name: "Open customer" });
   await expect(link).toHaveCSS("color", colours.violet);
@@ -328,7 +328,7 @@ test("the email on a customer's page opens a menu, to write to them or copy it",
 
   await address.click();
   await expect(menu.getByRole("menuitem")).toHaveText(["Send email", "Copy email address"]);
-  await expect(menu).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(menu).toHaveCSS("background-color", colours.card);
   await expectInOrder(address, send, copy);
   await expect(send).toHaveAttribute("href", "mailto:priya@example.com");
   await priya.getByRole("heading", { name: "Tickets" }).click();
@@ -350,7 +350,7 @@ test("the email on a customer's page opens a menu, to write to them or copy it",
   await page.reload();
   await expect(address).toBeVisible();
   await expect(copied).toHaveCount(0);
-  await tabTo(page, address);
+  await tabTo(address);
   await expectOneFocusOutline(page);
   await page.keyboard.press("Enter");
   await expect(send).toBeFocused();
@@ -474,7 +474,7 @@ test("a customer can be added and changed with the keyboard alone", { tag: "@TC-
   await page.reload();
   const open = customersList(page).getByRole("button", { name: "New customer" });
   await expect(open).toBeVisible();
-  await tabTo(page, open);
+  await tabTo(open);
   await expectOneFocusOutline(page);
   await page.keyboard.press("Enter");
   const sheet = newCustomerSheet(page);
@@ -500,7 +500,7 @@ test("a customer can be added and changed with the keyboard alone", { tag: "@TC-
   const details = page.getByRole("region", { name: "Details" });
   await expect(details.getByLabel("Number")).toHaveValue("020 7946 0000");
   // Tab selects what is in the field, so typing replaces it.
-  await tabTo(page, details.getByLabel("Name"));
+  await tabTo(details.getByLabel("Name"));
   await expectOneFocusOutline(page);
   await page.keyboard.type("Nora Quinn-Lee");
   await page.keyboard.press("Enter");
