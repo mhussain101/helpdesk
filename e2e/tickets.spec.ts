@@ -3,7 +3,7 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import {
-  addCustomer, colours, customersList, darkColours, expectBusy, expectFieldMessage, expectFieldRefused, expectFits, expectOneFocusOutline, linkFor, longCustomerName, openHere, sampleSubject, signIn, signOutFromInbox,
+  addCustomer, colours, customersList, darkColours, expectBusy, expectFieldMessage, expectFieldRefused, expectFits, expectNoMessage, expectOneFocusOutline, linkFor, longCustomerName, openHere, sampleSubject, signIn, signOutFromInbox,
   signUp, toastsOn, verify,
 } from "./helpers";
 
@@ -159,7 +159,7 @@ test("New ticket opens a sheet from the right, and leaving it saves nothing", { 
   await expect(page.getByRole("region", { name: "No ticket open" }).getByText("No ticket open.")).toBeVisible();
 });
 
-test("New ticket refuses what is missing or too long, and keeps what was typed", { tag: ["@TC-903", "@TC-904", "@TC-905", "@TC-906", "@TC-907", "@TC-908", "@TC-909", "@TC-910"] }, async ({ page }) => {
+test("New ticket refuses what is missing or too long, and keeps what was typed", { tag: ["@TC-903", "@TC-904", "@TC-905", "@TC-906", "@TC-907", "@TC-908", "@TC-909", "@TC-910", "@TC-911"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startHelpdesk(page);
   const { sheet, email, name, subject, message, create } = await openNewTicket(page);
@@ -170,8 +170,21 @@ test("New ticket refuses what is missing or too long, and keeps what was typed",
   await expectFieldMessage(subject, "Enter a subject");
   await expectFieldMessage(message, "Enter the customer's message");
   await expect(sheet.getByText(/^In their words/)).toHaveCount(0);
+  // A field's message goes with the first letter typed in it, and the others stay.
+  await subject.pressSequentially("P");
+  await expectNoMessage(subject, "Enter a subject");
+  await expectFieldMessage(email, "Enter a valid email address");
+  await expectFieldMessage(message, "Enter the customer's message");
+  await message.pressSequentially("H");
+  await expectNoMessage(message, "Enter the customer's message");
+  await expect(sheet.getByText(/^In their words/)).toBeVisible();
+  await expectFieldMessage(email, "Enter a valid email address");
+  // The next press puts the cursor back in the email, where a letter lands.
+  await create.click();
+  await expectFieldRefused(email, "Enter a valid email address");
   await page.keyboard.type("x");
   await expect(email).toHaveValue("x");
+  await expectNoMessage(email, "Enter a valid email address");
 
   // Not an email address.
   await email.fill("sam");
@@ -193,6 +206,7 @@ test("New ticket refuses what is missing or too long, and keeps what was typed",
   await expect(subject).toHaveValue("Printer");
   await expect(message).toHaveValue("Hello");
   await name.fill("n".repeat(102));
+  await expectNoMessage(name, "Enter the customer's name");
   await create.click();
   await expectFieldRefused(name, "Use 100 characters or fewer");
   await expect(name).toHaveValue("n".repeat(102));
@@ -500,7 +514,7 @@ test("each status and priority has its own look in the list, and a solved ticket
   await expectBadge(inList, "Open");
 });
 
-test("the subject is edited in place, and refused when it is empty or too long", { tag: ["@TC-938", "@TC-939", "@TC-940", "@TC-942", "@TC-943", "@TC-944", "@TC-945"] }, async ({ page }) => {
+test("the subject is edited in place, and refused when it is empty or too long", { tag: ["@TC-938", "@TC-939", "@TC-940", "@TC-941", "@TC-942", "@TC-943", "@TC-944", "@TC-945"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startHelpdesk(page);
   const { ticket, title, edit, subject, saveSubject, entries } = await createTicket(page, { subject: "Refund for order 1042" });
@@ -519,12 +533,20 @@ test("the subject is edited in place, and refused when it is empty or too long",
   await saveSubject.click();
   await expectFieldRefused(subject, "Enter a subject");
   await subject.fill("   ");
+  await expectNoMessage(subject, "Enter a subject");
   await Promise.all([changeAnswered(page), subject.press("Enter")]);
   await expectFieldRefused(subject, "Enter a subject");
   await subject.fill("s".repeat(251));
   await subject.press("Enter");
   await expectFieldRefused(subject, "Use 250 characters or fewer");
   await expect(subject).toHaveValue("s".repeat(251));
+
+  // The message goes with the first letter typed.
+  await subject.fill("");
+  await saveSubject.click();
+  await expectFieldRefused(subject, "Enter a subject");
+  await subject.pressSequentially("R");
+  await expectNoMessage(subject, "Enter a subject");
 
   // Escape and Cancel leave it as it was. After Escape the cursor is on Edit, so Enter opens it again.
   await subject.fill("Something else");
@@ -564,7 +586,7 @@ test("the subject is edited in place, and refused when it is empty or too long",
   await expect(last.entries).toHaveText([/Added by Priya Shah$/, line("Priya Shah created the ticket"), changed, line("Priya Shah changed subject from Refund for order 1043 to Refund for order 1044")]);
 });
 
-test("an owner replies to a ticket, and pressing Send reply twice adds one reply", { tag: ["@TC-946", "@TC-947", "@TC-949", "@TC-950", "@TC-951", "@TC-952", "@TC-953", "@TC-954"] }, async ({ page }) => {
+test("an owner replies to a ticket, and pressing Send reply twice adds one reply", { tag: ["@TC-946", "@TC-947", "@TC-948", "@TC-949", "@TC-950", "@TC-951", "@TC-952", "@TC-953", "@TC-954"] }, async ({ page }) => {
   test.setTimeout(60_000);
   const sam = `sam-${Date.now()}@example.com`;
   await startHelpdesk(page);
@@ -590,6 +612,12 @@ test("an owner replies to a ticket, and pressing Send reply twice adds one reply
   // Empty, or one letter too many: refused, and nothing is added.
   await send.click();
   await expectFieldRefused(reply, "Enter a reply");
+  // The message goes with the first letter typed, and stays away when that is taken out again.
+  await reply.pressSequentially("T");
+  await expectNoMessage(reply, "Enter a reply");
+  await reply.press("Backspace");
+  await expect(reply).toHaveValue("");
+  await expectNoMessage(reply, "Enter a reply");
   await reply.fill("m".repeat(20_001));
   await send.click();
   await expectFieldRefused(reply, "Keep it under 20,000 characters");
@@ -683,6 +711,40 @@ test("a reply sets the status chosen, and adds no line when the status stays the
   await expectBadge(firstRow(page), "Pending");
 });
 
+test("a reply that would set New, from a tab opened before the ticket left it, isn't sent, says why and keeps its text", { tag: "@TC-960" }, async ({ page, context }) => {
+  test.setTimeout(60_000);
+  const sam = `sam-${Date.now()}@example.com`;
+  await startHelpdesk(page);
+  const { status, entries } = await createTicket(page, { subject: "Two tabs", message: "Hello", email: sam });
+  const secondTab = await context.newPage();
+  await secondTab.goto(page.url());
+  const second = ticketOn(secondTab, "Two tabs");
+  await second.reply.fill("A long answer");
+  await second.setTo.selectOption("New");
+  await status.selectOption("Open");
+  await expect(entries).toHaveCount(3);
+
+  // Not sent: why is under the menu, which has the cursor and no longer offers New.
+  await second.send.click();
+  await expectFieldMessage(second.setTo, "This ticket is no longer New. Check the status and send again.");
+  await expect(second.setTo).toBeFocused();
+  await expect(second.setTo.locator("option")).toHaveText(["Open", "Pending", "On-hold", "Solved"]);
+  await expect(second.title).toHaveText("Two tabs");
+  await expect(second.status.locator("option:checked")).toHaveText("Open");
+  await expect(second.reply).toHaveValue("A long answer");
+  await expect(second.entries).toHaveCount(3);
+
+  // Another status clears the message, and then it is sent, once.
+  await second.setTo.selectOption("Solved");
+  await expectNoMessage(second.setTo, "This ticket is no longer New. Check the status and send again.");
+  await second.send.click();
+  await expect(second.entries).toHaveCount(5);
+  await expect(second.entries.nth(3)).toContainText("A long answer");
+  await expect(second.entries.nth(4)).toHaveText(line("Priya Shah changed status from Open to Solved"));
+  await expect(second.reply).toHaveValue("");
+  await expect.poll(async () => (await readCapturedEmails()).filter((m) => m.to === sam && m.text.includes("A long answer")).length).toBe(1);
+});
+
 test("a half-written reply stays with its ticket, and the reply box stays in sight while the conversation scrolls", { tag: ["@TC-958", "@TC-959"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startHelpdesk(page);
@@ -734,6 +796,7 @@ test("an internal note looks different from a reply, isn't emailed and leaves th
   await addNote.click();
   await expectFieldRefused(note, "Enter a note");
   await note.fill("m".repeat(20_001));
+  await expectNoMessage(note, "Enter a note");
   await addNote.click();
   await expectFieldRefused(note, "Keep it under 20,000 characters");
   await expect(note).toHaveValue("m".repeat(20_001));

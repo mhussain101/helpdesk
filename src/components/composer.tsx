@@ -49,11 +49,14 @@ export function Composer({
   const [kind, setKind] = useState<"reply" | "note">("reply");
   const [text, setText] = useState("");
   const [chosen, setChosen] = useState<TicketStatus>("pending");
+  // Each goes as soon as its field is changed.
   const [error, setError] = useState<string>();
+  const [statusError, setStatusError] = useState<string>();
   const [saving, startSaving] = useTransition();
   // Set at the first press, before anything redraws, so a second press adds nothing.
   const sending = useRef(false);
   const box = useRef<HTMLTextAreaElement>(null);
+  const statusMenu = useRef<HTMLSelectElement>(null);
   const added = useRef(false);
   const attachButton = useRef<HTMLButtonElement>(null);
   const attachments = useAttachments();
@@ -65,6 +68,11 @@ export function Composer({
     added.current = false;
     document.getElementById(threadId)?.lastElementChild?.scrollIntoView({ block: "end" });
   }, [latest, threadId]);
+
+  // The menu is off while saving, so it can only take the cursor after that.
+  useEffect(() => {
+    if (statusError && !saving) statusMenu.current?.focus();
+  }, [statusError, saving]);
 
   const note = kind === "note";
   const drop = useFileDrop(attachments, saving);
@@ -81,24 +89,20 @@ export function Composer({
     event.preventDefault();
     if (sending.current) return;
     sending.current = true;
+    // Else a file that then fails to upload would send the cursor back to the menu.
+    setStatusError(undefined);
     startSaving(async () => {
       try {
         // With no text it is refused whatever its files, so that needn't wait for them.
         const files = text.trim() ? await attachments.ready() : [];
         if (!files) return;
         const result = await addMessageAction(id, note ? { kind, body: text } : { kind, body: text, status: setTo }, files);
-        if (result.fileErrors) {
-          setError(undefined);
-          attachments.refuse(result.fileErrors);
-          return;
-        }
-        if (result.error) {
-          setError(result.error);
-          box.current?.focus();
-          return;
-        }
+        setError(result.error);
+        setStatusError(result.statusError);
+        if (result.fileErrors) attachments.refuse(result.fileErrors);
+        if (result.error) box.current?.focus();
+        if (result.fileErrors || result.error || result.statusError) return;
         added.current = true;
-        setError(undefined);
         setText("");
         attachments.clear();
         setChosen("pending");
@@ -128,6 +132,7 @@ export function Composer({
               onChange={() => {
                 setKind(choice.kind);
                 setError(undefined);
+                setStatusError(undefined);
               }}
               className="absolute inset-0 cursor-pointer appearance-none rounded-full outline-none"
             />
@@ -145,7 +150,10 @@ export function Composer({
         look={kind}
         value={text}
         readOnly={saving}
-        onChange={(event) => setText(event.currentTarget.value)}
+        onChange={(event) => {
+          setText(event.currentTarget.value);
+          setError(undefined);
+        }}
         error={error}
         dropping={drop.dropping}
         onPaste={drop.paste}
@@ -164,6 +172,7 @@ export function Composer({
         <AttachButton attachments={attachments} button={attachButton} saving={saving} className="-ml-2 mr-auto" />
         {!note && (
           <SelectField
+            ref={statusMenu}
             label="Then set status to"
             id={`${fieldId}-status`}
             name="status"
@@ -172,7 +181,11 @@ export function Composer({
             options={choices.map((value) => ({ value, label: STATUS_LABELS[value] }))}
             value={setTo}
             disabled={saving}
-            onChange={(event) => setChosen(event.currentTarget.value as TicketStatus)}
+            error={statusError}
+            onChange={(event) => {
+              setChosen(event.currentTarget.value as TicketStatus);
+              setStatusError(undefined);
+            }}
           />
         )}
         <Button type="submit" look="primary" size="small" busy={saving} busyLabel={note ? "Adding note" : "Sending reply"} className="max-md:w-full">

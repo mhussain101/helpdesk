@@ -1,7 +1,7 @@
 // "Set up your helpdesk" (#77): the three steps between confirming your email and the inbox. The cases: docs/test-scripts/area-03-….md.
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import {
-  closeSampleSheet, colours, darkColours, expectBusy, expectCountryShown, expectDark, expectInboxOf, expectOneFocusOutline, expectPageSays, expectRedMessage, expectRefused, expectWhiteCard, linkFor, openHere, sampleSheet, sampleSubject,
+  closeSampleSheet, colours, darkColours, expectBusy, expectCountryShown, expectDark, expectInboxOf, expectNoMessage, expectOneFocusOutline, expectPageSays, expectRedMessage, expectRefused, expectWhiteCard, linkFor, openHere, sampleSheet, sampleSubject,
   signIn, signOutFromInbox, signUp, site, tabTo, verify,
 } from "./helpers";
 
@@ -40,12 +40,6 @@ async function giveNames(page: Page, firstName = "Priya", surname = "Shah") {
   await page.getByLabel("Surname").fill(surname);
   await nextButton(page).click();
   await expect(page).toHaveURL(/\/onboarding\/phone$/);
-}
-
-/** The field has neither this message nor a red edge. */
-async function expectNoMessage(field: Locator, message: string) {
-  await expect(field.page().getByRole("main").getByText(message)).toHaveCount(0);
-  await expect(field).not.toHaveCSS("border-top-color", colours.red);
 }
 
 /** Goes back a step, to this one. */

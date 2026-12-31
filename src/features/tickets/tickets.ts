@@ -489,11 +489,15 @@ export type AddMessageResult =
   | { ok: false; fileErrors: FileRefusal[] }
   /** Refused in place: the text, or because the ticket was deleted meanwhile, so what was typed is kept. */
   | { ok: false; error: string }
+  /** A reply that would set New, when the ticket left it meanwhile (#367): refused in place too, about its status. */
+  | { ok: false; statusError: string }
   /** 400: a kind or status the composer never sends. 404: no such ticket here. */
   | { ok: false; status: 400 | 404 };
 
 /** Under the reply box, when the ticket was deleted while it was being typed (owner, 24 Dec 2026). */
 const TICKET_DELETED = "This ticket was deleted. Restore it to add this.";
+/** Under the reply's status menu, when it was on New and the ticket left New while the reply was being typed (docs/decisions.md 113). */
+const NO_LONGER_NEW = "This ticket is no longer New. Check the status and send again.";
 
 /**
  * Adds a public reply or an internal note to a ticket as the staff member `by.staffId` (WS-03): 1 to 20,000
@@ -521,6 +525,8 @@ export async function addMessage(
     if (open === "deleted") return { ok: false as const, error: TICKET_DELETED };
     const before = open.ticket.status;
     const status = input.kind === "reply" ? statusChoices(before).find((choice) => choice === input.status) : before;
+    // New is offered while the ticket is New, so it has left it.
+    if (!status && input.kind === "reply" && input.status === "new") return { ok: false as const, statusError: NO_LONGER_NEW };
     if (!status) return { ok: false as const, status: 400 as const };
 
     const at = await open.change({ status });
