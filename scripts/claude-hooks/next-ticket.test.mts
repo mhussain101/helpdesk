@@ -170,6 +170,12 @@ describe("/implement #<n>", () => {
     expect(implement("#6", { session_id: "s2" })).toEqual({});
   });
 
+  it("doesn't count a mistyped number as started", () => {
+    ticket({ number: 6 });
+    expect(implement("#66").systemMessage).toContain("wasn't checked: gh: Not Found (HTTP 404)");
+    expect(implement("#6")).toEqual({});
+  });
+
   it("doesn't count a refused ticket as started", () => {
     for (const one of [{ number: 5, touches: "workspace schema" }, { number: 6 }]) ticket(one);
     pulls({ number: 50, files: ["drizzle-workspace/0040_x.sql"] });

@@ -66,15 +66,13 @@ first section of the spec.
    - For each schema (main, region, workspace), one ticket at a time changes it: each makes the next numbered migration.
    - Two that touch the same area or shared screen go one after the other.
    - When nothing ready fits beside what is running, say so, and name what to wait for.
-
+   - Example: #149 and #151 didn't block each other, and their PRs changed eight of the same app files, the workspace schema among them.
 4. **`/implement #<n>` checks this by itself** (`scripts/claude-hooks/next-ticket.mts`; the rules are in `ticket-rules.mts` there). It refuses, and names
    another ticket or what to wait for, when a ticket that blocks it isn't built, an open PR has a migration for a schema in its "Touches", this
    session already started another ticket, or 12 high-risk PRs are green and wait for the owner. It only warns when the ticket has no "Touches" or
    shares an area with an open PR: compare them before building. A blocker labelled `merged-into-batch` is built.
    `/implement #<n> anyway` always runs. If GitHub doesn't answer within 10 seconds, the command runs and says that it wasn't checked.
    It can't see a ticket that another session is building until its PR is open.
-
-#149 and #151 didn't block each other, and their PRs changed eight of the same app files, the workspace schema among them.
 
 ## Ship
 

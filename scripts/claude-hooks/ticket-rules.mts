@@ -41,18 +41,19 @@ function shared(areas: string[], pull: OpenPull, ready: Ticket[]): string[] {
     .flatMap((area) => [...area.matchAll(/`([^`]+)`/g)].map((m) => m[1].replace(/\/$/, "")))
     .filter((path) => !path.endsWith(".md") && pull.files.some((file) => file === path || file.startsWith(`${path}/`)));
   const names = areas.map(wordsOf).filter(Boolean);
-  // A feature's folder, or a page's: "tickets", "the inbox screen".
+  // A feature's folder, or a page's: "tickets", "the ticket screen", "the inbox screen".
   const folders = unique(pull.files.flatMap((file) => file.match(/^src\/(?:features|app)\/([\w-]+)\//)?.[1] ?? []))
-    .filter((folder) => names.some((name) => new RegExp(`\\b${folder.replaceAll("-", "[- ]")}\\b`).test(name)));
+    .filter((folder) => names.some((name) => new RegExp(`\\b${folder.replace(/s$/, "").replaceAll("-", "[- ]")}s?\\b`).test(name)));
   const its = ready.filter(({ number }) => pull.tickets.includes(number)).flatMap(({ body }) => touchesOf(body)?.areas ?? []).map(wordsOf);
   return unique([...paths, ...folders, ...names.filter((name) => its.includes(name))]);
 }
 
-/** What stands in a ticket's way. `waitFor` is what has to happen before it can start beside everything open. */
+/** What stands in a ticket's way. `waitFor` ends its refusals, and with `alsoWaitFor` it can run beside everything open. */
 function inTheWay(ticket: Ticket, { ready, pulls }: Seen) {
   const refusals: string[] = [];
   const warnings: string[] = [];
   const waitFor: string[] = [];
+  const alsoWaitFor: string[] = [];
   for (const { number } of ticket.blockers.filter(({ built }) => !built)) {
     refusals.push(`#${number}, which blocks it, isn't built yet`);
     waitFor.push(`#${number} to be built`);
@@ -64,17 +65,22 @@ function inTheWay(ticket: Ticket, { ready, pulls }: Seen) {
     const areas = shared(touches?.areas ?? [], pull, ready);
     for (const schema of schemas) refusals.push(`PR ${pull.number} has a migration for the ${schema} schema, which it changes too`);
     if (areas.length > 0) warnings.push(`#${ticket.number} and PR ${pull.number} both change ${areas.join(" and ")}, so one may conflict with the other.`);
-    if (schemas.length + areas.length > 0) waitFor.push(`PR ${pull.number} to merge`);
+    if (schemas.length > 0) waitFor.push(`PR ${pull.number} to merge`);
+    else if (areas.length > 0) alsoWaitFor.push(`PR ${pull.number} to merge`);
   }
-  return { refusals, warnings, waitFor, touches };
+  return { refusals, warnings, waitFor, alsoWaitFor };
 }
 
+const allWaits = (ticket: Ticket, seen: Seen) => {
+  const { waitFor, alsoWaitFor } = inTheWay(ticket, seen);
+  return [...waitFor, ...alsoWaitFor];
+};
 const notInReview = ({ ready, pulls }: Seen) => ready.filter(({ number }) => !pulls.some(({ tickets }) => tickets.includes(number)));
 
 /** The oldest ticket that can run beside every open PR. One that doesn't say what it touches comes last, if any is open. */
 function pick(seen: Seen, except: number[] = []): Ticket | undefined {
   const fits = notInReview(seen)
-    .filter((ticket) => !except.includes(ticket.number) && inTheWay(ticket, seen).waitFor.length === 0)
+    .filter((ticket) => !except.includes(ticket.number) && allWaits(ticket, seen).length === 0)
     .sort((a, b) => a.number - b.number);
   return fits.find(({ body }) => seen.pulls.length === 0 || touchesOf(body)) ?? fits[0];
 }
@@ -86,9 +92,11 @@ function some(items: string[]): string {
   return items.length > 3 ? `${items.slice(0, 3).join(", ")} and ${items.length - 3} more` : items.join(", ");
 }
 
+const waitingFor = ({ pulls }: Seen) => pulls.filter(({ waitsForOwner }) => waitsForOwner);
+
 /** That too many PRs wait for the owner, or null. */
-function tooMany({ pulls }: Seen): { why: string; first: string } | null {
-  const waiting = pulls.filter(({ waitsForOwner }) => waitsForOwner);
+function tooMany(seen: Seen): { why: string; first: string } | null {
+  const waiting = waitingFor(seen);
   if (waiting.length < MOST_WAITING) return null;
   return { why: `${waiting.length} ticket PRs wait for you`, first: `Merge some first: ${some(waiting.map(({ number }) => `PR ${number}`))}.` };
 }
@@ -123,7 +131,7 @@ export function gate(seen: Seen, ticket: Ticket, started: number[]): { refusal?:
 /** What a new session shows the owner. `batchToMerge`: the title of a closed batch whose suite passed. */
 export function whatsNext(seen: Seen & { batchToMerge: string | null; forOwner: Issue[] }): string {
   const lines: string[] = [];
-  const waiting = seen.pulls.filter(({ waitsForOwner }) => waitsForOwner);
+  const waiting = waitingFor(seen);
   if (waiting.length > 0) lines.push(`High risk and green, for you to test and merge: ${some(waiting.map(({ number, title }) => `PR ${number} (${title})`))}.`);
   if (seen.batchToMerge) lines.push(`${seen.batchToMerge} is closed and its suite passed. Ask "What should I look at in this batch?", then merge it.`);
   if (seen.forOwner.length > 0) lines.push(`For you to decide or do: ${some(seen.forOwner.map(({ number, title }) => `#${number} (${title})`))}.`);
@@ -141,7 +149,7 @@ function nextStep(seen: Seen & { forOwner: Issue[] }): string {
   const full = tooMany(seen);
   if (full) return `${full.why}, so no ticket starts now. ${full.first}`;
   const next = pick(seen);
-  if (!next) return `No ticket can start now. Wait for ${unique(left.flatMap((ticket) => inTheWay(ticket, seen).waitFor)).join(" or ")}.`;
+  if (!next) return `No ticket can start now. Wait for ${unique(left.flatMap((ticket) => allWaits(ticket, seen))).join(" or ")}.`;
   const unsure = seen.pulls.length > 0 && !touchesOf(next.body) ? " It doesn't say what it touches, so Claude compares it with the open PRs first." : "";
   // A ticket being built has no PR yet, and nothing on GitHub says so.
   return `Next, unless another session is on it: ${command(next)}.${unsure}`;

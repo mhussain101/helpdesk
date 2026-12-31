@@ -86,10 +86,10 @@ function openRepo() {
 }
 
 /** What `read` gives, or in one line why it couldn't. */
-async function inTime<T>(read: () => Promise<T>): Promise<{ seen: T } | { problem: string }> {
+async function inTime<T>(read: () => Promise<T>): Promise<{ value: T } | { problem: string }> {
   const late = new Promise<never>((_, fail) => setTimeout(() => fail(new Error(`GitHub didn't answer within ${SECONDS} seconds`)), SECONDS * 1000));
   try {
-    return { seen: await Promise.race([read(), late]) };
+    return { value: await Promise.race([read(), late]) };
   } catch (error) {
     return { problem: (error as Error).message.split("\n")[0] };
   }
@@ -115,7 +115,7 @@ async function sessionStart(event: string): Promise<never> {
     const [ready, forOwner, open] = await Promise.all([repo.ready(), repo.forOwner(), repo.pulls()]);
     return { ready, forOwner, ...open };
   });
-  const lines = "problem" in read ? `What's next wasn't checked: ${read.problem}` : whatsNext(read.seen);
+  const lines = "problem" in read ? `What's next wasn't checked: ${read.problem}` : whatsNext(read.value);
   // A cloud session starts with the owner's first message, and its app may not show a hook's own lines.
   tell(event, lines, inCloud ? "Start your first reply with these lines for the owner, as they are, then do what they asked:" : undefined);
 }
@@ -142,10 +142,11 @@ async function implement({ hook_event_name: event, session_id, command_args = ""
     return { ticket, seen: { ready, pulls } };
   });
   if ("problem" in read) {
-    start();
+    // A number that GitHub doesn't know is a slip: the right one may follow in this session.
+    if (!read.problem.includes("HTTP 404")) start();
     tell(event, `Whether #${number} can start now wasn't checked: ${read.problem}`, "Tell the owner this first:");
   }
-  const { refusal, warning } = gate(read.seen.seen, read.seen.ticket, startedIn(note));
+  const { refusal, warning } = gate(read.value.seen, read.value.ticket, startedIn(note));
   if (refusal) answer({ decision: "block", reason: refusal });
   start();
   if (warning) tell(event, warning, "Tell the owner this first, and before you build, compare the ticket with the open PRs (docs/workflow.md, \"Build\"):");

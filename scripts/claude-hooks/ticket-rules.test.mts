@@ -82,6 +82,12 @@ describe("/implement #<n> is refused", () => {
     },
   );
 
+  it("without naming a PR to wait for that only shares an area", () => {
+    const blocked = ticket(10, "no schema; tickets", { blockers: [{ number: 9, built: false }] });
+    const { refusal } = gate(seen([], [pull(50, { files: ["src/features/tickets/a.ts"] })]), blocked, []);
+    expect(refusal).toContain("Wait for #9 to be built.");
+  });
+
   it("when this session already started another, sending the owner to a new session with the same ticket", () => {
     const { refusal } = gate(seen([ticket(10, "no schema; a"), ticket(12, "no schema; b")]), ticket(12, "no schema; b"), [11]);
     expect(refusal).toContain("this session already started #11");
@@ -114,6 +120,7 @@ describe("/implement #<n> is let through with a warning", () => {
   it.each([
     ["a feature's folder", "no schema; tickets; receiving", { files: ["src/features/tickets/place.ts"] }, "tickets"],
     ["a feature's folder with a hyphen", "no schema; the web form", { files: ["src/features/web-form/a.ts"] }, "web-form"],
+    ["a feature's folder in the singular", "no schema; the ticket screen", { files: ["src/features/tickets/a.ts"] }, "tickets"],
     ["a page's folder", "no schema; the inbox screen", { files: ["src/app/inbox/inbox-screen.tsx"] }, "inbox"],
     ["a path", "no schema; the hooks (`scripts/claude-hooks/`)", { files: ["scripts/claude-hooks/a.mts"] }, "scripts/claude-hooks"],
   ])("when an open PR changes the same area: %s", (_, touches, changes, area) => {
