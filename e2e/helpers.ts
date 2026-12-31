@@ -66,6 +66,7 @@ export const colours = {
   green: "rgb(22, 101, 52)",
   fieldEdge: "rgb(139, 132, 163)",
   line: "rgb(228, 225, 238)",
+  selectedRow: "rgb(241, 245, 249)",
   /** A filled button that is busy or can't be pressed yet, in dark mode too. */
   busy: "rgb(107, 114, 128)",
 };
@@ -260,6 +261,31 @@ export async function signIn(page: Page, email: string, withPassword = password)
   await main.getByLabel("Email").fill(email);
   await main.getByLabel("Password").fill(withPassword);
   await main.getByRole("button", { name: "Sign in" }).click();
+}
+
+export const customersList = (page: Page) => page.getByRole("region", { name: "Customers", exact: true });
+
+/** One character more than a customer's name may have. */
+export const longCustomerName = "Maximilian Alexander Bartholomew Christopher Edward Montgomery Fitzgerald Wellington-Smythe of Hartley";
+
+/** Opens New customer, whose fields are empty, with the cursor in Email. */
+export async function openNewCustomer(page: Page) {
+  await customersList(page).getByRole("button", { name: "New customer" }).click();
+  const sheet = page.getByRole("dialog", { name: "New customer" });
+  await expect(sheet.getByLabel("Email")).toBeFocused();
+  for (const label of ["Email", "Name", "Number"]) await expect(sheet.getByLabel(label)).toHaveValue("");
+  return { sheet, email: sheet.getByLabel("Email"), name: sheet.getByLabel("Name"), number: sheet.getByLabel("Number"), add: sheet.getByRole("button", { name: "Add customer" }) };
+}
+
+/** Adds a customer, whose page opens. */
+export async function addCustomer(page: Page, email: string, name: string, number = "") {
+  const form = await openNewCustomer(page);
+  await form.email.fill(email);
+  await form.name.fill(name);
+  await form.number.fill(number);
+  await form.add.click();
+  await expect(form.sheet).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
 }
 
 /** The sample ticket every new workspace starts with (#90): #1, from "Sample customer". */

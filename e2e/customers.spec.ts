@@ -5,16 +5,12 @@ import { chmodSync } from "node:fs";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import { EMAIL_DIR } from "../src/lib/mailer";
 import {
-  colours, darkColours, expectBusy, expectCountryShown, expectFits, expectNoLightBox, expectOneFocusOutline, expectRedUnder, linkFor, openHere, otherBrowser, signOutFromInbox, signUp, site, tabTo, verify,
+  addCustomer, colours, customersList, darkColours, expectBusy, expectCountryShown, expectFits, expectNoLightBox, expectOneFocusOutline, expectRedUnder, linkFor, longCustomerName, openHere, openNewCustomer, otherBrowser, signOutFromInbox, signUp, site, tabTo, verify,
 } from "./helpers";
 
-const customersList = (page: Page) => page.getByRole("region", { name: "Customers", exact: true });
 const newCustomerSheet = (page: Page) => page.getByRole("dialog", { name: "New customer" });
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
-const selectedRow = "rgb(241, 245, 249)";
 const sameEmail = "Another customer has that email. Open customer";
-/** One character more than a customer's name may have. */
-const tooLong = "Maximilian Alexander Bartholomew Christopher Edward Montgomery Fitzgerald Wellington-Smythe of Hartley";
 
 /** Signs up an owner, Priya Shah, and opens Customers at 1280 px, which has the sample customer. */
 async function startCustomers(page: Page) {
@@ -25,26 +21,6 @@ async function startCustomers(page: Page) {
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Customers" }).click();
   await expect(customersList(page).getByRole("listitem")).toHaveCount(1);
   return { email, subdomain };
-}
-
-/** Opens New customer, whose fields are empty, with the cursor in Email. */
-async function openNewCustomer(page: Page) {
-  await customersList(page).getByRole("button", { name: "New customer" }).click();
-  const sheet = newCustomerSheet(page);
-  await expect(sheet.getByLabel("Email")).toBeFocused();
-  for (const label of ["Email", "Name", "Number"]) await expect(sheet.getByLabel(label)).toHaveValue("");
-  return { sheet, email: sheet.getByLabel("Email"), name: sheet.getByLabel("Name"), number: sheet.getByLabel("Number"), add: sheet.getByRole("button", { name: "Add customer" }) };
-}
-
-/** Adds a customer, whose page opens. */
-async function addCustomer(page: Page, email: string, name: string, number = "") {
-  const form = await openNewCustomer(page);
-  await form.email.fill(email);
-  await form.name.fill(name);
-  await form.number.fill(number);
-  await form.add.click();
-  await expect(form.sheet).toHaveCount(0);
-  await expect(title(page)).toHaveText(name);
 }
 
 /** These are on screen from top to bottom. */
@@ -61,7 +37,7 @@ async function expectInOrder(...things: Locator[]) {
 /** A row of the list is the open one: light grey, with a violet bar at its left edge. */
 async function expectSelected(row: Locator) {
   await expect(row).toHaveAttribute("aria-current", "page");
-  await expect(row).toHaveCSS("background-color", selectedRow);
+  await expect(row).toHaveCSS("background-color", colours.selectedRow);
   await expect(row).toHaveCSS("box-shadow", /rgb\(109, 40, 217\) 3px 0px 0px 0px inset/);
 }
 
@@ -83,6 +59,7 @@ test("Customers starts with the sample customer, and leaving New customer saves 
   // The sheet: 480 px from the right edge, over a dimmed page, with the phone on the country the visitor is in.
   const { sheet, email, name, add } = await openNewCustomer(page);
   expect(await sheet.boundingBox()).toEqual({ x: 800, y: 0, width: 480, height: 860 });
+  await expect(sheet).toHaveCSS("background-color", "rgb(255, 255, 255)");
   expect(await sheet.evaluate((e) => getComputedStyle(e, "::backdrop").backgroundColor)).toBe("rgba(28, 21, 48, 0.32)");
   const cancel = sheet.getByRole("button", { name: "Cancel" });
   const close = sheet.getByRole("button", { name: "Close" });
@@ -104,12 +81,14 @@ test("Customers starts with the sample customer, and leaving New customer saves 
     await leave();
     await expect(sheet).toHaveCount(0);
     await expect(list.getByRole("button", { name: "New customer" })).toBeFocused();
-    await page.reload();
-    await expect(list.getByRole("listitem")).toHaveText([/^Sample customer/]);
   }
+  await openNewCustomer(page);
 
+  // Nobody is in the list, also when it is read again, here from France.
   await page.setExtraHTTPHeaders({ "x-vercel-ip-country": "FR" });
   await page.reload();
+  await expect(list.getByRole("listitem")).toHaveText([/^Sample customer/]);
+  await expect(list.getByText("1–1 of 1")).toBeVisible();
   await openNewCustomer(page);
   await expectCountryShown(sheet, "FR", "+33");
 });
@@ -141,12 +120,12 @@ test("New customer refuses each bad field under itself, with the cursor in the f
   await expectOnly([name, "Enter a name"]);
   await expect(email).toHaveValue("priya@example.com");
 
-  expect(tooLong).toHaveLength(102);
-  await name.fill(tooLong);
+  expect(longCustomerName).toHaveLength(102);
+  await name.fill(longCustomerName);
   await add.click();
   await expectOnly([name, "Use 100 characters or fewer"]);
   await expect(email).toHaveValue("priya@example.com");
-  await expect(name).toHaveValue(tooLong);
+  await expect(name).toHaveValue(longCustomerName);
 
   await name.fill("Priya Shah");
   await number.fill("12345");
@@ -213,7 +192,7 @@ test("a customer is added once, another with the same email is refused, and the 
   await expect(list.getByText("1–3 of 3")).toBeVisible();
 
   // The longest name wraps on the page and is cut off in the list.
-  const longest = tooLong.slice(0, 101);
+  const longest = longCustomerName.slice(0, 101);
   await addCustomer(page, "long@example.com", longest);
   expect(await title(page).evaluate((e) => e.scrollWidth <= e.clientWidth && e.clientHeight > 2 * parseFloat(getComputedStyle(e).fontSize))).toBe(true);
   const inList = list.getByText(longest);
@@ -270,7 +249,7 @@ test("a customer's page shows who they are, refuses bad details and saves good o
   await expect(list.getByRole("link", { name: /^Priya Shah/ })).toBeVisible();
 
   // Three at once: each under its own field, and nothing typed is lost, the country too.
-  await name.fill(tooLong);
+  await name.fill(longCustomerName);
   await email.fill("priya-at-example.com");
   await country.selectOption("DE");
   await number.fill("12345");
@@ -279,7 +258,7 @@ test("a customer's page shows who they are, refuses bad details and saves good o
   await expectRedUnder(email, "Enter a valid email address");
   await expectRedUnder(number, "Enter a valid phone number");
   await expect(name).toBeFocused();
-  await expect(name).toHaveValue(tooLong);
+  await expect(name).toHaveValue(longCustomerName);
   await expect(email).toHaveValue("priya-at-example.com");
   await expect(number).toHaveValue("12345");
   await expectCountryShown(details, "DE", "+49");
@@ -406,6 +385,7 @@ test("a customer isn't found from another helpdesk, nor shown after signing out"
   const other = await otherBrowser(browser);
   const { subdomain } = await startCustomers(other);
   await expect(customersList(other).getByRole("listitem")).toHaveText([/^Sample customer/]);
+  await expect(customersList(other).getByText("1–1 of 1")).toBeVisible();
   await other.goto(`${site(subdomain)}${new URL(priyaUrl).pathname}`);
   await notFound(other);
   await other.context().close();
@@ -466,10 +446,12 @@ test("customers fit a phone and a narrow window, and follow the device's dark mo
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.emulateMedia({ colorScheme: "dark" });
   await list.getByRole("link", { name: /^Priya Patel/ }).click();
+  await expect(page.locator("body")).toHaveCSS("background-color", darkColours.page);
   await expect(title(page)).toHaveCSS("color", darkColours.ink);
   await expect(priya).toHaveCSS("background-color", darkColours.card);
   await expect(priya.getByText(/^Customer since/)).toHaveCSS("color", darkColours.grey);
   await expect(priya.getByLabel("Name")).toHaveCSS("color", darkColours.ink);
+  await expect(priya.getByLabel("Name")).toHaveCSS("border-top-color", darkColours.fieldEdge);
   await expect(priya.getByRole("button", { name: "New ticket" })).toHaveCSS("color", darkColours.violetText);
   await expect(list.getByText("Priya Patel", { exact: true })).toHaveCSS("color", darkColours.ink);
   await expect(list.getByText("priya@example.com")).toHaveCSS("color", darkColours.grey);
@@ -546,6 +528,8 @@ test("the list shows 50 customers at a time", { tag: "@TC-862" }, async ({ page 
   const next = list.getByRole("link", { name: "Next" });
   const previous = list.getByRole("link", { name: "Previous" });
   const expectFirstPage = async () => {
+    // Off "Next", whose colour changes under the pointer.
+    await page.mouse.move(0, 0);
     await expect(list.getByText("1–50 of 51")).toBeVisible();
     await expect(list.getByRole("listitem")).toHaveCount(50);
     await expect(list.getByRole("listitem").first()).toHaveText(/^Customer 01/);

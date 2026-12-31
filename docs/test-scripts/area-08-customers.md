@@ -2,8 +2,8 @@
 Release: R2 · Requirements: REQ-801 to REQ-812
 
 The Customers list, "New customer", a customer's page with their details and tickets, the pane "Customer" beside a ticket, and "Change customer".
-The same rows are in the owner's test sheet, in the tab "Run – 08 Customers", with the setup they start from. TC-809, TC-810, TC-822 and TC-845
-are only there: the app doesn't do them yet, and they come here with their tests when #370 fixes it.
+The same rows are in the owner's test sheet, in the tab "Run – 08 Customers", with the setup they start from. TC-809, TC-810, TC-822,
+TC-845 and TC-863 are only there: the app doesn't do them yet, and they come here with their tests when #370 and #385 (TC-863) fix it.
 
 Integration tests (`src/features/customers/customers.test.ts`, `src/features/tickets/ticket-customer.test.ts`) check what nobody can see or make by
 hand: customers saved without a name before names were required, two requests racing to add the same email, the same email in two workspaces,
@@ -268,7 +268,7 @@ Expected: On screen, from top to bottom:
 - in small grey letters "Customer since" and the day you added them, such as "31 Dec", and at the far right the button "Suspend customer", with a red outline
 - the large title "Priya Shah"
 - "priya@example.com", with a small arrow down
-- the heading "Details", with "Name", "Email" and "Phone" filled in as you typed them ("Optional" next to "Phone"), and the violet button "Save changes"
+- the heading "Details", with "Name" (Priya Shah), "Email" (priya@example.com) and "Phone" (the British flag, "+44" and 020 7946 0000, with "Optional" at the far right), and the violet button "Save changes"
 - in small grey letters "Created" and "Updated", each with a date and time such as "31 Dec 2026, 09:05"
 - the heading "Tickets", with "New ticket" with a violet outline at the far right
 - a box with "No tickets yet"
@@ -296,7 +296,7 @@ Preconditions: TC-819 done
 Steps:
 1. Type exactly this as Name: Maximilian Alexander Bartholomew Christopher Edward Montgomery Fitzgerald Wellington-Smythe of Hartley
 2. Replace Email with priya-at-example.com
-3. Choose "Germany (+49)" and type 12345 as the number
+3. Choose "Germany (+49)" and replace the number with 12345
 4. Click "Save changes"
 
 Expected: Message under "Name": "Use 100 characters or fewer"
@@ -329,7 +329,7 @@ Preconditions: Open Priya Shah's page and reload it
 Steps:
 1. Replace Name with Priya Patel
 2. Replace Email with Priya@EXAMPLE.com
-3. Choose "Germany (+49)" and type 030 1234567 as the number
+3. Choose "Germany (+49)" and replace the number with 030 1234567
 4. Wait until the clock shows a later minute than "Updated"
 5. Click "Save changes"
 
@@ -544,13 +544,15 @@ Preconditions: TC-837 done
 Steps:
 1. Make the window about 1000 px wide
 2. Click "Customer", next to the ticket's Assignee
-3. Press Escape
-4. Make the window wide again
+3. Click "Change customer" in the panel, and press Escape
+4. Press Escape again
+5. Make the window wide again
 
 Expected: Step 1, on screen: the pane is gone, and the ticket has a button "Customer" with a violet outline.
 Step 2, on screen: a white panel from the right edge, with the title "Customer" and the same as the pane: Sam Lee, the address and number, the two buttons and the other tickets.
-Step 3, on screen: the panel shuts, and the button has a violet outline around it.
-Step 4, on screen: the pane is back, and the button is gone.
+Step 3, on screen: the panel is still open, with Sam Lee's details again.
+Step 4, on screen: the panel shuts, and the button has a thick violet outline around it.
+Step 5, on screen: the pane is back, and the button is gone.
 
 ## TC-839 — "Change customer" looks right
 Type: Playwright
@@ -767,7 +769,7 @@ Preconditions: TC-853 done, in light mode, at https://qa-confirm.chatnow.help/cu
 Steps:
 1. Reload the page. Press Tab until "New customer" has an outline, and press Enter
 2. Type nora@example.com, press Tab, and type Nora Quinn
-3. Press Tab twice, type 020 7946 0000, and press Enter
+3. Press Tab twice, type 020 7946 0000 (outside the United Kingdom, a number of the country you are in), and press Enter
 4. Press Tab until the field "Name" has an outline, type Nora Quinn-Lee and press Enter
 
 Expected: Step 1, on screen: a clear violet outline shows where you are at every press. Enter opens the panel, with the cursor in "Email".
@@ -816,12 +818,14 @@ Preconditions: TC-856 done
 
 Steps:
 1. Go back to the list, tap "Sam Lee" and scroll down to "Tickets"
-2. Tap a ticket
-3. Tap "Back to inbox"
+2. Tap "New ticket", and then the cross
+3. Tap a ticket
+4. Tap "Back to inbox"
 
 Expected: Step 1, on screen: a list, not a table. Each ticket has its subject on one line, cut off with "…" if it is long, and under it its number, date and time, and badge. Nothing is cut off at the sides.
-Step 2, on screen: the ticket.
-Step 3, on screen: the inbox.
+Step 2, on screen: "New ticket" fills the screen, with "sam@example.com" and "Known customer: Sam Lee" in green.
+Step 3, on screen: the ticket.
+Step 4, on screen: the inbox.
 
 ## TC-858 — You can change a ticket's customer on a phone
 Type: Manual only

@@ -2,7 +2,7 @@
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
-import { colours, expectBusy, expectFits, expectOneFocusOutline, expectRedUnder, linkFor, openHere, sampleSubject, signUp, toastsOn, verify } from "./helpers";
+import { addCustomer, colours, customersList, expectBusy, expectFits, expectOneFocusOutline, expectRedUnder, linkFor, longCustomerName, openHere, sampleSubject, signUp, toastsOn, verify } from "./helpers";
 
 test("an owner creates tickets for a new and a known customer, and opens them from the inbox", { tag: "@TC-84-01" }, async ({ page }) => {
   const email = `tickets-${Date.now()}@example.com`;
@@ -147,11 +147,7 @@ test("an owner sees a customer's tickets on their page and creates one for them 
 
   // A new customer has no tickets.
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Customers" }).click();
-  await page.getByRole("button", { name: "New customer" }).first().click();
-  const newCustomer = page.getByRole("dialog", { name: "New customer" });
-  await newCustomer.getByLabel("Email").fill("sam@example.com");
-  await newCustomer.getByLabel("Name").fill("Sam Lee");
-  await newCustomer.getByRole("button", { name: "Add customer" }).click();
+  await addCustomer(page, "sam@example.com", "Sam Lee");
   const sam = page.getByRole("region", { name: "Sam Lee" });
   const tickets = sam.getByRole("region", { name: "Tickets" });
   await expect(tickets.getByText("No tickets yet")).toBeVisible();
@@ -200,9 +196,11 @@ test("an owner sees a customer's tickets on their page and creates one for them 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Where is my order?");
   await page.getByRole("region", { name: "Where is my order?" }).getByLabel("Status", { exact: true }).selectOption("solved");
   await expect(page.getByRole("list", { name: "Conversation" }).getByText(/changed status from New to Solved/)).toBeVisible();
-  await page.getByRole("region", { name: "Customer", exact: true }).getByRole("link", { name: "Open customer" }).click();
+  await page.goBack();
   await expect(page).toHaveURL(samUrl);
   await expect(table.getByRole("row").last()).toHaveText(new RegExp(`^#3Where is my order\\?Solved${time}$`));
+  await expect(table.getByText("Solved", { exact: true })).toHaveCSS("background-color", "rgb(241, 245, 249)");
+  await expect(table.getByText("New", { exact: true }).first()).toHaveCSS("background-color", "rgb(237, 233, 254)");
 
   // A long subject stays on one line, cut off, and the other columns keep their place.
   const longSubject = "My order 1042 has not arrived and the tracking page has said out for delivery since Monday, so I would like to know where it is, when it will come, and what you will do if it is lost on the way to me in the post";
@@ -435,12 +433,7 @@ async function startSamsTickets(page: Page, subjects: string[]) {
   await signUp(page, email);
   await verify(page, await linkFor(email));
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Customers" }).click();
-  await page.getByRole("button", { name: "New customer" }).first().click();
-  const newCustomer = page.getByRole("dialog", { name: "New customer" });
-  await newCustomer.getByLabel("Email").fill("sam@example.com");
-  await newCustomer.getByLabel("Name").fill("Sam Lee");
-  await newCustomer.getByLabel("Number").fill("020 7946 0000");
-  await newCustomer.getByRole("button", { name: "Add customer" }).click();
+  await addCustomer(page, "sam@example.com", "Sam Lee", "020 7946 0000");
   const title = page.getByRole("heading", { level: 1 });
   const sheet = page.getByRole("dialog", { name: "New ticket" });
   for (const subject of subjects) {
@@ -469,11 +462,11 @@ const ticketTime = String.raw`\d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d`;
 test("an owner sees who is asking beside a ticket, and their other tickets", { tag: ["@TC-835", "@TC-836", "@TC-837", "@TC-838"] }, async ({ page }) => {
   test.setTimeout(60_000);
   const { title, pane } = await startSamsTickets(page, ["Change my address", "Where is my order?", "Refund for order 1042"]);
-  const samsButton = page.getByRole("button", { name: /^Customer/ });
+  const customerButton = page.getByRole("button", { name: /^Customer/ });
   const others = pane.getByRole("listitem");
 
   // A 300 px pane at 1280 px: who they are, in plain text, and their other tickets without the open one.
-  await expect(samsButton).toBeHidden();
+  await expect(customerButton).toBeHidden();
   expect((await pane.boundingBox())!.width).toBe(300);
   await expect(pane.getByRole("heading")).toHaveText(["Customer", "Sam Lee", "Other tickets"]);
   await expect(pane.getByText("sam@example.com", { exact: true })).toBeVisible();
@@ -507,8 +500,9 @@ test("an owner sees who is asking beside a ticket, and their other tickets", { t
   for (const width of [1024, 768]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(pane).toBeHidden();
-    await expect(samsButton).toHaveText("Customer", { useInnerText: true });
-    await samsButton.click();
+    await expect(customerButton).toHaveText("Customer", { useInnerText: true });
+    await expect(customerButton).toHaveCSS("border-top-color", colours.violet);
+    await customerButton.click();
     expect((await sheet.boundingBox())!.width).toBe(480);
     for (const text of ["sam@example.com", "+44 20 7946 0000"]) await expect(sheet.getByText(text, { exact: true })).toBeVisible();
     await expect(sheet.getByRole("link", { name: "Open customer" })).toBeVisible();
@@ -518,17 +512,17 @@ test("an owner sees who is asking beside a ticket, and their other tickets", { t
     await expect(sheet.getByRole("button", { name: "Change customer" })).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
-    await expect(samsButton).toBeFocused();
+    await expect(customerButton).toBeFocused();
     await expectOneFocusOutline(page);
   }
 
   // On a phone, a full-width button names the customer and opens them full screen. Changing them there renames it.
   await page.setViewportSize({ width: 375, height: 812 });
-  await expect(samsButton).toHaveText("Customer: Sam Lee", { useInnerText: true });
-  const box = (await samsButton.boundingBox())!;
+  await expect(customerButton).toHaveText("Customer: Sam Lee", { useInnerText: true });
+  const box = (await customerButton.boundingBox())!;
   expect(box.width).toBe(375 - 32);
   expect(box.height).toBe(44);
-  await samsButton.click();
+  await customerButton.click();
   expect(await sheet.boundingBox()).toEqual({ x: 0, y: 0, width: 375, height: 812 });
   await sheet.getByRole("button", { name: "Change customer" }).click();
   await sheet.getByLabel("Customer email").fill("kim@example.com");
@@ -537,10 +531,10 @@ test("an owner sees who is asking beside a ticket, and their other tickets", { t
   await sheet.getByRole("button", { name: "Change customer" }).click();
   await expect(sheet.getByRole("heading", { name: "Kim Park" })).toBeVisible();
   await sheet.getByRole("button", { name: "Close" }).click();
-  await expect(samsButton).toHaveText("Customer: Kim Park", { useInnerText: true });
+  await expect(customerButton).toHaveText("Customer: Kim Park", { useInnerText: true });
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(pane.getByRole("heading", { name: "Kim Park" })).toBeVisible();
-  await expect(samsButton).toBeHidden();
+  await expect(customerButton).toBeHidden();
 });
 
 test("Change customer asks for an email, then a new customer's name, and changes nothing when left", { tag: ["@TC-839", "@TC-840", "@TC-841", "@TC-842", "@TC-843", "@TC-844"] }, async ({ page }) => {
@@ -572,11 +566,13 @@ test("Change customer asks for an email, then a new customer's name, and changes
   await expect(customerEmail).toBeFocused();
 
   // Cancel and Escape change nothing, and what was typed is gone the next time.
-  for (const leave of [() => pane.getByRole("button", { name: "Cancel" }).click(), () => page.keyboard.press("Escape")]) {
+  const escape = () => page.keyboard.press("Escape");
+  for (const leave of [() => pane.getByRole("button", { name: "Cancel" }).click(), escape]) {
     await customerEmail.fill("alex@example.com");
     await expect(customerName).toBeVisible();
     await leave();
     await samIsBack();
+    if (leave === escape) await expectOneFocusOutline(page);
     await change.click();
     await expect(customerEmail).toHaveValue("");
     await expect(customerName).toHaveCount(0);
@@ -597,13 +593,12 @@ test("Change customer asks for an email, then a new customer's name, and changes
   await change.click();
   await expectRedUnder(customerName, "Enter the customer's name");
   await expect(customerName).toBeFocused();
-  const tooLong = "Maximilian Alexander Bartholomew Christopher Edward Montgomery Fitzgerald Wellington-Smythe of Hartley";
-  expect(tooLong).toHaveLength(102);
-  await customerName.fill(tooLong);
+  expect(longCustomerName).toHaveLength(102);
+  await customerName.fill(longCustomerName);
   await change.click();
   await expectRedUnder(customerName, "Use 100 characters or fewer");
   await expect(customerName).toBeFocused();
-  await expect(customerName).toHaveValue(tooLong);
+  await expect(customerName).toHaveValue(longCustomerName);
   await expect(customerEmail).toHaveValue("alex@example.com");
 
   // None of it was saved, on the ticket or among the customers.
@@ -617,7 +612,7 @@ test("Change customer asks for an email, then a new customer's name, and changes
 test("an owner moves a ticket to a new customer, then to a known one", { tag: ["@TC-846", "@TC-847", "@TC-848"] }, async ({ page }) => {
   test.setTimeout(60_000);
   const { title, pane, lines, change, customerEmail, customerName } = await startSamsTickets(page, ["Where is my order?", "Change my address"]);
-  const customers = page.getByRole("region", { name: "Customers", exact: true });
+  const customers = customersList(page);
   const tickets = page.getByRole("region", { name: "Tickets" }).getByRole("table");
   await expect(lines.nth(0)).toContainText("Sam Lee");
 
@@ -631,6 +626,8 @@ test("an owner moves a ticket to a new customer, then to a known one", { tag: ["
   await expect(pane.getByText("alex@example.com", { exact: true })).toBeVisible();
   await expect(pane.getByText("+44 20 7946 0000")).toHaveCount(0);
   await expect(pane.getByText("No other tickets")).toBeVisible();
+  await expect(pane.getByRole("link", { name: "Open customer" })).toBeVisible();
+  await expect(change).toBeVisible();
   await expect(lines).toHaveCount(3);
   await expect(lines.nth(0)).toContainText("Alex Kim");
   await expect(lines.nth(0)).not.toContainText("Sam Lee");
@@ -646,21 +643,21 @@ test("an owner moves a ticket to a new customer, then to a known one", { tag: ["
   await expect(title).toHaveText("Sam Lee");
   await expect(tickets.getByRole("row")).toHaveText([/^#Subject/, /^#2Where is my order\?/]);
 
-  // Back to Sam, a customer already, by their email in another case.
+  // On to someone who is a customer already, by their email in another case.
+  await addCustomer(page, "priya@example.com", "Priya Patel");
   await customers.getByRole("link", { name: /^Alex Kim/ }).click();
   await tickets.getByRole("link", { name: "Change my address" }).click();
   await expect(title).toHaveText("Change my address");
   await change.click();
-  await customerEmail.fill("SAM@example.com");
-  await expect(pane.getByText("Known customer: Sam Lee")).toHaveCSS("color", colours.green);
+  await customerEmail.fill("PRIYA@example.com");
+  await expect(pane.getByText("Known customer: Priya Patel")).toHaveCSS("color", colours.green);
   await expect(customerName).toHaveCount(0);
   await pane.getByLabel("Keep Alex Kim copied in as a CC").uncheck();
   await change.click();
-  await expect(pane.getByRole("heading", { name: "Sam Lee" })).toBeVisible();
-  await expect(pane.getByText("sam@example.com", { exact: true })).toBeVisible();
-  await expect(pane.getByRole("link", { name: /Where is my order\?/ })).toBeVisible();
+  await expect(pane.getByRole("heading", { name: "Priya Patel" })).toBeVisible();
+  await expect(pane.getByText("priya@example.com", { exact: true })).toBeVisible();
   await expect(lines).toHaveCount(4);
-  await expect(lines.nth(3)).toHaveText(new RegExp(`^Priya Shah changed customer from Alex Kim to Sam Lee · ${ticketTime}$`));
+  await expect(lines.nth(3)).toHaveText(new RegExp(`^Priya Shah changed customer from Alex Kim to Priya Patel · ${ticketTime}$`));
 });
 
 test("an owner deletes a ticket, undoes it, and restores one from Deleted tickets", { tag: "@TC-92-01" }, async ({ page, context }) => {

@@ -230,7 +230,7 @@ Blocked row, say what blocked it and how to unblock it, and file an issue only i
 ### The areas
 
 Each area starts with a setup row and is one or more sittings. "Old steps" is the size of the old scripts, not a target: the
-six written areas have 83, 44, 42, 65, 37 and 62 rows.
+six written areas have 83, 44, 42, 65, 37 and 63 rows.
 
 | Area | Name | Old scripts | Old steps |
 | --- | --- | --- | --- |
@@ -241,7 +241,7 @@ six written areas have 83, 44, 42, 65, 37 and 62 rows.
 | 5 | Forgot password (**written, automated**) | #10 | 11 |
 | 6 | Forgot your subdomain | #79 | 20 |
 | 7 | App frame, avatar menu and Your details | #80 #81 | 25 |
-| 8 | Customers (**written, automated** except 4 rows that wait for #370) | #82 #83 #85 #88 | 53 |
+| 8 | Customers (**written, automated** except 5 rows that wait for #370 and #385) | #82 #83 #85 #88 | 53 |
 | 9 | Tickets: create, change, reply, note | #84 #86 #87 #311 | 50 |
 | 10 | Inbox, search and the sample ticket | #89 #90 #91 | 48 |
 | 11 | Deleting and restoring tickets | #92 #93 | 24 |
@@ -338,7 +338,9 @@ Area 8 (seen in the app on 31 Dec 2026, on the batch of that day at 80ee74e):
   stay until the button is pressed again. The rule says they "clear when fixed" (`product.md`, D103).
 - **Bug #370, TC-810**: after a refused "Add customer", the country chosen for the phone goes back to the one you are in. A customer's
   details keep it.
-- **Automated (#369)**: 50 rows have a browser test, 8 are by hand only, and 4 wait for #370, in the sheet only.
+- **Bug #385, TC-863**: under 1280 px, what you open from the "Customer" panel (their page, another ticket) can't be clicked until Escape or a reload,
+  as the panel stays open behind it. Back shows the panel again.
+- **Automated (#369)**: 50 rows have a browser test, 8 are by hand only, and 5 wait for #370 and #385, in the sheet only.
 - **Moves to another area**: suspending (area 16), "Ask for details" (area 19), CCs and the ticked "Keep … copied in as a CC" (area 17), the
   search box above the list (area 10), New ticket's own messages (area 9).
 - **Can't be seen by hand**: "No customers yet.", because every helpdesk starts with the sample customer, and a customer with no name, because
