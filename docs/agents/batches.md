@@ -55,8 +55,9 @@ own way:
 - **A migration** (`drizzle*/`): make yours again, on top of the batch's. Settle the schema file first, keeping both changes. Then put the
   migration folder back as it is on the batch, without your `.sql` file and its snapshot (never merge `_journal.json` or a snapshot by hand), and run that schema's `db:generate` command. Copy over anything written
   by hand in your old file, such as a safety note. If the preview's build then says that a table or column is there already, its databases
-  still have your first version: delete the Neon branch `preview/<git branch>` and redeploy. For the main schema it is in the project
-  `helpdesk-main`; for a region or workspace schema, in Frankfurt's and London's.
+  still have your first version: delete the Neon branch `preview/<git branch>` and redeploy, which empties the preview of its test data. For the main
+  schema, delete it in the project `helpdesk-main` only. For a region or workspace schema, delete it in all three projects, as
+  `scripts/neon-preview-cleanup.sh` does: the list of workspaces is in `helpdesk-main`, and a list without its databases fails every build.
 - **`docs/decisions.md`**: keep both rows. The batch's keep their numbers, yours take the next free ones, and so do the PR's description and any
   comment, test or rule that cites them.
 
