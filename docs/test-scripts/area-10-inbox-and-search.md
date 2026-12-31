@@ -6,7 +6,7 @@ The same rows are in the owner's test sheet, in the tab "Run – 10 Inbox and se
 there: the app doesn't do it yet, and it comes here with its test when #375 fixes it.
 
 Integration tests (`src/features/tickets/inbox.test.ts`, `inbox-page.test.ts` and `sample-ticket.test.ts`, `src/features/search/search.test.ts` and
-`search-text.test.ts`) check what nobody can see or make by hand: every sort's tie-break, also across pages, a customer without a name and a former staff
+`search-text.test.ts`) check what the rows leave to them: every sort's tie-break, also across pages, a customer without a name and a former staff
 member; the sample ticket made once, even when asked twice at the same moment, and an inbox that opens without it when it can't be made; and which message a
 search shows words from, accents, curly quotes, and deleted tickets that are never found.
 

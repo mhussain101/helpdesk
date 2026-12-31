@@ -230,7 +230,7 @@ Blocked row, say what blocked it and how to unblock it, and file an issue only i
 ### The areas
 
 Each area starts with a setup row and is one or more sittings. "Old steps" is the size of the old scripts, not a target: the
-four written areas have 83, 44, 42 and 37 rows.
+areas written so far have 37 to 83 rows.
 
 | Area | Name | Old scripts | Old steps |
 | --- | --- | --- | --- |
@@ -321,7 +321,7 @@ Area 10 (seen in the app on 31 Dec 2026, on the batch of the day before at 20cb7
   "Add reply" is pressed again. The rule says they "clear when fixed" (`product.md`, D103).
 - **Automated (#358)**: 62 rows have a browser test, 6 are by hand only, and TC-1004 gets its test with #375.
 - **To decide**: after you choose a Status or Sort with Enter, the focus is on nothing, not on the button. In Chrome the next Tab goes on
-  from the right place. No rule says where it goes.
+  from the right place. `product.md` asks for "full keyboard", but no rule says where the focus goes after a menu.
 - **Moves to another area**: deleted tickets in the list and in a search (area 11), and "Held" in the Status menu (area 16).
 - **Not seen in the app**: a real phone and its keyboard (TC-1013, TC-1065, TC-1066), VoiceOver (TC-1067 to TC-1069), Safari and Firefox.
 
