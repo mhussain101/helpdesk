@@ -505,6 +505,8 @@ test("an owner filters the inbox by status and sorts it, and a reload or a copie
   await chooseStatus(page, "New");
   await chooseSort(page, "Priority, Urgent first");
   await inbox(page).getByRole("link", { name: new RegExp(`^${sampleSubject}`) }).click();
+  // Its title first: the address already looked like this with the ticket before it.
+  await expect(title(page)).toHaveText(sampleSubject);
   await expect(page).toHaveURL(/\/inbox\/[0-9a-f-]{36}\?status=new&sort=priority$/);
   const expectSameList = async (on: Page) => {
     await expect(statusButton(on)).toHaveText("Status: New");
@@ -755,6 +757,8 @@ test("the inbox shows 50 tickets to a page in the sort's order, and a search its
   };
   const expectFirstPage = async () => {
     await expect(list.getByText("1–50 of 52")).toBeInViewport();
+    // Off the button, whose colour changes under the pointer: "Next" comes to where "Previous" was clicked.
+    await page.mouse.move(0, 0);
     await expect(next).toHaveCSS("border-top-color", colours.violet);
     await expect(previous).toHaveCount(0);
   };
