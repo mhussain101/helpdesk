@@ -62,10 +62,14 @@ function openRepo() {
   const isBatch = (pull: Pull) => pull.head.startsWith("batch/");
   const toOpenPull = async (pull: Pull): Promise<OpenPull> => {
     const highRisk = pull.labels.includes("risk: high");
-    const [files, checks] = await Promise.all([github.files(pull.number), highRisk ? github.checks(pull.sha) : null]);
+    // GitHub refuses the owner's merge without both.
+    const [files, ...results] = await Promise.all([
+      github.files(pull.number),
+      ...(highRisk ? [github.checks(pull.sha), github.verdict(pull.sha)] : []),
+    ] as const);
     return {
       number: pull.number, title: pull.title, tickets: ticketsOf(pull),
-      files: files.map((file) => file.path), waitsForOwner: checks === "passed",
+      files: files.map((file) => file.path), waitsForOwner: highRisk && results.every((result) => result === "passed"),
     };
   };
 

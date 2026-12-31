@@ -32,7 +32,7 @@ function issues(label: string, ...list: Labelled[]) {
   answer(`issues?state=open&labels=${label}&per_page=100&page=1`, list.map((one) => issue({ ...one, labels: [label] })));
 }
 
-type Pr = { number: number; head?: string; title?: string; labels?: string[]; draft?: boolean; from?: string; files?: string[]; checks?: string };
+type Pr = { number: number; head?: string; title?: string; labels?: string[]; draft?: boolean; from?: string; files?: string[]; checks?: string; review?: string };
 function pulls(...list: Pr[]) {
   answer(
     "pulls?state=open&sort=created&direction=asc&per_page=100&page=1",
@@ -43,11 +43,12 @@ function pulls(...list: Pr[]) {
       base: { ref: "batch/1" },
     })),
   );
-  for (const { number, files = [], checks = "success" } of list) {
+  for (const { number, files = [], checks = "success", review = "success" } of list) {
     answer(`pulls/${number}/files?per_page=100&page=1`, files.map((filename) => ({ filename })));
     answer(`commits/sha${number}/check-runs?check_name=checks&filter=all&per_page=100&page=1`, {
       check_runs: [{ id: 1, app: { id: 15368 }, status: "completed", conclusion: checks }],
     });
+    answer(`commits/sha${number}/statuses?per_page=100&page=1`, [{ context: "review verdict", state: review, creator: { login: "github-actions[bot]" } }]);
     answer(`actions/workflows/ci.yml/runs?head_sha=sha${number}&per_page=100&page=1`, {
       workflow_runs: [{ id: 1, status: "completed", conclusion: checks, run_attempt: 1 }],
     });
@@ -96,6 +97,7 @@ describe("when a session starts", () => {
       { number: 52, labels: ["risk: low"], files: ["src/features/tickets/a.ts"] },
       { number: 53, head: "batch/1", title: "Batch 1" },
       { number: 54, labels: ["risk: high"], from: "stranger/app" },
+      { number: 55, labels: ["risk: high"], review: "failure" },
     );
     issues("ready-for-agent", { number: 5 }, { number: 6, touches: "no schema; tickets" }, { number: 7, touches: "no schema; customers" });
     issues("ready-for-human", { number: 20 });
