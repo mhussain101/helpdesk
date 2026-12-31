@@ -53,9 +53,9 @@ The Action writes its tickets, the rules they changed, decisions and test cases 
 the owner's ticks. Text outside the markers is left alone. So a ticket PR needs "(#<issue>)" at the end of its title and its test
 cases as `npm run -s test-scripts:pr` prints them.
 
-It also labels those tickets' issues `merged-into-batch` and takes `ready-for-agent` off them. They stay open until the batch
-merges into `main`. Any other open issue loses `merged-into-batch`. A ticket that was taken out doesn't get `ready-for-agent`
-back, as the next batch opens a PR for it, or tells the owner that it can't.
+It also labels those tickets' issues `merged-into-batch` and takes `ready-for-agent` and `needs-triage` off them. They stay
+open until the batch merges into `main`. Any other open issue loses `merged-into-batch`. A ticket that was taken out doesn't get
+its old label back, as the next batch opens a PR for it, or tells the owner that it can't.
 
 ## Closing
 
