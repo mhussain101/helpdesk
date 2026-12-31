@@ -1225,6 +1225,48 @@ test("an owner sees who is asking beside a ticket, and their other tickets", { t
   await expect(customerButton).toBeHidden();
 });
 
+test("what opens from the Customer panel of a narrower window can be used, and Back shows the ticket without the panel", { tag: "@TC-863" }, async ({ page }) => {
+  test.setTimeout(60_000);
+  const { title, pane } = await startSamsTickets(page, ["Refund for order 1042", "Change my address"]);
+  const customerButton = page.getByRole("button", { name: /^Customer/ });
+  const sheet = page.getByRole("dialog", { name: "Customer", exact: true });
+  const customerName = page.getByRole("region", { name: "Details" }).getByLabel("Name");
+  /** The browser's Back button: the ticket, with nothing over it, so its Status can be clicked. */
+  const backToTicket = async () => {
+    await page.goBack();
+    await expect(title).toHaveText("Change my address");
+    await expect(sheet).toHaveCount(0);
+    const { status } = ticketOn(page, "Change my address");
+    await status.click({ trial: true });
+  };
+
+  // The panel is a modal dialog: left open on the page that Next keeps hidden, it would block every click on the next one.
+  for (const width of [1000, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    await customerButton.click();
+    await sheet.getByRole("listitem").filter({ hasText: "Refund for order 1042" }).getByRole("link").click();
+    await expect(title).toHaveText("Refund for order 1042");
+    await expect(sheet).toHaveCount(0);
+    const { reply } = ticketOn(page, "Refund for order 1042");
+    await reply.click();
+    await expect(reply).toBeFocused();
+    await backToTicket();
+
+    await customerButton.click();
+    await sheet.getByRole("link", { name: "Open customer" }).click();
+    await expect(title).toHaveText("Sam Lee");
+    await expect(sheet).toHaveCount(0);
+    await customerName.click();
+    await expect(customerName).toBeFocused();
+    await backToTicket();
+  }
+
+  // Wide again, the pane is back beside the ticket, and no panel over it.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(pane.getByRole("heading", { name: "Sam Lee" })).toBeVisible();
+  await expect(sheet).toHaveCount(0);
+});
+
 test("Change customer asks for an email, then a new customer's name, and changes nothing when left", { tag: ["@TC-839", "@TC-840", "@TC-841", "@TC-842", "@TC-843", "@TC-844", "@TC-845"] }, async ({ page }) => {
   test.setTimeout(60_000);
   const { pane, lines, change, customerEmail, customerName } = await startSamsTickets(page, ["Where is my order?", "Change my address"]);

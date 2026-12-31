@@ -49,7 +49,10 @@ export function SideSheet({ title, onEscape, onClose, children }: { title: strin
   );
 }
 
-/** Closes the sheet the element is in, as Close does: for the sheet's Cancel button. */
+/**
+ * Closes the sheet the element is in, as Close does: for its Cancel button, and for every link or save in it that opens another
+ * page, which an open sheet would block (#385).
+ */
 export function closeSheetOf(element: HTMLElement) {
   element.closest("dialog")?.close();
 }
