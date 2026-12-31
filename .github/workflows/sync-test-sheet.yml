@@ -1,5 +1,6 @@
 # Keeps the "Helpdesk — test scripts & results" Google Sheet in step with docs/test-scripts/ on every merge to main:
-# rewrites the Scripts tab and the generated columns of the Features tab. Never touches "Run – Release N" tabs.
+# rewrites the Scripts tab and the generated columns of the Features tab, and adds and updates each area's cases in its
+# "Run – <nn> …" tab, never the owner's results there.
 # Needs the GOOGLE_SERVICE_ACCOUNT_JSON secret (a service account's JSON key, shared on the sheet as Editor).
 # Rerun by hand: Actions → "Sync test sheet" → Run workflow (on main).
 name: Sync test sheet

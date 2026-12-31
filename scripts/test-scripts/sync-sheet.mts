@@ -1,6 +1,7 @@
 // npm run test-scripts:sync [-- --dry-run]
-// Writes the "Helpdesk — test scripts & results" Google Sheet from docs/test-scripts/: the whole Scripts tab, and
-// the generated columns of the Features tab (see sheet-sync.mts). Never touches any other tab, such as "Run – Release N".
+// Writes the "Helpdesk — test scripts & results" Google Sheet from docs/test-scripts/: the whole Scripts tab, the
+// generated columns of the Features tab (see sheet-sync.mts), and each area's cases in its "Run – <nn> …" tab, but never
+// the owner's results there (see run-tabs.mts). Touches no other tab.
 // CI runs it on every merge to main (.github/workflows/sync-test-sheet.yml).
 //
 // Needs GOOGLE_SERVICE_ACCOUNT_JSON: a Google Cloud service account's JSON key, the account shared on the sheet as
@@ -8,6 +9,7 @@
 import { createSign } from "node:crypto";
 import { readTestScripts } from "./files.mts";
 import { caseIds, originOf } from "./git.mts";
+import { areaOfTab, planRunTabs } from "./run-tabs.mts";
 import { planSheetSync, type ValueRange } from "./sheet-sync.mts";
 import { toSheetRows } from "./test-scripts.mts";
 
@@ -31,6 +33,15 @@ const [current, grid] = await Promise.all([
 ]);
 const [scriptsNow, featuresNow] = current.valueRanges.map((r) => r.values ?? []);
 const plan = planSheetSync({ scriptRows, mergedOn, scripts: scriptsNow, features: featuresNow });
+const runTabs = grid.sheets.map((s) => s.properties).filter((p) => areaOfTab(p.title));
+const runRanges = runTabs.map((p) => `ranges=${encodeURIComponent(`'${p.title.replaceAll("'", "''")}'!A:O`)}`);
+const runNow = runTabs.length
+  ? await google<{ valueRanges: { values?: string[][] }[] }>(`${api}/values:batchGet?${runRanges.join("&")}`)
+  : { valueRanges: [] };
+const runPlan = planRunTabs(
+  scripts,
+  runTabs.map((p, i) => ({ sheetId: p.sheetId, title: p.title, rows: runNow.valueRanges[i].values ?? [] })),
+);
 
 for (const range of [...plan.updates.map((u) => u.range), ...plan.clear]) {
   if (!tabs.includes(range.split("!")[0])) throw new Error(`Refusing to write ${range}: only ${tabs.join(" and ")}.`);
@@ -42,6 +53,7 @@ console.log(
     ? `Features: ${featureCells.map((u) => `${u.range.slice("Features!".length)} = ${u.values[0].join(" | ")}`).join("\n  ")}`
     : "Features: up to date.",
 );
+console.log(runPlan.log.length ? runPlan.log.join("\n") : "Run tabs: up to date.");
 if (dryRun) {
   console.log("Dry run: nothing written.");
   process.exit(0);
@@ -58,6 +70,7 @@ const addRows = grid.sheets.flatMap(({ properties: p }) => {
 if (addRows.length) await google(`${api}:batchUpdate`, { requests: addRows });
 if (plan.clear.length) await google(`${api}/values:batchClear`, { ranges: plan.clear });
 await google(`${api}/values:batchUpdate`, { valueInputOption: "RAW", data: plan.updates });
+if (runPlan.requests.length) await google(`${api}:batchUpdate`, { requests: runPlan.requests });
 console.log("Sheet updated.");
 
 /** The last row a range such as "Scripts!A1:M25" or "Features!G3" covers. */
