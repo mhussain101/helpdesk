@@ -392,8 +392,8 @@ Area 10 (seen in the app on 31 Dec 2026, on the batch of the day before at 20cb7
 - **Likely bug, TC-1004** (#375): in "Reply to a sample ticket", "Enter a reply" and "Keep it under 20,000 characters" stay until
   "Add reply" is pressed again. The rule says they "clear when fixed" (`product.md`, D103).
 - **Automated (#358)**: 62 rows have a browser test, 6 are by hand only, and TC-1004 gets its test with #375.
-- **To decide**: after you choose a Status or Sort with Enter, the focus is on nothing, not on the button. In Chrome the next Tab goes on
-  from the right place. `product.md` asks for "full keyboard", but no rule says where the focus goes after a menu.
+- **Settled, TC-1062**: after you choose a Status or Sort with Enter, the focus was on nothing. It now goes back to the button (owner,
+  31 Dec 2026). The rule is in `DESIGN.md` ("The list pane").
 - **Moves to another area**: deleted tickets in the list and in a search (area 11), and "Held" in the Status menu (area 16).
 - **Not seen in the app**: a real phone and its keyboard (TC-1013, TC-1065, TC-1066), VoiceOver (TC-1067 to TC-1069), Safari and Firefox.
 

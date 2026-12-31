@@ -873,7 +873,9 @@ test("the inbox and its search follow dark mode, work with the keyboard alone, a
   await expect(statusButton(page)).toHaveText("Status: Pending");
   await expect(menu(page, "Status")).toHaveCount(0);
   await shows(page, parcel);
-  await tabTo(sortButton(page));
+  // A choice leaves the keyboard on the button, so the next Tab is the menu beside it.
+  await expectOutlined(statusButton(page));
+  await page.keyboard.press("Tab");
   await expectOutlined(sortButton(page));
   await page.keyboard.press("ArrowDown");
   await expectOutlined(choice("Updated, newest first"));
@@ -881,7 +883,9 @@ test("the inbox and its search follow dark mode, work with the keyboard alone, a
   await expectOutlined(choice("Number, newest first"));
   await page.keyboard.press("Enter");
   await expect(sortButton(page)).toHaveText("Sort: Number");
-  await tabTo(statusButton(page));
+  await expectOutlined(sortButton(page));
+  await page.keyboard.press("Shift+Tab");
+  await expectOutlined(statusButton(page));
   for (const shut of ["Escape", "Tab"]) {
     await page.keyboard.press("Enter");
     await expect(menu(page, "Status")).toBeVisible();
