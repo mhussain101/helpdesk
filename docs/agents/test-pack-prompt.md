@@ -236,7 +236,7 @@ four written areas have 83, 44, 42 and 37 rows.
 | --- | --- | --- | --- |
 | 1 | Landing page and sign-up form (**written**) | #0 #7 #8 #9 #40 #46 #50 #76 #94 | 94 |
 | 2 | Confirming your email, and the "Check your email" page (**written, automated**) | #4 #5 #6 #41 #42 #44 #45 #216 #274 | 77 |
-| 3 | Setting up your helpdesk (first-time steps) (**written, automated** except 5 rows that wait for #355) | #77 | 23 |
+| 3 | Setting up your helpdesk (first-time steps) (**written, automated**) | #77 | 23 |
 | 4 | Signing in and out, lockout, recent sign-ins, one email at two helpdesks | #11 #12 #13 #43 #78 #215 | 64 |
 | 5 | Forgot password (**written, automated**) | #10 | 11 |
 | 6 | Forgot your subdomain | #79 | 20 |
@@ -293,14 +293,13 @@ Area 2 (seen in the app on 30 Dec 2026, on #343's branch):
 
 Area 3 (seen in the app on 30 Dec 2026, on the batch of that day at 59832fa):
 
-- **Likely bug (#355), TC-305, TC-315**: after a refused "Next" on the name or phone step, the cursor stays on "Next". The rule
+- **Fixed in #355, TC-305, TC-315**: after a refused "Next" on the name or phone step, the cursor stayed on "Next". The rule
   (`product.md`, "Forms and errors") says it goes to the first bad field.
-- **Likely bug (#355), TC-306, TC-316**: the messages on those steps stay until "Next" is pressed again. The rule says they "clear when
+- **Fixed in #355, TC-306, TC-316**: the messages on those steps stayed until "Next" was pressed again. The rule says they "clear when
   fixed" (`product.md`, D103).
-- **Likely bug (#355), TC-334**: on the phone step, "Next" sticks out of the card in a window under about 354 px wide. `DESIGN.md` says
+- **Fixed in #355, TC-334**: on the phone step, "Next" stuck out of the card in a window under about 354 px wide. `DESIGN.md` says
   every page works at 320 px.
-- **Automated (#354)**: 31 rows have a browser test, and 6 are by hand only. The 5 rows above get theirs with the fix: until then they
-  are only in the sheet, not in the area's file.
+- **Automated (#354, #355)**: 36 rows have a browser test, and 6 are by hand only.
 - **Moves to another area**: what "Reply to a sample ticket" says and does (area 10), and changing your name or number later (area 7).
 - **Dropped, TC-77-04**: an account from before onboarding going through it once. Nobody can make one now, and `onboarding.test.ts` checks it.
 - **Not seen in the app**: the French flag through a real VPN (TC-322), a real phone, VoiceOver, Safari and Firefox.
