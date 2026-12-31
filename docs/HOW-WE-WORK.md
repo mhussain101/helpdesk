@@ -4,7 +4,7 @@ Three rules:
 
 1. **Vertical slices only.** Every piece of work ends with something you can click on a real URL.
 2. **Production from day one.** Every PR gets a Vercel preview link. Each batch of up to 12 tickets merges to `main` and deploys, several times a day.
-3. **You decide what, Claude decides how, CI decides whether.** You approve the spec and test
+3. **You decide what, Claude decides how, CI decides whether.** You approve the one-page brief and test
    what matters on a preview. Claude writes the code and tests. GitHub Actions checks it.
 
 ## The flow for each feature (Matt Pocock's skills)
@@ -14,7 +14,7 @@ to paste, so you don't have to remember it.
 
 | Step | You type | What happens |
 | --- | --- | --- |
-| 1. Align | `/grill-with-docs` | Claude interviews you until the feature is unambiguous, and updates `CONTEXT.md` and `docs/adr/` as it goes |
+| 1. Align | `/grill-with-docs` | If the release relies on an outside service, Claude researches it first. Then it interviews you until the feature is unambiguous, and updates `CONTEXT.md` and `docs/adr/` as it goes. It ends with one page of the choices that are hard to undo, which you approve |
 | 2. Spec | `/to-spec` | The conversation becomes a spec, filed as a GitHub issue |
 | 3. Split | `/to-tickets` | Thin tracer-bullet tickets with blocking links, each at most a day |
 | 4. Ready | — | `/to-tickets` labels each ticket `ready-for-agent` (Claude can build it), or `ready-for-human` if you decide or do it. `/triage` is only for issues other people open |
@@ -107,9 +107,9 @@ Sheet: [Helpdesk — test scripts & results](https://docs.google.com/spreadsheet
    production commit, the Playwright CI run link for that commit, the tester's name and the run dates.
 3. **Tester runs it.** For each case the tester records Result (Pass / Fail / Blocked / Not run), Tested by, Date
    and Actual result / notes. Test data: addresses `qa+r{N}-tc<id>@…` and workspaces starting `qa-`.
-4. **File bugs from the failures.** Tell Claude "file bugs from Run – Release N". It opens one issue per failed case,
-   labelled `needs-triage` and `bug`, quoting the TC ID, steps and actual result, and links it in the Bug issue
-   column. If the script was wrong rather than the app, the fix PR updates the script.
+4. **File bugs from the failures.** Tell Claude "file bugs from Run – Release N". It opens one issue for each fault,
+   labelled `bug` and ready to build (or `ready-for-human` if you have to decide something), quoting the TC IDs, steps and actual
+   results, and links it in the Bug issue column of each case. If the script was wrong rather than the app, the fix PR updates the script.
 
 ## Rules of thumb
 

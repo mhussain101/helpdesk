@@ -14,7 +14,8 @@ doesn't let Claude run them.
 
 | Stage | Starts when | Skill or step | Started by | Leaves | For |
 | --- | --- | --- | --- | --- | --- |
-| **Plan** | A release is next, and it relies on an outside service or a choice that is hard to undo | `research` | Claude | A cited file in `docs/research/` | The grilling |
+| **Plan** | A release is too big and unclear for one session | `/wayfinder` | Owner | Decisions, one issue each | The grilling |
+| | A release is next, and it relies on an outside service or a choice that is hard to undo | `research` | Claude | A cited file in `docs/research/` | The grilling |
 | | The research is there, or isn't needed | `/grill-with-docs` | Owner | Rules, `CONTEXT.md`, ADRs | The brief |
 | | The grilling ends | The one-page brief (below) | Claude | A page the owner approves | The spec |
 | | The brief is approved | `/to-spec` | Owner | A spec issue for at most about 12 tickets | The tickets |
@@ -25,6 +26,7 @@ doesn't let Claude run them.
 | **Ship** | The batch PR calls the owner | "What should I look at in this batch?" (below) | Owner | A merge into `main` | Maintain |
 | **Maintain** | A test-pack row or a person finds a fault | Search the app for the same fault, then file it (below) | Claude | One ticket for each fault | Build |
 | | A bug's cause isn't known | `diagnosing-bugs` | Claude | A test that fails on the bug, then the fix | Review |
+| | A batch has merged | "What did Claude get wrong more than once?" (below) | Claude, in the first session on the new batch | An issue for each check worth adding | Build |
 | | A release is finished | `/improve-codebase-architecture` | Owner | Refactoring tickets | The next Plan |
 
 The planning commands run on Fable (`HOW-WE-WORK.md`, "Which model for what").
@@ -44,11 +46,12 @@ was turned down:
 - what is deleted, and when;
 - the wording of new emails.
 
-A line the owner changes goes back to the grilling. It is approved when the owner says so about the page itself.
+A line the owner changes goes back to the grilling. It is approved when the owner says so about the page itself. The approved page is the
+first section of the spec.
 
 **Size.** A spec holds at most about 12 tickets. Split a bigger release into specs that each give the owner something to use.
 
-**`/wayfinder`** comes before the grilling when a release is too big and unclear for one session. The first is Release 6, live chat.
+**`/wayfinder`** is first needed for Release 6, live chat.
 **`prototype`** is for behaviour that pictures can't settle; how a screen looks is decided in a design session, as for 3a and 3b.
 
 ## Build: sessions side by side
@@ -57,8 +60,8 @@ A line the owner changes goes back to the grilling. It is approved when the owne
 2. **At most three building sessions** at once.
 3. **Before naming the next ticket, compare its "Touches" with the open PRs and the tickets in progress.** "Blocked by" says which ticket needs
    another; "Touches" says which ones change the same code. An old ticket without it: work it out from the ticket and `agents/code-map.md`.
-   - Only one ticket at a time changes a schema (main, region or workspace): each makes the next numbered migration.
-   - Two that touch the same area wait for each other, unless they plainly change different files in it.
+   - For each schema (main, region, workspace), one ticket at a time changes it: each makes the next numbered migration.
+   - Two that touch the same area or shared screen go one after the other.
    - When nothing ready fits beside what is running, say so, and name what to wait for.
 
 #149 and #151 didn't block each other, and their PRs changed eight of the same app files, the workspace schema among them.
@@ -72,13 +75,15 @@ about ticking every case on the batch's preview. High-risk ticket PRs are still 
 should happen. Choose from: what was high risk, what only a person can judge (an email's wording, a new screen), and decisions that are
 hard to undo. If nothing qualifies, say that it can be merged.
 
-**When a batch has merged**, ask once: what did Claude get wrong more than once, and what check would stop it? A check in lint, a type or
-a test comes before a new rule in a document. File it as an issue.
+**When a batch has merged**, the first session on the new one looks through the merged PRs' "Review" sections and review comments: what did
+Claude get wrong more than once, and what check would stop it? Prefer a check in lint, a type or a test to a new rule in a document. File each
+as an issue, or say in one line that there is none.
 
 ## Maintain
 
 **One fault, one ticket.** Before filing a bug, search the whole app for the same fault. The ticket names every place it is in, and asks for
-the fix that new code gets by itself, where there is one. "A message stays after its field is changed" (D103) was fixed on the sign-up pages in
+the fix that new code gets by itself, where there is one. Label it `ready-for-agent` when the rule and the places are clear, or `ready-for-human`
+when the owner has to decide something first. "A message stays after its field is changed" (decision 103) was fixed on the sign-up pages in
 #343, then filed 12 more times, form by form.
 
 **`diagnosing-bugs`** is for a bug whose cause isn't known. #274, the emails that Apple refused, is the example to follow: one thing changed
@@ -99,8 +104,8 @@ and #275 were rescued from chats days later.
 | `grill-me` | `/grill-with-docs` does the same and keeps what was decided |
 | `implement-spec` | One PR for a whole spec goes round the batches and risk labels |
 | `pr` | Our PR description asks for more |
-| `retro` | Isn't installed with the plugin; the question after each batch replaces it |
-| `loop-me` | The "Batch" Action runs the loop |
+| `retro` | The question after each batch replaces it. The plugin doesn't install it, nor `claude-handoff`, `implement-spec`, `pr`, `loop-me` and others here |
+| `loop-me` | It designs routines by interview; this page and the "Batch" Action are ours |
 | `git-guardrails-claude-code`, `setup-pre-commit` | GitHub protects `main` and the batches, and `npm run check` and CI check the code |
 | `setup-ts-deep-modules`, `migrate-to-shoehorn` | Each adds a dependency that no ticket needs |
 | `to-questionnaire`, `teach`, `scaffold-exercises`, `writing-fragments`, `writing-shape`, `writing-beats` | Not about building this product |
@@ -116,8 +121,8 @@ and #275 were rescued from chats days later.
 | --- | --- | --- |
 | Research | Resend's storage in the US and its 10-domain limit were found after 3a was built on it | Found before the grilling, so #142 and #148 are built for Amazon, and much of #188 to #191 isn't a second pass |
 | Brief | Where staff logins are stored changed in the review of #209: a new spec (#212) and 9 tickets | "Staff logins are stored in London" is a line on the page, and is changed there |
-| Size | 3b was one spec with 24 tickets | Four: Amazon and hosting (#184, #188 to #191); suspending, spam and CCs (#185 to #187, #192 to #194); files (#195 to #201); a business's own addresses (#202 to #207) |
-| Build | #140, #141 and #142 could start at once | The same three, side by side |
+| Size | 3b was one spec with 24 tickets | Four: Amazon and hosting (#184, #188 to #191); suspending, spam and CCs (#185 to #187, #192 to #194); files (#195 to #201); "Ask for details" and a business's own addresses (#202 to #207) |
+| Build | #140, #141 and #142 could start at once, but the PRs of #140 and #141 changed some of the same files | #142 beside one of the other two; then the third |
 | Conflict | #299 and #301 were open together and changed three of the same app files | The second to merge keeps both: a HEIC becomes a JPEG first, then its size is counted |
 | Maintain | Apple refused the sign-up email (#274) | `diagnosing-bugs`, much as it was done |
 

@@ -53,13 +53,14 @@ Work with the skill `mattpocock-skills:resolving-merge-conflicts`: find out why 
 own way:
 
 - **A migration** (`drizzle*/`): make yours again, on top of the batch's. Settle the schema file first, keeping both changes. Then put the
-  migration folder back as it is on the batch, without your `.sql` file and its snapshot, and run that schema's `db:generate` command. Copy over anything written
+  migration folder back as it is on the batch, without your `.sql` file and its snapshot (never merge `_journal.json` or a snapshot by hand), and run that schema's `db:generate` command. Copy over anything written
   by hand in your old file, such as a safety note. If the preview's build then says that a table or column is there already, its databases
-  still have your first version: delete the Neon branch `preview/<git branch>` and redeploy, as in `docs/runbooks/218-main-database.md`.
+  still have your first version: delete the Neon branch `preview/<git branch>` and redeploy. For the main schema it is in the project
+  `helpdesk-main`; for a region or workspace schema, in Frankfurt's and London's.
 - **`docs/decisions.md`**: keep both rows. The batch's keep their numbers, yours take the next free ones, and so do the PR's description and any
   comment, test or rule that cites them.
 
-Then run `npm run check` and push. The conflict is settled when it passes, and the PR's diff against the batch shows only your ticket.
+Then run `npm run check` and push with `--force-with-lease`. The conflict is settled when it passes, and the PR's diff against the batch shows only your ticket.
 
 ## The batch PR
 
@@ -97,7 +98,8 @@ Vercel puts the version live once `checks` passes on `main`, and the production 
 `production-smoke` if something is wrong. Then: `docs/runbooks/rollback.md`.
 
 When starting on a new batch, read the Dependabot alerts
-(`gh api "repos/mhussain101/helpdesk/dependabot/alerts?state=open"`) and offer the owner a ticket PR for any there are.
+(`gh api "repos/mhussain101/helpdesk/dependabot/alerts?state=open"`) and offer the owner a ticket PR for any there are. Then look for what
+went wrong more than once in the last batch (`docs/workflow.md`, "Ship").
 
 ## By hand, if the Action can't
 
