@@ -5,7 +5,7 @@ import { chmodSync } from "node:fs";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import { EMAIL_DIR } from "../src/lib/mailer";
 import {
-  anotherOwner, colours, darkColours, expectBusy, expectCountryShown, expectFits, expectNoLightBox, expectOneFocusOutline, linkFor, otherBrowser, sampleSubject, shown,
+  anotherOwner, colours, darkColours, expectBusy, expectCountryShown, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, linkFor, otherBrowser, sampleSubject, shown,
   signIn, signOutFromInbox, signUp, site, tabTo, verify,
 } from "./helpers";
 
@@ -205,32 +205,33 @@ test("a customer sends a request on the web form, confirms it by email, and it a
   await expect(customer.locator("body")).toHaveCSS("background-color", "rgb(18, 16, 25)");
   await fits();
 
-  // Every missing field says so under itself, with focus on the first; what is typed stays.
+  // Every missing field says so under itself, with focus on the first; what is typed stays. Typing in a field takes its message away.
   const field = (label: string) => customer.getByLabel(label, { exact: true });
   const send = customer.getByRole("button", { name: "Send request" });
   await send.click();
-  for (const error of [
-    "Enter your first name",
-    "Enter your surname",
-    "Enter a valid email address",
-    "Enter a subject",
-    "Enter a message",
-    "Tick the box to show you're not a robot",
+  await expect(customer.getByText("Tick the box to show you're not a robot", { exact: true })).toBeVisible();
+  await expect(field("First name")).toBeFocused();
+  for (const [label, error, value] of [
+    ["First name", "Enter your first name", "Tom"],
+    ["Surname", "Enter your surname", "B".repeat(51)],
+    ["Email", "Enter a valid email address", tom],
+    ["Subject", "Enter a subject", "s".repeat(251)],
+    ["Message", "Enter a message", "It was due on Monday.\nIs it lost?"],
   ]) {
     await expect(customer.getByText(error, { exact: true })).toBeVisible();
+    await expect(field(label)).toHaveAttribute("aria-invalid", "true");
+    await field(label).fill(value);
+    await expect(customer.getByText(error, { exact: true })).toHaveCount(0);
+    await expect(field(label)).not.toHaveAttribute("aria-invalid");
   }
-  await expect(field("First name")).toBeFocused();
-  await field("First name").fill("Tom");
-  await field("Surname").fill("B".repeat(51));
-  await field("Email").fill(tom);
-  await field("Subject").fill("s".repeat(251));
-  await field("Message").fill("It was due on Monday.\nIs it lost?");
   await send.click();
   await expect(customer.getByText("Use 50 characters or fewer")).toBeVisible();
   await expect(customer.getByText("Use 250 characters or fewer")).toBeVisible();
   await expect(field("Surname")).toBeFocused();
   await expect(field("Message")).toHaveValue("It was due on Monday.\nIs it lost?");
   await field("Surname").fill("Baker");
+  await expect(customer.getByText("Use 50 characters or fewer")).toHaveCount(0);
+  await expect(customer.getByText("Use 250 characters or fewer")).toBeVisible();
   await field("Subject").fill("Where is my parcel");
 
   // A reload keeps it all; another tab doesn't have it.
@@ -368,13 +369,18 @@ test("a customer who confirms a request is asked once for a phone number, which 
   await expect(customer.getByText("This request was already sent. Its reference is #2.")).toBeVisible();
   await expect(card).toBeVisible();
 
-  // Nothing typed, then a bad number: refused under the field, which keeps it.
+  // Nothing typed, then a bad number: refused under the field, which keeps it. The message goes once the number or its country is changed.
   const error = customer.getByText("Enter a valid phone number");
   await save.click();
   await expect(error).toBeVisible();
+  await expect(number).toBeFocused();
   await customer.getByLabel("Country").selectOption("DE");
+  await expectNoMessage(number, "Enter a valid phone number");
+  await save.click();
+  await expect(error).toBeVisible();
   await number.fill("123");
-  // Waits for the answer: the message is there already, and the country went back only with the answer.
+  await expectNoMessage(number, "Enter a valid phone number");
+  // Waits for the answer: the country went back only with it.
   await expectBusy(customer, new URL(customer.url()).pathname, () => save.click(), "Saving");
   await expect(number).toHaveValue("123");
   await expectCountryShown(customer, "DE", "+49");

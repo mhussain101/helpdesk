@@ -27,7 +27,7 @@ Steps:
 5. In the customer's mailbox, open the email "… would like your details" and click "Add my details". Open the same link once more.
 6. Click "Save details" with both fields empty.
 7. Type `Tom Baker` as Your name, choose Germany (+49), type `123` as the number and click "Save details".
-8. Choose United Kingdom (+44), type `020 7946 0000` instead and click "Save details".
+8. Type `020 7946 0000` instead, choose United Kingdom (+44) and click "Save details".
 9. Open the same link again.
 10. Open the ticket again and look at the "Customer" pane.
 
@@ -35,8 +35,9 @@ Expected: Step 2: under the customer's address is "Ask for details", with "Email
 and phone number." under it. Step 3: "Asked for details on <today's date>" takes the button's place, in the pane and on the
 customer's page. Step 4: no button and no line. Step 5: one email, from "qa-r{N}-tc20201 Support", asks for the name and phone
 number and says "The link works for 7 days. If you'd rather not, ignore this email."; both times the link opens "Your details".
-Step 6: "Enter your name" and "Enter a phone number". Step 7: "Enter a valid phone number", and the name, the German flag, "+49" and `123` are still there.
-Step 8: "Details saved" and "Thanks. qa-r{N}-tc20201 Support has your details." Step 9: "This link no longer works" and "Your
+Step 6: "Enter your name" and "Enter a phone number". Step 7: the first goes, with its red outline, when the name is typed,
+and the second when Germany is chosen. Then "Enter a valid phone number", and the name, the German flag, "+49" and `123` are
+still there. Step 8: that message goes when the number is typed. Then "Details saved" and "Thanks. qa-r{N}-tc20201 Support has your details." Step 9: "This link no longer works" and "Your
 details were saved already, or the link is more than 7 days old.", with none of the details. Step 10: "Tom Baker" and "+44 20 7946
 0000", with no button and no line.
 
