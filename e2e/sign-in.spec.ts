@@ -646,7 +646,7 @@ test("signing in needs the right email and password, however the email is typed,
   await expect(page).toHaveURL(`${site(subdomain)}/inbox`);
   await expect(page.getByRole("link", { name: new RegExp(`^${sampleSubject}`) })).toBeVisible();
   await openAccountMenu(page);
-  for (const words of ["Priya Shah", email, "Smoke Test Co", `${subdomain}.localhost:3000`]) await expect(page.getByText(words, { exact: true })).toBeVisible();
+  for (const words of ["Priya Shah", email, "Smoke Test Co", `${subdomain}.localhost`]) await expect(page.getByText(words, { exact: true })).toBeVisible();
   await page.getByRole("menuitem", { name: "Your recent sign-ins" }).click();
   await expect(page.getByRole("heading", { name: "Your recent sign-ins" })).toBeVisible();
   await expectSignInLines(page, ["Signed in", "Signed out", "Signed in", "Wrong password", "Signed out", "Signed in"]);
@@ -994,6 +994,8 @@ test("the sign-in pages and your recent sign-ins follow the device's dark mode, 
   await expect(main.getByRole("button")).toHaveCSS("color", "rgb(255, 255, 255)");
   await expectDark(page);
   await page.goto(`${site(`nobody-${Date.now()}`)}/inbox`);
+  // The address leads on to this page: wait for it, as nothing can be measured on the way.
+  await expect(main.getByRole("heading", { name: "There's no helpdesk at this address" })).toBeVisible();
   await expectDark(page, null);
   await page.goto(`${site(subdomain)}/recent-sign-ins`);
   await expect(page.getByRole("heading", { name: "Your recent sign-ins" })).toHaveCSS("color", darkColours.ink);
