@@ -65,7 +65,7 @@ Nothing was sent." Step 3 shows it with that reason. Step 4 makes a ticket again
 ## TC-150-03 — A real out-of-office reply and a real failure notice on the live site
 Type: Manual only
 
-Preconditions: The live site, with receiving set up as in TC-148-03. A verified workspace there. Two mailboxes that aren't the
+Preconditions: The live site, where a real email becomes a ticket (TC-1551). A verified workspace there. Two mailboxes that aren't the
 address you sign in with: one on Gmail and one on Outlook, if you can.
 
 Steps:
