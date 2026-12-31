@@ -1,7 +1,7 @@
 "use client";
 // A list pane's menu (#89, docs/DESIGN.md "The list pane"): the inbox's Status and Sort. The button reads
 // "Status: All" and is 36 px (44 px on a phone); each choice is a link, so the choice is in the URL, and the one
-// chosen has a tick. A WAI-ARIA menu button like the avatar menu (./menu.ts).
+// chosen has a tick. A WAI-ARIA menu button like the avatar menu (./menu.ts); after a choice the focus is back on it.
 import Link from "next/link";
 import { Fragment } from "react";
 import { Icon } from "./icon";
@@ -43,7 +43,7 @@ export function ListMenu({ label, current, items, align = "left" }: { label: str
                   role="menuitemradio"
                   aria-checked={item.chosen}
                   tabIndex={-1}
-                  onClick={() => close(false)}
+                  onClick={() => close(true)}
                   className={`flex h-10 w-full items-center justify-between gap-3 rounded-lg px-3 text-sm font-semibold text-ink hover:bg-selected-row focus-visible:bg-selected-row max-md:h-11 ${focusRing}`}
                 >
                   {item.label}

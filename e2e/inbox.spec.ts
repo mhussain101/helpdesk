@@ -473,6 +473,7 @@ test("an owner filters the inbox by status and sorts it, and a reload or a copie
 
   // A status without tickets says so and offers the way back. The open ticket stays open.
   await chooseStatus(page, "On-hold");
+  await expect(statusButton(page)).toBeFocused();
   await expectReason(page, "No On-hold tickets.", "Show all statuses");
   await expect(rows(page)).toHaveCount(0);
   await expect(title(page)).toHaveText(parcel);
@@ -873,7 +874,9 @@ test("the inbox and its search follow dark mode, work with the keyboard alone, a
   await expect(statusButton(page)).toHaveText("Status: Pending");
   await expect(menu(page, "Status")).toHaveCount(0);
   await shows(page, parcel);
-  await tabTo(sortButton(page));
+  // A choice leaves the keyboard on the button, so the next Tab is the menu beside it.
+  await expectOutlined(statusButton(page));
+  await page.keyboard.press("Tab");
   await expectOutlined(sortButton(page));
   await page.keyboard.press("ArrowDown");
   await expectOutlined(choice("Updated, newest first"));
@@ -881,7 +884,10 @@ test("the inbox and its search follow dark mode, work with the keyboard alone, a
   await expectOutlined(choice("Number, newest first"));
   await page.keyboard.press("Enter");
   await expect(sortButton(page)).toHaveText("Sort: Number");
-  await tabTo(statusButton(page));
+  await expect(menu(page, "Sort")).toHaveCount(0);
+  await expectOutlined(sortButton(page));
+  await page.keyboard.press("Shift+Tab");
+  await expectOutlined(statusButton(page));
   for (const shut of ["Escape", "Tab"]) {
     await page.keyboard.press("Enter");
     await expect(menu(page, "Status")).toBeVisible();

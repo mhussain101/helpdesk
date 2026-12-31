@@ -847,13 +847,13 @@ Preconditions: TC-1061 done, in light mode, at https://qa-inbox.chatnow.help/inb
 Steps:
 1. Press Tab until the outline is on "Status: All", and press Enter
 2. Press the down arrow key three times, and Enter
-3. Press Tab until the outline is on "Sort: Updated". Press the down arrow key, then End, then Enter
-4. Press Tab until the outline is on "Status: Pending". Press Enter, then Escape
+3. Press Tab once. Press the down arrow key, then End, then Enter
+4. Hold Shift and press Tab once. Press Enter, then Escape
 5. Press Enter, then Tab
 
 Expected: Step 1, on screen: a clear violet outline round the button. Enter opens the menu, with the outline on "All statuses".
-Step 2, on screen: the outline moves down one choice at a time. Enter on "Pending" shuts the menu, and the button says "Status: Pending". The list has "Where is my parcel".
-Step 3, on screen: the menu opens, the outline goes to the last choice, and the button then says "Sort: Number".
+Step 2, on screen: the outline moves down one choice at a time. Enter on "Pending" shuts the menu, and the button says "Status: Pending", with the outline back on it. The list has "Where is my parcel".
+Step 3, on screen: Tab moves the outline to "Sort: Updated". Its menu opens, and the outline goes to the last choice. The button then says "Sort: Number", with the outline back on it.
 Steps 4 and 5, on screen: the menu shuts, the outline is back on "Status: Pending", and nothing else has changed.
 
 ## TC-1063 — You can search and open a result with the keyboard only
