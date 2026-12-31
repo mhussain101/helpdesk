@@ -11,6 +11,7 @@ export type Pull = {
   url: string;
   draft: boolean;
   open: boolean;
+  createdAt: Date;
   mergedAt: Date | null;
   mergeCommit: string | null;
   head: string;
@@ -146,6 +147,7 @@ export function connect(options: { repo: string; token: string; api?: string; fe
     url: raw.html_url,
     draft: raw.draft,
     open: raw.state === "open",
+    createdAt: new Date(raw.created_at),
     mergedAt: raw.merged_at ? new Date(raw.merged_at) : null,
     mergeCommit: raw.merged_at ? raw.merge_commit_sha : null,
     head: raw.head.ref,

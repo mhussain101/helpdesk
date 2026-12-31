@@ -30,7 +30,7 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
     const number = ++count;
     const made: State = {
       number, title: `PR ${number}`, body: "", url: `https://github.test/pull/${number}`, draft: false, open: true, mergedAt: null,
-      mergeCommit: null, sha: `sha-${number}-1`, labels: [], automatic: false, files: [{ path: "src/components/icon.tsx", patch: "+a" }],
+      mergeCommit: null, sha: `sha-${number}-1`, labels: [], automatic: false, createdAt: new Date("2026-12-28T00:00:00Z"), files: [{ path: "src/components/icon.tsx", patch: "+a" }],
       review: "none", talk: [], ...pull,
     };
     pulls.push(made);
@@ -97,7 +97,7 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
       Object.assign(at(number), body !== undefined && { body }, base && { base }, state && { open: false });
     },
     markReady: async (number) => void (at(number).draft = false),
-    createPull: async (pull) => ({ ...add({ draft: false, ...pull, automatic: true, ...(made.has(pull.head) && { sha: made.get(pull.head) }) }) }),
+    createPull: async (pull) => ({ ...add({ draft: false, ...pull, automatic: true, createdAt: world.now, ...(made.has(pull.head) && { sha: made.get(pull.head) }) }) }),
     startBranch: async (branch) => void gitCalls.push(`start ${branch}`),
     ciRun: async (sha) => suites.get(sha) ?? null,
     async rerunFailed(id) {
@@ -542,17 +542,45 @@ describe("a red batch", () => {
     expect(w.dispatched.filter((run) => run.startsWith("claude-code-review.yml"))).toEqual([]);
   });
 
-  it("has that PR reviewed when GitHub didn't take the verdict", async () => {
+  it("has that PR reviewed, once, when GitHub didn't take the verdict, and merges it only then", async () => {
     const { w } = await withoutFix((w) => void (w.world.verdicts = false));
     const revert = w.pulls.at(-1)!;
-    expect(revert.head).toBe("batch-revert/2026-12-29");
-    expect(w.dispatched).toContain(`claude-code-review.yml main ${revert.number}`);
+    w.suite(revert.sha, "passed");
+    await w.tick();
+    expect(revert).toMatchObject({ head: "batch-revert/2026-12-29", open: true });
+    expect(w.dispatched.filter((run) => run.startsWith("claude-code-review.yml"))).toEqual([`claude-code-review.yml main ${revert.number}`]);
+    revert.review = "passed";
+    await w.tick();
+    expect(revert.open).toBe(false);
+  });
+
+  it("calls the owner when that review finds a problem", async () => {
+    const { w, batch } = await withoutFix((w) => void (w.world.verdicts = false));
+    const revert = w.pulls.at(-1)!;
+    w.suite(revert.sha, "passed");
+    revert.review = "failed";
+    await w.tick();
+    expect(revert.open).toBe(true);
+    expect(w.said(batch)).toContain("The review found a problem");
+  });
+
+  it("doesn't start the review of a PR it has just opened a second time", async () => {
+    const w = setUp();
+    await askForFix(w);
+    await w.openFix("batch/2026-12-29");
+    const review = `claude-code-review.yml main ${w.pulls.at(-1)!.number}`;
+    await w.tick();
+    expect(w.dispatched.filter((run) => run === review)).toHaveLength(1);
+    w.world.now = new Date("2026-12-29T10:30:00Z");
+    await w.tick();
+    expect(w.dispatched.filter((run) => run === review)).toHaveLength(2);
   });
 
   it("has a commit added to that PR reviewed", async () => {
     const { w } = await withoutFix(() => {});
     const revert = w.pulls.at(-1)!;
     revert.sha = "someone's";
+    w.world.now = new Date("2026-12-29T10:30:00Z");
     await w.tick();
     expect(w.verdicts.has(revert.sha)).toBe(false);
     expect(w.dispatched).toContain(`claude-code-review.yml main ${revert.number}`);

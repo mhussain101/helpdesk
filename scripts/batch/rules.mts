@@ -44,7 +44,7 @@ export type Gate = {
   conflicts: boolean;
   /** The batch is closed, and this PR isn't one that mends it. */
   missedBatch: boolean;
-  /** Undoes a ticket and nothing else: no person or review has anything to look at. */
+  /** Takes a ticket out: it waits for no person. Its verdict is recorded as it is made, without a review (mend in tick.mts). */
   revert: boolean;
 };
 
@@ -56,8 +56,7 @@ export function mayMerge(pr: Gate): { merge: true } | { merge: false; waitsFor: 
   if (pr.risk === "high" && !pr.revert) return wait("you to test it on its preview and merge it");
   if (pr.conflicts) return wait("its conflicts with the batch to be fixed");
   if (pr.ci !== "passed") return wait(pr.ci === "failed" ? "CI, which failed" : "CI");
-  if (pr.revert) return { merge: true };
-  if (pr.openComments) return wait("open comments to be resolved");
+  if (pr.openComments && !pr.revert) return wait("open comments to be resolved");
   if (pr.review === "failed") return wait("the review's findings to be fixed");
   if (pr.review !== "passed") return wait("the review to say pass for the newest commit");
   return { merge: true };

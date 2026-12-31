@@ -7,7 +7,7 @@ what does no harm done twice (decision 112). Anything else stops that run.
 
 GitHub takes changes to `main` and `batch/*` only through a PR whose `checks` passed
 (`docs/adr/0012-production-needs-less-watching.md`). Into a batch, the `review verdict` must also have passed on the PR's newest commit
-("The review verdict", below). Nobody can go round either, the owner included. The one push to a batch is the one that creates it.
+("The review verdict", below). Nobody can go round either, the owner included; "When the review can't run" says what the owner does then. The one push to a batch is the one that creates it.
 
 **The open batch** is the open PR from a `batch/*` branch into `main` (`gh pr list --state open --search "head:batch/"`): a
 draft until it closes. If there is none, look at the Action's last run before cutting one by hand.
@@ -57,12 +57,13 @@ auto-merge too. The ruleset "main" doesn't: a batch PR isn't reviewed again.
 - **No verdict and no review running**, as when a batch merged during the review: the Action starts it again, once for each commit, and says
   so on the PR. If that gives none either, start it by hand: `gh workflow run claude-code-review.yml -f pr=<n>`. A PR moved to the next batch
   keeps its verdict.
-- **A PR that takes a ticket out** isn't reviewed. The Action records a passed verdict on the commit it made itself. Any commit added to that
-  PR is reviewed.
+- **A PR that takes a ticket out** isn't reviewed. The Action records a passed verdict on the commit it made itself. A commit added
+  to that PR is reviewed, and so is the PR when GitHub didn't take the verdict.
 
-**When the review can't run**, for example at a usage limit, no PR merges into a batch. An error counts as a fail, and the Action doesn't
-start that review again. Wait until it works and start it by hand, as above. If a PR can't wait, the owner takes `review verdict` off the
-ruleset, and puts it back once the review works. Claude gives the owner the command and never runs it unasked:
+**When the review can't run**, for example at a usage limit, no PR merges into a batch. A review that ended in an error, or without a clear
+answer, is recorded as a fail ("The review gave no verdict. Run it again."), and the Action doesn't start it again. Wait until it works
+and start it by hand, as above. If a PR can't wait, the owner takes `review verdict` off the ruleset, and puts it back once the review
+works. Claude gives the owner the command and never runs it unasked:
 
 ```bash
 # Off: only `checks` is required
