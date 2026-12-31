@@ -230,7 +230,7 @@ Blocked row, say what blocked it and how to unblock it, and file an issue only i
 ### The areas
 
 Each area starts with a setup row and is one or more sittings. "Old steps" is the size of the old scripts, not a target: the
-seven written areas have 83, 44, 42, 65, 37, 52 and 76 rows.
+eight written areas have 83, 44, 42, 65, 37, 52, 76 and 42 rows.
 
 | Area | Name | Old scripts | Old steps |
 | --- | --- | --- | --- |
@@ -244,7 +244,7 @@ seven written areas have 83, 44, 42, 65, 37, 52 and 76 rows.
 | 8 | Customers | #82 #83 #85 #88 | 53 |
 | 9 | Tickets: create, change, reply, note (**written, automated** except 4 rows that wait for #367) | #84 #86 #87 #311 | 50 |
 | 10 | Inbox, search and the sample ticket | #89 #90 #91 | 48 |
-| 11 | Deleting and restoring tickets | #92 #93 | 24 |
+| 11 | Deleting and restoring tickets (**written, automated**) | #92 #93 | 24 |
 | 12 | Settings: workspace, change subdomain, business page | #140 #141 #152 | 54 |
 | 13 | Web form | #144 #145 #146 | 39 |
 | 14 | Emails out: replies, limits, delivery marks, staff emails | #142 #143 #151 #153 #154 #250 | 75 |
@@ -359,6 +359,18 @@ Area 9 (seen in the app on 31 Dec 2026, on `main` at 8303c5e):
   what an email to the customer looks like and its mark (area 14), spam (area 16), CCs (area 17), files (area 18).
 - **Not seen in the app**: a real phone, VoiceOver, Safari and Firefox, the email in a real inbox, and a second helpdesk (TC-923, TC-924), which
   only their browser test opens.
+
+Area 11 (seen in the app on 30 and 31 Dec 2026, on the batch of 30 December at 20cb735):
+
+- **No bug found**: everything tried follows `tickets.md` and `DESIGN.md`.
+- **Question for the owner**: a reply that is typed but not sent is gone after "Delete" and then "Undo" in the same window. No rule covers it:
+  the ticket itself comes back as it was. No row or test says that it should be so.
+- **Automated (#363)**: 36 rows have a browser test, in `e2e/deleting.spec.ts`, and 4 are by hand only.
+- **Dropped, TC-93-01**: waiting 31 days for a ticket to go. `deleted-tickets.test.ts` and `daily-cleanup.test.ts` check it.
+- **Moves to another area**: the daily job's own run, TC-93-02 (area 24), and "Mark as spam" (area 16), the files of a deleted ticket (area 18),
+  a customer's email to one (area 15) and a bounce on one (area 14).
+- **Not seen in the app**: a ticket deleted a day or more ago (TC-1135), another helpdesk's address (TC-1134), signing in on the way to a
+  deleted ticket (TC-1133, step 4), a real phone, VoiceOver, Safari and Firefox.
 
 ## 11. Done means
 
