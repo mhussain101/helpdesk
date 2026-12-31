@@ -525,9 +525,9 @@ test("the emailed link makes one ticket with a receipt, in any browser, and a wr
   expect(await lines.nth(0).innerText()).toContain(parcel.Message);
   await expect(lines.nth(1)).toContainText("Tom Baker created the ticket from the web form");
 
-  // Whoever sent it is a customer now.
+  // Whoever sent it is a customer now. The request with code in it came from a Tom Baker too, at another address.
   await page.goto(`${site(subdomain)}/customers`);
-  await customersList(page).getByRole("link", { name: /^Tom Baker/ }).click();
+  await customersList(page).getByRole("link", { name: new RegExp(`^Tom Baker\\s*${tom}`) }).click();
   await expect(title(page)).toHaveText("Tom Baker");
   await expect(page.getByRole("textbox", { name: "Email", exact: true })).toHaveValue(tom);
   await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Tom Baker");
@@ -749,7 +749,8 @@ test("the web form's pages follow the device's dark mode and fit a window 320 px
     await expectNoLightBox(visitor);
     await visitor.setViewportSize({ width: 320, height: 640 });
     for (const part of parts) {
-      await part.scrollIntoViewIfNeeded();
+      // To the middle: scrolled only as far as needed, its edge can end a part of a pixel outside the window.
+      await part.evaluate((element) => element.scrollIntoView({ block: "center" }));
       await expect(part).toBeInViewport({ ratio: 1 });
     }
     await expectFits(visitor);
