@@ -15,7 +15,7 @@ import {
 
 /**
  * A step's form. Refused: the cursor goes to the first bad field (D61, D62), nothing typed is lost, and a field's message goes
- * as soon as that field is changed (D103). changed: whether the field of this name was, since the last answer.
+ * as soon as that field is changed (docs/decisions.md 103). changed: whether the field of this name was, since the last answer.
  */
 function useStep<State>(action: (previous: Awaited<State>, data: FormData) => Promise<State>, initial: Awaited<State>) {
   const [state, formAction, pending] = useActionState(action, initial);

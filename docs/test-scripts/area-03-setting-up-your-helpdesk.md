@@ -3,6 +3,7 @@ Release: R2 · Requirements: REQ-301 to REQ-307
 
 "Set up your helpdesk", the three steps a new owner goes through between confirming their email and the inbox: their name, an optional phone number and the team size.
 The same rows are in the owner's test sheet, in the tab "Run – 03 Setting up your helpdesk", with the setup they start from.
+TC-334's test also checks that the first and last steps fit, and "Opening your inbox", the longest words on a button.
 
 Integration tests (`src/features/onboarding/onboarding.test.ts`, `src/lib/phone.test.ts`) check what nobody can see or make by hand: an account from before this
 release goes through the steps once and never again, a staff member who isn't the owner gets no team size step, what is saved, and the United Kingdom when the

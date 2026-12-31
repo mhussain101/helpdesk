@@ -388,11 +388,15 @@ test("every step of setup fits a narrow window", { tag: "@TC-334" }, async ({ pa
   await expectToFitBoth("What's your name?");
   await giveNames(page);
   await expectToFitBoth(/What's your phone number\?$/);
-  // As much space to the right of "Next" as to the left of "Back".
-  const [backBox, nextBox, card] = await Promise.all(
-    [back(page), nextButton(page), page.getByRole("main").locator("> div").last()].map(async (e) => (await e.boundingBox())!),
-  );
-  expect(card.x + card.width - (nextBox.x + nextBox.width)).toBeCloseTo(backBox.x - card.x, 0);
+  // "Next" has a line of its own, with as much space to its right as there is to the left of "Back".
+  for (const width of [320, 360]) {
+    await page.setViewportSize({ width, height: 700 });
+    const [backBox, nextBox, card] = await Promise.all(
+      [back(page), nextButton(page), page.getByRole("main").locator("> div").last()].map(async (e) => (await e.boundingBox())!),
+    );
+    expect(nextBox.y).toBeGreaterThanOrEqual(backBox.y + backBox.height);
+    expect(card.x + card.width - (nextBox.x + nextBox.width)).toBeCloseTo(backBox.x - card.x, 0);
+  }
   await nextButton(page).click();
   await expectTeamSize(page);
   await expectToFitBoth(/^How many people/);
