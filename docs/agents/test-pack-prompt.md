@@ -315,7 +315,7 @@ Area 4 (written on 31 Dec 2026 from the code and the tests, on the batch of that
   someone who is signed in (TC-432).
 - **Moves to another area**: where the login is stored (TC-215-03, area 24), and the "Signed out: subdomain changed" line (area 12). The
   12 hours idle (TC-13-02, TC-13-03, TC-43-04) are not by hand: `idle-sign-out.test.ts` and `sign-in-audit.test.ts` check them.
-- **Not seen in the app**: every row. The wording is from the code, and the browser tests check it for the 48 rows they cover.
+- **Not seen in the app**: every row. The wording is from the code, and the browser tests check it for the 54 rows they cover.
 
 Area 5:
 

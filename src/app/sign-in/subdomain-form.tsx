@@ -41,7 +41,7 @@ export function SubdomainForm({ domain, email, ticket, notice, problem }: Props)
           spellCheck={false}
           required
           defaultValue={state.subdomain}
-          onChange={() => setChangedSince(state)}
+          onInput={() => setChangedSince(state)}
           error={changedSince === state ? undefined : state.error}
           live
         />

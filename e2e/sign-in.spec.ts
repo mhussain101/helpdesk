@@ -571,7 +571,6 @@ test("the main site's sign-in asks for your subdomain, refuses one with no helpd
   // Empty, one nobody has, and a reserved one: the same answer, and what was typed is kept.
   for (const name of ["", `nobody-${stamp}`, "admin"]) {
     await field.fill(name);
-    // The message may already show from the last try: this one's answer is there once the button has been busy and isn't any more.
     await expectBusy(visitor, "/sign-in", () => next.click(), "Continuing");
     const message = visitor.locator("#subdomain-error");
     await expect(message).toHaveText("There's no helpdesk at this address");
@@ -658,6 +657,9 @@ test("signing in needs the right email and password, however the email is typed,
   await expect(main.getByLabel("Password")).not.toHaveCSS("border-top-color", colours.red);
   await expect(main.getByLabel("Email")).toHaveValue(email);
   await expectSignInRefused(page, `nobody-${email}`);
+  // The same password again, all at once as a password manager fills it in, takes it away too.
+  await main.getByLabel("Password").fill(wrongPassword);
+  await expect(main.getByText(wrongAnswer)).toHaveCount(0);
   await expectSignInRefused(page, "not-an-email");
 
   await main.getByLabel("Email").fill(`  ${email.toUpperCase()}`);

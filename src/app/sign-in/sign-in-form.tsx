@@ -46,7 +46,11 @@ export function SignInForm({ email = "", ticket, notice, problem, preview = fals
       )}
       <form ref={form} action={formAction} className="flex flex-col gap-4.5" noValidate>
         {ticket && <input type="hidden" name="ticket" value={ticket} />}
-        {/* live: after Enter in the field itself the cursor doesn't move, so a screen reader needs telling. */}
+        {/*
+          live: after Enter in the field itself the cursor doesn't move, so a screen reader needs telling.
+          onInput, not onChange: React misses a change back to what was there before the form was emptied, such as the same
+          password filled in again by a password manager.
+        */}
         <Field
           label="Email"
           name="email"
@@ -54,7 +58,7 @@ export function SignInForm({ email = "", ticket, notice, problem, preview = fals
           autoComplete="email"
           required
           defaultValue={state.email}
-          onChange={() => errors.email && setChangedSince(state)}
+          onInput={() => errors.email && setChangedSince(state)}
           error={errors.email}
           live
         />
@@ -64,7 +68,7 @@ export function SignInForm({ email = "", ticket, notice, problem, preview = fals
           type="password"
           autoComplete="current-password"
           required
-          onChange={() => errors.password && setChangedSince(state)}
+          onInput={() => errors.password && setChangedSince(state)}
           error={errors.password}
           live
         />
