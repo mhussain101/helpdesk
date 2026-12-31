@@ -70,7 +70,7 @@ export function NameForm({ firstName, surname }: { firstName: string; surname: s
         required
         defaultValue={state.values.firstName}
         error={state.fieldErrors.firstName}
-      answer={state}
+        answer={state}
       />
       <Field
         label="Surname"
@@ -79,7 +79,7 @@ export function NameForm({ firstName, surname }: { firstName: string; surname: s
         required
         defaultValue={state.values.surname}
         error={state.fieldErrors.surname}
-      answer={state}
+        answer={state}
       />
       <Buttons>
         <SubmitButton pending={pending} busyLabel="Saving">
@@ -111,7 +111,7 @@ export function PhoneForm({
           country={state.values.country}
           number={state.values.number}
           error={state.error}
-        answer={state}
+          answer={state}
         />
         <Buttons
           back={back}

@@ -19,12 +19,13 @@ interface NoError {
   answer?: undefined;
 }
 
-/** What a field takes for its error. One without the other fails the typecheck (#435): a form can't forget that a message goes when its field is changed. */
+/** What a field takes for its error. A form that leaves out the answer fails the typecheck (#435), so it can't forget that a message goes when its field is changed. */
 export type FieldErrorProps = NoError | ErrorWithTheAnswerItCameFrom;
 
 /**
- * A field's error until the field is changed (docs/decisions.md 103). Every field in this folder gets its error through this, and gives
- * `listen` to its FieldLayout. changed: for a change that no key or press in the field made, such as a suggestion filled in.
+ * A field's error until the field is changed (docs/decisions.md 103). Every field that draws a FieldLayout gets its error through this and gives it
+ * `listen`, which hears what is typed or picked. changed: for a change that `listen` can't hear, as the browser sends no event for it: a suggestion
+ * filled in, or a file taken off.
  */
 export function useFieldError<E extends ReactNode>({ error, answer }: { error: E; answer: Answer }) {
   const [changedSince, setChangedSince] = useState<Answer | null>(null);

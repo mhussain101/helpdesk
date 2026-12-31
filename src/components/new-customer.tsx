@@ -86,7 +86,7 @@ function NewCustomerForm({ countries, country }: { countries: PhoneCountry[]; co
           required
           defaultValue={state.values.email}
           error={emailError}
-        answer={state}
+          answer={state}
         />
         <Field
           label="Name"
@@ -96,7 +96,7 @@ function NewCustomerForm({ countries, country }: { countries: PhoneCountry[]; co
           required
           defaultValue={state.values.name}
           error={state.fieldErrors.name}
-        answer={state}
+          answer={state}
         />
         <PhoneField
           label="Phone"
@@ -106,7 +106,7 @@ function NewCustomerForm({ countries, country }: { countries: PhoneCountry[]; co
           country={state.values.country}
           number={state.values.number}
           error={state.fieldErrors.number}
-        answer={state}
+          answer={state}
         />
       </div>
       {/* On a phone: Add customer full width, Cancel under it. */}

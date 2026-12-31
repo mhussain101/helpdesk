@@ -12,10 +12,11 @@ import { TimezoneField } from "@/components/timezone-field";
 import type { FieldErrorProps } from "@/components/use-field-error";
 import { ComponentSamples, Sample, SampleSection } from "./samples";
 
+type FieldState = { hint?: string; disabled?: boolean } & FieldErrorProps;
 /** What differs between one field's samples: its ID, which is its name too, and its state. */
-type FieldSample = { id: string; name: string; hint?: string; disabled?: boolean } & FieldErrorProps;
+type FieldSample = { id: string; name: string } & FieldState;
 
-const states: { state: string; caption: string; props: { hint?: string; disabled?: boolean } & FieldErrorProps }[] = [
+const states: { state: string; caption: string; props: FieldState }[] = [
   { state: "normal", caption: "Normal · point at it for Mouse over, press Tab for Keyboard focus", props: {} },
   { state: "error", caption: "Error", props: { error: "This is an error message.", answer: {} } },
   { state: "help", caption: "Help text", props: { hint: "This is help text." } },

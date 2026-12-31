@@ -98,8 +98,10 @@ export function useAttachments() {
         before += file.size;
       }
     },
+    /** Takes one off. What was said of the files goes too, as any field's message does once it is changed (docs/decisions.md 103). */
     remove(key: string) {
       uploads.current.get(key)?.stop.abort();
+      setErrors([]);
       change(now.current.filter((one) => one.key !== key));
     },
     /**

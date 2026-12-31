@@ -30,7 +30,7 @@ Steps:
 
 Expected: Step 1: the first message has the photo as a thumbnail, and the PDF's name and size. Step 2:
 "<name>.zip wasn't attached: that type of file isn't allowed." and both text files. Step 3: the
-files stay on Reply and on the note; the X takes one off. Step 4: "Uploading <name>" and "Adding note", then the note with the other
+files stay on Reply and on the note; the X takes one off, and the message about the ZIP goes. Step 4: "Uploading <name>" and "Adding note", then the note with the other
 text file and the video. Step 5: the photo opens in a new tab; the PDF downloads under its own name. Step 6: the sign-in page.
 
 ## TC-195-02 — Files in Amazon's stores, in both regions

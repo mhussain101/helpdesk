@@ -1,5 +1,6 @@
 // The shared form fields (#223, docs/DESIGN.md "Forms"): what a screen reader is told about each one's help and error, that
-// two of the same field can share a page, and that a field which can't be used is off. Their looks are on /components.
+// two of the same field can share a page, that a field which can't be used is off, and that an error needs the answer it came from (#435).
+// Their looks are on /components, where a browser test checks that an error goes once its field is changed.
 import { createElement, type ComponentType, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -149,7 +150,7 @@ describe("a field given an error", () => {
     expect(words).toBeTypeOf("function");
   });
 
-  it("shows it until the field is changed", () => {
+  it("shows it", () => {
     const page = html(createElement(Field, { label: "Text", name: "text", error, answer }));
     expect(described(page, "input")).toEqual(["Some error"]);
   });

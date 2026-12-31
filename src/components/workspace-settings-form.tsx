@@ -87,7 +87,7 @@ export function WorkspaceSettingsForm({
           value={name}
           onChange={(event) => setName(event.target.value)}
           error={state.fieldErrors.workspaceName}
-        answer={state}
+          answer={state}
         />
         <ReadOnlyValue
           label="Subdomain"

@@ -110,7 +110,7 @@ export function CustomerDetailsForm({
           required
           defaultValue={state.values.name}
           error={state.fieldErrors.name}
-        answer={state}
+          answer={state}
         />
         <Field
           label="Email"
@@ -122,7 +122,7 @@ export function CustomerDetailsForm({
           required
           defaultValue={state.values.email}
           error={emailError}
-        answer={state}
+          answer={state}
         />
         <PhoneField
           label="Phone"
@@ -132,7 +132,7 @@ export function CustomerDetailsForm({
           country={state.values.country}
           number={state.values.number}
           error={state.fieldErrors.number}
-        answer={state}
+          answer={state}
         />
       </div>
       {underPhone}

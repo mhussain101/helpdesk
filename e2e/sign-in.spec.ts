@@ -647,8 +647,7 @@ test("signing in needs the right email and password, however the email is typed,
   await button.click();
   await expectRefused(page, "Email", missing);
   await main.getByLabel("Password").pressSequentially("x");
-  await expect(main.getByText(missing)).toHaveCount(0);
-  await expect(main.getByLabel("Email")).not.toHaveCSS("border-top-color", colours.red);
+  await expectNoMessage(main.getByLabel("Email"), missing);
   await main.getByLabel("Password").fill("");
 
   // No password: the email is kept.
@@ -674,8 +673,7 @@ test("signing in needs the right email and password, however the email is typed,
   // The email may be what was wrong: changing it takes the message away as well.
   await main.getByLabel("Email").press("End");
   await main.getByLabel("Email").pressSequentially("x");
-  await expect(main.getByText(wrongAnswer)).toHaveCount(0);
-  await expect(main.getByLabel("Password")).not.toHaveCSS("border-top-color", colours.red);
+  await expectNoMessage(main.getByLabel("Password"), wrongAnswer);
 
   await main.getByLabel("Email").fill(`  ${email.toUpperCase()}`);
   await main.getByLabel("Password").fill(password);

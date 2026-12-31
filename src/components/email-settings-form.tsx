@@ -59,7 +59,7 @@ export function EmailSettingsForm({ values, address, replyAddress, usedToday, ch
           onChange={(event) => setSenderName(event.target.value)}
           hint="The name customers see on your emails."
           error={state.fieldErrors.senderName}
-        answer={state}
+          answer={state}
         />
         <Switch label='Show "Powered by ChatNow" on emails' name="poweredByOnEmails" checked={poweredBy} onChange={setPoweredBy} />
         <div>

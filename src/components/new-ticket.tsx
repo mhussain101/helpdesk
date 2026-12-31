@@ -10,7 +10,7 @@ import { createTicketAction, type NewTicketState } from "@/features/tickets/acti
 import { PRIORITY_LABELS } from "@/features/tickets/labels";
 import { newTicketValues } from "@/features/tickets/new-ticket-values";
 import { AttachButton, AttachedFiles, useAttachments, useFileDrop } from "./attachments";
-import { knownCustomerLine, useKnownCustomer } from "./known-customer";
+import { knownCustomerLine, useKnownCustomer, useNameError } from "./known-customer";
 import { closeSheetOf, SideSheet } from "./side-sheet";
 import { Field, SelectField, TextAreaField } from "./fields";
 import { Button, SubmitButton } from "./ui";
@@ -65,6 +65,7 @@ function NewTicketForm({ staff, you, customer }: NewTicketProps) {
   } satisfies NewTicketState);
   const [email, setEmail] = useState(state.values.email);
   const known = useKnownCustomer(email, customer);
+  const nameError = useNameError(known, state.fieldErrors.name, state);
   const drop = useFileDrop(attachments, pending);
   const form = useRef<HTMLFormElement>(null);
   const router = useRouter();
@@ -97,7 +98,7 @@ function NewTicketForm({ staff, you, customer }: NewTicketProps) {
           error={state.fieldErrors.email}
           answer={state}
         />
-        {(known === null || (known === undefined && state.fieldErrors.name)) && (
+        {(known === null || (known === undefined && nameError)) && (
           <Field
             label="Customer name"
             id={`${formId}-name`}
@@ -106,7 +107,7 @@ function NewTicketForm({ staff, you, customer }: NewTicketProps) {
             required
             readOnly={pending}
             defaultValue={state.values.name}
-            error={state.fieldErrors.name}
+            error={nameError}
             answer={state}
           />
         )}

@@ -85,7 +85,7 @@ export function ChangeSubdomainDialog({
               autoComplete="current-password"
               required
               error={state.fieldErrors.password}
-            answer={state}
+              answer={state}
             />
             <div className="flex items-center gap-3">
               <SubmitButton inApp pending={pending} busyLabel="Changing subdomain">

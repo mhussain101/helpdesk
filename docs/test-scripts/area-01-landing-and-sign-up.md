@@ -6,7 +6,7 @@ in the owner's test sheet, in the tab "Run – 01 Landing and sign-up", with the
 
 - REQ-101 (TC-101, TC-102, TC-103): As a visitor, I want to see what ChatNow is so that I can create a helpdesk or sign in.
 - REQ-102 (TC-104, TC-105, TC-106, TC-107, TC-108, TC-109): As a new owner, I want a clear sign-up page so that I know what I'm getting and what to fill in.
-- REQ-103 (TC-110, TC-111, TC-112, TC-113): As a new owner, I want to be told exactly what is wrong with the form so that I can fix it quickly.
+- REQ-103 (TC-110, TC-111, TC-112, TC-113, TC-184): As a new owner, I want to be told exactly what is wrong with the form so that I can fix it quickly.
 - REQ-104 (TC-114, TC-115, TC-116, TC-117, TC-118, TC-119, TC-120, TC-121, TC-122, TC-123, TC-124, TC-125, TC-126): As a new owner, I want help with typing my work email so that the confirmation email reaches me.
 - REQ-105 (TC-127, TC-128, TC-129, TC-130, TC-131, TC-132, TC-133): As a new owner, I want to be guided to a safe password so that nobody else can get into my helpdesk.
 - REQ-106 (TC-134, TC-183, TC-135, TC-136, TC-137): As a new owner, I want to name my workspace so that my team and customers recognise it.
@@ -1146,3 +1146,18 @@ Expected: Step 1, you hear: "qa@gmail.com suggested. Press Tab to accept."
 Step 2, on screen: the field says qa@gmail.com.
 Step 3, you hear: "Did you mean gmail.com?"
 Step 4, you hear: "gmail.com, button". It can be pressed with the space bar.
+
+## TC-184 — A message stays away when you put back what was refused, until you try again
+Type: Playwright
+Playwright: a refused sign-up puts the cursor in the first bad field, and each message goes once its field is changed
+
+Preconditions: Sign-up page, with the form filled in
+
+Steps:
+1. Replace Workspace name with Ab
+2. Click "Create workspace"
+3. Type c at the end of Workspace name, then delete it again
+4. Click "Create workspace"
+
+Expected: Steps 2 and 4, message: "Use at least 3 characters", in red under "Workspace name".
+Step 3, goes away with the first letter and stays away: the message and the red outline.

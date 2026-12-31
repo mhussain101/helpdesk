@@ -11,7 +11,7 @@ import type { CustomerErrors } from "@/features/tickets/tickets";
 import { AskForDetails } from "./ask-for-details";
 import { SuspendedPill } from "./customer-suspension";
 import { TicketList, type ShownTicket } from "./customer-tickets";
-import { knownCustomerLine, useKnownCustomer } from "./known-customer";
+import { knownCustomerLine, useKnownCustomer, useNameError } from "./known-customer";
 import { closeSheetOf, SideSheet } from "./side-sheet";
 import { CheckboxField, Field } from "./fields";
 import { Button, ButtonLink } from "./ui";
@@ -132,6 +132,7 @@ function ChangeCustomerForm({ ticketId, old, keepAsCc, onDone }: { ticketId: str
   const [keeps, setKeeps] = useState(true);
   const [saving, startSaving] = useTransition();
   const known = useKnownCustomer(email);
+  const nameError = useNameError(known, errors.name, errors);
   // No ticket of the sample customer's has CCs.
   const offersCc = keepAsCc !== null && !isSampleCustomer(email.trim()) && (!keepAsCc.full || (known != null && keepAsCc.ccs.includes(known.id)));
   const form = useRef<HTMLFormElement>(null);
@@ -176,16 +177,16 @@ function ChangeCustomerForm({ ticketId, old, keepAsCc, onDone }: { ticketId: str
         hint={knownCustomerLine(known, "New customer: they're added when you change the customer.")}
         live
         error={errors.email}
-      answer={errors}
+        answer={errors}
       />
-      {(known === null || (known === undefined && errors.name)) && (
+      {(known === null || (known === undefined && nameError)) && (
         <Field
           label="Customer name"
           name={fields.name}
           autoComplete="off"
           required
-          error={errors.name}
-        answer={errors}
+          error={nameError}
+          answer={errors}
         />
       )}
       {offersCc && (

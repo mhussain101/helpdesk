@@ -39,7 +39,7 @@ export function EmailField({
   const prediction = dismissed !== value && caretAtEnd ? predictEmail(value) : null;
   const correction = prediction ? null : correctEmail(value);
 
-  // Its own onChange, and a suggestion filled in, which the field can't see.
+  // For a suggestion filled in, which the Field below can't hear: it hides the error itself for what is typed.
   function change(next: string) {
     changed();
     setValue(next);

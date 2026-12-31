@@ -81,7 +81,7 @@ function DetailsForm({ details, countries }: { details: DetailsValues; countries
           required
           defaultValue={state.values.firstName}
           error={state.fieldErrors.firstName}
-        answer={state}
+          answer={state}
         />
         <Field
           label="Surname"
@@ -90,7 +90,7 @@ function DetailsForm({ details, countries }: { details: DetailsValues; countries
           required
           defaultValue={state.values.surname}
           error={state.fieldErrors.surname}
-        answer={state}
+          answer={state}
         />
         <PhoneField
           optional
@@ -98,7 +98,7 @@ function DetailsForm({ details, countries }: { details: DetailsValues; countries
           country={state.values.country}
           number={state.values.number}
           error={state.fieldErrors.number}
-        answer={state}
+          answer={state}
         />
         <Switch label="Email me about new tickets and customer replies" name="ticketEmails" checked={ticketEmails} onChange={setTicketEmails} />
       </div>
