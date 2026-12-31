@@ -36,8 +36,7 @@ export function SampleReply({ id, children }: { id: string; children: ReactNode 
   const asked = useAskedToOpen(id);
   const [shut, setShut] = useState(false);
   const [text, setText] = useState("");
-  // Goes as soon as the box is changed.
-  const [error, setError] = useState<string>();
+  const [answer, setAnswer] = useState<{ error?: string }>();
   const [saving, startSaving] = useTransition();
   // Set at the first press, before anything redraws, so a second press adds nothing.
   const sending = useRef(false);
@@ -57,7 +56,7 @@ export function SampleReply({ id, children }: { id: string; children: ReactNode 
       try {
         const result = await addMessageAction(id, { kind: "reply", body: text, status: "pending" });
         if (result.error) {
-          setError(result.error);
+          setAnswer(result);
           box.current?.focus();
           return;
         }
@@ -88,11 +87,9 @@ export function SampleReply({ id, children }: { id: string; children: ReactNode 
             required
             value={text}
             readOnly={saving}
-            onChange={(event) => {
-              setText(event.currentTarget.value);
-              setError(undefined);
-            }}
-            error={error}
+            onChange={(event) => setText(event.currentTarget.value)}
+            error={answer?.error}
+            answer={answer}
           />
           <div className="md:w-44 md:self-end">
             <SubmitButton pending={saving} busyLabel="Adding reply">

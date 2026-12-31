@@ -9,15 +9,15 @@ import { PhoneField, type PhoneCountry } from "@/components/phone-field";
 import { SubdomainField } from "@/components/subdomain-field";
 import { Switch } from "@/components/switch";
 import { TimezoneField } from "@/components/timezone-field";
-import { formFileErrors } from "@/features/files/file-rules";
+import type { FieldErrorProps } from "@/components/use-field-error";
 import { ComponentSamples, Sample, SampleSection } from "./samples";
 
 /** What differs between one field's samples: its ID, which is its name too, and its state. */
-type FieldSample = { id: string; name: string; hint?: string; error?: string; disabled?: boolean };
+type FieldSample = { id: string; name: string; hint?: string; disabled?: boolean } & FieldErrorProps;
 
-const states: { state: string; caption: string; props: Omit<FieldSample, "id" | "name"> }[] = [
+const states: { state: string; caption: string; props: { hint?: string; disabled?: boolean } & FieldErrorProps }[] = [
   { state: "normal", caption: "Normal · point at it for Mouse over, press Tab for Keyboard focus", props: {} },
-  { state: "error", caption: "Error", props: { error: "This is an error message." } },
+  { state: "error", caption: "Error", props: { error: "This is an error message.", answer: {} } },
   { state: "help", caption: "Help text", props: { hint: "This is help text." } },
   { state: "unavailable", caption: "Unavailable", props: { disabled: true } },
 ];
@@ -42,7 +42,7 @@ export function FieldSamples({ countries, timezones }: { countries: PhoneCountry
     { component: "CheckboxField", draw: (sample) => <CheckboxField label="Checkbox" defaultChecked {...sample} /> },
     { component: "Switch", draw: (sample) => <SwitchSample {...sample} /> },
     { component: "EmailField", draw: (sample) => <EmailField label="Email" defaultValue="priya@example.com" {...sample} /> },
-    { component: "PasswordField", draw: (sample) => <PasswordField label="New password" answer={null} {...sample} /> },
+    { component: "PasswordField", draw: (sample) => <PasswordField label="New password" {...sample} /> },
     { component: "SubdomainField", draw: (sample) => <SubdomainSample {...sample} /> },
     { component: "TimezoneField", draw: (sample) => <TimezoneSample timezones={timezones} {...sample} /> },
   ];
@@ -74,7 +74,7 @@ export function FieldSamples({ countries, timezones }: { countries: PhoneCountry
 
 function FilesSample({ id, names, sending = false }: { id: string; names: string[]; sending?: boolean }) {
   const [files, setFiles] = useState(() => names.map((name) => new File(["sample"], name)));
-  return <FilesField id={id} files={files} errors={formFileErrors(files)} sending={sending} onChange={setFiles} />;
+  return <FilesField id={id} files={files} errors={undefined} answer={undefined} sending={sending} onChange={setFiles} />;
 }
 
 function SwitchSample(sample: FieldSample) {
@@ -101,7 +101,7 @@ function SubdomainSample({ error, ...sample }: FieldSample) {
   );
 }
 
-function TimezoneSample({ id, hint, error, disabled, timezones }: FieldSample & { timezones: string[] }) {
+function TimezoneSample({ id, hint, error, answer, disabled, timezones }: FieldSample & { timezones: string[] }) {
   const [value, setValue] = useState("Europe/London");
-  return <TimezoneField id={id} timezones={timezones} value={value} onChange={setValue} hint={hint} error={error} disabled={disabled} />;
+  return <TimezoneField id={id} timezones={timezones} value={value} onChange={setValue} hint={hint} error={error} answer={answer} disabled={disabled} />;
 }

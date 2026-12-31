@@ -4,19 +4,21 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import { correctEmail, predictEmail } from "@/features/auth/email-suggestion";
 import { Field } from "./fields";
 import { linkClass } from "./ui";
+import { useFieldError, type FieldErrorProps } from "./use-field-error";
 
 /**
  * An email box that helps with the part after the @ (D67, #46), never blocking a submit. While a provider's domain is
  * typed, the rest shows in grey inside the box: Tab, or the right arrow at the end, fills it in; Escape hides it.
  * A finished domain a letter or two off a provider shows "Did you mean gmail.com?" under the box, in place of the hint;
- * clicking it fixes it. error: the last submit's, about defaultValue, which stands until the address is changed. name, and id if it needs to differ: for a page with another field called "email".
+ * clicking it fixes it. name, and id if it needs to differ: for a page with another field called "email".
  */
 export function EmailField({
   label,
   name = "email",
   id = name,
   defaultValue,
-  error,
+  error: given,
+  answer,
   hint,
   disabled,
 }: {
@@ -24,10 +26,10 @@ export function EmailField({
   name?: string;
   id?: string;
   defaultValue: string;
-  error?: string;
   hint?: string;
   disabled?: boolean;
-}) {
+} & FieldErrorProps) {
+  const { error, changed } = useFieldError({ error: given, answer });
   const [value, setValue] = useState(defaultValue);
   const [caretAtEnd, setCaretAtEnd] = useState(true);
   // Escape hides the grey text until the next change.
@@ -37,7 +39,9 @@ export function EmailField({
   const prediction = dismissed !== value && caretAtEnd ? predictEmail(value) : null;
   const correction = prediction ? null : correctEmail(value);
 
+  // Its own onChange, and a suggestion filled in, which the field can't see.
   function change(next: string) {
+    changed();
     setValue(next);
     setDismissed(null);
   }
@@ -100,7 +104,8 @@ export function EmailField({
             hint
           )
         }
-        error={value === defaultValue ? error : undefined}
+        error={error}
+        answer={answer}
       />
       <p aria-live="polite" className="sr-only">
         {prediction && `${value}${prediction} suggested. Press Tab to accept.`}

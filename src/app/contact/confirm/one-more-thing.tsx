@@ -4,7 +4,6 @@
 import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent } from "react";
 import { PhoneField, type PhoneCountry } from "@/components/phone-field";
 import { Button, Card, Notice, SubmitButton } from "@/components/ui";
-import { useChangedFields } from "@/components/use-changed-fields";
 import { saveRequestPhoneAction, type RequestPhoneState } from "@/features/web-form/actions";
 
 /**
@@ -15,7 +14,6 @@ export function OneMoreThing({ ask, token, countries, country }: { ask: boolean;
   const [state, formAction, pending] = useActionState(saveRequestPhoneAction, {
     values: { country, number: "" },
   } satisfies RequestPhoneState);
-  const { changed, onChange } = useChangedFields(state);
   const [declined, setDeclined] = useState(false);
   const form = useRef<HTMLFormElement>(null);
 
@@ -34,7 +32,7 @@ export function OneMoreThing({ ask, token, countries, country }: { ask: boolean;
       {ask && !declined && !state.done && (
         <Card className="mt-4">
           <h2 className="mb-4 text-xl leading-tight font-bold">One more thing</h2>
-          <form ref={form} action={formAction} onSubmit={submit} onChange={onChange} className="flex flex-col gap-5" noValidate>
+          <form ref={form} action={formAction} onSubmit={submit} className="flex flex-col gap-5" noValidate>
             {/* Not bound to the action: a bound one never finishes drawing the page after a press before its script has loaded. */}
             <input type="hidden" name="token" value={token} />
             <PhoneField
@@ -42,7 +40,8 @@ export function OneMoreThing({ ask, token, countries, country }: { ask: boolean;
               countries={countries}
               country={state.values.country}
               number={state.values.number}
-              error={changed("number") || changed("country") ? undefined : state.error}
+              error={state.error}
+              answer={state}
               hint="In case our emails don't reach you, we'll call or message you instead."
             />
             <div className="flex items-center gap-3">

@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent } from "react";
+import { startTransition, useActionState, useEffect, useRef, type FormEvent } from "react";
 import { Field } from "@/components/fields";
 import { AuthCard, SubmitButton, TextLink } from "@/components/ui";
 import { forgotPasswordAction, type ForgotPasswordState } from "@/features/auth/actions";
@@ -8,8 +8,6 @@ import { forgotPasswordAction, type ForgotPasswordState } from "@/features/auth/
 /** Always the same answer once sent, so the page never reveals who has an account. */
 export function ForgotPasswordForm({ email = "" }: { email?: string }) {
   const [state, formAction, pending] = useActionState(forgotPasswordAction, { sent: false, email } satisfies ForgotPasswordState);
-  /** The refusal whose email has been changed since: its message goes. */
-  const [changedSince, setChangedSince] = useState<ForgotPasswordState>();
 
   // Refused on submit: straight to the field (D61, D62).
   const form = useRef<HTMLFormElement>(null);
@@ -44,8 +42,8 @@ export function ForgotPasswordForm({ email = "" }: { email?: string }) {
           autoComplete="email"
           required
           defaultValue={state.email}
-          onChange={() => setChangedSince(state)}
-          error={changedSince === state ? undefined : state.error}
+          error={state.error}
+          answer={state}
         />
         <SubmitButton pending={pending} busyLabel="Sending link">
           Send link

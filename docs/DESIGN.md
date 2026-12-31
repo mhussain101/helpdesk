@@ -290,6 +290,12 @@ With reduced motion asked for, the 1 px move and the glow transition are dropped
 - **Errors** sit under their field: a red alert icon and the message in `danger`; the field gets a 2 px
   `danger` border, `aria-invalid="true"` and `aria-describedby` pointing at the message. No error summary box
   (D61). On a refused submit, focus goes to the first bad field and nothing typed is lost.
+- **A message goes as soon as its field is changed** (decision 103, #435), and the fields do it themselves. Give a field its `error` and, as
+  `answer`, the state that it came from: `error={state.fieldErrors.name} answer={state}`. Without the `answer` the form fails
+  `npm run check`. The answer is an object kept in state, a new one each time the form is sent (`useActionState`'s, or the action's result in
+  `useState`), so the same mistake sent again shows its message again. `answer="as-typed"` is only for a field that checks while the person types, as
+  Subdomain does. A message about two fields goes when either is changed: the phone field does that for its country and number; between two fields, the
+  form does, as sign-in's (decision 129). A new kind of field gets its error through `useFieldError` (`src/components/use-field-error.ts`).
 - **One layout for every field** (#223): the label, the box, and the help or error under it are drawn in one place,
   `src/components/fields.tsx`, with the height (Shape and depth, above) chosen there too. A new kind of field uses it.
   Every field has these states, and `/components` shows them all (locally and on previews, never on the live site):

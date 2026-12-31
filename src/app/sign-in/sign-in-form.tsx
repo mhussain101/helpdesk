@@ -24,7 +24,7 @@ async function signInAndGo(prev: SignInState, data: FormData): Promise<SignInSta
 
 export function SignInForm({ email = "", ticket, notice, problem, preview = false }: Props) {
   const [state, formAction, pending] = useActionState(signInAndGo, { fieldErrors: {}, email } satisfies SignInState);
-  /** The refusal whose marked field has been changed since: its message goes (docs/decisions.md 103). */
+  /** The refusal since which either field was changed: each message is about the two together, so it goes with both (docs/decisions.md 129). */
   const [changedSince, setChangedSince] = useState<SignInState>();
   const errors = changedSince === state ? {} : state.fieldErrors;
 
@@ -58,13 +58,9 @@ export function SignInForm({ email = "", ticket, notice, problem, preview = fals
           That&apos;s too many tries for now. Try again in 15 minutes.
         </Notice>
       )}
-      <form ref={form} action={formAction} className="flex flex-col gap-4.5" noValidate>
+      <form ref={form} action={formAction} onInput={() => setChangedSince(state)} className="flex flex-col gap-4.5" noValidate>
         {ticket && <input type="hidden" name="ticket" value={ticket} />}
-        {/*
-          live: after Enter in the field itself the cursor doesn't move, so a screen reader needs telling.
-          onInput, not onChange: React misses a change back to what was there before the form was emptied, such as the same
-          password filled in again by a password manager.
-        */}
+        {/* live: after Enter in the field itself the cursor doesn't move, so a screen reader needs telling. */}
         <Field
           label="Email"
           name="email"
@@ -72,8 +68,8 @@ export function SignInForm({ email = "", ticket, notice, problem, preview = fals
           autoComplete="email"
           required
           defaultValue={state.email}
-          onInput={() => errors.email && setChangedSince(state)}
           error={errors.email}
+          answer={state}
           live
         />
         <Field
@@ -82,8 +78,8 @@ export function SignInForm({ email = "", ticket, notice, problem, preview = fals
           type="password"
           autoComplete="current-password"
           required
-          onInput={() => errors.password && setChangedSince(state)}
           error={errors.password}
+          answer={state}
           live
         />
         <SubmitButton pending={pending} busyLabel="Signing in">

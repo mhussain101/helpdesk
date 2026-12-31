@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from "react";
 import { isTimezone, timezoneGroups } from "@/features/auth/timezone";
 import { SelectField, type FieldSize } from "./fields";
+import type { FieldErrorProps } from "./use-field-error";
 
 /** id: its own ID, else its name. fieldSize: how high it is, as SelectField. timezones: the IANA names to offer (timezoneList()). value: the one chosen, or "" for none yet. */
 export function TimezoneField({
@@ -13,6 +14,7 @@ export function TimezoneField({
   value,
   onChange,
   error,
+  answer,
   hint,
   disabled,
 }: {
@@ -21,10 +23,9 @@ export function TimezoneField({
   timezones: string[];
   value: string;
   onChange: (timezone: string) => void;
-  error?: string;
   hint?: string;
   disabled?: boolean;
-}) {
+} & FieldErrorProps) {
   // Offsets only once in the browser: the page may be built in advance, and they change with summer time.
   const now = useSyncExternalStore(noSubscription, readPageOpened, () => null);
   // The browser may spell its timezone differently from the server's list (Asia/Kolkata, Asia/Calcutta): offer it too.
@@ -42,6 +43,7 @@ export function TimezoneField({
       options={timezoneGroups(offered, now)}
       placeholder="Choose a timezone"
       error={error}
+      answer={answer}
       hint={hint}
     />
   );

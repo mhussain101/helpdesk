@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 import { Field } from "@/components/fields";
 import { AuthCard, Notice, SubmitButton, TextLink } from "@/components/ui";
 import { chooseSubdomainAction, type ChooseSubdomainState } from "@/features/auth/actions";
@@ -10,8 +10,6 @@ type Props = { domain: string; email: string; ticket: string | null; notice?: st
 
 export function SubdomainForm({ domain, email, ticket, notice, problem }: Props) {
   const [state, formAction, pending] = useActionState(chooseSubdomainAction, { subdomain: "" } satisfies ChooseSubdomainState);
-  /** The refusal whose subdomain has been changed since: its message goes (docs/decisions.md 103). */
-  const [changedSince, setChangedSince] = useState<ChooseSubdomainState>();
 
   // Refused on submit: straight to the field (D61, D62).
   const form = useRef<HTMLFormElement>(null);
@@ -41,8 +39,8 @@ export function SubdomainForm({ domain, email, ticket, notice, problem }: Props)
           spellCheck={false}
           required
           defaultValue={state.subdomain}
-          onInput={() => setChangedSince(state)}
-          error={changedSince === state ? undefined : state.error}
+          error={state.error}
+          answer={state}
           live
         />
         {/* Under the field (baseline §1g): its reminder page (#79). An email known from a link goes along. */}

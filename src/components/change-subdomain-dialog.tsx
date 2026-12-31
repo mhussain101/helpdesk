@@ -7,7 +7,6 @@ import { closeDialogOf, Dialog } from "./dialog";
 import { SubdomainField } from "./subdomain-field";
 import { Field } from "./fields";
 import { Button, Notice, SubmitButton } from "./ui";
-import { useChangedFields } from "./use-changed-fields";
 
 /** domain: what subdomains sit under. email: the owner's, for their password manager. changeableOn: "23 Jan 2027" when it can't be changed until then. */
 export function ChangeSubdomainDialog({
@@ -22,7 +21,6 @@ export function ChangeSubdomainDialog({
   onClose: () => void;
 }) {
   const [state, formAction, pending] = useActionState(changeSubdomainAction, { subdomain: "", fieldErrors: {} } satisfies ChangeSubdomainState);
-  const { changed, onChange } = useChangedFields(state);
   const [subdomain, setSubdomain] = useState("");
   const form = useRef<HTMLFormElement>(null);
   const close = useRef<HTMLButtonElement>(null);
@@ -64,7 +62,7 @@ export function ChangeSubdomainDialog({
               {state.problem}
             </Notice>
           )}
-          <form ref={form} action={formAction} onSubmit={submit} onChange={onChange} noValidate className="flex flex-col gap-5">
+          <form ref={form} action={formAction} onSubmit={submit} noValidate className="flex flex-col gap-5">
             <SubdomainField
               label="New subdomain"
               fieldSize="app"
@@ -86,7 +84,8 @@ export function ChangeSubdomainDialog({
               type="password"
               autoComplete="current-password"
               required
-              error={changed("password") ? undefined : state.fieldErrors.password}
+              error={state.fieldErrors.password}
+            answer={state}
             />
             <div className="flex items-center gap-3">
               <SubmitButton inApp pending={pending} busyLabel="Changing subdomain">

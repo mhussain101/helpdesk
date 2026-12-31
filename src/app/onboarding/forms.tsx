@@ -5,7 +5,6 @@ import { useFormStatus } from "react-dom";
 import { PhoneField, type PhoneCountry } from "@/components/phone-field";
 import { Field } from "@/components/fields";
 import { Button, ButtonLink, SubmitButton } from "@/components/ui";
-import { useChangedFields } from "@/components/use-changed-fields";
 import {
   saveNameAction,
   savePhoneAction,
@@ -15,12 +14,10 @@ import {
 } from "@/features/onboarding/actions";
 
 /**
- * A step's form. Refused: the cursor goes to the first bad field (D61, D62), nothing typed is lost, and a field's message goes
- * as soon as that field is changed (docs/decisions.md 103). changed: whether the field of this name was, since the last answer.
+ * A step's form. Refused: the cursor goes to the first bad field (D61, D62) and nothing typed is lost.
  */
 function useStep<State>(action: (previous: Awaited<State>, data: FormData) => Promise<State>, initial: Awaited<State>) {
   const [state, formAction, pending] = useActionState(action, initial);
-  const { changed, onChange } = useChangedFields(state);
 
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), [state]);
@@ -29,7 +26,6 @@ function useStep<State>(action: (previous: Awaited<State>, data: FormData) => Pr
     state,
     pending,
     formAction,
-    changed,
     formProps: {
       ref: form,
       action: formAction,
@@ -39,7 +35,6 @@ function useStep<State>(action: (previous: Awaited<State>, data: FormData) => Pr
         const data = new FormData(event.currentTarget);
         startTransition(() => formAction(data));
       },
-      onChange,
       className: "flex flex-col gap-4.5",
       noValidate: true,
     },
@@ -65,7 +60,7 @@ function Buttons({ back, beside, children }: { back?: string; beside?: ReactNode
 }
 
 export function NameForm({ firstName, surname }: { firstName: string; surname: string }) {
-  const { state, pending, changed, formProps } = useStep<NameState>(saveNameAction, { values: { firstName, surname }, fieldErrors: {} });
+  const { state, pending, formProps } = useStep<NameState>(saveNameAction, { values: { firstName, surname }, fieldErrors: {} });
   return (
     <form {...formProps}>
       <Field
@@ -74,7 +69,8 @@ export function NameForm({ firstName, surname }: { firstName: string; surname: s
         autoComplete="given-name"
         required
         defaultValue={state.values.firstName}
-        error={changed("firstName") ? undefined : state.fieldErrors.firstName}
+        error={state.fieldErrors.firstName}
+      answer={state}
       />
       <Field
         label="Surname"
@@ -82,7 +78,8 @@ export function NameForm({ firstName, surname }: { firstName: string; surname: s
         autoComplete="family-name"
         required
         defaultValue={state.values.surname}
-        error={changed("surname") ? undefined : state.fieldErrors.surname}
+        error={state.fieldErrors.surname}
+      answer={state}
       />
       <Buttons>
         <SubmitButton pending={pending} busyLabel="Saving">
@@ -104,7 +101,7 @@ export function PhoneForm({
   country: string;
   number: string;
 }) {
-  const { state, formAction, pending, changed, formProps } = useStep<PhoneState>(savePhoneAction, { values: { country, number } });
+  const { state, formAction, pending, formProps } = useStep<PhoneState>(savePhoneAction, { values: { country, number } });
   return (
     <>
       <form {...formProps}>
@@ -113,7 +110,8 @@ export function PhoneForm({
           countries={countries}
           country={state.values.country}
           number={state.values.number}
-          error={changed("number") || changed("country") ? undefined : state.error}
+          error={state.error}
+        answer={state}
         />
         <Buttons
           back={back}

@@ -31,7 +31,7 @@ export function ChangeEmailForm({ email }: { email: string }) {
       </p>
       {state.tooManyTries && <TooManyTries />}
       <form ref={form} action={formAction} onSubmit={submit} className="flex flex-col gap-4.5" noValidate>
-        <EmailField label="Email address" defaultValue={state.email} error={state.error} />
+        <EmailField label="Email address" defaultValue={state.email} error={state.error} answer={state} />
         <SubmitButton pending={pending} busyLabel="Saving and sending email">
           Save and send email
         </SubmitButton>
