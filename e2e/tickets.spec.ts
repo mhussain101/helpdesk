@@ -3,7 +3,7 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import {
-  addCustomer, colours, customersList, darkColours, expectBusy, expectFieldMessage, expectFieldRefused, expectFits, expectNoMessage, expectOneFocusOutline, linkFor, longCustomerName, openHere, sampleSubject, signIn, signOutFromInbox,
+  addCustomer, colours, customersList, darkColours, expectBusy, expectFieldMessage, expectFieldRefused, expectFits, expectNoMessage, expectOneFocusOutline, expectOverPage, linkFor, longCustomerName, openHere, sampleSubject, signIn, signOutFromInbox,
   signUp, toastsOn, verify,
 } from "./helpers";
 
@@ -1265,6 +1265,50 @@ test("what opens from the Customer panel of a narrower window can be used, and B
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(pane.getByRole("heading", { name: "Sam Lee" })).toBeVisible();
   await expect(sheet).toHaveCount(0);
+});
+
+test("New ticket is as it was left after Back and Forward, over a dimmed page, and still shuts", { tag: "@TC-977" }, async ({ page }) => {
+  test.setTimeout(60_000);
+  const { title } = await startSamsTickets(page, ["Where is my order?"]);
+  const customerName = page.getByRole("region", { name: "Details" }).getByLabel("Name");
+  const ways = [
+    () => page.keyboard.press("Escape"),
+    () => newTicketSheet(page).getByRole("button", { name: "Close" }).click(),
+    () => newTicketSheet(page).getByRole("button", { name: "Cancel" }).click(),
+  ];
+
+  for (const shut of ways) {
+    const { sheet, email, name, message } = await openNewTicket(page);
+    await expectOverPage(sheet);
+    await email.fill("tom@example.com");
+    await name.fill("Tom Baker");
+    await message.fill("Where is my parcel?");
+
+    // While its page is hidden, the page shown can be used.
+    await page.goBack();
+    await expect(title).toHaveText("Sam Lee");
+    await expect(sheet).toHaveCount(0);
+    await customerName.click();
+    await expect(customerName).toBeFocused();
+
+    await page.goForward();
+    await expect(sheet).toBeVisible();
+    await expectOverPage(sheet);
+    await expect(email).toHaveValue("tom@example.com");
+    await expect(name).toHaveValue("Tom Baker");
+    await expect(message).toHaveValue("Where is my parcel?");
+
+    await shut();
+    await expect(sheet).toHaveCount(0);
+    await ticketOn(page, "Where is my order?").status.click({ trial: true });
+  }
+
+  // Shut, it stays shut.
+  await page.goBack();
+  await expect(title).toHaveText("Sam Lee");
+  await page.goForward();
+  await expect(title).toHaveText("Where is my order?");
+  await expect(newTicketSheet(page)).toHaveCount(0);
 });
 
 test("Change customer asks for an email, then a new customer's name, and changes nothing when left", { tag: ["@TC-839", "@TC-840", "@TC-841", "@TC-842", "@TC-843", "@TC-844", "@TC-845"] }, async ({ page }) => {

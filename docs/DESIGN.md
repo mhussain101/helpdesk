@@ -466,6 +466,10 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   Cancel at the bottom. Escape and Close shut it; nothing is saved.
 - A click on the dimmed page beside **Your details** does nothing: it stays open, so a stray click never loses what was
   typed (owner, 31 Dec 2026, #361).
+- **Back and Forward** (owner, 31 Dec 2026, #404): a sheet left open with the browser's Back button doesn't block the page
+  shown. Forward brings it back as it was, over the dimmed page, with what was typed still in it. A dialog does the same,
+  but "Change the sender name too?" is gone, with the name still typed, and Save changes asks again.
+  Both do it through `useModal` (`src/components/use-modal.ts`): never call `showModal` anywhere else.
 - **New ticket**: Customer email (a known one shows "Known customer: **Priya Shah**" in `success` under it; a new
   one shows "New customer: they're added when you create the ticket." and a required Customer name
   field; empty: "Enter the customer's name"), Subject,
@@ -592,7 +596,7 @@ https://claude.ai/artifact/Wom8ubjh2ytdFfTvzYg1mc. The words on these screens ar
 - A dialog is a card alone on a `scrim`: 480 px wide (the screen's width less 32 px on a phone), 20 px corners,
   28 px padding, the card shadow (dark: the `card-edge` border). Title in 20 px bold, the text in 15 px, the fields,
   then the primary button with **Cancel** (a text button) to its right. Escape and Cancel shut it and nothing
-  changes; focus goes back to the button that opened it. Dialogs are for an action that can't be undone at once and
+  changes; focus goes back to the button that opened it. Back and Forward: as "Side sheets" says. Dialogs are for an action that can't be undone at once and
   needs the person's password, and for the sender name question below; everything else keeps the side sheet or an Undo.
 - **Change the sender name too?** (owner, 25 Dec, #153) opens from Save changes on the Workspace page, when the new
   workspace name would change the sender name with it: the sentence, with both sender names in semibold, then
