@@ -2,18 +2,17 @@
 Release: R2 · Requirements: REQ-301 to REQ-307
 
 "Set up your helpdesk", the three steps a new owner goes through between confirming their email and the inbox: their name, an optional phone number and the team size.
-The same rows are in the owner's test sheet, in the tab "Run – 03 Setting up your helpdesk", with the setup they start from. TC-305, TC-306, TC-315, TC-316 and TC-334
-are only there: the app doesn't do them yet, and they come here with their tests when #355 fixes it.
+The same rows are in the owner's test sheet, in the tab "Run – 03 Setting up your helpdesk", with the setup they start from.
 
 Integration tests (`src/features/onboarding/onboarding.test.ts`, `src/lib/phone.test.ts`) check what nobody can see or make by hand: an account from before this
 release goes through the steps once and never again, a staff member who isn't the owner gets no team size step, what is saved, and the United Kingdom when the
 visitor's country isn't known.
 
-- REQ-301 (TC-301, TC-302, TC-303, TC-304, TC-307, TC-308, TC-309): As a new owner, I want to give my name before I start so that my helpdesk shows who I am.
-- REQ-302 (TC-310, TC-311, TC-312, TC-313, TC-314, TC-317, TC-318, TC-319, TC-320, TC-321, TC-322, TC-323): As a new owner, I want to give my phone number or skip it so that it is right, and mine to share or not.
+- REQ-301 (TC-301, TC-302, TC-303, TC-304, TC-305, TC-306, TC-307, TC-308, TC-309): As a new owner, I want to give my name before I start so that my helpdesk shows who I am.
+- REQ-302 (TC-310, TC-311, TC-312, TC-313, TC-314, TC-315, TC-316, TC-317, TC-318, TC-319, TC-320, TC-321, TC-322, TC-323): As a new owner, I want to give my phone number or skip it so that it is right, and mine to share or not.
 - REQ-303 (TC-324, TC-325): As a new owner, I want to stop halfway and carry on later so that I don't lose what I filled in.
 - REQ-304 (TC-326, TC-327, TC-328, TC-329, TC-330, TC-331, TC-332, TC-333): As a new owner, I want to say how big my team is and then start so that I am in my inbox within a minute or two.
-- REQ-305 (TC-335, TC-336, TC-337, TC-338, TC-339): As a new owner, I want setup to work on any device so that I can do it wherever I am.
+- REQ-305 (TC-334, TC-335, TC-336, TC-337, TC-338, TC-339): As a new owner, I want setup to work on any device so that I can do it wherever I am.
 - REQ-306 (TC-340): As someone with two businesses, I want each helpdesk to have its own setup so that they stay apart.
 - REQ-307 (TC-341, TC-342): As a blind person, I want to hear each question and mistake so that I can set up a helpdesk on my own.
 
@@ -76,6 +75,31 @@ Expected: Message under "First name": "Enter your first name"
 Message under "Surname": "Enter your surname"
 Where: each just under its field, in red, with a red circle and exclamation mark in front. Both fields have a thick red outline.
 Stays the same: you are still on "Step 1 of 3".
+
+## TC-305 — The cursor goes to the first field that needs a change
+Type: Playwright
+Playwright: both names are needed, with at most 50 characters each, and lose the spaces around them
+
+Preconditions: "What's your name?" is open, with both fields empty
+
+Steps:
+1. Click "Next"
+2. Type the letter P, without clicking anywhere first
+
+Expected: Step 1, where: the cursor is in "First name".
+Step 2, on screen: the P is in "First name".
+
+## TC-306 — A message goes away as soon as you change its field
+Type: Playwright
+Playwright: both names are needed, with at most 50 characters each, and lose the spaces around them
+
+Preconditions: Clear both fields and click "Next", so that both messages show
+
+Steps:
+1. Type one letter in "First name", without pressing the button
+
+Expected: Goes away: "Enter your first name" and the red outline of that field.
+Stays the same: "Enter your surname", with its red outline.
 
 ## TC-307 — A name of only spaces is refused
 Type: Playwright
@@ -195,6 +219,33 @@ Steps:
 Expected: Message: "Enter a valid phone number"
 Where: just under the box and the number, in red, with a red circle and exclamation mark in front. The number's field has a thick red outline. The box with the flag has none.
 Stays the same: 12345 is still there, and you are still on "Step 2 of 3".
+
+## TC-315 — The cursor goes to the number after it is refused
+Type: Playwright
+Playwright: a phone number has to be valid for its country, and is shown again the way it is written there
+
+Preconditions: 12345 is in the number's field
+
+Steps:
+1. Click "Next"
+2. Type 6, without clicking anywhere first
+
+Expected: Step 1, where: the cursor is in the number's field.
+Step 2, on screen: there is a 6 in the number's field.
+
+## TC-316 — The message goes away when you change the number or the country
+Type: Playwright
+Playwright: a phone number has to be valid for its country, and is shown again the way it is written there
+
+Preconditions: 12345 is in the number's field, with the British flag. Click "Next", so that the message shows
+
+Steps:
+1. Type one more digit in the number, without pressing the button
+2. Click "Next", so that the message is back
+3. Choose "Germany (+49)", without pressing the button
+4. Choose "United Kingdom (+44)" again
+
+Expected: Steps 1 and 3, goes away: "Enter a valid phone number" and the red outline.
 
 ## TC-317 — A number is refused when it belongs to another country
 Type: Playwright
@@ -430,6 +481,21 @@ Steps:
 Expected: Step 2, on screen: the inbox.
 Not there: "Set up your helpdesk", or the sheet "Reply to a sample ticket".
 
+## TC-334 — The phone step fits a narrow or zoomed-in window
+Type: Playwright
+Playwright: every step of setup fits a narrow window
+
+Preconditions: Chrome on a computer. In it, https://qa-other.chatnow.help/onboarding is open at "What's your name?" (sign in with you+b5 if it asks)
+
+Steps:
+1. Type Sam as First name and Lee as Surname, and click "Next"
+2. Make the window as narrow as it goes
+3. Zoom in to 150% (Cmd and +)
+4. Look at the three buttons, then zoom back to 100% (Cmd and 0)
+
+Expected: Step 3, on screen: "Back", "Skip" and "Next" are all inside the white card, with "Next" on a line of its own under the other two. There is as much space to the right of "Next" as to the left of "Back".
+Nothing is cut off, and the page doesn't move sideways.
+
 ## TC-335 — The three steps look right in dark mode
 Type: Playwright
 Playwright: setup follows the device's dark mode, and works with the keyboard alone
@@ -477,7 +543,7 @@ Steps:
 2. Type Shah as Surname and tap "Next"
 3. Look at "Step 2 of 3"
 
-Expected: On both steps: the logo, the title and the whole card are on the screen, and every button can be tapped easily. "Back", "Skip" and "Next" are next to each other, inside the card.
+Expected: On both steps: the logo, the title and the whole card are on the screen, and every button can be tapped easily. "Back", "Skip" and "Next" are inside the card. On a small phone, "Next" is on a line of its own under the other two.
 Tapping a field doesn't zoom in. Nothing is cut off, and the page doesn't move sideways.
 
 ## TC-338 — The phone's own list and number keys open
