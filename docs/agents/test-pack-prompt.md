@@ -243,7 +243,7 @@ areas written so far have between 34 and 96 rows each.
 | 7 | App frame, avatar menu and Your details (**written, automated** except 4 rows that wait for #377) | #80 #81 | 25 |
 | 8 | Customers (**written, automated** except 5 rows that wait for #370 and #385) | #82 #83 #85 #88 | 53 |
 | 9 | Tickets: create, change, reply, note (**written, automated**) | #84 #86 #87 #311 | 50 |
-| 10 | Inbox, search and the sample ticket (**written, automated** except 1 row that waits for #375) | #89 #90 #91 | 48 |
+| 10 | Inbox, search and the sample ticket (**written, automated**) | #89 #90 #91 | 48 |
 | 11 | Deleting and restoring tickets (**written, automated**) | #92 #93 | 24 |
 | 12 | Settings: workspace, change subdomain, business page (**written, automated** except 2 rows that wait for #376) | #140 #141 #152 | 54 |
 | 13 | Web form | #144 #145 #146 | 39 |
@@ -388,9 +388,9 @@ Area 6 (seen in the app on 31 Dec 2026, on the batch of 30 December at 20cb735):
 
 Area 10 (seen in the app on 31 Dec 2026, on the batch of the day before at 20cb735):
 
-- **Likely bug, TC-1004** (#375): in "Reply to a sample ticket", "Enter a reply" and "Keep it under 20,000 characters" stay until
-  "Add reply" is pressed again. The rule says they "clear when fixed" (`product.md`, D103).
-- **Automated (#358)**: 62 rows have a browser test, 6 are by hand only, and TC-1004 gets its test with #375.
+- **Fixed in #375, TC-1004**: in "Reply to a sample ticket", "Enter a reply" and "Keep it under 20,000 characters" stayed until
+  "Add reply" was pressed again. The rule says they "clear when fixed" (`product.md`, D103).
+- **Automated (#358, #375)**: 63 rows have a browser test, and 6 are by hand only.
 - **Settled, TC-1062**: after you choose a Status or Sort with Enter, the focus was on nothing. It now goes back to the button (owner,
   31 Dec 2026). The rule is in `DESIGN.md` ("The list pane").
 - **Moves to another area**: deleted tickets in the list and in a search (area 11), and "Held" in the Status menu (area 16).

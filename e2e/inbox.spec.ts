@@ -1,6 +1,6 @@
 // The inbox (#89), its search (#91) and the sample ticket a new owner starts with (#90). The cases: docs/test-scripts/area-10-inbox-and-search.md.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { closeSampleSheet, colours, darkColours, expectBusy, expectFieldRefused, linkFor, openHere, sampleSheet, sampleSubject, signIn, signOutFromInbox, signUp, tabTo, verify } from "./helpers";
+import { closeSampleSheet, colours, darkColours, expectBusy, expectFieldRefused, expectNoMessage, linkFor, openHere, sampleSheet, sampleSubject, signIn, signOutFromInbox, signUp, tabTo, verify } from "./helpers";
 
 const inbox = (page: Page) => page.getByRole("region", { name: "Inbox", exact: true });
 const rows = (page: Page) => inbox(page).getByRole("listitem");
@@ -153,7 +153,7 @@ const expectNoLightBox = (page: Page) =>
 const expectNoSideways = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 
 test("a new owner's inbox opens once with a sample ticket to reply to, and their own first ticket is #2", {
-  tag: ["@TC-1001", "@TC-1002", "@TC-1003", "@TC-1005", "@TC-1006", "@TC-1007", "@TC-1008", "@TC-1009"],
+  tag: ["@TC-1001", "@TC-1002", "@TC-1003", "@TC-1004", "@TC-1005", "@TC-1006", "@TC-1007", "@TC-1008", "@TC-1009"],
 }, async ({ page }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -197,14 +197,19 @@ test("a new owner's inbox opens once with a sample ticket to reply to, and their
   expect((await close.last().boundingBox())!.x).toBeLessThan((await openIt.boundingBox())!.x);
   await expect(sheet.getByRole("combobox")).toHaveCount(0);
 
-  // Refused in place. The longest in between, so that each message is that press's own.
+  // Refused in place, until the box is changed: "Enter a reply" goes with the first letter typed.
   await add.click();
   await expectFieldRefused(reply, "Enter a reply");
+  await reply.pressSequentially("T");
+  await expect(reply).toHaveValue("T");
+  await expectNoMessage(reply, "Enter a reply");
   const tooLong = "m".repeat(20_001);
   await reply.fill(tooLong);
   await add.click();
   await expectFieldRefused(reply, "Keep it under 20,000 characters");
   await expect(reply).toHaveValue(tooLong);
+  await reply.press("Backspace");
+  await expectNoMessage(reply, "Keep it under 20,000 characters");
   await reply.fill("   \n   ");
   await add.click();
   await expectFieldRefused(reply, "Enter a reply");
