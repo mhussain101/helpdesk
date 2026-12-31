@@ -23,8 +23,9 @@ describe("mayMerge", () => {
     expect(mayMerge({ ...ready, ...change }).merge).toBe(false);
   });
 
-  it("takes a ticket out on CI alone, whatever its risk", () => {
-    expect(mayMerge({ ...ready, revert: true, risk: "high", review: "none" }).merge).toBe(true);
+  it("takes a ticket out without a person, whatever its risk, but not without its verdict", () => {
+    expect(mayMerge({ ...ready, revert: true, risk: "high", openComments: true }).merge).toBe(true);
+    expect(mayMerge({ ...ready, revert: true, review: "none" }).merge).toBe(false);
     expect(mayMerge({ ...ready, revert: true, ci: "failed" }).merge).toBe(false);
   });
 });

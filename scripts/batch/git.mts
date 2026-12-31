@@ -1,14 +1,14 @@
 // The branches the batch automation makes: undo a ticket, bring it back, and hold Claude's fix. Works in a full clone whose
-// "origin" it may push to. A branch that can't be made cleanly isn't pushed.
+// "origin" it may push to. Each says which commit it pushed; a branch that can't be made cleanly isn't pushed, and says null.
 import { execFileSync, spawnSync } from "node:child_process";
 
 export interface Git {
-  /** A branch from `base` that undoes these commits, given oldest first. False if they no longer undo cleanly. */
-  revert(base: string, branch: string, commits: string[]): boolean;
-  /** A branch from `base` with this commit made again. False if it no longer applies, or is there already. */
-  again(base: string, branch: string, commit: string): boolean;
-  /** A branch from `base` with this patch. False if it is empty or doesn't apply. */
-  patch(base: string, branch: string, file: string, message: string): boolean;
+  /** A branch from `base` that undoes these commits, given oldest first. Null if they no longer undo cleanly. */
+  revert(base: string, branch: string, commits: string[]): string | null;
+  /** A branch from `base` with this commit made again. Null if it no longer applies, or is there already. */
+  again(base: string, branch: string, commit: string): string | null;
+  /** A branch from `base` with this patch. Null if it is empty or doesn't apply. */
+  patch(base: string, branch: string, file: string, message: string): string | null;
 }
 
 export function gitIn(folder: string): Git {
@@ -20,7 +20,7 @@ export function gitIn(folder: string): Git {
   };
 
   /** Makes the branch with `change`, and pushes it if that worked and changed something. */
-  function branchWith(base: string, branch: string, change: () => boolean): boolean {
+  function branchWith(base: string, branch: string, change: () => boolean): string | null {
     run("config", "user.name", "github-actions[bot]");
     run("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com");
     run("fetch", "--quiet", "origin", base);
@@ -28,11 +28,12 @@ export function gitIn(folder: string): Git {
     run("checkout", "--quiet", "--force", "--detach", start);
     if (!change()) {
       run("reset", "--quiet", "--hard", start); // also ends a half-done revert or cherry-pick
-      return false;
+      return null;
     }
-    if (works("diff", "--quiet", start, "HEAD")) return false;
+    if (works("diff", "--quiet", start, "HEAD")) return null;
     // --force: left by an earlier run that stopped before opening the PR. These branches are only ever this script's.
-    return works("push", "--quiet", "--force", "origin", `HEAD:refs/heads/${branch}`);
+    const made = run("rev-parse", "HEAD").trim();
+    return works("push", "--quiet", "--force", "origin", `${made}:refs/heads/${branch}`) ? made : null;
   }
 
   return {

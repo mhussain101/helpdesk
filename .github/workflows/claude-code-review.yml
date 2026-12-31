@@ -1,9 +1,11 @@
 # Claude reviews every ticket PR and must say pass or fail for its newest commit (ADR 0013). The verdict is a commit status,
-# "review verdict", which a low-risk PR needs before it merges by itself. No answer, an error or an open finding is a fail.
+# "review verdict", without which GitHub merges no PR into a batch (docs/agents/batches.md). No answer, an error or an open finding is a fail.
 #
 # Its own prompt, not the code-review plugin: the plugin says nothing on a PR Claude has commented on before, so a second
 # commit never got a verdict.
 name: Claude Code Review
+# The batch automation looks for a review that is running by how this ends (isRunning in scripts/batch/github.mts).
+run-name: Claude Code Review of PR ${{ github.event.pull_request.number || inputs.pr }}
 
 on:
   pull_request:

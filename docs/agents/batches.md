@@ -6,7 +6,8 @@ twice an hour. To make it look now: `gh workflow run batch.yml`. When GitHub bre
 what does no harm done twice (decision 112). Anything else stops that run.
 
 GitHub takes changes to `main` and `batch/*` only through a PR whose `checks` passed
-(`docs/adr/0012-production-needs-less-watching.md`). The one push to a batch is the one that creates it.
+(`docs/adr/0012-production-needs-less-watching.md`). Into a batch, the `review verdict` must also have passed on the PR's newest commit
+("The review verdict", below). Nobody can go round either, the owner included; "When the review can't run" says what the owner does then. The one push to a batch is the one that creates it.
 
 **The open batch** is the open PR from a `batch/*` branch into `main` (`gh pr list --state open --search "head:batch/"`): a
 draft until it closes. If there is none, look at the Action's last run before cutting one by hand.
@@ -43,9 +44,38 @@ standards in step 2, and say so under "Review".
 - **Low** merges by itself once `checks` passed, the review says pass for the newest commit, nobody's comment is open and it has
   no conflicts. **High** waits for the owner: give them its merge command.
 - The review's answer is the status `review verdict`. Fix each finding and push. If one is wrong, resolve its thread with a reply
-  saying why, then `gh workflow run claude-code-review.yml -f pr=<n>`. Run it again too if it gave no verdict.
+  saying why, then `gh workflow run claude-code-review.yml -f pr=<n>`.
 - When another PR merges and yours has conflicts, rebase it onto the batch. The session that opened a PR does it; if that session
   is closed, the next one to start a ticket does it first. How: "Conflicts", below.
+
+## The review verdict
+
+The ruleset "batch branches" requires `review verdict` beside `checks`, so a failed, running or missing one stops the owner's merge and
+auto-merge too. The ruleset "main" doesn't: a batch PR isn't reviewed again.
+
+- **Drafts** aren't reviewed. The review starts when the PR is marked ready.
+- **No verdict and no review running**, as when a batch merged during the review: the Action starts it again, once for each commit, and says
+  so on the PR. If that gives none either, start it by hand: `gh workflow run claude-code-review.yml -f pr=<n>`. A PR moved to the next batch
+  keeps its verdict.
+- **A PR that takes a ticket out** isn't reviewed. The Action records a passed verdict on the commit it made itself. A commit added
+  to that PR is reviewed, and so is the PR when GitHub didn't take the verdict.
+
+**When the review can't run**, for example at a usage limit, no PR merges into a batch. A review that ended in an error, or without a clear
+answer, is recorded as a fail ("The review gave no verdict. Run it again."), and the Action doesn't start it again. Wait until it works
+and start it by hand, as above. If a PR can't wait, the owner takes `review verdict` off the ruleset, and puts it back once the review
+works. Claude gives the owner the command and never runs it unasked:
+
+```bash
+# Off: only `checks` is required
+gh api repos/mhussain101/helpdesk/rulesets/30717988 --jq '{rules: (.rules | map(if .type == "required_status_checks" then .parameters.required_status_checks = [{context: "checks", integration_id: 15368}] else . end))}' | gh api -X PUT repos/mhussain101/helpdesk/rulesets/30717988 --input -
+```
+
+```bash
+# On: `checks` and `review verdict`
+gh api repos/mhussain101/helpdesk/rulesets/30717988 --jq '{rules: (.rules | map(if .type == "required_status_checks" then .parameters.required_status_checks = [{context: "checks", integration_id: 15368}, {context: "review verdict", integration_id: 15368}] else . end))}' | gh api -X PUT repos/mhussain101/helpdesk/rulesets/30717988 --input -
+```
+
+Either prints the ruleset as it then is. On the website: Settings → Rules → Rulesets → "batch branches" → "Require status checks to pass".
 
 ## Conflicts
 
@@ -86,7 +116,7 @@ closed batch. To put a small fix for a problem found on its preview into it, giv
 2. Claude gets one try, in the "Batch fix" Action. Its PR runs the full suite and the review. A low-risk one merges by itself; a
    high-risk one waits for the owner.
 3. If that fails, a PR takes out the ticket behind each failing test: the one in its `@TC-<issue>-…` tag, else (always for an
-   area's `@TC-101`) the only one that changed the failing file. It merges by itself once the full suite passes without it.
+   area's `@TC-101`) the only one that changed the failing file. It isn't reviewed, and merges by itself once the full suite passes without it.
 4. If the ticket can't be told or taken out, or the suite still fails, the Action calls the owner and stops. Then find the cause
    and fix it with a PR into the batch: no new behaviour.
 
@@ -108,10 +138,10 @@ went wrong more than once in the last batch (`docs/workflow.md`, "Ship").
   `git commit --allow-empty -m "Start batch <today>"` and push; `gh pr create --draft --base main`, titled "Batch <today>" (or
   "… #2"), its body `firstBody` from `scripts/batch/rules.mts`, so the Action can fill it in. Then `gh pr edit --base <batch>` each
   PR that missed the last one.
-- **Take a ticket out**: `git revert` its commit on a branch from the batch, and open a PR into the batch.
+- **Take a ticket out**: `git revert` its commit on a branch from the batch, and open a PR into the batch. This one is reviewed.
 
 ## Merge commands
 
 When a high-risk PR's checks are green, or any PR's while `AUTO_MERGE` isn't on, give the owner its command in its own `bash`
 block: `gh pr merge <n> --repo mhussain101/helpdesk --squash` into a batch, `--merge` for a batch into `main`. GitHub refuses it
-until `checks` has passed. Never run it yourself.
+until `checks` has passed, and into a batch the `review verdict` too. Never run it yourself.

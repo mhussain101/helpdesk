@@ -28,6 +28,8 @@ const MERGED = "merged-into-batch";
 /** "2026-12-29-2", from "batch/2026-12-29-2". */
 const nameOf = (batch: Pull) => batch.head.slice("batch/".length);
 const mends = (pull: Pull) => pull.automatic && (pull.head.startsWith(FIX) || pull.head.startsWith(REVERT));
+/** How long a review that openAutomatic started may take to show up in GitHub's list of runs. */
+const JUST_OPENED = 10 * 60_000;
 const isRevert = (pull: Pull) => pull.automatic && pull.head.startsWith(REVERT);
 const reverted = (pull: Pull) => [...pull.body.matchAll(/<!-- takes out PR (\d+) -->/g)].map((m) => Number(m[1]));
 
@@ -141,11 +143,12 @@ async function lookAt(context: Context, batch: Pull, found: Pull): Promise<boole
     pull.labels.includes(other) ? [other] : [],
   );
 
+  const review = await github.verdict(pull.sha);
+  if (review === "none" && !pull.draft) await reviewAgain(context, pull);
   const gate = mayMerge({
-    risk, revert,
+    risk, revert, review,
     draft: pull.draft,
     ci: await github.checks(pull.sha),
-    review: await github.verdict(pull.sha),
     openComments: await github.openComments(pull.number),
     conflicts: pull.conflicts,
     missedBatch: !batch.draft && !mends(pull),
@@ -168,6 +171,23 @@ async function lookAt(context: Context, batch: Pull, found: Pull): Promise<boole
   const why = reasons.length > 0 ? `\n\n${reasons.map((reason) => `- ${reason}`).join("\n")}` : "";
   await sticky(context, pull, `**${risk === "high" ? "High" : "Low"} risk.** ${next}${why}`);
   return didMerge;
+}
+
+/**
+ * Starts the review again when it ended without a verdict for the newest commit, as when a batch merged while it ran (PR 436).
+ * Once for each commit: the comment says that it did.
+ */
+async function reviewAgain({ github, now, log }: Context, pull: Pull): Promise<void> {
+  if (pull.automatic && now.getTime() - pull.createdAt.getTime() < JUST_OPENED) return;
+  const key = `review-${pull.sha}`;
+  if (await hasSaid(github, pull, key)) return;
+  if (await github.isRunning("claude-code-review.yml", `PR ${pull.number}`, pull.sha)) return;
+  // It may have ended since the verdict was read.
+  if ((await github.verdict(pull.sha)) !== "none") return;
+  // Said only once it started, so that a start that failed is tried again.
+  await github.dispatch("claude-code-review.yml", { pr: String(pull.number) });
+  await github.comment(pull.number, `There is no review verdict for the newest commit (${pull.sha.slice(0, 7)}), so the review starts again.\n\n${mark(key)}`);
+  log(`PR ${pull.number}: started the review again.`);
 }
 
 type InBatch = { tickets: { pull: Pull; merged: Merged }[]; takenOut: { pull: Pull; merged: Merged }[]; closed: Pull[] };
@@ -259,7 +279,11 @@ async function mend(context: Context, batch: Pull, { tickets, closed }: InBatch,
 
   const revert = open.find((pull) => pull.head === REVERT + name);
   if (revert) {
-    if ((await fixSuite(context, revert)) !== "failed") return log(`Waiting for PR ${revert.number}, which takes the ticket out.`);
+    const [ci, review] = [await fixSuite(context, revert), await github.verdict(revert.sha)];
+    if (ci !== "failed" && review === "failed") {
+      return tellOwner(context, batch, `revert-${revert.sha}`, `The review found a problem in [PR ${revert.number}](${revert.url}), which takes a ticket out. Ask Claude to look at it.`);
+    }
+    if (ci !== "failed") return log(`Waiting for PR ${revert.number}, which takes the ticket out.`);
     return tellOwner(context, batch, "stuck", `The full suite still fails without the ticket that seemed to be behind it ([PR ${revert.number}](${revert.url})). Ask Claude to look at it.`);
   }
   const stop = (why: string) => tellOwner(context, batch, `stuck-${batch.sha}`, `The full suite fails, and Claude's fix didn't work. ${why} Ask Claude to look at it. [The failing run](https://github.com/${context.repo}/actions/runs/${suite.id})`);
@@ -271,17 +295,26 @@ async function mend(context: Context, batch: Pull, { tickets, closed }: InBatch,
   if (!guilty) return stop("It isn't clear which ticket is behind it.");
   const out = tickets.filter((t) => guilty.includes(t.merged)).map((t) => t.pull);
   const names = out.map((pull) => `[PR ${pull.number}](${pull.url}) (${pull.title})`).join(" and ");
-  if (!git.revert(batch.head, REVERT + name, out.map((pull) => pull.mergeCommit!))) return stop(`${names} seems to be behind it, but can't be taken out by itself.`);
+  const undone = git.revert(batch.head, REVERT + name, out.map((pull) => pull.mergeCommit!));
+  if (!undone) return stop(`${names} seems to be behind it, but can't be taken out by itself.`);
+  const numbers = out.map((pull) => `PR ${pull.number}`).join(" and ");
+  const run = `https://github.com/${context.repo}/actions/runs/${suite.id}`;
+  // GitHub merges nothing into a batch without a verdict. It goes on the commit just made here, so nothing added to the branch
+  // later, and no PR that only looks like this one, gets it. If GitHub refuses it, the PR is reviewed like any other.
+  const recorded = await github.setVerdict(undone, true, `Not reviewed: it only takes out ${numbers}`, run).then(
+    () => true,
+    (error) => (log(`Couldn't record the verdict: ${error}`), false),
+  );
 
   const made = await openAutomatic(
     context,
     {
-      title: `Take out ${out.map((pull) => `PR ${pull.number}`).join(" and ")}: the full suite fails`,
-      body: `Takes ${names} out of the batch, because the [full suite](https://github.com/${context.repo}/actions/runs/${suite.id}) fails. ${out.length > 1 ? "They come" : "It comes"} back in the next batch.\n\n${out.map((pull) => `<!-- takes out PR ${pull.number} -->`).join("\n")}`,
+      title: `Take out ${numbers}: the full suite fails`,
+      body: `Takes ${names} out of the batch, because the [full suite](${run}) fails. ${out.length > 1 ? "They come" : "It comes"} back in the next batch.\n\n${out.map((pull) => `<!-- takes out PR ${pull.number} -->`).join("\n")}`,
       head: REVERT + name,
       base: batch.head,
     },
-    { review: false },
+    { review: !recorded },
   );
   const merges = context.autoMerge ? "It merges by itself once the suite passes without it." : "Automatic merging is off, so merge it once its suite passes.";
   await tellOwner(context, batch, "taken-out", `Claude's fix didn't work, so [PR ${made.number}](${made.url}) takes out ${names}. ${merges}`);
@@ -312,9 +345,11 @@ export async function openFix(context: Context, batchBranch: string, patch: stri
 
 const mark = (key: string) => `<!-- batch: ${key} -->`;
 
+const hasSaid = async (github: GitHub, pull: Pull, key: string) => (await github.comments(pull.number)).some((c) => c.body.includes(mark(key)));
+
 /** Comments on a PR unless it has said this already. True if it said it now. */
 async function once({ github }: Context, pull: Pull, key: string, text: string): Promise<boolean> {
-  if ((await github.comments(pull.number)).some((c) => c.body.includes(mark(key)))) return false;
+  if (await hasSaid(github, pull, key)) return false;
   await github.comment(pull.number, `${text}\n\n${mark(key)}`);
   return true;
 }
