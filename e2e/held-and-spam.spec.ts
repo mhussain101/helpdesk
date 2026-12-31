@@ -565,10 +565,14 @@ test("a suspended customer's email, reply and form request are held, and lifting
   await expect(pane(page, "Cheap kettles").getByText("Do you sell them?")).toBeVisible();
   await expect(pane(page, "Cheap kettles").getByText("By email", { exact: true })).toBeVisible();
 
-  // Make a ticket lets one through, and he stays suspended.
+  // Make a ticket lets one through, and he stays suspended. The ticket has the time the email came in; Priya's line is from now.
+  const timeOf = (within: Locator) => within.locator("time").getAttribute("datetime");
+  const cameIn = await timeOf(pane(page, "Cheap kettles").getByText(/^Held · /));
   await rowOf(page, "Cheap kettles").getByRole("button", { name: "Make a ticket" }).click();
   await expect(pane(page, "Cheap kettles").getByText(/^#3 · created .+ by email$/)).toBeVisible();
   await expect(lines(page).last()).toContainText("Priya Shah made the ticket from a held message");
+  expect(await Promise.all([0, 1].map((line) => timeOf(lines(page).nth(line))))).toEqual([cameIn, cameIn]);
+  expect(Date.parse((await timeOf(lines(page).nth(2)))!)).toBeGreaterThan(Date.parse(cameIn!));
   await expect(rows(page)).toHaveCount(3);
   await expect(suspendedPill(panel(page))).toBeVisible();
   expect(await subjectsToTom()).toHaveLength(2);

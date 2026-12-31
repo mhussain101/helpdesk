@@ -446,8 +446,7 @@ Area 16 (seen in the app on 31 Dec 2026, on the batch of 31 December at 84c4755)
 
 - **No bug found**: everything tried follows `web-form-and-held.md` and `DESIGN.md`.
 - **Automated (#408)**: 63 rows have a browser test, in `e2e/held-and-spam.spec.ts` and, for a virus and spam, `e2e/receiving-email.spec.ts`. 8 are by hand only.
-- **Question**: a held email that is let through shows the time it was let through, on its ticket, not the time it came in. No rule says which. Should
-  it be the time it came in?
+- **Question, answered (owner, 31 Dec 2026)**: a held email that is let through shows the time it came in on its ticket, not the time it was let through (#427).
 - **Rows 58 to 67 need a preview**: the live site has no page that sends in an email of a chosen kind (`/test-email`).
 - **Dropped**: waiting an hour after the 21st email for the next one to make a ticket (TC-150-02, step 4; `receiving.test.ts` checks it), and a request
   being deleted after 7 days (TC-147-02; `held-messages.test.ts` and `daily-cleanup.test.ts`). The real out-of-office reply is tried from one mailbox, not from

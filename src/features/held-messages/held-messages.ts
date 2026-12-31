@@ -139,7 +139,7 @@ export async function placeHeld(
   const leftOut = held.email?.leftOut ?? held.leftOut ?? [];
   // Staff letting a form request through says nothing of whose address it is; its sender's own link does.
   const provesAddress = message.by === "email" || by === null;
-  const placed = await place(tx, { ...files, leftOut }, message, { now, held: { id: held.id, by }, provesAddress });
+  const placed = await place(tx, { ...files, leftOut }, message, { now, held: { id: held.id, by, receivedAt: held.receivedAt }, provesAddress });
   await tx.update(heldMessage).set({ ticketId: placed.ticketId }).where(eq(heldMessage.id, held.id));
   return placed;
 }

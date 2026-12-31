@@ -510,7 +510,7 @@ Steps:
 2. Look at "Customer" on the right
 3. Wait a few minutes and look in the inbox of Tom's address
 
-Expected: Step 1, on screen: the new ticket "Cheap kettles". Its last line is "Priya Shah made the ticket from a held message". The other messages from Tom are still in Held.
+Expected: Step 1, on screen: the new ticket "Cheap kettles". Its message has the time the email came in, as it did in Held. Its last line is "Priya Shah made the ticket from a held message", with the time you clicked. The other messages from Tom are still in Held.
 Step 2, on screen: "Tom Baker" still has the red label "Suspended".
 Step 3, email: none.
 
