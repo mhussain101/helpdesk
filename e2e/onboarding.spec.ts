@@ -2,7 +2,7 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import {
   closeSampleSheet, colours, darkColours, expectBusy, expectCountryShown, expectDark, expectInboxOf, expectOneFocusOutline, expectPageSays, expectRedMessage, expectRefused, expectWhiteCard, linkFor, openHere, sampleSheet, sampleSubject,
-  signIn, signOutFromInbox, signUp, site, verify,
+  signIn, signOutFromInbox, signUp, site, tabTo, verify,
 } from "./helpers";
 
 const nextButton = (page: Page) => page.getByRole("button", { name: "Next", exact: true });
@@ -456,12 +456,6 @@ test("setup follows the device's dark mode, and works with the keyboard alone", 
       await expectOneFocusOutline(page);
     }
   };
-  /** The first stop of a step that has just opened: Tab may still start from where the last step was. */
-  const tabTo = (stop: Locator) =>
-    expect(async () => {
-      await page.keyboard.press("Tab");
-      await expect(stop).toBeFocused({ timeout: 500 });
-    }).toPass({ timeout: 10_000 });
   const signOut = page.getByRole("button", { name: "Sign out" });
   await tabThrough(page.getByLabel("First name"), page.getByLabel("Surname"), nextButton(page), signOut);
   await page.keyboard.press("Shift+Tab");

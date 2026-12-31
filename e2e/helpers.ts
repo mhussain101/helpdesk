@@ -159,6 +159,15 @@ export async function expectFieldMessage(field: Locator, message: string) {
   await expect(field).toHaveCSS("border-top-width", "2px");
 }
 
+/** Tab until this has the focus: where Tab starts isn't fixed on a page or step that has just opened. */
+export async function tabTo(stop: Locator) {
+  await expect(stop).toBeVisible();
+  await expect(async () => {
+    await stop.page().keyboard.press("Tab");
+    await expect(stop).toBeFocused({ timeout: 500 });
+  }).toPass({ timeout: 10_000 });
+}
+
 /** The field is refused: its red message, and the cursor in it, with its violet ring. */
 export async function expectFieldRefused(field: Locator, message: string) {
   await expectFieldMessage(field, message);
