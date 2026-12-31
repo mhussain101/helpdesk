@@ -1,5 +1,5 @@
 // Deleting and restoring tickets (#92, #93). The cases: docs/test-scripts/area-11-deleting-and-restoring.md.
-// Mark as spam, which deletes too (#187), is in tickets.spec.ts; what its Undo brings back (#389) is here.
+// Mark as spam, which deletes too (#187), is in held-and-spam.spec.ts; what its Undo brings back (#389) is here.
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import { colours, darkColours, expectBusy, expectFieldRefused, expectOneFocusOutline, linkFor, openHere, sampleSubject, signIn, signUp, site, verify } from "./helpers";

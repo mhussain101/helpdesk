@@ -1,121 +1,8 @@
-// Emails in: held messages, bounces and files. New tickets and replies are in emails-in.spec.ts, CCs in ccs.spec.ts.
+// Emails in: bounces and files. New tickets and replies: emails-in.spec.ts. CCs: ccs.spec.ts. Most of what the Held list does: held-and-spam.spec.ts.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import { linkFor, openHere, password, sampleSubject, signUp, site, verify } from "./helpers";
-
-test("the owner reads held messages, makes a ticket of one and deletes another", { tag: "@TC-147-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
-  test.setTimeout(90_000);
-  const email = `held-${Date.now()}@example.com`;
-  const tom = `tom-held-${Date.now()}@example.com`;
-  const emailsToTom = async () => (await readCapturedEmails()).filter((m) => m.to === tom);
-  await page.setViewportSize({ width: 1280, height: 900 });
-  const subdomain = await signUp(page, email);
-  await verify(page, await linkFor(email)); // the owner is Priya Shah, of Smoke Test Co
-
-  // Nothing is held yet: Held is the last choice in Status, and has no Sort.
-  const inbox = page.getByRole("region", { name: "Inbox", exact: true });
-  const statusButton = inbox.getByRole("button", { name: /^Status: / });
-  const title = page.getByRole("heading", { level: 1 });
-  await statusButton.click();
-  const menu = page.getByRole("menu", { name: "Status" });
-  await expect(menu.getByRole("menuitemradio").last()).toHaveText("Held");
-  await menu.getByRole("menuitemradio", { name: "Held" }).click();
-  await expect(page).toHaveURL(/\/inbox\?status=held$/);
-  await expect(statusButton).toHaveText("Status: Held");
-  await expect(inbox.getByRole("button", { name: /^Sort: / })).toHaveCount(0);
-  await expect(inbox.getByText("Nothing is held.")).toBeVisible();
-  await expect(page.getByRole("region", { name: "No message open" })).toContainText("No message open.Choose one from the list.");
-
-  // Tom sends three requests and opens none of the links.
-  const context = await browser.newContext();
-  const customer = await context.newPage();
-  const heading = customer.getByRole("heading", { level: 1 });
-  const links: string[] = [];
-  for (const subject of ["Cheap watches", "Where is my parcel", "Refund for order 1042"]) {
-    await customer.goto(`${site(subdomain)}/contact`);
-    await customer.getByLabel("First name").fill("Tom");
-    await customer.getByLabel("Surname").fill("Baker");
-    await customer.getByLabel("Email").fill(tom);
-    await customer.getByLabel("Subject").fill(subject);
-    await customer.getByLabel("Message").fill(`About: ${subject}\nPlease help.`);
-    await customer.getByLabel("I'm not a robot").check();
-    await customer.getByRole("button", { name: "Send request" }).click();
-    await expect(heading).toHaveText("Check your email to send your request");
-    await expect.poll(async () => (await emailsToTom()).length).toBe(links.length + 1);
-    links.push(await linkFor(tom));
-  }
-
-  // The newest first, each with who sent it, why it is held, its days left and its two buttons.
-  await page.reload();
-  const rows = inbox.getByRole("listitem");
-  const time = String.raw`\d{1,2} [A-Z][a-z]+ \d{4}, \d{2}:\d{2}`;
-  const row = (subject: string) =>
-    new RegExp(`^${subject}${time}Tom Baker · ${tom}Waiting for the sender to confirmDeleted for good in 7 daysMake a ticketDelete$`);
-  await expect(rows).toHaveText([row("Refund for order 1042"), row("Where is my parcel"), row("Cheap watches")]);
-  expect((await rows.first().getByRole("button", { name: "Delete" }).boundingBox())!.height).toBe(32);
-
-  // Choosing one opens the whole message.
-  await rows.filter({ hasText: "Where is my parcel" }).getByRole("link").click();
-  await expect(title).toHaveText("Where is my parcel");
-  await expect(rows.nth(1).getByRole("link")).toHaveAttribute("aria-current", "page");
-  const message = page.getByRole("region", { name: "Where is my parcel" });
-  await expect(message.getByText(new RegExp(`^Held · ${time}$`))).toBeVisible();
-  await expect(message.getByText(`Tom Baker · ${tom}`)).toBeVisible();
-  await expect(message.getByText("Waiting for the sender to confirm · Deleted for good in 7 days")).toBeVisible();
-  await expect(message.getByText("About: Where is my parcel\nPlease help.")).toBeVisible();
-  await expect(message.getByText("From the web form")).toBeVisible();
-
-  // Make a ticket opens the ticket, beside the list without the message, and sends Tom his receipt. A search stays.
-  await inbox.getByRole("searchbox", { name: "Search tickets and customers" }).fill("parcel");
-  await expect(page).toHaveURL(/\/inbox\/held\/[0-9a-f-]{36}\?status=held&q=parcel$/);
-  await message.getByRole("button", { name: "Make a ticket" }).click();
-  await expect(page).toHaveURL(/\/inbox\/[0-9a-f-]{36}\?status=held&q=parcel$/);
-  await inbox.getByRole("search").getByRole("button", { name: "Clear search" }).click();
-  await expect(page).toHaveURL(/\/inbox\/[0-9a-f-]{36}\?status=held$/);
-  await expect(message.getByText(/^#2 · created .+ from the web form$/)).toBeVisible();
-  const lines = message.getByRole("list", { name: "Conversation" }).getByRole("listitem");
-  await expect(lines).toHaveCount(3);
-  await expect(lines.nth(1)).toContainText("Tom Baker created the ticket from the web form");
-  await expect(lines.nth(2)).toContainText("Priya Shah made the ticket from a held message");
-  await expect(rows).toHaveText([row("Refund for order 1042"), row("Cheap watches")]);
-  await expect.poll(async () => (await emailsToTom()).map((m) => m.subject).at(-1)).toBe("Where is my parcel [#2]");
-  await customer.goto(links[1]);
-  await expect(customer.getByText("This request was already sent. Its reference is #2.")).toBeVisible();
-
-  // Delete, from the row: gone at once with no dialog, the open ticket stays, and Tom's link no longer works.
-  await rows.filter({ hasText: "Cheap watches" }).getByRole("button", { name: "Delete" }).click();
-  await expect(rows).toHaveText([row("Refund for order 1042")]);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(title).toHaveText("Where is my parcel");
-  await expect(inbox.getByRole("group", { name: "Held" })).toBeFocused();
-  await customer.goto(links[0]);
-  await expect(heading).toHaveText("This link no longer works");
-
-  // On a phone in dark mode the open message fills the screen; one Tom confirms meanwhile opens its ticket instead.
-  await page.setViewportSize({ width: 375, height: 812 });
-  await page.emulateMedia({ colorScheme: "dark" });
-  await page.getByRole("link", { name: "Back to inbox" }).click();
-  await expect(statusButton).toHaveText("Status: Held");
-  await rows.getByRole("link").click();
-  await expect(title).toHaveText("Refund for order 1042");
-  const refund = page.getByRole("region", { name: "Refund for order 1042" });
-  const make = (await refund.getByRole("button", { name: "Make a ticket" }).boundingBox())!;
-  expect(make.height).toBe(44);
-  expect(make.width).toBeGreaterThan(300);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
-  await customer.goto(links[2]);
-  await expect(customer.getByText(/^Your reference is #3\./)).toBeVisible();
-  await refund.getByRole("button", { name: "Delete" }).click();
-  await expect(refund.getByText(/^#3 · created .+ from the web form$/)).toBeVisible();
-  await expect(refund.getByRole("list", { name: "Conversation" }).getByRole("listitem")).toHaveCount(2);
-  await page.getByRole("link", { name: "Back to inbox" }).click();
-  await expect(inbox.getByText("Nothing is held.")).toBeVisible();
-  await inbox.getByRole("link", { name: "Show all statuses" }).click();
-  await expect(statusButton).toHaveText("Status: All");
-  await expect(rows).toHaveCount(3);
-  await context.close();
-});
 
 test("choosing another status while a held message is open leaves it and shows that list", { tag: "@TC-968" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(60_000);
@@ -155,105 +42,6 @@ test("choosing another status while a held message is open leaves it and shows t
   await expect(inbox.getByRole("link", { name: new RegExp(sampleSubject) })).toBeVisible();
   await expect(title).toHaveText("Inbox");
   await expect(page.getByRole("region", { name: "No ticket open" })).toBeVisible();
-});
-
-// Held emails (#150): what a machine or the business itself sends waits in Held, and nothing is sent back.
-test("automatic replies, failure notices, staff mail and a loop are held, and one let through joins its ticket", { tag: "@TC-150-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
-  test.setTimeout(120_000);
-  const email = `held-mail-${Date.now()}@example.com`;
-  const tom = `tom-away-${Date.now()}@example.com`;
-  const loop = `loop-${Date.now()}@example.com`;
-  const emailsTo = async (to: string) => (await readCapturedEmails()).filter((m) => m.to === to).length;
-  await page.setViewportSize({ width: 1280, height: 900 });
-  const subdomain = await signUp(page, email);
-  await verify(page, await linkFor(email)); // the owner is Priya Shah, of Smoke Test Co
-
-  /** Sends an email in from the test page, which stands in for the mail service, and gives what became of it. */
-  const context = await browser.newContext();
-  const mail = await context.newPage();
-  const sendIn = async (values: { from: string; subject: string; message?: string; inReplyTo?: string; kind?: string }) => {
-    await mail.goto("/test-email");
-    await mail.getByLabel("From").fill(values.from);
-    await mail.getByLabel("To", { exact: true }).fill(`${subdomain}@mail.chatnow.help`);
-    await mail.getByLabel("Subject").fill(values.subject);
-    await mail.getByLabel("Message", { exact: true }).fill(values.message ?? "Hello.");
-    await mail.getByLabel("In reply to ticket #").fill(values.inReplyTo ?? "");
-    await mail.getByLabel("Kind of email").selectOption({ label: values.kind ?? "Ordinary email" });
-    await mail.getByRole("button", { name: "Send", exact: true }).click();
-    return mail.getByRole("status");
-  };
-
-  await expect(await sendIn({ from: `Tom Baker <${tom}>`, subject: "Where is my parcel" })).toContainText("Ticket #2 made");
-  await expect.poll(() => emailsTo(tom)).toBe(1);
-
-  // Priya replies, which leaves the ticket Pending.
-  const inbox = page.getByRole("region", { name: "Inbox", exact: true });
-  const rows = inbox.getByRole("listitem");
-  const parcel = page.getByRole("region", { name: "Where is my parcel" });
-  const lines = parcel.getByRole("list", { name: "Conversation" }).getByRole("listitem");
-  await page.reload();
-  await inbox.getByRole("link", { name: /^Where is my parcel/ }).click();
-  const composer = parcel.getByRole("form", { name: "Add to this ticket" });
-  await composer.getByLabel("Your reply").fill("Is this the right address?");
-  await composer.getByRole("button", { name: "Send reply" }).click();
-  await expect(lines.nth(2)).toContainText(`Emailed to ${tom}`);
-  await expect(lines).toHaveCount(4);
-  const [sentToTom, sentToPriya] = [await emailsTo(tom), await emailsTo(email)];
-
-  // An out-of-office answer, delivered twice, a failure notice and Priya's own email are held.
-  const away = { from: `Tom Baker <${tom}>`, subject: "Out of office", message: "I am away until Monday.", inReplyTo: "2", kind: "Automatic reply" };
-  await expect(await sendIn(away)).toHaveText("Held in Smoke Test Co: Automatic reply. Nothing was sent.");
-  await mail.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(mail.getByRole("status")).toHaveText("Already held in Smoke Test Co from this email: Automatic reply. Nothing new was held or sent.");
-  await expect(await sendIn({ from: "Mail Delivery <mailer-daemon@example.com>", subject: "Undelivered mail", kind: "Delivery failure notice" })).toHaveText(
-    "Held in Smoke Test Co: Delivery failure notice. Nothing was sent.",
-  );
-  await expect(await sendIn({ from: email, subject: "A note to myself" })).toHaveText("Held in Smoke Test Co: From a staff member. Nothing was sent.");
-
-  // The ticket has nothing new; the three wait in Held, the newest first.
-  await page.reload();
-  await expect(lines).toHaveCount(4);
-  await expect(parcel.getByLabel("Status", { exact: true })).toHaveValue("pending");
-  await inbox.getByRole("button", { name: /^Status: / }).click();
-  await page.getByRole("menu", { name: "Status" }).getByRole("menuitemradio", { name: "Held" }).click();
-  const time = String.raw`\d{1,2} [A-Z][a-z]+ \d{4}, \d{2}:\d{2}`;
-  const row = (subject: string, sender: string, reason: string) =>
-    new RegExp(`^${subject}${time}${sender}${reason}Deleted for good in 14 daysMake a ticketDelete$`);
-  await expect(rows).toHaveText([
-    row("A note to myself", email, "From a staff member"),
-    row("Undelivered mail", "Mail Delivery · mailer-daemon@example.com", "Delivery failure notice"),
-    row("Out of office", `Tom Baker · ${tom}`, "Automatic reply"),
-  ]);
-
-  // Let through, Tom's joins the ticket it answers and reopens it.
-  await rows.filter({ hasText: "Out of office" }).getByRole("link").click();
-  const message = page.getByRole("region", { name: "Out of office" });
-  await expect(message.getByText("Automatic reply · Deleted for good in 14 days")).toBeVisible();
-  await expect(message.getByText("I am away until Monday.")).toBeVisible();
-  await expect(message.getByText("By email", { exact: true })).toBeVisible();
-  await message.getByRole("button", { name: "Make a ticket" }).click();
-  await expect(lines).toHaveCount(6);
-  await expect(lines.nth(4)).toContainText("I am away until Monday.");
-  await expect(lines.nth(5)).toContainText("Tom Baker replied, so status changed from Pending to Open");
-
-  // Priya's own becomes a ticket of its own, which says who made it.
-  await rows.filter({ hasText: "A note to myself" }).getByRole("button", { name: "Make a ticket" }).click();
-  const note = page.getByRole("region", { name: "A note to myself" });
-  await expect(note.getByText(/^#3 · created .+ by email$/)).toBeVisible();
-  const noteLines = note.getByRole("list", { name: "Conversation" }).getByRole("listitem");
-  await expect(noteLines).toHaveCount(3);
-  await expect(noteLines.nth(2)).toContainText("Priya Shah made the ticket from a held message");
-  await expect(rows).toHaveCount(1);
-
-  // The 21st email from one sender within the hour is held.
-  for (let number = 4; number <= 23; number++) {
-    await expect(await sendIn({ from: `Loop <${loop}>`, subject: "Loop" })).toContainText(`Ticket #${number} made`);
-  }
-  await expect(await sendIn({ from: `Loop <${loop}>`, subject: "Loop" })).toHaveText("Held in Smoke Test Co: Too many emails from this sender. Nothing was sent.");
-  // The 20 receipts are the last emails: nothing went to anyone whose email was held.
-  await expect.poll(() => emailsTo(loop)).toBe(20);
-  expect([await emailsTo(tom), await emailsTo(email), await emailsTo("mailer-daemon@example.com")]).toEqual([sentToTom, sentToPriya, 0]);
-  await context.close();
 });
 
 // A bounce (#151): staff see it on the reply, and the ticket comes back, with the ticket left open on screen.
@@ -324,7 +112,7 @@ test("a reply that couldn't be delivered says so and reopens the ticket, without
 });
 
 // The mail service's verdicts (#189): an email with a virus, or that looks like spam, waits in Held until the owner lets it through.
-test("an email that may contain a virus and one that looks like spam are held, and each can be made a ticket", { tag: "@TC-189-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+test("an email that may contain a virus and one that looks like spam are held, and each can be made a ticket", { tag: ["@TC-189-01", "@TC-1663", "@TC-1664"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(120_000);
   const email = `verdicts-${Date.now()}@example.com`;
   const tom = `tom-verdicts-${Date.now()}@example.com`;
