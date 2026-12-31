@@ -4,61 +4,178 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { chmodSync } from "node:fs";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import { EMAIL_DIR } from "../src/lib/mailer";
-import { expectCountryShown, linkFor, sampleSubject, signIn, signUp, site, verify } from "./helpers";
+import {
+  anotherOwner, colours, darkColours, expectCountryShown, expectFits, expectNoLightBox, expectOneFocusOutline, linkFor, otherBrowser, sampleSubject, shown,
+  signIn, signOutFromInbox, signUp, site, tabTo, verify,
+} from "./helpers";
 
-test("a subdomain opens the business's own page for a visitor, and the inbox for its signed-in staff", { tag: "@TC-141-01" }, async ({
-  page,
-  browser,
-}: {
-  page: Page;
-  browser: Browser;
-}) => {
+// The business's page: area 12 of the test pack, docs/test-scripts/area-12-….md. Its form is #144, further down.
+const contactUs = (page: Page) => page.getByRole("link", { name: "Contact us" });
+const staffSignIn = (page: Page) => page.getByRole("link", { name: "Sign in" });
+const chatNow = (page: Page) => page.getByRole("contentinfo").getByRole("link", { name: "ChatNow" });
+
+/** The page of the business with this name, which its tab gives too. */
+async function expectBusinessPage(page: Page, name: string) {
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+  await expect(page).toHaveTitle(name);
+  await expect(shown(page, "How can we help?")).toBeVisible();
+}
+
+/** Signs up an owner, and gives their helpdesk's subdomain and a visitor in a browser of their own. */
+async function businessAndVisitor(page: Page, browser: Browser) {
   const email = `page-${Date.now()}@example.com`;
   const subdomain = await signUp(page, email);
-  const visitor = await (await browser.newContext({ colorScheme: "dark" })).newPage();
-  const noHelpdesk = visitor.getByRole("heading", { level: 1, name: "There's no helpdesk at this address" });
-
-  // Until the sign-up is verified there is nothing at its subdomain, as at one nobody has.
-  for (const name of [subdomain, `nobody-${Date.now()}`]) {
-    await visitor.goto(site(name));
-    await expect(noHelpdesk).toBeVisible();
-  }
-
-  // Its signed-in owner still gets the inbox.
   await verify(page, await linkFor(email));
-  await page.goto(site(subdomain));
-  await expect(page).toHaveURL(`${site(subdomain)}/inbox`);
+  const visitor = await otherBrowser(browser);
+  return { email, subdomain, visitor };
+}
 
-  // A signed-out visitor gets the business's page, with the business and not ChatNow in the browser tab.
+test("a subdomain opens the business's own page for a visitor, and the inbox for its signed-in staff", {
+  tag: ["@TC-1233", "@TC-1234", "@TC-1235", "@TC-1236", "@TC-1237", "@TC-1238", "@TC-1239"],
+}, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(60_000);
+  const { email, subdomain, visitor } = await businessAndVisitor(page, browser);
+
+  // The page, with the business and not ChatNow at the top.
   await visitor.goto(site(subdomain));
-  await expect(visitor.getByRole("heading", { level: 1 })).toHaveText("Smoke Test Co");
-  await expect(visitor).toHaveTitle("Smoke Test Co");
-  await expect(visitor.getByText("How can we help?", { exact: true })).toBeVisible();
-  const contact = visitor.getByRole("link", { name: "Contact us" });
-  await expect(contact).toHaveAttribute("href", "/contact");
-  await expect(visitor.getByRole("contentinfo")).toHaveText("Powered by ChatNow");
-  await expect(visitor.getByRole("contentinfo").getByRole("link", { name: "ChatNow" })).toHaveAttribute("href", "http://localhost:3000");
+  await expectBusinessPage(visitor, "Smoke Test Co");
+  await expect(visitor.locator("body")).toHaveText("Sign in Smoke Test Co How can we help? Contact us Powered by ChatNow", { useInnerText: true });
+  await expect(visitor.getByRole("img", { name: "ChatNow" })).toHaveCount(0);
+  await expect(visitor.getByText("How can we help?", { exact: true })).toHaveCSS("color", colours.grey);
+  await expect(contactUs(visitor)).toHaveCSS("background-color", colours.violet);
+  await expect(staffSignIn(visitor)).toHaveCSS("border-top-color", colours.violet);
+  await expect(chatNow(visitor)).toHaveCSS("color", colours.violet);
+  await expect(chatNow(visitor)).toHaveCSS("text-decoration-line", "underline");
+  const signInBox = (await staffSignIn(visitor).boundingBox())!;
+  expect(signInBox.x + signInBox.width).toBeGreaterThan(visitor.viewportSize()!.width - 40);
+  expect(signInBox.y).toBeLessThan(40);
 
-  // Dark mode, and 320 px wide (what 200% zoom leaves of a 640 px window): everything fits, nothing scrolls sideways.
-  await expect(visitor.locator("body")).toHaveCSS("background-color", "rgb(18, 16, 25)");
-  await visitor.setViewportSize({ width: 320, height: 640 });
-  const signInLink = visitor.getByRole("link", { name: "Sign in" });
-  for (const control of [signInLink, contact]) await expect(control).toBeInViewport({ ratio: 1 });
-  expect((await signInLink.boundingBox())!.height).toBe(44);
-  const chatNow = visitor.getByRole("contentinfo").getByRole("link", { name: "ChatNow" });
-  expect((await chatNow.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  expect(await visitor.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  // Its form, whose top left leads back.
+  await contactUs(visitor).click();
+  await expect(visitor).toHaveURL(`${site(subdomain)}/contact`);
+  await expect(visitor.getByRole("heading", { level: 1 })).toHaveText("Contact Smoke Test Co");
+  await visitor.getByRole("banner").getByRole("link", { name: "Smoke Test Co" }).click();
+  await expectBusinessPage(visitor, "Smoke Test Co");
 
-  // "Sign in" is the staff sign-in page, which leads to the inbox.
-  await signInLink.click();
+  // Staff sign in from it. From then on they get their inbox there, until they sign out.
+  await staffSignIn(visitor).click();
   await expect(visitor).toHaveURL(`${site(subdomain)}/sign-in`);
   await signIn(visitor, email);
   await expect(visitor).toHaveURL(`${site(subdomain)}/inbox`);
+  await visitor.goto(site(subdomain));
+  await expect(visitor).toHaveURL(`${site(subdomain)}/inbox`);
+  await expect(visitor.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
+  await signOutFromInbox(visitor);
+  await expect(visitor).toHaveURL(`${site(subdomain)}/sign-in`);
+  await visitor.goto(site(subdomain));
+  await expectBusinessPage(visitor, "Smoke Test Co");
 
-  // ChatNow's own address still opens its landing page.
-  await visitor.goto("/");
-  await expect(visitor.getByRole("link", { name: "Create your helpdesk" })).toBeVisible();
+  // Another helpdesk's staff are visitors here.
+  const other = await anotherOwner(browser);
+  await other.page.goto(site(other.subdomain));
+  await expect(other.page).toHaveURL(`${site(other.subdomain)}/inbox`);
+  await other.page.goto(site(subdomain));
+  await expect(other.page).toHaveURL(`${site(subdomain)}/`);
+  await expectBusinessPage(other.page, "Smoke Test Co");
+  await expect(shown(other.page, sampleSubject)).toHaveCount(0);
+
+  await chatNow(visitor).click();
+  await expect(visitor).toHaveURL("http://localhost:3000/");
   await expect(visitor).toHaveTitle("ChatNow");
+  await expect(visitor.getByRole("link", { name: "Create your helpdesk" })).toBeVisible();
+});
+
+test("the business's page shows a new name, however long, and never as HTML", { tag: ["@TC-1240", "@TC-1241", "@TC-1242"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  const { subdomain, visitor } = await businessAndVisitor(page, browser);
+  await page.goto(`${site(subdomain)}/settings/workspace`);
+  const rename = async (name: string) => {
+    await page.getByRole("textbox", { name: "Workspace name" }).fill(name);
+    await page.getByRole("button", { name: "Save changes" }).click();
+    // It asks about the sender name first, which follows the workspace's here.
+    await page.getByRole("dialog").getByRole("button", { name: "Proceed" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("status").getByText("Changes saved")).toBeVisible();
+  };
+  await visitor.goto(site(subdomain));
+  await expectBusinessPage(visitor, "Smoke Test Co");
+  await rename("QA Settings Ltd");
+  await visitor.reload();
+  await expectBusinessPage(visitor, "QA Settings Ltd");
+
+  // The longest name wraps in the narrowest window, also when it is one word.
+  await visitor.setViewportSize({ width: 320, height: 640 });
+  for (const longest of ["The Extraordinarily Long Named Trading Company of London Ltd", "x".repeat(60)]) {
+    await rename(longest);
+    await visitor.reload();
+    await expectBusinessPage(visitor, longest);
+    const title = (await visitor.getByRole("heading", { level: 1 }).boundingBox())!;
+    expect(title.x).toBeGreaterThanOrEqual(16);
+    expect(title.x + title.width).toBeLessThanOrEqual(304);
+    expect((await staffSignIn(visitor).boundingBox())!.y).toBeLessThan(title.y);
+    expect((await contactUs(visitor).boundingBox())!.y).toBeGreaterThan(title.y + title.height);
+    await expectFits(visitor);
+  }
+
+  await rename("<b>QA</b> & Sons");
+  await visitor.reload();
+  await expectBusinessPage(visitor, "<b>QA</b> & Sons");
+  await expect(visitor.getByRole("heading", { level: 1 }).locator("b")).toHaveCount(0);
+});
+
+test("there is no helpdesk at an address that nobody has, that is reserved, or whose sign-up isn't finished", { tag: ["@TC-1243", "@TC-1244", "@TC-1245"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  const unfinished = await signUp(page, `page-${Date.now()}@example.com`);
+  const visitor = await otherBrowser(browser);
+  for (const subdomain of [unfinished, "support", `nobody-${Date.now()}`]) {
+    await visitor.goto(site(subdomain));
+    await expect(visitor.getByRole("heading", { level: 1 })).toHaveText("There's no helpdesk at this address");
+    await expect(visitor).toHaveTitle("No helpdesk here · ChatNow");
+    await expect(visitor.getByRole("main").getByRole("img", { name: "ChatNow" })).toBeVisible();
+    await expect(visitor.locator("body")).not.toContainText("Smoke Test Co");
+    await expect(visitor.getByRole("main").getByRole("link")).toHaveText(["Go to localhost:3000"]);
+  }
+  await visitor.getByRole("link", { name: "Go to localhost:3000" }).click();
+  await expect(visitor).toHaveURL("http://localhost:3000/");
+  await expect(visitor.getByRole("link", { name: "Create your helpdesk" })).toBeVisible();
+});
+
+test("the business's page follows the device's dark mode, fits 320 px and works with the keyboard alone", { tag: ["@TC-1246", "@TC-1247", "@TC-1248"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  const { subdomain, visitor } = await businessAndVisitor(page, browser);
+  await visitor.emulateMedia({ colorScheme: "dark" });
+  await visitor.goto(site(subdomain));
+  await expectBusinessPage(visitor, "Smoke Test Co");
+  await expect(visitor.locator("body")).toHaveCSS("background-color", darkColours.page);
+  await expect(visitor.getByRole("heading", { level: 1 })).toHaveCSS("color", darkColours.ink);
+  await expect(visitor.getByText("How can we help?", { exact: true })).toHaveCSS("color", darkColours.grey);
+  await expect(contactUs(visitor)).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(contactUs(visitor)).toHaveCSS("background-color", "rgb(124, 58, 237)");
+  for (const violet of [staffSignIn(visitor), chatNow(visitor)]) await expect(violet).toHaveCSS("color", darkColours.violetText);
+  await expectNoLightBox(visitor);
+
+  // 320 px wide is what 200% zoom leaves of a 640 px window: all of it fits, and each link is big enough to press.
+  await visitor.setViewportSize({ width: 320, height: 640 });
+  for (const link of [staffSignIn(visitor), contactUs(visitor), chatNow(visitor)]) {
+    await expect(link).toBeInViewport({ ratio: 1 });
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  await expectFits(visitor);
+
+  await visitor.emulateMedia({ colorScheme: "light" });
+  await visitor.setViewportSize({ width: 1280, height: 860 });
+  await visitor.reload();
+  await expectBusinessPage(visitor, "Smoke Test Co");
+  // Nothing else on the page can be a stop.
+  await expect(visitor.locator("a, button, input").filter({ visible: true })).toHaveText(["Sign in", "Contact us", "ChatNow"]);
+  const stops = [staffSignIn(visitor), contactUs(visitor), chatNow(visitor)];
+  for (const link of stops) {
+    if (link === stops[0]) await tabTo(link);
+    else await visitor.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    await expectOneFocusOutline(visitor);
+  }
+  await visitor.keyboard.press("Shift+Tab");
+  await expect(contactUs(visitor)).toBeFocused();
+  await visitor.keyboard.press("Enter");
+  await expect(visitor.getByRole("heading", { level: 1 })).toHaveText("Contact Smoke Test Co");
 });
 
 test("a customer sends a request on the web form, confirms it by email, and it arrives as a ticket with a receipt", { tag: "@TC-144-01" }, async ({

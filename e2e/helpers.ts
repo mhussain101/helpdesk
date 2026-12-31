@@ -179,6 +179,12 @@ export async function expectLightCard(page: Page) {
   }
 }
 
+/** What draws a field's edge: the field, or the box right around it when it ends in something else, such as ".chatnow.help". */
+const edgeOf = (field: Locator) => {
+  const box = "contains(concat(' ', @class, ' '), ' rounded-field ')";
+  return field.locator(`xpath=parent::*[${box}] | self::*[not(parent::*[${box}])]`);
+};
+
 /** This message is under the field, in red with its icon, and the field has a thick red edge. */
 export async function expectFieldMessage(field: Locator, message: string) {
   // The field is refused before its ID is read, which it may get anew with the refusal.
@@ -188,8 +194,8 @@ export async function expectFieldMessage(field: Locator, message: string) {
   await expect(under).toHaveText(message);
   await expect(under).toHaveCSS("color", colours.red);
   await expect(under.locator("svg")).toBeVisible();
-  await expect(field).toHaveCSS("border-top-color", colours.red);
-  await expect(field).toHaveCSS("border-top-width", "2px");
+  await expect(edgeOf(field)).toHaveCSS("border-top-color", colours.red);
+  await expect(edgeOf(field)).toHaveCSS("border-top-width", "2px");
 }
 
 /** Tab until this has the focus: where Tab starts isn't fixed on a page or step that has just opened. */
@@ -205,8 +211,17 @@ export async function tabTo(stop: Locator) {
 export async function expectFieldRefused(field: Locator, message: string) {
   await expectFieldMessage(field, message);
   await expect(field).toBeFocused();
-  await expect(field).toHaveCSS("outline-style", "solid");
-  await expect(field).toHaveCSS("outline-color", colours.violet);
+  await expect(edgeOf(field)).toHaveCSS("outline-style", "solid");
+  await expect(edgeOf(field)).toHaveCSS("outline-color", colours.violet);
+}
+
+/** Signs up another owner, in a browser of their own that is left at the inbox. */
+export async function anotherOwner(browser: Browser): Promise<{ page: Page; subdomain: string }> {
+  const page = await otherBrowser(browser);
+  const email = `other-${Date.now()}@example.com`;
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email));
+  return { page, subdomain };
 }
 
 /** The field has neither this message nor a red edge. */
