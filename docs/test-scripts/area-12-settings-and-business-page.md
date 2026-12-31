@@ -2,7 +2,7 @@
 Release: R3 · Requirements: REQ-1201 to REQ-1210
 
 Settings, Workspace, where the owner changes the workspace's name, timezone and subdomain; and what the subdomain opens: the business's own page, or
-"There's no helpdesk at this address". Settings, Email is in `153-settings-email.md`.
+"There's no helpdesk at this address". Settings, Email is in `area-14-emails-out.md`.
 The same rows are in the owner's test sheet, in the tab "Run – 12 Settings and business page", with the setup they start from.
 
 Integration tests (`src/features/settings/`, `src/db/workspace-list.test.ts`, `src/features/workspaces/`) check what nobody can see or make by hand: a save changes nothing

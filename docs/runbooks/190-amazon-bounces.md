@@ -10,8 +10,8 @@ Emails to staff that bounce are only counted (#287), but the "Check your email" 
 
 **Never delete the configuration set `chatnow`**: Amazon then refuses every email from those domains.
 
-It calls the same one preview as for incoming email: [how to change which](189-amazon-receiving.md#have-amazon-call-another-preview). Then follow TC-190-02
-and TC-250-02.
+It calls the same one preview as for incoming email: [how to change which](189-amazon-receiving.md#have-amazon-call-another-preview). Then follow TC-190-02,
+TC-1465 and TC-1466.
 
 On Resend, which the live site uses, deliveries are one tick: Webhooks → the app's webhook → add the event `email.delivered`.
 

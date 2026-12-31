@@ -2,7 +2,7 @@
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
-import { linkFor, openHere, password, sampleSubject, signUp, site, verify } from "./helpers";
+import { changeEmailOf, colours, emailsTo, linkFor, mailServiceOf, openHere, openTicketOn, password, sampleSubject, signUp, site, toastsOn, typeInTicket, verify } from "./helpers";
 
 test("choosing another status while a held message is open leaves it and shows that list", { tag: "@TC-968" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(60_000);
@@ -45,7 +45,7 @@ test("choosing another status while a held message is open leaves it and shows t
 });
 
 // A bounce (#151): staff see it on the reply, and the ticket comes back, with the ticket left open on screen.
-test("a reply that couldn't be delivered says so and reopens the ticket, without a reload", { tag: "@TC-151-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+test("a reply that couldn't be delivered says so and reopens the ticket, without a reload", { tag: ["@TC-1455", "@TC-1456", "@TC-1457"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(90_000);
   const email = `bounce-${Date.now()}@example.com`;
   const tom = `tom-bounce-${Date.now()}@example.com`;
@@ -53,24 +53,9 @@ test("a reply that couldn't be delivered says so and reopens the ticket, without
   const subdomain = await signUp(page, email);
   await verify(page, await linkFor(email));
 
-  // The test page stands in for the mail service.
-  const context = await browser.newContext();
-  const mail = await context.newPage();
-  const address = `${subdomain}@mail.chatnow.help`;
-  const bounceLastReply = async (number: string) => {
-    await mail.goto("/test-email");
-    await mail.getByLabel("Workspace's address").fill(address);
-    await mail.getByLabel("Bounce the last reply on ticket #").fill(number);
-    await mail.getByRole("button", { name: "Bounce", exact: true }).click();
-    return mail.getByRole("status");
-  };
-  await mail.goto("/test-email");
-  await mail.getByLabel("From").fill(`Tom Baker <${tom}>`);
-  await mail.getByLabel("To", { exact: true }).fill(address);
-  await mail.getByLabel("Subject").fill("Where is my parcel");
-  await mail.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(mail.getByRole("status")).toContainText("Ticket #2 made");
-  await expect(await bounceLastReply("2")).toHaveText("Nothing bounced: that workspace has no such ticket, or no reply on it was emailed.");
+  const mail = await mailServiceOf(browser, subdomain);
+  await expect(await mail.send(tom, {})).toContainText("Ticket #2 made");
+  await expect(await mail.bounce(2)).toHaveText("Nothing bounced: that workspace has no such ticket, or no reply on it was emailed.");
 
   // Two replies; the ticket is left Pending.
   const list = page.getByRole("region", { name: "Inbox", exact: true });
@@ -93,8 +78,15 @@ test("a reply that couldn't be delivered says so and reopens the ticket, without
 
   // The second bounces: its mark, the status and the history change by themselves, and a screen reader hears it.
   const words = "A reply couldn't be delivered, so status changed from Pending to Open";
-  await expect(await bounceLastReply("2")).toHaveText(`The last reply on ticket #2 in Smoke Test Co couldn't be delivered to ${tom}.`);
-  await expect(lines.nth(4)).toContainText(`Couldn't be delivered to ${tom}`, { timeout: 75_000 });
+  await expect(await mail.bounce(2)).toHaveText(`The last reply on ticket #2 in Smoke Test Co couldn't be delivered to ${tom}.`);
+  await expect(toastsOn(page)).toHaveText(`Couldn't be delivered to ${tom}`, { timeout: 75_000 });
+  await expect(toastsOn(page).locator("svg")).toHaveCSS("color", colours.red);
+  await expect(lines.nth(4)).toContainText(`Couldn't be delivered to ${tom}`);
+  await expect(lines.nth(4).getByRole("button", { name: `Couldn't be delivered to ${tom}` }).locator("svg")).toHaveCSS("color", colours.red);
+  const { mark, details } = openTicketOn(page);
+  await mark(`Couldn't be delivered to ${tom}`).hover();
+  await expect(details(`Couldn't be delivered to ${tom}`)).toBeVisible();
+  await page.mouse.move(0, 0);
   await expect(lines).toHaveCount(6);
   await expect(lines.nth(5)).toContainText(words);
   await expect(ticket.getByRole("status").filter({ hasText: words })).toHaveCount(1);
@@ -105,10 +97,67 @@ test("a reply that couldn't be delivered says so and reopens the ticket, without
   await expect(list.getByRole("listitem").filter({ hasText: "#2 · Tom Baker" })).toContainText("Open");
 
   // The same bounce again changes nothing.
-  await expect(await bounceLastReply("2")).toHaveText("The last reply on ticket #2 in Smoke Test Co had already bounced. Nothing changed.");
+  await expect(await mail.bounce(2)).toHaveText("The last reply on ticket #2 in Smoke Test Co had already bounced. Nothing changed.");
   await page.reload();
   await expect(lines).toHaveCount(6);
-  await context.close();
+  await expect(status).toHaveValue("open");
+});
+
+test("a bounce leaves an Open ticket Open and a deleted one as it was, and the next reply goes to the corrected address", { tag: ["@TC-1459", "@TC-1460", "@TC-1461"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(150_000);
+  const email = `bounce-open-${Date.now()}@example.com`;
+  const tom = `tom-bounce-open-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email));
+  const mail = await mailServiceOf(browser, subdomain);
+  const bounced = `The last reply on ticket #2 in Smoke Test Co couldn't be delivered to ${tom}.`;
+
+  // Open already: only the mark changes, and the ticket moves up the inbox, above a newer one.
+  const { ticket, lines, status, mark, details, send } = await typeInTicket(page, tom);
+  await send("Which address is right?", "Open");
+  await expect(mark(`Emailed to ${tom}`)).toBeVisible();
+  const address = page.url();
+  await typeInTicket(page, `sam-${Date.now()}@example.com`, { subject: "Broken lamp", name: "Sam Lee" });
+  const list = page.getByRole("region", { name: "Inbox", exact: true });
+  const first = list.getByRole("listitem").first();
+  await expect(first).toContainText("Broken lamp");
+  await list.getByRole("link", { name: /^Where is my parcel/ }).click();
+  await expect(mark(`Emailed to ${tom}`)).toBeVisible();
+  const entries = await lines.count();
+  await expect(await mail.bounce(2)).toHaveText(bounced);
+  await expect(mark(`Couldn't be delivered to ${tom}`)).toBeVisible({ timeout: 75_000 });
+  await expect(first).toContainText("Where is my parcel");
+  await expect(status).toHaveValue("open");
+  await expect(lines).toHaveCount(entries);
+
+  // Deleted: the mark is all that changed once it is back.
+  await send("All done.", "Solved");
+  await expect(mark(`Emailed to ${tom}`)).toBeVisible();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  const bar = page.getByRole("region", { name: "No ticket open" }).getByRole("status");
+  await expect(bar).toContainText("Ticket #2 deleted.");
+  await expect(await mail.bounce(2)).toHaveText(bounced);
+  await bar.getByRole("button", { name: "Undo" }).click();
+  await expect(ticket).toBeVisible();
+  await expect(mark(`Couldn't be delivered to ${tom}`)).toHaveCount(2);
+  await expect(status).toHaveValue("solved");
+  await expect(lines.last()).toContainText("Priya Shah restored the ticket");
+  await expect(lines.nth((await lines.count()) - 2)).toContainText("Priya Shah deleted the ticket");
+  await expect(ticket).not.toContainText("A reply couldn't be delivered");
+
+  // A corrected address is used from the next reply on; the old marks keep the address that failed.
+  const corrected = `corrected-${tom}`;
+  await changeEmailOf(page, "Tom Baker", corrected);
+  await page.goto(address);
+  await send("Now it should arrive.");
+  await expect(toastsOn(page)).toHaveText(`Emailed to ${corrected}`);
+  await mark(`Emailed to ${corrected}`).hover();
+  await expect(details(`Emailed to ${corrected}`)).toBeVisible();
+  await expect(mark(`Couldn't be delivered to ${tom}`)).toHaveCount(2);
+  await mark(`Couldn't be delivered to ${tom}`).last().hover();
+  await expect(details(`Couldn't be delivered to ${tom}`)).toBeVisible();
+  expect((await emailsTo(corrected)).map((m) => m.text.split("\n")[0])).toEqual(["Now it should arrive."]);
 });
 
 // The mail service's verdicts (#189): an email with a virus, or that looks like spam, waits in Held until the owner lets it through.
@@ -151,7 +200,7 @@ test("an email that may contain a virus and one that looks like spam are held, a
 });
 
 // A bounce (#190) of the last reply on a solved ticket of a UK workspace: only that ticket comes back.
-test("a reply on a solved ticket that bounces brings that ticket back to Open and names the address, and no other ticket changes", { tag: "@TC-190-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+test("a reply on a solved ticket that bounces brings that ticket back to Open and names the address, and no other ticket changes", { tag: ["@TC-190-01", "@TC-1458"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(120_000);
   const email = `failed-${Date.now()}@example.com`;
   const customerOf = (name: string) => `${name}-failed-${Date.now()}@example.com`;
