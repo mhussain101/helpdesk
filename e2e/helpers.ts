@@ -86,6 +86,7 @@ export const darkColours = {
   ink: "rgb(238, 235, 245)",
   grey: "rgb(171, 164, 194)",
   violetText: "rgb(196, 181, 253)",
+  green: "rgb(134, 239, 172)",
   fieldEdge: "rgb(119, 112, 143)",
   message: "rgb(36, 31, 51)",
   note: "rgb(43, 36, 16)",
@@ -122,6 +123,36 @@ export const expectOneFocusOutline = (page: Page) =>
     )
     .toEqual([true]);
 
+/** Nothing sticks out of the window at the right, and the page doesn't move sideways. */
+export const expectFits = (page: Page) =>
+  expect
+    .poll(() =>
+      page.evaluate(() => [
+        ...(document.documentElement.scrollWidth > innerWidth ? ["the page"] : []),
+        ...[...document.querySelectorAll<HTMLElement>("body *")].filter((e) => e.checkVisibility() && e.getBoundingClientRect().right > innerWidth + 1).map((e) => `${e.tagName} ${e.innerText}`),
+      ]),
+    )
+    .toEqual([]);
+
+/** In dark mode, nothing on screen is filled with white or another light colour, but for a badge's dot. */
+export async function expectNoLightBox(page: Page) {
+  // Off the buttons, whose colour changes under the pointer.
+  await page.mouse.move(0, 0);
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        [document.body, ...document.body.querySelectorAll<HTMLElement>("*")]
+          .filter((e) => e.checkVisibility() && (e === document.body || e.getBoundingClientRect().width > 12))
+          .filter((e) => {
+            const [red, green, blue, opacity = 1] = getComputedStyle(e).backgroundColor.match(/[\d.]+/g)!.map(Number);
+            return opacity > 0 && red + green + blue > 450;
+          })
+          .map((e) => `${e.tagName} ${e.innerText}`),
+      ),
+    )
+    .toEqual([]);
+}
+
 /** A page outside the app in light mode: a rounded white card with a soft shadow under a centred title. */
 export async function expectWhiteCard(page: Page) {
   // Off the links and buttons, whose colour changes under the pointer.
@@ -150,6 +181,8 @@ export async function expectLightCard(page: Page) {
 
 /** This message is under the field, in red with its icon, and the field has a thick red edge. */
 export async function expectFieldMessage(field: Locator, message: string) {
+  // The field is refused before its ID is read, which it may get anew with the refusal.
+  await expect(field).toHaveAttribute("aria-invalid", "true");
   // By attribute: an ID that React made up isn't one that a CSS "#" can take.
   const under = field.page().locator(`[id="${await field.getAttribute("id")}-error"]`);
   await expect(under).toHaveText(message);
@@ -164,8 +197,8 @@ export async function tabTo(stop: Locator) {
   await expect(stop).toBeVisible();
   await expect(async () => {
     await stop.page().keyboard.press("Tab");
-    await expect(stop).toBeFocused({ timeout: 500 });
-  }).toPass({ timeout: 10_000 });
+    await expect(stop).toBeFocused({ timeout: 200 });
+  }).toPass({ timeout: 15_000, intervals: [0] });
 }
 
 /** The field is refused: its red message, and the cursor in it, with its violet ring. */
@@ -245,6 +278,60 @@ export async function signIn(page: Page, email: string, withPassword = password)
   await main.getByLabel("Password").fill(withPassword);
   await main.getByRole("button", { name: "Sign in" }).click();
 }
+
+export const customersList = (page: Page) => page.getByRole("region", { name: "Customers", exact: true });
+
+/** One character more than a customer's name may have. */
+export const longCustomerName = "Maximilian Alexander Bartholomew Christopher Edward Montgomery Fitzgerald Wellington-Smythe of Hartley";
+
+/** Opens New customer, whose fields are empty, with the cursor in Email. */
+export async function openNewCustomer(page: Page) {
+  await customersList(page).getByRole("button", { name: "New customer" }).click();
+  const sheet = page.getByRole("dialog", { name: "New customer" });
+  await expect(sheet.getByLabel("Email")).toBeFocused();
+  for (const label of ["Email", "Name", "Number"]) await expect(sheet.getByLabel(label)).toHaveValue("");
+  return { sheet, email: sheet.getByLabel("Email"), name: sheet.getByLabel("Name"), number: sheet.getByLabel("Number"), add: sheet.getByRole("button", { name: "Add customer" }) };
+}
+
+/** Adds a customer, whose page opens. */
+export async function addCustomer(page: Page, email: string, name: string, number = "") {
+  const form = await openNewCustomer(page);
+  await form.email.fill(email);
+  await form.name.fill(name);
+  await form.number.fill(number);
+  await form.add.click();
+  await expect(form.sheet).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+}
+
+/** "Send reminder" (#79), with the message at the top of its card, if there is one. */
+export const reminderPage = (message = "") =>
+  `ChatNow Send reminder ${message && `${message} `}Fill in your email below and we'll send you a quick reminder of the unique web address you chose when setting up your account. Work email Remind me Back to sign in`;
+const reminderAnswer = "If that email has a workspace, we've sent a reminder";
+
+/** Presses "Remind me" with this address, and waits until that press is answered. */
+export async function remind(page: Page, address: string) {
+  await page.getByRole("main").getByLabel("Work email").fill(address);
+  await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/forgot-subdomain"),
+    page.getByRole("button", { name: "Remind me" }).click(),
+  ]);
+  // "Sending reminder" until the answer is on the page.
+  await expect(page.getByRole("button", { name: "Remind me" })).toBeVisible();
+}
+
+/** The answer every well-formed email gets, in green at the top of the card, over the form with the address still in it. */
+export async function expectReminderAnswer(page: Page, address: string) {
+  await expectPageSays(page, reminderPage(reminderAnswer));
+  const box = page.getByRole("main").getByRole("status");
+  await expect(box).toHaveText(reminderAnswer);
+  await expect(box).toHaveCSS("color", colours.green);
+  await expect(box).toHaveCSS("border-top-color", colours.green);
+  await expect(page.getByRole("main").getByLabel("Work email")).toHaveValue(address);
+}
+
+/** The reminders this address was sent, oldest first. */
+export const reminderEmails = async (email: string) => (await readCapturedEmails()).filter((m) => m.to.toLowerCase() === email && /^Your helpdesk/.test(m.subject));
 
 /** The sample ticket every new workspace starts with (#90): #1, from "Sample customer". */
 export const sampleSubject = "SAMPLE: Unable to sign in after a password reset";

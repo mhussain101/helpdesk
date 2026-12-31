@@ -64,13 +64,14 @@ export async function checkAddressAction(address: string): Promise<{ error: stri
   return { error: (await isFree(await getMainDb(), address)) ? null : TAKEN };
 }
 
-export type SignInState = { error: string | null; locked?: boolean; tooManyTries?: boolean; email: string };
+/** fieldErrors: at most one, under the first field that needs a change. */
+export type SignInState = { fieldErrors: { email?: string; password?: string }; locked?: boolean; tooManyTries?: boolean; email: string };
 
 export async function signInAction(_prev: SignInState, formData: FormData): Promise<SignInState> {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
   const ticket = ticketAsked(formData.get("ticket"));
-  if (!email || !password) return { error: "Enter your email and password", email };
+  if (!email || !password) return { fieldErrors: { [email ? "password" : "email"]: "Enter your email and password" }, email };
   // Only this workspace's own staff, at its subdomain (#78).
   const site = await currentSite();
   if (site.kind !== "workspace") redirect("/sign-in");
@@ -86,10 +87,10 @@ export async function signInAction(_prev: SignInState, formData: FormData): Prom
   );
   if (!result.ok) {
     // Locked (#11): the form says so and offers a password reset.
-    if (result.error === "locked") return { error: null, locked: true, email };
+    if (result.error === "locked") return { fieldErrors: {}, locked: true, email };
     // Too many failures from this IP (#12).
-    if (result.error === "too-many") return { error: null, tooManyTries: true, email };
-    return { error: "Email or password is wrong", email };
+    if (result.error === "too-many") return { fieldErrors: {}, tooManyTries: true, email };
+    return { fieldErrors: { password: "Email or password is wrong" }, email };
   }
   if (!result.verified) return toHoldingPage({ email, pendingCookie: result.pendingCookie });
   redirect(afterSignIn(ticket));
