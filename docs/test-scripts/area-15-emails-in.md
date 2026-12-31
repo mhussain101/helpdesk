@@ -11,7 +11,7 @@ emails a day (past it the ticket is made with no receipt), the exact limits of 1
 `src/features/receiving/quotes.test.ts`: answers as Gmail, Outlook, Apple Mail and the iPhone write them, also in German. `src/features/receiving/routes.test.ts`: calls that the mail service didn't sign
 are refused, and the live site has no test page.
 
-Held email is in `150-held-emails.md`, and files on an email in `198-files-on-incoming-email.md`.
+Held email is in `area-16-held-suspending-and-spam.md`, and files on an email in `198-files-on-incoming-email.md`.
 
 - REQ-1501 (TC-1501, TC-1502, TC-1503, TC-1504, TC-1505, TC-1506, TC-1507, TC-1508, TC-1509, TC-1510, TC-1511, TC-1512, TC-1521): As a customer, I want to ask for help with an ordinary email so that I don't need a form or a login.
 - REQ-1502 (TC-1513, TC-1514, TC-1515, TC-1516, TC-1517, TC-1518, TC-1519, TC-1520): As a support agent, I want an email with something missing, or far too long, to become a ticket all the same so that nobody's request is lost.

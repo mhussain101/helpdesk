@@ -249,7 +249,7 @@ areas written so far have between 34 and 96 rows each.
 | 13 | Web form | #144 #145 #146 | 39 |
 | 14 | Emails out: replies, limits, delivery marks, staff emails | #142 #143 #151 #153 #154 #250 | 75 |
 | 15 | Emails in: new tickets and replies (**written, automated**) | #148 #149 | 25 |
-| 16 | Held list, suspending and spam | #147 #150 #185 #186 #187 | 67 |
+| 16 | Held list, suspending and spam (**written, automated**) | #147 #150 #185 #186 #187 | 67 |
 | 17 | CCs | #192 #193 #194 | 33 |
 | 18 | Files | #195 to #201 | 83 |
 | 19 | Ask for details | #202 | 18 |
@@ -441,6 +441,22 @@ Area 15 (seen in the app on 31 Dec 2026, on a build of the batch `batch/2026-12-
   preview (area 22).
 - **Not seen in the app**: moving a ticket to another customer (TC-1546), a ticket typed in by staff (TC-1535) and a second helpdesk (TC-1510, TC-1547),
   all of which have a browser test; a preview, real mail apps on the live site, a real phone, Safari and Firefox.
+
+Area 16 (seen in the app on 31 Dec 2026, on the batch of 31 December at 84c4755):
+
+- **No bug found**: everything tried follows `web-form-and-held.md` and `DESIGN.md`.
+- **Automated (#408)**: 63 rows have a browser test, in `e2e/held-and-spam.spec.ts` and, for a virus and spam, `e2e/receiving-email.spec.ts`. 8 are by hand only.
+- **Question**: a held email that is let through shows the time it was let through, on its ticket, not the time it came in. No rule says which. Should
+  it be the time it came in?
+- **Rows 58 to 67 need a preview**: the live site has no page that sends in an email of a chosen kind (`/test-email`).
+- **Dropped**: waiting an hour after the 21st email for the next one to make a ticket (TC-150-02, step 4; `receiving.test.ts` checks it), and a request
+  being deleted after 7 days (TC-147-02; `held-messages.test.ts` and `daily-cleanup.test.ts`). The real out-of-office reply is tried from one mailbox, not from
+  both Gmail and Outlook (TC-150-03): `automatic-mail.test.ts` has the headers of both. That script's real failure notice had no steps, and has no row: one can't be made on demand.
+- **Moves to another area**: a held email's files (area 18) and its CCs (area 17), the web form itself (area 13), and what a failed delivery does to a
+  ticket (area 14).
+- **Not seen in the app**: a real out-of-office reply or failure notice, a message a day or more old, the 21st email in an hour, "1 held message … is
+  now a ticket", a message that its sender confirmed or another window deleted meanwhile, another helpdesk's address, being asked to sign in, all of which but the first two have a browser test; a
+  preview, a real phone, VoiceOver, Safari and Firefox.
 
 ## 11. Done means
 
