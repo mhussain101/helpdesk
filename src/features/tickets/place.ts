@@ -43,8 +43,8 @@ export type MessageFiles = FileDeps & { arrived?: NewFile[]; leftOut?: LeftOut[]
 
 type How = {
   now: Date;
-  /** It waited in the Held list, as the message with this ID. by: the staff member who let it through, or null for its sender's own link. */
-  held?: { id: string; by: string | null };
+  /** It waited in the Held list, as the message with this ID. by: the staff member who let it through, or null for its sender's own link. receivedAt: an email shows it on its ticket (#427). */
+  held?: { id: string; by: string | null; receivedAt: Date };
   /** Whether it shows that the address is really its sender's (#202): an email does, and so does an opened confirm link. */
   provesAddress: boolean;
 };
@@ -68,7 +68,7 @@ export type Placed = {
 export async function place(tx: Tx, files: MessageFiles, message: Message, { now, held, provesAddress }: How): Promise<Placed> {
   const letBy = held?.by ?? null;
   const from = message.by === "email" ? message.from : { address: message.email, name: message.name };
-  const { at, ...on } = message.by === "email" ? await joinOrMake(tx, message, letBy, now) : await make(tx, message.by, from.address, message, letBy);
+  const { at, ...on } = message.by === "email" ? await joinOrMake(tx, message, letBy, now, held?.receivedAt) : await make(tx, message.by, from.address, message, letBy);
 
   await fillName(tx, from.address, from.name);
   if (provesAddress) await rememberAddress(tx, from.address);
@@ -101,9 +101,9 @@ function getsReceipt({ by }: Message, wasHeld: boolean): boolean {
 type On = Pick<Placed, "ticketId" | "number" | "messageId" | "joined"> & { at: MadeTicket };
 
 /** An email joins the ticket it answers, when it can, or else makes one, whose history says which ticket it answered. */
-async function joinOrMake(tx: Tx, email: EmailMessage, letBy: string | null, now: Date): Promise<On> {
+async function joinOrMake(tx: Tx, email: EmailMessage, letBy: string | null, now: Date, cameAt?: Date): Promise<On> {
   const { from: { address }, mailMessageId, writtenTo, answers } = email;
-  const came = { mailMessageId, writtenTo };
+  const came = { mailMessageId, writtenTo, cameAt };
   const answered = answers && (await answeredTicket(tx, address, answers.tickets, now));
   if (!answered) return make(tx, email.by, address, email.asTicket, letBy, came);
   const { id: ticketId, number } = answered;
@@ -119,7 +119,7 @@ async function make(
   address: string,
   { name, subject, body }: TicketText,
   letBy: string | null,
-  came: Pick<EmailMessage, "mailMessageId" | "writtenTo"> | null = null,
+  came: (Pick<EmailMessage, "mailMessageId" | "writtenTo"> & { cameAt?: Date }) | null = null,
   inReplyTo: number | null = null,
 ): Promise<On> {
   const customerId = await customerFor(tx, address, name);

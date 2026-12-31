@@ -565,10 +565,14 @@ test("a suspended customer's email, reply and form request are held, and lifting
   await expect(pane(page, "Cheap kettles").getByText("Do you sell them?")).toBeVisible();
   await expect(pane(page, "Cheap kettles").getByText("By email", { exact: true })).toBeVisible();
 
-  // Make a ticket lets one through, and he stays suspended.
+  // Make a ticket lets one through, and he stays suspended. The ticket has the time the email came in; Priya's line is from now.
+  const timeOf = (within: Locator) => within.locator("time").getAttribute("datetime");
+  const cameIn = await timeOf(pane(page, "Cheap kettles").getByText(/^Held · /));
   await rowOf(page, "Cheap kettles").getByRole("button", { name: "Make a ticket" }).click();
   await expect(pane(page, "Cheap kettles").getByText(/^#3 · created .+ by email$/)).toBeVisible();
   await expect(lines(page).last()).toContainText("Priya Shah made the ticket from a held message");
+  expect(await Promise.all([0, 1].map((line) => timeOf(lines(page).nth(line))))).toEqual([cameIn, cameIn]);
+  expect(Date.parse((await timeOf(lines(page).nth(2)))!)).toBeGreaterThan(Date.parse(cameIn!));
   await expect(rows(page)).toHaveCount(3);
   await expect(suspendedPill(panel(page))).toBeVisible();
   expect(await subjectsToTom()).toHaveLength(2);
@@ -709,10 +713,12 @@ test("automatic replies, failure notices, staff mail and a loop are held, and on
   await expect(message.getByText("Automatic reply · Deleted for good in 14 days")).toBeVisible();
   await expect(message.getByText("I am away until Monday.")).toBeVisible();
   await expect(message.getByText("By email", { exact: true })).toBeVisible();
+  const cameIn = await message.getByText(/^Held · /).locator("time").getAttribute("datetime");
   await message.getByRole("button", { name: "Make a ticket" }).click();
   await expect(title(page)).toHaveText("Where is my parcel");
   await expect(lines(page)).toHaveCount(6);
   await expect(lines(page).nth(4)).toContainText("I am away until Monday.");
+  await expect(lines(page).nth(4).locator("time")).toHaveAttribute("datetime", cameIn!);
   await expect(lines(page).nth(5)).toContainText("Tom Baker replied, so status changed from Pending to Open");
 
   // Priya's own becomes a ticket of its own, which says who made it.

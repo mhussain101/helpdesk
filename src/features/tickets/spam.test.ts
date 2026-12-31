@@ -169,7 +169,8 @@ describe("Undo after marking as spam", () => {
 
     expect(undone).toMatchObject({ ok: true, placed: [{ joined: false, news: { kind: "new_ticket" } }, { joined: true, ticketId: id }] });
     expect(await subjects()).toEqual(["Cheap watches", "Refund"]);
-    expect((await getTicket(acme, id))!.thread.at(-1)).toMatchObject({ kind: "message", body: "About Cheap watches." });
+    // The reply is where it came in, while the ticket was deleted (#427).
+    expect((await getTicket(acme, id))!.thread.slice(-3)).toMatchObject([{ kind: "marked_as_spam" }, { kind: "message", body: "About Cheap watches." }, { kind: "restored" }]);
     expect((await heldList(acme, priya, undefined))!.total).toBe(0);
   });
 

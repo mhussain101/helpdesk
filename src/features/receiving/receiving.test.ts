@@ -3,7 +3,7 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { MainDb, RegionDbs } from "@/db/client";
-import { customer, heldMessage, message, outgoingEmail, settings, ticket } from "@/db/workspace-schema";
+import { customer, heldMessage, message, outgoingEmail, settings, ticket, ticketEvent } from "@/db/workspace-schema";
 import * as list from "@/db/workspace-list";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { deleteExpiredHeldMessages, deleteHeldMessage, heldList, openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
@@ -696,12 +696,42 @@ describe("Make a ticket on a held email", () => {
     expect(await tickets()).toHaveLength(1);
   });
 
+  /** As if everything on the tickets so far was an hour before the email that is held next. */
+  async function hourBefore() {
+    const createdAt = new Date(start.getTime() - HOUR);
+    await acme.update(message).set({ createdAt });
+    await acme.update(ticketEvent).set({ createdAt });
+  }
+
+  it("shows when the email came in, and at the top of the inbox when it was let through", async () => {
+    const pressed = Date.now();
+    const { ticketId } = await letThrough();
+    const made = (await getTicket(acme, ticketId))!;
+    expect(made.createdAt).toEqual(start);
+    expect(made.thread.map(({ at }) => at).slice(0, 2)).toEqual([start, start]);
+    expect(made.thread[2].at.getTime()).toBeGreaterThanOrEqual(pressed - 1000);
+    expect((await tickets())[0].updatedAt).toEqual(made.thread[2].at);
+  });
+
+  it("puts an answer in its ticket at the time it came in, before what was written since", async () => {
+    await receive();
+    const [{ id }] = await tickets();
+    await hourBefore();
+    await changeTicket(acme, priya, id, { field: "status", value: "pending" });
+    await letThrough({ subject: "Re: Where is my parcel [#1]" });
+    const { thread } = (await getTicket(acme, id))!;
+    expect(thread.map((entry) => (entry.kind === "message" ? entry.body : entry.kind))).toEqual(["It was due on Monday.", "created", "Yes, it is.", "changed", "changed"]);
+    expect(thread[2].at).toEqual(start);
+    expect(thread[4].at.getTime()).toBeGreaterThan(thread[3].at.getTime());
+  });
+
   it("joins the ticket it answers when it is from that ticket's customer, and reopens it", async () => {
     const [{ receipt }] = await receive();
     const [{ id }] = await tickets();
     const [ours] = await acme.select().from(outgoingEmail);
     expect(receipt).toMatchObject({ id: ours.id });
     await changeTicket(acme, priya, id, { field: "status", value: "pending" });
+    await hourBefore();
     const { ticketId } = await letThrough({ subject: "Out of office", answers: [ours.mailMessageId] });
     expect(ticketId).toBe(id);
     const joined = (await getTicket(acme, id))!;
