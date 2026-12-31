@@ -356,6 +356,8 @@ Area 8 (seen in the app on 31 Dec 2026, on the batch of that day at 80ee74e):
 - **Bug #385, TC-863**: under 1280 px, what you open from the "Customer" panel (their page, another ticket) can't be clicked until Escape or a reload,
   as the panel stays open behind it. Back shows the panel again.
 - **Automated (#369)**: 50 rows have a browser test, 8 are by hand only, and 5 wait for #370 and #385, in the sheet only.
+- **Questions for the owner** (no rule says): on a customer's page, saving with Enter moves the cursor to the top of the page; "Changes saved" stays while
+  new changes are typed; a customer's email has no maximum length; the open customer isn't scrolled into view in a long list.
 - **Moves to another area**: suspending (area 16), "Ask for details" (area 19), CCs and the ticked "Keep … copied in as a CC" (area 17), the
   search box above the list (area 10), New ticket's own messages (area 9).
 - **Can't be seen by hand**: "No customers yet.", because every helpdesk starts with the sample customer, and a customer with no name, because
