@@ -3,12 +3,12 @@ Release: R2 to R3b · Requirements: REQ-601 to REQ-606
 
 "Send reminder" on the main site, for staff who don't know their helpdesk's address any more: asking with an email, the answer that is the same for
 everyone, the email, one that names several helpdesks, and the limits. The same rows are in the owner's test sheet, in the tab "Run – 06 Forgot your subdomain", with the
-setup they start from. TC-605 and TC-606 are only there: the app doesn't do them yet, and they come here with their tests when #374 fixes it.
+setup they start from.
 
 Integration tests (`src/features/auth/subdomain-reminder.test.ts`, `region-databases.test.ts`, `main-database.test.ts`) check what nobody can see or make by hand: when
 each limit ends, that they are counted apart from those of "Check your email", what is kept of who asked and for how long, and a data region that can't be reached.
 
-- REQ-601 (TC-601, TC-602, TC-603, TC-604, TC-607, TC-608, TC-609, TC-610, TC-611, TC-612, TC-613, TC-614): As a staff member who has forgotten my helpdesk's address, I want to ask for a reminder with only my email so that I can find my way back in.
+- REQ-601 (TC-601, TC-602, TC-603, TC-604, TC-605, TC-606, TC-607, TC-608, TC-609, TC-610, TC-611, TC-612, TC-613, TC-614): As a staff member who has forgotten my helpdesk's address, I want to ask for a reminder with only my email so that I can find my way back in.
 - REQ-602 (TC-615, TC-616, TC-617, TC-618): As a staff member, I want the reminder to tell me my address and take me there so that I can sign in straight away.
 - REQ-603 (TC-619, TC-620, TC-621, TC-622): As someone who works at several helpdesks with one email, I want the reminder to name them all so that I can choose the right one.
 - REQ-604 (TC-623, TC-624, TC-625, TC-626, TC-627, TC-628): As a staff member, I want reminders to be limited so that nobody can fill my inbox or guess who has a helpdesk.
@@ -85,6 +85,33 @@ Steps:
 Expected: Message: "Enter a valid email address"
 Where: just under the "Work email" field, in red, with a red circle and exclamation mark in front. The field has a thick red outline.
 Stays the same: the field still says not-an-email, and you are still on "Send reminder".
+
+## TC-605 — The message goes away as soon as you change the email
+Type: Playwright
+Playwright: a forgotten subdomain is emailed to its staff, with one answer for every email and 5 tries an hour
+
+Preconditions: TC-604 done, with the red message showing
+
+Steps:
+1. Click at the end of "Work email"
+2. Type one more letter, without pressing the button
+
+Expected: Step 2, goes away: the message "Enter a valid email address" and the red outline. The field has its thin grey edge again, with a violet ring around it while the cursor is in it.
+Stays the same: what you typed.
+
+## TC-606 — The cursor moves to the field that has the error, so it can be fixed straight away
+Type: Playwright
+Playwright: the reminder page refuses an empty email, works with the keyboard alone, and fits a narrow window and dark mode
+
+Preconditions: "Send reminder", freshly reloaded
+
+Steps:
+1. Leave "Work email" empty
+2. Click "Remind me" with the mouse
+3. Without clicking anything, type abc
+
+Expected: Step 2, message: "Enter a valid email address", in red under the "Work email" field. The cursor is now blinking in that field, which has a violet ring around its red outline.
+Step 3, on screen: the letters abc appear in "Work email".
 
 ## TC-607 — An email that ChatNow already knows from a link is filled in
 Type: Playwright
