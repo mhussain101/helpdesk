@@ -230,14 +230,14 @@ Blocked row, say what blocked it and how to unblock it, and file an issue only i
 ### The areas
 
 Each area starts with a setup row and is one or more sittings. "Old steps" is the size of the old scripts, not a target: the
-four written areas have 83, 44, 42 and 37 rows.
+five written areas have 83, 44, 42, 65 and 37 rows.
 
 | Area | Name | Old scripts | Old steps |
 | --- | --- | --- | --- |
 | 1 | Landing page and sign-up form (**written**) | #0 #7 #8 #9 #40 #46 #50 #76 #94 | 94 |
 | 2 | Confirming your email, and the "Check your email" page (**written, automated**) | #4 #5 #6 #41 #42 #44 #45 #216 #274 | 77 |
 | 3 | Setting up your helpdesk (first-time steps) (**written, automated**) | #77 | 23 |
-| 4 | Signing in and out, lockout, recent sign-ins, one email at two helpdesks | #11 #12 #13 #43 #78 #215 | 64 |
+| 4 | Signing in and out, lockout, recent sign-ins, one email at two helpdesks (**written, automated** except 6 rows that wait for #368) | #11 #12 #13 #43 #78 #215 | 64 |
 | 5 | Forgot password (**written, automated**) | #10 | 11 |
 | 6 | Forgot your subdomain | #79 | 20 |
 | 7 | App frame, avatar menu and Your details | #80 #81 | 25 |
@@ -303,6 +303,23 @@ Area 3 (seen in the app on 30 Dec 2026, on the batch of that day at 59832fa):
 - **Moves to another area**: what "Reply to a sample ticket" says and does (area 10), and changing your name or number later (area 7).
 - **Dropped, TC-77-04**: an account from before onboarding going through it once. Nobody can make one now, and `onboarding.test.ts` checks it.
 - **Not seen in the app**: the French flag through a real VPN (TC-322), a real phone, VoiceOver, Safari and Firefox.
+
+Area 4 (written on 31 Dec 2026 from the code and the tests, on the batch of that day at 80ee74e):
+
+- **Likely bug (#368), TC-405, TC-418**: after a refused "Continue" or "Sign in", the cursor stays on the button. The rule
+  (`product.md`, "Forms and errors") says it goes to the first bad field.
+- **Likely bug (#368), TC-406, TC-419**: the messages on both sign-in pages stay until the button is pressed again. The rule says they "clear when
+  fixed" (`product.md`, D103).
+- **Likely bug (#368), TC-414, TC-416**: with the email empty, "Enter your email and password" and the red outline are on the password.
+- **Likely bug (#368), TC-459**: a screen reader may not read out a wrong password by itself, as the message isn't a live region and the cursor may not move.
+- **Automated (#359)**: 48 rows have a browser test, and 11 are by hand only. The 6 rows above get theirs with the fix: until then they are
+  only in the sheet, not in the area's file.
+- **Questions for the owner**: the main site's button says "Continue", which `DESIGN.md` says never to use (TC-407); an empty subdomain gets "There's no helpdesk
+  at this address" (TC-402); something that isn't an email address gets "Email or password is wrong" (TC-422); `/sign-in` shows the form to
+  someone who is signed in (TC-432).
+- **Moves to another area**: where the login is stored (TC-215-03, area 24), and the "Signed out: subdomain changed" line (area 12). The
+  12 hours idle (TC-13-02, TC-13-03, TC-43-04) are not by hand: `idle-sign-out.test.ts` and `sign-in-audit.test.ts` check them.
+- **Not seen in the app**: every row. The wording is from the code, and the browser tests check it for the 48 rows they cover.
 
 Area 5:
 
