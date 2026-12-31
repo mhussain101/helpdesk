@@ -1225,7 +1225,7 @@ test("an owner sees who is asking beside a ticket, and their other tickets", { t
   await expect(customerButton).toBeHidden();
 });
 
-test("Change customer asks for an email, then a new customer's name, and changes nothing when left", { tag: ["@TC-839", "@TC-840", "@TC-841", "@TC-842", "@TC-843", "@TC-844"] }, async ({ page }) => {
+test("Change customer asks for an email, then a new customer's name, and changes nothing when left", { tag: ["@TC-839", "@TC-840", "@TC-841", "@TC-842", "@TC-843", "@TC-844", "@TC-845"] }, async ({ page }) => {
   const { pane, lines, change, customerEmail, customerName } = await startSamsTickets(page, ["Where is my order?", "Change my address"]);
   const keep = pane.getByLabel("Keep Sam Lee copied in as a CC");
   const samIsBack = async () => {
@@ -1252,6 +1252,9 @@ test("Change customer asks for an email, then a new customer's name, and changes
   await change.click();
   await expectFieldMessage(customerEmail, "Enter a valid email address");
   await expect(customerEmail).toBeFocused();
+  // The message goes with the first letter typed.
+  await customerEmail.pressSequentially("a");
+  await expectNoMessage(customerEmail, "Enter a valid email address");
 
   // Cancel and Escape change nothing, and what was typed is gone the next time.
   const escape = () => page.keyboard.press("Escape");
@@ -1288,6 +1291,12 @@ test("Change customer asks for an email, then a new customer's name, and changes
   await expect(customerName).toBeFocused();
   await expect(customerName).toHaveValue(longCustomerName);
   await expect(customerEmail).toHaveValue("alex@example.com");
+  await customerName.fill("");
+  await expectNoMessage(customerName, "Use 100 characters or fewer");
+  await change.click();
+  await expectFieldMessage(customerName, "Enter the customer's name");
+  await customerName.pressSequentially("A");
+  await expectNoMessage(customerName, "Enter the customer's name");
 
   // None of it was saved, on the ticket or among the customers.
   await page.reload();
