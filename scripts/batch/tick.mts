@@ -20,6 +20,8 @@ export type Context = {
 };
 
 const LABELS: Record<Risk, string> = { high: "risk: high", low: "risk: low" };
+/** On a closed batch: the owner looks for it to know which batch to merge. */
+const CLOSED = "batch-closed";
 /** "2026-12-29-2", from "batch/2026-12-29-2". */
 const nameOf = (batch: Pull) => batch.head.slice("batch/".length);
 const mends = (pull: Pull) => pull.automatic && (pull.head.startsWith(FIX) || pull.head.startsWith(REVERT));
@@ -64,6 +66,11 @@ async function runBatch(context: Context, batch: Pull): Promise<void> {
     const missed = (await github.openPulls()).filter((pull) => pull.base === batch.head && !mends(pull));
     const those = missed.length > 0 ? `\n\nThese miss it, and move to the next one:\n${missed.map((p) => `- [PR ${p.number}](${p.url}): ${p.title}`).join("\n")}` : "";
     await once(context, batch, "closed", `This batch is closed, as ${because}. The full suite is running.${those}`);
+  }
+  // Apart from the closing itself, so that a batch closed by hand, or by a run that stopped halfway (30 Dec 2026), gets it too.
+  // Not worth stopping the suite for: the next run tries again.
+  if (!batch.labels.includes(CLOSED)) {
+    await github.setLabels(batch.number, [CLOSED], []).catch((error) => log(`Couldn't label ${batch.title}: ${error}`));
   }
   await runSuite(context, batch, merged);
 }
