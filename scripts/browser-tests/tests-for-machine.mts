@@ -1,4 +1,4 @@
-// node scripts/browser-tests/pick.mts <machine>/<machines> <file> [--grep pattern]
+// node scripts/browser-tests/tests-for-machine.mts <machine>/<machines> <file> [--grep pattern]
 // Writes the Playwright tests this CI machine runs to <file>, for `playwright test --test-list <file>`. Empty if it has none.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -8,7 +8,7 @@ import { listedTests, share } from "./split.mts";
 const [, machine, machines] = process.argv[2]?.match(/^(\d+)\/(\d+)$/)?.map(Number) ?? [];
 const file = process.argv[3];
 if (!machine || machine > machines || !file) {
-  console.error("Say which machine of how many, and the file to write, e.g. node scripts/browser-tests/pick.mts 3/12 tests.txt");
+  console.error("Say which machine of how many, and the file to write, e.g. node scripts/browser-tests/tests-for-machine.mts 3/12 tests.txt");
   process.exit(1);
 }
 const root = path.join(import.meta.dirname, "../..");

@@ -12,9 +12,11 @@ On 31 Dec 2026, when the tests had doubled in two days, the owner chose more mac
 - **The browser tests are split by test**, one at a time on each machine. Two at once on one machine would share an app and
   its databases, which some tests count.
 - **They are shared out by how long each takes**, not by number (`scripts/browser-tests/`), so that the machines finish together.
-  On 31 Dec 2026 a full suite was 167 tests: the busiest of 8 machines ran tests for 7 minutes and the least busy for 4, as six tests wait
+  In the full suite measured on 31 Dec 2026 (167 tests) the busiest of 8 machines ran tests for 7 minutes and the least busy for 4, as six tests wait
   out real one-minute limits. The times are in `e2e/times.json`. A test that isn't in it counts as an average one, so a new
   test needs nothing. Every machine works out the same shares and takes its own, and fails if Playwright doesn't find each of its tests.
+- **The browser's fonts and libraries are downloaded with a limit**: a try stops after 90 seconds, twice at most, and the next carries on from what
+  it got. On 31 Dec 2026 one machine of 12 took 8 minutes over what takes the others 15 seconds, and `checks` waits for the slowest.
 - **Test databases start as copies.** The migrations run once, before the unit tests. Each test's databases start as copies of
   the result, and the app's migrator then finds nothing left to do. A test with migrations of its own starts from an empty one.
 - **`main` doesn't repeat a batch's suite.** When a batch's full suite passes, `checks` notes the exact files it passed on

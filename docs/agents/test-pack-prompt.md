@@ -437,7 +437,7 @@ Area 12 (seen in the app on 31 Dec 2026, on a build of the batch of 30 December,
 
 **When they run.** Nothing to add: CI (`.github/workflows/ci.yml`) already runs the full suite on every batch before it merges
 to `main`. On the push to `main` it runs it again, unless it passed on exactly the same files. Vercel releases nothing until it
-passes. A ticket's PR runs only the Playwright tests it adds or changes. On 30 Dec 2026 there were 88 tests on 8 machines, taking 2 to 4 minutes each.
+passes. A ticket's PR runs only the Playwright tests it adds or changes. How many machines, and how the tests are shared out: ADR 0011.
 
 **First, once: one PR that lets old and new cases live side by side.** Today `scripts/test-scripts/` accepts only
 `TC-<issue>-<nn>`, in one file per issue. Make it accept an area's file too (`docs/test-scripts/area-<nn>-<slug>.md`, IDs such as
