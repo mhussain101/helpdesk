@@ -89,6 +89,8 @@ export function Composer({
     event.preventDefault();
     if (sending.current) return;
     sending.current = true;
+    // Else a file that then fails to upload would send the cursor back to the menu.
+    setStatusError(undefined);
     startSaving(async () => {
       try {
         // With no text it is refused whatever its files, so that needn't wait for them.

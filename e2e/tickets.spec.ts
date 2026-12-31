@@ -726,7 +726,8 @@ test("a reply that would set New, from a tab opened before the ticket left it, i
 
   // Not sent: why is under the menu, which has the cursor and no longer offers New.
   await second.send.click();
-  await expectFieldRefused(second.setTo, "This ticket is no longer New. Check the status and send again.");
+  await expectFieldMessage(second.setTo, "This ticket is no longer New. Check the status and send again.");
+  await expect(second.setTo).toBeFocused();
   await expect(second.setTo.locator("option")).toHaveText(["Open", "Pending", "On-hold", "Solved"]);
   await expect(second.title).toHaveText("Two tabs");
   await expect(second.status.locator("option:checked")).toHaveText("Open");
