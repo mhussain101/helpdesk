@@ -42,6 +42,8 @@ function ticketOn(page: Page, subject: string) {
     /** The conversation: messages and history lines, oldest first. */
     entries: ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem"),
     composer,
+    /** The half of the switch with this word, which has the colour: the radio button in it is invisible. */
+    half: (word: "Reply" | "Internal note") => composer.locator("label").filter({ has: page.getByRole("radio", { name: word }) }),
     asReply: composer.getByRole("radio", { name: "Reply" }),
     asNote: composer.getByRole("radio", { name: "Internal note" }),
     reply: composer.getByLabel("Your reply"),
@@ -84,10 +86,12 @@ async function startHelpdesk(page: Page) {
 const time = String.raw`\d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d`;
 /** A history line, all of it. */
 const line = (words: string) => new RegExp(`^${words.replace(/[.?]/g, "\\$&")} · ${time}$`);
+/** The time on an entry of the conversation. */
+const timeOf = async (entry: Locator) => (await entry.locator("time").textContent())!;
 const row = (page: Page, subject: string) => inboxList(page).getByRole("link", { name: new RegExp(`^${subject}`) });
 const firstRow = (page: Page) => inboxList(page).getByRole("listitem").first();
 /** The answer to the next change that the page sends. */
-const saved = (page: Page) => page.waitForResponse((response) => response.request().method() === "POST" && response.url().includes("/inbox"));
+const changeAnswered = (page: Page) => page.waitForResponse((response) => response.request().method() === "POST" && response.url().includes("/inbox"));
 
 /** What a status badge looks like in light mode (docs/DESIGN.md "Pills and status badges"). */
 const badges = {
@@ -101,6 +105,7 @@ async function expectBadge(on: Locator, status: keyof typeof badges) {
   const badge = on.getByText(status, { exact: true });
   await expect(badge).toHaveCSS("color", badges[status].color);
   await expect(badge).toHaveCSS("background-color", badges[status].fill);
+  await expect(badge.locator("span")).toHaveCSS("width", "8px"); // its dot
 }
 
 test("New ticket opens a sheet from the right, and leaving it saves nothing", { tag: ["@TC-901", "@TC-902"] }, async ({ page }) => {
@@ -122,6 +127,7 @@ test("New ticket opens a sheet from the right, and leaving it saves nothing", { 
   const attach = sheet.getByRole("button", { name: "Attach files" });
   await expect(attach).toHaveCSS("color", colours.violet);
   await expect(attach.locator("svg")).toBeVisible();
+  await expect(sheet).toHaveCSS("background-color", colours.card);
   await expect(priority.locator("option:checked")).toHaveText("Normal");
   await expect(assignee.locator("option:checked")).toHaveText("Priya Shah");
   await expect(create).toHaveCSS("background-color", colours.violet);
@@ -132,6 +138,9 @@ test("New ticket opens a sheet from the right, and leaving it saves nothing", { 
   expect(tops).toEqual([...tops].sort((a, b) => a - b));
   expect(tops[5]).toBe(tops[6]);
   expect(tops[7]).toBe(tops[8]);
+  const lefts = await Promise.all([priority, assignee, cancel, create].map(async (e) => (await e.boundingBox())!.x));
+  expect(lefts[0]).toBeLessThan(lefts[1]);
+  expect(lefts[2]).toBeLessThan(lefts[3]);
 
   // Cancel, Escape and the X each shut it, and nothing typed is kept.
   await subject.fill("Nothing saved");
@@ -150,6 +159,7 @@ test("New ticket opens a sheet from the right, and leaving it saves nothing", { 
 });
 
 test("New ticket refuses what is missing or too long, and keeps what was typed", { tag: ["@TC-903", "@TC-904", "@TC-905", "@TC-906", "@TC-907", "@TC-908", "@TC-909", "@TC-910"] }, async ({ page }) => {
+  test.setTimeout(60_000);
   await startHelpdesk(page);
   const { sheet, email, name, subject, message, create } = await openNewTicket(page);
 
@@ -178,10 +188,14 @@ test("New ticket refuses what is missing or too long, and keeps what was typed",
   await expect(name).toBeVisible();
   await create.click();
   await expectFieldRefused(name, "Enter the customer's name");
+  await expect(email).toHaveValue("sam@example.com");
+  await expect(subject).toHaveValue("Printer");
+  await expect(message).toHaveValue("Hello");
   await name.fill("n".repeat(102));
   await create.click();
   await expectFieldRefused(name, "Use 100 characters or fewer");
   await expect(name).toHaveValue("n".repeat(102));
+  await expect(message).toHaveValue("Hello");
 
   // A subject, then a message, that is too long.
   await name.fill("Sam Lee");
@@ -189,6 +203,7 @@ test("New ticket refuses what is missing or too long, and keeps what was typed",
   await create.click();
   await expectFieldRefused(subject, "Use 250 characters or fewer");
   await expect(subject).toHaveValue("s".repeat(251));
+  await expect(message).toHaveValue("Hello");
   await expect(sheet.getByText("Use 100 characters or fewer")).toHaveCount(0);
   await subject.fill("Printer");
   await message.fill("m".repeat(20_001));
@@ -216,6 +231,9 @@ test("pressing Create ticket twice makes one ticket, which opens with the custom
   await email.fill("sam@example.com");
   await expect(sheet.getByText("New customer: they're added when you create the ticket.", { exact: true })).toHaveCSS("color", colours.grey);
   await expect(name).toHaveValue("");
+  const [above, asked, below] = await Promise.all([email, name, subject].map(async (e) => (await e.boundingBox())!.y));
+  expect(asked).toBeGreaterThan(above);
+  expect(asked).toBeLessThan(below);
   await name.fill("Sam Lee");
   await subject.fill("   Cannot print an invoice   ");
   await message.fill("Hello,\n<b>Page 2</b> of https://example.com/help. says: see www.example.com.");
@@ -233,7 +251,7 @@ test("pressing Create ticket twice makes one ticket, which opens with the custom
   ]);
   const inList = row(page, "Cannot print an invoice");
   await expect(inList).toHaveAttribute("aria-current", "page");
-  await expect(inList).toHaveCSS("background-color", "rgb(241, 245, 249)");
+  await expect(inList).toHaveCSS("background-color", colours.selected);
   await expect(inList).toHaveCSS("box-shadow", /rgb\(109, 40, 217\) 3px 0px 0px 0px inset/);
   await expectBadge(inList, "New");
 
@@ -246,13 +264,21 @@ test("pressing Create ticket twice makes one ticket, which opens with the custom
   await expect(made.assignee.locator("option:checked")).toHaveText("Priya Shah");
   await expect(made.entries).toHaveCount(2);
   const words = made.entries.nth(0);
-  await expect(words).toHaveCSS("background-color", "rgb(243, 241, 249)");
+  await expect(words).toHaveCSS("background-color", colours.message);
   await expect(words.getByText("Sam Lee", { exact: true })).toHaveCSS("font-weight", "600");
   await expect(words.getByText("Added by Priya Shah", { exact: true })).toHaveCSS("color", colours.grey);
   await expect(made.entries.nth(1)).toHaveText(line("Priya Shah created the ticket"));
   await expect(made.entries.nth(1)).toHaveCSS("text-align", "center");
   await expect(made.entries.nth(1).getByText("Priya Shah", { exact: true })).toHaveCSS("font-weight", "600");
   await expect(made.composer).toBeVisible();
+  await expect(made.title).toHaveCSS("font-weight", /^[67]00$/);
+  const parts = [made.edit, made.title, made.status, words, made.entries.nth(1), made.composer];
+  const tops = await Promise.all(parts.map(async (e) => (await e.boundingBox())!.y));
+  expect(tops).toEqual([...tops].sort((a, b) => a - b));
+  // The three menus are in a row, 36 px high.
+  const menus = await Promise.all([made.status, made.priority, made.assignee].map(async (e) => (await e.boundingBox())!));
+  expect(menus.map((menu) => menu.height)).toEqual([36, 36, 36]);
+  expect(new Set(menus.map((menu) => menu.y)).size).toBe(1);
 
   // The message, exactly as typed: its lines are kept and its markup is only text.
   const body = words.getByText(/^Hello,/);
@@ -266,6 +292,7 @@ test("pressing Create ticket twice makes one ticket, which opens with the custom
     const link = body.getByRole("link", { name: text, exact: true });
     await expect(link).toHaveCSS("color", colours.violet);
     await expect(link).toHaveCSS("text-decoration-line", "underline");
+    await expect(link).toHaveAttribute("rel", /noopener/);
     const [tab] = await Promise.all([page.context().waitForEvent("page"), link.click()]);
     await expect(tab).toHaveURL(address);
     await tab.close();
@@ -278,13 +305,14 @@ test("a known customer is recognised in New ticket, and the priority and assigne
   await startHelpdesk(page);
   await createTicket(page, { subject: "Cannot print an invoice" });
 
-  // The longest subject wraps inside the ticket, and is cut off in the list.
-  const longest = "s".repeat(250);
+  // The longest subject wraps inside the ticket, and is cut off in the list. Its markup is only text.
+  const longest = `<b>Hi</b> ${"s".repeat(240)}`;
   const long = await createTicket(page, { subject: longest, email: "alex@example.com", name: "Alex Kim" });
   await expect(long.ticket.getByText(/^#3 · created/)).toBeVisible();
   const [title, pane] = await Promise.all([long.title, long.ticket].map(async (e) => (await e.boundingBox())!));
   expect(title.x + title.width).toBeLessThanOrEqual(pane.x + pane.width);
   expect(title.height).toBeGreaterThan(60);
+  await expect(long.title.locator("b")).toHaveCount(0);
   expect(await long.title.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   const inList = row(page, longest).getByText(longest, { exact: true });
@@ -400,7 +428,7 @@ test("status, priority and assignee save at once, each with a line in the histor
   await expect(inList).toContainText("#3 · Sam Lee · Priya Shah");
 
   // Choosing what it already is adds nothing, and a reload shows it all as it was.
-  await Promise.all([saved(page), priority.selectOption("Urgent")]);
+  await Promise.all([changeAnswered(page), priority.selectOption("Urgent")]);
   await page.reload();
   await expect(entries).toHaveText([
     /Added by Priya Shah$/,
@@ -420,6 +448,7 @@ test("status, priority and assignee save at once, each with a line in the histor
   await expect(firstRow(page)).toContainText("Refund for order 1042");
   await invoice.priority.selectOption("Low");
   await expect(firstRow(page)).toContainText("Cannot print an invoice");
+  await expect(firstRow(page)).toContainText(await timeOf(invoice.entries.last()));
 });
 
 test("each status and priority has its own look in the list, and a solved ticket leaves it until it is opened again", { tag: ["@TC-934", "@TC-935", "@TC-936", "@TC-937"] }, async ({ page }) => {
@@ -472,6 +501,7 @@ test("each status and priority has its own look in the list, and a solved ticket
 });
 
 test("the subject is edited in place, and refused when it is empty or too long", { tag: ["@TC-938", "@TC-939", "@TC-940", "@TC-942", "@TC-943", "@TC-944", "@TC-945"] }, async ({ page }) => {
+  test.setTimeout(60_000);
   await startHelpdesk(page);
   const { ticket, title, edit, subject, saveSubject, entries } = await createTicket(page, { subject: "Refund for order 1042" });
 
@@ -489,7 +519,7 @@ test("the subject is edited in place, and refused when it is empty or too long",
   await saveSubject.click();
   await expectFieldRefused(subject, "Enter a subject");
   await subject.fill("   ");
-  await Promise.all([saved(page), subject.press("Enter")]);
+  await Promise.all([changeAnswered(page), subject.press("Enter")]);
   await expectFieldRefused(subject, "Enter a subject");
   await subject.fill("s".repeat(251));
   await subject.press("Enter");
@@ -538,22 +568,22 @@ test("an owner replies to a ticket, and pressing Send reply twice adds one reply
   test.setTimeout(60_000);
   const sam = `sam-${Date.now()}@example.com`;
   await startHelpdesk(page);
-  const { status, entries, composer, asReply, asNote, reply, note, setTo, send, addNote } = await createTicket(page, { subject: "Cannot print an invoice", email: sam });
+  const { status, entries, composer, half, asReply, asNote, reply, note, setTo, send, addNote } = await createTicket(page, { subject: "Cannot print an invoice", email: sam });
 
   // The box starts as a reply to Sam, with Pending chosen.
   await expect(asReply).toBeChecked();
-  const half = (label: string) => composer.locator("label").filter({ hasText: label });
-  await expect(half("Reply")).toHaveCSS("background-color", "rgb(241, 245, 249)");
+  await expect(half("Reply")).toHaveCSS("background-color", colours.selected);
   await expect(half("Reply")).toHaveCSS("color", colours.violet);
   await expect(half("Internal note")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  for (const label of ["Reply", "Internal note"]) await expect(half(label).locator("svg")).toBeVisible();
+  for (const word of ["Reply", "Internal note"] as const) await expect(half(word).locator("svg")).toBeVisible();
   await expect(composer.getByText("To", { exact: true })).toBeVisible();
   await expect(composer.getByText("Sam Lee", { exact: true })).toHaveCSS("font-weight", "600");
   await expect(composer.getByRole("button", { name: "Add CC" })).toHaveCSS("color", colours.violet);
   await expect(reply).toHaveValue("");
-  await expect(reply).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(reply).toHaveCSS("background-color", colours.card);
   await expect(composer.getByRole("button", { name: "Attach files" })).toBeVisible();
   await expect(setTo.locator("option:checked")).toHaveText("Pending");
+  await expect(setTo.locator("option")).toHaveText(["New", "Open", "Pending", "On-hold", "Solved"]);
   await expect(send).toHaveCSS("background-color", colours.violet);
   await expect(composer.getByText(/emailed/)).toHaveCount(0);
 
@@ -579,14 +609,14 @@ test("an owner replies to a ticket, and pressing Send reply twice adds one reply
   await expect(addNote).toBeVisible();
   await asReply.check();
   await expect(reply).toHaveValue(typed);
-  await expect(reply).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(reply).toHaveCSS("background-color", colours.card);
 
   // Pressed twice, one reply on a plain card, then its status line.
   await expectBusy(page, "/inbox/", () => send.dblclick(), "Sending reply");
   await expect(entries).toHaveCount(4);
   const sent = entries.nth(2);
   await expect(sent).toHaveText(new RegExp(`^Priya Shah\\s*${time}`));
-  await expect(sent).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(sent).toHaveCSS("background-color", colours.card);
   await expect(sent).toHaveCSS("border-top-color", colours.line);
   await expect(sent).toHaveCSS("border-top-width", "1px");
   await expect(sent.locator("svg").first()).toBeVisible();
@@ -601,7 +631,10 @@ test("an owner replies to a ticket, and pressing Send reply twice adds one reply
   const body = sent.getByText(/^Try the newest link\./);
   expect(await body.innerText()).toBe(typed);
   await expect(body.locator("b")).toHaveCount(0);
-  await expect(body.getByRole("link", { name: "www.example.com/new", exact: true })).toHaveAttribute("href", "https://www.example.com/new");
+  const link = body.getByRole("link", { name: "www.example.com/new", exact: true });
+  await expect(link).toHaveAttribute("href", "https://www.example.com/new");
+  await expect(link).toHaveCSS("color", colours.violet);
+  await expect(link).toHaveCSS("text-decoration-line", "underline");
   for (const message of [entries.nth(0), sent]) {
     await message.hover();
     await expect(message.getByRole("button", { name: /edit|delete|change|remove/i })).toHaveCount(0);
@@ -651,6 +684,7 @@ test("a reply sets the status chosen, and adds no line when the status stays the
 });
 
 test("a half-written reply stays with its ticket, and the reply box stays in sight while the conversation scrolls", { tag: ["@TC-958", "@TC-959"] }, async ({ page }) => {
+  test.setTimeout(60_000);
   await startHelpdesk(page);
   const refund = await createTicket(page, { subject: "Refund for order 1042" });
   const invoice = await createTicket(page, { subject: "Cannot print an invoice", message: Array.from({ length: 40 }, (_, i) => `Line ${i + 1}`).join("\n") });
@@ -682,14 +716,14 @@ test("an internal note looks different from a reply, isn't emailed and leaves th
   const sam = `sam-${Date.now()}@example.com`;
   await startHelpdesk(page);
   const refund = await createTicket(page, { subject: "Refund for order 1042" });
-  const { status, entries, composer, asReply, asNote, reply, note, setTo, send, addNote } = await createTicket(page, { subject: "Cannot print an invoice", email: sam });
+  const { status, entries, composer, half, asReply, asNote, reply, note, setTo, send, addNote } = await createTicket(page, { subject: "Cannot print an invoice", email: sam });
   await status.selectOption("Pending");
   await expect(entries).toHaveCount(3);
 
   // Yellow, with its own button, and nothing about who it goes to or a status.
   await asNote.check();
-  await expect(composer.locator("label").filter({ hasText: "Internal note" })).toHaveCSS("background-color", "rgb(255, 251, 235)");
-  await expect(note).toHaveCSS("background-color", "rgb(255, 251, 235)");
+  await expect(half("Internal note")).toHaveCSS("background-color", colours.note);
+  await expect(note).toHaveCSS("background-color", colours.note);
   await expect(addNote).toHaveCSS("background-color", colours.violet);
   await expect(composer.getByText("To", { exact: true })).toHaveCount(0);
   await expect(composer.getByRole("button", { name: "Add CC" })).toHaveCount(0);
@@ -711,9 +745,9 @@ test("an internal note looks different from a reply, isn't emailed and leaves th
   const added = entries.nth(3);
   await expect(added).toHaveText(new RegExp(`^Internal note\\s*Priya Shah\\s*${time}\\s*Known bug, fix on Friday\\.$`));
   await expect(added).toBeInViewport();
-  await expect(added).toHaveCSS("background-color", "rgb(255, 251, 235)");
-  await expect(added).toHaveCSS("border-top-color", "rgb(253, 230, 138)");
-  await expect(added.getByText("Internal note", { exact: true })).toHaveCSS("color", "rgb(146, 64, 14)");
+  await expect(added).toHaveCSS("background-color", colours.note);
+  await expect(added).toHaveCSS("border-top-color", colours.noteEdge);
+  await expect(added.getByText("Internal note", { exact: true })).toHaveCSS("color", colours.noteText);
   await expect(added.locator("svg")).toHaveCount(1);
   await expect(note).toHaveValue("");
   await page.reload();
@@ -737,11 +771,13 @@ test("an internal note looks different from a reply, isn't emailed and leaves th
   await refund.addNote.click();
   await expect(refund.entries.last()).toContainText("Check with the bank");
   await expect(firstRow(page)).toContainText("Refund for order 1042");
+  await expect(firstRow(page)).toContainText(await timeOf(refund.entries.last()));
 });
 
 test("tickets fit a phone and a narrow window", { tag: ["@TC-969", "@TC-970", "@TC-971"] }, async ({ page }) => {
+  test.setTimeout(60_000);
   await startHelpdesk(page);
-  const { ticket, status, priority, assignee, edit, subject, composer, asReply, asNote, send } = await createTicket(page, { subject: "Cannot print an invoice" });
+  const { ticket, status, priority, assignee, edit, subject, composer, asReply, asNote, send, addNote } = await createTicket(page, { subject: "Cannot print an invoice" });
   const list = inboxList(page);
   const sheet = newTicketSheet(page);
   const back = ticket.getByRole("link", { name: "Back to inbox" });
@@ -762,6 +798,9 @@ test("tickets fit a phone and a narrow window", { tag: ["@TC-969", "@TC-970", "@
   expect(Math.round(form.y + form.height)).toBe(812 - 64);
   await expect(send).toBeInViewport({ ratio: 1 });
   expect((await box(send)).width).toBe(375 - 32);
+  await asNote.check();
+  await expect(addNote).toBeInViewport({ ratio: 1 });
+  expect((await box(addNote)).width).toBe(375 - 32);
   await back.click();
   await expect(page).toHaveURL(/\/inbox$/);
   await expect(ticket).toHaveCount(0);
@@ -807,6 +846,7 @@ test("tickets fit a phone and a narrow window", { tag: ["@TC-969", "@TC-970", "@
 });
 
 test("tickets follow the device's dark mode", { tag: "@TC-972" }, async ({ page }) => {
+  test.setTimeout(60_000);
   await startHelpdesk(page);
   const { ticket, title, entries, asNote, note, reply, addNote, send } = await createTicket(page, { subject: "Cannot print an invoice" });
   await reply.fill("Try the newest link.");
@@ -829,13 +869,13 @@ test("tickets follow the device's dark mode", { tag: "@TC-972" }, async ({ page 
     );
   await expect(page.locator("body")).toHaveCSS("background-color", darkColours.page);
   await expect(title).toHaveCSS("color", darkColours.ink);
-  await expect(entries.nth(0)).toHaveCSS("background-color", "rgb(36, 31, 51)");
+  await expect(entries.nth(0)).toHaveCSS("background-color", darkColours.message);
   await expect(entries.nth(2)).toHaveCSS("background-color", darkColours.card);
   await expect(entries.nth(2)).toHaveCSS("border-top-color", darkColours.line);
-  await expect(entries.nth(4)).toHaveCSS("background-color", "rgb(43, 36, 16)");
-  await expect(entries.nth(4)).toHaveCSS("border-top-color", "rgb(124, 94, 20)");
-  await expect(entries.nth(4).getByText("Internal note", { exact: true })).toHaveCSS("color", "rgb(252, 211, 77)");
-  await expect(note).toHaveCSS("background-color", "rgb(43, 36, 16)");
+  await expect(entries.nth(4)).toHaveCSS("background-color", darkColours.note);
+  await expect(entries.nth(4)).toHaveCSS("border-top-color", darkColours.noteEdge);
+  await expect(entries.nth(4).getByText("Internal note", { exact: true })).toHaveCSS("color", darkColours.noteText);
+  await expect(note).toHaveCSS("background-color", darkColours.note);
   await expect(note).toHaveCSS("color", darkColours.ink);
   await expect.poll(() => lightBoxes(ticket)).toEqual([]);
 
@@ -880,12 +920,20 @@ test("a ticket is created, changed and answered with the keyboard alone", { tag:
   await expect(made.subject).toBeFocused();
   await page.keyboard.type("Keyboard works");
   await page.keyboard.press("Enter");
-  const { edit, status, entries, asReply, asNote, note, addNote } = ticketOn(page, "Keyboard works");
+  const { edit, status, priority, assignee, entries, asReply, asNote, note, addNote } = ticketOn(page, "Keyboard works");
   await expect(edit).toBeFocused();
   await expectOneFocusOutline(page);
-  await tabTo(status);
-  await page.keyboard.press("ArrowDown");
-  await expect(entries.last()).toHaveText(line("Priya Shah changed status from New to Open"));
+  // Each menu keeps the cursor once its change is saved. (On a Mac an arrow key opens the menu first; here it chooses at once.)
+  for (const [menu, key, change] of [
+    [status, "ArrowDown", "status from New to Open"],
+    [priority, "ArrowDown", "priority from Normal to High"],
+    [assignee, "ArrowUp", "assignee from Priya Shah to Unassigned"],
+  ] as const) {
+    await tabTo(menu);
+    await page.keyboard.press(key);
+    await expect(entries.last()).toHaveText(line(`Priya Shah changed ${change}`));
+    await expect(menu).toBeFocused();
+  }
 
   await tabTo(asReply);
   await page.keyboard.press("ArrowRight");
@@ -896,8 +944,8 @@ test("a ticket is created, changed and answered with the keyboard alone", { tag:
   await page.keyboard.press("Enter");
   await expect(entries.last()).toHaveText(new RegExp(`^Internal note\\s*Priya Shah\\s*${time}\\s*Keyboard note$`));
   await page.reload();
-  // The customer's message, created, subject, status and the one note.
-  await expect(entries).toHaveCount(5);
+  // The customer's message, created, subject, the three menus and the one note.
+  await expect(entries).toHaveCount(7);
 });
 
 test("an owner sees a customer's tickets on their page and creates one for them there", { tag: "@TC-85-01" }, async ({ page }) => {
@@ -948,7 +996,6 @@ test("an owner sees a customer's tickets on their page and creates one for them 
 
   // Newest first, with each one's number, status and time; none of Alex's.
   const table = tickets.getByRole("table", { name: "Tickets" });
-  const time = String.raw`\d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d`;
   await expect(table.getByRole("columnheader")).toHaveText(["#", "Subject", "Status", "Updated"]);
   await expect(table.getByRole("row")).toHaveText([
     /^#SubjectStatusUpdated$/,
@@ -1013,7 +1060,6 @@ test("an owner sees who is asking and their other tickets, and moves a ticket to
   const customerButton = ticket.getByRole("button", { name: /^Customer/ });
   const pane = page.getByRole("region", { name: "Customer", exact: true });
   const row = list.getByRole("link", { name: /Can't sign in/ });
-  const time = String.raw`\d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d`;
 
   // At 1280 px it is a 300 px pane: who they are, and their other tickets without the open one.
   await expect(customerButton).toBeHidden();

@@ -66,6 +66,14 @@ export const colours = {
   green: "rgb(22, 101, 52)",
   fieldEdge: "rgb(139, 132, 163)",
   line: "rgb(228, 225, 238)",
+  card: "rgb(255, 255, 255)",
+  /** A chosen row, and the chosen half of a switch. */
+  selected: "rgb(241, 245, 249)",
+  /** What a customer wrote. */
+  message: "rgb(243, 241, 249)",
+  note: "rgb(255, 251, 235)",
+  noteEdge: "rgb(253, 230, 138)",
+  noteText: "rgb(146, 64, 14)",
   /** A filled button that is busy or can't be pressed yet, in dark mode too. */
   busy: "rgb(107, 114, 128)",
 };
@@ -78,6 +86,10 @@ export const darkColours = {
   ink: "rgb(238, 235, 245)",
   grey: "rgb(171, 164, 194)",
   violetText: "rgb(196, 181, 253)",
+  message: "rgb(36, 31, 51)",
+  note: "rgb(43, 36, 16)",
+  noteEdge: "rgb(124, 94, 20)",
+  noteText: "rgb(252, 211, 77)",
 };
 
 /** A random IP address, so hardly ever one that another test has used (in the 198.18.0.0/15 benchmarking range): the app reads it from x-forwarded-for locally. */

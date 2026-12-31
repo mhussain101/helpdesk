@@ -141,7 +141,9 @@ test("choosing another status while a held message is open leaves it and shows t
   const inbox = page.getByRole("region", { name: "Inbox", exact: true });
   const statusButton = inbox.getByRole("button", { name: /^Status: / });
   const title = page.getByRole("heading", { level: 1 });
-  await openHere(page, "/inbox?status=held");
+  await openHere(page, "/inbox");
+  await statusButton.click();
+  await page.getByRole("menu", { name: "Status" }).getByRole("menuitemradio", { name: "Held", exact: true }).click();
   await inbox.getByRole("link", { name: /Where is my parcel/ }).click();
   await expect(title).toHaveText("Where is my parcel");
   await expect(statusButton).toHaveText("Status: Held");

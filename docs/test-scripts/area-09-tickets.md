@@ -223,6 +223,7 @@ Expected: On screen, from top to bottom:
 - the customer's message in a light violet-grey box: "Sam Lee" in bold with the date and time, the message, and "Added by Priya Shah" in small grey letters
 - a small centred line: "Priya Shah created the ticket", with the date and time. The name is in bold
 - at the bottom: the reply box
+Beside the ticket, on the right: "Customer", with Sam Lee. (In a narrower window there is a "Customer" button instead.) Area 8 tests it.
 
 ## TC-915 — The customer's words show exactly as typed
 Type: Playwright
@@ -253,11 +254,11 @@ Step 1: https://example.com/help opens in a new tab. (That page may say it doesn
 Step 2: https://www.example.com opens in a new tab.
 Stays the same: the ticket is still open in this tab.
 
-## TC-917 — The longest subject fits
+## TC-917 — The longest subject fits, and shows as typed
 Type: Playwright
 Playwright: a known customer is recognised in New ticket, and the priority and assignee chosen show in the list
 
-Preconditions: In your spare Google Sheet, type =REPT("s",250) in a cell and copy that cell
+Preconditions: In your spare Google Sheet, type ="<b>Hi</b> "&REPT("s",240) in a cell and copy that cell
 
 Steps:
 1. Click "New ticket" and type you+alex in "Customer email"
@@ -266,6 +267,7 @@ Steps:
 4. Click "Create ticket"
 
 Expected: On screen: ticket #3 opens. Its subject runs over several lines and stays inside the ticket. In the list, its subject is cut off with "…" on one line.
+In both places, it starts with "<b>Hi</b>", just like that.
 Not there: anything that sticks out, or a bar to scroll sideways.
 
 ## TC-918 — A known customer is recognised, whatever the capitals
@@ -638,12 +640,14 @@ Preconditions: "Cannot print an invoice" is open
 
 Steps:
 1. Look at the bottom of the ticket
+2. Open "Then set status to", then close it
 
 Expected: On screen, from top to bottom:
 - a switch with two halves: "Reply", with an arrow, chosen (violet letters on light grey), and "Internal note", with a lock
 - "To", then "Sam Lee" in bold, and "Add CC" in violet
 - an empty white box
 - "Attach files" with a paperclip on the left. On the right: "Then set status to", with a menu on Pending, and "Send reply", violet
+Step 2, on screen: New, Open, Pending, On-hold and Solved.
 Not there: a line that says the reply won't be emailed.
 
 ## TC-947 — An empty reply is refused
@@ -905,7 +909,7 @@ Preconditions: Signed in at qa-tickets
 
 Steps:
 1. In a private window, go to https://qa-tickets.chatnow.help/contact
-2. Fill in Tom, Baker, you+tom, the subject Where is my parcel and the message It was due on Monday.
+2. Type Tom in "First name", Baker in "Surname", you+tom in "Email", Where is my parcel in "Subject" and It was due on Monday. in "Message"
 3. Tick "I'm not a robot" and click "Send request". Don't open the link in the email
 4. In your normal window, click "Status: All" above the list and choose Held
 5. Click "Where is my parcel"
@@ -986,14 +990,16 @@ Steps:
 2. Type you+sam, and with Tab and typing fill in the subject Keyboard only and the message Hello
 3. Press Tab until you are on "Create ticket", and press Enter
 4. With Tab, go to "Edit", press Enter, type Keyboard works and press Enter
-5. With Tab, go to "Status", and choose Open with the arrow keys
-6. With Tab, go to "Reply", press the right arrow key, go to the box with Tab, type Keyboard note, go to "Add note" with Tab and press Enter
+5. With Tab, go to "Status", open it with Space (on Windows, Alt + down arrow), go to Open with the arrow keys and press Enter
+6. Do the same for "Priority", with High, and for "Assignee", with Unassigned
+7. With Tab, go to "Reply", press the right arrow key, go to the box with Tab, type Keyboard note, go to "Add note" with Tab and press Enter
 
 Expected: On screen, all the time: what you are on has a violet ring.
 Step 3: the ticket "Keyboard only" opens.
 Step 4: the subject says "Keyboard works", and the ring is back on "Edit".
-Step 5: the conversation has "Priya Shah changed status from New to Open".
-Step 6: the switch moves to "Internal note", and one note is added.
+Step 5: the conversation has "Priya Shah changed status from New to Open", and the ring is still on "Status".
+Step 6: the conversation has a line for each of the two changes, and the ring stays on the menu you just used.
+Step 7: the switch moves to "Internal note", and one note is added.
 
 ## TC-974 — Tickets work on a real iPhone and a real Android phone
 Type: Manual only
@@ -1003,18 +1009,18 @@ Preconditions: On each phone, sign in at https://qa-tickets.chatnow.help/sign-in
 
 Steps:
 1. Tap "New ticket", and tap each field in turn
-2. Create a ticket for you+sam with the subject From my phone and a message of two lines
+2. Create a ticket for you+sam with the subject From my phone and a message of two lines, the second one www.example.com. Tap that address once the ticket is open, then come back
 3. Change "Status", "Priority" and "Assignee"
 4. Tap "Edit", change the subject and tap "Save subject"
-5. Tap the reply box and type a few lines. With the keyboard up, scroll the conversation
+5. Tap the reply box and type a few lines. With the keyboard up, scroll the conversation, then tap "Internal note" and "Reply"
 6. Tap "Send reply"
 7. Tap "Back to inbox"
 
 Expected: Step 1, on screen: "Customer email" brings up the keyboard with @. The page doesn't zoom in on any field.
-Step 2, on screen: the ticket fills the screen, and the message keeps its two lines.
+Step 2, on screen: the ticket fills the screen, and the message keeps its two lines. www.example.com opens in a new tab.
 Step 3, on screen: the phone's own list of choices opens. Each choice adds a line to the conversation.
 Step 4, on screen: the page doesn't zoom in, and the new subject shows.
-Step 5, on screen: the switch, the box and "Send reply" sit just above the keyboard, and the conversation moves behind them.
+Step 5, on screen: the switch, the box and "Send reply" sit just above the keyboard, and the conversation moves behind them. Your text stays when you switch.
 Step 6, on screen: one reply is added. When the keyboard closes, there is no empty gap at the bottom.
 Step 7, on screen: the ticket is first in the list.
 Not there: anything cut off, or the page moving sideways.
