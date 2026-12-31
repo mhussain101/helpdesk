@@ -428,11 +428,11 @@ Area 12 (seen in the app on 31 Dec 2026, on a build of the batch of 30 December,
 
 Area 13 (seen in the app on 31 Dec 2026, on the batch of that day at 84c4755):
 
-- **Likely bug, TC-1318 (#414)**: "Tick the box to show you're not a robot" stays once the box is ticked, until "Send request" is pressed again. The rule says
+- **Fixed in #414, TC-1318**: "Tick the box to show you're not a robot" stayed once the box was ticked, until "Send request" was pressed again. The rule says
   messages "clear when fixed" (`product.md`, D103).
 - **Fixed while this was written (#398)**: a message stayed while its field was changed (TC-1316, TC-1362), and after a refused "Save number" the cursor stayed on
   the button (TC-1360). All three have a browser test.
-- **Automated (#406)**: 66 rows have a browser test, 11 are by hand only, and 1 waits for #414. TC-1350's test sends from another internet address
+- **Automated (#406, #414)**: 67 rows have a browser test, and 11 are by hand only. TC-1350's test sends from another internet address
   instead of waiting a minute, as `requests.test.ts` checks the minute.
 - **Not by hand**: email being down (TC-144-04), the link after 7 days, the 200 emails a day, and what only a bot does (a hidden field, a made-up tick).
 - **Moves to another area**: files on the form (area 18), the Held list and suspended customers (area 16), the business's own page (area 12, done).

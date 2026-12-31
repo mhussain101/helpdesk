@@ -6,7 +6,7 @@ import { readCapturedEmails } from "../src/lib/captured-emails";
 import { EMAIL_DIR } from "../src/lib/mailer";
 import {
   addCustomer, anotherOwner, colours, customersList, darkColours, expectBusy, expectCountryShown, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectNoMessage,
-  expectOneFocusOutline, expectPageSays, expectWhiteCard, freshIp, linkFor, linkIn, otherBrowser, sampleSubject, shown, signIn, signOutFromInbox, signUp, site, tabTo, verify,
+  expectOneFocusOutline, expectPageSays, expectWhiteCard, freshIp, holdBack, linkFor, linkIn, otherBrowser, sampleSubject, shown, signIn, signOutFromInbox, signUp, site, tabTo, verify,
 } from "./helpers";
 
 // The business's page: area 12 of the test pack, docs/test-scripts/area-12-….md. Its form is area 13's, further down.
@@ -891,6 +891,18 @@ test("the web form turns away bots and floods, and keeps what was typed", { tag:
   await box.check();
   await expect(notTicked).toHaveCount(0);
   await expect(box).not.toHaveAttribute("aria-invalid");
+  await expect(box).toBeChecked();
+
+  // Also when it is ticked while the send is on its way, as Cloudflare's box can tick itself at any moment.
+  await box.uncheck();
+  await expect(notTicked).toBeVisible();
+  const letGo = await holdBack(visitor, "/contact");
+  await send.click();
+  await expect(visitor.getByRole("button", { name: "Sending request" })).toBeVisible();
+  await box.check();
+  await letGo();
+  await expect(send).toBeVisible();
+  await expect(notTicked).toHaveCount(0);
   await expect(box).toBeChecked();
 
   // The page's own check bypassed: a made-up token is refused by the server. Opened again first, so that the message is a new one.
