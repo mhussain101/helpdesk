@@ -250,7 +250,7 @@ areas written so far have between 34 and 96 rows each.
 | 14 | Emails out: replies, limits, delivery marks, staff emails | #142 #143 #151 #153 #154 #250 | 75 |
 | 15 | Emails in: new tickets and replies (**written, automated**) | #148 #149 | 25 |
 | 16 | Held list, suspending and spam (**written, automated**) | #147 #150 #185 #186 #187 | 67 |
-| 17 | CCs | #192 #193 #194 | 33 |
+| 17 | CCs (**written, automated**) | #192 #193 #194 | 33 |
 | 18 | Files | #195 to #201 | 83 |
 | 19 | Ask for details | #202 | 18 |
 | 20 | Support addresses and Google's code | #203 #204 | 24 |
@@ -470,6 +470,20 @@ Area 16 (seen in the app on 31 Dec 2026, on the batch of 31 December at 84c4755)
 - **Not seen in the app**: a real out-of-office reply or failure notice, a message a day or more old, the 21st email in an hour, "1 held message … is
   now a ticket", a message that its sender confirmed or another window deleted meanwhile, another helpdesk's address, being asked to sign in, all of which but the first two have a browser test; a
   preview, a real phone, VoiceOver, Safari and Firefox.
+
+Area 17 (seen in the app on 31 Dec 2026, on a build of the batch of that day at 84c4755):
+
+- **Bug, TC-1756 (#418)**: when a second address of the same reply fails, the open ticket doesn't show it until a reload: no toast, and the
+  mark stays as it was. The rules (`ccs.md`; `DESIGN.md`, "Emailing a reply") say the mark and a toast tell you, without a reload.
+- **Bug, TC-1763 (#419)**: a CC with no name who was taken off and added again never gets the name that a later email gives. The rule
+  (`ccs.md`) says such a name fills an empty one.
+- **Automated (#409)**: 83 rows have a browser test, in `e2e/ccs.spec.ts`, 4 are by hand only, and 2 wait for the bugs above, in the sheet only.
+- **Questions for the owner** (no rule says): an address typed in "CC's email" but not added yet is left out of a reply that is sent, without a
+  word; and it is gone after a look at "Internal note" and back.
+- **Moves to another area**: the files of a reply with CCs (area 18), support addresses as the helpdesk's own (area 20), the day's emails
+  used up entirely (area 14), and suspending itself (area 16). No old case is dropped.
+- **Not seen in the app**: the staff emails about a CC (TC-1754, TC-1774) and a CC taken off in two windows (TC-1727), which have a browser
+  test; "Reply all" and conversations in real mailboxes, a preview with Amazon, a real phone, VoiceOver, Safari and Firefox.
 
 ## 11. Done means
 
