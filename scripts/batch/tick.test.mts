@@ -17,7 +17,7 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
   const dispatched: string[] = [];
   const gitCalls: string[] = [];
   const running = new Set<string>();
-  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true };
+  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true };
   let count = 0;
 
   function add(pull: Partial<State> & { head: string; base: string }): State {
@@ -55,6 +55,7 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
     },
     labelledByPerson: async (number) => at(number).raised ?? false,
     async setLabels(number, more, less) {
+      if (!world.labels) throw new Error("GitHub answered 502");
       at(number).labels = [...at(number).labels.filter((l) => !less.includes(l)), ...more];
     },
     async assign(number, login) {
@@ -229,6 +230,18 @@ describe("closing", () => {
     const w = setUp();
     const batch = w.openBatch({ draft: false });
     await w.tick();
+    await w.tick();
+    expect(batch.labels).toEqual(["batch-closed"]);
+  });
+
+  it("starts the suite when GitHub refuses the label, which the next run puts on", async () => {
+    const w = setUp();
+    const batch = w.openBatch({ draft: false });
+    w.world.labels = false;
+    await w.tick();
+    expect(w.dispatched).toEqual(["ci.yml batch/2026-12-29"]);
+    expect(batch.labels).toEqual([]);
+    w.world.labels = true;
     await w.tick();
     expect(batch.labels).toEqual(["batch-closed"]);
   });

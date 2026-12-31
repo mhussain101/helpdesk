@@ -68,7 +68,10 @@ async function runBatch(context: Context, batch: Pull): Promise<void> {
     await once(context, batch, "closed", `This batch is closed, as ${because}. The full suite is running.${those}`);
   }
   // Apart from the closing itself, so that a batch closed by hand, or by a run that stopped halfway (30 Dec 2026), gets it too.
-  if (!batch.labels.includes(CLOSED)) await github.setLabels(batch.number, [CLOSED], []);
+  // Not worth stopping the suite for: the next run tries again.
+  if (!batch.labels.includes(CLOSED)) {
+    await github.setLabels(batch.number, [CLOSED], []).catch((error) => log(`Couldn't label ${batch.title}: ${error}`));
+  }
   await runSuite(context, batch, merged);
 }
 
