@@ -4,7 +4,7 @@ Release: R3 · Requirements: REQ-1501 to REQ-1508
 An email to a workspace's own address becomes a ticket from its sender, who gets one receipt. A customer's answer joins the ticket it belongs to and opens it again. Anyone
 else's becomes a ticket of their own, which leads to the first.
 The same rows are in the owner's test sheet, in the tab "Run – 15 Emails in", with the setup they start from: the helpdesks QA Emails and QA Second on a preview, where
-`/test-email` stands in for the mail service, and QA Mail on the live site. One row is only in the sheet, as it fails today: TC-1550 (#412).
+`/test-email` stands in for the mail service, and QA Mail on the live site.
 
 Integration tests check what nobody can see or make by hand. `src/features/receiving/receiving.test.ts`: the same email twice at the same moment, an email with only a formatted version, the 200 automatic
 emails a day (past it the ticket is made with no receipt), the exact limits of 100 and 100,000 characters, a ticket gone for good, and a reply to an earlier email or to the receipt.
@@ -19,7 +19,7 @@ Held email is in `area-16-held-suspending-and-spam.md`, and files on an email in
 - REQ-1504 (TC-1531, TC-1532, TC-1533, TC-1534, TC-1535, TC-1536): As a customer, I want my answer to reach the right ticket whatever my email app does with the subject so that I don't have to explain myself again.
 - REQ-1505 (TC-1537, TC-1538, TC-1539, TC-1540): As a support agent, I want to see only what is new in an answer so that I don't have to read the same words again.
 - REQ-1506 (TC-1541, TC-1542, TC-1543, TC-1544, TC-1545, TC-1546, TC-1547): As a customer, I want my conversation to stay mine so that nobody else can write in it or read it.
-- REQ-1507 (TC-1548, TC-1549): As a support agent, I want emails to be easy to read in any window so that I can help from anywhere.
+- REQ-1507 (TC-1548, TC-1549, TC-1550): As a support agent, I want emails to be easy to read in any window so that I can help from anywhere.
 - REQ-1508 (TC-1551, TC-1552, TC-1553, TC-1554, TC-1555, TC-1556, TC-1557, TC-1558, TC-1559, TC-1560, TC-1561): As a customer, I want to write from the email app I already use so that asking for help is as easy as writing to a friend.
 
 ## TC-1501 — An email to your helpdesk's address becomes a ticket in the inbox
@@ -934,6 +934,27 @@ Steps:
 
 Expected: Step 1, on screen: a dark page with light letters. The customer's message is on a slightly lighter violet-grey, and #2 in the last line is light violet.
 Step 1, not there: a white box, or letters you can hardly read.
+
+## TC-1550 — A long name with no spaces fits
+Type: Playwright
+Playwright: a customer's name of 100 letters with no space fits the window, and so do the ticket's buttons
+
+Preconditions: TC-1549 done. Window 1 is about 1024 px wide
+
+Steps:
+1. In Window 2, click "Start a new email" and fill in:
+From: copy this: NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN <you+long>
+To: the address of QA Emails
+Subject: Long word as a name
+Message: Hello there
+Then click "Send"
+2. In Window 1, reload the inbox and open "Long word as a name"
+3. Do step 2 again on a phone, or in a window about 320 px wide
+
+Expected: Step 1, message: "Ticket #25 made in QA Emails. Its receipt is being sent."
+Step 2, on screen: the name goes on to more lines. "Edit", "Mark as spam", "Delete", "Customer", "Add CC" and "Send reply" are all inside the window.
+Step 3, on screen: the same, but the button with the customer's name is cut with ….
+Step 3, not there: a bar to scroll the conversation sideways.
 
 ## TC-1551 — A real email is a ticket within seconds
 Type: Manual only
