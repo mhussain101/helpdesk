@@ -460,6 +460,8 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
 - **New ticket**, **New customer** and **Your details** open a 480 px side sheet from the right over a `scrim`;
   full screen on phones. Title (20 px bold) and a Close button at the top, the form, then the primary button and
   Cancel at the bottom. Escape and Close shut it; nothing is saved.
+- A click on the dimmed page beside **Your details** does nothing: it stays open, so a stray click never loses what was
+  typed (owner, 31 Dec 2026, #361).
 - **New ticket**: Customer email (a known one shows "Known customer: **Priya Shah**" in `success` under it; a new
   one shows "New customer: they're added when you create the ticket." and a required Customer name
   field; empty: "Enter the customer's name"), Subject,
