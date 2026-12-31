@@ -108,7 +108,7 @@ export function ContactForm({ subdomain, box }: { subdomain: string; box: BotChe
             <input name="topic" type="text" tabIndex={-1} autoComplete="off" data-1p-ignore data-lpignore="true" />
           </label>
         </div>
-        <BotCheckBox key={state.checks} box={box} error={e.botCheck} />
+        <BotCheckBox key={state.checks} box={box} refusal={e.botCheck} />
         <SubmitButton pending={pending} busyLabel="Sending request">
           Send request
         </SubmitButton>
