@@ -216,15 +216,17 @@ per workspace. Use a fresh `qa-` subdomain and a new `+` address for each sittin
    4. Export the sheet as a PDF, look at the tab, and read the numbers back.
    5. Report rows written, likely bugs, questions, and what you couldn't see.
    6. Mark the area **written** in the table below, add what you found to "Found so far", and open a small PR into the open batch
-      with that. A bug that already has an issue needs only its row and the issue's number.
+      with that. A bug that already has an issue needs only its row and the issue's number; if the issue doesn't name this
+      place, add it there.
 2. **The automated tests** (section 12): area by area, once an area's rows are written.
 3. **Proof that nothing was lost**, at the end: a table of every old case, screen and error message, and the new row for each.
 
 To press a form's button on the live site without creating anything, have the row use a value that is always refused, such as the
 subdomain `support` on sign-up. Say in the setup row which rows do create something.
 
-**When the owner says "file my failures"**: open one issue for each Fail, labelled `bug` and `needs-triage`, with the row's steps,
-expected result and their comment, in the shape `docs/agents/issue-tracker.md` gives, and on the board. Put its link in Bug. For each
+**When the owner says "file my failures"**: first search the whole app for each fault, as `docs/workflow.md`, "Maintain", says. Open one issue
+for each fault, however many rows and places it is in, labelled `bug` and `needs-triage`, with every place, the failing rows' steps,
+expected results and their comments, in the shape `docs/agents/issue-tracker.md` gives, and on the board. Put its link in Bug on each of those rows. For each
 Blocked row, say what blocked it and how to unblock it, and file an issue only if the app is the cause. List the UI Comments apart, grouped by screen, and ask which to file. After a fix, list the rows to test again.
 
 ### The areas

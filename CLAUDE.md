@@ -10,10 +10,11 @@ Built by one founder, shipped one vertical slice at a time.
 | For | Read |
 | --- | --- |
 | What to build next | GitHub Issues labelled `ready-for-agent`; order and scope: `docs/ROADMAP.md` |
+| Which skill comes next, planning a release, choosing a ticket to run beside others, filing a bug | `docs/workflow.md` |
 | Product rules (wording, limits, behaviour) | The file for your area, from the index `docs/requirements/baseline.md`. Never `archive/`: it holds replaced rules |
 | Building or changing a screen | `docs/DESIGN.md` |
 | Changing the database, sign-in, workspaces or files | `docs/agents/code-map.md` |
-| Risk labels, the review verdict, batches, merge commands | `docs/agents/batches.md` |
+| Risk labels, the review verdict, a PR with conflicts, batches, merge commands | `docs/agents/batches.md` |
 | Writing test scripts | `docs/test-scripts/README.md` |
 | The owner's manual test pack: write or automate an area, file their failures | `docs/agents/test-pack-prompt.md` |
 | Issues, labels, the board | `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md` |
@@ -56,9 +57,10 @@ Neon. Pages in `src/app` stay thin; a feature's logic, server actions and tests 
   asking. A ticket is done when its CI is green.
 - Do a ticket's setup yourself with the AWS and Vercel CLIs. Leave the owner only what those can't do, with steps.
   While any is left, label the PR `risk: high`.
-- After a ticket's PR is open, start the next unblocked one: at most 3 tickets a session, and none while 12 PRs wait for
-  the owner. Then say "Good point to start a new session", with a one-line prompt for it. Keep what a new session needs in
-  the repo and GitHub, never only in the chat.
+- One ticket a session. Once its PR is open, say "Good point to start a new session", with a one-line prompt for the next
+  ticket that can run beside the open ones (`docs/workflow.md`, "Build"), or say what to wait for; none while 12 PRs wait for
+  the owner. This session then only looks after its PR. Keep what a new session needs in the repo and GitHub, never only in the chat.
+- End every other stage of `docs/workflow.md` by naming the next one, with the exact command for the owner to paste.
 
 ## Commands
 
