@@ -12,6 +12,7 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
-Pull requests have two labels of their own, `risk: high` and `risk: low`, set by the "Batch" GitHub Action (`batches.md`).
+Pull requests have two labels of their own, `risk: high` and `risk: low`, set by the "Batch" GitHub Action (`batches.md`). It also puts
+`batch-closed` on a batch PR once the batch has closed.
 
 Edit the right-hand column to match whatever vocabulary you actually use.
