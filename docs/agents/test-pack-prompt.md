@@ -230,7 +230,7 @@ Blocked row, say what blocked it and how to unblock it, and file an issue only i
 ### The areas
 
 Each area starts with a setup row and is one or more sittings. "Old steps" is the size of the old scripts, not a target: the
-five written areas have 83, 44, 42, 64 and 37 rows.
+five written areas have 83, 44, 42, 65 and 37 rows.
 
 | Area | Name | Old scripts | Old steps |
 | --- | --- | --- | --- |
@@ -311,7 +311,8 @@ Area 4 (written on 31 Dec 2026 from the code and the tests, on the batch of that
 - **Likely bug (#368), TC-406, TC-419**: the messages on both sign-in pages stay until the button is pressed again. The rule says they "clear when
   fixed" (`product.md`, D103).
 - **Likely bug (#368), TC-414, TC-416**: with the email empty, "Enter your email and password" and the red outline are on the password.
-- **Automated (#359)**: 48 rows have a browser test, and 10 are by hand only. The 6 rows above get theirs with the fix: until then they are
+- **Likely bug (#368), TC-459**: a screen reader may not read out a wrong password by itself, as the message isn't a live region and the cursor may not move.
+- **Automated (#359)**: 48 rows have a browser test, and 11 are by hand only. The 6 rows above get theirs with the fix: until then they are
   only in the sheet, not in the area's file.
 - **Questions for the owner**: the main site's button says "Continue", which `DESIGN.md` says never to use (TC-407); an empty subdomain gets "There's no helpdesk
   at this address" (TC-402); something that isn't an email address gets "Email or password is wrong" (TC-422); `/sign-in` shows the form to

@@ -6,7 +6,7 @@ The same rows are in the owner's test sheet, in the tab "Run – 04 Signing in a
 are only there: the app doesn't do them yet, and they come here with their tests when #368 fixes it.
 
 Integration tests check what nobody can see or wait for by hand: 12 hours idle, with a fake clock (`src/features/auth/idle-sign-out.test.ts`, `sign-in-audit.test.ts`),
-the end of a lock and of the IP address's 15 minutes (`sign-in.test.ts`, `ip-limit.test.ts`), the one-time hand-over link after confirming (`handover.test.ts`), and
+the end of a lock and of the IP address's 15 minutes (`sign-in.test.ts`, `ip-limit.test.ts`, `region-databases.test.ts`), the one-time hand-over link after confirming (`handover.test.ts`), and
 the browsers' names (`browser-label.test.ts`).
 
 - REQ-401 (TC-401, TC-402, TC-403, TC-404, TC-407, TC-408, TC-409, TC-410, TC-411): As a staff member, I want to find my helpdesk's sign-in page so that I can get to my inbox.
@@ -17,7 +17,7 @@ the browsers' names (`browser-label.test.ts`).
 - REQ-406 (TC-447, TC-448, TC-449, TC-450, TC-451, TC-452, TC-453, TC-454): As someone with two businesses, I want one email to work at both helpdesks, apart from each other, so that one can't open or lock the other.
 - REQ-407 (TC-455, TC-456, TC-457, TC-458, TC-459): As a staff member, I want signing in to work on any device, also without a mouse or without seeing the screen, so that I can work wherever I am.
 - REQ-408 (TC-460, TC-461, TC-462): As the owner of a helpdesk, I want one place to be stopped after many failed sign-ins so that nobody can try passwords on all of us.
-- REQ-409 (TC-463, TC-464): As the owner, I want to test helpdesks on a preview, which has no subdomains, so that I can check a change before it is live.
+- REQ-409 (TC-463, TC-464, TC-465): As the owner, I want to test helpdesks on a preview, which has no subdomains, so that I can check a change before it is live.
 
 ## TC-401 — The main site's sign-in page looks right
 Type: Playwright
@@ -398,10 +398,10 @@ Step 2, on screen: your inbox opens at once, without asking for your password.
 Type: Playwright
 Playwright: five wrong passwords lock the account, even against the right password, until a password reset
 
-Preconditions: Window 2 is at https://qa-signin.chatnow.help/sign-in, signed out. Window 1 stays signed in
+Preconditions: Window 2, signed out. Window 1 stays signed in
 
 Steps:
-1. Type you+d1 and a wrong password, and click "Sign in". Do this 4 times in all
+1. In Window 2, go to https://qa-signin.chatnow.help/sign-in. Type you+d1 and a wrong password, and click "Sign in". Do this 4 times in all
 2. Type Password A and click "Sign in"
 3. Sign out
 
@@ -428,7 +428,7 @@ Goes away: the password you typed.
 Type: Playwright
 Playwright: five wrong passwords lock the account, even against the right password, until a password reset
 
-Preconditions: TC-434 done less than 15 minutes ago
+Preconditions: TC-434 done, and less than 15 minutes since its fifth wrong password
 
 Steps:
 1. Type Password A and click "Sign in"
@@ -442,7 +442,7 @@ Not there: your inbox.
 Type: Playwright
 Playwright: five wrong passwords lock the account, even against the right password, until a password reset
 
-Preconditions: TC-435 done less than 15 minutes ago
+Preconditions: TC-435 done, and less than 15 minutes since the fifth wrong password of TC-434
 
 Steps:
 1. In Window 1, reload the inbox
@@ -454,7 +454,7 @@ Not there: the "Sign in" page.
 Type: Playwright
 Playwright: five wrong passwords lock the account, even against the right password, until a password reset
 
-Preconditions: TC-436 done less than 15 minutes ago
+Preconditions: TC-436 done, and less than 15 minutes since the fifth wrong password of TC-434
 
 Steps:
 1. In Window 2, type a wrong password and click "Sign in"
@@ -774,7 +774,7 @@ Step 6, on screen: "Sign in", with empty fields.
 
 ## TC-459 — A blind person hears why they can't sign in
 Type: Manual only
-By hand because: only a screen reader shows what is read out.
+By hand because: only a screen reader shows what is read out. It may fail until issue 368 is fixed.
 
 Preconditions: A Mac with VoiceOver on (press Cmd + F5; the same keys turn it off). In Safari, signed out, at https://qa-signin.chatnow.help/sign-in
 
@@ -805,7 +805,7 @@ Stays the same: you are still on "Sign in", also with the right password.
 Type: Playwright
 Playwright: twenty failed sign-ins from one IP address refuse the next, but not other addresses
 
-Preconditions: TC-460 done less than 10 minutes ago. The phone uses mobile data
+Preconditions: TC-460 done, and less than 15 minutes since its first try. The phone uses mobile data
 
 Steps:
 1. On the phone, go to https://qa-signin.chatnow.help/sign-in
@@ -829,17 +829,17 @@ Expected: On screen: your inbox.
 Type: Manual only
 By hand because: only a preview does this.
 
-Preconditions: The preview's address, open in a new private window. On the preview, sign up for QA Preview (qa-preview, you+d2) and go through setup, then close that window and open a new private one
+Preconditions: A preview's address. In a private window, sign up there twice and go through setup each time: QA Preview One (qa-preview1, you+d2) and QA Preview Two (qa-preview2, you+d3), each with its own password. Then close that window and open a new private one
 
 Steps:
 1. Open the preview and click "Sign in"
-2. Type qa-preview and click "Continue"
+2. Type qa-preview1 and click "Continue"
 3. Sign in with you+d2 and its password
 4. Click your initials, then "Sign out"
 
 Expected: Step 1, on screen: "Sign in", with a "Subdomain" field that ends in ".chatnow.help".
 Step 2, on screen: "Email" and "Password". The address is still the preview's own.
-Step 3, on screen: the inbox of QA Preview.
+Step 3, on screen: the inbox of QA Preview One.
 Step 4, on screen: "Email" and "Password" again, not "Subdomain".
 
 ## TC-464 — "Use another subdomain" goes back to choosing one, and signs you out
@@ -851,10 +851,26 @@ Preconditions: TC-463 done. Sign in again as in its step 3
 Steps:
 1. Go to the preview's address with /sign-in after it
 2. Click "Use another subdomain", under "Forgot password?"
-3. Type qa-preview and click "Continue"
+3. Type qa-preview1 and click "Continue"
 4. Go to the preview's address with /inbox after it
 
 Expected: Step 2, on screen: "Sign in", with an empty "Subdomain" field.
 Step 3, on screen: "Email" and "Password".
 Step 4, on screen: "Email" and "Password" again. You are signed out.
 Only a preview has the link "Use another subdomain".
+
+## TC-465 — Each helpdesk on a preview lets in its own staff only
+Type: Manual only
+By hand because: only a preview does this.
+
+Preconditions: TC-464 done
+
+Steps:
+1. Go to the preview's address with /sign-in after it, and click "Use another subdomain"
+2. Type qa-preview2 and click "Continue"
+3. Sign in with you+d2 and its password (the owner of the other helpdesk)
+4. Sign in with you+d3 and its password
+
+Expected: Step 3, message: "Email or password is wrong"
+Where: just under "Password", in red, with a red circle and exclamation mark in front.
+Step 4, on screen: the inbox of QA Preview Two.

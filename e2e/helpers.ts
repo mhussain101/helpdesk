@@ -78,6 +78,7 @@ export const darkColours = {
   ink: "rgb(238, 235, 245)",
   grey: "rgb(171, 164, 194)",
   violetText: "rgb(196, 181, 253)",
+  fieldEdge: "rgb(119, 112, 143)",
 };
 
 /** A random IP address, so hardly ever one that another test has used (in the 198.18.0.0/15 benchmarking range): the app reads it from x-forwarded-for locally. */

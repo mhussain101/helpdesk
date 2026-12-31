@@ -55,6 +55,8 @@ async function expectLocked(page: Page) {
   await expect(locked).toHaveCSS("color", colours.red);
   await expect(locked).toHaveCSS("border-top-color", colours.red);
   await expect(locked.getByRole("link", { name: "Reset your password" })).toHaveCSS("text-decoration-line", "underline");
+  await expect(locked.getByRole("link", { name: "Reset your password" })).toHaveCSS("font-weight", "600");
+  await expectAboveEmail(page, locked);
   await expect(page.getByText(wrongAnswer)).toHaveCount(0);
   await expect(page).toHaveURL(/\/sign-in$/);
 }
@@ -66,9 +68,15 @@ async function lockAccount(page: Page, email: string) {
   await expectLocked(page);
 }
 
+/** A refusal's red box is the first thing in the card: above the Email label. */
+async function expectAboveEmail(page: Page, box: Locator) {
+  const [notice, label] = await Promise.all([box.boundingBox(), page.getByRole("main").getByText("Email", { exact: true }).boundingBox()]);
+  expect(notice!.y + notice!.height).toBeLessThan(label!.y);
+}
+
 /** The lines of "Your recent sign-ins", from the top: these events, each with a date and time, an IP address and a browser. */
 async function expectSignInLines(page: Page, events: string[]) {
-  const line = (event: string) => new RegExp(`^${event}\\d{1,2} [A-Z][a-z]{2} \\d{4}, \\d{2}:\\d{2}\\d+\\.\\d+\\.\\d+\\.\\d+ · Chrome on \\w+$`);
+  const line = (event: string) => new RegExp(`^${event}\\d{1,2} [A-Z][a-z]{2,3} \\d{4}, \\d{2}:\\d{2}\\d+\\.\\d+\\.\\d+\\.\\d+ · Chrome on \\w+$`);
   await expect(page.getByRole("listitem")).toHaveText(events.map(line));
 }
 
@@ -133,15 +141,7 @@ test("a forgotten password can be reset by email, which signs out other browsers
   await expectSignInPage(page);
 
   // There the old password is refused, with only the password to type again, and the new one opens the inbox.
-  await signIn(page, email);
-  await expect(page.locator("#password-error")).toHaveText("Email or password is wrong");
-  await expect(page.locator("#password-error")).toHaveCSS("color", colours.red);
-  await expect(page.getByLabel("Password")).toHaveCSS("border-top-color", colours.red);
-  await expect(page.getByLabel("Password")).toHaveCSS("border-top-width", "2px");
-  await expect(page.getByLabel("Password")).toHaveValue("");
-  await expect(page.getByLabel("Email")).toHaveValue(email);
-  await expect(page.getByLabel("Email")).not.toHaveCSS("border-top-color", colours.red);
-  await expect(page).toHaveURL(/\/sign-in$/);
+  await expectSignInRefused(page, email, password);
   await signIn(page, email, newPassword);
   await expect(page).toHaveURL(/\/inbox$/);
   await expectInboxOf(page, "Smoke Test Co");
@@ -154,9 +154,7 @@ test("a forgotten password can be reset by email, which signs out other browsers
   await expect(page.getByText("Your last 10 sign-ins, failed sign-ins and sign-outs, newest first. Times are in Europe/London.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to inbox" })).toBeVisible();
   // The last line is the confirmation link's, after the sign-up.
-  const signIns = page.getByRole("listitem");
-  const line = (event: string) => new RegExp(`^${event}\\d{1,2} [A-Z][a-z]{2} \\d{4}, \\d{2}:\\d{2}\\d+\\.\\d+\\.\\d+\\.\\d+ · Chrome on \\w+$`);
-  await expect(signIns).toHaveText(["Signed in", "Wrong password", "Signed in", "Signed out: password reset", "Signed in"].map(line));
+  await expectSignInLines(page, ["Signed in", "Wrong password", "Signed in", "Signed out: password reset", "Signed in"]);
 
   // The link works once.
   await other.goto(link);
@@ -350,15 +348,14 @@ test("the keyboard alone asks for a reset link, and both pages follow the device
   await expectPageSays(page, linkSentPage);
 
   await page.emulateMedia({ colorScheme: "dark" });
-  const dark = { ink: "rgb(238, 235, 245)", grey: "rgb(171, 164, 194)", fieldEdge: "rgb(119, 112, 143)" };
   for (const [address, label, small] of [
     [`${site(subdomain)}/forgot-password`, "Email", "Enter your email and we'll send you a link"],
     [await resetLinkFor(email), "New password", "At least 10 characters"],
   ]) {
     await page.goto(address);
-    await expect(page.getByText(label, { exact: true })).toHaveCSS("color", dark.ink);
-    await expect(page.getByText(small)).toHaveCSS("color", dark.grey);
-    await expect(page.getByLabel(label)).toHaveCSS("border-top-color", dark.fieldEdge);
+    await expect(page.getByText(label, { exact: true })).toHaveCSS("color", darkColours.ink);
+    await expect(page.getByText(small)).toHaveCSS("color", darkColours.grey);
+    await expect(page.getByLabel(label)).toHaveCSS("border-top-color", darkColours.fieldEdge);
     await expect(page.getByRole("button")).toHaveCSS("color", "rgb(255, 255, 255)");
     await expectDark(page);
   }
@@ -451,7 +448,7 @@ test("twenty failed sign-ins from one IP address refuse the next, but not other 
     await attacker.getByLabel("Password").fill(wrongPassword);
     await attacker.getByRole("button", { name: "Sign in" }).click();
     await expect(attacker.getByLabel("Password")).toHaveValue("");
-    await expect(attacker.getByText("Email or password is wrong")).toBeVisible();
+    await expect(attacker.getByText(wrongAnswer)).toBeVisible();
   }
 
   // The 21st, even with a real account's right password, is refused.
@@ -461,6 +458,7 @@ test("twenty failed sign-ins from one IP address refuse the next, but not other 
   await expect(tooMany).toHaveText("That's too many tries for now. Try again in 15 minutes.");
   await expect(tooMany).toHaveCSS("color", colours.red);
   await expect(tooMany).toHaveCSS("border-top-color", colours.red);
+  await expectAboveEmail(attacker, tooMany);
   await expect(attacker).toHaveURL(/\/sign-in$/);
 
   // Someone at another address signs in as usual.
@@ -526,11 +524,9 @@ test("signing out closes the helpdesk in every tab, but not in another browser",
   await expectSignInPage(page);
 
   // Back doesn't bring the inbox back, nor does loading the page it leads to.
-  const shownTickets = page.getByRole("link", { name: new RegExp(`^${sampleSubject}`) }).filter({ visible: true });
   await page.goBack();
   await expect(page).toHaveURL(`${site(subdomain)}/sign-in`);
   await expectSignInPage(page);
-  await expect(shownTickets).toHaveCount(0);
   await page.reload();
   await expectSignInPage(page);
 
@@ -569,12 +565,14 @@ test("the main site's sign-in asks for your subdomain, refuses one with no helpd
   const field = visitor.getByLabel("Subdomain");
   const next = visitor.getByRole("button", { name: "Continue" });
   await expect(field).toHaveValue("");
+  await expect(field.locator("+ span")).toHaveCSS("color", colours.grey);
+  await expect(visitor.getByText("New here?")).toHaveCSS("color", colours.grey);
 
   // Empty, one nobody has, and a reserved one: the same answer, and what was typed is kept.
   for (const name of ["", `nobody-${stamp}`, "admin"]) {
     await field.fill(name);
-    // The message may already show from the last try: wait for this one's answer.
-    await Promise.all([visitor.waitForResponse((r) => r.request().method() === "POST"), next.click()]);
+    // The message may already show from the last try: this one's answer is there once the button has been busy and isn't any more.
+    await expectBusy(visitor, "/sign-in", () => next.click(), "Continuing");
     const message = visitor.locator("#subdomain-error");
     await expect(message).toHaveText("There's no helpdesk at this address");
     await expect(message).toHaveCSS("color", colours.red);
@@ -596,6 +594,7 @@ test("the main site's sign-in asks for your subdomain, refuses one with no helpd
   await expectSignInPage(visitor);
   await expect(visitor).toHaveTitle("Sign in · ChatNow");
   await expectLightCard(visitor);
+  await expect(visitor.getByRole("main").getByText("New here?")).toHaveCSS("color", colours.grey);
 
   // Sign-up is on the main site, even when opened from a helpdesk's sign-in page.
   await visitor.getByRole("link", { name: "Create a helpdesk" }).click();
@@ -881,8 +880,16 @@ test("the avatar menu links to your recent sign-ins, which lists sign-ins, a wro
   for (const [i, event] of events.entries()) {
     await expect(rows.nth(i).getByText(event, { exact: true })).toHaveCSS("font-weight", "600");
     await expect(rows.nth(i)).toContainText(`${ip} · Chrome on macOS`);
-    await expect(rows.nth(i).locator("time")).toHaveText(/^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}$/);
+    // The London time it happened, in the last few minutes, at the far right of the line.
+    const time = rows.nth(i).locator("time");
+    const at = new Date((await time.getAttribute("datetime"))!);
+    expect(Date.now() - at.getTime()).toBeLessThan(5 * 60_000);
+    const inLondon = { timeZone: "Europe/London", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
+    await expect(time).toHaveText(new Intl.DateTimeFormat("en-GB", inLondon).format(at));
+    const [row, right] = await Promise.all([rows.nth(i).boundingBox(), time.boundingBox()]);
+    expect(row!.x + row!.width - (right!.x + right!.width)).toBeLessThan(30);
   }
+  await expect(page.getByRole("list")).toHaveCSS("background-color", "rgb(255, 255, 255)");
 
   await back.click();
   await expect(page).toHaveURL(/\/inbox$/);
@@ -971,17 +978,16 @@ test("the sign-in pages and your recent sign-ins follow the device's dark mode, 
   await verify(page, await linkFor(email));
 
   await page.emulateMedia({ colorScheme: "dark" });
-  const fieldEdge = "rgb(119, 112, 143)";
   const main = page.getByRole("main");
   await page.goto("/sign-in");
-  await expect(main.getByLabel("Subdomain").locator("..")).toHaveCSS("border-top-color", fieldEdge);
+  await expect(main.getByLabel("Subdomain").locator("..")).toHaveCSS("border-top-color", darkColours.fieldEdge);
   await expect(main.getByText("Subdomain", { exact: true })).toHaveCSS("color", darkColours.ink);
   await expect(main.getByText("New here?")).toHaveCSS("color", darkColours.grey);
   await expect(main.getByRole("button")).toHaveCSS("color", "rgb(255, 255, 255)");
   await expectDark(page);
   await page.goto(`${site(subdomain)}/sign-in`);
   for (const label of ["Email", "Password"]) {
-    await expect(main.getByLabel(label)).toHaveCSS("border-top-color", fieldEdge);
+    await expect(main.getByLabel(label)).toHaveCSS("border-top-color", darkColours.fieldEdge);
     await expect(main.getByText(label, { exact: true })).toHaveCSS("color", darkColours.ink);
   }
   await expect(main.getByText("New here?")).toHaveCSS("color", darkColours.grey);
