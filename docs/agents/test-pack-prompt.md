@@ -241,7 +241,7 @@ written areas have between 34 and 83 rows each.
 | 5 | Forgot password (**written, automated**) | #10 | 11 |
 | 6 | Forgot your subdomain (**written, automated** except 2 rows that wait for #374) | #79 | 20 |
 | 7 | App frame, avatar menu and Your details (**written, automated** except 4 rows that wait for #377) | #80 #81 | 25 |
-| 8 | Customers | #82 #83 #85 #88 | 53 |
+| 8 | Customers (**written, automated** except 5 rows that wait for #370 and #385) | #82 #83 #85 #88 | 53 |
 | 9 | Tickets: create, change, reply, note (**written, automated** except 4 rows that wait for #367) | #84 #86 #87 #311 | 50 |
 | 10 | Inbox, search and the sample ticket | #89 #90 #91 | 48 |
 | 11 | Deleting and restoring tickets | #92 #93 | 24 |
@@ -346,6 +346,24 @@ Area 7 (seen in the app on 31 Dec 2026, on `main` at 8303c5e):
 - **Moves to another area**: the emails that the switch turns on (area 14), what Settings does (area 12), the list of sign-ins (area 4).
 - **Not seen in the app**: two helpdesks with one email (TC-740, by its browser test only), the French flag through a real VPN (TC-750), a
   real phone, VoiceOver, Safari and Firefox.
+
+Area 8 (seen in the app on 31 Dec 2026, on the batch of that day at 80ee74e):
+
+- **Bug #370, TC-809, TC-822, TC-845**: the messages on New customer, on a customer's details and under Change customer's "Customer name"
+  stay until the button is pressed again. The rule says they "clear when fixed" (`product.md`, D103).
+- **Bug #370, TC-810**: after a refused "Add customer", the country chosen for the phone goes back to the one you are in. A customer's
+  details keep it.
+- **Bug #385, TC-863**: under 1280 px, what you open from the "Customer" panel (their page, another ticket) can't be clicked until Escape or a reload,
+  as the panel stays open behind it. Back shows the panel again.
+- **Automated (#369)**: 50 rows have a browser test, 8 are by hand only, and 5 wait for #370 and #385, in the sheet only.
+- **Questions for the owner** (no rule says): on a customer's page, saving with Enter moves the cursor to the top of the page; "Changes saved" stays while
+  new changes are typed; a customer's email has no maximum length; the open customer isn't scrolled into view in a long list.
+- **Moves to another area**: suspending (area 16), "Ask for details" (area 19), CCs and the ticked "Keep … copied in as a CC" (area 17), the
+  search box above the list (area 10), New ticket's own messages (area 9).
+- **Can't be seen by hand**: "No customers yet.", because every helpdesk starts with the sample customer, and a customer with no name, because
+  names are required now. No old case is dropped.
+- **Not seen in the app**: "Email address copied" and what is pasted, the mail app opening, another helpdesk's customer, a customer's page after
+  signing out, a VPN, a real phone, VoiceOver, Safari and Firefox.
 
 Area 9 (seen in the app on 31 Dec 2026, on `main` at 8303c5e):
 
