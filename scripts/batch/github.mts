@@ -35,7 +35,10 @@ export interface GitHub {
   files(number: number): Promise<ChangedFile[]>;
   /** Whether a person, not this automation, ever put this label on the PR. */
   labelledByPerson(number: number, label: string): Promise<boolean>;
+  /** On a PR or an issue. */
   setLabels(number: number, add: string[], remove: string[]): Promise<void>;
+  /** Every open issue, PRs left out. */
+  openIssues(): Promise<{ number: number; labels: string[] }[]>;
   assign(number: number, login: string): Promise<void>;
   /** The "checks" check on this commit. */
   checks(sha: string): Promise<Result>;
@@ -182,6 +185,10 @@ export function connect(options: { repo: string; token: string; api?: string; fe
       if (add.length > 0) await call("POST", `issues/${number}/labels`, { labels: add });
       for (const label of remove) await call("DELETE", `issues/${number}/labels/${encodeURIComponent(label)}`);
     },
+    openIssues: async () =>
+      (await all("issues?state=open"))
+        .filter((raw) => !raw.pull_request)
+        .map((raw) => ({ number: raw.number, labels: raw.labels.map((label: Json) => label.name) })),
     assign: async (number, login) => void (await call("POST", `issues/${number}/assignees`, { assignees: [login] })),
     async checks(sha) {
       const runs = (await all(`commits/${sha}/check-runs?check_name=checks&filter=all`, "check_runs"))

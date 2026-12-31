@@ -78,6 +78,11 @@ it("leaves PRs from forks out", async () => {
   expect((await github.batches()).map((p) => p.number)).toEqual([1]);
 });
 
+it("lists open issues without the PRs that GitHub counts among them", async () => {
+  const { github } = answering({ "GET issues": [{ number: 5, labels: [{ name: "bug" }] }, { number: 7, labels: [], pull_request: {} }] });
+  expect(await github.openIssues()).toEqual([{ number: 5, labels: ["bug"] }]);
+});
+
 it("counts a risk label as raised only when a person put it there", async () => {
   const raised = (login: string) =>
     answering({ "GET issues/7/events": [{ event: "labeled", label: { name: "risk: high" }, actor: { login } }] }).github.labelledByPerson(7, "risk: high");
