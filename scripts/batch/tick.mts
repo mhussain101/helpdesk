@@ -5,7 +5,7 @@
 import type { Git } from "./git.mts";
 import type { GitHub, Pull, Run } from "./github.mts";
 import { riskOf, type Risk } from "./risk.mts";
-import { AGAIN, batchBody, behind, casesIn, closesBecause, failuresIn, firstBody, FIX, mayMerge, type Merged, newDecisions, nextBatch, REVERT } from "./rules.mts";
+import { AGAIN, batchBody, behind, casesIn, closesBecause, failuresIn, firstBody, FIX, mayMerge, type Merged, newDecisions, nextBatch, REVERT, ticketsOf } from "./rules.mts";
 
 export type Context = {
   github: GitHub;
@@ -22,6 +22,9 @@ export type Context = {
 const LABELS: Record<Risk, string> = { high: "risk: high", low: "risk: low" };
 /** On a closed batch: the owner looks for it to know which batch to merge. */
 const CLOSED = "batch-closed";
+/** On a ticket's issue: free to build, and then merged into the open batch. */
+const READY = "ready-for-agent";
+const MERGED = "merged-into-batch";
 /** "2026-12-29-2", from "batch/2026-12-29-2". */
 const nameOf = (batch: Pull) => batch.head.slice("batch/".length);
 const mends = (pull: Pull) => pull.automatic && (pull.head.startsWith(FIX) || pull.head.startsWith(REVERT));
@@ -57,6 +60,8 @@ async function runBatch(context: Context, batch: Pull): Promise<void> {
   const { github, log } = context;
   const merged = await mergedInto(context, batch);
   await fillIn(context, batch, merged);
+  // Not worth stopping the batch for: the next run tries again.
+  await labelIssues(context, merged).catch((error) => log(`Couldn't read the issues to label: ${error}`));
 
   if (batch.draft) {
     const because = closesBecause(merged.tickets.map(({ pull }) => pull.mergedAt!), context.now);
@@ -194,6 +199,18 @@ async function fillIn({ github, log }: Context, batch: Pull, { tickets, takenOut
   const now = batchBody(body, tickets.map((t) => t.merged), takenOut.map((t) => t.merged), decisions);
   if (now === null) log("The batch PR's description was written by hand: left alone.");
   else if (now !== body.replace(/\r\n/g, "\n")) await github.edit(batch.number, { body: now });
+}
+
+/** Marks the issues of the batch's tickets as merged into it, and takes the mark off any other, such as a ticket taken out. */
+async function labelIssues({ github, log }: Context, { tickets }: InBatch): Promise<void> {
+  const merged = new Set(tickets.flatMap((t) => ticketsOf(t.merged)));
+  for (const { number, labels } of await github.openIssues()) {
+    const add = merged.has(number) ? [MERGED] : [];
+    const remove = merged.has(number) ? [READY] : [MERGED];
+    await github
+      .setLabels(number, add.filter((label) => !labels.includes(label)), remove.filter((label) => labels.includes(label)))
+      .catch((error) => log(`Couldn't label issue ${number}: ${error}`));
+  }
 }
 
 /** A closed batch: starts its full suite, says when it passed, and mends it when it failed. */

@@ -17,7 +17,9 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
   const dispatched: string[] = [];
   const gitCalls: string[] = [];
   const running = new Set<string>();
-  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true };
+  /** Open issues and their labels. */
+  const issues = new Map<number, string[]>();
+  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true, badIssue: 0 };
   let count = 0;
 
   function add(pull: Partial<State> & { head: string; base: string }): State {
@@ -55,13 +57,20 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
     },
     labelledByPerson: async (number) => at(number).raised ?? false,
     async setLabels(number, more, less) {
-      if (!world.labels) throw new Error("GitHub answered 502");
+      if (!world.labels || number === world.badIssue) throw new Error("GitHub answered 502");
+      const labels = issues.get(number);
+      if (labels) {
+        // As GitHub does for a label that isn't there.
+        if (less.some((l) => !labels.includes(l))) throw new Error("GitHub answered 404");
+        return void issues.set(number, [...labels.filter((l) => !less.includes(l)), ...more]);
+      }
       at(number).labels = [...at(number).labels.filter((l) => !less.includes(l)), ...more];
     },
     async assign(number, login) {
       if (!world.assigns) throw new Error("GitHub answered 502");
       at(number).assignee = login;
     },
+    openIssues: async () => [...issues].map(([number, labels]) => ({ number, labels: [...labels] })),
     checks: async (sha) => suites.get(sha)?.result ?? "none",
     verdict: async (sha) => pulls.find((p) => p.sha === sha)?.review ?? "none",
     setVerdict: async () => {},
@@ -108,7 +117,7 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
     return pull;
   }
   return {
-    world, pulls, suite, suites, dispatched, gitCalls, running, openBatch, ticket, mergeNow, add,
+    world, pulls, issues, suite, suites, dispatched, gitCalls, running, openBatch, ticket, mergeNow, add,
     tick: () => tick(context()),
     openFix: (batch: string) => openFix(context(), batch, "fix.patch", "It was the date."),
     said: (pull: State) => pull.talk.map((c) => c.body).join("\n---\n"),
@@ -197,6 +206,58 @@ describe("a ticket PR", () => {
     const second = w.ticket(11);
     await expect(w.tick()).rejects.toThrow("couldn't be looked at");
     expect(second.open).toBe(false);
+  });
+});
+
+describe("a ticket's own labels", () => {
+  it("say it is in the batch, and no longer ready for an agent, once its PR merged by itself or by the owner", async () => {
+    const w = setUp();
+    w.openBatch();
+    w.issues.set(110, ["bug", "ready-for-agent"]).set(111, ["ready-for-agent"]).set(112, ["needs-triage"]).set(113, ["ready-for-agent"]);
+    w.ticket(110);
+    w.mergeNow(w.ticket(111, { body: "Closes #111, closes #112", files: [{ path: "src/lib/auth.ts", patch: "+a" }] }));
+    w.ticket(113, { review: "none" });
+    await w.tick();
+    await w.tick();
+    expect(Object.fromEntries(w.issues)).toEqual({
+      110: ["bug", "merged-into-batch"], 111: ["merged-into-batch"], 112: ["needs-triage", "merged-into-batch"], 113: ["ready-for-agent"],
+    });
+  });
+
+  it("no longer say so once the ticket is taken out, or when the issue is open again after its batch", async () => {
+    const w = setUp();
+    const batch = w.openBatch({ draft: false });
+    w.issues.set(110, ["bug", "merged-into-batch"]).set(111, ["merged-into-batch"]).set(90, ["merged-into-batch"]);
+    const out = w.ticket(110);
+    w.mergeNow(out);
+    w.mergeNow(w.ticket(111));
+    w.mergeNow(w.add({ head: "batch-revert/2026-12-29", base: batch.head, automatic: true, body: `<!-- takes out PR ${out.number} -->` }));
+    await w.tick();
+    expect(Object.fromEntries(w.issues)).toEqual({ 110: ["bug"], 111: ["merged-into-batch"], 90: [] });
+  });
+
+  it("are put on the others when one issue's can't be", async () => {
+    const w = setUp();
+    w.openBatch();
+    w.issues.set(110, ["ready-for-agent"]).set(111, ["ready-for-agent"]);
+    w.world.badIssue = 110;
+    w.mergeNow(w.ticket(110));
+    w.mergeNow(w.ticket(111));
+    await w.tick();
+    expect(Object.fromEntries(w.issues)).toEqual({ 110: ["ready-for-agent"], 111: ["merged-into-batch"] });
+  });
+
+  it("don't hold the suite up when GitHub refuses them, and the next run puts them on", async () => {
+    const w = setUp();
+    w.openBatch({ draft: false });
+    w.issues.set(110, ["ready-for-agent"]);
+    w.mergeNow(w.ticket(110));
+    w.world.labels = false;
+    await w.tick();
+    expect(w.dispatched).toEqual(["ci.yml batch/2026-12-29"]);
+    w.world.labels = true;
+    await w.tick();
+    expect(w.issues.get(110)).toEqual(["merged-into-batch"]);
   });
 });
 
