@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { Field } from "@/components/fields";
 import { AuthCard, Notice, SubmitButton, TextLink } from "@/components/ui";
 import { subdomainReminderAction, type SubdomainReminderState } from "@/features/auth/actions";
@@ -8,6 +8,13 @@ import { subdomainReminderAction, type SubdomainReminderState } from "@/features
 /** One answer for every well-formed email, so the page never reveals who has an account (#79). */
 export function ReminderForm({ email }: { email: string }) {
   const [state, formAction, pending] = useActionState(subdomainReminderAction, { email } satisfies SubdomainReminderState);
+  /** The refusal whose email has been changed since: its message goes (docs/decisions.md 103). */
+  const [changedSince, setChangedSince] = useState<SubdomainReminderState>();
+
+  // Refused on submit: straight to the field (D61, D62).
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), [state]);
+
   return (
     <AuthCard title="Send reminder">
       {state.answered && (
@@ -24,8 +31,17 @@ export function ReminderForm({ email }: { email: string }) {
         Fill in your email below and we&apos;ll send you a quick reminder of the unique web address you chose when setting up
         your account.
       </p>
-      <form action={formAction} className="flex flex-col gap-4.5" noValidate>
-        <Field label="Work email" name="email" type="email" autoComplete="email" required defaultValue={state.email} error={state.error} />
+      <form ref={form} action={formAction} className="flex flex-col gap-4.5" noValidate>
+        <Field
+          label="Work email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          required
+          defaultValue={state.email}
+          onInput={() => setChangedSince(state)}
+          error={changedSince === state ? undefined : state.error}
+        />
         <SubmitButton pending={pending} busyLabel="Sending reminder">
           Remind me
         </SubmitButton>
