@@ -7,7 +7,7 @@ const runIp = `198.18.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.r
 
 export default defineConfig({
   testDir: "e2e",
-  // CI splits the suite by test, not by file, over several machines (--shard in ci.yml), so no file is too big for one.
+  // CI splits the suite by test, not by file, over several machines (scripts/browser-tests), so no file is too big for one.
   // Each machine runs one test at a time: they share one app, and some count every workspace database it has.
   fullyParallel: true,
   workers: 1,

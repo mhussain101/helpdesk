@@ -70,7 +70,7 @@ Anyone can open an issue, comment, or open a PR from their own copy (a fork).
 2. **Secret scanning and push protection stop**, with Pro too: GitHub doesn't offer them for a person's private repository. Run
    another secret scanner in CI instead.
 3. **CI minutes are limited.** They are free only while public. Look at Settings → Billing after the first week: the full suite uses
-   up to 12 machines at once, so cut the number if the allowance runs short (ADR 0011).
+   up to 18 machines at once, so cut the number if the allowance runs short (ADR 0011).
 4. **It doesn't take back what was public.** Forks stay public, and copies stay where they are. If a secret was ever in the code,
    replace it. Stars are lost.
 5. Look again at Vercel's Deployment Checks and at a test PR's `checks`: both should work as before.
