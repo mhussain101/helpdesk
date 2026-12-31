@@ -16,7 +16,7 @@ and database.
 - REQ-1204 (TC-1227, TC-1228, TC-1229, TC-1230, TC-1231, TC-1232): As an owner, I want Settings to work on any device so that I can change something wherever I am.
 - REQ-1205 (TC-1233, TC-1234, TC-1235, TC-1236, TC-1237, TC-1238, TC-1239, TC-1240, TC-1241, TC-1242, TC-1243, TC-1244, TC-1245, TC-1246, TC-1247, TC-1248, TC-1249): As a customer, I want the business to have a page of its own so that I know where to ask for help.
 - REQ-1206 (TC-1250, TC-1251, TC-1252, TC-1253, TC-1254, TC-1255, TC-1256, TC-1257, TC-1258, TC-1259, TC-1260, TC-1261, TC-1262, TC-1263, TC-1264, TC-1265, TC-1266): As an owner, I want to know if I can have a subdomain before I move so that I don't lose my address by mistake.
-- REQ-1207 (TC-1267, TC-1268, TC-1269, TC-1270, TC-1271, TC-1272): As an owner, I want "Change subdomain" to work on any device so that I can use it wherever I am.
+- REQ-1207 (TC-1267, TC-1268, TC-1269, TC-1270, TC-1271, TC-1272, TC-1297): As an owner, I want "Change subdomain" to work on any device so that I can use it wherever I am.
 - REQ-1208 (TC-1273, TC-1274, TC-1275, TC-1276, TC-1277, TC-1278, TC-1279, TC-1280, TC-1281, TC-1282, TC-1283, TC-1284, TC-1285, TC-1286, TC-1287, TC-1288, TC-1289): As an owner, I want to move my helpdesk to another subdomain so that its address fits my business, and nobody gets lost.
 - REQ-1209 (TC-1290, TC-1291, TC-1292, TC-1293): As an owner, I want wrong passwords to be stopped here too so that nobody at my computer can move my helpdesk.
 - REQ-1210 (TC-1294, TC-1295, TC-1296): As the owner of ChatNow, I want previews to work with one address for every helpdesk so that I can check a change before it is live.
@@ -1379,3 +1379,19 @@ Expected: Step 1, on screen: the page "Sign in", with "Your subdomain is now qa-
 Step 1, not there: a question for the subdomain.
 Step 2, on screen: "Contact QA One".
 Step 3, on screen: the inbox. The menu says qa-one-b.chatnow.help.
+
+## TC-1297 — "Change subdomain" left with Back is there again after Forward
+Type: Playwright
+Playwright: Change subdomain is as it was left after Back and Forward, over a dimmed page, and still shuts
+
+Preconditions: Settings is open. In its menu, click "Email", then "Workspace"
+
+Steps:
+1. Click "Change subdomain", and type half-typed as New subdomain
+2. Press the browser's Back button, and click in the field "Sender name"
+3. Press the browser's Forward button
+4. Click "Cancel"
+
+Expected: Step 2, on screen: the page "Email", without the card. The cursor is in "Sender name".
+Step 3, on screen: the page "Workspace" is dimmed, with "Change subdomain" over it. half-typed is still there.
+Step 4, on screen: the card is gone, and the button "Change subdomain" has a thick violet outline around it.

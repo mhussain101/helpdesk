@@ -366,7 +366,9 @@ Area 9 (seen in the app on 31 Dec 2026, on `main` at 8303c5e):
   rule says it "clears when fixed" (`product.md`, D103).
 - **Fixed in #367, TC-960**: a reply that would set New, sent from a tab opened before the ticket left New, broke the page and lost the
   text. The rule (`product.md`) says "nothing typed is lost". Now it isn't sent, says why under the menu and keeps the text (D113).
-- **Automated (#366, #367)**: 73 rows have a browser test, and 3 are by hand only.
+- **Fixed in #404, TC-977**: a side sheet left open with the browser's Back button was broken after Forward: the page wasn't dimmed, and lay
+  over the sheet. Every side sheet and dialog had it, so "Change subdomain" (area 12, TC-1297) too.
+- **Automated (#366, #367, #404)**: 74 rows have a browser test, and 3 are by hand only.
 - **Moves to another area**: times in the helpdesk's time zone (area 12), Change customer (area 8), the sample ticket (area 10), Delete (area 11),
   what an email to the customer looks like and its mark (area 14), spam (area 16), CCs (area 17), files (area 18).
 - **Not seen in the app**: a real phone, VoiceOver, Safari and Firefox, the email in a real inbox, and a second helpdesk (TC-923, TC-924), which
@@ -411,7 +413,7 @@ Area 12 (seen in the app on 31 Dec 2026, on a build of the batch of 30 December,
 - **Fixed in #376, TC-1210**: a refused workspace name's message stayed while the name was changed, until "Save changes" was pressed
   again. The rule says messages "clear when fixed" (`product.md`, D103).
 - **Fixed in #376, TC-1265**: "Enter your password" and "That password is wrong" in "Change subdomain" stayed in the same way.
-- **Automated (#362, #376)**: 87 rows have a browser test, and 9 are by hand only.
+- **Automated (#362, #376, #404)**: 88 rows have a browser test, and 9 are by hand only.
 - **Question**: a space after a new subdomain is refused as it is typed ("Use only lowercase letters, numbers and hyphens"), although
   the server would take the space off. Should the field ignore it, as a space around the workspace name is ignored?
 - **Question**: a workspace name that was refused and left comes back, with its message, when Settings is opened again with the cog, but

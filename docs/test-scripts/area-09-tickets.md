@@ -11,7 +11,7 @@ not at all; no change alters an earlier history line. `message-text.test.ts`: wh
 where a held message's address goes once it is a ticket or gone.
 
 - REQ-901 (TC-901, TC-902): As a helpdesk owner, I want a place to write down a request that reached me by phone or in person so that it isn't forgotten.
-- REQ-902 (TC-903, TC-904, TC-905, TC-906, TC-907, TC-908, TC-909, TC-910, TC-911): As a helpdesk owner, I want to be told what is missing or too long so that I can put it right without typing everything again.
+- REQ-902 (TC-903, TC-904, TC-905, TC-906, TC-907, TC-908, TC-909, TC-910, TC-911, TC-977): As a helpdesk owner, I want to be told what is missing or too long so that I can put it right without typing everything again.
 - REQ-903 (TC-912, TC-913, TC-914, TC-915, TC-916, TC-917, TC-918, TC-919, TC-920): As a helpdesk owner, I want to create a ticket for a new or a known customer so that every request has a number and someone looking after it.
 - REQ-904 (TC-921, TC-922, TC-923, TC-924, TC-925): As a helpdesk owner, I want each ticket to have its own address that only I can open so that I can come back to it safely.
 - REQ-905 (TC-926, TC-927, TC-928, TC-929, TC-930, TC-931, TC-932, TC-933, TC-934, TC-935, TC-936, TC-937): As a helpdesk owner, I want to change a ticket's status, priority and assignee so that everyone sees how it stands and what happened.
@@ -1116,3 +1116,23 @@ Expected: Step 1, you hear: "Internal note", and that it is chosen.
 Step 2, you hear: "Your internal note".
 Step 3, you hear: "Add note".
 Step 4, you hear: "Conversation" and that it is a list. A note starts with "Internal note"; a reply starts with your name.
+
+## TC-977 — A New ticket sheet left with Back is there again after Forward
+Type: Playwright
+Playwright: New ticket is as it was left after Back and Forward, over a dimmed page, and still shuts
+
+Preconditions: Sam Lee has a ticket "Where is my order?". Open Sam Lee's page, and click that ticket
+
+Steps:
+1. Click "New ticket" at the top of the list, and type tom@example.com, the name Tom Baker and the message Where is my parcel?
+2. Press the browser's Back button, and click in the field "Name"
+3. Press the browser's Forward button
+4. Press the Escape key
+5. Do steps 1 to 3 again, and click the X, "Close". Then once more, and click "Cancel"
+6. Press Back, then Forward
+
+Expected: Step 2, on screen: Sam Lee's page, without the sheet. The cursor is in "Name".
+Step 3, on screen: the ticket "Where is my order?" is dimmed, with "New ticket" over it. Everything you typed is still there.
+Step 3, not there: any part of the page drawn over the sheet.
+Steps 4 and 5, on screen: the sheet shuts each time, and the ticket can be used.
+Step 6, on screen: the ticket, without the sheet.

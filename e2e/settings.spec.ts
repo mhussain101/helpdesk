@@ -3,7 +3,7 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import {
-  anotherOwner, colours, darkColours, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, linkFor, linkIn, openAccountMenu, openHere,
+  anotherOwner, colours, darkColours, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, expectOverPage, linkFor, linkIn, openAccountMenu, openHere,
   otherBrowser, password, sampleSubject, shown, signIn, signUp, site, useOwnIp, verify,
 } from "./helpers";
 
@@ -593,6 +593,30 @@ test("Change subdomain can be shut without a change, and needs a free subdomain 
   await page.reload();
   await expect(page).toHaveURL(`${site(own)}/settings/workspace`);
   await expect(subdomainShown(page)).toContainText(`${own}.localhost`);
+});
+
+test("Change subdomain is as it was left after Back and Forward, over a dimmed page, and still shuts", { tag: "@TC-1297" }, async ({ page }) => {
+  await ownerInSettings(page);
+  const { open, dialog, subdomain, cancel } = changeSubdomainDialog(page);
+  const senderName = page.getByRole("textbox", { name: "Sender name" });
+  await settingsMenu(page).getByRole("link", { name: "Email" }).click();
+  await expect(senderName).toBeVisible();
+  await settingsMenu(page).getByRole("link", { name: "Workspace" }).click();
+
+  await open.click();
+  await subdomain.fill("half-typed");
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  await senderName.click();
+  await expect(senderName).toBeFocused();
+
+  await page.goForward();
+  await expect(dialog).toBeVisible();
+  await expectOverPage(dialog);
+  await expect(subdomain).toHaveValue("half-typed");
+  await cancel.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(open).toBeFocused();
 });
 
 test("Change subdomain follows the device's dark mode, fits 320 px and keeps the keyboard inside", { tag: ["@TC-1267", "@TC-1268", "@TC-1269"] }, async ({ page }) => {

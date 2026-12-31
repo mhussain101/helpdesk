@@ -123,6 +123,9 @@ export const expectOneFocusOutline = (page: Page) =>
     )
     .toEqual([true]);
 
+/** A sheet or dialog is over the dimmed page: a click beside it, here in the top left corner, lands on its scrim and not on the page. */
+export const expectOverPage = (dialog: Locator) => expect.poll(() => dialog.evaluate((e) => document.elementFromPoint(5, 5) === e)).toBe(true);
+
 /** Nothing sticks out of the window at the right, and the page doesn't move sideways. */
 export const expectFits = (page: Page) =>
   expect

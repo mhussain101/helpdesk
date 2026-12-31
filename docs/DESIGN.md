@@ -466,6 +466,10 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   Cancel at the bottom. Escape and Close shut it; nothing is saved.
 - A click on the dimmed page beside **Your details** does nothing: it stays open, so a stray click never loses what was
   typed (owner, 31 Dec 2026, #361).
+- **Back and Forward** (owner, 31 Dec 2026, #404): a sheet left open with the browser's Back button doesn't block the page
+  shown. Forward brings it back as it was, over the dimmed page, with what was typed still in it. A dialog does the same,
+  but "Change the sender name too?" is gone, with the name still typed, and Save changes asks again.
+  Both do it through `useModal` (`src/components/use-modal.ts`): never call `showModal` anywhere else.
 - **New ticket**: Customer email (a known one shows "Known customer: **Priya Shah**" in `success` under it; a new
   one shows "New customer: they're added when you create the ticket." and a required Customer name
   field; empty: "Enter the customer's name"), Subject,
