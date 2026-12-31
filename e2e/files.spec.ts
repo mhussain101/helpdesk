@@ -1,7 +1,7 @@
 // Files on tickets.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { readFileSync } from "node:fs";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import { linkFor, openHere, signUp, verify } from "./helpers";
 
@@ -319,4 +319,121 @@ test("Settings shows how much of its 1 GB of files a workspace uses, and it goes
 
   await openHere(page, "/settings/workspace");
   await expect(page.getByText("Files: 2 MB of 1 GB used", { exact: true })).toBeVisible();
+});
+
+/** The inbox of a new helpdesk, for what happens to an upload when its box goes out of sight (#405). */
+async function startUploading(page: Page) {
+  const email = `carries-on-${Date.now()}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signUp(page, email);
+  await verify(page, await linkFor(email));
+  const inbox = page.getByRole("region", { name: "Inbox", exact: true });
+  const sheet = page.getByRole("dialog", { name: "New ticket" });
+  const title = page.getByRole("heading", { level: 1 });
+  const rows = inbox.getByRole("listitem");
+  const fillNewTicket = async (subject: string) => {
+    await inbox.getByRole("button", { name: "New ticket" }).first().click();
+    await sheet.getByLabel("Customer email").fill("tom@example.com");
+    await expect(sheet.getByText(/^(New|Known) customer: /)).toBeVisible();
+    if (await sheet.getByLabel("Customer name").isVisible()) await sheet.getByLabel("Customer name").fill("Tom Baker");
+    await sheet.getByLabel("Subject").fill(subject);
+    await sheet.getByLabel("Customer's message").fill("Please help.");
+  };
+  return {
+    sheet,
+    title,
+    rows,
+    fillNewTicket,
+    async create(subject: string) {
+      await fillNewTicket(subject);
+      await sheet.getByRole("button", { name: "Create ticket" }).click();
+      await expect(title).toHaveText(subject);
+    },
+    async open(subject: string) {
+      await rows.filter({ hasText: subject }).getByRole("link").click();
+      await expect(title).toHaveText(subject);
+    },
+    /** Chooses a text file in this form, whose upload has started and waits until finish is called: it then goes through, or fails. */
+    async upload(form: Locator, name: string) {
+      let end: (how: "through" | "failed") => void = () => {};
+      const ended = new Promise<"through" | "failed">((resolve) => (end = resolve));
+      await page.route("**/api/file-store", async (route) => {
+        // One that was stopped meanwhile can do neither.
+        await ((await ended) === "failed" ? route.abort() : route.continue()).catch(() => {});
+      });
+      const started = page.waitForRequest("**/api/file-store");
+      await form.locator('input[type="file"]').setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from("It was due on Monday.") });
+      await started;
+      await expect(form.getByText(`Uploading ${name}`)).toBeVisible();
+      return async function finish(how: "through" | "failed" = "through") {
+        end(how);
+        await page.unrouteAll({ behavior: "wait" });
+      };
+    },
+  };
+}
+
+// Next keeps the ticket before, hidden: its uploads go on, as its words stay (#405).
+test("a file still uploading carries on while another ticket is open, and goes with the reply", { tag: "@TC-405-01" }, async ({ page }) => {
+  test.setTimeout(120_000);
+  const { title, create, open, upload } = await startUploading(page);
+  await create("Where is my parcel");
+  await create("Broken lamp");
+  const ticket = page.getByRole("region", { name: "Broken lamp", exact: true });
+  const composer = ticket.getByRole("form", { name: "Add to this ticket" });
+  const files = composer.getByRole("list", { name: "Files" }).getByRole("listitem");
+
+  // Still uploading on coming back, and then there.
+  await composer.getByLabel("Your reply").fill("A new lamp is on its way.");
+  const finishReceipt = await upload(composer, "receipt.txt");
+  await open("Where is my parcel");
+  await expect(page.getByRole("list", { name: "Files" })).toHaveCount(0);
+  await open("Broken lamp");
+  await expect(files).toContainText("Uploading receipt.txt");
+  await finishReceipt();
+  await expect(files).toHaveText(/^receipt\.txt.*1 KB$/);
+
+  // One that fails while the other ticket is open says so on coming back.
+  const finishPhoto = await upload(composer, "photo.txt");
+  await open("Where is my parcel");
+  await finishPhoto("failed");
+  await open("Broken lamp");
+  await expect(composer.getByText("photo.txt couldn't be uploaded. Try again.")).toBeVisible();
+  await expect(files).toHaveText(/^receipt\.txt.*1 KB$/);
+
+  // One that finishes meanwhile is there, also after Delete and Undo.
+  const finishOrder = await upload(composer, "order.txt");
+  await ticket.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  await open("Where is my parcel");
+  await finishOrder();
+  await page.goBack();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(title).toHaveText("Broken lamp");
+  await expect(files).toHaveText([/^receipt\.txt.*1 KB$/, /^order\.txt.*1 KB$/]);
+
+  await composer.getByRole("button", { name: "Send reply" }).click();
+  const sent = ticket.getByRole("list", { name: "Conversation" }).locator(":scope > li").filter({ hasText: "A new lamp is on its way." });
+  await expect(sent.getByRole("link", { name: "receipt.txt" })).toBeVisible();
+  await expect(sent.getByRole("link", { name: "order.txt" })).toBeVisible();
+  await expect(files).toHaveCount(0);
+});
+
+test("closing New ticket stops its upload, and makes no ticket though Create ticket was waiting for it", { tag: "@TC-405-02" }, async ({ page }) => {
+  test.setTimeout(60_000);
+  const { sheet, rows, fillNewTicket, create, upload } = await startUploading(page);
+  await fillNewTicket("Never made");
+  const finish = await upload(sheet, "spare.txt");
+  await sheet.getByRole("button", { name: "Create ticket" }).click();
+  await expect(sheet.getByRole("button", { name: "Creating ticket" })).toBeVisible();
+  const stopped = page.waitForEvent("requestfailed", (request) => request.url().includes("/api/file-store"));
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await stopped;
+  await expect(sheet).toHaveCount(0);
+  await finish();
+
+  // The browser sends one press after another, so the first ticket would be there by the time this one is.
+  await create("Broken lamp");
+  await page.reload();
+  await expect(rows).toHaveText([/^Broken lamp/, /^SAMPLE/]);
 });

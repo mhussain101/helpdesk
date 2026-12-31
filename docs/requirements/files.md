@@ -85,6 +85,11 @@ from and what it replaced: `docs/requirements/archive/`.
   that type of file isn't allowed." Each refused file has its own line. A file whose upload fails goes from the row;
   trying again means choosing it again. Sizes read "1 KB" (the least), "300 KB", "2.4 MB", "2 MB", "18 MB". Screen
   readers hear a list named "Files", and "lid-photo.jpg attached" when an upload finishes. [§1l]
+- **Opening another ticket during an upload** (#405): the upload carries on (owner, 31 Dec 2026), and the file is in the box on
+  coming back; if it failed meanwhile, its error is there instead. A message is never sent without a file that its box still
+  shows. Closing New ticket stops its uploads, and then no ticket is made, even when "Create ticket" was waiting for one
+  (decision 116). Today the browser keeps an unsent message, words and files, only until three other pages of the inbox have been
+  opened (tickets, customers, held messages, or the list on a phone): then both are gone, and the upload stops.
 - **A reply whose files are over 20 MB together**. Under the reply box: "These files are over 20 MB together, so Tom
   Baker gets links to them, not attachments. The links work for 30 days." The reply's toast and details (#250): "Emailed
   to tom@example.com, with its files as links". In the email, under the sign-off: the heading "Files", each file's name
