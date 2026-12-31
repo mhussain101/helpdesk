@@ -37,8 +37,9 @@ Expected: Step 1 shows Email highlighted in the menu; the address qa-r{N}-tc1530
 this address becomes a ticket, and your replies come from it."; Sender name with "qa-r{N}-tc15301 Support" and "The name
 customers see on your emails."; the switch on, with a tick and "· On"; and "You can email customers 100 times a day. 0
 used today." Step 2: the button says "Copied", with a tick, then "Copy" again; what you paste is exactly the address.
-Step 3: the switch says "· Off"; after the reload it is on again. Step 4 shows "Enter a sender name", then "Use 60
-characters or fewer", and the switch stays off. Step 5 shows "Changes saved"; after the reload the name is there and the
+Step 3: the switch says "· Off"; after the reload it is on again. Step 4 shows "Enter a sender name", which
+goes with its red outline when you type, then "Use 60 characters or fewer", and the switch stays off. Step 5: that message
+goes when you type, and "Changes saved" shows; after the reload the name is there and the
 switch is off. Step 6: the email is from "qa-r{N} Customer Care", ends "<you>" and "qa-r{N} Customer Care", and has no
 "Powered by ChatNow". Step 7 still shows "Powered by ChatNow". Step 8 saves without a question, and Sender name is still
 "qa-r{N} Customer Care"; the page says "1 used today." Step 9 shows the page by itself, with a "Settings" link at the top

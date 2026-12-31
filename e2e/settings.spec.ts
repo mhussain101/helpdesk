@@ -981,19 +981,22 @@ test("the owner copies the helpdesk's address, and changes the sender name and t
   await page.reload();
   await expect(poweredBy).toBeChecked();
 
-  // A bad sender name is refused under its field, which takes focus, and the switch stays as it was turned.
+  // A bad sender name is refused under its field, which takes focus, and the switch stays as it was turned. The message goes
+  // as soon as the name is changed, and Save changes checks it again.
   await poweredBy.click();
   await senderName.fill(" ");
   await save.click();
-  await expect(pane.getByText("Enter a sender name")).toBeVisible();
+  await expectFieldMessage(senderName, "Enter a sender name");
   await expect(senderName).toBeFocused();
   await expect(poweredBy).not.toBeChecked();
   await senderName.fill("x".repeat(61));
+  await expectNoMessage(senderName, "Enter a sender name");
   await save.click();
-  await expect(pane.getByText("Use 60 characters or fewer")).toBeVisible();
+  await expectFieldMessage(senderName, "Use 60 characters or fewer");
 
   // A good one is saved together with the switch.
   await senderName.fill("  Smoke Customer Care ");
+  await expectNoMessage(senderName, "Use 60 characters or fewer");
   await save.click();
   await expect(saved).toBeVisible();
   await page.reload();
