@@ -2,7 +2,8 @@
 
 Why: `docs/adr/0013-risk-levels-and-batches-that-run-themselves.md`. The "Batch" GitHub Action does what this page says
 (`scripts/batch/tick.mts`, `.github/workflows/batch.yml`). It looks at everything whenever a PR, CI run or review changes, and
-twice an hour. To make it look now: `gh workflow run batch.yml`.
+twice an hour. To make it look now: `gh workflow run batch.yml`. When GitHub breaks for a moment it asks up to three times, but only for
+what does no harm done twice (decision 112). Anything else stops that run.
 
 GitHub takes changes to `main` and `batch/*` only through a PR whose `checks` passed
 (`docs/adr/0012-production-needs-less-watching.md`). The one push to a batch is the one that creates it.
