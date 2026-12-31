@@ -458,7 +458,7 @@ automated. Update `docs/test-scripts/README.md`, `docs/HOW-WE-WORK.md`, `docs/ag
 4. **Never write a test that passes because of a bug.** A row that fails today gets an issue, and its test goes in the PR that fixes it.
    List those rows in the area's PR.
 5. Prove each new test can fail: name the line in the app which, if broken, makes it fail.
-6. Keep each machine under 8 minutes. If the suite gets slower than that, say so before adding machines.
+6. Keep each machine under 8 minutes. If the suite gets slower than that, save the tests' times again (ADR 0011), and say so before adding machines.
 
 `CLAUDE.md` applies: a branch, a PR into the open batch, the code review before it, never the browser tests on the owner's Mac, and never
 merge.

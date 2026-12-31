@@ -14,8 +14,9 @@
 # - Every other PR, and every push to main, runs the full suite, except a push to main of exactly the files a batch's
 #   suite passed on ("already-passed").
 #
-# The jobs run side by side (docs/adr/0011-ci-in-parallel.md): lint and typecheck, the unit tests on 3 machines, and the
-# Playwright tests on up to 8. "checks" is the one result to look at: it passes only if all of them did.
+# The jobs run side by side (docs/adr/0011-ci-in-parallel.md): lint and typecheck, the unit tests on 5 machines, and the
+# Playwright tests on up to 8 for a ticket PR and 12 for the full suite, shared out by how long each takes
+# (scripts/browser-tests). "checks" is the one result to look at: it passes only if all of them did.
 name: CI
 
 on:
@@ -90,7 +91,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - *checkout
       - *node
@@ -122,10 +123,10 @@ jobs:
         run: npm ci
       - id: pick
         run: |
-          max=8 per_machine=5
+          full=12 max=8 per_machine=5
           if [[ "$BASE_REF" != batch/* ]]; then
             echo "Full suite."
-            n=$max
+            n=$full
           else
             tags=$(node scripts/test-scripts/changed-tags.mts "origin/$BASE_REF")
             if [ -z "$tags" ]; then
@@ -159,7 +160,10 @@ jobs:
       - env:
           GREP: ${{ needs.pick.outputs.grep }}
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
-        run: npm run test:e2e -- --shard="$SHARD" ${GREP:+--grep "$GREP"}
+        run: |
+          node scripts/browser-tests/pick.mts "$SHARD" "$RUNNER_TEMP/tests.txt" ${GREP:+--grep "$GREP"}
+          [ -s "$RUNNER_TEMP/tests.txt" ] || exit 0
+          npm run test:e2e -- --test-list "$RUNNER_TEMP/tests.txt"
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
