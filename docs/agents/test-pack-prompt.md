@@ -230,7 +230,7 @@ Blocked row, say what blocked it and how to unblock it, and file an issue only i
 ### The areas
 
 Each area starts with a setup row and is one or more sittings. "Old steps" is the size of the old scripts, not a target: the
-six written areas have 83, 44, 42, 65, 52 and 37 rows.
+seven written areas have 83, 44, 42, 65, 37, 52 and 76 rows.
 
 | Area | Name | Old scripts | Old steps |
 | --- | --- | --- | --- |
@@ -242,7 +242,7 @@ six written areas have 83, 44, 42, 65, 52 and 37 rows.
 | 6 | Forgot your subdomain | #79 | 20 |
 | 7 | App frame, avatar menu and Your details (**written, automated** except 4 rows that wait for #377) | #80 #81 | 25 |
 | 8 | Customers | #82 #83 #85 #88 | 53 |
-| 9 | Tickets: create, change, reply, note | #84 #86 #87 #311 | 50 |
+| 9 | Tickets: create, change, reply, note (**written, automated** except 4 rows that wait for #367) | #84 #86 #87 #311 | 50 |
 | 10 | Inbox, search and the sample ticket | #89 #90 #91 | 48 |
 | 11 | Deleting and restoring tickets | #92 #93 | 24 |
 | 12 | Settings: workspace, change subdomain, business page | #140 #141 #152 | 54 |
@@ -346,6 +346,19 @@ Area 7 (seen in the app on 31 Dec 2026, on `main` at 8303c5e):
 - **Moves to another area**: the emails that the switch turns on (area 14), what Settings does (area 12), the list of sign-ins (area 4).
 - **Not seen in the app**: two helpdesks with one email (TC-740, by its browser test only), the French flag through a real VPN (TC-750), a
   real phone, VoiceOver, Safari and Firefox.
+
+Area 9 (seen in the app on 31 Dec 2026, on `main` at 8303c5e):
+
+- **Likely bug (#367), TC-911, TC-941, TC-948**: in New ticket, Edit and the reply and note box, a message stays while its field is changed. The
+  rule says it "clears when fixed" (`product.md`, D103). Customer email does clear.
+- **Likely bug (#367), TC-960**: a reply that would set New, sent from a tab opened before the ticket left New, breaks the page and loses the
+  text. The rule (`product.md`) says "nothing typed is lost".
+- **Automated (#366)**: 69 rows have a browser test, and 3 are by hand only. The 4 rows above get theirs with the fix: until then they
+  are only in the sheet, not in the area's file.
+- **Moves to another area**: times in the helpdesk's time zone (area 12), Change customer (area 8), the sample ticket (area 10), Delete (area 11),
+  what an email to the customer looks like and its mark (area 14), spam (area 16), CCs (area 17), files (area 18).
+- **Not seen in the app**: a real phone, VoiceOver, Safari and Firefox, the email in a real inbox, and a second helpdesk (TC-923, TC-924), which
+  only their browser test opens.
 
 ## 11. Done means
 

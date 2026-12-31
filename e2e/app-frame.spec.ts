@@ -2,7 +2,7 @@
 // The cases: docs/test-scripts/area-07-app-frame-and-your-details.md.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
-  colours, darkColours, expectBusy, expectCountryShown, expectOneFocusOutline, expectRed, linkFor, openAccountMenu, openHere, otherBrowser, sampleSubject, signIn,
+  colours, darkColours, expectBusy, expectCountryShown, expectFieldMessage, expectOneFocusOutline, linkFor, openAccountMenu, openHere, otherBrowser, sampleSubject, signIn,
   signOutFromInbox, signUp, site, tabTo, verify,
 } from "./helpers";
 
@@ -365,8 +365,8 @@ test("a name in Your details is needed, has at most 50 characters, and shows eve
   await firstName(page).fill("");
   await surname(page).fill("");
   await saveChanges(page).click();
-  await expectRed(firstName(page), "Enter your first name");
-  await expectRed(surname(page), "Enter your surname");
+  await expectFieldMessage(firstName(page), "Enter your first name");
+  await expectFieldMessage(surname(page), "Enter your surname");
   await expect(avatar(page)).toHaveText("PS");
 
   // The cursor is in the first of them; with only the surname missing, it goes there.
@@ -375,7 +375,7 @@ test("a name in Your details is needed, has at most 50 characters, and shows eve
   await expect(firstName(page)).toHaveValue("Priya");
   await saveChanges(page).click();
   await expect(surname(page)).toBeFocused();
-  await expectRed(surname(page), "Enter your surname");
+  await expectFieldMessage(surname(page), "Enter your surname");
   await expect(sheet(page).getByText("Enter your first name")).toHaveCount(0);
   await page.keyboard.type("Shah");
   await expect(surname(page)).toHaveValue("Shah");
@@ -383,7 +383,7 @@ test("a name in Your details is needed, has at most 50 characters, and shows eve
   // Spaces alone are no name.
   await firstName(page).fill("   ");
   await saveChanges(page).click();
-  await expectRed(firstName(page), "Enter your first name");
+  await expectFieldMessage(firstName(page), "Enter your first name");
   await expect(sheet(page).getByText("Enter your surname")).toHaveCount(0);
   await expect(surname(page)).toHaveValue("Shah");
 
@@ -393,7 +393,7 @@ test("a name in Your details is needed, has at most 50 characters, and shows eve
   await surname(page).fill(tooLong);
   await saveChanges(page).click();
   for (const field of [firstName(page), surname(page)]) {
-    await expectRed(field, "Use 50 characters or fewer");
+    await expectFieldMessage(field, "Use 50 characters or fewer");
     await expect(field).toHaveValue(tooLong);
   }
 
@@ -466,7 +466,7 @@ test("a phone number in Your details is checked for its country, and shown again
   await openDetails(page);
   await number(page).fill("12345");
   await saveChanges(page).click();
-  await expectRed(number(page), refused);
+  await expectFieldMessage(number(page), refused);
   await expect(number(page)).toBeFocused();
   await expect(number(page)).toHaveValue("12345");
   // Off the button, as a field under the pointer has a darker edge.
@@ -479,7 +479,7 @@ test("a phone number in Your details is checked for its country, and shown again
   await expect(sheet(page).getByText(refused)).toHaveCount(0);
   await number(page).fill("030 1234567");
   await saveChanges(page).click();
-  await expectRed(number(page), refused);
+  await expectFieldMessage(number(page), refused);
   await expect(number(page)).toHaveValue("030 1234567");
   await expectCountryShown(sheet(page), "GB", "+44");
 
@@ -489,7 +489,7 @@ test("a phone number in Your details is checked for its country, and shown again
   await surname(page).fill("Changed");
   await number(page).fill("12345");
   await saveChanges(page).click();
-  await expectRed(number(page), refused);
+  await expectFieldMessage(number(page), refused);
   await expect(surname(page)).toHaveValue("Changed");
   await cancel(page).click();
   await expect(avatar(page)).toHaveText("PS");
