@@ -10,7 +10,8 @@ while that version was already live.
 
 - **GitHub requires `checks`.** Two rulesets, "main" and "batch branches", take changes only through a PR whose `checks` passed.
   Nobody can bypass them, the owner included. `main` takes merge commits only and its PR must be up to date; a batch takes squash
-  merges only. CI's `hold` and `release` jobs and the `batch-closed` label are gone.
+  merges only. CI's `hold` and `release` jobs and the `batch-closed` label are gone. (The owner brought the label back on 31 Dec 2026,
+  as the sign that a batch has closed: the batch automation puts it on.)
 - **A skipped `checks` never counts.** GitHub treats a skipped check as passed, and drafts skip CI. So on a draft the check has
   another name, and on a cancelled run it fails instead of being skipped.
 - **A suite the batch automation starts says its result as a commit status too**, also called `checks`. GitHub counts no check from
