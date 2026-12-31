@@ -64,8 +64,11 @@ export async function checkAddressAction(address: string): Promise<{ error: stri
   return { error: (await isFree(await getMainDb(), address)) ? null : TAKEN };
 }
 
-/** fieldErrors: at most one, under the first field that needs a change. */
-export type SignInState = { fieldErrors: { email?: string; password?: string }; locked?: boolean; tooManyTries?: boolean; email: string };
+/**
+ * fieldErrors: at most one, under the first field that needs a change. signedIn: the page to open, once signed in. The form
+ * opens it, as a redirect from here isn't enough (#420).
+ */
+export type SignInState = { fieldErrors: { email?: string; password?: string }; locked?: boolean; tooManyTries?: boolean; email: string; signedIn?: string };
 
 export async function signInAction(_prev: SignInState, formData: FormData): Promise<SignInState> {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
@@ -93,7 +96,7 @@ export async function signInAction(_prev: SignInState, formData: FormData): Prom
     return { fieldErrors: { password: "Email or password is wrong" }, email };
   }
   if (!result.verified) return toHoldingPage({ email, pendingCookie: result.pendingCookie });
-  redirect(afterSignIn(ticket));
+  return { fieldErrors: {}, email, signedIn: afterSignIn(ticket) };
 }
 
 export type ChooseSubdomainState = { subdomain: string; error?: string };

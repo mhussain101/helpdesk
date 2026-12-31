@@ -6,7 +6,7 @@ import { readCapturedEmails } from "../src/lib/captured-emails";
 import { EMAIL_DIR } from "../src/lib/mailer";
 import {
   anotherOwner, changeEmailOf, colours, darkColours, emailsTo, expectFits, expectNoLightBox, expectOneFocusOutline, holdBack, linkFor, mailServiceOf, openHere, openTicketOn, otherBrowser, password, sampleSubject, signIn,
-  signUp, site, tabTo, toastsOn, typeInTicket, verify,
+  signOutFromInbox, signUp, site, tabTo, toastsOn, typeInTicket, verify,
 } from "./helpers";
 
 // Area 14 of the test pack: docs/test-scripts/area-14-emails-out.md. Its Email page and emails to staff are in settings.spec.ts, and what bounces is in receiving-email.spec.ts.
@@ -459,4 +459,43 @@ test("marks, their details and toasts fit a small phone with a long address, and
   await onComputer.mark(`Delivered to ${lena}`).hover();
   await expect(onComputer.details(`Delivered to ${lena}`)).toHaveCSS("color", darkColours.ink);
   await expectNoLightBox(page);
+});
+
+// Signed out elsewhere (#420): the page that was open turns into "Sign in", and signing in there leads on at the first try.
+test("signing in again from the page an open ticket or a waiting inbox turned into opens the ticket, the first time", { tag: ["@TC-1482", "@TC-1483"] }, async ({ page }) => {
+  test.setTimeout(90_000);
+  const { email, subdomain, tom } = await startHelpdesk(page);
+  const { ticket, mark, send } = await typeInTicket(page, tom);
+  await send("It's on its way.");
+  await expect(mark(`Emailed to ${tom}`)).toBeVisible();
+  const parcel = page.url();
+  const heading = page.getByRole("heading", { level: 1, name: "Sign in", exact: true });
+
+  async function signOutInAnotherTab() {
+    const other = await page.context().newPage();
+    await other.goto(`${site(subdomain)}/inbox`);
+    await signOutFromInbox(other);
+    await expect(other).toHaveURL(/\/sign-in$/);
+    await other.close();
+  }
+
+  // The ticket looks for news of its email, and finds that you are signed out.
+  await signOutInAnotherTab();
+  await expect(page).toHaveURL(/\/sign-in\?ticket=/, { timeout: 75_000 });
+  await expect(heading).toBeVisible();
+  await signIn(page, email);
+  await expect(ticket).toBeVisible();
+  await expect(page).toHaveURL(parcel);
+  await expect(heading).toHaveCount(0);
+
+  // The inbox doesn't look by itself: it finds out when a ticket is clicked.
+  await openHere(page, "/inbox");
+  await signOutInAnotherTab();
+  await openSample(page);
+  await expect(page).toHaveURL(/\/sign-in\?ticket=/);
+  await expect(heading).toBeVisible();
+  await signIn(page, email);
+  await expect(openTicketOn(page, sampleSubject).ticket).toBeVisible();
+  await expect(page).toHaveURL(/\/inbox\/[^/]+$/);
+  await expect(heading).toHaveCount(0);
 });
