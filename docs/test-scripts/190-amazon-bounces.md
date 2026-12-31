@@ -4,7 +4,7 @@ Release: R3 · Requirements: EML-03, baseline §1l (Amazon for email and files),
 When an email sent through Amazon bounces for good, the reply's mark says "Couldn't be delivered to <address>" and its ticket goes
 back to Open, as with Resend (#151). That includes an email Amazon didn't send because the address had bounced before. A
 full mailbox, an out-of-office answer or a failure Amazon can't explain changes nothing. ChatNow now also records each
-address that failed, which shows on a reply with CCs (TC-192-01).
+address that failed, which shows on a reply with CCs (TC-1752).
 
 The live site stays on Resend, so nothing changes there yet.
 

@@ -57,7 +57,7 @@ async function heldRow(kept: NewFile[] = []): Promise<string> {
   await storeHeldFiles(acme, files, id, kept);
   return id;
 }
-const letIn = async (by: string | null) => ({ held: { id: await heldRow(), by } });
+const letIn = async (by: string | null) => ({ held: { id: await heldRow(), by, receivedAt: new Date() } });
 
 const open = async (id: string) => (await getTicket(acme, id))!;
 const tom = async () => (await acme.select().from(customer).where(eq(customer.email, "tom@example.com")))[0];
@@ -132,7 +132,7 @@ describe("a message's files", () => {
 
   it("that were kept while it was held are too, on a ticket it joins as well", async () => {
     await placed(request);
-    const held = { id: await heldRow([picture()]), by: "u-priya" };
+    const held = { id: await heldRow([picture()]), by: "u-priya", receivedAt: new Date() };
     const { ticketId, joined } = await placed(email({ answers: answering(1) }), { held });
     expect(joined).toBe(true);
     expect((await messages(ticketId)).map((message) => message.files.map(({ name }) => name))).toEqual([[], ["lid.png"]]);

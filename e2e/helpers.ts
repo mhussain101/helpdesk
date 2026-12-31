@@ -87,12 +87,28 @@ export const darkColours = {
   grey: "rgb(171, 164, 194)",
   violetText: "rgb(196, 181, 253)",
   green: "rgb(134, 239, 172)",
+  red: "rgb(252, 165, 165)",
   fieldEdge: "rgb(119, 112, 143)",
   message: "rgb(36, 31, 51)",
   note: "rgb(43, 36, 16)",
   noteEdge: "rgb(124, 94, 20)",
   noteText: "rgb(252, 211, 77)",
 };
+
+/** What a status badge looks like in light mode (docs/DESIGN.md "Pills and status badges"). */
+const badges = {
+  New: { color: "rgb(91, 33, 182)", fill: "rgb(237, 233, 254)" },
+  Open: { color: "rgb(6, 95, 70)", fill: "rgb(236, 253, 245)" },
+  Pending: { color: "rgb(30, 64, 175)", fill: "rgb(219, 234, 254)" },
+  "On-hold": { color: "rgb(21, 94, 117)", fill: "rgb(207, 250, 254)" },
+  Solved: { color: "rgb(71, 85, 105)", fill: "rgb(241, 245, 249)" },
+};
+export async function expectBadge(on: Locator, status: keyof typeof badges) {
+  const badge = on.getByText(status, { exact: true });
+  await expect(badge).toHaveCSS("color", badges[status].color);
+  await expect(badge).toHaveCSS("background-color", badges[status].fill);
+  await expect(badge.locator("span")).toHaveCSS("width", "8px"); // its dot
+}
 
 /** A random IP address, so hardly ever one that another test has used (in the 198.18.0.0/15 benchmarking range): the app reads it from x-forwarded-for locally. */
 export const freshIp = () => `198.18.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 254)}`;
@@ -260,6 +276,20 @@ export async function expectDark(page: Page, button: string | null = "rgb(124, 5
   for (const link of await main.getByRole("link").all()) await expect(link).toHaveCSS("color", darkColours.violetText);
 }
 
+/** Holds back what the page sends to `path`, so that what shows meanwhile can be checked, until the function it gives is called. */
+export async function holdBack(page: Page, path: string) {
+  let letGo = () => {};
+  const released = new Promise<void>((done) => (letGo = done));
+  await page.route(`**${path}`, async (route) => {
+    await released;
+    await route.continue();
+  });
+  return async () => {
+    letGo();
+    await page.unrouteAll({ behavior: "wait" });
+  };
+}
+
 /** While a press is on its way to `path`, slowed down so that it can be seen, the button is grey and says `label`. */
 export async function expectBusy(page: Page, path: string, press: () => Promise<void>, label: string) {
   await page.route(`**${path}*`, async (route) => {
@@ -402,3 +432,82 @@ export async function expectCountryShown(on: Page | Locator, country: string, co
 
 /** The open ticket's toasts (#250), empty when there are none; by role too, which leaves out a page that Next keeps hidden. */
 export const toastsOn = (page: Page) => page.getByRole("status").and(page.locator("[data-toasts]"));
+
+/** Another browser on the test page (/test-email), which stands in for the mail service of the helpdesk with this subdomain. */
+export async function mailServiceOf(browser: Browser, subdomain: string) {
+  const page = await otherBrowser(browser);
+  const address = `${subdomain}@mail.chatnow.help`;
+  /** Fills in one of its forms, by label, sends it, and gives where the answer shows. */
+  const press = async (fields: Record<string, string>, button: string) => {
+    await page.goto("/test-email");
+    for (const [label, value] of Object.entries(fields)) await page.getByLabel(label, { exact: true }).fill(value);
+    await page.getByRole("button", { name: button, exact: true }).click();
+    return page.getByRole("status");
+  };
+  return {
+    /** The last reply on ticket #number was delivered. */
+    deliver: (number: number) => press({ "Address of the workspace": address, "Deliver the last reply on ticket #": String(number) }, "Deliver"),
+    /** It couldn't be delivered. */
+    bounce: (number: number) => press({ "Workspace's address": address, "Bounce the last reply on ticket #": String(number) }, "Bounce"),
+    /** An email comes in from Tom Baker. inReplyTo: the ticket it answers, else it makes one. */
+    send: (from: string, { subject = "Where is my parcel", message = "It was due on Monday.", inReplyTo = "" }) =>
+      press({ From: `Tom Baker <${from}>`, To: address, Subject: subject, Message: message, "In reply to ticket #": inReplyTo }, "Send"),
+  };
+}
+
+/** The emails sent to this address, oldest first. */
+export const emailsTo = async (address: string) => (await readCapturedEmails()).filter((m) => m.to === address);
+
+/** The open ticket with this subject, and what is on it. */
+export function openTicketOn(page: Page, subject = "Where is my parcel") {
+  const ticket = page.getByRole("region", { name: subject, exact: true });
+  const composer = ticket.getByRole("form", { name: "Add to this ticket" });
+  const reply = composer.getByLabel("Your reply");
+  return {
+    ticket,
+    composer,
+    reply,
+    /** The conversation: messages and history lines, oldest first. */
+    lines: ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem"),
+    status: ticket.getByLabel("Status", { exact: true }),
+    /** The mark by a reply's time, by its words. */
+    mark: (words: string) => ticket.getByRole("button", { name: words, exact: true }),
+    /** The mark's details, which repeat its words, for the eyes only. */
+    details: (words: string) => ticket.locator('[aria-hidden="true"]').getByText(words, { exact: true }),
+    sendAgain: ticket.getByRole("button", { name: "Send again" }),
+    /** Sends a reply. then: the status it sets, if not the one chosen already. */
+    send: async (text: string, then?: string) => {
+      await reply.fill(text);
+      if (then) await composer.getByLabel("Then set status to").selectOption(then);
+      await composer.getByRole("button", { name: "Send reply" }).click();
+      await expect(reply).toHaveValue("");
+    },
+  };
+}
+
+/** Types in a ticket from New ticket, in the inbox, and gives it, open. */
+export async function typeInTicket(page: Page, customer: string, { subject = "Where is my parcel", name = "Tom Baker" } = {}) {
+  const sheet = page.getByRole("dialog", { name: "New ticket" });
+  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("button", { name: "New ticket" }).first().click();
+  await sheet.getByLabel("Customer email").fill(customer);
+  // A known customer's name isn't asked for.
+  await expect(sheet.getByText(/^(New|Known) customer: /)).toBeVisible();
+  if (await sheet.getByLabel("Customer name").count()) await sheet.getByLabel("Customer name").fill(name);
+  await sheet.getByLabel("Subject").fill(subject);
+  await sheet.getByLabel("Customer's message").fill("It was due on Monday.");
+  await sheet.getByRole("button", { name: "Create ticket" }).click();
+  await expect(sheet).toHaveCount(0);
+  const made = openTicketOn(page, subject);
+  await expect(made.ticket).toBeVisible();
+  return made;
+}
+
+/** Corrects the email address of this customer, on their page. */
+export async function changeEmailOf(page: Page, name: string, email: string) {
+  await openHere(page, "/customers");
+  await customersList(page).getByRole("link", { name: new RegExp(`^${name}`) }).click();
+  const details = page.getByRole("region", { name: "Details" });
+  await details.getByLabel("Email").fill(email);
+  await details.getByRole("button", { name: "Save changes" }).click();
+  await expect(details.getByRole("status").filter({ hasText: "Changes saved" })).toBeVisible();
+}

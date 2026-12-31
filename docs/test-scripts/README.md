@@ -25,7 +25,7 @@ Each case has a type:
 a Playwright case has no test or names another title, or two cases share an ID.
 `npm run test-scripts:export` prints every case as rows for the Google Sheet's Scripts tab.
 `npm run -s test-scripts:pr -- TC-49` prints an issue's cases as a PR description's "Test cases" list, steps included; `-- TC-101 TC-134` prints those two of area 1.
-Where an area has a case with an issue's number (area 1's `TC-142` and issue 142), that is the one it prints: name the issue's cases in full (`TC-142-01`).
+Where an area has a case with an issue's number (area 1's `TC-195` and issue 195), that is the one it prints: name the issue's cases in full (`TC-195-01`).
 
 ## The Google Sheet
 

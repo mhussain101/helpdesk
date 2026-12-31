@@ -4,29 +4,32 @@ Three rules:
 
 1. **Vertical slices only.** Every piece of work ends with something you can click on a real URL.
 2. **Production from day one.** Every PR gets a Vercel preview link. Each batch of up to 12 tickets merges to `main` and deploys, several times a day.
-3. **You decide what, Claude decides how, CI decides whether.** You approve the spec and test
+3. **You decide what, Claude decides how, CI decides whether.** You approve the one-page brief and test
    what matters on a preview. Claude writes the code and tests. GitHub Actions checks it.
 
 ## The flow for each feature (Matt Pocock's skills)
 
+Which skill runs when, and what each stage leaves for the next: [the workflow](workflow.md). Claude names the next step, with the command
+to paste, so you don't have to remember it.
+
 | Step | You type | What happens |
 | --- | --- | --- |
-| 1. Align | `/grill-with-docs` | Claude interviews you until the feature is unambiguous, and updates `CONTEXT.md` and `docs/adr/` as it goes |
+| 1. Align | `/grill-with-docs` | If the release relies on an outside service, Claude researches it first. Then it interviews you until the feature is unambiguous, and updates `CONTEXT.md` and `docs/adr/` as it goes. It ends with one page of the choices that are hard to undo, which you approve |
 | 2. Spec | `/to-spec` | The conversation becomes a spec, filed as a GitHub issue |
 | 3. Split | `/to-tickets` | Thin tracer-bullet tickets with blocking links, each at most a day |
-| 4. Triage | `/triage` | Tickets labelled `ready-for-agent` (Claude can build it) or `ready-for-human` (you decide or do it) |
+| 4. Ready | — | `/to-tickets` labels each ticket `ready-for-agent` (Claude can build it), or `ready-for-human` if you decide or do it. `/triage` is only for issues other people open |
 | 5. Build | `/implement #<issue>`, or comment `@claude implement this` on the issue | Test-first, then a review of the finished work against the ticket and our rules (`/mattpocock-skills:code-review`, which Claude runs by itself) and its fixes, then a PR into the open batch. `@claude` on GitHub doesn't have that skill, so it makes the same checks itself. The PR says what was found, under "Review". The ticket's own browser tests run in CI once the PR is open, never on your Mac. |
 | 6. Check | — | CI labels the PR low or high risk. **Low**: nothing for you; it joins the batch once CI and the review pass. **High**: Claude gives you the preview and the cases; test them, tick them and press **Squash and merge**. |
 | 7. Batch | — | It closes itself at 12 tickets, or at 18:00 London time with at least one, and gets the `batch-closed` label. The full suite runs, and GitHub lets you merge once it passes. If it fails, Claude gets one try at a fix, then the ticket behind it is taken out and comes back in the next batch. |
-| 8. Ship | **Merge** the batch PR | Test the unticked cases once on the batch's preview, read its decisions, then press Merge. That deploys it, and the next batch opens. A smoke test then opens the live site, and files an issue assigned to you only if something is wrong. |
+| 8. Ship | **Merge** the batch PR | Ask Claude "What should I look at in this batch?", check those things (five at most), then press Merge. That deploys it, and the next batch opens. You test the cases later, in the test pack's sheet. A smoke test then opens the live site, and files an issue assigned to you only if something is wrong. |
 
 **Low-risk merging starts as a dry run.** Each low-risk PR says "It would have merged by itself now", and you merge it. When you
 agree with every label in a batch, switch it on: `gh variable set AUTO_MERGE --body on`. `off` stops it again at any time. The
 rest, from labels to opening and closing batches, works either way ([how](agents/batches.md)). To close a batch early, tell
 Claude "close the batch".
 
-Side tools: `/diagnosing-bugs` for a bug, `/prototype` when unsure what a screen should be, `/ask-matt` when unsure which skill fits.
-Every Friday: `/improve-codebase-architecture`, then `/retro`.
+Side tools: `/diagnosing-bugs` for a bug whose cause isn't known, `/prototype` for behaviour that pictures can't settle.
+After each release: `/improve-codebase-architecture`.
 
 ## What needs you
 
@@ -46,10 +49,10 @@ limits, what is stored or deleted, who can see what, security and money.
 Start on the [board](https://github.com/users/mhussain101/projects/1): "Needs me" lists what waits on you.
 
 1. **High-risk tickets**: test and merge them as they come.
-2. **Start sessions**: `/implement #<n>`. Each carries on by itself for up to three tickets, and stops while 12 PRs wait
-   for you.
-3. **Once per batch**, when a comment on the batch PR calls you: there, open the preview and tick the cases still open; read
-   the decisions and reply "change 14 to …" for any you want different; then press **Merge** (a merge commit). A small
+2. **Start sessions**: `/implement #<n>`. One ticket each, at most three sessions at once. When its PR is open, a session gives you
+   the prompt for the next one, chosen so that it doesn't clash with those running, and stops while 12 PRs wait for you.
+3. **Once per batch**, when a comment on the batch PR calls you: ask "What should I look at in this batch?" and check those
+   things; read the decisions and reply "change 14 to …" for any you want different; then press **Merge** (a merge commit). A small
    problem is fixed in the same batch; a bigger one is taken out and comes back in the next.
 
 ## Which model for what
@@ -104,9 +107,9 @@ Sheet: [Helpdesk — test scripts & results](https://docs.google.com/spreadsheet
    production commit, the Playwright CI run link for that commit, the tester's name and the run dates.
 3. **Tester runs it.** For each case the tester records Result (Pass / Fail / Blocked / Not run), Tested by, Date
    and Actual result / notes. Test data: addresses `qa+r{N}-tc<id>@…` and workspaces starting `qa-`.
-4. **File bugs from the failures.** Tell Claude "file bugs from Run – Release N". It opens one issue per failed case,
-   labelled `needs-triage` and `bug`, quoting the TC ID, steps and actual result, and links it in the Bug issue
-   column. If the script was wrong rather than the app, the fix PR updates the script.
+4. **File bugs from the failures.** Tell Claude "file bugs from Run – Release N". It opens one issue for each fault,
+   labelled `bug` and ready to build (or `ready-for-human` if you have to decide something), quoting the TC IDs, steps and actual
+   results, and links it in the Bug issue column of each case. If the script was wrong rather than the app, the fix PR updates the script.
 
 ## Rules of thumb
 

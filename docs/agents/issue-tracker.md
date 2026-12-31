@@ -33,6 +33,17 @@ Write `None (can start immediately)` under "Blocked by" when nothing blocks it. 
 `Part of #39`, `Blocked by: #43, #44`. The Action only adds links; to remove one, use the issue page's sidebar.
 When a parent's last sub-issue closes, "Close finished parent issues" closes the parent.
 
+Tickets from `/to-tickets` also say what they change, between "Acceptance criteria" and "Blocked by":
+
+```markdown
+## Touches
+
+workspace schema; tickets; receiving; the inbox screen
+```
+
+Name each schema that gets a migration (main, region, workspace), the areas (folders of `src/features/`) and any shared screen: no other file names.
+It decides which tickets can run side by side (`docs/workflow.md`, "Build").
+
 ## Project board
 
 Board: [Helpdesk](https://github.com/users/mhussain101/projects/1) (user project 1, owner `mhussain101`).

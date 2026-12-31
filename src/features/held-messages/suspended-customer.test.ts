@@ -3,7 +3,7 @@
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
-import { customer, heldMessage, outgoingEmail, ticket } from "@/db/workspace-schema";
+import { customer, heldMessage, message, outgoingEmail, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { saveCustomer, suspendCustomer } from "@/features/customers/customers";
 import { receiveEmail } from "@/features/receiving/receiving";
@@ -247,16 +247,17 @@ describe("lifting a suspension", () => {
     expect(await email({}, after(2 * MINUTE))).toMatchObject({ held: null, number: 4 });
   });
 
-  it("puts replies back on their ticket in the order they came", async () => {
+  it("puts replies back on their ticket in the order they came, at the times they came in", async () => {
     await email();
+    await acme.update(message).set({ createdAt: start });
     const id = await suspendTom();
     await email({ subject: "Re: [#1]", text: "One" }, after(1000));
     await email({ subject: "Re: [#1]", text: "Two" }, after(2000));
     expect((await lift(id)).placed).toHaveLength(2);
     const [only, ...others] = await tickets();
     expect(others).toEqual([]);
-    const said = (await getTicket(acme, only.id))!.thread.flatMap((entry) => (entry.kind === "message" ? [entry.body] : []));
-    expect(said).toEqual(["It was due on Monday.", "One", "Two"]);
+    const said = (await getTicket(acme, only.id))!.thread.flatMap((entry) => (entry.kind === "message" ? [[entry.body, entry.at]] : []));
+    expect(said).toEqual([["It was due on Monday.", start], ["One", after(1000)], ["Two", after(2000)]]);
   });
 
   it("leaves what is held for another reason, someone else's, and what is past its days", async () => {

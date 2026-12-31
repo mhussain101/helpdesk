@@ -49,7 +49,7 @@ export type HistoryLine = Line & { id: string; at: Date };
 
 /** A change that has been made: what goes with it is written at its time. */
 export type MadeChange<L extends ChangeLine = ChangeLine> = {
-  /** The ticket's updated time, for a message written with the change. */
+  /** The ticket's updated time, for a message written with the change; or, for justMade with a cameAt, that time. */
   time: SQL;
   /** Writes these history lines, in this order, at that time. */
   line: (...lines: L[]) => Promise<void>;
@@ -91,12 +91,12 @@ export const REFUSED = {
   deleted: { ok: false, status: 410 },
 } as const;
 
-/** A ticket this transaction has just made, for the lines written then: at its created time, which is its first updated time. */
-export const justMade = (tx: Tx, id: string): MadeTicket => madeChange(tx, id);
+/** A ticket this transaction has just made, for the lines written then: at its first updated time, or at cameAt, when its email waited in Held (#427). */
+export const justMade = (tx: Tx, id: string, cameAt?: Date): MadeTicket => madeChange(tx, id, cameAt && sql`${cameAt.toISOString()}::timestamptz`);
 
-function madeChange(tx: Tx, id: string): MadeChange {
+function madeChange(tx: Tx, id: string, at?: SQL): MadeChange {
   // Read in the database, as a Date would lose the microseconds.
-  const time = sql`(select ${ticket.updatedAt} from ${ticket} where ${ticket.id} = ${id})`;
+  const time = at ?? sql`(select ${ticket.updatedAt} from ${ticket} where ${ticket.id} = ${id})`;
   return {
     time,
     line: async (...lines) => {

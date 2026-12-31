@@ -3,8 +3,8 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import {
-  anotherOwner, colours, darkColours, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, expectOverPage, linkFor, linkIn, openAccountMenu, openHere,
-  otherBrowser, password, sampleSubject, shown, signIn, signUp, site, useOwnIp, verify,
+  anotherOwner, colours, darkColours, emailsTo, expectBusy, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, expectOverPage, holdBack, linkFor, linkIn, mailServiceOf, openAccountMenu, openHere,
+  openTicketOn, otherBrowser, password, sampleSubject, shown, signIn, signUp, site, tabTo, typeInTicket, useOwnIp, verify,
 } from "./helpers";
 
 // Settings, Workspace: area 12 of the test pack, docs/test-scripts/area-12-….md. The business's page is in web-form.spec.ts.
@@ -27,20 +27,6 @@ async function ownerInSettings(page: Page) {
   await openHere(page, "/settings/workspace");
   await expect(workspaceName(page)).toHaveValue("Smoke Test Co");
   return { email, subdomain };
-}
-
-/** Holds back what the page sends to `path`, so that what shows meanwhile can be checked, until the function it gives is called. */
-async function holdBack(page: Page, path: string) {
-  let letGo = () => {};
-  const released = new Promise<void>((done) => (letGo = done));
-  await page.route(`**${path}`, async (route) => {
-    await released;
-    await route.continue();
-  });
-  return async () => {
-    letGo();
-    await page.unrouteAll({ behavior: "wait" });
-  };
 }
 
 /** The green box "Changes saved", above the first field. */
@@ -935,114 +921,307 @@ test("5 wrong passwords in Change subdomain lock the account, and the owner stay
   await expect(lines.nth(5).getByText("Signed in", { exact: true })).toBeVisible();
 });
 
-test("the owner copies the helpdesk's address, and changes the sender name and the switch that emails to customers use", { tag: "@TC-153-01" }, async ({ page, context }) => {
-  test.setTimeout(90_000);
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+// Settings, Email: area 14 of the test pack, docs/test-scripts/area-14-….md. Its support addresses are #203 and its own domain #205, further down.
+function emailPage(page: Page) {
+  const pane = page.getByRole("region", { name: "Email", exact: true });
+  return {
+    pane,
+    address: pane.getByRole("group", { name: "Your helpdesk's email address" }),
+    senderName: pane.getByRole("textbox", { name: "Sender name" }),
+    poweredBy: pane.getByRole("switch", { name: 'Show "Powered by ChatNow" on emails' }),
+    save: pane.getByRole("button", { name: "Save changes" }),
+    saved: pane.getByRole("status").getByText("Changes saved"),
+    used: (count: number) => pane.getByText(`You can email customers 100 times a day. ${count} used today.`),
+  };
+}
+
+/** Signs up an owner, Priya Shah of Smoke Test Co, and opens Settings, Email on a computer. */
+async function ownerInEmailSettings(page: Page) {
   const email = `sender-${Date.now()}@example.com`;
-  const tom = `tom-${Date.now()}@example.com`;
   await page.setViewportSize({ width: 1280, height: 900 });
   const subdomain = await signUp(page, email);
-  await verify(page, await linkFor(email)); // the owner is Priya Shah, of Smoke Test Co
+  await verify(page, await linkFor(email));
+  await openHere(page, "/settings/email");
+  await expect(emailPage(page).senderName).toHaveValue("Smoke Test Co Support");
+  return { email, subdomain, tom: `tom-${Date.now()}@example.com` };
+}
 
-  const menu = page.getByRole("navigation", { name: "Settings" });
-  const pane = page.getByRole("region", { name: "Email", exact: true });
-  const senderName = pane.getByRole("textbox", { name: "Sender name" });
-  const poweredBy = pane.getByRole("switch", { name: 'Show "Powered by ChatNow" on emails' });
-  const save = pane.getByRole("button", { name: "Save changes" });
-  const saved = pane.getByRole("status").getByText("Changes saved");
+/** Tom Baker sends a request on this helpdesk's web form and confirms it. confirming: runs in between. Gives the two emails he gets, the one to confirm and the receipt. */
+async function requestOnForm(customer: Page, subdomain: string, tom: string, subject: string, confirming = async () => {}) {
+  const before = (await emailsTo(tom)).length;
+  await customer.goto(`${site(subdomain)}/contact`);
+  for (const [label, value] of [["First name", "Tom"], ["Surname", "Baker"], ["Email", tom], ["Subject", subject], ["Message", "Hello there."]]) {
+    await customer.getByLabel(label, { exact: true }).fill(value);
+  }
+  await customer.getByLabel("I'm not a robot").check();
+  await customer.getByRole("button", { name: "Send request" }).click();
+  const heading = customer.getByRole("heading", { level: 1 });
+  await expect(heading).toHaveText("Check your email to send your request");
+  await expect.poll(async () => (await emailsTo(tom)).length).toBe(before + 1);
+  await confirming();
+  await customer.goto(linkIn((await emailsTo(tom))[before]));
+  await expect(heading).toHaveText("Request sent");
+  await expect.poll(async () => (await emailsTo(tom)).length).toBe(before + 2);
+  return (await emailsTo(tom)).slice(before);
+}
+
+test("Settings, Email shows the helpdesk's address to copy and what customers see on emails, to its own staff only", { tag: ["@TC-1420", "@TC-1421", "@TC-1422", "@TC-1423"] }, async ({ page, context, browser }) => {
+  test.setTimeout(60_000);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const { subdomain } = await ownerInEmailSettings(page);
+  const { pane, address, senderName, poweredBy, save, used } = emailPage(page);
   await openHere(page, "/settings");
-  await menu.getByRole("link", { name: "Email" }).click();
+  await settingsMenu(page).getByRole("link", { name: "Email" }).click();
   await expect(page).toHaveURL(/\/settings\/email$/);
-  await expect(menu.getByRole("link", { name: "Email" })).toHaveAttribute("aria-current", "page");
-  await expect(pane.getByRole("heading", { level: 2, name: "Email" })).toBeVisible();
+  await expect(settingsMenu(page).getByRole("link", { name: "Email" })).toHaveAttribute("aria-current", "page");
 
-  // The address, which Copy puts on the clipboard, saying so for 2 seconds.
-  const address = pane.getByRole("group", { name: "Your helpdesk's email address" });
-  await expect(address).toContainText(`${subdomain}@mail.chatnow.help`);
-  await expect(address).toContainText("Email sent to this address becomes a ticket, and your replies come from it.");
-  await address.getByRole("button", { name: "Copy", exact: true }).click();
-  await expect(address.getByRole("button", { name: "Copied" })).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${subdomain}@mail.chatnow.help`);
-  await expect(address.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
-
-  // What a workspace starts with.
-  await expect(senderName).toHaveValue("Smoke Test Co Support");
-  await expect(pane.getByText("The name customers see on your emails.")).toBeVisible();
+  // From top to bottom, what a workspace starts with.
+  const builtIn = `${subdomain}@mail.chatnow.help`;
+  await expect(address).toContainText(builtIn);
   await expect(poweredBy).toBeChecked();
-  await expect(pane.getByText("· On")).toBeVisible();
+  await expect(poweredBy).toHaveCSS("background-color", colours.violet);
   expect(await poweredBy.boundingBox()).toMatchObject({ width: 48, height: 28 });
-  await expect(pane.getByText("You can email customers 100 times a day. 0 used today.")).toBeVisible();
+  await expect(save).toHaveCSS("background-color", colours.violet);
+  let above = 0;
+  for (const next of [
+    pane.getByRole("heading", { level: 2, name: "Email", exact: true }), address.getByText(builtIn, { exact: true }), pane.getByText("Email sent to this address becomes a ticket, and your replies come from it."),
+    senderName, pane.getByText("The name customers see on your emails."), poweredBy, save, used(0),
+  ]) {
+    const box = (await next.boundingBox())!;
+    expect(box.y).toBeGreaterThan(above);
+    above = box.y;
+  }
+  await expect(pane.getByText("· On")).toBeVisible();
+  await expect(pane.getByText("0 used today.", { exact: true })).toHaveCSS("font-weight", "600");
 
-  // The switch turns by keyboard, and only Save changes saves it.
-  await poweredBy.focus();
-  await page.keyboard.press("Space");
+  // Copy puts the address on the clipboard, and says so for 2 seconds.
+  const copy = address.getByRole("button");
+  await expect(copy).toHaveText("Copy");
+  await copy.click();
+  await expect(copy).toHaveText("Copied");
+  await expect(copy.locator("svg")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(builtIn);
+  await expect(copy).toHaveText("Copy");
+
+  // The switch turns at once, and only Save changes keeps it.
+  await poweredBy.click();
   await expect(poweredBy).not.toBeChecked();
+  await expect(poweredBy).not.toHaveCSS("background-color", colours.violet);
   await expect(pane.getByText("· Off")).toBeVisible();
   await page.reload();
   await expect(poweredBy).toBeChecked();
+  await expect(pane.getByText("· On")).toBeVisible();
 
-  // A bad sender name is refused under its field, which takes focus, and the switch stays as it was turned.
-  await poweredBy.click();
-  await senderName.fill(" ");
-  await save.click();
-  await expect(pane.getByText("Enter a sender name")).toBeVisible();
-  await expect(senderName).toBeFocused();
-  await expect(poweredBy).not.toBeChecked();
-  await senderName.fill("x".repeat(61));
-  await save.click();
-  await expect(pane.getByText("Use 60 characters or fewer")).toBeVisible();
+  // Another helpdesk's owner sees their own, and has to sign in here.
+  const other = await anotherOwner(browser);
+  await openHere(other.page, "/settings/email");
+  await expect(emailPage(other.page).address).toContainText(`${other.subdomain}@mail.chatnow.help`);
+  await other.page.goto(`${site(subdomain)}/settings/email`);
+  await expect(other.page).toHaveURL(new RegExp(`^${site(subdomain)}/sign-in`));
+  await expect(shown(other.page, "Sender name")).toHaveCount(0);
+  await expect(shown(other.page, builtIn)).toHaveCount(0);
+});
 
-  // A good one is saved together with the switch.
-  await senderName.fill("  Smoke Customer Care ");
+test("a sender name needs 1 to 60 characters, and is saved together with the switch", { tag: ["@TC-1424", "@TC-1425", "@TC-1426", "@TC-1427", "@TC-1428", "@TC-1429"] }, async ({ page }) => {
+  test.setTimeout(60_000);
+  await ownerInEmailSettings(page);
+  const { pane, address, senderName, poweredBy, save, saved } = emailPage(page);
+  const longest = "The Extraordinarily Long Named Trading Company of London Ltd";
+  expect(longest).toHaveLength(60);
+
+  // Filled in by us from the longest workspace name, it has 68, and saves.
+  await openHere(page, "/settings/workspace");
+  await workspaceName(page).fill(longest);
+  await saveChanges(page).click();
+  await senderQuestion(page).getByRole("button", { name: "Proceed" }).click();
+  await expect(changesSaved(page)).toBeVisible();
+  await settingsMenu(page).getByRole("link", { name: "Email" }).click();
+  await expect(senderName).toHaveValue(`${longest} Support`);
   await save.click();
   await expect(saved).toBeVisible();
+  await expect(pane.getByText("Use 60 characters or fewer")).toHaveCount(0);
+
+  // Typed, an empty one and one of 61 characters are refused, with the cursor in the field, and the switch stays as it was turned.
+  await poweredBy.click();
+  for (const [typed, message] of [[" ", "Enter a sender name"], [`${longest}.`, "Use 60 characters or fewer"]]) {
+    await senderName.fill(typed);
+    await save.click();
+    await expectFieldRefused(senderName, message);
+    await expect(senderName).toHaveValue(typed);
+    await expect(pane.getByText("The name customers see on your emails.")).toHaveCount(0);
+    await expect(poweredBy).not.toBeChecked();
+    await expect(pane.getByText("· Off")).toBeVisible();
+    await expect(saved).toHaveCount(0);
+    // The message goes with the first change, before anything is saved.
+    await senderName.press("Backspace");
+    await expectNoMessage(senderName, message);
+    await expect(pane.getByText("The name customers see on your emails.")).toBeVisible();
+  }
+
+  // One of 60 is saved without the spaces around it, together with the switch.
+  await senderName.fill(` ${longest} `);
+  await save.click();
+  await expect(saved).toBeVisible();
+  await expect(saved).toHaveCSS("color", colours.green);
+  await expect(saved).toHaveCSS("border-top-color", colours.green);
+  expect((await saved.boundingBox())!.y).toBeLessThan((await address.boundingBox())!.y);
   await page.reload();
-  await expect(senderName).toHaveValue("Smoke Customer Care");
+  await expect(senderName).toHaveValue(longest);
   await expect(poweredBy).not.toBeChecked();
   await expect(saved).toHaveCount(0);
 
-  // The next reply comes from that name and is signed with it, without "Powered by ChatNow", and counts as used.
+  await senderName.fill("Smoke Customer Care");
+  await expectBusy(page, "/settings/email", () => save.click(), "Saving");
+  await expect(saved).toBeVisible();
+  await expect(save).toHaveCSS("background-color", colours.violet);
+});
+
+test("every email to a customer uses the saved sender name and switch, and only replies count as used today", {
+  tag: ["@TC-1430", "@TC-1431", "@TC-1432", "@TC-1433", "@TC-1434", "@TC-1435"],
+}, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(120_000);
+  const { subdomain, tom } = await ownerInEmailSettings(page);
+  const { senderName, poweredBy, save, saved, used } = emailPage(page);
+  const address = `${subdomain}@mail.chatnow.help`;
+  const setSender = async (name: string) => {
+    await openHere(page, "/settings/email");
+    await senderName.fill(name);
+    await save.click();
+    await expect(saved).toBeVisible();
+  };
+  await poweredBy.click();
+  await senderName.fill("Smoke Customer Care");
+  await save.click();
+  await expect(saved).toBeVisible();
+
   await openHere(page, "/inbox");
-  const list = page.getByRole("region", { name: "Inbox", exact: true });
-  const sheet = page.getByRole("dialog", { name: "New ticket" });
-  await list.getByRole("button", { name: "New ticket" }).first().click();
-  await sheet.getByLabel("Customer email").fill(tom);
-  await sheet.getByLabel("Customer name").fill("Tom Baker");
-  await sheet.getByLabel("Subject").fill("Where is my parcel");
-  await sheet.getByLabel("Customer's message").fill("It was due on Monday.");
-  await sheet.getByRole("button", { name: "Create ticket" }).click();
-  await expect(sheet).toHaveCount(0);
-  const ticket = page.getByRole("region", { name: "Where is my parcel" });
-  await ticket.getByLabel("Your reply").fill("It's on its way.");
-  await ticket.getByRole("button", { name: "Send reply" }).click();
-  await expect(ticket.getByRole("list", { name: "Conversation" })).toContainText(`Emailed to ${tom}`);
-  expect((await readCapturedEmails()).find((m) => m.to === tom)).toMatchObject({
-    from: `Smoke Customer Care <${subdomain}@mail.chatnow.help>`,
-    text: "It's on its way.\n\nPriya\nSmoke Customer Care",
+  const { ticket, composer, lines, mark, send } = await typeInTicket(page, tom);
+  const ticketAddress = page.url();
+  /** Sends a reply on the ticket, and gives its email. */
+  const emailed = async (text: string) => {
+    const before = (await emailsTo(tom)).length;
+    await page.goto(ticketAddress);
+    await expect(ticket).toBeVisible();
+    await send(text);
+    await expect(lines.filter({ has: page.getByText(text, { exact: true }) })).toContainText(`Emailed to ${tom}`);
+    const mails = await emailsTo(tom);
+    expect(mails).toHaveLength(before + 1);
+    return mails[before];
+  };
+  const reply = await emailed("It has arrived.");
+  expect(reply).toMatchObject({ from: `Smoke Customer Care <${address}>`, text: "It has arrived.\n\nPriya\nSmoke Customer Care" });
+  expect(reply.html).not.toContain("Powered by");
+
+  // A name with symbols is quoted in From, and signs the email as it was typed.
+  await setSender('Smith & Sons, "Care" Team');
+  const symbols = await emailed("Is it the right size?");
+  expect(symbols).toMatchObject({ from: `"Smith & Sons, \\"Care\\" Team" <${address}>`, text: 'Is it the right size?\n\nPriya\nSmith & Sons, "Care" Team' });
+  expect(symbols.html).toContain("Smith &amp; Sons, &quot;Care&quot; Team");
+  await setSender("Smoke Customer Care");
+
+  // The two emails about a web form request follow both too, while the customer pages keep the line.
+  const customer = await otherBrowser(browser);
+  const [confirm, receipt] = await requestOnForm(customer, subdomain, tom, "Wrong size");
+  expect(confirm).toMatchObject({ from: `Smoke Customer Care <${address}>`, subject: "Confirm your request to Smoke Customer Care" });
+  expect(receipt).toMatchObject({
+    from: `Smoke Customer Care <${address}>`,
+    subject: "Wrong size [#3]",
+    text: "We've got your request and we'll reply by email.\n\nYour reference is #3. To add anything, reply to this email.\n\nSmoke Customer Care",
   });
+  for (const mail of [confirm, receipt]) expect(mail.text + mail.html).not.toContain("Powered by");
+  for (const path of ["/", "/contact"]) {
+    await customer.goto(`${site(subdomain)}${path}`);
+    await expect(customer.getByRole("contentinfo")).toHaveText("Powered by ChatNow");
+  }
 
-  // The customer pages keep the line. A name the owner typed stays when the workspace is renamed, with no question.
-  await openHere(page, "/contact");
-  await expect(page.getByRole("contentinfo")).toHaveText("Powered by ChatNow");
-  await openHere(page, "/settings/workspace");
-  const workspacePane = page.getByRole("region", { name: "Workspace" });
-  await workspacePane.getByRole("textbox", { name: "Workspace name" }).fill("Renamed Co");
-  await workspacePane.getByRole("button", { name: "Save changes" }).click();
-  await expect(workspacePane.getByRole("status").getByText("Changes saved")).toBeVisible();
-  await menu.getByRole("link", { name: "Email" }).click();
-  await expect(senderName).toHaveValue("Smoke Customer Care");
-  await expect(pane.getByText("You can email customers 100 times a day. 1 used today.")).toBeVisible();
+  // On again: all three have it, as their last line.
+  await openHere(page, "/settings/email");
+  await poweredBy.click();
+  await save.click();
+  await expect(saved).toBeVisible();
+  for (const mail of [await emailed("Good to hear."), ...(await requestOnForm(customer, subdomain, tom, "Late again"))]) {
+    expect(mail.text).toMatch(/\n\nPowered by ChatNow: https:\/\/chatnow\.help$/);
+    expect(mail.html).toContain('Powered by <a href="https://chatnow.help">ChatNow</a>');
+  }
 
-  // Dark mode comes from the tokens. A phone shows the page by itself, and nothing scrolls sideways at 320 px.
-  await page.emulateMedia({ colorScheme: "dark" });
-  await expect(pane).toHaveCSS("background-color", "rgb(28, 24, 41)");
+  // The three replies count, and not the form's four emails, a note or the sample customer's reply.
+  await composer.getByRole("radio", { name: "Internal note" }).check();
+  await composer.getByLabel("Your internal note").fill("Called him.");
+  await composer.getByRole("button", { name: "Add note" }).click();
+  await expect(ticket.getByText("Called him.", { exact: true })).toBeVisible();
+  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: new RegExp(`^${sampleSubject}`) }).click();
+  const sample = openTicketOn(page, sampleSubject);
+  await sample.send("Any news?");
+  await expect(sample.mark("Not emailed")).toBeVisible();
+  await openHere(page, "/settings/email");
+  await expect(used(3)).toBeVisible();
+  await emailed("Goodbye.");
+  await expect(mark(`Emailed to ${tom}`)).toHaveCount(4);
+  await openHere(page, "/settings/email");
+  await expect(used(4)).toBeVisible();
+});
+
+test("the Email page fits a narrow window, follows dark mode and works with the keyboard alone", { tag: ["@TC-1436", "@TC-1437", "@TC-1438"] }, async ({ page }) => {
+  test.setTimeout(90_000);
+  await ownerInEmailSettings(page);
+  const { pane, address, senderName, poweredBy, save, saved } = emailPage(page);
+  const copy = address.getByRole("button", { name: "Copy" });
+
+  // A small phone: the page by itself, with the way back at the top.
   await page.setViewportSize({ width: 320, height: 700 });
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Email"]);
+  await expect(copy).toBeInViewport({ ratio: 1 });
+  await senderName.fill("");
+  await save.click();
+  await expectFieldRefused(senderName, "Enter a sender name");
+  expect((await save.boundingBox())!.width).toBe((await senderName.boundingBox())!.width);
   expect((await save.boundingBox())!.height).toBe(44);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await expectFits(page);
   await pane.getByRole("link", { name: "Settings" }).click();
   await expect(page).toHaveURL(/\/settings$/);
-  await expect(menu.getByRole("link", { name: "Email" })).toBeVisible();
+  await expect(settingsMenu(page).getByRole("link", { name: "Email" })).toBeVisible();
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openHere(page, "/settings/email");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(pane).toHaveCSS("background-color", darkColours.card);
+  await expect(address.locator("div.rounded-field")).toHaveCSS("background-color", darkColours.page);
+  for (const words of [pane.getByRole("heading", { level: 2, name: "Email", exact: true }), senderName]) await expect(words).toHaveCSS("color", darkColours.ink);
+  await expect(copy).toHaveCSS("color", darkColours.violetText);
+  // On, it is violet; off, it isn't.
+  await expect(poweredBy).toHaveCSS("background-color", "rgb(124, 58, 237)");
+  await poweredBy.click();
+  await expect(poweredBy).not.toHaveCSS("background-color", "rgb(124, 58, 237)");
+  await expectNoLightBox(page);
+  await poweredBy.click();
+  await save.click();
+  await expect(saved).toHaveCSS("color", darkColours.green);
+
+  // Tab goes from one to the next, past the address; Space turns the switch and Enter in the field saves.
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.reload();
+  await expect(saved).toHaveCount(0);
+  await tabTo(copy);
+  await expectOneFocusOutline(page);
+  for (const next of [senderName, poweredBy, save]) {
+    await page.keyboard.press("Tab");
+    await expect(next).toBeFocused();
+    await expectOneFocusOutline(page);
+  }
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Space");
+  await expect(poweredBy).not.toBeChecked();
+  await expect(pane.getByText("· Off")).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect(poweredBy).toBeChecked();
+  await page.keyboard.press("Shift+Tab");
+  await expect(senderName).toBeFocused();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Team");
+  await page.keyboard.press("Enter");
+  await expect(saved).toBeVisible();
+  await page.reload();
+  await expect(senderName).toHaveValue("Smoke Test Co Support Team");
 });
 
 test("the owner adds support addresses and tests one, whose status changes without a reload, and a ticket says which one it was written to", { tag: "@TC-203-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
@@ -1483,7 +1662,7 @@ test("a domain that stops being verified falls back to the built-in address, and
   await context.close();
 });
 
-test("a staff member switches on emails about tickets, and Open ticket leads to the ticket even when signed out", { tag: "@TC-154-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+test("a staff member switches on emails about tickets, and Open ticket leads to the ticket even when signed out", { tag: ["@TC-1467", "@TC-1468", "@TC-1469", "@TC-1473", "@TC-1476", "@TC-1477"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(90_000);
   const email = `staff-mail-${Date.now()}@example.com`;
   const tom = `tom-staff-mail-${Date.now()}@example.com`;
@@ -1511,7 +1690,7 @@ test("a staff member switches on emails about tickets, and Open ticket leads to 
   };
 
   // Off until they turn it on: this ticket is never emailed, as the count of emails below shows.
-  await emailIn("Before the switch", "Hello?", "Ticket #2 made");
+  await emailIn("Before the switch", "Hello?", "Ticket #2 made in Smoke Test Co. Its receipt is being sent.");
 
   // The switch works by keyboard, says its state in words, and is saved by Save changes only.
   const sheet = page.getByRole("dialog", { name: "Your details" });
@@ -1542,12 +1721,15 @@ test("a staff member switches on emails about tickets, and Open ticket leads to 
   await emailIn("Where is my parcel", "It was due on Monday.", "Ticket #3 made");
   const first = await latest(1);
   expect(first.subject).toBe("New ticket #3: Where is my parcel");
-  expect(first.text).toContain(`Tom Baker (${tom}) wrote:\n\nIt was due on Monday.`);
+  const lastLine = "You can't answer by replying to this email. To stop these emails, open Your details.";
+  expect(first.text).toBe(`Tom Baker (${tom}) wrote:\n\nIt was due on Monday.\n\n${linkIn(first)}\n\n${lastLine}`);
+  expect(first.html).toMatch(/<a href="[^"]+"[^>]*background: rgb\(109, 40, 217\)[^>]*>Open ticket<\/a>/);
   expect(first.from).toBeUndefined();
-  await emailIn("Re: Where is my parcel", "Any news?", "Reply added to ticket #3", "3");
+  await emailIn("Re: Where is my parcel", "Any news?", "Reply added to ticket #3 in Smoke Test Co. A reply gets no receipt.", "3");
   const second = await latest(2);
   expect(second.subject).toBe("Tom Baker replied on #3: Where is my parcel");
-  expect(second.text).toContain("Any news?");
+  // The new message only.
+  expect(second.text).toBe(`Tom Baker (${tom}) wrote:\n\nAny news?\n\n${linkIn(second)}\n\n${lastLine}`);
 
   // The owner's own reply isn't emailed to them, but its bounce is.
   await page.reload();
@@ -1562,7 +1744,7 @@ test("a staff member switches on emails about tickets, and Open ticket leads to 
   await mail.getByRole("button", { name: "Bounce", exact: true }).click();
   const third = await latest(3);
   expect(third.subject).toBe("Your reply on #3 couldn't be delivered");
-  expect(third.text).toContain(`couldn't be delivered to ${tom}. Check the address is right. The ticket is Open again.`);
+  expect(third.text).toBe(`Your reply on #3, "Where is my parcel", couldn't be delivered to ${tom}. Check the address is right. The ticket is Open again.\n\n${linkIn(third)}\n\n${lastLine}`);
 
   // "Open ticket", in a browser that isn't signed in: signing in leads on to the ticket.
   const link = third.html.match(/<a href="([^"]+)"[^>]*>Open ticket<\/a>/)![1];
@@ -1576,4 +1758,84 @@ test("a staff member switches on emails about tickets, and Open ticket leads to 
   await page.goto(link);
   await expect(ticket).toBeVisible();
   await context.close();
+});
+
+test("a staff member is emailed what customers do on any ticket, and never about their own work", {
+  tag: ["@TC-1470", "@TC-1471", "@TC-1472", "@TC-1474", "@TC-1475", "@TC-1478", "@TC-1479", "@TC-1480"],
+}, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(120_000);
+  const { email, subdomain, tom } = await ownerInEmailSettings(page);
+  const aboutTickets = async () => (await emailsTo(email)).filter((m) => m.text.includes("open Your details"));
+  const latest = async (sent: number) => {
+    await expect.poll(async () => (await aboutTickets()).length).toBe(sent);
+    return (await aboutTickets()).at(-1)!;
+  };
+  const turnSwitch = async () => {
+    await openAccountMenu(page);
+    await page.getByRole("menuitem", { name: "Your details" }).click();
+    const sheet = page.getByRole("dialog", { name: "Your details" });
+    await sheet.getByRole("switch", { name: "Email me about new tickets and customer replies" }).click();
+    await sheet.getByRole("button", { name: "Save changes" }).click();
+    await expect(sheet).toHaveCount(0);
+  };
+  await turnSwitch();
+  const mail = await mailServiceOf(browser, subdomain);
+
+  // A web form request, once the customer confirms it and not before.
+  await requestOnForm(await otherBrowser(browser), subdomain, tom, "From the form", async () => expect(await aboutTickets()).toEqual([]));
+  const form = await latest(1);
+  expect(form.subject).toBe("New ticket #2: From the form");
+  expect(form.text).toContain(`Tom Baker (${tom}) wrote:\n\nHello there.\n\n`);
+
+  // A reply on a ticket that is theirs.
+  await page.goto(linkIn(form));
+  const assignee = openTicketOn(page, "From the form").ticket.getByLabel("Assignee");
+  await Promise.all([page.waitForResponse((r) => r.request().method() === "POST"), assignee.selectOption("Priya Shah")]);
+  await page.reload();
+  await expect(assignee.getByRole("option", { selected: true })).toHaveText("Priya Shah");
+  await expect(await mail.send(tom, { subject: "Re: From the form", message: "Hello?", inReplyTo: "2" })).toContainText("Reply added to ticket #2");
+  const replied = await latest(2);
+  expect(replied.subject).toBe("Tom Baker replied on #2: From the form");
+  expect(replied.text).toContain(`Tom Baker (${tom}) wrote:\n\nHello?\n\n`);
+
+  // Not the ticket, reply and note they write themselves: the next email is about the reply that bounced. The ticket was Open all along, so it doesn't say "again".
+  await openHere(page, "/inbox");
+  const own = await typeInTicket(page, tom, { subject: "Typed in by me" });
+  await own.send("Second try", "Open");
+  await expect(own.mark(`Emailed to ${tom}`)).toBeVisible();
+  await own.composer.getByRole("radio", { name: "Internal note" }).check();
+  await own.composer.getByLabel("Your internal note").fill("Called him.");
+  await own.composer.getByRole("button", { name: "Add note" }).click();
+  await expect(own.ticket.getByText("Called him.", { exact: true })).toBeVisible();
+  await expect(await mail.bounce(3)).toContainText("couldn't be delivered");
+  const bounced = await latest(3);
+  expect(bounced.subject).toBe("Your reply on #3 couldn't be delivered");
+  expect(bounced.text).toContain(`Your reply on #3, "Typed in by me", couldn't be delivered to ${tom}. Check the address is right.\n\n`);
+  expect(bounced.text).not.toContain("Open again");
+
+  // What a customer typed stays text, with its paragraphs.
+  await expect(await mail.send(tom, { subject: '<b>Sale</b> & "more"', message: "First <i>line</i>\n\nSecond line" })).toContainText("Ticket #4 made");
+  const symbols = await latest(4);
+  expect(symbols.subject).toBe('New ticket #4: <b>Sale</b> & "more"');
+  expect(symbols.text).toContain("wrote:\n\nFirst <i>line</i>\n\nSecond line\n\n");
+  expect(symbols.html).toMatch(/First &lt;i&gt;line&lt;\/i&gt;(<br>){2}Second line/);
+
+  // Only the one reply counts towards the day's 100.
+  await openHere(page, "/settings/email");
+  await expect(emailPage(page).used(1)).toBeVisible();
+
+  // Another helpdesk's owner can't open the link.
+  const other = await anotherOwner(browser);
+  await other.page.goto(linkIn(form));
+  await expect(other.page).toHaveURL(new RegExp(`^${site(subdomain)}/sign-in`));
+  await expect(shown(other.page, "From the form")).toHaveCount(0);
+
+  // Off, one comes in and isn't emailed; on again, the next is.
+  await turnSwitch();
+  await expect(await mail.send(tom, { subject: "After the switch" })).toContainText("Ticket #5 made");
+  // Its receipt is out, so what goes after the ticket was made has gone.
+  await expect.poll(async () => (await emailsTo(tom)).some((m) => m.subject.includes("After the switch"))).toBe(true);
+  await turnSwitch();
+  await expect(await mail.send(tom, { subject: "On again" })).toContainText("Ticket #6 made");
+  expect((await latest(5)).subject).toBe("New ticket #6: On again");
 });

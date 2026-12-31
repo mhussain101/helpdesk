@@ -182,14 +182,15 @@ const noRoom: { ok: false; fileErrors: FileRefusal[] } = { ok: false, fileErrors
 
 /**
  * Saves a ticket with the next number, the customer's first message and its "created" line. from: the email the
- * message came in, if it did, and which of the workspace's addresses that was written to (#203). at: for more lines
- * written with it. Call it in a transaction.
+ * message came in, if it did, and which of the workspace's addresses that was written to (#203). cameAt: when that was, if it
+ * then waited in Held (#427): the ticket, the message and the line are from that time, and only the updated time is now. at: for
+ * more lines written with it. Call it in a transaction.
  */
 export async function insertTicket(
   tx: Writing,
   values: Pick<typeof ticket.$inferSelect, "subject" | "priority" | "customerId" | "assigneeId" | "createdBy" | "source"> & { id?: string },
   body: string,
-  from: { mailMessageId: string; writtenTo: string | null } | null = null,
+  from: { mailMessageId: string; writtenTo: string | null; cameAt?: Date } | null = null,
 ): Promise<{ id: string; number: number; messageId: string; at: MadeTicket }> {
   // The next number: the counter's row stays locked until this transaction ends, so numbers are gapless.
   const [{ number }] = await tx
@@ -199,7 +200,7 @@ export async function insertTicket(
     .returning({ number: ticketCounter.lastNumber });
   const [made] = await tx
     .insert(ticket)
-    .values({ ...values, number })
+    .values({ ...values, number, createdAt: from?.cameAt })
     .returning({ id: ticket.id, createdAt: ticket.createdAt });
   const { customerId, createdBy } = values;
   const [first] = await tx
@@ -207,7 +208,7 @@ export async function insertTicket(
     .values({ ticketId: made.id, customerId, addedBy: createdBy, body, mailMessageId: from?.mailMessageId, writtenTo: from?.writtenTo, createdAt: made.createdAt })
     .returning({ id: message.id });
   const at = justMade(tx, made.id);
-  await at.line({ kind: "created", by: values.source !== "staff" ? { customerId } : createdBy ? { staffId: createdBy } : null });
+  await justMade(tx, made.id, from?.cameAt).line({ kind: "created", by: values.source !== "staff" ? { customerId } : createdBy ? { staffId: createdBy } : null });
   return { id: made.id, number, messageId: first.id, at };
 }
 
@@ -266,12 +267,13 @@ const REOPENED: TicketStatus[] = ["pending", "on_hold", "solved"];
  * Adds a customer's emailed reply to their ticket (#149), or to one they are a CC on (#193): the message, the ticket's updated time and, when it was
  * Pending, On-hold or Solved, Open with a history line, all at the same time. The assignee stays. Returns the message's
  * ID, and at, for the lines of the CCs it copies in (copyIn); or null, with nothing written, when it can't join after all:
- * the ticket was deleted, moved to another customer or lost them as a CC meanwhile. Call it in a transaction.
+ * the ticket was deleted, moved to another customer or lost them as a CC meanwhile. cameAt: when the email came in, if it
+ * then waited in Held (#427), which is the message's time. Call it in a transaction.
  */
 export async function addCustomerReply(
   tx: Writing & Pick<WorkspaceDb, "$count">,
   id: string,
-  email: { address: string; body: string; mailMessageId: string; writtenTo: string | null },
+  email: { address: string; body: string; mailMessageId: string; writtenTo: string | null; cameAt?: Date },
 ): Promise<{ messageId: string; at: MadeChange } | null> {
   const open = await openForChange(tx, id);
   if (open === "missing" || open === "deleted") return null;
@@ -286,7 +288,7 @@ export async function addCustomerReply(
   const at = await open.change(reopens ? { status: "open" } : {});
   const [added] = await tx
     .insert(message)
-    .values({ ticketId: id, customerId: from.id, body: email.body, mailMessageId: email.mailMessageId, writtenTo: email.writtenTo, createdAt: at.time })
+    .values({ ticketId: id, customerId: from.id, body: email.body, mailMessageId: email.mailMessageId, writtenTo: email.writtenTo, createdAt: email.cameAt ?? at.time })
     .returning({ id: message.id });
   if (reopens) await at.line({ kind: "changed", field: "status", from: status, to: "open", by: { customerId: from.id } });
   return { messageId: added.id, at };

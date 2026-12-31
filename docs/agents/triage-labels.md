@@ -15,4 +15,7 @@ When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the 
 Pull requests have two labels of their own, `risk: high` and `risk: low`, set by the "Batch" GitHub Action (`batches.md`). It also puts
 `batch-closed` on a batch PR once the batch has closed.
 
+The same Action swaps an issue's `ready-for-agent` or `needs-triage` for `merged-into-batch` once its PR has merged into the open
+batch: nothing is left to triage or build.
+
 Edit the right-hand column to match whatever vocabulary you actually use.
