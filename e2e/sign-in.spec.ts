@@ -3,7 +3,7 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import {
-  colours, darkColours, expectBusy, expectDark, expectInboxOf, expectLightCard, expectOneFocusOutline, expectPageSays, expectRedMessage, expectRefused, freshIp, linkFor, linkIn, openAccountMenu, openHere,
+  colours, darkColours, expectBusy, expectDark, expectInboxOf, expectLightCard, expectOneFocusOutline, expectPageSays, expectRefused, freshIp, linkFor, linkIn, openAccountMenu, openHere,
   otherBrowser, password, sampleSubject, signIn, signOutFromInbox, signUp, site, useOwnIp, verify,
 } from "./helpers";
 
@@ -33,13 +33,13 @@ async function expectSignInPage(page: Page) {
   await expect(page.getByRole("main").getByLabel("Password")).toHaveValue("");
 }
 
-/** Signs in with what is refused: the answer is in red under Password, which is emptied, and the email is kept. */
+/** Signs in with what is refused: the answer is in red under Password, which is emptied and has the cursor, and the email is kept. */
 async function expectSignInRefused(page: Page, email: string, withPassword = wrongPassword) {
   await signIn(page, email, withPassword);
   // The form empties the password once the attempt is answered.
   const main = page.getByRole("main");
   await expect(main.getByLabel("Password")).toHaveValue("");
-  await expectRedMessage(page, "Password", wrongAnswer);
+  await expectRefused(page, "Password", wrongAnswer);
   await expect(main.getByLabel("Email")).toHaveValue(email);
   await expect(main.getByLabel("Email")).not.toHaveCSS("border-top-color", colours.red);
   await expect(page).toHaveURL(/\/sign-in(\?ticket=.*)?$/);
@@ -544,7 +544,7 @@ test("signing out closes the helpdesk in every tab, but not in another browser",
   await expectInboxOf(other, "Smoke Test Co");
 });
 
-test("the main site's sign-in asks for your subdomain, refuses one with no helpdesk, and leads to that helpdesk's own sign-in page", { tag: ["@TC-401", "@TC-402", "@TC-403", "@TC-404", "@TC-407", "@TC-408", "@TC-409", "@TC-410", "@TC-411"] }, async ({
+test("the main site's sign-in asks for your subdomain, refuses one with no helpdesk, and leads to that helpdesk's own sign-in page", { tag: ["@TC-401", "@TC-402", "@TC-403", "@TC-404", "@TC-405", "@TC-406", "@TC-407", "@TC-408", "@TC-409", "@TC-410", "@TC-411"] }, async ({
   page,
   browser,
 }: {
@@ -581,7 +581,14 @@ test("the main site's sign-in asks for your subdomain, refuses one with no helpd
     await expect(field.locator("..")).toHaveCSS("border-top-color", colours.red);
     await expect(field.locator("..")).toHaveCSS("border-top-width", "2px");
     await expect(field).toHaveValue(name);
+    await expect(field).toBeFocused();
     await expect(visitor).toHaveURL("http://localhost:3000/sign-in");
+    // Typing goes into the field without a click, and takes the message away.
+    await visitor.keyboard.press("End");
+    await visitor.keyboard.type("q");
+    await expect(field).toHaveValue(`${name}q`);
+    await expect(message).toHaveCount(0);
+    await expect(field.locator("..")).not.toHaveCSS("border-top-color", colours.red);
   }
 
   await field.fill(subdomain);
@@ -611,7 +618,7 @@ test("the main site's sign-in asks for your subdomain, refuses one with no helpd
   await expect(visitor.getByRole("link", { name: "Create your helpdesk" })).toBeVisible();
 });
 
-test("signing in needs the right email and password, however the email is typed, and a double click signs in once", { tag: ["@TC-412", "@TC-413", "@TC-415", "@TC-417", "@TC-420", "@TC-422", "@TC-423"] }, async ({ page }) => {
+test("signing in needs the right email and password, however the email is typed, and a double click signs in once", { tag: ["@TC-412", "@TC-413", "@TC-414", "@TC-415", "@TC-416", "@TC-417", "@TC-418", "@TC-419", "@TC-420", "@TC-422", "@TC-423"] }, async ({ page }) => {
   await useOwnIp(page);
   const email = `right-${Date.now()}@example.com`;
   const subdomain = await signUp(page, email);
@@ -621,15 +628,35 @@ test("signing in needs the right email and password, however the email is typed,
   const main = page.getByRole("main");
   const button = main.getByRole("button", { name: "Sign in" });
 
+  // Nothing, then only a password: the email is what is missing first.
+  const missing = "Enter your email and password";
+  for (const typed of ["", password]) {
+    await main.getByLabel("Password").fill(typed);
+    await button.click();
+    await expectRefused(page, "Email", missing);
+    await expect(main.getByText(missing)).toHaveCount(1);
+    await expect(main.getByLabel("Password")).not.toHaveCSS("border-top-color", colours.red);
+    await main.getByLabel("Email").fill(email);
+    await expect(main.getByText(missing)).toHaveCount(0);
+    await expect(main.getByLabel("Email")).not.toHaveCSS("border-top-color", colours.red);
+    await main.getByLabel("Email").fill("");
+  }
+
   // No password: the email is kept.
   await main.getByLabel("Email").fill(email);
   await button.click();
-  await expectRedMessage(page, "Password", "Enter your email and password");
+  await expectRefused(page, "Password", missing);
   await expect(main.getByLabel("Email")).toHaveValue(email);
   await expect(main.getByLabel("Email")).not.toHaveCSS("border-top-color", colours.red);
 
   // A wrong password, an email with no account and something that isn't an email: one answer.
   await expectSignInRefused(page, email);
+  // Typing goes into Password without a click, and takes the message away.
+  await page.keyboard.type("x");
+  await expect(main.getByLabel("Password")).toHaveValue("x");
+  await expect(main.getByText(wrongAnswer)).toHaveCount(0);
+  await expect(main.getByLabel("Password")).not.toHaveCSS("border-top-color", colours.red);
+  await expect(main.getByLabel("Email")).toHaveValue(email);
   await expectSignInRefused(page, `nobody-${email}`);
   await expectSignInRefused(page, "not-an-email");
 

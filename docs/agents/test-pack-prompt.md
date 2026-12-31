@@ -237,7 +237,7 @@ six written areas have 83, 44, 42, 65, 37 and 76 rows.
 | 1 | Landing page and sign-up form (**written**) | #0 #7 #8 #9 #40 #46 #50 #76 #94 | 94 |
 | 2 | Confirming your email, and the "Check your email" page (**written, automated**) | #4 #5 #6 #41 #42 #44 #45 #216 #274 | 77 |
 | 3 | Setting up your helpdesk (first-time steps) (**written, automated**) | #77 | 23 |
-| 4 | Signing in and out, lockout, recent sign-ins, one email at two helpdesks (**written, automated** except 6 rows that wait for #368) | #11 #12 #13 #43 #78 #215 | 64 |
+| 4 | Signing in and out, lockout, recent sign-ins, one email at two helpdesks (**written, automated**) | #11 #12 #13 #43 #78 #215 | 64 |
 | 5 | Forgot password (**written, automated**) | #10 | 11 |
 | 6 | Forgot your subdomain | #79 | 20 |
 | 7 | App frame, avatar menu and Your details | #80 #81 | 25 |
@@ -306,14 +306,10 @@ Area 3 (seen in the app on 30 Dec 2026, on the batch of that day at 59832fa):
 
 Area 4 (written on 31 Dec 2026 from the code and the tests, on the batch of that day at 80ee74e):
 
-- **Likely bug (#368), TC-405, TC-418**: after a refused "Continue" or "Sign in", the cursor stays on the button. The rule
-  (`product.md`, "Forms and errors") says it goes to the first bad field.
-- **Likely bug (#368), TC-406, TC-419**: the messages on both sign-in pages stay until the button is pressed again. The rule says they "clear when
-  fixed" (`product.md`, D103).
-- **Likely bug (#368), TC-414, TC-416**: with the email empty, "Enter your email and password" and the red outline are on the password.
-- **Likely bug (#368), TC-459**: a screen reader may not read out a wrong password by itself, as the message isn't a live region and the cursor may not move.
-- **Automated (#359)**: 48 rows have a browser test, and 11 are by hand only. The 6 rows above get theirs with the fix: until then they are
-  only in the sheet, not in the area's file.
+- **Fixed (#368)**: after a refusal on either sign-in page the cursor goes to the field to change, its message goes as soon as that field is changed
+  (`product.md`, "Forms and errors", D103), and a missing email is shown at the email. TC-405, TC-406, TC-414, TC-416, TC-418, TC-419. For TC-459, the
+  messages are live regions now: not heard yet with VoiceOver.
+- **Automated (#359, #368)**: 54 rows have a browser test, and 11 are by hand only.
 - **Questions for the owner**: the main site's button says "Continue", which `DESIGN.md` says never to use (TC-407); an empty subdomain gets "There's no helpdesk
   at this address" (TC-402); something that isn't an email address gets "Email or password is wrong" (TC-422); `/sign-in` shows the form to
   someone who is signed in (TC-432).

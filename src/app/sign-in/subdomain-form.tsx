@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { Field } from "@/components/fields";
 import { AuthCard, Notice, SubmitButton, TextLink } from "@/components/ui";
 import { chooseSubdomainAction, type ChooseSubdomainState } from "@/features/auth/actions";
@@ -10,6 +10,13 @@ type Props = { domain: string; email: string; ticket: string | null; notice?: st
 
 export function SubdomainForm({ domain, email, ticket, notice, problem }: Props) {
   const [state, formAction, pending] = useActionState(chooseSubdomainAction, { subdomain: "" } satisfies ChooseSubdomainState);
+  /** The refusal whose subdomain has been changed since: its message goes (docs/decisions.md 103). */
+  const [changedSince, setChangedSince] = useState<ChooseSubdomainState>();
+
+  // Refused on submit: straight to the field (D61, D62).
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), [state]);
+
   return (
     <AuthCard title="Sign in">
       {notice && (
@@ -22,7 +29,7 @@ export function SubdomainForm({ domain, email, ticket, notice, problem }: Props)
           {problem}
         </Notice>
       )}
-      <form action={formAction} className="flex flex-col gap-4.5" noValidate>
+      <form ref={form} action={formAction} className="flex flex-col gap-4.5" noValidate>
         <input type="hidden" name="email" value={email} />
         {ticket && <input type="hidden" name="ticket" value={ticket} />}
         <Field
@@ -34,7 +41,8 @@ export function SubdomainForm({ domain, email, ticket, notice, problem }: Props)
           spellCheck={false}
           required
           defaultValue={state.subdomain}
-          error={state.error}
+          onChange={() => setChangedSince(state)}
+          error={changedSince === state ? undefined : state.error}
           live
         />
         {/* Under the field (baseline §1g): its reminder page (#79). An email known from a link goes along. */}
