@@ -3,8 +3,8 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import {
-  colours, darkColours, expectBusy, expectDark, expectInboxOf, expectLightCard, expectOneFocusOutline, expectPageSays, expectRedMessage, expectRefused, freshIp, linkFor, linkIn, openAccountMenu, openHere,
-  otherBrowser, password, sampleSubject, signIn, signOutFromInbox, signUp, site, useOwnIp, verify,
+  colours, darkColours, expectBusy, expectDark, expectInboxOf, expectLightCard, expectOneFocusOutline, expectPageSays, expectRedMessage, expectRefused, expectReminderAnswer, freshIp, linkFor, linkIn, openAccountMenu, openHere,
+  otherBrowser, password, remind, reminderEmails, reminderPage, sampleSubject, signIn, signOutFromInbox, signUp, site, useOwnIp, verify,
 } from "./helpers";
 
 const newPassword = "brand-new-horse-2";
@@ -12,6 +12,7 @@ const signInPage = "ChatNow Sign in Email Password Sign in Forgot password? New 
 const subdomainPage = /^ChatNow\s+Sign in\s+Subdomain\s+\.\S+\s+Forgot your subdomain\?\s+Continue\s+New here\? Create a helpdesk$/;
 const wrongPassword = "wrong-horse-9";
 const wrongAnswer = "Email or password is wrong";
+const tooManyTries = "That's too many tries for now. Try again in an hour.";
 const forgotPasswordPage =
   "ChatNow Forgot password Enter your email and we'll send you a link to choose a new password. Email Send link Back to sign in";
 const linkSentPage = "ChatNow Check your email If an account exists for that email, we've sent a link. The link works for 60 minutes. Back to sign in";
@@ -702,75 +703,173 @@ test("a helpdesk's sign-in and session are for its own staff only", { tag: ["@TC
   await expectInboxOf(page, "Smoke Test Co");
 });
 
-test("a forgotten subdomain is emailed to its staff, with one answer for every email and 5 tries an hour", { tag: "@TC-79-01" }, async ({
+test("a forgotten subdomain is emailed to its staff, with one answer for every email and 5 tries an hour", { tag: ["@TC-601", "@TC-602", "@TC-604", "@TC-608", "@TC-609", "@TC-610", "@TC-611", "@TC-616", "@TC-617", "@TC-624", "@TC-626", "@TC-627"] }, async ({
   page,
   browser,
 }: {
   page: Page;
   browser: Browser;
 }) => {
+  test.setTimeout(60_000);
   const stamp = Date.now();
   const email = `remind-${stamp}@example.com`;
+  const stranger = `nobody-${stamp}@example.com`;
   const subdomain = await signUp(page, email);
   await verify(page, await linkFor(email));
 
-  // A visitor at one fresh IP address (locally the app reads it from x-forwarded-for).
-  const ip = freshIp();
-  const visitor = await (await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": ip } })).newPage();
-  await visitor.goto("/sign-in");
-  await visitor.getByRole("link", { name: "Forgot your subdomain?" }).click();
-  await expect(visitor.getByRole("heading", { name: "Send reminder" })).toBeVisible();
-  const field = visitor.getByLabel("Work email");
-  const answer = visitor.getByRole("status").filter({ hasText: "we've sent a reminder" });
-  const remind = async (address: string) => {
-    await field.fill(address);
-    // The answer may already show from the last press: wait for this one's.
-    await Promise.all([
-      visitor.waitForResponse((r) => r.request().method() === "POST"),
-      visitor.getByRole("button", { name: "Remind me" }).click(),
-    ]);
-  };
-  const remindersTo = async (to: string) =>
-    (await readCapturedEmails()).filter((m) => m.to === to && m.subject === "Your helpdesk's address");
+  // From the landing page to "Send reminder", back to "Sign in", and there again with the browser's Back button.
+  const visitor = await otherBrowser(browser);
+  const main = visitor.getByRole("main");
+  const field = main.getByLabel("Work email");
+  await visitor.goto("/");
+  await main.getByRole("link", { name: "Sign in" }).click();
+  await expectPageSays(visitor, subdomainPage);
+  await expectLightCard(visitor);
+  await main.getByRole("link", { name: "Forgot your subdomain?" }).click();
+  await expectPageSays(visitor, reminderPage());
+  await expect(visitor).toHaveTitle("Send reminder · ChatNow");
+  await expectLightCard(visitor);
+  await expect(main.getByText("Fill in your email below")).toHaveCSS("color", colours.grey);
+  await expect(field).toHaveValue("");
+  await main.getByRole("link", { name: "Back to sign in" }).click();
+  await expectPageSays(visitor, subdomainPage);
+  await expect(main.getByLabel("Subdomain")).toHaveValue("");
+  await visitor.goBack();
+  await expectPageSays(visitor, reminderPage());
+  await expect(field).toHaveValue("");
 
-  // A badly formed email is refused, and isn't counted.
-  await remind("not-an-email");
-  await expect(visitor.getByText("Enter a valid email address")).toBeVisible();
+  // Not an email address, 6 times: refused under the field each time, and none of them counts as a try.
+  const wrongEmail = "Enter a valid email address";
+  for (let i = 1; i <= 6; i++) {
+    await remind(visitor, "not-an-email");
+    await expectRedMessage(visitor, "Work email", wrongEmail);
+    await expect(main.getByText(wrongEmail)).toHaveCount(1);
+    await expect(main.getByRole("heading", { name: "Send reminder" })).toBeVisible();
+    await expect(field).toHaveValue("not-an-email");
+  }
 
-  // 1: the owner's email is sent its subdomain.
-  await remind(email);
-  await expect(answer).toHaveText("If that email has a workspace, we've sent a reminder");
-  await expect.poll(async () => (await remindersTo(email)).length).toBe(1);
-  const [reminder] = await remindersTo(email);
-  expect(reminder.text).toContain(`Your subdomain is ${subdomain}`);
+  // 1: the owner's email is sent its subdomain. A refusal after it takes the answer away.
+  await remind(visitor, email);
+  await expectReminderAnswer(visitor, email);
+  await expect.poll(async () => (await reminderEmails(email)).length).toBe(1);
+  await remind(visitor, "not-an-email");
+  await expectRedMessage(visitor, "Work email", wrongEmail);
+  await expect(main.getByRole("status")).toHaveCount(0);
 
-  // 2: again within the minute, and 3: an email with no account. The same answer, and nothing is sent.
-  const sent = (await readCapturedEmails()).length;
-  await remind(email);
-  await expect(answer).toBeVisible();
-  await remind(`nobody-${stamp}@example.com`);
-  await expect(answer).toBeVisible();
+  // 2: an email with no account gets the same answer. Reloading starts again, and asks for nothing.
+  await remind(visitor, stranger);
+  await expectReminderAnswer(visitor, stranger);
+  await visitor.reload();
+  await expectPageSays(visitor, reminderPage());
+  await expect(field).toHaveValue("");
 
-  // 4 and 5, then the 6th press from this IP address is refused, known email or not.
-  await remind(`nobody-${stamp}-4@example.com`);
-  await remind(`nobody-${stamp}-5@example.com`);
-  await remind(email);
-  await expect(visitor.getByRole("alert").filter({ hasText: "too many tries" })).toHaveText(
-    "That's too many tries for now. Try again in an hour.",
+  // 3, 4 and 5, then the 6th try from this IP address is refused, known email or not.
+  for (let i = 3; i <= 5; i++) {
+    await remind(visitor, stranger);
+    await expectReminderAnswer(visitor, stranger);
+  }
+  for (const address of [stranger, email]) {
+    await remind(visitor, address);
+    await expectPageSays(visitor, reminderPage(tooManyTries));
+    const refused = main.getByRole("alert");
+    await expect(refused).toHaveText(tooManyTries);
+    await expect(refused).toHaveCSS("color", colours.red);
+    await expect(refused).toHaveCSS("border-top-color", colours.red);
+    await expect(field).toHaveValue(address);
+    await expectLightCard(visitor); // "Remind me" is still violet
+  }
+
+  // Someone at another IP address is still answered.
+  const elsewhere = await otherBrowser(browser);
+  await elsewhere.goto("/forgot-subdomain");
+  await remind(elsewhere, stranger);
+  await expectReminderAnswer(elsewhere, stranger);
+
+  // Time for another email to arrive, if there were one.
+  await visitor.waitForTimeout(2_000);
+  expect((await readCapturedEmails()).filter((m) => m.to === stranger)).toEqual([]);
+  const mails = await reminderEmails(email);
+  expect(mails.map((m) => m.subject)).toEqual(["Your helpdesk's address"]);
+
+  // The whole email: no logo, picture or button.
+  const link = `${site(subdomain)}/sign-in?email=${encodeURIComponent(email)}`;
+  const at = `so your helpdesk is at ${new URL(link).host}.`;
+  const ignore = "If this wasn't you, you can ignore this email. Nothing has changed.";
+  expect(mails[0].html).toBe(
+    `<p>You asked for a reminder of your helpdesk's address.</p><p>Your subdomain is <strong>${subdomain}</strong>, ${at}</p>` +
+      `<p><a href="${link}">Sign in</a></p><p>${ignore}</p>`,
   );
-  expect((await readCapturedEmails()).length).toBe(sent);
+  expect(mails[0].text).toBe(`You asked for a reminder of your helpdesk's address.\n\nYour subdomain is ${subdomain}, ${at}\n\nSign in:\n${link}\n\n${ignore}`);
 
-  // The reminder's link opens the subdomain's sign-in page with the email filled in.
+  // Its link opens the subdomain's sign-in page with the email filled in; the password is still needed.
   const reader = await (await browser.newContext()).newPage();
-  await reader.goto(reminder.text.match(/https?:\/\/\S+/)![0]);
-  await expect(reader).toHaveURL(new RegExp(`^${site(subdomain)}/sign-in`));
+  await reader.goto(link);
+  await expectPageSays(reader, signInPage);
   await expect(reader.getByLabel("Email")).toHaveValue(email);
+  await expect(reader.getByLabel("Password")).toHaveValue("");
   await reader.getByLabel("Password").fill(password);
   await reader.getByRole("button", { name: "Sign in" }).click();
   await expect(reader).toHaveURL(`${site(subdomain)}/inbox`);
+  await expect(reader.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
 });
 
-test("an email with two workspaces asks for a reminder and one email names both", { tag: "@TC-79-03" }, async ({
+test("a reminder goes once for a double click, at most once a minute and 3 times a day, whatever the email's capitals", { tag: ["@TC-613", "@TC-614", "@TC-623", "@TC-625"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  // The one-minute waits are real: the server enforces them, so the test waits out three.
+  test.setTimeout(300_000);
+  const email = `remind-again-${Date.now()}@example.com`;
+  await signUp(page, email);
+  await verify(page, await linkFor(email));
+  const visitor = await otherBrowser(browser);
+  await visitor.goto("/forgot-subdomain");
+  let asked = 0;
+  const minuteLater = () => visitor.waitForTimeout(Math.max(0, asked + 65_000 - Date.now()));
+  const expectReminders = (count: number) => expect.poll(async () => (await reminderEmails(email)).length).toBe(count);
+
+  // In capitals, with a space at each end, as a copied address may have: the browser takes the spaces off.
+  await remind(visitor, ` ${email.toUpperCase()} `);
+  await expectReminderAnswer(visitor, email.toUpperCase());
+  asked = Date.now();
+  await expectReminders(1);
+
+  // Within the minute: the same answer, and nothing is sent.
+  await remind(visitor, email);
+  await expectReminderAnswer(visitor, email);
+  await minuteLater();
+  expect(await reminderEmails(email)).toHaveLength(1);
+
+  // After it: one more, even for a double click. Slowed down, so that the busy button can be seen.
+  let presses = 0;
+  await visitor.route("**/forgot-subdomain", async (route) => {
+    if (route.request().method() === "POST") presses++;
+    await new Promise((done) => setTimeout(done, 800));
+    await route.continue();
+  });
+  await visitor.getByRole("button", { name: "Remind me" }).dblclick();
+  const busy = visitor.getByRole("button", { name: "Sending reminder" });
+  await expect(busy).toHaveAttribute("aria-disabled", "true");
+  await expect(busy).toHaveCSS("background-color", colours.busy);
+  await expect(busy).toHaveCount(0);
+  await expectReminderAnswer(visitor, email);
+  await expectLightCard(visitor); // "Remind me" is violet again
+  await visitor.unrouteAll({ behavior: "wait" });
+  asked = Date.now();
+  // The server allows one email a minute, so the second press is counted here.
+  expect(presses).toBe(1);
+  await expectReminders(2);
+
+  // The third is the last of the day: the fourth press gets the usual answer, and no email.
+  await minuteLater();
+  await remind(visitor, email);
+  asked = Date.now();
+  await expectReminders(3);
+  await minuteLater();
+  await remind(visitor, email);
+  await expectReminderAnswer(visitor, email);
+  await visitor.waitForTimeout(2_000);
+  expect(await reminderEmails(email)).toHaveLength(3);
+});
+
+test("an email with two workspaces asks for a reminder and one email names both", { tag: ["@TC-612", "@TC-619", "@TC-620"] }, async ({
   page,
   browser,
 }: {
@@ -778,7 +877,57 @@ test("an email with two workspaces asks for a reminder and one email names both"
   browser: Browser;
 }) => {
   test.setTimeout(90_000);
-  const email = `remind-both-${Date.now()}@example.com`;
+  const stamp = Date.now();
+  const email = `remind-both-${stamp}@example.com`;
+  const otherPassword = "correct-horse-2";
+  const first = await signUp(page, email);
+  const firstLink = await linkFor(email);
+  await verify(page, firstLink);
+  const second = await signUp(page, email, otherPassword);
+  await expect.poll(() => linkFor(email)).not.toBe(firstLink);
+  await verify(page, await linkFor(email));
+
+  // Someone who signed up and never confirmed: asked for first, so that a reminder to them would come before the one below.
+  const unconfirmed = `remind-early-${stamp}@example.com`;
+  await signUp(page, unconfirmed);
+  const visitor = await otherBrowser(browser);
+  await visitor.goto("/forgot-subdomain");
+  await remind(visitor, unconfirmed);
+  await expectReminderAnswer(visitor, unconfirmed);
+  await remind(visitor, email);
+  await expectReminderAnswer(visitor, email);
+
+  // One email, naming both from A to Z, each with its own sign-in link.
+  await expect.poll(async () => (await reminderEmails(email)).length).toBe(1);
+  await visitor.waitForTimeout(2_000);
+  expect((await readCapturedEmails()).filter((m) => m.to === unconfirmed).map((m) => m.subject)).toEqual(["Confirm your email address"]);
+  const mails = await reminderEmails(email);
+  expect(mails.map((m) => m.subject)).toEqual(["Your helpdesks' addresses"]);
+  const helpdesks = [{ subdomain: first, itsPassword: password }, { subdomain: second, itsPassword: otherPassword }]
+    .sort((a, b) => (a.subdomain < b.subdomain ? -1 : 1))
+    .map((h) => ({ ...h, link: `${site(h.subdomain)}/sign-in?email=${encodeURIComponent(email)}` }));
+  const intro = "You asked for a reminder of your helpdesk's address. This email address signs in at 2 helpdesks.";
+  const ignore = "If this wasn't you, you can ignore this email. Nothing has changed.";
+  expect(mails[0].html).toBe(
+    `<p>${intro}</p>${helpdesks.map(({ link }) => `<p><strong>${new URL(link).host}</strong><br><a href="${link}">Sign in</a></p>`).join("")}<p>${ignore}</p>`,
+  );
+  expect(mails[0].text).toBe([intro, ...helpdesks.map(({ link }) => `${new URL(link).host}\nSign in:\n${link}`), ignore].join("\n\n"));
+
+  // Each link opens its own helpdesk's sign-in page with the email filled in, and its own password signs in there.
+  for (const { subdomain, link, itsPassword } of helpdesks) {
+    await visitor.goto(link);
+    await expectPageSays(visitor, signInPage);
+    await expect(visitor.getByLabel("Email")).toHaveValue(email);
+    await visitor.getByLabel("Password").fill(itsPassword);
+    await visitor.getByRole("button", { name: "Sign in" }).click();
+    await expect(visitor).toHaveURL(`${site(subdomain)}/inbox`);
+    await expect(visitor.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
+  }
+});
+
+test("after a change of subdomain, a reminder names the new one", { tag: "@TC-621" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const email = `remind-moved-${Date.now()}@example.com`;
   const first = await signUp(page, email);
   const firstLink = await linkFor(email);
   await verify(page, firstLink);
@@ -786,34 +935,83 @@ test("an email with two workspaces asks for a reminder and one email names both"
   await expect.poll(() => linkFor(email)).not.toBe(firstLink);
   await verify(page, await linkFor(email));
 
-  // A visitor at one fresh IP address (locally the app reads it from x-forwarded-for).
-  const ip = freshIp();
-  const visitor = await (await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": ip } })).newPage();
+  // The first from A to Z becomes the last.
+  const [old, other] = [first, second].sort();
+  const moved = `z-${old}`;
+  await page.goto(`${site(old)}/settings/workspace`);
+  await page.getByRole("region", { name: "Workspace" }).getByRole("button", { name: "Change subdomain" }).click();
+  const dialog = page.getByRole("dialog", { name: "Change subdomain" });
+  await dialog.getByRole("textbox", { name: "New subdomain" }).fill(moved);
+  await dialog.getByLabel("Your password").fill(password);
+  await dialog.getByRole("button", { name: "Change subdomain" }).click();
+  await expect(page).toHaveURL(new RegExp(`^${site(moved)}/sign-in`));
+
+  const visitor = await otherBrowser(browser);
   await visitor.goto("/forgot-subdomain");
-  await visitor.getByLabel("Work email").fill(email);
-  await visitor.getByRole("button", { name: "Remind me" }).click();
-  await expect(visitor.getByRole("status").filter({ hasText: "we've sent a reminder" })).toHaveText(
-    "If that email has a workspace, we've sent a reminder",
-  );
+  await remind(visitor, email);
+  await expectReminderAnswer(visitor, email);
+  await expect.poll(async () => (await reminderEmails(email)).length).toBe(1);
+  const [mail] = await reminderEmails(email);
+  expect(mail.subject).toBe("Your helpdesks' addresses");
+  const linkTo = (subdomain: string) => `${site(subdomain)}/sign-in?email=${encodeURIComponent(email)}`;
+  expect(mail.text).toContain([other, moved].map((s) => `${new URL(site(s)).host}\nSign in:\n${linkTo(s)}`).join("\n\n"));
+  // The old one is part of the new one's name, so what is left without that must not name it.
+  expect(mail.text.replaceAll(moved, "")).not.toContain(old);
 
-  // One email, naming both from A to Z, each with its own sign-in link.
-  const reminders = async () => (await readCapturedEmails()).filter((m) => m.to === email && /^Your helpdesk/.test(m.subject));
-  await expect.poll(async () => (await reminders()).map((m) => m.subject)).toEqual(["Your helpdesks' addresses"]);
-  const [reminder] = await reminders();
-  expect(reminder.text).toContain("This email address signs in at 2 helpdesks.");
-  const inOrder = [first, second].sort();
-  const links = reminder.text.match(/https?:\/\/\S+/g)!;
-  expect(links.map((link) => new URL(link).origin)).toEqual(inOrder.map(site));
-  for (const subdomain of inOrder) expect(reminder.text).toContain(`\n\n${new URL(site(subdomain)).host}\nSign in:\n`);
+  await visitor.goto(linkTo(moved));
+  await expectPageSays(visitor, signInPage);
+  await expect(visitor.getByLabel("Email")).toHaveValue(email);
+});
 
-  // Each link opens its own helpdesk's sign-in page with the email filled in, and signs in there.
-  for (const [i, subdomain] of inOrder.entries()) {
-    await visitor.goto(links[i]);
-    await expect(visitor.getByLabel("Email")).toHaveValue(email);
-    await visitor.getByLabel("Password").fill(password);
-    await visitor.getByRole("button", { name: "Sign in" }).click();
-    await expect(visitor).toHaveURL(`${site(subdomain)}/inbox`);
+test("the reminder page refuses an empty email, works with the keyboard alone, and fits a narrow window and dark mode", { tag: ["@TC-603", "@TC-607", "@TC-630", "@TC-631", "@TC-632"] }, async ({ browser }) => {
+  const visitor = await otherBrowser(browser);
+  const main = visitor.getByRole("main");
+  const field = main.getByLabel("Work email");
+  const email = `remind-keys-${Date.now()}@example.com`;
+
+  // An email that "Sign in" was opened with goes along.
+  await visitor.goto(`/sign-in?email=${encodeURIComponent(email)}`);
+  await main.getByRole("link", { name: "Forgot your subdomain?" }).click();
+  await expectPageSays(visitor, reminderPage());
+  await expect(field).toHaveValue(email);
+
+  await visitor.goto("/forgot-subdomain");
+  await remind(visitor, "");
+  await expectRedMessage(visitor, "Work email", "Enter a valid email address");
+  await expect(main.getByText("Enter a valid email address")).toHaveCount(1);
+  await expect(main.getByRole("heading", { name: "Send reminder" })).toBeVisible();
+  await expect(main.getByRole("status").or(main.getByRole("alert"))).toHaveCount(0);
+
+  await visitor.goto("/forgot-subdomain");
+  await expectPageSays(visitor, reminderPage());
+  await visitor.keyboard.press("Tab");
+  await expect(field).toBeFocused();
+  await expectOneFocusOutline(visitor);
+  await visitor.keyboard.type(email);
+  await visitor.keyboard.press("Tab");
+  await expect(main.getByRole("button", { name: "Remind me" })).toBeFocused();
+  await expectOneFocusOutline(visitor);
+  await visitor.keyboard.press("Enter");
+  await expectReminderAnswer(visitor, email);
+
+  // 320 px wide: nothing sticks out of the card, and the page doesn't move sideways.
+  await visitor.setViewportSize({ width: 320, height: 700 });
+  expect(await visitor.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  const card = (await main.locator("> div").last().boundingBox())!;
+  for (const inside of [main.getByRole("status"), field, main.getByRole("button", { name: "Remind me" }), main.getByRole("link", { name: "Back to sign in" })]) {
+    const box = (await inside.boundingBox())!;
+    expect(box.x).toBeGreaterThan(card.x);
+    expect(box.x + box.width).toBeLessThan(card.x + card.width);
   }
+
+  await visitor.emulateMedia({ colorScheme: "dark" });
+  await expectDark(visitor);
+  await expect(main.getByRole("status")).toHaveCSS("color", darkColours.green);
+  await expect(main.getByRole("status")).toHaveCSS("border-top-color", darkColours.green);
+  await expect(main.getByText("Work email", { exact: true })).toHaveCSS("color", darkColours.ink);
+  await expect(main.getByText("Fill in your email below")).toHaveCSS("color", darkColours.grey);
+  await expect(field).toHaveCSS("border-top-color", darkColours.fieldEdge);
+  await expect(main.getByRole("button")).toHaveCSS("color", "rgb(255, 255, 255)");
 });
 
 test("staff stay signed in after closing the browser", { tag: "@TC-425" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
