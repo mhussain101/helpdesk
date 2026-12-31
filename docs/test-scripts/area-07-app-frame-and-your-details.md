@@ -3,7 +3,6 @@ Release: R2 to R3b · Requirements: REQ-701 to REQ-708
 
 The bar at the side of every screen (the rail), the menu under your avatar, and "Your details", where you change your own name, phone number and the switch for emails
 about tickets. The same rows are in the owner's test sheet, in the tab "Run – 07 App frame and Your details", with the setup they start from.
-TC-719, TC-728, TC-730 and TC-737 are only in the sheet: they wait for issue 377, and their tests come with the fix.
 The rows call the rail "the bar", as the owner's sheet does.
 
 Unit and integration tests check the rest: `src/features/app-frame/staff-name.test.ts` the initials of names with accents, in other alphabets or not given yet;
@@ -13,9 +12,9 @@ Unit and integration tests check the rest: `src/features/app-frame/staff-name.te
 - REQ-701 (TC-701, TC-702, TC-703, TC-704, TC-705, TC-706): As a support person, I want the same bar at the side of every screen so that I can get round my helpdesk and see where I am.
 - REQ-702 (TC-707, TC-708, TC-709, TC-710, TC-711): As a support person, I want one menu for everything about me so that I can check who I am signed in as, and sign out.
 - REQ-703 (TC-712, TC-713, TC-714, TC-715, TC-716): As a support person, I want to look at my details and change my mind so that nothing changes until I say so.
-- REQ-704 (TC-717, TC-718, TC-720, TC-721, TC-722, TC-723, TC-724, TC-725, TC-726): As a support person, I want to correct my name so that my team sees who is answering.
-- REQ-705 (TC-727, TC-729, TC-731, TC-732, TC-733, TC-734): As a support person, I want to give, change or remove my phone number so that it is right, and mine to share or not.
-- REQ-706 (TC-735, TC-736): As a support person, I want to say whether ChatNow emails me about tickets so that I hear about them, or have peace.
+- REQ-704 (TC-717, TC-718, TC-719, TC-720, TC-721, TC-722, TC-723, TC-724, TC-725, TC-726): As a support person, I want to correct my name so that my team sees who is answering.
+- REQ-705 (TC-727, TC-728, TC-729, TC-730, TC-731, TC-732, TC-733, TC-734): As a support person, I want to give, change or remove my phone number so that it is right, and mine to share or not.
+- REQ-706 (TC-735, TC-736, TC-737): As a support person, I want to say whether ChatNow emails me about tickets so that I hear about them, or have peace.
 - REQ-707 (TC-738, TC-739, TC-740): As someone who works in more than one place, I want my details to be right in each of them so that nothing gets mixed up.
 - REQ-708 (TC-741, TC-742, TC-743, TC-744, TC-745, TC-746, TC-747, TC-748, TC-749, TC-750, TC-751, TC-752): As a support person, I want the app to work on any device so that I can help customers wherever I am.
 
@@ -285,6 +284,18 @@ Steps:
 Expected: Step 1, on screen: Priya is in "First name".
 Step 2, on screen: Shah is in "Surname".
 
+## TC-719 — A message goes away as soon as you change its field
+Type: Playwright
+Playwright: a name in Your details is needed, has at most 50 characters, and shows everywhere once saved
+
+Preconditions: "Your details" is open. Empty both names and click "Save changes", so that both messages show
+
+Steps:
+1. Type one letter in "First name", without pressing the button
+
+Expected: Goes away: "Enter your first name" and the red outline of that field.
+Stays the same: "Enter your surname", with its red outline.
+
 ## TC-720 — Spaces alone are not a name
 Type: Playwright
 Playwright: a name in Your details is needed, has at most 50 characters, and shows everywhere once saved
@@ -397,6 +408,19 @@ Expected: Message: "Enter a valid phone number"
 Where: under the number, in red, with a red circle and exclamation mark in front. The number's field has a thick red outline, and the cursor is in it. The box with the flag has no red outline.
 Stays the same: 12345 is still there. The panel is still open.
 
+## TC-728 — A message about the number goes away as soon as you change it
+Type: Playwright
+Playwright: a phone number in Your details is checked for its country, and shown again the way it is written there
+
+Preconditions: "Enter a valid phone number" shows
+
+Steps:
+1. Type one more digit, without pressing the button
+2. Click "Save changes", so that the message shows again
+3. Choose Germany in the box with the flag, without pressing the button
+
+Expected: Steps 1 and 3, goes away: "Enter a valid phone number" and the red outline.
+
 ## TC-729 — A number has to belong to the country you chose
 Type: Playwright
 Playwright: a phone number in Your details is checked for its country, and shown again the way it is written there
@@ -410,6 +434,21 @@ Steps:
 Expected: Message: "Enter a valid phone number"
 Where: under the number, in red, with a red circle and exclamation mark in front. The field has a thick red outline.
 Stays the same: 030 1234567 is still there, and so is the British flag.
+
+## TC-730 — The country you chose stays after a refused save
+Type: Playwright
+Playwright: a phone number in Your details is checked for its country, and shown again the way it is written there
+
+Preconditions: "Your details" is open, with the British flag
+
+Steps:
+1. In the box with the flag, choose Germany (+49)
+2. Type 12345 as the number, and click "Save changes"
+3. Without touching the flag, change the number to 030 1234567 and click "Save changes"
+4. Click "Cancel" if the panel is still open
+
+Expected: Step 2, message: "Enter a valid phone number". Stays the same: the German flag and "+49".
+Step 3, goes away: the panel. The number is saved.
 
 ## TC-731 — A mistake in one field saves none of them
 Type: Playwright
@@ -499,6 +538,22 @@ Steps:
 Expected: Step 1, on screen: the switch is off, with "· Off".
 Step 3, on screen: the switch is on, with "· On".
 Step 4, goes away: the panel.
+
+## TC-737 — The switch stays as you set it after a refused save
+Type: Playwright
+Playwright: Your details opens over the page you are on, and keeps nothing until you save
+
+Preconditions: "Your details" is open, with the switch off
+
+Steps:
+1. Turn the switch on, and empty "First name"
+2. Click "Save changes"
+3. Type Priya in "First name", and click "Save changes"
+4. Open "Your details" again
+5. Turn the switch off, and click "Save changes"
+
+Expected: Step 2, message: "Enter your first name". Stays the same: the switch is violet with its knob on the right, and the words end in "· On".
+Step 4, on screen: the switch is on, with "· On".
 
 ## TC-738 — New details show in your other browser too
 Type: Playwright
