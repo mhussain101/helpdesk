@@ -8,7 +8,7 @@ The same rows are in the owner's test sheet, in the tab "Run – 13 Web form", w
 
 Integration tests (`src/features/web-form/`) check what nobody can see or make by hand: one ticket and one receipt however often the link is opened, or twice at once; the
 link after 7 days; the clean-up of requests nobody confirmed; a known customer with no name, who gets the one typed; the minute after the 10th send from one internet
-address, to the moment; the 3 emails a day to one address and the 200 a day for one helpdesk; the bot check's own answers; and the daily job sending a link that couldn't go.
+address, to the moment (TC-1350's browser test sends again from another address instead of waiting); the 3 emails a day to one address and the 200 a day for one helpdesk; the bot check's own answers; and the daily job sending a link that couldn't go.
 
 - REQ-1301 (TC-1301, TC-1302, TC-1303, TC-1304): As a customer, I want a short form on the business's own page so that I can ask for help without an account.
 - REQ-1302 (TC-1305, TC-1306, TC-1307, TC-1308, TC-1309, TC-1310, TC-1311, TC-1312, TC-1313, TC-1314, TC-1315, TC-1316, TC-1317, TC-1319, TC-1320): As a customer, I want to be told exactly what is wrong so that I can put it right.

@@ -383,7 +383,7 @@ test("what is typed on the web form stays in its own tab until the request is se
   await leaveAndComeBack();
   await expectTyped(visitor, typed);
   const otherTab = await visitor.context().newPage();
-  await otherTab.goto(`${site(subdomain)}/contact`);
+  await openForm(otherTab, subdomain); // its script has run, which would put back what is typed
   await expectEmptyForm(otherTab);
   await otherTab.close();
 
@@ -398,6 +398,11 @@ test("what is typed on the web form stays in its own tab until the request is se
     await expect(visitor.getByRole("banner").getByRole("link")).toHaveText(["Smoke Test Co", "Sign in"]);
     await expect(chatNow(visitor)).toBeVisible();
   };
+  await expectSent();
+  // Straight back, Next.js still has the form that was sent, which has to be emptied.
+  await visitor.goBack();
+  await expectEmptyForm(visitor);
+  await visitor.goForward();
   await expectSent();
   await visitor.reload();
   await expectSent();
@@ -464,7 +469,7 @@ test("the emailed link makes one ticket with a receipt, in any browser, and a wr
     await expect(contactUs(visitor)).toHaveCSS("background-color", colours.violet);
   }
   await contactUs(visitor).click();
-  await expect(title(visitor)).toHaveText("Contact Smoke Test Co");
+  await expectEmptyForm(visitor);
   expect(await emailsTo(tom)).toHaveLength(1);
 
   // The right one sends the request, in a browser that has never seen the form, and a receipt follows.
@@ -486,6 +491,8 @@ test("the emailed link makes one ticket with a receipt, in any browser, and a wr
   await mailApp.goto(link);
   await expect(title(mailApp)).toHaveText("Request sent");
   await expect(shown(mailApp, "This request was already sent. Its reference is #2.")).toBeVisible();
+  await mailApp.goto(`${link.slice(0, -4)}AAAA`);
+  await expectPageSays(mailApp, "This link no longer works Send your request again. Contact us");
 
   // Code in a request is only text, in the email and on the ticket.
   const code = { Subject: '<b>Lid</b> & "box"', Message: "<i>Broken</i>" };
@@ -504,7 +511,8 @@ test("the emailed link makes one ticket with a receipt, in any browser, and a wr
   await expect(lid.getByText(code.Message, { exact: true })).toBeVisible();
   await inboxList(page).getByRole("link", { name: /^Where is my parcel/ }).click();
   const ticket = page.getByRole("region", { name: "Where is my parcel" });
-  await expect(ticket.getByText(/^#2 · created \d{1,2} \w+ from the web form$/)).toBeVisible();
+  const today = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", day: "numeric", month: "short" }).format();
+  await expect(ticket.getByText(`#2 · created ${today} from the web form`, { exact: true })).toBeVisible();
   await expect(ticket.getByLabel("Status", { exact: true })).toHaveValue("new");
   await expect(ticket.getByLabel("Priority")).toHaveValue("normal");
   await expect(ticket.getByLabel("Assignee")).toHaveValue("");
@@ -512,6 +520,8 @@ test("the emailed link makes one ticket with a receipt, in any browser, and a wr
   await expect(lines).toHaveCount(2);
   await expect(lines.nth(0)).toContainText("Tom Baker");
   await expect(lines.nth(0)).toContainText("From the web form");
+  await expect(lines.nth(0)).toContainText(/\d{2}:\d{2}/);
+  await expect(lines.nth(0)).toHaveCSS("background-color", colours.message);
   expect(await lines.nth(0).innerText()).toContain(parcel.Message);
   await expect(lines.nth(1)).toContainText("Tom Baker created the ticket from the web form");
 
@@ -603,15 +613,18 @@ test("a customer who confirms a request is asked once for a phone number, which 
   const save = customer.getByRole("button", { name: "Save number" });
   await expect(card).toBeVisible();
   const help = customer.getByText("In case our emails don't reach you, we'll call or message you instead.");
-  await expect(help).toBeVisible();
-  await expect(customer.getByText("Optional", { exact: true })).toBeVisible();
+  await expect(customer.getByText("Phone number", { exact: true })).toBeVisible();
+  await expect(number).toHaveValue("");
+  for (const small of [help, customer.getByText("Optional", { exact: true })]) await expect(small).toHaveCSS("color", colours.grey);
+  await customer.mouse.move(0, 0); // off the buttons, whose colour changes under the pointer
+  await expect(save).toHaveCSS("background-color", colours.violet);
+  await expect(customer.getByRole("button", { name: "No thanks" })).toHaveCSS("color", colours.violet);
   await expectCountryShown(customer, "GB", "+44");
   expect(await customer.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 
   // No thanks takes it away, until the link is opened again.
   await customer.getByRole("button", { name: "No thanks" }).click();
-  await expect(card).toHaveCount(0);
-  await expect(customer.getByRole("heading", { level: 1 })).toHaveText("Request sent");
+  await expectPageSays(customer, `Request sent Your reference is #2. We'll reply by email to ${tom}.`);
   await customer.goto(link);
   await expect(customer.getByText("This request was already sent. Its reference is #2.")).toBeVisible();
   await expect(card).toBeVisible();
@@ -662,7 +675,7 @@ test("a customer who confirms a request is asked once for a phone number, which 
   const thanks = customer.getByRole("status").getByText("Thanks, we've saved your number.");
   await expect(thanks).toHaveCSS("color", colours.green);
   await expect(thanks).toHaveCSS("border-top-color", colours.green);
-  await expect(card).toHaveCount(0);
+  await expectPageSays(customer, "Request sent This request was already sent. Its reference is #2. Thanks, we've saved your number.");
   await customer.goto(link);
   await expect(customer.getByText("This request was already sent. Its reference is #2.")).toBeVisible();
   await expect(card).toHaveCount(0);
@@ -863,7 +876,12 @@ test("the web form turns away bots and floods, and keeps what was typed", { tag:
   // Not ticked: said under the box, with nothing lost and no reload.
   await openAndFillIn();
   await send.click();
-  await expect(visitor.getByText("Tick the box to show you're not a robot", { exact: true })).toBeVisible();
+  const notTicked = visitor.getByText("Tick the box to show you're not a robot", { exact: true });
+  await expect(notTicked).toHaveCSS("color", colours.red);
+  await expect(notTicked.locator("xpath=..").locator("svg")).toBeVisible();
+  const [boxAt, saidAt] = [(await box.boundingBox())!, (await notTicked.boundingBox())!];
+  expect(saidAt.y).toBeGreaterThan(boxAt.y + boxAt.height);
+  expect(saidAt.y).toBeLessThan((await send.boundingBox())!.y);
   await expect(box).toBeFocused();
   await keptAsTyped();
 
@@ -872,7 +890,7 @@ test("the web form turns away bots and floods, and keeps what was typed", { tag:
   await tickWith("made-up");
   await press(); // the 1st send that counts
   await expect(box).not.toBeChecked();
-  await expect(visitor.getByText("Tick the box to show you're not a robot", { exact: true })).toBeVisible();
+  await expect(notTicked).toBeVisible();
   await keptAsTyped();
 
   // The check out of reach, as the form reports it when Cloudflare's box can't load: said at the top. Then it works in place.
