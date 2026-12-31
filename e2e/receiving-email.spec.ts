@@ -1,4 +1,4 @@
-// Emails in: bounces, CCs and files. New tickets and replies: emails-in.spec.ts. Most of what the Held list does: held-and-spam.spec.ts.
+// Emails in: bounces and files. New tickets and replies: emails-in.spec.ts. CCs: ccs.spec.ts. Most of what the Held list does: held-and-spam.spec.ts.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
@@ -301,83 +301,6 @@ test("while Resend is in use, a UK and an EU workspace each receive and answer a
     await expect(outcome).toHaveText("Reply added to ticket #2 in Smoke Test Co. A reply gets no receipt.");
     await page.reload();
     await expect(ticket.getByRole("list", { name: "Conversation" })).toContainText("Thank you, it came.");
-  }
-  await context.close();
-});
-
-// CCs by email (#193): who an email copies in, and what they write back.
-test("people copied in on an email become CCs, and a CC's reply joins the ticket with their tag and reopens it", { tag: "@TC-193-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
-  test.setTimeout(150_000);
-  const now = Date.now();
-  const email = `cc-mail-${now}@example.com`;
-  const [tom, sam, ana, lee] = ["tom", "sam", "ana", "lee"].map((name) => `${name}-cc-mail-${now}@example.com`);
-  await page.setViewportSize({ width: 1280, height: 900 });
-  const subdomain = await signUp(page, email);
-  await verify(page, await linkFor(email)); // the owner is Priya Shah
-
-  const context = await browser.newContext();
-  const mail = await context.newPage();
-  const sendIn = async (values: { from: string; to?: string; cc?: string; message: string; inReplyTo?: string }) => {
-    await mail.goto("/test-email");
-    await mail.getByLabel("From").fill(values.from);
-    await mail.getByLabel("To", { exact: true }).fill([`${subdomain}@mail.chatnow.help`, ...(values.to ? [values.to] : [])].join(", "));
-    await mail.getByLabel("Cc", { exact: true }).fill(values.cc ?? "");
-    await mail.getByLabel("Subject").fill("Where is my parcel");
-    await mail.getByLabel("Message", { exact: true }).fill(values.message);
-    await mail.getByLabel("In reply to ticket #").fill(values.inReplyTo ?? "");
-    await mail.getByRole("button", { name: "Send", exact: true }).click();
-    return mail.getByRole("status");
-  };
-
-  // Sam and Ana become CCs; the helpdesk's own address and Priya, who is staff, don't.
-  await expect(
-    await sendIn({ from: `Tom Baker <${tom}>`, cc: `Sam Lee <${sam}>, Ana Diaz <${ana}>, Priya Shah <${email}>`, message: "It was due on Monday." }),
-  ).toContainText("Ticket #2 made");
-  await page.reload();
-  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /^Where is my parcel/ }).click();
-  const ticket = page.getByRole("region", { name: "Where is my parcel" });
-  const composer = ticket.getByRole("form", { name: "Add to this ticket" });
-  const chips = composer.getByRole("list", { name: "CCs" }).getByRole("listitem");
-  const lines = ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem");
-  const status = ticket.getByLabel("Status", { exact: true });
-  await expect(chips).toHaveText(["Sam Lee", "Ana Diaz"]);
-  await expect(lines).toHaveCount(3);
-  await expect(lines.nth(2)).toContainText("Tom Baker copied in Sam Lee and Ana Diaz");
-  await expect(lines.nth(0).getByText("CC", { exact: true })).toHaveCount(0);
-
-  // The reply goes to all three, and leaves the ticket Pending.
-  const toasts = toastsOn(page);
-  await composer.getByLabel("Your reply").fill("Is this the right address?");
-  await composer.getByRole("button", { name: "Send reply" }).click();
-  await expect(toasts).toHaveText(`Emailed to ${tom} and 2 CCs`);
-  await expect(status).toHaveValue("pending");
-
-  // Sam answers, and copies in Lee.
-  const before = (await readCapturedEmails()).length;
-  await expect(await sendIn({ from: `Sam Lee <${sam}>`, to: tom, cc: `Lee Wong <${lee}>`, message: "I can answer that.", inReplyTo: "2" })).toHaveText(
-    "Reply added to ticket #2 in Smoke Test Co. A reply gets no receipt.",
-  );
-  await page.reload();
-  await expect(status).toHaveValue("open");
-  const samsMessage = lines.filter({ hasText: "I can answer that." });
-  await expect(samsMessage.getByText("Sam Lee", { exact: true })).toBeVisible();
-  await expect(samsMessage.getByText("CC", { exact: true })).toBeVisible();
-  await expect(samsMessage.getByText("By email", { exact: true })).toBeVisible();
-  await expect(lines.filter({ hasText: "Sam Lee replied, so status changed from Pending to Open" })).toBeVisible();
-  await expect(lines.filter({ hasText: "Sam Lee copied in Lee Wong" })).toBeVisible();
-  await expect(chips).toHaveText(["Sam Lee", "Ana Diaz", "Lee Wong"]);
-  expect((await readCapturedEmails()).length).toBe(before);
-
-  // Taken off by Priya, Lee isn't brought back by an email.
-  await composer.getByRole("button", { name: "Remove Lee Wong from the CCs" }).click();
-  await expect(chips).toHaveText(["Sam Lee", "Ana Diaz"]);
-  // Ten more people: 8 fit, and the history names the other two.
-  const others = Array.from({ length: 10 }, (_, i) => `Person ${i + 1} <p${i + 1}-${now}@example.com>`);
-  await expect(await sendIn({ from: `Tom Baker <${tom}>`, cc: [`Lee Wong <${lee}>`, ...others].join(", "), message: "Adding everyone.", inReplyTo: "2" })).toContainText("Reply added");
-  await page.reload();
-  await expect(chips).toHaveText(["Sam Lee", "Ana Diaz", ...Array.from({ length: 8 }, (_, i) => `Person ${i + 1}`)]);
-  for (const name of ["Person 9", "Person 10"]) {
-    await expect(lines.filter({ hasText: `${name} wasn't added as a CC: a ticket can have at most 10` })).toBeVisible();
   }
   await context.close();
 });
