@@ -8,8 +8,22 @@ import { forgetPreviewWorkspaceAction, signInAction, type SignInState } from "@/
 
 type Props = { email?: string; ticket: string | null; notice?: string; problem?: string; preview?: boolean };
 
+/**
+ * Signs in, then loads the next page whole. Next keeps the pages this tab had open, hidden, and one that was sent here because
+ * the session had ended would send the person here again as soon as it is shown (#420). The button stays busy until then.
+ */
+async function signInAndGo(prev: SignInState, data: FormData): Promise<SignInState> {
+  const next = await signInAction(prev, data);
+  if (next.goTo) {
+    const left = new Promise((resolve) => window.addEventListener("pagehide", resolve, { once: true }));
+    window.location.assign(next.goTo);
+    await left;
+  }
+  return next;
+}
+
 export function SignInForm({ email = "", ticket, notice, problem, preview = false }: Props) {
-  const [state, formAction, pending] = useActionState(signInAction, { fieldErrors: {}, email } satisfies SignInState);
+  const [state, formAction, pending] = useActionState(signInAndGo, { fieldErrors: {}, email } satisfies SignInState);
   /** The refusal whose marked field has been changed since: its message goes (docs/decisions.md 103). */
   const [changedSince, setChangedSince] = useState<SignInState>();
   const errors = changedSince === state ? {} : state.fieldErrors;

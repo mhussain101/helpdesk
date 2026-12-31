@@ -249,7 +249,7 @@ areas written so far have between 34 and 96 rows each.
 | 11 | Deleting and restoring tickets (**written, automated**) | #92 #93 | 24 |
 | 12 | Settings: workspace, change subdomain, business page (**written, automated**) | #140 #141 #152 | 54 |
 | 13 | Web form (**written, automated**) | #144 #145 #146 | 39 |
-| 14 | Emails out: replies, limits, delivery marks, staff emails (**written, automated** except 1 row, TC-1482, that waits for #420) | #142 #143 #151 #153 #154 #250 | 75 |
+| 14 | Emails out: replies, limits, delivery marks, staff emails (**written, automated**) | #142 #143 #151 #153 #154 #250 | 75 |
 | 15 | Emails in: new tickets and replies (**written, automated**) | #148 #149 | 25 |
 | 16 | Held list, suspending and spam (**written, automated**) | #147 #150 #185 #186 #187 | 67 |
 | 17 | CCs (**written, automated**) | #192 #193 #194 | 33 |
@@ -441,11 +441,11 @@ Area 13 (seen in the app on 31 Dec 2026, on the batch of that day at 84c4755):
 
 Area 14 (seen in the app on 31 Dec 2026, on a build of the second batch of that day at 84c4755):
 
-- **Bug, TC-1482 (#420)**: signed out while a ticket is open, a person who signs in again sees the empty "Sign in" form a second time, with no
-  message, though they are signed in. A second try or a reload opens the ticket. TC-427 and TC-1477 don't show it: they open the link in a window
-  that didn't have the ticket open.
+- **Fixed in #420, TC-1482, TC-1483**: signed out while a ticket was open, a person who signed in again saw the empty "Sign in" form a second time,
+  with no message, though they were signed in. So did one who clicked a ticket in an inbox left open. TC-427 and TC-1477 don't check it: they open the
+  link in a window that didn't have the ticket open.
 - **Fixed in #402, TC-1426**: a refused sender name's message stayed while the name was changed.
-- **Automated (#407)**: 70 rows have a browser test, in `e2e/sending-email.spec.ts`, `e2e/receiving-email.spec.ts` and `e2e/settings.spec.ts`, and
+- **Automated (#407, #420)**: 72 rows have a browser test, in `e2e/sending-email.spec.ts`, `e2e/receiving-email.spec.ts` and `e2e/settings.spec.ts`, and
   11 are by hand only.
 - **Nothing for the owner to do, TC-1441 to TC-1453**: a reply that can't be sent, and the 100 a day. Only a browser test can stop the mail
   service or send 100 replies, so those rows say "Browser test only".
