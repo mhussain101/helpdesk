@@ -246,11 +246,11 @@ areas written so far have between 34 and 96 rows each.
 | 10 | Inbox, search and the sample ticket (**written, automated**) | #89 #90 #91 | 48 |
 | 11 | Deleting and restoring tickets (**written, automated**) | #92 #93 | 24 |
 | 12 | Settings: workspace, change subdomain, business page (**written, automated**) | #140 #141 #152 | 54 |
-| 13 | Web form | #144 #145 #146 | 39 |
+| 13 | Web form (**written, automated**) | #144 #145 #146 | 39 |
 | 14 | Emails out: replies, limits, delivery marks, staff emails | #142 #143 #151 #153 #154 #250 | 75 |
 | 15 | Emails in: new tickets and replies (**written, automated**) | #148 #149 | 25 |
 | 16 | Held list, suspending and spam (**written, automated**) | #147 #150 #185 #186 #187 | 67 |
-| 17 | CCs | #192 #193 #194 | 33 |
+| 17 | CCs (**written, automated**) | #192 #193 #194 | 33 |
 | 18 | Files | #195 to #201 | 83 |
 | 19 | Ask for details | #202 | 18 |
 | 20 | Support addresses and Google's code | #203 #204 | 24 |
@@ -347,7 +347,7 @@ Area 8 (seen in the app on 31 Dec 2026, on the batch of that day at 80ee74e):
 - **Fixed in #370, TC-809, TC-822, TC-845**: the messages on New customer, on a customer's details and under Change customer's "Customer name"
   stayed until the button was pressed again. The rule says they "clear when fixed" (`product.md`, D103).
 - **Fixed in #370, TC-810**: after a refused "Add customer", the country chosen for the phone went back to the one you are in. The web form's
-  "One more thing" (area 13) and the page that "Ask for details" emails (area 19) did the same, and keep it now too (TC-146-01, TC-202-01).
+  "One more thing" (area 13) and the page that "Ask for details" emails (area 19) did the same, and keep it now too (TC-1361, TC-202-01).
 - **Fixed in #385, TC-863**: under 1280 px, what you opened from the "Customer" panel (their page, another ticket) couldn't be clicked until Escape or
   a reload, as the panel stayed open behind it, and Back showed the panel again. No link or button in the other side sheets does this.
 - **Automated (#369, #370, #385)**: 55 rows have a browser test, and 8 are by hand only.
@@ -424,6 +424,19 @@ Area 12 (seen in the app on 31 Dec 2026, on a build of the batch of 30 December,
   60-character name or HTML on the business's page, and email to the old address, all of which have a browser test; a preview, a real
   phone, VoiceOver, a password manager, Safari and Firefox.
 
+Area 13 (seen in the app on 31 Dec 2026, on the batch of that day at 84c4755):
+
+- **Likely bug, TC-1318 (#414)**: "Tick the box to show you're not a robot" stays once the box is ticked, until "Send request" is pressed again. The rule says
+  messages "clear when fixed" (`product.md`, D103).
+- **Fixed while this was written (#398)**: a message stayed while its field was changed (TC-1316, TC-1362), and after a refused "Save number" the cursor stayed on
+  the button (TC-1360). All three have a browser test.
+- **Automated (#406)**: 66 rows have a browser test, 11 are by hand only, and 1 waits for #414. TC-1350's test sends from another internet address
+  instead of waiting a minute, as `requests.test.ts` checks the minute.
+- **Not by hand**: email being down (TC-144-04), the link after 7 days, the 200 emails a day, and what only a bot does (a hidden field, a made-up tick).
+- **Moves to another area**: files on the form (area 18), the Held list and suspended customers (area 16), the business's own page (area 12, done).
+- **Not seen in the app**: Cloudflare's real box (TC-1351 to TC-1354), a real inbox (TC-1341), two helpdesks on one preview (TC-1324), a real phone and
+  VoiceOver; the limits (TC-1347 to TC-1350), by their browser test only.
+
 Area 15 (seen in the app on 31 Dec 2026, on a build of the batch `batch/2026-12-31-2` at 84c4755):
 
 - **Likely bug, TC-1550 (#412)**: a customer's name of 100 letters with no space pushes "Edit", "Mark as spam", "Delete", "Customer" and "Send
@@ -456,6 +469,20 @@ Area 16 (seen in the app on 31 Dec 2026, on the batch of 31 December at 84c4755)
 - **Not seen in the app**: a real out-of-office reply or failure notice, a message a day or more old, the 21st email in an hour, "1 held message … is
   now a ticket", a message that its sender confirmed or another window deleted meanwhile, another helpdesk's address, being asked to sign in, all of which but the first two have a browser test; a
   preview, a real phone, VoiceOver, Safari and Firefox.
+
+Area 17 (seen in the app on 31 Dec 2026, on a build of the batch of that day at 84c4755):
+
+- **Bug, TC-1756 (#418)**: when a second address of the same reply fails, the open ticket doesn't show it until a reload: no toast, and the
+  mark stays as it was. The rules (`ccs.md`; `DESIGN.md`, "Emailing a reply") say the mark and a toast tell you, without a reload.
+- **Bug, TC-1763 (#419)**: a CC with no name who was taken off and added again never gets the name that a later email gives. The rule
+  (`ccs.md`) says such a name fills an empty one.
+- **Automated (#409)**: 83 rows have a browser test, in `e2e/ccs.spec.ts`, 4 are by hand only, and 2 wait for the bugs above, in the sheet only.
+- **Questions for the owner** (no rule says): an address typed in "CC's email" but not added yet is left out of a reply that is sent, without a
+  word; and it is gone after a look at "Internal note" and back.
+- **Moves to another area**: the files of a reply with CCs (area 18), support addresses as the helpdesk's own (area 20), the day's emails
+  used up entirely (area 14), and suspending itself (area 16). No old case is dropped.
+- **Not seen in the app**: the staff emails about a CC (TC-1754, TC-1774) and a CC taken off in two windows (TC-1727), which have a browser
+  test; "Reply all" and conversations in real mailboxes, a preview with Amazon, a real phone, VoiceOver, Safari and Firefox.
 
 ## 11. Done means
 
