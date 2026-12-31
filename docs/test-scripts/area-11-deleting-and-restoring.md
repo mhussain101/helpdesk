@@ -189,12 +189,15 @@ Steps:
 4. Click "Internal note", click "Mark as spam", then "Undo", and look at the box again
 5. In Window 2, open "Broken lamp" and look at the box
 6. In Window 1, open "Where is my parcel" and look at the box
-7. In Window 1, open "Broken lamp" again. If anything is still in the box or under it, take it out
+7. In Window 1, open "Broken lamp" again and look at the box
+8. Empty the box, and click the cross beside the picture's name
 
 Expected: Step 3, on screen: "Reply" is still chosen, "A new lamp is on its way." is in "Your reply", and the picture's name and size are under it.
 Step 4, message after "Mark as spam": "Ticket #2 marked as spam and deleted, and Sam Lee is suspended. It's deleted for good in 30 days, on 23 Jan 2027, 14:05." with your own date and time.
 Step 4, on screen after "Undo": "Internal note" is still chosen, the same words are in "Your internal note", which is yellow, and the picture is under it. Sam Lee isn't suspended.
 Steps 5 and 6, on screen: "Your reply" is empty, with no file under it.
+Step 7, on screen: the box is as it was in step 4, with the same words and the picture.
+Step 8, on screen: "Your internal note" is empty, with no file under it.
 Not there, in any step: "A new lamp is on its way." in the conversation.
 
 ## TC-1111 — Search doesn't find a deleted ticket

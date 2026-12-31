@@ -514,8 +514,9 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
 - Undo and Restore open the ticket. Busy labels: "Deleting", "Restoring" (Undo's too). History lines: "**Aisha Khan**
   deleted the ticket", "**Aisha Khan** restored the ticket".
 - (owner, 31 Dec 2026, #389) **Undo brings the box back as it was left**, after Delete and after Mark as spam: Reply or
-  Internal note, the unsent words, the chosen files and "Then set status to". Only in the window they were typed in,
-  and nothing says so: the words are simply there. The cursor goes to the Delete or Mark as spam button, as always.
+  Internal note, the unsent words and the chosen files. Only in the window they were typed in. "Then set status to" comes
+  back too, and nothing says so: the words are simply there (decision 115). The cursor goes to the Delete or Mark as spam
+  button, as always.
 - The bar is what a deleted ticket's address shows, with the days and time left, so it survives a reload; under 1024 px it has
   "Back to inbox" above it. A deleted ticket can't be opened until it is restored.
 - A reply or note to a ticket deleted meanwhile in another tab keeps its text, with "This ticket was deleted. Restore it

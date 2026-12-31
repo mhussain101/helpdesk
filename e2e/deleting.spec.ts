@@ -1,5 +1,5 @@
 // Deleting and restoring tickets (#92, #93). The cases: docs/test-scripts/area-11-deleting-and-restoring.md.
-// Mark as spam, which deletes too (#187), is in tickets.spec.ts.
+// Mark as spam, which deletes too (#187), is in tickets.spec.ts; what its Undo brings back (#389) is here.
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import { colours, darkColours, expectBusy, expectFieldRefused, expectOneFocusOutline, linkFor, openHere, sampleSubject, signIn, signUp, site, verify } from "./helpers";
@@ -245,84 +245,115 @@ test("Undo brings back a reply or note that wasn't sent, in the window it was ty
   await startHelpdesk(page);
   await newTicket(page, "Where is my parcel");
   await newTicket(page, "Broken lamp");
-  const lamp = ticketPane(page, "Broken lamp");
-  const reply = lamp.getByLabel("Your reply");
-  const note = lamp.getByLabel("Your internal note");
-  const files = lamp.getByRole("list", { name: "Files" }).getByRole("listitem");
+  /** A ticket's box. files: those chosen for the message, not those of messages in the conversation. */
+  const boxOf = (window: Page, subject: string) => {
+    const composer = ticketPane(window, subject).getByRole("form", { name: "Add to this ticket" });
+    return {
+      composer,
+      asReply: composer.getByRole("radio", { name: "Reply" }),
+      asNote: composer.getByRole("radio", { name: "Internal note" }),
+      reply: composer.getByLabel("Your reply"),
+      note: composer.getByLabel("Your internal note"),
+      setTo: composer.getByLabel("Then set status to"),
+      files: composer.getByRole("list", { name: "Files" }).getByRole("listitem"),
+    };
+  };
+  const { composer, asReply, asNote, reply, note, setTo, files } = boxOf(page, "Broken lamp");
+  const words = "A new lamp is on its way.";
+  const inConversation = thread(page).filter({ hasText: words });
   const undoHere = async () => {
     await undo(page).click();
     await expect(title(page)).toHaveText("Broken lamp");
   };
-  const text = (name: string) => ({ name, mimeType: "text/plain", buffer: Buffer.from("It was due on Monday.") });
+  const expectEmpty = async (window: Page, subject: string) => {
+    const box = boxOf(window, subject);
+    await expect(box.asReply).toBeChecked();
+    await expect(box.reply).toHaveValue("");
+    await expect(box.files).toHaveCount(0);
+  };
+  const expectFiles = () => expect(files).toHaveText([/^order\.txt.*1 KB$/, /^receipt\.txt.*1 KB$/]);
+  const textFile = (name: string) => ({ name, mimeType: "text/plain", buffer: Buffer.from("It was due on Monday.") });
 
   // A reply, its status and its files: one is there, and one is still uploading as the ticket goes.
   let letThrough = () => {};
   const held = new Promise<void>((resolve) => (letThrough = resolve));
-  const words = "A new lamp is on its way.";
   await reply.fill(words);
-  await lamp.getByLabel("Then set status to").selectOption("Solved");
-  await lamp.locator('input[type="file"]').setInputFiles(text("order.txt"));
-  await expect(lamp.getByRole("status").filter({ hasText: "order.txt attached" })).toHaveCount(1);
+  await setTo.selectOption("Solved");
+  await composer.locator('input[type="file"]').setInputFiles(textFile("order.txt"));
+  await expect(composer.getByRole("status").filter({ hasText: "order.txt attached" })).toHaveCount(1);
   await page.route("**/api/file-store", async (route) => {
     await held;
     await route.continue();
   });
-  await lamp.locator('input[type="file"]').setInputFiles(text("receipt.txt"));
+  await composer.locator('input[type="file"]').setInputFiles(textFile("receipt.txt"));
   await expect(files.last()).toContainText("Uploading receipt.txt");
   await deleteOpen(page, 3);
   await expect(page.getByText(words)).toHaveCount(0);
   letThrough();
   await undoHere();
-  await expect(lamp.getByRole("radio", { name: "Reply" })).toBeChecked();
+  await expect(asReply).toBeChecked();
   await expect(reply).toHaveValue(words);
-  await expect(lamp.getByLabel("Then set status to")).toHaveValue("solved");
-  await expect(files).toHaveText([/^order\.txt/, /^receipt\.txt/]);
+  await expect(setTo).toHaveValue("solved");
+  await expectFiles();
+  await expect(inConversation).toHaveCount(0);
 
-  // It can be sent, and once sent it doesn't come back.
-  await lamp.getByRole("button", { name: "Send reply" }).click();
-  const sent = thread(page).filter({ hasText: words });
-  await expect(sent.getByRole("link", { name: "order.txt" })).toBeVisible();
-  await expect(sent.getByRole("link", { name: "receipt.txt" })).toBeVisible();
-  await expect(reply).toHaveValue("");
-  await deleteOpen(page, 3);
+  // A note comes back as a note, and Mark as spam has the same Undo.
+  const expectNoteBack = async () => {
+    await expect(asNote).toBeChecked();
+    await expect(note).toHaveValue(words);
+    await expect(note).toHaveCSS("background-color", colours.note);
+    await expect(reply).toHaveCount(0);
+    await expectFiles();
+    await expect(inConversation).toHaveCount(0);
+  };
+  await asNote.check();
+  await page.getByRole("button", { name: "Mark as spam" }).click();
+  await expect(bar(page)).toContainText("Ticket #3 marked as spam and deleted, and Sam Lee is suspended. It's deleted for good in 30 days, on ");
   await undoHere();
-  await expect(reply).toHaveValue("");
-  await expect(files).toHaveCount(0);
+  await expectNoteBack();
+  const customer = page.getByRole("region", { name: "Customer", exact: true });
+  await expect(customer.getByRole("heading", { name: "Sam Lee" })).toBeVisible();
+  await expect(customer.getByText("Suspended", { exact: true })).toHaveCount(0);
 
-  // A note comes back as a note. Not in another window, even when the ticket is restored there: nothing was saved.
-  await lamp.getByRole("radio", { name: "Internal note" }).check();
-  await note.fill("Check the depot.");
-  await deleteOpen(page, 3);
+  // Not in another window, even when the ticket is restored there: nothing was saved.
   const other = await context.newPage();
   await other.goto(page.url());
+  await expectEmpty(other, "Broken lamp");
+  await deleteOpen(page, 3);
+  await other.reload();
   await undo(other).click();
   await expect(title(other)).toHaveText("Broken lamp");
-  await expect(ticketPane(other, "Broken lamp").getByLabel("Your reply")).toHaveValue("");
-  await expect(other.getByText("Check the depot.")).toHaveCount(0);
+  await expectEmpty(other, "Broken lamp");
+  await expect(other.getByText(words)).toHaveCount(0);
   await other.close();
   await undoHere();
-  const expectNoteBack = async () => {
-    await expect(lamp.getByRole("radio", { name: "Internal note" })).toBeChecked();
-    await expect(note).toHaveValue("Check the depot.");
-    await expect(reply).toHaveCount(0);
-  };
   await expectNoteBack();
 
-  // Mark as spam has the same Undo.
-  await lamp.getByRole("button", { name: "Mark as spam" }).click();
-  await expect(bar(page)).toContainText("Ticket #3 marked as spam and deleted, and Sam Lee is suspended.");
-  await undoHere();
-  await expectNoteBack();
-
-  // Never on another ticket, opened from the bar, or deleted and restored itself.
-  await deleteOpen(page, 3);
+  // Never on another ticket, also one that is deleted and restored itself. It is still in its own ticket's box after that.
   await open(page, "Where is my parcel");
-  const parcel = ticketPane(page, "Where is my parcel").getByLabel("Your reply");
-  await expect(parcel).toHaveValue("");
+  await expectEmpty(page, "Where is my parcel");
   await deleteOpen(page, 2);
   await undo(page).click();
   await expect(title(page)).toHaveText("Where is my parcel");
-  await expect(parcel).toHaveValue("");
+  await expectEmpty(page, "Where is my parcel");
+  await open(page, "Broken lamp");
+  await expectNoteBack();
+
+  // It can be sent, and once sent it doesn't come back.
+  await asReply.check();
+  await composer.getByRole("button", { name: "Send reply" }).click();
+  await expect(inConversation.getByRole("link", { name: "order.txt" })).toBeVisible();
+  await expect(inConversation.getByRole("link", { name: "receipt.txt" })).toBeVisible();
+  await expectEmpty(page, "Broken lamp");
+  await deleteOpen(page, 3);
+  await undoHere();
+  await expectEmpty(page, "Broken lamp");
+
+  // Nor on a ticket opened from the bar.
+  await reply.fill("One more thing.");
+  await deleteOpen(page, 3);
+  await open(page, "Where is my parcel");
+  await expectEmpty(page, "Where is my parcel");
 });
 
 test("a deleted ticket is in no search, list or customer page, and its number isn't used again", { tag: ["@TC-1111", "@TC-1112", "@TC-1113", "@TC-1114"] }, async ({ page }) => {
