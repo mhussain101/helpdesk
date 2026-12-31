@@ -14,9 +14,9 @@ type Props = { email?: string; ticket: string | null; notice?: string; problem?:
  */
 async function signInAndGo(prev: SignInState, data: FormData): Promise<SignInState> {
   const next = await signInAction(prev, data);
-  if (next.signedIn) {
+  if (next.goTo) {
     const left = new Promise((resolve) => window.addEventListener("pagehide", resolve, { once: true }));
-    window.location.assign(next.signedIn);
+    window.location.assign(next.goTo);
     await left;
   }
   return next;

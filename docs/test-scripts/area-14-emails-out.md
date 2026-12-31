@@ -1207,9 +1207,9 @@ Preconditions: TC-1482 done. Window 1 shows the inbox of qa-emails
 
 Steps:
 1. Open https://qa-emails.chatnow.help in a second tab of Window 1. Click your initials at the bottom left, then Sign out
-2. Go back to the first tab, and click "Where is my parcel" in the list
+2. Go back to the first tab, and click the sample ticket in the list
 3. Sign in as you+m1
 
 Expected: Step 2, on screen: the page "Sign in".
-Step 3, on screen: the ticket "Where is my parcel".
+Step 3, on screen: the same ticket opens, "SAMPLE: Unable to sign in after a password reset".
 Not there: "Sign in" once more, with empty fields.
