@@ -3,8 +3,7 @@ Release: R3 · Requirements: REQ-1201 to REQ-1210
 
 Settings, Workspace, where the owner changes the workspace's name, timezone and subdomain; and what the subdomain opens: the business's own page, or
 "There's no helpdesk at this address". Settings, Email is in `153-settings-email.md`.
-The same rows are in the owner's test sheet, in the tab "Run – 12 Settings and business page", with the setup they start from. TC-1210 and TC-1265 are
-only there: the app doesn't do them yet, and they come here with their tests when #376 fixes it.
+The same rows are in the owner's test sheet, in the tab "Run – 12 Settings and business page", with the setup they start from.
 
 Integration tests (`src/features/settings/`, `src/db/workspace-list.test.ts`, `src/features/workspaces/`) check what nobody can see or make by hand: a save changes nothing
 when either field is wrong; a staff member who isn't the owner can neither see nor save the settings; two subdomain changes at once; the 90 and the 30 days, to the
@@ -12,11 +11,11 @@ moment; an old subdomain given up after 90 days; several staff members, each sig
 and database.
 
 - REQ-1201 (TC-1201, TC-1202, TC-1203, TC-1204, TC-1205, TC-1206): As an owner, I want to find my helpdesk's settings so that I can check and change them.
-- REQ-1202 (TC-1207, TC-1208, TC-1209, TC-1211, TC-1212, TC-1213, TC-1214, TC-1215, TC-1216): As an owner, I want to change my helpdesk's name and timezone so that both are right.
+- REQ-1202 (TC-1207, TC-1208, TC-1209, TC-1210, TC-1211, TC-1212, TC-1213, TC-1214, TC-1215, TC-1216): As an owner, I want to change my helpdesk's name and timezone so that both are right.
 - REQ-1203 (TC-1217, TC-1218, TC-1219, TC-1220, TC-1221, TC-1222, TC-1223, TC-1224, TC-1225, TC-1226): As an owner, I want to know what else a new name changes so that customers never see a name I didn't choose.
 - REQ-1204 (TC-1227, TC-1228, TC-1229, TC-1230, TC-1231, TC-1232): As an owner, I want Settings to work on any device so that I can change something wherever I am.
 - REQ-1205 (TC-1233, TC-1234, TC-1235, TC-1236, TC-1237, TC-1238, TC-1239, TC-1240, TC-1241, TC-1242, TC-1243, TC-1244, TC-1245, TC-1246, TC-1247, TC-1248, TC-1249): As a customer, I want the business to have a page of its own so that I know where to ask for help.
-- REQ-1206 (TC-1250, TC-1251, TC-1252, TC-1253, TC-1254, TC-1255, TC-1256, TC-1257, TC-1258, TC-1259, TC-1260, TC-1261, TC-1262, TC-1263, TC-1264, TC-1266): As an owner, I want to know if I can have a subdomain before I move so that I don't lose my address by mistake.
+- REQ-1206 (TC-1250, TC-1251, TC-1252, TC-1253, TC-1254, TC-1255, TC-1256, TC-1257, TC-1258, TC-1259, TC-1260, TC-1261, TC-1262, TC-1263, TC-1264, TC-1265, TC-1266): As an owner, I want to know if I can have a subdomain before I move so that I don't lose my address by mistake.
 - REQ-1207 (TC-1267, TC-1268, TC-1269, TC-1270, TC-1271, TC-1272): As an owner, I want "Change subdomain" to work on any device so that I can use it wherever I am.
 - REQ-1208 (TC-1273, TC-1274, TC-1275, TC-1276, TC-1277, TC-1278, TC-1279, TC-1280, TC-1281, TC-1282, TC-1283, TC-1284, TC-1285, TC-1286, TC-1287, TC-1288, TC-1289): As an owner, I want to move my helpdesk to another subdomain so that its address fits my business, and nobody gets lost.
 - REQ-1209 (TC-1290, TC-1291, TC-1292, TC-1293): As an owner, I want wrong passwords to be stopped here too so that nobody at my computer can move my helpdesk.
@@ -153,6 +152,17 @@ Expected: Message: "Use at least 3 characters"
 Where: just under "Workspace name", in red, with a red circle and exclamation mark in front. The field has a thick red outline, and the cursor is in it.
 Stays the same: "Workspace name" still says QA, and "Timezone" still says "Tokyo (UTC+09:00)".
 Not there: "Changes saved".
+
+## TC-1210 — The message goes away as soon as you change the name
+Type: Playwright
+Playwright: a workspace name needs 3 to 60 characters, and a refusal keeps what was typed
+
+Preconditions: TC-1209 done, with "Use at least 3 characters" on screen
+
+Steps:
+1. Type an X after QA, without clicking "Save changes"
+
+Expected: Goes away: "Use at least 3 characters", its red icon and the thick red outline.
 
 ## TC-1211 — A name of 61 characters is refused
 Type: Playwright
@@ -908,6 +918,18 @@ Steps:
 Expected: Message: "That password is wrong"
 Where: just under "Your password", in red, with a red circle and exclamation mark in front. The field has a thick red outline, and the cursor is in it.
 Stays the same: "New subdomain" still says qa-moved, and the card is still open.
+
+## TC-1265 — The password's message goes away as soon as you change it
+Type: Playwright
+Playwright: Change subdomain can be shut without a change, and needs a free subdomain and the owner's password
+
+Preconditions: TC-1264 done, with "That password is wrong" on screen
+
+Steps:
+1. Clear "Your password" and type one letter, without clicking the button
+
+Expected: Goes away: "That password is wrong", its red icon and the thick red outline.
+Stays the same: "New subdomain" still says qa-moved.
 
 ## TC-1266 — A taken subdomain is refused with the right password too
 Type: Playwright
