@@ -2,8 +2,8 @@
 // The cases: docs/test-scripts/area-07-app-frame-and-your-details.md.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
-  colours, darkColours, expectBusy, expectCountryShown, expectOneFocusOutline, linkFor, openAccountMenu, openHere, sampleSubject, signIn,
-  signOutFromInbox, signUp, site, style, verify,
+  colours, darkColours, expectBusy, expectCountryShown, expectOneFocusOutline, expectRed, linkFor, openAccountMenu, openHere, otherBrowser, sampleSubject, signIn,
+  signOutFromInbox, signUp, site, tabTo, verify,
 } from "./helpers";
 
 const nav = (page: Page) => page.getByRole("navigation", { name: "Main" });
@@ -74,16 +74,6 @@ async function expectCurrent(page: Page, current: "Inbox" | "Customers" | "Setti
   }
 }
 
-/** This message is under the sheet's field, in red with its icon, and the field has a thick red edge. */
-async function expectRed(field: Locator, message: string) {
-  const under = field.page().locator(`#${await field.getAttribute("id")}-error`);
-  await expect(under).toHaveText(message);
-  await expect(under).toHaveCSS("color", colours.red);
-  await expect(under.locator("svg")).toBeVisible();
-  await expect(field).toHaveCSS("border-top-color", colours.red);
-  await expect(field).toHaveCSS("border-top-width", "2px");
-}
-
 /** The switch is on or off, in how it looks and in words. */
 async function expectSwitch(page: Page, on: boolean) {
   await page.mouse.move(640, 5);
@@ -104,6 +94,7 @@ async function expectSwitch(page: Page, on: boolean) {
 }
 
 test("the rail takes you round the app and marks where you are", { tag: ["@TC-701", "@TC-702", "@TC-703", "@TC-704", "@TC-705", "@TC-706"] }, async ({ page }) => {
+  test.setTimeout(60_000);
   await startInInbox(page, "rail");
   const rail = nav(page);
   await expect(page).toHaveTitle("Inbox · ChatNow");
@@ -151,6 +142,7 @@ test("the rail takes you round the app and marks where you are", { tag: ["@TC-70
   await expect(page).toHaveURL(/\/customers$/);
   await expect(page).toHaveTitle("Customers · ChatNow");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Customers");
+  await expect(page.getByRole("region", { name: "Customers", exact: true }).getByRole("link", { name: /Sample customer/ })).toBeVisible();
   await expect(page.getByText("No customer open.")).toBeVisible();
   await expect(page.getByRole("region", { name: "No customer open" }).getByText("Choose one from the list.")).toBeVisible();
   await expectCurrent(page, "Customers");
@@ -193,6 +185,7 @@ test("the rail takes you round the app and marks where you are", { tag: ["@TC-70
 });
 
 test("the avatar menu says who you are and which helpdesk this is, and shuts when you are done", { tag: ["@TC-707", "@TC-708", "@TC-709", "@TC-710", "@TC-711"] }, async ({ page }) => {
+  test.setTimeout(60_000);
   const { email, subdomain } = await startInInbox(page, "menu");
   const address = `${subdomain}.localhost`;
   const expectMenu = () =>
@@ -209,6 +202,12 @@ test("the avatar menu says who you are and which helpdesk this is, and shuts whe
   for (const [text, colour, weight] of [["Priya Shah", colours.ink, "600"], [email, colours.grey, "400"], ["Smoke Test Co", colours.ink, "600"], [address, colours.grey, "400"]]) {
     await expect(card.getByText(text, { exact: true })).toHaveCSS("color", colour);
     await expect(card.getByText(text, { exact: true })).toHaveCSS("font-weight", weight);
+  }
+
+  // A thin line above the helpdesk and above the menu.
+  for (const part of [card.locator("> div").nth(1), menu(page)]) {
+    await expect(part).toHaveCSS("border-top-width", "1px");
+    await expect(part).toHaveCSS("border-top-color", colours.line);
   }
 
   // The avatar, the page and Escape each shut it, and nothing else happens.
@@ -231,6 +230,7 @@ test("the avatar menu says who you are and which helpdesk this is, and shuts whe
   await expect(page).toHaveURL(/\/recent-sign-ins$/);
   await expect(page).toHaveTitle("Your recent sign-ins · ChatNow");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your recent sign-ins");
+  await expect(page.getByRole("main").getByRole("list")).toHaveCSS("background-color", white);
   await expect(page.getByRole("main").getByRole("listitem").first()).toContainText("Signed in");
   await page.getByRole("link", { name: "Back to inbox" }).click();
   await expect(page).toHaveURL(/\/inbox$/);
@@ -250,6 +250,7 @@ test("the avatar menu says who you are and which helpdesk this is, and shuts whe
   await expect(page).toHaveURL(`${site(subdomain)}/sign-in`);
   // Back doesn't let anyone in again.
   await page.goBack();
+  await expect(page).toHaveURL(/\/sign-in$/);
   await page.reload();
   await expect(page).toHaveURL(/\/sign-in$/);
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
@@ -257,9 +258,16 @@ test("the avatar menu says who you are and which helpdesk this is, and shuts whe
   await signIn(page, email);
   await expect(page).toHaveURL(/\/inbox$/);
   await expect(sampleRow(page)).toBeVisible();
+  // The list has the newest first, and says that they signed out in between.
+  await openAccountMenu(page);
+  await item(page, "Your recent sign-ins").click();
+  for (const [i, event] of ["Signed in", "Signed out", "Signed in"].entries()) {
+    await expect(page.getByRole("main").getByRole("listitem").nth(i)).toContainText(event);
+  }
 });
 
 test("Your details opens over the page you are on, and keeps nothing until you save", { tag: ["@TC-712", "@TC-713", "@TC-714", "@TC-715", "@TC-716", "@TC-735", "@TC-736"] }, async ({ page }) => {
+  test.setTimeout(60_000);
   const { email } = await startInInbox(page, "details");
   // Over an open ticket, which is still there afterwards.
   await sampleRow(page).click();
@@ -272,7 +280,12 @@ test("Your details opens over the page you are on, and keeps nothing until you s
   await expect(sheet(page)).toHaveCSS("background-color", white);
   expect(await sheet(page).evaluate((e) => getComputedStyle(e, "::backdrop").backgroundColor)).toBe("rgba(28, 21, 48, 0.32)");
   await expect(sheet(page).getByRole("heading")).toHaveText("Your details");
-  await expect(close(page)).toBeVisible();
+  await expect(sheet(page).getByRole("heading")).toHaveCSS("font-weight", "700");
+  const crossBox = (await close(page).boundingBox())!;
+  expect(crossBox.x).toBeGreaterThan(1200);
+  expect(crossBox.y).toBeLessThan(40);
+  const tops = await Promise.all([firstName(page), surname(page), number(page), toggle(page), saveChanges(page)].map(async (e) => (await e.boundingBox())!.y));
+  expect(tops).toEqual([...tops].sort((a, b) => a - b));
   await expect(firstName(page)).toBeFocused();
   const expectSaved = async () => {
     await expect(firstName(page)).toHaveValue("Priya");
@@ -309,12 +322,17 @@ test("Your details opens over the page you are on, and keeps nothing until you s
     await expectSaved();
   }
 
-  // A click on the dimmed page does nothing: where the list's ticket is, for one.
+  // A click on the dimmed page does nothing, not even where it would open the ticket.
+  await cancel(page).click();
+  await nav(page).getByRole("link", { name: "Inbox" }).click();
+  await expect(nothingOpen(page)).toBeVisible();
+  const rowBox = (await sampleRow(page).boundingBox())!;
+  await openDetails(page);
   await surname(page).fill("Changed");
-  await page.mouse.click(300, 220);
+  await page.mouse.click(rowBox.x + rowBox.width / 2, rowBox.y + rowBox.height / 2);
   await expect(sheet(page)).toBeVisible();
   await expect(surname(page)).toHaveValue("Changed");
-  expect(page.url()).toBe(ticketUrl);
+  await expect(page).toHaveURL(/\/inbox$/);
   await cancel(page).click();
   await expect(sheet(page)).toHaveCount(0);
 
@@ -401,8 +419,9 @@ test("a name in Your details is needed, has at most 50 characters, and shows eve
   await save(page);
   await expect(avatar(page, "Aisha Khan")).toHaveText("AK");
   await expect(avatar(page, "Aisha Khan")).toBeFocused();
-  await expect(list(page)).toContainText("Aisha Khan");
-  await expect(list(page)).not.toContainText("Maximilian");
+  // The end of the ticket's second line, before its status.
+  await expect(sampleRow(page)).toContainText(/#1\s*·\s*Sample customer\s*·\s*Aisha Khan\s*New$/);
+  await expect(list(page)).not.toContainText(/Maximilian|Priya/);
   await openAccountMenu(page);
   await expect(menuCard(page).getByText("Aisha Khan", { exact: true })).toBeVisible();
   await item(page, "Your details").click();
@@ -410,7 +429,9 @@ test("a name in Your details is needed, has at most 50 characters, and shows eve
   await expect(surname(page)).toHaveValue("Khan");
   await cancel(page).click();
   await sampleRow(page).click();
-  await expect(sampleTicket(page).getByLabel("Assignee").locator("option:checked")).toHaveText("Aisha Khan");
+  const assignee = sampleTicket(page).getByLabel("Assignee");
+  await expect(assignee.locator("option:checked")).toHaveText("Aisha Khan");
+  await expect(assignee).not.toContainText(/Maximilian|Priya/);
   await nav(page).getByRole("link", { name: "Inbox" }).click();
   await expect(nothingOpen(page)).toBeVisible();
 
@@ -427,10 +448,15 @@ test("a name in Your details is needed, has at most 50 characters, and shows eve
   await item(page, "Your details").click();
   await firstName(page).fill("Priya");
   await surname(page).fill("Shah");
+  let saves = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST") saves++;
+  });
   await expectBusy(page, "/inbox", () => saveChanges(page).dblclick(), "Saving");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(avatar(page)).toHaveText("PS");
   await expect(list(page)).toContainText("Priya Shah");
+  expect(saves).toBe(1);
 });
 
 test("a phone number in Your details is checked for its country, and shown again the way it is written there", { tag: ["@TC-727", "@TC-729", "@TC-731", "@TC-732", "@TC-733", "@TC-734"] }, async ({ page }) => {
@@ -489,20 +515,20 @@ test("a phone number in Your details is checked for its country, and shown again
   await expectCountryShown(sheet(page), "DE", "+49");
   await expect(number(page)).toHaveValue("030 1234567");
 
-  // Emptied, it is gone, and the country is the one they are in again.
+  // Emptied, it is gone, and the country is the one they are in: France by now, so not one kept from before.
   await number(page).fill("");
   await save(page);
+  await page.setExtraHTTPHeaders({ "x-vercel-ip-country": "FR" });
   await page.reload();
   await openDetails(page);
   await expect(number(page)).toHaveValue("");
-  await expectCountryShown(sheet(page), "GB", "+44");
+  await expectCountryShown(sheet(page), "FR", "+33");
 });
 
-test("new details show in your other browser, and saving after signing out there asks you to sign in", { tag: ["@TC-738", "@TC-739"] }, async ({ page, browser }) => {
+test("new details show in your other browser, and saving after signing out in another tab asks you to sign in", { tag: ["@TC-738", "@TC-739"] }, async ({ page, browser }) => {
   test.setTimeout(60_000);
   const { email, subdomain } = await startInInbox(page, "elsewhere");
-  const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
-  const other = await context.newPage();
+  const other = await otherBrowser(browser, { viewport: { width: 1280, height: 860 } });
   await other.goto(`${site(subdomain)}/sign-in`);
   await signIn(other, email);
   await expect(avatar(other)).toHaveText("PS");
@@ -515,7 +541,7 @@ test("new details show in your other browser, and saving after signing out there
   await expect(avatar(other, "Aisha Khan")).toHaveText("AK");
   await openAccountMenu(other);
   await expect(menuCard(other).getByText("Aisha Khan", { exact: true })).toBeVisible();
-  await context.close();
+  await other.context().close();
 
   // Signed out in a second tab while the sheet is open in the first.
   await openDetails(page);
@@ -528,8 +554,6 @@ test("new details show in your other browser, and saving after signing out there
   await saveChanges(page).click();
   await expect(page).toHaveURL(/\/sign-in$/);
   await expect(sheet(page)).toHaveCount(0);
-  // Afresh, as the switch's label, "Email me about …", may still be on the page that Next keeps hidden.
-  await openHere(page, "/sign-in");
   await signIn(page, email);
   await expect(avatar(page, "Aisha Khan")).toHaveText("AK");
   await openDetails(page);
@@ -542,8 +566,7 @@ test("each helpdesk with the same email keeps its own name for you", { tag: "@TC
   await page.setViewportSize({ width: 1280, height: 860 });
   const first = await signUp(page, email);
   const firstLink = await linkFor(email);
-  const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
-  const other = await context.newPage();
+  const other = await otherBrowser(browser, { viewport: { width: 1280, height: 860 } });
   const second = await signUp(other, email);
   await expect.poll(() => linkFor(email)).not.toBe(firstLink);
   await verify(other, await linkFor(email));
@@ -562,7 +585,7 @@ test("each helpdesk with the same email keeps its own name for you", { tag: "@TC
   await openAccountMenu(page);
   await expect(menuCard(page).getByText("Priya Shah", { exact: true })).toBeVisible();
   await expect(menuCard(page)).toContainText(`${first}.localhost`);
-  await context.close();
+  await other.context().close();
 });
 
 test("on a phone the bar at the bottom and More take the rail's place, down to 320 px wide", { tag: ["@TC-741", "@TC-742", "@TC-743", "@TC-744"] }, async ({ page }) => {
@@ -576,6 +599,7 @@ test("on a phone the bar at the bottom and More take the rail's place, down to 3
     expect(await bar.boundingBox()).toEqual({ x: 0, y: 812 - 64, width, height: 64 });
     await expect(bar).toHaveCSS("background-color", white);
     await expect(bar).toHaveText("Inbox Customers More", { useInnerText: true });
+    await expect(bar.locator("svg")).toHaveCount(3);
     await expect(sampleRow(page)).toBeVisible();
     expect((await list(page).boundingBox())!.width).toBe(width);
     for (const [area, elsewhere] of [["Customers", "Inbox"], ["Inbox", "Customers"]]) {
@@ -620,33 +644,46 @@ test("on a phone the bar at the bottom and More take the rail's place, down to 3
   await expect(nav(page).getByRole("button", { name: "More" })).toBeFocused();
 
   // 320 px is what every page must work at (docs/DESIGN.md).
-  await page.setViewportSize({ width: 320, height: 640 });
-  const expectToFit = async () => {
-    const outside = await page.evaluate(() =>
-      [...document.querySelectorAll("a, button, input, select, h1, h2, p, label")]
-        .filter((e) => e.checkVisibility())
-        .filter((e) => {
-          const { left, right } = e.getBoundingClientRect();
-          return left < -1 || right > 321;
-        })
-        .map((e) => `${e.tagName} ${e.textContent}`),
-    );
-    expect(outside).toEqual([]);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  await page.setViewportSize({ width: 320, height: 740 });
+  /** Nothing in it is past the window's sides, and none of what can be pressed or filled in is over another. */
+  const expectToFit = async (part: Locator) => {
+    const wrong = await part.evaluate((root) => {
+      const shownIn = (what: string) => [...root.querySelectorAll(what)].filter((e) => e.checkVisibility());
+      const name = (e: Element) => `${e.tagName} ${e.getAttribute("aria-label") ?? e.getAttribute("name") ?? e.textContent}`;
+      const outside = shownIn("*:not(option)").filter((e) => {
+        const { left, right } = e.getBoundingClientRect();
+        return left < -1 || right > 321;
+      });
+      const controls = shownIn("a, button, input");
+      const over = controls.flatMap((a, i) =>
+        controls.slice(i + 1).filter((b) => {
+          if (a.contains(b) || b.contains(a)) return false;
+          const [one, two] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
+          return one.left < two.right - 1 && two.left < one.right - 1 && one.top < two.bottom - 1 && two.top < one.bottom - 1;
+        }),
+      );
+      return { outside: outside.map(name), over: over.map(name), sideways: root.scrollWidth - root.clientWidth };
+    });
+    expect(wrong).toEqual({ outside: [], over: [], sideways: 0 });
   };
   await expect(sampleRow(page)).toBeVisible();
-  await expectToFit();
+  await expectToFit(list(page));
+  await expectToFit(nav(page));
   await openAccountMenu(page);
   expect((await menuCard(page).boundingBox())!.y).toBeGreaterThanOrEqual(0);
-  await expectToFit();
+  await expectToFit(menuCard(page));
   await item(page, "Your details").click();
   await expect(sheet(page)).toBeVisible();
-  await expectToFit();
+  await expectToFit(sheet(page));
   await toggle(page).scrollIntoViewIfNeeded();
   await expect(sheet(page).getByText("· Off", { exact: true })).toBeInViewport();
   await expect(cancel(page)).toBeInViewport({ ratio: 1 });
   await cancel(page).click();
   await expect(sheet(page)).toHaveCount(0);
+
+  await signOutFromInbox(page);
+  await expect(page).toHaveURL(`${site(subdomain)}/sign-in`);
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
 });
 
 test("the frame, the menu and Your details follow dark mode, and work with the keyboard alone", { tag: ["@TC-745", "@TC-746", "@TC-747"] }, async ({ page }) => {
@@ -675,8 +712,7 @@ test("the frame, the menu and Your details follow dark mode, and work with the k
   await expect(sheet(page).getByRole("heading")).toHaveCSS("color", darkColours.ink);
   for (const field of [firstName(page), surname(page), number(page), country(page).locator("+ div")]) {
     await expect(field).toHaveCSS("color", darkColours.ink);
-    // No light box left.
-    expect(["rgba(0, 0, 0, 0)", darkColours.card, darkColours.page]).toContain(await style(field, "backgroundColor"));
+    await expect(field).toHaveCSS("background-color", darkColours.card);
   }
   await expect(sheet(page).getByText(switchLabel)).toHaveCSS("color", darkColours.ink);
   await expect(toggle(page)).toHaveCSS("background-color", darkColours.card);
@@ -684,17 +720,20 @@ test("the frame, the menu and Your details follow dark mode, and work with the k
   await expect(saveChanges(page)).toHaveCSS("background-color", "rgb(124, 58, 237)");
   await expect(saveChanges(page)).toHaveCSS("color", white);
   await cancel(page).click();
+  // The phone's bar, and More's menu, are dark too.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(rail).toHaveCSS("background-color", darkColours.card);
+  await expect(rail).toHaveCSS("border-top-color", darkColours.line);
+  await expect(rail.getByRole("link", { name: "Inbox" })).toHaveCSS("color", darkColours.violetText);
+  await expect(rail.getByRole("link", { name: "Customers" })).toHaveCSS("color", darkColours.grey);
+  await openAccountMenu(page);
+  await expect(menuCard(page)).toHaveCSS("background-color", darkColours.card);
+  await expect(item(page, "Settings")).toHaveCSS("color", darkColours.ink);
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1280, height: 860 });
 
   // From here on with the keyboard only.
   await page.emulateMedia({ colorScheme: "light" });
-  /** Tab until this has the focus: where Tab starts on a page that has just opened isn't fixed. */
-  const tabTo = async (stop: Locator) => {
-    await expect(stop).toBeVisible();
-    await expect(async () => {
-      await page.keyboard.press("Tab");
-      await expect(stop).toBeFocused({ timeout: 500 });
-    }).toPass({ timeout: 10_000 });
-  };
   /** Enter on the avatar opens the menu on its first item. Again if the page wasn't listening yet, having just opened. */
   const openByEnter = () =>
     expect(async () => {
@@ -721,7 +760,7 @@ test("the frame, the menu and Your details follow dark mode, and work with the k
   await expect(menu(page)).toHaveCount(0);
   await expect(avatar(page)).toBeFocused();
   await expectOneFocusOutline(page);
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown");
   await expect(item(page, "Your details")).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(item(page, "Your recent sign-ins")).toBeFocused();

@@ -502,7 +502,7 @@ Step 4, goes away: the panel.
 
 ## TC-738 — New details show in your other browser too
 Type: Playwright
-Playwright: new details show in your other browser, and saving after signing out there asks you to sign in
+Playwright: new details show in your other browser, and saving after signing out in another tab asks you to sign in
 
 Preconditions: Window 1 shows the inbox. In Window 2 (another browser), sign in at https://qa-confirm.chatnow.help/sign-in with you+b4. Its avatar says "PS"
 
@@ -514,7 +514,7 @@ Expected: Step 2, on screen: the avatar says "AK", and the menu says "Aisha Khan
 
 ## TC-739 — Saving after you signed out in another tab asks you to sign in
 Type: Playwright
-Playwright: new details show in your other browser, and saving after signing out there asks you to sign in
+Playwright: new details show in your other browser, and saving after signing out in another tab asks you to sign in
 
 Preconditions: Window 1 shows the inbox
 
@@ -565,10 +565,12 @@ Steps:
 1. Click "More"
 2. Click "Settings", then "More" again
 3. Press Escape, then click "Inbox"
+4. Click "More", then "Sign out". Then sign in again with you+b4
 
 Expected: Step 1, on screen: a white card above the bar, with "Priya Shah" and your email address, "QA Confirm" and "qa-confirm.chatnow.help", then "Settings", "Your details", "Your recent sign-ins" and "Sign out".
 Step 2, on screen: Settings opens. In the menu, "Settings" now has a pale grey background and a violet line on its left.
 Step 3, on screen: the inbox.
+Step 4, on screen: the sign-in page. Then the inbox again, with the bar at the bottom.
 
 ## TC-743 — Your details fills a narrow window
 Type: Playwright
@@ -580,7 +582,7 @@ Steps:
 1. Click "More", then "Your details"
 2. Click the cross (X) at the top right
 
-Expected: Step 1, on screen: "Your details" fills the whole window, with the same fields. At the bottom "Save changes" is as wide as the window, with "Cancel" under it, as wide.
+Expected: Step 1, on screen: "Your details" fills the whole window, with the same fields. At the bottom "Save changes" is as wide as the fields, with "Cancel" under it, as wide.
 Step 2, on screen: the inbox, with the bar at the bottom.
 
 ## TC-744 — Nothing is cut off on the smallest screens
@@ -607,11 +609,13 @@ Steps:
 1. Look at the page
 2. Click your avatar
 3. Click "Your details"
-4. Click "Cancel", and set your computer back to light mode
+4. Click "Cancel", make the window as narrow as it goes, and click "More"
+5. Make the window full screen again, and set your computer back to light mode
 
 Expected: Step 1, on screen: a very dark page. The bar and the two cards are a little lighter, with thin edges. The tray is light violet, and so are the letters "PS".
 Step 2, on screen: the menu is a dark card with a thin edge, and its words are nearly white or light grey.
 Step 3, on screen: the panel is dark too, with a thin edge on its left. "Cancel" is light violet, and "Save changes" is white on violet.
+Step 4, on screen: the bar at the bottom and the menu above it are dark too.
 Not there: a white box, or words that are hard to read.
 
 ## TC-746 — The bar and the menu work with the keyboard alone
@@ -625,7 +629,7 @@ Steps:
 2. Press Tab until your avatar has it, and press Enter
 3. Press the up arrow, then the down arrow
 4. Press Escape
-5. Press Enter, then the down arrow, then Enter
+5. Press the down arrow, which opens the menu too. Press it again, then Enter
 
 Expected: Step 1, on screen: the label "Inbox" beside the tray as well.
 Step 2, on screen: the menu opens, with the outline round "Your details".
@@ -652,7 +656,7 @@ Step 3, goes away: the panel, which is saved. The outline is round your avatar.
 Type: Manual only
 By hand because: only a real phone shows its home line, its size and what turning it does.
 
-Preconditions: An iPhone with Safari or an Android phone with Chrome. Sign in at https://qa-confirm.chatnow.help/sign-in with you+b4
+Preconditions: An iPhone with Safari, and an Android phone with Chrome too if you have one. On each, sign in at https://qa-confirm.chatnow.help/sign-in with you+b4
 
 Steps:
 1. Look at the inbox
@@ -669,7 +673,7 @@ Step 4, on screen: on its side, most phones are wide enough for the bar at the s
 Type: Manual only
 By hand because: only a real phone shows its own keypad, and whether it zooms in.
 
-Preconditions: The phone from TC-748
+Preconditions: Each phone from TC-748
 
 Steps:
 1. Tap "More", then "Your details"
@@ -678,7 +682,7 @@ Steps:
 4. Set the phone to dark mode, and open "Your details" again
 5. Empty the number, tap "Save changes", and set the phone back to light mode
 
-Expected: Step 1, on screen: the panel fills the screen, with the cross at the top right, and "Save changes" and "Cancel" at the bottom, as wide as the screen.
+Expected: Step 1, on screen: the panel fills the screen, with the cross at the top right, and "Save changes" and "Cancel" at the bottom, as wide as the fields.
 Step 2, on screen: the phone's number pad, not its letters. The page doesn't zoom in, and you can still see the number.
 Step 3, goes away: the panel.
 Step 4, on screen: the same panel, dark, with every word easy to read, and 020 7946 0000 in it.

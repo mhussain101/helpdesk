@@ -230,7 +230,7 @@ Blocked row, say what blocked it and how to unblock it, and file an issue only i
 ### The areas
 
 Each area starts with a setup row and is one or more sittings. "Old steps" is the size of the old scripts, not a target: the
-five written areas have 83, 44, 42, 65 and 37 rows.
+six written areas have 83, 44, 42, 65, 52 and 37 rows.
 
 | Area | Name | Old scripts | Old steps |
 | --- | --- | --- | --- |

@@ -137,14 +137,25 @@ export async function expectLightCard(page: Page) {
 }
 
 /** This message is under the field, in red with its icon, and the field has a thick red edge. */
-export async function expectRedMessage(page: Page, label: string, message: string) {
-  const field = page.getByRole("main").getByLabel(label);
-  const under = page.locator(`#${await field.getAttribute("id")}-error`);
+export async function expectRed(field: Locator, message: string) {
+  const under = field.page().locator(`#${await field.getAttribute("id")}-error`);
   await expect(under).toHaveText(message);
   await expect(under).toHaveCSS("color", colours.red);
   await expect(under.locator("svg")).toBeVisible();
   await expect(field).toHaveCSS("border-top-color", colours.red);
   await expect(field).toHaveCSS("border-top-width", "2px");
+}
+
+/** The same, for the field with this label on a page outside the app. */
+export const expectRedMessage = (page: Page, label: string, message: string) => expectRed(page.getByRole("main").getByLabel(label), message);
+
+/** Tab until this has the focus: where Tab starts isn't fixed on a page or step that has just opened. */
+export async function tabTo(stop: Locator) {
+  await expect(stop).toBeVisible();
+  await expect(async () => {
+    await stop.page().keyboard.press("Tab");
+    await expect(stop).toBeFocused({ timeout: 500 });
+  }).toPass({ timeout: 10_000 });
 }
 
 /** The field is refused: its red message, and the cursor in it, with its violet ring. */
