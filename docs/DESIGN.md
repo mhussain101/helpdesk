@@ -398,8 +398,8 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   The button reads "Sort: Updated". Status and sort are in the URL. Each item says its direction, as written here
   ("Priority, Urgent first"; Assignee is just "Assignee, A to Z"), and the chosen one has a tick. In every sort the
   ticket with the higher number comes first in a tie (owner, 23 Dec).
-- After a choice in either menu, the focus goes back to its button, as it does after Escape, so the keyboard keeps its place and a
-  screen reader reads the choice (owner, 31 Dec 2026, #358).
+- After a choice in either menu, the focus goes back to its button, as it does after Escape, so the keyboard keeps its place
+  (owner, 31 Dec 2026, #358). Not yet with a held message open: another status is then another page, and the focus is on nothing.
 - **Ticket rows**, 76 px: line 1 the subject (14 px semibold, cut off with an ellipsis) and the time (13 px
   `muted`); line 2 "#132 · Priya Shah · Unassigned" in 13 px `muted`, then the priority (High and Urgent only) and
   the status badge. The selected row has the `selected-row` fill and a 3 px `accent-text` bar on its left. Rows are
