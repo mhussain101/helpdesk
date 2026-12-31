@@ -2,7 +2,7 @@
 // Mark as spam, which deletes too (#187), is in tickets.spec.ts.
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
-import { colours, darkColours, expectBusy, expectOneFocusOutline, linkFor, openHere, sampleSubject, signIn, signUp, site, verify } from "./helpers";
+import { colours, darkColours, expectBusy, expectFieldRefused, expectOneFocusOutline, linkFor, openHere, sampleSubject, signIn, signUp, site, verify } from "./helpers";
 
 const inbox = (page: Page) => page.getByRole("region", { name: "Inbox", exact: true });
 const rows = (page: Page) => inbox(page).getByRole("listitem");
@@ -319,17 +319,10 @@ test("a ticket deleted in another window takes no reply or change there until it
   await other.goto(address);
   const lamp = ticketPane(other, "Broken lamp");
   const emailsToSam = async () => (await readCapturedEmails()).filter((m) => m.to === sam).map((m) => m.text);
-  /** Refused under the box: the message in red with its icon, a thick red edge, the cursor in it, and the words still there. */
+  /** Refused under the box, with the cursor in it and the words still there. */
   const expectNotAdded = async (label: string, words: string) => {
-    const field = lamp.getByLabel(label);
-    const under = other.locator(`[id="${await field.getAttribute("id")}-error"]`);
-    await expect(under).toHaveText(refusal);
-    await expect(under).toHaveCSS("color", colours.red);
-    await expect(under.locator("svg")).toBeVisible();
-    await expect(field).toHaveCSS("border-top-color", colours.red);
-    await expect(field).toHaveCSS("border-top-width", "2px");
-    await expect(field).toBeFocused();
-    await expect(field).toHaveValue(words);
+    await expectFieldRefused(lamp.getByLabel(label), refusal);
+    await expect(lamp.getByLabel(label)).toHaveValue(words);
   };
 
   // A reply, and the same words as a note, are refused and stay typed.
@@ -611,7 +604,7 @@ test("the bar and Deleted tickets fit a narrow window, and follow dark mode", { 
   await expect(nothingOpen(page)).toHaveCSS("background-color", darkColours.card);
   await expect(bar(page)).toHaveCSS("color", darkColours.ink);
   await expect(bar(page)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  await expect(bar(page)).toHaveCSS("border-top-color", "rgb(119, 112, 143)");
+  await expect(bar(page)).toHaveCSS("border-top-color", darkColours.fieldEdge);
   await expectNothingLight(page);
   await expectOutlined(undo(page), darkColours.violetText);
 });
