@@ -11,7 +11,7 @@ erased with its messages and history, while its customer stays and its number is
 - REQ-1101 (TC-1101, TC-1102, TC-1103, TC-1104, TC-1105, TC-1106): As an owner, I want to delete a ticket in one click so that junk is out of my way without a question.
 - REQ-1102 (TC-1107, TC-1108, TC-1109, TC-1110): As an owner, I want to undo a delete so that a slip costs me nothing.
 - REQ-1103 (TC-1111, TC-1112, TC-1113, TC-1114): As an owner, I want a deleted ticket out of sight everywhere so that nobody works on it by mistake.
-- REQ-1104 (TC-1115, TC-1116, TC-1117, TC-1118, TC-1119, TC-1120, TC-1121): As an owner with two windows open, I want to hear that a ticket was deleted so that I never lose a reply or change the wrong thing.
+- REQ-1104 (TC-1115, TC-1116, TC-1117, TC-1118, TC-1141, TC-1142, TC-1119, TC-1120, TC-1121): As an owner with two windows open, I want to hear that a ticket was deleted so that I never lose a reply or change the wrong thing.
 - REQ-1105 (TC-1122, TC-1123, TC-1124, TC-1125, TC-1126, TC-1127, TC-1128, TC-1129, TC-1130, TC-1131, TC-1132): As an owner, I want a list of what was deleted so that I can bring a ticket back days later.
 - REQ-1106 (TC-1133, TC-1134): As an owner, I want deleted tickets to stay private so that nobody outside my helpdesk learns about them.
 - REQ-1107 (TC-1135): As an owner, I want to know how long I have left so that I can bring a ticket back in time.
@@ -57,11 +57,13 @@ Preconditions: TC-1102 done, with the bar for "Broken lamp" in Window 1
 
 Steps:
 1. Copy the page's address, and write down the date and time in the bar
-2. Click the cog at the bottom left, choose "Tokyo" (under Asia) as Timezone, and click "Save changes"
-3. Go to the address you copied
-4. Go back to Settings, choose your own timezone again and click "Save changes"
+2. Click the cog at the bottom left
+3. Choose "Tokyo" (under Asia) as Timezone
+4. Click "Save changes"
+5. Go to the address you copied
+6. Go back to Settings, choose your own timezone again and click "Save changes"
 
-Expected: Step 3, on screen: the same bar, with the time it is in Tokyo at that moment: 9 hours later than you wrote down if you are in London (8 if the date is in summer time). After midnight there, the date is one day later too.
+Expected: Step 5, on screen: the same bar, with the time it is in Tokyo at that moment: 9 hours later than you wrote down if you are in London (8 if the date is in summer time). After midnight there, the date is one day later too.
 Stays the same: "in 30 days".
 
 ## TC-1104 — The bar is still there after a reload, and in another window
@@ -90,7 +92,7 @@ Steps:
 4. Press the browser's Forward button
 5. Click "Undo"
 
-Expected: Step 2, message: "Ticket #4 deleted. It's deleted for good in 30 days, on" with the date and time.
+Expected: Step 2, message: "Ticket #4 deleted. It's deleted for good in 30 days, on 23 Jan 2027, 14:05." with your own date and time.
 Step 3, on screen: "Where is my parcel" is open. "Wrong colour" isn't in the list.
 Step 4, on screen: the bar for ticket #4 again, with "Undo".
 Step 5, on screen: "Wrong colour" is open, and back in the list.
@@ -107,9 +109,10 @@ Steps:
 3. Double-click "Undo"
 4. Read the last lines of the conversation
 
-Expected: Step 1, message: "Ticket #4 deleted. It's deleted for good in 30 days, on" with the date and time.
+Expected: Step 1, message: "Ticket #4 deleted. It's deleted for good in 30 days, on 23 Jan 2027, 14:05." with your own date and time.
 Step 2, on screen: "Where is my parcel" and the sample ticket are still there.
-Step 4, on screen: only one new line that says "deleted the ticket", and one that says "restored the ticket", under the two from TC-1105.
+Step 4, on screen: the last two lines are "Priya Shah deleted the ticket" and "Priya Shah restored the ticket", each with the date and time of your double click.
+Not there: a second line with the same date and time for either of them.
 
 ## TC-1107 — "Undo" brings the ticket back as it was
 Type: Playwright
@@ -169,7 +172,7 @@ Steps:
 5. Press Enter
 
 Expected: Step 2, on screen: a clear violet outline around "Delete", and around nothing else. It comes after "Edit" and "Mark as spam".
-Step 3, message: "Ticket #2 deleted. It's deleted for good in 30 days, on" with the date and time.
+Step 3, message: "Ticket #2 deleted. It's deleted for good in 30 days, on 23 Jan 2027, 14:05." with your own date and time.
 Step 4, on screen: the outline is around "Undo".
 Step 5, on screen: "Broken lamp" is open again, with the outline around "Delete".
 
@@ -283,7 +286,7 @@ Steps:
 Expected: Step 3, on screen: "A new lamp is on its way." is in the conversation once. The box is empty, and Status says "Pending".
 Step 4, email: one reply with "A new lamp is on its way."
 
-## TC-1118 — A new status, priority or assignee isn't saved on a deleted ticket
+## TC-1118 — A new status isn't saved on a deleted ticket
 Type: Playwright
 Playwright: a ticket deleted in another window takes no reply or change there until it is restored
 
@@ -294,14 +297,12 @@ Steps:
 2. In Window 2, choose "Solved" as Status
 3. In Window 2, click "Undo"
 4. In Window 1, reload the page
-5. Do steps 1 to 4 again, but choose "Low" as Priority
-6. Do steps 1 to 4 again, but choose "Unassigned" as Assignee
 
-Expected: Each time you choose something in Window 2, message: "Ticket #2 deleted. It's deleted for good in 30 days, on" with the date and time. The ticket is gone there too.
-Each time after "Undo", on screen: Status still says "Pending", Priority "High" and Assignee "Priya Shah".
+Expected: Step 2, in Window 2, message: "Ticket #2 deleted. It's deleted for good in 30 days, on 23 Jan 2027, 14:05." with your own date and time. The ticket is gone there too.
+Step 3, in Window 2, on screen: Status still says "Pending".
 Not there: a line in the conversation about the change you tried.
 
-## TC-1119 — A new subject isn't saved on a deleted ticket
+## TC-1141 — A new priority isn't saved on a deleted ticket
 Type: Playwright
 Playwright: a ticket deleted in another window takes no reply or change there until it is restored
 
@@ -309,12 +310,46 @@ Preconditions: TC-1118 done. "Broken lamp" is open in both windows
 
 Steps:
 1. In Window 1, click "Delete"
-2. In Window 2, click "Edit", type Broken desk lamp and click "Save subject"
+2. In Window 2, choose "Low" as Priority
 3. In Window 2, click "Undo"
 4. In Window 1, reload the page
 
-Expected: Step 2, message: "Ticket #2 deleted. It's deleted for good in 30 days, on" with the date and time.
-Step 3, on screen: the title is still "Broken lamp".
+Expected: Step 2, in Window 2, message: "Ticket #2 deleted. It's deleted for good in 30 days, on 23 Jan 2027, 14:05." with your own date and time. The ticket is gone there too.
+Step 3, in Window 2, on screen: Priority still says "High".
+Not there: a line in the conversation about the change you tried.
+
+## TC-1142 — A new assignee isn't saved on a deleted ticket
+Type: Playwright
+Playwright: a ticket deleted in another window takes no reply or change there until it is restored
+
+Preconditions: TC-1141 done. "Broken lamp" is open in both windows
+
+Steps:
+1. In Window 1, click "Delete"
+2. In Window 2, choose "Unassigned" as Assignee
+3. In Window 2, click "Undo"
+4. In Window 1, reload the page
+
+Expected: Step 2, in Window 2, message: "Ticket #2 deleted. It's deleted for good in 30 days, on 23 Jan 2027, 14:05." with your own date and time. The ticket is gone there too.
+Step 3, in Window 2, on screen: Assignee still says "Priya Shah".
+Not there: a line in the conversation about the change you tried.
+
+## TC-1119 — A new subject isn't saved on a deleted ticket
+Type: Playwright
+Playwright: a ticket deleted in another window takes no reply or change there until it is restored
+
+Preconditions: TC-1142 done. "Broken lamp" is open in both windows
+
+Steps:
+1. In Window 1, click "Delete"
+2. In Window 2, click "Edit"
+3. Type Broken desk lamp as the subject, in place of the old one
+4. Click "Save subject"
+5. In Window 2, click "Undo"
+6. In Window 1, reload the page
+
+Expected: Step 4, message: "Ticket #2 deleted. It's deleted for good in 30 days, on 23 Jan 2027, 14:05." with your own date and time.
+Step 5, on screen: the title is still "Broken lamp".
 
 ## TC-1120 — A new customer isn't saved on a deleted ticket
 Type: Playwright
@@ -325,12 +360,14 @@ Preconditions: TC-1119 done. "Broken lamp" is open in both windows, and Window 2
 Steps:
 1. In Window 1, click "Delete"
 2. In Window 2, click "Change customer" on the right
-3. Type alex@example.com as Customer email and Alex Kim as Customer name, and click "Change customer"
-4. In Window 2, click "Undo"
-5. In Window 1, reload the page
+3. Type alex@example.com as Customer email
+4. Type Alex Kim as Customer name
+5. Click "Change customer"
+6. In Window 2, click "Undo"
+7. In Window 1, reload the page
 
-Expected: Step 3, message: "Ticket #2 deleted. It's deleted for good in 30 days, on" with the date and time.
-Step 4, on screen: the customer on the right is still Sam Lee.
+Expected: Step 5, message: "Ticket #2 deleted. It's deleted for good in 30 days, on 23 Jan 2027, 14:05." with your own date and time.
+Step 6, on screen: the customer on the right is still Sam Lee.
 
 ## TC-1121 — "Delete" and "Undo" clicked in both windows count once
 Type: Playwright
@@ -345,7 +382,7 @@ Steps:
 4. In Window 1, click "Undo"
 5. Read the last lines of the conversation
 
-Expected: Step 2, in Window 2, message: "Ticket #2 deleted. It's deleted for good in 30 days, on" with the date and time.
+Expected: Step 2, in Window 2, message: "Ticket #2 deleted. It's deleted for good in 30 days, on 23 Jan 2027, 14:05." with your own date and time.
 Step 4, in Window 1, on screen: "Broken lamp" is open.
 Step 5, on screen: these clicks added only two lines: one "deleted the ticket" and one "restored the ticket".
 Not there: an error page.
@@ -412,11 +449,13 @@ Preconditions: TC-1125 done
 
 Steps:
 1. Choose "All statuses" in the Status menu, and open "Spare part"
-2. Click "Edit", type The lampshade I ordered in blue came in green, and the invoice in the box is for somebody else altogether and click "Save subject"
-3. Click "Delete"
-4. Choose "Deleted tickets" in the Status menu, and look at the first row
+2. Click "Edit"
+3. Type this as the subject, in place of the old one: The lampshade I ordered in blue came in green, and the invoice in the box is for somebody else altogether
+4. Click "Save subject"
+5. Click "Delete"
+6. Choose "Deleted tickets" in the Status menu, and look at the first row
 
-Expected: Step 4, on screen: the subject is on one line, cut off with "…". "Restore" is whole, at the right of it, and nothing overlaps.
+Expected: Step 6, on screen: the subject is on one line, cut off with "…". "Restore" is whole, at the right of it, and nothing overlaps.
 
 ## TC-1127 — "Restore" opens the ticket and takes it off the list
 Type: Playwright
@@ -442,7 +481,7 @@ Steps:
 2. Read the last lines of the conversation
 
 Expected: Step 1, on screen: "Broken lamp" is open.
-Step 2, on screen: the last line is the "restored the ticket" from TC-1127.
+Step 2, on screen: the last line is "Priya Shah restored the ticket", with the date and time you clicked "Restore" in Window 1.
 Not there: a second line for this click, or an error page.
 
 ## TC-1129 — Your own sorting is kept while you look at deleted tickets
@@ -501,7 +540,7 @@ Steps:
 4. Choose "Deleted tickets", and click "Restore" for "Where is my parcel", then for "Broken lamp"
 5. Choose "Open" as Status for "Broken lamp"
 
-Expected: Step 2, after the last one, message: "Ticket #1 deleted. It's deleted for good in 30 days, on" with the date and time.
+Expected: Step 2, after the last one, message: "Ticket #1 deleted. It's deleted for good in 30 days, on 23 Jan 2027, 14:05." with your own date and time.
 Step 3, on screen, in the middle of the list: "No tickets yet." in bold, "When customers get in touch, their requests appear here." and the button "New ticket".
 Steps 4 and 5, on screen: both tickets are back.
 
@@ -518,7 +557,7 @@ Steps:
 4. Sign in with you+k1
 
 Expected: Step 3, on screen: the page "Sign in". Nothing on it says that a ticket was deleted.
-Step 4, on screen: the bar "Ticket #2 deleted. It's deleted for good in 30 days, on" with the date and time, and "Undo".
+Step 4, on screen: the bar "Ticket #2 deleted. It's deleted for good in 30 days, on 23 Jan 2027, 14:05." with your own date and time, and "Undo".
 
 ## TC-1134 — Another helpdesk can't see your deleted ticket
 Type: Playwright
@@ -546,7 +585,7 @@ Steps:
 3. Tomorrow, at least 24 hours later, sign in and go to the address
 4. Choose "Deleted tickets" in the Status menu
 
-Expected: Step 3, message: "Ticket #3 deleted. It's deleted for good in 29 days, on" with the same date and time as yesterday.
+Expected: Step 3, message: "Ticket #3 deleted. It's deleted for good in 29 days, on 23 Jan 2027, 14:05." with the same date and time as yesterday.
 Step 4, on screen: "Where is my parcel" says "Deleted for good on" with that same date and time.
 
 ## TC-1136 — The bar and the list fit a narrow or zoomed-in window
@@ -600,7 +639,7 @@ Steps:
 
 Expected: Step 1, on screen: every word in the rows can be read, and "Restore" is whole and easy to tap.
 Step 2, on screen: "Broken lamp" fills the screen, with "Back to inbox" at the top.
-Step 3, on screen: the bar "Ticket #2 deleted. It's deleted for good in 30 days, on" with the date and time, under "Back to inbox". "Undo" is easy to tap.
+Step 3, on screen: the bar "Ticket #2 deleted. It's deleted for good in 30 days, on 23 Jan 2027, 14:05." with your own date and time, under "Back to inbox". "Undo" is easy to tap.
 Step 4, on screen: "Broken lamp" again.
 Step 5, on screen: the list "Status: Deleted", without "Broken lamp".
 Nothing is cut off, and the page doesn't move sideways.
@@ -618,7 +657,7 @@ Steps:
 4. Press Space
 
 Expected: Step 1, you hear: "Delete", and that it is a button.
-Step 2, you hear, by itself: "Ticket #2 deleted. It's deleted for good in 30 days, on" and the date and time.
+Step 2, you hear, by itself: "Ticket #2 deleted. It's deleted for good in 30 days, on 23 Jan 2027, 14:05.", with your own date and time.
 Step 3, you hear: "Undo", and that it is a button.
 Step 4, on screen: "Broken lamp" is back. You hear "Delete" again, where the cursor now is.
 

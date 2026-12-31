@@ -365,7 +365,7 @@ Area 11 (seen in the app on 30 and 31 Dec 2026, on the batch of 30 December at 2
 - **No bug found**: everything tried follows `tickets.md` and `DESIGN.md`.
 - **Question for the owner**: a reply that is typed but not sent is gone after "Delete" and then "Undo" in the same window. No rule covers it:
   the ticket itself comes back as it was. No row or test says that it should be so.
-- **Automated (#363)**: 36 rows have a browser test, in `e2e/deleting.spec.ts`, and 4 are by hand only.
+- **Automated (#363)**: 38 rows have a browser test, in `e2e/deleting.spec.ts`, and 4 are by hand only.
 - **Dropped, TC-93-01**: waiting 31 days for a ticket to go. `deleted-tickets.test.ts` and `daily-cleanup.test.ts` check it.
 - **Moves to another area**: the daily job's own run, TC-93-02 (area 24), and "Mark as spam" (area 16), the files of a deleted ticket (area 18),
   a customer's email to one (area 15) and a bounce on one (area 14).
