@@ -156,16 +156,11 @@ jobs:
       - *node
       - *install
       # Headless tests use only Chromium's small headless build.
-      # Its fonts and libraries usually download in seconds, but Ubuntu's server is sometimes so slow that they took 8 minutes. So
-      # they are downloaded first: a try stops after 90 seconds, and the next keeps what it got. The last line installs them, and
-      # gets whatever is still missing. Only the download has a limit, as an install stopped halfway leaves apt locked. The limit
-      # runs as root because apt-get does.
+      # No `--with-deps`: GitHub's machines already have the libraries it needs, and the spare fonts it adds came from an Ubuntu
+      # server that is sometimes so slow that they took 8 minutes. If a library goes missing, the browser doesn't start and this job
+      # fails: put `--with-deps` back.
       - name: Install the browser
-        run: |
-          echo 'APT::Get::Download-Only "true";' > "$RUNNER_TEMP/download-only.conf"
-          download() { sudo env "PATH=$PATH" "APT_CONFIG=$RUNNER_TEMP/download-only.conf" timeout 90 npx playwright install-deps chromium-headless-shell; }
-          download || download || echo "::warning::The browser's fonts and libraries are slow to download."
-          npx playwright install --with-deps --only-shell chromium
+        run: npx playwright install --only-shell chromium
       - env:
           GREP: ${{ needs.pick.outputs.grep }}
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}

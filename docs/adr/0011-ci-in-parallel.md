@@ -15,8 +15,10 @@ On 31 Dec 2026, when the tests had doubled in two days, the owner chose more mac
   In the full suite measured on 31 Dec 2026 (167 tests) the busiest of 8 machines ran tests for 7 minutes and the least busy for 4, as six tests wait
   out real one-minute limits. The times are in `e2e/times.json`. A test that isn't in it counts as an average one, so a new
   test needs nothing. Every machine works out the same shares and takes its own, and fails if Playwright doesn't find each of its tests.
-- **The browser's fonts and libraries are downloaded with a limit**: a try stops after 90 seconds, twice at most, and the next carries on from what
-  it got. On 31 Dec 2026 one machine of 12 took 8 minutes over what takes the others 15 seconds, and `checks` waits for the slowest.
+- **The browser is installed without Playwright's `--with-deps`**. GitHub's machines already have the libraries it needs. What that
+  option added was mostly spare fonts, from an Ubuntu server that is sometimes very slow: on 31 Dec 2026 it held one or two machines of 12
+  for up to 8 minutes, and `checks` waits for the slowest. Stopping it after 90 seconds and trying again didn't help, as the
+  next try was as slow. Text in a script those fonts cover, such as Japanese or Thai, may look different in CI's screenshots.
 - **Test databases start as copies.** The migrations run once, before the unit tests. Each test's databases start as copies of
   the result, and the app's migrator then finds nothing left to do. A test with migrations of its own starts from an empty one.
 - **`main` doesn't repeat a batch's suite.** When a batch's full suite passes, `checks` notes the exact files it passed on
