@@ -5,7 +5,7 @@ import { chmodSync } from "node:fs";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import { EMAIL_DIR } from "../src/lib/mailer";
 import {
-  anotherOwner, changeEmailOf, colours, darkColours, emailsTo, expectFits, expectNoLightBox, linkFor, mailServiceOf, openHere, openTicketOn, otherBrowser, password, sampleSubject, signIn,
+  anotherOwner, changeEmailOf, colours, darkColours, emailsTo, expectFits, expectNoLightBox, expectOneFocusOutline, holdBack, linkFor, mailServiceOf, openHere, openTicketOn, otherBrowser, password, sampleSubject, signIn,
   signUp, site, tabTo, toastsOn, typeInTicket, verify,
 } from "./helpers";
 
@@ -35,13 +35,18 @@ async function whileMailIsDown(act: () => Promise<void>) {
 test("a public reply is emailed to the customer as it was typed, and its mark and a toast say so", {
   tag: ["@TC-1401", "@TC-1402", "@TC-1403", "@TC-1404", "@TC-1405", "@TC-1406", "@TC-1407", "@TC-1408"],
 }, async ({ page }) => {
+  test.setTimeout(90_000);
   const { email, subdomain, tom } = await startHelpdesk(page);
   const { ticket, composer, lines, reply, status, mark, send } = await typeInTicket(page, tom);
 
   // Nothing under the button. Sent, the reply is there at once, and its toast and mark come without a reload.
+  await expect(composer.getByRole("radio", { name: "Reply", exact: true })).toBeChecked();
+  await expect(composer.getByText("Tom Baker", { exact: true })).toBeVisible();
+  await expect(composer.getByRole("button", { name: "Send reply" })).toHaveCSS("background-color", colours.violet);
   await expect(composer.getByText(/emailed|limit/i)).toHaveCount(0);
   await send("It's on its way.\nIt should arrive today.");
-  await expect(lines.nth(2)).toContainText("It's on its way.");
+  await expect(lines.nth(2)).toContainText("Priya Shah");
+  expect(await lines.nth(2).innerText()).toContain("It's on its way.\nIt should arrive today.");
   await expect(status).toHaveValue("pending");
   await expect(toastsOn(page)).toHaveText(`Emailed to ${tom}`);
   await expect(mark(`Emailed to ${tom}`)).toBeVisible();
@@ -116,6 +121,7 @@ test("a reply that can't be sent says so and stays, and Send again sends it once
     // The reply and its status are kept, and it says that it wasn't sent, after a reload too.
     await send("It has arrived.", "Solved");
     await expect(toastsOn(page)).toHaveText("Not sent", { timeout: 15_000 });
+    await expect(toastsOn(page).locator("svg")).toHaveCSS("color", colours.red);
     for (const when of ["now", "after a reload"]) {
       if (when === "after a reload") await page.reload();
       await expect(lines.nth(2)).toContainText("It has arrived.");
@@ -144,9 +150,14 @@ test("a reply that can't be sent says so and stays, and Send again sends it once
     await page.setViewportSize({ width: 1280, height: 900 });
 
     // Send again while it is still down: the line goes while it tries, and comes back.
+    const letGo = await holdBack(page, "/inbox/*");
     await sendAgain.click();
-    await expect(mark("Sending")).toBeVisible();
+    await expect(mark("Sending").locator("svg")).toHaveCSS("color", colours.grey);
     await expect(sendAgain).toHaveCount(0);
+    await mark("Sending").hover();
+    await expect(details("Sending")).toBeVisible();
+    await page.mouse.move(0, 0);
+    await letGo();
     await expect(toastsOn(page)).toHaveText("Not sent", { timeout: 15_000 });
     await expect(notSent).toBeVisible();
   });
@@ -171,7 +182,13 @@ test("a reply that can't be sent says so and stays, and Send again sends it once
   await changeEmailOf(page, "Tom Baker", corrected);
   await page.goto(address);
   await tabTo(sendAgain);
+  await expectOneFocusOutline(page);
+  const letGo = await holdBack(page, "/inbox/*");
   await page.keyboard.press("Enter");
+  await expect(mark("Sending")).toBeFocused();
+  await expectOneFocusOutline(page);
+  await expect(details("Sending")).toBeVisible();
+  await letGo();
   await expect(mark(`Emailed to ${corrected}`)).toBeFocused({ timeout: 15_000 });
   await expect(details(`Emailed to ${corrected}`)).toBeVisible();
   await expect(mark(`Emailed to ${tom}`)).toBeVisible();
@@ -191,7 +208,9 @@ test("the 100th reply of a day is emailed, and the next is saved but not sent, w
   // The first 99 leave no warning; the 100th is emailed too, and then the warning shows.
   for (let n = 1; n <= 99; n++) await send(`Reply ${n}`);
   await expect(warning).toHaveCount(0);
+  await expect(toastsOn(page)).toHaveText("", { timeout: 15_000 });
   await send("Reply 100");
+  await expect(toastsOn(page)).toHaveText(`Emailed to ${tom}`);
   await expect(lines.last()).toContainText("Reply 100");
   await expect(lines.last()).toContainText(`Emailed to ${tom}`);
   await expect(warning).toBeVisible();
@@ -220,10 +239,11 @@ test("the 100th reply of a day is emailed, and the next is saved but not sent, w
 
   // On a small phone and in dark mode, both wrap.
   await page.setViewportSize({ width: 320, height: 800 });
-  for (const words of [sendAgain, warning]) {
+  for (const words of [notSent, sendAgain, warning]) {
     await words.scrollIntoViewIfNeeded();
     await expect(words).toBeInViewport({ ratio: 1 });
   }
+  for (const words of [notSent, warning]) expect((await words.boundingBox())!.height).toBeGreaterThan(30);
   await expectFits(page);
   await page.emulateMedia({ colorScheme: "dark" });
   for (const words of [notSent, warning]) await expect(words).toHaveCSS("color", darkColours.red);
@@ -246,6 +266,7 @@ test("the 100th reply of a day is emailed, and the next is saved but not sent, w
   const other = await anotherOwner(browser);
   const theirs = await typeInTicket(other.page, tom);
   await theirs.send("Hello");
+  await expect(toastsOn(other.page)).toHaveText(`Emailed to ${tom}`);
   await expect(theirs.mark(`Emailed to ${tom}`)).toBeVisible();
   await expect(theirs.composer.getByText(/Today's limit/)).toHaveCount(0);
 });
@@ -412,7 +433,8 @@ test("marks, their details and toasts fit a small phone with a long address, and
       await expect(boxOf(words)).toHaveCSS("background-color", mode === "dark" ? darkColours.card : colours.card);
       await expect(details(words)).toHaveCSS("color", mode === "dark" ? darkColours.ink : colours.ink);
       await expectFits(phone);
-      await ticket.getByText(text, { exact: true }).tap();
+      // The box covers the reply's text, so the tap is on the line above the ticket's title.
+      await ticket.getByText(/^#2 · created /).tap();
       await expect(details(words)).toHaveCount(0);
     }
 
@@ -430,4 +452,11 @@ test("marks, their details and toasts fit a small phone with a long address, and
     // Gone before the next one comes.
     await expect(toastsOn(phone)).toHaveText("", { timeout: 10_000 });
   }
+
+  // On a computer in dark mode, by mouse.
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.reload();
+  await onComputer.mark(`Delivered to ${lena}`).hover();
+  await expect(onComputer.details(`Delivered to ${lena}`)).toHaveCSS("color", darkColours.ink);
+  await expectNoLightBox(page);
 });

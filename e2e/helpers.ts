@@ -276,6 +276,20 @@ export async function expectDark(page: Page, button: string | null = "rgb(124, 5
   for (const link of await main.getByRole("link").all()) await expect(link).toHaveCSS("color", darkColours.violetText);
 }
 
+/** Holds back what the page sends to `path`, so that what shows meanwhile can be checked, until the function it gives is called. */
+export async function holdBack(page: Page, path: string) {
+  let letGo = () => {};
+  const released = new Promise<void>((done) => (letGo = done));
+  await page.route(`**${path}`, async (route) => {
+    await released;
+    await route.continue();
+  });
+  return async () => {
+    letGo();
+    await page.unrouteAll({ behavior: "wait" });
+  };
+}
+
 /** While a press is on its way to `path`, slowed down so that it can be seen, the button is grey and says `label`. */
 export async function expectBusy(page: Page, path: string, press: () => Promise<void>, label: string) {
   await page.route(`**${path}*`, async (route) => {
@@ -431,7 +445,6 @@ export async function mailServiceOf(browser: Browser, subdomain: string) {
     return page.getByRole("status");
   };
   return {
-    page,
     /** The last reply on ticket #number was delivered. */
     deliver: (number: number) => press({ "Address of the workspace": address, "Deliver the last reply on ticket #": String(number) }, "Deliver"),
     /** It couldn't be delivered. */

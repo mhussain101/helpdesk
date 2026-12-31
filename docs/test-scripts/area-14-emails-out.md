@@ -233,7 +233,7 @@ Preconditions: Chrome on a computer. Press Cmd + Option + I, click the small pho
 
 Steps:
 1. Tap the mark after a reply's date and time
-2. Tap the text of the reply
+2. Tap the ticket's title
 3. Send the reply Thank you., and look at the top
 
 Expected: Step 1, on screen: the small box opens with "Emailed to " or "Delivered to ", and the whole address. It stays inside the reply.
