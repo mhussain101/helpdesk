@@ -3,7 +3,7 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import {
-  addCustomer, colours, customersList, darkColours, expectBusy, expectFieldMessage, expectFieldRefused, expectFits, expectOneFocusOutline, linkFor, longCustomerName, openHere, sampleSubject, signIn, signOutFromInbox,
+  addCustomer, colours, customersList, darkColours, expectBusy, expectFieldMessage, expectFieldRefused, expectFits, expectNoMessage, expectOneFocusOutline, expectOverPage, linkFor, longCustomerName, openHere, sampleSubject, signIn, signOutFromInbox,
   signUp, toastsOn, verify,
 } from "./helpers";
 
@@ -159,7 +159,7 @@ test("New ticket opens a sheet from the right, and leaving it saves nothing", { 
   await expect(page.getByRole("region", { name: "No ticket open" }).getByText("No ticket open.")).toBeVisible();
 });
 
-test("New ticket refuses what is missing or too long, and keeps what was typed", { tag: ["@TC-903", "@TC-904", "@TC-905", "@TC-906", "@TC-907", "@TC-908", "@TC-909", "@TC-910"] }, async ({ page }) => {
+test("New ticket refuses what is missing or too long, and keeps what was typed", { tag: ["@TC-903", "@TC-904", "@TC-905", "@TC-906", "@TC-907", "@TC-908", "@TC-909", "@TC-910", "@TC-911"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startHelpdesk(page);
   const { sheet, email, name, subject, message, create } = await openNewTicket(page);
@@ -170,8 +170,21 @@ test("New ticket refuses what is missing or too long, and keeps what was typed",
   await expectFieldMessage(subject, "Enter a subject");
   await expectFieldMessage(message, "Enter the customer's message");
   await expect(sheet.getByText(/^In their words/)).toHaveCount(0);
+  // A field's message goes with the first letter typed in it, and the others stay.
+  await subject.pressSequentially("P");
+  await expectNoMessage(subject, "Enter a subject");
+  await expectFieldMessage(email, "Enter a valid email address");
+  await expectFieldMessage(message, "Enter the customer's message");
+  await message.pressSequentially("H");
+  await expectNoMessage(message, "Enter the customer's message");
+  await expect(sheet.getByText(/^In their words/)).toBeVisible();
+  await expectFieldMessage(email, "Enter a valid email address");
+  // The next press puts the cursor back in the email, where a letter lands.
+  await create.click();
+  await expectFieldRefused(email, "Enter a valid email address");
   await page.keyboard.type("x");
   await expect(email).toHaveValue("x");
+  await expectNoMessage(email, "Enter a valid email address");
 
   // Not an email address.
   await email.fill("sam");
@@ -193,6 +206,7 @@ test("New ticket refuses what is missing or too long, and keeps what was typed",
   await expect(subject).toHaveValue("Printer");
   await expect(message).toHaveValue("Hello");
   await name.fill("n".repeat(102));
+  await expectNoMessage(name, "Enter the customer's name");
   await create.click();
   await expectFieldRefused(name, "Use 100 characters or fewer");
   await expect(name).toHaveValue("n".repeat(102));
@@ -500,7 +514,7 @@ test("each status and priority has its own look in the list, and a solved ticket
   await expectBadge(inList, "Open");
 });
 
-test("the subject is edited in place, and refused when it is empty or too long", { tag: ["@TC-938", "@TC-939", "@TC-940", "@TC-942", "@TC-943", "@TC-944", "@TC-945"] }, async ({ page }) => {
+test("the subject is edited in place, and refused when it is empty or too long", { tag: ["@TC-938", "@TC-939", "@TC-940", "@TC-941", "@TC-942", "@TC-943", "@TC-944", "@TC-945"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startHelpdesk(page);
   const { ticket, title, edit, subject, saveSubject, entries } = await createTicket(page, { subject: "Refund for order 1042" });
@@ -519,12 +533,20 @@ test("the subject is edited in place, and refused when it is empty or too long",
   await saveSubject.click();
   await expectFieldRefused(subject, "Enter a subject");
   await subject.fill("   ");
+  await expectNoMessage(subject, "Enter a subject");
   await Promise.all([changeAnswered(page), subject.press("Enter")]);
   await expectFieldRefused(subject, "Enter a subject");
   await subject.fill("s".repeat(251));
   await subject.press("Enter");
   await expectFieldRefused(subject, "Use 250 characters or fewer");
   await expect(subject).toHaveValue("s".repeat(251));
+
+  // The message goes with the first letter typed.
+  await subject.fill("");
+  await saveSubject.click();
+  await expectFieldRefused(subject, "Enter a subject");
+  await subject.pressSequentially("R");
+  await expectNoMessage(subject, "Enter a subject");
 
   // Escape and Cancel leave it as it was. After Escape the cursor is on Edit, so Enter opens it again.
   await subject.fill("Something else");
@@ -564,7 +586,7 @@ test("the subject is edited in place, and refused when it is empty or too long",
   await expect(last.entries).toHaveText([/Added by Priya Shah$/, line("Priya Shah created the ticket"), changed, line("Priya Shah changed subject from Refund for order 1043 to Refund for order 1044")]);
 });
 
-test("an owner replies to a ticket, and pressing Send reply twice adds one reply", { tag: ["@TC-946", "@TC-947", "@TC-949", "@TC-950", "@TC-951", "@TC-952", "@TC-953", "@TC-954"] }, async ({ page }) => {
+test("an owner replies to a ticket, and pressing Send reply twice adds one reply", { tag: ["@TC-946", "@TC-947", "@TC-948", "@TC-949", "@TC-950", "@TC-951", "@TC-952", "@TC-953", "@TC-954"] }, async ({ page }) => {
   test.setTimeout(60_000);
   const sam = `sam-${Date.now()}@example.com`;
   await startHelpdesk(page);
@@ -590,6 +612,12 @@ test("an owner replies to a ticket, and pressing Send reply twice adds one reply
   // Empty, or one letter too many: refused, and nothing is added.
   await send.click();
   await expectFieldRefused(reply, "Enter a reply");
+  // The message goes with the first letter typed, and stays away when that is taken out again.
+  await reply.pressSequentially("T");
+  await expectNoMessage(reply, "Enter a reply");
+  await reply.press("Backspace");
+  await expect(reply).toHaveValue("");
+  await expectNoMessage(reply, "Enter a reply");
   await reply.fill("m".repeat(20_001));
   await send.click();
   await expectFieldRefused(reply, "Keep it under 20,000 characters");
@@ -683,6 +711,40 @@ test("a reply sets the status chosen, and adds no line when the status stays the
   await expectBadge(firstRow(page), "Pending");
 });
 
+test("a reply that would set New, from a tab opened before the ticket left it, isn't sent, says why and keeps its text", { tag: "@TC-960" }, async ({ page, context }) => {
+  test.setTimeout(60_000);
+  const sam = `sam-${Date.now()}@example.com`;
+  await startHelpdesk(page);
+  const { status, entries } = await createTicket(page, { subject: "Two tabs", message: "Hello", email: sam });
+  const secondTab = await context.newPage();
+  await secondTab.goto(page.url());
+  const second = ticketOn(secondTab, "Two tabs");
+  await second.reply.fill("A long answer");
+  await second.setTo.selectOption("New");
+  await status.selectOption("Open");
+  await expect(entries).toHaveCount(3);
+
+  // Not sent: why is under the menu, which has the cursor and no longer offers New.
+  await second.send.click();
+  await expectFieldMessage(second.setTo, "This ticket is no longer New. Check the status and send again.");
+  await expect(second.setTo).toBeFocused();
+  await expect(second.setTo.locator("option")).toHaveText(["Open", "Pending", "On-hold", "Solved"]);
+  await expect(second.title).toHaveText("Two tabs");
+  await expect(second.status.locator("option:checked")).toHaveText("Open");
+  await expect(second.reply).toHaveValue("A long answer");
+  await expect(second.entries).toHaveCount(3);
+
+  // Another status clears the message, and then it is sent, once.
+  await second.setTo.selectOption("Solved");
+  await expectNoMessage(second.setTo, "This ticket is no longer New. Check the status and send again.");
+  await second.send.click();
+  await expect(second.entries).toHaveCount(5);
+  await expect(second.entries.nth(3)).toContainText("A long answer");
+  await expect(second.entries.nth(4)).toHaveText(line("Priya Shah changed status from Open to Solved"));
+  await expect(second.reply).toHaveValue("");
+  await expect.poll(async () => (await readCapturedEmails()).filter((m) => m.to === sam && m.text.includes("A long answer")).length).toBe(1);
+});
+
 test("a half-written reply stays with its ticket, and the reply box stays in sight while the conversation scrolls", { tag: ["@TC-958", "@TC-959"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startHelpdesk(page);
@@ -734,6 +796,7 @@ test("an internal note looks different from a reply, isn't emailed and leaves th
   await addNote.click();
   await expectFieldRefused(note, "Enter a note");
   await note.fill("m".repeat(20_001));
+  await expectNoMessage(note, "Enter a note");
   await addNote.click();
   await expectFieldRefused(note, "Keep it under 20,000 characters");
   await expect(note).toHaveValue("m".repeat(20_001));
@@ -1162,7 +1225,94 @@ test("an owner sees who is asking beside a ticket, and their other tickets", { t
   await expect(customerButton).toBeHidden();
 });
 
-test("Change customer asks for an email, then a new customer's name, and changes nothing when left", { tag: ["@TC-839", "@TC-840", "@TC-841", "@TC-842", "@TC-843", "@TC-844"] }, async ({ page }) => {
+test("what opens from the Customer panel of a narrower window can be used, and Back shows the ticket without the panel", { tag: "@TC-863" }, async ({ page }) => {
+  test.setTimeout(60_000);
+  const { title, pane } = await startSamsTickets(page, ["Refund for order 1042", "Change my address"]);
+  const customerButton = page.getByRole("button", { name: /^Customer/ });
+  const sheet = page.getByRole("dialog", { name: "Customer", exact: true });
+  const customerName = page.getByRole("region", { name: "Details" }).getByLabel("Name");
+  /** The browser's Back button: the ticket, with nothing over it, so its Status can be clicked. */
+  const backToTicket = async () => {
+    await page.goBack();
+    await expect(title).toHaveText("Change my address");
+    await expect(sheet).toHaveCount(0);
+    const { status } = ticketOn(page, "Change my address");
+    await status.click({ trial: true });
+  };
+
+  // The panel is a modal dialog: left open on the page that Next keeps hidden, it would block every click on the next one.
+  for (const width of [1000, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    await customerButton.click();
+    await sheet.getByRole("listitem").filter({ hasText: "Refund for order 1042" }).getByRole("link").click();
+    await expect(title).toHaveText("Refund for order 1042");
+    await expect(sheet).toHaveCount(0);
+    const { reply } = ticketOn(page, "Refund for order 1042");
+    await reply.click();
+    await expect(reply).toBeFocused();
+    await backToTicket();
+
+    await customerButton.click();
+    await sheet.getByRole("link", { name: "Open customer" }).click();
+    await expect(title).toHaveText("Sam Lee");
+    await expect(sheet).toHaveCount(0);
+    await customerName.click();
+    await expect(customerName).toBeFocused();
+    await backToTicket();
+  }
+
+  // Wide again, the pane is back beside the ticket, and no panel over it.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(pane.getByRole("heading", { name: "Sam Lee" })).toBeVisible();
+  await expect(sheet).toHaveCount(0);
+});
+
+test("New ticket is as it was left after Back and Forward, over a dimmed page, and still shuts", { tag: "@TC-977" }, async ({ page }) => {
+  test.setTimeout(60_000);
+  const { title } = await startSamsTickets(page, ["Where is my order?"]);
+  const customerName = page.getByRole("region", { name: "Details" }).getByLabel("Name");
+  const ways = [
+    () => page.keyboard.press("Escape"),
+    () => newTicketSheet(page).getByRole("button", { name: "Close" }).click(),
+    () => newTicketSheet(page).getByRole("button", { name: "Cancel" }).click(),
+  ];
+
+  for (const shut of ways) {
+    const { sheet, email, name, message } = await openNewTicket(page);
+    await expectOverPage(sheet);
+    await email.fill("tom@example.com");
+    await name.fill("Tom Baker");
+    await message.fill("Where is my parcel?");
+
+    // While its page is hidden, the page shown can be used.
+    await page.goBack();
+    await expect(title).toHaveText("Sam Lee");
+    await expect(sheet).toHaveCount(0);
+    await customerName.click();
+    await expect(customerName).toBeFocused();
+
+    await page.goForward();
+    await expect(sheet).toBeVisible();
+    await expectOverPage(sheet);
+    await expect(email).toHaveValue("tom@example.com");
+    await expect(name).toHaveValue("Tom Baker");
+    await expect(message).toHaveValue("Where is my parcel?");
+
+    await shut();
+    await expect(sheet).toHaveCount(0);
+    await ticketOn(page, "Where is my order?").status.click({ trial: true });
+  }
+
+  // Shut, it stays shut.
+  await page.goBack();
+  await expect(title).toHaveText("Sam Lee");
+  await page.goForward();
+  await expect(title).toHaveText("Where is my order?");
+  await expect(newTicketSheet(page)).toHaveCount(0);
+});
+
+test("Change customer asks for an email, then a new customer's name, and changes nothing when left", { tag: ["@TC-839", "@TC-840", "@TC-841", "@TC-842", "@TC-843", "@TC-844", "@TC-845"] }, async ({ page }) => {
+  test.setTimeout(60_000);
   const { pane, lines, change, customerEmail, customerName } = await startSamsTickets(page, ["Where is my order?", "Change my address"]);
   const keep = pane.getByLabel("Keep Sam Lee copied in as a CC");
   const samIsBack = async () => {
@@ -1189,6 +1339,9 @@ test("Change customer asks for an email, then a new customer's name, and changes
   await change.click();
   await expectFieldMessage(customerEmail, "Enter a valid email address");
   await expect(customerEmail).toBeFocused();
+  // The message goes with the first letter typed.
+  await customerEmail.pressSequentially("a");
+  await expectNoMessage(customerEmail, "Enter a valid email address");
 
   // Cancel and Escape change nothing, and what was typed is gone the next time.
   const escape = () => page.keyboard.press("Escape");
@@ -1225,6 +1378,12 @@ test("Change customer asks for an email, then a new customer's name, and changes
   await expect(customerName).toBeFocused();
   await expect(customerName).toHaveValue(longCustomerName);
   await expect(customerEmail).toHaveValue("alex@example.com");
+  await customerName.fill("");
+  await expectNoMessage(customerName, "Use 100 characters or fewer");
+  await change.click();
+  await expectFieldMessage(customerName, "Enter the customer's name");
+  await customerName.pressSequentially("A");
+  await expectNoMessage(customerName, "Enter the customer's name");
 
   // None of it was saved, on the ticket or among the customers.
   await page.reload();

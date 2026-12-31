@@ -1,262 +1,938 @@
 // Settings: the name, timezone, subdomain, and emails to customers and staff.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
-import { linkFor, openAccountMenu, openHere, password, signIn, signUp, site, verify } from "./helpers";
+import {
+  anotherOwner, colours, darkColours, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, expectOverPage, linkFor, linkIn, openAccountMenu, openHere,
+  otherBrowser, password, sampleSubject, shown, signIn, signUp, site, useOwnIp, verify,
+} from "./helpers";
 
-test("the owner changes the workspace's name and timezone in Settings, and the avatar menu shows the name at once", { tag: "@TC-140-01" }, async ({
-  page,
-}) => {
+// Settings, Workspace: area 12 of the test pack, docs/test-scripts/area-12-….md. The business's page is in web-form.spec.ts.
+const workspacePane = (page: Page) => page.getByRole("region", { name: "Workspace" });
+const settingsMenu = (page: Page) => page.getByRole("navigation", { name: "Settings" });
+// By role, which passes over the copy of the form Next keeps hidden.
+const workspaceName = (page: Page) => page.getByRole("textbox", { name: "Workspace name" });
+const timezoneList = (page: Page) => page.getByRole("combobox", { name: "Timezone" });
+const saveChanges = (page: Page) => workspacePane(page).getByRole("button", { name: "Save changes" });
+const changesSaved = (page: Page) => workspacePane(page).getByRole("status").getByText("Changes saved");
+const senderQuestion = (page: Page) => page.getByRole("dialog", { name: "Change the sender name too?" });
+const subdomainShown = (page: Page) => page.getByRole("group", { name: "Subdomain" });
+
+/** Signs up an owner, Priya Shah of Smoke Test Co, and opens Settings, Workspace on a computer. */
+async function ownerInSettings(page: Page) {
   const email = `settings-${Date.now()}@example.com`;
   await page.setViewportSize({ width: 1280, height: 860 });
   const subdomain = await signUp(page, email);
   await verify(page, await linkFor(email));
+  await openHere(page, "/settings/workspace");
+  await expect(workspaceName(page)).toHaveValue("Smoke Test Co");
+  return { email, subdomain };
+}
 
-  // The cog, at the bottom of the rail above the avatar, opens Settings on the Workspace page, with no tickets.
+/** Holds back what the page sends to `path`, so that what shows meanwhile can be checked, until the function it gives is called. */
+async function holdBack(page: Page, path: string) {
+  let letGo = () => {};
+  const released = new Promise<void>((done) => (letGo = done));
+  await page.route(`**${path}`, async (route) => {
+    await released;
+    await route.continue();
+  });
+  return async () => {
+    letGo();
+    await page.unrouteAll({ behavior: "wait" });
+  };
+}
+
+/** The green box "Changes saved", above the first field. */
+async function expectSaved(page: Page) {
+  await expect(changesSaved(page)).toBeVisible();
+  await expect(changesSaved(page)).toHaveCSS("color", colours.green);
+  await expect(changesSaved(page)).toHaveCSS("border-top-color", colours.green);
+  expect((await changesSaved(page).boundingBox())!.y).toBeLessThan((await workspaceName(page).boundingBox())!.y);
+}
+
+test("the cog opens Settings on the Workspace page, with what the helpdesk was set up with", { tag: ["@TC-1201", "@TC-1202", "@TC-1203", "@TC-1204"] }, async ({ page }) => {
+  const { subdomain } = await ownerInSettings(page);
+  await openHere(page, "/inbox");
   const rail = page.getByRole("navigation", { name: "Main" });
   const cog = rail.getByRole("link", { name: "Settings" });
-  const avatar = page.getByRole("button", { name: "Your account: Priya Shah" });
-  const [cogBox, avatarBox, customersBox] = [
-    (await cog.boundingBox())!,
-    (await avatar.boundingBox())!,
-    (await rail.getByRole("link", { name: "Customers" }).boundingBox())!,
-  ];
-  expect(cogBox.y).toBeGreaterThan(customersBox.y + customersBox.height);
-  expect(cogBox.y + cogBox.height).toBeLessThanOrEqual(avatarBox.y);
-  await cog.focus();
-  await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/settings$/);
-  await expect(page).toHaveTitle("Settings · ChatNow");
-  await expect(cog).toHaveAttribute("aria-current", "page");
   const menuPane = page.getByRole("region", { name: "Settings" });
-  const workspacePane = page.getByRole("region", { name: "Workspace" });
-  const menu = page.getByRole("navigation", { name: "Settings" });
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Settings"]);
-  await expect(workspacePane.getByRole("heading", { level: 2, name: "Workspace" })).toBeVisible();
-  await expect(menu.getByRole("link")).toHaveText(["Workspace", "Email"]);
-  await expect(menu.getByRole("link", { name: "Workspace" })).toHaveAttribute("aria-current", "page");
-  await expect(menu.getByRole("link", { name: "Email" })).not.toHaveAttribute("aria-current");
-  expect((await menuPane.boundingBox())!.width).toBe(260);
+  const pane = workspacePane(page);
 
-  // The subdomain and the data region are shown, never fields.
-  // By role, which passes over the copy of the form Next keeps hidden.
-  const name = page.getByRole("textbox", { name: "Workspace name" });
-  const timezone = page.getByRole("combobox", { name: "Timezone" });
-  await expect(name).toHaveValue("Smoke Test Co");
-  await expect(page.getByRole("group", { name: "Subdomain" })).toContainText(`${subdomain}.localhost`);
-  await expect(page.getByRole("group", { name: "Data region" })).toHaveText(/(EU \(Frankfurt\)|UK \(London\))Can't be changed$/);
-  await expect(workspacePane.getByRole("textbox")).toHaveCount(1);
-  await expect(workspacePane.getByRole("combobox")).toHaveCount(1);
-  expect((await name.boundingBox())!.height).toBe(40);
+  // The cog is at the bottom of the rail, just above the avatar, and says what it is under the pointer.
+  const boxes = [rail.getByRole("link", { name: "Customers" }), cog, page.getByRole("button", { name: "Your account: Priya Shah" })];
+  const [customers, own, avatar] = await Promise.all(boxes.map(async (e) => (await e.boundingBox())!));
+  expect(own.y).toBeGreaterThan(customers.y + customers.height);
+  expect(own.y + own.height).toBeLessThanOrEqual(avatar.y);
+  const tooltip = rail.getByText("Settings", { exact: true });
+  await expect(tooltip).toBeHidden();
+  await cog.hover();
+  await expect(tooltip).toBeVisible();
 
-  // A bad name is refused under its field, which takes focus, and nothing typed is lost.
-  const save = page.getByRole("button", { name: "Save changes" });
-  await timezone.selectOption("Asia/Tokyo");
-  await name.fill(" x ");
-  await save.click();
-  await expect(page.getByText("Use at least 3 characters")).toBeVisible();
-  await expect(name).toBeFocused();
-  await expect(name).toHaveValue(" x ");
-  await expect(timezone).toHaveValue("Asia/Tokyo");
-  await name.fill("x".repeat(61));
-  await save.click();
-  await expect(page.getByText("Use 60 characters or fewer")).toBeVisible();
-  await expect(name).toHaveValue("x".repeat(61));
-
-  // A good one changes the sender name too, so it asks first (#153). Escape and Cancel save nothing and keep what is typed.
-  const dialog = page.getByRole("dialog", { name: "Change the sender name too?" });
-  const proceed = dialog.getByRole("button", { name: "Proceed" });
-  await name.fill("  Acme Help ");
-  await page.keyboard.press("Enter");
-  await expect(dialog).toContainText("The name customers see on your emails will also change, from Smoke Test Co Support to Acme Help Support.");
-  await expect(proceed).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
-  await expect(save).toBeFocused();
-  await save.click();
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(save).toBeFocused();
-  await expect(name).toHaveValue("  Acme Help ");
-  await expect(page.getByText("Changes saved")).toHaveCount(0);
-
-  // Proceed saves it, and the avatar menu shows it without a reload.
-  await save.click();
-  await proceed.click();
-  await expect(page.getByRole("status").getByText("Changes saved")).toBeVisible();
-  await expect(dialog).toHaveCount(0);
-  await expect(name).toHaveValue("Acme Help");
-  await expect(save).toBeFocused();
-  await avatar.click();
-  await expect(page.getByText("Acme Help", { exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
-
-  // The page kept from the first visit comes back with what is stored now, never the old name, and no old message.
-  await menu.getByRole("link", { name: "Workspace" }).click();
-  await expect(page).toHaveURL(/\/settings\/workspace$/);
-  await expect(name).toHaveValue("Acme Help");
-  await name.fill("Acme Support");
-  await save.click();
-  await proceed.click();
-  await expect(page.getByRole("status").getByText("Changes saved")).toBeVisible();
+  /** It has the grey fill and the violet line of the current one, or not. */
+  const expectCurrent = async (link: Locator, current = true) => {
+    if (current) await expect(link).toHaveAttribute("aria-current", "page");
+    else await expect(link).not.toHaveAttribute("aria-current");
+    await expect(link).toHaveCSS("background-color", current ? colours.selected : "rgba(0, 0, 0, 0)");
+    await expect(link).toHaveCSS("box-shadow", current ? /rgb\(109, 40, 217\) 3px 0px 0px 0px inset/ : "none");
+  };
   await cog.click();
   await expect(page).toHaveURL(/\/settings$/);
-  await expect(name).toHaveValue("Acme Support");
-  await expect(page.getByRole("status").getByText("Changes saved")).toHaveCount(0);
-  await name.fill("Acme Help");
-  await save.click();
-  await proceed.click();
-  await expect(page.getByRole("status").getByText("Changes saved")).toBeVisible();
-  await page.reload();
-  await expect(name).toHaveValue("Acme Help");
-  await expect(timezone).toHaveValue("Asia/Tokyo");
-  await expect(page.getByText("Changes saved")).toHaveCount(0);
+  await expect(page).toHaveTitle("Settings · ChatNow");
+  await page.mouse.move(0, 0);
+  await expectCurrent(cog);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Settings"]);
+  await expect(shown(page, sampleSubject)).toHaveCount(0);
+  expect((await menuPane.boundingBox())!.width).toBe(260);
+  expect((await pane.boundingBox())!.x).toBeGreaterThan((await menuPane.boundingBox())!.x + 260);
 
-  // Dark mode comes from the tokens.
-  await page.emulateMedia({ colorScheme: "dark" });
-  await expect(workspacePane).toHaveCSS("background-color", "rgb(28, 24, 41)");
-  await page.emulateMedia({ colorScheme: "light" });
+  // The Workspace page, from top to bottom. The list of timezones is in its text too.
+  await expect(pane.getByRole("heading", { level: 2, name: "Workspace" })).toBeVisible();
+  await expect(pane).toHaveText(
+    new RegExp(
+      `^Workspace\\s+Workspace name\\s+Subdomain\\s+${subdomain}\\s*\\.localhost\\s+Change subdomain\\s+Data region\\s+UK \\(London\\)\\s+Can't be changed\\s+Timezone[\\s\\S]*\\sFiles: 0 MB of 1 GB used\\s+Save changes$`,
+    ),
+    { useInnerText: true },
+  );
+  await expect(workspaceName(page)).toHaveValue("Smoke Test Co");
+  await expect(timezoneList(page).locator("option:checked")).toHaveText(/^London \(UTC\+0[01]:00\)$/);
+  await expect(saveChanges(page)).toHaveCSS("background-color", colours.violet);
+  await expect(pane.getByRole("button", { name: "Change subdomain" })).toHaveCSS("border-top-color", colours.violet);
 
-  // Under 1024 px, one pane at a time: the menu, then the page with "Settings" to go back.
-  await page.setViewportSize({ width: 800, height: 900 });
-  await expect(menuPane).toBeVisible();
-  await expect(workspacePane).toBeHidden();
+  await expect(subdomainShown(page).locator("b")).toHaveText(subdomain);
+  await expect(subdomainShown(page).locator("b")).toHaveCSS("font-weight", "600");
+  await expect(subdomainShown(page).getByText(".localhost", { exact: true })).toHaveCSS("color", colours.grey);
 
-  // A phone: Settings is the first item under More, and nothing scrolls sideways at 320 px.
-  await page.setViewportSize({ width: 320, height: 700 });
+  // The subdomain and the data region are boxes, never fields: typing in them does nothing.
+  for (const [label, text] of [["Subdomain", `${subdomain}.localhost`], ["Data region", "UK (London)"]]) {
+    const box = page.getByRole("group", { name: label });
+    await box.getByText(text).click();
+    await page.keyboard.type("abc");
+    await expect(box).toContainText(text);
+    await expect(page.locator(":focus")).toHaveCount(0);
+  }
+  await expect(pane.getByRole("textbox")).toHaveCount(1);
+  await expect(workspaceName(page)).toHaveValue("Smoke Test Co");
+
+  // The menu: each page in turn, and back to the inbox.
+  const link = (name: string) => settingsMenu(page).getByRole("link", { name });
+  await expect(settingsMenu(page).getByRole("link")).toHaveText(["Workspace", "Email"]);
+  await page.mouse.move(0, 0);
+  await expectCurrent(link("Workspace"));
+  await expectCurrent(link("Email"), false);
+  await link("Email").click();
+  await expect(page.getByRole("region", { name: "Email", exact: true }).getByRole("heading", { level: 2, name: "Email" })).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expectCurrent(link("Email"));
+  await expectCurrent(link("Workspace"), false);
+  await link("Workspace").click();
+  await expect(page).toHaveURL(/\/settings\/workspace$/);
+  await expect(pane.getByRole("heading", { level: 2, name: "Workspace" })).toBeVisible();
   await menuPane.getByRole("link", { name: "Back to inbox" }).click();
   await expect(page).toHaveURL(/\/inbox$/);
-  await page.getByRole("button", { name: "More" }).click();
-  const items = page.getByRole("menu", { name: "Your account" }).getByRole("menuitem");
-  await expect(items).toHaveText(["Settings", "Your details", "Your recent sign-ins", "Sign out"]);
-  await expect(items.first()).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/settings$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Settings"]);
-  await menu.getByRole("link", { name: "Workspace" }).click();
-  await expect(page).toHaveURL(/\/settings\/workspace$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Workspace"]);
-  await expect(menuPane).toBeHidden();
-  const saveBox = (await save.boundingBox())!;
-  expect(saveBox.height).toBe(44);
-  expect(saveBox.width).toBe((await name.boundingBox())!.width);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-  await page.getByRole("button", { name: "More" }).click();
-  await expect(items.first()).toHaveAttribute("aria-current", "page");
-  await page.keyboard.press("Escape");
-  await workspacePane.getByRole("link", { name: "Settings" }).click();
-  await expect(page).toHaveURL(/\/settings$/);
-  await expect(menuPane).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
 });
 
-test("the owner changes the subdomain: everyone signs in at the new one, and the old one keeps leading there", { tag: "@TC-152-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
-  test.setTimeout(120_000);
-  const email = `move-${Date.now()}@example.com`;
-  const tom = `tom-${Date.now()}@example.com`;
-  await page.setViewportSize({ width: 1280, height: 900 });
-  const old = await signUp(page, email);
-  const moved = `${old}-b`;
-  await verify(page, await linkFor(email)); // the owner is Priya Shah, of Smoke Test Co
+test("Settings opens only for the helpdesk's own staff", { tag: ["@TC-1205", "@TC-1206"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(60_000);
+  const { subdomain } = await ownerInSettings(page);
+  const expectSignInOnly = async (on: Page, path: string) => {
+    await on.goto(`${site(subdomain)}${path}`);
+    await expect(on).toHaveURL(new RegExp(`^${site(subdomain)}/sign-in`));
+    await expect(on.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
+    await expect(on.locator("body")).not.toContainText("Smoke Test Co");
+  };
+  const visitor = await otherBrowser(browser);
+  for (const path of ["/settings", "/settings/workspace"]) await expectSignInOnly(visitor, path);
 
-  // The same owner, signed in on a second computer.
-  const second = await browser.newContext();
-  const elsewhere = await second.newPage();
+  // The owner of another helpdesk gets their own settings at their own address, and none at this one.
+  const other = await anotherOwner(browser);
+  await openHere(other.page, "/settings");
+  await expect(subdomainShown(other.page)).toContainText(`${other.subdomain}.localhost`);
+  for (const path of ["/settings", "/settings/workspace"]) await expectSignInOnly(other.page, path);
+});
+
+test("a workspace name needs 3 to 60 characters, and a refusal keeps what was typed", { tag: ["@TC-1207", "@TC-1208", "@TC-1209", "@TC-1210", "@TC-1211", "@TC-1212"] }, async ({ page }) => {
+  await ownerInSettings(page);
+  await timezoneList(page).selectOption("Asia/Tokyo");
+  // No message comes twice in a row, so that each is this press's own.
+  for (const [typed, message] of [
+    ["", "Enter your workspace name"],
+    ["QA", "Use at least 3 characters"],
+    ["   ", "Enter your workspace name"],
+    ["x".repeat(61), "Use 60 characters or fewer"],
+  ]) {
+    await workspaceName(page).fill(typed);
+    await saveChanges(page).click();
+    await expectFieldRefused(workspaceName(page), message);
+    await expect(workspaceName(page)).toHaveValue(typed);
+    await expect(timezoneList(page)).toHaveValue("Asia/Tokyo");
+    await expect(changesSaved(page)).toHaveCount(0);
+    await expect(senderQuestion(page)).toHaveCount(0);
+    // The message goes with the first letter typed, before another press.
+    await workspaceName(page).pressSequentially("X");
+    await expectNoMessage(workspaceName(page), message);
+  }
+
+  // Nothing was saved, the timezone neither.
+  await page.reload();
+  await expect(workspaceName(page)).toHaveValue("Smoke Test Co");
+  await expect(timezoneList(page)).toHaveValue("Europe/London");
+  await expect(page.getByText("Use 60 characters or fewer")).toHaveCount(0);
+});
+
+test("the timezone is saved without a question, and the times in the helpdesk follow it", { tag: ["@TC-1213", "@TC-1214", "@TC-1215", "@TC-1216"] }, async ({ page }) => {
+  await ownerInSettings(page);
+  await openHere(page, "/inbox");
+  /** When the inbox says the sample ticket changed, read as if it were UTC. */
+  const timeInInbox = async () => {
+    const row = await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("listitem").first().innerText();
+    return Date.parse(`${row.match(/\d{1,2} \w+ \d{4}, \d{2}:\d{2}/)![0].replace(",", "")} UTC`);
+  };
+  const inLondon = await timeInInbox();
+  await page.getByRole("link", { name: "Settings" }).click();
+
+  const list = timezoneList(page);
+  // First, as what follows doesn't wait for the page.
+  await expect(list).toHaveValue("Europe/London");
+  const headings = await list.locator("optgroup").evaluateAll((groups) => groups.map((group) => (group as HTMLOptGroupElement).label));
+  expect(headings).toEqual(["Africa", "America", "Antarctica", "Arctic", "Asia", "Atlantic", "Australia", "Europe", "Indian", "Pacific"]);
+  const zones = await list.locator("optgroup option").allTextContents();
+  expect(zones.filter((zone) => !/ \(UTC[+-]\d{2}:\d{2}\)$/.test(zone))).toEqual([]);
+  expect(zones).toContain("Tokyo (UTC+09:00)");
+
+  await list.selectOption("Asia/Tokyo");
+  await saveChanges(page).click();
+  await expectSaved(page);
+  await expect(senderQuestion(page)).toHaveCount(0);
+  await expect(workspaceName(page)).toHaveValue("Smoke Test Co");
+  await expect(list).toHaveValue("Asia/Tokyo");
+
+  // Tokyo is 9 hours ahead of London, or 8 in British summer time.
+  await page.getByRole("link", { name: "Back to inbox" }).click();
+  await expect(page).toHaveURL(/\/inbox$/);
+  await expect.poll(async () => [8, 9].includes(((await timeInInbox()) - inLondon) / 3_600_000)).toBe(true);
+
+  // Back in Settings, and after a reload, it is still Tokyo, and nothing says "Changes saved" any more.
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(list).toHaveValue("Asia/Tokyo");
+  await expect(changesSaved(page)).toHaveCount(0);
+  await page.reload();
+  await expect(list).toHaveValue("Asia/Tokyo");
+  await expect(changesSaved(page)).toHaveCount(0);
+  await list.selectOption("Europe/London");
+  await saveChanges(page).click();
+  await expectSaved(page);
+});
+
+test("a new workspace name asks about the sender name first, then shows at once", {
+  tag: ["@TC-1217", "@TC-1218", "@TC-1219", "@TC-1220", "@TC-1221", "@TC-1222", "@TC-1223", "@TC-1224", "@TC-1225"],
+}, async ({ page }) => {
+  test.setTimeout(60_000);
+  const { subdomain } = await ownerInSettings(page);
+  const name = workspaceName(page);
+  const save = saveChanges(page);
+  const question = senderQuestion(page);
+  const proceed = question.getByRole("button", { name: "Proceed" });
+  const expectQuestion = (from: string, to: string) =>
+    expect(question).toHaveText(
+      `Change the sender name too? The name customers see on your emails will also change, from ${from} Support to ${to} Support. Proceed Cancel`,
+      { useInnerText: true },
+    );
+  /** The avatar menu, which takes the name from the page: nothing is reloaded. */
+  const expectNameInMenu = async (workspace: string) => {
+    await openAccountMenu(page);
+    await expect(page.getByText(workspace, { exact: true })).toBeVisible();
+    // Its own line: the box "Subdomain" behind the menu says the same.
+    await expect(page.locator("p", { hasText: `${subdomain}.localhost` })).toBeVisible();
+    await page.keyboard.press("Escape");
+  };
+
+  // The cog's address has a form of its own, which Next keeps with the old name in it while the other one saves.
+  const cog = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Settings" });
+  await cog.click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(name).toHaveValue("Smoke Test Co");
+  await settingsMenu(page).getByRole("link", { name: "Workspace" }).click();
+  await expect(page).toHaveURL(/\/settings\/workspace$/);
+
+  // The question, before anything is saved.
+  await name.fill("QA Renamed");
+  await save.click();
+  await expectQuestion("Smoke Test Co", "QA Renamed");
+  for (const sender of ["Smoke Test Co Support", "QA Renamed Support"]) await expect(question.getByText(sender, { exact: true })).toHaveCSS("font-weight", "600");
+  await expect(proceed).toBeFocused();
+  await page.mouse.move(0, 0);
+  await expect(proceed).toHaveCSS("background-color", colours.violet);
+  await expect(question.getByRole("button", { name: "Cancel" })).toHaveCSS("color", colours.violet);
+  await expect(changesSaved(page)).toHaveCount(0);
+
+  // Cancel and Escape save nothing, and keep what is typed.
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(question).toHaveCount(0);
+  await expect(name).toHaveValue("QA Renamed");
+  await expect(save).toBeFocused();
+  await expectNameInMenu("Smoke Test Co");
+  await save.click();
+  await expect(question).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(question).toHaveCount(0);
+  await expect(name).toHaveValue("QA Renamed");
+  await expect(save).toBeFocused();
+  await expect(save).toHaveCSS("outline-color", colours.violet);
+  await expect(save).toHaveCSS("outline-style", "solid");
+  await expect(changesSaved(page)).toHaveCount(0);
+
+  // Enter in the field asks too, and Proceed saves both names.
+  await name.click();
+  await page.keyboard.press("Enter");
+  await expectQuestion("Smoke Test Co", "QA Renamed");
+  const letGo = await holdBack(page, "/settings/workspace");
+  await proceed.click();
+  const saving = question.getByRole("button", { name: "Saving" });
+  await expect(saving).toHaveAttribute("aria-disabled", "true");
+  await expect(saving).toHaveCSS("background-color", colours.busy);
+  await letGo();
+  await expect(question).toHaveCount(0);
+  await expectSaved(page);
+  await expectNameInMenu("QA Renamed");
+  await settingsMenu(page).getByRole("link", { name: "Email" }).click();
+  await expect(page.getByRole("textbox", { name: "Sender name" })).toHaveValue("QA Renamed Support");
+  await settingsMenu(page).getByRole("link", { name: "Workspace" }).click();
+  await expect(page).toHaveURL(/\/settings\/workspace$/);
+  await expect(name).toHaveValue("QA Renamed");
+  await expect(changesSaved(page)).toHaveCount(0);
+  await cog.click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(name).toHaveValue("QA Renamed");
+  await expect(changesSaved(page)).toHaveCount(0);
+
+  // The shortest name, without the spaces around it, then the longest, which fits in the question.
+  await name.fill("  QAB  ");
+  await save.click();
+  await expectQuestion("QA Renamed", "QAB");
+  await proceed.click();
+  await expectSaved(page);
+  await expect(name).toHaveValue("QAB");
+  const longest = "The Extraordinarily Long Named Trading Company of London Ltd";
+  expect(longest).toHaveLength(60);
+  await name.fill(longest);
+  await save.click();
+  await expectQuestion("QAB", longest);
+  expect(await question.evaluate((card) => card.scrollWidth - card.clientWidth)).toBe(0);
+  await proceed.click();
+  await expect(question).toHaveCount(0);
+  await expectSaved(page);
+
+  // Pressed twice, each button does its work once.
+  await name.fill("Smoke Test Co");
+  await save.dblclick();
+  await expectQuestion(longest, "Smoke Test Co");
+  await expect(question).toHaveCount(1);
+  await proceed.dblclick();
+  await expect(question).toHaveCount(0);
+  await expectSaved(page);
+  await expect(name).toHaveValue("Smoke Test Co");
+});
+
+test("a sender name the owner typed stays when the workspace is renamed, without a question", { tag: "@TC-1226" }, async ({ page }) => {
+  await ownerInSettings(page);
+  const emailPane = page.getByRole("region", { name: "Email", exact: true });
+  const senderName = emailPane.getByRole("textbox", { name: "Sender name" });
+  await settingsMenu(page).getByRole("link", { name: "Email" }).click();
+  await senderName.fill("The QA team");
+  await emailPane.getByRole("button", { name: "Save changes" }).click();
+  await expect(emailPane.getByRole("status").getByText("Changes saved")).toBeVisible();
+
+  await settingsMenu(page).getByRole("link", { name: "Workspace" }).click();
+  await workspaceName(page).fill("QA Settings Ltd");
+  await saveChanges(page).click();
+  await expectSaved(page);
+  await expect(senderQuestion(page)).toHaveCount(0);
+  await openHere(page, "/settings/email");
+  await expect(senderName).toHaveValue("The QA team");
+  await openHere(page, "/settings/workspace");
+  await expect(workspaceName(page)).toHaveValue("QA Settings Ltd");
+  await workspaceName(page).fill("Smoke Test Co");
+  await saveChanges(page).click();
+  await expectSaved(page);
+  await expect(senderQuestion(page)).toHaveCount(0);
+});
+
+test("Settings shows one pane at a time in a narrow window, and fits 320 px", { tag: ["@TC-1227", "@TC-1228"] }, async ({ page }) => {
+  await ownerInSettings(page);
+  await openHere(page, "/settings");
+  const menuPane = page.getByRole("region", { name: "Settings" });
+  const pane = workspacePane(page);
+  const back = pane.getByRole("link", { name: "Settings" });
+
+  await page.setViewportSize({ width: 800, height: 900 });
+  await expect(menuPane).toBeVisible();
+  await expect(pane).toBeHidden();
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Settings" })).toBeVisible();
+  for (const link of await settingsMenu(page).getByRole("link").all()) await expect(link.locator("svg")).toBeVisible();
+  await settingsMenu(page).getByRole("link", { name: "Workspace" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Workspace"]);
+  await expect(menuPane).toBeHidden();
+  await back.click();
+  await expect(menuPane).toBeVisible();
+  await expect(pane).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await expect(menuPane).toBeVisible();
+  await expect(pane).toBeVisible();
+
+  // A small phone: Settings is the first item under More, and its menu fills the screen.
+  await page.setViewportSize({ width: 320, height: 640 });
+  await openHere(page, "/inbox");
+  await openAccountMenu(page);
+  const items = page.getByRole("menu", { name: "Your account" }).getByRole("menuitem");
+  await expect(items).toHaveText(["Settings", "Your details", "Your recent sign-ins", "Sign out"]);
+  await items.first().click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(menuPane).toBeVisible();
+  expect((await menuPane.boundingBox())!.width).toBe(320);
+  await expectFits(page);
+  await settingsMenu(page).getByRole("link", { name: "Workspace" }).click();
+  await expect(workspaceName(page)).toBeVisible();
+  const box = async (of: Locator) => (await of.boundingBox())!;
+  const change = await box(pane.getByRole("button", { name: "Change subdomain" }));
+  const shownAt = await box(subdomainShown(page).getByText(".localhost"));
+  expect(change.y).toBeGreaterThan(shownAt.y + shownAt.height);
+  await saveChanges(page).scrollIntoViewIfNeeded();
+  await expect(saveChanges(page)).toBeInViewport({ ratio: 1 });
+  expect((await box(saveChanges(page))).width).toBe((await box(workspaceName(page))).width);
+  expect((await box(saveChanges(page))).height).toBe(44);
+  await expectFits(page);
+});
+
+test("Settings follows the device's dark mode, and works with the keyboard alone", { tag: ["@TC-1229", "@TC-1230"] }, async ({ page }) => {
+  await ownerInSettings(page);
+  const pane = workspacePane(page);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.mouse.move(0, 0);
+  await expect(page.locator("body")).toHaveCSS("background-color", darkColours.page);
+  await expect(pane).toHaveCSS("background-color", darkColours.card);
+  await expect(pane).toHaveCSS("border-top-color", darkColours.line);
+  for (const label of ["Subdomain", "Data region"]) await expect(page.getByRole("group", { name: label }).locator("div.rounded-field")).toHaveCSS("background-color", darkColours.page);
+  for (const words of [pane.getByRole("heading", { level: 2, name: "Workspace" }), pane.getByText("Data region", { exact: true }), workspaceName(page)]) await expect(words).toHaveCSS("color", darkColours.ink);
+  for (const violet of [page.getByRole("link", { name: "Back to inbox" }), pane.getByRole("button", { name: "Change subdomain" })]) await expect(violet).toHaveCSS("color", darkColours.violetText);
+  await expectNoLightBox(page);
+  await saveChanges(page).click();
+  await expect(changesSaved(page)).toHaveCSS("color", darkColours.green);
+  await expectNoLightBox(page);
+
+  // Tab goes from field to field, past what can't be changed.
+  await page.emulateMedia({ colorScheme: "light" });
+  await workspaceName(page).focus();
+  await expectOneFocusOutline(page);
+  for (const next of [pane.getByRole("button", { name: "Change subdomain" }), timezoneList(page), saveChanges(page)]) {
+    await page.keyboard.press("Tab");
+    await expect(next).toBeFocused();
+    await expectOneFocusOutline(page);
+  }
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Shift+Tab");
+  await expect(workspaceName(page)).toBeFocused();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Two");
+  // Enter saves. The sender name follows the workspace's here, so it asks first, and a second Enter answers.
+  await page.keyboard.press("Enter");
+  await expect(senderQuestion(page).getByRole("button", { name: "Proceed" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expectSaved(page);
+  await page.reload();
+  await expect(workspaceName(page)).toHaveValue("Smoke Test Co Two");
+});
+
+/** "Change subdomain" and what is in it. open: the button on the page behind it. */
+function changeSubdomainDialog(page: Page) {
+  const dialog = page.getByRole("dialog", { name: "Change subdomain" });
+  return {
+    open: workspacePane(page).getByRole("button", { name: "Change subdomain" }),
+    dialog,
+    subdomain: dialog.getByRole("textbox", { name: "New subdomain" }),
+    password: dialog.getByLabel("Your password"),
+    change: dialog.getByRole("button", { name: "Change subdomain" }),
+    cancel: dialog.getByRole("button", { name: "Cancel" }),
+    available: dialog.getByText("Available", { exact: true }),
+    taken: dialog.getByText("Taken", { exact: true }),
+  };
+}
+
+const freshSubdomain = (start: string) => `${start}-${Math.random().toString(36).slice(2, 10)}`;
+
+/** Moves the helpdesk that is signed in on this page, and leaves the page at the new address's sign-in page. */
+async function moveTo(page: Page, subdomain: string) {
+  const form = changeSubdomainDialog(page);
+  await openHere(page, "/settings/workspace");
+  await form.open.click();
+  await form.subdomain.fill(subdomain);
+  await expect(form.available).toBeVisible();
+  await form.password.fill(password);
+  await form.change.click();
+  await expect(page).toHaveURL(new RegExp(`^${site(subdomain)}/sign-in`));
+  await expect(page.getByRole("status")).toHaveText(`Your subdomain is now ${subdomain}. Sign in to carry on.`);
+}
+
+test("Change subdomain says, as it is typed, whether the owner can have a subdomain", {
+  tag: ["@TC-1252", "@TC-1253", "@TC-1254", "@TC-1255", "@TC-1256", "@TC-1257", "@TC-1258", "@TC-1259", "@TC-1260", "@TC-1261"],
+}, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(60_000);
+  const { subdomain: own } = await ownerInSettings(page);
+  const { subdomain: others } = await anotherOwner(browser);
+  // Its email is never confirmed.
+  const unfinished = await signUp(await otherBrowser(browser), `unfinished-${Date.now()}@example.com`);
+  const { open, dialog, subdomain, available, taken } = changeSubdomainDialog(page);
+  await open.click();
+
+  const expectAvailable = async (typed: string) => {
+    await subdomain.fill(typed);
+    await expect(available).toBeVisible();
+    await expect(available).toHaveCSS("color", colours.green);
+    await expect(available.locator("svg")).toBeVisible();
+    expect((await available.boundingBox())!.y).toBeLessThan((await subdomain.boundingBox())!.y);
+    await expect(dialog.getByText(`${typed}.localhost is available`)).toBeVisible();
+    await expect(dialog.getByText(`${typed}.localhost`, { exact: true })).toHaveCSS("font-weight", "600");
+  };
+  /** Refused as it is typed, with "Taken" beside the label or without it. */
+  const expectNo = async (typed: string, message: string, isTaken = false) => {
+    // Off the last message first, which may be the same one.
+    await subdomain.fill("");
+    await expect(dialog.getByText(message)).toHaveCount(0);
+    await subdomain.fill(typed);
+    await expectFieldRefused(subdomain, message);
+    await expect(subdomain).toHaveValue(typed);
+    await expect(available).toHaveCount(0);
+    await expect(taken).toHaveCount(isTaken ? 1 : 0);
+  };
+
+  await expectAvailable(freshSubdomain("free"));
+  await expectNo(own, "That's already your subdomain");
+  await expectNo(others, "That subdomain is taken", true);
+  await expect(taken).toHaveCSS("color", "rgb(153, 27, 27)");
+  await expectNo(unfinished, "That subdomain is taken", true);
+  await expectNo("qa", "Use at least 3 characters");
+  const longest = freshSubdomain("long").padEnd(30, "x");
+  await expectNo(`${longest}y`, "Use 30 characters or fewer");
+  await expectAvailable(longest);
+  expect(await dialog.evaluate((card) => card.scrollWidth - card.clientWidth)).toBe(0);
+  for (const typed of ["QA-Moved", "qa moved", "qa_moved"]) await expectNo(typed, "Use only lowercase letters, numbers and hyphens");
+  for (const typed of ["-moved", "moved-"]) await expectNo(typed, "Don't start or end with a hyphen");
+  await expectNo("support", "That subdomain is reserved");
+});
+
+test("Change subdomain can be shut without a change, and needs a free subdomain and the owner's password", {
+  tag: ["@TC-1250", "@TC-1251", "@TC-1262", "@TC-1263", "@TC-1264", "@TC-1265", "@TC-1266"],
+}, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(60_000);
+  const { subdomain: own } = await ownerInSettings(page);
+  const { subdomain: others } = await anotherOwner(browser);
+  const { open, dialog, subdomain, password: passwordBox, change, cancel } = changeSubdomainDialog(page);
+  const free = freshSubdomain("free");
+
+  await open.click();
+  await expect(dialog).toHaveText(
+    "Change subdomain Your helpdesk moves to the new address straight away. Everyone is signed out and signs in there. The old address takes people to the new one for 90 days, and your helpdesk's email address changes with it. New subdomain .localhost Your password Change subdomain Cancel",
+    { useInnerText: true },
+  );
+  expect((await dialog.boundingBox())!.width).toBe(480);
+  await expect(subdomain).toBeFocused();
+  await expect(subdomain).toHaveValue("");
+  await expect(passwordBox).toHaveValue("");
+  await expect(passwordBox).toHaveAttribute("type", "password");
+  await page.mouse.move(0, 0);
+  await expect(change).toHaveCSS("background-color", colours.violet);
+  await expect(cancel).toHaveCSS("color", colours.violet);
+
+  // Escape and Cancel shut it, and it opens empty the next time.
+  await subdomain.fill(free);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await expect(open).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("Enter");
+  await expect(subdomain).toBeFocused();
+  await expect(subdomain).toHaveValue("");
+  await cancel.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await expect(subdomainShown(page)).toContainText(`${own}.localhost`);
+
+  // Both fields are needed. The cursor goes to the first that is wrong.
+  await open.click();
+  await change.click();
+  await expectFieldRefused(subdomain, "Use at least 3 characters");
+  await expectFieldMessage(passwordBox, "Enter your password");
+  // The password's message goes with the first letter typed in it, and the subdomain's stays.
+  await passwordBox.pressSequentially("w");
+  await expectNoMessage(passwordBox, "Enter your password");
+  await expectFieldMessage(subdomain, "Use at least 3 characters");
+  await passwordBox.fill("");
+  await subdomain.fill(free);
+  await expect(dialog.getByText("Use at least 3 characters")).toHaveCount(0);
+  await change.click();
+  await expectFieldRefused(passwordBox, "Enter your password");
+  await expect(subdomain).toHaveValue(free);
+  await passwordBox.fill("wrong-password-1");
+  await change.click();
+  await expectFieldRefused(passwordBox, "That password is wrong");
+  await expect(subdomain).toHaveValue(free);
+  await passwordBox.fill("");
+  await passwordBox.pressSequentially("w");
+  await expectNoMessage(passwordBox, "That password is wrong");
+  await expect(subdomain).toHaveValue(free);
+
+  // The right password doesn't get someone else's subdomain.
+  await subdomain.fill(others);
+  await expect(dialog.getByText("That subdomain is taken")).toBeVisible();
+  await passwordBox.fill(password);
+  await change.click();
+  // The answer puts the cursor in the subdomain, and has nothing to say about the password.
+  await expectFieldRefused(subdomain, "That subdomain is taken");
+  await expect(dialog.getByText("That password is wrong")).toHaveCount(0);
+  await cancel.click();
+  await page.reload();
+  await expect(page).toHaveURL(`${site(own)}/settings/workspace`);
+  await expect(subdomainShown(page)).toContainText(`${own}.localhost`);
+});
+
+test("Change subdomain is as it was left after Back and Forward, over a dimmed page, and still shuts", { tag: "@TC-1297" }, async ({ page }) => {
+  await ownerInSettings(page);
+  const { open, dialog, subdomain } = changeSubdomainDialog(page);
+  const senderName = page.getByRole("textbox", { name: "Sender name" });
+  await settingsMenu(page).getByRole("link", { name: "Email" }).click();
+  await expect(senderName).toBeVisible();
+  await settingsMenu(page).getByRole("link", { name: "Workspace" }).click();
+
+  await open.click();
+  await subdomain.fill("half-typed");
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  await senderName.click();
+  await expect(senderName).toBeFocused();
+
+  await page.goForward();
+  await expect(dialog).toBeVisible();
+  await expectOverPage(dialog);
+  await expect(subdomain).toHaveValue("half-typed");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await expect(open).toHaveCSS("outline-style", "solid");
+});
+
+test("Change subdomain follows the device's dark mode, fits 320 px and keeps the keyboard inside", { tag: ["@TC-1267", "@TC-1268", "@TC-1269"] }, async ({ page }) => {
+  await ownerInSettings(page);
+  const { open, dialog, subdomain, password: passwordBox, change, cancel, available } = changeSubdomainDialog(page);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await open.click();
+  await subdomain.fill(freshSubdomain("free"));
+  await expect(available).toHaveCSS("color", darkColours.green);
+  await page.mouse.move(0, 0);
+  await expect(dialog).toHaveCSS("background-color", darkColours.card);
+  await expect(dialog).toHaveCSS("border-top-color", darkColours.line);
+  for (const words of [dialog.getByRole("heading", { name: "Change subdomain" }), dialog.getByText(/^Your helpdesk moves/), subdomain]) await expect(words).toHaveCSS("color", darkColours.ink);
+  await expect(cancel).toHaveCSS("color", darkColours.violetText);
+  await expectNoLightBox(page);
+  await cancel.click();
+  await page.emulateMedia({ colorScheme: "light" });
+
+  // A small phone's width: the card has a gap at both sides, and all of it can be reached.
+  await page.setViewportSize({ width: 320, height: 640 });
+  await open.click();
+  const card = (await dialog.boundingBox())!;
+  expect(card.x).toBe(16);
+  expect(card.width).toBe(288);
+  for (const control of [subdomain, passwordBox, change, cancel]) {
+    await control.scrollIntoViewIfNeeded();
+    await expect(control).toBeInViewport({ ratio: 1 });
+    const box = (await control.boundingBox())!;
+    expect(box.x).toBeGreaterThan(card.x);
+    expect(box.x + box.width).toBeLessThan(card.x + card.width);
+  }
+  expect(await dialog.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+  await expectFits(page);
+  await cancel.click();
+  await page.setViewportSize({ width: 1280, height: 860 });
+
+  // By keyboard: in, round, and out again to the button that opened it.
+  await workspaceName(page).focus();
+  await page.keyboard.press("Tab");
+  await expect(open).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(subdomain).toBeFocused();
+  await expectOneFocusOutline(page);
+  for (const next of [passwordBox, change, cancel]) {
+    await page.keyboard.press("Tab");
+    await expect(next).toBeFocused();
+    await expectOneFocusOutline(page);
+  }
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press("Tab");
+    // Between two rounds the browser's own bar has its turn, and the page has none.
+    expect(await page.evaluate(() => document.activeElement === document.body || document.querySelector("dialog[open]")!.contains(document.activeElement))).toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await expectOneFocusOutline(page);
+});
+
+test("the owner changes the subdomain: everyone signs in at the new one, and the old one keeps leading there", {
+  tag: ["@TC-1273", "@TC-1274", "@TC-1275", "@TC-1276", "@TC-1277", "@TC-1278", "@TC-1279", "@TC-1280", "@TC-1281", "@TC-1282"],
+}, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(120_000);
+  const { email, subdomain: old } = await ownerInSettings(page);
+  const moved = freshSubdomain("moved");
+  const { page: othersPage } = await anotherOwner(browser);
+
+  // The same owner, signed in on a second computer, and a ticket whose address someone kept.
+  const elsewhere = await otherBrowser(browser);
   await elsewhere.goto(`${site(old)}/sign-in`);
   await signIn(elsewhere, email);
   await expect(elsewhere).toHaveURL(`${site(old)}/inbox`);
-
-  // Escape and Cancel shut the dialog, change nothing and give focus back to the button.
-  await openHere(page, "/settings/workspace");
-  const open = page.getByRole("region", { name: "Workspace" }).getByRole("button", { name: "Change subdomain" });
-  const dialog = page.getByRole("dialog", { name: "Change subdomain" });
-  const subdomain = dialog.getByRole("textbox", { name: "New subdomain" });
-  const passwordBox = dialog.getByLabel("Your password");
-  const change = dialog.getByRole("button", { name: "Change subdomain" });
-  await open.click();
-  await expect(subdomain).toBeFocused();
-  expect((await dialog.boundingBox())!.width).toBe(480);
-  await subdomain.fill(moved);
-  await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
-  await expect(open).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(subdomain).toHaveValue("");
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(open).toBeFocused();
-
-  // It needs another subdomain that is free, and the owner's password; a refusal keeps what was typed.
-  await open.click();
-  await subdomain.fill(old);
-  await expect(dialog.getByText("That's already your subdomain")).toBeVisible();
-  await expect(dialog.getByText("Taken", { exact: true })).toHaveCount(0);
-  await subdomain.fill(moved);
-  await expect(dialog.getByText("Available", { exact: true })).toBeVisible();
-  await expect(dialog.getByText(`${moved}.localhost is available`)).toBeVisible();
-  await change.click();
-  await expect(dialog.getByText("Enter your password")).toBeVisible();
-  await expect(passwordBox).toBeFocused();
-  await passwordBox.fill("not-the-password-1");
-  await change.click();
-  await expect(dialog.getByText("That password is wrong")).toBeVisible();
-  await expect(passwordBox).toBeFocused();
-  await expect(subdomain).toHaveValue(moved);
-
-  // The right one moves the helpdesk: the owner is at the new address's sign-in page.
-  await passwordBox.fill(password);
-  await change.click();
-  await expect(page).toHaveURL(new RegExp(`^${site(moved)}/sign-in`));
-  await expect(page.getByText(`Your subdomain is now ${moved}. Sign in to carry on.`)).toBeVisible();
-
-  // The second computer is signed out too: the old address leads to the same page at the new one, which asks to sign in.
+  await elsewhere.getByRole("link", { name: new RegExp(`^${sampleSubject}`) }).click();
+  await expect(elsewhere).toHaveURL(new RegExp(`^${site(old)}/inbox/.+`));
+  const ticketPath = new URL(elsewhere.url()).pathname;
   await elsewhere.goto(`${site(old)}/inbox`);
-  await expect(elsewhere).toHaveURL(new RegExp(`^${site(moved)}/sign-in`));
-  await elsewhere.goto(`${site(old)}/contact?from=old`);
-  await expect(elsewhere).toHaveURL(`${site(moved)}/contact?from=old`);
 
-  // The owner is told by email, and nobody else can take the old subdomain.
+  // Pressed twice, it moves the helpdesk once: the owner is at the new address's sign-in page.
+  const { open, dialog, subdomain, password: passwordBox, change, cancel, available } = changeSubdomainDialog(page);
+  await open.click();
+  await subdomain.fill(moved);
+  await expect(available).toBeVisible();
+  await passwordBox.fill(password);
+  const letGo = await holdBack(page, "/settings/workspace");
+  await change.dblclick();
+  const changing = dialog.getByRole("button", { name: "Changing subdomain" });
+  await expect(changing).toHaveAttribute("aria-disabled", "true");
+  await expect(changing).toHaveCSS("background-color", colours.busy);
+  // It can't be stopped any more.
+  await expect(cancel).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(changing).toBeVisible();
+  await letGo();
+  await expect(page).toHaveURL(new RegExp(`^${site(moved)}/sign-in`));
+  const notice = page.getByRole("status");
+  await expect(notice).toHaveText(`Your subdomain is now ${moved}. Sign in to carry on.`);
+  await expect(notice).toHaveCSS("color", colours.green);
+  await expect(notice).toHaveCSS("border-top-color", colours.green);
+  expect((await notice.boundingBox())!.y).toBeLessThan((await page.getByLabel("Email").boundingBox())!.y);
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+
+  // The second computer is signed out too.
+  await elsewhere.reload();
+  await expect(elsewhere).toHaveURL(new RegExp(`^${site(moved)}/sign-in`));
+  await expect(elsewhere.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
+  await expect(shown(elsewhere, sampleSubject)).toHaveCount(0);
+
+  // The email about it, once.
   const news = async () => (await readCapturedEmails()).filter((m) => m.to === email && m.subject === "Smoke Test Co's helpdesk has a new address");
   await expect.poll(async () => (await news()).length).toBe(1);
-  const { text } = (await news())[0];
-  expect(text).toContain(`Priya Shah changed the subdomain from ${old} to ${moved}.`);
-  expect(text).toContain(`Your helpdesk's email address is now ${moved}@mail.chatnow.help.`);
-  await elsewhere.goto("/sign-up");
-  await elsewhere.getByLabel("Subdomain").fill(old);
-  await expect(elsewhere.getByText("That subdomain is taken")).toBeVisible();
-
-  // An email to the old address still becomes a ticket, answered from the new one.
-  await elsewhere.goto("/test-email");
-  await elsewhere.getByLabel("From").fill(`Tom Baker <${tom}>`);
-  await elsewhere.getByLabel("To", { exact: true }).fill(`${old}@mail.chatnow.help`);
-  await elsewhere.getByLabel("Subject").fill("Where is my parcel");
-  await elsewhere.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(elsewhere.getByRole("status")).toHaveText("Ticket #2 made in Smoke Test Co. Its receipt is being sent.");
-  await expect.poll(async () => (await readCapturedEmails()).find((m) => m.to === tom)?.from).toBe(
-    `Smoke Test Co Support <${moved}@mail.chatnow.help>`,
+  const [{ text, html }] = await news();
+  expect(text.trim()).toBe(
+    [
+      `Priya Shah changed the subdomain from ${old} to ${moved}.`,
+      `Sign in at ${moved}.localhost. The old address takes you there for 90 days.`,
+      `Your helpdesk's email address is now ${moved}@mail.chatnow.help. The old one keeps receiving for 90 days.`,
+    ].join("\n\n"),
   );
-  await second.close();
 
-  // The owner signs in at the new address. Switching back is allowed, and is the second change of the 30 days.
+  // The old address leads to the same page at the new one, a ticket's too, once signed in.
+  await elsewhere.goto(site(old));
+  await expect(elsewhere).toHaveURL(`${site(moved)}/`);
+  await expect(elsewhere.getByRole("heading", { level: 1, name: "Smoke Test Co" })).toBeVisible();
+  await elsewhere.goto(`${site(old)}/contact?from=old`);
+  await expect(elsewhere).toHaveURL(`${site(moved)}/contact?from=old`);
+  await expect(elsewhere.getByRole("heading", { level: 1, name: "Contact Smoke Test Co" })).toBeVisible();
+  await elsewhere.goto(`${site(old)}${ticketPath}`);
+  await expect(elsewhere).toHaveURL(new RegExp(`^${site(moved)}/sign-in`));
+  await signIn(elsewhere, email);
+  await expect(elsewhere).toHaveURL(`${site(moved)}${ticketPath}`);
+  await expect(elsewhere.getByRole("region", { name: sampleSubject })).toBeVisible();
+
+  // So does the email's link, to the sign-in page. The tickets are all there.
+  const link = html.match(/href="([^"]+)">([^<]+)</)!;
+  expect(link.slice(1)).toEqual([`${site(moved)}/sign-in`, `${moved}.localhost`]);
+  await page.goto(link[1]);
   await signIn(page, email);
   await expect(page).toHaveURL(`${site(moved)}/inbox`);
+  await expect(page.getByRole("link", { name: new RegExp(`^${sampleSubject}`) })).toBeVisible();
+
+  // The new address shows in the menu, in Settings, and in the helpdesk's email address.
+  await openAccountMenu(page);
+  await expect(page.getByText("Smoke Test Co", { exact: true })).toBeVisible();
+  await expect(page.getByText(`${moved}.localhost`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`${old}.localhost`)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await openHere(page, "/settings");
+  await expect(subdomainShown(page)).toContainText(`${moved}.localhost`);
+  await expect(page.getByText(`${old}.localhost`)).toHaveCount(0);
+  await settingsMenu(page).getByRole("link", { name: "Email" }).click();
+  await expect(page.getByRole("group", { name: "Your helpdesk's email address" })).toContainText(`${moved}@mail.chatnow.help`);
+
+  // Both computers' sign-ins, and before them why each was signed out.
   await openHere(page, "/recent-sign-ins");
-  await expect(page.getByText("Signed out: subdomain changed").first()).toBeVisible();
-  await openHere(page, "/settings/workspace");
-  await open.click();
-  await subdomain.fill(old);
-  await passwordBox.fill(password);
-  await change.click();
-  await expect(page).toHaveURL(new RegExp(`^${site(old)}/sign-in`));
+  const lines = page.getByRole("main").getByRole("listitem");
+  for (const [i, words] of ["Signed in", "Signed in", "Signed out: subdomain changed", "Signed out: subdomain changed"].entries()) {
+    await expect(lines.nth(i).getByText(words, { exact: true })).toBeVisible();
+  }
+
+  // Nobody else can have the old subdomain: not on sign-up, and not another helpdesk.
+  const stranger = await otherBrowser(browser);
+  await stranger.goto("/sign-up");
+  const wanted = stranger.getByLabel("Subdomain");
+  await wanted.fill(old);
+  await expectFieldRefused(wanted, "That subdomain is taken");
+  await expect(stranger.getByText("Taken", { exact: true })).toBeVisible();
+  const theirs = changeSubdomainDialog(othersPage);
+  await openHere(othersPage, "/settings/workspace");
+  await theirs.open.click();
+  await theirs.subdomain.fill(old);
+  await expectFieldRefused(theirs.subdomain, "That subdomain is taken");
+  await expect(theirs.taken).toBeVisible();
+  expect(await news()).toHaveLength(1);
+});
+
+test("emails to the old subdomain still arrive, and replies come from the new one", { tag: ["@TC-1283", "@TC-1284", "@TC-1285"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const { email, subdomain: old } = await ownerInSettings(page);
+  const moved = freshSubdomain("moved");
+  const tom = `tom-${Date.now()}@example.com`;
+  const mail = await otherBrowser(browser);
+  /** Tom writes to the old address, from the test page that stands in for the mail service. */
+  const tomWrites = async (subject: string, message: string, inReplyTo = "") => {
+    await mail.goto("/test-email");
+    await mail.getByLabel("From").fill(`Tom Baker <${tom}>`);
+    await mail.getByLabel("To", { exact: true }).fill(`${old}@mail.chatnow.help`);
+    await mail.getByLabel("Subject").fill(subject);
+    await mail.getByLabel("Message", { exact: true }).fill(message);
+    await mail.getByLabel("In reply to ticket #").fill(inReplyTo);
+    await mail.getByRole("button", { name: "Send", exact: true }).click();
+    return mail.getByRole("status");
+  };
+  /** Who the email to Tom with these words comes from. */
+  const senderOf = (words: string) => expect.poll(async () => (await readCapturedEmails()).find((m) => m.to === tom && `${m.subject}\n${m.text}`.includes(words))?.from);
+
+  await expect(await tomWrites("Where is my parcel", "It was due on Monday.")).toContainText("Ticket #2 made in Smoke Test Co.");
+  await senderOf("Where is my parcel").toBe(`Smoke Test Co Support <${old}@mail.chatnow.help>`);
+  await moveTo(page, moved);
+  await signIn(page, email);
+  await expect(page).toHaveURL(`${site(moved)}/inbox`);
+
+  // A new email to the old address is a ticket, and its receipt comes from the new one.
+  await expect(await tomWrites("Old address", "Does this arrive?")).toContainText("Ticket #3 made in Smoke Test Co.");
+  await senderOf("Old address").toBe(`Smoke Test Co Support <${moved}@mail.chatnow.help>`);
+
+  // So does an answer to an email from before the move: it joins its ticket.
+  await expect(await tomWrites("Re: Where is my parcel [#2]", "It is still not here.", "2")).toContainText("Reply added to ticket #2 in Smoke Test Co.");
+  await page.reload();
+  const list = page.getByRole("region", { name: "Inbox", exact: true });
+  await expect(list.getByRole("listitem")).toHaveCount(3);
+  await expect(list.getByRole("listitem").filter({ hasText: "Old address" })).toContainText("Tom Baker");
+  await list.getByRole("link", { name: /^Where is my parcel/ }).click();
+  const ticket = page.getByRole("region", { name: "Where is my parcel" });
+  await expect(ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem").last().getByText("It is still not here.", { exact: true })).toBeVisible();
+
+  // The reply to it comes from the new address.
+  const composer = ticket.getByRole("form", { name: "Add to this ticket" });
+  await composer.getByLabel("Your reply").fill("We are looking for it.");
+  await composer.getByRole("button", { name: "Send reply" }).click();
+  await senderOf("We are looking for it.").toBe(`Smoke Test Co Support <${moved}@mail.chatnow.help>`);
+});
+
+test("a second change leads the first two subdomains on, and a third is refused until its date", { tag: ["@TC-1286", "@TC-1287", "@TC-1288", "@TC-1289"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const { email, subdomain: old } = await ownerInSettings(page);
+  const between = freshSubdomain("between");
+  /** 30 days from now, as the page writes it, in the workspace's timezone. */
+  const in30Days = () =>
+    new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", day: "numeric", month: "short", year: "numeric" }).format(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  // Two, as midnight may pass during the first change.
+  const dates = [in30Days()];
+  await moveTo(page, between);
+  dates.push(in30Days());
+  await signIn(page, email);
+  await expect(page).toHaveURL(`${site(between)}/inbox`);
+
+  // The subdomain that was left is the owner's to take back.
+  await moveTo(page, old);
   await signIn(page, email);
   await expect(page).toHaveURL(`${site(old)}/inbox`);
+  await expect(page.getByRole("link", { name: new RegExp(`^${sampleSubject}`) })).toBeVisible();
+  const visitor = await otherBrowser(browser);
+  await visitor.goto(`${site(between)}/contact`);
+  await expect(visitor).toHaveURL(`${site(old)}/contact`);
+  await expect(visitor.getByRole("heading", { level: 1, name: "Contact Smoke Test Co" })).toBeVisible();
 
-  // A third is refused until the first of the two is 30 days old.
+  // Both changes are used up: only the day of the next one, and Close.
+  const { open, dialog } = changeSubdomainDialog(page);
   await openHere(page, "/settings/workspace");
   await open.click();
-  await expect(dialog.getByText(/^You've changed the subdomain twice in 30 days\. You can change it again on \d{1,2} [A-Z][a-z]{2} \d{4}\.$/)).toBeVisible();
-  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  const refusal = dialog.getByText(/^You've changed the subdomain twice in 30 days\. You can change it again on .+\.$/);
+  await expect(refusal).toBeVisible();
+  expect(dates).toContain((await refusal.innerText()).match(/again on (.+)\.$/)![1]);
+  await expect(dialog.locator("input")).toHaveCount(0);
+  await expect(dialog.getByRole("button")).toHaveText(["Close"]);
   await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toHaveCount(0);
   await expect(open).toBeFocused();
+  await expect(subdomainShown(page)).toContainText(`${old}.localhost`);
+});
+
+test("5 wrong passwords in Change subdomain lock the account, and the owner stays signed in", { tag: ["@TC-1290", "@TC-1291", "@TC-1292", "@TC-1293"] }, async ({ page }) => {
+  test.setTimeout(60_000);
+  const { email, subdomain: own } = await ownerInSettings(page);
+  await useOwnIp(page);
+  const { open, dialog, subdomain, password: passwordBox, change, cancel } = changeSubdomainDialog(page);
+  const free = freshSubdomain("free");
+  const locked = dialog.getByRole("alert");
+  const lockedFor15 = "This account is locked for 15 minutes after too many wrong passwords.";
+  const tryPassword = async (typed: string) => {
+    await passwordBox.fill(typed);
+    // The same message may be there already: wait for this try's own answer.
+    const answer = page.waitForResponse((response) => response.request().method() === "POST" && response.request().headers()["next-action"] !== undefined);
+    await change.click();
+    await (await answer).finished();
+    await expect(dialog.getByRole("button", { name: "Changing subdomain" })).toHaveCount(0);
+  };
+  await open.click();
+  await subdomain.fill(free);
+  await expect(dialog.getByText("Available", { exact: true })).toBeVisible();
+  for (let i = 1; i <= 4; i++) {
+    await tryPassword(`wrong-password-${i}`);
+    await expectFieldRefused(passwordBox, "That password is wrong");
+    await expect(locked).toHaveCount(0);
+  }
+  await tryPassword("wrong-password-5");
+  await expect(locked).toHaveText(lockedFor15);
+  await expect(locked).toHaveCSS("color", colours.red);
+  await expect(locked).toHaveCSS("border-top-color", colours.red);
+  expect((await locked.boundingBox())!.y).toBeLessThan((await subdomain.boundingBox())!.y);
+  await expect(dialog.getByText("That password is wrong")).toHaveCount(0);
+  await expect(subdomain).toHaveValue(free);
+
+  // The right one is refused too, and nothing has changed: not the subdomain, nor who is signed in.
+  await tryPassword(password);
+  await expect(locked).toHaveText(lockedFor15);
+  await cancel.click();
+  await expect(subdomainShown(page)).toContainText(`${own}.localhost`);
+  await page.getByRole("link", { name: "Back to inbox" }).click();
+  await expect(page).toHaveURL(`${site(own)}/inbox`);
+  await page.reload();
+  await expect(page).toHaveURL(`${site(own)}/inbox`);
+
+  const emails = async () => (await readCapturedEmails()).filter((m) => m.to === email && m.subject === "Your account was locked");
+  await expect.poll(async () => (await emails()).length).toBe(1);
+  const [lockedEmail] = await emails();
+  expect(lockedEmail.text).toContain(
+    "Someone entered the wrong password for your account 5 times, so we locked it for 15 minutes. If this wasn't you, reset your password:",
+  );
+  expect(linkIn(lockedEmail)).toBe(`${site(own)}/forgot-password`);
+  await openHere(page, "/recent-sign-ins");
+  const lines = page.getByRole("main").getByRole("listitem");
+  // Each with its time, where it was from, and the browser.
+  for (let i = 0; i < 5; i++) await expect(lines.nth(i)).toHaveText(/^Wrong password\d{1,2} \w+ \d{4}, \d{2}:\d{2}.+ · Chrome on \w+$/);
+  await expect(lines.nth(5).getByText("Signed in", { exact: true })).toBeVisible();
 });
 
 test("the owner copies the helpdesk's address, and changes the sender name and the switch that emails to customers use", { tag: "@TC-153-01" }, async ({ page, context }) => {

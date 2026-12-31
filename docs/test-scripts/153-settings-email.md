@@ -7,7 +7,7 @@ name those emails are signed with. The switch **Show "Powered by ChatNow" on ema
 emails; the customer pages always keep it. "Save changes" saves the two together.
 
 Until the owner types a sender name of their own it is "<workspace name> Support" and follows the workspace's name, even
-when the page was saved with it untouched. Renaming the workspace then asks first (TC-140-01).
+when the page was saved with it untouched. Renaming the workspace then asks first (TC-1217).
 
 The integration tests cover the rules: 1 to 60 characters, tidied; a pre-filled name always saves, however long; a
 refused save changes nothing; the count is the limit's own, from midnight UTC; the name and the switch on all three

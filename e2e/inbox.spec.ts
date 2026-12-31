@@ -1,6 +1,6 @@
 // The inbox (#89), its search (#91) and the sample ticket a new owner starts with (#90). The cases: docs/test-scripts/area-10-inbox-and-search.md.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { closeSampleSheet, colours, darkColours, expectBusy, expectFieldRefused, linkFor, openHere, sampleSheet, sampleSubject, signIn, signOutFromInbox, signUp, tabTo, verify } from "./helpers";
+import { closeSampleSheet, colours, darkColours, expectBusy, expectFieldRefused, expectNoMessage, linkFor, openHere, sampleSheet, sampleSubject, signIn, signOutFromInbox, signUp, tabTo, verify } from "./helpers";
 
 const inbox = (page: Page) => page.getByRole("region", { name: "Inbox", exact: true });
 const rows = (page: Page) => inbox(page).getByRole("listitem");
@@ -153,7 +153,7 @@ const expectNoLightBox = (page: Page) =>
 const expectNoSideways = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 
 test("a new owner's inbox opens once with a sample ticket to reply to, and their own first ticket is #2", {
-  tag: ["@TC-1001", "@TC-1002", "@TC-1003", "@TC-1005", "@TC-1006", "@TC-1007", "@TC-1008", "@TC-1009"],
+  tag: ["@TC-1001", "@TC-1002", "@TC-1003", "@TC-1004", "@TC-1005", "@TC-1006", "@TC-1007", "@TC-1008", "@TC-1009"],
 }, async ({ page }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -197,7 +197,7 @@ test("a new owner's inbox opens once with a sample ticket to reply to, and their
   expect((await close.last().boundingBox())!.x).toBeLessThan((await openIt.boundingBox())!.x);
   await expect(sheet.getByRole("combobox")).toHaveCount(0);
 
-  // Refused in place. The longest in between, so that each message is that press's own.
+  // Refused in place. Each message goes with the first key that changes the box, once it can be typed in again.
   await add.click();
   await expectFieldRefused(reply, "Enter a reply");
   const tooLong = "m".repeat(20_001);
@@ -205,9 +205,16 @@ test("a new owner's inbox opens once with a sample ticket to reply to, and their
   await add.click();
   await expectFieldRefused(reply, "Keep it under 20,000 characters");
   await expect(reply).toHaveValue(tooLong);
+  await expect(reply).toBeEditable();
+  await reply.press("Backspace");
+  await expectNoMessage(reply, "Keep it under 20,000 characters");
   await reply.fill("   \n   ");
   await add.click();
   await expectFieldRefused(reply, "Enter a reply");
+  await expect(reply).toBeEditable();
+  await reply.pressSequentially("T");
+  await expect(reply).toHaveValue("   \n   T");
+  await expectNoMessage(reply, "Enter a reply");
 
   // Close adds nothing: the ticket is #1, still New, and the owner's.
   await reply.fill("Never added");
@@ -473,6 +480,7 @@ test("an owner filters the inbox by status and sorts it, and a reload or a copie
 
   // A status without tickets says so and offers the way back. The open ticket stays open.
   await chooseStatus(page, "On-hold");
+  await expect(statusButton(page)).toBeFocused();
   await expectReason(page, "No On-hold tickets.", "Show all statuses");
   await expect(rows(page)).toHaveCount(0);
   await expect(title(page)).toHaveText(parcel);
@@ -873,7 +881,9 @@ test("the inbox and its search follow dark mode, work with the keyboard alone, a
   await expect(statusButton(page)).toHaveText("Status: Pending");
   await expect(menu(page, "Status")).toHaveCount(0);
   await shows(page, parcel);
-  await tabTo(sortButton(page));
+  // A choice leaves the keyboard on the button, so the next Tab is the menu beside it.
+  await expectOutlined(statusButton(page));
+  await page.keyboard.press("Tab");
   await expectOutlined(sortButton(page));
   await page.keyboard.press("ArrowDown");
   await expectOutlined(choice("Updated, newest first"));
@@ -881,7 +891,10 @@ test("the inbox and its search follow dark mode, work with the keyboard alone, a
   await expectOutlined(choice("Number, newest first"));
   await page.keyboard.press("Enter");
   await expect(sortButton(page)).toHaveText("Sort: Number");
-  await tabTo(statusButton(page));
+  await expect(menu(page, "Sort")).toHaveCount(0);
+  await expectOutlined(sortButton(page));
+  await page.keyboard.press("Shift+Tab");
+  await expectOutlined(statusButton(page));
   for (const shut of ["Escape", "Tab"]) {
     await page.keyboard.press("Enter");
     await expect(menu(page, "Status")).toBeVisible();

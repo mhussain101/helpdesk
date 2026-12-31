@@ -230,7 +230,7 @@ Blocked row, say what blocked it and how to unblock it, and file an issue only i
 ### The areas
 
 Each area starts with a setup row and is one or more sittings. "Old steps" is the size of the old scripts, not a target: the
-areas written so far have between 34 and 83 rows each.
+areas written so far have between 34 and 96 rows each.
 
 | Area | Name | Old scripts | Old steps |
 | --- | --- | --- | --- |
@@ -239,13 +239,13 @@ areas written so far have between 34 and 83 rows each.
 | 3 | Setting up your helpdesk (first-time steps) (**written, automated**) | #77 | 23 |
 | 4 | Signing in and out, lockout, recent sign-ins, one email at two helpdesks (**written, automated**) | #11 #12 #13 #43 #78 #215 | 64 |
 | 5 | Forgot password (**written, automated**) | #10 | 11 |
-| 6 | Forgot your subdomain (**written, automated** except 2 rows that wait for #374) | #79 | 20 |
-| 7 | App frame, avatar menu and Your details (**written, automated** except 4 rows that wait for #377) | #80 #81 | 25 |
-| 8 | Customers (**written, automated** except 5 rows that wait for #370 and #385) | #82 #83 #85 #88 | 53 |
-| 9 | Tickets: create, change, reply, note (**written, automated** except 4 rows that wait for #367) | #84 #86 #87 #311 | 50 |
-| 10 | Inbox, search and the sample ticket (**written, automated** except 1 row that waits for #375) | #89 #90 #91 | 48 |
+| 6 | Forgot your subdomain (**written, automated**) | #79 | 20 |
+| 7 | App frame, avatar menu and Your details (**written, automated**) | #80 #81 | 25 |
+| 8 | Customers (**written, automated**) | #82 #83 #85 #88 | 53 |
+| 9 | Tickets: create, change, reply, note (**written, automated**) | #84 #86 #87 #311 | 50 |
+| 10 | Inbox, search and the sample ticket (**written, automated**) | #89 #90 #91 | 48 |
 | 11 | Deleting and restoring tickets (**written, automated**) | #92 #93 | 24 |
-| 12 | Settings: workspace, change subdomain, business page | #140 #141 #152 | 54 |
+| 12 | Settings: workspace, change subdomain, business page (**written, automated**) | #140 #141 #152 | 54 |
 | 13 | Web form | #144 #145 #146 | 39 |
 | 14 | Emails out: replies, limits, delivery marks, staff emails | #142 #143 #151 #153 #154 #250 | 75 |
 | 15 | Emails in: new tickets and replies | #148 #149 | 25 |
@@ -330,28 +330,27 @@ Area 5:
 
 Area 7 (seen in the app on 31 Dec 2026, on `main` at 8303c5e):
 
-- **Likely bug (#377), TC-737**: after a refused "Save changes" in "Your details", the switch for emails about tickets goes back to how it
-  was, while its words don't, and the next save keeps the wrong choice. The rule (`product.md`, "Forms and errors"): "nothing typed is lost".
-- **Likely bug (#377), TC-730**: the country goes back too, so a corrected number is checked for the wrong country.
-- **Likely bug (#377), TC-719, TC-728**: the messages stay until "Save changes" is pressed again. The rule says they "clear when fixed"
+- **Fixed in #377, TC-737**: after a refused "Save changes" in "Your details", the switch for emails about tickets went back to how it
+  was, while its words didn't, and the next save kept the wrong choice. The rule (`product.md`, "Forms and errors"): "nothing typed is lost".
+- **Fixed in #377, TC-730**: the country went back too, so a corrected number was checked for the wrong country.
+- **Fixed in #377, TC-719, TC-728**: the messages stayed until "Save changes" was pressed again. The rule says they "clear when fixed"
   (`product.md`, D103).
 - **Settled, TC-716**: a click on the dimmed page beside "Your details" does nothing, and stays so (owner, 31 Dec 2026). The rule is in
   `DESIGN.md` ("Side sheets").
-- **Automated (#361)**: 43 rows have a browser test, and 5 are by hand only. The 4 rows above get theirs with the fix: until then they
-  are only in the sheet, not in the area's file.
+- **Automated (#361, #377)**: 47 rows have a browser test, and 5 are by hand only.
 - **Moves to another area**: the emails that the switch turns on (area 14), what Settings does (area 12), the list of sign-ins (area 4).
 - **Not seen in the app**: two helpdesks with one email (TC-740, by its browser test only), the French flag through a real VPN (TC-750), a
   real phone, VoiceOver, Safari and Firefox.
 
 Area 8 (seen in the app on 31 Dec 2026, on the batch of that day at 80ee74e):
 
-- **Bug #370, TC-809, TC-822, TC-845**: the messages on New customer, on a customer's details and under Change customer's "Customer name"
-  stay until the button is pressed again. The rule says they "clear when fixed" (`product.md`, D103).
-- **Bug #370, TC-810**: after a refused "Add customer", the country chosen for the phone goes back to the one you are in. A customer's
-  details keep it.
-- **Bug #385, TC-863**: under 1280 px, what you open from the "Customer" panel (their page, another ticket) can't be clicked until Escape or a reload,
-  as the panel stays open behind it. Back shows the panel again.
-- **Automated (#369)**: 50 rows have a browser test, 8 are by hand only, and 5 wait for #370 and #385, in the sheet only.
+- **Fixed in #370, TC-809, TC-822, TC-845**: the messages on New customer, on a customer's details and under Change customer's "Customer name"
+  stayed until the button was pressed again. The rule says they "clear when fixed" (`product.md`, D103).
+- **Fixed in #370, TC-810**: after a refused "Add customer", the country chosen for the phone went back to the one you are in. The web form's
+  "One more thing" (area 13) and the page that "Ask for details" emails (area 19) did the same, and keep it now too (TC-146-01, TC-202-01).
+- **Fixed in #385, TC-863**: under 1280 px, what you opened from the "Customer" panel (their page, another ticket) couldn't be clicked until Escape or
+  a reload, as the panel stayed open behind it, and Back showed the panel again. No link or button in the other side sheets does this.
+- **Automated (#369, #370, #385)**: 55 rows have a browser test, and 8 are by hand only.
 - **Questions for the owner** (no rule says): on a customer's page, saving with Enter moves the cursor to the top of the page; "Changes saved" stays while
   new changes are typed; a customer's email has no maximum length; the open customer isn't scrolled into view in a long list.
 - **Moves to another area**: suspending (area 16), "Ask for details" (area 19), CCs and the ticked "Keep … copied in as a CC" (area 17), the
@@ -363,12 +362,13 @@ Area 8 (seen in the app on 31 Dec 2026, on the batch of that day at 80ee74e):
 
 Area 9 (seen in the app on 31 Dec 2026, on `main` at 8303c5e):
 
-- **Likely bug (#367), TC-911, TC-941, TC-948**: in New ticket, Edit and the reply and note box, a message stays while its field is changed. The
-  rule says it "clears when fixed" (`product.md`, D103). Customer email does clear.
-- **Likely bug (#367), TC-960**: a reply that would set New, sent from a tab opened before the ticket left New, breaks the page and loses the
-  text. The rule (`product.md`) says "nothing typed is lost".
-- **Automated (#366)**: 69 rows have a browser test, and 3 are by hand only. The 4 rows above get theirs with the fix: until then they
-  are only in the sheet, not in the area's file.
+- **Fixed in #367, TC-911, TC-941, TC-948**: in New ticket, Edit and the reply and note box, a message stayed while its field was changed. The
+  rule says it "clears when fixed" (`product.md`, D103).
+- **Fixed in #367, TC-960**: a reply that would set New, sent from a tab opened before the ticket left New, broke the page and lost the
+  text. The rule (`product.md`) says "nothing typed is lost". Now it isn't sent, says why under the menu and keeps the text (D113).
+- **Fixed in #404, TC-977**: a side sheet left open with the browser's Back button was broken after Forward: the page wasn't dimmed, and lay
+  over the sheet. Every side sheet and dialog had it, so "Change subdomain" (area 12, TC-1297) too.
+- **Automated (#366, #367, #404)**: 74 rows have a browser test, and 3 are by hand only.
 - **Moves to another area**: times in the helpdesk's time zone (area 12), Change customer (area 8), the sample ticket (area 10), Delete (area 11),
   what an email to the customer looks like and its mark (area 14), spam (area 16), CCs (area 17), files (area 18).
 - **Not seen in the app**: a real phone, VoiceOver, Safari and Firefox, the email in a real inbox, and a second helpdesk (TC-923, TC-924), which
@@ -376,12 +376,10 @@ Area 9 (seen in the app on 31 Dec 2026, on `main` at 8303c5e):
 
 Area 6 (seen in the app on 31 Dec 2026, on the batch of 30 December at 20cb735):
 
-- **Likely bug (#374), TC-606**: after a refused email on "Send reminder", the cursor stays on "Remind me". The rule
-  (`product.md`, "Forms and errors") says it goes to the first bad field.
-- **Likely bug (#374), TC-605**: "Enter a valid email address" stays there until "Remind me" is pressed again. The rule says it "clears when
-  fixed" (`product.md`, D103). #368 is the same two bugs on the sign-in pages.
-- **Automated (#373)**: 26 rows have a browser test, and 6 are by hand only. The 2 rows above get theirs with the fix: until then they
-  are only in the sheet, not in the area's file. The test of the 3 reminders a day waits out three real minutes.
+- **Fixed (#374)**: after a refused email on "Send reminder" the cursor goes to "Work email", and the message goes as soon as the field is
+  changed (`product.md`, "Forms and errors", D103). TC-605, TC-606.
+- **Automated (#373, #374)**: 28 rows have a browser test, and 6 are by hand only. The test of the 3 reminders a day waits out three real
+  minutes.
 - **Question for the owner**: the page also opens at a helpdesk's own address (`acme.chatnow.help/forgot-subdomain`), where nothing links to it.
   `sign-in.md` says it is on the root site. It has no row.
 - **Not seen in the app**: a reminder for two helpdesks or two data regions (TC-619, TC-620, TC-622), one after a change of subdomain (TC-621), the
@@ -389,25 +387,42 @@ Area 6 (seen in the app on 31 Dec 2026, on the batch of 30 December at 20cb735):
 
 Area 10 (seen in the app on 31 Dec 2026, on the batch of the day before at 20cb735):
 
-- **Likely bug, TC-1004** (#375): in "Reply to a sample ticket", "Enter a reply" and "Keep it under 20,000 characters" stay until
-  "Add reply" is pressed again. The rule says they "clear when fixed" (`product.md`, D103).
-- **Automated (#358)**: 62 rows have a browser test, 6 are by hand only, and TC-1004 gets its test with #375.
-- **To decide**: after you choose a Status or Sort with Enter, the focus is on nothing, not on the button. In Chrome the next Tab goes on
-  from the right place. `product.md` asks for "full keyboard", but no rule says where the focus goes after a menu.
+- **Fixed in #375, TC-1004**: in "Reply to a sample ticket", "Enter a reply" and "Keep it under 20,000 characters" stayed until
+  "Add reply" was pressed again. The rule says they "clear when fixed" (`product.md`, D103).
+- **Automated (#358, #375)**: 63 rows have a browser test, and 6 are by hand only.
+- **Settled, TC-1062**: after you choose a Status or Sort with Enter, the focus was on nothing. It now goes back to the button (owner,
+  31 Dec 2026). The rule is in `DESIGN.md` ("The list pane").
 - **Moves to another area**: deleted tickets in the list and in a search (area 11), and "Held" in the Status menu (area 16).
 - **Not seen in the app**: a real phone and its keyboard (TC-1013, TC-1065, TC-1066), VoiceOver (TC-1067 to TC-1069), Safari and Firefox.
 
 Area 11 (seen in the app on 30 and 31 Dec 2026, on the batch of 30 December at 20cb735):
 
 - **No bug found**: everything tried follows `tickets.md` and `DESIGN.md`.
-- **Decided by the owner on 31 Dec 2026 (#389)**: a reply that is typed but not sent is gone after "Delete" and then "Undo" in the same window.
-  "Undo" will bring the words back. Until then no row or test says what happens to them.
-- **Automated (#363)**: 38 rows have a browser test, in `e2e/deleting.spec.ts`, and 4 are by hand only.
+- **Settled, TC-1143 (#389)**: a reply that was typed but not sent was gone after "Delete" and then "Undo" in the same window. "Undo" now brings it
+  back, with its files, as the reply or internal note it was, and so does "Undo" after "Mark as spam" (owner, 31 Dec 2026). The rule is in `tickets.md` and
+  `DESIGN.md` ("Deleting and restoring").
+- **Automated (#363, #389)**: 39 rows have a browser test, in `e2e/deleting.spec.ts`, and 4 are by hand only.
 - **Dropped, TC-93-01**: waiting 31 days for a ticket to go. `deleted-tickets.test.ts` and `daily-cleanup.test.ts` check it.
 - **Moves to another area**: the daily job's own run, TC-93-02 (area 24), and "Mark as spam" (area 16), the files of a deleted ticket (area 18),
   a customer's email to one (area 15) and a bounce on one (area 14).
 - **Not seen in the app**: a ticket deleted a day or more ago (TC-1135), another helpdesk's address (TC-1134), signing in on the way to a
   deleted ticket (TC-1133, step 4), a real phone, VoiceOver, Safari and Firefox.
+
+Area 12 (seen in the app on 31 Dec 2026, on a build of the batch of 30 December, `main` at 8303c5e):
+
+- **Fixed in #376, TC-1210**: a refused workspace name's message stayed while the name was changed, until "Save changes" was pressed
+  again. The rule says messages "clear when fixed" (`product.md`, D103).
+- **Fixed in #376, TC-1265**: "Enter your password" and "That password is wrong" in "Change subdomain" stayed in the same way.
+- **Automated (#362, #376, #404)**: 88 rows have a browser test, and 9 are by hand only.
+- **Question**: a space after a new subdomain is refused as it is typed ("Use only lowercase letters, numbers and hyphens"), although
+  the server would take the space off. Should the field ignore it, as a space around the workspace name is ignored?
+- **Question**: a workspace name that was refused and left comes back, with its message, when Settings is opened again with the cog, but
+  not through "Workspace" in the menu. Should it be gone both times?
+- **Moves to another area**: the Email page (#153), what a reply looks like and staff emails (area 14), the web form past its first screen
+  (area 13), and an answer by email that opens a solved ticket again (`149-reply-joins-ticket.md`).
+- **Not seen in the app**: the page for an address with no helpdesk, the refusal of a third change, "Taken" in "Change subdomain", a
+  60-character name or HTML on the business's page, and email to the old address, all of which have a browser test; a preview, a real
+  phone, VoiceOver, a password manager, Safari and Firefox.
 
 ## 11. Done means
 
@@ -421,7 +436,7 @@ Area 11 (seen in the app on 30 and 31 Dec 2026, on the batch of 30 December at 2
 
 **When they run.** Nothing to add: CI (`.github/workflows/ci.yml`) already runs the full suite on every batch before it merges
 to `main`. On the push to `main` it runs it again, unless it passed on exactly the same files. Vercel releases nothing until it
-passes. A ticket's PR runs only the Playwright tests it adds or changes. On 30 Dec 2026 there were 88 tests on 8 machines, taking 2 to 4 minutes each.
+passes. A ticket's PR runs only the Playwright tests it adds or changes. How many machines, and how the tests are shared out: ADR 0011.
 
 **First, once: one PR that lets old and new cases live side by side.** Today `scripts/test-scripts/` accepts only
 `TC-<issue>-<nn>`, in one file per issue. Make it accept an area's file too (`docs/test-scripts/area-<nn>-<slug>.md`, IDs such as
@@ -442,7 +457,7 @@ automated. Update `docs/test-scripts/README.md`, `docs/HOW-WE-WORK.md`, `docs/ag
 4. **Never write a test that passes because of a bug.** A row that fails today gets an issue, and its test goes in the PR that fixes it.
    List those rows in the area's PR.
 5. Prove each new test can fail: name the line in the app which, if broken, makes it fail.
-6. Keep each machine under 8 minutes. If the suite gets slower than that, say so before adding machines.
+6. Keep each machine under 8 minutes. If the suite gets slower than that, save the tests' times again (ADR 0011), and say so before adding machines.
 
 `CLAUDE.md` applies: a branch, a PR into the open batch, the code review before it, never the browser tests on the owner's Mac, and never
 merge.

@@ -2,8 +2,7 @@
 Release: R2 to R3b · Requirements: REQ-901 to REQ-911
 
 Creating a ticket, changing its status, priority, assignee and subject, and answering it with a reply or an internal note.
-The same rows are in the owner's test sheet, in the tab "Run – 09 Tickets", with the setup they start from. TC-911, TC-941, TC-948 and TC-960 are only in the
-sheet until #367 is fixed: they fail today.
+The same rows are in the owner's test sheet, in the tab "Run – 09 Tickets", with the setup they start from.
 
 Integration tests check what nobody can see or make by hand. `src/features/tickets/tickets.test.ts`: numbers without gaps, also for two tickets made at once or one
 that fails part way; a create that fails leaves no customer behind; an assignee, priority or status that the page doesn't offer is refused and changes nothing;
@@ -12,12 +11,12 @@ not at all; no change alters an earlier history line. `message-text.test.ts`: wh
 where a held message's address goes once it is a ticket or gone.
 
 - REQ-901 (TC-901, TC-902): As a helpdesk owner, I want a place to write down a request that reached me by phone or in person so that it isn't forgotten.
-- REQ-902 (TC-903, TC-904, TC-905, TC-906, TC-907, TC-908, TC-909, TC-910): As a helpdesk owner, I want to be told what is missing or too long so that I can put it right without typing everything again.
+- REQ-902 (TC-903, TC-904, TC-905, TC-906, TC-907, TC-908, TC-909, TC-910, TC-911, TC-977): As a helpdesk owner, I want to be told what is missing or too long so that I can put it right without typing everything again.
 - REQ-903 (TC-912, TC-913, TC-914, TC-915, TC-916, TC-917, TC-918, TC-919, TC-920): As a helpdesk owner, I want to create a ticket for a new or a known customer so that every request has a number and someone looking after it.
 - REQ-904 (TC-921, TC-922, TC-923, TC-924, TC-925): As a helpdesk owner, I want each ticket to have its own address that only I can open so that I can come back to it safely.
 - REQ-905 (TC-926, TC-927, TC-928, TC-929, TC-930, TC-931, TC-932, TC-933, TC-934, TC-935, TC-936, TC-937): As a helpdesk owner, I want to change a ticket's status, priority and assignee so that everyone sees how it stands and what happened.
-- REQ-906 (TC-938, TC-939, TC-940, TC-942, TC-943, TC-944, TC-945): As a helpdesk owner, I want to correct a ticket's subject so that I can find it again in the list.
-- REQ-907 (TC-946, TC-947, TC-949, TC-950, TC-951, TC-952, TC-953, TC-954, TC-955, TC-956, TC-957, TC-958, TC-959): As a helpdesk owner, I want to answer the customer and set the status in one go so that I can move on to the next ticket.
+- REQ-906 (TC-938, TC-939, TC-940, TC-941, TC-942, TC-943, TC-944, TC-945): As a helpdesk owner, I want to correct a ticket's subject so that I can find it again in the list.
+- REQ-907 (TC-946, TC-947, TC-948, TC-949, TC-950, TC-951, TC-952, TC-953, TC-954, TC-955, TC-956, TC-957, TC-958, TC-959, TC-960): As a helpdesk owner, I want to answer the customer and set the status in one go so that I can move on to the next ticket.
 - REQ-908 (TC-961, TC-962, TC-963, TC-964, TC-965, TC-966, TC-967): As a helpdesk owner, I want to keep a note on a ticket that the customer never sees so that I remember what I know.
 - REQ-909 (TC-968): As a helpdesk owner, I want the list to follow the status I choose, also while I read a held message, so that I'm never stuck on it.
 - REQ-910 (TC-969, TC-970, TC-971, TC-972, TC-973, TC-974): As a helpdesk owner, I want to work on tickets on any device so that I can answer wherever I am.
@@ -176,6 +175,22 @@ Expected: Message under "Subject": "Enter a subject"
 Message under "Customer's message": "Enter the customer's message"
 Where: each just under its field, in red, with a red circle and exclamation mark in front. Both have a thick red outline.
 Step 4, on screen: still only the sample ticket in the list.
+
+## TC-911 — A message goes away once you change that field
+Type: Playwright
+Playwright: New ticket refuses what is missing or too long, and keeps what was typed
+
+Preconditions: The sheet "New ticket" is open, with nothing typed in it
+
+Steps:
+1. Click "Create ticket"
+2. Type P in "Subject"
+3. Type H in "Customer's message"
+4. Close the sheet
+
+Expected: Step 2, goes away: "Enter a subject" and the red outline of "Subject".
+Step 2, stays the same: the messages under the other two fields.
+Step 3, goes away: "Enter the customer's message" and the red outline of that box. The grey help text is back under it.
 
 ## TC-912 — A new customer's email asks for their name
 Type: Playwright
@@ -579,6 +594,18 @@ Expected: Message: "Use 250 characters or fewer"
 Where: under the field, in red, with a red circle and exclamation mark in front. The field has a thick red outline and the cursor.
 Stays the same: the long subject is still in the field.
 
+## TC-941 — The message goes away once you change the subject
+Type: Playwright
+Playwright: the subject is edited in place, and refused when it is empty or too long
+
+Preconditions: TC-940 done, and the field is still open
+
+Steps:
+1. Empty the field and click "Save subject"
+2. Type R
+
+Expected: Step 2, goes away: "Enter a subject" and the red outline.
+
 ## TC-942 — Escape and Cancel leave the subject as it was
 Type: Playwright
 Playwright: the subject is edited in place, and refused when it is empty or too long
@@ -662,6 +689,18 @@ Steps:
 Expected: Message: "Enter a reply"
 Where: under the box, in red, with a red circle and exclamation mark in front. The box has a thick red outline and the cursor.
 Not there: anything new in the conversation.
+
+## TC-948 — The message goes away once you type a reply
+Type: Playwright
+Playwright: an owner replies to a ticket, and pressing Send reply twice adds one reply
+
+Preconditions: TC-947 done
+
+Steps:
+1. Type T in the box
+2. Take the T out again
+
+Expected: Step 1, goes away: "Enter a reply" and the red outline.
 
 ## TC-949 — A reply that is too long is refused
 Type: Playwright
@@ -811,6 +850,25 @@ Steps:
 1. Scroll the conversation up to the top and down to the end
 
 Expected: On screen, all the time: the switch, the box and "Send reply" stay at the bottom of the ticket, while the subject, menus and conversation move behind them.
+
+## TC-960 — A reply from an out-of-date tab isn't lost
+Type: Playwright
+Playwright: a reply that would set New, from a tab opened before the ticket left it, isn't sent, says why and keeps its text
+
+Preconditions: Signed in at qa-tickets
+
+Steps:
+1. Click "New ticket" and create one for you+sam with the subject Two tabs and the message Hello
+2. Copy its address and open it in a second tab as well
+3. In the second tab, type A long answer in the reply box and choose New in "Then set status to"
+4. In the first tab, choose Open in "Status"
+5. In the second tab, click "Send reply"
+
+Expected: Step 5, on screen: the ticket is still there, and says why the reply wasn't sent. (A ticket never goes back to New.)
+Message: "This ticket is no longer New. Check the status and send again."
+Where: under "Then set status to", in red, with a red circle and exclamation mark in front. The menu has a thick red outline and the cursor.
+Stays the same: A long answer is still in the box.
+Not there: "This page couldn't load", or an empty box.
 
 ## TC-961 — A note looks different from a reply before you send it
 Type: Playwright
@@ -1058,3 +1116,23 @@ Expected: Step 1, you hear: "Internal note", and that it is chosen.
 Step 2, you hear: "Your internal note".
 Step 3, you hear: "Add note".
 Step 4, you hear: "Conversation" and that it is a list. A note starts with "Internal note"; a reply starts with your name.
+
+## TC-977 — A New ticket sheet left with Back is there again after Forward
+Type: Playwright
+Playwright: New ticket is as it was left after Back and Forward, over a dimmed page, and still shuts
+
+Preconditions: Sam Lee has a ticket "Where is my order?". Open Sam Lee's page, and click that ticket
+
+Steps:
+1. Click "New ticket" at the top of the list, and type tom@example.com, the name Tom Baker and the message Where is my parcel?
+2. Press the browser's Back button, and click in the field "Name"
+3. Press the browser's Forward button
+4. Press the Escape key
+5. Do steps 1 to 3 again, and click the X, "Close". Then once more, and click "Cancel"
+6. Press Back, then Forward
+
+Expected: Step 2, on screen: Sam Lee's page, without the sheet. The cursor is in "Name".
+Step 3, on screen: the ticket "Where is my order?" is dimmed, with "New ticket" over it. Everything you typed is still there.
+Step 3, not there: any part of the page drawn over the sheet.
+Steps 4 and 5, on screen: the sheet shuts each time, and the ticket can be used.
+Step 6, on screen: the ticket, without the sheet.

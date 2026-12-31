@@ -2,21 +2,20 @@
 Release: R2 · Requirements: REQ-801 to REQ-812
 
 The Customers list, "New customer", a customer's page with their details and tickets, the pane "Customer" beside a ticket, and "Change customer".
-The same rows are in the owner's test sheet, in the tab "Run – 08 Customers", with the setup they start from. TC-809, TC-810, TC-822,
-TC-845 and TC-863 are only there: the app doesn't do them yet, and they come here with their tests when #370 and #385 (TC-863) fix it.
+The same rows are in the owner's test sheet, in the tab "Run – 08 Customers", with the setup they start from.
 
 Integration tests (`src/features/customers/customers.test.ts`, `src/features/tickets/ticket-customer.test.ts`) check what nobody can see or make by
 hand: customers saved without a name before names were required, two requests racing to add the same email, the same email in two workspaces,
 and requests with another workspace's customer or ticket.
 
 - REQ-801 (TC-801): As a support agent, I want a list of our customers so that I can see who we help.
-- REQ-802 (TC-802, TC-803, TC-804, TC-805, TC-806, TC-807, TC-808, TC-811, TC-812, TC-813, TC-814, TC-815): As a support agent, I want to add a customer so that I have their details before they write.
+- REQ-802 (TC-802, TC-803, TC-804, TC-805, TC-806, TC-807, TC-808, TC-809, TC-810, TC-811, TC-812, TC-813, TC-814, TC-815): As a support agent, I want to add a customer so that I have their details before they write.
 - REQ-803 (TC-816, TC-817): As a support agent, I want the list in order of name, and to keep my place in it, so that I find someone quickly.
-- REQ-804 (TC-818, TC-819, TC-820, TC-821, TC-823, TC-824, TC-825): As a support agent, I want to see and correct a customer's details so that they stay right.
+- REQ-804 (TC-818, TC-819, TC-820, TC-821, TC-822, TC-823, TC-824, TC-825): As a support agent, I want to see and correct a customer's details so that they stay right.
 - REQ-805 (TC-826, TC-827, TC-828, TC-829): As a support agent, I want to use a customer's email address elsewhere so that I don't have to type it over.
 - REQ-806 (TC-830, TC-831, TC-832, TC-833, TC-834): As a support agent, I want to see all of a customer's tickets in one place so that I know their history.
-- REQ-807 (TC-835, TC-836, TC-837, TC-838): As a support agent, I want to see who is asking while I answer so that I don't have to look them up.
-- REQ-808 (TC-839, TC-840, TC-841, TC-842, TC-843, TC-844, TC-846, TC-847, TC-848): As a support agent, I want to move a ticket to the right customer so that it isn't under the wrong name.
+- REQ-807 (TC-835, TC-836, TC-837, TC-838, TC-863): As a support agent, I want to see who is asking while I answer so that I don't have to look them up.
+- REQ-808 (TC-839, TC-840, TC-841, TC-842, TC-843, TC-844, TC-845, TC-846, TC-847, TC-848): As a support agent, I want to move a ticket to the right customer so that it isn't under the wrong name.
 - REQ-809 (TC-849, TC-850, TC-851): As a business, I want nobody else to see my customers so that their details stay private.
 - REQ-810 (TC-852, TC-853, TC-854, TC-855, TC-856, TC-857, TC-858): As a support agent, I want customers to work on any device so that I can help from anywhere.
 - REQ-811 (TC-859, TC-860, TC-861): As a blind person, I want to hear each field, choice and mistake so that I can look after customers on my own.
@@ -153,6 +152,35 @@ Expected: Message: "Enter a valid phone number"
 Where: just under "Phone", in red, with a red circle and exclamation mark in front. The field has a thick red outline. The cursor is in it.
 Stays the same: the three fields still have what you typed.
 Goes away: the message under "Name".
+
+## TC-809 — A message goes away as soon as you change its field
+Type: Playwright
+Playwright: New customer refuses each bad field under itself, with the cursor in the first
+
+Preconditions: TC-808 done. Clear Email and Name and click "Add customer", so that all three fields have a message
+
+Steps:
+1. Type one letter in Name, without pressing the button
+2. Type one more digit in the phone number
+
+Expected: Step 1, goes away: "Enter a name" and the red outline of that field.
+Step 1, stays the same: the messages under "Email" and "Phone", with their red outlines.
+Step 2, goes away: "Enter a valid phone number" and the red outline of that field.
+
+## TC-810 — The country you chose stays after a mistake
+Type: Playwright
+Playwright: New customer refuses each bad field under itself, with the cursor in the first
+
+Preconditions: Click "Cancel", and then "New customer", so that every field is empty
+
+Steps:
+1. Click the box with the flag and choose "Germany (+49)"
+2. Type 030 1234567 as the phone number
+3. Click "Add customer"
+
+Expected: Message under "Email": "Enter a valid email address"
+Message under "Name": "Enter a name"
+Stays the same: the German flag, "+49" and 030 1234567.
 
 ## TC-811 — Adding a customer opens their page
 Type: Playwright
@@ -319,6 +347,18 @@ Steps:
 Expected: Step 2, message: "Another customer has that email. Open customer"
 Step 2, where: just under "Email", in red, with a red circle and exclamation mark in front. The field has a thick red outline. The cursor is in it. "Open customer" is a violet, underlined link.
 Step 3, on screen: Sam Lee's page.
+
+## TC-822 — A message goes away as soon as you change its field here too
+Type: Playwright
+Playwright: a customer's page shows who they are, refuses bad details and saves good ones
+
+Preconditions: TC-821 done. Open Priya Shah's page and reload it. Clear Name, replace Email with priya-at-example.com and click "Save changes", so that both have a message
+
+Steps:
+1. Type one letter in Name, without pressing the button
+
+Expected: Goes away: "Enter a name" and the red outline of that field.
+Stays the same: "Enter a valid email address", with its red outline.
 
 ## TC-823 — New details are saved
 Type: Playwright
@@ -554,6 +594,26 @@ Step 3, on screen: the panel is still open, with Sam Lee's details again.
 Step 4, on screen: the panel shuts, and the button has a thick violet outline around it.
 Step 5, on screen: the pane is back, and the button is gone.
 
+## TC-863 — What you open from that panel can be used
+Type: Playwright
+Playwright: what opens from the Customer panel of a narrower window can be used, and Back shows the ticket without the panel
+
+Preconditions: TC-838 done, on the ticket "Change my address". Make the window about 1000 px wide
+
+Steps:
+1. Click "Customer", and then "Refund for order 1042" under "Other tickets"
+2. Click in the large empty box under "Reply"
+3. Press the browser's Back button
+4. Click "Customer", and then "Open customer"
+5. Click in the field "Name"
+6. Press the browser's Back button, and make the window wide again
+
+Expected: Step 1, on screen: the ticket "Refund for order 1042", without the panel.
+Step 2, on screen: the cursor is in the box.
+Steps 3 and 6, on screen: the ticket "Change my address", without the panel.
+Step 4, on screen: Sam Lee's page, without the panel.
+Step 5, on screen: the cursor is in "Name".
+
 ## TC-839 — "Change customer" looks right
 Type: Playwright
 Playwright: Change customer asks for an email, then a new customer's name, and changes nothing when left
@@ -638,6 +698,17 @@ Steps:
 Expected: Message: "Use 100 characters or fewer"
 Where: just under "Customer name", in red, with a red circle and exclamation mark in front. The field has a thick red outline. The cursor is in it.
 Stays the same: what you typed in both fields.
+
+## TC-845 — The name's message goes away as soon as you change it
+Type: Playwright
+Playwright: Change customer asks for an email, then a new customer's name, and changes nothing when left
+
+Preconditions: TC-844 done. Clear Customer name and click the violet "Change customer", so that "Enter the customer's name" shows
+
+Steps:
+1. Type one letter in Customer name, without pressing the button
+
+Expected: Goes away: "Enter the customer's name" and the red outline of that field.
 
 ## TC-846 — A ticket moves to a new customer
 Type: Playwright

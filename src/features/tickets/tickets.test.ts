@@ -344,9 +344,14 @@ describe("replying to a ticket or adding a note (#87)", () => {
     expect(await reply(id, "Bye", "closed")).toEqual({ ok: false, status: 400 });
     expect(await addMessage(acme, { staffId: "u-aisha" }, id, { kind: "customer" as "note", body: "Hi" })).toEqual({ ok: false, status: 400 });
     expect(await added(id)).toEqual([]);
+  });
+
+  it("refuses in place a reply that would set New once the ticket has left it, and saves nothing (#367)", async () => {
+    const { id } = await create(acme);
     await reply(id, "Hello", "open");
-    expect(await reply(id, "Again", "new")).toEqual({ ok: false, status: 400 });
-    expect(await added(id)).toHaveLength(2);
+    const before = (await getTicket(acme, id))!;
+    expect(await reply(id, "A long answer", "new")).toEqual({ ok: false, statusError: "This ticket is no longer New. Check the status and send again." });
+    expect(await getTicket(acme, id)).toEqual(before);
   });
 
   it("doesn't find another workspace's ticket, or something that isn't an ID", async () => {

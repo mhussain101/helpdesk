@@ -1,7 +1,7 @@
 "use client";
 // "One more thing" (#146, docs/DESIGN.md "What customers see"): a second card under "Request sent", asking a customer
 // with no phone number for one. No thanks only takes the card away: opening the link again brings it back.
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState, type FormEvent } from "react";
 import { PhoneField, type PhoneCountry } from "@/components/phone-field";
 import { Button, Card, Notice, SubmitButton } from "@/components/ui";
 import { saveRequestPhoneAction, type RequestPhoneState } from "@/features/web-form/actions";
@@ -15,12 +15,20 @@ export function OneMoreThing({ ask, token, countries, country }: { ask: boolean;
     values: { country, number: "" },
   } satisfies RequestPhoneState);
   const [declined, setDeclined] = useState(false);
+
+  // Submitting through startTransition, not the form's own action, so nothing typed is cleared on a refusal, nor the country.
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    startTransition(() => formAction(data));
+  }
+
   return (
     <>
       {ask && !declined && !state.done && (
         <Card className="mt-4">
           <h2 className="mb-4 text-xl leading-tight font-bold">One more thing</h2>
-          <form action={formAction} className="flex flex-col gap-5" noValidate>
+          <form action={formAction} onSubmit={submit} className="flex flex-col gap-5" noValidate>
             {/* Not bound to the action: a bound one never finishes drawing the page after a press before its script has loaded. */}
             <input type="hidden" name="token" value={token} />
             <PhoneField

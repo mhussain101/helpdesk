@@ -2,7 +2,7 @@
 // The cases: docs/test-scripts/area-07-app-frame-and-your-details.md.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
-  colours, darkColours, expectBusy, expectCountryShown, expectFieldMessage, expectOneFocusOutline, linkFor, openAccountMenu, openHere, otherBrowser, sampleSubject, signIn,
+  colours, darkColours, expectBusy, expectCountryShown, expectFieldMessage, expectNoMessage, expectOneFocusOutline, linkFor, openAccountMenu, openHere, otherBrowser, sampleSubject, signIn,
   signOutFromInbox, signUp, site, tabTo, verify,
 } from "./helpers";
 
@@ -266,7 +266,7 @@ test("the avatar menu says who you are and which helpdesk this is, and shuts whe
   }
 });
 
-test("Your details opens over the page you are on, and keeps nothing until you save", { tag: ["@TC-712", "@TC-713", "@TC-714", "@TC-715", "@TC-716", "@TC-735", "@TC-736"] }, async ({ page }) => {
+test("Your details opens over the page you are on, and keeps nothing until you save", { tag: ["@TC-712", "@TC-713", "@TC-714", "@TC-715", "@TC-716", "@TC-735", "@TC-736", "@TC-737"] }, async ({ page }) => {
   test.setTimeout(60_000);
   const { email } = await startInInbox(page, "details");
   // Over an open ticket, which is still there afterwards.
@@ -356,9 +356,23 @@ test("Your details opens over the page you are on, and keeps nothing until you s
   await save(page);
   await openDetails(page);
   await expectSwitch(page, false);
+
+  // A refused save leaves the switch as it was set, on or off, and the next save keeps that.
+  for (const on of [true, false]) {
+    await toggle(page).click();
+    await firstName(page).fill("");
+    await saveChanges(page).click();
+    await expectFieldMessage(firstName(page), "Enter your first name");
+    await expectSwitch(page, on);
+    await firstName(page).fill("Priya");
+    await save(page);
+    await page.reload();
+    await openDetails(page);
+    await expectSwitch(page, on);
+  }
 });
 
-test("a name in Your details is needed, has at most 50 characters, and shows everywhere once saved", { tag: ["@TC-717", "@TC-718", "@TC-720", "@TC-721", "@TC-722", "@TC-723", "@TC-724", "@TC-725", "@TC-726"] }, async ({ page }) => {
+test("a name in Your details is needed, has at most 50 characters, and shows everywhere once saved", { tag: ["@TC-717", "@TC-718", "@TC-719", "@TC-720", "@TC-721", "@TC-722", "@TC-723", "@TC-724", "@TC-725", "@TC-726"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startInInbox(page, "names");
   await openDetails(page);
@@ -371,7 +385,11 @@ test("a name in Your details is needed, has at most 50 characters, and shows eve
 
   // The cursor is in the first of them; with only the surname missing, it goes there.
   await expect(firstName(page)).toBeFocused();
-  await page.keyboard.type("Priya");
+  // Its message goes with the first letter typed, and the other field's stays.
+  await page.keyboard.type("P");
+  await expectNoMessage(firstName(page), "Enter your first name");
+  await expectFieldMessage(surname(page), "Enter your surname");
+  await page.keyboard.type("riya");
   await expect(firstName(page)).toHaveValue("Priya");
   await saveChanges(page).click();
   await expect(surname(page)).toBeFocused();
@@ -379,6 +397,7 @@ test("a name in Your details is needed, has at most 50 characters, and shows eve
   await expect(sheet(page).getByText("Enter your first name")).toHaveCount(0);
   await page.keyboard.type("Shah");
   await expect(surname(page)).toHaveValue("Shah");
+  await expectNoMessage(surname(page), "Enter your surname");
 
   // Spaces alone are no name.
   await firstName(page).fill("   ");
@@ -400,7 +419,10 @@ test("a name in Your details is needed, has at most 50 characters, and shows eve
   // One letter less is fine, and the menu has room for it.
   const longest = tooLong.slice(0, 50);
   await firstName(page).fill(longest);
+  await expect(firstName(page)).not.toHaveAttribute("aria-invalid");
+  await expectFieldMessage(surname(page), "Use 50 characters or fewer");
   await surname(page).fill(longest);
+  await expectNoMessage(surname(page), "Use 50 characters or fewer");
   await save(page);
   const longName = `${longest} ${longest}`;
   await expect(avatar(page, longName)).toHaveText("MM");
@@ -459,7 +481,7 @@ test("a name in Your details is needed, has at most 50 characters, and shows eve
   expect(saves).toBe(1);
 });
 
-test("a phone number in Your details is checked for its country, and shown again the way it is written there", { tag: ["@TC-727", "@TC-729", "@TC-731", "@TC-732", "@TC-733", "@TC-734"] }, async ({ page }) => {
+test("a phone number in Your details is checked for its country, and shown again the way it is written there", { tag: ["@TC-727", "@TC-728", "@TC-729", "@TC-730", "@TC-731", "@TC-732", "@TC-733", "@TC-734"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startInInbox(page, "phone");
   const refused = "Enter a valid phone number";
@@ -472,6 +494,14 @@ test("a phone number in Your details is checked for its country, and shown again
   // Off the button, as a field under the pointer has a darker edge.
   await page.mouse.move(640, 5);
   await expect(country(page).locator("+ div")).toHaveCSS("border-top-color", colours.fieldEdge);
+
+  // The message goes with one more digit, or with another country.
+  await number(page).pressSequentially("6");
+  await expectNoMessage(number(page), refused);
+  await saveChanges(page).click();
+  await expectFieldMessage(number(page), refused);
+  await country(page).selectOption("DE");
+  await expectNoMessage(number(page), refused);
 
   // A number in Berlin isn't one in the United Kingdom. In a sheet opened again, with no message left from before.
   await cancel(page).click();
@@ -506,6 +536,12 @@ test("a phone number in Your details is checked for its country, and shown again
 
   // The same Berlin number, with its own country.
   await country(page).selectOption({ label: "Germany (+49)" });
+  await expectCountryShown(sheet(page), "DE", "+49");
+  // The country stays after a refused save, so the right number is then saved with it.
+  await number(page).fill("12345");
+  await saveChanges(page).click();
+  await expectFieldMessage(number(page), refused);
+  await expect(country(page)).toHaveValue("DE");
   await expectCountryShown(sheet(page), "DE", "+49");
   await number(page).fill("030 1234567");
   await save(page);

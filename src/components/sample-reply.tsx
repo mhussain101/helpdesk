@@ -36,6 +36,7 @@ export function SampleReply({ id, children }: { id: string; children: ReactNode 
   const asked = useAskedToOpen(id);
   const [shut, setShut] = useState(false);
   const [text, setText] = useState("");
+  // Goes as soon as the box is changed.
   const [error, setError] = useState<string>();
   const [saving, startSaving] = useTransition();
   // Set at the first press, before anything redraws, so a second press adds nothing.
@@ -87,7 +88,10 @@ export function SampleReply({ id, children }: { id: string; children: ReactNode 
             required
             value={text}
             readOnly={saving}
-            onChange={(event) => setText(event.currentTarget.value)}
+            onChange={(event) => {
+              setText(event.currentTarget.value);
+              setError(undefined);
+            }}
             error={error}
           />
           <div className="md:w-44 md:self-end">

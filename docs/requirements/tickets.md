@@ -89,6 +89,11 @@ from and what it replaced: `docs/requirements/archive/`.
   time on a line of its own. After 30 full days the ticket leaves the list and can't be restored; the next daily job, at
   03:00 UTC, erases it with its messages and history. Undo and Restore open the ticket as it was; deleting and restoring
   don't move its Updated time (TKT-09). [§1d]
+- **Undo brings back what wasn't sent** (owner, 31 Dec 2026, #389): after "Delete" or "Mark as spam", then "Undo" in the
+  same window, an unsent reply or internal note is back in the box, as the kind it was, with its files; a file that was
+  still uploading carries on. It is never shown on another ticket or to another person, and what was typed is never saved
+  on the server or in the browser's storage, so a reload or another window doesn't have it. A message that was sent
+  doesn't come back.
 - Soft delete with a 30-day "Deleted tickets" view and restore; hidden from every view, search, report and rule; admins
   and owner can delete, admins can grant it to agents (TKT-09). [§3 Slice 2]
 

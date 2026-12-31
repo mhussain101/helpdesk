@@ -398,6 +398,8 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   The button reads "Sort: Updated". Status and sort are in the URL. Each item says its direction, as written here
   ("Priority, Urgent first"; Assignee is just "Assignee, A to Z"), and the chosen one has a tick. In every sort the
   ticket with the higher number comes first in a tie (owner, 23 Dec).
+- After a choice in either menu, the focus goes back to its button, as it does after Escape, so the keyboard keeps its place
+  (owner, 31 Dec 2026, #358). Not yet with a held message open: another status is then another page, and the focus is on nothing.
 - **Ticket rows**, 76 px: line 1 the subject (14 px semibold, cut off with an ellipsis) and the time (13 px
   `muted`); line 2 "#132 · Priya Shah · Unassigned" in 13 px `muted`, then the priority (High and Urgent only) and
   the status badge. The selected row has the `selected-row` fill and a 3 px `accent-text` bar on its left. Rows are
@@ -434,6 +436,8 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
     reply", below).
   - Internal note: the box turns `note-fill` with a `note-edge` border, no status menu, the button reads **Add note**.
   - Enter adds a new line; only the button sends.
+  - A reply that would set New, when the ticket has left New in another tab, isn't sent and keeps its text, with "This ticket is no longer
+    New. Check the status and send again." under the status menu (#367).
 
 ### Customer panel and customer page
 
@@ -462,6 +466,10 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   Cancel at the bottom. Escape and Close shut it; nothing is saved.
 - A click on the dimmed page beside **Your details** does nothing: it stays open, so a stray click never loses what was
   typed (owner, 31 Dec 2026, #361).
+- **Back and Forward** (owner, 31 Dec 2026, #404): a sheet left open with the browser's Back button doesn't block the page
+  shown. Forward brings it back as it was, over the dimmed page, with what was typed still in it. A dialog does the same,
+  but "Change the sender name too?" is gone, with the name still typed, and Save changes asks again.
+  Both do it through `useModal` (`src/components/use-modal.ts`): never call `showModal` anywhere else.
 - **New ticket**: Customer email (a known one shows "Known customer: **Priya Shah**" in `success` under it; a new
   one shows "New customer: they're added when you create the ticket." and a required Customer name
   field; empty: "Enter the customer's name"), Subject,
@@ -509,6 +517,10 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
   found."; the next daily job erases it.
 - Undo and Restore open the ticket. Busy labels: "Deleting", "Restoring" (Undo's too). History lines: "**Aisha Khan**
   deleted the ticket", "**Aisha Khan** restored the ticket".
+- (owner, 31 Dec 2026, #389) **Undo brings the box back as it was left**, after Delete and after Mark as spam: Reply or
+  Internal note, the unsent words and the chosen files. Only in the window they were typed in. "Then set status to" comes
+  back too, and nothing says so: the words are simply there (decision 115). The cursor goes to the Delete or Mark as spam
+  button, as always.
 - The bar is what a deleted ticket's address shows, with the days and time left, so it survives a reload; under 1024 px it has
   "Back to inbox" above it. A deleted ticket can't be opened until it is restored.
 - A reply or note to a ticket deleted meanwhile in another tab keeps its text, with "This ticket was deleted. Restore it
@@ -584,7 +596,7 @@ https://claude.ai/artifact/Wom8ubjh2ytdFfTvzYg1mc. The words on these screens ar
 - A dialog is a card alone on a `scrim`: 480 px wide (the screen's width less 32 px on a phone), 20 px corners,
   28 px padding, the card shadow (dark: the `card-edge` border). Title in 20 px bold, the text in 15 px, the fields,
   then the primary button with **Cancel** (a text button) to its right. Escape and Cancel shut it and nothing
-  changes; focus goes back to the button that opened it. Dialogs are for an action that can't be undone at once and
+  changes; focus goes back to the button that opened it. Back and Forward: as "Side sheets" says. Dialogs are for an action that can't be undone at once and
   needs the person's password, and for the sender name question below; everything else keeps the side sheet or an Undo.
 - **Change the sender name too?** (owner, 25 Dec, #153) opens from Save changes on the Workspace page, when the new
   workspace name would change the sender name with it: the sentence, with both sender names in semibold, then

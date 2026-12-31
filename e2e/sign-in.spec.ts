@@ -3,7 +3,7 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import {
-  colours, darkColours, expectBusy, expectDark, expectInboxOf, expectLightCard, expectOneFocusOutline, expectPageSays, expectRedMessage, expectRefused, expectReminderAnswer, freshIp, linkFor, linkIn, openAccountMenu, openHere,
+  colours, darkColours, expectBusy, expectDark, expectInboxOf, expectLightCard, expectNoMessage, expectOneFocusOutline, expectPageSays, expectRedMessage, expectRefused, expectReminderAnswer, freshIp, linkFor, linkIn, openAccountMenu, openHere,
   otherBrowser, password, remind, reminderEmails, reminderPage, sampleSubject, signIn, signOutFromInbox, signUp, site, useOwnIp, verify,
 } from "./helpers";
 
@@ -732,7 +732,7 @@ test("a helpdesk's sign-in and session are for its own staff only", { tag: ["@TC
   await expectInboxOf(page, "Smoke Test Co");
 });
 
-test("a forgotten subdomain is emailed to its staff, with one answer for every email and 5 tries an hour", { tag: ["@TC-601", "@TC-602", "@TC-604", "@TC-608", "@TC-609", "@TC-610", "@TC-611", "@TC-616", "@TC-617", "@TC-624", "@TC-626", "@TC-627"] }, async ({
+test("a forgotten subdomain is emailed to its staff, with one answer for every email and 5 tries an hour", { tag: ["@TC-601", "@TC-602", "@TC-604", "@TC-605", "@TC-608", "@TC-609", "@TC-610", "@TC-611", "@TC-616", "@TC-617", "@TC-624", "@TC-626", "@TC-627"] }, async ({
   page,
   browser,
 }: {
@@ -776,6 +776,14 @@ test("a forgotten subdomain is emailed to its staff, with one answer for every e
     await expect(main.getByRole("heading", { name: "Send reminder" })).toBeVisible();
     await expect(field).toHaveValue("not-an-email");
   }
+  // One more letter takes the message away, without a press of the button: a grey edge again, and the cursor's violet ring.
+  await field.press("End");
+  await visitor.keyboard.type("x");
+  await expect(field).toHaveValue("not-an-emailx");
+  await expectNoMessage(field, wrongEmail);
+  await expect(field).toHaveCSS("border-top-color", colours.fieldEdge);
+  await expect(field).toHaveCSS("outline-style", "solid");
+  await expect(field).toHaveCSS("outline-color", colours.violet);
 
   // 1: the owner's email is sent its subdomain. A refusal after it takes the answer away.
   await remind(visitor, email);
@@ -992,7 +1000,7 @@ test("after a change of subdomain, a reminder names the new one", { tag: "@TC-62
   await expect(visitor.getByLabel("Email")).toHaveValue(email);
 });
 
-test("the reminder page refuses an empty email, works with the keyboard alone, and fits a narrow window and dark mode", { tag: ["@TC-603", "@TC-607", "@TC-630", "@TC-631", "@TC-632"] }, async ({ browser }) => {
+test("the reminder page refuses an empty email, works with the keyboard alone, and fits a narrow window and dark mode", { tag: ["@TC-603", "@TC-606", "@TC-607", "@TC-630", "@TC-631", "@TC-632"] }, async ({ browser }) => {
   const visitor = await otherBrowser(browser);
   const main = visitor.getByRole("main");
   const field = main.getByLabel("Work email");
@@ -1006,10 +1014,13 @@ test("the reminder page refuses an empty email, works with the keyboard alone, a
 
   await visitor.goto("/forgot-subdomain");
   await remind(visitor, "");
-  await expectRedMessage(visitor, "Work email", "Enter a valid email address");
+  await expectRefused(visitor, "Work email", "Enter a valid email address");
   await expect(main.getByText("Enter a valid email address")).toHaveCount(1);
   await expect(main.getByRole("heading", { name: "Send reminder" })).toBeVisible();
   await expect(main.getByRole("status").or(main.getByRole("alert"))).toHaveCount(0);
+  // Typing goes into the field without a click.
+  await visitor.keyboard.type("abc");
+  await expect(field).toHaveValue("abc");
 
   await visitor.goto("/forgot-subdomain");
   await expectPageSays(visitor, reminderPage());

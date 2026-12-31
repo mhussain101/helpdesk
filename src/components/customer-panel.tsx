@@ -3,7 +3,7 @@
 // tickets, Open customer and Change customer. From 1280 px it is a pane beside the ticket (inbox-screen.tsx);
 // narrower, a button in the ticket's header opens it in a side sheet, full screen on a phone. The email has no Send
 // email menu here, so replies go through the ticket (baseline §1f).
-import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { changeCustomerAction } from "@/features/tickets/actions";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
 import type { DetailsAsk } from "@/features/details-request/details-request";
@@ -12,9 +12,10 @@ import { AskForDetails } from "./ask-for-details";
 import { SuspendedPill } from "./customer-suspension";
 import { TicketList, type ShownTicket } from "./customer-tickets";
 import { knownCustomerLine, useKnownCustomer } from "./known-customer";
-import { SideSheet } from "./side-sheet";
+import { closeSheetOf, SideSheet } from "./side-sheet";
 import { CheckboxField, Field } from "./fields";
 import { Button, ButtonLink } from "./ui";
+import { useChangedFields } from "./use-changed-fields";
 
 export type CustomerPanelProps = {
   ticketId: string;
@@ -55,6 +56,12 @@ export function CustomerButton(props: CustomerPanelProps) {
   );
 }
 
+/**
+ * For the panel's links: Next keeps the page they leave, hidden, and a sheet left open there would block the page they open
+ * (#385). In the pane there is no sheet to shut.
+ */
+const shutSheet = (event: MouseEvent<HTMLAnchorElement>) => closeSheetOf(event.currentTarget);
+
 /** What the pane and the sheet both show under their "Customer" title. */
 export function CustomerPanel({ ticketId, customer, ask, keepAsCc, others }: CustomerPanelProps) {
   const [changing, setChanging] = useState(false);
@@ -89,7 +96,7 @@ export function CustomerPanel({ ticketId, customer, ask, keepAsCc, others }: Cus
           </div>
           {ask && <AskForDetails key={customer.id} customerId={customer.id} ask={ask} />}
           <div className="flex flex-wrap gap-2 *:flex-auto">
-            <ButtonLink href={`/customers/${customer.id}`} look="outline" size="small">
+            <ButtonLink href={`/customers/${customer.id}`} look="outline" size="small" onClick={shutSheet}>
               Open customer
             </ButtonLink>
             <Button ref={changeButton} look="outline" size="small" onClick={() => setChanging(true)}>
@@ -113,7 +120,7 @@ function OtherTickets({ others }: Pick<CustomerPanelProps, "others">) {
       {others.length === 0 ? (
         <p className="text-sm text-muted">No other tickets</p>
       ) : (
-        <TicketList tickets={others} />
+        <TicketList tickets={others} onOpen={shutSheet} />
       )}
     </section>
   );
@@ -123,6 +130,7 @@ function OtherTickets({ others }: Pick<CustomerPanelProps, "others">) {
 function ChangeCustomerForm({ ticketId, old, keepAsCc, onDone }: { ticketId: string; old: string; onDone: () => void } & Pick<CustomerPanelProps, "keepAsCc">) {
   const [email, setEmail] = useState("");
   const [errors, setErrors] = useState<CustomerErrors>({});
+  const { changed, onChange } = useChangedFields(errors);
   const [keeps, setKeeps] = useState(true);
   const [saving, startSaving] = useTransition();
   const known = useKnownCustomer(email);
@@ -156,7 +164,7 @@ function ChangeCustomerForm({ ticketId, old, keepAsCc, onDone }: { ticketId: str
   };
 
   return (
-    <form ref={form} onSubmit={save} onKeyDown={cancelOnEscape} noValidate className="flex flex-col gap-4.5">
+    <form ref={form} onSubmit={save} onChange={onChange} onKeyDown={cancelOnEscape} noValidate className="flex flex-col gap-4.5">
       <h3 className="text-base font-semibold text-ink">Change customer</h3>
       <Field
         label="Customer email"
@@ -169,8 +177,7 @@ function ChangeCustomerForm({ ticketId, old, keepAsCc, onDone }: { ticketId: str
         onChange={(event) => setEmail(event.currentTarget.value)}
         hint={knownCustomerLine(known, "New customer: they're added when you change the customer.")}
         live
-        // Once the email typed since is looked up, its answer replaces an earlier refusal.
-        error={known === undefined ? errors.email : undefined}
+        error={changed(fields.email) ? undefined : errors.email}
       />
       {(known === null || (known === undefined && errors.name)) && (
         <Field
@@ -178,7 +185,7 @@ function ChangeCustomerForm({ ticketId, old, keepAsCc, onDone }: { ticketId: str
           name={fields.name}
           autoComplete="off"
           required
-          error={errors.name}
+          error={changed(fields.name) ? undefined : errors.name}
         />
       )}
       {offersCc && (

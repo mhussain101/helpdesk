@@ -140,7 +140,7 @@ function Menu({
   );
 }
 
-/** The subject as a field, in place of the title. A refused subject shows its error under the field and stays typed. */
+/** The subject as a field, in place of the title. A refused subject stays typed, with its error under the field until it is changed. */
 function SubjectForm({ id, subject, onDone }: { id: string; subject: string; onDone: () => void }) {
   const [error, setError] = useState<string>();
   const [saving, startSaving] = useTransition();
@@ -173,7 +173,7 @@ function SubjectForm({ id, subject, onDone }: { id: string; subject: string; onD
 
   return (
     <form onSubmit={save} onKeyDown={cancelOnEscape} noValidate className="flex flex-col gap-1.5">
-      <Field ref={input} label="Subject" id={fieldId} name="subject" fieldSize="app" autoComplete="off" defaultValue={subject} error={error} />
+      <Field ref={input} label="Subject" id={fieldId} name="subject" fieldSize="app" autoComplete="off" defaultValue={subject} error={error} onChange={() => setError(undefined)} />
       <div className={`flex items-center gap-2 ${error ? "pt-1.5" : ""}`}>
         <Button type="submit" look="primary" size="small" busy={saving} busyLabel="Saving subject">
           Save subject

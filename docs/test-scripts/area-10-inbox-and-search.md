@@ -2,15 +2,14 @@
 Release: R2 · Requirements: REQ-1001 to REQ-1010
 
 The list of tickets that need work, its Status and Sort menus and its pages, the search box, and "Reply to a sample ticket", which opens once for a new owner.
-The same rows are in the owner's test sheet, in the tab "Run – 10 Inbox and search", with the setup they start from. TC-1004 is only
-there: the app doesn't do it yet, and it comes here with its test when #375 fixes it.
+The same rows are in the owner's test sheet, in the tab "Run – 10 Inbox and search", with the setup they start from.
 
 Integration tests (`src/features/tickets/inbox.test.ts`, `inbox-page.test.ts` and `sample-ticket.test.ts`, `src/features/search/search.test.ts` and
 `search-text.test.ts`) check what the rows leave to them: every sort's tie-break, also across pages, a customer without a name and a former staff
 member; the sample ticket made once, even when asked twice at the same moment, and an inbox that opens without it when it can't be made; and which message a
 search shows words from, accents, curly quotes, and deleted tickets that are never found.
 
-- REQ-1001 (TC-1001, TC-1002, TC-1003, TC-1005, TC-1006, TC-1007, TC-1008, TC-1009, TC-1010, TC-1011, TC-1012, TC-1013, TC-1014): As a new owner, I want to try answering a customer on a sample ticket so that I know how it works before real tickets come in.
+- REQ-1001 (TC-1001, TC-1002, TC-1003, TC-1004, TC-1005, TC-1006, TC-1007, TC-1008, TC-1009, TC-1010, TC-1011, TC-1012, TC-1013, TC-1014): As a new owner, I want to try answering a customer on a sample ticket so that I know how it works before real tickets come in.
 - REQ-1002 (TC-1015, TC-1016, TC-1017, TC-1018): As a support agent, I want the inbox to show what needs work so that I know what to do next.
 - REQ-1003 (TC-1019, TC-1020, TC-1021, TC-1022): As a support agent, I want to see only the tickets with one status so that I can work through them.
 - REQ-1004 (TC-1023, TC-1024, TC-1025, TC-1026, TC-1027, TC-1028, TC-1029): As a support agent, I want to choose the order of the list so that I see the most important tickets first.
@@ -66,6 +65,17 @@ Steps:
 Expected: Message: "Enter a reply"
 Where: just under the box, in red, with a red circle and exclamation mark in front. The box has a thick red outline, and the cursor is in it.
 Stays the same: the panel is still open.
+
+## TC-1004 — The message goes away as soon as you type
+Type: Playwright
+Playwright: a new owner's inbox opens once with a sample ticket to reply to, and their own first ticket is #2
+
+Preconditions: TC-1003 done, so "Enter a reply" shows
+
+Steps:
+1. Type the letter T in the box, without pressing the button
+
+Expected: Goes away: "Enter a reply" and the thick red outline.
 
 ## TC-1005 — A reply that is too long is refused, and kept
 Type: Playwright
@@ -847,13 +857,13 @@ Preconditions: TC-1061 done, in light mode, at https://qa-inbox.chatnow.help/inb
 Steps:
 1. Press Tab until the outline is on "Status: All", and press Enter
 2. Press the down arrow key three times, and Enter
-3. Press Tab until the outline is on "Sort: Updated". Press the down arrow key, then End, then Enter
-4. Press Tab until the outline is on "Status: Pending". Press Enter, then Escape
+3. Press Tab once. Press the down arrow key, then End, then Enter
+4. Hold Shift and press Tab once. Press Enter, then Escape
 5. Press Enter, then Tab
 
 Expected: Step 1, on screen: a clear violet outline round the button. Enter opens the menu, with the outline on "All statuses".
-Step 2, on screen: the outline moves down one choice at a time. Enter on "Pending" shuts the menu, and the button says "Status: Pending". The list has "Where is my parcel".
-Step 3, on screen: the menu opens, the outline goes to the last choice, and the button then says "Sort: Number".
+Step 2, on screen: the outline moves down one choice at a time. Enter on "Pending" shuts the menu, and the button says "Status: Pending", with the outline back on it. The list has "Where is my parcel".
+Step 3, on screen: Tab moves the outline to "Sort: Updated". Its menu opens, and the outline goes to the last choice. The button then says "Sort: Number", with the outline back on it.
 Steps 4 and 5, on screen: the menu shuts, the outline is back on "Status: Pending", and nothing else has changed.
 
 ## TC-1063 — You can search and open a result with the keyboard only

@@ -5,6 +5,7 @@ import { useFormStatus } from "react-dom";
 import { PhoneField, type PhoneCountry } from "@/components/phone-field";
 import { Field } from "@/components/fields";
 import { Button, ButtonLink, SubmitButton } from "@/components/ui";
+import { useChangedFields } from "@/components/use-changed-fields";
 import {
   saveNameAction,
   savePhoneAction,
@@ -19,8 +20,7 @@ import {
  */
 function useStep<State>(action: (previous: Awaited<State>, data: FormData) => Promise<State>, initial: Awaited<State>) {
   const [state, formAction, pending] = useActionState(action, initial);
-  const [changes, setChanges] = useState<{ since: Awaited<State>; names: string[] }>({ since: initial, names: [] });
-  const names = changes.since === state ? changes.names : [];
+  const { changed, onChange } = useChangedFields(state);
 
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), [state]);
@@ -29,7 +29,7 @@ function useStep<State>(action: (previous: Awaited<State>, data: FormData) => Pr
     state,
     pending,
     formAction,
-    changed: (name: string) => names.includes(name),
+    changed,
     formProps: {
       ref: form,
       action: formAction,
@@ -39,10 +39,7 @@ function useStep<State>(action: (previous: Awaited<State>, data: FormData) => Pr
         const data = new FormData(event.currentTarget);
         startTransition(() => formAction(data));
       },
-      onChange(event: FormEvent<HTMLFormElement>) {
-        const { name } = event.target as HTMLInputElement | HTMLSelectElement;
-        if (!names.includes(name)) setChanges({ since: state, names: [...names, name] });
-      },
+      onChange,
       className: "flex flex-col gap-4.5",
       noValidate: true,
     },
