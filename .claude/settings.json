@@ -11,6 +11,12 @@
             "async": true
           }
         ]
+      },
+      {
+        "matcher": "startup|clear",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/scripts/claude-hooks/next-ticket.mts"], "timeout": 20 }
+        ]
       }
     ],
     "PreToolUse": [
@@ -32,6 +38,12 @@
         "matcher": "^(mattpocock-skills:)?(grill-with-docs|to-spec|to-tickets|improve-codebase-architecture)$",
         "hooks": [
           { "type": "command", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/scripts/claude-hooks/require-fable.mts"] }
+        ]
+      },
+      {
+        "matcher": "^(mattpocock-skills:)?implement$",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/scripts/claude-hooks/next-ticket.mts"], "timeout": 20 }
         ]
       }
     ]

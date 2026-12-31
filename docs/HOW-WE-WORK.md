@@ -49,8 +49,9 @@ limits, what is stored or deleted, who can see what, security and money.
 Start on the [board](https://github.com/users/mhussain101/projects/1): "Needs me" lists what waits on you.
 
 1. **High-risk tickets**: test and merge them as they come.
-2. **Start sessions**: `/implement #<n>`. One ticket each, at most three sessions at once. When its PR is open, a session gives you
-   the prompt for the next one, chosen so that it doesn't clash with those running, and stops while 12 PRs wait for you.
+2. **Start sessions**: `/implement #<n>`. One ticket each, at most three sessions at once. A new session shows what waits for you and the
+   command to paste, and when its PR is open, it gives you the prompt for the next one. If a ticket can't start yet, `/implement` refuses it, and
+   says why and which one to take instead. `/implement #<n> anyway` starts it all the same.
 3. **Once per batch**, when a comment on the batch PR calls you: ask "What should I look at in this batch?" and check those
    things; read the decisions and reply "change 14 to …" for any you want different; then press **Merge** (a merge commit). A small
    problem is fixed in the same batch; a bigger one is taken out and comes back in the next.
