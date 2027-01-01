@@ -4,21 +4,13 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { chmodSync } from "node:fs";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import { EMAIL_DIR } from "../src/lib/mailer";
+import { startHelpdesk } from "./fresh-helpdesk";
 import {
   anotherOwner, changeEmailOf, colours, darkColours, emailsTo, expectFits, expectNoLightBox, expectOneFocusOutline, holdBack, linkFor, mailServiceOf, openHere, openTicketOn, otherBrowser, password, sampleSubject, signIn,
   signOutFromInbox, signUp, site, tabTo, toastsOn, typeInTicket, verify,
 } from "./helpers";
 
 // Area 14 of the test pack: docs/test-scripts/area-14-emails-out.md. Its Email page and emails to staff are in settings.spec.ts, and what bounces is in receiving-email.spec.ts.
-
-/** A new owner, Priya Shah of Smoke Test Co, in their inbox on a computer; and a customer's address. */
-async function startHelpdesk(page: Page) {
-  const email = `emails-${Date.now()}@example.com`;
-  await page.setViewportSize({ width: 1280, height: 900 });
-  const subdomain = await signUp(page, email);
-  await verify(page, await linkFor(email));
-  return { email, subdomain, tom: `tom-${Date.now()}@example.com` };
-}
 
 const openSample = (page: Page) => page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: new RegExp(`^${sampleSubject}`) }).click();
 
@@ -36,7 +28,8 @@ test("a public reply is emailed to the customer as it was typed, and its mark an
   tag: ["@TC-1401", "@TC-1402", "@TC-1403", "@TC-1404", "@TC-1405", "@TC-1406", "@TC-1407", "@TC-1408"],
 }, async ({ page }) => {
   test.setTimeout(90_000);
-  const { email, subdomain, tom } = await startHelpdesk(page);
+  const { email, subdomain } = await startHelpdesk(page, { owner: "emails", width: 1280 });
+  const tom = `tom-${Date.now()}@example.com`;
   const { ticket, composer, lines, reply, status, mark, send } = await typeInTicket(page, tom);
 
   // Nothing under the button. Sent, the reply is there at once, and its toast and mark come without a reload.
@@ -92,7 +85,7 @@ test("a public reply is emailed to the customer as it was typed, and its mark an
 });
 
 test("the sample customer is never emailed, and the ticket says so", { tag: "@TC-1409" }, async ({ page }) => {
-  await startHelpdesk(page);
+  await startHelpdesk(page, { owner: "emails", width: 1280 });
   await openSample(page);
   const { composer, lines, mark, details, send, sendAgain } = openTicketOn(page, sampleSubject);
   const line = composer.getByText("Replies to the sample customer aren't emailed.", { exact: true });
@@ -113,7 +106,8 @@ test("a reply that can't be sent says so and stays, and Send again sends it once
   tag: ["@TC-1441", "@TC-1442", "@TC-1443", "@TC-1444", "@TC-1445", "@TC-1446"],
 }, async ({ page }) => {
   test.setTimeout(120_000);
-  const { tom } = await startHelpdesk(page);
+  await startHelpdesk(page, { owner: "emails", width: 1280 });
+  const tom = `tom-${Date.now()}@example.com`;
   const { lines, status, mark, details, send, sendAgain } = await typeInTicket(page, tom);
   const notSent = lines.nth(2).getByRole("paragraph").filter({ hasText: "Not sent" });
 
@@ -201,7 +195,8 @@ test("the 100th reply of a day is emailed, and the next is saved but not sent, w
 }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   // It really sends 100 replies, one after another.
   test.setTimeout(240_000);
-  const { tom } = await startHelpdesk(page);
+  await startHelpdesk(page, { owner: "emails", width: 1280 });
+  const tom = `tom-${Date.now()}@example.com`;
   const { composer, lines, mark, send, sendAgain } = await typeInTicket(page, tom);
   const warning = composer.getByText("Today's limit of 100 emails is used up. Your reply is saved, and you can send it again tomorrow.");
 
@@ -324,7 +319,8 @@ test("a reply's mark goes from emailed to delivered to undelivered without a rel
   tag: ["@TC-1412", "@TC-1413", "@TC-1414", "@TC-1454"],
 }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(150_000);
-  const { subdomain, tom } = await startHelpdesk(page);
+  const { subdomain } = await startHelpdesk(page, { owner: "emails", width: 1280 });
+  const tom = `tom-${Date.now()}@example.com`;
   const { ticket, lines, status, mark, details, send, sendAgain } = await typeInTicket(page, tom);
   const toasts = toastsOn(page);
 
@@ -391,7 +387,7 @@ test("marks, their details and toasts fit a small phone with a long address, and
   tag: ["@TC-1415", "@TC-1416", "@TC-1417", "@TC-1462"],
 }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(120_000);
-  const { email, subdomain } = await startHelpdesk(page);
+  const { email, subdomain } = await startHelpdesk(page, { owner: "emails", width: 1280 });
   const lena = `lena-with-a-very-long-address-that-does-not-fit-${Date.now()}@a-long-domain-name.example.com`;
   const onComputer = await typeInTicket(page, lena, { name: "Lena Long" });
   const mail = await mailServiceOf(browser, subdomain);
@@ -464,7 +460,8 @@ test("marks, their details and toasts fit a small phone with a long address, and
 // Signed out elsewhere (#420): the page that was open turns into "Sign in", and signing in there leads on at the first try.
 test("signing in again from the page an open ticket or a waiting inbox turned into opens the ticket, the first time", { tag: ["@TC-1482", "@TC-1483"] }, async ({ page }) => {
   test.setTimeout(90_000);
-  const { email, subdomain, tom } = await startHelpdesk(page);
+  const { email, subdomain } = await startHelpdesk(page, { owner: "emails", width: 1280 });
+  const tom = `tom-${Date.now()}@example.com`;
   const { ticket, mark, send } = await typeInTicket(page, tom);
   await send("It's on its way.");
   await expect(mark(`Emailed to ${tom}`)).toBeVisible();
