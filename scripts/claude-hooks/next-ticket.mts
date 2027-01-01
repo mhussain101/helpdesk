@@ -2,13 +2,14 @@
 // docs/workflow.md, "Build".
 // - When a session starts, it shows what waits for the owner and the next command to paste.
 // - It refuses `/implement #<n>` for a ticket that can't start yet. `/implement #<n> anyway` always runs.
+// - When the command runs, it moves the ticket to In progress on the project board (docs/agents/issue-tracker.md).
 // If GitHub doesn't answer in time, the session starts and the command runs, unchecked.
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { connect, type Pull } from "../batch/github.mts";
 import { ticketsOf } from "../batch/rules.mts";
-import { answer, gh, inTime, repoName, tell } from "./hook.mts";
+import { answer, gh, inTime, repoName, runGh, tell } from "./hook.mts";
 import { gate, type Issue, type OpenPull, type Seen, type Ticket, whatsNext } from "./ticket-rules.mts";
 
 type HookInput = { hook_event_name: string; session_id: string; command_args?: string };
@@ -18,6 +19,9 @@ type RawIssue = {
 };
 
 const inCloud = process.env.CLAUDE_CODE_REMOTE === "true";
+
+// The board "Helpdesk", its field Status and that field's option "In progress" (`gh project field-list 1`).
+const BOARD = { number: "1", id: "PVT_kwHOBOkblc4BwlJz", status: "PVTSSF_lAHOBOkblc4BwlJzzhug1Aw", inProgress: "9c73b742" };
 
 function openRepo() {
   const repo = repoName();
@@ -74,6 +78,23 @@ function openRepo() {
   };
 }
 
+/** Moves the ticket on the board, or says in one line why it couldn't. */
+async function moveToInProgress(number: number): Promise<string | null> {
+  // Less than the check's time: the two together stay inside the hook's timeout in .claude/settings.json.
+  const moved = await inTime(async () => {
+    const repo = repoName();
+    const url = `https://github.com/${repo}/issues/${number}`;
+    // Gives the card that is there already, if there is one.
+    const added = await runGh(["project", "item-add", BOARD.number, "--owner", repo.split("/")[0], "--url", url, "--format", "json"]);
+    const { id } = JSON.parse(added) as { id: string };
+    await runGh([
+      "project", "item-edit", "--id", id, "--project-id", BOARD.id, "--field-id", BOARD.status,
+      "--single-select-option-id", BOARD.inProgress,
+    ]);
+  }, 7);
+  return "problem" in moved ? `#${number} wasn't moved to In progress on the board: ${moved.problem}` : null;
+}
+
 async function sessionStart(event: string): Promise<never> {
   const read = await inTime(async () => {
     const repo = openRepo();
@@ -98,6 +119,8 @@ async function implement({ hook_event_name: event, session_id, command_args = ""
   };
   if (/\banyway\b/i.test(rest)) {
     start();
+    const unmoved = await moveToInProgress(number);
+    if (unmoved) tell(event, unmoved, "Tell the owner this first:");
     answer();
   }
 
@@ -114,7 +137,10 @@ async function implement({ hook_event_name: event, session_id, command_args = ""
   const { refusal, warning } = gate(read.value.seen, read.value.ticket, startedIn(note));
   if (refusal) answer({ decision: "block", reason: refusal });
   start();
-  if (warning) tell(event, warning, "Tell the owner this first, and before you build, compare the ticket with the open PRs (docs/workflow.md, \"Build\"):");
+  const unmoved = await moveToInProgress(number);
+  const lines = [warning, unmoved].filter(Boolean).join("\n");
+  const compare = warning ? ", and before you build, compare the ticket with the open PRs (docs/workflow.md, \"Build\")" : "";
+  if (lines) tell(event, lines, `Tell the owner this first${compare}:`);
   answer();
 }
 

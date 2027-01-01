@@ -66,7 +66,8 @@ gh project item-edit --project-id <project-id> --id "$item" --field-id <field-id
 gh project item-edit --project-id <project-id> --id "$item" --field-id <field-id> --text "D82, PRIV-03"
 ```
 
-Move Status to In progress when starting a ticket. The board moves an issue to In review when a PR is linked to it,
+`/implement #<n>` moves its ticket to In progress by itself (`scripts/claude-hooks/next-ticket.mts`). When you start a ticket
+any other way, or the command says it couldn't, move it. The board moves an issue to In review when a PR is linked to it,
 and to Done when it closes. When a blocker closes, move the tickets it blocked from Backlog to Ready.
 `gh project` needs the `project` scope (`gh auth refresh -s project`).
 

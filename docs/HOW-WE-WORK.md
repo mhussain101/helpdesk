@@ -46,7 +46,7 @@ limits, what is stored or deleted, who can see what, security and money.
 
 ## Your day
 
-Start on the [board](https://github.com/users/mhussain101/projects/1): "Needs me" lists what waits on you.
+Start on the [board](https://github.com/users/mhussain101/projects/1): its "Needs me" tab, beside "Board", lists what waits on you.
 
 1. **High-risk tickets**: test and merge them as they come.
 2. **Start sessions**: `/implement #<n>`. One ticket each, at most three sessions at once. A new session shows what waits for you and the

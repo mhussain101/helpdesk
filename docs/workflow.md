@@ -78,6 +78,7 @@ whether a brief is any good, only that the owner has approved one.
    session already started another ticket, or 12 high-risk PRs, with CI and the review passed, wait for the owner. It only warns when the ticket has no "Touches" or
    shares an area with an open PR: compare them before building. A blocker labelled `merged-into-batch` is built.
    `/implement #<n> anyway` always runs. If GitHub doesn't answer within 10 seconds, the command runs and says that it wasn't checked.
+   When the command runs, it also moves the ticket to In progress on the board. A cloud session can't: it says so.
    It can't see a ticket that another session is building until its PR is open.
 
 ## Ship
