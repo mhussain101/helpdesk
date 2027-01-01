@@ -1,6 +1,7 @@
 import "server-only";
 import { after } from "next/server";
-import { getMainDb, getRegionDb } from "@/db/client";
+import { getMainDb } from "@/db/client";
+import { liveChatNowMail } from "@/features/chatnow-email/live";
 import { refuseOwnDomain } from "@/features/settings/own-domain";
 import { tellOwner } from "@/features/settings/own-domain-emails";
 import { createDnsLookup } from "@/lib/dns-lookup";
@@ -22,7 +23,7 @@ export function liveMailService(): MailService {
     store: createFileStore(),
     async domainRefused({ db, workspace: { region } }, domain) {
       const news = await refuseOwnDomain({ dns: createDnsLookup() }, { db, workspace: { id: await workspaceIdOf(db), region } }, domain);
-      return news && (async () => tellOwner({ main: await getMainDb(), regionDbs: getRegionDb, mailer }, news));
+      return news && (async () => tellOwner({ main: await getMainDb(), chatNow: liveChatNowMail() }, news));
     },
   };
 }
