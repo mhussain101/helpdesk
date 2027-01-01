@@ -59,7 +59,7 @@ const as = (role: string) => ({
   },
 });
 const owner = as("owner");
-const deps = () => ({ main, regionDbs, workspaces, store: testFileStore(), service: domains.service, dns: domains.dns, mailer: by.mailer, pause: by.pause });
+const deps = () => ({ main, regionDbs, workspaces, store: testFileStore(), service: domains.service, dns: domains.dns, mailer: by.mailer, pause: by.pause, chatNow: testChatNowMail(regionDbs, { through: by.mailer }).chatNow });
 const list = async () => (await supportAddresses(owner))!;
 const idOf = async (address: string) => (await list()).find((one) => one.address === address)!.id;
 /** Each support address with what it is to replies, in the page's order. */

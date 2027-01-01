@@ -9,6 +9,7 @@ import { TicketList, TicketTable, type ShownTicket } from "@/components/customer
 import { Icon } from "@/components/icon";
 import { NewTicket } from "@/components/new-ticket";
 import { linkClass } from "@/components/ui";
+import { loginLine, loginSince } from "@/features/customer-logins/customer-logins";
 import { customerForm, customerName, customerSince, customerTime, type Customer } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
 import { detailsAsk } from "@/features/details-request/details-request";
@@ -40,6 +41,7 @@ export async function CustomerPage({
     updated: { text: ticketTime(updatedAt, timezone), iso: updatedAt.toISOString() },
   }));
   const ask = await detailsAsk(db, customer.id, timezone);
+  const login = await loginSince(db, customer.id);
   // The visitor's country is chosen for the phone when none is saved.
   const country = countryFromHeaders(await headers());
   return (
@@ -72,6 +74,7 @@ export async function CustomerPage({
               values={customerForm(customer, country)}
               countries={phoneCountries()}
               underPhone={ask && <AskForDetails customerId={customer.id} ask={ask} beside />}
+              login={loginLine(login, timezone)}
             />
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px] text-muted">
               <dt>Created</dt>

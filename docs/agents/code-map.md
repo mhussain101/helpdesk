@@ -24,7 +24,7 @@ Read this before changing the database, sign-in, workspaces or files.
   (`public-workspace.ts` there), which gives the subdomain's workspace with no staff session. Tests use
   `testDatabases()`.
 - `src/features/workspaces/permissions.ts`: `may(staff, "delete tickets")`, what each role may do. The function that does the work asks it,
-  and a screen that hides something asks the same. Nothing else compares a role, except onboarding. Not hidden yet from who may not, as
+  and a screen that hides something asks the same. `ownersAmong(staff)` there says who the owner is, for an email to them. Nothing else compares a role, except onboarding. Not hidden yet from who may not, as
   everyone is the owner: Delete, Restore, and saving Settings, Workspace.
 - `src/lib/auth.ts`: `getStaffAuth(workspace)` / `createAuth(db, …)`, one workspace's staff logins (Better Auth).
   `src/features/auth/unfinished-sign-ups.ts`: sign-ups until their email is verified, in their region's database, without Better
@@ -32,9 +32,13 @@ Read this before changing the database, sign-in, workspaces or files.
   workspaces and verified owners with `src/test/workspaces.ts`.
 - `src/features/customer-logins/customer-logins.ts`: everything about a customer's login (ADR 0015). `auth.ts` there is Better Auth set up a second time
   over the same workspace database, with its own tables (`customer_login`, `customer_session`, …), cookie and secret, and no web address. Pages ask `customerHere()`
-  (`current-customer.ts`) who is signed in. **The two setups never call each other**: neither imports the other, nor is called from inside the other's hooks or
+  (`current-customer.ts`) who is signed in; `session-cookie.ts` is what `src/proxy.ts` renews its cookie with. **The two setups never call each other**: neither imports the other, nor is called from inside the other's hooks or
   requests (an open fault in Better Auth, #13577 there). What both need is in `src/lib/auth-parts.ts`. After an upgrade of Better Auth, read
   `beside-staff-logins.test.ts` first. Tests: `testBrowser()` (`src/test/browser.ts`) is a browser that keeps the cookies of both.
+- `src/features/portal/requests.ts`: every read of a customer's own requests. Each function starts from a `PortalCustomer` (a workspace's database and the
+  signed-in customer) and keeps to what is theirs and not deleted; a page or action gets one from `requireCustomer()` (`require-customer.ts`). What a
+  customer reads of a ticket is a read of its own, never the staff's `getTicket` with parts taken out. Nothing else in the portal reads
+  tickets. A new function there goes in the table of cases in `requests.test.ts`, which fails until it is in it.
 - `src/lib/ip-limit.ts`: `ipLimit(table, …)`, every "at most N from one IP address in a window". A new limit is a small table of its own and one
   declaration, next to what it guards, as `src/features/auth/ip-limit.ts` is.
 - `src/lib/file-store.ts`: `createFileStore()`, where files on tickets are kept: Amazon's store of the workspace's data region on
@@ -67,7 +71,7 @@ Read this before changing the database, sign-in, workspaces or files.
   A new kind of email calls it too, never inside a transaction. One that ChatNow itself sends, from its own address, doesn't: it goes through ChatNow email.
 - `src/features/chatnow-email/chatnow-email.ts`: ChatNow email, which sends what ChatNow itself sends: to staff about a ticket, about an account, or a forwarding
   test. It does the tries, the "automatic" mark, the count and the record for a bounce. The app's is `liveChatNowMail()` (`live.ts`); tests use
-  `testChatNowMail()` (`src/test/chatnow-emails.ts`). Ticket news goes through it. The other senders still call `countStaffEmail()`
+  `testChatNowMail()` (`src/test/chatnow-emails.ts`). Ticket news, the forwarding test, "subdomain changed" and the own-domain emails to the owner go through it. The other senders still call `countStaffEmail()`
   (`email-counts/staff-emails.ts`) themselves until they move (#457); a new email doesn't.
 - `src/features/<area>/`: the logic for a feature, its server actions and its tests, kept together.
   Pages in `src/app` stay thin and call into `src/features`.

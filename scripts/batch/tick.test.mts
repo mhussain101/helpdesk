@@ -23,9 +23,11 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
   const verdicts = new Map<string, { passed: boolean; says: string }>();
   /** Open issues and their labels. */
   const issues = new Map<number, string[]>();
+  /** Closed issues and their labels. */
+  const closedIssues = new Map<number, string[]>();
   /** Issues the automation filed. */
   const filed: { title: string; body: string; labels: string[] }[] = [];
-  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true, verdicts: true, badIssue: 0, decisions: "" };
+  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true, issues: true, verdicts: true, badIssue: 0, decisions: "" };
   let count = 0;
 
   function add(pull: Partial<State> & { head: string; base: string }): State {
@@ -38,6 +40,7 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
     pulls.push(made);
     return made;
   }
+  const toIssue = ([number, labels]: [number, string[]]) => ({ number, title: `Issue ${number}`, body: "", labels: [...labels], parent: null, blockers: 0 });
   const at = (number: number) => pulls.find((pull) => pull.number === number)!;
   const suite = (sha: string, result: Result, more: Partial<Run & { logs: string[] }> = {}) =>
     void suites.set(sha, { id: 900 + suites.size, result, attempt: 1, ...more });
@@ -64,11 +67,12 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
     labelledByPerson: async (number) => at(number).raised ?? false,
     async setLabels(number, more, less) {
       if (!world.labels || number === world.badIssue) throw new Error("GitHub answered 502");
-      const labels = issues.get(number);
+      const held = issues.has(number) ? issues : closedIssues;
+      const labels = held.get(number);
       if (labels) {
         // As GitHub does for a label that isn't there.
         if (less.some((l) => !labels.includes(l))) throw new Error("GitHub answered 404");
-        return void issues.set(number, [...labels.filter((l) => !less.includes(l)), ...more]);
+        return void held.set(number, [...labels.filter((l) => !less.includes(l)), ...more]);
       }
       at(number).labels = [...at(number).labels.filter((l) => !less.includes(l)), ...more];
     },
@@ -78,7 +82,11 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
     },
     filedWith: async (label) => filed.filter((issue) => issue.labels.includes(label)).map(({ body }) => body),
     createIssue: async (issue) => filed.push(issue),
-    openIssues: async () => [...issues].map(([number, labels]) => ({ number, labels: [...labels] })),
+    async openIssues() {
+      if (!world.issues) throw new Error("GitHub answered 502");
+      return [...issues].map(toIssue);
+    },
+    closedIssues: async (label) => [...closedIssues].filter(([, labels]) => labels.includes(label)).map(toIssue),
     checks: async (sha) => suites.get(sha)?.result ?? "none",
     verdict: async (sha) => (verdicts.get(sha)?.passed ? "passed" : (pulls.find((p) => p.sha === sha)?.review ?? "none")),
     async setVerdict(sha, passed, says) {
@@ -134,7 +142,7 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
     return pull;
   }
   return {
-    world, github, pulls, issues, filed, suite, suites, dispatched, gitCalls, running, verdicts, openBatch, ticket, mergeNow, add,
+    world, github, pulls, issues, closedIssues, filed, suite, suites, dispatched, gitCalls, running, verdicts, openBatch, ticket, mergeNow, add,
     tick: () => tick(context()),
     openFix: (batch: string) => openFix(context(), batch, "fix.patch", "It was the date."),
     fileRepeated: (batch: string, answer: unknown) => fileRepeated(context(), batch, typeof answer === "string" ? answer : JSON.stringify(answer)),
@@ -294,19 +302,56 @@ describe("a review that gave no verdict", () => {
   });
 });
 
+describe("the issues, once a batch can be merged", () => {
+  function passed(w: World): State {
+    const batch = w.openBatch({ draft: false });
+    w.suite(batch.sha, "passed");
+    return batch;
+  }
+
+  it("are to be tidied after the merge, and the owner hears which have something to put right", async () => {
+    const w = setUp();
+    const batch = passed(w);
+    w.issues.set(110, ["needs-triage"]).set(111, ["ready-for-agent"]).set(112, ["bug"]);
+    await w.tick();
+    await w.tick();
+    expect(w.said(batch)).toContain("`/tidy-issues`");
+    expect(w.said(batch)).toContain("something to put right in #111 and #112.");
+    expect(w.said(batch).match(/tidy-issues/g)).toHaveLength(1);
+  });
+
+  it("are to be tidied when the check finds nothing too, as it can't see everything", async () => {
+    const w = setUp();
+    const batch = passed(w);
+    w.issues.set(110, ["needs-triage"]);
+    await w.tick();
+    expect(w.said(batch)).toContain("`/tidy-issues`");
+    expect(w.said(batch)).not.toContain("put right");
+  });
+
+  it("don't keep the owner from hearing that it can be merged when GitHub won't list them", async () => {
+    const w = setUp();
+    const batch = passed(w);
+    w.world.issues = false;
+    await w.tick();
+    expect(w.said(batch)).toContain("this batch can be merged");
+    expect(w.said(batch)).toContain("`/tidy-issues`");
+  });
+});
+
 describe("a ticket's own labels", () => {
-  it("say it is in the batch, and no longer ready for an agent or to be triaged, once its PR merged by itself or by the owner", async () => {
+  it("say it is in the batch, and no longer ready for anyone or to be triaged, once its PR merged by itself or by the owner", async () => {
     const w = setUp();
     w.openBatch();
-    w.issues.set(110, ["bug", "ready-for-agent"]).set(111, ["ready-for-agent"]).set(112, ["needs-triage"]).set(113, ["ready-for-agent"]).set(114, ["needs-triage", "merged-into-batch"]);
+    w.issues.set(110, ["bug", "ready-for-agent"]).set(111, ["ready-for-agent"]).set(112, ["needs-triage"]).set(113, ["ready-for-agent"]).set(114, ["needs-triage", "merged-into-batch"]).set(115, ["admin", "ready-for-human"]);
     w.ticket(110);
-    w.mergeNow(w.ticket(111, { body: "Closes #111, closes #112, closes #114", files: [{ path: "src/lib/auth.ts", patch: "+a" }] }));
+    w.mergeNow(w.ticket(111, { body: "Closes #111, closes #112, closes #114, closes #115", files: [{ path: "src/lib/auth.ts", patch: "+a" }] }));
     w.ticket(113, { review: "none" });
     await w.tick();
     await w.tick();
     expect(Object.fromEntries(w.issues)).toEqual({
       110: ["bug", "merged-into-batch"], 111: ["merged-into-batch"], 112: ["merged-into-batch"], 113: ["ready-for-agent"],
-      114: ["merged-into-batch"],
+      114: ["merged-into-batch"], 115: ["admin", "merged-into-batch"],
     });
   });
 
@@ -320,6 +365,15 @@ describe("a ticket's own labels", () => {
     w.mergeNow(w.add({ head: "batch-revert/2026-12-29", base: batch.head, automatic: true, body: `<!-- takes out PR ${out.number} -->` }));
     await w.tick();
     expect(Object.fromEntries(w.issues)).toEqual({ 110: ["bug"], 111: ["merged-into-batch"], 90: [] });
+  });
+
+  it("no longer say it is in the batch once the batch merged and closed the issue", async () => {
+    const w = setUp();
+    const batch = w.openBatch({ draft: false });
+    w.closedIssues.set(110, ["bug", "merged-into-batch"]).set(111, ["bug"]);
+    w.mergeNow(batch);
+    await w.tick();
+    expect(Object.fromEntries(w.closedIssues)).toEqual({ 110: ["bug"], 111: ["bug"] });
   });
 
   it("are put on the others when one issue's can't be", async () => {

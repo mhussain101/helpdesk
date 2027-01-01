@@ -195,3 +195,16 @@ export const deletedAsSpam = sql<boolean>`coalesce((
   where ${ticketEvent.ticketId} = ${ticket.id} and ${ticketEvent.kind} in ('deleted', 'marked_as_spam')
   order by ${ticketEvent.seq} desc limit 1
 ) = 'marked_as_spam', false)`;
+
+/**
+ * When a ticket's status last moved from one of these groups to another, in a query of tickets: a customer is shown three statuses, not six
+ * (#518). Null when it never has. Whoever did it, or a reply that bounced, counts alike.
+ */
+export function statusMovedAt(groups: Record<TicketStatus, string>): SQL {
+  const groupOf = (status: typeof ticketEvent.fromValue | typeof ticketEvent.toValue) =>
+    sql`case ${status} ${sql.join(Object.entries(groups).map(([one, group]) => sql`when ${one} then ${group}`), sql` `)} end`;
+  return sql`(
+    select max(${ticketEvent.createdAt}) from ${ticketEvent}
+    where ${ticketEvent.ticketId} = ${ticket.id} and ${ticketEvent.field} = 'status' and ${groupOf(ticketEvent.fromValue)} <> ${groupOf(ticketEvent.toValue)}
+  )`;
+}

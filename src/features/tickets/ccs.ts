@@ -114,8 +114,9 @@ export async function copyIn(tx: Pick<WorkspaceDb, "select" | "insert" | "update
     if (!emailInput.safeParse(address).success) continue;
     if (support.has(address) || isSampleCustomer(address) || (await isStaffAddress(tx, address))) continue;
     const known = await customerWithEmail(tx, address);
-    if (known && (known.suspendedAt || known.id === by || known.id === current.customerId || removed.has(known.id))) continue;
     const isCc = known !== null && ccs.has(known.id);
+    // One who was taken off and is a CC again is a CC like any other, so the email may name them (#419).
+    if (known && (known.suspendedAt || known.id === by || known.id === current.customerId || (!isCc && removed.has(known.id)))) continue;
     if (!isCc && ccs.size >= CCS_MAX) {
       if (!named.has(address)) leftOut.push({ address, name: known ? customerName(known) : (name ?? address) });
       continue;

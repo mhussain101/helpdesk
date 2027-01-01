@@ -9,8 +9,9 @@ import { createBotCheck } from "@/features/web-form/bot-check";
 import { requirePublicWorkspace } from "@/features/workspaces/public-workspace";
 import { requestIp } from "@/lib/auth-parts";
 import { createLeakedPasswords } from "@/lib/leaked-passwords";
+import { getCustomerAuth } from "./auth";
 import { signOutCustomerHere, WAITING_COOKIE } from "./current-customer";
-import { emailSignUpLink, SIGN_UP_LINK_MS, signUp, type SignUpErrors, type SignUpInput } from "./customer-logins";
+import { emailSignUpLink, SIGN_UP_LINK_MS, signIn, signUp, type SignUpErrors, type SignUpInput } from "./customer-logins";
 
 /**
  * problem: a refusal that isn't about one field, for the top of the card. checks: how many bot checks this page has used up; each new
@@ -46,6 +47,19 @@ export async function signUpCustomerAction(prev: SignUpState, formData: FormData
     path: "/portal",
   });
   redirect("/portal/check-email");
+}
+
+/** goTo: signed in, and where the page then loads whole. */
+export type SignInState = { email: string; fieldErrors: { email?: string; password?: string }; goTo?: string };
+
+/** "Sign in" on a business's customer pages (#480), which ends on the business's page. */
+export async function signInCustomerAction(_prev: SignInState, formData: FormData): Promise<SignInState> {
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const password = String(formData.get("password") ?? "");
+  if (!email || !password) return { email, fieldErrors: { [email ? "password" : "email"]: "Enter your email and password" } };
+  const { db } = await requirePublicWorkspace();
+  const { ok } = await signIn({ auth: getCustomerAuth(db), headers: await headers() }, { email, password });
+  return ok ? { email, fieldErrors: {}, goTo: "/" } : { email, fieldErrors: { password: "Email or password is wrong" } };
 }
 
 /** "Sign out" in a customer's menu: this browser only, then the business's page. */

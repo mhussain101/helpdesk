@@ -1,17 +1,18 @@
 // Support addresses (#203, EML-01, baseline §1k, §1l) against real Postgres (PGlite, in memory): Acme in the UK and Bolt in the
-// EU, each with its own database, and a mail service that records what it is given.
+// EU, each with its own database, and the test mail service of ChatNow email (#460).
 import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDbs } from "@/db/client";
 import { provenSupportAddress } from "@/db/schema";
-import { customer, forwardingTest, heldMessage, message, settings, supportAddress, ticket } from "@/db/workspace-schema";
+import { customer, emailCount, forwardingTest, heldMessage, message, settings, supportAddress, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { receiveEmail } from "@/features/receiving/receiving";
 import { addCc, removeCc } from "@/features/tickets/ccs";
 import { getTicket } from "@/features/tickets/tickets";
 import { emailsToday } from "@/features/customer-email/customer-email";
-import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
+import type { IncomingEmail, Mail } from "@/lib/mailer";
+import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { testFiles } from "@/test/files";
 import { makeWorkspace, moveTo } from "@/test/workspaces";
@@ -29,15 +30,8 @@ let regionDbs: RegionDbs;
 let workspaces: WorkspaceDirectory;
 let acmeDb: WorkspaceDb;
 let boltDb: WorkspaceDb;
+let chat: TestChatNowMail;
 let mails: Mail[];
-let mailIsDown: boolean;
-const mailer: Mailer = {
-  async send(mail) {
-    if (mailIsDown) throw new Error("down");
-    mails.push(mail);
-    return { id: `service-${mails.length}` };
-  },
-};
 
 beforeAll(async () => {
   ({ main, regionDbs, workspaces } = await testDatabases({ regions: ["eu", "uk"] }));
@@ -50,11 +44,11 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   for (const db of [acmeDb, boltDb]) {
-    await db.execute(sql`truncate support_address, forwarding_test, ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
+    await db.execute(sql`truncate support_address, forwarding_test, ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message, email_count cascade`);
   }
   for (const region of ["eu", "uk"]) await (await regionDbs(region)).delete(provenSupportAddress);
-  mails = [];
-  mailIsDown = false;
+  chat = testChatNowMail(regionDbs);
+  mails = chat.mails;
 });
 
 const as = (role: string, bolt = false) => ({
@@ -66,7 +60,7 @@ const as = (role: string, bolt = false) => ({
 });
 const acme = as("owner");
 const bolt = as("owner", true);
-const deps = () => ({ main, regionDbs, mailer, pause: async () => {} });
+const deps = () => ({ main, regionDbs, chatNow: chat.chatNow });
 
 const add = (address: string, asking = acme, now = noon) => addSupportAddress(deps(), asking, address, now);
 const list = async (asking = acme, now = noon) => (await supportAddresses(asking, now))!;
@@ -310,14 +304,27 @@ describe("the test email", () => {
 
   it("says so when the mail service won't take it, and the address stays as it was", async () => {
     await add("support@acme.com");
-    mailIsDown = true;
+    chat.failNext(Infinity);
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await test("support@acme.com")).toEqual({ ok: false, error: "We couldn't send the test email. Try again in a moment." });
     expect(JSON.stringify(error.mock.calls)).not.toContain("support@acme.com");
     error.mockRestore();
     expect(await statuses()).toEqual(["untested"]);
-    mailIsDown = false;
+    // Tried three times under one key, and its row stays, so it counts towards the day's. Nothing was sent to count.
+    expect(chat.tries.map(({ idempotencyKey }) => idempotencyKey)).toEqual(Array(3).fill(expect.stringMatching(/^forwarding-test\/[0-9a-f]{16}$/)));
+    expect(new Set(chat.tries.map(({ idempotencyKey }) => idempotencyKey)).size).toBe(1);
+    expect(await acmeDb.$count(forwardingTest)).toBe(1);
+    expect(await acmeDb.$count(emailCount)).toBe(0);
+    chat.failNext(0);
     expect(await test("support@acme.com")).toEqual({ ok: true });
+  });
+
+  it("carries no \"automatic\" mark, so that it is forwarded, and counts as a forwarding test", async () => {
+    await add("support@acme.com");
+    await test("support@acme.com");
+    expect(mails).toHaveLength(1);
+    expect(mails[0].headers).toBeUndefined();
+    expect(await acmeDb.select().from(emailCount)).toMatchObject([{ kind: "forwarding_test", emails: 1 }]);
   });
 
   it("is forgotten after 30 days, and its address's status stays", async () => {

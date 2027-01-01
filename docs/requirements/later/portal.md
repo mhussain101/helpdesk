@@ -9,11 +9,12 @@ from and what it replaced: `docs/requirements/archive/`.
 - **Getting a login**: "Sign up" on the customer sign-in page asks for first name, surname, email and password, then
   sends a link that works for 24 hours, as for staff. Anyone may sign up, unless the business chose otherwise ("The
   Customer portal settings", below); a customer record is made on confirming if none exists, and someone who already
-  wrote in then sees their earlier requests. The name they type fills an empty customer name and never replaces a saved
-  one, as on the web form; they change it in Profile. "Check your email" has "Send the email again" and no "Change email
+  wrote in then sees their earlier requests. "Check your email" has "Send the email again" and no "Change email
   address": they sign up again. Every receipt and reply email carries a "View your request" link, which leads to sign-in
   or sign-up with the email filled in. Forgot password as for staff (60-minute link). Unfinished sign-ups are deleted
-  after 7 days. Nothing ever reveals whether an email has a login. [§1k; owner, 1 Jan 2027, #168]
+  after 7 days. Nothing ever reveals whether an email has a login. [§1k; owner, 1 Jan 2027, #168] The name they type
+  fills an empty customer name and never replaces a saved one, as on the web form; they change it in Profile. [#168,
+  decision 138]
 - **An unfinished sign-up** stands alone, as a staff one does: two for one address each keep their own password and
   link, and the first one confirmed ends the others. Signing in with its email and password leads to "Check your email",
   in any browser, as for staff (`sign-in.md`, "Signing in"): wrong passwords there count for the IP address only, and it
@@ -73,10 +74,11 @@ from and what it replaced: `docs/requirements/archive/`.
 - **The phone number in Profile** is optional, with the country menu used everywhere (`customers.md`). It is the number
   on their customer record, whoever saved it: they see it, change it or remove it. [owner, 1 Jan 2027, #168]
 - **A customer's recent sign-ins**: the staff page's rules (`sign-in.md`, "Your recent sign-ins"). Their own last 10
-  events, newest first, each with its time in their time zone, IP address and browser: "Signed in", "Wrong password",
-  "Sign-in refused: login locked", "Signed out", "Signed out after 30 days idle", "Signed out: password changed",
-  "Signed out: password reset", "Signed out by Acme Support". Only the customer sees them; staff don't until the audit
-  log (Release 10). Rows are kept until Release 10 sets how long, and go when the login ends. [owner, 1 Jan 2027, #168]
+  events, newest first, each with its time in their time zone, IP address and browser. Only the customer sees them; staff
+  don't until the audit log (Release 10). Rows are kept until Release 10 sets how long, and go when the login ends.
+  [owner, 1 Jan 2027, #168] The events are in the staff list's words, with "login" for "account": "Signed in", "Wrong
+  password", "Sign-in refused: login locked", "Signed out", "Signed out after 30 days idle", "Signed out: password
+  changed", "Signed out: password reset", "Signed out by Acme Support". [#168, decision 139]
   A wrong current password in Profile writes "Wrong password". The browser is named as on the staff list ("Safari on
   iOS"). [#500, decision 175]
 - **What staff see**: the customer page gets one line, whether the customer has a login and since when. "Verify now" and
@@ -177,13 +179,14 @@ from and what it replaced: `docs/requirements/archive/`.
     again when it is switched back on. Upload links keep working; "Files sent" then offers no sign-in. Switching it
     off signs every customer out: they sign in again once it is back on. [owner, 1 Jan 2027, #498] Their recent
     sign-ins then show "Signed out by Acme Support", and staff aren't offered "Send password reset" meanwhile. [#498]
-  - "Who can sign up": "Anyone" (the default) or "Only people who have written to us", meaning an address that is
-    already a customer's, however it came to be one. With the second, anyone else sees the same "Check your email" and
-    is sent nothing. Their sign-up is kept like any unfinished one, as a suspended customer's is, so that every page
-    answers as it does for a customer and nothing tells whether an address is one of the business's customers. The
-    choice is checked each time an email would go, so someone who has since become a customer is sent the link, and
-    again when a sign-up link is opened: one sent before the choice was made makes no login for a stranger. [owner, 1
-    Jan 2027, #498] They see the page of a link that is too old. [#498]
+  - "Who can sign up": "Anyone" (the default) or "Only people who have written to us". With the second, anyone else sees
+    the same "Check your email" and is sent nothing. Their sign-up is kept like any unfinished one, as a suspended
+    customer's is, so that every page answers as it does for a customer and nothing tells whether an address is one of
+    the business's customers. The choice is checked each time an email would go, so someone who has since become a
+    customer is sent the link, and again when a sign-up link is opened: one sent before the choice was made makes no
+    login for a stranger. [owner, 1 Jan 2027, #498] They see the page of a link that is too old. [#498] "Written to us"
+    means an address that is already a customer's, however it came to be one, also one a staff member typed in: their
+    tickets are in My requests too. [#168, decision 140]
 - **Separate sign-in pages** for customers and for agents, as Zendesk has; the customer page links to the other with
   "Agent? Sign in here". The same email can be an agent's login and a customer's. [§1g]
 - **Customer logins**: the same password rule as agents, no two-factor, signed out after 30 days idle. [§1g]
@@ -200,7 +203,8 @@ from and what it replaced: `docs/requirements/archive/`.
 
 Approved by the owner on 1 Jan 2027 (#168), as drawn on https://claude.ai/artifact/XFoVuSSAx3nm223bEb9C44. "Acme
 Support" stands for the business's sender name and "Acme" for its workspace name. Where they go: `docs/DESIGN.md`,
-"Release 3c screens".
+"Release 3c screens". A decision tag here is about the one thing its row of `docs/decisions.md` decides, not the rest
+of the wording before it, and that thing is the owner's only if the row says so.
 
 ### Customer logins
 
@@ -221,7 +225,7 @@ Support" stands for the business's sender name and "Acme" for its workspace name
   hour."
 - **The sign-up link**: in the browser that signed up, they are signed in and on the business's page, or on the request
   they came for. In another browser, or opened again after it made the login: the sign-in page with "Email address
-  verified" and the email filled in (#458, decision 152). Too old or replaced, or a stranger's once only customers can
+  verified" and the email filled in [#458, decision 152]. Too old or replaced, or a stranger's once only customers can
   sign up: the page "This link no longer works", "Sign up again to get a new link." and the button "Sign up".
 - **Forgot password**: "Enter your email and we'll send you a link to choose a new password."; "Email"; the button "Send
   link"; "Back to sign in". Afterwards, whoever the email belongs to: "If a login exists for that email, we've sent a
@@ -252,7 +256,7 @@ Support" stands for the business's sender name and "Acme" for its workspace name
   this page."; "Add" and "Cancel". Errors: "Enter an email address", "Enter a valid email address", "sam@example.com is
   already copied in", "That's your own address", "A request can have at most 10 people copied in", and "That address
   can't be copied in" for a staff member's address, the business's own, a suspended customer's, the sample
-  customer's and one a staff member took off that request (#500), without saying which.
+  customer's and one a staff member took off that request (#500), without saying which. [#168, decision 142]
 - **New request**: "From" with their name and email; "CC (optional)" with the help "They get Acme Support's replies by
   email. Separate addresses with commas."; "Subject"; "Message"; "Files (optional)" with "Choose files" and the help "Up
   to 10 files, 50 MB each. Photos, videos, PDFs and documents."; the bot check, with "Tick the box to show you're not a
@@ -262,7 +266,7 @@ Support" stands for the business's sender name and "Acme" for its workspace name
 - **Errors on a reply and a new request**: "Enter a reply", "Enter a subject", "Use 250 characters or fewer", "Enter a
   message", "Keep it under 20,000 characters", "unboxing.mov wasn't attached: it's over 50 MB.", "order.zip wasn't
   attached: that type of file isn't allowed.", "You can attach at most 10 files to one message.", "lid-photo.jpg
-  couldn't be uploaded. Try again.", and with storage full "Files can't be attached right now." (#500)
+  couldn't be uploaded. Try again.", and with storage full "Files can't be attached right now." [#500, decision 173]
 - **We can't find that request**: "It may have been sent from another email address. Requests you were only copied in on
   aren't shown here: you'll still get the replies by email." and the button "My requests".
 - **Profile**: "Your details" with "Name", "Email" and its help "To change your email address, write to Acme Support.",
@@ -273,7 +277,7 @@ Support" stands for the business's sender name and "Acme" for its workspace name
   password", "Use at least 10 characters", and after the fifth wrong current password in a row "Too many wrong
   passwords. This login is locked for 15 minutes." (#500)
 - **Your recent sign-ins**: the back link "Profile"; the line "The last 10, newest first. Times are in your timezone.";
-  each row the event, then its time, then "203.0.113.24 · Safari on iOS".
+  each row the event, then its time, then "203.0.113.24 · Safari on iOS". [#500, decision 175]
 
 ### The upload link
 
@@ -288,17 +292,17 @@ Support" stands for the business's sender name and "Acme" for its workspace name
   sent: that type of file isn't allowed", "We couldn't upload your files. Try again."
 - **Afterwards**: "Files sent", "Thanks. Acme Support has your 2 files and will reply by email." and the button "Sign in
   to see your requests" (left out while the portal is off). A signed-in customer lands on My requests with "Files sent.
-  Acme Support has your 2 files." One file: "has your file".
+  Acme Support has your 2 files." One file: "has your file". [#498, decision 186]
 - **A link that no longer works**: "This link no longer works", "Your files were sent already, or the link has expired.
-  To send more, reply to Acme Support's email." and the button "Contact us". **Storage full**: "Files can't be sent
-  right now", "Reply to Acme Support's email to let them know."
+  To send more, reply to Acme Support's email." and the button "Contact us". [#168, decision 144] **Storage full**:
+  "Files can't be sent right now", "Reply to Acme Support's email to let them know."
 
 ### What staff see
 
 - **History lines**: "Solved by customer" when they press Mark as solved (the rule above); a portal reply writes the
   line an email reply writes, "Tom Baker replied, so status changed from Pending to Open" (`email.md`); "Priya Shah sent
   an upload link"; "Tom Baker sent 2 files by the upload link" ("1 file"); a CC added in the portal reads as one copied
-  in by email, "Tom Baker copied in Ana Diaz".
+  in by email, "Tom Baker copied in Ana Diaz". [#168, decisions 143, 146]
 - **The customer's page**: "Login" with "Has a login since 26 Dec 2026" or "No login"; the buttons "Send password
   reset", "Sign out everywhere" and "End login". The ticket's customer panel shows the line without the buttons.
   Afterwards: "Password reset sent to tom@example.com"; "Tom Baker is signed out everywhere"; "Tom Baker's login has

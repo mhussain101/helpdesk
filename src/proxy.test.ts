@@ -32,6 +32,35 @@ describe("a request with the session cookie", () => {
   });
 });
 
+describe("a request with a customer's session cookie", () => {
+  it("gets it back unchanged, for 30 days from now, and the staff cookie still for 12 hours", async () => {
+    const response = await proxy(request(`portal.session_token=${signed}; better-auth.session_token=${signed}`, "http://acme.localhost:3000/"));
+    const cookies = response.headers.getSetCookie();
+    const header = cookies.find((c) => c.startsWith("portal.session_token="));
+    expect(header).toContain(`portal.session_token=${signed};`);
+    expect(header).toContain("Max-Age=2592000");
+    expect(header).toContain("Path=/");
+    expect(header).toMatch(/HttpOnly/i);
+    expect(header).toMatch(/SameSite=Lax/i);
+    expect(header).not.toMatch(/Secure/i);
+    expect(cookies.find((c) => c.startsWith("better-auth.session_token="))).toContain("Max-Age=43200");
+  });
+
+  it("keeps the Secure cookie Secure on https", async () => {
+    const response = await proxy(request(`__Secure-portal.session_token=${signed}`, "https://acme.chatnow.help/contact"));
+    const header = response.headers.getSetCookie().find((c) => c.startsWith("__Secure-portal.session_token="));
+    expect(header).toContain("Max-Age=2592000");
+    expect(header).toMatch(/; Secure/i);
+  });
+
+  it("sets none on a POST, nor on the sign-up link, which sets a new one itself", async () => {
+    const cookie = `portal.session_token=${signed}`;
+    const post = new NextRequest("http://acme.localhost:3000/", { method: "POST", headers: { cookie } });
+    expect((await proxy(post)).headers.getSetCookie()).toEqual([]);
+    expect((await proxy(request(cookie, "http://acme.localhost:3000/portal/confirm?token=x"))).headers.getSetCookie()).toEqual([]);
+  });
+});
+
 describe("a server action (a POST) with the session cookie", () => {
   it("sets no cookie, so signing out or in again isn't undone by the old one", async () => {
     const post = new NextRequest("http://localhost:3000/inbox", {

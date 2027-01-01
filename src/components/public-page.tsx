@@ -4,6 +4,7 @@ import { signOutCustomerAction } from "@/features/customer-logins/actions";
 import { customerHere } from "@/features/customer-logins/current-customer";
 import { addressDomain, deployment } from "@/features/tenancy/site";
 import { CustomerMenu } from "./customer-menu";
+import { backIcon, Icon } from "./icon";
 import { ButtonLink, linkClass, PageTitle } from "./ui";
 
 /** ChatNow's own site. A preview's root address is the remembered workspace's page, so there it is the live one. */
@@ -17,6 +18,7 @@ function chatNowUrl(): string {
  * the centred page title, the page's content, then "Powered by ChatNow".
  * business: its name in the top bar, a link to its page; left out on that page itself, where the name is the title.
  * line: a line of text under the title. login: a customer's sign-up and the like, with nothing on the right of the top bar.
+ * back: the page that this one is under, a link above the title. longTitle: PageTitle's long.
  * centred: the title and content sit in the middle of the space between the bar and the footer.
  */
 export function PublicPage({
@@ -24,6 +26,8 @@ export function PublicPage({
   business,
   line,
   login = false,
+  back,
+  longTitle = false,
   centred = false,
   children,
 }: {
@@ -31,6 +35,8 @@ export function PublicPage({
   business?: string;
   line?: string;
   login?: boolean;
+  back?: { href: string; label: string };
+  longTitle?: boolean;
   centred?: boolean;
   children: ReactNode;
 }) {
@@ -48,7 +54,15 @@ export function PublicPage({
         {!login && <SignInOrMenu />}
       </header>
       <main className={`flex flex-1 flex-col items-center px-4 py-8 ${centred ? "justify-center text-center" : "md:py-14"}`}>
-        <PageTitle className="max-w-full text-center [overflow-wrap:anywhere]">{title}</PageTitle>
+        {back && (
+          <p className="mb-4 w-full max-w-115 text-sm">
+            <Link href={back.href} className={`inline-flex min-h-11 items-center gap-1 ${linkClass}`}>
+              <Icon path={backIcon} className="size-4.5" />
+              {back.label}
+            </Link>
+          </p>
+        )}
+        <PageTitle long={longTitle} className="max-w-full text-center [overflow-wrap:anywhere]">{title}</PageTitle>
         {line && <p className="mt-3 max-w-85 text-center text-muted [overflow-wrap:anywhere]">{line}</p>}
         {children}
       </main>
@@ -65,7 +79,7 @@ export function PublicPage({
 /** On the right of the top bar (#479, DESIGN "The portal"): "Sign in", or a signed-in customer's menu. */
 async function SignInOrMenu() {
   const customer = await customerHere();
-  if (customer) return <CustomerMenu {...customer} signOut={signOutCustomerAction} />;
+  if (customer) return <CustomerMenu name={customer.name} initials={customer.initials} email={customer.email} signOut={signOutCustomerAction} />;
   return (
     <ButtonLink href="/sign-in" look="outline" size="app" className="ml-auto shrink-0">
       Sign in

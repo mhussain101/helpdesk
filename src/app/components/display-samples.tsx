@@ -26,8 +26,9 @@ import {
 import { ListMenu } from "@/components/list-menu";
 import { Logo } from "@/components/logo";
 import { ReadOnlyValue } from "@/components/read-only-value";
-import { CcTag, PriorityMark, StatusBadge } from "@/components/ticket-marks";
+import { CcTag, PriorityMark, RequestStatusBadge, StatusBadge } from "@/components/ticket-marks";
 import { Button, Card, Notice, PageBanner, Pill } from "@/components/ui";
+import { REQUEST_STATUS_LABELS } from "@/features/portal/request-status";
 import { PRIORITY_LABELS, STATUS_LABELS } from "@/features/tickets/labels";
 import { ComponentSamples, Sample, SampleSection } from "./samples";
 
@@ -57,6 +58,15 @@ export function BadgeSamples() {
           <Sample key={status} caption={STATUS_LABELS[status]}>
             <div>
               <StatusBadge status={status} />
+            </div>
+          </Sample>
+        ))}
+      </ComponentSamples>
+      <ComponentSamples name="RequestStatusBadge">
+        {(["open", "awaiting_reply", "solved"] as const).map((status) => (
+          <Sample key={status} caption={REQUEST_STATUS_LABELS[status]}>
+            <div>
+              <RequestStatusBadge status={status} />
             </div>
           </Sample>
         ))}

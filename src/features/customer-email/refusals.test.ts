@@ -7,7 +7,7 @@ import type { WorkspaceDb } from "@/db/workspaces";
 import { emailsAre, emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { testDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
-import { lateConfirmEmails, recordAgain, recordConfirm, recordDetails, recordReceipt, send, type CustomerEmail } from "./customer-email";
+import { emailsToday, lateConfirmEmails, recordAgain, recordConfirm, recordDetails, recordLoginConfirm, recordReceipt, send, type CustomerEmail } from "./customer-email";
 
 const now = new Date("2026-12-24T09:00:00Z");
 const nextDay = new Date("2026-12-25T09:00:00Z");
@@ -43,6 +43,7 @@ const KINDS: [string, (about: Known, to: string) => Promise<CustomerEmail>][] = 
   ["receipt", ({ ticketId }, to) => recordReceipt(acme, ticketId, to, now)],
   ["confirm", ({ heldId }) => recordConfirm(acme, heldId, now)],
   ["details", ({ customerId }) => recordDetails(acme, { customerId, tokenHash: "hash" }, now)],
+  ["login_confirm", (_, to) => recordLoginConfirm(acme, to, now)],
 ];
 
 describe.each(KINDS)("a %s email", (kind, record) => {
@@ -64,7 +65,26 @@ describe.each(KINDS)("a %s email", (kind, record) => {
     const about = await known("tom@example.com");
     await emailsIn(acme, "sent", 100, { repliesOn: about.ticketId }, now);
     await emailsIn(acme, "sent", 200, { kind: "confirm" }, now);
+    await emailsIn(acme, "sent", 200, { kind: "login_confirm" }, now);
     expect(await record(about, "tom@example.com")).toEqual({ kind, refused: "limit" });
+  });
+});
+
+describe("the emails about customers' logins and the automatic ones", () => {
+  it("have 200 a day each: those about logins used up leave receipts, confirm emails and the 100 by staff going", async () => {
+    const { customerId, ticketId, heldId } = await known("tom@example.com");
+    await emailsIn(acme, "sent", 200, { kind: "login_confirm" }, now);
+    expect(await recordReceipt(acme, ticketId, "tom@example.com", now)).toMatchObject({ attempt: 1 });
+    expect(await recordConfirm(acme, heldId, now)).toMatchObject({ attempt: 1 });
+    expect(await emailsToday(acme, now)).toEqual({ used: 0, limit: 100 });
+    expect(await recordDetails(acme, { customerId, tokenHash: "hash" }, now)).toMatchObject({ attempt: 1 });
+  });
+
+  it("and the automatic ones and the 100 by staff used up leave those about logins going", async () => {
+    const { ticketId } = await known("tom@example.com");
+    await emailsIn(acme, "sent", 200, { kind: "confirm" }, now);
+    await emailsIn(acme, "sent", 100, { repliesOn: ticketId }, now);
+    expect(await recordLoginConfirm(acme, "tom@example.com", now)).toMatchObject({ attempt: 1 });
   });
 });
 

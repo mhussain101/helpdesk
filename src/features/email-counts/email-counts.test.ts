@@ -171,7 +171,7 @@ describe("sent to staff", () => {
     expect(by.mails.at(-1)!.subject).toBe("Your account was locked");
     expect(await counts(owner.db)).toEqual({ account: 2 });
 
-    await sendSubdomainChanged({ db: acme, regionDbs, mailer: by.mailer }, { workspaceId: "w-acme", workspaceName: "Acme", region: "uk", from: "old", to: "acme", by: "Priya Shah" });
+    await sendSubdomainChanged({ db: acme, chatNow: newsBy().chatNow }, { workspaceId: "w-acme", workspaceName: "Acme", region: "uk", from: "old", to: "acme", by: "Priya Shah" });
     expect(await counts()).toEqual({ account: 2 });
     expect(await counts(bolt)).toEqual({});
   });
@@ -213,7 +213,7 @@ describe("received", () => {
     await receive(google);
     expect(await counts()).toEqual({ received: 1 });
 
-    expect(await sendForwardingTest({ ...by, regionDbs }, asking, id)).toEqual({ ok: true });
+    expect(await sendForwardingTest({ regionDbs, chatNow: newsBy().chatNow }, asking, id)).toEqual({ ok: true });
     expect(await counts()).toEqual({ forwarding_test: 1, received: 1 });
     const { subject, text, html } = by.mails[0];
     await Promise.all([receive({ subject, text, html }), receive({ subject, text, html })]);
@@ -254,7 +254,7 @@ describe("an email to staff that bounced", () => {
     const asking = { staff: { role: "owner" }, workspace, db: acme };
     await addSupportAddress({ main, regionDbs }, asking, "support@acme.com");
     const [{ id }] = await acme.select().from(supportAddress);
-    await sendForwardingTest({ ...by, regionDbs }, asking, id);
+    await sendForwardingTest({ regionDbs, chatNow: newsBy().chatNow }, asking, id);
     expect([await bounced("service-1"), await bounced("service-2")]).toEqual([true, true]);
     expect(await counts()).toEqual({ account: 1, forwarding_test: 1, bounced: 2 });
   });

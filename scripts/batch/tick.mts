@@ -4,6 +4,7 @@
 // didn't say.
 import type { Git } from "./git.mts";
 import type { GitHub, Pull, Run } from "./github.mts";
+import { faultsOf, MERGED } from "./issues.mts";
 import { riskOf, type Risk } from "./risk.mts";
 import {
   AGAIN, batchBody, behind, CHANGE_A_DECISION, closesBecause, type Decision, decisionList, failuresIn, firstBody, FIX, mayMerge, type Merged, newDecisions,
@@ -25,9 +26,8 @@ export type Context = {
 const LABELS: Record<Risk, string> = { high: "risk: high", low: "risk: low" };
 /** On a closed batch: the owner looks for it to know which batch to merge. */
 const CLOSED = "batch-closed";
-/** On a ticket's issue: still to be triaged or built, and then merged into the open batch. */
-const WAITING = ["needs-triage", "ready-for-agent"];
-const MERGED = "merged-into-batch";
+/** On a ticket's issue until it is merged into the open batch: still to be triaged, built or decided. */
+const WAITING = ["needs-triage", "ready-for-agent", "ready-for-human"];
 /** On the issue about a batch's repeated mistakes, with "ready-for-human". */
 const ADMIN = "admin";
 /** The workflow in which Claude looks for a mistake made in more than one of a batch's PRs. */
@@ -262,16 +262,30 @@ async function fillIn({ github, log }: Context, batch: Pull, { tickets, takenOut
   else if (now !== body.replace(/\r\n/g, "\n")) await github.edit(batch.number, { body: now });
 }
 
-/** Marks the issues of the batch's tickets as merged into it, and takes the mark off any other, such as a ticket taken out. */
+/**
+ * Marks the issues of the batch's tickets as merged into it, and takes the mark off any other, such as a ticket taken out,
+ * or one that its batch's merge into main has closed.
+ */
 async function labelIssues({ github, log }: Context, { tickets }: InBatch): Promise<void> {
   const merged = new Set(tickets.flatMap((t) => ticketsOf(t.merged)));
-  for (const { number, labels } of await github.openIssues()) {
+  const [open, closed] = await Promise.all([github.openIssues(), github.closedIssues(MERGED)]);
+  for (const { number, labels } of [...open, ...closed]) {
     const add = merged.has(number) ? [MERGED] : [];
     const remove = merged.has(number) ? WAITING : [MERGED];
     await github
       .setLabels(number, add.filter((label) => !labels.includes(label)), remove.filter((label) => labels.includes(label)))
       .catch((error) => log(`Couldn't label issue ${number}: ${error}`));
   }
+}
+
+/** Asks for the issues to be put in order once the batch is merged (.claude/skills/tidy-issues). Only numbers: anyone can open an issue. */
+async function toTidy({ github, log }: Context): Promise<string> {
+  const ask = "**Once it is merged**, tidy the issues: paste `/tidy-issues` into a new session.";
+  // Not worth keeping from the owner that the batch can be merged.
+  const open = await github.openIssues().catch((error) => (log(`Couldn't check the issues: ${error}`), []));
+  const wrong = open.filter((issue) => faultsOf(issue).length > 0).map(({ number }) => `#${number}`);
+  if (wrong.length === 0) return ask;
+  return `${ask} There is something to put right in ${[wrong.slice(0, -1).join(", "), wrong.at(-1)].filter(Boolean).join(" and ")}.`;
 }
 
 /** A closed batch: starts its full suite, says when it passed, and mends it when it failed. */
@@ -287,10 +301,11 @@ async function runSuite(context: Context, batch: Pull, inBatch: InBatch, decisio
     const things = whatToLookAt(inBatch.tickets.map((t) => t.merged));
     const lines = [
       "The full suite passed, so this batch can be merged.",
-      things ? `**Look at these first, on this PR's preview:**\n\n${things}` : "No ticket names anything to look at.",
+      things ? `**Look at these on https://chatnow.help once the batch is live** (a batch has no preview):\n\n${things}` : "No ticket names anything to look at.",
       decisions.length > 0 ? `**Decisions.** ${CHANGE_A_DECISION}\n\n${decisionList(decisions)}` : "There are no decisions to read.",
       `\`\`\`bash\ngh pr merge ${batch.number} --repo ${context.repo} --merge\n\`\`\``,
     ];
+    lines.push(await toTidy(context));
     if (!context.autoMerge) lines.push("Automatic merging is off. If you agree with the risk of every ticket above, turn it on for the next batch: `gh variable set AUTO_MERGE --body on`");
     return tellOwner(context, batch, `passed-${batch.sha}`, lines.join("\n\n"));
   }

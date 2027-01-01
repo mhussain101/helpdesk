@@ -1,10 +1,52 @@
 # Roadmap: releases a real team could use
 
 Source for every rule: the area files listed in [`docs/requirements/baseline.md`](requirements/baseline.md), which also says where each § cited below went.
-Each release is a GitHub milestone. Each bullet is roughly one ticket: one PR, one preview link, at most a day.
+Each release from 3 to Go-live is a GitHub milestone, due on its date in [The dates](#the-dates). Each bullet is roughly one ticket: one PR, one preview link, at most a day.
 Before each release: `/grill-with-docs` → `/to-spec` → `/to-tickets`. The bullets below are a starting point for that grilling, not a fixed spec.
 
 The old MVP was about 90 stories across 11 epics. That's months of work. The order below gets something **usable by a 3-person email support team** first (Releases 0–3), then adds what makes it better than the alternatives. Selling starts at version 1, once everything is in, webhooks included (baseline §1c).
+
+---
+
+## The dates
+
+Predicted on 1 Jan 2027 from the pace of merged tickets. Each is an even chance: as likely to be early as late. The weeks in the
+headings below are the original plan, counted from 19 Dec 2026. Nothing else waits on these dates. Releases 11b and 12
+come after go-live and have none yet.
+
+| Release | Original plan | Predicted | Tickets left |
+| --- | --- | --- | --- |
+| 1 | 25 Dec | Done 20 Dec | 0 |
+| 1b | Not in it | Done 21 Dec | 0 |
+| 2 | 1 Jan | Done 24 Dec | 0 |
+| 3 | 15 Jan | **6 Jan** | 35 |
+| 4 | 22 Jan | **11 Jan** | about 34 |
+| 5 | 29 Jan | **16 Jan** | about 36 |
+| 6 | 19 Feb | **24 Jan** | about 50 |
+| 7 | No date | **28 Jan** | about 32 |
+| 8 | No date | **3 Feb** | about 38 |
+| 9 | No date | **5 Feb** | about 18 |
+| 9b | No date | **7 Feb** | about 12 |
+| 10 | No date | **9 Feb** | about 18 |
+| 11 | No date | **13 Feb** | about 22 |
+| Go-live | No date | **16 Feb** | about 24 |
+
+**How they are predicted**
+
+1. **Pace:** count the merged PRs that built a release's ticket, for every full day since 20 Dec. Bugs, tests and admin don't count
+   as pace, but the days they took do: 102 tickets in 13 days, or 7.8 a day (9 on 20 Dec, 9.6 a day on 21–29 Dec, 2.3 a day on 30 Dec–1 Jan).
+2. **Work left:** the open tickets of a release that has them. For one that doesn't, an estimate from its bullets and
+   `requirements/later/`. Every "about" is a guess until `/to-tickets` has run.
+3. **Dates:** replay those 13 days at random, 20,000 times, until the work is done, with each "about" anywhere from 20% fewer tickets to
+   45% more, and Release 3 up to 20% more. The middle result is the date.
+4. **Check the order:** "Blocked by", at most three sessions at once, and one ticket at a time that changes the database.
+   Release 3's 35 tickets need 14 to 17 rounds.
+
+If every later release has 45% more tickets than estimated, go-live is about 28 Feb; with 20% fewer, about 4 Feb. Waits
+outside the code, such as legal pages and a payment provider's checks, aren't counted.
+
+**Predict again** when a release is finished or its tickets are written: update this table and the milestones' due dates, and say which
+dates moved and why.
 
 ---
 
@@ -140,13 +182,13 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 **AWS setup**
 *Planned with the owner in #249 on 28 Dec: ADR-0014 and `docs/agents/aws.md`. Beside 3b, in any order the blockers allow. The rest is under Go-live.*
 
-- [ ] #283 Email and files in London and Frankfurt come from one template, with descriptions and tags (ADR-0014). *Owner: say yes to AWS's list of changes.*
-- [ ] #284 The app's access to Amazon, and a look-only role for Claude, come from a template (ADR-0014). *After #283.* *Owner: say yes to AWS's list of changes, and add the role to the CLI profile.*
+- [x] #283 Email and files in London and Frankfurt come from one template, with descriptions and tags (ADR-0014). *Owner: say yes to AWS's list of changes.*
+- [x] #284 The app's access to Amazon, and a look-only role for Claude, come from a template (ADR-0014). *After #283.* *Owner: say yes to AWS's list of changes, and add the role to the CLI profile.*
 - [x] #285 Amazon's account settings: email only from its own region, the lower price, and the locks (`email.md`, ADR-0014). *Owner: say yes before they are changed.*
-- [ ] #286 AWS cost alerts: a $10 monthly budget, and tags in cost reports (ADR-0014). *After #283.* *Owner: say yes to AWS's list of changes, and confirm the alerts' email address.*
+- [x] #286 AWS cost alerts: a $10 monthly budget, and tags in cost reports (ADR-0014). *After #283.* *Owner: say yes to AWS's list of changes, and confirm the alerts' email address.*
 - [x] #304 Everything about emailing customers is in one place in the code; nothing changes for a user (EML-03). *Before #206 and #207, which change what it holds.*
 - [x] #287 Count each workspace's emails, day by day (EML-01, EML-03, `email.md`).
-- [ ] #292 A script shows each workspace's emails and files together (`email.md`, `files.md`). *After #287, #201.*
+- [x] #292 A script shows each workspace's emails and files together (`email.md`, `files.md`). *After #287, #201.*
 - [x] #306 Who has which subdomain is in one place in the code; nothing changes for a user. *Before Release 4's "Delete workspace", which adds to it.*
 
 **3c: Customer portal**
@@ -226,7 +268,7 @@ In that order unless customer conversations say otherwise. Release 11 also bring
 - [ ] Virus scanner for attachments
 - [ ] Vercel moves from Hobby to Pro (commercial use; jobs that run every minute, so failed emails are retried on a schedule). *(Email moves to Amazon SES at go-live, below.)*
 - [ ] #281 Previews and the live site each have their own AWS setup (ADR-0014). *After #284, and before the live site moves to Amazon.* *Owner: add the DNS records of the previews' mail domains, and say yes before old test files are deleted.*
-- [ ] #282 Keep a record of changes made in AWS, for 1 year (ADR-0014). *After #283.* *Owner: say yes to AWS's list of changes.*
+- [x] #282 Keep a record of changes made in AWS, for 1 year (ADR-0014). *After #283.* *Owner: say yes to AWS's list of changes.*
 - [ ] AWS before the first customer (ADR-0014): raise the $10 budget; decide whether each workspace becomes an Amazon "tenant", so that one sender can be paused alone (about $0.005 a month each, and $0.005 per 1,000 emails); decide whether deleted files can be recovered for a few days; compare the files Amazon stores with our records (`later/releases.md`); go through the account's safety again
 - [ ] The live site moves to Amazon for email (baseline §1l, ADR-0008): set `MAIL_SERVICE=amazon` and `AMAZON_ACCOUNT_ID` for Production, and point the calls of the live site's own AWS setup (#281) at it, in both regions. Before that, check that `chatnow.help` has the configuration set `chatnow` in both regions, so that a bounced sign-up email is told of (#274). Every workspace's address then names its region, and `mail.chatnow.help` stops receiving
 - [ ] Then remove `MAIL_SERVICE` and all of Resend: its adapter, webhook handling and settings in the code, its DNS records and those of `mail.chatnow.help`, its webhook, and its key in Vercel

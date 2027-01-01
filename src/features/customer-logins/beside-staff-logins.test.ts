@@ -84,7 +84,7 @@ describe("one browser signed in as staff and as a customer", () => {
     const before = await staffRows();
     expect(before.sessions).toHaveLength(1);
 
-    expect(await makeCustomerLogin(browser)).toBe("signed-in");
+    expect(await makeCustomerLogin(browser)).toEqual({ outcome: "signed-in" });
     expect([await staffIn(browser), await customerIn(browser)]).toEqual([email, email]);
     await signOut({ auth: browser.at(customers), headers: browser.headers() });
     expect([await staffIn(browser), await customerIn(browser)]).toEqual([email, null]);

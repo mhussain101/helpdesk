@@ -15,6 +15,8 @@ from and what it replaced: `docs/requirements/archive/`.
 - The customer page shows name, email and an optional phone, all editable, then their tickets, newest first: by when
   they were created, Solved ones too. Changing to another customer's email is refused: "Another customer has that
   email". Merging comes later. [§1d]
+- **Login**, under Phone, says "Has a login since 26 Dec 2026", in the workspace's time zone, or "No login", and can't be edited; the
+  ticket's customer panel says the same. A sign-up whose link isn't opened yet is no login. [#168, #482]
 - The customer's page lists all their tickets, and their chats from Release 6 (WS-08). [§3 Slice 2]
 - A Customers list in the navigation, sorted by name. Customers can't be deleted until Release 10. [§1d]
 - A **New customer** button in the Customers list header opens a form: email (required, unique as above), name

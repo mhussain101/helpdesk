@@ -1,6 +1,6 @@
 // How risky a ticket PR is, from the files it changes (docs/adr/0013-risk-levels-and-batches-that-run-themselves.md).
 // High: a mistake is hard to undo or shows data to the wrong person, so the owner tests it on its own preview and merges it.
-// Low: it can merge into the batch by itself, and the owner first sees it on the batch's preview.
+// Low: it can merge into the batch by itself, and the owner first sees it on the live site, as a batch has no preview.
 // .github/workflows/batch.yml runs the batch branch's copy of this file, so a PR can't loosen its own rules.
 // What the files can't show, such as setup that isn't finished, is raised by hand with the label.
 
@@ -13,9 +13,11 @@ export type ChangedFile = { path: string; previousPath?: string; patch?: string;
 export const MAX_FILES = 3000;
 
 const paths: [reason: string, path: RegExp][] = [
-  // The pages too, as they decide things: whose reset link works, who is sent on. Only their forms (*-form.tsx) are low.
+  // The pages too, as they decide things: whose reset link works, who is sent on. Only their forms (*-form.tsx) are low. Of the customer
+  // portal, only the login pages: what its other pages show is decided by "Who can see a request", below (decision 204).
   ["Sign-in", /^src\/features\/(auth|customer-logins|your-details)\/|^src\/lib\/(auth|auth-parts|secret|leaked-passwords|ip-limit)\./],
-  ["Sign-in", /^src\/app\/(api\/auth|sign-in|sign-up|forgot-[a-z]+|reset-password|verify-email|check-email|change-email|recent-sign-ins|portal)\/(?!.*-form\.tsx$)/],
+  ["Sign-in", /^src\/app\/(api\/auth|sign-in|sign-up|forgot-[a-z]+|reset-password|verify-email|check-email|change-email|recent-sign-ins|portal\/(sign-[a-z]+|check-email|confirm|[a-z]+-password))\/(?!.*-form\.tsx$)/],
+  ["Who can see a request", /^src\/features\/portal\/(requests|require-customer)\./],
   ["Workspace separation", /^src\/features\/(workspaces|tenancy)\/|^src\/features\/settings\/change-subdomain\.|^src\/(proxy|lib\/regions|lib\/unique-violation|db\/client|db\/workspaces|db\/workspace-list)\./],
   ["Who can open a file", /^src\/app\/(files|api\/file-store)\/(.*\/)?route\.ts$|^src\/features\/files\/files\.|^src\/lib\/[a-z-]*file-store\./],
   ["Automatic clean-up", /^src\/app\/api\/cron\/|^src\/.*(cleanup|retention)/],

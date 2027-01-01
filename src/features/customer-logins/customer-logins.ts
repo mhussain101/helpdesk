@@ -73,6 +73,19 @@ export async function signUp(
   return { ok: true, signUpId, waiting };
 }
 
+/** Since when this customer has a login, for what staff see of them (#482), or null without one. An unfinished sign-up is none. */
+export async function loginSince(db: WorkspaceDb, customerId: string): Promise<Date | null> {
+  const [found] = await db.select({ since: customerLogin.createdAt }).from(customerLogin).where(eq(customerLogin.customerId, customerId));
+  return found?.since ?? null;
+}
+
+/** "Has a login since 26 Dec 2026", in the workspace's time zone, or "No login" (#482). since: what loginSince() says. */
+export function loginLine(since: Date | null, timezone: string): string {
+  if (!since) return "No login";
+  const date = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, day: "numeric", month: "short", year: "numeric" }).format(since);
+  return `Has a login since ${date}`;
+}
+
 /** Whether this address (in lower case) has a login, or is now that of a customer who has one. */
 async function hasLogin(tx: Pick<WorkspaceDb, "select">, email: string): Promise<boolean> {
   const found = await tx
@@ -86,7 +99,7 @@ async function hasLogin(tx: Pick<WorkspaceDb, "select">, email: string): Promise
 
 /**
  * Emails a sign-up its link, which works from now. Nothing goes to an address that has a login, a suspended customer or the sample
- * customer. Call it once the page has answered, as how long it takes would tell which.
+ * customer, nor past the day's limit (#481). Call it once the page has answered, as how long it takes would tell which.
  */
 export async function emailSignUpLink(by: Sender, signUpId: string): Promise<void> {
   const token = `${signUpId}.${newSecret()}`;
@@ -124,48 +137,71 @@ export async function waitingSignUp(db: WorkspaceDb, waiting: string | undefined
 /** auth: the customers' logins of this workspace. headers: the browser's request. */
 type Visit = { auth: CustomerAuth; headers?: Headers };
 
+export type OpenedLink =
+  /** The browser was waiting for this link, and is now signed in. */
+  | { outcome: "signed-in" }
+  /** The link made the login, now or before, and this browser is not signed in. email: the login's. */
+  | { outcome: "confirmed"; email: string }
+  /** Too old, unknown, or its address got a login by another sign-up. */
+  | { outcome: "gone" };
+
 /**
  * Opening a sign-up's link makes the login, for the customer with that address or a new one, and ends every other sign-up for it.
- * signed-in: the browser was waiting for it (waiting: its cookie), and is now signed in. confirmed: any other browser, which isn't.
- * gone: too old, used, unknown, or its address has a login.
+ * waiting: this browser's cookie. Only the first opening signs in, and only the browser that was waiting for it.
  */
 export async function openSignUpLink(
   { db, auth, headers }: Visit & { db: WorkspaceDb },
   { token, waiting }: { token: string; waiting?: string },
-): Promise<"signed-in" | "confirmed" | "gone"> {
+): Promise<OpenedLink> {
   const made = await makeLogin(db, token, waiting);
-  if (!made) return "gone";
-  if (!made.waitedHere) return "confirmed";
+  if (!made) return { outcome: "gone" };
+  const confirmed = { outcome: "confirmed", email: made.email } as const;
+  if (!made.waitedHere) return confirmed;
   const { ok } = await auth.api.openSession({ body: { userId: made.loginId }, headers });
-  return ok ? "signed-in" : "confirmed";
+  return ok ? { outcome: "signed-in" } : confirmed;
+}
+
+type Made = { loginId: string; email: string; waitedHere: boolean };
+
+/** The login that this link made before, if it isn't too old yet. Never signs in, so waitedHere is false. */
+async function loginMadeBy(db: Pick<WorkspaceDb, "select">, token: string): Promise<Made | null> {
+  const [found] = await db
+    .select({ loginId: customerLogin.id, email: customerLogin.email })
+    .from(customerLogin)
+    .where(and(eq(customerLogin.signUpLinkHash, hashOf(token)), gt(customerLogin.signUpLinkExpiresAt, new Date())));
+  return found ? { ...found, waitedHere: false } : null;
 }
 
 /** All of it or none. waitedHere: whether this browser signed up. */
-async function makeLogin(db: WorkspaceDb, token: string, waiting: string | undefined): Promise<{ loginId: string; waitedHere: boolean } | null> {
+async function makeLogin(db: WorkspaceDb, token: string, waiting: string | undefined): Promise<Made | null> {
   const id = token.split(".")[0];
   if (!isId(id)) return null;
   return db.transaction(async (tx) => {
     const [asked] = await tx.select({ email: customerSignUp.email }).from(customerSignUp).where(eq(customerSignUp.id, id));
-    if (!asked) return null;
+    if (!asked) return loginMadeBy(tx, token);
     // One link of an address at a time: another opened at this moment waits, and then finds its sign-up gone.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`customer-login:${asked.email}`}, 0))`);
     const [found] = await tx
       .select()
       .from(customerSignUp)
       .where(and(eq(customerSignUp.id, id), eq(customerSignUp.linkHash, hashOf(token)), gt(customerSignUp.linkExpiresAt, new Date())));
-    if (!found || (await hasLogin(tx, found.email))) return null;
-    const { email, passwordHash: password } = found;
+    if (!found) return loginMadeBy(tx, token);
+    if (await hasLogin(tx, found.email)) return null;
+    const { email, passwordHash: password, linkHash: signUpLinkHash, linkExpiresAt: signUpLinkExpiresAt } = found;
     const name = `${found.firstName} ${found.surname}`;
     const waitedHere = (await signUpOfBrowser(tx, waiting))?.id === id;
 
     const customerId = await customerFor(tx, email, name);
     await fillName(tx, email, name);
     await rememberAddress(tx, email);
-    const [{ loginId }] = await tx.insert(customerLogin).values({ customerId, name, email, emailVerified: true }).returning({ loginId: customerLogin.id });
+    const [{ loginId }] = await tx
+      .insert(customerLogin)
+      .values({ customerId, name, email, emailVerified: true, signUpLinkHash, signUpLinkExpiresAt })
+      .returning({ loginId: customerLogin.id });
     await tx.insert(customerAccount).values({ accountId: loginId, providerId: "credential", userId: loginId, password });
     // Their waiting browsers go with them.
     await tx.delete(customerSignUp).where(eq(customerSignUp.email, email));
-    return { loginId, waitedHere };
+    return { loginId, email, waitedHere };
   });
 }
 
@@ -185,8 +221,8 @@ export async function signOut({ auth, headers }: Visit): Promise<void> {
   await auth.api.signOut({ headers: headers ?? new Headers() });
 }
 
-/** name: what the customer is called, on their record. initials: of its first and last words. */
-export type SignedInCustomer = { name: string; initials: string; email: string };
+/** id: of the customer, not of their login. name: what they are called, on their record. initials: of its first and last words. */
+export type SignedInCustomer = { id: string; name: string; initials: string; email: string };
 
 function initialsOf(name: string): string {
   const words = name.trim().split(/\s+/);
@@ -198,8 +234,8 @@ function initialsOf(name: string): string {
 export async function signedInCustomer({ db, auth, headers }: Visit & { db: WorkspaceDb }): Promise<SignedInCustomer | null> {
   const session = await auth.api.getSession({ headers: headers ?? new Headers() });
   if (!session) return null;
-  const [found] = await db.select({ name: customer.name, email: customer.email }).from(customer).where(eq(customer.id, session.user.customerId));
+  const [found] = await db.select({ id: customer.id, name: customer.name, email: customer.email }).from(customer).where(eq(customer.id, session.user.customerId));
   if (!found) return null;
   const name = customerName(found);
-  return { name, initials: initialsOf(name), email: found.email };
+  return { id: found.id, name, initials: initialsOf(name), email: found.email };
 }

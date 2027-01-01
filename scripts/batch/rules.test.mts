@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { batchBody, behind, casesIn, closesBecause, failuresIn, firstBody, pointsToLookAt, mayMerge, type Gate, type Merged, newDecisions, nextBatch, readRepeated, readVerdict, ticketsOf, whatToLookAt } from "./rules.mts";
 
@@ -75,6 +77,16 @@ describe("closesBecause", () => {
 it("names the next batch after London's date, and counts within a day", () => {
   expect(nextBatch(new Date("2027-07-01T23:30:00Z"), [])).toEqual({ branch: "batch/2027-07-02", title: "Batch 2027-07-02" });
   expect(nextBatch(new Date("2026-12-29T12:00:00Z"), ["batch/2026-12-29", "batch/2026-12-29-2"])).toEqual({ branch: "batch/2026-12-29-3", title: "Batch 2026-12-29 #3" });
+});
+
+it("gives a batch's branch no Vercel preview, and still deploys main and the tickets' branches", () => {
+  const { git } = JSON.parse(readFileSync(path.join(import.meta.dirname, "../../vercel.json"), "utf8"));
+  const off = Object.keys(git.deploymentEnabled).filter((pattern) => !git.deploymentEnabled[pattern]);
+  const deploys = (branch: string) => !off.some((pattern) => path.matchesGlob(branch, pattern));
+  const now = new Date("2026-12-29T12:00:00Z");
+  expect(deploys(nextBatch(now, []).branch)).toBe(false);
+  expect(deploys(nextBatch(now, ["batch/2026-12-29"]).branch)).toBe(false);
+  for (const branch of ["main", "feat/10", "ticket/518-portal-my-requests", "claude/batch-previews"]) expect(deploys(branch), branch).toBe(true);
 });
 
 it("finds the tickets a PR closes", () => {

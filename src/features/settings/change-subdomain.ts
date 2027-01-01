@@ -2,7 +2,8 @@
 // password. It takes effect at once: everyone is signed out, and the built-in address changes with it. What becomes of
 // the subdomain left behind is in src/db/workspace-list.ts, which also makes the change. As workspace-settings, each function that takes the
 // signed-in staff member answers null to anyone who may not change the workspace.
-import type { MainDb, RegionDbs } from "@/db/client";
+import { randomUUID } from "node:crypto";
+import type { MainDb } from "@/db/client";
 import * as list from "@/db/workspace-list";
 import { user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
@@ -10,13 +11,12 @@ import { staffName } from "@/features/app-frame/staff-name";
 import { confirmPassword, type ConfirmPasswordDeps } from "@/features/auth/confirm-password";
 import { endWorkspaceSessions } from "@/features/auth/sign-in-audit";
 import { checkAddress, TAKEN } from "@/features/auth/workspace-address";
-import { countStaffEmail } from "@/features/email-counts/staff-emails";
+import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { addressDomain, deployment, workspaceOrigin } from "@/features/tenancy/site";
 import { builtInAddress } from "@/features/customer-email/built-in-address";
 import { escapeHtml } from "@/lib/email-body";
 import { may } from "@/features/workspaces/permissions";
 import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
-import type { Mailer } from "@/lib/mailer";
 
 /** Who is asking, and in which workspace: what these functions need of a StaffInWorkspace. */
 type Asking = Pick<StaffInWorkspace, "staff" | "db"> & { workspace: Pick<StaffInWorkspace["workspace"], "id" | "name" | "region" | "timezone"> };
@@ -103,22 +103,16 @@ export async function changeSubdomain(
   return { ok: true, changed: { workspaceId: id, workspaceName: name, region, from: change.from, to, by: staffName(staff) } };
 }
 
-/** Emails every staff member that the subdomain changed. Never throws: one that can't go is logged, and the rest still go. */
-export async function sendSubdomainChanged({ db, regionDbs, mailer }: { db: WorkspaceDb; regionDbs: RegionDbs; mailer: Mailer }, changed: SubdomainChanged): Promise<void> {
+/** Emails every staff member that the subdomain changed, each on their own. Never throws for a mail problem: one that can't go doesn't stop the rest. */
+export async function sendSubdomainChanged({ db, chatNow }: { db: WorkspaceDb; chatNow: ChatNowMail }, changed: SubdomainChanged): Promise<void> {
   const staff = await db.select({ email: user.email }).from(user);
-  const content = changedEmail(changed);
-  const workspace = { id: changed.workspaceId, region: changed.region };
-  const counting: Promise<void>[] = [];
-  for (const { email } of staff) {
-    try {
-      const { id } = await mailer.send({ to: email, region: changed.region, ...content });
-      counting.push(countStaffEmail({ db, regionDbs, workspace }, "account", id));
-    } catch (error) {
-      console.error("Email about a changed subdomain not sent. Workspace:", changed.workspaceId, String(error));
-    }
-  }
-  // After the last one, so that counting holds none up.
-  await Promise.all(counting);
+  const content = {
+    kind: "account" as const,
+    whose: { db, workspace: { id: changed.workspaceId, region: changed.region } },
+    ...changedEmail(changed),
+  };
+  // Nothing names the email, as the subdomain may change back and again, so each key is made for this send.
+  await chatNow.send(staff.map(({ email }) => ({ ...content, to: email, key: `subdomain-changed/${randomUUID()}` })));
 }
 
 function changedEmail({ workspaceName, region, from, to, by }: SubdomainChanged) {

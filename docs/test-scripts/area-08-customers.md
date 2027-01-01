@@ -1,5 +1,5 @@
 # Area 8: Customers
-Release: R2 · Requirements: REQ-801 to REQ-812
+Release: R2 to R3c · Requirements: REQ-801 to REQ-812
 
 The Customers list, "New customer", a customer's page with their details and tickets, the pane "Customer" beside a ticket, and "Change customer".
 The same rows are in the owner's test sheet, in the tab "Run – 08 Customers", with the setup they start from.
@@ -11,7 +11,7 @@ and requests with another workspace's customer or ticket.
 - REQ-801 (TC-801): As a support agent, I want a list of our customers so that I can see who we help.
 - REQ-802 (TC-802, TC-803, TC-804, TC-805, TC-806, TC-807, TC-808, TC-809, TC-810, TC-811, TC-812, TC-813, TC-814, TC-815): As a support agent, I want to add a customer so that I have their details before they write.
 - REQ-803 (TC-816, TC-817): As a support agent, I want the list in order of name, and to keep my place in it, so that I find someone quickly.
-- REQ-804 (TC-818, TC-819, TC-820, TC-821, TC-822, TC-823, TC-824, TC-825, TC-865): As a support agent, I want to see and correct a customer's details so that they stay right.
+- REQ-804 (TC-818, TC-819, TC-820, TC-821, TC-822, TC-823, TC-824, TC-825, TC-865, TC-866): As a support agent, I want to see and correct a customer's details so that they stay right.
 - REQ-805 (TC-826, TC-827, TC-828, TC-829): As a support agent, I want to use a customer's email address elsewhere so that I don't have to type it over.
 - REQ-806 (TC-830, TC-831, TC-832, TC-833, TC-834): As a support agent, I want to see all of a customer's tickets in one place so that I know their history.
 - REQ-807 (TC-835, TC-836, TC-837, TC-838, TC-863): As a support agent, I want to see who is asking while I answer so that I don't have to look them up.
@@ -296,7 +296,7 @@ Expected: On screen, from top to bottom:
 - in small grey letters "Customer since" and the day you added them, such as "31 Dec", and at the far right the button "Suspend customer", with a red outline
 - the large title "Priya Shah"
 - "priya@example.com", with a small arrow down
-- the heading "Details", with "Name" (Priya Shah), "Email" (priya@example.com) and "Phone" (the British flag, "+44" and 020 7946 0000, with "Optional" at the far right), and the violet button "Save changes"
+- the heading "Details", with "Name" (Priya Shah), "Email" (priya@example.com) and "Phone" (the British flag, "+44" and 020 7946 0000, with "Optional" at the far right), "Login" (a grey box with "No login"), and the violet button "Save changes"
 - in small grey letters "Created" and "Updated", each with a date and time such as "31 Dec 2026, 09:05"
 - the heading "Tickets", with "New ticket" with a violet outline at the far right
 - a box with "No tickets yet"
@@ -546,7 +546,7 @@ Steps:
 
 Expected: On screen, from top to bottom:
 - the title "Customer"
-- "Sam Lee" in bold, and under it "sam@example.com" and "+44 20 7946 0000", in plain text
+- "Sam Lee" in bold, and under it "sam@example.com", "+44 20 7946 0000" and "Login No login" ("Login" in grey), in plain text
 - "Open customer" and "Change customer", with a violet outline
 - the heading "Other tickets", with the ones changed last at the top: "My order 1042 has not arrived …" (#5, "New"), "Where is my order?" (#2, "Solved") and "Change my address" (#3, "New"), each with its date and time
 Not there: the ticket you are looking at. Clicking the email address opens no menu.
@@ -1010,3 +1010,26 @@ Steps:
 
 Expected: Message: "Changes saved", beside the button.
 Stays the same: the name, and the cursor is still in it.
+
+## TC-866 — Whether a customer has a login
+Type: Playwright
+Playwright: staff see whether a customer has a login, on their page and beside their ticket
+
+Preconditions: A verified account with workspace name and subdomain qa-r{N}-tc866, signed in. A customer "Tom Baker" there, added with an
+address you can read (qa+r{N}-tc866@…) and the phone number 020 7946 0000.
+
+Steps:
+1. Open Tom Baker's page, look under "Phone", and click the box under "Login"
+2. Click "New ticket" on their page, type the subject "Where is my parcel?" and any message, and click "Create ticket". Look at the pane on the right
+3. In a private window, open the workspace's address with /portal/sign-up at the end. On a preview, which has one address for every
+   workspace, first sign in there as the owner and sign out again, so that it remembers the workspace. Sign up as Tom Baker with the
+   customer's address and the password `customers-horse-1`, and don't open the link in the email yet
+4. Reload the ticket, and then Tom Baker's page
+5. In the private window, open the link from the email
+6. Reload Tom Baker's page, and then the ticket
+
+Expected:
+- Step 1: "Login", between "Phone" and "Save changes", with "No login" in a grey box. Clicking it does nothing: it can't be edited.
+- Step 2: "Login", in grey, and "No login" beside it, under the email address and the phone number, in plain text.
+- Step 4: still "No login" in both places.
+- Step 6: "Has a login since" and today's date in both places, such as "Has a login since 26 Dec 2026".

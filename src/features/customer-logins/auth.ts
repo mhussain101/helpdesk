@@ -9,6 +9,7 @@ import { customerAccount, customerLogin, customerSession, customerVerification }
 import type { WorkspaceDb } from "@/db/workspaces";
 import { appUrl, openSessionPlugin, trustedOrigins } from "@/lib/auth-parts";
 import { scramble } from "@/lib/secret";
+import { CUSTOMER_SESSION_SECONDS } from "./session-cookie";
 
 const DAY_SECONDS = 24 * 60 * 60;
 
@@ -18,8 +19,8 @@ export function createCustomerAuth(db: WorkspaceDb, { nextjs = true }: { nextjs?
     baseURL: appUrl(),
     secret: scramble("customer-logins", "better-auth"),
     trustedOrigins: trustedOrigins(),
-    // Signed out after 30 days idle (§1g): a day's first use restarts the 30 days here. The browser's own cookie isn't renewed yet (#480).
-    session: { expiresIn: 30 * DAY_SECONDS, updateAge: DAY_SECONDS },
+    // Signed out after 30 days idle (§1g): a day's first use restarts the 30 days here, and the proxy renews the browser's cookie.
+    session: { expiresIn: CUSTOMER_SESSION_SECONDS, updateAge: DAY_SECONDS },
     database: drizzleAdapter(db, {
       provider: "pg",
       schema: { user: customerLogin, session: customerSession, account: customerAccount, verification: customerVerification },

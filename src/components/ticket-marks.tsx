@@ -1,6 +1,7 @@
 // How a ticket's status and priority look (docs/DESIGN.md "Pills and status badges"): the status as a pill with an
 // 8 px dot and its word, which is what a screen reader hears; the priority only for High and Urgent, as a chevron and
 // its word. Never colour alone.
+import { REQUEST_STATUS_LABELS, type RequestStatus } from "@/features/portal/request-status";
 import { PRIORITY_LABELS, STATUS_LABELS, type TicketPriority, type TicketStatus } from "@/features/tickets/labels";
 import { Icon } from "./icon";
 
@@ -14,14 +15,22 @@ const badgeColours: Record<TicketStatus, { pill: string; dot: string }> = {
   closed: { pill: "border-pill-solved-text bg-pill-solved text-pill-solved-text", dot: "bg-pill-solved-dot" },
 };
 
-export function StatusBadge({ status }: { status: TicketStatus }) {
-  const colours = badgeColours[status];
+export const StatusBadge = ({ status }: { status: TicketStatus }) => <Badge look={status}>{STATUS_LABELS[status]}</Badge>;
+
+/** The badge that each status a customer sees borrows its colours from (#518, DESIGN "The portal"). */
+const requestLooks: Record<RequestStatus, TicketStatus> = { open: "open", awaiting_reply: "pending", solved: "solved" };
+
+/** A request's status, as its customer sees it. */
+export const RequestStatusBadge = ({ status }: { status: RequestStatus }) => <Badge look={requestLooks[status]}>{REQUEST_STATUS_LABELS[status]}</Badge>;
+
+function Badge({ look, children }: { look: TicketStatus; children: string }) {
+  const colours = badgeColours[look];
   return (
     <span
       className={`inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[13px] leading-none font-semibold ${colours.pill}`}
     >
       <span aria-hidden="true" className={`size-2 rounded-full ${colours.dot}`} />
-      {STATUS_LABELS[status]}
+      {children}
     </span>
   );
 }

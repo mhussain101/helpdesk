@@ -205,6 +205,9 @@ export const customerLogin = pgTable("customer_login", {
   emailVerified: boolean("email_verified").notNull(),
   /** Better Auth's: always empty. */
   image: text("image"),
+  /** SHA-256 of the token of the sign-up link that made this login, and when that link is too old: opening it again says so (#480). */
+  signUpLinkHash: text("sign_up_link_hash"),
+  signUpLinkExpiresAt: timestamp("sign_up_link_expires_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -589,8 +592,8 @@ export const heldFile = pgTable(
   (t) => [index("held_file_held_message_id_idx").on(t.heldMessageId)],
 );
 
-/** The emails about a customer's login (#479): confirm your address, you already have a login, choose a new password, your login was locked. */
-const LOGIN_EMAIL_KINDS = ["login_confirm", "login_exists", "login_reset", "login_locked"] as const;
+/** The emails about a customer's login (#479): confirm your address, you already have a login, choose a new password, your login was locked. They share a daily limit (#481): a new kind joins it here. */
+export const LOGIN_EMAIL_KINDS = ["login_confirm", "login_exists", "login_reset", "login_locked"] as const;
 
 /**
  * What an outgoing email is: a public reply, "Ask for details" (#202), or one that goes by itself (#144): the web form's confirm email,
