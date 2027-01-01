@@ -101,6 +101,15 @@ describe("asking for a link", () => {
     expect((await asked()).mail).toMatchObject({ to: email });
   });
 
+  it("sends nothing to an address that staff have since changed on the customer: someone else may have that mailbox", async () => {
+    await withLogin();
+    await acme.update(customer).set({ email: "Tom@New.example" }).where(eq(customer.email, email));
+    expect((await asked()).mail).toBeNull();
+    expect((await asked("tom@new.example")).mail).toBeNull();
+    await acme.update(customer).set({ email: "Tom@Example.com" }).where(eq(customer.email, "Tom@New.example"));
+    expect((await asked()).mail).toMatchObject({ to: email });
+  });
+
   it("answers before it looks the email up, so the time it takes tells nothing", async () => {
     await withLogin();
     const before = by.tries.length;
@@ -182,7 +191,8 @@ describe("the email", () => {
 
   it("is one of the 200 a day about logins: past them none goes, and the minute isn't spent", async () => {
     await withLogin(); // the day's first
-    await emailsIn(acme, "sent", 199, { kind: "login_confirm" }, start);
+    await emailsIn(acme, "sent", 99, { kind: "login_confirm" }, start);
+    await emailsIn(acme, "sent", 100, { kind: "login_reset" }, start);
     at(15 * 60 * MINUTE - 1); // a moment before midnight UTC
     expect((await asked()).mail).toBeNull();
     at(15 * 60 * MINUTE);

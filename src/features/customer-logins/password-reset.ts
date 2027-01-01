@@ -2,9 +2,8 @@
 // (src/features/auth/password-reset.ts) and shares nothing with it but the password rule (ADR 0015). Asking always gets the same answer, so
 // it never tells who has a login. Better Auth keeps the links and does the reset; one email a minute, and only the newest link
 // working, are ours.
-import { randomBytes } from "node:crypto";
 import { isAPIError } from "better-auth/api";
-import { and, eq, isNull, lte, ne, or } from "drizzle-orm";
+import { and, eq, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { customer, customerLogin, customerVerification } from "@/db/workspace-schema";
 import { loginEmail } from "@/features/auth/login-email";
 import { leakedPasswordError, newPassword } from "@/features/auth/password-rule";
@@ -12,6 +11,7 @@ import { recordLoginReset, send, type Sender } from "@/features/customer-email/c
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import type { LeakedPasswords } from "@/lib/leaked-passwords";
 import type { CustomerAuth } from "./auth";
+import { newSecret } from "./customer-logins";
 
 /** How long the emailed link works. */
 const RESET_LINK_MS = 60 * 60 * 1000;
@@ -43,7 +43,7 @@ async function emailResetLink(by: Sender, auth: CustomerAuth, address: string): 
   const claimed = await claimResetEmail(by, address);
   if (!claimed) return;
   const { loginId, email } = claimed;
-  const token = randomBytes(32).toString("base64url");
+  const token = newSecret();
   const { internalAdapter } = await auth.$context;
   // Null only when a database hook refuses it, and there is none.
   const link = (await internalAdapter.createVerificationValue({ identifier: resetId(token), value: loginId, expiresAt: new Date(Date.now() + RESET_LINK_MS) }))!;
@@ -64,8 +64,8 @@ async function claimResetEmail(by: Sender, address: string) {
     const [login] = await tx
       .select({ id: customerLogin.id })
       .from(customerLogin)
-      // Staff may have changed the customer's address since, and customer email knows a suspended one by the address they have now.
-      .innerJoin(customer, and(eq(customer.id, customerLogin.customerId), isNull(customer.suspendedAt)))
+      // Still the customer's address: once staff have changed it, someone else may have the old mailbox.
+      .innerJoin(customer, and(eq(customer.id, customerLogin.customerId), eq(sql`lower(${customer.email})`, customerLogin.email), isNull(customer.suspendedAt)))
       .where(and(eq(customerLogin.email, address), or(isNull(customerLogin.resetEmailSentAt), waited)))
       .for("update", { of: customerLogin });
     if (!login) return null;

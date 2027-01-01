@@ -124,16 +124,16 @@ export async function recordDetails(tx: Tx, { customerId, tokenHash }: { custome
  * Records an email about a customer's login (#481). to: in lower case. One that is refused keeps no row. The daily job never sends it
  * again, as nobody has its link by then.
  */
-async function recordLogin<K extends "login_confirm" | "login_reset">(tx: Tx, kind: K, to: string, now: Date): Promise<CustomerEmail<K>> {
+async function recordLoginEmail<K extends "login_confirm" | "login_reset">(tx: Tx, kind: K, to: string, now: Date): Promise<CustomerEmail<K>> {
   const refused = (await refusalOf(tx, to)) ?? ((await lockAndCheckLoginRoom(tx, now)) ? null : "limit");
   return refused ? { kind, refused } : { kind, ...(await insert(tx, { kind, to }, now)) };
 }
 
-/** Records the email that confirms the address of a customer's sign-up (#479), as recordLogin does. */
-export const recordLoginConfirm = (tx: Tx, to: string, now: Date): Promise<CustomerEmail<"login_confirm">> => recordLogin(tx, "login_confirm", to, now);
+/** Records the email that confirms the address of a customer's sign-up (#479), as recordLoginEmail does. */
+export const recordLoginConfirm = (tx: Tx, to: string, now: Date): Promise<CustomerEmail<"login_confirm">> => recordLoginEmail(tx, "login_confirm", to, now);
 
-/** Records the email with which a customer chooses a new password (#483), as recordLogin does. */
-export const recordLoginReset = (tx: Tx, to: string, now: Date): Promise<CustomerEmail<"login_reset">> => recordLogin(tx, "login_reset", to, now);
+/** Records the email with which a customer chooses a new password (#483), as recordLoginEmail does. */
+export const recordLoginReset = (tx: Tx, to: string, now: Date): Promise<CustomerEmail<"login_reset">> => recordLoginEmail(tx, "login_reset", to, now);
 
 /**
  * Takes an unsent email back to be sent once more: a reply's ("Send again"), by its message, or a held request's confirm email (the
