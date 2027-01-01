@@ -670,10 +670,10 @@ test("a CC's address that fails is named in the mark, a toast and an email, and 
   await expect(all.locator("svg")).toHaveCSS("color", colours.green);
 });
 
-test("people copied in on an email become CCs, but not the helpdesk, staff or anyone suspended, and an email takes nobody off", { tag: ["@TC-1758", "@TC-1759", "@TC-1760", "@TC-1761", "@TC-1762", "@TC-1764", "@TC-1766"] }, async ({ page, browser }) => {
+test("people copied in on an email become CCs, but not the helpdesk, staff or anyone suspended, and an email takes nobody off", { tag: ["@TC-1758", "@TC-1759", "@TC-1760", "@TC-1761", "@TC-1762", "@TC-1763", "@TC-1764", "@TC-1766"] }, async ({ page, browser }) => {
   test.setTimeout(150_000);
   const { at, owner, subdomain, emails } = await start(page, "cc-mail");
-  const [tom, sam, ana, lee, kim] = ["tom", "sam", "ana", "lee", "kim"].map(at);
+  const [tom, sam, ana, lee, kim, max] = ["tom", "sam", "ana", "lee", "kim", "max"].map(at);
   await openHere(page, "/customers");
   await addCustomer(page, kim, "Kim Park");
   await suspend(page);
@@ -711,6 +711,15 @@ test("people copied in on an email become CCs, but not the helpdesk, staff or an
   await expect(open.entries.filter({ hasText: "Lee again." })).toBeVisible();
   await expect(open.chips).toHaveText(["Ana Diaz", "Sam Lee"]);
   await expect(open.line("Tom Baker copied in Lee Wong")).toHaveCount(1);
+
+  // Max, with no name, is taken off and added again: a later email still names them.
+  await copyIn(open, max);
+  await open.remove(max).click();
+  await expect(open.chips).toHaveText(["Ana Diaz", "Sam Lee"]);
+  await copyIn(open, max);
+  await mail.send({ from: `Tom Baker <${tom}>`, cc: [`Max Power <${max}>`], message: "Max, please look.", inReplyTo: "2" }, "Reply added to ticket #2");
+  await page.reload();
+  await expect(open.chips).toHaveText(["Ana Diaz", "Sam Lee", "Max Power"]);
 
   // A held email's people come with it once it is a ticket.
   await mail.send({ from: `Tom Baker <${tom}>`, cc: [`Sam Lee <${sam}>`], subject: "Broken lid", message: "The lid is broken.", kind: "Looks like spam" }, "Held in Smoke Test Co");
