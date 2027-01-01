@@ -1,0 +1,42 @@
+# Moves a ticket to In progress on the project board when it is assigned to the owner, which `/implement` does as it starts
+# (scripts/claude-hooks/next-ticket.mts). A cloud session's network refuses GitHub Projects, so it can't move the card itself.
+# Needs the BOARD_TOKEN secret: a classic token of the owner's with only the scope `project`, as GitHub gives an Action's own token
+# and fine-grained tokens no way to a person's board. How to make it: docs/agents/issue-tracker.md, "The board's token".
+name: Ticket in progress
+
+on:
+  issues:
+    types: [assigned]
+
+concurrency:
+  group: ticket-in-progress-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  move:
+    if: >-
+      ${{ github.actor == github.repository_owner &&
+      github.event.assignee.login == github.repository_owner && github.event.issue.state == 'open' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/claude-hooks
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Move its card
+        env:
+          GH_TOKEN: ${{ secrets.BOARD_TOKEN }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::The secret BOARD_TOKEN is missing: docs/agents/issue-tracker.md, \"The board's token\""
+            exit 1
+          fi
+          node scripts/claude-hooks/move-ticket.mts "$ISSUE"
