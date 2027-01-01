@@ -150,7 +150,9 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 - [x] #306 Who has which subdomain is in one place in the code; nothing changes for a user. *Before Release 4's "Delete workspace", which adds to it.*
 
 **3c: Customer portal**
-- [ ] Customer logins: sign up, sign in, forgot password, with separate customer and agent sign-in pages (baseline §1g, §1k, ADR-0007)
+*Planned with the owner on 1 Jan 2027 (#168): the rules are in `docs/requirements/later/portal.md`, the screens in `docs/DESIGN.md` "Release 3c screens". Three specs, one after another.*
+
+- [ ] Customer logins: sign up, sign in, forgot password, with separate customer and agent sign-in pages (baseline §1g, §1k, ADR-0007, ADR-0015). *Spec: issue #458.*
 - [ ] My requests, reply, new request, mark one as solved, and a profile with a personal time zone (WEB-03, WEB-05, baseline §1g, §1i, §1k)
 - [ ] An upload link an agent sends, for a customer to add files to a ticket: one page, no view of the ticket, works for 4 days and until the customer submits or an agent replies (baseline §1l "Design session for 3b's screens")
 
