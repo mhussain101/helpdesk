@@ -107,7 +107,7 @@ What to look at is at most five points, high-risk tickets first, and how many we
 from the tickets' own previews: nobody ticks them here. Text outside the markers is left alone. So a ticket PR needs "(#<issue>)" at the end of its
 title and its test cases as `npm run -s test-scripts:pr` prints them.
 
-It also labels those tickets' issues `merged-into-batch` and takes `ready-for-agent` and `needs-triage` off them. They stay
+It also labels those tickets' issues `merged-into-batch` and takes `ready-for-agent`, `ready-for-human` and `needs-triage` off them. They stay
 open until the batch merges into `main`, and then lose `merged-into-batch` as they close. Any other open issue loses it too. A ticket that was taken out doesn't get
 its old label back, as the next batch opens a PR for it, or tells the owner that it can't.
 
@@ -115,7 +115,8 @@ its old label back, as the next batch opens a PR for it, or tells the owner that
 
 At 12 tickets, or at 18:00 London time with at least one. When the owner says "close the batch": `gh pr ready <batch PR>`. The Action
 then puts the label `batch-closed` on it, the owner's sign that this batch is the one to merge. The full suite runs, and the Action calls
-the owner on the batch PR when it passes, with what to look at, the decisions and the merge command: GitHub refuses the merge until
+the owner on the batch PR when it passes, with what to look at, the decisions, the merge command and the issues to tidy afterwards
+(`/tidy-issues`; `docs/workflow.md`, "Ship"): GitHub refuses the merge until
 then. A low-risk PR doesn't merge into a closed batch. To put a small fix into it, give the owner
 that PR's merge command.
 

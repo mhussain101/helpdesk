@@ -76,7 +76,7 @@ const allWaits = (ticket: Ticket, seen: Seen) => {
   return [...waitFor, ...alsoWaitFor];
 };
 /** A spec's work is in its tickets, so it is never built itself, whatever its label. */
-const isSpec = ({ title }: Issue) => title.startsWith("Spec:");
+export const isSpec = ({ title }: Pick<Issue, "title">) => title.startsWith("Spec:");
 /** The tickets still to build: no spec, and none with an open PR. */
 const leftToBuild = ({ ready, pulls }: Seen) =>
   ready.filter((issue) => !isSpec(issue) && !pulls.some(({ tickets }) => tickets.includes(issue.number)));
