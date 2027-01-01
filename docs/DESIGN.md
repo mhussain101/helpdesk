@@ -909,7 +909,9 @@ customer page as in 3a, drawn at 390 px first.
   full width, 50 px, a tick) under it.
 - **A message** is a box with 14 px corners and a 1 px `line` edge: who and when on one line (the name in 15 px
   semibold, the time in 13 px `muted`), the text in 16 px, then its files as file chips one under another. The
-  customer's own are headed "You" and have the `message-fill`; a staff member's has `surface`.
+  customer's own are headed "You" and have the `message-fill`; a staff member's has `surface`, and so has anyone
+  else's (a CC's, or a customer the ticket belonged to before), headed by their name, a CC's with the "CC" tag after
+  it, as in the staff conversation (#500).
 - **The reply card**: "Your reply" (a text box of 4 rows), the chosen files as chips, **Attach files** (outline, 44
   px, a paperclip), then **Send reply** (primary, full width, 50 px). Files upload when chosen, as in the staff
   reply box.
@@ -917,7 +919,8 @@ customer page as in 3a, drawn at 390 px first.
   **Cancel** (a text button). Escape cancels.
 - **The solved line** is a plain-information message box between the status and the messages.
 - **New request**: the back link, the title, then one card: "From" as a value that can't be edited (a label over
-  plain text), CC (optional), Subject, Message (5 rows), Files as on the web form, and **Send request**.
+  plain text), CC (optional), Subject, Message (5 rows), Files as on the web form, Cloudflare's box above the
+  button, as the web form has (#500), and **Send request**.
 - **Profile**: the back link, the title, then two cards, each with its name as an `h2` in 20 px: "Your details"
   (Name, Email as a value that can't be edited with its help, the phone field, Timezone, **Save**) and "Password"
   (Current password, New password with the rule list, **Change password** as an outline button). Under them,
