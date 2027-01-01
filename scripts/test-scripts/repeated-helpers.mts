@@ -13,7 +13,8 @@ export const notYetMoved = [
   "statusButton", "suspend", "thread", "ticketOn", "time", "title", "undo",
 ];
 
-const and = new Intl.ListFormat("en-GB");
+/** "a, b and c" */
+const inWords = new Intl.ListFormat("en-GB");
 
 /** What is wrong, as one line per name; empty when no name is defined in two files but those in `allowed`, and each of those is. */
 export function checkHelpers(files: SourceFile[], allowed: string[]): string[] {
@@ -27,7 +28,7 @@ export function checkHelpers(files: SourceFile[], allowed: string[]): string[] {
       .filter(([name]) => !allowed.includes(name))
       .map(
         ([name, where]) =>
-          `${name} is defined in ${and.format(where)}: put it in the screen's driver, or use the one that is there ` +
+          `${name} is defined in ${inWords.format(where)}: put it in the screen's driver, or use the one that is there ` +
           '(docs/test-scripts/README.md, "Where a helper goes")',
       ),
     ...allowed

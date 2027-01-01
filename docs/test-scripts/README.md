@@ -36,6 +36,7 @@ the page and hide the screen's labels, roles and waits (`e2e/fresh-helpdesk.ts` 
 that file. Where the tests want different things of a driver, such as the window's width, each says which: the driver has no default that
 picks for it. `npm test` fails when two files in `e2e/`, the drivers and `helpers.ts` too, define the same name at their top level, a type
 included: use the one that is there, move yours to the driver, or, if they are different things, give one a name that says what it is.
+The names on the list in `scripts/test-scripts/repeated-helpers.mts` are let through until their ticket moves them (#459): add none.
 
 ## The Google Sheet
 
