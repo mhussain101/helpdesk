@@ -65,13 +65,31 @@ Pick the model when you start the session. Mistakes in planning spread to every 
 | Planning: `/grill-with-docs`, `/to-spec`, `/to-tickets`, `/improve-codebase-architecture` | Fable (enforced) | High |
 | Tickets touching sign-in, workspace separation, database changes or deletion | Opus | High |
 | Ordinary tickets | Opus | Medium |
-| Wording, docs, small styling | Sonnet | Medium |
+| Wording, docs, small styling, filing a ticket, a question about the project | Sonnet | Medium |
 | Automatic PR review, batch fixes and the look for repeated mistakes on GitHub | Opus (set in their workflows) | — |
 
 **Enforced** means those four commands refuse to start on any other model and tell you to switch
 (`scripts/claude-hooks/require-fable.mts`, run by `.claude/settings.json`). As a new session's first message the command
 starts, then stops before it can do anything. The check is made once per command, so stay on Fable until the planning
 session is done. The effort level and the other rows are a guide.
+
+**Sub-agents** are the helpers a session starts for a search or a review. Each has its own model, whatever the session is on,
+so a Fable session keeps Fable for the judging and for talking to you:
+
+| Sub-agent (`.claude/agents/`) | Does | Model |
+| --- | --- | --- |
+| `reader` | Finds where something is | Haiku |
+| `writer` | Writes a document from a brief | Haiku |
+| `standards-reviewer` | Reviews a ticket's work against our rules | Sonnet; Opus for the tickets in the table's second row |
+| `spec-reviewer` | Reviews it against the ticket | Opus |
+| Any other | Whatever the session asks | Opus (`CLAUDE_CODE_SUBAGENT_MODEL` in `.claude/settings.json`) |
+
+**A session summarises its history at 200,000 tokens** and carries on (`autoCompactWindow` in `.claude/settings.json`; the app's own
+limit is 400,000). Every request re-reads the whole conversation, so long sessions cost the most: from 11 Dec 2026 to 1 Jan 2027, 68% of
+the tokens went on requests above 200,000. What a session needs afterwards is in the ticket, its PR and the repo.
+
+A new session is about 86,000 tokens before its first message. Most is the app's own. The plugins and connectors this project
+doesn't use are yours to switch off in the app.
 
 ## Old worktrees
 
