@@ -205,6 +205,9 @@ export const customerLogin = pgTable("customer_login", {
   emailVerified: boolean("email_verified").notNull(),
   /** Better Auth's: always empty. */
   image: text("image"),
+  /** SHA-256 of the token of the sign-up link that made this login, and when that link is too old: opening it again says so (#480). */
+  signUpLinkHash: text("sign_up_link_hash"),
+  signUpLinkExpiresAt: timestamp("sign_up_link_expires_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

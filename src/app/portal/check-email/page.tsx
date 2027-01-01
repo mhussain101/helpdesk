@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { PublicPage } from "@/components/public-page";
-import { Card, Strong } from "@/components/ui";
+import { Card, Strong, TextLink } from "@/components/ui";
 import { waitingSignUpHere } from "@/features/customer-logins/current-customer";
 import { publicWorkspace, requirePublicWorkspace } from "@/features/workspaces/public-workspace";
 
@@ -35,6 +35,9 @@ async function CheckCustomerEmail() {
         </p>
         <p className="mt-3">The link works for 24 hours.</p>
       </Card>
+      <p className="mt-5 text-center text-[15px]">
+        <TextLink href="/portal/sign-in">Back to sign in</TextLink>
+      </p>
     </PublicPage>
   );
 }

@@ -5,11 +5,11 @@ Release: R3 · Requirements: baseline §1k, portal "Customer logins", DESIGN "Re
 signed in, with a round button with their initials at the top right of every customer page. It stands apart from staff logins: one
 browser can hold both, and signing out of one leaves the other.
 
-Until later tickets: nothing leads to these pages, so their address is typed. "Sign in" on the business's page is still for
-agents. The link opened in another browser makes the login and shows the business's page, with nobody signed in.
+Until later tickets: "Sign in" on the business's page is still for agents, so the customer pages are reached by typing their address.
+Signing in, and the link opened in another browser: `480-customer-sign-in.md`.
 
 The integration tests cover the rest: an address that already has a login, a suspended customer's and the sample customer's, which
-look the same and are sent nothing; two sign-ups for one address; a link after 24 hours, in another browser, or opened twice at once;
+look the same and are sent nothing; two sign-ups for one address; a link after 24 hours, in another browser, opened again, or opened twice at once;
 a customer who is already known, with and without a name; a customer of two businesses; and that neither sign-in takes the other's
 password, nor changes anything of the other's.
 
@@ -29,7 +29,8 @@ Steps:
    browser.
 5. Click "Contact us", then the round button at the top right.
 6. Click "Sign out".
-7. Open the link in the email once more. Click "Sign up".
+7. Open the link in the email once more. Then open the preview's address with /portal/confirm?token=nothing at the end, and click
+   "Sign up".
 
 Expected: Step 1: the line "Create a login to see your requests to qa-r{N}-tc47901 Support and reply to them." is under the title, and
 there is nothing at the top right. Under the fields: "Enter your first name", "Enter your surname", "Enter a valid email address", "Use
@@ -37,8 +38,9 @@ at least 10 characters" and "Tick the box to show you're not a robot", with the 
 in a data breach. Choose a different password", with the cursor there and everything typed still there. Step 3: "Check your email", with
 the customer's address in bold and "The link works for 24 hours." Step 4: the business's page, with a round button "TB" in place of
 "Sign in". Step 5: the button is on the form's page too; it opens a menu with "Tom Baker", the address and "Sign out". Step 6: the
-business's page, with "Sign in" again. Step 7: "This link no longer works" and "Sign up again to get a new link."; the button opens
-the sign-up page. Nothing sticks out at the side on any page.
+business's page, with "Sign in" again. Step 7: the customers' sign-in page, with "Email address verified" and the address filled in,
+and nobody signed in; then "This link no longer works" and "Sign up again to get a new link.", whose button opens the sign-up page.
+Nothing sticks out at the side on any page.
 
 ## TC-479-02 — Signed in as staff and as a customer in one browser
 Type: Playwright
