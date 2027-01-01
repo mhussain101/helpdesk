@@ -227,7 +227,7 @@ describe("what's next, when a session starts", () => {
   });
 
   it("still names a ticket with \"spec\" elsewhere in its title", () => {
-    const title = "A new session never suggests a spec: it names a ticket";
+    const title = "A new session passes over a Spec: it names a ticket";
     expect(start({ ready: [ticket(10, "no schema; a", { title })] })).toContain(`\`/implement #10\` (${title})`);
   });
 });
