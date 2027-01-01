@@ -1,7 +1,8 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useActionState, useState, useSyncExternalStore } from "react";
 import { Field, SelectField } from "@/components/fields";
+import { Form } from "@/components/form";
 import { Card, SubmitButton } from "@/components/ui";
 import { EmailField } from "@/components/email-field";
 import { PasswordField } from "@/components/password-field";
@@ -48,20 +49,9 @@ export function SignUpForm({
   const [chosenRegion, setDataRegion] = useState(state.values.dataRegion || null);
   const dataRegion = chosenRegion ?? suggestedRegion ?? "";
 
-  // Refused on submit: straight to the first bad field (D61, D62).
-  const form = useRef<HTMLFormElement>(null);
-  useEffect(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), [state]);
-
-  // Submitting through startTransition, not the form's own action, so nothing typed is cleared on a refusal.
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    startTransition(() => formAction(data));
-  }
-
   return (
     <Card>
-      <form ref={form} action={formAction} onSubmit={submit} className="flex flex-col gap-4.5" noValidate>
+      <Form action={formAction} answer={state} className="flex flex-col gap-4.5">
         <EmailField label="Work email" defaultValue={state.values.email} error={e.email} answer={state} />
         <PasswordField label="Password" error={e.password} answer={state} />
         <Field
@@ -113,7 +103,7 @@ export function SignUpForm({
         <SubmitButton pending={pending} busyLabel="Creating workspace">
           Create workspace
         </SubmitButton>
-      </form>
+      </Form>
     </Card>
   );
 }

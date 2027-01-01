@@ -2,8 +2,9 @@
 // The mail service's verdicts, a virus and spam (#189), are in receiving-email.spec.ts; what's typed when a ticket is marked as spam (#389) is in deleting.spec.ts.
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
+import { startHelpdesk } from "./fresh-helpdesk";
 import {
-  anotherOwner, colours, customersList, darkColours, expectBusy, expectFits, expectNoLightBox, expectOneFocusOutline, linkFor, openHere, otherBrowser, sampleSubject, signIn, signUp, site, tabTo, toastsOn, verify,
+  anotherOwner, colours, customersList, darkColours, expectBusy, expectFits, expectNoLightBox, expectOneFocusOutline, linkFor, openHere, otherBrowser, sampleSubject, signIn, site, tabTo, toastsOn,
 } from "./helpers";
 
 const inbox = (page: Page) => page.getByRole("region", { name: "Inbox", exact: true });
@@ -35,14 +36,10 @@ const darkRed = "rgb(252, 165, 165)";
 
 type FormRequest = { subject: string; message?: string; email: string; name?: string };
 
-/** A new owner, Priya Shah of Smoke Test Co, in their inbox, wide enough for the customer panel; a customer's browser; and an address for Tom Baker. */
-async function startHelpdesk(page: Page, browser: Browser) {
-  const now = Date.now();
-  const [email, tom] = [`held-${now}@example.com`, `tom-held-${now}@example.com`];
-  await page.setViewportSize({ width: 1360, height: 900 });
-  const subdomain = await signUp(page, email);
-  await verify(page, await linkFor(email));
-  return { email, tom, subdomain, address: `${subdomain}@mail.chatnow.help`, outside: await otherBrowser(browser) };
+/** A fresh helpdesk, wide enough for the customer panel; a customer's browser; and an address for Tom Baker. */
+async function startWithTom(page: Page, browser: Browser) {
+  const helpdesk = await startHelpdesk(page, { owner: "held", width: 1360 });
+  return { ...helpdesk, tom: `tom-held-${Date.now()}@example.com`, outside: await otherBrowser(browser) };
 }
 
 const emailsTo = async (address: string) => (await readCapturedEmails()).filter((mail) => mail.to === address);
@@ -142,7 +139,7 @@ async function expectSpamBar(page: Page, number: number, suspended = ", and Tom 
 const box = async (element: Locator) => (await element.boundingBox())!;
 
 test("Held is the last choice in Status, and says when nothing is held", { tag: "@TC-1601" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
-  await startHelpdesk(page, browser);
+  await startWithTom(page, browser);
   await statusButton(page).click();
   const menu = page.getByRole("menu", { name: "Status" });
   await expect(menu.getByRole("menuitemradio")).toHaveText(["All statuses", "New", "Open", "Pending", "On-hold", "Solved", "Deleted tickets", "Held"]);
@@ -161,7 +158,7 @@ test("Held is the last choice in Status, and says when nothing is held", { tag: 
 
 test("a request that isn't confirmed waits in Held, where the owner can read all of it", { tag: ["@TC-1602", "@TC-1603", "@TC-1604", "@TC-1605", "@TC-1606", "@TC-1607", "@TC-1608"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(90_000);
-  const { tom, subdomain, outside } = await startHelpdesk(page, browser);
+  const { tom, subdomain, outside } = await startWithTom(page, browser);
   const ana = `ana-${tom}`;
   const long = "Question about the blue kettle with the glass lid that I bought for my sister in November";
   await sendUnconfirmed(outside, subdomain, { email: tom, subject: "Where is my parcel", message: "It was due on Monday.\nIs it lost?" });
@@ -236,7 +233,7 @@ test("a request that isn't confirmed waits in Held, where the owner can read all
 
 test("a held message is made a ticket once, and its sender gets a receipt", { tag: ["@TC-1609", "@TC-1610", "@TC-1611", "@TC-1612", "@TC-1613"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(90_000);
-  const { tom, subdomain, outside } = await startHelpdesk(page, browser);
+  const { tom, subdomain, outside } = await startWithTom(page, browser);
   const link = await sendUnconfirmed(outside, subdomain, { email: tom, subject: "Where is my parcel" });
   await sendUnconfirmed(outside, subdomain, { email: tom, subject: "Blue kettle" });
   await sendUnconfirmed(outside, subdomain, { email: tom, subject: "Parcel for Ana" });
@@ -295,7 +292,7 @@ test("a held message is made a ticket once, and its sender gets a receipt", { ta
 
 test("a held message is deleted at once and for good", { tag: ["@TC-1614", "@TC-1615", "@TC-1616"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(60_000);
-  const { tom, subdomain, outside } = await startHelpdesk(page, browser);
+  const { tom, subdomain, outside } = await startWithTom(page, browser);
   await sendUnconfirmed(outside, subdomain, { email: tom, subject: "Broken lid" });
   const link = await sendUnconfirmed(outside, subdomain, { email: tom, subject: "Cheap watches" });
   await newTicket(page, tom, "Where is my parcel");
@@ -332,7 +329,7 @@ test("a held message is deleted at once and for good", { tag: ["@TC-1614", "@TC-
 
 test("a held message that was confirmed or deleted meanwhile opens its ticket, or leaves the list", { tag: ["@TC-1617", "@TC-1618", "@TC-1619", "@TC-1620"] }, async ({ page, context, browser }) => {
   test.setTimeout(90_000);
-  const { tom, subdomain, outside } = await startHelpdesk(page, browser);
+  const { tom, subdomain, outside } = await startWithTom(page, browser);
   const links: Record<string, string> = {};
   // From two people: one address gets at most 3 confirm emails a day.
   for (const subject of ["Refund for order 1042", "Do you sell lamps"]) links[subject] = await sendUnconfirmed(outside, subdomain, { email: tom, subject });
@@ -386,7 +383,7 @@ test("a held message that was confirmed or deleted meanwhile opens its ticket, o
 
 test("a held message's address shows nothing to someone signed out or in another helpdesk", { tag: ["@TC-1621", "@TC-1622"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(90_000);
-  const { email, tom, subdomain, outside } = await startHelpdesk(page, browser);
+  const { email, tom, subdomain, outside } = await startWithTom(page, browser);
   await sendUnconfirmed(outside, subdomain, { email: tom, subject: "Private question", message: "Please keep this to yourself." });
   await openHere(page, "/inbox?status=held");
   await open(page, "Private question");
@@ -409,7 +406,7 @@ test("a held message's address shows nothing to someone signed out or in another
 
 test("the owner suspends a customer, whose replies are then saved but not emailed, and lifts it", { tag: ["@TC-1623", "@TC-1624", "@TC-1625", "@TC-1626", "@TC-1627", "@TC-1628", "@TC-1629", "@TC-1637", "@TC-1638"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(90_000);
-  const { tom, subdomain, outside } = await startHelpdesk(page, browser);
+  const { tom, subdomain, outside } = await startWithTom(page, browser);
   // Tom writes himself: only then can he be asked for his details.
   await outside.goto(await sendUnconfirmed(outside, subdomain, { email: tom, subject: "Where is my parcel" }));
   await expect(title(outside)).toHaveText("Request sent");
@@ -522,7 +519,7 @@ test("the owner suspends a customer, whose replies are then saved but not emaile
 // What a suspended customer sends (#186) waits in Held, and nothing tells them.
 test("a suspended customer's email, reply and form request are held, and lifting the suspension lets them through", { tag: ["@TC-1630", "@TC-1631", "@TC-1632", "@TC-1633", "@TC-1634", "@TC-1635", "@TC-1636"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(120_000);
-  const { tom, subdomain, address, outside } = await startHelpdesk(page, browser);
+  const { tom, subdomain, address, outside } = await startWithTom(page, browser);
   const from = `Tom Baker <${tom}>`;
   const subjectsToTom = async () => (await emailsTo(tom)).map((mail) => mail.subject);
 
@@ -594,7 +591,7 @@ test("a suspended customer's email, reply and form request are held, and lifting
 });
 
 test("lifting a suspension says when one held message became a ticket", { tag: "@TC-1639" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
-  const { tom, subdomain, outside } = await startHelpdesk(page, browser);
+  const { tom, subdomain, outside } = await startWithTom(page, browser);
   await newTicket(page, tom, "Where is my parcel");
   await openTom(page);
   await suspend(page);
@@ -605,7 +602,7 @@ test("lifting a suspension says when one held message became a ticket", { tag: "
 
 test("an owner marks a ticket as spam, undoes it, and restores one from Deleted tickets", { tag: ["@TC-1640", "@TC-1641", "@TC-1642", "@TC-1643", "@TC-1644", "@TC-1645", "@TC-1646", "@TC-1647"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(90_000);
-  const { tom, address, outside } = await startHelpdesk(page, browser);
+  const { tom, address, outside } = await startWithTom(page, browser);
 
   // Not on the sample ticket.
   await open(page, sampleSubject);
@@ -668,7 +665,7 @@ test("an owner marks a ticket as spam, undoes it, and restores one from Deleted 
 // Held emails (#150): what a machine or the business itself sends waits in Held, and nothing is sent back.
 test("automatic replies, failure notices, staff mail and a loop are held, and one let through joins its ticket", { tag: ["@TC-1658", "@TC-1659", "@TC-1660", "@TC-1661", "@TC-1662", "@TC-1665", "@TC-1666", "@TC-1667"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(120_000);
-  const { email, tom, address, outside } = await startHelpdesk(page, browser);
+  const { email, tom, address, outside } = await startWithTom(page, browser);
   const loop = `loop-${tom}`;
   const countTo = async (to: string) => (await emailsTo(to)).length;
   await expect(await sendIn(outside, address, { from: `Tom Baker <${tom}>`, subject: "Where is my parcel" })).toContainText("Ticket #2 made");
@@ -742,7 +739,7 @@ test("automatic replies, failure notices, staff mail and a loop are held, and on
 
 test("held messages, suspending and spam work with the keyboard alone", { tag: ["@TC-1648", "@TC-1649", "@TC-1650"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(90_000);
-  const { tom, subdomain, outside } = await startHelpdesk(page, browser);
+  const { tom, subdomain, outside } = await startWithTom(page, browser);
   await sendUnconfirmed(outside, subdomain, { email: tom, subject: "First" });
   await sendUnconfirmed(outside, subdomain, { email: tom, subject: "Second" });
   await newTicket(page, tom, "Where is my parcel");
@@ -797,7 +794,7 @@ test("held messages, suspending and spam work with the keyboard alone", { tag: [
 
 test("Held, suspending and spam fit a narrow window, and follow dark mode", { tag: ["@TC-1651", "@TC-1652", "@TC-1653"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(90_000);
-  const { tom, subdomain, outside } = await startHelpdesk(page, browser);
+  const { tom, subdomain, outside } = await startWithTom(page, browser);
   await sendUnconfirmed(outside, subdomain, { email: tom, subject: "Private question" });
   await newTicket(page, tom, "Where is my parcel");
   const ticketAddress = page.url();

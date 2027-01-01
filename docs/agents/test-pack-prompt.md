@@ -494,11 +494,11 @@ Area 16 (seen in the app on 31 Dec 2026, on the batch of 31 December at 84c4755)
 
 Area 17 (seen in the app on 31 Dec 2026, on a build of the batch of that day at 84c4755):
 
-- **Bug, TC-1756 (#418)**: when a second address of the same reply fails, the open ticket doesn't show it until a reload: no toast, and the
-  mark stays as it was. The rules (`ccs.md`; `DESIGN.md`, "Emailing a reply") say the mark and a toast tell you, without a reload.
+- **Fixed in #418, TC-1756**: when a second address of the same reply failed, the open ticket didn't show it until a reload: no toast, and the
+  mark stayed as it was.
 - **Bug, TC-1763 (#419)**: a CC with no name who was taken off and added again never gets the name that a later email gives. The rule
   (`ccs.md`) says such a name fills an empty one.
-- **Automated (#409)**: 83 rows have a browser test, in `e2e/ccs.spec.ts`, 4 are by hand only, and 2 wait for the bugs above, in the sheet only.
+- **Automated (#409, #418)**: 85 rows have a browser test, in `e2e/ccs.spec.ts`, 4 are by hand only, and 1 waits for the bug above, in the sheet only.
 - **Questions for the owner** (no rule says): an address typed in "CC's email" but not added yet is left out of a reply that is sent, without a
   word; and it is gone after a look at "Internal note" and back.
 - **Moves to another area**: the files of a reply with CCs (area 18), support addresses as the helpdesk's own (area 20), the day's emails

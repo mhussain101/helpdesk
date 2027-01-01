@@ -3,10 +3,11 @@
 // screen is redrawn every two seconds; past a minute the server says "Not sent", so this always ends. Once one has gone,
 // that it was delivered (#250) or couldn't be (#151) comes within seconds as a rule, now and then hours later: the screen
 // is redrawn every five seconds for a minute, then once a minute, and as its tab comes back into view; a hidden tab isn't.
+// Each address has news of its own, so that goes on until all of them failed (#418).
 // What changed also shows in a toast, gone after five seconds: the reply's mark keeps saying it.
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
-import { deliveryToasts, type Deliveries, type DeliveryLook, type DeliveryToast } from "@/features/customer-email/delivery-words";
+import { deliveryToasts, moreNewsToCome, type Deliveries, type DeliveryLook, type DeliveryToast } from "@/features/customer-email/delivery-words";
 import { DeliveryIcon } from "./delivery-mark";
 
 const SENDING_MS = 2_000;
@@ -41,10 +42,9 @@ export function DeliveryNews({ deliveries, latest, children }: { deliveries: Del
     };
   }, []);
 
-  const inState = (state: string) => Object.keys(deliveries).filter((id) => deliveries[id]?.state === state);
-  const sending = inState("sending").length > 0;
-  /** The replies that went, as one text: a new one starts the minute again. */
-  const emailed = inState("sent").join();
+  const sending = Object.values(deliveries).some((delivery) => delivery?.state === "sending");
+  /** The replies that went and may have more news, as one text: a new one starts the minute again. */
+  const awaitingNews = Object.keys(deliveries).filter((id) => moreNewsToCome(deliveries[id])).join();
 
   useEffect(() => {
     if (!sending) return;
@@ -53,7 +53,7 @@ export function DeliveryNews({ deliveries, latest, children }: { deliveries: Del
   }, [sending, router]);
 
   useEffect(() => {
-    if (!emailed) return;
+    if (!awaitingNews) return;
     const since = Date.now();
     let timer: ReturnType<typeof setTimeout>;
     const lookLater = () => {
@@ -72,7 +72,7 @@ export function DeliveryNews({ deliveries, latest, children }: { deliveries: Del
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", back);
     };
-  }, [emailed, router]);
+  }, [awaitingNews, router]);
 
   return (
     <>

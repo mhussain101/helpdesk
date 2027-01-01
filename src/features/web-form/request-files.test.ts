@@ -12,6 +12,7 @@ import { deleteExpiredHeldMessages, deleteHeldMessage, liftSuspension, openHeldM
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { getTicket } from "@/features/tickets/tickets";
 import type { Mail } from "@/lib/mailer";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { bytes, CONTENT, post, realHeic, testFiles } from "@/test/files";
 import { testSender, type TestSender } from "@/test/customer-emails";
@@ -45,7 +46,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   vi.restoreAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => {});
-  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
+  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
   await files.store.remove(files.workspace.region, stored());
   by = testSender(acme, { store: files.store });
   botCheck = "passed";
@@ -117,7 +118,7 @@ describe("a request with files", () => {
     expect(await messageFiles()).toHaveLength(1);
 
     if (confirmed.state !== "sent") throw new Error("not sent");
-    await sendTicketNews({ main, regionDbs: async () => regionDb, db: acme, workspace: files.workspace, mailer: deps.mailer, pause: deps.pause }, confirmed.news);
+    await sendTicketNews({ main, db: acme, workspace: files.workspace, chatNow: testChatNowMail(async () => regionDb, { through: deps.mailer }).chatNow }, confirmed.news);
     expect(by.mails.at(-1)!.text).toContain("2 files: lid.png (1 KB), box.jpg (1 KB). Open the ticket to see them.");
   });
 

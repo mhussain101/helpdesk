@@ -7,8 +7,8 @@ Read this before changing the database, sign-in, workspaces or files.
   person's name, email or readable IP address. `npm run db:generate:main`, `drizzle-main/`.
   `src/db/schema.ts`: a **region database** in each data region (its unfinished sign-ups, verified staff emails, tested support addresses, own domains, IDs of emails sent to staff, limit counts;
   no staff login). `npm run db:generate`, `drizzle/`.
-  `src/db/workspace-schema.ts`: each **workspace database** (its name and settings, staff logins and sessions, customers,
-  tickets, messages, history). `npm run db:generate:workspace`, `drizzle-workspace/`.
+  `src/db/workspace-schema.ts`: each **workspace database** (its name and settings, staff logins and sessions, customers
+  and their logins, tickets, messages, history). `npm run db:generate:workspace`, `drizzle-workspace/`.
 - `src/db/client.ts`: `getMainDb()`, and `getRegionDb(region)` for the data region of the sign-up or workspace in hand.
   With `DATABASE_URL` set (the main one's address) each region's is at its own setting; without it all are PGlite (local
   Postgres in `.data/main` and `.data/region-<code>`).
@@ -30,6 +30,11 @@ Read this before changing the database, sign-in, workspaces or files.
   `src/features/auth/unfinished-sign-ups.ts`: sign-ups until their email is verified, in their region's database, without Better
   Auth. `src/features/auth/current-user.ts` says who is signed in. Tests make
   workspaces and verified owners with `src/test/workspaces.ts`.
+- `src/features/customer-logins/customer-logins.ts`: everything about a customer's login (ADR 0015). `auth.ts` there is Better Auth set up a second time
+  over the same workspace database, with its own tables (`customer_login`, `customer_session`, …), cookie and secret, and no web address. Pages ask `customerHere()`
+  (`current-customer.ts`) who is signed in. **The two setups never call each other**: neither imports the other, nor is called from inside the other's hooks or
+  requests (an open fault in Better Auth, #13577 there). What both need is in `src/lib/auth-parts.ts`. After an upgrade of Better Auth, read
+  `beside-staff-logins.test.ts` first. Tests: `testBrowser()` (`src/test/browser.ts`) is a browser that keeps the cookies of both.
 - `src/lib/ip-limit.ts`: `ipLimit(table, …)`, every "at most N from one IP address in a window". A new limit is a small table of its own and one
   declaration, next to what it guards, as `src/features/auth/ip-limit.ts` is.
 - `src/lib/file-store.ts`: `createFileStore()`, where files on tickets are kept: Amazon's store of the workspace's data region on
@@ -44,7 +49,7 @@ Read this before changing the database, sign-in, workspaces or files.
   addresses or the own domain's state calls `settleReplyAddress` in its transaction. News of a bounce or a delivery finds its workspace by the address
   the email came from (`workspaceSendingFrom`, `sender.ts`).
 - `src/features/customer-email/customer-email.ts`: every email to a customer. Record it in the transaction that saves what it is about, then
-  send it with `sendAfterResponse()` (`send-afterwards.ts`), or `send()` while the caller waits. It refuses a suspended or the sample customer
+  send it with `sendAfterResponse()` (`send-afterwards.ts`), or `send()` while the caller waits. An email about a customer's login is recorded and sent after the response, by `customer-logins/actions.ts`. It refuses a suspended or the sample customer
   by itself. Tests: `testSender()`, `emailsAre()` and `emailsIn()` (`src/test/customer-emails.ts`), never `outgoing_email` rows by hand.
 - `src/features/receiving/handle-call.ts`: `handleCall()`, what is done about each thing the mail service says. The webhook and the test page
   both call it through `handleNow()` (`receive-now.ts`), which also sends the emails that follow.
@@ -59,6 +64,10 @@ Read this before changing the database, sign-in, workspaces or files.
 - `src/features/tickets/inbox-page.ts`: `inboxPage()`, everything the inbox shows: what is open, the menus, the empty messages, every link that keeps
   the list, and where to go instead. `src/app/inbox/inbox-screen.tsx` only draws it.
 - `src/features/email-counts/email-counts.ts`: `countEmails()`, called after every email a workspace sends, takes in or has bounce.
-  A new kind of email calls it too, never inside a transaction. One to staff, from ChatNow's own address, calls `countStaffEmail()` (`staff-emails.ts`) instead.
+  A new kind of email calls it too, never inside a transaction. One that ChatNow itself sends, from its own address, doesn't: it goes through ChatNow email.
+- `src/features/chatnow-email/chatnow-email.ts`: ChatNow email, which sends what ChatNow itself sends: to staff about a ticket, about an account, or a forwarding
+  test. It does the tries, the "automatic" mark, the count and the record for a bounce. The app's is `liveChatNowMail()` (`live.ts`); tests use
+  `testChatNowMail()` (`src/test/chatnow-emails.ts`). Ticket news goes through it. The other senders still call `countStaffEmail()`
+  (`email-counts/staff-emails.ts`) themselves until they move (#457); a new email doesn't.
 - `src/features/<area>/`: the logic for a feature, its server actions and its tests, kept together.
   Pages in `src/app` stay thin and call into `src/features`.

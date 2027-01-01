@@ -8,6 +8,7 @@ const ticket = (number: number, touches?: string, more: Partial<Ticket> = {}): T
   blockers: [],
   ...more,
 });
+const spec = (number: number, more: Partial<Ticket> = {}) => ticket(number, undefined, { title: `Spec: release ${number}`, ...more });
 const pull = (number: number, more: Partial<OpenPull> = {}): OpenPull => ({
   number, title: `PR title ${number}`, tickets: [], files: [], waitsForOwner: false, ...more,
 });
@@ -100,6 +101,12 @@ describe("/implement #<n> is refused", () => {
     const { refusal } = gate(seen([ticket(10, "no schema; a"), ticket(13, "no schema; c"), blocked]), blocked, [10]);
     expect(refusal).toContain("this session already started #10, and #9, which blocks it, isn't built yet");
     expect(refusal).toContain("Start a new session, and take this one instead there: `/implement #13`");
+  });
+
+  it("never naming a spec instead", () => {
+    const blocked = ticket(10, "no schema; a", { blockers: [{ number: 9, built: false }] });
+    expect(gate(seen([spec(8), blocked, ticket(12, "no schema; b")]), blocked, []).refusal).toContain("Take this one instead: `/implement #12`");
+    expect(gate(seen([spec(8), blocked]), blocked, []).refusal).toContain("No other ticket can start now either. Wait for #9 to be built.");
   });
 
   it("while 12 PRs wait for the owner, naming no other ticket", () => {
@@ -207,5 +214,20 @@ describe("what's next, when a session starts", () => {
       "Nothing is left to build. Next, on Fable: `/grill-with-docs #168` (Plan Release 3c, customer portal).",
     );
     expect(start()).toBe("Nothing is left to build. Next, on Fable: `/grill-with-docs`, for the next release in docs/ROADMAP.md.");
+  });
+
+  it("names a ticket, never an older spec", () => {
+    expect(start({ ready: [spec(9), ticket(10, "no schema; a")] })).toBe("Next, unless another session is on it: `/implement #10` (Ticket 10).");
+  });
+
+  it("doesn't count a spec as work left to build, or wait for what blocks it", () => {
+    expect(start({ ready: [spec(9)] })).toBe("Nothing is left to build. Next, on Fable: `/grill-with-docs`, for the next release in docs/ROADMAP.md.");
+    const ready = [spec(7, { blockers: [{ number: 6, built: false }] }), ticket(10, "no schema; a", { blockers: [{ number: 9, built: false }] })];
+    expect(start({ ready })).toBe("No ticket can start now. Wait for #9 to be built.");
+  });
+
+  it("still names a ticket with \"spec\" elsewhere in its title", () => {
+    const title = "A new session passes over a Spec: it names a ticket";
+    expect(start({ ready: [ticket(10, "no schema; a", { title })] })).toContain(`\`/implement #10\` (${title})`);
   });
 });

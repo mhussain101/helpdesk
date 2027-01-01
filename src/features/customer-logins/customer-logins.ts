@@ -1,0 +1,205 @@
+// Customers' logins (#479, ADR 0015, docs/requirements/later/portal.md): signing up, the emailed link that makes the login, signing in
+// and out, and who the signed-in customer is. Everything takes the workspace of the subdomain the page is at (requirePublicWorkspace),
+// so a login works only there. A page or action calls ./current-customer or ./actions.
+//
+// A sign-up stands alone (decision 151): it looks no email up, so nothing tells whether an address has a login, or who is a customer.
+// Whether its email goes is decided by emailSignUpLink, once the page has answered.
+import { createHash, randomBytes } from "node:crypto";
+import { isAPIError } from "better-auth/api";
+import { hashPassword } from "better-auth/crypto";
+import { and, eq, gt, or, sql } from "drizzle-orm";
+import { customer, customerAccount, customerLogin, customerSignUp, customerSignUpBrowser } from "@/db/workspace-schema";
+import type { WorkspaceDb } from "@/db/workspaces";
+import { loginEmail } from "@/features/auth/login-email";
+import { leakedPasswordError, newPassword } from "@/features/auth/password-rule";
+import { recordLoginConfirm, send, type Sender } from "@/features/customer-email/customer-email";
+import { customerName, isId, rememberAddress } from "@/features/customers/customers";
+import { parseNames } from "@/features/onboarding/onboarding";
+import { deployment, workspaceOrigin } from "@/features/tenancy/site";
+import { customerFor, fillName } from "@/features/tickets/tickets";
+import { NOT_CHECKED, NOT_TICKED, type BotCheck } from "@/features/web-form/bot-check";
+import type { LeakedPasswords } from "@/lib/leaked-passwords";
+import type { CustomerAuth } from "./auth";
+
+/** How long a sign-up's link works, and a browser waits for it. */
+export const SIGN_UP_LINK_MS = 24 * 60 * 60 * 1000;
+
+const newSecret = () => randomBytes(32).toString("base64url");
+const hashOf = (secret: string) => createHash("sha256").update(secret).digest("hex");
+
+export type SignUpInput = { firstName: string; surname: string; email: string; password: string };
+export type SignUpErrors = Partial<Record<keyof SignUpInput | "botCheck", string>>;
+
+export type SignUpResult =
+  /** signUpId: for emailSignUpLink. waiting: the value of this browser's cookie, for waitingSignUp and openSignUpLink. */
+  | { ok: true; signUpId: string; waiting: string }
+  | { ok: false; fieldErrors: SignUpErrors }
+  /** A refusal that isn't about one field. */
+  | { ok: false; problem: string };
+
+/**
+ * Keeps a sign-up, with the browser that waits for its link. It makes no customer and no login. botCheck: in the input, the token of
+ * the box; it works once, so it is checked last. ip: the sender's, or null if unknown.
+ */
+export async function signUp(
+  deps: { db: WorkspaceDb; leakedPasswords: LeakedPasswords; botCheck: BotCheck; ip: string | null },
+  raw: SignUpInput & { botCheck: string },
+): Promise<SignUpResult> {
+  const names = parseNames(raw);
+  const email = loginEmail.safeParse(raw.email);
+  const password = newPassword.safeParse(raw.password);
+  const notTicked: SignUpErrors = raw.botCheck ? {} : { botCheck: NOT_TICKED };
+  if (!names.ok || !email.success || !password.success) {
+    const fieldErrors: SignUpErrors = { ...(names.ok ? {} : names.fieldErrors), ...notTicked };
+    if (!email.success) fieldErrors.email = email.error.issues[0].message;
+    if (!password.success) fieldErrors.password = password.error.issues[0].message;
+    return { ok: false, fieldErrors };
+  }
+  const leaked = await leakedPasswordError(deps.leakedPasswords, password.data);
+  if (leaked) return { ok: false, fieldErrors: { password: leaked, ...notTicked } };
+  if (!raw.botCheck) return { ok: false, fieldErrors: notTicked };
+  const checked = await deps.botCheck(raw.botCheck, deps.ip);
+  if (checked === "refused") return { ok: false, fieldErrors: { botCheck: NOT_TICKED } };
+  if (checked === "unreachable") return { ok: false, problem: NOT_CHECKED };
+
+  const { firstName, surname } = names;
+  const passwordHash = await hashPassword(password.data);
+  const waiting = newSecret();
+  const signUpId = await deps.db.transaction(async (tx) => {
+    const [{ id }] = await tx.insert(customerSignUp).values({ firstName, surname, email: email.data, passwordHash }).returning({ id: customerSignUp.id });
+    await tx.insert(customerSignUpBrowser).values({ secretHash: hashOf(waiting), signUpId: id, expiresAt: new Date(Date.now() + SIGN_UP_LINK_MS) });
+    return id;
+  });
+  return { ok: true, signUpId, waiting };
+}
+
+/** Whether this address (in lower case) has a login, or is now that of a customer who has one. */
+async function hasLogin(tx: Pick<WorkspaceDb, "select">, email: string): Promise<boolean> {
+  const found = await tx
+    .select({ id: customerLogin.id })
+    .from(customerLogin)
+    .innerJoin(customer, eq(customer.id, customerLogin.customerId))
+    .where(or(eq(customerLogin.email, email), eq(sql`lower(${customer.email})`, email)))
+    .limit(1);
+  return found.length > 0;
+}
+
+/**
+ * Emails a sign-up its link, which works from now. Nothing goes to an address that has a login, a suspended customer or the sample
+ * customer. Call it once the page has answered, as how long it takes would tell which.
+ */
+export async function emailSignUpLink(by: Sender, signUpId: string): Promise<void> {
+  const token = `${signUpId}.${newSecret()}`;
+  const email = await by.db.transaction(async (tx) => {
+    const [signUp] = await tx.select({ email: customerSignUp.email }).from(customerSignUp).where(eq(customerSignUp.id, signUpId)).for("update");
+    if (!signUp || (await hasLogin(tx, signUp.email))) return null;
+    const recorded = await recordLoginConfirm(tx, signUp.email, new Date());
+    if (recorded.refused) return null;
+    await tx
+      .update(customerSignUp)
+      .set({ linkHash: hashOf(token), linkExpiresAt: new Date(Date.now() + SIGN_UP_LINK_MS) })
+      .where(eq(customerSignUp.id, signUpId));
+    return recorded;
+  });
+  if (email) await send(by, email, { link: `${workspaceOrigin(by.workspace.slug, deployment())}/portal/confirm?token=${token}` });
+}
+
+/** The sign-up that this browser waits on, by its cookie. Null: none, too long ago, or finished since. */
+async function signUpOfBrowser(db: Pick<WorkspaceDb, "select">, waiting: string | undefined): Promise<{ id: string; email: string } | null> {
+  if (!waiting) return null;
+  const [found] = await db
+    .select({ id: customerSignUp.id, email: customerSignUp.email })
+    .from(customerSignUpBrowser)
+    .innerJoin(customerSignUp, eq(customerSignUp.id, customerSignUpBrowser.signUpId))
+    .where(and(eq(customerSignUpBrowser.secretHash, hashOf(waiting)), gt(customerSignUpBrowser.expiresAt, new Date())));
+  return found ?? null;
+}
+
+/** What "Check your email" shows this browser: the address its sign-up is for. Null when it waits on none. */
+export async function waitingSignUp(db: WorkspaceDb, waiting: string | undefined): Promise<{ email: string } | null> {
+  const found = await signUpOfBrowser(db, waiting);
+  return found && { email: found.email };
+}
+
+/** auth: the customers' logins of this workspace. headers: the browser's request. */
+type Visit = { auth: CustomerAuth; headers?: Headers };
+
+/**
+ * Opening a sign-up's link makes the login, for the customer with that address or a new one, and ends every other sign-up for it.
+ * signed-in: the browser was waiting for it (waiting: its cookie), and is now signed in. confirmed: any other browser, which isn't.
+ * gone: too old, used, unknown, or its address has a login.
+ */
+export async function openSignUpLink(
+  { db, auth, headers }: Visit & { db: WorkspaceDb },
+  { token, waiting }: { token: string; waiting?: string },
+): Promise<"signed-in" | "confirmed" | "gone"> {
+  const made = await makeLogin(db, token, waiting);
+  if (!made) return "gone";
+  if (!made.waitedHere) return "confirmed";
+  const { ok } = await auth.api.openSession({ body: { userId: made.loginId }, headers });
+  return ok ? "signed-in" : "confirmed";
+}
+
+/** All of it or none. waitedHere: whether this browser signed up. */
+async function makeLogin(db: WorkspaceDb, token: string, waiting: string | undefined): Promise<{ loginId: string; waitedHere: boolean } | null> {
+  const id = token.split(".")[0];
+  if (!isId(id)) return null;
+  return db.transaction(async (tx) => {
+    const [asked] = await tx.select({ email: customerSignUp.email }).from(customerSignUp).where(eq(customerSignUp.id, id));
+    if (!asked) return null;
+    // One link of an address at a time: another opened at this moment waits, and then finds its sign-up gone.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`customer-login:${asked.email}`}, 0))`);
+    const [found] = await tx
+      .select()
+      .from(customerSignUp)
+      .where(and(eq(customerSignUp.id, id), eq(customerSignUp.linkHash, hashOf(token)), gt(customerSignUp.linkExpiresAt, new Date())));
+    if (!found || (await hasLogin(tx, found.email))) return null;
+    const { email, passwordHash: password } = found;
+    const name = `${found.firstName} ${found.surname}`;
+    const waitedHere = (await signUpOfBrowser(tx, waiting))?.id === id;
+
+    const customerId = await customerFor(tx, email, name);
+    await fillName(tx, email, name);
+    await rememberAddress(tx, email);
+    const [{ loginId }] = await tx.insert(customerLogin).values({ customerId, name, email, emailVerified: true }).returning({ loginId: customerLogin.id });
+    await tx.insert(customerAccount).values({ accountId: loginId, providerId: "credential", userId: loginId, password });
+    // Their waiting browsers go with them.
+    await tx.delete(customerSignUp).where(eq(customerSignUp.email, email));
+    return { loginId, waitedHere };
+  });
+}
+
+/** Signs this browser in. An address without a login and a wrong password get one answer. */
+export async function signIn({ auth, headers }: Visit, { email, password }: { email: string; password: string }): Promise<{ ok: boolean }> {
+  try {
+    await auth.api.signInEmail({ body: { email: email.trim().toLowerCase(), password }, headers });
+    return { ok: true };
+  } catch (error) {
+    if (!isAPIError(error)) throw error;
+    return { ok: false };
+  }
+}
+
+/** Signs this browser out, and no other. */
+export async function signOut({ auth, headers }: Visit): Promise<void> {
+  await auth.api.signOut({ headers: headers ?? new Headers() });
+}
+
+/** name: what the customer is called, on their record. initials: of its first and last words. */
+export type SignedInCustomer = { name: string; initials: string; email: string };
+
+function initialsOf(name: string): string {
+  const words = name.trim().split(/\s+/);
+  const ends = words.length > 1 ? [words[0], words.at(-1)!] : words;
+  return ends.map((word) => (Array.from(word)[0] ?? "").toLocaleUpperCase()).join("");
+}
+
+/** The customer who is signed in in this browser, or null. */
+export async function signedInCustomer({ db, auth, headers }: Visit & { db: WorkspaceDb }): Promise<SignedInCustomer | null> {
+  const session = await auth.api.getSession({ headers: headers ?? new Headers() });
+  if (!session) return null;
+  const [found] = await db.select({ name: customer.name, email: customer.email }).from(customer).where(eq(customer.id, session.user.customerId));
+  if (!found) return null;
+  const name = customerName(found);
+  return { name, initials: initialsOf(name), email: found.email };
+}

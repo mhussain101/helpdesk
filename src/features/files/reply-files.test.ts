@@ -37,7 +37,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
+  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
   files = testFiles("w-acme", { region: "eu" });
   by = testSender(acme, { store: files.store });
 });

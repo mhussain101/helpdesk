@@ -26,7 +26,7 @@ Steps:
 8. Switch the computer to dark mode and look through the page again.
 9. Make the window as narrow as a phone, and scroll through it.
 
-Expected: Step 1: the headings are Fields, Buttons, Badges and icons, Messages, Dialogs and sheets, and Layout; each card has
+Expected: Step 1: the headings are Fields, Forms, Buttons, Badges and icons, Messages, Dialogs and sheets, and Layout; each card has
 its component's name in the code. Step 2: Busy reads "Saving", "Restoring", "Deleting" or "Cancelling"; Unavailable keeps
 its words; both are grey with white words, and for "text" just grey words. Step 3: the button gets darker, or red-filled for
 "danger", and moves down slightly while held. Step 4: each button gets a violet ring; Unavailable ones are skipped.

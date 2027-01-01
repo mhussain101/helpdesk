@@ -3,7 +3,7 @@
 // and the one button that sends. The two can't be confused (WS-03): each has its own icon, words and button, and a
 // note turns the box the note colour. A reply also sets a status; a note has no status menu. Switching keeps the text.
 // Files (#195, #197) stay when it switches too, as the text does (owner, 28 Dec 2026). A reply's go to the customer: over 20 MB as links, which a line says.
-import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { addMessageAction } from "@/features/tickets/actions";
 import { goAsLinks, linksNotice } from "@/features/files/file-rules";
 import { STATUS_LABELS, statusChoices, type TicketStatus } from "@/features/tickets/labels";
@@ -13,6 +13,7 @@ import type { ShownCc } from "./cc-chip";
 import { CcRow } from "./cc-row";
 import { alertIcon, Icon, infoIcon, lockIcon } from "./icon";
 import { SelectField, TextAreaField } from "./fields";
+import { Form } from "./form";
 import { Button } from "./ui";
 import { useUnsentMessage } from "./unsent-message";
 
@@ -53,8 +54,6 @@ export function Composer({
   const [saving, startSaving] = useTransition();
   // Set at the first press, before anything redraws, so a second press adds nothing.
   const sending = useRef(false);
-  const box = useRef<HTMLTextAreaElement>(null);
-  const statusMenu = useRef<HTMLSelectElement>(null);
   const added = useRef(false);
   const attachButton = useRef<HTMLButtonElement>(null);
   const fieldId = useId();
@@ -65,11 +64,6 @@ export function Composer({
     added.current = false;
     document.getElementById(threadId)?.lastElementChild?.scrollIntoView({ block: "end" });
   }, [latest, threadId]);
-
-  // The menu is off while saving, so it can only take the cursor after that.
-  useEffect(() => {
-    if (answer?.statusError && !saving) statusMenu.current?.focus();
-  }, [answer, saving]);
 
   const note = kind === "note";
   const drop = useFileDrop(attachments, saving);
@@ -82,11 +76,9 @@ export function Composer({
   // New chosen here, then the ticket left New: back to the default.
   const setTo = choices.includes(chosen) ? chosen : "pending";
 
-  const add = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const add = () => {
     if (sending.current) return;
     sending.current = true;
-    // Else a file that then fails to upload would send the cursor back to the menu.
     if (answer?.statusError) setAnswer(undefined);
     startSaving(async () => {
       try {
@@ -94,9 +86,9 @@ export function Composer({
         const files = text.trim() ? await attachments.ready() : [];
         if (!files) return;
         const result = await addMessageAction(id, note ? { kind, body: text } : { kind, body: text, status: setTo }, files);
-        setAnswer(result);
+        // Together with the end of saving: until then the status menu is off, and can't take the cursor.
+        startSaving(() => setAnswer(result));
         if (result.fileErrors) attachments.refuse(result.fileErrors);
-        if (result.error) box.current?.focus();
         if (result.fileErrors || result.error || result.statusError) return;
         added.current = true;
         setText("");
@@ -110,7 +102,7 @@ export function Composer({
 
   // It scrolls once it is taller than the pane: many CCs (#192) on a phone with its keyboard up.
   return (
-    <form onSubmit={add} {...drop.form} noValidate aria-label="Add to this ticket" className="relative flex max-h-full shrink-0 flex-col gap-2.5 overflow-y-auto border-t border-line px-4 py-3 md:px-6 md:py-4">
+    <Form onSubmit={add} answer={answer} {...drop.form} aria-label="Add to this ticket" className="relative flex max-h-full shrink-0 flex-col gap-2.5 overflow-y-auto border-t border-line px-4 py-3 md:px-6 md:py-4">
       <fieldset disabled={saving} className="flex self-start rounded-full border-[1.5px] border-field-border p-0.5 max-md:self-stretch">
         <legend className="sr-only">Write a reply or an internal note</legend>
         {kinds.map((choice) => (
@@ -138,7 +130,6 @@ export function Composer({
       </fieldset>
       {!note && ccs && <CcRow ticketId={id} customer={customer.name} ccs={ccs} />}
       <TextAreaField
-        ref={box}
         label={note ? "Your internal note" : "Your reply"}
         id={`${fieldId}-text`}
         name="body"
@@ -165,7 +156,6 @@ export function Composer({
         <AttachButton attachments={attachments} button={attachButton} saving={saving} className="-ml-2 mr-auto" />
         {!note && (
           <SelectField
-            ref={statusMenu}
             label="Then set status to"
             id={`${fieldId}-status`}
             name="status"
@@ -196,7 +186,7 @@ export function Composer({
           )}
         </p>
       )}
-    </form>
+    </Form>
   );
 }
 

@@ -1,11 +1,12 @@
 "use client";
 // "Change subdomain" (#152, docs/DESIGN.md "Dialogs"): the new subdomain and the owner's password. Once it is changed the
 // owner is on the new address's sign-in page. With both changes of the last 30 days used up it only says so.
-import { startTransition, useActionState, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { changeSubdomainAction, checkNewSubdomainAction, type ChangeSubdomainState } from "@/features/settings/actions";
 import { closeDialogOf, Dialog } from "./dialog";
 import { SubdomainField } from "./subdomain-field";
 import { Field } from "./fields";
+import { Form } from "./form";
 import { Button, Notice, SubmitButton } from "./ui";
 
 /** domain: what subdomains sit under. email: the owner's, for their password manager. changeableOn: "23 Jan 2027" when it can't be changed until then. */
@@ -22,23 +23,14 @@ export function ChangeSubdomainDialog({
 }) {
   const [state, formAction, pending] = useActionState(changeSubdomainAction, { subdomain: "", fieldErrors: {} } satisfies ChangeSubdomainState);
   const [subdomain, setSubdomain] = useState("");
-  const form = useRef<HTMLFormElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const id = useId();
   const notUntil = state.changeableOn ?? changeableOn;
 
-  // A refusal puts focus on the first bad field, or on Close when nothing else is left.
+  // Refused as both changes are used up: only Close is left.
   useEffect(() => {
     if (state.changeableOn) close.current?.focus();
-    else form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [state]);
-
-  // Submitting through startTransition, not the form's own action, so nothing typed is cleared on a refusal.
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    startTransition(() => formAction(data));
-  }
 
   return (
     <Dialog title="Change subdomain" busy={pending} onClose={onClose}>
@@ -62,7 +54,7 @@ export function ChangeSubdomainDialog({
               {state.problem}
             </Notice>
           )}
-          <form ref={form} action={formAction} onSubmit={submit} noValidate className="flex flex-col gap-5">
+          <Form action={formAction} answer={state} className="flex flex-col gap-5">
             <SubdomainField
               label="New subdomain"
               fieldSize="app"
@@ -95,7 +87,7 @@ export function ChangeSubdomainDialog({
                 Cancel
               </Button>
             </div>
-          </form>
+          </Form>
         </>
       )}
     </Dialog>

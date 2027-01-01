@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { Form } from "@/components/form";
 import { AuthCard, ButtonLink, linkClass, Notice, TextLink } from "@/components/ui";
 import { signOutAction } from "@/features/auth/actions";
 import { changeEmailOfferForRequest, emailBouncedForRequest, holdingPageForRequest, resendStatusForRequest } from "@/features/auth/current-user";
@@ -66,11 +67,11 @@ async function CheckEmail({ searchParams }: { searchParams: Promise<{ email?: st
         </a>
       </p>
       {view.action === "sign-out" ? (
-        <form action={signOutAction}>
+        <Form action={signOutAction} answer="no-refusals">
           <button type="submit" className={linkClass}>
             Sign out
           </button>
-        </form>
+        </Form>
       ) : (
         <TextLink href={view.signInHref}>Sign in to continue</TextLink>
       )}

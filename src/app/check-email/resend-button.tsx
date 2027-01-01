@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
+import { Form } from "@/components/form";
 import { Notice, SubmitButton } from "@/components/ui";
 import { resendVerificationAction, type ResendState } from "@/features/auth/actions";
 
@@ -37,7 +38,7 @@ export function ResendButton({ initial, bounced }: { initial: ResendState; bounc
   const secondsLeft = until === null || now === null ? null : Math.max(0, Math.ceil((until - now) / 1000));
   const waiting = until !== null && (now === null || secondsLeft! > 0);
   return (
-    <form action={formAction} className="mb-6">
+    <Form action={formAction} answer="no-refusals" className="mb-6">
       {state.tooManyTries && <TooManyTries />}
       {state.sent && !bounced && (
         <Notice tone="success" role="status">
@@ -52,7 +53,7 @@ export function ResendButton({ initial, bounced }: { initial: ResendState; bounc
           You can send it again in {secondsLeft} {secondsLeft === 1 ? "second" : "seconds"}.
         </p>
       )}
-    </form>
+    </Form>
   );
 }
 

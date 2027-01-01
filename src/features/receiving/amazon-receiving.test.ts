@@ -41,7 +41,7 @@ beforeAll(async () => {
 beforeEach(() => void vi.stubEnv("MAIL_SERVICE", "amazon"));
 afterEach(async () => {
   vi.unstubAllEnvs();
-  for (const db of [acme, bolt]) await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
+  for (const db of [acme, bolt]) await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
 });
 
 /** Amazon calls about an email it stored, which is received as the webhook does. */

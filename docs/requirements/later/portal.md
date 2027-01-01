@@ -82,8 +82,11 @@ from and what it replaced: `docs/requirements/archive/`.
 - **What staff see**: the customer page gets one line, whether the customer has a login and since when. "Verify now" and
   "Resend verification" (§1f) are dropped: a customer can send themselves a new link. [§1k]
 - **What staff can do about a customer's login**, on the customer's page under that line, when there is one:
-  - "Send password reset", for any agent: the usual reset email, at most one a minute. It counts with the other emails
-    about customers' logins, not with the 100 a day that agents cause. [owner, 1 Jan 2027, #458]
+  - "Send password reset", for any agent: the usual reset email, at most one a minute for a login, whoever asked for
+    it. It counts with the other emails about customers' logins, not with the 100 a day that agents cause. [owner, 1
+    Jan 2027, #458] It isn't offered while the customer is suspended, who is emailed nothing. [owner, 1 Jan 2027, #498]
+    Nor while the portal is switched off, when its link would open "Page not found". Staff are told when it wasn't
+    sent, as they already see whether there is a login. [#498]
   - "Sign out everywhere", for whoever may suspend customers (the owner; admins from Release 4): ends their sessions;
     the login stays.
   - "End login", for the same people, after a confirm dialog: the login, its sessions and its list of sign-ins are
@@ -114,10 +117,22 @@ from and what it replaced: `docs/requirements/archive/`.
   - **Who can use it**: whoever has the link, with no sign-in, for 4 days, until files are sent through it or an agent
     replies on the ticket again. A ticket has one working link at a time: a new one ends the earlier. [owner, 1 Jan 2027,
     #168]
-  - **Limits**: 10 files, 50 MB each, of the types allowed everywhere (`files.md`). [owner, 1 Jan 2027, #168]
+  - **What else ends it**: any public reply by an agent that is added after the link was made, emailed or not; a
+    change of the ticket's customer, for good; and the ticket being deleted, for as long as it is. A change of the
+    customer's email address doesn't: the link works for whoever has it. "Send again" on a reply that wasn't emailed
+    gives a new link with 4 days from then. [owner, 1 Jan 2027, #498] An internal note doesn't end it, and opening the
+    page uses nothing up. The link is written when the reply's email is sent, as file links are. [#498]
+  - **Its page** has no bot check and no limit per IP address: the link is the pass. [owner, 1 Jan 2027, #498] It is at
+    the subdomain, outside the portal's pages. The CCs' copy of the reply is the same email, so it carries the button
+    too. [#498]
+  - **Limits**: 10 files, 50 MB each, of the types allowed everywhere (`files.md`). [owner, 1 Jan 2027, #168] The
+    upload has 2 hours to finish after "Send files" is pressed; after that, "We couldn't upload your files. Try again.",
+    and the link still works. [owner, 1 Jan 2027, #498]
   - **What the files become**: one message from the ticket's customer, whoever used the link, with the fixed words "Sent
     3 files". It reopens the ticket and emails staff exactly as a customer's reply does. A suspended customer's upload is
-    held. [owner, 1 Jan 2027, #168]
+    held. [owner, 1 Jan 2027, #168] It is all or nothing: if a file is refused or the files don't fit in the 1 GB, none
+    is kept and the link still works. It never marks the customer's address as known to be theirs. [owner, 1 Jan 2027,
+    #498]
   - **Afterwards** a signed-in customer lands on My requests; anyone else sees "Files sent", with a button to sign in.
     [owner, 1 Jan 2027, #168]
 - **Emails about a customer's login** (confirm your email, choose a new password, your login was locked, you already
@@ -159,10 +174,16 @@ from and what it replaced: `docs/requirements/archive/`.
   admins from Release 4), with two settings. [owner, 1 Jan 2027, #168]
   - "Customer portal", on by default. Off: the customer sign-in, sign-up and portal pages answer "not found", "Sign in"
     on the subdomain's page opens the agent sign-in, and emails carry no "view your request". Logins are kept and work
-    again when it is switched back on. Upload links keep working; "Files sent" then offers no sign-in.
+    again when it is switched back on. Upload links keep working; "Files sent" then offers no sign-in. Switching it
+    off signs every customer out: they sign in again once it is back on. [owner, 1 Jan 2027, #498] Their recent
+    sign-ins then show "Signed out by Acme Support", and staff aren't offered "Send password reset" meanwhile. [#498]
   - "Who can sign up": "Anyone" (the default) or "Only people who have written to us", meaning an address that is
     already a customer's, however it came to be one. With the second, anyone else sees the same "Check your email" and
-    is sent nothing.
+    is sent nothing. Their sign-up is kept like any unfinished one, as a suspended customer's is, so that every page
+    answers as it does for a customer and nothing tells whether an address is one of the business's customers. The
+    choice is checked each time an email would go, so someone who has since become a customer is sent the link, and
+    again when a sign-up link is opened: one sent before the choice was made makes no login for a stranger. [owner, 1
+    Jan 2027, #498] They see the page of a link that is too old. [#498]
 - **Separate sign-in pages** for customers and for agents, as Zendesk has; the customer page links to the other with
   "Agent? Sign in here". The same email can be an agent's login and a customer's. [§1g]
 - **Customer logins**: the same password rule as agents, no two-factor, signed out after 30 days idle. [§1g]
@@ -200,8 +221,8 @@ Support" stands for the business's sender name and "Acme" for its workspace name
   hour."
 - **The sign-up link**: in the browser that signed up, they are signed in and on the business's page, or on the request
   they came for. In another browser, or opened again after it made the login: the sign-in page with "Email address
-  verified" and the email filled in (#458, decision 152). Too old or replaced: the page "This link no longer works",
-  "Sign up again to get a new link." and the button "Sign up".
+  verified" and the email filled in (#458, decision 152). Too old or replaced, or a stranger's once only customers can
+  sign up: the page "This link no longer works", "Sign up again to get a new link." and the button "Sign up".
 - **Forgot password**: "Enter your email and we'll send you a link to choose a new password."; "Email"; the button "Send
   link"; "Back to sign in". Afterwards, whoever the email belongs to: "If a login exists for that email, we've sent a
   link. The link works for 60 minutes."
@@ -259,7 +280,7 @@ Support" stands for the business's sender name and "Acme" for its workspace name
 - **For staff**: the tick box "Include an upload link" in the reply box, with the help "Tom Baker gets a button to send
   up to 10 files of 50 MB each. It works for 4 days, until they send files or you reply again." It isn't offered on a
   reply to a suspended customer or the sample customer. The reply's line: "Emailed to tom@example.com, with an upload
-  link". The files arrive as a message reading "Sent 2 files".
+  link". The files arrive as a message reading "Sent 2 files" ("Sent 1 file").
 - **The page** (tab title "Send files · Acme"): the title "Send files to Acme Support"; "Acme Support asked you for
   files about your request **Cracked kettle lid** (#104)."; "Files", "Choose files" and the help "Up to 10 files, 50 MB
   each. Photos, videos, PDFs and documents."; the button "Send files", "Sending files" while busy. Errors: "Choose at
@@ -267,7 +288,7 @@ Support" stands for the business's sender name and "Acme" for its workspace name
   sent: that type of file isn't allowed", "We couldn't upload your files. Try again."
 - **Afterwards**: "Files sent", "Thanks. Acme Support has your 2 files and will reply by email." and the button "Sign in
   to see your requests" (left out while the portal is off). A signed-in customer lands on My requests with "Files sent.
-  Acme Support has your 2 files."
+  Acme Support has your 2 files." One file: "has your file".
 - **A link that no longer works**: "This link no longer works", "Your files were sent already, or the link has expired.
   To send more, reply to Acme Support's email." and the button "Contact us". **Storage full**: "Files can't be sent
   right now", "Reply to Acme Support's email to let them know."
@@ -276,20 +297,22 @@ Support" stands for the business's sender name and "Acme" for its workspace name
 
 - **History lines**: "Solved by customer" when they press Mark as solved (the rule above); a portal reply writes the
   line an email reply writes, "Tom Baker replied, so status changed from Pending to Open" (`email.md`); "Priya Shah sent
-  an upload link"; "Tom Baker sent 2 files by the upload link"; a CC added in the portal reads as one copied in by
-  email, "Tom Baker copied in Ana Diaz".
+  an upload link"; "Tom Baker sent 2 files by the upload link" ("1 file"); a CC added in the portal reads as one copied
+  in by email, "Tom Baker copied in Ana Diaz".
 - **The customer's page**: "Login" with "Has a login since 26 Dec 2026" or "No login"; the buttons "Send password
   reset", "Sign out everywhere" and "End login". The ticket's customer panel shows the line without the buttons.
   Afterwards: "Password reset sent to tom@example.com"; "Tom Baker is signed out everywhere"; "Tom Baker's login has
   ended". Errors: "A reset was sent less than a minute ago. Try again in a minute.", "The email couldn't be sent. Try
-  again."
+  again.", "Today's limit of 200 emails about logins is used up. Try again tomorrow." "Send password reset" is left out
+  for a suspended customer and while the portal is off.
 - **The End login dialog**: "End Tom Baker's login?"; "They are signed out everywhere and can't sign in any more. Their
   requests stay. They can sign up again with tom@example.com and will see them all."; "End login" and "Cancel".
 - **Under the Email field of a customer who has a login**, before saving: "Tom Baker has a login for this address. If
   you change it, that login ends and they sign up again with the new address."
 - **Settings, Customer portal**: the switch "Customer portal" with the help "Customers sign in at **acme.chatnow.help**
-  to see their requests, reply and send new ones. When it's off, nobody can sign in and your emails carry no link to it.
-  Logins are kept for when you switch it back on."; "Who can sign up" with "Anyone" ("Someone new becomes a customer
+  to see their requests, reply and send new ones. When it's off, customers are signed out, nobody can sign in and your
+  emails carry no link to it. Logins are kept for when you switch it back on." (the words "customers are signed out"
+  were added after the approval, #498); "Who can sign up" with "Anyone" ("Someone new becomes a customer
   once they confirm their email address.") and "Only people who have written to us" ("An email address that isn't one of
   your customers' gets no login."); "Save changes".
 

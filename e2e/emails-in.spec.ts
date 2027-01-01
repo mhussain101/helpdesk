@@ -3,8 +3,9 @@
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
+import { startHelpdesk } from "./fresh-helpdesk";
 import {
-  anotherOwner, colours, customersList, darkColours, expectBadge, expectFits, expectNoLightBox, expectOneFocusOutline, linkFor, longCustomerName, openHere, signUp, tabTo, verify,
+  anotherOwner, colours, customersList, darkColours, expectBadge, expectFits, expectNoLightBox, expectOneFocusOutline, longCustomerName, openHere, tabTo,
 } from "./helpers";
 
 const inbox = (page: Page) => page.getByRole("region", { name: "Inbox", exact: true });
@@ -20,15 +21,6 @@ const time = String.raw`\d{1,2} [A-Z][a-z]{2,3} \d{4}, \d\d:\d\d`;
 const line = (words: string) => new RegExp(`^${words} · ${time}$`);
 /** What Gmail puts under a reply: the email it answers. */
 const quoted = "\n\nOn Thu, 24 Dec 2026 at 10:02, Smoke Test Co Support <smoke@mail.chatnow.help> wrote:\n\n> Is 12 Mill Lane the right address?\n>\n> Smoke Test Co Support";
-
-/** A new owner, Priya Shah of Smoke Test Co, in the inbox of their helpdesk, with only the sample ticket, #1. */
-async function startHelpdesk(page: Page) {
-  const email = `emails-in-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.com`;
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const subdomain = await signUp(page, email);
-  await verify(page, await linkFor(email));
-  return `${subdomain}@mail.chatnow.help`;
-}
 
 /** An address no other test writes from. */
 const customer = (name: string) => `${name}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.com`;
@@ -76,7 +68,7 @@ test("an email to the built-in address becomes a ticket, and its sender gets one
   tag: ["@TC-1501", "@TC-1502", "@TC-1503", "@TC-1504", "@TC-1505", "@TC-1511", "@TC-1512", "@TC-1521"],
 }, async ({ page, browser }) => {
   test.setTimeout(90_000);
-  const address = await startHelpdesk(page);
+  const { address } = await startHelpdesk(page, { owner: "emails-in", width: 1440 });
   const tom = customer("tom");
   const mail = await openMail(browser, address);
   await mail.sendIn({ from: `Tom Baker <${tom}>`, subject: "Where is my parcel", message: "It was due on Monday.\nIs it lost?" }, made(2));
@@ -127,7 +119,7 @@ test("a customer's next email is another ticket of theirs, under the name you sa
   tag: ["@TC-1506", "@TC-1507", "@TC-1508", "@TC-1509"],
 }, async ({ page, browser }) => {
   test.setTimeout(90_000);
-  const address = await startHelpdesk(page);
+  const { address } = await startHelpdesk(page, { owner: "emails-in", width: 1440 });
   const tom = customer("tom");
   const mail = await openMail(browser, address);
   await mail.sendIn({ from: `Tom Baker <${tom}>`, subject: "Where is my parcel", message: "It was due on Monday." }, made(2));
@@ -160,7 +152,7 @@ test("an email with gaps still becomes a ticket, and what is too long is cut", {
   tag: ["@TC-1513", "@TC-1514", "@TC-1515", "@TC-1516", "@TC-1517", "@TC-1518", "@TC-1519", "@TC-1520"],
 }, async ({ page, browser }) => {
   test.setTimeout(120_000);
-  const address = await startHelpdesk(page);
+  const { address } = await startHelpdesk(page, { owner: "emails-in", width: 1440 });
   const mail = await openMail(browser, address);
   const local = `ana.diaz.${Date.now()}`;
   const subject = (length: number) => "Parcel 1042 is late ".repeat(20).slice(0, length - 1) + "!";
@@ -198,7 +190,7 @@ test("an email with gaps still becomes a ticket, and what is too long is cut", {
 
 test("an email to two helpdesks is a ticket in each, and a reply never joins the other one's", { tag: ["@TC-1510", "@TC-1547"] }, async ({ page, browser }) => {
   test.setTimeout(120_000);
-  const address = await startHelpdesk(page);
+  const { address } = await startHelpdesk(page, { owner: "emails-in", width: 1440 });
   const other = await anotherOwner(browser);
   const theirs = `${other.subdomain}@mail.chatnow.help`;
   const tom = customer("tom");
@@ -227,7 +219,7 @@ test("a reply by email joins its ticket and reopens it", {
   tag: ["@TC-1522", "@TC-1523", "@TC-1524", "@TC-1525", "@TC-1526", "@TC-1527", "@TC-1528", "@TC-1529", "@TC-1530"],
 }, async ({ page, browser }) => {
   test.setTimeout(150_000);
-  const address = await startHelpdesk(page);
+  const { address } = await startHelpdesk(page, { owner: "emails-in", width: 1440 });
   const tom = customer("tom");
   const mail = await openMail(browser, address);
   const answer = (message: string) => mail.sendIn({ from: `Tom Baker <${tom}>`, subject: "Re: Where is my parcel [#2]", message, inReplyTo: "2" }, joined(2));
@@ -306,7 +298,7 @@ test("a reply finds its ticket by the email it answers, then by the number in it
   tag: ["@TC-1531", "@TC-1532", "@TC-1533", "@TC-1534", "@TC-1535", "@TC-1536"],
 }, async ({ page, browser }) => {
   test.setTimeout(120_000);
-  const address = await startHelpdesk(page);
+  const { address } = await startHelpdesk(page, { owner: "emails-in", width: 1440 });
   const tom = customer("tom");
   const from = `Tom Baker <${tom}>`;
   const mail = await openMail(browser, address);
@@ -356,7 +348,7 @@ test("a reply finds its ticket by the email it answers, then by the number in it
 
 test("a reply shows only what is new in it, and a forwarded email is whole", { tag: ["@TC-1537", "@TC-1538", "@TC-1539", "@TC-1540"] }, async ({ page, browser }) => {
   test.setTimeout(90_000);
-  const address = await startHelpdesk(page);
+  const { address } = await startHelpdesk(page, { owner: "emails-in", width: 1440 });
   const from = `Tom Baker <${customer("tom")}>`;
   const mail = await openMail(browser, address);
   await mail.sendIn({ from, subject: "Where is my parcel", message: "It was due on Monday." }, made(2));
@@ -379,7 +371,7 @@ test("a reply that can't join its ticket is a new one, which leads to the first"
   tag: ["@TC-1541", "@TC-1542", "@TC-1543", "@TC-1544", "@TC-1545", "@TC-1546"],
 }, async ({ page, browser }) => {
   test.setTimeout(150_000);
-  const address = await startHelpdesk(page);
+  const { address } = await startHelpdesk(page, { owner: "emails-in", width: 1440 });
   const [tom, sam, ana] = ["tom", "sam", "ana"].map(customer);
   const mail = await openMail(browser, address);
   await mail.sendIn({ from: `Tom Baker <${tom}>`, subject: "Where is my parcel", message: "It was due on Monday." }, made(2));
@@ -452,7 +444,7 @@ test("a reply that can't join its ticket is a new one, which leads to the first"
 
 test("a ticket made from an email fits a narrow window, and follows dark mode", { tag: ["@TC-1548", "@TC-1549"] }, async ({ page, browser }) => {
   test.setTimeout(90_000);
-  const address = await startHelpdesk(page);
+  const { address } = await startHelpdesk(page, { owner: "emails-in", width: 1440 });
   const mail = await openMail(browser, address);
   await mail.sendIn({ from: `Tom Baker <${customer("tom")}>`, subject: "Where is my parcel", message: "It was due on Monday." }, made(2));
   const word = "Rindfleischetikettierung".repeat(8);
@@ -480,7 +472,7 @@ test("a ticket made from an email fits a narrow window, and follows dark mode", 
 
 test("a customer's name of 100 letters with no space fits the window, and so do the ticket's buttons", { tag: "@TC-1550" }, async ({ page, browser }) => {
   test.setTimeout(90_000);
-  const address = await startHelpdesk(page);
+  const { address } = await startHelpdesk(page, { owner: "emails-in", width: 1440 });
   const mail = await openMail(browser, address);
   const name = "N".repeat(100);
   await mail.sendIn({ from: `${name} <${customer("long")}>`, subject: "Long word as a name", message: "Hello there" }, made(2));

@@ -78,8 +78,12 @@ beforeEach(() => {
   for (const name of ["bin", "answers", "repo"]) mkdirSync(path.join(dir, name));
   execFileSync("git", ["init", "-q"], { cwd: path.join(dir, "repo") });
   execFileSync("git", ["remote", "add", "origin", "https://github.com/owner/app.git"], { cwd: path.join(dir, "repo") });
-  // gh api <path>
+  // gh api <path>, and gh project, which moves a ticket on the board
   gh(`echo "$*" >> "${dir}/calls"
+if [ "$1" = project ]; then
+  if [ -f "${dir}/no-board" ]; then cat "${dir}/no-board" >&2; exit 1; fi
+  echo '{"id":"ITEM"}'; exit 0
+fi
 [ "$1" = api ] || { echo "only gh api works in a cloud session" >&2; exit 1; }
 file="${dir}/answers/$(printf %s "$2" | tr -c 'A-Za-z0-9_' _)"
 if [ -f "$file" ]; then cat "$file"; else echo "gh: Not Found (HTTP 404): $2" >&2; exit 1; fi`);
@@ -200,13 +204,50 @@ describe("/implement #<n>", () => {
   });
 });
 
+describe("the board, when /implement runs", () => {
+  const ticket = (one: Labelled) => answer(`issues/${one.number}`, issue(one));
+  const boardCalls = () => (existsSync(path.join(dir, "calls")) ? readFileSync(path.join(dir, "calls"), "utf8") : "")
+    .split("\n").filter((call) => call.startsWith("project "));
+
+  it.each([["", "5"], [", also with `anyway`", "5 anyway"]])("moves the ticket to In progress%s", (_, args) => {
+    ticket({ number: 5 });
+    expect(implement(args)).toEqual({});
+    const [add, edit, ...more] = boardCalls();
+    expect(more).toEqual([]);
+    expect(add).toBe("project item-add 1 --owner owner --url https://github.com/owner/app/issues/5 --format json");
+    expect(edit).toContain("project item-edit --id ITEM --project-id ");
+    expect(edit).toContain("--single-select-option-id 9c73b742");
+  });
+
+  it("leaves a refused ticket where it is", () => {
+    ticket({ number: 5, touches: "workspace schema" });
+    pulls({ number: 50, files: ["drizzle-workspace/0040_x.sql"] });
+    expect(implement("#5").decision).toBe("block");
+    expect(boardCalls()).toEqual([]);
+  });
+
+  it("still runs the command when the board refuses, and says so beside any warning", () => {
+    writeFileSync(path.join(dir, "no-board"), "your token is missing the project scope\n");
+    ticket({ number: 5, touches: "" });
+    const { decision, systemMessage, hookSpecificOutput } = implement("5");
+    expect(decision).toBeUndefined();
+    expect(systemMessage).toContain('#5 has no "Touches"');
+    expect(systemMessage).toContain("#5 wasn't moved to In progress on the board: your token is missing the project scope");
+    expect(hookSpecificOutput?.additionalContext).toContain(systemMessage);
+    expect(implement("5 anyway").systemMessage).toBe("#5 wasn't moved to In progress on the board: your token is missing the project scope");
+  });
+});
+
 describe("when GitHub can't be asked", () => {
   it("starts the session and runs the command, saying in one line that it wasn't checked", () => {
     gh('echo "error connecting to api.github.com" >&2; echo "check your internet connection" >&2; exit 1');
     expect(start().systemMessage).toBe("What's next wasn't checked: error connecting to api.github.com");
     const { decision, systemMessage } = implement("#5");
     expect(decision).toBeUndefined();
-    expect(systemMessage).toBe("Whether #5 can start now wasn't checked: error connecting to api.github.com");
+    expect(systemMessage).toBe([
+      "Whether #5 can start now wasn't checked: error connecting to api.github.com",
+      "#5 wasn't moved to In progress on the board: error connecting to api.github.com",
+    ].join("\n"));
     // It did start.
     gh("exit 1");
     expect(readFileSync(path.join(dir, "helpdesk-session-tickets/s1"), "utf8")).toBe("5\n");
@@ -215,7 +256,10 @@ describe("when GitHub can't be asked", () => {
   it("waits 10 seconds at most", () => {
     gh("exec sleep 60");
     const before = Date.now();
-    expect(implement("#5").systemMessage).toBe("Whether #5 can start now wasn't checked: GitHub didn't answer within 10 seconds");
+    expect(implement("#5").systemMessage).toBe([
+      "Whether #5 can start now wasn't checked: GitHub didn't answer within 10 seconds",
+      "#5 wasn't moved to In progress on the board: GitHub didn't answer within 7 seconds",
+    ].join("\n"));
     expect(Date.now() - before).toBeLessThan(20_000);
   });
 });

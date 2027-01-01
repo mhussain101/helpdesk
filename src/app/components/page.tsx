@@ -7,6 +7,7 @@ import { ButtonSamples } from "./button-samples";
 import { DialogSamples } from "./dialog-samples";
 import { BadgeSamples, LayoutSamples, MessageSamples } from "./display-samples";
 import { FieldSamples } from "./field-samples";
+import { FormSamples } from "./form-samples";
 
 export const metadata: Metadata = { title: "Components · ChatNow" };
 
@@ -18,6 +19,7 @@ export default function ComponentsPage() {
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-8 px-4 py-8 md:px-6 md:py-12">
       <PageTitle>Components</PageTitle>
       <FieldSamples countries={phoneCountries()} timezones={timezoneList()} />
+      <FormSamples />
       <ButtonSamples />
       <BadgeSamples />
       <MessageSamples />

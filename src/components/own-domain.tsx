@@ -2,13 +2,14 @@
 // Send from your own domain, on the Email page of Settings (#205, docs/DESIGN.md "Settings, Email in 3b"): the field that adds
 // the domain, then its 3 DNS records until it is verified. Check now goes on looking for a minute, and each look redraws the page.
 // Once verified it says where emails to customers come from, or what is still missing for that (#206). When it no longer is, the records are back (#207).
-import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { DAILY_EMAIL_LIMIT } from "@/features/customer-email/daily-limit";
 import { addOwnDomainAction, checkOwnDomainAction, removeOwnDomainAction } from "@/features/settings/actions";
 import type { OwnDomain as SavedDomain } from "@/features/settings/own-domain";
 import { CopyButton } from "./copy-button";
 import { closeDialogOf, Dialog, useFocusOnceGone } from "./dialog";
 import { Field, FieldError } from "./fields";
+import { Form } from "./form";
 import { ReadOnlyValue } from "./read-only-value";
 import { Button, Notice, Pill, Strong, SubmitButton } from "./ui";
 
@@ -45,16 +46,9 @@ function AddDomain({ onAdded }: { onAdded: () => void }) {
   const [domain, setDomain] = useState("");
   const [answer, setAnswer] = useState<{ error?: string }>();
   const [adding, startAdding] = useTransition();
-  const form = useRef<HTMLFormElement>(null);
   const id = useId();
 
-  // Refused: back to the field.
-  useEffect(() => {
-    if (answer?.error) form.current?.querySelector("input")?.focus();
-  }, [answer]);
-
-  const add = (event: FormEvent) => {
-    event.preventDefault();
+  const add = () => {
     if (adding) return;
     startAdding(async () => {
       const next = await addOwnDomainAction(domain);
@@ -64,7 +58,7 @@ function AddDomain({ onAdded }: { onAdded: () => void }) {
   };
 
   return (
-    <form ref={form} onSubmit={add} noValidate className="flex items-start gap-2 max-md:flex-col max-md:items-stretch">
+    <Form onSubmit={add} answer={answer} className="flex items-start gap-2 max-md:flex-col max-md:items-stretch">
       <div className="min-w-0 flex-1">
         <Field
           label="Your domain"
@@ -86,7 +80,7 @@ function AddDomain({ onAdded }: { onAdded: () => void }) {
       <Button type="submit" look="outline" size="app" busy={adding} busyLabel="Adding domain" className="md:mt-6.5">
         Add domain
       </Button>
-    </form>
+    </Form>
   );
 }
 
@@ -278,8 +272,7 @@ function RemoveDialog({ domain, builtIn, onRemoved, onClose }: { domain: string;
   const [removing, startRemoving] = useTransition();
   const onItsWayRef = useFocusOnceGone(onRemoved);
 
-  const remove = (event: FormEvent) => {
-    event.preventDefault();
+  const remove = () => {
     if (removing) return;
     startRemoving(async () => {
       setError(undefined);
@@ -297,14 +290,14 @@ function RemoveDialog({ domain, builtIn, onRemoved, onClose }: { domain: string;
         still write to them.
       </p>
       <div role="alert">{error && !removing && <Notice tone="danger">{error}</Notice>}</div>
-      <form onSubmit={remove} className="flex items-center gap-3">
+      <Form onSubmit={remove} answer="no-refusals" className="flex items-center gap-3">
         <SubmitButton inApp pending={removing} busyLabel="Removing">
           Remove domain
         </SubmitButton>
         <Button look="text" unavailable={removing} onClick={(event) => closeDialogOf(event.currentTarget)}>
           Cancel
         </Button>
-      </form>
+      </Form>
     </Dialog>
   );
 }

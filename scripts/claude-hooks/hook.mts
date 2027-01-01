@@ -15,9 +15,12 @@ export function read(file: string | undefined): string {
 }
 
 /** `gh api`, as a cloud session's network lets nothing else through, and refuses GraphQL. */
-export async function gh(url: string): Promise<string> {
+export const gh = (url: string): Promise<string> => runGh(["api", url]);
+
+/** Any `gh` command: its output, or the first line of why it failed. */
+export async function runGh(args: string[]): Promise<string> {
   try {
-    const { stdout } = await promisify(execFile)("gh", ["api", url], { encoding: "utf8", maxBuffer: 50 * 1024 * 1024 });
+    const { stdout } = await promisify(execFile)("gh", args, { encoding: "utf8", maxBuffer: 50 * 1024 * 1024 });
     return stdout;
   } catch (error) {
     const { stderr, message } = error as Error & { stderr?: string };
@@ -34,8 +37,8 @@ export function repoName(): string {
 }
 
 /** What `read` gives, or in one line why it couldn't. */
-export async function inTime<T>(read: () => Promise<T>): Promise<{ value: T } | { problem: string }> {
-  const late = new Promise<never>((_, fail) => setTimeout(() => fail(new Error(`GitHub didn't answer within ${SECONDS} seconds`)), SECONDS * 1000));
+export async function inTime<T>(read: () => Promise<T>, seconds = SECONDS): Promise<{ value: T } | { problem: string }> {
+  const late = new Promise<never>((_, fail) => setTimeout(() => fail(new Error(`GitHub didn't answer within ${seconds} seconds`)), seconds * 1000));
   try {
     return { value: await Promise.race([read(), late]) };
   } catch (error) {

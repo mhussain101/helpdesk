@@ -178,7 +178,7 @@ test("the phone step greets the owner by name, with the country they are in alre
   await expectCountryShown(inFrance, "FR", "+33");
 });
 
-test("a phone number has to be valid for its country, and is shown again the way it is written there", { tag: ["@TC-314", "@TC-315", "@TC-316", "@TC-317", "@TC-318", "@TC-319", "@TC-320", "@TC-321", "@TC-323"] }, async ({ page }) => {
+test("a phone number has to be valid for its country, and is shown again the way it is written there", { tag: ["@TC-314", "@TC-315", "@TC-316", "@TC-317", "@TC-318", "@TC-319", "@TC-320", "@TC-321", "@TC-323", "@TC-343"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startSetUp(page);
   await giveNames(page);
@@ -209,6 +209,13 @@ test("a phone number has to be valid for its country, and is shown again the way
   await expectRefused(page, "Number", refused);
   await expect(number(page)).toHaveValue("030 1234567");
   await expect(page).toHaveURL(/\/onboarding\/phone$/);
+  // Left and opened again, it still has the number and its message, but the cursor is moved only as an answer comes.
+  await goBackTo(page, "name");
+  await nextButton(page).click();
+  await expect(page).toHaveURL(/\/onboarding\/phone$/);
+  await expectRedMessage(page, "Number", refused);
+  await expect(number(page)).toHaveValue("030 1234567");
+  await expect(number(page)).not.toBeFocused();
   await country(page).selectOption("DE");
   await nextButton(page).click();
   await expectTeamSize(page);

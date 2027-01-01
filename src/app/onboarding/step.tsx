@@ -3,6 +3,7 @@
 // once onboarding is finished every step opens the inbox.
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { Form } from "@/components/form";
 import { AuthCard, linkClass } from "@/components/ui";
 import { signOutAction } from "@/features/auth/actions";
 import { requireVerifiedUser } from "@/features/auth/current-user";
@@ -62,11 +63,11 @@ export async function OnboardingStep({ step }: { step: Step }) {
       <Progress step={index + 1} of={steps.length} />
       <h2 className="mt-5 mb-5 font-display text-[22px] leading-tight font-bold text-ink [overflow-wrap:anywhere]">{question}</h2>
       {form}
-      <form action={signOutAction} className="mt-6 text-sm">
+      <Form action={signOutAction} answer="no-refusals" className="mt-6 text-sm">
         <button type="submit" className={linkClass}>
           Sign out
         </button>
-      </form>
+      </Form>
     </AuthCard>
   );
 }

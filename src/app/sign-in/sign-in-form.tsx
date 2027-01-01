@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useState } from "react";
 import { Field } from "@/components/fields";
+import { Form } from "@/components/form";
 import { AuthCard, linkClass, Notice, SubmitButton, TextLink } from "@/components/ui";
 import { forgetPreviewWorkspaceAction, signInAction, type SignInState } from "@/features/auth/actions";
 
@@ -27,10 +28,6 @@ export function SignInForm({ email = "", ticket, notice, problem, preview = fals
   /** The refusal since which either field was changed: each message is about the two together, so it goes with both (docs/decisions.md 129). */
   const [changedSince, setChangedSince] = useState<SignInState>();
   const errors = changedSince === state ? {} : state.fieldErrors;
-
-  // Refused on submit: straight to the field (D61, D62).
-  const form = useRef<HTMLFormElement>(null);
-  useEffect(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), [state]);
 
   return (
     <AuthCard title="Sign in">
@@ -58,7 +55,7 @@ export function SignInForm({ email = "", ticket, notice, problem, preview = fals
           That&apos;s too many tries for now. Try again in 15 minutes.
         </Notice>
       )}
-      <form ref={form} action={formAction} onInput={() => setChangedSince(state)} className="flex flex-col gap-4.5" noValidate>
+      <Form action={formAction} answer={state} emptied="password" onInput={() => setChangedSince(state)} className="flex flex-col gap-4.5">
         {ticket && <input type="hidden" name="ticket" value={ticket} />}
         {/* live: after Enter in the field itself the cursor doesn't move, so a screen reader needs telling. */}
         <Field
@@ -85,17 +82,17 @@ export function SignInForm({ email = "", ticket, notice, problem, preview = fals
         <SubmitButton pending={pending} busyLabel="Signing in">
           Sign in
         </SubmitButton>
-      </form>
+      </Form>
       <p className="mt-5 text-sm">
         <TextLink href="/forgot-password">Forgot password?</TextLink>
       </p>
       {preview && (
         // Previews remember one workspace (#78); this goes back to choosing another.
-        <form action={forgetPreviewWorkspaceAction} className="mt-4 text-sm">
+        <Form action={forgetPreviewWorkspaceAction} answer="no-refusals" className="mt-4 text-sm">
           <button type="submit" className={linkClass}>
             Use another subdomain
           </button>
-        </form>
+        </Form>
       )}
       <p className="mt-4 text-sm text-muted">
         New here? <TextLink href="/sign-up">Create a helpdesk</TextLink>

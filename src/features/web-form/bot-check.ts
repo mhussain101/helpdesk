@@ -1,4 +1,4 @@
-// The web form's bot check (#145, WEB-01, baseline §1k): Cloudflare Turnstile, behind this one small adapter. The page
+// The bot check of the web form (#145, WEB-01, baseline §1k) and of a customer's sign-up (#479): Cloudflare Turnstile, behind this one small adapter. The page
 // shows a box (botCheckBox), which gives a token once ticked; the server then checks that token (createBotCheck).
 // Cloudflare's box is for the live site, where its two keys are set. Everywhere else a stand-in box is shown, so no test
 // and no preview calls Cloudflare. The live site without its keys lets nothing through (owner, 25 Dec 2026).
@@ -7,6 +7,10 @@
 export const STAND_IN_PASS = "stand-in-ticked";
 /** What the form sends in place of a token when Cloudflare's box couldn't be shown. */
 export const BOX_UNREACHABLE = "box-unreachable";
+
+/** What a form says when the check refused, and when it couldn't be made. */
+export const NOT_TICKED = "Tick the box to show you're not a robot";
+export const NOT_CHECKED = "We couldn't check you're not a robot. Try again in a moment.";
 
 /** The box the form shows; none: the live site without its keys. */
 export type BotCheckKind = { kind: "turnstile"; siteKey: string } | { kind: "stand-in" } | { kind: "none" };

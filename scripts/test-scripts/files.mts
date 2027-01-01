@@ -15,10 +15,13 @@ export function readTestScripts(root = repoRoot): SourceFile[] {
 }
 
 /** Every Playwright spec under e2e/ (Playwright's default test file pattern), named by repo path. */
-export function readPlaywrightSpecs(root = repoRoot): SourceFile[] {
+export const readPlaywrightSpecs = (root = repoRoot) => readBrowserTestFiles(root).filter(({ file }) => /\.(spec|test)\.[cm]?[jt]sx?$/.test(file));
+
+/** All the browser tests' code: the specs, the drivers and the shared helpers file, named by repo path. */
+export function readBrowserTestFiles(root = repoRoot): SourceFile[] {
   const dir = path.join(root, "e2e");
   return readdirSync(dir, { recursive: true, encoding: "utf8" })
-    .filter((name) => /\.(spec|test)\.[cm]?[jt]sx?$/.test(name))
+    .filter((name) => /\.[cm]?[jt]sx?$/.test(name))
     .sort()
     .map((name) => ({ file: path.join("e2e", name), text: readFileSync(path.join(dir, name), "utf8") }));
 }

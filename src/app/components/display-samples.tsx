@@ -2,6 +2,7 @@
 // The parts of /components (#224) that only show something: badges and icons, messages, and layout.
 import { CcChip } from "@/components/cc-chip";
 import { CopyButton } from "@/components/copy-button";
+import { CustomerMenu } from "@/components/customer-menu";
 import { DeliveryMark } from "@/components/delivery-mark";
 import { ToastCard } from "@/components/delivery-news";
 import { EmptyState } from "@/components/empty-state";
@@ -216,6 +217,11 @@ export function LayoutSamples() {
         </Sample>
         <Sample caption="Opens from the right">
           <ListMenu label="Sort" current="Updated" items={choices("sort", ["Updated", "Created"])} align="right" />
+        </Sample>
+      </ComponentSamples>
+      <ComponentSamples name="CustomerMenu">
+        <Sample caption="Normal">
+          <CustomerMenu name="Tom Baker" initials="TB" email="tom@example.com" signOut={async () => {}} />
         </Sample>
       </ComponentSamples>
       <ComponentSamples name="Card">

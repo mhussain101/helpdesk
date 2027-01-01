@@ -3,12 +3,13 @@
 // opens a small menu, Send email and Copy email address, and the details form changes who the customer is with New
 // customer's fields and rules. The menu is only here, not on a ticket's customer panel.
 import Link from "next/link";
-import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useActionState, useId, useState, type ReactNode } from "react";
 import { saveCustomerAction, type CustomerDetailsState, type NewCustomerValues } from "@/features/customers/actions";
 import { Icon } from "./icon";
 import { useMenu } from "./menu";
 import { PhoneField, type PhoneCountry } from "./phone-field";
 import { Field } from "./fields";
+import { Form } from "./form";
 import { linkClass, SubmitButton } from "./ui";
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
@@ -79,12 +80,14 @@ export function CustomerDetailsForm({
     fieldErrors: {},
     saved: false,
   } satisfies CustomerDetailsState);
-  const form = useRef<HTMLFormElement>(null);
-
-  // A refused save puts focus on the first bad field.
-  useEffect(() => {
-    if (!state.saved) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-  }, [state]);
+  // What was saved last. The fields are drawn again to show it when it isn't what was typed (the email in lower case, the phone in its own form). Else, and
+  // after a refusal, they are left alone, with the cursor in them.
+  const [sent, setSent] = useState<Record<string, unknown>>(values);
+  const [stored, setStored] = useState({ values: state.values, redrawn: 0 });
+  if (state.saved && state.values !== stored.values) {
+    const asTyped = Object.entries(state.values).every(([name, value]) => sent[name] === value);
+    setStored({ values: state.values, redrawn: asTyped ? stored.redrawn : stored.redrawn + 1 });
+  }
 
   const emailError =
     state.sameEmail && state.fieldErrors.email ? (
@@ -99,16 +102,20 @@ export function CustomerDetailsForm({
     );
 
   return (
-    // Keyed on what was saved, so the fields show it again (the email in lower case, the phone in its own form).
-    <form ref={form} action={formAction} noValidate className="flex max-w-md flex-col gap-4.5">
-      <div key={JSON.stringify(state.values)} className="flex flex-col gap-4.5">
+    <Form
+      action={formAction}
+      onSubmit={(event) => setSent(Object.fromEntries(new FormData(event.currentTarget)))}
+      answer={state}
+      className="flex max-w-md flex-col gap-4.5"
+    >
+      <div key={stored.redrawn} className="flex flex-col gap-4.5">
         <Field
           label="Name"
           id={`${formId}-name`}
           name="name"
           autoComplete="off"
           required
-          defaultValue={state.values.name}
+          defaultValue={stored.values.name}
           error={state.fieldErrors.name}
           answer={state}
         />
@@ -120,7 +127,7 @@ export function CustomerDetailsForm({
           inputMode="email"
           autoComplete="off"
           required
-          defaultValue={state.values.email}
+          defaultValue={stored.values.email}
           error={emailError}
           answer={state}
         />
@@ -129,8 +136,8 @@ export function CustomerDetailsForm({
           id={`${formId}-number`}
           optional
           countries={countries}
-          country={state.values.country}
-          number={state.values.number}
+          country={stored.values.country}
+          number={stored.values.number}
           error={state.fieldErrors.number}
           answer={state}
         />
@@ -146,6 +153,6 @@ export function CustomerDetailsForm({
           {state.saved && !pending ? "Changes saved" : ""}
         </p>
       </div>
-    </form>
+    </Form>
   );
 }

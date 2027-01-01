@@ -13,6 +13,7 @@ import { addCc } from "@/features/tickets/ccs";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
 import { REGIONS } from "@/lib/regions";
 import { testSender, type TestSender } from "@/test/customer-emails";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { handleCall } from "./handle-call";
@@ -33,7 +34,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   by = testSender(acme);
-  await acme.execute(sql`truncate email_count, ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
+  await acme.execute(sql`truncate email_count, ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
 });
 
 /** Ticket #1, with Sam copied in, left Pending by Priya's reply to both, which the mail service took as "service-1". */
@@ -77,7 +78,7 @@ describe("an email of ours that couldn't be delivered", () => {
 
   it("to staff is counted, and nothing else changes (#287)", async () => {
     const id = await replied();
-    await sendTicketNews({ ...by, main, regionDbs }, { kind: "new_ticket", ticketId: id, by: null });
+    await sendTicketNews({ ...by, main, chatNow: testChatNowMail(regionDbs, { through: by.mailer }).chatNow }, { kind: "new_ticket", ticketId: id, by: null });
     expect(by.mails.at(-1)!.to).toBe("priya@example.com");
     const remembered = async () => (await regionDbs("eu")).$count(sentStaffEmail);
     expect(await remembered()).toBe(1);
