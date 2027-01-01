@@ -5,11 +5,12 @@
 // selected in the list.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { startTransition, useActionState, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { addCustomerAction, type NewCustomerState } from "@/features/customers/actions";
 import { PhoneField, type PhoneCountry } from "./phone-field";
 import { closeSheetOf, SideSheet } from "./side-sheet";
 import { Field } from "./fields";
+import { Form } from "./form";
 import { Button, linkClass, SubmitButton } from "./ui";
 
 export function NewCustomer({ countries, country }: { countries: PhoneCountry[]; country: string }) {
@@ -45,21 +46,12 @@ function NewCustomerForm({ countries, country }: { countries: PhoneCountry[]; co
   const form = useRef<HTMLFormElement>(null);
   const router = useRouter();
 
-  // Added: shut the sheet and open their page. Refused: focus goes to the first bad field.
+  // Added: shut the sheet and open their page.
   useEffect(() => {
-    if (!form.current) return;
-    if (state.added) {
-      closeSheetOf(form.current);
-      router.push(`/customers/${state.added}`);
-    } else form.current.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    if (!form.current || !state.added) return;
+    closeSheetOf(form.current);
+    router.push(`/customers/${state.added}`);
   }, [state, router]);
-
-  // Submitting through startTransition, not the form's own action, so nothing typed is cleared on a refusal, nor the country.
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    startTransition(() => formAction(data));
-  }
 
   const emailError =
     state.sameEmail && state.fieldErrors.email ? (
@@ -74,7 +66,7 @@ function NewCustomerForm({ countries, country }: { countries: PhoneCountry[]; co
     );
 
   return (
-    <form ref={form} action={formAction} onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
+    <Form ref={form} action={formAction} answer={state} className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-1 flex-col gap-4.5 overflow-y-auto px-6 py-5">
         <Field
           label="Email"
@@ -120,6 +112,6 @@ function NewCustomerForm({ countries, country }: { countries: PhoneCountry[]; co
           Cancel
         </Button>
       </div>
-    </form>
+    </Form>
   );
 }

@@ -144,10 +144,10 @@ test("New ticket opens a sheet from the right, and leaving it saves nothing", { 
   await expect(page.getByRole("region", { name: "No ticket open" }).getByText("No ticket open.")).toBeVisible();
 });
 
-test("New ticket refuses what is missing or too long, and keeps what was typed", { tag: ["@TC-903", "@TC-904", "@TC-905", "@TC-906", "@TC-907", "@TC-908", "@TC-909", "@TC-910", "@TC-911"] }, async ({ page }) => {
+test("New ticket refuses what is missing or too long, and keeps what was typed", { tag: ["@TC-903", "@TC-904", "@TC-905", "@TC-906", "@TC-907", "@TC-908", "@TC-909", "@TC-910", "@TC-911", "@TC-979"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startHelpdesk(page);
-  const { sheet, email, name, subject, message, create } = await openNewTicket(page);
+  const { sheet, email, name, subject, message, priority, assignee, create } = await openNewTicket(page);
 
   // Nothing filled in: a message under each field, and the cursor in the first.
   await create.click();
@@ -181,6 +181,17 @@ test("New ticket refuses what is missing or too long, and keeps what was typed",
   await expect(email).toHaveValue("sam");
   await expect(subject).toHaveValue("Printer");
   await expect(message).toHaveValue("Hello");
+
+  // The priority and the assignee chosen stay too, through this refusal and those after it.
+  await priority.selectOption("Urgent");
+  await assignee.selectOption("Unassigned");
+  await create.click();
+  await expectFieldRefused(email, "Enter a valid email address");
+  const expectChoicesKept = async () => {
+    await expect(priority.locator("option:checked")).toHaveText("Urgent");
+    await expect(assignee.locator("option:checked")).toHaveText("Unassigned");
+  };
+  await expectChoicesKept();
 
   // A new customer without a name, then with one that is too long.
   await email.fill("sam@example.com");
@@ -220,6 +231,7 @@ test("New ticket refuses what is missing or too long, and keeps what was typed",
   await create.click();
   await expectFieldRefused(subject, "Enter a subject");
   await expectFieldMessage(message, "Enter the customer's message");
+  await expectChoicesKept();
   await sheet.getByRole("button", { name: "Close" }).click();
   await page.reload();
   await expect(inboxList(page).getByRole("listitem")).toHaveCount(1);

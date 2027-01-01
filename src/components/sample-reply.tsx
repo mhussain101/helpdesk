@@ -5,11 +5,12 @@
 // opens. Close, Escape and Open ticket add nothing. The server draws it while the cookie that asks for it is there
 // (features/tickets/sample-sheet.ts); it opens only if it can take that cookie, so it opens once.
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState, useSyncExternalStore, useTransition, type FormEvent, type ReactNode } from "react";
+import { useId, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { addMessageAction } from "@/features/tickets/actions";
 import { takeSampleSheet } from "@/features/tickets/sample-sheet";
 import { closeSheetOf, SideSheet } from "./side-sheet";
 import { TextAreaField } from "./fields";
+import { Form } from "./form";
 import { Button, ButtonLink, SubmitButton } from "./ui";
 
 /**
@@ -40,15 +41,13 @@ export function SampleReply({ id, children }: { id: string; children: ReactNode 
   const [saving, startSaving] = useTransition();
   // Set at the first press, before anything redraws, so a second press adds nothing.
   const sending = useRef(false);
-  const box = useRef<HTMLTextAreaElement>(null);
   const fieldId = useId();
   const router = useRouter();
   const ticket = `/inbox/${id}`;
 
   if (!asked || shut) return null;
 
-  const add = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const add = () => {
     if (sending.current) return;
     sending.current = true;
     startSaving(async () => {
@@ -57,7 +56,6 @@ export function SampleReply({ id, children }: { id: string; children: ReactNode 
         const result = await addMessageAction(id, { kind: "reply", body: text, status: "pending" });
         if (result.error) {
           setAnswer(result);
-          box.current?.focus();
           return;
         }
         added = true;
@@ -73,14 +71,13 @@ export function SampleReply({ id, children }: { id: string; children: ReactNode 
 
   return (
     <SideSheet title="Reply to a sample ticket" onClose={() => setShut(true)}>
-      <form onSubmit={add} noValidate className="flex min-h-0 flex-1 flex-col">
+      <Form onSubmit={add} answer={answer} className="flex min-h-0 flex-1 flex-col">
         <div className="flex flex-1 flex-col gap-4.5 overflow-y-auto px-6 py-5">
           <p className="text-[15px] text-ink">
             See how answering a customer works before real tickets come in. Write a reply and add it. Everything is saved on the ticket.
           </p>
           {children}
           <TextAreaField
-            ref={box}
             label="Reply"
             id={`${fieldId}-reply`}
             name="reply"
@@ -106,7 +103,7 @@ export function SampleReply({ id, children }: { id: string; children: ReactNode 
             Close
           </Button>
         </div>
-      </form>
+      </Form>
     </SideSheet>
   );
 }

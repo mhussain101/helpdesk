@@ -14,6 +14,7 @@ import { TicketList, type ShownTicket } from "./customer-tickets";
 import { knownCustomerLine, useKnownCustomer, useNameError } from "./known-customer";
 import { closeSheetOf, SideSheet } from "./side-sheet";
 import { CheckboxField, Field } from "./fields";
+import { Form } from "./form";
 import { Button, ButtonLink } from "./ui";
 
 export type CustomerPanelProps = {
@@ -141,11 +142,8 @@ function ChangeCustomerForm({ ticketId, old, keepAsCc, onDone }: { ticketId: str
   const fields = { email: `${id}-email`, name: `${id}-name`, keeps: `${id}-keeps` };
 
   useEffect(() => form.current?.querySelector("input")?.focus(), []);
-  // Refused: focus goes to the first bad field.
-  useEffect(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), [errors]);
 
   const save = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
     if (saving) return;
     const name = String(new FormData(event.currentTarget).get(fields.name) ?? "");
     startSaving(async () => {
@@ -163,7 +161,7 @@ function ChangeCustomerForm({ ticketId, old, keepAsCc, onDone }: { ticketId: str
   };
 
   return (
-    <form ref={form} onSubmit={save} onKeyDown={cancelOnEscape} noValidate className="flex flex-col gap-4.5">
+    <Form ref={form} onSubmit={save} answer={errors} onKeyDown={cancelOnEscape} className="flex flex-col gap-4.5">
       <h3 className="text-base font-semibold text-ink">Change customer</h3>
       <Field
         label="Customer email"
@@ -205,6 +203,6 @@ function ChangeCustomerForm({ ticketId, old, keepAsCc, onDone }: { ticketId: str
           Cancel
         </Button>
       </div>
-    </form>
+    </Form>
   );
 }

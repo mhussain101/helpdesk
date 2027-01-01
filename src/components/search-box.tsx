@@ -6,6 +6,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { LONGEST_SEARCH, searchText } from "@/features/search/search-text";
+import { Form } from "./form";
 import { Icon } from "./icon";
 
 const PAUSE_MS = 250;
@@ -76,12 +77,10 @@ export function SearchBox({ value }: { value: string }) {
   };
 
   return (
-    <form
+    <Form
       role="search"
-      onSubmit={(event) => {
-        event.preventDefault();
-        run(text);
-      }}
+      onSubmit={() => run(text)}
+      answer="no-refusals"
       className="flex h-10 items-center gap-2 rounded-field border-[1.5px] border-field-border bg-surface pl-3 text-sm focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-text max-md:h-11 max-md:text-base"
     >
       <Icon path="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M20 20l-4-4" className="size-4.5 shrink-0 text-muted" />
@@ -116,6 +115,6 @@ export function SearchBox({ value }: { value: string }) {
           {shortcut}
         </kbd>
       )}
-    </form>
+    </Form>
   );
 }
