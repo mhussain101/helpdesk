@@ -265,7 +265,7 @@ const MAX_BODY = 60_000;
 
 export const firstBody = `Tickets merged since the last batch (ADR 0013). This page fills itself in as they come.
 
-When the batch closes, the full suite runs. Once it passes: look at the things below on this PR's preview, read the decisions, and merge.
+When the batch closes, the full suite runs. Once it passes: read the decisions and merge. Then look at the things below on the live site, as a batch has no preview.
 
 ${START}
 ${END}`;

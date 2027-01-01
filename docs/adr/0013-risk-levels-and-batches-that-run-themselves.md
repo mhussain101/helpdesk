@@ -2,6 +2,11 @@
 
 *1 Jan 2027: the decision stands, with changes the owner decided on 31 Dec 2026 (#434). The owner no longer tests a batch's cases on its preview before merging it, and no case is recorded as "not checked": they look at the things its PR lists, five at most, and test the cases later, in the test pack's sheet. When a batch has merged, Claude looks for mistakes made in more than one of its PRs, and one issue is filed if there are any: the workflow "Repeated mistakes", beside the three named under "Turning it on". `docs/workflow.md` is always high risk, and a batch PR names a change to it. High-risk ticket PRs are tested one by one, as before (`docs/workflow.md`, "Ship").*
 
+*Amended 1 Jan 2027, by the owner: Vercel no longer makes a preview of a batch's branch. Each merge into a batch made one: 28 of the 83
+deployments in 24 hours, and the free plan allows 100 a day, production's included. Ticket PRs keep their previews, for testing the high-risk ones, and a batch's merge
+into `main` deploys as before. The cost: what a low-risk ticket names to look at is first seen on the live site, after the merge, because a
+ticket's preview loses its database when its PR closes. Where this page says "the batch's preview", it is out of date.*
+
 Replaces [ADR 0003](0003-a-daily-batch-into-main.md), [ADR 0004](0004-several-batches-a-day.md),
 [ADR 0005](0005-a-batch-stays-a-draft-until-green.md) and [ADR 0006](0006-batches-of-up-to-12-tickets.md). Decided by
 the owner on 28 Dec 2026, after a review of the last 100 PRs (22 to 28 Dec). In that week work waited for the owner at 86

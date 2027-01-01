@@ -287,7 +287,7 @@ async function runSuite(context: Context, batch: Pull, inBatch: InBatch, decisio
     const things = whatToLookAt(inBatch.tickets.map((t) => t.merged));
     const lines = [
       "The full suite passed, so this batch can be merged.",
-      things ? `**Look at these first, on this PR's preview:**\n\n${things}` : "No ticket names anything to look at.",
+      things ? `**Look at these on https://chatnow.help once the batch is live** (a batch has no preview):\n\n${things}` : "No ticket names anything to look at.",
       decisions.length > 0 ? `**Decisions.** ${CHANGE_A_DECISION}\n\n${decisionList(decisions)}` : "There are no decisions to read.",
       `\`\`\`bash\ngh pr merge ${batch.number} --repo ${context.repo} --merge\n\`\`\``,
     ];

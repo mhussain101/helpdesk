@@ -505,7 +505,7 @@ Step 3, message: "If that email has a workspace, we've sent a reminder", in gree
 Type: Manual only
 By hand because: Only a real preview has no subdomains, and the email is a real one.
 
-Preconditions: The preview link on the newest pull request called "Batch …" on GitHub, opened in a new private window. On it, sign up with you+s6, workspace name QA Preview and subdomain qa-prev-c, confirm the email and finish setup. Then close every private window and open a new one
+Preconditions: The preview link on the newest open pull request on GitHub that isn't called "Batch …", opened in a new private window. On it, sign up with you+s6, workspace name QA Preview and subdomain qa-prev-c, confirm the email and finish setup. Then close every private window and open a new one
 
 Steps:
 1. On the preview, click "Sign in", then "Forgot your subdomain?"

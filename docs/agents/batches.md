@@ -101,7 +101,8 @@ CI passes, and the PR's diff against the batch shows only your ticket.
 ## The batch PR
 
 The Action writes what to look at, its tickets, the rules they changed, decisions and test cases between two marker lines, from the ticket PRs'
-descriptions. What to look at is at most five points, high-risk tickets first, and how many were left out. The test cases are a record, with the ticks
+descriptions. Vercel makes no preview of a batch (`vercel.json`, `git.deploymentEnabled`), so the owner looks at those things on the live site.
+What to look at is at most five points, high-risk tickets first, and how many were left out. The test cases are a record, with the ticks
 from the tickets' own previews: nobody ticks them here. Text outside the markers is left alone. So a ticket PR needs "(#<issue>)" at the end of its
 title and its test cases as `npm run -s test-scripts:pr` prints them.
 
@@ -114,7 +115,7 @@ its old label back, as the next batch opens a PR for it, or tells the owner that
 At 12 tickets, or at 18:00 London time with at least one. When the owner says "close the batch": `gh pr ready <batch PR>`. The Action
 then puts the label `batch-closed` on it, the owner's sign that this batch is the one to merge. The full suite runs, and the Action calls
 the owner on the batch PR when it passes, with what to look at, the decisions and the merge command: GitHub refuses the merge until
-then. A low-risk PR doesn't merge into a closed batch. To put a small fix for a problem found on its preview into it, give the owner
+then. A low-risk PR doesn't merge into a closed batch. To put a small fix into it, give the owner
 that PR's merge command.
 
 ## Red
