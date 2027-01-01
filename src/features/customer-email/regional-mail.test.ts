@@ -50,7 +50,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   for (const slug of ["acme", "bolt"]) {
     const { db } = await open(slug);
-    await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
+    await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
   }
 });
 

@@ -1,0 +1,302 @@
+// Customers' logins (#479, ADR 0015), through the module's interface: a customer signs up, opens the emailed link and is signed in,
+// then signs out. Real Postgres (PGlite, in memory), captured emails and a clock the test moves.
+import { eq } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { customer, customerLogin, customerSession, customerSignUp, customerSignUpBrowser, emailCount, outgoingEmail } from "@/db/workspace-schema";
+import type { WorkspaceDb } from "@/db/workspaces";
+import { STAND_IN_PASS, type BotCheckResult } from "@/features/web-form/bot-check";
+import { fixedLeakedPasswords } from "@/lib/leaked-passwords";
+import { testBrowser, type TestBrowser } from "@/test/browser";
+import { testSender, type TestSender } from "@/test/customer-emails";
+import { testDatabases, type TestDatabases } from "@/test/databases";
+import { makeWorkspace } from "@/test/workspaces";
+import { createCustomerAuth, type CustomerAuth } from "./auth";
+import { emailSignUpLink, openSignUpLink, signedInCustomer, signIn, signOut, signUp, waitingSignUp } from "./customer-logins";
+
+const start = new Date("2027-01-04T09:00:00Z");
+const HOUR = 60 * 60 * 1000;
+const at = (ms: number) => vi.setSystemTime(new Date(start.getTime() + ms));
+
+let dbs: TestDatabases;
+let acme: WorkspaceDb;
+let auth: CustomerAuth;
+let by: TestSender;
+let botCheck: BotCheckResult;
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: start });
+  dbs = await testDatabases();
+  acme = await makeWorkspace(dbs, { id: "w-acme", name: "Acme", slug: "acme" });
+  auth = createCustomerAuth(acme, { nextjs: false });
+  by = testSender(acme);
+  botCheck = "passed";
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+const tom = { firstName: "Tom", surname: "Baker", email: "tom@example.com", password: "correct-horse-1", botCheck: STAND_IN_PASS };
+const names = { name: "Tom Baker", email: "tom@example.com" };
+
+const submit = (input: Partial<typeof tom> = {}) =>
+  signUp({ db: by.db, leakedPasswords: fixedLeakedPasswords(["password1234"]), botCheck: async () => botCheck, ip: "203.0.113.9" }, { ...tom, ...input });
+
+/** Signs up, with the email that then goes, if any. browser: its waiting cookie. token: its link's, or null when no email went. */
+async function signedUp(input: Partial<typeof tom> = {}) {
+  const result = await submit(input);
+  if (!result.ok) throw new Error(`Refused: ${JSON.stringify(result)}`);
+  const before = by.mails.length;
+  await emailSignUpLink(by, result.signUpId);
+  const mail = by.mails.slice(before).at(0) ?? null;
+  return { ...result, mail, token: mail && new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")! };
+}
+
+const open = (token: string | null, { waiting, browser = testBrowser() }: { waiting?: string; browser?: TestBrowser } = {}) =>
+  openSignUpLink({ db: by.db, auth: browser.at(auth), headers: browser.headers() }, { token: token ?? "", waiting });
+const whoIsIn = (browser: TestBrowser) => signedInCustomer({ db: by.db, auth: browser.at(auth), headers: browser.headers() });
+
+/** Tom with a login, and nobody signed in. */
+async function tomWithLogin(input: Partial<typeof tom> = {}) {
+  expect(await open((await signedUp(input)).token)).toBe("confirmed");
+}
+
+describe("signing up", () => {
+  it("ends on 'Check your email', with an email from the business and nothing else made", async () => {
+    const result = await signedUp({ email: " Tom@Example.com " });
+    expect(result).toMatchObject({ ok: true });
+    expect(await waitingSignUp(acme, result.waiting)).toEqual({ email: "tom@example.com" });
+    expect(await acme.$count(customer)).toBe(0);
+    expect(await acme.$count(customerLogin)).toBe(0);
+  });
+
+  it("refuses every empty or wrong field at once, each with its own words, and keeps nothing", async () => {
+    expect(await submit({ firstName: " ", surname: "", email: "tom@", password: "short", botCheck: "" })).toEqual({
+      ok: false,
+      fieldErrors: {
+        firstName: "Enter your first name",
+        surname: "Enter your surname",
+        email: "Enter a valid email address",
+        password: "Use at least 10 characters",
+        botCheck: "Tick the box to show you're not a robot",
+      },
+    });
+    expect(await acme.$count(customerSignUp)).toBe(0);
+  });
+
+  it("refuses a leaked password before the bot check is used up", async () => {
+    botCheck = "refused";
+    expect(await submit({ password: "password1234" })).toEqual({
+      ok: false,
+      fieldErrors: { password: "This password has appeared in a data breach. Choose a different password" },
+    });
+  });
+
+  it("names a leaked password and an unticked box at once", async () => {
+    expect(await submit({ password: "password1234", botCheck: "" })).toEqual({
+      ok: false,
+      fieldErrors: {
+        password: "This password has appeared in a data breach. Choose a different password",
+        botCheck: "Tick the box to show you're not a robot",
+      },
+    });
+  });
+
+  it("refuses a bot check that didn't pass, or couldn't be made", async () => {
+    botCheck = "refused";
+    expect(await submit()).toEqual({ ok: false, fieldErrors: { botCheck: "Tick the box to show you're not a robot" } });
+    botCheck = "unreachable";
+    expect(await submit()).toEqual({ ok: false, problem: "We couldn't check you're not a robot. Try again in a moment." });
+    expect(await acme.$count(customerSignUp)).toBe(0);
+  });
+
+  it("answers the same for an address with a login, a suspended customer's and the sample customer's, and sends them nothing", async () => {
+    await tomWithLogin();
+    await acme.insert(customer).values({ email: "Sue@Example.com", suspendedAt: start });
+    const [before, counted] = [by.tries.length, await acme.$count(outgoingEmail)];
+    for (const email of ["tom@example.com", "sue@example.com", "sample.customer@example.com"]) {
+      const result = await signedUp({ email });
+      expect(result).toEqual({ ok: true, signUpId: expect.any(String), waiting: expect.any(String), mail: null, token: null });
+      expect(await waitingSignUp(acme, result.waiting)).toEqual({ email });
+    }
+    expect(by.tries).toHaveLength(before);
+    expect(await acme.$count(outgoingEmail)).toBe(counted);
+  });
+
+  it("sends nothing to the new address of a customer who has a login from before it changed", async () => {
+    await tomWithLogin();
+    await acme.update(customer).set({ email: "tom@new.example" });
+    expect((await signedUp({ email: "tom@new.example" })).mail).toBeNull();
+  });
+});
+
+describe("the email that confirms the address", () => {
+  it("is from the business, marked as automatic, with its link bare on a line of its own, and counted", async () => {
+    const { mail } = await signedUp();
+    expect(mail).toMatchObject({
+      to: "tom@example.com",
+      from: "Acme Support <acme@mail.chatnow.help>",
+      subject: "Confirm your email address for Acme Support",
+      headers: { "Auto-Submitted": "auto-generated" },
+    });
+    const lines = mail!.text.split("\n\n");
+    expect(lines[0]).toBe(
+      "You asked for a login to see your requests to Acme Support and reply to them. Before we open it, we need to know that this email address is yours.",
+    );
+    expect(lines[1]).toMatch(/^http:\/\/acme\.localhost:3000\/portal\/confirm\?token=[\w.-]+$/);
+    expect(lines[2]).toBe("The link works for 24 hours. If you didn't ask for a login, you can ignore this email: nothing will be opened in your name.");
+    expect(mail!.html).toContain(">Confirm my email address</a>");
+    expect(await acme.select().from(emailCount)).toEqual([{ day: "2027-01-04", kind: "login_confirm", emails: 1 }]);
+  });
+
+  it("is tried three times, and no more", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    by.failNext(Infinity);
+    await signedUp();
+    expect(by.tries).toHaveLength(3);
+    expect(await acme.select({ kind: outgoingEmail.kind, state: outgoingEmail.state }).from(outgoingEmail)).toEqual([{ kind: "login_confirm", state: "failed" }]);
+  });
+
+  it("leaves neither its link nor the browser's secret readable in the database", async () => {
+    const { token, waiting } = await signedUp();
+    const kept = JSON.stringify([await acme.select().from(customerSignUp), await acme.select().from(customerSignUpBrowser), await acme.select().from(outgoingEmail)]);
+    expect(kept).not.toContain(token!.split(".")[1]);
+    expect(kept).not.toContain(waiting);
+    expect(kept).not.toContain(tom.password);
+  });
+});
+
+describe("opening the link", () => {
+  it("in the browser that signed up makes the customer and their login, and signs that browser in", async () => {
+    const browser = testBrowser();
+    const { token, waiting } = await signedUp();
+    expect(await open(token, { waiting, browser })).toBe("signed-in");
+    expect(await whoIsIn(browser)).toEqual({ ...names, initials: "TB" });
+    expect(await acme.select({ name: customer.name, email: customer.email, knownEmail: customer.knownEmail }).from(customer)).toEqual([{ ...names, knownEmail: "tom@example.com" }]);
+    expect(await waitingSignUp(acme, waiting)).toBeNull();
+    expect(await acme.$count(customerSignUp)).toBe(0);
+  });
+
+  it("in another browser makes the login and signs nobody in", async () => {
+    const { token } = await signedUp();
+    const other = testBrowser();
+    expect(await open(token, { browser: other })).toBe("confirmed");
+    expect(await whoIsIn(other)).toBeNull();
+    expect(await acme.$count(customerSession)).toBe(0);
+    expect(await signIn({ auth }, tom)).toEqual({ ok: true });
+  });
+
+  it("in a browser that waits on another sign-up signs nobody in", async () => {
+    const browser = testBrowser();
+    const { waiting } = await signedUp({ email: "ann@example.com" });
+    expect(await open((await signedUp()).token, { waiting, browser })).toBe("confirmed");
+    expect(await whoIsIn(browser)).toBeNull();
+  });
+
+  it("gives the login to the customer who has that address, whatever its case, and fills in an empty name only", async () => {
+    const [known] = await acme.insert(customer).values({ email: "Tom@Example.com", name: "Thomas B" }).returning();
+    const [nameless] = await acme.insert(customer).values({ email: "ann@example.com" }).returning();
+    await tomWithLogin();
+    await tomWithLogin({ email: "ann@example.com", firstName: "Ann", surname: "Lee" });
+    const saved = await acme
+      .select({ id: customer.id, name: customer.name, knownEmail: customer.knownEmail })
+      .from(customerLogin)
+      .innerJoin(customer, eq(customer.id, customerLogin.customerId))
+      .orderBy(customerLogin.email);
+    expect(saved).toEqual([
+      { id: nameless.id, name: "Ann Lee", knownEmail: "ann@example.com" },
+      { id: known.id, name: "Thomas B", knownEmail: "tom@example.com" },
+    ]);
+    expect(await acme.$count(customer)).toBe(2);
+  });
+
+  it("of one of two sign-ups for an address ends the other, and its password is the login's", async () => {
+    const first = await signedUp({ password: "first-password-1" });
+    const second = await signedUp({ password: "second-password-2" });
+    expect(await open(second.token)).toBe("confirmed");
+    expect(await open(first.token, { waiting: first.waiting })).toBe("gone");
+    expect(await waitingSignUp(acme, first.waiting)).toBeNull();
+    expect(await signIn({ auth }, { email: tom.email, password: "first-password-1" })).toEqual({ ok: false });
+    expect(await signIn({ auth }, { email: tom.email, password: "second-password-2" })).toEqual({ ok: true });
+  });
+
+  it("twice at the same moment, or those of two sign-ups, makes one login", async () => {
+    const [first, second] = [await signedUp({ password: "first-password-1" }), await signedUp({ password: "second-password-2" })];
+    const answers = await Promise.all([open(first.token), open(first.token), open(second.token)]);
+    expect(answers.toSorted()).toEqual(["confirmed", "gone", "gone"]);
+    expect(await acme.$count(customerLogin)).toBe(1);
+    expect(await acme.$count(customer)).toBe(1);
+  });
+
+  it("works for 24 hours and no longer, as does waiting for it", async () => {
+    const { token, waiting } = await signedUp();
+    const late = await signedUp({ email: "ann@example.com" });
+    at(24 * HOUR - 1000);
+    expect(await waitingSignUp(acme, waiting)).toEqual({ email: "tom@example.com" });
+    expect(await open(token)).toBe("confirmed");
+    at(24 * HOUR);
+    expect(await waitingSignUp(acme, late.waiting)).toBeNull();
+    expect(await open(late.token, late)).toBe("gone");
+    expect(await acme.$count(customerLogin)).toBe(1);
+  });
+
+  it("that is made up, or whose address got a login since, makes nothing", async () => {
+    const { token, signUpId } = await signedUp();
+    for (const wrong of ["", "nonsense", `${signUpId}.nonsense`, `${crypto.randomUUID()}.${token!.split(".")[1]}`]) expect(await open(wrong), wrong).toBe("gone");
+    expect(await acme.$count(customer)).toBe(0);
+
+    // Staff then give that address to a customer who has a login.
+    await tomWithLogin({ email: "ann@example.com" });
+    await acme.update(customer).set({ email: "tom@example.com" });
+    expect(await open(token)).toBe("gone");
+    expect(await acme.$count(customerLogin)).toBe(1);
+  });
+});
+
+describe("signed in", () => {
+  it("lasts until this browser signs out, which leaves their other browsers signed in", async () => {
+    await tomWithLogin();
+    const [phone, laptop] = [testBrowser(), testBrowser()];
+    for (const browser of [phone, laptop]) expect(await signIn({ auth: browser.at(auth) }, { email: " Tom@Example.com ", password: tom.password })).toEqual({ ok: true });
+    await signOut({ auth: phone.at(auth), headers: phone.headers() });
+    expect(await whoIsIn(phone)).toBeNull();
+    expect(phone.cookieNames()).toEqual([]);
+    expect(await whoIsIn(laptop)).toMatchObject(names);
+  });
+
+  it("refuses a wrong password and an address without a login alike", async () => {
+    await tomWithLogin();
+    expect(await signIn({ auth }, { email: tom.email, password: "wrong-password-1" })).toEqual({ ok: false });
+    expect(await signIn({ auth }, { email: "nobody@example.com", password: tom.password })).toEqual({ ok: false });
+    expect(await signIn({ auth }, { email: "nonsense", password: "" })).toEqual({ ok: false });
+  });
+
+  it("shows the customer's name of the day, and the initials of its first and last words", async () => {
+    await tomWithLogin();
+    const browser = testBrowser();
+    await signIn({ auth: browser.at(auth) }, tom);
+    for (const [name, initials] of [["Thomas van der Baker", "TB"], ["émile", "É"]]) {
+      await acme.update(customer).set({ name });
+      expect(await whoIsIn(browser)).toMatchObject({ name, initials });
+    }
+  });
+});
+
+it("a customer of two businesses has a login at each, in its own database", async () => {
+  await tomWithLogin();
+  const beta = await makeWorkspace(dbs, { id: "w-beta", name: "Beta", slug: "beta" });
+  const betaAuth = createCustomerAuth(beta, { nextjs: false });
+  expect(await beta.$count(customerLogin)).toBe(0);
+  expect(await signIn({ auth: betaAuth }, tom)).toEqual({ ok: false });
+
+  by = testSender(beta, { workspace: { id: "w-beta", slug: "beta", region: by.workspace.region } });
+  auth = betaAuth;
+  await tomWithLogin({ password: "beta-password-1" });
+  expect(await signIn({ auth: betaAuth }, { email: tom.email, password: "beta-password-1" })).toEqual({ ok: true });
+  expect(await signIn({ auth: createCustomerAuth(acme, { nextjs: false }) }, { email: tom.email, password: "beta-password-1" })).toEqual({ ok: false });
+
+  // A session of one is nobody at the other.
+  const browser = testBrowser();
+  await signIn({ auth: browser.at(betaAuth) }, { email: tom.email, password: "beta-password-1" });
+  expect(await signedInCustomer({ db: acme, auth: browser.at(createCustomerAuth(acme, { nextjs: false })), headers: browser.headers() })).toBeNull();
+});

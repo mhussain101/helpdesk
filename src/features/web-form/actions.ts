@@ -10,7 +10,7 @@ import { FORM_FILES_NOT_UPLOADED } from "@/features/files/file-rules";
 import type { FormUploads } from "@/features/files/form-files";
 import { deployment } from "@/features/tenancy/site";
 import { requirePublicWorkspace } from "@/features/workspaces/public-workspace";
-import { requestIp } from "@/lib/auth";
+import { requestIp } from "@/lib/auth-parts";
 import { createBotCheck } from "./bot-check";
 import { REQUEST_COOKIE, type SentRequest } from "./request-cookie";
 import { saveRequestPhone, sendRequest, sendUploadedRequest, type RequestErrors, type RequestInput } from "./requests";

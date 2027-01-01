@@ -22,7 +22,7 @@ import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import { emailInput, emailOf, messageInput, subjectInput } from "@/features/tickets/tickets";
 import { lateConfirmEmails, recordAgain, recordConfirm, send, type CustomerEmail, type MailService, type Sender } from "@/features/customer-email/customer-email";
 import { INVALID_PHONE, parsePhone } from "@/lib/phone";
-import type { BotCheck } from "./bot-check";
+import { NOT_CHECKED, NOT_TICKED, type BotCheck } from "./bot-check";
 import { countSend } from "./ip-limit";
 
 /** How long a request waits for its sender, and so how long its link works. */
@@ -40,8 +40,6 @@ export type RequestErrors = Partial<Record<keyof RequestInput | "botCheck", stri
 /** What sends its confirm email, and keeps its files. regionDb: of the workspace's data region, for the limit per IP. ip: the sender's, or null if unknown: then that limit doesn't apply. */
 export type RequestDeps = Sender & { workspace: { id: string }; regionDb: RegionDb; ip: string | null; botCheck: BotCheck };
 
-const NOT_TICKED = "Tick the box to show you're not a robot";
-const NOT_CHECKED = "We couldn't check you're not a robot. Try again in a moment.";
 const TOO_MANY_SENDS = "There are too many people trying to send us a message from your location. Try again in a minute.";
 
 export type SendResult =

@@ -1,6 +1,6 @@
 // Customer email (#142, #304, EML-03, baseline §1k; "Customer email" in CONTEXT.md): the one place that emails a workspace's
-// customers, and an email's whole life: whether it may go, who it is from, its words, its tries, and what became of it. There are
-// four kinds: a public reply's, a ticket's receipt, a web form request's confirm email, and "Ask for details".
+// customers, and an email's whole life: whether it may go, who it is from, its words, its tries, and what became of it. The
+// kinds: a public reply's, a ticket's receipt, a web form request's confirm email, "Ask for details", and those about a customer's login.
 //
 // It takes two steps, so that a mail problem never loses what an email is about. Record it (recordReply and the others) in the
 // transaction that saves that, after every other lock, as the count of the day's emails is locked last. Then send it (send) once that
@@ -18,7 +18,7 @@ import { countEmails } from "@/features/email-counts/email-counts";
 import { parseSender } from "@/lib/email-address";
 import { handOver, UnverifiedSender } from "@/lib/hand-over";
 import type { Mail } from "@/lib/mailer";
-import { writeConfirm, writeDetails, writeReceipt } from "./automatic-emails";
+import { writeConfirm, writeDetails, writeLoginConfirm, writeReceipt } from "./automatic-emails";
 import { ccAddresses } from "./ccs";
 import { lockAndCheckAutomaticRoom, lockAndCheckRoom } from "./limits";
 import { writeReply } from "./reply-email";
@@ -121,6 +121,16 @@ export async function recordDetails(tx: Tx, { customerId, tokenHash }: { custome
 }
 
 /**
+ * Records the email that confirms the address of a customer's sign-up (#479). to: in lower case. One that is refused keeps no row. The
+ * daily job never sends it again, as nobody has its link by then.
+ */
+export async function recordLoginConfirm(tx: Tx, to: string, now: Date): Promise<CustomerEmail<"login_confirm">> {
+  const kind = "login_confirm";
+  const refused = await refusalOf(tx, to);
+  return refused ? { kind, refused } : { kind, ...(await insert(tx, { kind, to }, now)) };
+}
+
+/**
  * Takes an unsent email back to be sent once more: a reply's ("Send again"), by its message, or a held request's confirm email (the
  * daily job), by that. Two at once give one email. In a transaction of its own, or as part of the caller's.
  */
@@ -210,7 +220,7 @@ export async function lateConfirmEmails(db: WorkspaceDb, now: Date): Promise<{ c
  * asksName: whether "Ask for details" asks for their name too.
  */
 export function send(by: Sender, email: CustomerEmail<"reply" | "receipt">, told?: { now?: Date }): Promise<boolean>;
-export function send(by: Sender, email: CustomerEmail<"confirm">, told: { link: string }): Promise<boolean>;
+export function send(by: Sender, email: CustomerEmail<"confirm" | "login_confirm">, told: { link: string }): Promise<boolean>;
 export function send(by: Sender, email: CustomerEmail<"details">, told: { link: string; asksName: boolean }): Promise<boolean>;
 export async function send(by: Sender, email: CustomerEmail, told: Told = {}): Promise<boolean> {
   if (email.refused) return false;
@@ -269,5 +279,12 @@ function writing(by: Sender, email: { kind: Kind } & ToSend, { now = new Date(),
       return writeConfirm(by, email, { link });
     case "details":
       return writeDetails(by, email, { link, asksName });
+    case "login_confirm":
+      return writeLoginConfirm(by, email, { link });
+    // Nothing records these yet: their words come with the tickets that send them.
+    case "login_exists":
+    case "login_reset":
+    case "login_locked":
+      throw new Error(`No words for an email of the kind ${email.kind}.`);
   }
 }

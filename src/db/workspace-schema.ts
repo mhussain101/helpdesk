@@ -188,6 +188,113 @@ export const customer = pgTable(
   (t) => [uniqueIndex("customer_email_unique").on(sql`lower(${t.email})`)],
 );
 
+// Customers' logins (#479, ADR 0015): these four follow the layout Better Auth expects, for its second setup
+// (src/features/customer-logins), which shares nothing with the staff logins above: the same email can have one of each. A login is
+// written once its emailed link is opened, so everyone here is confirmed.
+export const customerLogin = pgTable("customer_login", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** The customer whose login this is, who has one at most. */
+  customerId: uuid("customer_id")
+    .notNull()
+    .unique()
+    .references(() => customer.id, { onDelete: "cascade" }),
+  /** As it was typed at sign-up, for Better Auth, which needs one. What is shown is the customer's own name. */
+  name: text("name").notNull(),
+  /** In lower case. */
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull(),
+  /** Better Auth's: always empty. */
+  image: text("image"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+const customerLoginId = () =>
+  uuid("user_id")
+    .notNull()
+    .references(() => customerLogin.id, { onDelete: "cascade" });
+
+export const customerSession = pgTable(
+  "customer_session",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    token: text("token").notNull().unique(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    userId: customerLoginId(),
+  },
+  (t) => [index("customer_session_user_id_idx").on(t.userId)],
+);
+
+/** A login's password. The other columns are Better Auth's, for signing in with another service, which customers don't. */
+export const customerAccount = pgTable(
+  "customer_account",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: customerLoginId(),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("customer_account_user_id_idx").on(t.userId)],
+);
+
+export const customerVerification = pgTable(
+  "customer_verification",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("customer_verification_identifier_idx").on(t.identifier)],
+);
+
+// Customers' unfinished sign-ups (#479, decision 151): everything before the emailed link is opened. Better Auth has no part in it.
+// Each stands alone: two for one address are two rows, each with its own password and link, and the first one opened deletes both.
+export const customerSignUp = pgTable(
+  "customer_sign_up",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    firstName: text("first_name").notNull(),
+    surname: text("surname").notNull(),
+    /** In lower case. */
+    email: text("email").notNull(),
+    passwordHash: text("password_hash").notNull(),
+    /** SHA-256 of its link's token, which is only in the email; none until that is sent, and for good when none goes. */
+    linkHash: text("link_hash"),
+    linkExpiresAt: timestamp("link_expires_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("customer_sign_up_email_idx").on(t.email)],
+);
+
+// The browsers that wait for a sign-up's link, which signs them in. secretHash: SHA-256 of the secret in the browser's cookie.
+export const customerSignUpBrowser = pgTable(
+  "customer_sign_up_browser",
+  {
+    secretHash: text("secret_hash").primaryKey(),
+    signUpId: uuid("sign_up_id")
+      .notNull()
+      .references(() => customerSignUp.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("customer_sign_up_browser_sign_up_id_idx").on(t.signUpId)],
+);
+
 // The business's own addresses that forward to the built-in one (#203, "Support address" in CONTEXT.md). Kept by
 // features/settings/support-addresses, as is forwarding_test.
 export const supportAddress = pgTable("support_address", {
@@ -482,8 +589,14 @@ export const heldFile = pgTable(
   (t) => [index("held_file_held_message_id_idx").on(t.heldMessageId)],
 );
 
-/** What an outgoing email is: a public reply, "Ask for details" (#202), or one that goes by itself (#144): the web form's confirm email, and the receipt. */
-export const EMAIL_KINDS = ["reply", "confirm", "receipt", "details"] as const;
+/** The emails about a customer's login (#479): confirm your address, you already have a login, choose a new password, your login was locked. */
+const LOGIN_EMAIL_KINDS = ["login_confirm", "login_exists", "login_reset", "login_locked"] as const;
+
+/**
+ * What an outgoing email is: a public reply, "Ask for details" (#202), or one that goes by itself (#144): the web form's confirm email,
+ * the receipt, and those about a login.
+ */
+export const EMAIL_KINDS = ["reply", "confirm", "receipt", "details", ...LOGIN_EMAIL_KINDS] as const;
 
 /**
  * What became of an outgoing email: being handed to the mail service, taken by it, refused three times, not tried
@@ -553,7 +666,7 @@ export const outgoingEmail = pgTable(
         when 'receipt' then ${t.ticketId} is not null and ${t.messageId} is null and ${t.heldMessageId} is null
         when 'confirm' then ${t.ticketId} is null and ${t.messageId} is null
         when 'details' then ${t.ticketId} is null and ${t.messageId} is null and ${t.heldMessageId} is null
-        else false end`,
+        else ${oneOf(t.kind, LOGIN_EMAIL_KINDS)} and ${t.ticketId} is null and ${t.messageId} is null and ${t.heldMessageId} is null end`,
     ),
     check("outgoing_email_details", sql`(${t.kind} = 'details') = (${t.customerId} is not null) and (${t.kind} = 'details' or ${t.detailsTokenHash} is null)`),
     index("outgoing_email_ticket_id_idx").on(t.ticketId),

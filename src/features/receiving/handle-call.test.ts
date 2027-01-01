@@ -40,7 +40,7 @@ beforeAll(async () => {
 
 /** Ticket #1 alone in Acme, with Sam copied in, left Pending by a reply to both that Amazon took, sent from this subdomain. */
 async function replied(slug = "acme"): Promise<string> {
-  await acme.execute(sql`truncate email_count, ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
+  await acme.execute(sql`truncate email_count, ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
   const made = await createTicket(acme, priya, { email: "tom@example.com", name: "Tom Baker", subject: "Where is my parcel", message: "It was due on Monday.", priority: "normal", assignee: "u-priya" });
   if (!made.ok) throw new Error("refused");
   const workspace = { id: "w-acme", slug, region: "uk" };

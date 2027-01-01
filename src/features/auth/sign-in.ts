@@ -10,7 +10,8 @@
 import { isAPIError } from "better-auth/api";
 import type { MainDb, RegionDbs } from "@/db/client";
 import { at } from "@/db/workspace-list";
-import { requestIp, type Auth } from "@/lib/auth";
+import type { Auth } from "@/lib/auth";
+import { requestIp } from "@/lib/auth-parts";
 import { TOO_MANY_TRIES_CODE, failedSignIns } from "./ip-limit";
 import { LOCKED_CODE } from "./lockout";
 import { checkSignUpPassword, rememberBrowser } from "./unfinished-sign-ups";
