@@ -1,7 +1,7 @@
 // How the app looks: the design and the components page.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Locator } from "@playwright/test";
-import { style } from "./helpers";
+import { expectFieldMessage, expectFieldRefused, style } from "./helpers";
 
 test("the landing page and sign-in show the new look in dark mode, with fonts from our own domain", { tag: "@TC-49-01" }, async ({
   browser,
@@ -157,9 +157,59 @@ test("the components page shows every form field in each of its states, without 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
 });
 
+test("a refused form puts the cursor in its first bad field and keeps what was typed", { tag: "@TC-455-01" }, async ({ page }) => {
+  await page.goto("/components");
+  const sample = (caption: string) => {
+    const form = page.getByRole("region", { name: "Form", exact: true }).getByRole("group", { name: caption, exact: true });
+    const [name, choice, email, password] = ["Name", "Dropdown", "Email", "Password"].map((label) => form.getByLabel(label));
+    return { form, name, choice, email, password, send: form.getByRole("button", { name: "Send" }) };
+  };
+
+  // Two fields are refused: the cursor is in the first of them, past the two that are right.
+  const { name, choice, email, password, send } = sample("Refused, with a field that is emptied");
+  await name.fill("Priya Shah");
+  await choice.selectOption("second");
+  await email.fill("priya");
+  await password.fill("correct-horse-1");
+  await send.click();
+  await expectFieldRefused(email, "Enter a valid email address");
+  await expectFieldMessage(password, "That password is wrong");
+  await expect(name).toHaveValue("Priya Shah");
+  await expect(choice).toHaveValue("second");
+  await expect(email).toHaveValue("priya");
+  await expect(password).toHaveValue("");
+
+  // The same refusal again moves the cursor again.
+  await name.press("Enter");
+  await expect(email).toBeFocused();
+
+  await email.fill("priya@example.com");
+  await password.fill("correct-horse-1");
+  await send.click();
+  await expectFieldRefused(password, "That password is wrong");
+  await expect(password).toHaveValue("");
+  await expect(email).toHaveValue("priya@example.com");
+  await expect(choice).toHaveValue("second");
+
+  // A refusal about no field leaves the cursor where it is.
+  const other = sample("Refused, about no field");
+  await other.choice.selectOption("second");
+  await other.email.fill("sam");
+  await other.password.fill("correct-horse-1");
+  await other.name.fill("Sam Lee");
+  await other.name.press("Enter");
+  await expect(other.form.getByRole("alert")).toHaveText("That's too many tries for now. Try again in an hour.");
+  await expect(other.name).toBeFocused();
+  await expect(other.name).toHaveValue("Sam Lee");
+  await expect(other.choice).toHaveValue("second");
+  await expect(other.email).toHaveValue("sam");
+  await expect(other.password).toHaveValue("");
+});
+
 test("the components page shows every shared component, and each button look in each of its states", { tag: "@TC-224-01" }, async ({ page }) => {
   const parts = {
     Fields: ["Field", "TimezoneField"],
+    Forms: ["Form"],
     Buttons: ['Button look="primary"', 'Button look="outline"', 'Button look="danger"', 'Button look="text"', "SubmitButton", "ButtonLink"],
     "Badges and icons": ["StatusBadge", "PriorityMark", "DeliveryMark", "Pill", "Icon", "Logo"],
     Messages: ["Notice", "ToastCard", "PageBanner"],

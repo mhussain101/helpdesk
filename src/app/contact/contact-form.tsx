@@ -3,9 +3,10 @@
 // and put back after a reload; a refused send leaves every field as it was, with focus on the first bad one, or its
 // message at the top of the card in view (#145).
 import { unstable_rethrow } from "next/navigation";
-import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { Field, TextAreaField } from "@/components/fields";
 import { FilesField } from "@/components/files-field";
+import { Form } from "@/components/form";
 import { Card, Notice, SubmitButton } from "@/components/ui";
 import { FORM_FILES_NOT_UPLOADED } from "@/features/files/file-rules";
 import { postFiles } from "@/features/files/post-file";
@@ -59,7 +60,6 @@ export function ContactForm({ subdomain, box }: { subdomain: string; box: BotChe
     if (!state.problem && Object.keys(state.fieldErrors).length === 0) return;
     markSending(subdomain, false);
     if (state.problem) problem.current?.scrollIntoView({ block: "center" });
-    else form.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid]')?.focus();
   }, [state, subdomain]);
 
   function save() {
@@ -72,13 +72,9 @@ export function ContactForm({ subdomain, box }: { subdomain: string; box: BotChe
     setFiles(next);
   }
 
-  // Submitting through startTransition, not the form's own action, so nothing typed is cleared on a refusal.
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function onSubmit() {
     save();
     markSending(subdomain, true);
-    const data = new FormData(event.currentTarget);
-    startTransition(() => formAction(data));
   }
 
   return (
@@ -86,7 +82,7 @@ export function ContactForm({ subdomain, box }: { subdomain: string; box: BotChe
       <div ref={problem} role="alert">
         {state.problem && <Notice tone="danger">{state.problem}</Notice>}
       </div>
-      <form ref={form} action={formAction} onSubmit={submit} onInput={save} className="flex flex-col gap-4.5" noValidate>
+      <Form ref={form} action={formAction} onSubmit={onSubmit} answer={state} onInput={save} className="flex flex-col gap-4.5">
         <Field label="First name" name="firstName" autoComplete="given-name" required defaultValue={state.values.firstName} error={e.firstName} answer={state} />
         <Field label="Surname" name="surname" autoComplete="family-name" required defaultValue={state.values.surname} error={e.surname} answer={state} />
         <Field label="Email" name="email" type="email" inputMode="email" autoComplete="email" required defaultValue={state.values.email} error={e.email} answer={state} />
@@ -104,7 +100,7 @@ export function ContactForm({ subdomain, box }: { subdomain: string; box: BotChe
         <SubmitButton pending={pending} busyLabel="Sending request">
           Send request
         </SubmitButton>
-      </form>
+      </Form>
     </Card>
   );
 }

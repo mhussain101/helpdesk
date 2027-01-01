@@ -3,6 +3,7 @@
 // sender name made from it, so Save changes on the Workspace page asks before it saves either.
 import type { SenderNameChange } from "@/features/settings/workspace-settings";
 import { closeDialogOf, Dialog } from "./dialog";
+import { Form } from "./form";
 import { Button, Strong, SubmitButton } from "./ui";
 
 /** onClose: it was cancelled, so nothing is saved. */
@@ -18,20 +19,14 @@ export function RenameSenderDialog({
       <p className="mb-5">
         The name customers see on your emails will also change, from <Strong>{from}</Strong> to <Strong>{to}</Strong>.
       </p>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          onProceed();
-        }}
-        className="flex items-center gap-3"
-      >
+      <Form onSubmit={onProceed} answer="no-refusals" className="flex items-center gap-3">
         <SubmitButton inApp pending={pending} busyLabel="Saving">
           Proceed
         </SubmitButton>
         <Button look="text" unavailable={pending} onClick={(event) => closeDialogOf(event.currentTarget)}>
           Cancel
         </Button>
-      </form>
+      </Form>
     </Dialog>
   );
 }

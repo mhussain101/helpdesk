@@ -11,7 +11,7 @@ not at all; no change alters an earlier history line. `message-text.test.ts`: wh
 where a held message's address goes once it is a ticket or gone.
 
 - REQ-901 (TC-901, TC-902): As a helpdesk owner, I want a place to write down a request that reached me by phone or in person so that it isn't forgotten.
-- REQ-902 (TC-903, TC-904, TC-905, TC-906, TC-907, TC-908, TC-909, TC-910, TC-911, TC-977, TC-978): As a helpdesk owner, I want to be told what is missing or too long so that I can put it right without typing everything again.
+- REQ-902 (TC-903, TC-904, TC-905, TC-906, TC-907, TC-908, TC-909, TC-910, TC-911, TC-977, TC-978, TC-979): As a helpdesk owner, I want to be told what is missing or too long so that I can put it right without typing everything again.
 - REQ-903 (TC-912, TC-913, TC-914, TC-915, TC-916, TC-917, TC-918, TC-919, TC-920): As a helpdesk owner, I want to create a ticket for a new or a known customer so that every request has a number and someone looking after it.
 - REQ-904 (TC-921, TC-922, TC-923, TC-924, TC-925): As a helpdesk owner, I want each ticket to have its own address that only I can open so that I can come back to it safely.
 - REQ-905 (TC-926, TC-927, TC-928, TC-929, TC-930, TC-931, TC-932, TC-933, TC-934, TC-935, TC-936, TC-937): As a helpdesk owner, I want to change a ticket's status, priority and assignee so that everyone sees how it stands and what happened.
@@ -1151,3 +1151,17 @@ Steps:
 Expected: Step 1, message: "Enter the customer's name", in red under "Customer name".
 Step 2, goes away: the "Customer name" field.
 Step 3: "Customer name" is back and empty, without the message or a red outline.
+
+## TC-979 — The priority and assignee you chose stay after a message
+Type: Playwright
+Playwright: New ticket refuses what is missing or too long, and keeps what was typed
+
+Preconditions: The sheet "New ticket" is open, with nothing typed in it
+
+Steps:
+1. Choose "Urgent" in "Priority" and "Unassigned" in "Assignee"
+2. Click "Create ticket"
+3. Click "Create ticket" again
+
+Expected: Steps 2 and 3, on screen: the messages under the fields that are empty.
+Steps 2 and 3, stays the same: "Priority" still says "Urgent", and "Assignee" still says "Unassigned".

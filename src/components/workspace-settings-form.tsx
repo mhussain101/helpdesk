@@ -1,7 +1,7 @@
 "use client";
 // The Workspace page of Settings (#140, docs/DESIGN.md "Settings"): the workspace's name and timezone to change, with
 // its subdomain and data region shown between them. A new name that would change the sender name too asks first (#153).
-import { useEffect, useId, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useId, useRef, useState } from "react";
 import { saveWorkspaceSettingsAction, type WorkspaceSettingsState } from "@/features/settings/actions";
 import type { WorkspaceSettingsValues } from "@/features/settings/workspace-settings";
 import { ChangeSubdomainDialog } from "./change-subdomain-dialog";
@@ -9,8 +9,9 @@ import { ReadOnlyValue } from "./read-only-value";
 import { RenameSenderDialog } from "./rename-sender-dialog";
 import { TimezoneField } from "./timezone-field";
 import { Field } from "./fields";
+import { Form } from "./form";
 import { Button, Notice, SubmitButton } from "./ui";
-import { useSettingsForm } from "./use-settings-form";
+import { useThisVisit } from "./use-this-visit";
 
 /** values: the name and timezone as they are stored. domain: what subdomains sit under, e.g. chatnow.help. dataRegion: its name on screen. timezones: the IANA names to offer. email: the owner's. subdomainChangeableOn: "23 Jan 2027" when the subdomain can't be changed until then (#152). storage: how much of its 1 GB of files it uses (#201). */
 export function WorkspaceSettingsForm({
@@ -32,11 +33,9 @@ export function WorkspaceSettingsForm({
   subdomainChangeableOn: string | null;
   storage: { used: string; full: boolean };
 }) {
-  const { state, pending, form, formAction, submit, send, answered } = useSettingsForm<WorkspaceSettingsState>(saveWorkspaceSettingsAction, {
-    values,
-    fieldErrors: {},
-    saved: false,
-  });
+  const [state, formAction, pending] = useActionState(saveWorkspaceSettingsAction, { values, fieldErrors: {}, saved: false } satisfies WorkspaceSettingsState);
+  const answered = useThisVisit(state);
+  const form = useRef<HTMLFormElement>(null);
   const [name, setName] = useState(state.values.workspaceName);
   const [timezone, setTimezone] = useState(state.values.timezone);
   const [changingSubdomain, setChangingSubdomain] = useState(false);
@@ -64,19 +63,19 @@ export function WorkspaceSettingsForm({
   useEffect(() => {
     if (asked.current && !asking) form.current?.querySelector<HTMLElement>('button[type="submit"]')?.focus();
     asked.current = asking;
-  }, [asking, form]);
+  }, [asking]);
 
   function proceed() {
     const data = new FormData(form.current!);
     data.set("renameSender", "yes");
-    send(data);
+    startTransition(() => formAction(data));
   }
 
   return (
     <div className="max-w-140">
       {/* Always on the page, so a screen reader announces the message when it appears, each time. */}
       <div role="status">{state.saved && answered && !pending && <Notice tone="success">Changes saved</Notice>}</div>
-      <form ref={form} action={formAction} onSubmit={submit} noValidate className="flex flex-col gap-5">
+      <Form ref={form} action={formAction} answer={state} className="flex flex-col gap-5">
         <Field
           label="Workspace name"
           fieldSize="app"
@@ -126,7 +125,7 @@ export function WorkspaceSettingsForm({
             Save changes
           </SubmitButton>
         </div>
-      </form>
+      </Form>
       {/* Outside the form above: each has a form of its own. */}
       {senderNameChange && <RenameSenderDialog {...senderNameChange} pending={pending} onProceed={proceed} onClose={() => setCancelled(state)} />}
       {changingSubdomain && (
