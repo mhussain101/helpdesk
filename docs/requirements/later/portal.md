@@ -6,42 +6,253 @@ from and what it replaced: `docs/requirements/archive/`.
 ## Rules
 
 - **Words**: customers see "requests"; staff see "tickets". [§1k]
-- **Getting a login**: "Sign up" on the customer sign-in page asks for name, email and password, then sends a link that
-  works for 24 hours, as for staff. Anyone may sign up; a customer record is made on confirming if none exists, and
-  someone who already wrote in then sees their earlier requests. Every receipt and reply email carries a "View your
-  request" link, which leads to sign-in or sign-up with the email filled in. Forgot password as for staff (60-minute
-  link). Unfinished sign-ups are deleted after 7 days. Nothing ever reveals whether an email has a login. [§1k]
+- **Getting a login**: "Sign up" on the customer sign-in page asks for first name, surname, email and password, then
+  sends a link that works for 24 hours, as for staff. Anyone may sign up, unless the business chose otherwise ("The
+  Customer portal settings", below); a customer record is made on confirming if none exists, and someone who already
+  wrote in then sees their earlier requests. The name they type fills an empty customer name and never replaces a saved
+  one, as on the web form; they change it in Profile. "Check your email" has "Send the email again" and no "Change email
+  address": they sign up again. Every receipt and reply email carries a "View your request" link, which leads to sign-in
+  or sign-up with the email filled in. Forgot password as for staff (60-minute link). Unfinished sign-ups are deleted
+  after 7 days. Nothing ever reveals whether an email has a login. [§1k; owner, 1 Jan 2027, #168]
 - **Sign-in protection** is the staff rule (§1a): 5 wrong passwords lock the login for 15 minutes, with an email at each
-  lock; 20 failed sign-ins per IP per 15 minutes. [§1k]
+  lock; 20 failed sign-ins per IP per 15 minutes, counted for each workspace by itself (ADR 0007, ADR 0015), where
+  staff's are counted per region. [§1k; owner, 1 Jan 2027, #168]
 - **Customer logins are stored in the workspace's own database**, in its data region, apart from staff logins
   (ADR-0007). [§1k]
 - **My requests**: the subject, reference, status ("Open", "Awaiting your reply", "Solved": Slice 3) and last update,
-  most recently updated first. Tickets a staff member created for the customer are included; CC'd and deleted ones are
-  not. [§1k]
+  most recently updated first, 20 at a time with "Show more". Tickets a staff member created for the customer are
+  included; CC'd and deleted ones are not. A search box and a status menu (All, Open, Awaiting your reply, Solved):
+  search matches the reference number, the subject and the public messages of their own requests, by the staff search's
+  rules (`tickets.md`, "Search"): every word, in any order, and the start of a word is enough. Never internal notes.
+  [§1k; owner, 1 Jan 2027, #168]
 - **A request page**: the public messages only, oldest first, with a reply box. Never internal notes or history lines.
-  [§1k]
+  It names the request's CCs ("Copied in"). A request that isn't theirs, is deleted or never existed gets one page, "We
+  can't find that request"; someone who was only copied in on it sees that page too. [§1k; owner, 1 Jan 2027, #168]
+- **CCs from the portal**: an optional "CC" field on New request, and "Add someone" beside "Copied in" on a request. A
+  customer adds and never removes, as by email; at most 10 a ticket; staff members, the business's own addresses,
+  suspended customers, the sample customer and the customer themselves are refused, as in the reply box (`ccs.md`).
+  Adding is saved at once and written in the ticket's history. The new CC is sent nothing then: they get the agent's
+  later replies by email, and still never see the request in the portal. [owner, 1 Jan 2027, #168]
 - **New request**: a button opens the form with their name and email filled in. No confirmation email and no bot check,
-  since they are signed in. [§1k]
+  since they are signed in. Nothing on the ticket marks a message as sent from the portal. [§1k; owner, 1 Jan 2027,
+  #168]
 - **A reply in the portal** behaves exactly like a reply by email: it joins the ticket, reopens it by the rule below,
   and emails staff. The customer gets no copy by email. Replying to a Solved request is allowed. [§1k]
 - **Mark as solved** (§1i): a button on any request not yet solved, with no confirm dialog. The request then shows as
   solved, with a line saying a reply reopens it. Staff are not emailed. [§1k]
 - **Release 3**: a customer can **"Mark as solved"** an open request in the portal; the history says "Solved by
   customer", and a later reply reopens it as Open (§1e). [§1i]
-- **Profile**: name, time zone and password. Not their email (a second email arrives with merging customers, Release 5),
-  and no "delete my account" until Release 10. [§1k]
+- **Profile**: name, phone number, time zone and password, with a link to "Your recent sign-ins". It shows their email,
+  which they can't change here (a second email arrives with merging customers, Release 5): "To change your email
+  address, write to Acme Support." No "delete my account" until Release 10. [§1k; owner, 1 Jan 2027, #168]
+- **The phone number in Profile** is optional, with the country menu used everywhere (`customers.md`). It is the number
+  on their customer record, whoever saved it: they see it, change it or remove it. [owner, 1 Jan 2027, #168]
+- **A customer's recent sign-ins**: the staff page's rules (`sign-in.md`, "Your recent sign-ins"). Their own last 10
+  events, newest first, each with its time in their time zone, IP address and browser: "Signed in", "Wrong password",
+  "Sign-in refused: login locked", "Signed out", "Signed out after 30 days idle", "Signed out: password changed",
+  "Signed out: password reset", "Signed out by Acme Support". Only the customer sees them; staff don't until the audit
+  log (Release 10). Rows are kept until Release 10 sets how long, and go when the login ends. [owner, 1 Jan 2027, #168]
 - **What staff see**: the customer page gets one line, whether the customer has a login and since when. "Verify now" and
   "Resend verification" (§1f) are dropped: a customer can send themselves a new link. [§1k]
+- **What staff can do about a customer's login**, on the customer's page under that line, when there is one:
+  - "Send password reset", for any agent: the usual reset email, at most one a minute. *Not yet decided by the owner
+    (decision 145, to confirm in the login spec): it counts with the other emails about customers' logins, not with the
+    100 a day that agents cause.*
+  - "Sign out everywhere", for whoever may suspend customers (the owner; admins from Release 4): ends their sessions;
+    the login stays.
+  - "End login", for the same people, after a confirm dialog: the login, its sessions and its list of sign-ins are
+    deleted. The customer record and every request stay. They can sign up again and see all their requests.
+  - The customer is emailed nothing about the last two. After "Sign out everywhere" their own recent sign-ins show
+    "Signed out by Acme Support"; after "End login" the list is gone with the login (the brief, 1 Jan 2027). Nothing
+    else records either until the audit log (Release 10). [owner, 1 Jan 2027, #168]
 - **A suspended customer** can still sign in and sees their old requests. Anything new they send is held and looks sent
-  to them, so nothing tells them they are blocked. [§1k]
-- **For 3c: an upload link** *(Owner; its screens, limits and wording are settled when 3c is planned, #168)*. An agent
-  sends the customer a link to a page for that one ticket, where they only choose files and press submit, without seeing
-  the ticket; afterwards they land on their requests in the portal. The link works for whoever has it, for 4 days, and
-  stops once the customer has submitted or an agent has replied on the ticket. Anything too big for email goes this way.
-  [§1l]
+  to them, so nothing tells them they are blocked: a held reply shows on the request's page and a held new request in My
+  requests, to them only. A held new request has no reference until it is let through. Staff see each in the Held list,
+  as "From a suspended customer". [§1k; owner, 1 Jan 2027, #168]
+- **An upload link**. An agent ticks "Include an upload link" in the reply box; that reply's email carries a button to a
+  page for that one ticket, where the customer only chooses files and presses submit, without seeing the ticket's
+  messages. Anything too big for email goes this way. [§1l; owner, 1 Jan 2027, #168]
+  - **Who can use it**: whoever has the link, with no sign-in, for 4 days, until files are sent through it or an agent
+    replies on the ticket again. A ticket has one working link at a time: a new one ends the earlier. [owner, 1 Jan 2027,
+    #168]
+  - **Limits**: 10 files, 50 MB each, of the types allowed everywhere (`files.md`). [owner, 1 Jan 2027, #168]
+  - **What the files become**: one message from the ticket's customer, whoever used the link, with the fixed words "Sent
+    3 files". It reopens the ticket and emails staff exactly as a customer's reply does. A suspended customer's upload is
+    held. [owner, 1 Jan 2027, #168]
+  - **Afterwards** a signed-in customer lands on My requests; anyone else sees "Files sent", with a button to sign in.
+    [owner, 1 Jan 2027, #168]
+- **Emails about a customer's login** (confirm your email, choose a new password, your login was locked, you already
+  have a login) come from the business, as the web form's confirm email does: its sender name, and its reply address or
+  built-in address. Never from ChatNow's own address. [owner, 1 Jan 2027, #168]
+- **Their limits**: at most 200 a day per workspace, a count of their own, apart from the 200 automatic emails
+  (`email.md`), so a flood of sign-ups can't stop receipts and a flood of form requests can't stop password resets. Past
+  it the pages look the same and nothing is sent. Per address the staff limits: 3 confirm emails in 24 hours, after
+  which "Check your email" says so as the staff page does ("Wording", below), for any address alike; and one reset a
+  minute. [owner, 1 Jan 2027, #168]
+- **A bot check on sign-up**: the web form's (`web-form-and-held.md`), on the sign-up page only. Sign-in and forgot
+  password keep their limits per IP address. [owner, 1 Jan 2027, #168]
+- **Signing up with an address that already has a login**: the page is the same, "Check your email", and the email says
+  they already have a login, with a link to sign in and one to choose a new password. [owner, 1 Jan 2027, #168] *Not yet
+  decided by the owner (decision 145, to confirm in the login spec): it counts as one of that address's 3 emails in 24
+  hours.*
+- **When staff change the email address of a customer who has a login**, the login ends and they are signed out
+  everywhere: it was proven for the old address, and someone else may have that mailbox. They sign up again with the new
+  address and see all their requests. Staff are told before saving. [owner, 1 Jan 2027, #168]
+- **Files in the portal**: a signed-in customer attaches files to a reply or a new request with the staff limits, 10
+  files a message and 50 MB each, not the web form's. A file on a request opens only while they are signed in. [owner, 1
+  Jan 2027, #168]
+- **Changing the password in Profile** asks for the current password and the new one, and signs out their other devices.
+  No email is sent. [owner, 1 Jan 2027, #168]
+- **The Customer portal settings**: a Settings page "Customer portal", for whoever may change settings (the owner;
+  admins from Release 4), with two settings. [owner, 1 Jan 2027, #168]
+  - "Customer portal", on by default. Off: the customer sign-in, sign-up and portal pages answer "not found", "Sign in"
+    on the subdomain's page opens the agent sign-in, and emails carry no "view your request". Logins are kept and work
+    again when it is switched back on. Upload links keep working; "Files sent" then offers no sign-in.
+  - "Who can sign up": "Anyone" (the default) or "Only people who have written to us", meaning an address that is
+    already a customer's, however it came to be one. With the second, anyone else sees the same "Check your email" and
+    is sent nothing.
 - **Separate sign-in pages** for customers and for agents, as Zendesk has; the customer page links to the other with
   "Agent? Sign in here". The same email can be an agent's login and a customer's. [§1g]
 - **Customer logins**: the same password rule as agents, no two-factor, signed out after 30 days idle. [§1g]
 - **Personal time zone for customers**, chosen in their profile; their browser's time zone until they choose. [§1g]
 - Customer-facing statuses: New, Open and On-hold show "Open", Pending shows "Awaiting your reply", Solved and Closed
   show "Solved" (WEB-03, WEB-05). [§3 Slice 3]
+- **Links are stored so they can't be read back**: an upload link, like a reset link and a sign-up link, is kept only in
+  a form that can't be turned back into the link. Used and expired ones are removed by the daily clean-up, as for staff.
+  [owner, 1 Jan 2027, #168]
+
+## Wording
+
+Approved by the owner on 1 Jan 2027 (#168), as drawn on https://claude.ai/artifact/XFoVuSSAx3nm223bEb9C44. "Acme
+Support" stands for the business's sender name and "Acme" for its workspace name. Where they go: `docs/DESIGN.md`,
+"Release 3c screens".
+
+### Customer logins
+
+- **Sign in** (tab title "Sign in · Acme"): the line "See your requests to Acme Support and reply to them."; fields
+  "Email" and "Password"; the link "Forgot password?"; the button "Sign in"; "New here? Sign up"; at the foot "Agent?
+  Sign in here". Errors: "Email or password is wrong" under Password, for either; "Too many wrong passwords. This login
+  is locked for 15 minutes."; "That's too many tries for now. Try again in 15 minutes."
+- **Sign up**: the line "Create a login to see your requests to Acme Support and reply to them."; fields "First name",
+  "Surname", "Email", "Password" with the rule "At least 10 characters"; the bot check; the button "Sign up"; "Already
+  have a login? Sign in". Errors: "Enter your first name", "Enter your surname", "Enter a valid email address", "Use at
+  least 10 characters", "This password has appeared in a data breach. Choose a different password", "Tick the box to
+  show you're not a robot".
+- **Check your email**: "We sent a link to **tom@example.com**. Open it to finish signing up." and "The link works for
+  24 hours."; the button "Send the email again", there one minute after each email; "Back to sign in". After pressing:
+  "We sent a new link. Earlier links no longer work." Past 3 emails in 24 hours the page says so as the staff page does:
+  "We've sent 3 emails to this address in the last 24 hours, which is the most we send. Look for the newest one in your
+  spam or junk folder."
+- **The sign-up link**: in the browser that signed up, they are signed in and on My requests, or on the request they
+  came for. In another browser: the sign-in page with "Email address verified" and the email filled in. Too old or
+  replaced: the page "This link no longer works", "Sign up again to get a new link." and the button "Sign up".
+- **Forgot password**: "Enter your email and we'll send you a link to choose a new password."; "Email"; the button "Send
+  link"; "Back to sign in". Afterwards, whoever the email belongs to: "If a login exists for that email, we've sent a
+  link. The link works for 60 minutes."
+- **Choose a new password**: "New password" with the rule; the button "Set new password". A link that no longer works:
+  "This link has expired, has already been used, or a newer one was sent. Links work once, for 60 minutes." and the
+  button "Send a new link".
+- **From "View your request"**: the sign-in page with the email filled in; after signing in that request opens. "Sign
+  up" carries the email across.
+- **The portal switched off**: "Page not found", with the button "Contact us".
+
+### The portal
+
+- **The menu** under the round button with their initials: their name and email, then "My requests", "Profile", "Sign
+  out". The business's name in the top bar still opens the subdomain's page, where "Contact us" opens New request for a
+  signed-in customer.
+- **My requests**: the button "New request"; the search box "Search your requests"; the menu "Status: All" (All, Open,
+  Awaiting your reply, Solved); each request's subject, then "#104 · 31 Dec 2026, 16:02" and its status; "Show more".
+  With none: "You haven't sent a request yet." Nothing found: "No requests match "kettel"." with "Clear search"; with a
+  status chosen and none in it, "No solved requests." (and so for each status).
+- **A request**: the back link "My requests"; the subject as the title, the reference and the status; "Copied in:
+  sam@example.com" with "Add someone"; their own messages are headed "You", a staff member's "Priya · Acme Support";
+  "Your reply", "Attach files", "Send reply"; "Mark as solved". Once solved: "You marked this request as solved. Reply
+  to open it again." or, when staff solved it, "This request is solved. Reply to open it again." Files left out of a
+  message: "Left out: unboxing.mov (over 50 MB), order.zip (that type of file isn't allowed)".
+- **Add someone**: the field "Email address" with the help "They'll get Acme Support's replies by email. They won't see
+  this page."; "Add" and "Cancel". Errors: "Enter an email address", "Enter a valid email address", "sam@example.com is
+  already copied in", "That's your own address", "A request can have at most 10 people copied in", and "That address
+  can't be copied in" for a staff member's address, the business's own, a suspended customer's and the sample
+  customer's, without saying which.
+- **New request**: "From" with their name and email; "CC (optional)" with the help "They get Acme Support's replies by
+  email. Separate addresses with commas."; "Subject"; "Message"; "Files (optional)" with "Choose files" and the help "Up
+  to 10 files, 50 MB each. Photos, videos, PDFs and documents."; the button "Send request". Afterwards the new request's
+  page opens with "Request sent. Your reference is **#105**."; a suspended customer's, which is held and has no
+  reference, with "Request sent."
+- **Errors on a reply and a new request**: "Enter a reply", "Enter a subject", "Use 250 characters or fewer", "Enter a
+  message", "Keep it under 20,000 characters", "unboxing.mov wasn't attached: it's over 50 MB.", "order.zip wasn't
+  attached: that type of file isn't allowed.", "You can attach at most 10 files to one message.", "lid-photo.jpg
+  couldn't be uploaded. Try again."
+- **We can't find that request**: "It may have been sent from another email address. Requests you were only copied in on
+  aren't shown here: you'll still get the replies by email." and the button "My requests".
+- **Profile**: "Your details" with "Name", "Email" and its help "To change your email address, write to Acme Support.",
+  "Phone (optional)", "Timezone", as staff pages spell it, and its help "Dates and times are shown in this timezone.",
+  and the button "Save"; "Password" with "Current password", "New password" and the button "Change password"; then "Your
+  recent sign-ins" and "Sign out". Messages: "Saved."; "Password changed. Your other devices have been signed out."
+  Errors: "Enter your name", "Use 100 characters or fewer", "Enter a valid phone number", "That isn't your current
+  password", "Use at least 10 characters".
+- **Your recent sign-ins**: the back link "Profile"; the line "The last 10, newest first. Times are in your timezone.";
+  each row the event, then its time, then "203.0.113.24 · Safari on iPhone".
+
+### The upload link
+
+- **For staff**: the tick box "Include an upload link" in the reply box, with the help "Tom Baker gets a button to send
+  up to 10 files of 50 MB each. It works for 4 days, until they send files or you reply again." It isn't offered on a
+  reply to a suspended customer or the sample customer. The reply's line: "Emailed to tom@example.com, with an upload
+  link". The files arrive as a message reading "Sent 2 files".
+- **The page** (tab title "Send files · Acme"): the title "Send files to Acme Support"; "Acme Support asked you for
+  files about your request **Cracked kettle lid** (#104)."; "Files", "Choose files" and the help "Up to 10 files, 50 MB
+  each. Photos, videos, PDFs and documents."; the button "Send files", "Sending files" while busy. Errors: "Choose at
+  least one file", "You can send at most 10 files", "unboxing.mov can't be sent: it's over 50 MB", "order.zip can't be
+  sent: that type of file isn't allowed", "We couldn't upload your files. Try again."
+- **Afterwards**: "Files sent", "Thanks. Acme Support has your 2 files and will reply by email." and the button "Sign in
+  to see your requests" (left out while the portal is off). A signed-in customer lands on My requests with "Files sent.
+  Acme Support has your 2 files."
+- **A link that no longer works**: "This link no longer works", "Your files were sent already, or the link has expired.
+  To send more, reply to Acme Support's email." and the button "Contact us". **Storage full**: "Files can't be sent
+  right now", "Reply to Acme Support's email to let them know."
+
+### What staff see
+
+- **History lines**: "Solved by customer" when they press Mark as solved (the rule above); a portal reply writes the
+  line an email reply writes, "Tom Baker replied, so status changed from Pending to Open" (`email.md`); "Priya Shah sent
+  an upload link"; "Tom Baker sent 2 files by the upload link"; a CC added in the portal reads as one copied in by
+  email, "Tom Baker copied in Ana Diaz".
+- **The customer's page**: "Login" with "Has a login since 26 Dec 2026" or "No login"; the buttons "Send password
+  reset", "Sign out everywhere" and "End login". The ticket's customer panel shows the line without the buttons.
+  Afterwards: "Password reset sent to tom@example.com"; "Tom Baker is signed out everywhere"; "Tom Baker's login has
+  ended". Errors: "A reset was sent less than a minute ago. Try again in a minute.", "The email couldn't be sent. Try
+  again."
+- **The End login dialog**: "End Tom Baker's login?"; "They are signed out everywhere and can't sign in any more. Their
+  requests stay. They can sign up again with tom@example.com and will see them all."; "End login" and "Cancel".
+- **Under the Email field of a customer who has a login**, before saving: "Tom Baker has a login for this address. If
+  you change it, that login ends and they sign up again with the new address."
+- **Settings, Customer portal**: the switch "Customer portal" with the help "Customers sign in at **acme.chatnow.help**
+  to see their requests, reply and send new ones. When it's off, nobody can sign in and your emails carry no link to it.
+  Logins are kept for when you switch it back on."; "Who can sign up" with "Anyone" ("Someone new becomes a customer
+  once they confirm their email address.") and "Only people who have written to us" ("An email address that isn't one of
+  your customers' gets no login."); "Save changes".
+
+### The emails
+
+All from the business's sender name and address. In the plain-text version each button is its bare link on a line of its
+own.
+
+- **Confirm**: subject "Confirm your email address for Acme Support"; "You asked for a login to see your requests to
+  Acme Support and reply to them. Before we open it, we need to know that this email address is yours."; the button
+  "Confirm my email address"; "The link works for 24 hours. If you didn't ask for a login, you can ignore this email:
+  nothing will be opened in your name."
+- **Already has a login**: subject "You already have a login for Acme Support"; "Someone, probably you, tried to sign up
+  with this email address. It already has a login for Acme Support, so nothing has changed."; the button "Sign in";
+  "Forgotten your password? Choose a new one." (a link); "If this wasn't you, you can ignore this email."
+- **Forgot password**: subject "Choose a new password for Acme Support"; "You asked to choose a new password for your
+  login to Acme Support."; the button "Choose a new password"; "The link works for 60 minutes, once. If you didn't ask,
+  you can ignore this email: your password stays as it is."
+- **Locked**: subject "Your login for Acme Support was locked"; "Someone entered the wrong password for your login 5
+  times, so we locked it for 15 minutes. If this wasn't you, choose a new password:"; the button "Choose a new
+  password"; "If it was you, wait 15 minutes and sign in again."
+- **The receipt** gains the line "You can also view your request online.", "view your request" being the link. **A
+  reply** gains "View your request online" before "Powered by ChatNow", on the same line.
+- **A reply with an upload link**: under the sign-off the button "Send files", then "Up to 10 files, 50 MB each. The
+  link works for 4 days, until 4 Jan 2027, or until you've sent your files."

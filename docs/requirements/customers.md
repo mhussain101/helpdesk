@@ -31,10 +31,15 @@ from and what it replaced: `docs/requirements/archive/`.
   7946 0000"; where no dropdown is beside it, as in a ticket's customer panel, it keeps it: "+44 20 7946 0000". [§1j]
 - **A customer's page lists the tickets they are CC'd on**, in the same list, each marked "CC". [§1l]
 
+- **Changing the email address of a customer who has a login** (from 3c) ends that login:
+  [`later/portal.md`](later/portal.md). (owner, 1 Jan 2027, #168)
+
 ## Who may write in
 
 - Anyone can email or use the web form, and an unknown sender becomes a new customer. Suspending a customer (§1e) is the
-  only block. Access modes (TEN-05) and allow and block lists (EML-05) wait for Release 7. [§1k]
+  only block. Access modes (TEN-05) and allow and block lists (EML-05) wait for Release 7. [§1k] From 3c a business can
+  keep portal sign-up to people who are already its customers: [`later/portal.md`](later/portal.md). (owner, 1 Jan 2027,
+  #168)
 
 ## Ask for details
 

@@ -58,6 +58,11 @@ from and what it replaced: `docs/requirements/archive/`.
 - **Settings, Email: the built-in address** keeps its help while it is where replies come from. Once a reply address is
   in use: "Email sent to this address becomes a ticket. Your replies come from support@acme.com." [§1l]
 
+## Customer portal
+
+- **Settings, Customer portal** (from 3c): the portal on or off, and who can sign up.
+  [`later/portal.md`](later/portal.md), "The Customer portal settings". (owner, 1 Jan 2027, #168)
+
 ## Your details
 
 - The switch for emails about tickets, **off by default**: "Email me about new tickets and customer replies". It covers

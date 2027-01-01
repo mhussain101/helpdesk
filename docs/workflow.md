@@ -148,6 +148,7 @@ and #275 were rescued from chats days later.
 2. `/grill-with-docs` and a design session: the screens, and the upload link's limits and wording.
 3. The brief. For example: customer passwords are stored in the workspace's own database; requests someone is only copied in on aren't shown; an
    upload link works for whoever has it, for 4 days at most.
-4. `/to-spec` and `/to-tickets`, probably twice: customer logins; then requests, the profile and the upload link.
+4. `/to-spec` and `/to-tickets`, three times (the brief, 1 Jan 2027): customer logins; the portal (requests, the profile, CCs, search); then
+   the upload link, Settings, Customer portal, and what staff can do about a customer's login.
 5. Build: login tickets mostly one after another, as they share the schema and the sign-in code. Request pages can go side by side.
 6. Ship: most login tickets are high risk. One thing to look at: signed in as one customer, another customer's request can't be opened.
