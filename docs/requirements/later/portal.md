@@ -113,3 +113,138 @@ from and what it replaced: `docs/requirements/archive/`.
 - **Personal time zone for customers**, chosen in their profile; their browser's time zone until they choose. [§1g]
 - Customer-facing statuses: New, Open and On-hold show "Open", Pending shows "Awaiting your reply", Solved and Closed
   show "Solved" (WEB-03, WEB-05). [§3 Slice 3]
+- **Links are stored so they can't be read back**: an upload link, like a reset link and a sign-up link, is kept only in
+  a form that can't be turned back into the link. Used and expired ones are removed by the daily clean-up, as for staff.
+  [owner, 1 Jan 2027, #168]
+
+## Wording
+
+Approved by the owner on 1 Jan 2027 (#168), as drawn on https://claude.ai/artifact/XFoVuSSAx3nm223bEb9C44. "Acme
+Support" stands for the business's sender name and "Acme" for its workspace name. Where they go: `docs/DESIGN.md`,
+"Release 3c screens".
+
+### Customer logins
+
+- **Sign in** (tab title "Sign in · Acme"): the line "See your requests to Acme Support and reply to them."; fields
+  "Email" and "Password"; the link "Forgot password?"; the button "Sign in"; "New here? Sign up"; at the foot "Agent?
+  Sign in here". Errors: "Email or password is wrong" under Password, for either; "Too many wrong passwords. This login
+  is locked for 15 minutes."; "That's too many tries for now. Try again in 15 minutes."
+- **Sign up**: the line "Create a login to see your requests to Acme Support and reply to them."; fields "First name",
+  "Surname", "Email", "Password" with the rule "At least 10 characters"; the bot check; the button "Sign up"; "Already
+  have a login? Sign in". Errors: "Enter your first name", "Enter your surname", "Enter a valid email address", "Use at
+  least 10 characters", "This password has appeared in a data breach. Choose a different password", "Tick the box to
+  show you're not a robot".
+- **Check your email**: "We sent a link to **tom@example.com**. Open it to finish signing up." and "The link works for
+  24 hours."; the button "Send the email again", there one minute after each email; "Back to sign in". After pressing:
+  "We sent a new link. Earlier links no longer work." Past 3 emails in 24 hours the page says so in the staff page's
+  words (`sign-in.md`).
+- **The sign-up link**: in the browser that signed up, they are signed in and on My requests, or on the request they
+  came for. In another browser: the sign-in page with "Email address verified" and the email filled in. Too old or
+  replaced: the page "This link no longer works", "Sign up again to get a new link." and the button "Sign up".
+- **Forgot password**: "Enter your email and we'll send you a link to choose a new password."; "Email"; the button "Send
+  link"; "Back to sign in". Afterwards, whoever the email belongs to: "If a login exists for that email, we've sent a
+  link. The link works for 60 minutes."
+- **Choose a new password**: "New password" with the rule; the button "Set new password". A link that no longer works:
+  "This link has expired, has already been used, or a newer one was sent. Links work once, for 60 minutes." and the
+  button "Send a new link".
+- **From "View your request"**: the sign-in page with the email filled in; after signing in that request opens. "Sign
+  up" carries the email across.
+- **The portal switched off**: "Page not found", with the button "Contact us".
+
+### The portal
+
+- **The menu** under the round button with their initials: their name and email, then "My requests", "Profile", "Sign
+  out". The business's name in the top bar still opens the subdomain's page, where "Contact us" opens New request for a
+  signed-in customer.
+- **My requests**: the button "New request"; the search box "Search your requests"; the menu "Status: All" (All, Open,
+  Awaiting your reply, Solved); each request's subject, then "#104 · 31 Dec 2026, 16:02" and its status; "Show more".
+  With none: "You haven't sent a request yet." Nothing found: "No requests match "kettel"." with "Clear search"; with a
+  status chosen and none in it, "No solved requests." (and so for each status).
+- **A request**: the back link "My requests"; the subject as the title, the reference and the status; "Copied in:
+  sam@example.com" with "Add someone"; their own messages are headed "You", a staff member's "Priya · Acme Support";
+  "Your reply", "Attach files", "Send reply"; "Mark as solved". Once solved: "You marked this request as solved. Reply
+  to open it again." or, when staff solved it, "This request is solved. Reply to open it again." Files left out of a
+  message: "Left out: unboxing.mov (over 50 MB), order.zip (that type of file isn't allowed)".
+- **Add someone**: the field "Email address" with the help "They'll get Acme Support's replies by email. They won't see
+  this page."; "Add" and "Cancel". Errors: "Enter an email address", "Enter a valid email address", "sam@example.com is
+  already copied in", "That's your own address", "A request can have at most 10 people copied in", and "That address
+  can't be copied in" for a staff member's address, the business's own and the sample customer's, without saying which.
+- **New request**: "From" with their name and email; "CC (optional)" with the help "They get Acme Support's replies by
+  email. Separate addresses with commas."; "Subject"; "Message"; "Files (optional)" with "Choose files" and the help "Up
+  to 10 files, 50 MB each. Photos, videos, PDFs and documents."; the button "Send request". Afterwards the new request's
+  page opens with "Request sent. Your reference is **#105**."
+- **Errors on a reply and a new request**: "Enter a reply", "Enter a subject", "Use 250 characters or fewer", "Enter a
+  message", "Keep it under 20,000 characters", "unboxing.mov wasn't attached: it's over 50 MB.", "order.zip wasn't
+  attached: that type of file isn't allowed.", "You can attach at most 10 files to one message.", "lid-photo.jpg
+  couldn't be uploaded. Try again."
+- **We can't find that request**: "It may have been sent from another email address. Requests you were only copied in on
+  aren't shown here: you'll still get the replies by email." and the button "My requests".
+- **Profile**: "Your details" with "Name", "Email" and its help "To change your email address, write to Acme Support.",
+  "Phone (optional)", "Time zone" and its help "Dates and times are shown in this time zone.", and the button "Save";
+  "Password" with "Current password", "New password" and the button "Change password"; then "Your recent sign-ins" and
+  "Sign out". Messages: "Saved."; "Password changed. Your other devices have been signed out." Errors: "Enter your
+  name", "Use 100 characters or fewer", "Enter a valid phone number", "That isn't your current password", "Use at least
+  10 characters".
+- **Your recent sign-ins**: the back link "Profile"; the line "The last 10, newest first. Times are in your time zone.";
+  each row the event, then its time, then "203.0.113.24 · Safari on iPhone".
+
+### The upload link
+
+- **For staff**: the tick box "Include an upload link" in the reply box, with the help "Tom Baker gets a button to send
+  up to 10 files of 50 MB each. It works for 4 days, until they send files or you reply again." It isn't offered on a
+  reply to a suspended customer or the sample customer. The reply's line: "Emailed to tom@example.com, with an upload
+  link". The files arrive as a message reading "Sent 2 files".
+- **The page** (tab title "Send files · Acme"): the title "Send files to Acme Support"; "Acme Support asked you for
+  files about your request **Cracked kettle lid** (#104)."; "Files", "Choose files" and the help "Up to 10 files, 50 MB
+  each. Photos, videos, PDFs and documents."; the button "Send files", "Sending files" while busy. Errors: "Choose at
+  least one file", "You can send at most 10 files", "unboxing.mov can't be sent: it's over 50 MB", "order.zip can't be
+  sent: that type of file isn't allowed", "We couldn't upload your files. Try again."
+- **Afterwards**: "Files sent", "Thanks. Acme Support has your 2 files and will reply by email." and the button "Sign in
+  to see your requests" (left out while the portal is off). A signed-in customer lands on My requests with "Files sent.
+  Acme Support has your 2 files."
+- **A link that no longer works**: "This link no longer works", "Your files were sent already, or the link is no longer
+  the newest one. To send more, reply to Acme Support's email." and the button "Contact us". **Storage full**: "Files
+  can't be sent right now", "Reply to Acme Support's email to let them know."
+
+### What staff see
+
+- **History lines**: "Tom Baker marked this as solved"; "Tom Baker replied, and the ticket is Open again"; "Priya Shah
+  sent an upload link"; "Tom Baker sent 2 files by the upload link"; a CC added in the portal reads as one copied in by
+  email, "Tom Baker copied in Ana Diaz".
+- **The customer's page**: "Login" with "Has a login since 26 Dec 2026" or "No login"; the buttons "Send password
+  reset", "Sign out everywhere" and "End login". The ticket's customer panel shows the line without the buttons.
+  Afterwards: "Password reset sent to tom@example.com"; "Tom Baker is signed out everywhere"; "Tom Baker's login has
+  ended". Errors: "A reset was sent less than a minute ago. Try again in a minute.", "The email couldn't be sent. Try
+  again."
+- **The End login dialog**: "End Tom Baker's login?"; "They are signed out everywhere and can't sign in any more. Their
+  requests stay. They can sign up again with tom@example.com and will see them all."; "End login" and "Cancel".
+- **Under the Email field of a customer who has a login**, before saving: "Tom Baker has a login for this address. If
+  you change it, that login ends and they sign up again with the new address."
+- **Settings, Customer portal**: the switch "Customer portal" with the help "Customers sign in at **acme.chatnow.help**
+  to see their requests, reply and send new ones. When it's off, nobody can sign in and your emails carry no link to it.
+  Logins are kept for when you switch it back on."; "Who can sign up" with "Anyone" ("Someone new becomes a customer
+  once they confirm their email address.") and "Only people who have written to us" ("An email address that isn't one of
+  your customers' gets no login."); "Save changes".
+
+### The emails
+
+All from the business's sender name and address. In the plain-text version each button is its bare link on a line of its
+own.
+
+- **Confirm**: subject "Confirm your email address for Acme Support"; "You asked for a login to see your requests to
+  Acme Support and reply to them. Before we open it, we need to know that this email address is yours."; the button
+  "Confirm my email address"; "The link works for 24 hours. If you didn't ask for a login, you can ignore this email:
+  nothing will be opened in your name."
+- **Already has a login**: subject "You already have a login for Acme Support"; "Someone, probably you, tried to sign up
+  with this email address. It already has a login for Acme Support, so nothing has changed."; the button "Sign in";
+  "Forgotten your password? Choose a new one." (a link); "If this wasn't you, you can ignore this email."
+- **Forgot password**: subject "Choose a new password for Acme Support"; "You asked to choose a new password for your
+  login to Acme Support."; the button "Choose a new password"; "The link works for 60 minutes, once. If you didn't ask,
+  you can ignore this email: your password stays as it is."
+- **Locked**: subject "Your login for Acme Support was locked"; "Someone entered the wrong password for your login 5
+  times, so we locked it for 15 minutes. If this wasn't you, choose a new password:"; the button "Choose a new
+  password"; "If it was you, wait 15 minutes and sign in again."
+- **The receipt** gains the line "You can also view your request online.", "view your request" being the link. **A
+  reply** gains "View your request online" before "Powered by ChatNow", on the same line.
+- **A reply with an upload link**: under the sign-off the button "Send files", then "Up to 10 files, 50 MB each. The
+  link works for 4 days, until 4 Jan 2027, or until you've sent your files."

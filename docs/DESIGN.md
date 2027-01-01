@@ -603,7 +603,7 @@ https://claude.ai/artifact/Wom8ubjh2ytdFfTvzYg1mc. The words on these screens ar
   28 px padding, the card shadow (dark: the `card-edge` border). Title in 20 px bold, the text in 15 px, the fields,
   then the primary button with **Cancel** (a text button) to its right. Escape and Cancel shut it and nothing
   changes; focus goes back to the button that opened it. Back and Forward: as "Side sheets" says. Dialogs are for an action that can't be undone at once and
-  needs the person's password, and for the sender name question below; everything else keeps the side sheet or an Undo.
+  needs the person's password, for ending a customer's login (3c), and for the sender name question below; everything else keeps the side sheet or an Undo.
 - **Change the sender name too?** (owner, 25 Dec, #153) opens from Save changes on the Workspace page, when the new
   workspace name would change the sender name with it: the sentence, with both sender names in semibold, then
   **Proceed**, which saves and reads "Saving" meanwhile, and Cancel, which keeps what was typed.
@@ -863,6 +863,95 @@ stays last.
 - **Emails**: the "ask for details" email has the look of the confirm email (one button). A reply whose files go as
   links lists them under the sign-off: "Files" in semibold, each name a link with its size after it, then the "30
   days" line in small `muted` text. "Powered by ChatNow" stays the last line.
+
+## Release 3c screens
+
+Decided by the owner on 1 Jan 2027 (design session, #168); the pictures are on
+https://claude.ai/artifact/XFoVuSSAx3nm223bEb9C44. The words on these screens are in
+`docs/requirements/later/portal.md`, "Wording"; this section says where they go. Every customer page here is a
+customer page as in 3a, drawn at 390 px first.
+
+### Customer sign-in, sign-up and passwords
+
+- **Sign in, Sign up, Check your email, Forgot password, Choose a new password**: the top bar with the business's
+  name and nothing on the right, the title, a line of 16 px `muted` text under it where there is one (centred, at
+  most 340 px wide), then one card (460 px) with one column of 46 px fields and a full-width 50 px primary button.
+  "Forgot password?" is a 14 px link under Password. Under the card, centred in 15 px: "New here? Sign up", "Already
+  have a login? Sign in" or "Back to sign in".
+- **"Agent? Sign in here"** is the last line above "Powered by ChatNow" on the sign-in page only: 14 px `muted`, the
+  link in semibold.
+- **Sign up** has the password rule list under Password, as staff sign-up has, and Cloudflare's box above the
+  button, as the web form has.
+- **Check your email**: the card holds the two sentences and **Send the email again** (outline, full width, 50 px).
+  Messages after pressing are message boxes at the top of the card.
+- **Messages that aren't about one field** (locked, too many tries, "Email address verified", the forgot-password
+  answer) are message boxes at the top of the card. "Email or password is wrong" is a field error under Password.
+- **A page that is only a message** ("This link no longer works", "We can't find that request", "Files sent", "Page
+  not found") is the title and one card of plain text with its one button, as "Request sent" in 3a.
+
+### The portal
+
+- **The top bar, signed in**: in place of Sign in, a 44 px round button with their initials (the New badge's fill
+  and text colour, a 1.5 px `accent-text` edge), labelled "Your menu: Tom Baker". It opens a 220 px menu under it:
+  their name in semibold and email in 13 px `muted` above a 1 px `line` rule, then My requests, Profile and Sign out
+  as 44 px rows; the current page has the `selected-row` fill.
+- **My requests**: the title; **New request** (primary, full width, 50 px, a plus); the search box (46 px, a
+  magnifier inside on the left) and under it the status menu, each full width; then one card holding the requests as
+  rows with a 1 px `line` rule between them. A row is a link: the subject in 16 px semibold, then the reference and
+  the last update in 13 px `muted` on the left and the status pill on the right. **Show more** (outline, 44 px) sits
+  under the card. Results show as they type, after a short pause.
+- **Status pills for customers**: "Open" has the Open badge's colours, "Awaiting your reply" the Pending badge's,
+  "Solved" the Solved badge's, drawn as "Pills and status badges" says.
+- **A request**: a back link "My requests" (a left chevron, 44 px high, left-aligned); the subject as the title in
+  26 px; under it, centred, the reference in 14 px `muted` and the status pill; then "Copied in:" in 14 px, the
+  addresses after it and the link **Add someone**; then the messages oldest first, 12 px apart; the reply card; and
+  **Mark as solved** (outline, full width, 50 px, a tick) under it.
+- **A message** is a box with 14 px corners and a 1 px `line` edge: who and when on one line (the name in 15 px
+  semibold, the time in 13 px `muted`), the text in 16 px, then its files as file chips one under another. The
+  customer's own are headed "You" and have the `message-fill`; a staff member's has `surface`.
+- **The reply card**: "Your reply" (a text box of 4 rows), the chosen files as chips, **Attach files** (outline, 44
+  px, a paperclip), then **Send reply** (primary, full width, 50 px). Files upload when chosen, as in the staff
+  reply box.
+- **Add someone** puts a field in the line's place: "Email address" with its help, then **Add** (primary, 44 px) and
+  **Cancel** (a text button). Escape cancels.
+- **The solved line** is a plain-information message box between the status and the messages.
+- **New request**: the back link, the title, then one card: "From" as a value that can't be edited (a label over
+  plain text), CC (optional), Subject, Message (5 rows), Files as on the web form, and **Send request**.
+- **Profile**: the back link, the title, then two cards, each with its name as an `h2` in 20 px: "Your details"
+  (Name, Email as a value that can't be edited with its help, the phone field, Time zone, **Save**) and "Password"
+  (Current password, New password with the rule list, **Change password** as an outline button). Under them,
+  centred, the text buttons **Your recent sign-ins** and **Sign out**. Messages after saving are message boxes at
+  the top of their card.
+- **Your recent sign-ins**: the back link "Profile", the title in 26 px, the line under it, then one card of rows
+  like My requests: the event in 15 px semibold, then the time, then the IP address and browser, each on its own
+  line in 13 px `muted`.
+
+### The upload link
+
+- **The upload page** keeps **Sign in** in the top bar. The title, then one card: the sentence with the subject in
+  semibold, "Files" with the chips, **Choose files** and the help as on the web form, then **Send files** (primary,
+  full width, an up arrow). Nothing uploads until it is pressed.
+- **In the staff reply box**, the tick box "Include an upload link" sits beside Attach files: a 20 px box with 6 px
+  corners, `accent` fill and a white tick when on, in a 44 px row with its label in 15 px. Its help shows under the
+  row while it is ticked. Internal notes don't have it.
+- **In the email**, "Send files" is a button under the sign-off, with its small `muted` line under it, above "View
+  your request online · Powered by ChatNow".
+
+### What staff see in 3c
+
+- **The customer's page** has "Login" as a value that can't be edited, under Phone. With a login, three 36 px
+  outline buttons sit under it, wrapping: Send password reset, Sign out everywhere, End login. What happened shows
+  as a `success` message box above the details form; an error is a field error under the buttons.
+- **End login** opens a dialog ("Dialogs", above) with no password field: the first dialog for an action that can't
+  be undone at once and doesn't need the person's password (owner, 1 Jan 2027).
+- **The line under Email** for a customer who has a login is a plain-information message box, shown once the address
+  is changed and before saving.
+- **Settings, Customer portal** is the third item of the Settings menu. The page: the switch with its help under it,
+  then "Who can sign up" as a radio group, then Save changes.
+- **Radio buttons**: a 20 px circle with a 1.5 px `field-border` edge; chosen, a 6 px `accent` ring around a
+  `surface` centre. The label is to its right in 15 px with its help under it in 13 px `muted`; the row is at least
+  44 px high and the whole row is the target. They have every field's states and are saved by their form's Save
+  changes.
 
 ## Words
 
