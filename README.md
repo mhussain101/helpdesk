@@ -15,7 +15,7 @@ To use a real Postgres instead, copy `.env.example` to `.env.local` and set `DAT
 ## Check it
 
 ```bash
-npm run check      # lint, types, unit and integration tests
+npm run check      # lint, types, unit and integration tests; heavy on a 16 GB Mac, where CI runs the full set instead
 npm run test:e2e   # real browser; heavy, so normally left to CI, which runs it on pull requests
 ```
 

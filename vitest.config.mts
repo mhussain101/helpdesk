@@ -13,5 +13,7 @@ export default defineConfig({
     testTimeout: 40_000,
     // Set-up makes several databases, which takes a busy CI machine longer than the usual 10 seconds.
     hookTimeout: 40_000,
+    // One worker for each core, less one, is Vitest's own choice. Nine took about 11 GB, and the owner's Mac has 16 for everything.
+    maxWorkers: process.platform === "darwin" ? 2 : undefined,
   },
 });

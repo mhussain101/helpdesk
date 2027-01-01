@@ -28,7 +28,7 @@ still follows: it looks for bugs, security and broken rules, and this one checks
    screen, and the ADRs that apply.
 3. Fix broken rules and anything the ticket asked for that is missing or wrong, and take out what it didn't ask for. Code smells are
    suggestions: fix one only if it is in this ticket's code and makes it simpler.
-4. If you changed anything, run `npm run check` and commit. Review again only if the fix was large.
+4. If you changed anything, run the checks (`CLAUDE.md`, "Commands") and commit. Review again only if the fix was large.
 5. Say in the PR, under "Review", what it found, what you fixed, and what you left and why. Never write "fixed #2" or "closes #2"
    there for a finding: GitHub and the batch automation read that as closing issue 2.
 
@@ -93,7 +93,8 @@ own way:
 - **`docs/decisions.md`**: keep both rows. The batch's keep their numbers, yours take the next free ones, and so do the PR's description and any
   comment, test or rule that cites them.
 
-Then run `npm run check` and push with `--force-with-lease`. The conflict is settled when it passes, and the PR's diff against the batch shows only your ticket.
+Then run the checks (`CLAUDE.md`, "Commands"), with the tests of every file that had a conflict, and push with `--force-with-lease`. The conflict is settled when
+CI passes, and the PR's diff against the batch shows only your ticket.
 
 ## The batch PR
 
