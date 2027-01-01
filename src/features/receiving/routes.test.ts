@@ -13,6 +13,7 @@ import { createMailer } from "@/lib/mailer";
 import { POST as webhook } from "@/app/api/email/webhook/route";
 import { GET as testPage, POST as testSend } from "@/app/test-email/route";
 import { testSender } from "@/test/customer-emails";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 
@@ -144,7 +145,7 @@ describe("the webhook", () => {
   it("counts an email to staff that couldn't be delivered, once (#287)", async () => {
     await acme.update(user).set({ ticketEmails: true });
     const id = await repliedTicket({ sent: false });
-    await sendTicketNews({ main, regionDbs, db: acme, workspace: { id: "w-acme", region: "eu" }, mailer: createMailer() }, { kind: "new_ticket", ticketId: id, by: null });
+    await sendTicketNews({ main, db: acme, workspace: { id: "w-acme", region: "eu" }, chatNow: testChatNowMail(regionDbs, { through: createMailer() }).chatNow }, { kind: "new_ticket", ticketId: id, by: null });
     const event = { type: "email.bounced", data: { email_id: "sent-1", from: "ChatNow <accounts@chatnow.help>", to: ["priya@example.com"] } };
     expect((await call(event)).status).toBe(200);
     expect((await call(event)).status).toBe(200);

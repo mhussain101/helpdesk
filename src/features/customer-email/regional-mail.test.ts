@@ -13,6 +13,7 @@ import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets"
 import { confirmRequest, sendLateConfirmEmails, sendRequest } from "@/features/web-form/requests";
 import { findPublicWorkspace, openStaffWorkspace, type PublicWorkspace } from "@/features/workspaces/workspaces";
 import { testSender, type TestSender } from "@/test/customer-emails";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { makeWorkspace, moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
@@ -96,7 +97,7 @@ describe.each([
     const confirmed = await confirmRequest(db, files, mail.mails[0].text.match(/token=(\S+)/)![1]);
     if (confirmed.state !== "sent") throw new Error("not sent");
     await send(mail.sender({ db, workspace }), confirmed.receipt!);
-    await sendTicketNews({ ...mail, main, regionDbs, db, workspace }, confirmed.news);
+    await sendTicketNews({ ...mail, main, db, workspace, chatNow: testChatNowMail(regionDbs, { through: mail.mailer }).chatNow }, confirmed.news);
     expect(mail.mails).toMatchObject([
       { ...fromHere, subject: `Confirm your request to ${name} Support` },
       { ...fromHere, subject: "Where is my parcel [#1]" },

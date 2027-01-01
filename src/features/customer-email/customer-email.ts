@@ -6,8 +6,8 @@
 // transaction that saves that, after every other lock, as the count of the day's emails is locked last. Then send it (send) once that
 // is saved: after the response, with sendAfterResponse (send-afterwards.ts), or while the caller waits.
 //
-// It refuses by itself to email a suspended customer (#185) or the sample customer. The emails to staff and ChatNow's own
-// (verification, reminders) don't go through here: they use the mailer directly.
+// It refuses by itself to email a suspended customer (#185) or the sample customer. ChatNow's own emails, those to staff
+// included, don't go through here: ChatNow email (src/features/chatnow-email) is theirs, though some still use the mailer directly (#457).
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, gt, isNotNull, isNull, notExists, sql } from "drizzle-orm";
 import { customer, heldMessage, message, outgoingEmail, ticket } from "@/db/workspace-schema";
