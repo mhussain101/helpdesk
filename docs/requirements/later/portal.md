@@ -33,18 +33,34 @@ from and what it replaced: `docs/requirements/archive/`.
   included; CC'd and deleted ones are not. A search box and a status menu (All, Open, Awaiting your reply, Solved):
   search matches the reference number, the subject and the public messages of their own requests, by the staff search's
   rules (`tickets.md`, "Search"): every word, in any order, and the start of a word is enough. Never internal notes.
-  [§1k; owner, 1 Jan 2027, #168]
+  [§1k; owner, 1 Jan 2027, #168] Results come 20 at a time, as the list does, an exact reference first. [#500, decision
+  176]
+- **"Last update"** on My requests is the time of the newest thing the customer can see on the request: a public
+  message, or a change of the status they are shown. The list is ordered by it. An internal note or a change of assignee
+  doesn't move it. [#500, decision 168]
 - **A request page**: the public messages only, oldest first, with a reply box. Never internal notes or history lines.
   It names the request's CCs ("Copied in"). A request that isn't theirs, is deleted or never existed gets one page, "We
   can't find that request"; someone who was only copied in on it sees that page too. [§1k; owner, 1 Jan 2027, #168]
+- **Whose messages a request's page shows**: every public message, also one written by a CC or by a customer the ticket
+  belonged to before, under their name (their address when no name is saved), a CC's with "CC" beside it. Email still
+  never sends a customer what a CC wrote to the helpdesk only (`ccs.md`). A public reply shows as soon as it is saved,
+  whether or not its email went (the day's limit, a failed send, a suspended customer), to a suspended customer too.
+  [owner, 1 Jan 2027, #500]
 - **CCs from the portal**: an optional "CC" field on New request, and "Add someone" beside "Copied in" on a request. A
   customer adds and never removes, as by email; at most 10 a ticket; staff members, the business's own addresses,
   suspended customers, the sample customer and the customer themselves are refused, as in the reply box (`ccs.md`).
   Adding is saved at once and written in the ticket's history. The new CC is sent nothing then: they get the agent's
-  later replies by email, and still never see the request in the portal. [owner, 1 Jan 2027, #168]
-- **New request**: a button opens the form with their name and email filled in. No confirmation email and no bot check,
-  since they are signed in. Nothing on the ticket marks a message as sent from the portal. [§1k; owner, 1 Jan 2027,
-  #168]
+  later replies by email, and still never see the request in the portal. [owner, 1 Jan 2027, #168] Someone a staff
+  member took off that ticket can't be added again from the portal, as by email (`ccs.md`): "That address can't be
+  copied in". On New request the CC field is checked before anything is saved: if an address is refused, the form names
+  it and nothing is sent. [#500, decisions 174, 177]
+- **New request**: a button opens the form with their name and email filled in. No confirmation email, since they are
+  signed in. The form has the web form's bot check (`web-form-and-held.md`), so that a script holding a login can't fill
+  the inbox; replies have none, and nothing else limits what a signed-in customer sends. They get the usual receipt, as
+  for a web form request: it counts in the 200 automatic emails a day and isn't sent past them (`email.md`). Nothing on
+  the ticket marks a message as sent from the portal. [§1k; owner, 1 Jan 2027, #168, #500] So its header reads "#105 ·
+  created 1 Jan" and its first history line "Tom Baker created the ticket", with no "from the web form" or "by email"
+  (`tickets.md`). [#500, decision 172]
 - **A reply in the portal** behaves exactly like a reply by email: it joins the ticket, reopens it by the rule below,
   and emails staff. The customer gets no copy by email. Replying to a Solved request is allowed. [§1k]
 - **Mark as solved** (§1i): a button on any request not yet solved, with no confirm dialog. The request then shows as
@@ -61,6 +77,8 @@ from and what it replaced: `docs/requirements/archive/`.
   "Sign-in refused: login locked", "Signed out", "Signed out after 30 days idle", "Signed out: password changed",
   "Signed out: password reset", "Signed out by Acme Support". Only the customer sees them; staff don't until the audit
   log (Release 10). Rows are kept until Release 10 sets how long, and go when the login ends. [owner, 1 Jan 2027, #168]
+  A wrong current password in Profile writes "Wrong password". The browser is named as on the staff list ("Safari on
+  iOS"). [#500, decision 175]
 - **What staff see**: the customer page gets one line, whether the customer has a login and since when. "Verify now" and
   "Resend verification" (§1f) are dropped: a customer can send themselves a new link. [§1k]
 - **What staff can do about a customer's login**, on the customer's page under that line, when there is one:
@@ -80,6 +98,19 @@ from and what it replaced: `docs/requirements/archive/`.
   to them, so nothing tells them they are blocked: a held reply shows on the request's page and a held new request in My
   requests, to them only. A held new request has no reference until it is let through. Staff see each in the Held list,
   as "From a suspended customer". [§1k; owner, 1 Jan 2027, #168]
+- **Only what a suspended customer sends is held.** "Mark as solved" and "Add someone" on their earlier requests take
+  effect, with their history lines, and nobody is emailed. [owner, 1 Jan 2027, #500] Profile saves too. [#500, decision
+  171]
+- **Letting a held portal message through** (`web-form-and-held.md`, "Make a ticket"): a held reply joins the request it
+  answered, and reopens it by the usual rule. A held new request becomes a ticket, and its receipt goes then, as a held
+  form request's does, unless its customer is still suspended. [#500, decisions 165, 170]
+- **A suspended customer's held new request** has a page like any request's, at an address of its own, with "Request
+  sent."; once it is let through, that address opens the request it became. A reply on it is held with it: let through
+  after its request, it joins that request's ticket; let through first, it becomes a ticket with that request's subject.
+  A held message that staff delete, or that expires after its 14 days, is gone from the customer's pages too. Their
+  held requests are in their search results. [#500, decisions 170, 176]
+- **"Add someone" and "Mark as solved" on a held new request** are kept with it: those CCs are added when it is let
+  through, and "solved" shows to them only, so that let through it is a New ticket. [owner, 1 Jan 2027, #500]
 - **An upload link**. An agent ticks "Include an upload link" in the reply box; that reply's email carries a button to a
   page for that one ticket, where the customer only chooses files and presses submit, without seeing the ticket's
   messages. Anything too big for email goes this way. [§1l; owner, 1 Jan 2027, #168]
@@ -119,8 +150,9 @@ from and what it replaced: `docs/requirements/archive/`.
   (`web-form-and-held.md`, "Suspending"). The pages look the same to them and nothing is sent. One who has a login still
   signs in with the password they have. [owner, 1 Jan 2027, #458] Nor is the sample customer, whose address gets no mail
   of any kind (`tickets.md`).
-- **A bot check on sign-up**: the web form's (`web-form-and-held.md`), on the sign-up page only. Sign-in and forgot
-  password keep their limits per IP address. [owner, 1 Jan 2027, #168]
+- **A bot check on sign-up**: the web form's (`web-form-and-held.md`), on the sign-up page, and on New request in the
+  portal ("New request", above). Sign-in and forgot password keep their limits per IP address. [owner, 1 Jan 2027, #168,
+  #500]
 - **Signing up with an address that already has a login**: the page is the same, "Check your email", and the email says
   they already have a login, with a link to sign in and one to choose a new password. It counts as one of that address's
   3 emails in 24 hours. [owner, 1 Jan 2027, #168, #458]
@@ -129,9 +161,15 @@ from and what it replaced: `docs/requirements/archive/`.
   address and see all their requests. Staff are told before saving. [owner, 1 Jan 2027, #168]
 - **Files in the portal**: a signed-in customer attaches files to a reply or a new request with the staff limits, 10
   files a message and 50 MB each, not the web form's. A file on a request opens only while they are signed in. [owner, 1
-  Jan 2027, #168]
+  Jan 2027, #168] With the workspace's storage full, the portal says "Files can't be attached right now." and the
+  message can go without them. [#500, decision 173]
 - **Changing the password in Profile** asks for the current password and the new one, and signs out their other devices.
-  No email is sent. [owner, 1 Jan 2027, #168]
+  No email is sent. [owner, 1 Jan 2027, #168] A wrong current password counts as a wrong password at sign-in: the fifth
+  in a row locks the login for 15 minutes, with the lock email. While it is locked the form refuses with the sign-in
+  page's sentence, and the session in use stays. [owner, 1 Jan 2027, #500]
+- **"View your request"** in an email is the request's own address in the portal, with the email address it was sent to
+  for the sign-in page to fill in. The sign-in, sign-up and "Check your email" pages carry only the request's number on.
+  [#500, decision 169]
 - **The Customer portal settings**: a Settings page "Customer portal", for whoever may change settings (the owner;
   admins from Release 4), with two settings. [owner, 1 Jan 2027, #168]
   - "Customer portal", on by default. Off: the customer sign-in, sign-up and portal pages answer "not found", "Sign in"
@@ -149,7 +187,9 @@ from and what it replaced: `docs/requirements/archive/`.
 - **Separate sign-in pages** for customers and for agents, as Zendesk has; the customer page links to the other with
   "Agent? Sign in here". The same email can be an agent's login and a customer's. [§1g]
 - **Customer logins**: the same password rule as agents, no two-factor, signed out after 30 days idle. [§1g]
-- **Personal time zone for customers**, chosen in their profile; their browser's time zone until they choose. [§1g]
+- **Personal time zone for customers**, chosen in their profile; their browser's time zone until they choose. [§1g] It
+  is stored with their login and goes when the login ends. A browser that gives no time zone gets the workspace's.
+  Emails keep the workspace's time zone. [#500, decision 167]
 - Customer-facing statuses: New, Open and On-hold show "Open", Pending shows "Awaiting your reply", Solved and Closed
   show "Solved" (WEB-03, WEB-05). [§3 Slice 3]
 - **Links are stored so they can't be read back**: an upload link, like a reset link and a sign-up link, is kept only in
@@ -203,24 +243,26 @@ Support" stands for the business's sender name and "Acme" for its workspace name
   With none: "You haven't sent a request yet." Nothing found: "No requests match "kettel"." with "Clear search"; with a
   status chosen and none in it, "No solved requests." (and so for each status).
 - **A request**: the back link "My requests"; the subject as the title, the reference and the status; "Copied in:
-  sam@example.com" with "Add someone"; their own messages are headed "You", a staff member's "Priya · Acme Support";
+  sam@example.com" with "Add someone"; their own messages are headed "You", a staff member's "Priya · Acme Support",
+  anyone else's by their name, a CC's with the tag "CC" after it (#500);
   "Your reply", "Attach files", "Send reply"; "Mark as solved". Once solved: "You marked this request as solved. Reply
   to open it again." or, when staff solved it, "This request is solved. Reply to open it again." Files left out of a
   message: "Left out: unboxing.mov (over 50 MB), order.zip (that type of file isn't allowed)".
 - **Add someone**: the field "Email address" with the help "They'll get Acme Support's replies by email. They won't see
   this page."; "Add" and "Cancel". Errors: "Enter an email address", "Enter a valid email address", "sam@example.com is
   already copied in", "That's your own address", "A request can have at most 10 people copied in", and "That address
-  can't be copied in" for a staff member's address, the business's own, a suspended customer's and the sample
-  customer's, without saying which.
+  can't be copied in" for a staff member's address, the business's own, a suspended customer's, the sample
+  customer's and one a staff member took off that request (#500), without saying which.
 - **New request**: "From" with their name and email; "CC (optional)" with the help "They get Acme Support's replies by
   email. Separate addresses with commas."; "Subject"; "Message"; "Files (optional)" with "Choose files" and the help "Up
-  to 10 files, 50 MB each. Photos, videos, PDFs and documents."; the button "Send request". Afterwards the new request's
+  to 10 files, 50 MB each. Photos, videos, PDFs and documents."; the bot check, with "Tick the box to show you're not a
+  robot" (#500); the button "Send request". Afterwards the new request's
   page opens with "Request sent. Your reference is **#105**."; a suspended customer's, which is held and has no
   reference, with "Request sent."
 - **Errors on a reply and a new request**: "Enter a reply", "Enter a subject", "Use 250 characters or fewer", "Enter a
   message", "Keep it under 20,000 characters", "unboxing.mov wasn't attached: it's over 50 MB.", "order.zip wasn't
   attached: that type of file isn't allowed.", "You can attach at most 10 files to one message.", "lid-photo.jpg
-  couldn't be uploaded. Try again."
+  couldn't be uploaded. Try again.", and with storage full "Files can't be attached right now." (#500)
 - **We can't find that request**: "It may have been sent from another email address. Requests you were only copied in on
   aren't shown here: you'll still get the replies by email." and the button "My requests".
 - **Profile**: "Your details" with "Name", "Email" and its help "To change your email address, write to Acme Support.",
@@ -228,9 +270,10 @@ Support" stands for the business's sender name and "Acme" for its workspace name
   and the button "Save"; "Password" with "Current password", "New password" and the button "Change password"; then "Your
   recent sign-ins" and "Sign out". Messages: "Saved."; "Password changed. Your other devices have been signed out."
   Errors: "Enter your name", "Use 100 characters or fewer", "Enter a valid phone number", "That isn't your current
-  password", "Use at least 10 characters".
+  password", "Use at least 10 characters", and after the fifth wrong current password in a row "Too many wrong
+  passwords. This login is locked for 15 minutes." (#500)
 - **Your recent sign-ins**: the back link "Profile"; the line "The last 10, newest first. Times are in your timezone.";
-  each row the event, then its time, then "203.0.113.24 · Safari on iPhone".
+  each row the event, then its time, then "203.0.113.24 · Safari on iOS".
 
 ### The upload link
 
@@ -292,6 +335,7 @@ own.
   times, so we locked it for 15 minutes. If this wasn't you, choose a new password:"; the button "Choose a new
   password"; "If it was you, wait 15 minutes and sign in again."
 - **The receipt** gains the line "You can also view your request online.", "view your request" being the link. **A
-  reply** gains "View your request online" before "Powered by ChatNow", on the same line.
+  reply** gains "View your request online" before "Powered by ChatNow", on the same line; with "Powered by ChatNow"
+  switched off, the link stands alone (#500).
 - **A reply with an upload link**: under the sign-off the button "Send files", then "Up to 10 files, 50 MB each. The
   link works for 4 days, until 4 Jan 2027, or until you've sent your files."

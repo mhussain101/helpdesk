@@ -72,9 +72,9 @@ from and what it replaced: `docs/requirements/archive/`.
   inline pictures kept as attachments. Formatting waits for Release 5. [§1k]
 - **No editable signatures**: a reply ends with the agent's first name and the sender name (§1g). Company and personal
   signatures arrive with editable email wording in Release 7. [§1k]
-- To customers: a **receipt** ("we've got your request", with `[#101]`) for a ticket that came from the web form or by
-  email, and **every public reply**. No receipt for a ticket a staff member types in, and no separate "solved" email.
-  [§1k]
+- To customers: a **receipt** ("we've got your request", with `[#101]`) for a ticket that came from the web form, by
+  email or, from 3c, as a new request in the portal (`later/portal.md`), and **every public reply**. No receipt for a
+  ticket a staff member types in, and no separate "solved" email. [§1k; owner, 1 Jan 2027, #500]
 - To staff: a new ticket and each customer reply email the assignee, or every staff member when the ticket is
   unassigned, but only those who switched it on in "Your details". **The switch is off by default**: ChatNow itself is
   where staff learn about tickets. One switch covers all three emails (new ticket, customer reply, bounce). Until the

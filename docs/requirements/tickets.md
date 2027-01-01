@@ -43,7 +43,8 @@ from and what it replaced: `docs/requirements/archive/`.
 - A customer's reply turns Pending, Solved and **On-hold** into Open, keeping the assignee. **New stays New.** [§1k]
 - **A ticket a customer started** says how it came: the header reads "#101 · created 24 Dec from the web form" or "#101
   · created 24 Dec by email", and its first history line "Tom Baker created the ticket from the web form" or "Tom Baker
-  created the ticket by email". [§1k]
+  created the ticket by email". [§1k] One sent from the portal (from 3c) says neither: "#105 · created 1 Jan" and "Tom
+  Baker created the ticket" (`later/portal.md`, "New request"). [#500, decision 172]
 - **A reply from someone who isn't the ticket's customer** becomes a new ticket with the history line "Sam Lee sent this
   in reply to ticket #101", the number a link to that ticket. [§1k]
 
