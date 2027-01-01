@@ -33,11 +33,11 @@ from and what it replaced: `docs/requirements/archive/`.
   included; CC'd and deleted ones are not. A search box and a status menu (All, Open, Awaiting your reply, Solved):
   search matches the reference number, the subject and the public messages of their own requests, by the staff search's
   rules (`tickets.md`, "Search"): every word, in any order, and the start of a word is enough. Never internal notes.
-  [§1k; owner, 1 Jan 2027, #168] Results come 20 at a time, as the list does, an exact reference first. (#500, decision
-  176)
+  [§1k; owner, 1 Jan 2027, #168] Results come 20 at a time, as the list does, an exact reference first. [#500, decision
+  176]
 - **"Last update"** on My requests is the time of the newest thing the customer can see on the request: a public
   message, or a change of the status they are shown. The list is ordered by it. An internal note or a change of assignee
-  doesn't move it. (#500, decision 168)
+  doesn't move it. [#500, decision 168]
 - **A request page**: the public messages only, oldest first, with a reply box. Never internal notes or history lines.
   It names the request's CCs ("Copied in"). A request that isn't theirs, is deleted or never existed gets one page, "We
   can't find that request"; someone who was only copied in on it sees that page too. [§1k; owner, 1 Jan 2027, #168]
@@ -52,13 +52,15 @@ from and what it replaced: `docs/requirements/archive/`.
   Adding is saved at once and written in the ticket's history. The new CC is sent nothing then: they get the agent's
   later replies by email, and still never see the request in the portal. [owner, 1 Jan 2027, #168] Someone a staff
   member took off that ticket can't be added again from the portal, as by email (`ccs.md`): "That address can't be
-  copied in". (#500, decision 174)
+  copied in". On New request the CC field is checked before anything is saved: if an address is refused, the form names
+  it and nothing is sent. [#500, decisions 174, 177]
 - **New request**: a button opens the form with their name and email filled in. No confirmation email, since they are
   signed in. The form has the web form's bot check (`web-form-and-held.md`), so that a script holding a login can't fill
   the inbox; replies have none, and nothing else limits what a signed-in customer sends. They get the usual receipt, as
-  for a web form request, counted in the 200 automatic emails a day (`email.md`). Nothing on the ticket marks a message
-  as sent from the portal: its history reads "Tom Baker created the ticket" (decision 172). [§1k; owner, 1 Jan 2027,
-  #168, #500]
+  for a web form request: it counts in the 200 automatic emails a day and isn't sent past them (`email.md`). Nothing on
+  the ticket marks a message as sent from the portal. [§1k; owner, 1 Jan 2027, #168, #500] So its header reads "#105 ·
+  created 1 Jan" and its first history line "Tom Baker created the ticket", with no "from the web form" or "by email"
+  (`tickets.md`). [#500, decision 172]
 - **A reply in the portal** behaves exactly like a reply by email: it joins the ticket, reopens it by the rule below,
   and emails staff. The customer gets no copy by email. Replying to a Solved request is allowed. [§1k]
 - **Mark as solved** (§1i): a button on any request not yet solved, with no confirm dialog. The request then shows as
@@ -76,7 +78,7 @@ from and what it replaced: `docs/requirements/archive/`.
   "Signed out: password reset", "Signed out by Acme Support". Only the customer sees them; staff don't until the audit
   log (Release 10). Rows are kept until Release 10 sets how long, and go when the login ends. [owner, 1 Jan 2027, #168]
   A wrong current password in Profile writes "Wrong password". The browser is named as on the staff list ("Safari on
-  iOS"). (#500, decision 175)
+  iOS"). [#500, decision 175]
 - **What staff see**: the customer page gets one line, whether the customer has a login and since when. "Verify now" and
   "Resend verification" (§1f) are dropped: a customer can send themselves a new link. [§1k]
 - **What staff can do about a customer's login**, on the customer's page under that line, when there is one:
@@ -94,12 +96,18 @@ from and what it replaced: `docs/requirements/archive/`.
   requests, to them only. A held new request has no reference until it is let through. Staff see each in the Held list,
   as "From a suspended customer". [§1k; owner, 1 Jan 2027, #168]
 - **Only what a suspended customer sends is held.** "Mark as solved" and "Add someone" on their earlier requests take
-  effect, with their history lines, and nobody is emailed. [owner, 1 Jan 2027, #500] Profile saves too (decision 171).
+  effect, with their history lines, and nobody is emailed. [owner, 1 Jan 2027, #500] Profile saves too. [#500, decision
+  171]
+- **Letting a held portal message through** (`web-form-and-held.md`, "Make a ticket"): a held reply joins the request it
+  answered, and reopens it by the usual rule. A held new request becomes a ticket, and its receipt goes then, as a held
+  form request's does, unless its customer is still suspended. [#500, decisions 165, 170]
 - **A suspended customer's held new request** has a page like any request's, at an address of its own, with "Request
-  sent." A reply on it is held with it, and joins its ticket once both are let through. "Add someone" is kept with it,
-  and those CCs are added when it is let through. "Mark as solved" shows it as solved to them only: let through, it is a
-  New ticket. A held message that staff delete, or that expires after its 14 days, is gone from the customer's pages
-  too. Their held requests are in their search results. [owner, 1 Jan 2027, #500; decisions 170, 176]
+  sent."; once it is let through, that address opens the request it became. A reply on it is held with it: let through
+  after its request, it joins that request's ticket; let through first, it becomes a ticket with that request's subject.
+  A held message that staff delete, or that expires after its 14 days, is gone from the customer's pages too. Their
+  held requests are in their search results. [#500, decisions 170, 176]
+- **"Add someone" and "Mark as solved" on a held new request** are kept with it: those CCs are added when it is let
+  through, and "solved" shows to them only, so that let through it is a New ticket. [owner, 1 Jan 2027, #500]
 - **An upload link**. An agent ticks "Include an upload link" in the reply box; that reply's email carries a button to a
   page for that one ticket, where the customer only chooses files and presses submit, without seeing the ticket's
   messages. Anything too big for email goes this way. [§1l; owner, 1 Jan 2027, #168]
@@ -139,13 +147,14 @@ from and what it replaced: `docs/requirements/archive/`.
 - **Files in the portal**: a signed-in customer attaches files to a reply or a new request with the staff limits, 10
   files a message and 50 MB each, not the web form's. A file on a request opens only while they are signed in. [owner, 1
   Jan 2027, #168] With the workspace's storage full, the portal says "Files can't be attached right now." and the
-  message can go without them. (#500, decision 173)
+  message can go without them. [#500, decision 173]
 - **Changing the password in Profile** asks for the current password and the new one, and signs out their other devices.
   No email is sent. [owner, 1 Jan 2027, #168] A wrong current password counts as a wrong password at sign-in: the fifth
-  in a row locks the login for 15 minutes, with the lock email. [owner, 1 Jan 2027, #500]
+  in a row locks the login for 15 minutes, with the lock email. While it is locked the form refuses with the sign-in
+  page's sentence, and the session in use stays. [owner, 1 Jan 2027, #500]
 - **"View your request"** in an email is the request's own address in the portal, with the email address it was sent to
   for the sign-in page to fill in. The sign-in, sign-up and "Check your email" pages carry only the request's number on.
-  (#500, decision 169)
+  [#500, decision 169]
 - **The Customer portal settings**: a Settings page "Customer portal", for whoever may change settings (the owner;
   admins from Release 4), with two settings. [owner, 1 Jan 2027, #168]
   - "Customer portal", on by default. Off: the customer sign-in, sign-up and portal pages answer "not found", "Sign in"
@@ -158,7 +167,8 @@ from and what it replaced: `docs/requirements/archive/`.
   "Agent? Sign in here". The same email can be an agent's login and a customer's. [§1g]
 - **Customer logins**: the same password rule as agents, no two-factor, signed out after 30 days idle. [§1g]
 - **Personal time zone for customers**, chosen in their profile; their browser's time zone until they choose. [§1g] It
-  is stored with their login and goes when the login ends. Emails keep the workspace's time zone. (#500, decision 167)
+  is stored with their login and goes when the login ends. A browser that gives no time zone gets the workspace's.
+  Emails keep the workspace's time zone. [#500, decision 167]
 - Customer-facing statuses: New, Open and On-hold show "Open", Pending shows "Awaiting your reply", Solved and Closed
   show "Solved" (WEB-03, WEB-05). [§3 Slice 3]
 - **Links are stored so they can't be read back**: an upload link, like a reset link and a sign-up link, is kept only in
@@ -220,8 +230,8 @@ Support" stands for the business's sender name and "Acme" for its workspace name
 - **Add someone**: the field "Email address" with the help "They'll get Acme Support's replies by email. They won't see
   this page."; "Add" and "Cancel". Errors: "Enter an email address", "Enter a valid email address", "sam@example.com is
   already copied in", "That's your own address", "A request can have at most 10 people copied in", and "That address
-  can't be copied in" for a staff member's address, the business's own, a suspended customer's and the sample
-  customer's, without saying which.
+  can't be copied in" for a staff member's address, the business's own, a suspended customer's, the sample
+  customer's and one a staff member took off that request (#500), without saying which.
 - **New request**: "From" with their name and email; "CC (optional)" with the help "They get Acme Support's replies by
   email. Separate addresses with commas."; "Subject"; "Message"; "Files (optional)" with "Choose files" and the help "Up
   to 10 files, 50 MB each. Photos, videos, PDFs and documents."; the bot check, with "Tick the box to show you're not a
@@ -302,6 +312,7 @@ own.
   times, so we locked it for 15 minutes. If this wasn't you, choose a new password:"; the button "Choose a new
   password"; "If it was you, wait 15 minutes and sign in again."
 - **The receipt** gains the line "You can also view your request online.", "view your request" being the link. **A
-  reply** gains "View your request online" before "Powered by ChatNow", on the same line.
+  reply** gains "View your request online" before "Powered by ChatNow", on the same line; with "Powered by ChatNow"
+  switched off, the link stands alone (#500).
 - **A reply with an upload link**: under the sign-off the button "Send files", then "Up to 10 files, 50 MB each. The
   link works for 4 days, until 4 Jan 2027, or until you've sent your files."

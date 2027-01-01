@@ -34,7 +34,8 @@ from and what it replaced: `docs/requirements/archive/`.
 - **Each workspace may store 1 GB of files until go-live** sets the plans' limits, so no test workspace runs up a bill.
   The guard is ours: Amazon has no limit and charges for each GB. At 1 GB staff can't attach more, and the box says why;
   files on incoming email and the web form are left out, and the message lists them as left out because storage is full;
-  Settings, Workspace shows a line, "Files: 310 MB of 1 GB used"; nobody is emailed. [§1l]
+  Settings, Workspace shows a line, "Files: 310 MB of 1 GB used"; nobody is emailed. [§1l] In the portal (from 3c) a
+  customer is told "Files can't be attached right now.": `later/portal.md`, "Files in the portal". [#500, decision 173]
 - **What counts towards the 1 GB** (1 GB is 1,024 MB): the sizes in the workspace's own database, not what Amazon reports.
   Files on tickets count, those of a deleted ticket too until it can no longer be restored. Files on held messages count
   until the message expires or is deleted, and once, not twice, when it becomes a ticket. Amazon's raw copy of an email
