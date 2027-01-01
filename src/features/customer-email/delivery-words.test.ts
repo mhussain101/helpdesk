@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deliveryDetails, deliveryLook, deliveryToasts, notSentWords, tooFewLeft } from "./delivery-words";
+import { deliveryDetails, deliveryLook, deliveryToasts, moreNewsToCome, notSentWords, tooFewLeft } from "./delivery-words";
 import type { Delivery } from "./deliveries";
 
 const TOM = "tom@example.com";
@@ -110,6 +110,25 @@ describe("toasts", () => {
     expect(toasts({ a: about("sent") }, { a: one })).toEqual(["Couldn't be delivered to tom@example.com"]);
     expect(toasts({ a: one }, { a: about("bounced", { failed: [TOM, "sam@example.com", "ana@example.com"] }) })).toEqual(["Couldn't be delivered to sam@example.com and ana@example.com"]);
   });
+});
+
+describe("more news of a reply can come", () => {
+  it.each([
+    ["once it went", about("sent")],
+    ["once it was delivered, as it can still come back", about("sent", { delivered: [TOM] })],
+    ["while only some of its addresses failed (#418)", about("bounced", { cc: [SAM, ANA], failed: [SAM] })],
+    ["when the others have it already, as theirs can still come back", about("bounced", { cc: [SAM], delivered: [TOM], failed: [SAM] })],
+  ])("%s", (_, delivery) => expect(moreNewsToCome(delivery)).toBe(true));
+
+  it.each([
+    ["never emailed", null],
+    ["being sent, which is looked for by itself", about("sending")],
+    ["not sent", about("failed")],
+    ["over the limit", about("limit")],
+    ["to a suspended customer", about("suspended")],
+    ["failed for everyone, whatever the capitals", about("bounced", { cc: [SAM], failed: [SAM, "Tom@Example.com"] })],
+    ["bounced, long ago", about("bounced")],
+  ])("but not of one %s", (_, delivery) => expect(moreNewsToCome(delivery)).toBe(false));
 });
 
 it("under the reply box, warns only when fewer emails are left than the reply needs", () => {
