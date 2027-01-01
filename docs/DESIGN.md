@@ -452,10 +452,11 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
 
 ### Customer panel and customer page
 
-- **Customer panel** (beside an open ticket): the name, email and phone (read-only), then their other tickets
-  (number, subject, status, date), with **Open customer** and **Change customer**.
+- **Customer panel** (beside an open ticket): the name, email, phone and whether they have a login (read-only), then
+  their other tickets (number, subject, status, date), with **Open customer** and **Change customer**.
   - Words (owner, 23 Dec 2026): titled "Customer"; "Other tickets", most recently updated first with the time written
-    as in the inbox, Solved ones too, or "No other tickets". No phone: no line. Saved without a name: the email is the title,
+    as in the inbox, Solved ones too, or "No other tickets". No phone: no line. Under it "Has a login since 26 Dec 2026" or
+    "No login", without the label it has on the customer's page (#482). Saved without a name: the email is the title,
     once.
   - **Change customer** (owner, 23 Dec 2026) puts a form in place of their details: Customer email, as in New ticket
     ("New customer: they're added when you change the customer."), then **Change customer** and **Cancel**. Escape

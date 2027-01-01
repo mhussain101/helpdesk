@@ -5,6 +5,7 @@ import type { CustomerPanelProps } from "@/components/customer-panel";
 import { getMainDb, type MainDb } from "@/db/client";
 import { CCS_MAX } from "@/db/workspace-schema";
 import { emailsToday } from "@/features/customer-email/customer-email";
+import { loginSince } from "@/features/customer-logins/customer-logins";
 import { customerName, getCustomer, type Customer } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
 import { detailsAsk } from "@/features/details-request/details-request";
@@ -69,7 +70,8 @@ export type InboxLinks = {
 /** The open ticket, and what its page needs to know besides. */
 export type TicketPageData = {
   ticket: OpenTicket;
-  panel: Omit<CustomerPanelProps, "others"> & { others: CustomerTicket[] };
+  /** login: since when its customer has one, or null. */
+  panel: Omit<CustomerPanelProps, "login" | "others"> & { login: Date | null; others: CustomerTicket[] };
   /** The assignee menu's staff: a former staff member who still has the ticket is among them, so that it shows who has it. */
   assignees: StaffMember[];
   /** How the ticket came, or null when a staff member made it. */
@@ -220,13 +222,14 @@ function emptyMessage(list: List): EmptyInbox | null {
 /** What the open ticket's page needs, read together. */
 async function ticketPageData({ db, staff: you, workspace }: StaffInWorkspace, ticket: OpenTicket, staffByName: Promise<StaffMember[]>, { main, now }: { main: () => Promise<MainDb>; now: Date }): Promise<TicketPageData> {
   const { customer, assigneeId } = ticket;
-  const [staff, others, emails, canStay, ask, support] = await Promise.all([
+  const [staff, others, emails, canStay, ask, support, login] = await Promise.all([
     staffByName,
     otherTickets(db, ticket),
     emailsToday(db, now),
     main().then((opened) => canStayAsCc(db, { main: opened, workspace }, ticket, customer)),
     detailsAsk(db, customer.id, timezoneOf(workspace), now),
     supportAddressesOf(db),
+    loginSince(db, customer.id),
   ]);
   const first = ticket.thread.find((entry) => entry.kind === "message");
   return {
@@ -240,6 +243,7 @@ async function ticketPageData({ db, staff: you, workspace }: StaffInWorkspace, t
         phone: customer.phone && fullPhone(customer.phone),
         suspended: customer.suspendedAt !== null,
       },
+      login,
       ask,
       keepAsCc: canStay ? { full: ticket.ccs.length >= CCS_MAX, ccs: ticket.ccs.map((cc) => cc.id) } : null,
       others,

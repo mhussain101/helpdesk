@@ -7,6 +7,7 @@ import { EMAIL_DIR } from "../src/lib/mailer";
 import {
   addCustomer, colours, customersList, darkColours, expectBusy, expectCountryShown, expectFieldMessage, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, linkFor, longCustomerName, openHere, openNewCustomer, otherBrowser, signOutFromInbox, signUp, site, tabTo, verify,
 } from "./helpers";
+import { askForLogin, menuOf } from "./customer-login";
 
 const newCustomerSheet = (page: Page) => page.getByRole("dialog", { name: "New customer" });
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
@@ -254,6 +255,48 @@ test("a customer is added once, another with the same email is refused, and the 
   await expectSelected(list.getByRole("link", { name: /^aaron cole/ }));
 });
 
+test("staff see whether a customer has a login, on their page and beside their ticket", { tag: "@TC-866" }, async ({ page, browser }) => {
+  test.setTimeout(60_000);
+  const { subdomain } = await startCustomers(page);
+  const email = `tom-${Date.now()}@example.com`;
+  await addCustomer(page, email, "Tom Baker", "020 7946 0000");
+  const details = page.getByRole("region", { name: "Details" });
+  const login = details.getByRole("group", { name: "Login" });
+  const beside = page.getByRole("region", { name: "Customer", exact: true });
+  const hasLogin = /^Has a login since \d{1,2} [A-Z][a-z]{2,3} \d{4}$/;
+
+  // Under Phone, and nothing to type in or to press.
+  await expectInOrder(details.getByLabel("Number"), login, details.getByRole("button", { name: "Save changes" }));
+  await expect(login.getByText("No login", { exact: true })).toBeVisible();
+  await expect(login.locator("input, select, textarea, button, a")).toHaveCount(0);
+  const customerPage = page.url();
+
+  await page.getByRole("region", { name: "Tickets" }).getByRole("button", { name: "New ticket" }).click();
+  const sheet = page.getByRole("dialog", { name: "New ticket" });
+  await sheet.getByLabel("Subject").fill("Where is my parcel?");
+  await sheet.getByLabel("Customer's message").fill("Please help.");
+  await sheet.getByRole("button", { name: "Create ticket" }).click();
+  await expect(title(page)).toHaveText("Where is my parcel?");
+  await expectInOrder(beside.getByText("+44 20 7946 0000", { exact: true }), beside.getByText("No login", { exact: true }), beside.getByRole("link", { name: "Open customer" }));
+  const ticketPage = page.url();
+
+  // Until they open the link in their email, a sign-up is no login.
+  const customer = await otherBrowser(browser);
+  const link = await askForLogin(customer, subdomain, { firstName: "Tom", surname: "Baker", email });
+  await page.reload();
+  await expect(beside.getByText("No login", { exact: true })).toBeVisible();
+  await page.goto(customerPage);
+  await expect(login.getByText("No login", { exact: true })).toBeVisible();
+
+  await customer.goto(link);
+  await expect(menuOf(customer, "Tom Baker")).toBeVisible();
+  await page.reload();
+  await expect(login.getByText(hasLogin)).toBeVisible();
+  await page.goto(ticketPage);
+  await expect(beside.getByText(hasLogin)).toBeVisible();
+  await expect(beside.getByText("No login")).toHaveCount(0);
+});
+
 test("a customer's page shows who they are, refuses bad details and saves good ones", { tag: ["@TC-818", "@TC-819", "@TC-820", "@TC-821", "@TC-822", "@TC-823", "@TC-824", "@TC-825", "@TC-865"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startCustomers(page);
@@ -269,7 +312,7 @@ test("a customer's page shows who they are, refuses bad details and saves good o
 
   const since = priya.getByText(/^Customer since \d{1,2} [A-Z][a-z]{2,3}$/);
   const newTicket = priya.getByRole("button", { name: "New ticket" });
-  await expectInOrder(since, title(page), priya.getByRole("button", { name: "priya@example.com" }), priya.getByRole("heading", { name: "Details" }), name, email, number, save, details.getByText("Created"), details.getByText("Updated"), priya.getByRole("heading", { name: "Tickets" }), priya.getByText("No tickets yet"));
+  await expectInOrder(since, title(page), priya.getByRole("button", { name: "priya@example.com" }), priya.getByRole("heading", { name: "Details" }), name, email, number, details.getByRole("group", { name: "Login" }), save, details.getByText("Created"), details.getByText("Updated"), priya.getByRole("heading", { name: "Tickets" }), priya.getByText("No tickets yet"));
   await expect(name).toHaveValue("Priya Shah");
   await expect(email).toHaveValue("priya@example.com");
   await expect(country).toHaveValue("GB");

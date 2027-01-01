@@ -6,7 +6,7 @@ import type { WorkspaceDb } from "@/db/workspaces";
 import { testDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
-import { addCustomer, customerList, customerName, customerSince, customersHref, getCustomer, customerForm, customerTime, PAGE_SIZE, saveCustomer, suspendCustomer } from "./customers";
+import { addCustomer, customerList, customerName, customerSince, customersHref, getCustomer, customerForm, customerTime, loginLine, PAGE_SIZE, saveCustomer, suspendCustomer } from "./customers";
 import { liftSuspension } from "@/features/held-messages/held-messages";
 import { suspensionLifted } from "./suspension-lifted";
 
@@ -253,6 +253,15 @@ describe("editing a customer", () => {
   it("shows Created and Updated times in the workspace's time zone", () => {
     expect(customerTime(new Date("2026-12-22T09:05:00Z"), "Europe/London")).toBe("22 Dec 2026, 09:05");
     expect(customerTime(new Date("2026-12-22T23:30:00Z"), "Asia/Tokyo")).toBe("23 Dec 2026, 08:30");
+  });
+});
+
+describe("the line Login (#482)", () => {
+  it("says since when, always with the year, by the workspace's clock", () => {
+    expect(loginLine(new Date("2026-12-26T10:00:00Z"), "Europe/London")).toBe("Has a login since 26 Dec 2026");
+    // 23:30 in London is already the next day in Tokyo.
+    expect(loginLine(new Date("2026-12-31T23:30:00Z"), "Asia/Tokyo")).toBe("Has a login since 1 Jan 2027");
+    expect(loginLine(null, "Europe/London")).toBe("No login");
   });
 });
 

@@ -10,6 +10,7 @@ import { useMenu } from "./menu";
 import { PhoneField, type PhoneCountry } from "./phone-field";
 import { Field } from "./fields";
 import { Form } from "./form";
+import { ReadOnlyValue } from "./read-only-value";
 import { linkClass, SubmitButton } from "./ui";
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
@@ -61,17 +62,19 @@ export function EmailMenu({ email }: { email: string }) {
   );
 }
 
-/** Name, Email and Phone (optional) with Save changes. Saving redraws the page and the list. underPhone: "Ask for details" (#202), or nothing. */
+/** Name, Email and Phone (optional) with Save changes. Saving redraws the page and the list. underPhone: "Ask for details" (#202), or nothing. login: "Has a login since 26 Dec 2026" or "No login" (#482). */
 export function CustomerDetailsForm({
   id,
   values,
   countries,
   underPhone,
+  login,
 }: {
   id: string;
   values: NewCustomerValues;
   countries: PhoneCountry[];
   underPhone?: ReactNode;
+  login: string;
 }) {
   // The page behind has fields of these names too: these need IDs of their own.
   const formId = useId();
@@ -143,6 +146,7 @@ export function CustomerDetailsForm({
         />
       </div>
       {underPhone}
+      <ReadOnlyValue label="Login">{login}</ReadOnlyValue>
       <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-4">
         <div className="md:w-44">
           <SubmitButton pending={pending} busyLabel="Saving">
