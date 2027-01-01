@@ -41,6 +41,9 @@ from and what it replaced: `docs/requirements/archive/`.
   and the details, and say nothing more. When a second address of the same reply bounces later, only the mark and a
   toast say so: the ticket isn't reopened and the assignee isn't emailed again. [§1l]
 
+- **CCs a customer adds in the portal** (from 3c): [`later/portal.md`](later/portal.md), "CCs from the
+  portal". (owner, 1 Jan 2027, #168)
+
 ## Wording
 
 - **CCs in the reply box**: the row "To **Tom Baker** CC", each CC by name with a remove button ("Remove Sam Lee from

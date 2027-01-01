@@ -75,8 +75,8 @@ from and what it replaced: `docs/requirements/archive/`.
   (Release 8). An agent already signed in goes straight to the inbox until then, and afterwards sees the help centre
   with "Open inbox" in place of "Sign in". [§1g]
 - For a signed-out visitor: the workspace name as the title, a "Contact us" button leading to the form on its own page,
-  "Sign in" at the top right (the agent sign-in until 3c adds the customer one), and "Powered by ChatNow" in the footer.
-  No logo or brand colour until Release 8. [§1k]
+  "Sign in" at the top right (the agent sign-in until 3c; from 3c the customer sign-in, unless the portal is switched
+  off: `later/portal.md`), and "Powered by ChatNow" in the footer. No logo or brand colour until Release 8. [§1k]
 - **The subdomain's page**: title "Acme", the line "How can we help?", a "Contact us" button, "Sign in" at the top
   right, "Powered by ChatNow" in the footer. [§1k]
 - Browser tab titles: a customer's pages end with the business, not ChatNow: "Acme", "Contact Acme", "Check your email ·

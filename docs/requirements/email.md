@@ -81,7 +81,7 @@ from and what it replaced: `docs/requirements/archive/`.
   bell exists, the owner can switch the emails on. [§1k]
 - **A reply email** holds only the new reply: no earlier messages, since the customer's mail app threads them. Subject
   "Re: <ticket subject> [#101]". It ends with the agent's first name and the sender name. From 3c it also links to the
-  request in the portal. [§1k]
+  request in the portal, unless the portal is switched off (`later/portal.md`). [§1k]
 - **When an email can't be handed to Resend**, we try three times within a few seconds. If all three fail, the reply
   shows that it wasn't sent, with a "Send again" button. Retries on a schedule (1, 5, 15, 30 minutes) come back at
   go-live, with Vercel Pro. "Send again" goes to the address the ticket's customer has now, so a corrected address works
