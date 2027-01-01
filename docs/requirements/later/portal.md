@@ -9,7 +9,7 @@ from and what it replaced: `docs/requirements/archive/`.
 - **Getting a login**: "Sign up" on the customer sign-in page asks for first name, surname, email and password, then
   sends a link that works for 24 hours, as for staff. Anyone may sign up, unless the business chose otherwise ("The
   Customer portal settings", below); a customer record is made on confirming if none exists, and someone who already
-  wrote in then sees their earlier requests.  "Check your email" has "Send the email again" and no "Change email
+  wrote in then sees their earlier requests. "Check your email" has "Send the email again" and no "Change email
   address": they sign up again. Every receipt and reply email carries a "View your request" link, which leads to sign-in
   or sign-up with the email filled in. Forgot password as for staff (60-minute link). Unfinished sign-ups are deleted
   after 7 days. Nothing ever reveals whether an email has a login. [§1k; owner, 1 Jan 2027, #168] The name they type
@@ -74,11 +74,10 @@ from and what it replaced: `docs/requirements/archive/`.
 - **The phone number in Profile** is optional, with the country menu used everywhere (`customers.md`). It is the number
   on their customer record, whoever saved it: they see it, change it or remove it. [owner, 1 Jan 2027, #168]
 - **A customer's recent sign-ins**: the staff page's rules (`sign-in.md`, "Your recent sign-ins"). Their own last 10
-  events, newest first, each with its time in their time zone, IP address and browser. Only the customer sees them; staff
-  don't until the audit log (Release 10). Rows are kept until Release 10 sets how long, and go when the login ends.
-  [owner, 1 Jan 2027, #168] The events are in the staff list's words, with "login" for "account": "Signed in", "Wrong
-  password", "Sign-in refused: login locked", "Signed out", "Signed out after 30 days idle", "Signed out: password
-  changed", "Signed out: password reset", "Signed out by Acme Support". [#168, decision 139]
+  events, newest first, each with its time in their time zone, IP address and browser: "Signed in", "Wrong password",
+  "Sign-in refused: login locked", "Signed out", "Signed out after 30 days idle", "Signed out: password changed",
+  "Signed out: password reset", "Signed out by Acme Support". Only the customer sees them; staff don't until the audit
+  log (Release 10). Rows are kept until Release 10 sets how long, and go when the login ends. [owner, 1 Jan 2027, #168]
   A wrong current password in Profile writes "Wrong password". The browser is named as on the staff list ("Safari on
   iOS"). [#500, decision 175]
 - **What staff see**: the customer page gets one line, whether the customer has a login and since when. "Verify now" and
@@ -179,14 +178,13 @@ from and what it replaced: `docs/requirements/archive/`.
     again when it is switched back on. Upload links keep working; "Files sent" then offers no sign-in. Switching it
     off signs every customer out: they sign in again once it is back on. [owner, 1 Jan 2027, #498] Their recent
     sign-ins then show "Signed out by Acme Support", and staff aren't offered "Send password reset" meanwhile. [#498]
-  - "Who can sign up": "Anyone" (the default) or "Only people who have written to us". With the second, anyone else sees
-    the same "Check your email" and is sent nothing. Their sign-up is kept like any unfinished one, as a suspended
-    customer's is, so that every page answers as it does for a customer and nothing tells whether an address is one of
-    the business's customers. The choice is checked each time an email would go, so someone who has since become a
-    customer is sent the link, and again when a sign-up link is opened: one sent before the choice was made makes no
-    login for a stranger. [owner, 1 Jan 2027, #498] They see the page of a link that is too old. [#498] "Written to us"
-    means an address that is already a customer's, however it came to be one, also one a staff member typed in: their
-    tickets are in My requests too. [#168, decision 140]
+  - "Who can sign up": "Anyone" (the default) or "Only people who have written to us", meaning an address that is
+    already a customer's, however it came to be one. With the second, anyone else sees the same "Check your email" and
+    is sent nothing. Their sign-up is kept like any unfinished one, as a suspended customer's is, so that every page
+    answers as it does for a customer and nothing tells whether an address is one of the business's customers. The
+    choice is checked each time an email would go, so someone who has since become a customer is sent the link, and
+    again when a sign-up link is opened: one sent before the choice was made makes no login for a stranger. [owner, 1
+    Jan 2027, #498] They see the page of a link that is too old. [#498]
 - **Separate sign-in pages** for customers and for agents, as Zendesk has; the customer page links to the other with
   "Agent? Sign in here". The same email can be an agent's login and a customer's. [§1g]
 - **Customer logins**: the same password rule as agents, no two-factor, signed out after 30 days idle. [§1g]
@@ -203,7 +201,8 @@ from and what it replaced: `docs/requirements/archive/`.
 
 Approved by the owner on 1 Jan 2027 (#168), as drawn on https://claude.ai/artifact/XFoVuSSAx3nm223bEb9C44. "Acme
 Support" stands for the business's sender name and "Acme" for its workspace name. Where they go: `docs/DESIGN.md`,
-"Release 3c screens". A sentence that cites a decision is the owner's only if that row of `docs/decisions.md` says so.
+"Release 3c screens". A decision tag here is about the one thing its row of `docs/decisions.md` decides, not the rest
+of the wording before it, and that thing is the owner's only if the row says so.
 
 ### Customer logins
 

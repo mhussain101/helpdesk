@@ -9,25 +9,29 @@ const rules = "docs/requirements/";
 
 // The log's rows by number: whose choice each was, and what its "Looked in" column says.
 function decisions(log: string) {
-  const rows = new Map<number, { owners: boolean; lookedIn: string }>();
+  const rows = new Map<number, { byOwner: boolean; lookedIn: string }>();
   for (const line of log.split("\n")) {
     if (!/^\| \d+ \|/.test(line)) continue;
     const cells = line.split("|").slice(1, -1).map((cell) => cell.trim());
-    const owners = /^\*\*(The owner's choice|Confirmed by the owner|Chosen by the owner)/.test(cells[3]);
-    rows.set(Number(cells[0]), { owners, lookedIn: cells.at(-1)! });
+    const byOwner = /^\*\*(The owner's choice|Confirmed by the owner|Chosen by the owner)/.test(cells[3]);
+    rows.set(Number(cells[0]), { byOwner, lookedIn: cells.at(-1)! });
   }
   return rows;
 }
 
 // The rule or section called `name` in an area file: a "- **Name**" bullet, up to the next one or a heading, or a
 // "## Name" section, up to the next heading of its level or above. A bullet can be called as a section is, so both count.
+// A rule's name as both the log and the file may write it: with or without quote marks and a closing stop.
+const plain = (name: string) => name.replace(/["“”]/g, "").replace(/[.:]$/, "");
+
 function ruleNamed(file: string, name: string) {
   const lines = file.split("\n");
   const found: string[] = [];
   lines.forEach((line, start) => {
     const heading = line.match(/^(#{2,}) (.*)$/);
-    if (heading?.[2] !== name && !line.startsWith(`- **${name}**`)) return;
-    const next = heading ? new RegExp(`^#{1,${heading[1].length}} `) : /^(- \*\*|#)/;
+    const title = heading?.[2] ?? line.match(/^\s*- \*\*(.+?)\*\*/)?.[1];
+    if (title === undefined || plain(title) !== plain(name)) return;
+    const next = heading ? new RegExp(`^#{1,${heading[1].length}} `) : /^(\s*- \*\*|#)/;
     const end = lines.findIndex((other, i) => i > start && next.test(other));
     found.push(lines.slice(start, end === -1 ? undefined : end).join("\n"));
   });
@@ -38,7 +42,7 @@ function ruleNamed(file: string, name: string) {
 function citations(text: string) {
   return [...text.matchAll(/\[([^[\]]*)\]/g)].flatMap(([, tag]) => {
     const numbers = tag.match(/\bdecisions?\s+([\d,\s]+)/)?.[1].match(/\d+/g) ?? [];
-    return numbers.map((n) => ({ n: Number(n), owners: /\bowner\b/.test(tag) }));
+    return numbers.map((n) => ({ n: Number(n), byOwner: /\bowner\b/.test(tag) }));
   });
 }
 
@@ -46,19 +50,23 @@ function problems(log: string, files: Record<string, string>) {
   const rows = decisions(log);
   const found: string[] = [];
   for (const [name, text] of Object.entries(files)) {
-    for (const { n, owners } of citations(text)) {
+    for (const { n, byOwner } of citations(text)) {
       if (!rows.has(n)) found.push(`${name} cites decision ${n}, which isn't in docs/decisions.md`);
-      else if (owners && !rows.get(n)!.owners) found.push(`${name} tags decision ${n} as the owner's, and it was Claude's choice`);
+      else if (byOwner && !rows.get(n)!.byOwner) found.push(`${name} tags decision ${n} as the owner's, and it was Claude's choice`);
     }
   }
-  for (const [n, { owners, lookedIn }] of rows) {
-    if (owners) continue;
+  for (const [n, { byOwner, lookedIn }] of rows) {
+    if (byOwner) continue;
     // Only the releases still to build, where planning writes its choices straight into the rules. Elsewhere "Looked in"
     // often names a rule that was only searched.
-    for (const [, name, quoted] of lookedIn.matchAll(/`(later\/[^`]+\.md)` \(([^)]*)\)/g)) {
-      for (const [, rule] of quoted.matchAll(/"([^"]+)"/g)) {
+    for (const [, name, quoted = ""] of lookedIn.matchAll(/`(later\/[^`]+\.md)`(?: \(([^)]*)\))?/g)) {
+      // The log quotes each rule's name, and a name can have quote marks of its own.
+      const named = [...quoted.matchAll(/"("[^"]+"[^"]*|[^"]+)"/g)].map(([, rule]) => rule);
+      if (named.length === 0) found.push(`docs/decisions.md ${n}: name the rule of ${name} that holds this choice`);
+      for (const rule of named) {
         const text = ruleNamed(files[name] ?? "", rule);
-        if (text && !citations(text).some((cited) => cited.n === n)) {
+        if (!text) found.push(`docs/decisions.md ${n}: ${name} has no rule called "${rule}"`);
+        else if (!citations(text).some((cited) => cited.n === n)) {
           found.push(`${name} ("${rule}") doesn't cite decision ${n}: end Claude's sentences with [#<issue>, decision ${n}]`);
         }
       }
@@ -96,13 +104,28 @@ describe("the check", () => {
     expect(check("## Limits\n\nNone.\n\n## Other\n\n5. [#9, decision 1]")).toHaveLength(1);
   });
 
-  it("leaves a file without the named rule, and the rules of what is built", () => {
-    expect(check("- **Another rule**: nothing. [§1k]")).toEqual([]);
+  it("refuses a log row whose rule isn't there, or that names none", () => {
+    expect(check("- **Another rule**: nothing. [§1k]")).toEqual([
+      'docs/decisions.md 1: later/portal.md has no rule called "Limits"',
+    ]);
+    const unnamed = "| 1 | 1 Jan 2027 | #9 | A limit of 5 | 10 | `later/portal.md` |";
+    expect(problems(unnamed, { "later/portal.md": "" })).toEqual([
+      "docs/decisions.md 1: name the rule of later/portal.md that holds this choice",
+    ]);
+  });
+
+  it("finds a rule whatever quote marks or stop its name has, also one under another", () => {
+    const rows = '| 1 | 1 Jan 2027 | #9 | A limit of 5 | 10 | `later/portal.md` (""Last update"", "Held") |';
+    const text = '- **"Last update"**: new. [#9, decision 1]\n  - **Held.** Kept. [#9, decision 1]';
+    expect(problems(rows, { "later/portal.md": text })).toEqual([]);
+  });
+
+  it("leaves the rules of what is built", () => {
     expect(problems(log.replaceAll("later/portal.md", "files.md"), { "files.md": "- **Limits**: 5. [§1k]" })).toEqual([]);
   });
 
   it("refuses a decision that isn't in the log", () => {
-    expect(check("- **Another rule**: 5. [#9, decision 3]")).toEqual([
+    expect(check("- **Limits**: 5. [#9, decision 1] [#9, decision 3]")).toEqual([
       "later/portal.md cites decision 3, which isn't in docs/decisions.md",
     ]);
   });
