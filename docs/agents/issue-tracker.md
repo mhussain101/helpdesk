@@ -70,9 +70,10 @@ gh project item-edit --project-id <project-id> --id "$item" --field-id <field-id
 any other way, or the command says it couldn't, move it. The board moves an issue to In review when a PR is linked to it,
 and to Done when it closes.
 
-A blocker is done once it closes or is labelled `merged-into-batch`: its code is going to `main`. Whoever is working then
-moves each ticket it freed, with no other blocker left, from Backlog to Ready. A cloud session can't write to the board: it
-tells the owner which tickets to move.
+On the board, a blocker is built once it closes or is labelled `merged-into-batch`: its code is going to `main`. Whoever is
+working, or the next session to see it, moves each ticket with no blocker left unbuilt from Backlog to Ready, unless something
+else keeps it from being ready. If a blocker is taken out of its batch, move those tickets back. A cloud session can't write
+to the board: it tells the owner which tickets to move.
 
 `gh project` needs the `project` scope (`gh auth refresh -s project`).
 
