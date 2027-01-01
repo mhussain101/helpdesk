@@ -24,6 +24,11 @@ Colours, layout and components are in `docs/DESIGN.md`.
 **Changing a rule**: edit it in its area file, so that only the new rule is there, and add a line to
 [`archive/replaced.md`](archive/replaced.md) with the old rule, the date and who decided. Never cross text out here.
 
+**The owner's tag**: `[owner, <date>, #<issue>]` means that the owner chose or confirmed every sentence it ends, so a
+session builds them without asking. Claude's own choice is never under it: its sentences end with
+`[#<issue>, decision N]`, until the owner confirms it and the row in `docs/decisions.md` says so.
+`scripts/requirements-tags.test.mts` checks it.
+
 ## Finding an old citation
 
 This file held every rule until 28 Dec 2026. Code, tickets and test scripts still cite its sections ("baseline §1k").
