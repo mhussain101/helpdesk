@@ -73,6 +73,7 @@ and to Done when it closes.
 A blocker is done once it closes or is labelled `merged-into-batch`: its code is going to `main`. Whoever is working then
 moves each ticket it freed, with no other blocker left, from Backlog to Ready. A cloud session can't write to the board: it
 tells the owner which tickets to move.
+
 `gh project` needs the `project` scope (`gh auth refresh -s project`).
 
 ## Pull requests as a triage surface
