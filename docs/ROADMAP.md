@@ -1,7 +1,7 @@
 # Roadmap: releases a real team could use
 
 Source for every rule: the area files listed in [`docs/requirements/baseline.md`](requirements/baseline.md), which also says where each § cited below went.
-Each release from 3 to Go-live is a GitHub milestone, due on its date in [The dates](#the-dates). Each bullet is roughly one ticket: one PR, one preview link, at most a day.
+Each release from 3 to Go-live is a GitHub milestone, due on its date in [The dates](#the-dates). Each bullet is roughly one ticket: one PR, at most a day.
 Before each release: `/grill-with-docs` → `/to-spec` → `/to-tickets`. The bullets below are a starting point for that grilling, not a fixed spec.
 
 The old MVP was about 90 stories across 11 epics. That's months of work. The order below gets something **usable by a 3-person email support team** first (Releases 0–3), then adds what makes it better than the alternatives. Selling starts at version 1, once everything is in, webhooks included (baseline §1c).

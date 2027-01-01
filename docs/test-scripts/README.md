@@ -99,7 +99,8 @@ By hand because: <what no browser test can check>
 
 ## Running a case
 
-- **The app**: the Vercel preview link on the PR before merging; https://chatnow.help in a release run.
+- **The app**: the PR's Vercel preview before merging, if it is high risk; https://chatnow.help for a low-risk PR, which has no preview, once its
+  batch is live, and in a release run.
 - **Email addresses**: in a release run use `qa+r{N}-tc<case>@<test mailbox>`, where `{N}` is the release
   number and `<case>` is the TC ID without dashes (TC-49-01 → `tc4901`). A fresh address for each case keeps the
   per-email sign-up and per-IP sign-in limits from blocking the run. On a preview, any fresh address you can read works.

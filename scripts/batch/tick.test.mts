@@ -19,6 +19,8 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
   const running = new Set<string>();
   /** The newest commit of each branch that git made. */
   const made = new Map<string, string>();
+  /** The branches Vercel makes previews of, and their commits. */
+  const previews = new Map<string, string>();
   /** What the automation itself recorded as a commit's "review verdict". */
   const verdicts = new Map<string, { passed: boolean; says: string }>();
   /** Open issues and their labels. */
@@ -27,7 +29,7 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
   const closedIssues = new Map<number, string[]>();
   /** Issues the automation filed. */
   const filed: { title: string; body: string; labels: string[] }[] = [];
-  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true, issues: true, verdicts: true, badIssue: 0, decisions: "" };
+  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true, issues: true, verdicts: true, previews: true, badIssue: 0, decisions: "" };
   let count = 0;
 
   function add(pull: Partial<State> & { head: string; base: string }): State {
@@ -111,6 +113,18 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
     markReady: async (number) => void (at(number).draft = false),
     createPull: async (pull) => ({ ...add({ draft: false, ...pull, automatic: true, createdAt: world.now, ...(made.has(pull.head) && { sha: made.get(pull.head) }) }) }),
     startBranch: async (branch) => void gitCalls.push(`start ${branch}`),
+    async previewBranches() {
+      if (!world.previews) throw new Error("GitHub answered 502");
+      return new Map(previews);
+    },
+    async setPreviewBranch(branch, sha) {
+      if (!world.previews) throw new Error("GitHub answered 403");
+      gitCalls.push(`set ${branch} to ${sha}`);
+      previews.set(branch, sha);
+    },
+    async deletePreviewBranch(branch) {
+      if (!previews.delete(branch)) throw new Error("GitHub answered 422");
+    },
     ciRun: async (sha) => suites.get(sha) ?? null,
     async rerunFailed(id) {
       const run = [...suites.values()].find((r) => r.id === id)!;
@@ -142,7 +156,7 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
     return pull;
   }
   return {
-    world, github, pulls, issues, closedIssues, filed, suite, suites, dispatched, gitCalls, running, verdicts, openBatch, ticket, mergeNow, add,
+    world, github, pulls, issues, closedIssues, filed, suite, suites, dispatched, gitCalls, previews, running, verdicts, openBatch, ticket, mergeNow, add,
     tick: () => tick(context()),
     openFix: (batch: string) => openFix(context(), batch, "fix.patch", "It was the date."),
     fileRepeated: (batch: string, answer: unknown) => fileRepeated(context(), batch, typeof answer === "string" ? answer : JSON.stringify(answer)),
@@ -233,6 +247,78 @@ describe("a ticket PR", () => {
     const second = w.ticket(11);
     await expect(w.tick()).rejects.toThrow("couldn't be looked at");
     expect(second.open).toBe(false);
+  });
+});
+
+describe("a ticket PR's Vercel preview", () => {
+  const high = { files: [{ path: "src/lib/auth.ts", patch: "+a" }] };
+
+  it("is made for a high-risk PR only, and the PR says where it is", async () => {
+    const w = setUp();
+    w.openBatch();
+    const [risky, low] = [w.ticket(10, high), w.ticket(11, { review: "failed" })];
+    await w.tick();
+    expect([...w.previews]).toEqual([["pr-preview/2", risky.sha]]);
+    expect(w.said(risky)).toContain("Its preview is https://helpdesk-git-pr-preview-2-m1-09fa.vercel.app once the **Vercel** check below has passed.");
+    expect(w.said(low)).not.toContain("preview");
+  });
+
+  it("is made again only when the PR has a new commit", async () => {
+    const w = setUp();
+    w.openBatch();
+    const pull = w.ticket(10, high);
+    await w.tick();
+    await w.tick();
+    expect(w.gitCalls).toEqual([`set pr-preview/2 to ${pull.sha}`]);
+    pull.sha = "newer";
+    await w.tick();
+    expect(w.previews.get("pr-preview/2")).toBe("newer");
+  });
+
+  it("is made once a low-risk PR is raised", async () => {
+    const w = setUp();
+    w.openBatch();
+    const pull = w.ticket(10, { review: "failed" });
+    await w.tick();
+    expect(w.previews.size).toBe(0);
+    pull.raised = true;
+    await w.tick();
+    expect([...w.previews.keys()]).toEqual(["pr-preview/2"]);
+  });
+
+  it("loses its branch, and its databases, when the PR closes or is low risk after all, and no other does", async () => {
+    const w = setUp();
+    w.openBatch();
+    const [merged, lowered] = [w.ticket(10, high), w.ticket(11, { ...high, review: "failed" })];
+    w.ticket(12, high);
+    await w.tick();
+    expect(w.previews.size).toBe(3);
+    w.mergeNow(merged);
+    lowered.files = [{ path: "src/components/icon.tsx", patch: "+a" }];
+    await w.tick();
+    expect([...w.previews.keys()]).toEqual(["pr-preview/4"]);
+    const cleanUps = w.dispatched.filter((run) => run.includes("pr-preview/"));
+    expect(cleanUps).toEqual(["neon-preview-cleanup.yml main pr-preview/2", "neon-preview-cleanup.yml main pr-preview/3"]);
+  });
+
+  it("keeps its branch when the PR can't be read for a moment", async () => {
+    const w = setUp();
+    w.openBatch();
+    const pull = w.ticket(10, high);
+    await w.tick();
+    pull.broken = true;
+    await expect(w.tick()).rejects.toThrow("couldn't be looked at");
+    expect(w.previews.size).toBe(1);
+  });
+
+  it("holds nothing up when GitHub refuses it, and the PR says so", async () => {
+    const w = setUp();
+    w.openBatch();
+    w.world.previews = false;
+    const [risky, low] = [w.ticket(10, high), w.ticket(11)];
+    await w.tick();
+    expect(w.said(risky)).toContain("It has no preview of this commit: GitHub answered 403");
+    expect(low.open).toBe(false);
   });
 });
 

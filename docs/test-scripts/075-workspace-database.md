@@ -18,7 +18,7 @@ workspaces reaching only their own database, a database that missed a deploy bei
 when its migration fails), and the deploy naming a database it couldn't migrate.
 
 To look in Neon: open the Neon project (`helpdesk-main` for the workspace list, Frankfurt or London for a region) → Branches, and pick `main` for production or the preview's branch
-(`preview/<git branch>`). Its Databases tab lists every database. Its SQL Editor runs queries on the database chosen
+(`preview/pr-preview/<PR number>`). Its Databases tab lists every database. Its SQL Editor runs queries on the database chosen
 at its top: the project's first database (`neondb`, unless the project uses another name), or a `ws_…` one.
 
 ## TC-75-01 — A new owner can sign up, verify, sign out and sign back in, on one new workspace database
