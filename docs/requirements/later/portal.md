@@ -99,8 +99,8 @@ from and what it replaced: `docs/requirements/archive/`.
   effect, with their history lines, and nobody is emailed. [owner, 1 Jan 2027, #500] Profile saves too. [#500, decision
   171]
 - **Letting a held portal message through** (`web-form-and-held.md`, "Make a ticket"): a held reply joins the request it
-  answered, and reopens it by the usual rule. A held new request becomes a ticket, and its receipt goes then, as a held
-  form request's does, unless its customer is still suspended. [#500, decisions 165, 170]
+  answered, and reopens it by the usual rule. [#500, decision 170] A held new request becomes a ticket, and its receipt
+  goes then, as a held form request's does, unless its customer is still suspended. [owner, 1 Jan 2027, #500]
 - **A suspended customer's held new request** has a page like any request's, at an address of its own, with "Request
   sent."; once it is let through, that address opens the request it became. A reply on it is held with it: let through
   after its request, it joins that request's ticket; let through first, it becomes a ticket with that request's subject.
