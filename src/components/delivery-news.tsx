@@ -44,7 +44,7 @@ export function DeliveryNews({ deliveries, latest, children }: { deliveries: Del
 
   const sending = Object.values(deliveries).some((delivery) => delivery?.state === "sending");
   /** The replies that went and may have more news, as one text: a new one starts the minute again. */
-  const emailed = Object.keys(deliveries).filter((id) => moreNewsToCome(deliveries[id])).join();
+  const awaitingNews = Object.keys(deliveries).filter((id) => moreNewsToCome(deliveries[id])).join();
 
   useEffect(() => {
     if (!sending) return;
@@ -53,7 +53,7 @@ export function DeliveryNews({ deliveries, latest, children }: { deliveries: Del
   }, [sending, router]);
 
   useEffect(() => {
-    if (!emailed) return;
+    if (!awaitingNews) return;
     const since = Date.now();
     let timer: ReturnType<typeof setTimeout>;
     const lookLater = () => {
@@ -72,7 +72,7 @@ export function DeliveryNews({ deliveries, latest, children }: { deliveries: Del
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", back);
     };
-  }, [emailed, router]);
+  }, [awaitingNews, router]);
 
   return (
     <>

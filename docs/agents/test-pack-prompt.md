@@ -498,7 +498,7 @@ Area 17 (seen in the app on 31 Dec 2026, on a build of the batch of that day at 
   mark stayed as it was.
 - **Bug, TC-1763 (#419)**: a CC with no name who was taken off and added again never gets the name that a later email gives. The rule
   (`ccs.md`) says such a name fills an empty one.
-- **Automated (#409, #418)**: 84 rows have a browser test, in `e2e/ccs.spec.ts`, 4 are by hand only, and 1 waits for the bug above, in the sheet only.
+- **Automated (#409, #418)**: 85 rows have a browser test, in `e2e/ccs.spec.ts`, 4 are by hand only, and 1 waits for the bug above, in the sheet only.
 - **Questions for the owner** (no rule says): an address typed in "CC's email" but not added yet is left out of a reply that is sent, without a
   word; and it is gone after a look at "Internal note" and back.
 - **Moves to another area**: the files of a reply with CCs (area 18), support addresses as the helpdesk's own (area 20), the day's emails
