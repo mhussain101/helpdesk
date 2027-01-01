@@ -28,11 +28,10 @@ from and what it replaced: `docs/requirements/archive/`.
   It names the request's CCs ("Copied in"). A request that isn't theirs, is deleted or never existed gets one page, "We
   can't find that request"; someone who was only copied in on it sees that page too. [§1k; owner, 1 Jan 2027, #168]
 - **CCs from the portal**: an optional "CC" field on New request, and "Add someone" beside "Copied in" on a request. A
-  customer adds and never removes, as by email; at most 10 a ticket; staff members, the business's own addresses, the
-  sample customer and the customer themselves are refused, as in the reply box (`ccs.md`). A suspended customer can be
-  added and is left out of emails, as there. Adding is saved at once and written in the ticket's history. The new CC is
-  sent nothing then: they get the agent's later replies by email, and still never see the request in the portal. [owner,
-  1 Jan 2027, #168]
+  customer adds and never removes, as by email; at most 10 a ticket; staff members, the business's own addresses,
+  suspended customers, the sample customer and the customer themselves are refused, as in the reply box (`ccs.md`).
+  Adding is saved at once and written in the ticket's history. The new CC is sent nothing then: they get the agent's
+  later replies by email, and still never see the request in the portal. [owner, 1 Jan 2027, #168]
 - **New request**: a button opens the form with their name and email filled in. No confirmation email and no bot check,
   since they are signed in. Nothing on the ticket marks a message as sent from the portal. [§1k; owner, 1 Jan 2027,
   #168]
@@ -61,8 +60,9 @@ from and what it replaced: `docs/requirements/archive/`.
     the login stays.
   - "End login", for the same people, after a confirm dialog: the login, its sessions and its list of sign-ins are
     deleted. The customer record and every request stay. They can sign up again and see all their requests.
-  - The customer is emailed nothing about the last two. Their own recent sign-ins show "Signed out by Acme Support";
-    nothing else records it until the audit log (Release 10). [owner, 1 Jan 2027, #168]
+  - The customer is emailed nothing about the last two. After "Sign out everywhere" their own recent sign-ins show
+    "Signed out by Acme Support"; after "End login" the list is gone with the login (the brief, 1 Jan 2027). Nothing
+    else records either until the audit log (Release 10). [owner, 1 Jan 2027, #168]
 - **A suspended customer** can still sign in and sees their old requests. Anything new they send is held and looks sent
   to them, so nothing tells them they are blocked: a held reply shows on the request's page and a held new request in My
   requests, to them only. A held new request has no reference until it is let through. Staff see each in the Held list,
@@ -84,8 +84,9 @@ from and what it replaced: `docs/requirements/archive/`.
   built-in address. Never from ChatNow's own address. [owner, 1 Jan 2027, #168]
 - **Their limits**: at most 200 a day per workspace, a count of their own, apart from the 200 automatic emails
   (`email.md`), so a flood of sign-ups can't stop receipts and a flood of form requests can't stop password resets. Past
-  it the pages look the same and nothing is sent. Per address the staff limits: 3 confirm emails in 24 hours, one reset
-  a minute. [owner, 1 Jan 2027, #168]
+  it the pages look the same and nothing is sent. Per address the staff limits: 3 confirm emails in 24 hours, after
+  which "Check your email" says so as the staff page does (`sign-in.md`), for any address alike; and one reset a minute.
+  [owner, 1 Jan 2027, #168]
 - **A bot check on sign-up**: the web form's (`web-form-and-held.md`), on the sign-up page only. Sign-in and forgot
   password keep their limits per IP address. [owner, 1 Jan 2027, #168]
 - **Signing up with an address that already has a login**: the page is the same, "Check your email", and the email says
@@ -168,7 +169,8 @@ Support" stands for the business's sender name and "Acme" for its workspace name
 - **Add someone**: the field "Email address" with the help "They'll get Acme Support's replies by email. They won't see
   this page."; "Add" and "Cancel". Errors: "Enter an email address", "Enter a valid email address", "sam@example.com is
   already copied in", "That's your own address", "A request can have at most 10 people copied in", and "That address
-  can't be copied in" for a staff member's address, the business's own and the sample customer's, without saying which.
+  can't be copied in" for a staff member's address, the business's own, a suspended customer's and the sample
+  customer's, without saying which.
 - **New request**: "From" with their name and email; "CC (optional)" with the help "They get Acme Support's replies by
   email. Separate addresses with commas."; "Subject"; "Message"; "Files (optional)" with "Choose files" and the help "Up
   to 10 files, 50 MB each. Photos, videos, PDFs and documents."; the button "Send request". Afterwards the new request's
@@ -202,9 +204,9 @@ Support" stands for the business's sender name and "Acme" for its workspace name
 - **Afterwards**: "Files sent", "Thanks. Acme Support has your 2 files and will reply by email." and the button "Sign in
   to see your requests" (left out while the portal is off). A signed-in customer lands on My requests with "Files sent.
   Acme Support has your 2 files."
-- **A link that no longer works**: "This link no longer works", "Your files were sent already, or the link is no longer
-  the newest one. To send more, reply to Acme Support's email." and the button "Contact us". **Storage full**: "Files
-  can't be sent right now", "Reply to Acme Support's email to let them know."
+- **A link that no longer works**: "This link no longer works", "Your files were sent already, or the link has expired.
+  To send more, reply to Acme Support's email." and the button "Contact us". **Storage full**: "Files can't be sent
+  right now", "Reply to Acme Support's email to let them know."
 
 ### What staff see
 

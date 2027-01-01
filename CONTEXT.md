@@ -77,7 +77,7 @@ A customer's email and password for one workspace's portal, kept in that workspa
 _Avoid_: Account, user, portal account
 
 **Upload link**:
-A link an agent sends with a public reply, to a page where whoever has it adds files to that one ticket without signing in and without seeing the ticket.
+A link an agent sends with a public reply, to a page where whoever has it adds files to that one ticket without signing in and without seeing its messages.
 _Avoid_: File request, file link (a link in an email that opens one file), attachment link
 
 **CC**:
