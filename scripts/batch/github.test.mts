@@ -96,6 +96,12 @@ it("lists open issues without the PRs that GitHub counts among them", async () =
   expect(await github.openIssues()).toEqual([{ number: 5, labels: ["bug"] }]);
 });
 
+it("lists the closed issues that still have a label, without the PRs", async () => {
+  const { github, asked } = answering({ "GET issues": [{ number: 5, labels: [{ name: "merged-into-batch" }] }, { number: 7, labels: [], pull_request: {} }] });
+  expect(await github.closedIssues("merged-into-batch")).toEqual([{ number: 5, labels: ["merged-into-batch"] }]);
+  expect(asked[0].query).toMatchObject({ state: "closed", labels: "merged-into-batch" });
+});
+
 it("reads what this automation filed, closed issues too, and nobody else's", async () => {
   const { github, asked } = answering({ "GET issues": [{ body: "ours", user: bot }, { body: null, user: bot }, { body: "a stranger's", user: { login: "someone" } }, { body: "a PR", user: bot, pull_request: {} }] });
   expect(await github.filedWith("admin")).toEqual(["ours", ""]);

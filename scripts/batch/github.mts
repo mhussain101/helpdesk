@@ -40,6 +40,8 @@ export interface GitHub {
   setLabels(number: number, add: string[], remove: string[]): Promise<void>;
   /** Every open issue, PRs left out. */
   openIssues(): Promise<{ number: number; labels: string[] }[]>;
+  /** The closed issues that still have this label, PRs left out. */
+  closedIssues(label: string): Promise<{ number: number; labels: string[] }[]>;
   /** The descriptions of the issues this automation filed with this label, closed ones too. */
   filedWith(label: string): Promise<string[]>;
   /** Files an issue, and gives its number. */
@@ -161,6 +163,11 @@ export function connect(options: { repo: string; token: string; api?: string; fe
     automatic: raw.user?.login === BOT,
   });
 
+  const issues = async (query: string) =>
+    (await all(`issues?${query}`))
+      .filter((raw) => !raw.pull_request)
+      .map((raw) => ({ number: raw.number as number, labels: raw.labels.map((label: Json) => label.name as string) }));
+
   return {
     openPulls: async () => (await all("pulls?state=open&sort=created&direction=asc")).filter(own).map(toPull),
     closedPulls: async (base) =>
@@ -191,10 +198,8 @@ export function connect(options: { repo: string; token: string; api?: string; fe
       if (add.length > 0) await call("POST", `issues/${number}/labels`, { labels: add });
       for (const label of remove) await call("DELETE", `issues/${number}/labels/${encodeURIComponent(label)}`);
     },
-    openIssues: async () =>
-      (await all("issues?state=open"))
-        .filter((raw) => !raw.pull_request)
-        .map((raw) => ({ number: raw.number, labels: raw.labels.map((label: Json) => label.name) })),
+    openIssues: () => issues("state=open"),
+    closedIssues: (label) => issues(`state=closed&labels=${encodeURIComponent(label)}`),
     filedWith: async (label) =>
       (await all(`issues?state=all&labels=${encodeURIComponent(label)}`))
         .filter((raw) => !raw.pull_request && raw.user?.login === BOT)
