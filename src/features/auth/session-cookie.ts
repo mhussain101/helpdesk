@@ -1,4 +1,5 @@
 import type { NextRequest, NextResponse } from "next/server";
+import { renewCookies } from "@/lib/renew-cookies";
 
 /** Staff are signed out after 12 hours without activity (#13, D65). */
 export const IDLE_SIGN_OUT_SECONDS = 12 * 60 * 60;
@@ -14,15 +15,5 @@ const SESSION_COOKIES = ["better-auth.session_token", "__Secure-better-auth.sess
  */
 export function rollSessionCookie(request: NextRequest, response: NextResponse): void {
   if (request.method !== "GET") return;
-  for (const name of SESSION_COOKIES) {
-    const value = request.cookies.get(name)?.value;
-    if (!value) continue;
-    response.cookies.set(name, value, {
-      maxAge: IDLE_SIGN_OUT_SECONDS,
-      path: "/",
-      httpOnly: true,
-      sameSite: "lax",
-      secure: name.startsWith("__Secure-"),
-    });
-  }
+  renewCookies(request, response, SESSION_COOKIES, IDLE_SIGN_OUT_SECONDS);
 }

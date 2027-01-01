@@ -15,6 +15,7 @@ import { emailSignUpLink, openSignUpLink, signedInCustomer, signIn, signOut, sig
 
 const start = new Date("2027-01-04T09:00:00Z");
 const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 const at = (ms: number) => vi.setSystemTime(new Date(start.getTime() + ms));
 
 let dbs: TestDatabases;
@@ -38,6 +39,9 @@ afterEach(() => {
 
 const tom = { firstName: "Tom", surname: "Baker", email: "tom@example.com", password: "correct-horse-1", botCheck: STAND_IN_PASS };
 const names = { name: "Tom Baker", email: "tom@example.com" };
+const confirmed = { outcome: "confirmed", email: "tom@example.com" };
+const gone = { outcome: "gone" };
+const signedIn = { outcome: "signed-in" };
 
 const submit = (input: Partial<typeof tom> = {}) =>
   signUp({ db: by.db, leakedPasswords: fixedLeakedPasswords(["password1234"]), botCheck: async () => botCheck, ip: "203.0.113.9" }, { ...tom, ...input });
@@ -58,7 +62,7 @@ const whoIsIn = (browser: TestBrowser) => signedInCustomer({ db: by.db, auth: br
 
 /** Tom with a login, and nobody signed in. */
 async function tomWithLogin(input: Partial<typeof tom> = {}) {
-  expect(await open((await signedUp(input)).token)).toBe("confirmed");
+  expect(await open((await signedUp(input)).token)).toMatchObject({ outcome: "confirmed" });
 }
 
 describe("signing up", () => {
@@ -170,7 +174,7 @@ describe("opening the link", () => {
   it("in the browser that signed up makes the customer and their login, and signs that browser in", async () => {
     const browser = testBrowser();
     const { token, waiting } = await signedUp();
-    expect(await open(token, { waiting, browser })).toBe("signed-in");
+    expect(await open(token, { waiting, browser })).toEqual(signedIn);
     expect(await whoIsIn(browser)).toEqual({ ...names, initials: "TB" });
     expect(await acme.select({ name: customer.name, email: customer.email, knownEmail: customer.knownEmail }).from(customer)).toEqual([{ ...names, knownEmail: "tom@example.com" }]);
     expect(await waitingSignUp(acme, waiting)).toBeNull();
@@ -180,7 +184,7 @@ describe("opening the link", () => {
   it("in another browser makes the login and signs nobody in", async () => {
     const { token } = await signedUp();
     const other = testBrowser();
-    expect(await open(token, { browser: other })).toBe("confirmed");
+    expect(await open(token, { browser: other })).toEqual(confirmed);
     expect(await whoIsIn(other)).toBeNull();
     expect(await acme.$count(customerSession)).toBe(0);
     expect(await signIn({ auth }, tom)).toEqual({ ok: true });
@@ -189,7 +193,7 @@ describe("opening the link", () => {
   it("in a browser that waits on another sign-up signs nobody in", async () => {
     const browser = testBrowser();
     const { waiting } = await signedUp({ email: "ann@example.com" });
-    expect(await open((await signedUp()).token, { waiting, browser })).toBe("confirmed");
+    expect(await open((await signedUp()).token, { waiting, browser })).toEqual(confirmed);
     expect(await whoIsIn(browser)).toBeNull();
   });
 
@@ -213,8 +217,8 @@ describe("opening the link", () => {
   it("of one of two sign-ups for an address ends the other, and its password is the login's", async () => {
     const first = await signedUp({ password: "first-password-1" });
     const second = await signedUp({ password: "second-password-2" });
-    expect(await open(second.token)).toBe("confirmed");
-    expect(await open(first.token, { waiting: first.waiting })).toBe("gone");
+    expect(await open(second.token)).toEqual(confirmed);
+    expect(await open(first.token, { waiting: first.waiting })).toEqual(gone);
     expect(await waitingSignUp(acme, first.waiting)).toBeNull();
     expect(await signIn({ auth }, { email: tom.email, password: "first-password-1" })).toEqual({ ok: false });
     expect(await signIn({ auth }, { email: tom.email, password: "second-password-2" })).toEqual({ ok: true });
@@ -223,7 +227,10 @@ describe("opening the link", () => {
   it("twice at the same moment, or those of two sign-ups, makes one login", async () => {
     const [first, second] = [await signedUp({ password: "first-password-1" }), await signedUp({ password: "second-password-2" })];
     const answers = await Promise.all([open(first.token), open(first.token), open(second.token)]);
-    expect(answers.toSorted()).toEqual(["confirmed", "gone", "gone"]);
+    // The one link gets the same answer twice; the other sign-up's gets the other one, whichever came first.
+    const [one, again, other] = answers.map((answer) => answer.outcome);
+    expect(again).toBe(one);
+    expect([one, other].toSorted()).toEqual(["confirmed", "gone"]);
     expect(await acme.$count(customerLogin)).toBe(1);
     expect(await acme.$count(customer)).toBe(1);
   });
@@ -233,27 +240,68 @@ describe("opening the link", () => {
     const late = await signedUp({ email: "ann@example.com" });
     at(24 * HOUR - 1000);
     expect(await waitingSignUp(acme, waiting)).toEqual({ email: "tom@example.com" });
-    expect(await open(token)).toBe("confirmed");
+    expect(await open(token)).toEqual(confirmed);
     at(24 * HOUR);
     expect(await waitingSignUp(acme, late.waiting)).toBeNull();
-    expect(await open(late.token, late)).toBe("gone");
+    expect(await open(late.token, late)).toEqual(gone);
+    // The link that made a login is too old now too.
+    expect(await open(token)).toEqual(gone);
     expect(await acme.$count(customerLogin)).toBe(1);
   });
 
   it("that is made up, or whose address got a login since, makes nothing", async () => {
     const { token, signUpId } = await signedUp();
-    for (const wrong of ["", "nonsense", `${signUpId}.nonsense`, `${crypto.randomUUID()}.${token!.split(".")[1]}`]) expect(await open(wrong), wrong).toBe("gone");
+    for (const wrong of ["", "nonsense", `${signUpId}.nonsense`, `${crypto.randomUUID()}.${token!.split(".")[1]}`]) expect(await open(wrong), wrong).toEqual(gone);
     expect(await acme.$count(customer)).toBe(0);
 
     // Staff then give that address to a customer who has a login.
     await tomWithLogin({ email: "ann@example.com" });
     await acme.update(customer).set({ email: "tom@example.com" });
-    expect(await open(token)).toBe("gone");
+    expect(await open(token)).toEqual(gone);
+    expect(await acme.$count(customerLogin)).toBe(1);
+  });
+
+  it("again, after it made the login, answers as in another browser and signs nobody in", async () => {
+    const browser = testBrowser();
+    const { token, waiting } = await signedUp();
+    expect(await open(token, { waiting, browser })).toEqual(signedIn);
+    at(23 * HOUR);
+    for (const again of [testBrowser(), testBrowser()]) {
+      expect(await open(token, { waiting, browser: again })).toEqual(confirmed);
+      expect(await whoIsIn(again)).toBeNull();
+    }
+    expect(await acme.$count(customerSession)).toBe(1);
     expect(await acme.$count(customerLogin)).toBe(1);
   });
 });
 
 describe("signed in", () => {
+  it("stays so for 30 days without a visit, pushed out by each day's use", async () => {
+    await tomWithLogin();
+    const [visits, stays] = [testBrowser(), testBrowser()];
+    for (const browser of [visits, stays]) await signIn({ auth: browser.at(auth) }, tom);
+    at(29 * DAY);
+    expect(await whoIsIn(visits)).toMatchObject(names);
+    at(30 * DAY + 1000);
+    expect(await whoIsIn(stays)).toBeNull();
+    at(58 * DAY);
+    expect(await whoIsIn(visits)).toMatchObject(names);
+    at(88 * DAY + 1000);
+    expect(await whoIsIn(visits)).toBeNull();
+  });
+
+  it("does the same password work for a wrong password and an address without a login, so both take as long", async () => {
+    await tomWithLogin();
+    const { password: hashing } = await auth.$context;
+    const [hash, verify] = [vi.spyOn(hashing, "hash"), vi.spyOn(hashing, "verify")];
+    for (const email of [tom.email, "nobody@example.com"]) {
+      hash.mockClear();
+      verify.mockClear();
+      expect(await signIn({ auth }, { email, password: "wrong-password-1" })).toEqual({ ok: false });
+      expect(hash.mock.calls.length + verify.mock.calls.length).toBe(1);
+    }
+  });
+
   it("lasts until this browser signs out, which leaves their other browsers signed in", async () => {
     await tomWithLogin();
     const [phone, laptop] = [testBrowser(), testBrowser()];
