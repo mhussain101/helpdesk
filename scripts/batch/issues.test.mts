@@ -21,21 +21,27 @@ describe("what is wrong with an issue", () => {
   });
 
   it("isn't having no state on a spec or a wayfinder's issue, which nobody builds", () => {
-    expect(faultsOf(ticket(1, { title: "Spec: the portal", labels: [], body: "## Brief" }))).toEqual([]);
-    expect(faultsOf(ticket(1, { labels: ["wayfinder:map"], body: "" }))).toEqual([]);
+    expect(faultsOf(ticket(1, { title: "Spec: the portal", labels: [], body: "## Brief", parent: null }))).toEqual([]);
+    expect(faultsOf(ticket(1, { labels: ["wayfinder:map"], body: "", parent: null }))).toEqual([]);
   });
 
   it("is a section that is missing or empty, on a ticket an agent may build", () => {
     expect(faultsOf(ticket(1, { body: bodyOf({ Touches: null, "Acceptance criteria": "" }) }))).toEqual(["has no Acceptance criteria", "has no Touches"]);
     expect(faultsOf(ticket(1, { body: bodyOf({ "What to build": "### The page\n\nA list." }) }))).toEqual([]);
-    expect(faultsOf(ticket(1, { labels: ["ready-for-human"], body: "Decide this." }))).toEqual([]);
+    expect(faultsOf(ticket(1, { body: bodyOf({ Touches: null }) + "\n### Touches\n\ntickets" }))).toEqual(["has no Touches"]);
+    expect(faultsOf(ticket(1, { labels: ["ready-for-human"], body: "Decide this.", parent: null }))).toEqual([]);
   });
 
   it("is a parent or blockers that differ from GitHub's links", () => {
     expect(faultsOf(ticket(1, { parent: null }))).toEqual(["names #39 as its parent, but GitHub links none"]);
     expect(faultsOf(ticket(1, { parent: 40 }))).toEqual(["names #39 as its parent, but GitHub links #40"]);
+    expect(faultsOf(ticket(1, { labels: ["needs-triage"], body: "A fault." }))).toEqual(["names none as its parent, but GitHub links #39"]);
     expect(faultsOf(ticket(1, { body: bodyOf({ "Blocked by": "- #43\n- #44" }), blockers: 1 }))).toEqual(["names 2 blockers, but GitHub links 1"]);
     expect(faultsOf(ticket(1, { blockers: 1 }))).toEqual(["names 0 blockers, but GitHub links 1"]);
+  });
+
+  it("leaves out an issue named under a smaller heading, as that Action does", () => {
+    expect(faultsOf(ticket(1, { body: bodyOf({ "Blocked by": "- #43\n\n### Why not #44\n\nSee #45." }), blockers: 1 }))).toEqual([]);
   });
 
   it("reads the one-line forms, as the Action that makes the links does", () => {
@@ -45,7 +51,7 @@ describe("what is wrong with an issue", () => {
 });
 
 describe("what can start now", () => {
-  it("is each ready ticket whose blockers are closed or merged into the batch, specs left out", () => {
+  it("is each ready ticket whose blockers are closed or merged into the batch, without specs and tickets with an open PR", () => {
     const blockedBy = (...numbers: number[]) => ({ body: bodyOf({ "Blocked by": numbers.map((n) => `- #${n}`).join("\n") }), blockers: numbers.length });
     expect(
       canStart([
@@ -55,11 +61,12 @@ describe("what can start now", () => {
         ticket(4, blockedBy(1, 2)),
         ticket(5, { title: "Spec: a release" }),
         ticket(6, { labels: ["ready-for-human"] }),
-      ]),
+        ticket(7),
+      ], [7]),
     ).toEqual([1, 3]);
   });
 
   it("leaves out a ticket with links its text doesn't name, as one may still block it", () => {
-    expect(canStart([ticket(1, { blockers: 1 })])).toEqual([]);
+    expect(canStart([ticket(1, { blockers: 1 })], [])).toEqual([]);
   });
 });

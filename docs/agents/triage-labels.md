@@ -15,7 +15,8 @@ When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the 
 Pull requests have two labels of their own, `risk: high` and `risk: low`, set by the "Batch" GitHub Action (`batches.md`). It also puts
 `batch-closed` on a batch PR once the batch has closed.
 
-An open issue has exactly one state: a label from the table, or `merged-into-batch`. Only a spec (`Spec: …`) and the issues of `/wayfinder` have none.
+An open issue has exactly one state: a label from the table, or `merged-into-batch`. Only a spec (`Spec: …`), the issues of `/wayfinder` and
+a ticket that was taken out of its batch (`batches.md`, "The batch PR") have none.
 
 The same Action swaps an issue's `ready-for-agent`, `ready-for-human` or `needs-triage` for `merged-into-batch` once its PR has merged into the open
 batch: nothing is left to triage, build or decide. It takes `merged-into-batch` off once the batch merges and closes the issue. After a batch merges, it may file one issue labelled `admin` and `ready-for-human`, about mistakes

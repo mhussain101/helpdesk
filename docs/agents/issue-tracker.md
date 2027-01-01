@@ -44,8 +44,8 @@ workspace schema; tickets; receiving; the inbox screen
 Name each schema that gets a migration (main, region, workspace), the areas (folders of `src/features/`) and any shared screen: no other file names.
 It decides which tickets can run side by side (`docs/workflow.md`, "Build").
 
-`node scripts/batch/check-issues.mts` lists the open issues that lack a state label or a section, or whose links differ from their text.
-`/tidy-issues` puts them right after each batch.
+`node scripts/batch/check-issues.mts` lists the open issues without exactly one state label, the `ready-for-agent` tickets that lack
+a section, and the issues whose parent or number of blockers differs between GitHub's links and their text. `/tidy-issues` puts them right after each batch.
 
 ## Project board
 
