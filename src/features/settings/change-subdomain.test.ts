@@ -12,6 +12,7 @@ import type { WorkspaceDirectory } from "@/db/workspaces";
 import { findWorkspace } from "@/features/workspaces/workspaces";
 import { type Auth } from "@/lib/auth";
 import type { Mail, Mailer } from "@/lib/mailer";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { verifiedOwner } from "@/test/workspaces";
 import { testFileStore } from "@/test/files";
@@ -248,6 +249,8 @@ describe("the old subdomain", () => {
 });
 
 describe("the email to staff", () => {
+  /** ChatNow email, whose emails go on into the one list. */
+  const sender = (through = mailer) => testChatNowMail(regionDbs, { through });
   const changed = async () => {
     const result = await change();
     if (!result?.ok) throw new Error("not changed");
@@ -261,13 +264,14 @@ describe("the email to staff", () => {
     await owner("bo@example.com", "Bolt", "bolt");
     mails = [];
 
-    await sendSubdomainChanged({ db: priya.db, regionDbs, mailer }, await changed());
+    await sendSubdomainChanged({ db: priya.db, chatNow: sender().chatNow }, await changed());
 
     expect(mails.map(({ to }) => to).sort()).toEqual(["priya@example.com", "sam@example.com"]);
     for (const mail of mails) {
       expect(mail.subject).toBe("Acme's helpdesk has a new address");
       expect(mail).toMatchObject({ region: "eu" });
       expect(mail.from).toBeUndefined();
+      expect(mail.headers).toEqual({ "Auto-Submitted": "auto-generated" });
       expect(mail.text).toBe(
         "Priya Shah changed the subdomain from acme to acme-help.\n\n" +
           "Sign in at acme-help.chatnow.help. The old address takes you there for 90 days.\n\n" +
@@ -275,6 +279,10 @@ describe("the email to staff", () => {
       );
       expect(mail.html).toContain('<a href="https://acme-help.chatnow.help/sign-in">acme-help.chatnow.help</a>');
     }
+    // Each person's has a key of its own, with no address in it.
+    const keys = mails.map(({ idempotencyKey }) => idempotencyKey!);
+    expect(new Set(keys).size).toBe(2);
+    expect(keys.join()).not.toContain("@");
   });
 
   it("still goes to the others when one can't be sent, and names are only text in it", async () => {
@@ -283,10 +291,15 @@ describe("the email to staff", () => {
     mails = [];
     const failing: Mailer = { send: async (mail) => (mail.to === "priya@example.com" ? Promise.reject(new Error("down")) : mailer.send(mail)) };
     vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    const chat = sender(failing);
 
-    await sendSubdomainChanged({ db: priya.db, regionDbs, mailer: failing }, await changed());
+    await sendSubdomainChanged({ db: priya.db, chatNow: chat.chatNow }, await changed());
 
     expect(mails.map(({ to }) => to)).toEqual(["sam@example.com"]);
+    // Tried three times, under one key.
+    const hers = chat.tries.filter(({ to }) => to === "priya@example.com");
+    expect(hers).toHaveLength(3);
+    expect(new Set(hers.map(({ idempotencyKey }) => idempotencyKey)).size).toBe(1);
     expect(mails[0].html).toContain("&lt;b&gt;Priya Shah changed");
   });
 });

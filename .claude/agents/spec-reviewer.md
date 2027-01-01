@@ -16,5 +16,9 @@ Every acceptance criterion is accounted for. Report each finding under one of:
 - **Not asked for**: behaviour in the diff that the ticket doesn't mention;
 - **Wrong**: a criterion that looks built but behaves differently, with the input that shows it.
 
+Check every `[owner, …]` tag the diff adds, or puts new words under, against the owner's answers on the issue it cites
+(`gh api repos/{owner}/{repo}/issues/<n>` and its `/comments`). A sentence they didn't choose or confirm is **Wrong**
+(`docs/requirements/baseline.md`, "The owner's tag").
+
 Quote the ticket's line and give `path:line` for each. End with one line: the count under each heading.
 Under 400 words, findings only.

@@ -67,7 +67,7 @@ Read this before changing the database, sign-in, workspaces or files.
   A new kind of email calls it too, never inside a transaction. One that ChatNow itself sends, from its own address, doesn't: it goes through ChatNow email.
 - `src/features/chatnow-email/chatnow-email.ts`: ChatNow email, which sends what ChatNow itself sends: to staff about a ticket, about an account, or a forwarding
   test. It does the tries, the "automatic" mark, the count and the record for a bounce. The app's is `liveChatNowMail()` (`live.ts`); tests use
-  `testChatNowMail()` (`src/test/chatnow-emails.ts`). Ticket news goes through it. The other senders still call `countStaffEmail()`
+  `testChatNowMail()` (`src/test/chatnow-emails.ts`). Ticket news, the forwarding test and "subdomain changed" go through it. The other senders still call `countStaffEmail()`
   (`email-counts/staff-emails.ts`) themselves until they move (#457); a new email doesn't.
 - `src/features/<area>/`: the logic for a feature, its server actions and its tests, kept together.
   Pages in `src/app` stay thin and call into `src/features`.

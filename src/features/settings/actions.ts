@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { getMainDb, getRegionDb } from "@/db/client";
+import { liveChatNowMail } from "@/features/chatnow-email/live";
 import { openSignIn } from "@/features/tenancy/open-sign-in";
 import { requireWorkspace } from "@/features/workspaces/require-workspace";
 import { staffWorkspaceHere } from "@/features/workspaces/staff-workspace";
@@ -68,7 +69,7 @@ export async function addSupportAddressAction(address: string): Promise<Settings
 /** Emails a support address its forwarding test (#203), then redraws the page, which watches for it. */
 export async function sendForwardingTestAction(id: string): Promise<SettingsAnswer> {
   const inWorkspace = await requireWorkspace();
-  return answer(await sendForwardingTest({ regionDbs: getRegionDb, mailer: createMailer() }, inWorkspace, String(id)));
+  return answer(await sendForwardingTest({ regionDbs: getRegionDb, chatNow: liveChatNowMail() }, inWorkspace, String(id)));
 }
 
 /** Has emails to customers come from this support address (#206), then redraws the page, which says so. */
@@ -135,7 +136,7 @@ export async function changeSubdomainAction(_prev: ChangeSubdomainState, formDat
   const result = await changeSubdomain(deps, inWorkspace, { subdomain, password: String(formData.get("password") ?? "") });
   if (!result) notFound();
   if (!result.ok) return { subdomain, fieldErrors: {}, ...result };
-  after(() => sendSubdomainChanged({ db: inWorkspace.db, regionDbs: getRegionDb, mailer: deps.mailer }, result.changed));
+  after(() => sendSubdomainChanged({ db: inWorkspace.db, chatNow: liveChatNowMail() }, result.changed));
   // Every session is over already: this takes the dead one's cookie from this browser.
   await auth.api.signOut({ headers: requestHeaders }).catch(() => undefined);
   return openSignIn(result.changed.to, { moved: "1" });

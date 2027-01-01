@@ -13,6 +13,7 @@ import { forwardedTest } from "@/features/receiving/test-notices";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
 import { UnverifiedSender } from "@/lib/hand-over";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { emailsIn } from "@/test/customer-emails";
 import { testDatabases } from "@/test/databases";
 import { testDomains } from "@/test/domains";
@@ -58,7 +59,7 @@ const mailer = {
   },
 };
 const store = testFileStore();
-const deps = () => ({ main, regionDbs, workspaces, store, service: domains.service, dns: domains.dns, mailer, pause: async () => {} });
+const deps = () => ({ main, regionDbs, workspaces, store, service: domains.service, dns: domains.dns, mailer, pause: async () => {}, chatNow: testChatNowMail(regionDbs, { through: mailer }).chatNow });
 const inWorkspace = () => ({ db, workspace: { id: "w-acme", slug: "acme", region: "uk" } });
 const owner = () => ({ staff: { role: "owner" }, ...inWorkspace() });
 const by = (): Sender => ({ ...deps(), ...inWorkspace(), domainRefused: async (_, domain) => {

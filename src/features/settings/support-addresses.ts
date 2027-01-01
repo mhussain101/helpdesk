@@ -12,16 +12,15 @@ import { forwardingTest, supportAddress, workspaceIdentity } from "@/db/workspac
 import type { WorkspaceDb } from "@/db/workspaces";
 import { isId } from "@/features/customers/customers";
 import { countEmails } from "@/features/email-counts/email-counts";
-import { countStaffEmail } from "@/features/email-counts/staff-emails";
+import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { isBuiltInAddress } from "@/features/receiving/own-addresses";
 import { emailInput, emailOf } from "@/features/tickets/tickets";
 import { subdomainOfAddress } from "@/features/customer-email/built-in-address";
 import { replyAddresses, settleReplyAddress } from "@/features/customer-email/reply-address";
 import { escapeHtml } from "@/lib/email-body";
-import { handOver } from "@/lib/hand-over";
 import { may } from "@/features/workspaces/permissions";
 import type { StaffInWorkspace } from "@/features/workspaces/workspaces";
-import type { IncomingEmail, Mail, Mailer } from "@/lib/mailer";
+import type { IncomingEmail, Mail } from "@/lib/mailer";
 import { REGIONS } from "@/lib/regions";
 import { scramble } from "@/lib/secret";
 import { startOfDay } from "@/lib/start-of-day";
@@ -179,7 +178,7 @@ function testsIn({ subject, text, html }: Pick<IncomingEmail, "subject" | "text"
  * sent. An address that was taken off meanwhile changes nothing.
  */
 export async function sendForwardingTest(
-  { regionDbs, mailer, pause }: Pick<Shared, "regionDbs"> & { mailer: Mailer; pause?: (ms: number) => Promise<void> },
+  { regionDbs, chatNow }: Pick<Shared, "regionDbs"> & { chatNow: ChatNowMail },
   { staff, workspace, db }: Asking,
   id: string,
   now = new Date(),
@@ -203,16 +202,13 @@ export async function sendForwardingTest(
   });
   if (!started) return { ok: true };
   if ("ok" in started) return started;
-  try {
-    const taken = await handOver({ mailer, pause }, { to: asked.address, region: workspace.region, idempotencyKey: `forwarding-test/${testId}`, ...testEmail(asked.address, codeOf(testId)) });
-    await countStaffEmail({ db, regionDbs, workspace }, "forwarding_test", taken.id);
-    return { ok: true };
-  } catch (error) {
-    // The test itself stays: it may have gone after all, and it counts towards the day's.
-    console.error("Forwarding test not sent. Workspace:", workspace.id, String(error));
-    await db.update(supportAddress).set({ testSentAt: started.before }).where(and(eq(supportAddress.id, id), eq(supportAddress.testSentAt, now)));
-    return refused(NOT_SENT);
-  }
+  const [answer] = await chatNow.send([
+    { to: asked.address, kind: "forwarding_test", key: `forwarding-test/${testId}`, whose: { db, workspace }, ...testEmail(asked.address, codeOf(testId)) },
+  ]);
+  if (answer.taken) return { ok: true };
+  // The test itself stays: it may have gone after all, and it counts towards the day's.
+  await db.update(supportAddress).set({ testSentAt: started.before }).where(and(eq(supportAddress.id, id), eq(supportAddress.testSentAt, now)));
+  return refused(NOT_SENT);
 }
 
 /** The owner's wording (28 Dec 2026). It names no business: a stranger may get it, and anyone can name a workspace anything. */
