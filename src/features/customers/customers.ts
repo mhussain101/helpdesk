@@ -249,13 +249,6 @@ export function customerSince(createdAt: Date, timezone: string, now = new Date(
   return `Customer since ${date}`;
 }
 
-/** "Has a login since 26 Dec 2026", in the workspace's time zone, or "No login" (#482). since: what loginSince() in customer-logins says. */
-export function loginLine(since: Date | null, timezone: string): string {
-  if (!since) return "No login";
-  const date = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, day: "numeric", month: "short", year: "numeric" }).format(since);
-  return `Has a login since ${date}`;
-}
-
 /** What the details form opens with: the saved values, a saved phone with its own country, else `country`. */
 export function customerForm(saved: Customer, country: string): CustomerInput {
   const phone = saved.phone ? shownPhone(saved.phone) : null;

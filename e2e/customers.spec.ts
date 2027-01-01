@@ -277,14 +277,14 @@ test("staff see whether a customer has a login, on their page and beside their t
   await sheet.getByLabel("Customer's message").fill("Please help.");
   await sheet.getByRole("button", { name: "Create ticket" }).click();
   await expect(title(page)).toHaveText("Where is my parcel?");
-  await expectInOrder(beside.getByText("+44 20 7946 0000", { exact: true }), beside.getByText("No login", { exact: true }), beside.getByRole("link", { name: "Open customer" }));
+  await expectInOrder(beside.getByText("+44 20 7946 0000", { exact: true }), beside.getByText("Login No login", { exact: true }), beside.getByRole("link", { name: "Open customer" }));
   const ticketPage = page.url();
 
   // Until they open the link in their email, a sign-up is no login.
   const customer = await otherBrowser(browser);
   const link = await askForLogin(customer, subdomain, { firstName: "Tom", surname: "Baker", email });
   await page.reload();
-  await expect(beside.getByText("No login", { exact: true })).toBeVisible();
+  await expect(beside.getByText("Login No login", { exact: true })).toBeVisible();
   await page.goto(customerPage);
   await expect(login.getByText("No login", { exact: true })).toBeVisible();
 
@@ -293,7 +293,7 @@ test("staff see whether a customer has a login, on their page and beside their t
   await page.reload();
   await expect(login.getByText(hasLogin)).toBeVisible();
   await page.goto(ticketPage);
-  await expect(beside.getByText(hasLogin)).toBeVisible();
+  await expect(beside.getByText(/^Login Has a login since \d{1,2} [A-Z][a-z]{2,3} \d{4}$/)).toBeVisible();
   await expect(beside.getByText("No login")).toHaveCount(0);
 });
 

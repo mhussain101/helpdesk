@@ -9,8 +9,8 @@ import { TicketList, TicketTable, type ShownTicket } from "@/components/customer
 import { Icon } from "@/components/icon";
 import { NewTicket } from "@/components/new-ticket";
 import { linkClass } from "@/components/ui";
-import { loginSince } from "@/features/customer-logins/customer-logins";
-import { customerForm, customerName, customerSince, customerTime, loginLine, type Customer } from "@/features/customers/customers";
+import { loginLine, loginSince } from "@/features/customer-logins/customer-logins";
+import { customerForm, customerName, customerSince, customerTime, type Customer } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
 import { detailsAsk } from "@/features/details-request/details-request";
 import { customerTickets, ticketTime, type StaffMember } from "@/features/tickets/tickets";

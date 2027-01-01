@@ -1,5 +1,5 @@
 # Area 8: Customers
-Release: R2 · Requirements: REQ-801 to REQ-812
+Release: R2 to R3c · Requirements: REQ-801 to REQ-812
 
 The Customers list, "New customer", a customer's page with their details and tickets, the pane "Customer" beside a ticket, and "Change customer".
 The same rows are in the owner's test sheet, in the tab "Run – 08 Customers", with the setup they start from.
@@ -546,7 +546,7 @@ Steps:
 
 Expected: On screen, from top to bottom:
 - the title "Customer"
-- "Sam Lee" in bold, and under it "sam@example.com", "+44 20 7946 0000" and "No login", in plain text
+- "Sam Lee" in bold, and under it "sam@example.com", "+44 20 7946 0000" and "Login No login" ("Login" in grey), in plain text
 - "Open customer" and "Change customer", with a violet outline
 - the heading "Other tickets", with the ones changed last at the top: "My order 1042 has not arrived …" (#5, "New"), "Where is my order?" (#2, "Solved") and "Change my address" (#3, "New"), each with its date and time
 Not there: the ticket you are looking at. Clicking the email address opens no menu.
@@ -1030,6 +1030,6 @@ Steps:
 
 Expected:
 - Step 1: "Login", between "Phone" and "Save changes", with "No login" in a grey box. Clicking it does nothing: it can't be edited.
-- Step 2: "No login" under the email address and the phone number, in plain text.
+- Step 2: "Login", in grey, and "No login" beside it, under the email address and the phone number, in plain text.
 - Step 4: still "No login" in both places.
 - Step 6: "Has a login since" and today's date in both places, such as "Has a login since 26 Dec 2026".

@@ -11,7 +11,7 @@ import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { testDatabases, type TestDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { createCustomerAuth, type CustomerAuth } from "./auth";
-import { emailSignUpLink, loginSince, openSignUpLink, signedInCustomer, signIn, signOut, signUp, waitingSignUp } from "./customer-logins";
+import { emailSignUpLink, loginLine, loginSince, openSignUpLink, signedInCustomer, signIn, signOut, signUp, waitingSignUp } from "./customer-logins";
 
 const start = new Date("2027-01-04T09:00:00Z");
 const HOUR = 60 * 60 * 1000;
@@ -379,6 +379,13 @@ describe("whether a customer has a login, and since when", () => {
     await signedUp();
     await tomWithLogin({ email: "ann@example.com", firstName: "Ann", surname: "Lee" });
     expect(await loginSince(acme, id)).toBeNull();
+  });
+
+  it("is told to staff with the date, always with the year, by the workspace's clock", () => {
+    expect(loginLine(new Date("2026-12-26T10:00:00Z"), "Europe/London")).toBe("Has a login since 26 Dec 2026");
+    // 23:30 in London is already the next day in Tokyo.
+    expect(loginLine(new Date("2026-12-31T23:30:00Z"), "Asia/Tokyo")).toBe("Has a login since 1 Jan 2027");
+    expect(loginLine(null, "Europe/London")).toBe("No login");
   });
 });
 

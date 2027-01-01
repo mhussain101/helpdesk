@@ -95,7 +95,9 @@ export function CustomerPanel({ ticketId, customer, login, ask, keepAsCc, others
             </div>
             {customer.email !== customer.name && <p>{customer.email}</p>}
             {customer.phone && <p>{customer.phone}</p>}
-            <p>{login}</p>
+            <p>
+              <span className="text-muted">Login</span> <span>{login}</span>
+            </p>
           </div>
           {ask && <AskForDetails key={customer.id} customerId={customer.id} ask={ask} />}
           <div className="flex flex-wrap gap-2 *:flex-auto">
