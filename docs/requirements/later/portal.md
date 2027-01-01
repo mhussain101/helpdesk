@@ -33,12 +33,45 @@ from and what it replaced: `docs/requirements/archive/`.
 - **What staff see**: the customer page gets one line, whether the customer has a login and since when. "Verify now" and
   "Resend verification" (§1f) are dropped: a customer can send themselves a new link. [§1k]
 - **A suspended customer** can still sign in and sees their old requests. Anything new they send is held and looks sent
-  to them, so nothing tells them they are blocked. [§1k]
-- **For 3c: an upload link** *(Owner; its screens, limits and wording are settled when 3c is planned, #168)*. An agent
-  sends the customer a link to a page for that one ticket, where they only choose files and press submit, without seeing
-  the ticket; afterwards they land on their requests in the portal. The link works for whoever has it, for 4 days, and
-  stops once the customer has submitted or an agent has replied on the ticket. Anything too big for email goes this way.
-  [§1l]
+  to them, so nothing tells them they are blocked: a held reply shows on the request's page and a held new request in My
+  requests, to them only. A held new request has no reference until it is let through. Staff see each in the Held list,
+  as "From a suspended customer". [§1k; owner, 1 Jan 2027, #168]
+- **An upload link**. An agent ticks "Include an upload link" in the reply box; that reply's email carries a button to a
+  page for that one ticket, where the customer only chooses files and presses submit, without seeing the ticket's
+  messages. Anything too big for email goes this way. [§1l; owner, 1 Jan 2027, #168]
+  - **Who can use it**: whoever has the link, with no sign-in, for 4 days, until files are sent through it or an agent
+    replies on the ticket again. A ticket has one working link at a time: a new one ends the earlier. [owner, 1 Jan 2027,
+    #168]
+  - **Limits**: 10 files, 50 MB each, of the types allowed everywhere (`files.md`). [owner, 1 Jan 2027, #168]
+  - **What the files become**: one message from the ticket's customer, whoever used the link, with the fixed words "Sent
+    3 files". It reopens the ticket and emails staff exactly as a customer's reply does. A suspended customer's upload is
+    held. [owner, 1 Jan 2027, #168]
+  - **Afterwards** a signed-in customer lands on My requests; anyone else sees "Files sent", with a button to sign in.
+    [owner, 1 Jan 2027, #168]
+- **Emails about a customer's login** (confirm your email, choose a new password, your login was locked, you already
+  have a login) come from the business, as the web form's confirm email does: its sender name, and its reply address or
+  built-in address. Never from ChatNow's own address. [owner, 1 Jan 2027, #168]
+- **Their limits**: at most 200 a day per workspace, a count of their own, apart from the 200 automatic emails
+  (`email.md`), so a flood of sign-ups can't stop receipts and a flood of form requests can't stop password resets. Past
+  it the pages look the same and nothing is sent. Per address the staff limits: 3 confirm emails in 24 hours, one reset
+  a minute. [owner, 1 Jan 2027, #168]
+- **A bot check on sign-up**: the web form's (`web-form-and-held.md`), on the sign-up page only. Sign-in and forgot
+  password keep their limits per IP address. [owner, 1 Jan 2027, #168]
+- **Signing up with an address that already has a login**: the page is the same, "Check your email", and the email says
+  they already have a login, with a link to sign in and one to choose a new password. It counts as one of that address's
+  3 emails in 24 hours. [owner, 1 Jan 2027, #168]
+- **When staff change the email address of a customer who has a login**, the login ends and they are signed out
+  everywhere: it was proven for the old address, and someone else may have that mailbox. They sign up again with the new
+  address and see all their requests. Staff are told before saving. [owner, 1 Jan 2027, #168]
+- **Files in the portal**: a signed-in customer attaches files to a reply or a new request with the staff limits, 10
+  files a message and 50 MB each, not the web form's. A file on a request opens only while they are signed in. [owner, 1
+  Jan 2027, #168]
+- **Changing the password in Profile** asks for the current password and the new one, and signs out their other devices.
+  No email is sent. [owner, 1 Jan 2027, #168]
+- **Also in 3c** (owner, 1 Jan 2027, #168; each one's details are settled in the design session): a list of their recent
+  sign-ins for customers; a phone number in Profile; adding CCs from the portal; search and filters on My requests; a
+  switch for the business to turn the portal or sign-up off; staff ending a customer's login, signing them out or
+  sending them a reset.
 - **Separate sign-in pages** for customers and for agents, as Zendesk has; the customer page links to the other with
   "Agent? Sign in here". The same email can be an agent's login and a customer's. [§1g]
 - **Customer logins**: the same password rule as agents, no two-factor, signed out after 30 days idle. [§1g]

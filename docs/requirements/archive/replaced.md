@@ -6,3 +6,4 @@ Rules replaced since 28 Dec 2026, newest last. Everything replaced before then i
 | --- | --- | --- | --- |
 | 28 Dec 2026 | `later/releases.md` | The operator dashboard's counts for each workspace didn't include emails | Emails sent, received and bounced per month were added (#249); the owner |
 | 28 Dec 2026 | `email-setup.md` | "Send test email" stays available at any time, with no limit; an address was another helpdesk's as soon as that one added it (spec #183) | Anyone can type any address: they could flood a stranger's mailbox, or block an address that isn't theirs. The owner, for #203 |
+| 1 Jan 2027 | `files.md` | A file link "from 3c leads to the request in the portal, behind sign-in" (§1l) | A reply and its file links also go to the CCs, who never see the request in the portal, so they couldn't open the files. Links keep opening the file directly. The owner, planning 3c (#168) |

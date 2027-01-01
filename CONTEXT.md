@@ -76,6 +76,10 @@ _Avoid_: Customer area, account, help centre (the articles, a different thing)
 A customer's email and password for one workspace's portal, kept in that workspace's database. The same email in two workspaces is two logins, and neither is a staff login.
 _Avoid_: Account, user, portal account
 
+**Upload link**:
+A link an agent sends with a public reply, to a page where whoever has it adds files to that one ticket without signing in and without seeing the ticket.
+_Avoid_: File request, file link (a link in an email that opens one file), attachment link
+
 **CC**:
 A person copied on a ticket: a customer, emailed every public reply, whose own reply joins the ticket. Never the ticket's customer, and never a staff member.
 _Avoid_: Collaborator, participant, follower (an internal watcher, Release 4)

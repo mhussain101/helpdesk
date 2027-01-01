@@ -45,8 +45,10 @@ from and what it replaced: `docs/requirements/archive/`.
 
 - **How a customer gets files**: real attachments up to 20 MB in total. Over that, the reply's files go as **links**,
   and the agent is told so but never stopped or asked to remove any. [§1l]
-- **A file link** works for anyone who has it, for 30 days. From 3c it leads to the request in the portal, behind
-  sign-in. No Dropbox or Google Drive: files stay in ChatNow's own store, in the workspace's data region. [§1l]
+- **A file link** works for anyone who has it, for 30 days, and opens the file directly, also once the portal exists: a
+  reply's CCs get the same links and never see the request in the portal (owner, 1 Jan 2027, #168). A customer with a
+  login also finds the file on the request in the portal, with no 30-day limit. No Dropbox or Google Drive: files stay
+  in ChatNow's own store, in the workspace's data region. [§1l]
 - **A file link stops working when its ticket is deleted**, and works again if the ticket is restored. [§1l]
 - **A file link opens the file directly.** Only a link that has stopped working shows a page. [§1l]
 
