@@ -190,20 +190,44 @@ export const decisionList = (decisions: Decision[]) =>
 /** The batch PR names at most this many things to look at. */
 const MOST_TO_LOOK_AT = 5;
 
-/** The points under "Look at" in a ticket PR's description, each on one line. None when it says "Nothing", or isn't there. */
-export function lookAtIn(body: string): string[] {
-  const text = body.replace(/\r\n/g, "\n").replace(/<!--[\s\S]*?(-->|$)/g, "");
-  const section = text.match(/^#{2,6} +Look at *\n([\s\S]*?)(?=^#{1,6} |$(?![\s\S]))/im)?.[1] ?? "";
-  return section
-    .split(/\n\s*\n|^(?=\s*(?:[-*]|\d+[.)]) )/m)
-    .map((point) => point.trim().replace(/^(?:[-*]|\d+[.)]) +(?:\[[ xX]\] +)?/, "").replace(/\s+/g, " "))
-    .filter((point) => point !== "" && !/^nothing(?:$|[.,:;(]| to | [–—-])/i.test(point));
+const POINT = /^ ?(?:[-*]|\d+[.)]) +/;
+/** The next section, or the lines that say who wrote the description. */
+const SECTION_ENDS = /^(?:#{1,6} |-{3,} *$|\*\*[^*]+\*\*:? *$|🤖|_Generated )/u;
+const NOTHING = /^[*_`]*(?:(?:none|n\/a)[*_`]*(?:$|[.,:;(])|nothing[*_`]*(?:$|[.,:;(]| (?:to|for|here|only|that)\b| [–—-]))/i;
+
+/**
+ * The points under "Look at" in a ticket PR's description, each on one line: a list item with all that is indented under it, or a
+ * paragraph. None when it says "Nothing", or isn't there.
+ */
+export function pointsToLookAt(body: string): string[] {
+  const lines = body.replace(/\r\n/g, "\n").replace(/<!--[\s\S]*?(-->|$)/g, "").split("\n");
+  const heading = lines.findIndex((line) => /^(?:#{1,6} +|\*\*)Look at:?(?:\*\*:?)? *$/i.test(line));
+  if (heading < 0) return [];
+  const points: { text: string; listed: boolean }[] = [];
+  let afterBlank = true;
+  for (const line of lines.slice(heading + 1)) {
+    if (SECTION_ENDS.test(line)) break;
+    if (line.trim() === "") {
+      afterBlank = true;
+      continue;
+    }
+    const listed = POINT.test(line);
+    const text = line.trim().replace(POINT, "").replace(/^\[[ xX]\] +/, "").replace(/\s+/g, " ");
+    const last = points.at(-1);
+    if (!last || listed || (afterBlank && !/^\s/.test(line))) {
+      // "On the preview:" before a list only introduces it.
+      if (listed && last && !last.listed && last.text.endsWith(":")) points.pop();
+      points.push({ text, listed });
+    } else last.text += (POINT.test(line.trim()) && !/[.,:;]$/.test(last.text) ? "; " : " ") + text;
+    afterBlank = false;
+  }
+  return points.map(({ text }) => text).filter((text) => !NOTHING.test(text));
 }
 
 /** What only a person can judge in a batch, high risk first. Null when no ticket names anything. */
 export function whatToLookAt(merged: Merged[]): string | null {
   const points = (["high", "low"] as const).flatMap((risk) =>
-    merged.filter((pr) => pr.risk === risk).flatMap((pr) => lookAtIn(pr.body).map((point) => `- ${point} ([PR ${pr.number}](${pr.url}), ${risk} risk)`)));
+    merged.filter((pr) => pr.risk === risk).flatMap((pr) => pointsToLookAt(pr.body).map((point) => `- ${point} ([PR ${pr.number}](${pr.url}), ${risk} risk)`)));
   if (points.length === 0) return null;
   const left = points.length - MOST_TO_LOOK_AT;
   const more = left > 0 ? `\n\n${left} more ${left === 1 ? "was" : "were"} left out: see "Look at" in the tickets' own PRs.` : "";

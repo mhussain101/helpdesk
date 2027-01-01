@@ -18,7 +18,7 @@ while that version was already live.
 - **A suite the batch automation starts says its result as a commit status too**, also called `checks`. GitHub counts no check from
   a run started by `workflow_dispatch`, and holds a PR's own run until a person approves it when the automation opened the PR. So
   two fixes that passed (29 Dec 2026) were refused. The status comes from the same job as the check, and says a failure too.
-- **The owner still merges the batch**, after testing its preview (ADR 0013). GitHub refuses the merge until `checks` passes.
+- **The owner still merges the batch**, after looking at what its PR lists (ADR 0013). GitHub refuses the merge until `checks` passes.
 - **Vercel waits too.** Its Deployment Checks hold each new version until `checks` passes on `main`. After a batch that takes about
   a minute, as the suite already passed on the same files ([ADR 0011](0011-ci-in-parallel.md)).
 - **A smoke test after each release** (`.github/workflows/production-smoke.yml`) waits for the new version, asks `/api/status`
@@ -51,6 +51,7 @@ Anyone can open an issue, comment, or open a PR from their own copy (a fork).
 | Batch | Merges, branches, PRs, issues, the review verdict, starting workflows | Nothing from a fork: its runs are skipped. It never runs a PR's own code. An unresolved comment, or a review asking for changes, holds up a low-risk merge |
 | PR changed | No secret, and its token can do nothing | Run it from a fork, once the owner approves that run. It only starts Batch, which GitHub no longer lets a PR start itself (`pull_request_target` is blocked on public repositories) |
 | Batch fix | `CLAUDE_CODE_OAUTH_TOKEN`. One job writes branches and PRs | Nothing: started by hand or by Batch |
+| Repeated mistakes | `CLAUDE_CODE_OAUTH_TOKEN`. One job writes issues | Nothing: started by hand or by Batch, and Claude is shown only what people with access and our own bots said |
 | Neon preview cleanup | `NEON_API_KEY` | Cause a run by closing a fork's PR. GitHub gives it no secret, so it fails |
 | Sync test sheet | `GOOGLE_SERVICE_ACCOUNT_JSON` | Nothing: only `main` |
 | Production smoke test | Issues | Nothing: only CI on a push to `main`, or by hand |

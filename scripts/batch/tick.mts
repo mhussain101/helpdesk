@@ -28,8 +28,10 @@ const CLOSED = "batch-closed";
 /** On a ticket's issue: still to be triaged or built, and then merged into the open batch. */
 const WAITING = ["needs-triage", "ready-for-agent"];
 const MERGED = "merged-into-batch";
+/** On the issue about a batch's repeated mistakes, with "ready-for-human". */
+const ADMIN = "admin";
 /** The workflow in which Claude looks for a mistake made in more than one of a batch's PRs. */
-const REPEATED = "repeated-mistakes.yml";
+const LOOK_FOR_REPEATED = "repeated-mistakes.yml";
 /** "2026-12-29-2", from "batch/2026-12-29-2". */
 const nameOf = (batch: Pull) => batch.head.slice("batch/".length);
 const mends = (pull: Pull) => pull.automatic && (pull.head.startsWith(FIX) || pull.head.startsWith(REVERT));
@@ -128,7 +130,7 @@ async function askWhatRepeated({ github, log }: Context, last: Pull): Promise<vo
   const key = "repeated";
   if (await hasSaid(github, last, key)) return;
   // GitHub may have started it though it said that it didn't.
-  if (!(await github.isRunning(REPEATED, last.head))) await github.dispatch(REPEATED, { batch: last.head });
+  if (!(await github.isRunning(LOOK_FOR_REPEATED, last.head))) await github.dispatch(LOOK_FOR_REPEATED, { batch: last.head });
   await github.comment(last.number, `Claude now looks for mistakes made more than once in this batch. If there are any, it files one issue for you.\n\n${mark(key)}`);
   log(`Asked what went wrong more than once in ${last.title}.`);
 }
@@ -142,7 +144,7 @@ export async function fileRepeated({ github, log }: Context, batchBranch: string
   if (!repeated) throw new Error("Claude gave no clear answer, so nothing is filed.");
   if (repeated.length === 0) return log(`Nothing went wrong more than once in ${batch.title}.`);
   const key = mark(`repeated ${batch.head}`);
-  if ((await github.filedWith("admin")).some((body) => body.includes(key))) return log(`The issue for ${batch.title} is there already.`);
+  if ((await github.filedWith(ADMIN)).some((body) => body.includes(key))) return log(`The issue for ${batch.title} is there already.`);
 
   const oneLine = (text: string) => text.trim().replace(/\s+/g, " ");
   const mistakes = repeated.map(({ mistake, prs, check }) => {
@@ -152,7 +154,7 @@ export async function fileRepeated({ github, log }: Context, batchBranch: string
   const number = await github.createIssue({
     title: `What went wrong more than once in ${batch.title.toLowerCase()}`,
     body: `Claude read the reviews of the PRs in [${batch.title}](${batch.url}). For each mistake, decide whether to add the check.\n\n${mistakes.join("\n\n")}\n\n${key}`,
-    labels: ["admin", "ready-for-human"],
+    labels: [ADMIN, "ready-for-human"],
   });
   log(`Filed issue ${number}: ${repeated.length} went wrong more than once in ${batch.title}.`);
 }
