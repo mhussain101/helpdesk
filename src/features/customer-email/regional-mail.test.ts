@@ -121,7 +121,7 @@ describe.each([
     const inWorkspace = await openStaffWorkspace({ ...person, workspace: found });
     expect(await emailSettings(inWorkspace)).toMatchObject({ address });
 
-    await sendSubdomainChanged({ db, regionDbs, mailer: mail.mailer }, { workspaceId: `w-${slug}`, workspaceName: name, region, from: "old", to: slug, by: "Priya Shah" });
+    await sendSubdomainChanged({ db, chatNow: testChatNowMail(regionDbs, { through: mail.mailer }).chatNow }, { workspaceId: `w-${slug}`, workspaceName: name, region, from: "old", to: slug, by: "Priya Shah" });
     expect(mail.mails).toMatchObject([{ region, text: expect.stringContaining(`Your helpdesk's email address is now ${address}.`) }]);
   });
 

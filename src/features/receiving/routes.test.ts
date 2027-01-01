@@ -344,7 +344,7 @@ describe("the test page", () => {
       vi.stubEnv("BETTER_AUTH_SECRET", "a-secret-for-this-test");
       await addSupportAddress({ main, regionDbs }, priyas(), "support@acme.com");
       const [{ id }] = (await supportAddresses(priyas()))!;
-      await sendForwardingTest({ regionDbs, mailer: { send: async () => ({ id: null }) } }, priyas(), id);
+      await sendForwardingTest({ regionDbs, chatNow: testChatNowMail(regionDbs, { through: { send: async () => ({ id: null }) } }).chatNow }, priyas(), id);
     });
 
     it("does what the business's email provider does: the test passes, and is no ticket", async () => {
