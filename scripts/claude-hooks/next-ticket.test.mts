@@ -55,16 +55,14 @@ function pulls(...list: Pr[]) {
   }
 }
 
+/** Runs a script in the stand-in repository, with the stand-in `gh`. */
+const node = (args: string[], env: Record<string, string> = {}, input = "") => spawnSync("node", args, {
+  cwd: path.join(dir, "repo"), input, env: { ...process.env, PATH: `${path.join(dir, "bin")}:${process.env.PATH}`, ...env }, encoding: "utf8",
+});
+
 type Output = { systemMessage?: string; decision?: string; reason?: string; hookSpecificOutput?: { hookEventName: string; additionalContext: string } };
 function hook(input: Record<string, unknown>, env: Record<string, string> = {}): Output {
-  const run = spawnSync("node", [script], {
-    cwd: path.join(dir, "repo"),
-    input: JSON.stringify({ session_id: "s1", ...input }),
-    env: {
-      ...process.env, GITHUB_ACTIONS: "", CLAUDE_CODE_REMOTE: "", TMPDIR: dir, PATH: `${path.join(dir, "bin")}:${process.env.PATH}`, ...env,
-    },
-    encoding: "utf8",
-  });
+  const run = node([script], { GITHUB_ACTIONS: "", CLAUDE_CODE_REMOTE: "", TMPDIR: dir, ...env }, JSON.stringify({ session_id: "s1", ...input }));
   expect(run.stderr).toBe("");
   expect(run.status).toBe(0);
   return run.stdout ? (JSON.parse(run.stdout) as Output) : {};
@@ -84,7 +82,7 @@ if [ "$1" = project ]; then
   if [ -f "${dir}/no-board" ]; then cat "${dir}/no-board" >&2; exit 1; fi
   echo '{"id":"ITEM"}'; exit 0
 fi
-case "$2" in */assignees)
+case "$4" in */assignees)
   if [ -f "${dir}/no-assigning" ]; then cat "${dir}/no-assigning" >&2; exit 1; fi
   echo '{}'; exit 0;;
 esac
@@ -218,7 +216,7 @@ describe("the ticket, when /implement runs", () => {
   it.each([["", "5"], [", also with `anyway`", "5 anyway"]])("is assigned to the owner and moves to In progress%s", (_, args) => {
     ticket({ number: 5 });
     expect(implement(args)).toEqual({});
-    expect(assignCalls()).toEqual(["api /repos/owner/app/issues/5/assignees -f assignees[]=owner"]);
+    expect(assignCalls()).toEqual(["api -X POST /repos/owner/app/issues/5/assignees -f assignees[]=owner"]);
     const [add, edit, ...more] = boardCalls();
     expect(more).toEqual([]);
     expect(add).toBe("project item-add 1 --owner @me --url https://github.com/owner/app/issues/5 --format json");
@@ -230,7 +228,11 @@ describe("the ticket, when /implement runs", () => {
     writeFileSync(path.join(dir, "no-board"), "unknown owner type\n");
     ticket({ number: 5 });
     expect(implement(args, {}, cloud)).toEqual({});
-    expect(assignCalls()).toHaveLength(1);
+    // Only a new assignment starts the workflow that moves the card, and the owner may have the ticket already.
+    expect(assignCalls()).toEqual([
+      "api -X DELETE /repos/owner/app/issues/5/assignees -f assignees[]=owner",
+      "api -X POST /repos/owner/app/issues/5/assignees -f assignees[]=owner",
+    ]);
     expect(boardCalls()).toEqual([]);
   });
 
@@ -264,9 +266,7 @@ describe("the ticket, when /implement runs", () => {
 });
 
 describe("move-ticket.mts, which the workflow \"Ticket in progress\" runs", () => {
-  const move = () => spawnSync("node", [path.join(import.meta.dirname, "move-ticket.mts"), "5"], {
-    cwd: path.join(dir, "repo"), env: { ...process.env, PATH: `${path.join(dir, "bin")}:${process.env.PATH}` }, encoding: "utf8",
-  });
+  const move = () => node([path.join(import.meta.dirname, "move-ticket.mts"), "5"]);
 
   it("moves the card", () => {
     expect(move().status).toBe(0);

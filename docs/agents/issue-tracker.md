@@ -69,8 +69,8 @@ gh project item-edit --project-id <project-id> --id "$item" --field-id <field-id
 `/implement #<n>` assigns its ticket to the owner and moves it to In progress by itself (`scripts/claude-hooks/next-ticket.mts`). When you
 start a ticket any other way, or the command says it couldn't, do both. The assignee is always the owner, never Claude, whose part shows as
 the commits' author or co-author. A cloud session can only assign: the Action "Ticket in progress" then moves the card, as it does for any
-open issue the owner is newly assigned to. So never assign one that isn't being started. If a ticket was assigned to the owner already, nothing
-moves its card from a cloud session: tell the owner. The board moves an issue to In review when a PR is linked to it,
+open issue the owner is newly assigned to. So never assign one that isn't being started. Only a new assignment does this: when the ticket is
+the owner's already, unassign them first, as the command does. The board moves an issue to In review when a PR is linked to it,
 and to Done when it closes.
 
 On the board, a blocker is built once it closes or is labelled `merged-into-batch`: its code is going to `main`. Whoever is

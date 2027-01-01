@@ -83,7 +83,11 @@ async function markStarted(number: number): Promise<string> {
   const SECONDS = 7;
   const assign = async () => {
     const repo = repoName();
-    await runGh(["api", `/repos/${repo}/issues/${number}/assignees`, "-f", `assignees[]=${repo.split("/")[0]}`]);
+    const change = (method: string) =>
+      runGh(["api", "-X", method, `/repos/${repo}/issues/${number}/assignees`, "-f", `assignees[]=${repo.split("/")[0]}`]);
+    // Only a new assignment starts the workflow below, and the owner may have the ticket already.
+    if (inCloud) await change("DELETE");
+    await change("POST");
   };
   const [assigned, moved] = await Promise.all([
     inTime(assign, SECONDS),
@@ -123,8 +127,8 @@ async function implement({ hook_event_name: event, session_id, command_args = ""
   };
   if (/\banyway\b/i.test(rest)) {
     start();
-    const undone = await markStarted(number);
-    if (undone) tell(event, undone, "Tell the owner this first:");
+    const problems = await markStarted(number);
+    if (problems) tell(event, problems, "Tell the owner this first:");
     answer();
   }
 
@@ -138,16 +142,16 @@ async function implement({ hook_event_name: event, session_id, command_args = ""
     const lines = [`Whether #${number} can start now wasn't checked: ${read.problem}`];
     if (!read.problem.includes("HTTP 404")) {
       start();
-      const undone = await markStarted(number);
-      if (undone) lines.push(undone);
+      const problems = await markStarted(number);
+      if (problems) lines.push(problems);
     }
     tell(event, lines.join("\n"), "Tell the owner this first:");
   }
   const { refusal, warning } = gate(read.value.seen, read.value.ticket, startedIn(note));
   if (refusal) answer({ decision: "block", reason: refusal });
   start();
-  const undone = await markStarted(number);
-  const lines = [warning, undone].filter(Boolean).join("\n");
+  const problems = await markStarted(number);
+  const lines = [warning, problems].filter(Boolean).join("\n");
   const compare = warning ? ", and before you build, compare the ticket with the open PRs (docs/workflow.md, \"Build\")" : "";
   if (lines) tell(event, lines, `Tell the owner this first${compare}:`);
   answer();
