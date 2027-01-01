@@ -337,6 +337,8 @@ region database); what a customer's login does when their email is changed.
 - **The `secrets` (plural) override** was read in the code, not run.
 - **Memory and start-up cost** of two setups per open workspace was not measured.
 - **The size of "own small login code"** is an estimate.
-- In passing, not checked further: `src/features/auth/password-reset.ts:72` says a reset uses the link up and signs
-  out every session "in one transaction". Better Auth does that only when the adapter's `transaction` option is on
-  (`init-options.d.mts:783-789`), and `src/lib/auth.ts:125` doesn't set it.
+- In passing: `src/features/auth/password-reset.ts` said a reset uses the link up and signs out every session "in one
+  transaction". Better Auth does that only when the adapter's `transaction` option is on
+  (`init-options.d.mts:783-789`), and `src/lib/auth.ts` doesn't set it. **Settled in #453:** Better Auth signs the sessions
+  out before it changes the password (`better-auth/dist/utils/password.mjs:31-46`), so a sign-out that fails leaves the old
+  password working. A test holds it to that order.
