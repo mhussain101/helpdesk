@@ -1,6 +1,6 @@
 // How risky a ticket PR is, from the files it changes (docs/adr/0013-risk-levels-and-batches-that-run-themselves.md).
 // High: a mistake is hard to undo or shows data to the wrong person, so the owner tests it on its own preview and merges it.
-// Low: it can merge into the batch by itself, and the owner first sees it on the batch's preview.
+// Low: it can merge into the batch by itself, and the owner first sees it on the live site, as a batch has no preview.
 // .github/workflows/batch.yml runs the batch branch's copy of this file, so a PR can't loosen its own rules.
 // What the files can't show, such as setup that isn't finished, is raised by hand with the label.
 
