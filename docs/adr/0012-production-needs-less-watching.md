@@ -55,6 +55,7 @@ Anyone can open an issue, comment, or open a PR from their own copy (a fork).
 | Neon preview cleanup | `NEON_API_KEY` | Cause a run by closing a fork's PR. GitHub gives it no secret, so it fails |
 | Sync test sheet | `GOOGLE_SERVICE_ACCOUNT_JSON` | Nothing: only `main` |
 | Production smoke test | Issues | Nothing: only CI on a push to `main`, or by hand |
+| Ticket in progress | `BOARD_TOKEN`, which can change all of the owner's project boards, but no code, issue or PR | Nothing: only the owner starts it, and it reads only the issue's number |
 | Link issue relationships, Close finished parent issues | Issues | Nothing: only the owner and Claude. Before, a stranger's issue could attach itself to a spec and keep it open |
 
 - **Approval for forks**: GitHub asks the owner before it runs anything on a PR from any outside contributor (Settings → Actions →
