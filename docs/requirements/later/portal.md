@@ -14,6 +14,15 @@ from and what it replaced: `docs/requirements/archive/`.
   address": they sign up again. Every receipt and reply email carries a "View your request" link, which leads to sign-in
   or sign-up with the email filled in. Forgot password as for staff (60-minute link). Unfinished sign-ups are deleted
   after 7 days. Nothing ever reveals whether an email has a login. [§1k; owner, 1 Jan 2027, #168]
+- **An unfinished sign-up** stands alone, as a staff one does: two for one address each keep their own password and
+  link, and the first one confirmed ends the others. Signing in with its email and password leads to "Check your email",
+  in any browser, as for staff (`sign-in.md`, "Signing in"): wrong passwords there count for the IP address only, and it
+  has no lockout, no lock email and no password reset ("Forgot password" answers as always and sends nothing). [owner, 1
+  Jan 2027, #458]
+- **After signing in**, and after opening the sign-up link in the browser that signed up, a customer is on the
+  business's page (the subdomain's page, which the help centre joins in Release 8), with their menu at the top right in
+  place of "Sign in". "My requests" is in that menu. Someone who came from "View your request" gets that request.
+  [owner, 1 Jan 2027, #458]
 - **Sign-in protection** is the staff rule (§1a): 5 wrong passwords lock the login for 15 minutes, with an email at each
   lock; 20 failed sign-ins per IP per 15 minutes, counted for each workspace by itself (ADR 0007, ADR 0015), where
   staff's are counted per region. [§1k; owner, 1 Jan 2027, #168]
@@ -55,9 +64,8 @@ from and what it replaced: `docs/requirements/archive/`.
 - **What staff see**: the customer page gets one line, whether the customer has a login and since when. "Verify now" and
   "Resend verification" (§1f) are dropped: a customer can send themselves a new link. [§1k]
 - **What staff can do about a customer's login**, on the customer's page under that line, when there is one:
-  - "Send password reset", for any agent: the usual reset email, at most one a minute. *Not yet decided by the owner
-    (decision 145, to confirm in the login spec): it counts with the other emails about customers' logins, not with the
-    100 a day that agents cause.*
+  - "Send password reset", for any agent: the usual reset email, at most one a minute. It counts with the other emails
+    about customers' logins, not with the 100 a day that agents cause. [owner, 1 Jan 2027, #458]
   - "Sign out everywhere", for whoever may suspend customers (the owner; admins from Release 4): ends their sessions;
     the login stays.
   - "End login", for the same people, after a confirm dialog: the login, its sessions and its list of sign-ins are
@@ -86,15 +94,21 @@ from and what it replaced: `docs/requirements/archive/`.
   built-in address. Never from ChatNow's own address. [owner, 1 Jan 2027, #168]
 - **Their limits**: at most 200 a day per workspace, a count of their own, apart from the 200 automatic emails
   (`email.md`), so a flood of sign-ups can't stop receipts and a flood of form requests can't stop password resets. Past
-  it the pages look the same and nothing is sent. Per address the staff limits: 3 confirm emails in 24 hours, after
-  which "Check your email" says so as the staff page does ("Wording", below), for any address alike; and one reset a
-  minute. [owner, 1 Jan 2027, #168]
+  it the pages look the same and nothing is sent. Per address the staff limits: 3 emails from the sign-up page in 24
+  hours (confirm emails, and "You already have a login", below), after which "Check your email" says so as the staff
+  page does ("Wording", below), for any address alike; and one reset a minute. [owner, 1 Jan 2027, #168, #458]
+- **"Send the email again" per IP address**: the staff page's limit (`sign-in.md`, "Verifying the email, and the holding
+  page"), 5 presses an hour that would send an email, counted for each workspace by itself, then "That's too many tries
+  for now. Try again in an hour." [owner, 1 Jan 2027, #458]
+- **A suspended customer is never emailed about their login** either: the 3b rule has no exception
+  (`web-form-and-held.md`, "Suspending"). The pages look the same to them and nothing is sent. One who has a login still
+  signs in with the password they have. [owner, 1 Jan 2027, #458] Nor is the sample customer, whose address gets no mail
+  of any kind (`tickets.md`).
 - **A bot check on sign-up**: the web form's (`web-form-and-held.md`), on the sign-up page only. Sign-in and forgot
   password keep their limits per IP address. [owner, 1 Jan 2027, #168]
 - **Signing up with an address that already has a login**: the page is the same, "Check your email", and the email says
-  they already have a login, with a link to sign in and one to choose a new password. [owner, 1 Jan 2027, #168] *Not yet
-  decided by the owner (decision 145, to confirm in the login spec): it counts as one of that address's 3 emails in 24
-  hours.*
+  they already have a login, with a link to sign in and one to choose a new password. It counts as one of that address's
+  3 emails in 24 hours. [owner, 1 Jan 2027, #168, #458]
 - **When staff change the email address of a customer who has a login**, the login ends and they are signed out
   everywhere: it was proven for the old address, and someone else may have that mailbox. They sign up again with the new
   address and see all their requests. Staff are told before saving. [owner, 1 Jan 2027, #168]
@@ -142,10 +156,12 @@ Support" stands for the business's sender name and "Acme" for its workspace name
   24 hours."; the button "Send the email again", there one minute after each email; "Back to sign in". After pressing:
   "We sent a new link. Earlier links no longer work." Past 3 emails in 24 hours the page says so as the staff page does:
   "We've sent 3 emails to this address in the last 24 hours, which is the most we send. Look for the newest one in your
-  spam or junk folder."
-- **The sign-up link**: in the browser that signed up, they are signed in and on My requests, or on the request they
-  came for. In another browser: the sign-in page with "Email address verified" and the email filled in. Too old or
-  replaced: the page "This link no longer works", "Sign up again to get a new link." and the button "Sign up".
+  spam or junk folder." Past 5 presses an hour from one IP address: "That's too many tries for now. Try again in an
+  hour."
+- **The sign-up link**: in the browser that signed up, they are signed in and on the business's page, or on the request
+  they came for. In another browser, or opened again after it made the login: the sign-in page with "Email address
+  verified" and the email filled in (#458, decision 152). Too old or replaced: the page "This link no longer works",
+  "Sign up again to get a new link." and the button "Sign up".
 - **Forgot password**: "Enter your email and we'll send you a link to choose a new password."; "Email"; the button "Send
   link"; "Back to sign in". Afterwards, whoever the email belongs to: "If a login exists for that email, we've sent a
   link. The link works for 60 minutes."

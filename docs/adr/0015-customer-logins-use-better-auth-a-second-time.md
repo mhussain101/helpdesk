@@ -10,7 +10,7 @@ It was tried first, on the installed version (1.7.31): [`docs/research/better-au
 
 ## The decision
 
-- **Two setups, one database.** The customer setup has its own login, session, password and link tables beside the staff ones, and its own cookie name, address for its routes, and secret. A staff session is never a customer session, nor the other way.
+- **Two setups, one database.** The customer setup has its own login, session, password and link tables beside the staff ones, and its own cookie name and secret. *Amended 1 Jan 2027 (#458), the owner: it was also to have an address of its own for the library's routes. It has none: customers sign in only through the app's own pages, so nothing of the library can be reached from outside. The first login ticket confirms that this works.* A staff session is never a customer session, nor the other way.
 - **Better Auth does** the password hash and its check, sessions and their cookie, the 30-day idle sign-out, reset links and changing a password.
 - **Our own code does**, as it does for staff: sign-up and its 24-hour link, writing the login when the link is opened, lockout after 5 wrong passwords, the limits per IP address and per address, the list of recent sign-ins, and never revealing whether an email has a login. Each is written for customers and tested there; none is shared by pointing the staff code at other tables without a test of its own.
 - **A login belongs to one customer record**, in the same database, and can't exist without it.
