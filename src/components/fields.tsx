@@ -131,7 +131,7 @@ export function FieldLayout({
       <div {...listen} className="flex flex-col">
         <label htmlFor={id} className="group flex min-h-11 cursor-pointer items-center gap-3 self-start has-disabled:cursor-default">
           {children}
-          <span className="text-[15px] text-ink group-has-disabled:text-muted">
+          <span className="min-w-0 text-[15px] text-ink [overflow-wrap:anywhere] group-has-disabled:text-muted">
             <span id={`${id}-label`}>{label}</span> {beside}
           </span>
         </label>
