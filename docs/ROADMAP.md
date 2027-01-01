@@ -154,7 +154,7 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 
 - [ ] Customer logins: sign up, sign in, forgot password, with separate customer and agent sign-in pages (baseline §1g, §1k, ADR-0007, ADR-0015). *Spec: issue #458.*
 - [ ] The portal: My requests with search, a request and replying, new request, mark one as solved, CCs, files, and a profile with a phone number, a personal time zone, the password and recent sign-ins (WEB-03, WEB-05, baseline §1g, §1i, §1k). *Spec: not written yet.*
-- [ ] An upload link an agent sends, for a customer to add files to a ticket: one page, no view of the ticket, works for 4 days and until the customer submits or an agent replies (baseline §1l "Design session for 3b's screens"); the Settings page "Customer portal"; and what staff can do about a customer's login. *Spec: not written yet.*
+- [ ] An upload link an agent sends, for a customer to add files to a ticket: one page, no view of the ticket, works for 4 days and until the customer submits or an agent replies (baseline §1l "Design session for 3b's screens"); the Settings page "Customer portal"; and what staff can do about a customer's login. *Spec: issue #498.*
 
 ## Release 4: A team (≈ week 5)
 - [ ] Invite agents (7-day link), roles (owner, admin, agent), deactivate (IAM-07)

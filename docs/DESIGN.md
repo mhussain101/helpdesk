@@ -940,8 +940,9 @@ customer page as in 3a, drawn at 390 px first.
 ### What staff see in 3c
 
 - **The customer's page** has "Login" as a value that can't be edited, under Phone. With a login, three 36 px
-  outline buttons sit under it, wrapping: Send password reset, Sign out everywhere, End login. What happened shows
-  as a `success` message box above the details form; an error is a field error under the buttons.
+  outline buttons sit under it, wrapping: Send password reset, Sign out everywhere, End login. Send password reset
+  is left out for a suspended customer and while the portal is off (#498). What happened shows as a `success`
+  message box above the details form; an error is a field error under the buttons.
 - **End login** opens the 3a dialog without a password field, as "Remove acme.com?" is in 3b: the title, the
   sentence, then **End login** and Cancel.
 - **The line under Email** for a customer who has a login is a plain-information message box, shown once the address
