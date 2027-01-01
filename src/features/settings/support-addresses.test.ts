@@ -50,7 +50,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   for (const db of [acmeDb, boltDb]) {
-    await db.execute(sql`truncate support_address, forwarding_test, ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
+    await db.execute(sql`truncate support_address, forwarding_test, ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
   }
   for (const region of ["eu", "uk"]) await (await regionDbs(region)).delete(provenSupportAddress);
   mails = [];

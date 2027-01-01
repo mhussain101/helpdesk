@@ -3,8 +3,13 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { Mailer } from "@/lib/mailer";
 import { signUpOwner } from "@/features/auth/sign-up";
+import { createCustomerAuth } from "@/features/customer-logins/auth";
+import { emailSignUpLink, openSignUpLink, signIn as signInCustomer, signUp as signUpCustomer } from "@/features/customer-logins/customer-logins";
+import { fixedLeakedPasswords } from "@/lib/leaked-passwords";
+import { testBrowser } from "@/test/browser";
+import { testSender } from "@/test/customer-emails";
 import { testDatabases } from "@/test/databases";
-import { verifiedOwner } from "@/test/workspaces";
+import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
 import { GET, POST } from "./route";
 
 let request: Request;
@@ -14,11 +19,12 @@ vi.mock("next/headers", () => ({ headers: async () => request.headers, cookies: 
 
 const mailer: Mailer = { send: async () => ({ id: "sent" }) };
 const email = "priya@example.com";
+let acme: VerifiedOwner;
 
 beforeEach(async () => {
   const dbs = await testDatabases();
   await dbs.asTheApps();
-  await verifiedOwner({ ...dbs, mailer }, { email, workspaceAddress: "acme", password: "acme-password-1" });
+  acme = await verifiedOwner({ ...dbs, mailer }, { email, workspaceAddress: "acme", password: "acme-password-1" });
   await verifiedOwner({ ...dbs, mailer }, { email, workspaceAddress: "beta", password: "beta-password-1" });
   await signUpOwner(
     { ...dbs, mailer },
@@ -52,4 +58,27 @@ it("signs in only that workspace's staff, and a session of one is nobody at anot
   const cookie = signedIn.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
   expect(await (await call("acme.localhost:3000", "/get-session", { cookie })).json()).toMatchObject({ user: { email } });
   expect(await (await call("beta.localhost:3000", "/get-session", { cookie })).json()).toBeNull();
+});
+
+// The customers' logins have no address of their own (#479, ADR 0015), and this one, the only one of Better Auth's, knows nothing of them.
+it("does nothing for a customer: not with their password, nor with their session", async () => {
+  const [auth, by] = [createCustomerAuth(acme.db, { nextjs: false }), testSender(acme.db)];
+  const tom = { email: "tom@example.com", password: "toms-password-1" };
+  const made = await signUpCustomer(
+    { db: acme.db, leakedPasswords: fixedLeakedPasswords([]), botCheck: async () => "passed", ip: null },
+    { firstName: "Tom", surname: "Baker", ...tom, botCheck: "ticked" },
+  );
+  if (!made.ok) throw new Error("Refused");
+  await emailSignUpLink(by, made.signUpId);
+  await openSignUpLink({ db: acme.db, auth }, { token: new URL(by.mails[0].text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")! });
+  const browser = testBrowser();
+  expect(await signInCustomer({ auth: browser.at(auth) }, tom)).toEqual({ ok: true });
+
+  const host = "acme.localhost:3000";
+  expect((await signIn(host, tom.email, tom.password)).status).toBe(401);
+  const cookie = browser.headers().get("cookie")!;
+  expect(cookie).toContain("portal.session_token=");
+  expect(await (await call(host, "/get-session", { cookie })).json()).toBeNull();
+  // Nor with its value under the name of the staff cookie: each setup signs its own with its own secret.
+  expect(await (await call(host, "/get-session", { cookie: cookie.replace("portal.", "better-auth.") })).json()).toBeNull();
 });

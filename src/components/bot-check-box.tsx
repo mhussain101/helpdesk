@@ -1,10 +1,10 @@
 "use client";
-// The bot check's box above "Send request" (#145, docs/DESIGN.md "What customers see"): Cloudflare Turnstile's on the
+// The bot check's box above "Send request" (#145, docs/DESIGN.md "What customers see") and a customer's "Sign up" (#479): Cloudflare Turnstile's on the
 // live site, else a stand-in tick box. Either gives the form its token in the field botCheck. Cloudflare's script is
-// loaded only here, so only on the form's page.
+// loaded only here, so only on those pages.
 import { useEffect, useRef, useState } from "react";
-import { FieldError } from "@/components/fields";
 import { BOX_UNREACHABLE, STAND_IN_PASS, type BotCheckKind } from "@/features/web-form/bot-check";
+import { FieldError } from "./fields";
 
 type Turnstile = {
   render(

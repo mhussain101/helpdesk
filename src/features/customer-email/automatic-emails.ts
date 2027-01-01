@@ -1,5 +1,5 @@
-// The emails whose words are ours: a ticket's receipt, a web form request's confirm email (#144), and "Ask for details" (#202).
-// Each is marked as one that goes by itself, also the last, which a staff member asks for: no machine should answer it.
+// The emails whose words are ours: a ticket's receipt, a web form request's confirm email (#144), "Ask for details" (#202), and those
+// about a customer's login (#479). Each is marked as one that goes by itself, also "Ask for details", which a staff member asks for: no machine should answer it.
 import { and, asc, eq, isNotNull } from "drizzle-orm";
 import { heldMessage, message, outgoingEmail, ticket } from "@/db/workspace-schema";
 import { oneLine } from "@/lib/email-body";
@@ -80,6 +80,25 @@ export async function writeDetails(by: Sender, email: ToSend, { link, asksName }
           : `So that ${from.name} can reach you if an email doesn't, please add your phone number:`,
         { button: "Add my details", link },
         "The link works for 7 days. If you'd rather not, ignore this email.",
+      ],
+    });
+  };
+}
+
+/** The email that confirms the address of a customer's sign-up (#479). link: the one that makes their login. */
+export async function writeLoginConfirm(by: Sender, email: ToSend, { link }: { link: string }): Written {
+  const [about] = await by.db.select({ to: outgoingEmail.to, mailMessageId: outgoingEmail.mailMessageId }).from(outgoingEmail).where(stillToSend(email));
+  if (!about) return null;
+  return async () => {
+    const from = await fromOf(by);
+    return mailFrom(from, {
+      ...about,
+      automatic: "auto-generated",
+      subject: `Confirm your email address for ${from.name}`,
+      parts: [
+        `You asked for a login to see your requests to ${from.name} and reply to them. Before we open it, we need to know that this email address is yours.`,
+        { button: "Confirm my email address", link },
+        "The link works for 24 hours. If you didn't ask for a login, you can ignore this email: nothing will be opened in your name.",
       ],
     });
   };

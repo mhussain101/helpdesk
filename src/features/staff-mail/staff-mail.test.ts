@@ -55,7 +55,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   vi.stubEnv("BETTER_AUTH_URL", "https://chatnow.help");
   vi.stubEnv("VERCEL_ENV", "production");
-  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
+  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
   by = testSender(acme);
   await switchOn("u-priya", "u-sam", "u-aisha");
 });

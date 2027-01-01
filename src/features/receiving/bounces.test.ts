@@ -33,7 +33,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   by = testSender(acme);
-  await acme.execute(sql`truncate email_count, ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
+  await acme.execute(sql`truncate email_count, ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
 });
 
 /** Ticket #1, with Sam copied in, left Pending by Priya's reply to both, which the mail service took as "service-1". */

@@ -4,6 +4,7 @@
 // message at the top of the card in view (#145).
 import { unstable_rethrow } from "next/navigation";
 import { useActionState, useEffect, useRef, useState } from "react";
+import { BotCheckBox } from "@/components/bot-check-box";
 import { Field, TextAreaField } from "@/components/fields";
 import { FilesField } from "@/components/files-field";
 import { Form } from "@/components/form";
@@ -13,7 +14,6 @@ import { postFiles } from "@/features/files/post-file";
 import { sendRequestAction, type RequestState } from "@/features/web-form/actions";
 import type { BotCheckKind } from "@/features/web-form/bot-check";
 import type { RequestInput } from "@/features/web-form/requests";
-import { BotCheckBox } from "./bot-check-box";
 import { markSending, readDraft, saveDraft } from "./contact-draft";
 
 const blank: RequestInput = { firstName: "", surname: "", email: "", subject: "", message: "" };

@@ -1,10 +1,9 @@
 import { betterAuth } from "better-auth";
-import { APIError, createAuthEndpoint, createAuthMiddleware, getIP, isAPIError } from "better-auth/api";
-import { setSessionCookie } from "better-auth/cookies";
+import { APIError, createAuthEndpoint, createAuthMiddleware, isAPIError } from "better-auth/api";
 import * as z from "zod";
+import { appUrl, openSessionPlugin, requestIp, trustedOrigins } from "@/lib/auth-parts";
 import { createMailer, type Mailer } from "@/lib/mailer";
 import { appSecret } from "@/lib/secret";
-import { deployment } from "@/features/tenancy/site";
 import { workspaceLink } from "@/features/tenancy/links";
 import { createLeakedPasswords, fixedLeakedPasswords, LOCAL_LEAKED_PASSWORDS, type LeakedPasswords } from "@/lib/leaked-passwords";
 import { IDLE_SIGN_OUT_SECONDS } from "@/features/auth/session-cookie";
@@ -20,40 +19,9 @@ import * as workspaceSchema from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import type { OpenWorkspace } from "@/features/workspaces/workspaces";
 
-/** Where the app is served: its root site (chatnow.help). Vercel gives each deployment its own address. */
-function appUrl(): string {
-  return deployment().rootUrl;
-}
-
-function trustedOrigins(): string[] {
-  const hosts = [
-    process.env.VERCEL_URL,
-    process.env.VERCEL_BRANCH_URL,
-    process.env.VERCEL_PROJECT_PRODUCTION_URL,
-  ].filter((h): h is string => Boolean(h));
-  // Each workspace's subdomain too (#78).
-  const root = new URL(appUrl());
-  return [appUrl(), `${root.protocol}//*.${root.host}`, ...hosts.map((h) => `https://${h}`)];
-}
-
 export const RESET_LINK_SECONDS = 60 * 60;
 
 const SESSION_REFRESH_SECONDS = 5 * 60;
-
-// A server-only endpoint has no web address: only server code (auth.api.openSession) can call it.
-// It opens a session for a staff member whose email link was just verified in the browser that signed up.
-const openSessionPlugin = {
-  id: "open-session",
-  endpoints: {
-    openSession: createAuthEndpoint.serverOnly({ method: "POST", body: z.object({ userId: z.string() }) }, async (ctx) => {
-      const found = await ctx.context.internalAdapter.findUserById(ctx.body.userId);
-      if (!found || !found.emailVerified) return ctx.json({ ok: false });
-      const session = await ctx.context.internalAdapter.createSession(found.id);
-      await setSessionCookie(ctx, { session, user: found });
-      return ctx.json({ ok: true });
-    }),
-  },
-};
 
 // Whether a new password is in a data breach (#9). Server-only, like openSession: password reset asks it.
 function leakedPasswordPlugin(leakedPasswords: LeakedPasswords) {
@@ -74,14 +42,6 @@ function lockedError() {
 
 function tooManyTriesError() {
   return new APIError("TOO_MANY_REQUESTS", { message: "That's too many tries for now", code: TOO_MANY_TRIES_CODE });
-}
-
-/**
- * The client's IP address, as Better Auth reads it (x-forwarded-for, which Vercel sets itself). Null if unknown:
- * then the per-IP limits don't apply.
- */
-export function requestIp(headers: Headers): string | null {
-  return getIP(headers, {});
 }
 
 /** Where a request came from, for the sign-in audit rows (#43). Server actions pass Next's request headers; tests may pass none. */

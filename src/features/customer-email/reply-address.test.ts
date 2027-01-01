@@ -41,7 +41,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await db.execute(sql`truncate own_domain, support_address, forwarding_test, email_count, ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message`);
+  await db.execute(sql`truncate own_domain, support_address, forwarding_test, email_count, ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
   for (const region of ["eu", "uk"]) {
     await (await regionDbs(region)).delete(claimedDomain);
     await (await regionDbs(region)).delete(provenSupportAddress);
