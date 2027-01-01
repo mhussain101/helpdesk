@@ -141,7 +141,7 @@ test("the sign-up page, and no other, warns that this is a demo environment", { 
   await expect(notice).toBeHidden();
 });
 
-test("a refused sign-up puts the cursor in the first bad field, and each message goes once its field is changed", { tag: ["@TC-110", "@TC-111", "@TC-113", "@TC-116", "@TC-133", "@TC-134", "@TC-183"] }, async ({ page }) => {
+test("a refused sign-up puts the cursor in the first bad field, and each message goes once its field is changed", { tag: ["@TC-110", "@TC-111", "@TC-113", "@TC-116", "@TC-133", "@TC-134", "@TC-183", "@TC-184"] }, async ({ page }) => {
   const email = `refused-${Date.now()}@example.com`;
   await page.goto("/sign-up");
   const create = page.getByRole("button", { name: "Create workspace" });
@@ -178,6 +178,15 @@ test("a refused sign-up puts the cursor in the first bad field, and each message
   await create.click();
   await expect(message.name).toHaveText("Use at least 3 characters");
   await expect(field.name).toHaveValue("Ab");
+  // Changed and put back, it is refused again only by the button.
+  await field.name.press("End");
+  await field.name.pressSequentially("c");
+  await expect(message.name).toHaveCount(0);
+  await field.name.press("Backspace");
+  await expect(field.name).toHaveValue("Ab");
+  await expect(message.name).toHaveCount(0);
+  await create.click();
+  await expect(message.name).toHaveText("Use at least 3 characters");
 
   await field.password.fill("x".repeat(129));
   await field.name.fill("Abc");

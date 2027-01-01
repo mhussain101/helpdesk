@@ -1,9 +1,11 @@
 // The shared form fields (#223, docs/DESIGN.md "Forms"): what a screen reader is told about each one's help and error, that
-// two of the same field can share a page, and that a field which can't be used is off. Their looks are on /components.
+// two of the same field can share a page, that a field which can't be used is off, and that an error needs the answer it came from (#435).
+// Their looks are on /components, where a browser test checks that an error goes once its field is changed.
 import { createElement, type ComponentType, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { EmailField } from "./email-field";
+import { FilesField } from "./files-field";
 import { CheckboxField, DateField, Field, SelectField, TextAreaField } from "./fields";
 import { PasswordField } from "./password-field";
 import { PhoneField } from "./phone-field";
@@ -34,7 +36,7 @@ const fields: [name: string, tag: string, field: (shared: Shared) => ReactElemen
   ["CheckboxField", "input", draw(CheckboxField, { label: "Checkbox", name: "tick" })],
   ["Switch", "input", draw(Switch, { label: "Switch", name: "switch", checked: true, onChange: nothing })],
   ["EmailField", "input", draw(EmailField, { label: "Email", defaultValue: "" })],
-  ["PasswordField", "input", draw(PasswordField, { label: "New password", answer: null })],
+  ["PasswordField", "input", draw(PasswordField, { label: "New password", answer: undefined })],
   [
     "SubdomainField",
     "input",
@@ -92,7 +94,7 @@ describe.each(fields)("%s", (name, tag, field) => {
 describe("the new password field", () => {
   it("keeps its rule list linked, beside its help or its error", () => {
     for (const message of [{ hint: "Some help" }, { error: "Some error" }]) {
-      const texts = described(html(createElement(PasswordField, { label: "New password", id: "one", answer: null, ...message })), "input");
+      const texts = described(html(createElement(PasswordField, { label: "New password", id: "one", answer: undefined, ...message })), "input");
       expect(texts).toHaveLength(2);
       expect(texts[0]).toContain("At least 10 characters");
     }
@@ -104,5 +106,56 @@ describe("the date field", () => {
     const input = control(html(createElement(DateField, { label: "Date", name: "date", defaultValue: "2026-12-26" })), "input");
     expect(attribute(input, "type")).toBe("date");
     expect(attribute(input, "value")).toBe("2026-12-26");
+  });
+});
+
+// npm run check fails on a form that forgets, as tsc refuses each line under a "@ts-expect-error" that has nothing wrong with it (#435).
+describe("a field given an error", () => {
+  const error = "Some error" as string | undefined;
+  const answer = { error };
+  const choices = { options: [{ value: "a", label: "A" }] };
+  const phone = { countries: [{ value: "GB", label: "United Kingdom (+44)", code: "+44" }], country: "GB", number: "" };
+
+  it("must be given the answer it came from", () => {
+    const forgotten = [
+      // @ts-expect-error -- no answer
+      () => createElement(Field, { label: "Text", name: "text", error }),
+      // @ts-expect-error -- no answer
+      () => createElement(TextAreaField, { label: "Long text", name: "long", error }),
+      // @ts-expect-error -- no answer
+      () => createElement(SelectField, { label: "Dropdown", name: "choice", ...choices, error }),
+      // @ts-expect-error -- no answer
+      () => createElement(DateField, { label: "Date", name: "date", error }),
+      // @ts-expect-error -- no answer
+      () => createElement(CheckboxField, { label: "Checkbox", name: "tick", error }),
+      // @ts-expect-error -- no answer
+      () => createElement(Switch, { label: "Switch", name: "switch", checked: true, onChange: nothing, error }),
+      // @ts-expect-error -- no answer
+      () => createElement(PhoneField, { ...phone, error }),
+      // @ts-expect-error -- no answer
+      () => createElement(EmailField, { label: "Email", defaultValue: "", error }),
+      // @ts-expect-error -- no answer
+      () => createElement(PasswordField, { label: "New password", error }),
+      // @ts-expect-error -- no answer
+      () => createElement(TimezoneField, { timezones: ["Europe/London"], value: "", onChange: nothing, error }),
+      // @ts-expect-error -- no answer
+      () => createElement(FilesField, { files: [], sending: false, onChange: nothing, errors: ["Some error"] }),
+    ];
+    expect(forgotten).toHaveLength(11);
+  });
+
+  it("can't be given the words themselves as the answer: the same ones sent again would stay hidden", () => {
+    // @ts-expect-error -- words, not an answer
+    const words = () => createElement(Field, { label: "Text", name: "text", error, answer: error });
+    expect(words).toBeTypeOf("function");
+  });
+
+  it("shows it", () => {
+    const page = html(createElement(Field, { label: "Text", name: "text", error, answer }));
+    expect(described(page, "input")).toEqual(["Some error"]);
+  });
+
+  it("needs no answer without one", () => {
+    expect(html(createElement(Field, { label: "Text", name: "text" }))).not.toContain("aria-invalid");
   });
 });

@@ -10,7 +10,6 @@ import { closeSheetOf, SideSheet } from "./side-sheet";
 import { Switch } from "./switch";
 import { Field } from "./fields";
 import { Button, SubmitButton } from "./ui";
-import { useChangedFields } from "./use-changed-fields";
 
 /** Opens the sheet; when it shuts, focus goes back to `returnTo` (the avatar or More), as the menu's own items do. */
 const OpenDetails = createContext<(returnTo: HTMLElement | null) => void>(() => {});
@@ -55,7 +54,6 @@ function DetailsForm({ details, countries }: { details: DetailsValues; countries
     fieldErrors: {},
     saved: false,
   } satisfies DetailsState);
-  const { changed, onChange } = useChangedFields(state);
   const [ticketEmails, setTicketEmails] = useState(details.ticketEmails);
   const form = useRef<HTMLFormElement>(null);
 
@@ -74,7 +72,7 @@ function DetailsForm({ details, countries }: { details: DetailsValues; countries
   }
 
   return (
-    <form ref={form} action={formAction} onSubmit={submit} onChange={onChange} noValidate className="flex min-h-0 flex-1 flex-col">
+    <form ref={form} action={formAction} onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-1 flex-col gap-4.5 overflow-y-auto px-6 py-5">
         <Field
           label="First name"
@@ -82,7 +80,8 @@ function DetailsForm({ details, countries }: { details: DetailsValues; countries
           autoComplete="given-name"
           required
           defaultValue={state.values.firstName}
-          error={changed("firstName") ? undefined : state.fieldErrors.firstName}
+          error={state.fieldErrors.firstName}
+          answer={state}
         />
         <Field
           label="Surname"
@@ -90,14 +89,16 @@ function DetailsForm({ details, countries }: { details: DetailsValues; countries
           autoComplete="family-name"
           required
           defaultValue={state.values.surname}
-          error={changed("surname") ? undefined : state.fieldErrors.surname}
+          error={state.fieldErrors.surname}
+          answer={state}
         />
         <PhoneField
           optional
           countries={countries}
           country={state.values.country}
           number={state.values.number}
-          error={changed("number") || changed("country") ? undefined : state.fieldErrors.number}
+          error={state.fieldErrors.number}
+          answer={state}
         />
         <Switch label="Email me about new tickets and customer replies" name="ticketEmails" checked={ticketEmails} onChange={setTicketEmails} />
       </div>

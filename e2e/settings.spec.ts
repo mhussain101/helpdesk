@@ -1244,8 +1244,16 @@ test("the owner adds support addresses and tests one, whose status changes witho
   for (const [typed, error] of [["help", "Enter a valid email address"], [builtIn, "That's your helpdesk's own address"]]) {
     await field.fill(typed);
     await add.click();
-    await expect(part.getByText(error)).toBeVisible();
-    await expect(field).toBeFocused();
+    await expectFieldRefused(field, error);
+    // The message goes with the first letter typed and stays away when that is taken out again. The same value sent again is refused again.
+    await field.press("End");
+    await field.pressSequentially("x");
+    await expectNoMessage(field, error);
+    await field.press("Backspace");
+    await expect(field).toHaveValue(typed);
+    await expectNoMessage(field, error);
+    await add.click();
+    await expectFieldRefused(field, error);
   }
 
   // A new address isn't tested yet, and says what to do.
@@ -1394,7 +1402,7 @@ test("the owner adds their own domain, sees its records found and the domain ver
   const add = part.getByRole("button", { name: "Add domain" });
   await expect(part).toContainText(`Your emails to customers come from ${builtIn}.`);
 
-  // Refused in place, with the cursor back in the field.
+  // Refused in place, with the cursor back in the field, the help in the message's place once the field is changed.
   for (const [typed, error] of [
     ["", "Enter a domain, like acme.com"],
     ["https://acme.com", "That isn't a domain. Enter it like acme.com"],
@@ -1403,8 +1411,17 @@ test("the owner adds their own domain, sees its records found and the domain ver
   ]) {
     await field.fill(typed);
     await add.click();
-    await expect(part.getByText(error)).toBeVisible();
-    await expect(field).toBeFocused();
+    await expectFieldRefused(field, error);
+    // The message goes with the first letter typed and stays away when that is taken out again. The same value sent again is refused again.
+    await field.press("End");
+    await field.pressSequentially("x");
+    await expectNoMessage(field, error);
+    await expect(part.getByText("For example acme.com or help.acme.com.")).toBeVisible();
+    await field.press("Backspace");
+    await expect(field).toHaveValue(typed);
+    await expectNoMessage(field, error);
+    await add.click();
+    await expectFieldRefused(field, error);
   }
 
   // Added: 3 records, none found yet, each to copy, and the days left.

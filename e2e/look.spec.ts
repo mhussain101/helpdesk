@@ -1,6 +1,6 @@
 // How the app looks: the design and the components page.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
-import { expect, test, type Browser } from "@playwright/test";
+import { expect, test, type Browser, type Locator } from "@playwright/test";
 import { style } from "./helpers";
 
 test("the landing page and sign-in show the new look in dark mode, with fonts from our own domain", { tag: "@TC-49-01" }, async ({
@@ -115,6 +115,28 @@ test("the components page shows every form field in each of its states, without 
       await expect(unavailable.control).toHaveCSS("color", muted);
     }
   }
+
+  // An error goes, with its red edge, once its field is changed.
+  const change: Record<string, (control: Locator) => Promise<unknown>> = {
+    SelectField: (control) => control.selectOption("second"),
+    TimezoneField: (control) => control.selectOption("Asia/Tokyo"),
+    DateField: (control) => control.fill("2027-07-04"),
+    CheckboxField: (control) => control.uncheck(),
+    Switch: (control) => control.uncheck(),
+  };
+  for (const component of components) {
+    const error = sample(component, "Error");
+    await (change[component] ?? ((control: Locator) => control.pressSequentially("x")))(error.control);
+    await expect(error.control).not.toHaveAttribute("aria-invalid");
+    await expect(error.box).not.toHaveCSS("border-top-color", modes[1].danger);
+    await expect(page.getByRole("region", { name: component, exact: true }).getByText("This is an error message.")).toHaveCount(0);
+  }
+  // The phone field's goes with another country too.
+  await page.reload();
+  const phone = page.getByRole("region", { name: "PhoneField", exact: true });
+  await expect(phone.getByText("This is an error message.")).toBeVisible();
+  await phone.getByRole("group", { name: "Error", exact: true }).getByRole("combobox", { name: "Country" }).selectOption("FR");
+  await expect(phone.getByText("This is an error message.")).toHaveCount(0);
 
   // The date by keyboard, in the order this browser (US English) shows it: the form gets YYYY-MM-DD.
   const date = sample("DateField", /^Normal/).control;

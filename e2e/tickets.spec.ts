@@ -299,7 +299,7 @@ test("pressing Create ticket twice makes one ticket, which opens with the custom
   await expect(page).toHaveURL(ticketUrl);
 });
 
-test("a known customer is recognised in New ticket, and the priority and assignee chosen show in the list", { tag: ["@TC-917", "@TC-918", "@TC-919", "@TC-920"] }, async ({ page }) => {
+test("a known customer is recognised in New ticket, and the priority and assignee chosen show in the list", { tag: ["@TC-917", "@TC-918", "@TC-919", "@TC-920", "@TC-978"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startHelpdesk(page);
   await createTicket(page, { subject: "Cannot print an invoice" });
@@ -319,8 +319,20 @@ test("a known customer is recognised in New ticket, and the priority and assigne
   expect(await inList.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
   expect((await inList.boundingBox())!.height).toBeLessThan(30);
 
-  // Sam is known, in capitals too: no name to give.
+  // Someone new without a name is refused. Once the email was a known customer's, the name asked for next is another one, with no message yet.
   const { sheet, email, name, subject, message, priority, assignee, create } = await openNewTicket(page);
+  await email.fill("kim@example.com");
+  await expect(name).toBeVisible();
+  await create.click();
+  await expectFieldRefused(name, "Enter the customer's name");
+  await email.fill("alex@example.com");
+  await expect(sheet.getByText("Known customer: Alex Kim", { exact: true })).toBeVisible();
+  await expect(name).toHaveCount(0);
+  await email.fill("kim@example.com");
+  await expect(name).toBeVisible();
+  await expectNoMessage(name, "Enter the customer's name");
+
+  // Sam is known, in capitals too: no name to give.
   await email.fill("SAM@EXAMPLE.COM");
   const known = sheet.getByText("Known customer: Sam Lee", { exact: true });
   await expect(known).toHaveCSS("color", colours.green);

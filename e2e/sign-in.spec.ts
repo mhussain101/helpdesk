@@ -618,7 +618,7 @@ test("the main site's sign-in asks for your subdomain, refuses one with no helpd
   await expect(visitor.getByRole("link", { name: "Create your helpdesk" })).toBeVisible();
 });
 
-test("signing in needs the right email and password, however the email is typed, and a double click signs in once", { tag: ["@TC-412", "@TC-413", "@TC-414", "@TC-415", "@TC-416", "@TC-417", "@TC-418", "@TC-419", "@TC-420", "@TC-422", "@TC-423"] }, async ({ page }) => {
+test("signing in needs the right email and password, however the email is typed, and a double click signs in once", { tag: ["@TC-412", "@TC-413", "@TC-414", "@TC-415", "@TC-416", "@TC-417", "@TC-418", "@TC-419", "@TC-420", "@TC-422", "@TC-423", "@TC-466", "@TC-467"] }, async ({ page }) => {
   await useOwnIp(page);
   const email = `right-${Date.now()}@example.com`;
   const subdomain = await signUp(page, email);
@@ -642,6 +642,14 @@ test("signing in needs the right email and password, however the email is typed,
     await main.getByLabel("Email").fill("");
   }
 
+  // It asks for both, so it goes with a letter in either.
+  await main.getByLabel("Password").fill("");
+  await button.click();
+  await expectRefused(page, "Email", missing);
+  await main.getByLabel("Password").pressSequentially("x");
+  await expectNoMessage(main.getByLabel("Email"), missing);
+  await main.getByLabel("Password").fill("");
+
   // No password: the email is kept.
   await main.getByLabel("Email").fill(email);
   await button.click();
@@ -662,6 +670,10 @@ test("signing in needs the right email and password, however the email is typed,
   await main.getByLabel("Password").fill(wrongPassword);
   await expect(main.getByText(wrongAnswer)).toHaveCount(0);
   await expectSignInRefused(page, "not-an-email");
+  // The email may be what was wrong: changing it takes the message away as well.
+  await main.getByLabel("Email").press("End");
+  await main.getByLabel("Email").pressSequentially("x");
+  await expectNoMessage(main.getByLabel("Password"), wrongAnswer);
 
   await main.getByLabel("Email").fill(`  ${email.toUpperCase()}`);
   await main.getByLabel("Password").fill(password);

@@ -31,6 +31,16 @@ export function useKnownCustomer(email: string, already?: KnownCustomer & { emai
   return known && known.email === email ? known.customer : undefined;
 }
 
+/**
+ * What was wrong with the new customer's name, in answer. The name field goes once the email is a known customer's, and comes back empty for
+ * another new one: what was said of the old name is over then. The field can't remember that itself, as it was gone in between.
+ */
+export function useNameError(known: KnownCustomer | null | undefined, error: string | undefined, answer: object) {
+  const [over, setOver] = useState<object | null>(null);
+  if (known && over !== answer) setOver(answer);
+  return over === answer ? undefined : error;
+}
+
 /** The line under the email: who it is, or `newCustomer`'s words. */
 export function knownCustomerLine(known: KnownCustomer | null | undefined, newCustomer: string): ReactNode {
   if (known === undefined) return undefined;

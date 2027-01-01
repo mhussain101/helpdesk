@@ -52,6 +52,7 @@ test("files go on a new ticket and an internal note, and open for signed-in staf
   await composer.getByRole("radio", { name: "Internal note" }).check();
   await composer.getByRole("button", { name: "Remove spare.txt" }).click();
   await expect(composer.getByRole("button", { name: "Attach files" })).toBeFocused();
+  await expect(composer.getByText("order.zip wasn't attached: that type of file isn't allowed.")).toHaveCount(0);
 
   // Added while a file uploads: the note waits for it.
   let letThrough = () => {};

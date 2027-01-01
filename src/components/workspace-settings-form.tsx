@@ -10,7 +10,6 @@ import { RenameSenderDialog } from "./rename-sender-dialog";
 import { TimezoneField } from "./timezone-field";
 import { Field } from "./fields";
 import { Button, Notice, SubmitButton } from "./ui";
-import { useChangedFields } from "./use-changed-fields";
 import { useSettingsForm } from "./use-settings-form";
 
 /** values: the name and timezone as they are stored. domain: what subdomains sit under, e.g. chatnow.help. dataRegion: its name on screen. timezones: the IANA names to offer. email: the owner's. subdomainChangeableOn: "23 Jan 2027" when the subdomain can't be changed until then (#152). storage: how much of its 1 GB of files it uses (#201). */
@@ -38,7 +37,6 @@ export function WorkspaceSettingsForm({
     fieldErrors: {},
     saved: false,
   });
-  const { changed, onChange } = useChangedFields(state);
   const [name, setName] = useState(state.values.workspaceName);
   const [timezone, setTimezone] = useState(state.values.timezone);
   const [changingSubdomain, setChangingSubdomain] = useState(false);
@@ -78,7 +76,7 @@ export function WorkspaceSettingsForm({
     <div className="max-w-140">
       {/* Always on the page, so a screen reader announces the message when it appears, each time. */}
       <div role="status">{state.saved && answered && !pending && <Notice tone="success">Changes saved</Notice>}</div>
-      <form ref={form} action={formAction} onSubmit={submit} onChange={onChange} noValidate className="flex flex-col gap-5">
+      <form ref={form} action={formAction} onSubmit={submit} noValidate className="flex flex-col gap-5">
         <Field
           label="Workspace name"
           fieldSize="app"
@@ -88,7 +86,8 @@ export function WorkspaceSettingsForm({
           required
           value={name}
           onChange={(event) => setName(event.target.value)}
-          error={changed("workspaceName") ? undefined : state.fieldErrors.workspaceName}
+          error={state.fieldErrors.workspaceName}
+          answer={state}
         />
         <ReadOnlyValue
           label="Subdomain"
@@ -111,6 +110,7 @@ export function WorkspaceSettingsForm({
           value={timezone}
           onChange={setTimezone}
           error={state.fieldErrors.timezone}
+          answer={state}
         />
         <div className="-mb-5">
           <Notice tone={storage.full ? "danger" : "info"}>

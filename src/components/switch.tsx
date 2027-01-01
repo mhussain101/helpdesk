@@ -3,6 +3,7 @@
 // colour. A checkbox underneath: Space turns it, and its form's Save changes saves it, as "on" or nothing.
 import { useId } from "react";
 import { describe, FieldLayout, Tick, tickBox } from "./fields";
+import { useFieldError, type FieldErrorProps } from "./use-field-error";
 
 export function Switch({
   label,
@@ -10,7 +11,8 @@ export function Switch({
   id: ownId,
   checked,
   onChange,
-  error,
+  error: given,
+  answer,
   hint,
   disabled,
 }: {
@@ -19,10 +21,10 @@ export function Switch({
   id?: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
-  error?: string;
   hint?: string;
   disabled?: boolean;
-}) {
+} & FieldErrorProps) {
+  const { error, listen } = useFieldError({ error: given, answer });
   const madeId = useId();
   const id = ownId ?? madeId;
   return (
@@ -32,6 +34,7 @@ export function Switch({
       place="after"
       beside={<span className="text-[13px] font-semibold whitespace-nowrap text-muted">· {checked ? "On" : "Off"}</span>}
       error={error}
+      listen={listen}
       hint={hint}
     >
       <span className="relative h-7 w-12 shrink-0">
