@@ -930,7 +930,7 @@ Customer's message: Please help.
 Then click "Create ticket"
 2. Click "Change customer" in the pane on the right, and read the line beside the tick box. Then click "Cancel"
 3. Make the window about 1000 px wide. Click "Customer", next to the ticket's Assignee, and do step 2 again in the panel that opens. Click the cross
-4. Do step 3 again on a phone, or in a window about 320 px wide, where the button says "Customer: NNN…"
+4. On a phone, or in a window about 320 px wide, do the rest of step 3 again. The button says "Customer: NNN…" there
 
 Expected: Steps 2, 3 and 4, on screen: beside the tick box, "Keep NNN… copied in as a CC" goes on to more lines, with all the letters of the name. "Change customer" and "Cancel" are under it.
 Not there: a bar to scroll the pane or the panel sideways.

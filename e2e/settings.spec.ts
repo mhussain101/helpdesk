@@ -1617,10 +1617,10 @@ test("emails to customers come from a tested address at the verified domain, the
 test("the dialogs that remove an address and a domain fit their window, however long the title's one word is", { tag: "@TC-447-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(90_000);
   const now = Date.now();
-  // As long as support@harbourcoffee.co.uk, and new each time: a domain belongs to one helpdesk.
-  const domain = `harbour${Math.random().toString(36).slice(2, 8).padEnd(6, "0")}.co.uk`;
+  // About as long as support@harbourcoffee.co.uk, and new each time: a domain belongs to one helpdesk.
+  const domain = `harbour${Math.random().toString(36).slice(2, 8).padEnd(6, "0")}.example`;
   const address = `support@${domain}`;
-  const longDomain = `${"n".repeat(50)}${now}.com`; // 63 letters before the dot, the most there can be
+  const longDomain = `${"n".repeat(50)}${now}.example`; // 63 letters before the dot, the most there can be
   const email = `long-titles-${now}@example.com`;
   await page.setViewportSize({ width: 1280, height: 900 });
   const subdomain = await signUp(page, email);

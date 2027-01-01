@@ -1285,6 +1285,8 @@ test("Change customer fits every window when the customer's name is 100 letters 
     const box = (await panel.getByRole("checkbox").boundingBox())!;
     expect([box.width, box.height]).toEqual([20, 20]);
     await expectFits(page);
+    // What scrolls is the part around the form.
+    expect(await panel.locator(":has(> form)").evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
 
     await panel.getByRole("button", { name: "Cancel" }).click();
     if (width < 1280) await panel.getByRole("button", { name: "Close" }).click();
