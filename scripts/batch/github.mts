@@ -22,6 +22,8 @@ export type Pull = {
   automatic: boolean;
 };
 export type Run = { id: number; result: Result; attempt: number };
+/** `parent` and `blockers` are GitHub's own links. `blockers` counts the closed ones too. */
+export type Issue = { number: number; title: string; body: string; labels: string[]; parent: number | null; blockers: number };
 export type Comment = { id: number; body: string };
 
 export interface GitHub {
@@ -39,9 +41,9 @@ export interface GitHub {
   /** On a PR or an issue. */
   setLabels(number: number, add: string[], remove: string[]): Promise<void>;
   /** Every open issue, PRs left out. */
-  openIssues(): Promise<{ number: number; labels: string[] }[]>;
+  openIssues(): Promise<Issue[]>;
   /** The closed issues that still have this label, PRs left out. */
-  closedIssues(label: string): Promise<{ number: number; labels: string[] }[]>;
+  closedIssues(label: string): Promise<Issue[]>;
   /** The descriptions of the issues this automation filed with this label, closed ones too. */
   filedWith(label: string): Promise<string[]>;
   /** Files an issue, and gives its number. */
@@ -166,7 +168,10 @@ export function connect(options: { repo: string; token: string; api?: string; fe
   const issues = async (query: string) =>
     (await all(`issues?${query}`))
       .filter((raw) => !raw.pull_request)
-      .map((raw) => ({ number: raw.number as number, labels: raw.labels.map((label: Json) => label.name as string) }));
+      .map((raw): Issue => ({
+        number: raw.number, title: raw.title, body: raw.body ?? "", labels: raw.labels.map((label: Json) => label.name),
+        parent: Number(raw.parent_issue_url?.split("/").at(-1)) || null, blockers: raw.issue_dependencies_summary?.total_blocked_by ?? 0,
+      }));
 
   return {
     openPulls: async () => (await all("pulls?state=open&sort=created&direction=asc")).filter(own).map(toPull),

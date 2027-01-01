@@ -30,6 +30,7 @@ starts with their first message, Claude's first reply begins with it. (`scripts/
 | **Maintain** | A test-pack row or a person finds a fault | Search the app for the same fault, then file it (below) | Claude | One ticket for each fault | Build |
 | | A bug's cause isn't known | `diagnosing-bugs` | Claude | A test that fails on the bug, then the fix | Review |
 | | A batch has merged | "What went wrong more than once?" (below) | The "Batch" Action | One issue for the owner, if anything was repeated | Build |
+| | A batch has merged | `/tidy-issues` (below) | Owner | Issues in order, and questions for the owner | Build |
 | | A release is finished | `/improve-codebase-architecture` | Owner | Refactoring tickets | The next Plan |
 
 The planning commands run on Fable (`HOW-WE-WORK.md`, "Which model for what").
@@ -96,6 +97,11 @@ where to click and what should happen, or "Nothing". The owner looks at them on 
 comments (`.github/workflows/repeated-mistakes.yml`). If a mistake was made in more than one PR, it files one issue for the batch, labelled
 `admin` and `ready-for-human`, with each mistake, its PRs and the check that would stop it: lint, a type or a test before a rule in a
 document. The owner decides which checks to add. If nothing was repeated, it files nothing.
+
+**`/tidy-issues`** is for after each merge, in a new session: the comment that says a batch can be merged asks for it, and names the issues a
+script found something wrong with (`scripts/batch/issues.mts`). Claude puts labels, sections, links and milestones right, and asks the
+owner about anything that changes what gets built (`.claude/skills/tidy-issues/SKILL.md`). GitHub Actions only checks, and never has Claude
+change issues: this repository is public, so anyone can write an issue for it to read.
 
 ## Maintain
 
