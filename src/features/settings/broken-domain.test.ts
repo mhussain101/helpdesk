@@ -4,8 +4,8 @@
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDbs } from "@/db/client";
-import { claimedDomain, provenSupportAddress } from "@/db/schema";
-import { supportAddress } from "@/db/workspace-schema";
+import { claimedDomain, provenSupportAddress, sentStaffEmail } from "@/db/schema";
+import { emailCount, supportAddress, user } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { emailsToday, recordReceipt, send, type Sender } from "@/features/customer-email/customer-email";
 import { handleCall } from "@/features/receiving/handle-call";
@@ -59,10 +59,10 @@ const mailer = {
   },
 };
 const store = testFileStore();
-const deps = () => ({ main, regionDbs, workspaces, store, service: domains.service, dns: domains.dns, mailer, pause: async () => {}, chatNow: testChatNowMail(regionDbs, { through: mailer }).chatNow });
+const deps = () => ({ main, regionDbs, workspaces, store, service: domains.service, dns: domains.dns, chatNow: testChatNowMail(regionDbs, { through: mailer }).chatNow });
 const inWorkspace = () => ({ db, workspace: { id: "w-acme", slug: "acme", region: "uk" } });
 const owner = () => ({ staff: { role: "owner" }, ...inWorkspace() });
-const by = (): Sender => ({ ...deps(), ...inWorkspace(), domainRefused: async (_, domain) => {
+const by = (): Sender => ({ mailer, pause: async () => {}, store, ...inWorkspace(), domainRefused: async (_, domain) => {
   const news = await refuseOwnDomain(deps(), inWorkspace(), domain);
   return news && (() => tellOwner(deps(), news));
 } });
@@ -99,6 +99,7 @@ beforeEach(async () => {
   await handleCall(deps(), (await forwardedTest(deps(), BUILT_IN, "support@acme.com"))!.call);
   expect(await replyAddress()).toBe("support@acme.com");
   [tries.length, mails.length] = [0, 0];
+  await (await regionDbs("uk")).delete(sentStaffEmail); // that test email's
 });
 
 async function newTicket(): Promise<string> {
@@ -191,6 +192,37 @@ describe("the emails to the owner", () => {
       expect.stringMatching(/\/settings\/email$/),
     ]);
     expect(toOwner().at(-1)!.html).toContain("Open email settings");
+  });
+
+  describe.each(["removed", "broke", "works"] as const)("when it %s", (what) => {
+    const at = new Date("2027-01-01T12:00:00Z");
+    const tell = () => tellOwner(deps(), { ...inWorkspace(), domain: "acme.com", what, at });
+    const accountEmails = async () => (await db.select().from(emailCount).where(eq(emailCount.kind, "account"))).map(({ emails }) => emails);
+    const remembered = async () => (await (await regionDbs("uk")).select().from(sentStaffEmail)).map(({ serviceId }) => serviceId).sort();
+
+    it("each owner has one of their own, marked as automatic, counted as an account email and remembered for its bounce", async () => {
+      await db.update(user).set({ role: "owner" }).where(eq(user.id, "u-aisha"));
+      try {
+        await tell();
+      } finally {
+        await db.update(user).set({ role: "agent" }).where(eq(user.id, "u-aisha"));
+      }
+      const byAddress = [...mails].sort((a, b) => a.to.localeCompare(b.to));
+      expect(byAddress).toMatchObject([
+        { to: "aisha@example.com", idempotencyKey: `domain-${what}/u-aisha/acme.com/${at.getTime()}`, headers: { "Auto-Submitted": "auto-generated" } },
+        { to: "priya@example.com", idempotencyKey: `domain-${what}/u-priya/acme.com/${at.getTime()}`, headers: { "Auto-Submitted": "auto-generated" } },
+      ]);
+      expect(await accountEmails()).toEqual([2]);
+      expect(await remembered()).toEqual(["service-1", "service-2"]);
+    });
+
+    it("one that the mail service doesn't take isn't counted or remembered, and breaks nothing", async () => {
+      down = true;
+      await tell();
+      expect(tries).toHaveLength(3);
+      expect(await accountEmails()).toEqual([]);
+      expect(await remembered()).toEqual([]);
+    });
   });
 
   it("go once when two checks meet", async () => {

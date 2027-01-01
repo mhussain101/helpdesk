@@ -16,10 +16,9 @@ import { may } from "@/features/workspaces/permissions";
 import { settingsOf, type StaffInWorkspace } from "@/features/workspaces/workspaces";
 import type { DnsLookup } from "@/lib/dns-lookup";
 import type { DomainService } from "@/lib/domain-service";
-import type { HandOverDeps } from "@/lib/hand-over";
 import { mailDomains } from "@/lib/mail-service";
 import { REGIONS } from "@/lib/regions";
-import { tellOwner, type OwnersNews } from "./own-domain-emails";
+import { tellOwner, type OwnersNews, type TellingDeps } from "./own-domain-emails";
 import type { Asking as AskingHere } from "./workspace-settings";
 
 /** Who is asking, and in which workspace: what these functions need of a StaffInWorkspace. */
@@ -28,8 +27,6 @@ type Asking = AskingHere & { workspace: Pick<StaffInWorkspace["workspace"], "id"
 type Shared = { main: MainDb; regionDbs: RegionDbs };
 /** service: what the mail service knows of domains. dns: the public DNS. */
 type Outside = { service: DomainService; dns: DnsLookup };
-/** What emails the owner that the domain broke, or works again (#207). */
-type Telling = Shared & HandOverDeps;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PROVE_WITHIN_MS = 7 * DAY_MS;
@@ -194,7 +191,7 @@ async function recordAnswer(tx: Pick<WorkspaceDb, "select" | "update">, domain: 
  * Looks for the domain's records and asks the mail service about it. Throws when that can't be reached. Whether it is verified now, and
  * whether every record was found. The owner is told of a change. It takes turns with a removal (takeOff), as asking the mail service about a domain can register it again.
  */
-async function check(deps: Outside & Telling, db: WorkspaceDb, workspace: Asking["workspace"], now: Date): Promise<{ verified: boolean; allFound: boolean }> {
+async function check(deps: Outside & TellingDeps, db: WorkspaceDb, workspace: Asking["workspace"], now: Date): Promise<{ verified: boolean; allFound: boolean }> {
   const { service, dns } = deps;
   const known = await saved(db);
   if (!known) return { verified: false, allFound: false };
@@ -231,7 +228,7 @@ export async function refuseOwnDomain(
 }
 
 /** "Check now". */
-export async function checkOwnDomain(deps: Outside & Telling, { staff, workspace, db }: Asking, now = new Date()): Promise<{ ok: true; verified: boolean } | { ok: false; error: string } | null> {
+export async function checkOwnDomain(deps: Outside & TellingDeps, { staff, workspace, db }: Asking, now = new Date()): Promise<{ ok: true; verified: boolean } | { ok: false; error: string } | null> {
   if (!may(staff, "settings")) return null;
   try {
     return { ok: true, verified: (await check(deps, db, workspace, now)).verified };
@@ -313,7 +310,7 @@ export type DomainState = { workspace: string; change: OwnersNews | null };
  * of a region whose database is down (failedDomainChecks). It also lets go of a domain that a workspace claimed but never got, as its "Add domain" broke off. service: null where the mail service has no own domains.
  */
 export async function checkOwnDomains(
-  deps: Shared & HandOverDeps & { workspaces: Pick<WorkspaceDirectory, "open">; service: DomainService | null; dns: DnsLookup },
+  deps: Shared & TellingDeps & { workspaces: Pick<WorkspaceDirectory, "open">; service: DomainService | null; dns: DnsLookup },
   now = new Date(),
 ): Promise<{ removedDomains: number; failedDomainChecks: number }> {
   const result = { removedDomains: 0, failedDomainChecks: 0 };

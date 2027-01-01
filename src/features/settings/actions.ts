@@ -100,7 +100,7 @@ export async function addOwnDomainAction(domain: string): Promise<SettingsAnswer
 /** Looks once whether the own domain's records are there, and whether it is verified (#205), then redraws the page. */
 export async function checkOwnDomainAction(): Promise<SettingsAnswer & { verified: boolean }> {
   const inWorkspace = await requireWorkspace();
-  const result = await checkOwnDomain({ ...domainDeps(), main: await getMainDb(), mailer: createMailer() }, inWorkspace);
+  const result = await checkOwnDomain({ ...domainDeps(), main: await getMainDb(), chatNow: liveChatNowMail() }, inWorkspace);
   return { ...answer(result), verified: result?.ok === true && result.verified };
 }
 
