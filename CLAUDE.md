@@ -67,9 +67,11 @@ Neon. Pages in `src/app` stay thin; a feature's logic, server actions and tests 
 ## Commands
 
 - `npm run dev`: the app on http://localhost:3000, no setup needed.
-- Before every commit, **on the owner's Mac**: `npm run lint && npm run typecheck && npx vitest run <files>`, naming the tests of what you
-  changed. Every test at once fills its memory, so CI runs the full set on the PR, even where a skill asks for it at the end.
-- Before every commit, anywhere else (cloud sessions, GitHub Actions): `npm run check`, which is lint, typecheck, and every unit and integration test.
+- `npm run check`: lint, typecheck, and every unit and integration test. Before every commit, in a cloud session or GitHub Actions.
+- **On the owner's Mac**, before every commit: `npm run lint && npm run typecheck`, then `npx vitest run <files>` with the tests of what you
+  changed (for a migration, `src/db/migration-safety.test.ts` too), or no tests if none cover it. **Never every test there**, by
+  `npm run check`, `npm test` or `vitest` without files, even where a skill says to run the full suite: it fills the Mac's memory, and CI
+  runs them all on the PR.
 - `npm run test:e2e`: browser tests. **Never on the owner's Mac** unless they ask: CI runs them. If one fails, work from
   the CI log and its `playwright-traces-<n>` artifacts.
 - After changing a schema, generate and commit its migration: `npm run db:generate:main` (main database),
