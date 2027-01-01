@@ -40,7 +40,8 @@ Neon. Pages in `src/app` stay thin; a feature's logic, server actions and tests 
 - Test-first (`/tdd`), on a real database: `testDatabases()` (`src/test/databases.ts`). Don't mock the database.
 - Each slice adds or extends one Playwright test in its feature's `e2e/<feature>.spec.ts`, tagged with its case in
   `docs/test-scripts/`: in the area's file if it has one (`@TC-101`), else in the issue's own (`@TC-<issue>-<nn>`). No test may
-  need another to run first. A PR that changes a covered behaviour updates that script.
+  need another to run first. A PR that changes a covered behaviour updates that script. The merge into `main` puts
+  new and changed cases in the owner's sheet: don't write them there by hand, or tell the owner beyond "Test cases".
 - No new dependency, service, abstraction or infrastructure unless the ticket in hand needs it. Say why in the PR.
 - A migration must work with the version of the app before it, which is live while the databases migrate and comes back in a
   rollback: remove, rename or require something only in a later batch than the one that stopped using it.

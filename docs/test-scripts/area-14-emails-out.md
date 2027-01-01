@@ -9,8 +9,6 @@ Integration tests (`src/features/customer-email/`, `src/features/staff-mail/staf
 see or make by hand: "Send again" on the next day; two presses of it at the same moment; a reply that stays on "Sending" for over a minute; what an email's hidden
 lines hold; and which of several staff an email about a ticket goes to.
 
-TC-1482 is in the sheet only: it fails today (#420), and its fix brings its case here, with its test.
-
 - REQ-1401 (TC-1401, TC-1402, TC-1403, TC-1404, TC-1405, TC-1406, TC-1407, TC-1408, TC-1409, TC-1410, TC-1411): As a support agent, I want my replies emailed to the customer so that they get an answer without signing in anywhere.
 - REQ-1402 (TC-1412, TC-1413, TC-1414, TC-1415, TC-1416, TC-1417, TC-1418, TC-1419): As a support agent, I want each reply to show what became of its email so that I know if the customer has it.
 - REQ-1403 (TC-1420, TC-1421, TC-1422, TC-1423, TC-1424, TC-1425, TC-1426, TC-1427, TC-1428, TC-1429): As an owner, I want to choose the name on our emails so that customers recognise us.
@@ -19,7 +17,7 @@ TC-1482 is in the sheet only: it fails today (#420), and its fix brings its case
 - REQ-1406 (TC-1441, TC-1442, TC-1443, TC-1444, TC-1445, TC-1446): As a support agent, I want to know when a reply didn't go, and to send it again, so that no customer waits for an answer they never got.
 - REQ-1407 (TC-1447, TC-1448, TC-1449, TC-1450, TC-1451, TC-1452, TC-1453): As a support agent, I want to know when today's emails are used up so that I don't promise an answer that never leaves.
 - REQ-1408 (TC-1454, TC-1455, TC-1456, TC-1457, TC-1458, TC-1459, TC-1460, TC-1461, TC-1462, TC-1463, TC-1464, TC-1465, TC-1466): As a support agent, I want to know that an email never arrived so that I can fix the address and answer again.
-- REQ-1409 (TC-1467, TC-1468, TC-1469, TC-1470, TC-1471, TC-1472, TC-1473, TC-1474, TC-1475, TC-1476, TC-1477, TC-1478, TC-1479, TC-1480, TC-1481, TC-1482): As a support agent, I want an email when a customer needs me so that I don't have to keep ChatNow open.
+- REQ-1409 (TC-1467, TC-1468, TC-1469, TC-1470, TC-1471, TC-1472, TC-1473, TC-1474, TC-1475, TC-1476, TC-1477, TC-1478, TC-1479, TC-1480, TC-1481, TC-1482, TC-1483): As a support agent, I want an email when a customer needs me so that I don't have to keep ChatNow open.
 
 ## TC-1401 — A customer isn't emailed about a ticket you typed in yourself
 Type: Playwright
@@ -1185,3 +1183,33 @@ Steps:
 
 Expected: Step 1, on screen: the paragraphs are apart. The button and the last line are easy to read, and nothing is cut off.
 Step 2, on screen: the ticket, or "Sign in" and then the ticket.
+
+## TC-1482 — Signing in again opens the ticket you had open when you were signed out
+Type: Playwright
+Playwright: signing in again from the page an open ticket or a waiting inbox turned into opens the ticket, the first time
+
+Preconditions: Live. Window 1 shows "Where is my parcel" at qa-emails, whose replies have a tick
+
+Steps:
+1. Open https://qa-emails.chatnow.help in a second tab of Window 1. Click your initials at the bottom left, then Sign out
+2. Go back to the tab with the ticket, and wait a minute without reloading
+3. Sign in as you+m1
+
+Expected: Step 2, on screen: the page "Sign in".
+Step 3, on screen: the ticket "Where is my parcel".
+Not there: "Sign in" once more, with empty fields.
+
+## TC-1483 — Signing in again opens the ticket you clicked in an inbox left open
+Type: Playwright
+Playwright: signing in again from the page an open ticket or a waiting inbox turned into opens the ticket, the first time
+
+Preconditions: TC-1482 done. Window 1 shows the inbox of qa-emails
+
+Steps:
+1. Open https://qa-emails.chatnow.help in a second tab of Window 1. Click your initials at the bottom left, then Sign out
+2. Go back to the first tab, and click the sample ticket in the list
+3. Sign in as you+m1
+
+Expected: Step 2, on screen: the page "Sign in".
+Step 3, on screen: the same ticket opens, "SAMPLE: Unable to sign in after a password reset".
+Not there: "Sign in" once more, with empty fields.

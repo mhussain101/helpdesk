@@ -19,6 +19,9 @@ export type TestCase = {
   byHandBecause: string;
 };
 
+/** One of an area's requirements, with the cases that check it. */
+export type UserStory = { id: string; story: string; caseIds: string[] };
+
 export type Script = {
   file: string;
   /** What its cases are numbered after: "#10", an issue, or "Area 1". */
@@ -26,6 +29,8 @@ export type Script = {
   feature: string;
   release: string;
   requirements: string;
+  /** An area's requirements, in order: "- REQ-101 (TC-101, TC-102): As a …". An issue's file has none. */
+  userStories: UserStory[];
   cases: TestCase[];
   /** Ways the file breaks the fixed layout. */
   problems: string[];
@@ -37,7 +42,7 @@ const fieldLine = new RegExp(`^(${fields.join("|")}):\\s*(.*)$`);
 
 export function parseScript(file: string, markdown: string): Script {
   const lines = markdown.replace(/\r\n/g, "\n").split("\n");
-  const script: Script = { file, source: "", feature: "", release: "", requirements: "", cases: [], problems: [] };
+  const script: Script = { file, source: "", feature: "", release: "", requirements: "", userStories: [], cases: [], problems: [] };
   const problem = (message: string) => script.problems.push(`${file}: ${message}`);
 
   const heading = lines.findIndex((line) => line.startsWith("# "));
@@ -63,6 +68,13 @@ export function parseScript(file: string, markdown: string): Script {
     problem(`the file is numbered ${number} but its heading is for ${script.source}`);
   }
 
+  if (isArea) {
+    script.userStories = lines.flatMap((line) => {
+      const story = line.match(/^- (REQ-\d+) \(([^)]*)\): (.+)$/);
+      return story ? [{ id: story[1], caseIds: story[2].split(",").map((id) => id.trim()), story: story[3].trim() }] : [];
+    });
+  }
+
   for (const section of caseSections(lines)) {
     const name = section[0].match(/^## (TC-\d+(?:-\d+)?) — (.+)$/);
     if (!name) {
@@ -82,6 +94,9 @@ export function parseScript(file: string, markdown: string): Script {
     if (values.Type === "Manual only" && values.Playwright) problem(`${id}: a Manual only case has no Playwright: line`);
     if (isArea && values.Type === "Manual only" && !values["By hand because"]) {
       problem(`${id}: say why no browser test can check it, with a By hand because: line`);
+    }
+    if (isArea && script.userStories.filter((story) => story.caseIds.includes(id)).length !== 1) {
+      problem(`${id}: list it at one requirement at the top, e.g. - REQ-101 (TC-101, TC-102): As a …, I want … so that …`);
     }
     for (const field of ["Preconditions", "Steps", "Expected"] as const) {
       if (!values[field]) problem(`${id}: ${field} is missing`);

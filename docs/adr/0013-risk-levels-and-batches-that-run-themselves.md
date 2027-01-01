@@ -31,6 +31,11 @@ marks 35, of which 15 only touch CI, what the tests run on, and the automation.
 **The review must say pass.** A clear pass for the newest commit is needed. No verdict, an error or an open finding
 blocks the merge: 17 merged PRs in the 100 had a green review check and no verdict at all.
 
+Note, 31 Dec 2026 (#438): at first only the automation looked at the verdict, so auto-merge put PR 431 into a batch two minutes after its
+review failed. By the owner's decision GitHub itself now requires `review verdict` on a batch, for the owner's merges too. The
+automation records it on a PR that only takes a ticket out, and starts a review again that ended without one. The cost: while
+the review can't run, nothing merges into a batch (`docs/agents/batches.md`, "The review verdict").
+
 **Decisions.** Claude searches the rules and cites the one it follows. If there is none and the choice is easy to undo,
 it takes its own recommendation, logs it in `docs/decisions.md` and carries on. The owner reads the batch's entries once,
 on the batch PR. What must still be asked is listed in `CLAUDE.md`.

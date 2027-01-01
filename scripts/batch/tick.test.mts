@@ -17,16 +17,20 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
   const dispatched: string[] = [];
   const gitCalls: string[] = [];
   const running = new Set<string>();
+  /** The newest commit of each branch that git made. */
+  const made = new Map<string, string>();
+  /** What the automation itself recorded as a commit's "review verdict". */
+  const verdicts = new Map<string, { passed: boolean; says: string }>();
   /** Open issues and their labels. */
   const issues = new Map<number, string[]>();
-  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true, badIssue: 0 };
+  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true, verdicts: true, badIssue: 0 };
   let count = 0;
 
   function add(pull: Partial<State> & { head: string; base: string }): State {
     const number = ++count;
     const made: State = {
       number, title: `PR ${number}`, body: "", url: `https://github.test/pull/${number}`, draft: false, open: true, mergedAt: null,
-      mergeCommit: null, sha: `sha-${number}-1`, labels: [], automatic: false, files: [{ path: "src/components/icon.tsx", patch: "+a" }],
+      mergeCommit: null, sha: `sha-${number}-1`, labels: [], automatic: false, createdAt: new Date("2026-12-28T00:00:00Z"), files: [{ path: "src/components/icon.tsx", patch: "+a" }],
       review: "none", talk: [], ...pull,
     };
     pulls.push(made);
@@ -72,8 +76,11 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
     },
     openIssues: async () => [...issues].map(([number, labels]) => ({ number, labels: [...labels] })),
     checks: async (sha) => suites.get(sha)?.result ?? "none",
-    verdict: async (sha) => pulls.find((p) => p.sha === sha)?.review ?? "none",
-    setVerdict: async () => {},
+    verdict: async (sha) => (verdicts.get(sha)?.passed ? "passed" : (pulls.find((p) => p.sha === sha)?.review ?? "none")),
+    async setVerdict(sha, passed, says) {
+      if (!world.verdicts) throw new Error("GitHub answered 403");
+      verdicts.set(sha, { passed, says });
+    },
     postFindings: async () => {},
     openComments: async (number) => at(number).asked ?? false,
     comments: async (number) => at(number).talk.map((c) => ({ ...c })),
@@ -90,7 +97,7 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
       Object.assign(at(number), body !== undefined && { body }, base && { base }, state && { open: false });
     },
     markReady: async (number) => void (at(number).draft = false),
-    createPull: async (pull) => ({ ...add({ draft: false, ...pull, automatic: true }) }),
+    createPull: async (pull) => ({ ...add({ draft: false, ...pull, automatic: true, createdAt: world.now, ...(made.has(pull.head) && { sha: made.get(pull.head) }) }) }),
     startBranch: async (branch) => void gitCalls.push(`start ${branch}`),
     ciRun: async (sha) => suites.get(sha) ?? null,
     async rerunFailed(id) {
@@ -99,13 +106,19 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
     },
     failedLogs: async (id) => [...suites.values()].find((r) => r.id === id)!.logs ?? [],
     dispatch: async (workflow, inputs = {}, ref = "main") => void dispatched.push([workflow, ref, ...Object.values(inputs)].join(" ")),
-    isRunning: async (workflow) => running.has(workflow),
+    isRunning: async (workflow, name) => running.has(workflow) || running.has(`${workflow} ${name}`),
     fileAt: async () => "",
   };
+  function push(branch: string, call: string): string | null {
+    gitCalls.push(call);
+    if (!world.gitWorks) return null;
+    made.set(branch, `pushed-${gitCalls.length}`);
+    return made.get(branch)!;
+  }
   const git: Git = {
-    revert: (base, branch, commits) => (gitCalls.push(`revert ${commits} on ${base} as ${branch}`), world.gitWorks),
-    again: (base, branch, commit) => (gitCalls.push(`again ${commit} on ${base} as ${branch}`), world.gitWorks),
-    patch: (base, branch) => (gitCalls.push(`patch on ${base} as ${branch}`), world.gitWorks),
+    revert: (base, branch, commits) => push(branch, `revert ${commits} on ${base} as ${branch}`),
+    again: (base, branch, commit) => push(branch, `again ${commit} on ${base} as ${branch}`),
+    patch: (base, branch) => push(branch, `patch on ${base} as ${branch}`),
   };
   const context = () => ({ github, git, now: world.now, autoMerge: options.autoMerge ?? true, owner: "owner", repo: "o/r", log: () => {} });
 
@@ -117,7 +130,7 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
     return pull;
   }
   return {
-    world, pulls, issues, suite, suites, dispatched, gitCalls, running, openBatch, ticket, mergeNow, add,
+    world, github, pulls, issues, suite, suites, dispatched, gitCalls, running, verdicts, openBatch, ticket, mergeNow, add,
     tick: () => tick(context()),
     openFix: (batch: string) => openFix(context(), batch, "fix.patch", "It was the date."),
     said: (pull: State) => pull.talk.map((c) => c.body).join("\n---\n"),
@@ -179,6 +192,7 @@ describe("a ticket PR", () => {
     const w = setUp();
     w.openBatch();
     const pull = w.ticket(10, { review: "none" });
+    w.running.add(`claude-code-review.yml PR ${pull.number}`);
     await w.tick();
     await w.tick();
     expect(pull.open).toBe(true);
@@ -206,6 +220,72 @@ describe("a ticket PR", () => {
     const second = w.ticket(11);
     await expect(w.tick()).rejects.toThrow("couldn't be looked at");
     expect(second.open).toBe(false);
+  });
+});
+
+describe("a review that gave no verdict", () => {
+  const review = (pull: Pull) => `claude-code-review.yml main ${pull.number}`;
+
+  it("is started again, once for each commit", async () => {
+    const w = setUp();
+    w.openBatch();
+    const pull = w.ticket(10, { review: "none" });
+    await w.tick();
+    await w.tick();
+    expect(w.dispatched).toEqual([review(pull)]);
+    expect(w.said(pull)).toContain("starts again");
+    pull.sha = "newer";
+    await w.tick();
+    await w.tick();
+    expect(w.dispatched).toEqual([review(pull), review(pull)]);
+  });
+
+  it("is left to finish while it runs, even when it ends as the batch looks", async () => {
+    const w = setUp();
+    w.openBatch();
+    const [going, ending] = [w.ticket(10, { review: "none" }), w.ticket(11, { review: "none" })];
+    w.running.add(`claude-code-review.yml PR ${going.number}`);
+    const isRunning = w.github.isRunning;
+    w.github.isRunning = async (workflow, name, sha) => {
+      if (sha === ending.sha) ending.review = "failed";
+      return isRunning(workflow, name, sha);
+    };
+    await w.tick();
+    expect(w.dispatched).toEqual([]);
+  });
+
+  it("is started again by the next run when GitHub didn't start it", async () => {
+    const w = setUp();
+    w.openBatch();
+    const pull = w.ticket(10, { review: "none" });
+    const dispatch = w.github.dispatch;
+    w.github.dispatch = async () => {
+      throw new Error("GitHub answered 502");
+    };
+    await expect(w.tick()).rejects.toThrow("502");
+    w.github.dispatch = dispatch;
+    await w.tick();
+    expect(w.dispatched).toEqual([review(pull)]);
+  });
+
+  it("isn't asked for on a draft, nor where there is a verdict", async () => {
+    const w = setUp();
+    w.openBatch();
+    w.ticket(10, { review: "none", draft: true });
+    w.ticket(11, { review: "failed" });
+    await w.tick();
+    expect(w.dispatched).toEqual([]);
+  });
+
+  it("is started again in the next batch when its batch merged, and a PR with a verdict keeps it", async () => {
+    const w = setUp();
+    const batch = w.openBatch({ draft: false });
+    const [cutOff, reviewed] = [w.ticket(10, { review: "none" }), w.ticket(11, { review: "failed" })];
+    w.mergeNow(batch);
+    await w.tick();
+    expect(cutOff.base).toBe("batch/2026-12-29-2");
+    expect(reviewed.base).toBe("batch/2026-12-29-2");
+    expect(w.dispatched).toEqual([review(cutOff)]);
   });
 });
 
@@ -453,6 +533,67 @@ describe("a red batch", () => {
     await w.tick();
     expect(revert.open).toBe(true);
     expect(w.said(batch)).toContain("still fails without the ticket");
+  });
+
+  it("records on the PR that takes a ticket out that it wasn't reviewed, so that GitHub lets it merge", async () => {
+    const { w, first } = await withoutFix(() => {});
+    const revert = w.pulls.at(-1)!;
+    expect([...w.verdicts]).toEqual([[revert.sha, { passed: true, says: `Not reviewed: it only takes out PR ${first.number}` }]]);
+    expect(w.dispatched.filter((run) => run.startsWith("claude-code-review.yml"))).toEqual([]);
+  });
+
+  it("has that PR reviewed, once, when GitHub didn't take the verdict, and merges it only then", async () => {
+    const { w } = await withoutFix((w) => void (w.world.verdicts = false));
+    const revert = w.pulls.at(-1)!;
+    w.suite(revert.sha, "passed");
+    await w.tick();
+    expect(revert).toMatchObject({ head: "batch-revert/2026-12-29", open: true });
+    expect(w.dispatched.filter((run) => run.startsWith("claude-code-review.yml"))).toEqual([`claude-code-review.yml main ${revert.number}`]);
+    revert.review = "passed";
+    await w.tick();
+    expect(revert.open).toBe(false);
+  });
+
+  it("calls the owner when that review finds a problem", async () => {
+    const { w, batch } = await withoutFix((w) => void (w.world.verdicts = false));
+    const revert = w.pulls.at(-1)!;
+    w.suite(revert.sha, "passed");
+    revert.review = "failed";
+    await w.tick();
+    expect(revert.open).toBe(true);
+    expect(w.said(batch)).toContain("The review found a problem");
+  });
+
+  it("doesn't start the review of a PR it has just opened a second time", async () => {
+    const w = setUp();
+    await askForFix(w);
+    await w.openFix("batch/2026-12-29");
+    const review = `claude-code-review.yml main ${w.pulls.at(-1)!.number}`;
+    await w.tick();
+    expect(w.dispatched.filter((run) => run === review)).toHaveLength(1);
+    w.world.now = new Date("2026-12-29T10:30:00Z");
+    await w.tick();
+    expect(w.dispatched.filter((run) => run === review)).toHaveLength(2);
+  });
+
+  it("has a commit added to that PR reviewed", async () => {
+    const { w } = await withoutFix(() => {});
+    const revert = w.pulls.at(-1)!;
+    revert.sha = "someone's";
+    w.world.now = new Date("2026-12-29T10:30:00Z");
+    await w.tick();
+    expect(w.verdicts.has(revert.sha)).toBe(false);
+    expect(w.dispatched).toContain(`claude-code-review.yml main ${revert.number}`);
+  });
+
+  it("has a person's PR that looks like one reviewed", async () => {
+    const w = setUp();
+    const { first } = red(w);
+    const pull = w.ticket(30, { title: `Take out PR ${first.number}: the full suite fails`, head: "batch-revert/2026-12-29", body: `<!-- takes out PR ${first.number} -->`, review: "none" });
+    await w.tick();
+    expect(pull.open).toBe(true);
+    expect(w.verdicts.size).toBe(0);
+    expect(w.dispatched).toEqual([`claude-code-review.yml main ${pull.number}`]);
   });
 
   it("merges neither a fix nor a revert in a dry run", async () => {

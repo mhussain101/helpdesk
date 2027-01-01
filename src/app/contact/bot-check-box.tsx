@@ -56,26 +56,35 @@ function loadTurnstile(): Promise<Turnstile> {
   return loading;
 }
 
-/** error: the message under the box. To start the check afresh, give it another key: a token works once. */
-export function BotCheckBox({ box, error }: { box: BotCheckKind; error?: string }) {
+/**
+ * refusal: the message under the box, shown only while the box isn't ticked: Cloudflare's can tick itself at any moment, even
+ * while a send is on its way (#414). To start the check afresh, give it another key: a token works once.
+ */
+export function BotCheckBox({ box, refusal }: { box: BotCheckKind; refusal?: string }) {
+  const [ticked, setTicked] = useState(false);
   if (box.kind === "none") return <input type="hidden" name="botCheck" value={BOX_UNREACHABLE} />;
+  const error = ticked ? undefined : refusal;
   return (
     <div className="flex flex-col gap-1.5">
-      {box.kind === "stand-in" ? <StandInBox error={error} /> : <TurnstileBox siteKey={box.siteKey} error={error} />}
+      {box.kind === "stand-in" ? <StandInBox error={error} onTicked={setTicked} /> : <TurnstileBox siteKey={box.siteKey} error={error} onTicked={setTicked} />}
       {error && <FieldError id={ERROR_ID}>{error}</FieldError>}
     </div>
   );
 }
 
-function StandInBox({ error }: { error?: string }) {
+/** onTicked: whether the box is ticked now. */
+type BoxProps = { error?: string; onTicked: (ticked: boolean) => void };
+
+function StandInBox({ error, onTicked }: BoxProps) {
   const input = useRef<HTMLInputElement>(null);
   // As Cloudflare's does, it starts afresh when the page is left: Next keeps the page behind as it was.
   useEffect(() => {
     const box = input.current!;
     return () => {
       box.checked = false;
+      onTicked(false);
     };
-  }, []);
+  }, [onTicked]);
   return (
     <label className="flex min-h-11 items-center gap-3 text-base text-ink">
       <input
@@ -83,6 +92,7 @@ function StandInBox({ error }: { error?: string }) {
         type="checkbox"
         name="botCheck"
         value={STAND_IN_PASS}
+        onChange={(event) => onTicked(event.target.checked)}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? ERROR_ID : undefined}
         className="size-5 shrink-0 accent-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
@@ -92,10 +102,12 @@ function StandInBox({ error }: { error?: string }) {
   );
 }
 
-function TurnstileBox({ siteKey, error }: { siteKey: string; error?: string }) {
+function TurnstileBox({ siteKey, error, onTicked }: BoxProps & { siteKey: string }) {
   const container = useRef<HTMLDivElement>(null);
   // Unreachable until the box is really there, so a send meanwhile isn't told to tick a box that can't be seen.
   const [token, setToken] = useState(BOX_UNREACHABLE);
+  const ticked = token !== "" && token !== BOX_UNREACHABLE;
+  useEffect(() => onTicked(ticked), [ticked, onTicked]);
 
   useEffect(() => {
     const element = container.current!;

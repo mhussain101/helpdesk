@@ -167,7 +167,8 @@ data can't be seen; what the email says; phone size; dark mode; keyboard only.
   - `Manual only: <reason>` gives **Manual only**: a real inbox, a phone, another browser, a VPN, VoiceOver, a long wait.
   - Anything else gives **E2E to write**: a browser could check it, but no test does. Write "No E2E test checks this row yet.", or
     "Not covered yet: …" with what is missing. The owner has to run these rows until the test exists.
-  Change column M in the same sitting as the test it names, so that the sheet never says "E2E" for a test that doesn't exist.
+  Once the area has a file in `docs/test-scripts/`, write the case there and leave the sheet alone: the merge into `main` writes its row and column M
+  (`docs/test-scripts/README.md`, "The Google Sheet"), so that the sheet never says "E2E" for a test that doesn't exist.
 - **Result**, **Comments** and **UI Comments**: left empty for the owner. The drop-down offers Pass, Fail and Blocked. Comments is for
   what the app did wrong; UI Comments is for how it looks or reads, also on a row that passes.
 
@@ -197,9 +198,13 @@ per workspace. Use a fresh `qa-` subdomain and a new `+` address for each sittin
 ## 9. Rules you must keep
 
 - Never write to the sheet's **Scripts** or **Features** tabs: every merge to `main` rewrites them. Work only in the tabs whose
-  names start with **"Run – "**, which syncing never touches.
+  names start with **"Run – "**. There, the same merge adds and changes the rows of every area that has a file in `docs/test-scripts/`: change the
+  file, not the row (what it doesn't follow: `docs/test-scripts/README.md`, "The Google Sheet"). By hand, add only a row that waits for a fix
+  (section 12), and name it at the top of the area's file, so that no other case takes its number.
+- Don't tell the owner about a row that was added or changed, and don't ask them to add one. Only the rows to test again after a fix are
+  listed for them (section 10).
 - Never change or clear anything in Result, Comments, UI Comments or Bug. The one exception: "File my failures" adds the new issue's link
-  to an empty Bug cell. If a row's test has to change after it was marked, say so to the owner.
+  to an empty Bug cell. If a row's test changes after it passed, the sync leaves its words as they were tested.
 - This pack is the only release test for Releases 0 to 3b. Don't also copy the Scripts tab to a "Run – Release N" tab.
 - Never run the browser tests on the owner's Mac. Never create accounts or test data on the live site.
 - Say what you didn't check. A row you couldn't confirm in the app is marked "Not seen in the app" in your report.
@@ -249,7 +254,7 @@ areas written so far have between 34 and 96 rows each.
 | 11 | Deleting and restoring tickets (**written, automated**) | #92 #93 | 24 |
 | 12 | Settings: workspace, change subdomain, business page (**written, automated**) | #140 #141 #152 | 54 |
 | 13 | Web form (**written, automated**) | #144 #145 #146 | 39 |
-| 14 | Emails out: replies, limits, delivery marks, staff emails (**written, automated** except 1 row, TC-1482, that waits for #420) | #142 #143 #151 #153 #154 #250 | 75 |
+| 14 | Emails out: replies, limits, delivery marks, staff emails (**written, automated**) | #142 #143 #151 #153 #154 #250 | 75 |
 | 15 | Emails in: new tickets and replies (**written, automated**) | #148 #149 | 25 |
 | 16 | Held list, suspending and spam (**written, automated**) | #147 #150 #185 #186 #187 | 67 |
 | 17 | CCs (**written, automated**) | #192 #193 #194 | 33 |
@@ -428,11 +433,11 @@ Area 12 (seen in the app on 31 Dec 2026, on a build of the batch of 30 December,
 
 Area 13 (seen in the app on 31 Dec 2026, on the batch of that day at 84c4755):
 
-- **Likely bug, TC-1318 (#414)**: "Tick the box to show you're not a robot" stays once the box is ticked, until "Send request" is pressed again. The rule says
+- **Fixed in #414, TC-1318**: "Tick the box to show you're not a robot" stayed once the box was ticked, until "Send request" was pressed again. The rule says
   messages "clear when fixed" (`product.md`, D103).
 - **Fixed while this was written (#398)**: a message stayed while its field was changed (TC-1316, TC-1362), and after a refused "Save number" the cursor stayed on
   the button (TC-1360). All three have a browser test.
-- **Automated (#406)**: 66 rows have a browser test, 11 are by hand only, and 1 waits for #414. TC-1350's test sends from another internet address
+- **Automated (#406, #414)**: 67 rows have a browser test, and 11 are by hand only. TC-1350's test sends from another internet address
   instead of waiting a minute, as `requests.test.ts` checks the minute.
 - **Not by hand**: email being down (TC-144-04), the link after 7 days, the 200 emails a day, and what only a bot does (a hidden field, a made-up tick).
 - **Moves to another area**: files on the form (area 18), the Held list and suspended customers (area 16), the business's own page (area 12, done).
@@ -441,11 +446,11 @@ Area 13 (seen in the app on 31 Dec 2026, on the batch of that day at 84c4755):
 
 Area 14 (seen in the app on 31 Dec 2026, on a build of the second batch of that day at 84c4755):
 
-- **Bug, TC-1482 (#420)**: signed out while a ticket is open, a person who signs in again sees the empty "Sign in" form a second time, with no
-  message, though they are signed in. A second try or a reload opens the ticket. TC-427 and TC-1477 don't show it: they open the link in a window
-  that didn't have the ticket open.
+- **Fixed in #420, TC-1482, TC-1483**: signed out while a ticket was open, a person who signed in again saw the empty "Sign in" form a second time,
+  with no message, though they were signed in. So did one who clicked a ticket in an inbox left open. TC-427 and TC-1477 don't check it: they open the
+  link in a window that didn't have the ticket open.
 - **Fixed in #402, TC-1426**: a refused sender name's message stayed while the name was changed.
-- **Automated (#407)**: 70 rows have a browser test, in `e2e/sending-email.spec.ts`, `e2e/receiving-email.spec.ts` and `e2e/settings.spec.ts`, and
+- **Automated (#407, #420)**: 72 rows have a browser test, in `e2e/sending-email.spec.ts`, `e2e/receiving-email.spec.ts` and `e2e/settings.spec.ts`, and
   11 are by hand only.
 - **Nothing for the owner to do, TC-1441 to TC-1453**: a reply that can't be sent, and the 100 a day. Only a browser test can stop the mail
   service or send 100 replies, so those rows say "Browser test only".
@@ -525,7 +530,7 @@ automated. Update `docs/test-scripts/README.md`, `docs/HOW-WE-WORK.md`, `docs/ag
 **Then one PR for each area** (area 1 goes with the first):
 
 1. Put the area's rows in its file, from the sheet. Delete the old cases that they fully replace, and only those.
-2. Sort every row into one of three, and write it in the file and in the sheet's column M (section 7):
+2. Sort every row into one of three, and write it in the file (the merge into `main` fills in the sheet's column M):
    - **Playwright**: what someone sees and does. Follow the row: same input, same exact words, and what must not be there.
    - **Vitest**: the variants of one rule, such as each reserved subdomain, when one Playwright test already shows the message.
    - **By hand only**, with the reason: a real inbox, a phone, another browser, a VPN, VoiceOver, how it looks.

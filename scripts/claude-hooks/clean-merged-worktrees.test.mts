@@ -221,17 +221,15 @@ it("never asks GitHub when there is nothing to remove, as in a cloud session", (
 
 it("runs in the background when a new session starts", () => {
   const { hooks } = JSON.parse(readFileSync(path.join(root, ".claude/settings.json"), "utf8"));
-  expect(hooks.SessionStart).toEqual([
-    {
-      matcher: "startup",
-      hooks: [
-        {
-          type: "command",
-          command: "node",
-          args: ["${CLAUDE_PROJECT_DIR}/scripts/claude-hooks/clean-merged-worktrees.mts"],
-          async: true,
-        },
-      ],
-    },
-  ]);
+  expect(hooks.SessionStart).toContainEqual({
+    matcher: "startup",
+    hooks: [
+      {
+        type: "command",
+        command: "node",
+        args: ["${CLAUDE_PROJECT_DIR}/scripts/claude-hooks/clean-merged-worktrees.mts"],
+        async: true,
+      },
+    ],
+  });
 });

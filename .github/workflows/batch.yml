@@ -1,7 +1,7 @@
 # Runs the batches (docs/adr/0013-risk-levels-and-batches-that-run-themselves.md): labels every ticket PR high or low risk,
-# merges the low ones once CI and the review pass, fills in and closes the batch PR, mends a batch whose suite fails, and
-# opens the next one. What it does is in scripts/batch/tick.mts; it looks at everything each time, so runs may overlap,
-# come late or get lost.
+# merges the low ones once CI and the review pass, starts a review again that gave no verdict, fills in and closes the batch
+# PR, mends a batch whose suite fails, and opens the next one. What it does is in scripts/batch/tick.mts; it looks at
+# everything each time, so runs may overlap, come late or get lost.
 #
 # The AUTO_MERGE repository variable: "on" merges. Anything else is a dry run, which says "would have merged" on each PR.
 # Needs the repository setting "Allow GitHub Actions to create and approve pull requests".
@@ -36,7 +36,7 @@ jobs:
       issues: write # labels and comments
       actions: write # start CI and the review, and read failed logs
       checks: read
-      statuses: read
+      statuses: write # the verdict on a PR that only takes a ticket out
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}

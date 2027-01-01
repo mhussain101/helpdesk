@@ -35,6 +35,8 @@ Expected: The email arrives, from the workspace sender.
 const area = `# Area 1: Landing page and sign-up form
 Release: R0 to R3b · Requirements: REQ-101 to REQ-111
 
+- REQ-101 (TC-101, TC-168): As a visitor, I want to see what ChatNow is so that I can decide.
+
 ## TC-101 — The landing page looks right
 Type: Playwright
 Playwright: the landing page says what ChatNow is
@@ -122,14 +124,19 @@ describe("an area's file", () => {
       ["TC-101", "Playwright", ""],
       ["TC-168", "Manual only", "How it looks on a real phone."],
     ]);
+    expect(script.userStories).toEqual([
+      { id: "REQ-101", story: "As a visitor, I want to see what ChatNow is so that I can decide.", caseIds: ["TC-101", "TC-168"] },
+    ]);
   });
 
   it.each([
     ["the file name has another area's number", "area-02-landing.md", area, "area-02-landing.md: the file is numbered 02 but its heading is for Area 1"],
     ["the file name is an issue's", "001-landing.md", area, "001-landing.md: name it area-<nn>-<slug>.md, e.g. area-01-landing-and-sign-up.md"],
-    ["a case has another area's number", areaFile.file, area.replace("TC-168", "TC-268"), "TC-268 belongs to Area 2, not Area 1"],
-    ["a case has an issue's number", areaFile.file, area.replace("TC-168", "TC-1-68"), "TC-1-68 belongs to #1, not Area 1"],
+    ["a case has another area's number", areaFile.file, area.replaceAll("TC-168", "TC-268"), "TC-268 belongs to Area 2, not Area 1"],
+    ["a case has an issue's number", areaFile.file, area.replaceAll("TC-168", "TC-1-68"), "TC-1-68 belongs to #1, not Area 1"],
     ["a manual case gives no reason", areaFile.file, area.replace("By hand because: How it looks on a real phone.\n", ""), "TC-168: say why no browser test can check it, with a By hand because: line"],
+    ["a case is under no requirement", areaFile.file, area.replace("TC-101, TC-168", "TC-101"), "TC-168: list it at one requirement at the top, e.g. - REQ-101 (TC-101, TC-102): As a …, I want … so that …"],
+    ["a case is under two requirements", areaFile.file, area.replace("\n## TC-101", "- REQ-102 (TC-101): As a visitor, I want more.\n\n## TC-101"), "TC-101: list it at one requirement at the top"],
   ])("reports a problem when %s", (_, file, markdown, problem) => {
     expect(parseScript(file, markdown).problems.join("\n")).toContain(problem);
   });

@@ -4,7 +4,7 @@ Release: R3 · Requirements: REQ-1501 to REQ-1508
 An email to a workspace's own address becomes a ticket from its sender, who gets one receipt. A customer's answer joins the ticket it belongs to and opens it again. Anyone
 else's becomes a ticket of their own, which leads to the first.
 The same rows are in the owner's test sheet, in the tab "Run – 15 Emails in", with the setup they start from: the helpdesks QA Emails and QA Second on a preview, where
-`/test-email` stands in for the mail service, and QA Mail on the live site.
+`/test-email` stands in for the mail service, and QA Mail on the live site. One row is only in the sheet, as it fails today: TC-1550 (#412).
 
 Integration tests check what nobody can see or make by hand. `src/features/receiving/receiving.test.ts`: the same email twice at the same moment, an email with only a formatted version, the 200 automatic
 emails a day (past it the ticket is made with no receipt), the exact limits of 100 and 100,000 characters, a ticket gone for good, and a reply to an earlier email or to the receipt.

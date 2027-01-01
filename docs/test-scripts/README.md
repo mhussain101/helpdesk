@@ -12,7 +12,9 @@ The cases are moving from one file per issue to one file per area of the app, an
   `TC-<issue>-<nn>`.
 
 **A ticket that adds or changes something in an area that has a file** adds or changes cases there, at the next free number, and not
-in a file of its own. Say so in the PR, as the sheet's "Run" tabs are changed by hand.
+in a file of its own, and lists a new case at its requirement at the top of the file. The merge into `main` puts it in the owner's sheet (below):
+nobody writes the row by hand, and beyond the PR's "Test cases" nobody tells the owner about it. A number that the top of the file gives to a row that is only
+in the sheet is taken.
 
 Each case has a type:
 
@@ -22,7 +24,7 @@ Each case has a type:
   says why, on a `By hand because:` line.
 
 `npm test` (so `npm run check` and CI too) fails when a Playwright test has no `@TC-…` tag, a tag has no case,
-a Playwright case has no test or names another title, or two cases share an ID.
+a Playwright case has no test or names another title, two cases share an ID, or an area's case isn't listed at exactly one requirement.
 `npm run test-scripts:export` prints every case as rows for the Google Sheet's Scripts tab.
 `npm run -s test-scripts:pr -- TC-49` prints an issue's cases as a PR description's "Test cases" list, steps included; `-- TC-101 TC-134` prints those two of area 1.
 Where an area has a case with an issue's number (area 1's `TC-195` and issue 195), that is the one it prints: name the issue's cases in full (`TC-195-01`).
@@ -37,7 +39,14 @@ On every merge to `main` the "Sync test sheet" GitHub Action (`npm run test-scri
   they are. Status, Last release passed, Open bugs and Notes are for people and never written, except that a new
   issue's row starts with Status "Built — awaiting preview check" and Open bugs "0". If the header row is changed,
   the sync stops without writing.
-- **"Run – …" tabs** are never touched.
+- **"Run – <nn> …" tabs**, the owner's test pack: each case of an area's file has its row there.
+  - A case with no row gets one, under its requirement and in number order, looking like the row above it. A new requirement brings its
+    heading. "Release" is the newest in the file's `Release:` line, "Where to test" is Live or Preview as in the row above, "Replaces" is "New".
+  - A row follows its case's title, Preconditions, Steps and Expected, and the browser test that checks it, or that none can. Once it has
+    passed, its words stay those that the owner tested, and only the test follows.
+  - It doesn't follow a reworded `By hand because:` or requirement, or a case moved to another requirement: change those in the sheet too.
+  - Result, Comments, UI Comments and Bug are the owner's and never written, and no row is moved or deleted. A row that only the sheet has
+    waits for a fix. If a tab's header row is changed, or an area with a file has no tab, the sync stops without writing.
 
 It signs in as a Google Cloud service account whose JSON key is the `GOOGLE_SERVICE_ACCOUNT_JSON` Actions secret,
 shared on the sheet as Editor (to set that up or rotate the key, run `bash scripts/setup-test-sheet-sync.sh`).
@@ -71,6 +80,8 @@ An area's file starts and is numbered like this instead:
 ```markdown
 # Area 1: Landing page and sign-up form
 Release: R0 to R3b · Requirements: REQ-101 to REQ-111
+
+- REQ-101 (TC-101, TC-168): As a …, I want … so that …
 
 ## TC-168 — <scenario title>
 Type: Manual only
