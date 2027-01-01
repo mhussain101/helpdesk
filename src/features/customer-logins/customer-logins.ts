@@ -208,8 +208,8 @@ export async function signOut({ auth, headers }: Visit): Promise<void> {
   await auth.api.signOut({ headers: headers ?? new Headers() });
 }
 
-/** name: what the customer is called, on their record. initials: of its first and last words. */
-export type SignedInCustomer = { name: string; initials: string; email: string };
+/** id: of the customer, not of their login. name: what they are called, on their record. initials: of its first and last words. */
+export type SignedInCustomer = { id: string; name: string; initials: string; email: string };
 
 function initialsOf(name: string): string {
   const words = name.trim().split(/\s+/);
@@ -221,8 +221,8 @@ function initialsOf(name: string): string {
 export async function signedInCustomer({ db, auth, headers }: Visit & { db: WorkspaceDb }): Promise<SignedInCustomer | null> {
   const session = await auth.api.getSession({ headers: headers ?? new Headers() });
   if (!session) return null;
-  const [found] = await db.select({ name: customer.name, email: customer.email }).from(customer).where(eq(customer.id, session.user.customerId));
+  const [found] = await db.select({ id: customer.id, name: customer.name, email: customer.email }).from(customer).where(eq(customer.id, session.user.customerId));
   if (!found) return null;
   const name = customerName(found);
-  return { name, initials: initialsOf(name), email: found.email };
+  return { id: found.id, name, initials: initialsOf(name), email: found.email };
 }

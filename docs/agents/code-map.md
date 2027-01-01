@@ -35,6 +35,10 @@ Read this before changing the database, sign-in, workspaces or files.
   (`current-customer.ts`) who is signed in; `session-cookie.ts` is what `src/proxy.ts` renews its cookie with. **The two setups never call each other**: neither imports the other, nor is called from inside the other's hooks or
   requests (an open fault in Better Auth, #13577 there). What both need is in `src/lib/auth-parts.ts`. After an upgrade of Better Auth, read
   `beside-staff-logins.test.ts` first. Tests: `testBrowser()` (`src/test/browser.ts`) is a browser that keeps the cookies of both.
+- `src/features/portal/requests.ts`: every read of a customer's own requests. Each function starts from a `PortalCustomer` (a workspace's database and the
+  signed-in customer) and keeps to what is theirs and not deleted; a page or action gets one from `requireCustomer()` (`require-customer.ts`). What a
+  customer reads of a ticket is a read of its own, never the staff's `getTicket` with parts taken out. Nothing else in the portal reads
+  tickets. A new function there goes in the table of cases in `requests.test.ts`, which fails until it is in it.
 - `src/lib/ip-limit.ts`: `ipLimit(table, …)`, every "at most N from one IP address in a window". A new limit is a small table of its own and one
   declaration, next to what it guards, as `src/features/auth/ip-limit.ts` is.
 - `src/lib/file-store.ts`: `createFileStore()`, where files on tickets are kept: Amazon's store of the workspace's data region on

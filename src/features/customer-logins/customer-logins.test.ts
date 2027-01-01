@@ -207,7 +207,7 @@ describe("opening the link", () => {
     const browser = testBrowser();
     const { token, waiting } = await signedUp();
     expect(await open(token, { waiting, browser })).toEqual(signedIn);
-    expect(await whoIsIn(browser)).toEqual({ ...names, initials: "TB" });
+    expect(await whoIsIn(browser)).toEqual({ id: expect.any(String), ...names, initials: "TB" });
     expect(await acme.select({ name: customer.name, email: customer.email, knownEmail: customer.knownEmail }).from(customer)).toEqual([{ ...names, knownEmail: "tom@example.com" }]);
     expect(await waitingSignUp(acme, waiting)).toBeNull();
     expect(await acme.$count(customerSignUp)).toBe(0);

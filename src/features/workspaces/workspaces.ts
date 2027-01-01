@@ -16,12 +16,12 @@ export async function settingsOf(db: WorkspaceDb): Promise<WorkspaceSettingsRow>
   return row;
 }
 
-/** region: its data region's code. senderName: the owner's own, or null (senderNameOf, src/features/customer-email/sender.ts). poweredByOnEmails: the switch in Settings, Email (#153). */
-type WorkspaceShown = { id: string; name: string; slug: string; region: string; senderName: string | null; poweredByOnEmails: boolean };
+/** region: its data region's code. timezone: null for one from before sign-up asked. senderName: the owner's own, or null (senderNameOf, src/features/customer-email/sender.ts). poweredByOnEmails: the switch in Settings, Email (#153). */
+type WorkspaceShown = { id: string; name: string; slug: string; region: string; timezone: string | null; senderName: string | null; poweredByOnEmails: boolean };
 
 export type StaffInWorkspace = {
   staff: { id: string; email: string; role: string; firstName: string | null; surname: string | null };
-  workspace: WorkspaceShown & { timezone: string | null };
+  workspace: WorkspaceShown;
   /** This workspace's own database, and no other. */
   db: WorkspaceDb;
 };
@@ -70,6 +70,6 @@ export async function findPublicWorkspace(...asked: Parameters<typeof findWorksp
   const found = await findWorkspace(...asked);
   if (!found) return null;
   const { id, slug, region, db } = found;
-  const { name, senderName, poweredByOnEmails } = await settingsOf(db);
-  return { workspace: { id, slug, region, name, senderName, poweredByOnEmails }, db };
+  const { name, timezone, senderName, poweredByOnEmails } = await settingsOf(db);
+  return { workspace: { id, slug, region, name, timezone, senderName, poweredByOnEmails }, db };
 }
