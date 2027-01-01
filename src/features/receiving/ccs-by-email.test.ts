@@ -139,6 +139,16 @@ describe("a CC's name", () => {
     expect(await ccs()).toEqual(["Sam Lee", "Ana Diaz"]);
   });
 
+  it("is filled in also when they were taken off the CCs and added again (#419)", async () => {
+    await receive({ ccList: [{ name: null, address: "sam@example.com" }] });
+    await removeCc(acme, priya, (await open()).id, await idOf("sam@example.com"));
+    await add("sam@example.com");
+    await reply(1, { ccList: [sam] });
+    expect(await ccs()).toEqual(["Sam Lee"]);
+    // One line, from the first email: they were a CC already when the second came.
+    expect(await history()).toEqual(["Tom Baker copied in Sam Lee"]);
+  });
+
   it("is filled in by their own reply, but not from the part before the @", async () => {
     await receive({ ccList: [{ name: null, address: "sam@example.com" }] });
     await reply(1, { from: { name: null, address: "sam@example.com" } });
