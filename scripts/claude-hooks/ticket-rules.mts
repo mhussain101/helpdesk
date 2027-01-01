@@ -133,7 +133,7 @@ export function whatsNext(seen: Seen & { batchToMerge: string | null; forOwner: 
   const lines: string[] = [];
   const waiting = waitingFor(seen);
   if (waiting.length > 0) lines.push(`High risk and green, for you to test and merge: ${some(waiting.map(({ number, title }) => `PR ${number} (${title})`))}.`);
-  if (seen.batchToMerge) lines.push(`${seen.batchToMerge} is closed and its suite passed. Ask "What should I look at in this batch?", then merge it.`);
+  if (seen.batchToMerge) lines.push(`${seen.batchToMerge} is closed and its suite passed. Look at what its PR lists first, then merge it.`);
   if (seen.forOwner.length > 0) lines.push(`For you to decide or do: ${some(seen.forOwner.map(({ number, title }) => `#${number} (${title})`))}.`);
   lines.push(nextStep(seen));
   return lines.join("\n");

@@ -104,7 +104,7 @@ describe("when a session starts", () => {
     expect(start()).toEqual({
       systemMessage: [
         "High risk and green, for you to test and merge: PR 50 (Sign-in (#5)).",
-        "Batch 1 is closed and its suite passed. Ask \"What should I look at in this batch?\", then merge it.",
+        "Batch 1 is closed and its suite passed. Look at what its PR lists first, then merge it.",
         "For you to decide or do: #20 (Ticket 20).",
         "Next, unless another session is on it: `/implement #7` (Ticket 7).",
       ].join("\n"),

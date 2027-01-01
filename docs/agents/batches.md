@@ -39,6 +39,8 @@ standards in step 2, and say so under "Review".
 
 - The Action labels it `risk: high` or `risk: low` and keeps one comment on it: the level, why, and what it waits for. The rules
   are in `scripts/batch/risk.mts`; the batch branch's copy counts.
+- **"Look at"** in its description: one or two lines on what only a person can judge, such as an email's wording or a new screen, each with
+  where to click and what should happen. Or "Nothing". The batch PR gathers them under that heading, so spell it like that.
 - **Raise it** with `gh pr edit <n> --add-label "risk: high"` when the files don't show the risk, and always while its setup
   isn't finished. A raised level stays: taking the label off changes nothing.
 - **Low** merges by itself once `checks` passed, the review says pass for the newest commit, nobody's comment is open and it has
@@ -95,9 +97,10 @@ Then run `npm run check` and push with `--force-with-lease`. The conflict is set
 
 ## The batch PR
 
-The Action writes its tickets, the rules they changed, decisions and test cases between two marker lines, from the ticket PRs' descriptions, and keeps
-the owner's ticks. Text outside the markers is left alone. So a ticket PR needs "(#<issue>)" at the end of its title and its test
-cases as `npm run -s test-scripts:pr` prints them.
+The Action writes what to look at, its tickets, the rules they changed, decisions and test cases between two marker lines, from the ticket PRs'
+descriptions. What to look at is at most five points, high-risk tickets first, and how many were left out. The test cases are a record, with the ticks
+from the tickets' own previews: nobody ticks them here. Text outside the markers is left alone. So a ticket PR needs "(#<issue>)" at the end of its
+title and its test cases as `npm run -s test-scripts:pr` prints them.
 
 It also labels those tickets' issues `merged-into-batch` and takes `ready-for-agent` and `needs-triage` off them. They stay
 open until the batch merges into `main`. Any other open issue loses `merged-into-batch`. A ticket that was taken out doesn't get
@@ -107,8 +110,9 @@ its old label back, as the next batch opens a PR for it, or tells the owner that
 
 At 12 tickets, or at 18:00 London time with at least one. When the owner says "close the batch": `gh pr ready <batch PR>`. The Action
 then puts the label `batch-closed` on it, the owner's sign that this batch is the one to merge. The full suite runs, and the Action calls
-the owner on the batch PR when it passes, with the merge command: GitHub refuses the merge until then. A low-risk PR doesn't merge into a
-closed batch. To put a small fix for a problem found on its preview into it, give the owner that PR's merge command.
+the owner on the batch PR when it passes, with what to look at, the decisions and the merge command: GitHub refuses the merge until
+then. A low-risk PR doesn't merge into a closed batch. To put a small fix for a problem found on its preview into it, give the owner
+that PR's merge command.
 
 ## Red
 
@@ -122,15 +126,18 @@ closed batch. To put a small fix for a problem found on its preview into it, giv
 
 ## After the merge
 
-The Action opens the next batch and assigns it to the owner, moves the ticket PRs that missed the last one into it, notes the cases nobody ticked as "not
-checked", and opens a PR for each ticket that was taken out. That PR is always high risk and still has the fault: fix it there.
+The Action opens the next batch and assigns it to the owner, moves the ticket PRs that missed the last one into it, and opens a PR for each
+ticket that was taken out. That PR is always high risk and still has the fault: fix it there.
+
+It also starts the workflow "Repeated mistakes", once for each batch: Claude reads the batch's PRs for a mistake made in more than one, and one
+issue is filed if there is any (`docs/workflow.md`, "Ship"). Nothing waits for it. If its run failed, start it again:
+`gh workflow run repeated-mistakes.yml -f batch=<batch>`.
 
 Vercel puts the version live once `checks` passes on `main`, and the production smoke test opens an issue labelled
 `production-smoke` if something is wrong. Then: `docs/runbooks/rollback.md`.
 
 When starting on a new batch, read the Dependabot alerts
-(`gh api "repos/mhussain101/helpdesk/dependabot/alerts?state=open"`) and offer the owner a ticket PR for any there are. Then look for what
-went wrong more than once in the last batch (`docs/workflow.md`, "Ship").
+(`gh api "repos/mhussain101/helpdesk/dependabot/alerts?state=open"`) and offer the owner a ticket PR for any there are.
 
 ## By hand, if the Action can't
 

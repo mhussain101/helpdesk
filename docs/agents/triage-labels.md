@@ -16,6 +16,7 @@ Pull requests have two labels of their own, `risk: high` and `risk: low`, set by
 `batch-closed` on a batch PR once the batch has closed.
 
 The same Action swaps an issue's `ready-for-agent` or `needs-triage` for `merged-into-batch` once its PR has merged into the open
-batch: nothing is left to triage or build.
+batch: nothing is left to triage or build. After a batch merges, it may file one issue labelled `admin` and `ready-for-human`, about mistakes
+made more than once (`docs/workflow.md`, "Ship").
 
 Edit the right-hand column to match whatever vocabulary you actually use.

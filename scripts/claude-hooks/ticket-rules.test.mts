@@ -153,7 +153,7 @@ describe("what's next, when a session starts", () => {
     expect(text).toBe(
       [
         "High risk and green, for you to test and merge: PR 50 (PR title 50).",
-        'Batch 2026-12-31 #4 is closed and its suite passed. Ask "What should I look at in this batch?", then merge it.',
+        'Batch 2026-12-31 #4 is closed and its suite passed. Look at what its PR lists first, then merge it.',
         "For you to decide or do: #20 (Decide 20), #21 (Decide 21), #22 (Decide 22) and 2 more.",
         "Next, unless another session is on it: `/implement #10` (Ticket 10).",
       ].join("\n"),

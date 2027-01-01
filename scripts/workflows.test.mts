@@ -80,6 +80,30 @@ it("shows Claude's reviewer only what people with access and our own bots said",
   expect(code("claude-code-review.yml")).toContain("jq -f .github/scripts/said-by-us.jq .data/all.json > .data/said-before.json");
 });
 
+describe("a job that runs Claude by itself", () => {
+  const withClaude = files.filter((file) => file !== "claude.yml").flatMap((file) =>
+    jobs(file).filter(({ job }) => job.includes("anthropics/claude-code-action")).map(({ name, job }) => ({ file, name, job })));
+
+  it("is one of these", () => {
+    expect(withClaude.map(({ file }) => file)).toEqual(["batch-fix.yml", "claude-code-review.yml", "repeated-mistakes.yml"]);
+  });
+
+  it.each(withClaude)("can't write, in $file", ({ job }) => {
+    expect(job).toMatch(/^ {4}permissions:$/m);
+    expect(job).not.toMatch(/: write\b|write-all/);
+    expect(job.match(/uses: actions\/checkout/g)).toHaveLength(1);
+    expect(job).toContain("persist-credentials: false");
+  });
+
+  it("reads of a batch's PRs only what people with access and our own bots said", () => {
+    const [look, file, ...others] = jobs("repeated-mistakes.yml");
+    expect(others).toEqual([]);
+    expect(look.job).toContain("jq -f .github/scripts/said-by-us.jq");
+    expect(look.job).toContain("select(.isCrossRepository | not)");
+    expect(file.job).not.toMatch(/claude-code-action|CLAUDE_CODE_OAUTH_TOKEN/);
+  });
+});
+
 describe("a suite the batch automation starts", () => {
   // GitHub counts no check from a run that workflow_dispatch started, but it does count a commit status.
   const { job } = jobs("ci.yml").find(({ name }) => name === "checks")!;
