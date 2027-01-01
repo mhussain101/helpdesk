@@ -55,8 +55,9 @@ from and what it replaced: `docs/requirements/archive/`.
 - **What staff see**: the customer page gets one line, whether the customer has a login and since when. "Verify now" and
   "Resend verification" (§1f) are dropped: a customer can send themselves a new link. [§1k]
 - **What staff can do about a customer's login**, on the customer's page under that line, when there is one:
-  - "Send password reset", for any agent: the usual reset email, at most one a minute, counted with the other emails
-    about customers' logins.
+  - "Send password reset", for any agent: the usual reset email, at most one a minute. *Not yet decided by the owner
+    (decision 145, to confirm in the login spec): it counts with the other emails about customers' logins, not with the
+    100 a day that agents cause.*
   - "Sign out everywhere", for whoever may suspend customers (the owner; admins from Release 4): ends their sessions;
     the login stays.
   - "End login", for the same people, after a confirm dialog: the login, its sessions and its list of sign-ins are
@@ -91,8 +92,9 @@ from and what it replaced: `docs/requirements/archive/`.
 - **A bot check on sign-up**: the web form's (`web-form-and-held.md`), on the sign-up page only. Sign-in and forgot
   password keep their limits per IP address. [owner, 1 Jan 2027, #168]
 - **Signing up with an address that already has a login**: the page is the same, "Check your email", and the email says
-  they already have a login, with a link to sign in and one to choose a new password. It counts as one of that address's
-  3 emails in 24 hours. [owner, 1 Jan 2027, #168]
+  they already have a login, with a link to sign in and one to choose a new password. [owner, 1 Jan 2027, #168] *Not yet
+  decided by the owner (decision 145, to confirm in the login spec): it counts as one of that address's 3 emails in 24
+  hours.*
 - **When staff change the email address of a customer who has a login**, the login ends and they are signed out
   everywhere: it was proven for the old address, and someone else may have that mailbox. They sign up again with the new
   address and see all their requests. Staff are told before saving. [owner, 1 Jan 2027, #168]
