@@ -24,7 +24,7 @@ Read this before changing the database, sign-in, workspaces or files.
   (`public-workspace.ts` there), which gives the subdomain's workspace with no staff session. Tests use
   `testDatabases()`.
 - `src/features/workspaces/permissions.ts`: `may(staff, "delete tickets")`, what each role may do. The function that does the work asks it,
-  and a screen that hides something asks the same. `isOwner(staff)` there says who the owner is, for an email to them. Nothing else compares a role, except onboarding. Not hidden yet from who may not, as
+  and a screen that hides something asks the same. `ownersAmong(staff)` there says who the owner is, for an email to them. Nothing else compares a role, except onboarding. Not hidden yet from who may not, as
   everyone is the owner: Delete, Restore, and saving Settings, Workspace.
 - `src/lib/auth.ts`: `getStaffAuth(workspace)` / `createAuth(db, …)`, one workspace's staff logins (Better Auth).
   `src/features/auth/unfinished-sign-ups.ts`: sign-ups until their email is verified, in their region's database, without Better

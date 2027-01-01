@@ -9,7 +9,7 @@ import { builtInAddress } from "@/features/customer-email/built-in-address";
 import { DAILY_EMAIL_LIMIT } from "@/features/customer-email/daily-limit";
 import { replyAddressOf } from "@/features/customer-email/reply-address";
 import { workspaceLink } from "@/features/tenancy/links";
-import { isOwner } from "@/features/workspaces/permissions";
+import { ownersAmong } from "@/features/workspaces/permissions";
 import { settingsOf } from "@/features/workspaces/workspaces";
 import { emailBody, type Part } from "@/lib/email-body";
 
@@ -58,7 +58,7 @@ export async function tellOwner({ chatNow, main }: TellingDeps, { db, workspace,
     const builtIn = builtInAddress({ slug: found!.subdomain, region });
     const { subject, parts } = written(what, { domain, name, builtIn, replyAddress, button: { button: "Open email settings", link } });
     const content = { kind: "account" as const, whose: { db, workspace }, subject, ...emailBody(parts) };
-    const owners = (await db.select({ id: user.id, email: user.email, role: user.role }).from(user)).filter(isOwner);
+    const owners = ownersAmong(await db.select({ id: user.id, email: user.email, role: user.role }).from(user));
     await chatNow.send(owners.map((owner) => ({ ...content, to: owner.email, key: `domain-${what}/${owner.id}/${domain}/${at.getTime()}` })));
   } catch (error) {
     // Not the mail service, which ChatNow email answers for: a database that is down.

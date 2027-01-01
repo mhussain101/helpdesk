@@ -16,8 +16,8 @@ const ROLES: Record<Permission, string[]> = {
   "the held list": ["owner"],
 };
 
-/** Whether this staff member is the owner, for what is the owner's to be told. What they may do is may()'s to say. */
-export const isOwner = (staff: { role: string }): boolean => staff.role === "owner";
+/** Who of these staff the owner is, for what is the owner's to be told. What anyone may do is may()'s to say. */
+export const ownersAmong = <Staff extends { role: string }>(staff: Staff[]): Staff[] => staff.filter(({ role }) => role === "owner");
 
 /** staff: anyone with a role, as requireWorkspace() gives them. */
 export const may = (staff: { role: string }, permission: Permission): boolean => ROLES[permission].includes(staff.role);
