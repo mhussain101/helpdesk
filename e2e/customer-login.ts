@@ -21,12 +21,18 @@ export async function fillInSignUp(page: Page, { firstName, surname, email, pass
 
 export const submitSignUp = (page: Page) => page.getByRole("main").getByRole("button", { name: "Sign up" }).click();
 
-/** The link in the newest email that confirms a customer's address. */
-export async function customerLinkFor(email: string): Promise<string> {
-  const mails = async () => (await readCapturedEmails()).filter((m) => m.to === email && m.subject === "Confirm your email address for Smoke Test Co Support");
+/** The link in the newest email with this subject to a customer, once there is one. */
+async function newestLink(email: string, subject: string): Promise<string> {
+  const mails = async () => (await readCapturedEmails()).filter((m) => m.to === email && m.subject === subject);
   await expect.poll(async () => (await mails()).length).toBeGreaterThan(0);
   return linkIn((await mails()).at(-1)!);
 }
+
+/** The link in the newest email that confirms a customer's address. */
+export const customerLinkFor = (email: string) => newestLink(email, "Confirm your email address for Smoke Test Co Support");
+
+/** The link in a customer's newest email to choose a new password. */
+export const customerResetLinkFor = (email: string) => newestLink(email, "Choose a new password for Smoke Test Co Support");
 
 /** Signs up in this browser, with customerPassword, which is then waiting for the link, and returns the link. */
 export async function askForLogin(page: Page, subdomain: string, names: { firstName: string; surname: string; email: string }): Promise<string> {

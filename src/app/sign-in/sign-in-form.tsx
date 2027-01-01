@@ -4,22 +4,16 @@ import Link from "next/link";
 import { useActionState, useState } from "react";
 import { Field } from "@/components/fields";
 import { Form } from "@/components/form";
+import { loadWhole } from "@/components/load-whole";
 import { AuthCard, linkClass, Notice, SubmitButton, TextLink } from "@/components/ui";
 import { forgetPreviewWorkspaceAction, signInAction, type SignInState } from "@/features/auth/actions";
 
 type Props = { email?: string; ticket: string | null; notice?: string; problem?: string; preview?: boolean };
 
-/**
- * Signs in, then loads the next page whole. Next keeps the pages this tab had open, hidden, and one that was sent here because
- * the session had ended would send the person here again as soon as it is shown (#420). The button stays busy until then.
- */
+/** Signs in, then loads the next page whole (#420). The button stays busy until then. */
 async function signInAndGo(prev: SignInState, data: FormData): Promise<SignInState> {
   const next = await signInAction(prev, data);
-  if (next.goTo) {
-    const left = new Promise((resolve) => window.addEventListener("pagehide", resolve, { once: true }));
-    window.location.assign(next.goTo);
-    await left;
-  }
+  if (next.goTo) await loadWhole(next.goTo);
   return next;
 }
 

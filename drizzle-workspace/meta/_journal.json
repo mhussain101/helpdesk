@@ -267,6 +267,13 @@
       "when": 1798826230912,
       "tag": "0037_magical_northstar",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798845426505,
+      "tag": "0038_odd_krista_starr",
+      "breakpoints": true
     }
   ]
 }
