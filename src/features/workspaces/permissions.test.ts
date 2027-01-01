@@ -1,6 +1,6 @@
-// Who may do what (#312): one answer for each permission and role. What each one guards is tested where it is asked.
+// Who may do what (#312), and who the owner is (#461): one answer for each permission and role. What each one guards is tested where it is asked.
 import { expect, it } from "vitest";
-import { may, type Permission } from "./permissions";
+import { isOwner, may, type Permission } from "./permissions";
 
 // Every permission: one that is missing here, or not on the list, doesn't compile.
 const owners: Record<Permission, true> = { settings: true, "the workspace": true, "delete tickets": true, "the held list": true };
@@ -8,4 +8,9 @@ const owners: Record<Permission, true> = { settings: true, "the workspace": true
 it.each(Object.keys(owners) as Permission[])("%s: the owner may, and nobody else", (permission) => {
   expect(may({ role: "owner" }, permission)).toBe(true);
   for (const role of ["admin", "agent", "Owner", ""]) expect(may({ role }, permission)).toBe(false);
+});
+
+it("says who the owner is", () => {
+  expect(isOwner({ role: "owner" })).toBe(true);
+  for (const role of ["admin", "agent", "Owner", ""]) expect(isOwner({ role })).toBe(false);
 });

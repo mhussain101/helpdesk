@@ -1,5 +1,6 @@
 // The own domain (#205, baseline §1k, §1l) against real Postgres (PGlite, in memory): Acme in the UK and Bolt in the EU, each with its
-// own database, with a mail service and a DNS whose answers a test can change (src/test/domains.ts).
+// own database, with a mail service and a DNS whose answers a test can change (src/test/domains.ts), and the test mail service of
+// ChatNow email (#460).
 import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDbs } from "@/db/client";
@@ -7,6 +8,7 @@ import { claimedDomain } from "@/db/schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { handleCall } from "@/features/receiving/handle-call";
 import type { Mail } from "@/lib/mailer";
+import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { recordsFor, testDomains } from "@/test/domains";
 import { testFileStore } from "@/test/files";
@@ -23,8 +25,9 @@ let workspaces: WorkspaceDirectory;
 let acmeDb: WorkspaceDb;
 let boltDb: WorkspaceDb;
 let domains: ReturnType<typeof testDomains>;
+let chatNow: TestChatNowMail["chatNow"];
+let failNext: TestChatNowMail["failNext"];
 let mails: Mail[];
-let mailIsDown: boolean;
 
 beforeAll(async () => {
   ({ main, regionDbs, workspaces } = await testDatabases({ regions: ["eu", "uk"] }));
@@ -40,8 +43,7 @@ beforeEach(async () => {
   for (const db of [acmeDb, boltDb]) await db.execute(sql`truncate own_domain, unproven_domain, email_count`);
   for (const region of ["eu", "uk"]) await (await regionDbs(region)).delete(claimedDomain);
   domains = testDomains();
-  mails = [];
-  mailIsDown = false;
+  ({ chatNow, failNext, mails } = testChatNowMail(regionDbs));
 });
 
 const as = (role: string, bolt = false) => ({
@@ -59,14 +61,7 @@ const deps = () => ({
   workspaces,
   service: domains.service,
   dns: domains.dns,
-  mailer: {
-    async send(mail: Mail) {
-      if (mailIsDown) throw new Error("down");
-      mails.push(mail);
-      return { id: `service-${mails.length}` };
-    },
-  },
-  pause: async () => {},
+  chatNow,
 });
 const add = (typed: string, asking = acme, now = noon) => addOwnDomain(deps(), asking, typed, now);
 const check = (now = noon, asking = acme) => checkOwnDomain(deps(), asking, now);
@@ -476,7 +471,7 @@ describe("the daily job", () => {
   it("removes it though its email can't go", async () => {
     const logged = quiet();
     await add("acme.com");
-    mailIsDown = true;
+    failNext(Infinity);
     expect(await daily(after(7 * DAY))).toEqual({ removedDomains: 1, failedDomainChecks: 0 });
     expect(await shown()).toBeNull();
     expect(logged).toHaveBeenCalled();
