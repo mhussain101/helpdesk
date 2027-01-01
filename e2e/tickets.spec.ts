@@ -2,6 +2,7 @@
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
+import { startHelpdesk } from "./fresh-helpdesk";
 import {
   addCustomer, colours, customersList, darkColours, expectBadge, expectBusy, expectFieldMessage, expectFieldRefused, expectFits, expectNoMessage, expectOneFocusOutline, expectOverPage, linkFor, longCustomerName, openHere, sampleSubject, signIn, signOutFromInbox,
   signUp, verify,
@@ -74,15 +75,6 @@ async function createTicket(page: Page, { subject, message = "Please help.", ema
   return made;
 }
 
-/** A new owner, Priya Shah, in the inbox of their helpdesk, with only the sample ticket, #1. */
-async function startHelpdesk(page: Page) {
-  const email = `tickets-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.com`;
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const subdomain = await signUp(page, email);
-  await verify(page, await linkFor(email));
-  return { email, subdomain };
-}
-
 /** How a time is written on a ticket and in the list. */
 const time = String.raw`\d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d`;
 /** A history line, all of it. */
@@ -95,7 +87,7 @@ const firstRow = (page: Page) => inboxList(page).getByRole("listitem").first();
 const changeAnswered = (page: Page) => page.waitForResponse((response) => response.request().method() === "POST" && response.url().includes("/inbox"));
 
 test("New ticket opens a sheet from the right, and leaving it saves nothing", { tag: ["@TC-901", "@TC-902"] }, async ({ page }) => {
-  await startHelpdesk(page);
+  await startHelpdesk(page, { owner: "tickets", width: 1440 });
   const { sheet, email, name, subject, message, priority, assignee, create } = await openNewTicket(page);
   const cancel = sheet.getByRole("button", { name: "Cancel" });
   const close = sheet.getByRole("button", { name: "Close" });
@@ -146,7 +138,7 @@ test("New ticket opens a sheet from the right, and leaving it saves nothing", { 
 
 test("New ticket refuses what is missing or too long, and keeps what was typed", { tag: ["@TC-903", "@TC-904", "@TC-905", "@TC-906", "@TC-907", "@TC-908", "@TC-909", "@TC-910", "@TC-911", "@TC-979"] }, async ({ page }) => {
   test.setTimeout(60_000);
-  await startHelpdesk(page);
+  await startHelpdesk(page, { owner: "tickets", width: 1440 });
   const { sheet, email, name, subject, message, priority, assignee, create } = await openNewTicket(page);
 
   // Nothing filled in: a message under each field, and the cursor in the first.
@@ -238,7 +230,7 @@ test("New ticket refuses what is missing or too long, and keeps what was typed",
 });
 
 test("pressing Create ticket twice makes one ticket, which opens with the customer's words exactly as typed", { tag: ["@TC-912", "@TC-913", "@TC-914", "@TC-915", "@TC-916"] }, async ({ page }) => {
-  await startHelpdesk(page);
+  await startHelpdesk(page, { owner: "tickets", width: 1440 });
   const { sheet, email, name, subject, message, create } = await openNewTicket(page);
   await email.fill("sam@example.com");
   await expect(sheet.getByText("New customer: they're added when you create the ticket.", { exact: true })).toHaveCSS("color", colours.grey);
@@ -313,7 +305,7 @@ test("pressing Create ticket twice makes one ticket, which opens with the custom
 
 test("a known customer is recognised in New ticket, and the priority and assignee chosen show in the list", { tag: ["@TC-917", "@TC-918", "@TC-919", "@TC-920", "@TC-978"] }, async ({ page }) => {
   test.setTimeout(60_000);
-  await startHelpdesk(page);
+  await startHelpdesk(page, { owner: "tickets", width: 1440 });
   await createTicket(page, { subject: "Cannot print an invoice" });
 
   // The longest subject wraps inside the ticket, and is cut off in the list. Its markup is only text.
@@ -370,7 +362,7 @@ test("a known customer is recognised in New ticket, and the priority and assigne
 
 test("a ticket has its own address, which opens only for its own helpdesk, signed in", { tag: ["@TC-921", "@TC-922", "@TC-923", "@TC-924", "@TC-925"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(90_000);
-  const { email } = await startHelpdesk(page);
+  const { email } = await startHelpdesk(page, { owner: "tickets", width: 1440 });
   const refund = await createTicket(page, { subject: "Refund for order 1042" });
   const refundUrl = page.url();
   const invoice = await createTicket(page, { subject: "Cannot print an invoice" });
@@ -396,7 +388,7 @@ test("a ticket has its own address, which opens only for its own helpdesk, signe
   // Another helpdesk finds neither the ticket nor its customer.
   const context = await browser.newContext();
   const other = await context.newPage();
-  await startHelpdesk(other);
+  await startHelpdesk(other, { owner: "tickets", width: 1440 });
   await openHere(other, new URL(invoiceUrl).pathname);
   await expect(other.getByText("This page could not be found.")).toBeVisible();
   await expect(other.locator("body")).not.toContainText(/Cannot print|Sam Lee/);
@@ -422,7 +414,7 @@ test("a ticket has its own address, which opens only for its own helpdesk, signe
 
 test("status, priority and assignee save at once, each with a line in the history and a change in the list", { tag: ["@TC-926", "@TC-927", "@TC-928", "@TC-929", "@TC-930", "@TC-931", "@TC-932", "@TC-933"] }, async ({ page }) => {
   test.setTimeout(60_000);
-  await startHelpdesk(page);
+  await startHelpdesk(page, { owner: "tickets", width: 1440 });
   await createTicket(page, { subject: "Cannot print an invoice" });
   const { ticket, status, priority, assignee, setTo, entries } = await createTicket(page, { subject: "Refund for order 1042", priority: "High", assignee: "Unassigned" });
   const inList = row(page, "Refund for order 1042");
@@ -476,7 +468,7 @@ test("status, priority and assignee save at once, each with a line in the histor
 
 test("each status and priority has its own look in the list, and a solved ticket leaves it until it is opened again", { tag: ["@TC-934", "@TC-935", "@TC-936", "@TC-937"] }, async ({ page }) => {
   test.setTimeout(60_000);
-  await startHelpdesk(page);
+  await startHelpdesk(page, { owner: "tickets", width: 1440 });
   const { title, status, priority, entries } = await createTicket(page, { subject: "Refund for order 1042" });
   const list = inboxList(page);
   const inList = row(page, "Refund for order 1042");
@@ -525,7 +517,7 @@ test("each status and priority has its own look in the list, and a solved ticket
 
 test("the subject is edited in place, and refused when it is empty or too long", { tag: ["@TC-938", "@TC-939", "@TC-940", "@TC-941", "@TC-942", "@TC-943", "@TC-944", "@TC-945"] }, async ({ page }) => {
   test.setTimeout(60_000);
-  await startHelpdesk(page);
+  await startHelpdesk(page, { owner: "tickets", width: 1440 });
   const { ticket, title, edit, subject, saveSubject, entries } = await createTicket(page, { subject: "Refund for order 1042" });
 
   // The field takes the title's place, with everything in it selected.
@@ -598,7 +590,7 @@ test("the subject is edited in place, and refused when it is empty or too long",
 test("an owner replies to a ticket, and pressing Send reply twice adds one reply", { tag: ["@TC-946", "@TC-947", "@TC-948", "@TC-949", "@TC-950", "@TC-951", "@TC-952", "@TC-953", "@TC-954"] }, async ({ page }) => {
   test.setTimeout(60_000);
   const sam = `sam-${Date.now()}@example.com`;
-  await startHelpdesk(page);
+  await startHelpdesk(page, { owner: "tickets", width: 1440 });
   const { status, entries, composer, half, asReply, asNote, reply, note, setTo, send, addNote } = await createTicket(page, { subject: "Cannot print an invoice", email: sam });
 
   // The box starts as a reply to Sam, with Pending chosen.
@@ -685,7 +677,7 @@ test("an owner replies to a ticket, and pressing Send reply twice adds one reply
 
 test("a reply sets the status chosen, and adds no line when the status stays the same", { tag: ["@TC-955", "@TC-956", "@TC-957"] }, async ({ page }) => {
   test.setTimeout(60_000);
-  await startHelpdesk(page);
+  await startHelpdesk(page, { owner: "tickets", width: 1440 });
   const { status, entries, reply, setTo, send } = await createTicket(page, { subject: "Cannot print an invoice" });
   await status.selectOption("Pending");
   await expect(entries).toHaveCount(3);
@@ -723,7 +715,7 @@ test("a reply sets the status chosen, and adds no line when the status stays the
 test("a reply that would set New, from a tab opened before the ticket left it, isn't sent, says why and keeps its text", { tag: "@TC-960" }, async ({ page, context }) => {
   test.setTimeout(60_000);
   const sam = `sam-${Date.now()}@example.com`;
-  await startHelpdesk(page);
+  await startHelpdesk(page, { owner: "tickets", width: 1440 });
   const { status, entries } = await createTicket(page, { subject: "Two tabs", message: "Hello", email: sam });
   const secondTab = await context.newPage();
   await secondTab.goto(page.url());
@@ -756,7 +748,7 @@ test("a reply that would set New, from a tab opened before the ticket left it, i
 
 test("a half-written reply stays with its ticket, and the reply box stays in sight while the conversation scrolls", { tag: ["@TC-958", "@TC-959"] }, async ({ page }) => {
   test.setTimeout(60_000);
-  await startHelpdesk(page);
+  await startHelpdesk(page, { owner: "tickets", width: 1440 });
   const refund = await createTicket(page, { subject: "Refund for order 1042" });
   const invoice = await createTicket(page, { subject: "Cannot print an invoice", message: Array.from({ length: 40 }, (_, i) => `Line ${i + 1}`).join("\n") });
 
@@ -785,7 +777,7 @@ test("a half-written reply stays with its ticket, and the reply box stays in sig
 test("an internal note looks different from a reply, isn't emailed and leaves the status alone", { tag: ["@TC-961", "@TC-962", "@TC-963", "@TC-964", "@TC-965", "@TC-966", "@TC-967"] }, async ({ page }) => {
   test.setTimeout(60_000);
   const sam = `sam-${Date.now()}@example.com`;
-  await startHelpdesk(page);
+  await startHelpdesk(page, { owner: "tickets", width: 1440 });
   const refund = await createTicket(page, { subject: "Refund for order 1042" });
   const { status, entries, composer, half, asReply, asNote, reply, note, setTo, send, addNote } = await createTicket(page, { subject: "Cannot print an invoice", email: sam });
   await status.selectOption("Pending");
@@ -848,7 +840,7 @@ test("an internal note looks different from a reply, isn't emailed and leaves th
 
 test("tickets fit a phone and a narrow window", { tag: ["@TC-969", "@TC-970", "@TC-971"] }, async ({ page }) => {
   test.setTimeout(60_000);
-  await startHelpdesk(page);
+  await startHelpdesk(page, { owner: "tickets", width: 1440 });
   const { ticket, status, priority, assignee, edit, subject, composer, asReply, asNote, send, addNote } = await createTicket(page, { subject: "Cannot print an invoice" });
   const list = inboxList(page);
   const sheet = newTicketSheet(page);
@@ -920,7 +912,7 @@ test("tickets fit a phone and a narrow window", { tag: ["@TC-969", "@TC-970", "@
 
 test("tickets follow the device's dark mode", { tag: "@TC-972" }, async ({ page }) => {
   test.setTimeout(60_000);
-  await startHelpdesk(page);
+  await startHelpdesk(page, { owner: "tickets", width: 1440 });
   const { ticket, title, entries, asNote, note, reply, addNote, send } = await createTicket(page, { subject: "Cannot print an invoice" });
   await reply.fill("Try the newest link.");
   await send.click();
@@ -962,7 +954,7 @@ test("tickets follow the device's dark mode", { tag: "@TC-972" }, async ({ page 
 
 test("a ticket is created, changed and answered with the keyboard alone", { tag: "@TC-973" }, async ({ page }) => {
   test.setTimeout(60_000);
-  await startHelpdesk(page);
+  await startHelpdesk(page, { owner: "tickets", width: 1440 });
   await createTicket(page, { subject: "Cannot print an invoice" });
   await openHere(page, "/inbox");
   /** Tab, until the cursor is there, with its violet ring. */
@@ -1279,7 +1271,7 @@ test("what opens from the Customer panel of a narrower window can be used, and B
 test("Change customer fits every window when the customer's name is 100 letters with no space", { tag: "@TC-864" }, async ({ page }) => {
   test.setTimeout(60_000);
   const name = "N".repeat(100);
-  await startHelpdesk(page);
+  await startHelpdesk(page, { owner: "tickets", width: 1440 });
   await createTicket(page, { subject: "Long word as a name", name });
   const sheet = page.getByRole("dialog", { name: "Customer", exact: true });
 
