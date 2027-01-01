@@ -3,13 +3,12 @@
 // - When a session starts, it shows what waits for the owner and the next command to paste.
 // - It refuses `/implement #<n>` for a ticket that can't start yet. `/implement #<n> anyway` always runs.
 // If GitHub doesn't answer in time, the session starts and the command runs, unchecked.
-import { execFile, execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync, readFileSync, writeSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
 import { connect, type Pull } from "../batch/github.mts";
 import { ticketsOf } from "../batch/rules.mts";
+import { answer, gh, inTime, repoName, tell } from "./hook.mts";
 import { gate, type Issue, type OpenPull, type Seen, type Ticket, whatsNext } from "./ticket-rules.mts";
 
 type HookInput = { hook_event_name: string; session_id: string; command_args?: string };
@@ -18,24 +17,10 @@ type RawIssue = {
   issue_dependencies_summary?: { blocked_by: number };
 };
 
-const SECONDS = 10;
 const inCloud = process.env.CLAUDE_CODE_REMOTE === "true";
 
-/** `gh api`, as a cloud session's network lets nothing else through, and refuses GraphQL. */
-async function gh(url: string): Promise<string> {
-  try {
-    const { stdout } = await promisify(execFile)("gh", ["api", url], { encoding: "utf8", maxBuffer: 50 * 1024 * 1024 });
-    return stdout;
-  } catch (error) {
-    const { stderr, message } = error as Error & { stderr?: string };
-    throw new Error((stderr || message).trim().split("\n")[0]);
-  }
-}
-
 function openRepo() {
-  const origin = execFileSync("git", ["remote", "get-url", "origin"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  const repo = origin.trim().match(/([^/:]+\/[^/]+?)(\.git)?$/)?.[1];
-  if (!repo) throw new Error(`no GitHub repository in ${origin.trim()}`);
+  const repo = repoName();
   // The batch automation's own way of reading PRs, so that both mean the same by "green" and "closed".
   const github = connect({ repo, token: "", api: "", retryMs: 300, fetch: async (url) => new Response(await gh(String(url))) });
 
@@ -87,30 +72,6 @@ function openRepo() {
       return { pulls, batchToMerge: batch && suite?.result === "passed" ? batch.title : null };
     },
   };
-}
-
-/** What `read` gives, or in one line why it couldn't. */
-async function inTime<T>(read: () => Promise<T>): Promise<{ value: T } | { problem: string }> {
-  const late = new Promise<never>((_, fail) => setTimeout(() => fail(new Error(`GitHub didn't answer within ${SECONDS} seconds`)), SECONDS * 1000));
-  try {
-    return { value: await Promise.race([read(), late]) };
-  } catch (error) {
-    return { problem: (error as Error).message.split("\n")[0] };
-  }
-}
-
-/** Ends the hook. It doesn't wait for a `gh` that is still asking. */
-function answer(output?: Record<string, unknown>): never {
-  if (output) writeSync(1, JSON.stringify(output));
-  process.exit(0);
-}
-
-/** Lines for the owner. `toClaude` goes to Claude, with the same lines. */
-function tell(event: string, lines: string, toClaude?: string): never {
-  answer({
-    systemMessage: lines,
-    ...(toClaude ? { hookSpecificOutput: { hookEventName: event, additionalContext: `${toClaude}\n\n${lines}` } } : {}),
-  });
 }
 
 async function sessionStart(event: string): Promise<never> {

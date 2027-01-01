@@ -21,7 +21,7 @@ starts with their first message, Claude's first reply begins with it. (`scripts/
 | | A release is next, and it relies on an outside service or a choice that is hard to undo | `research` | Claude | A cited file in `docs/research/` | The grilling |
 | | The research is there, or isn't needed | `/grill-with-docs` | Owner | Rules, `CONTEXT.md`, ADRs | The brief |
 | | The grilling ends | The one-page brief (below) | Claude | A page the owner approves | The spec |
-| | The brief is approved | `/to-spec` | Owner | A spec issue for at most about 12 tickets | The tickets |
+| | The owner has typed "Brief approved" | `/to-spec` | Owner | A spec issue for at most about 12 tickets, with `## Brief` first | The tickets |
 | | The spec is filed | `/to-tickets`, in the same session | Owner | Tickets, each with "Touches" and "Blocked by" | Build |
 | **Build** | A batch is open and a ticket is ready | `/implement #<n>`, which works by `tdd` | Owner | One ticket, committed on its own branch | Review |
 | **Review** | The ticket is committed | `mattpocock-skills:code-review`, then GitHub's own review | Claude | Fixes, "Review" in the PR, the `review verdict` | Ship |
@@ -49,8 +49,14 @@ was turned down:
 - what is deleted, and when;
 - the wording of new emails.
 
-A line the owner changes goes back to the grilling. It is approved when the owner says so about the page itself. The approved page is the
-first section of the spec.
+Claude writes it as one message with the heading `# Brief: <name>`, and asks the owner to type **Brief approved**, as a message of its own.
+A line the owner changes goes back to the grilling, and then Claude writes the whole page again under the same heading, to be approved again.
+The approved page is the spec's first section, `## Brief`.
+
+**`/to-spec` and `/to-tickets` check this by themselves** (`scripts/claude-hooks/require-brief.mts`). They are refused until this session has
+a brief and the owner has approved it. `/to-tickets #<spec>` also runs, in any session, when that issue has the section `## Brief`. If GitHub doesn't answer
+within 10 seconds, it runs and says that it wasn't checked. `/to-spec anyway` and `/to-tickets anyway` skip the check, but still need Fable. The check can't tell
+whether a brief is any good, only that the owner has approved one.
 
 **Size.** A spec holds at most about 12 tickets. Split a bigger release into specs that each give the owner something to use.
 
