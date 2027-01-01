@@ -29,8 +29,8 @@ ones below, before anything was built.
   per workspace isn't tracked.
 - **Safety**: Claude looks around AWS with a role that can only look, and uses more only for a change the owner has said
   yes to. Stacks are locked against deletion, public access to files is blocked for the whole account, the file stores
-  take encrypted connections only, and AWS's access checker watches both regions. At go-live a lasting record of changes
-  made in AWS is kept.
+  take encrypted connections only, and AWS's access checker watches both regions. A record of changes made in AWS is kept
+  for a year (#282).
 - **The live site and the previews get an AWS setup each** before the live site moves to Amazon for email.
 
 ## Consequences

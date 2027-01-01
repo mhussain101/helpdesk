@@ -1,0 +1,105 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  ChatNow, the record of who changed what in this AWS account, kept for a year. By itself AWS keeps 90 days. One trail records every region and what has
+  none, so there is one stack, in London.
+
+# Claude sends this after the owner's yes to AWS's list of changes: docs/agents/aws.md, which also says how to look something up. The record shows the
+# address Amazon calls, which holds a secret, so the look-only role can't open it.
+
+Resources:
+  Store:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub chatnow-record-${AWS::AccountId}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      # How long the record is kept: the owner's choice (#282).
+      LifecycleConfiguration:
+        Rules:
+          - Id: delete-the-record-after-a-year
+            Status: Enabled
+            ExpirationInDays: 365
+      Tags:
+        - Key: Project
+          Value: ChatNow
+        - Key: Environment
+          Value: shared
+        - Key: Purpose
+          Value: Keeps the record of changes made in this AWS account for a year
+
+  # Who may use the store besides our own account's users: CloudTrail, to put our own trail's record in. Nobody may use it over a connection that isn't
+  # encrypted, and the app never.
+  StorePolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Store
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: OnlyEncryptedConnections
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource:
+              - !GetAtt Store.Arn
+              - !Sub ${Store.Arn}/*
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+          # Its own policies (access.yaml) give it no right here either. This holds even if one of them is widened by mistake.
+          - Sid: NeverTheApp
+            Effect: Deny
+            Principal:
+              AWS: !Sub arn:aws:iam::${AWS::AccountId}:user/chatnow-app
+            Action: s3:*
+            Resource:
+              - !GetAtt Store.Arn
+              - !Sub ${Store.Arn}/*
+          - Sid: OurTrailLooksAtTheStore
+            Effect: Allow
+            Principal:
+              Service: cloudtrail.amazonaws.com
+            Action: s3:GetBucketAcl
+            Resource: !GetAtt Store.Arn
+            Condition:
+              StringEquals:
+                aws:SourceArn: !Sub arn:aws:cloudtrail:${AWS::Region}:${AWS::AccountId}:trail/chatnow-changes
+          - Sid: OurTrailWritesTheRecord
+            Effect: Allow
+            Principal:
+              Service: cloudtrail.amazonaws.com
+            Action: s3:PutObject
+            Resource: !Sub ${Store.Arn}/AWSLogs/${AWS::AccountId}/*
+            Condition:
+              StringEquals:
+                aws:SourceArn: !Sub arn:aws:cloudtrail:${AWS::Region}:${AWS::AccountId}:trail/chatnow-changes
+                s3:x-amz-acl: bucket-owner-full-control
+
+  Changes:
+    Type: AWS::CloudTrail::Trail
+    DependsOn: StorePolicy
+    Properties:
+      TrailName: chatnow-changes
+      S3BucketName: !Ref Store
+      IsLogging: true
+      IsMultiRegionTrail: true
+      # Users, rights and sign-ins, which have no region. They are kept under us-east-1.
+      IncludeGlobalServiceEvents: true
+      # AWS signs a list of the files each hour, so that it shows if one was changed or removed.
+      EnableLogFileValidation: true
+      # Changes only, not each time a setting is looked at. Files and emails that are read or written aren't recorded: that would be charged for.
+      EventSelectors:
+        - IncludeManagementEvents: true
+          ReadWriteType: WriteOnly
+      Tags:
+        - Key: Project
+          Value: ChatNow
+        - Key: Environment
+          Value: shared
+        - Key: Purpose
+          Value: Records who changed what in this AWS account in every region
