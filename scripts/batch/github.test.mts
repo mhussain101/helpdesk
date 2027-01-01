@@ -92,13 +92,25 @@ it("leaves PRs from forks out", async () => {
 });
 
 it("lists open issues without the PRs that GitHub counts among them", async () => {
-  const { github } = answering({ "GET issues": [{ number: 5, labels: [{ name: "bug" }] }, { number: 7, labels: [], pull_request: {} }] });
-  expect(await github.openIssues()).toEqual([{ number: 5, labels: ["bug"] }]);
+  const { github } = answering({
+    "GET issues": [
+      {
+        number: 5, title: "A page", body: "Part of #39", labels: [{ name: "bug" }], parent_issue_url: "https://api.github.com/repos/o/r/issues/39",
+        issue_dependencies_summary: { blocked_by: 1, total_blocked_by: 2 },
+      },
+      { number: 6, title: "Another", body: null, labels: [] },
+      { number: 7, labels: [], pull_request: {} },
+    ],
+  });
+  expect(await github.openIssues()).toEqual([
+    { number: 5, title: "A page", body: "Part of #39", labels: ["bug"], parent: 39, blockers: 2 },
+    { number: 6, title: "Another", body: "", labels: [], parent: null, blockers: 0 },
+  ]);
 });
 
 it("lists the closed issues that still have a label, without the PRs", async () => {
   const { github, asked } = answering({ "GET issues": [{ number: 5, labels: [{ name: "merged-into-batch" }] }, { number: 7, labels: [], pull_request: {} }] });
-  expect(await github.closedIssues("merged-into-batch")).toEqual([{ number: 5, labels: ["merged-into-batch"] }]);
+  expect(await github.closedIssues("merged-into-batch")).toMatchObject([{ number: 5, labels: ["merged-into-batch"] }]);
   expect(asked[0].query).toMatchObject({ state: "closed", labels: "merged-into-batch" });
 });
 
