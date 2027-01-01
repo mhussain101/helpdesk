@@ -227,9 +227,10 @@ describe("opening the link", () => {
   it("twice at the same moment, or those of two sign-ups, makes one login", async () => {
     const [first, second] = [await signedUp({ password: "first-password-1" }), await signedUp({ password: "second-password-2" })];
     const answers = await Promise.all([open(first.token), open(first.token), open(second.token)]);
-    // The one link gets the same answer twice; the other sign-up's is gone, whichever came first.
-    expect(answers.map((answer) => answer.outcome).filter((outcome) => outcome === "gone").length).toBeGreaterThan(0);
-    expect(answers.filter((answer) => answer.outcome === "confirmed").length).toBeGreaterThan(0);
+    // The one link gets the same answer twice; the other sign-up's gets the other one, whichever came first.
+    const [one, again, other] = answers.map((answer) => answer.outcome);
+    expect(again).toBe(one);
+    expect([one, other].toSorted()).toEqual(["confirmed", "gone"]);
     expect(await acme.$count(customerLogin)).toBe(1);
     expect(await acme.$count(customer)).toBe(1);
   });

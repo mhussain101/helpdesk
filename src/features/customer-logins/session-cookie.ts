@@ -1,4 +1,5 @@
 import type { NextRequest, NextResponse } from "next/server";
+import { renewCookies } from "@/lib/renew-cookies";
 
 /** Customers are signed out after 30 days without a visit (#480, baseline §1g). */
 export const CUSTOMER_SESSION_SECONDS = 30 * 24 * 60 * 60;
@@ -13,15 +14,5 @@ const SESSION_COOKIES = ["portal.session_token", "__Secure-portal.session_token"
  */
 export function rollCustomerSessionCookie(request: NextRequest, response: NextResponse): void {
   if (request.method !== "GET" || request.nextUrl.pathname === "/portal/confirm") return;
-  for (const name of SESSION_COOKIES) {
-    const value = request.cookies.get(name)?.value;
-    if (!value) continue;
-    response.cookies.set(name, value, {
-      maxAge: CUSTOMER_SESSION_SECONDS,
-      path: "/",
-      httpOnly: true,
-      sameSite: "lax",
-      secure: name.startsWith("__Secure-"),
-    });
-  }
+  renewCookies(request, response, SESSION_COOKIES, CUSTOMER_SESSION_SECONDS);
 }

@@ -20,13 +20,13 @@ to 4 of TC-479-01), signed out. A phone, or a browser window about 390 px wide.
 
 Steps:
 1. Open the preview's address with /portal/sign-up at the end. Click "Sign in" under the card.
-2. Type the customer's address and `wrong-password-1`, and click "Sign in".
+2. Click "Sign in" with both fields empty. Then type the customer's address and `wrong-password-1`, and click "Sign in".
 3. Type `nobody@example.com` and `customers-horse-1`, and click "Sign in".
 4. Type the customer's address in capitals, with a space each side, and `customers-horse-1`. Click "Sign in".
 5. Open the address with /portal/sign-in at the end, then with /portal/sign-up.
 
 Expected: Step 1: the tab reads "Sign in · qa-r{N}-tc48001"; under the title "See your requests to qa-r{N}-tc48001 Support and reply
-to them."; under the card "New here? Sign up"; above "Powered by ChatNow" a small grey "Agent? Sign in here". Steps 2 and 3: "Email or
+to them."; under the card "New here? Sign up"; above "Powered by ChatNow" a small grey "Agent? Sign in here". Step 2: first "Enter your email and password" under Email. Steps 2 and 3: "Email or
 password is wrong" under Password, with the password emptied and the email kept. Step 4: the business's page, with the round button in
 place of "Sign in". Step 5: the business's page both times. Nothing sticks out at the side on any page.
 
@@ -38,7 +38,7 @@ Preconditions: A verified account with workspace name and subdomain qa-r{N}-tc48
 customer, and two browsers (or a private window as the second).
 
 Steps:
-1. In the first browser, sign up at /portal/sign-up with the customer's address.
+1. In the first browser, sign up at /portal/sign-up as `Tom` `Baker` with the customer's address and `customers-horse-1`.
 2. Open the link in the email "Confirm your email address for qa-r{N}-tc48002 Support" in the second browser.
 3. Type `customers-horse-1` and click "Sign in".
 4. Open the same link in the first browser.
@@ -54,8 +54,8 @@ Playwright: signing out as staff or as a customer leaves the other signed in
 Preconditions: A verified account at qa+r{N}-tc48003@<test mailbox> with workspace name and subdomain qa-r{N}-tc48003.
 
 Steps:
-1. Sign out as the owner. In the same browser, sign up at /portal/sign-up with the owner's email address and another password, and
-   open the emailed link.
+1. Sign out as the owner. In the same browser, sign up at /portal/sign-up as `Priya` `Shah` with the owner's email address and another
+   password, and open the emailed link.
 2. Sign in at /sign-in as the owner. Then sign out from the inbox's account menu.
 3. Open /contact.
 4. Sign out as the customer from the round button. Sign in at /sign-in as the owner, then at /portal/sign-in with the customer's

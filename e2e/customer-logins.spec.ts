@@ -129,6 +129,9 @@ test("a customer signs in on a sign-in page of their own", { tag: "@TC-480-01" }
   await expect(customer.getByRole("link", { name: "Sign in here" })).toHaveAttribute("href", "/sign-in");
   await expectFits(customer);
 
+  await customer.getByRole("main").getByRole("button", { name: "Sign in" }).click();
+  await expectRefused(customer, "Email", "Enter your email and password");
+
   // A wrong password and an address with no login are refused alike; the password goes and the email stays.
   for (const [address, password] of [
     [email, "wrong-password-1"],
