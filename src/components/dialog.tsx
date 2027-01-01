@@ -21,7 +21,7 @@ export function Dialog({ title, busy = false, onClose, children }: { title: stri
       }}
       className="m-auto max-h-[calc(100dvh-32px)] w-[calc(100%-32px)] max-w-120 overflow-y-auto rounded-[20px] border border-card-edge bg-surface p-7 text-[15px] leading-normal text-ink shadow-(--card-shadow) backdrop:bg-scrim"
     >
-      <h2 id={titleId} className="mb-3 text-xl leading-tight font-bold">
+      <h2 id={titleId} className="mb-3 text-xl leading-tight font-bold [overflow-wrap:anywhere]">
         {title}
       </h2>
       {children}

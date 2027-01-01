@@ -1264,6 +1264,35 @@ test("what opens from the Customer panel of a narrower window can be used, and B
   await expect(sheet).toHaveCount(0);
 });
 
+test("Change customer fits every window when the customer's name is 100 letters with no space", { tag: "@TC-864" }, async ({ page }) => {
+  test.setTimeout(60_000);
+  const name = "N".repeat(100);
+  await startHelpdesk(page);
+  await createTicket(page, { subject: "Long word as a name", name });
+  const sheet = page.getByRole("dialog", { name: "Customer", exact: true });
+
+  for (const width of [1280, 1024, 375, 320]) {
+    await page.setViewportSize({ width, height: 812 });
+    // The pane beside the ticket, and under 1280 px the side sheet.
+    const panel = width < 1280 ? sheet : page.getByRole("region", { name: "Customer", exact: true });
+    if (width < 1280) await page.getByRole("button", { name: /^Customer/ }).click();
+    await panel.getByRole("button", { name: "Change customer" }).click();
+
+    // All of the name is there, on more than one line, beside a tick box of its own size.
+    const label = panel.getByText(`Keep ${name} copied in as a CC`, { exact: true });
+    await expect(label).toBeVisible();
+    expect(await label.evaluate((e) => e.getBoundingClientRect().height > 1.5 * parseFloat(getComputedStyle(e).lineHeight))).toBe(true);
+    const box = (await panel.getByRole("checkbox").boundingBox())!;
+    expect([box.width, box.height]).toEqual([20, 20]);
+    await expectFits(page);
+    // What scrolls is the part around the form.
+    expect(await panel.locator(":has(> form)").evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+
+    await panel.getByRole("button", { name: "Cancel" }).click();
+    if (width < 1280) await panel.getByRole("button", { name: "Close" }).click();
+  }
+});
+
 test("New ticket is as it was left after Back and Forward, over a dimmed page, and still shuts", { tag: "@TC-977" }, async ({ page }) => {
   test.setTimeout(60_000);
   const { title } = await startSamsTickets(page, ["Where is my order?"]);

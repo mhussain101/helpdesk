@@ -357,7 +357,8 @@ Area 8 (seen in the app on 31 Dec 2026, on the batch of that day at 80ee74e):
   "One more thing" (area 13) and the page that "Ask for details" emails (area 19) did the same, and keep it now too (TC-1361, TC-202-01).
 - **Fixed in #385, TC-863**: under 1280 px, what you opened from the "Customer" panel (their page, another ticket) couldn't be clicked until Escape or
   a reload, as the panel stayed open behind it, and Back showed the panel again. No link or button in the other side sheets does this.
-- **Automated (#369, #370, #385)**: 55 rows have a browser test, and 8 are by hand only.
+- **Fixed in #447, TC-864**: a customer's name of 100 letters with no space made "Change customer" scroll sideways, as its tick box didn't wrap the name.
+- **Automated (#369, #370, #385, #447)**: 56 rows have a browser test, and 8 are by hand only.
 - **Questions for the owner** (no rule says): on a customer's page, saving with Enter moves the cursor to the top of the page; "Changes saved" stays while
   new changes are typed; a customer's email has no maximum length; the open customer isn't scrolled into view in a long list.
 - **Moves to another area**: suspending (area 16), "Ask for details" (area 19), CCs and the ticked "Keep … copied in as a CC" (area 17), the
