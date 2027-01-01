@@ -452,11 +452,12 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
 
 ### Customer panel and customer page
 
-- **Customer panel** (beside an open ticket): the name, email and phone (read-only), then their other tickets
-  (number, subject, status, date), with **Open customer** and **Change customer**.
+- **Customer panel** (beside an open ticket): the name, email, phone and whether they have a login (read-only), then
+  their other tickets (number, subject, status, date), with **Open customer** and **Change customer**.
   - Words (owner, 23 Dec 2026): titled "Customer"; "Other tickets", most recently updated first with the time written
-    as in the inbox, Solved ones too, or "No other tickets". No phone: no line. Saved without a name: the email is the title,
-    once.
+    as in the inbox, Solved ones too, or "No other tickets". No phone: no line. Saved without a name:
+    the email is the title, once.
+  - The last line of their details (#482): "Login" in `muted`, then "Has a login since 26 Dec 2026" or "No login".
   - **Change customer** (owner, 23 Dec 2026) puts a form in place of their details: Customer email, as in New ticket
     ("New customer: they're added when you change the customer."), then **Change customer** and **Cancel**. Escape
     cancels; the cursor goes back to Change customer. The same customer changes nothing.
@@ -464,8 +465,8 @@ https://claude.ai/artifact/RCDHYhZL8zwzJs2FL8Qi8G. Web-first: designed at 1280 p
     customer from **Sam Lee** to **Priya Shah**".
 - **Customers** in the rail puts the Customers list in the list pane and the customer's page in the main pane:
   "Customer since 3 Oct" and the name as `h1`; then the details form (Name, Email, Phone (optional),
-  **Save changes**), then **Tickets**: a table (#, Subject, Status, Updated), with a **New ticket** outline button that
-  opens the form with their email filled in.
+  Login, which can't be edited, **Save changes**), then **Tickets**: a table (#, Subject, Status, Updated), with a
+  **New ticket** outline button that opens the form with their email filled in.
   - (owner, 23 Dec 2026) The newest ticket comes first, by number, Solved ones too. Updated is written in full, "23 Dec
     2026, 09:31". So the table is under the form at 1280 px, and beside it once the pane has 1064 px for both. With
     under 600 px (a phone) it is a list, as in the customer panel. None: "No tickets yet". A new ticket opens once made.

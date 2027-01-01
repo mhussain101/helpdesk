@@ -1,7 +1,7 @@
 // What the inbox shows (#311), decided for its screen: what is open, where to go instead, the menus, the empty messages and the links.
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { customer, heldMessage, message, supportAddress, ticket, user } from "@/db/workspace-schema";
+import { customer, customerLogin, heldMessage, message, supportAddress, ticket, user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { deleteHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { openStaffWorkspace } from "@/features/workspaces/workspaces";
@@ -63,7 +63,7 @@ describe("what is open in the inbox", () => {
       ticket: { id, number: 1 },
       came: null,
       maySpam: true,
-      panel: { ticketId: id, customer: { name: "Priya Shah", email: "priya@example.com", phone: null, suspended: false }, keepAsCc: { full: false, ccs: [] }, others: [{ id: other.id }] },
+      panel: { ticketId: id, customer: { name: "Priya Shah", email: "priya@example.com", phone: null, suspended: false }, login: null, keepAsCc: { full: false, ccs: [] }, others: [{ id: other.id }] },
       composer: { sample: false, emailsLeft: 100, emailLimit: 100, ccs: [] },
     });
   });
@@ -266,6 +266,13 @@ describe("the open ticket's page is given", () => {
     const { id } = await create(acme);
     expect((await openTicket(id)).maySpam).toBe(true);
     expect((await openTicket(id, ben)).maySpam).toBe(false);
+  });
+
+  it("since when its customer has a login", async () => {
+    const { id } = await create(acme);
+    const since = new Date("2026-12-26T10:00:00Z");
+    await acme.insert(customerLogin).values({ customerId: await customerOf(id), name: "Priya Shah", email: "priya@example.com", emailVerified: true, createdAt: since });
+    expect((await openTicket(id)).panel.login).toEqual(since);
   });
 
   it("whether its customer is suspended", async () => {

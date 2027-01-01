@@ -11,7 +11,7 @@ import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { testDatabases, type TestDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { createCustomerAuth, type CustomerAuth } from "./auth";
-import { emailSignUpLink, openSignUpLink, signedInCustomer, signIn, signOut, signUp, waitingSignUp } from "./customer-logins";
+import { emailSignUpLink, loginLine, loginSince, openSignUpLink, signedInCustomer, signIn, signOut, signUp, waitingSignUp } from "./customer-logins";
 
 const start = new Date("2027-01-04T09:00:00Z");
 const HOUR = 60 * 60 * 1000;
@@ -359,6 +359,33 @@ describe("signed in", () => {
       await acme.update(customer).set({ name });
       expect(await whoIsIn(browser)).toMatchObject({ name, initials });
     }
+  });
+});
+
+describe("whether a customer has a login, and since when", () => {
+  const addTom = async () => (await acme.insert(customer).values({ email: tom.email, name: names.name }).returning())[0].id;
+
+  it("is the moment their sign-up was confirmed, not the one they signed up at", async () => {
+    const id = await addTom();
+    const { token } = await signedUp();
+    at(3 * HOUR);
+    await open(token);
+    at(2 * DAY);
+    expect(await loginSince(acme, id)).toEqual(new Date(start.getTime() + 3 * HOUR));
+  });
+
+  it("is no login for a customer whose sign-up isn't finished, or beside another customer's login", async () => {
+    const id = await addTom();
+    await signedUp();
+    await tomWithLogin({ email: "ann@example.com", firstName: "Ann", surname: "Lee" });
+    expect(await loginSince(acme, id)).toBeNull();
+  });
+
+  it("is told to staff with the date, always with the year, by the workspace's clock", () => {
+    expect(loginLine(new Date("2026-12-26T10:00:00Z"), "Europe/London")).toBe("Has a login since 26 Dec 2026");
+    // 23:30 in London is already the next day in Tokyo.
+    expect(loginLine(new Date("2026-12-31T23:30:00Z"), "Asia/Tokyo")).toBe("Has a login since 1 Jan 2027");
+    expect(loginLine(null, "Europe/London")).toBe("No login");
   });
 });
 

@@ -26,6 +26,7 @@ import { SearchAnnouncement, SearchResults } from "@/components/search-results";
 import { ButtonLink, pageTitleClass } from "@/components/ui";
 import { UnsentMessage } from "@/components/unsent-message";
 import { frameAccount } from "@/features/app-frame/frame-account";
+import { loginLine } from "@/features/customer-logins/customer-logins";
 import { inboxPage, type InboxAsked } from "@/features/tickets/inbox-page";
 import type { InboxSearch } from "@/features/tickets/inbox-view";
 import { SAMPLE_SHEET_COOKIE } from "@/features/tickets/sample-sheet";
@@ -62,6 +63,7 @@ export async function InboxScreen({ id, customerId, heldId, asked = {} }: Omit<I
   const shownTime = (at: Date) => ({ text: ticketTime(at, timezone), iso: at.toISOString() });
   const panel: CustomerPanelProps | null = ticket && {
     ...ticket.panel,
+    login: loginLine(ticket.panel.login, timezone),
     others: ticket.panel.others.map(({ updatedAt, ...other }) => ({ ...other, updated: shownTime(updatedAt) })),
   };
   const backToInbox = <BackToInbox href={links.back} />;

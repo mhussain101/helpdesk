@@ -73,6 +73,19 @@ export async function signUp(
   return { ok: true, signUpId, waiting };
 }
 
+/** Since when this customer has a login, for what staff see of them (#482), or null without one. An unfinished sign-up is none. */
+export async function loginSince(db: WorkspaceDb, customerId: string): Promise<Date | null> {
+  const [found] = await db.select({ since: customerLogin.createdAt }).from(customerLogin).where(eq(customerLogin.customerId, customerId));
+  return found?.since ?? null;
+}
+
+/** "Has a login since 26 Dec 2026", in the workspace's time zone, or "No login" (#482). since: what loginSince() says. */
+export function loginLine(since: Date | null, timezone: string): string {
+  if (!since) return "No login";
+  const date = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, day: "numeric", month: "short", year: "numeric" }).format(since);
+  return `Has a login since ${date}`;
+}
+
 /** Whether this address (in lower case) has a login, or is now that of a customer who has one. */
 async function hasLogin(tx: Pick<WorkspaceDb, "select">, email: string): Promise<boolean> {
   const found = await tx
