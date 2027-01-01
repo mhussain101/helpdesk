@@ -17,6 +17,7 @@ import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets"
 import { sendRequest } from "@/features/web-form/requests";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { testDomains } from "@/test/domains";
 import { testFileStore } from "@/test/files";
@@ -226,7 +227,7 @@ describe("emails to customers", () => {
     await db.update(user).set({ ticketEmails: true });
     const { bounced: about } = await handleCall(deps(), (await bouncedReply(deps(), BUILT_IN, 1))!);
     by.mails.length = 0;
-    await sendTicketNews({ ...by, main, regionDbs }, about!.news!);
+    await sendTicketNews({ ...by, main, chatNow: testChatNowMail(regionDbs, { through: by.mailer }).chatNow }, about!.news!);
     expect(by.mails).toHaveLength(1);
     expect(by.mails[0]).toMatchObject({ to: "priya@example.com" });
     expect(by.mails[0].from ?? "").not.toContain("acme.com");

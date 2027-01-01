@@ -5,6 +5,7 @@ import { eq, lte } from "drizzle-orm";
 import type { RegionDb, RegionDbs } from "@/db/client";
 import { sentStaffEmail } from "@/db/schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
+import type { ChatNowEmailKind } from "@/features/chatnow-email/chatnow-email";
 import type { UndeliveredEmail } from "@/lib/mailer";
 import { REGIONS } from "@/lib/regions";
 import { countEmails } from "./email-counts";
@@ -19,7 +20,7 @@ export type StaffEmailDeps = { db: WorkspaceDb; regionDbs: RegionDbs; workspace:
  * Counts an email, to one address, that the mail service took, and remembers it for its bounce. serviceId: the service's ID
  * for it. Never throws, as countEmails. Between the emails of a list, don't wait for it.
  */
-export async function countStaffEmail({ db, regionDbs, workspace }: StaffEmailDeps, kind: "staff" | "account" | "forwarding_test", serviceId: string | null): Promise<void> {
+export async function countStaffEmail({ db, regionDbs, workspace }: StaffEmailDeps, kind: ChatNowEmailKind, serviceId: string | null): Promise<void> {
   const remember = async () => {
     if (!serviceId) return;
     try {

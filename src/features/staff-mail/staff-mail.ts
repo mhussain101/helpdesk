@@ -3,15 +3,14 @@
 // (sendTicketNews), so a mail problem never loses a ticket. They come from ChatNow itself, not from the workspace, so
 // they are in no outgoing_email row and use up none of its daily emails (#143, #145).
 import { and, asc, eq, isNull, ne } from "drizzle-orm";
-import type { MainDb, RegionDbs } from "@/db/client";
+import type { MainDb } from "@/db/client";
 import { customer, message, outgoingEmail, ticket, ticketFile, user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { customerName } from "@/features/customers/customers";
-import { countStaffEmail } from "@/features/email-counts/staff-emails";
+import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { filesLine } from "@/features/files/file-rules";
 import { workspaceLink } from "@/features/tenancy/links";
 import { emailBody, oneLine, type Part } from "@/lib/email-body";
-import { handOver, type HandOverDeps } from "@/lib/hand-over";
 
 /** Something that happened on a ticket that staff may want to know. by: the staff member who did it, who isn't told, or null. */
 export type TicketNews = { ticketId: string } & (
@@ -22,15 +21,15 @@ export type TicketNews = { ticketId: string } & (
   | { kind: "undelivered"; emailId: string; reopened: boolean }
 );
 
-/** main: the main database, which knows the workspace's subdomain now. regionDbs: for counting them (#287). workspace.region: its data region, where these are sent from (#188), as they carry what a customer wrote. */
-type StaffMailDeps = HandOverDeps & { main: MainDb; regionDbs: RegionDbs; db: WorkspaceDb; workspace: { id: string; region: string } };
+/** main: the main database, which knows the workspace's subdomain now. workspace.region: its data region, where these are sent from (#188), as they carry what a customer wrote. */
+type StaffMailDeps = { chatNow: ChatNowMail; main: MainDb; db: WorkspaceDb; workspace: { id: string; region: string } };
 
 const LAST_LINE = "You can't answer by replying to this email. To stop these emails, open Your details.";
 
 /**
  * Emails the news to the ticket's assignee, or to every staff member when it has none: only those who switched it on in
  * "Your details", and never whoever did it themselves. Nothing goes for a ticket deleted meanwhile. Never throws for a mail
- * problem: one that can't go, after three tries, is logged, and the rest still go.
+ * problem: one that can't go doesn't stop the rest.
  */
 export async function sendTicketNews(deps: StaffMailDeps, news: TicketNews): Promise<void> {
   const [about] = await deps.db
@@ -55,23 +54,12 @@ export async function sendTicketNews(deps: StaffMailDeps, news: TicketNews): Pro
 
   const link = await workspaceLink(deps.main, deps.workspace.id, `/inbox/${news.ticketId}`);
   const content = {
-    region: deps.workspace.region,
+    kind: "staff" as const,
+    whose: { db: deps.db, workspace: deps.workspace },
     subject: written.subject,
     ...emailBody([...written.parts, { button: "Open ticket", link }, LAST_LINE]),
-    // Other systems don't answer it, and one forwarded to a helpdesk's address is held there, so no loop starts (#150).
-    headers: { "Auto-Submitted": "auto-generated" },
   };
-  const counting: Promise<void>[] = [];
-  for (const { id, email } of staff) {
-    try {
-      const taken = await handOver(deps, { to: email, ...content, idempotencyKey: `staff/${written.key}/${id}` });
-      counting.push(countStaffEmail(deps, "staff", taken.id));
-    } catch (error) {
-      console.error(`Email to staff not sent (${news.kind}). Workspace:`, deps.workspace.id, String(error));
-    }
-  }
-  // After the last one, so that counting holds none up.
-  await Promise.all(counting);
+  await deps.chatNow.send(staff.map(({ id, email }) => ({ ...content, to: email, key: `staff/${written.key}/${id}` })));
 }
 
 /** The email's words (baseline §1k). key: names this news, and no other. Null when what it is about is gone. */

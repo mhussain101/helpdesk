@@ -123,8 +123,12 @@ The one support address a workspace's emails to customers come from, once its ow
 _Avoid_: From address, sender address, default address
 
 **Customer email**:
-An email a workspace sends one of its customers: a public reply, a receipt, the email that confirms a web form request, "Ask for details", or an email about their customer login. Never an email to staff, or one of ChatNow's own about an account.
+An email a workspace sends one of its customers: a public reply, a receipt, the email that confirms a web form request, "Ask for details", or an email about their customer login. Never a ChatNow email.
 _Avoid_: Workspace mail, outgoing email, notification
+
+**ChatNow email**:
+An email ChatNow itself sends from its own address, to staff about a ticket, about an account, or as a forwarding test. "Email to staff" is one kind of it.
+_Avoid_: System email
 
 **Held message**:
 An incoming email or web form request that has not become a ticket, kept in the Held list until a staff member lets it through or it is deleted: a form request not yet confirmed, an automatic reply, a delivery failure notice, mail from the business itself, a mail loop, an email judged on arrival to be spam or to carry a virus, or mail from a suspended customer.

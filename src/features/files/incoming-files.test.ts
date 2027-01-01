@@ -11,8 +11,9 @@ import { deleteExpiredHeldMessages, deleteHeldMessage, liftSuspension, openHeldM
 import { receiveEmail } from "@/features/receiving/receiving";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { getTicket } from "@/features/tickets/tickets";
-import type { IncomingFile, Mail } from "@/lib/mailer";
+import type { IncomingFile } from "@/lib/mailer";
 import { readRawEmail } from "@/lib/raw-email";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { bytes, CONTENT, testFiles } from "@/test/files";
 import { makeWorkspace } from "@/test/workspaces";
@@ -212,10 +213,9 @@ describe("a held email's files", () => {
 });
 
 it("the email to staff lists the files by name and size, and carries none", async () => {
-  const mails: Mail[] = [];
-  const mailer = { send: async (mail: Mail) => ({ id: String(mails.push(mail)) }) };
+  const { chatNow, mails } = testChatNowMail(regionDbs);
   const { news } = await comesIn(rawEmail([{ ...jpeg, content: Buffer.concat([bytes(CONTENT.jpg), Buffer.alloc(2 * 1024 * 1024)]) }, pdf, zip]));
-  await sendTicketNews({ main, regionDbs, db: acme, workspace: files.workspace, mailer }, news!);
+  await sendTicketNews({ main, db: acme, workspace: files.workspace, chatNow }, news!);
   expect(mails).toHaveLength(1);
   expect(mails[0].text).toContain("The lid is broken.\n\n2 files: lid.jpg (2 MB), invoice.pdf (1 KB). Open the ticket to see them.\n\n");
   expect(Object.keys(mails[0])).not.toContain("attachments");
