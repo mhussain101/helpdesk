@@ -29,6 +29,14 @@ a Playwright case has no test or names another title, two cases share an ID, or 
 `npm run -s test-scripts:pr -- TC-49` prints an issue's cases as a PR description's "Test cases" list, steps included; `-- TC-101 TC-134` prints those two of area 1.
 Where an area has a case with an issue's number (area 1's `TC-195` and issue 195), that is the one it prints: name the issue's cases in full (`TC-195-01`).
 
+## Where a helper goes
+
+A helper that two test files need goes in the driver of its screen: a plain module in `e2e/`, beside `helpers.ts`, whose functions are given
+the page and hide the screen's labels, roles and waits (`e2e/fresh-helpdesk.ts` starts a helpdesk). One that a single test file needs stays in
+that file. Where the tests want different things of a driver, such as the window's width, each says which: the driver has no default that
+picks for it. `npm test` fails when two files in `e2e/`, the drivers and `helpers.ts` too, define the same name at their top level, a type
+included: use the one that is there, move yours to the driver, or, if they are different things, give one a name that says what it is.
+
 ## The Google Sheet
 
 On every merge to `main` the "Sync test sheet" GitHub Action (`npm run test-scripts:sync`) writes the sheet:
