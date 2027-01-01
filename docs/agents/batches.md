@@ -24,6 +24,8 @@ The last step of every ticket, before its PR is opened, because a low-risk PR ca
 still follows: it looks for bugs, security and broken rules, and this one checks the work against the ticket and our standards.
 
 1. Commit first, as it only sees committed work. `git fetch origin <batch>`, then run the skill `mattpocock-skills:code-review` with `origin/<batch>` as its fixed point.
+   Start its two sub-agents as `standards-reviewer` and `spec-reviewer` (`.claude/agents/`), which set their own models. For a ticket that touches
+   sign-in, workspace separation, database changes or deletion, give `standards-reviewer` the model `opus` as well.
 2. Its spec is the ticket's issue; with no ticket, what the owner asked for. Its standards are `CLAUDE.md`, the area's file in `docs/requirements/`, `docs/DESIGN.md` for a
    screen, and the ADRs that apply.
 3. Fix broken rules and anything the ticket asked for that is missing or wrong, and take out what it didn't ask for. Code smells are
