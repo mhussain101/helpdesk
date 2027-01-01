@@ -7,7 +7,8 @@ import type { WorkspaceDb } from "@/db/workspaces";
 import { countStaffEmail } from "@/features/email-counts/staff-emails";
 import { handOver, type HandOverDeps } from "@/lib/hand-over";
 
-export type ChatNowEmailKind = Parameters<typeof countStaffEmail>[1];
+/** The three counts of a ChatNow email. */
+export type ChatNowEmailKind = "staff" | "account" | "forwarding_test";
 
 /**
  * A workspace's, by its database, its ID and its data region: one that the mail service takes is counted and remembered for its

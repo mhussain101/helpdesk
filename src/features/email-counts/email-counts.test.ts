@@ -77,6 +77,9 @@ afterEach(() => {
 const counts = async (db = acme): Promise<Record<string, number>> =>
   Object.fromEntries((await db.select().from(emailCount).orderBy(emailCount.kind)).map(({ kind, emails }) => [kind, emails]));
 
+/** What sends the news of a ticket, its emails in the same list as the customers'. */
+const newsBy = (dbs = regionDbs) => ({ ...by, main, chatNow: testChatNowMail(dbs, { through: by.mailer }).chatNow });
+
 async function newTicket(): Promise<string> {
   const made = await createTicket(acme, priya, { email: "tom@example.com", name: "Tom Baker", subject: "Where is my parcel", message: "Hello", priority: "normal", assignee: "" });
   if (!made.ok) throw new Error("refused");
@@ -148,7 +151,7 @@ describe("sent to customers", () => {
 
 describe("sent to staff", () => {
   it("each staff member emailed about a ticket counts", async () => {
-    await sendTicketNews({ ...by, main, chatNow: testChatNowMail(regionDbs, { through: by.mailer }).chatNow }, { kind: "new_ticket", ticketId: await newTicket(), by: null });
+    await sendTicketNews(newsBy(), { kind: "new_ticket", ticketId: await newTicket(), by: null });
     expect(await counts()).toEqual({ staff: 2 });
     expect(await counts(bolt)).toEqual({});
   });
@@ -234,7 +237,7 @@ it("bounced counts each address once, however often and in whatever order the ma
 
 describe("an email to staff that bounced", () => {
   const bounced = (serviceId: string) => countStaffBounce({ regionDbs, workspaces }, { serviceId });
-  const news = async () => sendTicketNews({ ...by, main, chatNow: testChatNowMail(regionDbs, { through: by.mailer }).chatNow }, { kind: "new_ticket", ticketId: await newTicket(), by: null });
+  const news = async () => sendTicketNews(newsBy(), { kind: "new_ticket", ticketId: await newTicket(), by: null });
 
   it("counts once, for its own workspace, however often the mail service tells of it", async () => {
     await news();
@@ -278,7 +281,7 @@ describe("an email to staff that bounced", () => {
   it("when the region database is down, the emails still go and count, and the error is logged", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const downDbs = async () => Promise.reject(new Error("down"));
-    await sendTicketNews({ ...by, main, chatNow: testChatNowMail(downDbs, { through: by.mailer }).chatNow }, { kind: "new_ticket", ticketId: await newTicket(), by: null });
+    await sendTicketNews(newsBy(downDbs), { kind: "new_ticket", ticketId: await newTicket(), by: null });
     expect(by.mails).toHaveLength(2);
     expect(await counts()).toEqual({ staff: 2 });
     expect(logged).toHaveBeenCalledTimes(2);
@@ -324,7 +327,7 @@ it("when counting fails, every email still goes and comes in, and the error is l
   try {
     expect(await reply(id)).toMatchObject({ state: "sent", serviceId: "service-1" });
     expect(await receive()).toMatchObject([{ held: null, again: false }]);
-    await sendTicketNews({ ...by, main, chatNow: testChatNowMail(regionDbs, { through: by.mailer }).chatNow }, { kind: "new_ticket", ticketId: id, by: null });
+    await sendTicketNews(newsBy(), { kind: "new_ticket", ticketId: id, by: null });
     await requestPasswordReset({ workspace: { auth: acmeAuth, db: acme } }, { email: "priya@example.com" });
     // In any order: the news goes to each of the staff, in none of its own.
     expect(by.mails.map(({ to }) => to).toSorted()).toEqual(["priya@example.com", "priya@example.com", "sam@example.com", "tom@example.com"]);
