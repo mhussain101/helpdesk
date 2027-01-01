@@ -21,6 +21,8 @@ export type CustomerPanelProps = {
   ticketId: string;
   /** name: what they are called, their email when they have no name. phone: as it is read, or none. */
   customer: { id: string; name: string; email: string; phone: string | null; suspended: boolean };
+  /** "Has a login since 26 Dec 2026" or "No login" (#482). */
+  login: string;
   /** "Ask for details" (#202), or null when they can't be asked. */
   ask: DetailsAsk | null;
   /**
@@ -63,7 +65,7 @@ export function CustomerButton(props: CustomerPanelProps) {
 const shutSheet = (event: MouseEvent<HTMLAnchorElement>) => closeSheetOf(event.currentTarget);
 
 /** What the pane and the sheet both show under their "Customer" title. */
-export function CustomerPanel({ ticketId, customer, ask, keepAsCc, others }: CustomerPanelProps) {
+export function CustomerPanel({ ticketId, customer, login, ask, keepAsCc, others }: CustomerPanelProps) {
   const [changing, setChanging] = useState(false);
   const changeButton = useRef<HTMLButtonElement>(null);
   const backToButton = useRef(false);
@@ -93,6 +95,9 @@ export function CustomerPanel({ ticketId, customer, ask, keepAsCc, others }: Cus
             </div>
             {customer.email !== customer.name && <p>{customer.email}</p>}
             {customer.phone && <p>{customer.phone}</p>}
+            <p>
+              <span className="text-muted">Login</span> <span>{login}</span>
+            </p>
           </div>
           {ask && <AskForDetails key={customer.id} customerId={customer.id} ask={ask} />}
           <div className="flex flex-wrap gap-2 *:flex-auto">

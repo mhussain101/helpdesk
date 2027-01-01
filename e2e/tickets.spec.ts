@@ -1160,6 +1160,7 @@ test("an owner sees who is asking beside a ticket, and their other tickets", { t
   await expect(pane.getByRole("heading")).toHaveText(["Customer", "Sam Lee", "Other tickets"]);
   await expect(pane.getByText("sam@example.com", { exact: true })).toBeVisible();
   await expect(pane.getByText("+44 20 7946 0000", { exact: true })).toBeVisible();
+  await expect(pane.getByText("Login No login", { exact: true })).toBeVisible();
   await expect(pane.getByRole("button", { name: "sam@example.com" })).toHaveCount(0);
   await expect(pane.getByRole("link", { name: "sam@example.com" })).toHaveCount(0);
   await page.mouse.move(0, 0);
