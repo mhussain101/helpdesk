@@ -49,7 +49,7 @@ Read this before changing the database, sign-in, workspaces or files.
   addresses or the own domain's state calls `settleReplyAddress` in its transaction. News of a bounce or a delivery finds its workspace by the address
   the email came from (`workspaceSendingFrom`, `sender.ts`).
 - `src/features/customer-email/customer-email.ts`: every email to a customer. Record it in the transaction that saves what it is about, then
-  send it with `sendAfterResponse()` (`send-afterwards.ts`), or `send()` while the caller waits. It refuses a suspended or the sample customer
+  send it with `sendAfterResponse()` (`send-afterwards.ts`), or `send()` while the caller waits. An email about a customer's login is recorded and sent after the response, by `customer-logins/actions.ts`. It refuses a suspended or the sample customer
   by itself. Tests: `testSender()`, `emailsAre()` and `emailsIn()` (`src/test/customer-emails.ts`), never `outgoing_email` rows by hand.
 - `src/features/receiving/handle-call.ts`: `handleCall()`, what is done about each thing the mail service says. The webhook and the test page
   both call it through `handleNow()` (`receive-now.ts`), which also sends the emails that follow.

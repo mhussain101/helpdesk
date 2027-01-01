@@ -32,7 +32,7 @@ export type SignUpErrors = Partial<Record<keyof SignUpInput | "botCheck", string
 
 export type SignUpResult =
   /** signUpId: for emailSignUpLink. waiting: the value of this browser's cookie, for waitingSignUp and openSignUpLink. */
-  | { ok: true; email: string; signUpId: string; waiting: string }
+  | { ok: true; signUpId: string; waiting: string }
   | { ok: false; fieldErrors: SignUpErrors }
   /** A refusal that isn't about one field. */
   | { ok: false; problem: string };
@@ -48,15 +48,16 @@ export async function signUp(
   const names = parseNames(raw);
   const email = loginEmail.safeParse(raw.email);
   const password = newPassword.safeParse(raw.password);
-  if (!names.ok || !email.success || !password.success || !raw.botCheck) {
-    const fieldErrors: SignUpErrors = names.ok ? {} : { ...names.fieldErrors };
+  const notTicked: SignUpErrors = raw.botCheck ? {} : { botCheck: NOT_TICKED };
+  if (!names.ok || !email.success || !password.success) {
+    const fieldErrors: SignUpErrors = { ...(names.ok ? {} : names.fieldErrors), ...notTicked };
     if (!email.success) fieldErrors.email = email.error.issues[0].message;
     if (!password.success) fieldErrors.password = password.error.issues[0].message;
-    if (!raw.botCheck) fieldErrors.botCheck = NOT_TICKED;
     return { ok: false, fieldErrors };
   }
   const leaked = await leakedPasswordError(deps.leakedPasswords, password.data);
-  if (leaked) return { ok: false, fieldErrors: { password: leaked } };
+  if (leaked) return { ok: false, fieldErrors: { password: leaked, ...notTicked } };
+  if (!raw.botCheck) return { ok: false, fieldErrors: notTicked };
   const checked = await deps.botCheck(raw.botCheck, deps.ip);
   if (checked === "refused") return { ok: false, fieldErrors: { botCheck: NOT_TICKED } };
   if (checked === "unreachable") return { ok: false, problem: NOT_CHECKED };
@@ -69,7 +70,7 @@ export async function signUp(
     await tx.insert(customerSignUpBrowser).values({ secretHash: hashOf(waiting), signUpId: id, expiresAt: new Date(Date.now() + SIGN_UP_LINK_MS) });
     return id;
   });
-  return { ok: true, email: email.data, signUpId, waiting };
+  return { ok: true, signUpId, waiting };
 }
 
 /** Whether this address (in lower case) has a login, or is now that of a customer who has one. */
@@ -185,7 +186,7 @@ export async function signOut({ auth, headers }: Visit): Promise<void> {
 }
 
 /** name: what the customer is called, on their record. initials: of its first and last words. */
-export type SignedInCustomer = { customerId: string; name: string; initials: string; email: string };
+export type SignedInCustomer = { name: string; initials: string; email: string };
 
 function initialsOf(name: string): string {
   const words = name.trim().split(/\s+/);
@@ -197,8 +198,8 @@ function initialsOf(name: string): string {
 export async function signedInCustomer({ db, auth, headers }: Visit & { db: WorkspaceDb }): Promise<SignedInCustomer | null> {
   const session = await auth.api.getSession({ headers: headers ?? new Headers() });
   if (!session) return null;
-  const [found] = await db.select({ id: customer.id, name: customer.name, email: customer.email }).from(customer).where(eq(customer.id, session.user.customerId));
+  const [found] = await db.select({ name: customer.name, email: customer.email }).from(customer).where(eq(customer.id, session.user.customerId));
   if (!found) return null;
   const name = customerName(found);
-  return { customerId: found.id, name, initials: initialsOf(name), email: found.email };
+  return { name, initials: initialsOf(name), email: found.email };
 }

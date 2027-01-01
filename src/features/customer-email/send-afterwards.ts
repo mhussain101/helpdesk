@@ -9,7 +9,8 @@ import { createMailer } from "@/lib/mailer";
 import { send, type CustomerEmail, type MailService, type Sender } from "./customer-email";
 import { workspaceIdOf } from "./sender";
 
-// The only file that gives customer email the app's own mail service and file store, and that knows Next.js's after().
+// The only file that gives customer email the app's own mail service and file store. Replies and receipts are sent after the response
+// from here; a login's email isn't, as whether one goes is itself decided only then (customer-logins/actions.ts).
 
 type InWorkspace = Pick<Sender, "db" | "workspace">;
 

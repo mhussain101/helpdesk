@@ -18,7 +18,7 @@ export function createCustomerAuth(db: WorkspaceDb, { nextjs = true }: { nextjs?
     baseURL: appUrl(),
     secret: scramble("customer-logins", "better-auth"),
     trustedOrigins: trustedOrigins(),
-    // Signed out after 30 days idle (§1g): a day's first use restarts the 30 days.
+    // Signed out after 30 days idle (§1g): a day's first use restarts the 30 days here. The browser's own cookie isn't renewed yet (#480).
     session: { expiresIn: 30 * DAY_SECONDS, updateAge: DAY_SECONDS },
     database: drizzleAdapter(db, {
       provider: "pg",

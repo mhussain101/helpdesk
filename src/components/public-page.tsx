@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { signOutCustomerAction } from "@/features/customer-logins/actions";
 import { customerHere } from "@/features/customer-logins/current-customer";
 import { addressDomain, deployment } from "@/features/tenancy/site";
 import { CustomerMenu } from "./customer-menu";
@@ -64,7 +65,7 @@ export function PublicPage({
 /** On the right of the top bar (#479, DESIGN "The portal"): "Sign in", or a signed-in customer's menu. */
 async function SignInOrMenu() {
   const customer = await customerHere();
-  if (customer) return <CustomerMenu {...customer} />;
+  if (customer) return <CustomerMenu {...customer} signOut={signOutCustomerAction} />;
   return (
     <ButtonLink href="/sign-in" look="outline" size="app" className="ml-auto shrink-0">
       Sign in

@@ -1,13 +1,13 @@
 "use client";
 // A signed-in customer's menu (#479, docs/DESIGN.md "The portal"), at the top right of every customer page: who they are, and "Sign out".
 // The keys work as in the avatar menu (./menu.ts).
-import { signOutCustomerAction } from "@/features/customer-logins/actions";
 import type { SignedInCustomer } from "@/features/customer-logins/customer-logins";
+import { Form } from "./form";
 import { useMenu } from "./menu";
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
 
-export function CustomerMenu({ name, initials, email }: Pick<SignedInCustomer, "name" | "initials" | "email">) {
+export function CustomerMenu({ name, initials, email, signOut }: SignedInCustomer & { signOut: () => Promise<void> }) {
   const { open, box, buttonProps, menuProps } = useMenu();
   return (
     <div ref={box} className="relative ml-auto shrink-0">
@@ -26,7 +26,7 @@ export function CustomerMenu({ name, initials, email }: Pick<SignedInCustomer, "
           </div>
           <ul {...menuProps} aria-label="Your menu" className="border-t border-line pt-2">
             <li role="none">
-              <form action={signOutCustomerAction}>
+              <Form action={signOut} answer="no-refusals">
                 <button
                   type="submit"
                   role="menuitem"
@@ -35,7 +35,7 @@ export function CustomerMenu({ name, initials, email }: Pick<SignedInCustomer, "
                 >
                   Sign out
                 </button>
-              </form>
+              </Form>
             </li>
           </ul>
         </div>

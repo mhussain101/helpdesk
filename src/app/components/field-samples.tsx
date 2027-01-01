@@ -1,6 +1,7 @@
 "use client";
 // The "Fields" part of /components (#223): each form field in each state, with made-up values.
 import { useState, type ReactNode } from "react";
+import { BotCheckBox } from "@/components/bot-check-box";
 import { EmailField } from "@/components/email-field";
 import { CheckboxField, DateField, Field, SelectField, TextAreaField } from "@/components/fields";
 import { FilesField } from "@/components/files-field";
@@ -67,6 +68,14 @@ export function FieldSamples({ countries, timezones }: { countries: PhoneCountry
         </Sample>
         <Sample caption="Sending">
           <FilesSample id="FilesField-sending" names={["lid-photo.jpg"]} sending />
+        </Sample>
+      </ComponentSamples>
+      <ComponentSamples name="BotCheckBox">
+        <Sample caption="Stand-in">
+          <BotCheckBox box={{ kind: "stand-in" }} />
+        </Sample>
+        <Sample caption="Error">
+          <BotCheckBox box={{ kind: "stand-in" }} refusal="Tick the box to show you're not a robot" />
         </Sample>
       </ComponentSamples>
     </SampleSection>

@@ -64,7 +64,7 @@ async function tomWithLogin(input: Partial<typeof tom> = {}) {
 describe("signing up", () => {
   it("ends on 'Check your email', with an email from the business and nothing else made", async () => {
     const result = await signedUp({ email: " Tom@Example.com " });
-    expect(result).toMatchObject({ ok: true, email: "tom@example.com" });
+    expect(result).toMatchObject({ ok: true });
     expect(await waitingSignUp(acme, result.waiting)).toEqual({ email: "tom@example.com" });
     expect(await acme.$count(customer)).toBe(0);
     expect(await acme.$count(customerLogin)).toBe(0);
@@ -92,6 +92,16 @@ describe("signing up", () => {
     });
   });
 
+  it("names a leaked password and an unticked box at once", async () => {
+    expect(await submit({ password: "password1234", botCheck: "" })).toEqual({
+      ok: false,
+      fieldErrors: {
+        password: "This password has appeared in a data breach. Choose a different password",
+        botCheck: "Tick the box to show you're not a robot",
+      },
+    });
+  });
+
   it("refuses a bot check that didn't pass, or couldn't be made", async () => {
     botCheck = "refused";
     expect(await submit()).toEqual({ ok: false, fieldErrors: { botCheck: "Tick the box to show you're not a robot" } });
@@ -106,7 +116,7 @@ describe("signing up", () => {
     const [before, counted] = [by.tries.length, await acme.$count(outgoingEmail)];
     for (const email of ["tom@example.com", "sue@example.com", "sample.customer@example.com"]) {
       const result = await signedUp({ email });
-      expect(result).toEqual({ ok: true, email, signUpId: expect.any(String), waiting: expect.any(String), mail: null, token: null });
+      expect(result).toEqual({ ok: true, signUpId: expect.any(String), waiting: expect.any(String), mail: null, token: null });
       expect(await waitingSignUp(acme, result.waiting)).toEqual({ email });
     }
     expect(by.tries).toHaveLength(before);
@@ -161,7 +171,7 @@ describe("opening the link", () => {
     const browser = testBrowser();
     const { token, waiting } = await signedUp();
     expect(await open(token, { waiting, browser })).toBe("signed-in");
-    expect(await whoIsIn(browser)).toEqual({ customerId: expect.any(String), ...names, initials: "TB" });
+    expect(await whoIsIn(browser)).toEqual({ ...names, initials: "TB" });
     expect(await acme.select({ name: customer.name, email: customer.email, knownEmail: customer.knownEmail }).from(customer)).toEqual([{ ...names, knownEmail: "tom@example.com" }]);
     expect(await waitingSignUp(acme, waiting)).toBeNull();
     expect(await acme.$count(customerSignUp)).toBe(0);
