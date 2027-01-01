@@ -4,7 +4,7 @@ Release: R3 · Requirements: REQ-1701 to REQ-1713
 People copied in on a ticket: the line over the reply box that says who a reply goes to, adding someone and taking them off, one email to everyone, keeping
 the old customer copied in when a ticket moves, a CC's address that fails, the people an email copies in, and what a CC writes back.
 The same rows are in the owner's test sheet, in the tab "Run – 17 CCs", with the setup they start from. "you+tom" there and here is your own address with
-"+tom" before the @; you+sam, you+ana and the others are made the same way. Two rows are only in the sheet, as they fail today: TC-1756 (#418) and TC-1763 (#419).
+"+tom" before the @; you+sam, you+ana and the others are made the same way. One row is only in the sheet, as it fails today: TC-1763 (#419).
 
 Integration tests (`src/features/tickets/ccs.test.ts`, `src/features/receiving/ccs-by-email.test.ts`, `src/features/staff-mail/staff-mail.test.ts`) check what
 nobody can make by hand: two staff members adding the tenth CC at once; the same email arriving twice; a name of over 100 characters in an email; someone left out
@@ -20,7 +20,7 @@ to another customer. The customer portal, where CCs never see the ticket, isn't 
 - REQ-1706 (TC-1735, TC-1736, TC-1737, TC-1738): As a staff member, I want replies to leave out anyone suspended so that they get nothing until I lift it.
 - REQ-1707 (TC-1739, TC-1740, TC-1741): As a staff member, I want a customer's page to show the tickets they are copied in on so that I know all they have been told.
 - REQ-1708 (TC-1742, TC-1743, TC-1744, TC-1745, TC-1746, TC-1747, TC-1748, TC-1749, TC-1750, TC-1751): As a staff member, I want to keep the old customer copied in when I move a ticket to someone else so that they still hear how it ends.
-- REQ-1709 (TC-1752, TC-1753, TC-1754, TC-1755, TC-1757): As a staff member, I want to know when a CC's address fails so that I can put it right.
+- REQ-1709 (TC-1752, TC-1753, TC-1754, TC-1755, TC-1756, TC-1757, TC-1791): As a staff member, I want to know when a CC's address fails so that I can put it right.
 - REQ-1710 (TC-1758, TC-1759, TC-1760, TC-1761, TC-1762, TC-1764, TC-1765, TC-1766, TC-1767, TC-1768, TC-1769): As a customer, I want the people I copy in on my email to be kept in the loop so that I don't have to forward every answer.
 - REQ-1711 (TC-1770, TC-1771, TC-1772, TC-1773, TC-1774, TC-1775, TC-1776, TC-1777, TC-1778): As a CC, I want to answer by email so that what I know reaches the helpdesk.
 - REQ-1712 (TC-1779, TC-1780, TC-1781, TC-1782, TC-1783, TC-1784, TC-1785): As a staff member, I want CCs to work on any device so that I can answer wherever I am.
@@ -776,6 +776,19 @@ Steps:
 Expected: Step 3: On screen: the mark says "Couldn't be delivered to" for you+sam and for you+ana. The Status is still "Pending", and the history has no second line about it.
 Step 4: Email: no second one.
 
+## TC-1756 — A second address that fails shows by itself on the open ticket
+Type: Playwright
+Playwright: a CC's address that fails is named in the mark, a toast and an email, and reopens the ticket once
+
+Preconditions: you+sam's address has just failed on the last reply, the only reply on the ticket. Window 1 still shows the ticket.
+
+Steps:
+1. In Window 2, under "Bounce a reply", fill in the same ticket and the address of you+ana. Click "Bounce".
+2. In Window 1, wait up to a minute without reloading or clicking anything.
+
+Expected: Message: "Couldn't be delivered to [the address of you+ana]". Where: at the top of the window, for 5 seconds, with a red alert icon.
+On screen: the reply's mark has a line for each address that failed.
+
 ## TC-1757 — The mark is green once the reply was delivered to everyone
 Type: Playwright
 Playwright: a CC's address that fails is named in the mark, a toast and an email, and reopens the ticket once
@@ -788,6 +801,20 @@ Steps:
 3. In Window 1, reload the page and point at the reply's mark.
 
 Expected: On screen: the tick is green, and there are three lines: "Delivered to" you+tom, you+sam and you+ana.
+
+## TC-1791 — After one address failed, the others turn to "Delivered to" by themselves
+Type: Playwright
+Playwright: a CC's address that fails is named in the mark, a toast and an email, and reopens the ticket once
+
+Preconditions: Sitting on the preview. Window 1 is in "QA CCs P"; Window 2 shows /test-email. you+sam's address has just failed on the last reply, the only reply on a ticket of Tom Baker's with you+sam and you+ana as CCs. Window 1 still shows the ticket.
+
+Steps:
+1. In Window 2, under "Deliver a reply", type the helpdesk's address and the ticket's number. Click "Deliver".
+2. In Window 1, wait up to a minute without reloading or clicking anything.
+3. Point at the reply's mark.
+
+Expected: Step 3: On screen: "Delivered to" you+tom, "Couldn't be delivered to" you+sam, and "Delivered to" you+ana. The mark is still a red alert icon.
+Must not be there: a message at the top of the window, as none comes when a reply is delivered.
 
 ## TC-1758 — The people on an email's To and Cc lines become CCs
 Type: Playwright

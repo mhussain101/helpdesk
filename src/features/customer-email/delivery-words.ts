@@ -65,6 +65,13 @@ export function deliveryLook(delivery: Delivery | null): DeliveryLook {
   return looks.find((look) => look === "failed") ?? looks.find((look) => look !== "delivered") ?? "delivered";
 }
 
+/**
+ * Whether the mail service may still tell something of a reply that went: each address has news of its own, so until all of them
+ * failed (#418). Delivered isn't the last word: that address can still bounce.
+ */
+export const moreNewsToCome = (delivery: Delivery | null): boolean =>
+  (delivery?.state === "sent" || delivery?.state === "bounced") && deliveryDetails(delivery).some(({ look }) => look !== "failed");
+
 /** " and 2 CCs", for a toast. */
 const andCcs = (count: number) => (count === 0 ? "" : ` and ${count} ${count === 1 ? "CC" : "CCs"}`);
 
