@@ -3,20 +3,25 @@
 // From the workspace's own reply address it is 1,000 (#206).
 // The web form's confirm email and the receipt (#144) go by themselves and have their own limits (#145): 200 a day together,
 // and 3 confirm emails to one address in 24 hours.
+// Those about customers' logins have 200 a day of their own (#481), so that neither flood stops the other's emails.
 import { and, eq, gt, gte, inArray, sql, type SQL } from "drizzle-orm";
 import { outgoingEmail, workspaceIdentity } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { startOfDay } from "@/lib/start-of-day";
 import { DAILY_EMAIL_LIMIT, REPLY_ADDRESS_DAILY_LIMIT } from "./daily-limit";
 import { replyAddressOf } from "./reply-address";
-import { wentOrGoing, type Kind } from "./states";
+import { notPastLimit, wentOrGoing, type Kind } from "./states";
 
 const AUTOMATIC: Kind[] = ["confirm", "receipt"];
 /** Those a staff member sends, which share the day's limit. */
 const BY_STAFF: Kind[] = ["reply", "details"];
+/** Those about a customer's login, whoever caused them (decision 145), which share a limit. A new kind joins it here. */
+const ABOUT_LOGINS: Kind[] = ["login_confirm"];
 
 /** How many confirm emails and receipts together go in a day (#145), apart from the replies. */
 const AUTOMATIC_EMAIL_LIMIT = 200;
+/** How many emails about customers' logins go in a day (#481), apart from all others. */
+const LOGIN_EMAIL_LIMIT = 200;
 /** How many confirm emails one address is sent in any 24 hours (#145). */
 const CONFIRM_EMAILS_PER_ADDRESS = 3;
 
@@ -72,4 +77,10 @@ export async function lockAndCheckAutomaticRoom(
   const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
   const toAddress = and(eq(outgoingEmail.kind, "confirm"), eq(outgoingEmail.to, email.to), gt(outgoingEmail.attemptedAt, dayAgo), counting);
   return (await tx.$count(outgoingEmail, toAddress)) < CONFIRM_EMAILS_PER_ADDRESS;
+}
+
+/** Whether one more email about a customer's login can go today (#481). One that failed counts, as for a new automatic email. */
+export async function lockAndCheckLoginRoom(tx: Pick<WorkspaceDb, "select">, now: Date): Promise<boolean> {
+  await lockCounts(tx);
+  return (await countToday(tx, ABOUT_LOGINS, notPastLimit(), now)) < LOGIN_EMAIL_LIMIT;
 }

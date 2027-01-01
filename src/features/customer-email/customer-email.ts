@@ -20,7 +20,7 @@ import { handOver, UnverifiedSender } from "@/lib/hand-over";
 import type { Mail } from "@/lib/mailer";
 import { writeConfirm, writeDetails, writeLoginConfirm, writeReceipt } from "./automatic-emails";
 import { ccAddresses } from "./ccs";
-import { lockAndCheckAutomaticRoom, lockAndCheckRoom } from "./limits";
+import { lockAndCheckAutomaticRoom, lockAndCheckLoginRoom, lockAndCheckRoom } from "./limits";
 import { writeReply } from "./reply-email";
 import type { Sender, Written } from "./sender";
 import { notPastLimit, stillToSend, unsent, wentOrGoing, type Kind, type ToSend } from "./states";
@@ -31,7 +31,7 @@ export { lastSentReply, recordOutcome, type Outcome, type WhenFirstBounced } fro
 export type { MailService, Sender } from "./sender";
 
 /**
- * Why an email doesn't go. limit: too few of the day's emails are left (#143, #145). suspended, sample: who it is to. nothing: only
+ * Why an email doesn't go. limit: too few of the day's emails are left (#143, #145, #481). suspended, sample: who it is to. nothing: only
  * from recordAgain, when there is nothing to send again: it was sent, is being sent, was never recorded, its ticket is deleted, or another press won.
  */
 export type Refusal = "limit" | "suspended" | "sample" | "nothing";
@@ -126,7 +126,7 @@ export async function recordDetails(tx: Tx, { customerId, tokenHash }: { custome
  */
 export async function recordLoginConfirm(tx: Tx, to: string, now: Date): Promise<CustomerEmail<"login_confirm">> {
   const kind = "login_confirm";
-  const refused = await refusalOf(tx, to);
+  const refused = (await refusalOf(tx, to)) ?? ((await lockAndCheckLoginRoom(tx, now)) ? null : "limit");
   return refused ? { kind, refused } : { kind, ...(await insert(tx, { kind, to }, now)) };
 }
 

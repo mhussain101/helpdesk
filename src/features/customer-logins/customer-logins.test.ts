@@ -7,7 +7,7 @@ import type { WorkspaceDb } from "@/db/workspaces";
 import { STAND_IN_PASS, type BotCheckResult } from "@/features/web-form/bot-check";
 import { fixedLeakedPasswords } from "@/lib/leaked-passwords";
 import { testBrowser, type TestBrowser } from "@/test/browser";
-import { testSender, type TestSender } from "@/test/customer-emails";
+import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { testDatabases, type TestDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { createCustomerAuth, type CustomerAuth } from "./auth";
@@ -167,6 +167,38 @@ describe("the email that confirms the address", () => {
     expect(kept).not.toContain(token!.split(".")[1]);
     expect(kept).not.toContain(waiting);
     expect(kept).not.toContain(tom.password);
+  });
+});
+
+describe("the limit of 200 emails a day about customers' logins", () => {
+  const MIDNIGHT = 15 * HOUR;
+  const used = (count: number, state: "sent" | "failed" = "sent") => emailsIn(acme, state, count, { kind: "login_confirm" }, start);
+
+  it("lets a sign-up past it end as always, with no email then or later, until midnight UTC", async () => {
+    await used(199);
+    expect((await signedUp()).mail).not.toBeNull();
+    for (const ms of [0, MIDNIGHT - 1]) {
+      at(ms);
+      const past = await signedUp({ email: "ann@example.com" });
+      expect(past).toEqual({ ok: true, signUpId: expect.any(String), waiting: expect.any(String), mail: null, token: null });
+      expect(await waitingSignUp(acme, past.waiting)).toEqual({ email: "ann@example.com" });
+    }
+    expect(await acme.$count(outgoingEmail)).toBe(200);
+    expect(by.tries).toHaveLength(1);
+    at(MIDNIGHT);
+    expect((await signedUp({ email: "ann@example.com" })).mail).toMatchObject({ to: "ann@example.com" });
+  });
+
+  it("isn't passed by two sign-ups at the same moment", async () => {
+    await used(199);
+    const both = [await submit(), await submit({ email: "ann@example.com" })];
+    await Promise.all(both.map((result) => emailSignUpLink(by, result.ok ? result.signUpId : "")));
+    expect(by.mails).toHaveLength(1);
+  });
+
+  it("counts an email that couldn't be sent, as the automatic emails' limit does", async () => {
+    await used(200, "failed");
+    expect((await signedUp()).mail).toBeNull();
   });
 });
 
