@@ -22,8 +22,8 @@ else waits on these dates. Releases 11b and 12 come after go-live and have none 
 | 3 | 15 Jan | **6 Jan** | 35 | Nothing |
 | 4 | 22 Jan | **13 Jan** | about 34 | Brief, spec |
 | 5 | 29 Jan | **20 Jan** | about 36 | Brief, spec |
-| 6 | 19 Feb | **30 Jan** | about 50 | Research (what carries live messages), brief, spec |
-| 7 | No date | **5 Feb** | about 32 | Brief, spec |
+| 6 | 19 Feb | **30 Jan** | about 50 | `/wayfinder`, research (what carries live messages), brief, spec |
+| 7 | No date | **5 Feb** | about 32 | Research (what runs jobs every 5 minutes), brief, spec |
 | 8 | No date | **13 Feb** | about 38 | Brief, spec |
 | 9 | No date | **17 Feb** | about 18 | Research (the AI service), brief, spec |
 | 9b | No date | **21 Feb** | about 12 | Brief, spec |
@@ -32,7 +32,8 @@ else waits on these dates. Releases 11b and 12 come after go-live and have none 
 | Go-live | No date | **8 Mar** | about 24 | Research (payments, virus scanner), brief, spec |
 
 The order is research, the grilling, the brief, the spec, then the tickets (`workflow.md`, "The stages"). "Research" is named where a
-release relies on an outside service that `docs/research/` doesn't cover. What Zendesk does is already there for the rest.
+release relies on an outside service that `docs/research/` doesn't cover; 9b uses the AI service chosen for 9. What Zendesk does is
+already there for every release but Go-live. The grilling can still find a choice that is hard to undo, which needs research too.
 
 **How they are predicted**
 
@@ -40,7 +41,7 @@ release relies on an outside service that `docs/research/` doesn't cover. What Z
    as pace, but the days they took do: 102 tickets in 13 days, or 7.8 a day (9 on 20 Dec, 9.6 a day on 21–29 Dec, 2.3 a day on 30 Dec–1 Jan).
 2. **Work left:** the open tickets of a release that has them. For one that doesn't, an estimate from its bullets and
    `requirements/later/`. Every "about" is a guess until `/to-tickets` has run.
-3. **Planning:** 2 days before each release that has no spec, with no tickets merged in them (the owner, 1 Jan 2027).
+3. **Planning:** 2 days for each release that has no spec (No. 215), counted as if no ticket merges in them.
 4. **Dates:** replay those 13 days at random, 20,000 times, until the work is done, with each "about" anywhere from 20% fewer tickets to
    45% more, and Release 3 up to 20% more. The middle result is the date.
 5. **Check the order:** "Blocked by", at most three sessions at once, and one ticket at a time that changes the database.
