@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState } from "react";
 import { Field } from "@/components/fields";
+import { Form } from "@/components/form";
 import { AuthCard, Notice, SubmitButton, TextLink } from "@/components/ui";
 import { chooseSubdomainAction, type ChooseSubdomainState } from "@/features/auth/actions";
 
@@ -10,10 +11,6 @@ type Props = { domain: string; email: string; ticket: string | null; notice?: st
 
 export function SubdomainForm({ domain, email, ticket, notice, problem }: Props) {
   const [state, formAction, pending] = useActionState(chooseSubdomainAction, { subdomain: "" } satisfies ChooseSubdomainState);
-
-  // Refused on submit: straight to the field (D61, D62).
-  const form = useRef<HTMLFormElement>(null);
-  useEffect(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), [state]);
 
   return (
     <AuthCard title="Sign in">
@@ -27,7 +24,7 @@ export function SubdomainForm({ domain, email, ticket, notice, problem }: Props)
           {problem}
         </Notice>
       )}
-      <form ref={form} action={formAction} className="flex flex-col gap-4.5" noValidate>
+      <Form action={formAction} answer={state} className="flex flex-col gap-4.5">
         <input type="hidden" name="email" value={email} />
         {ticket && <input type="hidden" name="ticket" value={ticket} />}
         <Field
@@ -52,7 +49,7 @@ export function SubdomainForm({ domain, email, ticket, notice, problem }: Props)
         <SubmitButton pending={pending} busyLabel="Continuing">
           Continue
         </SubmitButton>
-      </form>
+      </Form>
       <p className="mt-5 text-sm text-muted">
         New here? <TextLink href="/sign-up">Create a helpdesk</TextLink>
       </p>

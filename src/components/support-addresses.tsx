@@ -4,13 +4,14 @@
 // One that didn't arrive may still come, so then it is every 15 seconds; not while the tab is hidden. It always is as the tab
 // comes back, as Google's code (#204) comes while the owner is in Gmail. The one that emails to customers come from (#206) has a pill.
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { DAILY_EMAIL_LIMIT } from "@/features/customer-email/daily-limit";
 import { addSupportAddressAction, chooseReplyAddressAction, removeSupportAddressAction, sendForwardingTestAction } from "@/features/settings/actions";
 import { SUPPORT_ADDRESSES_MAX } from "@/features/settings/support-address-limit";
 import type { SupportAddress } from "@/features/settings/support-addresses";
 import { closeDialogOf, Dialog, useFocusOnceGone } from "./dialog";
 import { Field, FieldError } from "./fields";
+import { Form } from "./form";
 import { alertIcon, circledTickIcon, clockIcon, Icon, infoIcon } from "./icon";
 import { Button, linkClass, Notice, Pill, Strong, SubmitButton } from "./ui";
 
@@ -176,8 +177,7 @@ function AddressRow({ builtIn, one: { id, address, status, tested, reply, google
 /** Asks first, as the emails to customers will come from elsewhere: from next, or else from the built-in address. */
 function RemoveReplyAddress({ address, builtIn, next, removing, onRemove, onRemoved, onClose }: { address: string; builtIn: string; next: string | null; removing: boolean; onRemove: () => void; onRemoved: () => void; onClose: () => void }) {
   const onItsWayRef = useFocusOnceGone(onRemoved);
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
+  const submit = () => {
     if (removing) return;
     onItsWayRef.current = true;
     onRemove();
@@ -188,14 +188,14 @@ function RemoveReplyAddress({ address, builtIn, next, removing, onRemove, onRemo
         It&apos;s your reply address. Your emails to customers will come from {next ? `${next} instead` : `${builtIn} again, at most ${DAILY_EMAIL_LIMIT} a day`}, and
         email sent to {address} will no longer become a ticket.
       </p>
-      <form onSubmit={submit} className="flex items-center gap-3">
+      <Form onSubmit={submit} answer="no-refusals" className="flex items-center gap-3">
         <SubmitButton inApp pending={removing} busyLabel="Removing">
           Remove address
         </SubmitButton>
         <Button look="text" unavailable={removing} onClick={(event) => closeDialogOf(event.currentTarget)}>
           Cancel
         </Button>
-      </form>
+      </Form>
     </Dialog>
   );
 }
@@ -231,16 +231,9 @@ function AddAddress() {
   const [address, setAddress] = useState("");
   const [answer, setAnswer] = useState<{ error?: string }>();
   const [adding, startAdding] = useTransition();
-  const form = useRef<HTMLFormElement>(null);
   const id = useId();
 
-  // Refused: back to the field.
-  useEffect(() => {
-    if (answer?.error) form.current?.querySelector("input")?.focus();
-  }, [answer]);
-
-  const add = (event: FormEvent) => {
-    event.preventDefault();
+  const add = () => {
     if (adding) return;
     startAdding(async () => {
       const next = await addSupportAddressAction(address);
@@ -252,7 +245,7 @@ function AddAddress() {
   };
 
   return (
-    <form ref={form} onSubmit={add} noValidate className="flex items-start gap-2 max-md:flex-col max-md:items-stretch">
+    <Form onSubmit={add} answer={answer} className="flex items-start gap-2 max-md:flex-col max-md:items-stretch">
       <div className="min-w-0 flex-1">
         <Field
           label="Support address"
@@ -271,6 +264,6 @@ function AddAddress() {
       <Button type="submit" look="outline" size="app" busy={adding} busyLabel="Adding address" className="md:mt-6.5">
         Add address
       </Button>
-    </form>
+    </Form>
   );
 }

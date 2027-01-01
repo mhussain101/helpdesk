@@ -7,6 +7,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { signOutAction } from "@/features/auth/actions";
+import { Form } from "./form";
 import { Icon } from "./icon";
 import { useMenu } from "./menu";
 import { useOpenDetails } from "./your-details";
@@ -106,11 +107,11 @@ export function AccountMenu({ trigger, inSettings = false, ...person }: AccountM
               </Link>
             </MenuItem>
             <MenuItem>
-              <form action={signOutAction}>
+              <Form action={signOutAction} answer="no-refusals">
                 <button type="submit" role="menuitem" tabIndex={-1} className={itemClass}>
                   Sign out
                 </button>
-              </form>
+              </Form>
             </MenuItem>
           </ul>
         </div>

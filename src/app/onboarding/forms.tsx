@@ -1,9 +1,10 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useActionState, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { PhoneField, type PhoneCountry } from "@/components/phone-field";
 import { Field } from "@/components/fields";
+import { Form } from "@/components/form";
 import { Button, ButtonLink, SubmitButton } from "@/components/ui";
 import {
   saveNameAction,
@@ -12,34 +13,6 @@ import {
   type NameState,
   type PhoneState,
 } from "@/features/onboarding/actions";
-
-/**
- * A step's form. Refused: the cursor goes to the first bad field (D61, D62) and nothing typed is lost.
- */
-function useStep<State>(action: (previous: Awaited<State>, data: FormData) => Promise<State>, initial: Awaited<State>) {
-  const [state, formAction, pending] = useActionState(action, initial);
-
-  const form = useRef<HTMLFormElement>(null);
-  useEffect(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), [state]);
-
-  return {
-    state,
-    pending,
-    formAction,
-    formProps: {
-      ref: form,
-      action: formAction,
-      // Submitting through startTransition, not the form's own action, so nothing typed is cleared on a refusal.
-      onSubmit(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault();
-        const data = new FormData(event.currentTarget);
-        startTransition(() => formAction(data));
-      },
-      className: "flex flex-col gap-4.5",
-      noValidate: true,
-    },
-  };
-}
 
 /**
  * Back, any other buttons (beside), then the step's primary button (children), in one row. Under 375 px (in rem, so also with
@@ -60,9 +33,9 @@ function Buttons({ back, beside, children }: { back?: string; beside?: ReactNode
 }
 
 export function NameForm({ firstName, surname }: { firstName: string; surname: string }) {
-  const { state, pending, formProps } = useStep<NameState>(saveNameAction, { values: { firstName, surname }, fieldErrors: {} });
+  const [state, formAction, pending] = useActionState(saveNameAction, { values: { firstName, surname }, fieldErrors: {} } satisfies NameState);
   return (
-    <form {...formProps}>
+    <Form action={formAction} answer={state} className="flex flex-col gap-4.5">
       <Field
         label="First name"
         name="firstName"
@@ -86,7 +59,7 @@ export function NameForm({ firstName, surname }: { firstName: string; surname: s
           Next
         </SubmitButton>
       </Buttons>
-    </form>
+    </Form>
   );
 }
 
@@ -101,10 +74,10 @@ export function PhoneForm({
   country: string;
   number: string;
 }) {
-  const { state, formAction, pending, formProps } = useStep<PhoneState>(savePhoneAction, { values: { country, number } });
+  const [state, formAction, pending] = useActionState(savePhoneAction, { values: { country, number } } satisfies PhoneState);
   return (
     <>
-      <form {...formProps}>
+      <Form action={formAction} answer={state} className="flex flex-col gap-4.5">
         <PhoneField
           optional
           countries={countries}
@@ -126,10 +99,10 @@ export function PhoneForm({
             Next
           </SubmitButton>
         </Buttons>
-      </form>
-      <form id="skip-phone" action={formAction} hidden>
+      </Form>
+      <Form id="skip-phone" action={formAction} answer="no-refusals" hidden>
         <input type="hidden" name="intent" value="skip" />
-      </form>
+      </Form>
     </>
   );
 }
@@ -145,7 +118,7 @@ export function TeamSizeForm({
 }) {
   const [size, setSize] = useState(chosen ?? "");
   return (
-    <form action={saveTeamSizeAction} className="flex flex-col gap-4.5">
+    <Form action={saveTeamSizeAction} answer="no-refusals" className="flex flex-col gap-4.5">
       <fieldset>
         <legend className="sr-only">Team size</legend>
         <div className="flex flex-wrap gap-2.5">
@@ -169,7 +142,7 @@ export function TeamSizeForm({
       <Buttons back={back}>
         <GoToInbox waiting={!size} />
       </Buttons>
-    </form>
+    </Form>
   );
 }
 

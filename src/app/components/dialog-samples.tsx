@@ -1,9 +1,10 @@
 "use client";
 // The "Dialogs and sheets" part of /components (#224): each opened by its button. Save changes is busy for 2 seconds,
 // saves nothing, then shuts it.
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { closeDialogOf, Dialog } from "@/components/dialog";
 import { Field } from "@/components/fields";
+import { Form } from "@/components/form";
 import { closeSheetOf, SideSheet } from "@/components/side-sheet";
 import { Button, SubmitButton } from "@/components/ui";
 import { ComponentSamples, Sample, SampleSection } from "./samples";
@@ -43,10 +44,7 @@ function useSample() {
     busy,
     form,
     opener: { ref: button, onClick: () => setOpen(true) },
-    save: (event: FormEvent) => {
-      event.preventDefault();
-      setBusy(true);
-    },
+    save: () => setBusy(true),
     onClose: () => {
       setOpen(false);
       setBusy(false);
@@ -65,7 +63,7 @@ function DialogSample() {
       {open && (
         <Dialog title="Dialog" busy={busy} onClose={onClose}>
           <p className="mb-5">This is a dialog.</p>
-          <form ref={form} onSubmit={save} className="flex flex-col gap-5">
+          <Form ref={form} onSubmit={save} answer="no-refusals" className="flex flex-col gap-5">
             <Field label="Text" name="dialog-text" fieldSize="app" />
             <div className="flex items-center gap-3">
               <SubmitButton inApp pending={busy} busyLabel="Saving">
@@ -75,7 +73,7 @@ function DialogSample() {
                 Cancel
               </Button>
             </div>
-          </form>
+          </Form>
         </Dialog>
       )}
     </>
@@ -91,7 +89,7 @@ function SideSheetSample() {
       </Button>
       {open && (
         <SideSheet title="Side sheet" onClose={onClose}>
-          <form ref={form} onSubmit={save} className="flex min-h-0 flex-1 flex-col">
+          <Form ref={form} onSubmit={save} answer="no-refusals" className="flex min-h-0 flex-1 flex-col">
             <div className="flex flex-1 flex-col gap-4.5 overflow-y-auto px-6 py-5">
               <p className="text-[15px]">This is a side sheet.</p>
               <Field label="Text" name="sheet-text" />
@@ -106,7 +104,7 @@ function SideSheetSample() {
                 Cancel
               </Button>
             </div>
-          </form>
+          </Form>
         </SideSheet>
       )}
     </>

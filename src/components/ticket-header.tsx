@@ -3,12 +3,13 @@
 // Mark as spam (#187), Delete (#92), the subject as the screen's h1, then the Status, Priority and Assignee menus, 36 px in a row (full width and 44 px
 // on a phone). Each menu saves as soon as a value is chosen; Edit turns the subject into a field in place, where Enter
 // or Save subject saves it and Escape or Cancel leaves it as it was. The server writes the history line.
-import { useEffect, useId, useOptimistic, useRef, useState, useTransition, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useOptimistic, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
 import { changeTicketAction } from "@/features/tickets/actions";
 import { PRIORITY_LABELS, STATUS_LABELS, statusChoices, type TicketPriority, type TicketStatus } from "@/features/tickets/labels";
 import type { HeaderField } from "@/features/tickets/tickets";
 import { DeleteButton, SpamButton } from "./deleted-ticket";
 import { Field, SelectField } from "./fields";
+import { Form } from "./form";
 import { Button, pageTitleClass } from "./ui";
 
 export type TicketHeaderProps = {
@@ -152,16 +153,13 @@ function SubjectForm({ id, subject, onDone }: { id: string; subject: string; onD
     input.current?.select();
   }, []);
 
-  const save = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const save = () => {
     if (saving) return;
     const value = input.current!.value;
     startSaving(async () => {
       const result = await changeTicketAction(id, { field: "subject", value });
-      if (result.error) {
-        setAnswer(result);
-        input.current?.focus();
-      } else onDone();
+      if (result.error) setAnswer(result);
+      else onDone();
     });
   };
   const cancelOnEscape = (event: KeyboardEvent) => {
@@ -172,7 +170,7 @@ function SubjectForm({ id, subject, onDone }: { id: string; subject: string; onD
   };
 
   return (
-    <form onSubmit={save} onKeyDown={cancelOnEscape} noValidate className="group flex flex-col gap-1.5">
+    <Form onSubmit={save} answer={answer} onKeyDown={cancelOnEscape} className="group flex flex-col gap-1.5">
       <Field ref={input} label="Subject" id={fieldId} name="subject" fieldSize="app" autoComplete="off" defaultValue={subject} error={answer?.error} answer={answer} />
       <div className="flex items-center gap-2 group-has-[[aria-invalid]]:pt-1.5">
         <Button type="submit" look="primary" size="small" busy={saving} busyLabel="Saving subject">
@@ -182,6 +180,6 @@ function SubjectForm({ id, subject, onDone }: { id: string; subject: string; onD
           Cancel
         </Button>
       </div>
-    </form>
+    </Form>
   );
 }

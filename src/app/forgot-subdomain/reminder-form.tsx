@@ -1,17 +1,14 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState } from "react";
 import { Field } from "@/components/fields";
+import { Form } from "@/components/form";
 import { AuthCard, Notice, SubmitButton, TextLink } from "@/components/ui";
 import { subdomainReminderAction, type SubdomainReminderState } from "@/features/auth/actions";
 
 /** One answer for every well-formed email, so the page never reveals who has an account (#79). */
 export function ReminderForm({ email }: { email: string }) {
   const [state, formAction, pending] = useActionState(subdomainReminderAction, { email } satisfies SubdomainReminderState);
-
-  // Refused on submit: straight to the field (D61, D62).
-  const form = useRef<HTMLFormElement>(null);
-  useEffect(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), [state]);
 
   return (
     <AuthCard title="Send reminder">
@@ -29,7 +26,7 @@ export function ReminderForm({ email }: { email: string }) {
         Fill in your email below and we&apos;ll send you a quick reminder of the unique web address you chose when setting up
         your account.
       </p>
-      <form ref={form} action={formAction} className="flex flex-col gap-4.5" noValidate>
+      <Form action={formAction} answer={state} className="flex flex-col gap-4.5">
         <Field
           label="Work email"
           name="email"
@@ -43,7 +40,7 @@ export function ReminderForm({ email }: { email: string }) {
         <SubmitButton pending={pending} busyLabel="Sending reminder">
           Remind me
         </SubmitButton>
-      </form>
+      </Form>
       <p className="mt-5 text-sm">
         <TextLink href="/sign-in">Back to sign in</TextLink>
       </p>

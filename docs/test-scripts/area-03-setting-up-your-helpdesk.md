@@ -10,7 +10,7 @@ release goes through the steps once and never again, a staff member who isn't th
 visitor's country isn't known.
 
 - REQ-301 (TC-301, TC-302, TC-303, TC-304, TC-305, TC-306, TC-307, TC-308, TC-309): As a new owner, I want to give my name before I start so that my helpdesk shows who I am.
-- REQ-302 (TC-310, TC-311, TC-312, TC-313, TC-314, TC-315, TC-316, TC-317, TC-318, TC-319, TC-320, TC-321, TC-322, TC-323): As a new owner, I want to give my phone number or skip it so that it is right, and mine to share or not.
+- REQ-302 (TC-310, TC-311, TC-312, TC-313, TC-314, TC-315, TC-316, TC-317, TC-318, TC-319, TC-320, TC-321, TC-322, TC-323, TC-343): As a new owner, I want to give my phone number or skip it so that it is right, and mine to share or not.
 - REQ-303 (TC-324, TC-325): As a new owner, I want to stop halfway and carry on later so that I don't lose what I filled in.
 - REQ-304 (TC-326, TC-327, TC-328, TC-329, TC-330, TC-331, TC-332, TC-333): As a new owner, I want to say how big my team is and then start so that I am in my inbox within a minute or two.
 - REQ-305 (TC-334, TC-335, TC-336, TC-337, TC-338, TC-339): As a new owner, I want setup to work on any device so that I can do it wherever I am.
@@ -623,3 +623,16 @@ Steps:
 Expected: Step 2, you hear: "Team size", "1", and that it is one of five choices (radio buttons).
 Step 3, you hear: that "1" is chosen, then "2–5".
 Step 4, on screen: the inbox, with the sheet "Reply to a sample ticket".
+
+## TC-343 — A refused number is still there when you come back, and the cursor stays where it is
+Type: Playwright
+Playwright: a phone number has to be valid for its country, and is shown again the way it is written there
+
+Preconditions: Step 2 of 3 is open, with the British flag chosen
+
+Steps:
+1. Type 030 1234567 as the number, and click "Next"
+2. Click "Back", then "Next"
+
+Expected: Step 1: "Enter a valid phone number" is in red under the number, and the cursor is in it.
+Step 2, on screen: step 2 of 3 again, with 030 1234567 and its message. The cursor isn't in the number.

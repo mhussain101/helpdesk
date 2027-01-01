@@ -3,7 +3,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import {
-  addCustomer, colours, customersList, darkColours, expectBusy, expectFieldRefused, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, linkFor, longCustomerName,
+  addCustomer, colours, customersList, darkColours, expectBusy, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, linkFor, longCustomerName,
   openAccountMenu, openHere, otherBrowser, sampleSubject, signUp, tabTo, toastsOn, verify,
 } from "./helpers";
 
@@ -287,7 +287,7 @@ test("a customer and someone new are copied in, once each, and nobody is emailed
   await expect(open.chips).toHaveText(["Sam Lee", "Ana Diaz"]);
 });
 
-test("someone who can't be a CC is refused with the reason, which goes as soon as the field is changed", { tag: ["@TC-1714", "@TC-1715", "@TC-1716", "@TC-1717", "@TC-1718", "@TC-1719", "@TC-1720", "@TC-1721", "@TC-1722", "@TC-1723"] }, async ({ page }) => {
+test("someone who can't be a CC is refused with the reason, which goes as soon as the field is changed", { tag: ["@TC-1714", "@TC-1715", "@TC-1716", "@TC-1717", "@TC-1718", "@TC-1719", "@TC-1720", "@TC-1721", "@TC-1722", "@TC-1723", "@TC-1790"] }, async ({ page }) => {
   test.setTimeout(120_000);
   const { at, owner, subdomain } = await start(page, "cc-refused");
   await openHere(page, "/customers");
@@ -321,6 +321,17 @@ test("someone who can't be a CC is refused with the reason, which goes as soon a
     await expectNoMessage(open.field, message);
   }
   await expect(open.chips).toHaveText(["Sam Lee"]);
+  // A reply refused while this field is red too: the cursor goes to the reply, and then, for this field's own refusal, back here.
+  const incomplete = "Enter a valid email address";
+  await open.field.fill("sam@");
+  await open.addCc.click();
+  await expectFieldRefused(open.field, incomplete);
+  await open.send.click();
+  await expectFieldRefused(open.reply, "Enter a reply");
+  await expectFieldMessage(open.field, incomplete);
+  await expect(open.field).toHaveValue("sam@");
+  await open.addCc.click();
+  await expectFieldRefused(open.field, incomplete);
   await open.cancel.click();
 
   // Ten at most.

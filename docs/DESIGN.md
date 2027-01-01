@@ -290,6 +290,11 @@ With reduced motion asked for, the 1 px move and the glow transition are dropped
 - **Errors** sit under their field: a red alert icon and the message in `danger`; the field gets a 2 px
   `danger` border, `aria-invalid="true"` and `aria-describedby` pointing at the message. No error summary box
   (D61). On a refused submit, focus goes to the first bad field and nothing typed is lost.
+- **Every form is the shared form** (#455): `Form` in `src/components/form.tsx`, also for one field or a button alone. It does the line above, so
+  never write by hand what finds the bad field or keeps what was typed. A plain `<form>` anywhere else fails `npm run check`. Give it the same
+  `answer` as its fields, or `answer="no-refusals"` when no field of it is ever refused. The cursor moves at each new answer, to the first
+  field marked as refused, in the page's order; with none marked it stays where it is. `emptied="password"` names a field that each answer empties:
+  only sign-in has one. Fields with a button of their own inside another form, such as Add CC, go in a `FormPart`.
 - **A message goes as soon as its field is changed** (decision 103, #435), and the fields do it themselves. Give a field its `error` and, as
   `answer`, the state that it came from: `error={state.fieldErrors.name} answer={state}`. Without the `answer` the form fails
   `npm run check`. The answer is an object kept in state, a new one each time the form is sent (`useActionState`'s, or the action's result in

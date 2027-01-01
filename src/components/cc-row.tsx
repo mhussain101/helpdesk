@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, useTransition, type KeyboardEvent }
 import { addCcAction, removeCcAction } from "@/features/tickets/actions";
 import { CcChip, type ShownCc } from "./cc-chip";
 import { Field } from "./fields";
+import { FormPart } from "./form";
 import { Icon, plusIcon } from "./icon";
 import { knownCustomerLine, useKnownCustomer } from "./known-customer";
 import { Button } from "./ui";
@@ -79,10 +80,6 @@ function AddCc({ ticketId, onDone }: { ticketId: string; onDone: () => void }) {
   const id = useId();
 
   useEffect(() => field.current?.focus(), []);
-  // Refused: back to the field.
-  useEffect(() => {
-    if (refusal) field.current?.focus();
-  }, [refusal]);
 
   const add = () => {
     if (saving) return;
@@ -100,7 +97,7 @@ function AddCc({ ticketId, onDone }: { ticketId: string; onDone: () => void }) {
   };
 
   return (
-    <div onKeyDown={onKeyDown} className="flex gap-2 max-md:flex-col md:items-start">
+    <FormPart answer={refusal} onKeyDown={onKeyDown} className="flex gap-2 max-md:flex-col md:items-start">
       <div className="min-w-0 md:max-w-90 md:flex-1">
         <Field
           ref={field}
@@ -134,6 +131,6 @@ function AddCc({ ticketId, onDone }: { ticketId: string; onDone: () => void }) {
           Cancel
         </Button>
       </div>
-    </div>
+    </FormPart>
   );
 }

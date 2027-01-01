@@ -254,7 +254,7 @@ test("a customer is added once, another with the same email is refused, and the 
   await expectSelected(list.getByRole("link", { name: /^aaron cole/ }));
 });
 
-test("a customer's page shows who they are, refuses bad details and saves good ones", { tag: ["@TC-818", "@TC-819", "@TC-820", "@TC-821", "@TC-822", "@TC-823", "@TC-824", "@TC-825"] }, async ({ page }) => {
+test("a customer's page shows who they are, refuses bad details and saves good ones", { tag: ["@TC-818", "@TC-819", "@TC-820", "@TC-821", "@TC-822", "@TC-823", "@TC-824", "@TC-825", "@TC-865"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startCustomers(page);
   await addCustomer(page, "sam@example.com", "Sam Lee");
@@ -378,6 +378,11 @@ test("a customer's page shows who they are, refuses bad details and saves good o
   await expect(name).toHaveValue("Priya Patel");
   await expect(number).toHaveValue("");
   await expectCountryShown(details, "GB", "+44");
+
+  // Saved as it was typed, the cursor stays in the field.
+  await name.press("Enter");
+  await expect(saved).toBeVisible();
+  await expect(name).toBeFocused();
 });
 
 test("the email on a customer's page opens a menu, to write to them or copy it", { tag: ["@TC-826", "@TC-828", "@TC-829"] }, async ({ page, context }) => {

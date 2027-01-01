@@ -8,8 +8,8 @@ Integration tests check what nobody can see or wait for by hand: 12 hours idle, 
 the end of a lock and of the IP address's 15 minutes (`sign-in.test.ts`, `ip-limit.test.ts`, `region-databases.test.ts`), the one-time hand-over link after confirming (`handover.test.ts`), and
 the browsers' names (`browser-label.test.ts`).
 
-- REQ-401 (TC-401, TC-402, TC-403, TC-404, TC-405, TC-406, TC-407, TC-408, TC-409, TC-410, TC-411): As a staff member, I want to find my helpdesk's sign-in page so that I can get to my inbox.
-- REQ-402 (TC-412, TC-413, TC-414, TC-415, TC-416, TC-417, TC-418, TC-419, TC-420, TC-421, TC-422, TC-423, TC-424, TC-466, TC-467): As a staff member, I want only the right email and password to open my helpdesk so that nobody else can read our tickets.
+- REQ-401 (TC-401, TC-402, TC-403, TC-404, TC-405, TC-406, TC-407, TC-408, TC-409, TC-410, TC-411, TC-468): As a staff member, I want to find my helpdesk's sign-in page so that I can get to my inbox.
+- REQ-402 (TC-412, TC-413, TC-414, TC-415, TC-416, TC-417, TC-418, TC-419, TC-420, TC-421, TC-422, TC-423, TC-424, TC-466, TC-467, TC-469): As a staff member, I want only the right email and password to open my helpdesk so that nobody else can read our tickets.
 - REQ-403 (TC-425, TC-426, TC-427, TC-428, TC-429, TC-430, TC-431, TC-432): As a staff member, I want to stay signed in until I sign out so that I can work without interruption, and leave safely.
 - REQ-404 (TC-433, TC-434, TC-435, TC-436, TC-437, TC-438, TC-439, TC-440): As a staff member, I want my account to lock after wrong passwords so that nobody can guess their way in.
 - REQ-405 (TC-441, TC-442, TC-443, TC-444, TC-445, TC-446): As a staff member, I want to see my recent sign-ins so that I notice when someone else tries my account.
@@ -976,3 +976,29 @@ Steps:
 
 Expected: Step 1, message: "Email or password is wrong", in red under "Password".
 Step 2, goes away: the message, and the red outline round "Password".
+
+## TC-468 — A refused subdomain keeps its capitals and spaces
+Type: Playwright
+Playwright: the main site's sign-in asks for your subdomain, refuses one with no helpdesk, and leads to that helpdesk's own sign-in page
+
+Preconditions: https://chatnow.help/sign-in is open
+
+Steps:
+1. Type a space, then Nobody-Here, then another space as Subdomain
+2. Click "Continue"
+
+Expected: Message: "There's no helpdesk at this address", in red under "Subdomain".
+Stays the same: the subdomain is as you typed it, with its capitals and both spaces. The cursor is in it.
+
+## TC-469 — A refused email keeps its capitals
+Type: Playwright
+Playwright: signing in needs the right email and password, however the email is typed, and a double click signs in once
+
+Preconditions: https://qa-signin.chatnow.help/sign-in is open
+
+Steps:
+1. Type you+nobody as Email in capital letters, and a wrong password
+2. Click "Sign in"
+
+Expected: Message: "Email or password is wrong", in red under "Password". The cursor is in "Password", which is empty.
+Stays the same: the email is still in capital letters.

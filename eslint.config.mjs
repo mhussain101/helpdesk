@@ -26,6 +26,22 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  // Every form is the shared one (#455, docs/DESIGN.md "Forms"), so none has to remember where the cursor goes after a refusal, or to keep what was typed.
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/components/form.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...["JSXOpeningElement[name.name='form']", "CallExpression:matches([callee.name='createElement'], [callee.property.name='createElement'])[arguments.0.value='form']", "ImportDeclaration[source.value='next/form']"].map((selector) => ({
+          selector,
+          message: "Use Form from @/components/form: after a refusal it puts the cursor in the first bad field and keeps what was typed.",
+        })),
+      ],
+    },
+  },
+  // Forms that are wrong on purpose: an "eslint-disable" that silences nothing there means that the rule above has stopped working.
+  { files: ["src/components/form.wrong.tsx"], linterOptions: { reportUnusedDisableDirectives: "error" } },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

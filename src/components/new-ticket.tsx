@@ -13,6 +13,7 @@ import { AttachButton, AttachedFiles, useAttachments, useFileDrop } from "./atta
 import { knownCustomerLine, useKnownCustomer, useNameError } from "./known-customer";
 import { closeSheetOf, SideSheet } from "./side-sheet";
 import { Field, SelectField, TextAreaField } from "./fields";
+import { Form } from "./form";
 import { Button, SubmitButton } from "./ui";
 
 export type NewTicketProps = {
@@ -70,17 +71,15 @@ function NewTicketForm({ staff, you, customer }: NewTicketProps) {
   const form = useRef<HTMLFormElement>(null);
   const router = useRouter();
 
-  // Created: shut the sheet and open the ticket. Refused: focus goes to the first bad field.
+  // Created: shut the sheet and open the ticket.
   useEffect(() => {
-    if (!form.current) return;
-    if (state.created) {
-      closeSheetOf(form.current);
-      router.push(`/inbox/${state.created}`);
-    } else form.current.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    if (!form.current || !state.created) return;
+    closeSheetOf(form.current);
+    router.push(`/inbox/${state.created}`);
   }, [state, router]);
 
   return (
-    <form ref={form} action={formAction} {...drop.form} noValidate className="flex min-h-0 flex-1 flex-col">
+    <Form ref={form} action={formAction} answer={state} {...drop.form} className="flex min-h-0 flex-1 flex-col">
       <div className="relative flex flex-1 flex-col gap-4.5 overflow-y-auto px-6 py-5">
         <Field
           label="Customer email"
@@ -169,6 +168,6 @@ function NewTicketForm({ staff, you, customer }: NewTicketProps) {
           Cancel
         </Button>
       </div>
-    </form>
+    </Form>
   );
 }
