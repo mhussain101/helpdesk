@@ -223,8 +223,8 @@ In that order unless customer conversations say otherwise. Release 11 also bring
 - [ ] Operator access to a workspace, granted by its owner for a limited time
 - [ ] Virus scanner for attachments
 - [ ] Vercel moves from Hobby to Pro (commercial use; jobs that run every minute, so failed emails are retried on a schedule). *(Email moves to Amazon SES at go-live, below.)*
-- [ ] #281 Previews and the live site each have their own AWS setup (ADR-0014). *After #284, and before the live site moves to Amazon.* *Owner: choose the previews' mail domains.*
-- [ ] #282 Keep a record of changes made in AWS (ADR-0014). *After #283.* *Owner: choose how long it is kept.*
+- [ ] #281 Previews and the live site each have their own AWS setup (ADR-0014). *After #284, and before the live site moves to Amazon.* *Owner: add the DNS records of the previews' mail domains, and say yes before old test files are deleted.*
+- [ ] #282 Keep a record of changes made in AWS, for 1 year (ADR-0014). *After #283.* *Owner: say yes to AWS's list of changes.*
 - [ ] AWS before the first customer (ADR-0014): raise the $10 budget; decide whether each workspace becomes an Amazon "tenant", so that one sender can be paused alone (about $0.005 a month each, and $0.005 per 1,000 emails); decide whether deleted files can be recovered for a few days; compare the files Amazon stores with our records (`later/releases.md`); go through the account's safety again
 - [ ] The live site moves to Amazon for email (baseline §1l, ADR-0008): set `MAIL_SERVICE=amazon` and `AMAZON_ACCOUNT_ID` for Production, and point the calls of the live site's own AWS setup (#281) at it, in both regions. Before that, check that `chatnow.help` has the configuration set `chatnow` in both regions, so that a bounced sign-up email is told of (#274). Every workspace's address then names its region, and `mail.chatnow.help` stops receiving
 - [ ] Then remove `MAIL_SERVICE` and all of Resend: its adapter, webhook handling and settings in the code, its DNS records and those of `mail.chatnow.help`, its webhook, and its key in Vercel

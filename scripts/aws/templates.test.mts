@@ -158,3 +158,35 @@ describe("costs.yaml", () => {
     expect(text.match(/Address: .+/g)).toEqual(Array(4).fill("Address: !Ref AlertsAddress"));
   });
 });
+
+describe("record.yaml", () => {
+  const resources = resourcesOf(templates.find(({ name }) => name === "record.yaml")?.text ?? "");
+  const blockOf = (type: string) => resources.find((resource) => resource.type === type)?.block ?? "";
+
+  it("records the changes made in every region, and not each file that is read or written", () => {
+    const trail = blockOf("AWS::CloudTrail::Trail");
+    expect(trail).toContain("IsLogging: true\n");
+    expect(trail).toContain("IsMultiRegionTrail: true\n");
+    expect(trail).toContain("IncludeGlobalServiceEvents: true\n");
+    expect(trail).toMatch(/EventSelectors:\n +- IncludeManagementEvents: true\n +ReadWriteType: WriteOnly\n/);
+    expect(trail).not.toContain("DataResources");
+  });
+
+  it("keeps the record for a year, in a private store that stays if the stack is deleted", () => {
+    const store = blockOf("AWS::S3::Bucket");
+    expect(store.match(/ExpirationInDays: .+/g)).toEqual(["ExpirationInDays: 365"]);
+    expect(store).not.toContain("Prefix:");
+    expect(store.match(/(BlockPublicAcls|BlockPublicPolicy|IgnorePublicAcls|RestrictPublicBuckets): true/g)).toHaveLength(4);
+    expect(store).toMatch(/^    DeletionPolicy: Retain/m);
+    expect(store).toMatch(/^    UpdateReplacePolicy: Retain$/m);
+  });
+
+  it("refuses the app's user everything in the store, whatever rights it is given later", () => {
+    const user = templates.find(({ name }) => name === "access.yaml")!.text.match(/UserName: (\S+)/)![1];
+    const [, refusal = ""] = blockOf("AWS::S3::BucketPolicy").match(/- Sid: NeverTheApp\n((?: {12}.+\n)+)/) ?? [];
+    expect(refusal).toContain("Effect: Deny\n");
+    expect(refusal).toContain(`AWS: !Sub arn:aws:iam::\${AWS::AccountId}:user/${user}\n`);
+    expect(refusal).toContain("Action: s3:*\n");
+    expect(refusal).toMatch(/- !GetAtt Store\.Arn\n +- !Sub \$\{Store\.Arn\}\/\*\n/);
+  });
+});
