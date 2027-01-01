@@ -592,8 +592,8 @@ export const heldFile = pgTable(
   (t) => [index("held_file_held_message_id_idx").on(t.heldMessageId)],
 );
 
-/** The emails about a customer's login (#479): confirm your address, you already have a login, choose a new password, your login was locked. */
-const LOGIN_EMAIL_KINDS = ["login_confirm", "login_exists", "login_reset", "login_locked"] as const;
+/** The emails about a customer's login (#479): confirm your address, you already have a login, choose a new password, your login was locked. They share a daily limit (#481): a new kind joins it here. */
+export const LOGIN_EMAIL_KINDS = ["login_confirm", "login_exists", "login_reset", "login_locked"] as const;
 
 /**
  * What an outgoing email is: a public reply, "Ask for details" (#202), or one that goes by itself (#144): the web form's confirm email,

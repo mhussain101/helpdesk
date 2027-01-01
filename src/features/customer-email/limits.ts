@@ -3,13 +3,14 @@
 // From the workspace's own reply address it is 1,000 (#206).
 // The web form's confirm email and the receipt (#144) go by themselves and have their own limits (#145): 200 a day together,
 // and 3 confirm emails to one address in 24 hours.
+// Those about customers' logins have 200 a day of their own (#481), so that neither flood stops the other's emails.
 import { and, eq, gt, gte, inArray, sql, type SQL } from "drizzle-orm";
-import { outgoingEmail, workspaceIdentity } from "@/db/workspace-schema";
+import { LOGIN_EMAIL_KINDS, outgoingEmail, workspaceIdentity } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { startOfDay } from "@/lib/start-of-day";
 import { DAILY_EMAIL_LIMIT, REPLY_ADDRESS_DAILY_LIMIT } from "./daily-limit";
 import { replyAddressOf } from "./reply-address";
-import { wentOrGoing, type Kind } from "./states";
+import { notPastLimit, wentOrGoing, type Kind } from "./states";
 
 const AUTOMATIC: Kind[] = ["confirm", "receipt"];
 /** Those a staff member sends, which share the day's limit. */
@@ -17,6 +18,8 @@ const BY_STAFF: Kind[] = ["reply", "details"];
 
 /** How many confirm emails and receipts together go in a day (#145), apart from the replies. */
 const AUTOMATIC_EMAIL_LIMIT = 200;
+/** How many emails about customers' logins (LOGIN_EMAIL_KINDS), whoever caused them, go in a day (#481, decision 145), apart from all others. */
+const LOGIN_EMAIL_LIMIT = 200;
 /** How many confirm emails one address is sent in any 24 hours (#145). */
 const CONFIRM_EMAILS_PER_ADDRESS = 3;
 
@@ -24,7 +27,7 @@ const CONFIRM_EMAILS_PER_ADDRESS = 3;
  * How many emails of these kinds, one for each person they are to, were set to be sent today, of those worth counting (wentOrGoing or
  * notPastLimit). One sent again counts once, on the day it went.
  */
-async function countToday(db: Pick<WorkspaceDb, "select">, kinds: Kind[], counting: SQL | undefined, now: Date): Promise<number> {
+async function countToday(db: Pick<WorkspaceDb, "select">, kinds: readonly Kind[], counting: SQL | undefined, now: Date): Promise<number> {
   const [{ people }] = await db
     .select({ people: sql<number>`coalesce(sum(1 + cardinality(${outgoingEmail.cc})), 0)::int` })
     .from(outgoingEmail)
@@ -72,4 +75,13 @@ export async function lockAndCheckAutomaticRoom(
   const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
   const toAddress = and(eq(outgoingEmail.kind, "confirm"), eq(outgoingEmail.to, email.to), gt(outgoingEmail.attemptedAt, dayAgo), counting);
   return (await tx.$count(outgoingEmail, toAddress)) < CONFIRM_EMAILS_PER_ADDRESS;
+}
+
+/**
+ * Whether one more email about a customer's login can go today (#481). One that failed counts, as it does for a new
+ * automatic email, though no job sends it again: the ticket asks for the same check.
+ */
+export async function lockAndCheckLoginRoom(tx: Pick<WorkspaceDb, "select">, now: Date): Promise<boolean> {
+  await lockCounts(tx);
+  return (await countToday(tx, LOGIN_EMAIL_KINDS, notPastLimit(), now)) < LOGIN_EMAIL_LIMIT;
 }

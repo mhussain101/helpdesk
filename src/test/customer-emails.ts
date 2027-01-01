@@ -58,9 +58,10 @@ export async function emailsAre(db: WorkspaceDb, state: State, { at, serviceId }
 
 /**
  * Makes this many emails in this state, last tried then, as if they had been recorded and sent: replies on this ticket, or confirm
- * emails, each to an address of its own; for a held request each with held, so that the daily job finds them.
+ * emails of the web form or of a customer's sign-up, each to an address of its own; for a held request each with held, so that the daily
+ * job finds them.
  */
-export async function emailsIn(db: WorkspaceDb, state: State, count: number, of: { repliesOn: string } | { kind: "confirm"; held?: boolean }, at = new Date(), serviceId?: string): Promise<void> {
+export async function emailsIn(db: WorkspaceDb, state: State, count: number, of: { repliesOn: string } | { kind: "confirm"; held?: boolean } | { kind: "login_confirm" }, at = new Date(), serviceId?: string): Promise<void> {
   if (count === 0) return;
   const each = <T>(make: (n: number) => T) => Array.from({ length: count }, (_, n) => make(n));
   const about = { state, serviceId, attemptedAt: at, updatedAt: at };
@@ -72,8 +73,8 @@ export async function emailsIn(db: WorkspaceDb, state: State, count: number, of:
     return;
   }
   const addresses = each((n) => `a-${n}@example.com`);
-  const heldIds = of.held ? await holdFrom(db, addresses, at) : [];
-  await db.insert(outgoingEmail).values(addresses.map((to, n) => ({ ...about, kind: "confirm" as const, heldMessageId: heldIds[n], to, mailMessageId: name() })));
+  const heldIds = "held" in of && of.held ? await holdFrom(db, addresses, at) : [];
+  await db.insert(outgoingEmail).values(addresses.map((to, n) => ({ ...about, kind: of.kind, heldMessageId: heldIds[n], to, mailMessageId: name() })));
 }
 
 /** A web form request held from each of these addresses, for 7 days. Their IDs. */

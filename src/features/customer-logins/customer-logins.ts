@@ -86,7 +86,7 @@ async function hasLogin(tx: Pick<WorkspaceDb, "select">, email: string): Promise
 
 /**
  * Emails a sign-up its link, which works from now. Nothing goes to an address that has a login, a suspended customer or the sample
- * customer. Call it once the page has answered, as how long it takes would tell which.
+ * customer, nor past the day's limit (#481). Call it once the page has answered, as how long it takes would tell which.
  */
 export async function emailSignUpLink(by: Sender, signUpId: string): Promise<void> {
   const token = `${signUpId}.${newSecret()}`;

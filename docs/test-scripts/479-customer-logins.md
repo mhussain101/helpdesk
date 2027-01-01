@@ -9,7 +9,9 @@ Until later tickets: "Sign in" on the business's page is still for agents, so th
 Signing in, and the link opened in another browser: `480-customer-sign-in.md`.
 
 The integration tests cover the rest: an address that already has a login, a suspended customer's and the sample customer's, which
-look the same and are sent nothing; two sign-ups for one address; a link after 24 hours, in another browser, opened again, or opened twice at once;
+look the same and are sent nothing, as is a sign-up past the 200 emails a day about
+logins (#481), which has no browser test, like the web form's 200; two sign-ups for one address; a link after 24 hours, in another
+browser, opened again, or opened twice at once;
 a customer who is already known, with and without a name; a customer of two businesses; and that neither sign-in takes the other's
 password, nor changes anything of the other's.
 
