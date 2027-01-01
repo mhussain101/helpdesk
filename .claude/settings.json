@@ -41,6 +41,12 @@
         ]
       },
       {
+        "matcher": "^(mattpocock-skills:)?(to-spec|to-tickets)$",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/scripts/claude-hooks/require-brief.mts"], "timeout": 20 }
+        ]
+      },
+      {
         "matcher": "^(mattpocock-skills:)?implement$",
         "hooks": [
           { "type": "command", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/scripts/claude-hooks/next-ticket.mts"], "timeout": 20 }

@@ -1,0 +1,49 @@
+// What the Claude Code hooks beside this file share: asking GitHub, in time, and answering Claude Code.
+import { execFile, execFileSync } from "node:child_process";
+import { writeSync } from "node:fs";
+import { promisify } from "node:util";
+
+const SECONDS = 10;
+
+/** `gh api`, as a cloud session's network lets nothing else through, and refuses GraphQL. */
+export async function gh(url: string): Promise<string> {
+  try {
+    const { stdout } = await promisify(execFile)("gh", ["api", url], { encoding: "utf8", maxBuffer: 50 * 1024 * 1024 });
+    return stdout;
+  } catch (error) {
+    const { stderr, message } = error as Error & { stderr?: string };
+    throw new Error((stderr || message).trim().split("\n")[0]);
+  }
+}
+
+/** This checkout's repository on GitHub: `owner/name`. */
+export function repoName(): string {
+  const origin = execFileSync("git", ["remote", "get-url", "origin"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const repo = origin.trim().match(/([^/:]+\/[^/]+?)(\.git)?$/)?.[1];
+  if (!repo) throw new Error(`no GitHub repository in ${origin.trim()}`);
+  return repo;
+}
+
+/** What `read` gives, or in one line why it couldn't. */
+export async function inTime<T>(read: () => Promise<T>): Promise<{ value: T } | { problem: string }> {
+  const late = new Promise<never>((_, fail) => setTimeout(() => fail(new Error(`GitHub didn't answer within ${SECONDS} seconds`)), SECONDS * 1000));
+  try {
+    return { value: await Promise.race([read(), late]) };
+  } catch (error) {
+    return { problem: (error as Error).message.split("\n")[0] };
+  }
+}
+
+/** Ends the hook. It doesn't wait for a `gh` that is still asking. */
+export function answer(output?: Record<string, unknown>): never {
+  if (output) writeSync(1, JSON.stringify(output));
+  process.exit(0);
+}
+
+/** Lines for the owner. `toClaude` goes to Claude, with the same lines. */
+export function tell(event: string, lines: string, toClaude?: string): never {
+  answer({
+    systemMessage: lines,
+    ...(toClaude ? { hookSpecificOutput: { hookEventName: event, additionalContext: `${toClaude}\n\n${lines}` } } : {}),
+  });
+}
