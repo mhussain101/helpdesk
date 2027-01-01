@@ -36,7 +36,7 @@ function FormSample({ refuse }: { refuse: (previous: Refusal, data: FormData) =>
   return (
     <Form action={formAction} answer={state} emptied="password" className="flex flex-col gap-4.5">
       <div role="alert">{state.problem && <Notice tone="danger">{state.problem}</Notice>}</div>
-      <Field label="Name" id={`${id}-name`} name="name" autoComplete="off" />
+      <Field label="Name" id={`${id}-name`} name="name" autoComplete="name" />
       <SelectField
         label="Dropdown"
         id={`${id}-choice`}
@@ -46,8 +46,8 @@ function FormSample({ refuse }: { refuse: (previous: Refusal, data: FormData) =>
           { value: "second", label: "Second choice" },
         ]}
       />
-      <Field label="Email" id={`${id}-email`} name="email" autoComplete="off" error={state.email} answer={state} />
-      <Field label="Password" id={`${id}-password`} name="password" type="password" autoComplete="off" error={state.password} answer={state} />
+      <Field label="Email" id={`${id}-email`} name="email" autoComplete="email" error={state.email} answer={state} />
+      <Field label="Password" id={`${id}-password`} name="password" type="password" autoComplete="current-password" error={state.password} answer={state} />
       <SubmitButton pending={pending} busyLabel="Sending">
         Send
       </SubmitButton>

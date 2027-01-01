@@ -33,7 +33,7 @@ const eslintConfig = defineConfig([
     rules: {
       "no-restricted-syntax": [
         "error",
-        ...["JSXOpeningElement[name.name='form']", "CallExpression[callee.name='createElement'][arguments.0.value='form']", "ImportDeclaration[source.value='next/form']"].map((selector) => ({
+        ...["JSXOpeningElement[name.name='form']", "CallExpression:matches([callee.name='createElement'], [callee.property.name='createElement'])[arguments.0.value='form']", "ImportDeclaration[source.value='next/form']"].map((selector) => ({
           selector,
           message: "Use Form from @/components/form: after a refusal it puts the cursor in the first bad field and keeps what was typed.",
         })),

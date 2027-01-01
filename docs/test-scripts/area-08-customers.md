@@ -11,7 +11,7 @@ and requests with another workspace's customer or ticket.
 - REQ-801 (TC-801): As a support agent, I want a list of our customers so that I can see who we help.
 - REQ-802 (TC-802, TC-803, TC-804, TC-805, TC-806, TC-807, TC-808, TC-809, TC-810, TC-811, TC-812, TC-813, TC-814, TC-815): As a support agent, I want to add a customer so that I have their details before they write.
 - REQ-803 (TC-816, TC-817): As a support agent, I want the list in order of name, and to keep my place in it, so that I find someone quickly.
-- REQ-804 (TC-818, TC-819, TC-820, TC-821, TC-822, TC-823, TC-824, TC-825): As a support agent, I want to see and correct a customer's details so that they stay right.
+- REQ-804 (TC-818, TC-819, TC-820, TC-821, TC-822, TC-823, TC-824, TC-825, TC-865): As a support agent, I want to see and correct a customer's details so that they stay right.
 - REQ-805 (TC-826, TC-827, TC-828, TC-829): As a support agent, I want to use a customer's email address elsewhere so that I don't have to type it over.
 - REQ-806 (TC-830, TC-831, TC-832, TC-833, TC-834): As a support agent, I want to see all of a customer's tickets in one place so that I know their history.
 - REQ-807 (TC-835, TC-836, TC-837, TC-838, TC-863): As a support agent, I want to see who is asking while I answer so that I don't have to look them up.
@@ -998,3 +998,15 @@ Step 1, not there: "Previous".
 Step 2, on screen: the rest of the customers, "51–51 of 51" and "Previous". "Next" is gone if there are no more.
 Step 3, on screen: that customer's page, and the list stays on the same page.
 Step 4, on screen: "1–50 of 51" again. The customer's page stays open.
+
+## TC-865 — Saving with Enter leaves the cursor in the field
+Type: Playwright
+Playwright: a customer's page shows who they are, refuses bad details and saves good ones
+
+Preconditions: TC-825 done. Reload the page
+
+Steps:
+1. Click at the end of Name, and press Enter
+
+Expected: Message: "Changes saved", beside the button.
+Stays the same: the name, and the cursor is still in it.

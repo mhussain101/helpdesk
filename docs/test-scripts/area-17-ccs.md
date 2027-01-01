@@ -14,7 +14,7 @@ to another customer. The customer portal, where CCs never see the ticket, isn't 
 
 - REQ-1701 (TC-1701, TC-1702, TC-1703, TC-1704): As a staff member, I want to see who a reply goes to so that I never write to the wrong people.
 - REQ-1702 (TC-1705, TC-1706, TC-1707, TC-1708, TC-1709, TC-1710, TC-1711, TC-1712, TC-1713): As a staff member, I want to copy people in on a ticket so that everyone who needs to know gets the reply.
-- REQ-1703 (TC-1714, TC-1715, TC-1716, TC-1717, TC-1718, TC-1719, TC-1720, TC-1721, TC-1722, TC-1723): As a staff member, I want to be told why someone can't be a CC so that I can put it right.
+- REQ-1703 (TC-1714, TC-1715, TC-1716, TC-1717, TC-1718, TC-1719, TC-1720, TC-1721, TC-1722, TC-1723, TC-1790): As a staff member, I want to be told why someone can't be a CC so that I can put it right.
 - REQ-1704 (TC-1724, TC-1725, TC-1726, TC-1727, TC-1728): As a staff member, I want to take someone off a ticket so that they stop getting replies.
 - REQ-1705 (TC-1729, TC-1730, TC-1731, TC-1732, TC-1733, TC-1734): As a staff member, I want one reply to reach the customer and the CCs so that everyone reads the same answer.
 - REQ-1706 (TC-1735, TC-1736, TC-1737, TC-1738): As a staff member, I want replies to leave out anyone suspended so that they get nothing until I lift it.
@@ -1189,3 +1189,18 @@ Steps:
 
 Expected: Message: "This reply needs 2 emails and only 1 of today's 100 is left. Your reply is saved, and you can send it again tomorrow."
 Where: under the reply box, in red, with a red alert icon.
+
+## TC-1790 — With a refused CC open, a refused reply puts the cursor in the reply
+Type: Playwright
+Playwright: someone who can't be a CC is refused with the reason, which goes as soon as the field is changed
+
+Preconditions: The ticket "Where is my parcel" is open, with nothing typed in "Your reply".
+
+Steps:
+1. Click "Add CC", type sam@ and click "Add CC".
+2. Click "Send reply".
+3. Click "Add CC".
+
+Expected: Step 1: "Enter a valid email address" is in red under "CC's email", and the cursor is in that field.
+Step 2: "Enter a reply" is in red under "Your reply", and the cursor is in the reply. "CC's email" still has sam@ and its message.
+Step 3: the cursor is in "CC's email" again.

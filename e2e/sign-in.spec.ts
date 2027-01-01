@@ -545,7 +545,7 @@ test("signing out closes the helpdesk in every tab, but not in another browser",
   await expectInboxOf(other, "Smoke Test Co");
 });
 
-test("the main site's sign-in asks for your subdomain, refuses one with no helpdesk, and leads to that helpdesk's own sign-in page", { tag: ["@TC-401", "@TC-402", "@TC-403", "@TC-404", "@TC-405", "@TC-406", "@TC-407", "@TC-408", "@TC-409", "@TC-410", "@TC-411"] }, async ({
+test("the main site's sign-in asks for your subdomain, refuses one with no helpdesk, and leads to that helpdesk's own sign-in page", { tag: ["@TC-401", "@TC-402", "@TC-403", "@TC-404", "@TC-405", "@TC-406", "@TC-407", "@TC-408", "@TC-409", "@TC-410", "@TC-411", "@TC-468"] }, async ({
   page,
   browser,
 }: {
@@ -570,7 +570,7 @@ test("the main site's sign-in asks for your subdomain, refuses one with no helpd
   await expect(visitor.getByText("New here?")).toHaveCSS("color", colours.grey);
 
   // Empty, one nobody has, and a reserved one: the same answer, and what was typed is kept.
-  for (const name of ["", `nobody-${stamp}`, "admin"]) {
+  for (const name of ["", `nobody-${stamp}`, "admin", ` Nobody-${stamp} `]) {
     await field.fill(name);
     await expectBusy(visitor, "/sign-in", () => next.click(), "Continuing");
     const message = visitor.locator("#subdomain-error");
@@ -618,7 +618,7 @@ test("the main site's sign-in asks for your subdomain, refuses one with no helpd
   await expect(visitor.getByRole("link", { name: "Create your helpdesk" })).toBeVisible();
 });
 
-test("signing in needs the right email and password, however the email is typed, and a double click signs in once", { tag: ["@TC-412", "@TC-413", "@TC-414", "@TC-415", "@TC-416", "@TC-417", "@TC-418", "@TC-419", "@TC-420", "@TC-422", "@TC-423", "@TC-466", "@TC-467"] }, async ({ page }) => {
+test("signing in needs the right email and password, however the email is typed, and a double click signs in once", { tag: ["@TC-412", "@TC-413", "@TC-414", "@TC-415", "@TC-416", "@TC-417", "@TC-418", "@TC-419", "@TC-420", "@TC-422", "@TC-423", "@TC-466", "@TC-467", "@TC-469"] }, async ({ page }) => {
   await useOwnIp(page);
   const email = `right-${Date.now()}@example.com`;
   const subdomain = await signUp(page, email);
@@ -666,6 +666,8 @@ test("signing in needs the right email and password, however the email is typed,
   await expect(main.getByLabel("Password")).not.toHaveCSS("border-top-color", colours.red);
   await expect(main.getByLabel("Email")).toHaveValue(email);
   await expectSignInRefused(page, `nobody-${email}`);
+  // It stays as it was typed, capitals too.
+  await expectSignInRefused(page, `Nobody-${email.toUpperCase()}`);
   // The same password again, all at once as a password manager fills it in, takes it away too.
   await main.getByLabel("Password").fill(wrongPassword);
   await expect(main.getByText(wrongAnswer)).toHaveCount(0);

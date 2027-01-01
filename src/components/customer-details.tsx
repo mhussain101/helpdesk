@@ -80,9 +80,14 @@ export function CustomerDetailsForm({
     fieldErrors: {},
     saved: false,
   } satisfies CustomerDetailsState);
-  // What was saved last, which the fields show afresh after each save (the email in lower case, the phone in its own form). A refusal leaves them as typed.
-  const [stored, setStored] = useState({ values: state.values, saves: 0 });
-  if (state.saved && state.values !== stored.values) setStored({ values: state.values, saves: stored.saves + 1 });
+  // What was saved last. The fields are drawn again to show it when it isn't what was typed (the email in lower case, the phone in its own form). Else, and
+  // after a refusal, they are left alone, with the cursor in them.
+  const [sent, setSent] = useState<Record<string, unknown>>(values);
+  const [stored, setStored] = useState({ values: state.values, redrawn: 0 });
+  if (state.saved && state.values !== stored.values) {
+    const asTyped = Object.entries(state.values).every(([name, value]) => sent[name] === value);
+    setStored({ values: state.values, redrawn: asTyped ? stored.redrawn : stored.redrawn + 1 });
+  }
 
   const emailError =
     state.sameEmail && state.fieldErrors.email ? (
@@ -97,8 +102,13 @@ export function CustomerDetailsForm({
     );
 
   return (
-    <Form action={formAction} answer={state} className="flex max-w-md flex-col gap-4.5">
-      <div key={stored.saves} className="flex flex-col gap-4.5">
+    <Form
+      action={formAction}
+      onSubmit={(event) => setSent(Object.fromEntries(new FormData(event.currentTarget)))}
+      answer={state}
+      className="flex max-w-md flex-col gap-4.5"
+    >
+      <div key={stored.redrawn} className="flex flex-col gap-4.5">
         <Field
           label="Name"
           id={`${formId}-name`}
