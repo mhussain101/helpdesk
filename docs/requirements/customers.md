@@ -37,7 +37,9 @@ from and what it replaced: `docs/requirements/archive/`.
 ## Who may write in
 
 - Anyone can email or use the web form, and an unknown sender becomes a new customer. Suspending a customer (§1e) is the
-  only block. Access modes (TEN-05) and allow and block lists (EML-05) wait for Release 7. [§1k]
+  only block. Access modes (TEN-05) and allow and block lists (EML-05) wait for Release 7. [§1k] From 3c a business can
+  keep portal sign-up to people who are already its customers: [`later/portal.md`](later/portal.md). (owner, 1 Jan 2027,
+  #168)
 
 ## Ask for details
 

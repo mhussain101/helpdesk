@@ -1,6 +1,6 @@
 # Customer logins use Better Auth a second time
 
-A customer's login is run by Better Auth, the library that runs staff logins, set up a second time over the same workspace database. Each setup has its own tables, its own cookie and its own secret. The owner chose it while planning Release 3c (1 Jan 2027, #168). It settles what [ADR 0007](0007-customer-logins-live-in-the-workspace-database.md) left open.
+A customer's login is run by Better Auth, the library that runs staff logins, set up a second time over the same workspace database. Each setup has its own tables, its own cookie and its own secret. The owner chose it while planning Release 3c (1 Jan 2027, #168). It settles what [ADR 0007](0007-customer-logins-live-in-the-workspace-database.md) left open, and amends [ADR 0010](0010-staff-logins-live-in-the-workspace-database.md), which set Better Auth up once per workspace database: from 3c it is set up twice there, once for staff and once for customers.
 
 It was tried first, on the installed version (1.7.31): [`docs/research/better-auth-customer-logins.md`](../research/better-auth-customer-logins.md). One browser held a staff session and a customer session at the same subdomain, the same email had two logins with different passwords, and signing the customer out left the staff member signed in. The trial ran on an in-memory Postgres, not on Neon and not inside the app: the first login ticket proves it there.
 

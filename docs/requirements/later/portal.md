@@ -15,7 +15,8 @@ from and what it replaced: `docs/requirements/archive/`.
   or sign-up with the email filled in. Forgot password as for staff (60-minute link). Unfinished sign-ups are deleted
   after 7 days. Nothing ever reveals whether an email has a login. [§1k; owner, 1 Jan 2027, #168]
 - **Sign-in protection** is the staff rule (§1a): 5 wrong passwords lock the login for 15 minutes, with an email at each
-  lock; 20 failed sign-ins per IP per 15 minutes. [§1k]
+  lock; 20 failed sign-ins per IP per 15 minutes, counted for each workspace by itself (ADR 0007, ADR 0015), where
+  staff's are counted per region. [§1k; owner, 1 Jan 2027, #168]
 - **Customer logins are stored in the workspace's own database**, in its data region, apart from staff logins
   (ADR-0007). [§1k]
 - **My requests**: the subject, reference, status ("Open", "Awaiting your reply", "Solved": Slice 3) and last update,
@@ -85,8 +86,8 @@ from and what it replaced: `docs/requirements/archive/`.
 - **Their limits**: at most 200 a day per workspace, a count of their own, apart from the 200 automatic emails
   (`email.md`), so a flood of sign-ups can't stop receipts and a flood of form requests can't stop password resets. Past
   it the pages look the same and nothing is sent. Per address the staff limits: 3 confirm emails in 24 hours, after
-  which "Check your email" says so as the staff page does (`sign-in.md`), for any address alike; and one reset a minute.
-  [owner, 1 Jan 2027, #168]
+  which "Check your email" says so as the staff page does ("Wording", below), for any address alike; and one reset a
+  minute. [owner, 1 Jan 2027, #168]
 - **A bot check on sign-up**: the web form's (`web-form-and-held.md`), on the sign-up page only. Sign-in and forgot
   password keep their limits per IP address. [owner, 1 Jan 2027, #168]
 - **Signing up with an address that already has a login**: the page is the same, "Check your email", and the email says
@@ -137,8 +138,9 @@ Support" stands for the business's sender name and "Acme" for its workspace name
   show you're not a robot".
 - **Check your email**: "We sent a link to **tom@example.com**. Open it to finish signing up." and "The link works for
   24 hours."; the button "Send the email again", there one minute after each email; "Back to sign in". After pressing:
-  "We sent a new link. Earlier links no longer work." Past 3 emails in 24 hours the page says so in the staff page's
-  words (`sign-in.md`).
+  "We sent a new link. Earlier links no longer work." Past 3 emails in 24 hours the page says so as the staff page does:
+  "We've sent 3 emails to this address in the last 24 hours, which is the most we send. Look for the newest one in your
+  spam or junk folder."
 - **The sign-up link**: in the browser that signed up, they are signed in and on My requests, or on the request they
   came for. In another browser: the sign-in page with "Email address verified" and the email filled in. Too old or
   replaced: the page "This link no longer works", "Sign up again to get a new link." and the button "Sign up".
@@ -174,7 +176,8 @@ Support" stands for the business's sender name and "Acme" for its workspace name
 - **New request**: "From" with their name and email; "CC (optional)" with the help "They get Acme Support's replies by
   email. Separate addresses with commas."; "Subject"; "Message"; "Files (optional)" with "Choose files" and the help "Up
   to 10 files, 50 MB each. Photos, videos, PDFs and documents."; the button "Send request". Afterwards the new request's
-  page opens with "Request sent. Your reference is **#105**."
+  page opens with "Request sent. Your reference is **#105**."; a suspended customer's, which is held and has no
+  reference, with "Request sent."
 - **Errors on a reply and a new request**: "Enter a reply", "Enter a subject", "Use 250 characters or fewer", "Enter a
   message", "Keep it under 20,000 characters", "unboxing.mov wasn't attached: it's over 50 MB.", "order.zip wasn't
   attached: that type of file isn't allowed.", "You can attach at most 10 files to one message.", "lid-photo.jpg
@@ -182,12 +185,12 @@ Support" stands for the business's sender name and "Acme" for its workspace name
 - **We can't find that request**: "It may have been sent from another email address. Requests you were only copied in on
   aren't shown here: you'll still get the replies by email." and the button "My requests".
 - **Profile**: "Your details" with "Name", "Email" and its help "To change your email address, write to Acme Support.",
-  "Phone (optional)", "Time zone" and its help "Dates and times are shown in this time zone.", and the button "Save";
-  "Password" with "Current password", "New password" and the button "Change password"; then "Your recent sign-ins" and
-  "Sign out". Messages: "Saved."; "Password changed. Your other devices have been signed out." Errors: "Enter your
-  name", "Use 100 characters or fewer", "Enter a valid phone number", "That isn't your current password", "Use at least
-  10 characters".
-- **Your recent sign-ins**: the back link "Profile"; the line "The last 10, newest first. Times are in your time zone.";
+  "Phone (optional)", "Timezone", as staff pages spell it, and its help "Dates and times are shown in this timezone.",
+  and the button "Save"; "Password" with "Current password", "New password" and the button "Change password"; then "Your
+  recent sign-ins" and "Sign out". Messages: "Saved."; "Password changed. Your other devices have been signed out."
+  Errors: "Enter your name", "Use 100 characters or fewer", "Enter a valid phone number", "That isn't your current
+  password", "Use at least 10 characters".
+- **Your recent sign-ins**: the back link "Profile"; the line "The last 10, newest first. Times are in your timezone.";
   each row the event, then its time, then "203.0.113.24 · Safari on iPhone".
 
 ### The upload link
@@ -210,8 +213,9 @@ Support" stands for the business's sender name and "Acme" for its workspace name
 
 ### What staff see
 
-- **History lines**: "Tom Baker marked this as solved"; "Tom Baker replied, and the ticket is Open again"; "Priya Shah
-  sent an upload link"; "Tom Baker sent 2 files by the upload link"; a CC added in the portal reads as one copied in by
+- **History lines**: "Solved by customer" when they press Mark as solved (the rule above); a portal reply writes the
+  line an email reply writes, "Tom Baker replied, so status changed from Pending to Open" (`email.md`); "Priya Shah sent
+  an upload link"; "Tom Baker sent 2 files by the upload link"; a CC added in the portal reads as one copied in by
   email, "Tom Baker copied in Ana Diaz".
 - **The customer's page**: "Login" with "Has a login since 26 Dec 2026" or "No login"; the buttons "Send password
   reset", "Sign out everywhere" and "End login". The ticket's customer panel shows the line without the buttons.

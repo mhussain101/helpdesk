@@ -603,7 +603,7 @@ https://claude.ai/artifact/Wom8ubjh2ytdFfTvzYg1mc. The words on these screens ar
   28 px padding, the card shadow (dark: the `card-edge` border). Title in 20 px bold, the text in 15 px, the fields,
   then the primary button with **Cancel** (a text button) to its right. Escape and Cancel shut it and nothing
   changes; focus goes back to the button that opened it. Back and Forward: as "Side sheets" says. Dialogs are for an action that can't be undone at once and
-  needs the person's password, for ending a customer's login (3c), and for the sender name question below; everything else keeps the side sheet or an Undo.
+  needs the person's password, and for the sender name question below; everything else keeps the side sheet or an Undo.
 - **Change the sender name too?** (owner, 25 Dec, #153) opens from Save changes on the Workspace page, when the new
   workspace name would change the sender name with it: the sentence, with both sender names in semibold, then
   **Proceed**, which saves and reads "Saving" meanwhile, and Cancel, which keeps what was typed.
@@ -902,10 +902,11 @@ customer page as in 3a, drawn at 390 px first.
   under the card. Results show as they type, after a short pause.
 - **Status pills for customers**: "Open" has the Open badge's colours, "Awaiting your reply" the Pending badge's,
   "Solved" the Solved badge's, drawn as "Pills and status badges" says.
-- **A request**: a back link "My requests" (a left chevron, 44 px high, left-aligned); the subject as the title in
-  26 px; under it, centred, the reference in 14 px `muted` and the status pill; then "Copied in:" in 14 px, the
-  addresses after it and the link **Add someone**; then the messages oldest first, 12 px apart; the reply card; and
-  **Mark as solved** (outline, full width, 50 px, a tick) under it.
+- **A request**: a back link "My requests" (a left chevron, 44 px high, left-aligned); the subject as the title, in
+  26 px where other customer pages have 30, as a subject runs longer than a page's name; under it, centred, the
+  reference in 14 px `muted` and the status pill; then "Copied in:" in 14 px, the addresses after it and the link
+  **Add someone**; then the messages oldest first, 12 px apart; the reply card; and **Mark as solved** (outline,
+  full width, 50 px, a tick) under it.
 - **A message** is a box with 14 px corners and a 1 px `line` edge: who and when on one line (the name in 15 px
   semibold, the time in 13 px `muted`), the text in 16 px, then its files as file chips one under another. The
   customer's own are headed "You" and have the `message-fill`; a staff member's has `surface`.
@@ -918,22 +919,21 @@ customer page as in 3a, drawn at 390 px first.
 - **New request**: the back link, the title, then one card: "From" as a value that can't be edited (a label over
   plain text), CC (optional), Subject, Message (5 rows), Files as on the web form, and **Send request**.
 - **Profile**: the back link, the title, then two cards, each with its name as an `h2` in 20 px: "Your details"
-  (Name, Email as a value that can't be edited with its help, the phone field, Time zone, **Save**) and "Password"
+  (Name, Email as a value that can't be edited with its help, the phone field, Timezone, **Save**) and "Password"
   (Current password, New password with the rule list, **Change password** as an outline button). Under them,
   centred, the text buttons **Your recent sign-ins** and **Sign out**. Messages after saving are message boxes at
   the top of their card.
-- **Your recent sign-ins**: the back link "Profile", the title in 26 px, the line under it, then one card of rows
-  like My requests: the event in 15 px semibold, then the time, then the IP address and browser, each on its own
-  line in 13 px `muted`.
+- **Your recent sign-ins**: the back link "Profile", the title in 26 px for its length, the line under it, then one
+  card of rows like My requests: the event in 15 px semibold, then the time, then the IP address and browser, each
+  on its own line in 13 px `muted`.
 
 ### The upload link
 
 - **The upload page** keeps **Sign in** in the top bar. The title, then one card: the sentence with the subject in
   semibold, "Files" with the chips, **Choose files** and the help as on the web form, then **Send files** (primary,
   full width, an up arrow). Nothing uploads until it is pressed.
-- **In the staff reply box**, the tick box "Include an upload link" sits beside Attach files: a 20 px box with 6 px
-  corners, `accent` fill and a white tick when on, in a 44 px row with its label in 15 px. Its help shows under the
-  row while it is ticked. Internal notes don't have it.
+- **In the staff reply box**, the tick box "Include an upload link" sits beside Attach files. It is the Checkbox
+  (Forms, #223). Its help shows under the row while it is ticked. Internal notes don't have it.
 - **In the email**, "Send files" is a button under the sign-off, with its small `muted` line under it, above "View
   your request online · Powered by ChatNow".
 
@@ -942,8 +942,8 @@ customer page as in 3a, drawn at 390 px first.
 - **The customer's page** has "Login" as a value that can't be edited, under Phone. With a login, three 36 px
   outline buttons sit under it, wrapping: Send password reset, Sign out everywhere, End login. What happened shows
   as a `success` message box above the details form; an error is a field error under the buttons.
-- **End login** opens a dialog ("Dialogs", above) with no password field: the first dialog for an action that can't
-  be undone at once and doesn't need the person's password (owner, 1 Jan 2027).
+- **End login** opens the 3a dialog without a password field, as "Remove acme.com?" is in 3b: the title, the
+  sentence, then **End login** and Cancel.
 - **The line under Email** for a customer who has a login is a plain-information message box, shown once the address
   is changed and before saving.
 - **Settings, Customer portal** is the third item of the Settings menu. The page: the switch with its help under it,

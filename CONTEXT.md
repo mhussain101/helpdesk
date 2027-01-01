@@ -123,7 +123,7 @@ The one support address a workspace's emails to customers come from, once its ow
 _Avoid_: From address, sender address, default address
 
 **Customer email**:
-An email a workspace sends one of its customers: a public reply, a receipt, the email that confirms a web form request, or "Ask for details". Never an email to staff, or one of ChatNow's own about an account.
+An email a workspace sends one of its customers: a public reply, a receipt, the email that confirms a web form request, "Ask for details", or an email about their customer login. Never an email to staff, or one of ChatNow's own about an account.
 _Avoid_: Workspace mail, outgoing email, notification
 
 **Held message**:
