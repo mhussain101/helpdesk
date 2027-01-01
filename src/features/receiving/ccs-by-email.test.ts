@@ -13,6 +13,7 @@ import { addMessage, changeCustomer, changeTicket, getTicket, makeSampleTicket }
 import { send } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Person } from "@/lib/mailer";
 import { testSender, type TestSender } from "@/test/customer-emails";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
@@ -222,7 +223,7 @@ describe("a CC's reply", () => {
     expect(thread[0]).toMatchObject({ kind: "message", cc: null });
     expect(by.mails).toEqual([]);
 
-    await sendTicketNews({ ...by, main, regionDbs }, received.news!);
+    await sendTicketNews({ ...by, main, chatNow: testChatNowMail(regionDbs, { through: by.mailer }).chatNow }, received.news!);
     expect(by.mails).toMatchObject([{ to: "priya@example.com", subject: "Sam Lee replied on #1: Where is my parcel", text: expect.stringContaining("Sam Lee (sam@example.com) wrote:") }]);
     expect(by.mails[0].cc).toBeUndefined();
   });

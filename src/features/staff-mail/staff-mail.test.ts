@@ -15,6 +15,7 @@ import { confirmRequest, sendRequest } from "@/features/web-form/requests";
 import { emailsToday, send } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
 import { emailsAre, testSender, type TestSender } from "@/test/customer-emails";
+import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { makeWorkspace, moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
@@ -29,6 +30,8 @@ let regionDb: RegionDb;
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let acme: WorkspaceDb;
+/** The emails about tickets; by sends the customers'. */
+let staffMail: TestChatNowMail;
 let by: TestSender;
 
 const staff = [
@@ -57,6 +60,7 @@ beforeEach(async () => {
   vi.stubEnv("VERCEL_ENV", "production");
   await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
   by = testSender(acme);
+  staffMail = testChatNowMail(regionDbs);
   await switchOn("u-priya", "u-sam", "u-aisha");
 });
 afterEach(() => {
@@ -71,9 +75,9 @@ async function switchOn(...ids: string[]) {
 
 /** Sends the news as the actions do, and returns the emails that staff were sent, by address. */
 async function tell(news: TicketNews | null): Promise<Mail[]> {
-  by.mails.length = 0;
-  if (news) await sendTicketNews({ ...by, main, regionDbs }, news);
-  return by.mails.toSorted((a, b) => a.to.localeCompare(b.to));
+  staffMail.mails.length = 0;
+  if (news) await sendTicketNews({ ...by, main, chatNow: staffMail.chatNow }, news);
+  return staffMail.mails.toSorted((a, b) => a.to.localeCompare(b.to));
 }
 const to = (sent: Mail[]) => sent.map((mail) => mail.to);
 
@@ -317,13 +321,13 @@ describe("every email to staff", () => {
   it("is tried three times, with one key per person, and one that can't go doesn't stop the rest", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { news } = await emailIn();
-    by.failNext(2);
+    staffMail.failNext(2);
     const all = await tell(news);
     expect(to(all)).toEqual(everyone);
     expect(new Set(all.map((mail) => mail.idempotencyKey)).size).toBe(3);
-    by.failNext(3);
-    by.tries.length = 0;
+    staffMail.failNext(3);
+    staffMail.tries.length = 0;
     expect(await tell(news)).toHaveLength(2);
-    expect(by.tries).toHaveLength(5);
+    expect(staffMail.tries).toHaveLength(5);
   });
 });
