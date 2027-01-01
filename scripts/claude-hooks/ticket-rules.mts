@@ -75,11 +75,15 @@ const allWaits = (ticket: Ticket, seen: Seen) => {
   const { waitFor, alsoWaitFor } = inTheWay(ticket, seen);
   return [...waitFor, ...alsoWaitFor];
 };
-const notInReview = ({ ready, pulls }: Seen) => ready.filter(({ number }) => !pulls.some(({ tickets }) => tickets.includes(number)));
+/** A spec's work is in its tickets, so it is never built itself, whatever its label. */
+const isSpec = ({ title }: Issue) => title.startsWith("Spec:");
+/** The tickets still to build: no spec, and none with an open PR. */
+const leftToBuild = ({ ready, pulls }: Seen) =>
+  ready.filter((issue) => !isSpec(issue) && !pulls.some(({ tickets }) => tickets.includes(issue.number)));
 
 /** The oldest ticket that can run beside every open PR. One that doesn't say what it touches comes last, if any is open. */
 function pick(seen: Seen, except: number[] = []): Ticket | undefined {
-  const fits = notInReview(seen)
+  const fits = leftToBuild(seen)
     .filter((ticket) => !except.includes(ticket.number) && allWaits(ticket, seen).length === 0)
     .sort((a, b) => a.number - b.number);
   return fits.find(({ body }) => seen.pulls.length === 0 || touchesOf(body)) ?? fits[0];
@@ -140,7 +144,7 @@ export function whatsNext(seen: Seen & { batchToMerge: string | null; forOwner: 
 }
 
 function nextStep(seen: Seen & { forOwner: Issue[] }): string {
-  const left = notInReview(seen);
+  const left = leftToBuild(seen);
   if (left.length === 0) {
     const plan = seen.forOwner.find(({ title }) => /^Plan\b/.test(title));
     const what = plan ? `\`/grill-with-docs #${plan.number}\` (${plan.title}).` : "`/grill-with-docs`, for the next release in docs/ROADMAP.md.";

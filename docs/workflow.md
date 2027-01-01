@@ -79,6 +79,7 @@ whether a brief is any good, only that the owner has approved one.
    shares an area with an open PR: compare them before building. A blocker labelled `merged-into-batch` is built.
    `/implement #<n> anyway` always runs. If GitHub doesn't answer within 10 seconds, the command runs and says that it wasn't checked.
    It can't see a ticket that another session is building until its PR is open.
+   Neither it nor a new session suggests building a spec (an issue titled "Spec: …"), even one labelled `ready-for-agent`: the work is in its tickets.
 
 ## Ship
 
