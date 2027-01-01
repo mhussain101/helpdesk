@@ -28,7 +28,7 @@ const paths: [reason: string, path: RegExp][] = [
   ["CI and automation", /^(next|drizzle[^/]*)\.config\.|^\.(nvmrc|gitignore)$|^\.env(?!\.example$)/],
   // What every test runs on, and the check that a migration is safe.
   ["CI and automation", /^src\/test\/|^src\/db\/migration-safety\./],
-  ["CI and automation", /^(CLAUDE|AGENTS)\.md$|^docs\/(HOW-WE-WORK|agents\/(batches|aws))\.md$/],
+  ["CI and automation", /^(CLAUDE|AGENTS)\.md$|^docs\/(HOW-WE-WORK|workflow|agents\/(batches|aws))\.md$/],
 ];
 
 /**

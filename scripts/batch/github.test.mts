@@ -6,11 +6,11 @@ import { connect } from "./github.mts";
 
 type Answers = Record<string, unknown>;
 function answering(answers: Answers) {
-  const asked: { method: string; path: string; body: unknown }[] = [];
+  const asked: { method: string; path: string; query?: Record<string, string>; body: unknown }[] = [];
   const stand = async (url: string | URL | Request, options?: RequestInit) => {
-    const { pathname } = new URL(String(url));
+    const { pathname, searchParams } = new URL(String(url));
     const method = options?.method ?? "GET";
-    asked.push({ method, path: pathname, body: options?.body ? JSON.parse(String(options.body)) : undefined });
+    asked.push({ method, path: pathname, ...(searchParams.size > 0 && { query: Object.fromEntries(searchParams) }), body: options?.body ? JSON.parse(String(options.body)) : undefined });
     const answer = answers[`${method} ${pathname.replace("/repos/o/r/", "")}`];
     const found = typeof answer === "function" ? answer() : answer;
     if (found === undefined) return new Response("{}", { status: 404 });
@@ -94,6 +94,18 @@ it("leaves PRs from forks out", async () => {
 it("lists open issues without the PRs that GitHub counts among them", async () => {
   const { github } = answering({ "GET issues": [{ number: 5, labels: [{ name: "bug" }] }, { number: 7, labels: [], pull_request: {} }] });
   expect(await github.openIssues()).toEqual([{ number: 5, labels: ["bug"] }]);
+});
+
+it("reads what this automation filed, closed issues too, and nobody else's", async () => {
+  const { github, asked } = answering({ "GET issues": [{ body: "ours", user: bot }, { body: null, user: bot }, { body: "a stranger's", user: { login: "someone" } }, { body: "a PR", user: bot, pull_request: {} }] });
+  expect(await github.filedWith("admin")).toEqual(["ours", ""]);
+  expect(asked[0].query).toMatchObject({ state: "all", labels: "admin" });
+});
+
+it("files an issue with its labels", async () => {
+  const { github, asked } = answering({ "POST issues": { number: 12 } });
+  expect(await github.createIssue({ title: "A", body: "B", labels: ["admin"] })).toBe(12);
+  expect(asked[0].body).toEqual({ title: "A", body: "B", labels: ["admin"] });
 });
 
 it("counts a risk label as raised only when a person put it there", async () => {
@@ -215,6 +227,11 @@ describe("the workflows", () => {
     expect(code("claude-code-review.yml")).toMatch(/^run-name: .* PR \$\{\{ github\.event\.pull_request\.number \|\| inputs\.pr \}\}$/m);
   });
 
+  it("name the question about repeated mistakes after its batch, and ask it once at a time", () => {
+    expect(code("repeated-mistakes.yml")).toMatch(/^run-name: .* \$\{\{ inputs\.batch \}\}$/m);
+    expect(code("repeated-mistakes.yml")).toMatch(/^concurrency:\n {2}group: .*inputs\.batch.*\n {2}cancel-in-progress: false$/m);
+  });
+
   it("have the names that wake the batch", () => {
     const woken = code("batch.yml").match(/workflows: \[(.*)\]/)![1].split(", ");
     const names = ["pr-changed.yml", "ci.yml", "claude-code-review.yml", "batch-fix.yml"].map((file) => workflow(file).match(/^name: (.*)$/m)![1]);
@@ -226,6 +243,6 @@ describe("the workflows", () => {
   });
 
   it("can be started by the automation, which GitHub needs told", () => {
-    for (const file of ["ci.yml", "claude-code-review.yml", "batch-fix.yml", "neon-preview-cleanup.yml"]) expect(code(file)).toContain("workflow_dispatch:");
+    for (const file of ["ci.yml", "claude-code-review.yml", "batch-fix.yml", "repeated-mistakes.yml", "neon-preview-cleanup.yml"]) expect(code(file)).toContain("workflow_dispatch:");
   });
 });

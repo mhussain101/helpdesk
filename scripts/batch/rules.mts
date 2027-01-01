@@ -182,8 +182,57 @@ export function newDecisions(now: string, before: string): Decision[] {
   });
 }
 
+/** What the batch PR and the comment that calls the owner say about the decisions. */
+export const CHANGE_A_DECISION = 'Reply "change 14 to …" for any you want different. Merging the batch accepts the rest.';
+export const decisionList = (decisions: Decision[]) =>
+  decisions.map((d) => `- **${d.number}** (${d.ticket}): ${d.chosen}. Instead of: ${d.insteadOf}.`).join("\n");
+
+/** The batch PR names at most this many things to look at. */
+const MOST_TO_LOOK_AT = 5;
+
+/** The points under "Look at" in a ticket PR's description, each on one line. None when it says "Nothing", or isn't there. */
+export function lookAtIn(body: string): string[] {
+  const text = body.replace(/\r\n/g, "\n").replace(/<!--[\s\S]*?(-->|$)/g, "");
+  const section = text.match(/^#{2,6} +Look at *\n([\s\S]*?)(?=^#{1,6} |$(?![\s\S]))/im)?.[1] ?? "";
+  return section
+    .split(/\n\s*\n|^(?=\s*(?:[-*]|\d+[.)]) )/m)
+    .map((point) => point.trim().replace(/^(?:[-*]|\d+[.)]) +(?:\[[ xX]\] +)?/, "").replace(/\s+/g, " "))
+    .filter((point) => point !== "" && !/^nothing(?:$|[.,:;(]| to | [–—-])/i.test(point));
+}
+
+/** What only a person can judge in a batch, high risk first. Null when no ticket names anything. */
+export function whatToLookAt(merged: Merged[]): string | null {
+  const points = (["high", "low"] as const).flatMap((risk) =>
+    merged.filter((pr) => pr.risk === risk).flatMap((pr) => lookAtIn(pr.body).map((point) => `- ${point} ([PR ${pr.number}](${pr.url}), ${risk} risk)`)));
+  if (points.length === 0) return null;
+  const left = points.length - MOST_TO_LOOK_AT;
+  const more = left > 0 ? `\n\n${left} more ${left === 1 ? "was" : "were"} left out: see "Look at" in the tickets' own PRs.` : "";
+  return points.slice(0, MOST_TO_LOOK_AT).join("\n") + more;
+}
+
+export type Repeated = { mistake: string; prs: number[]; check: string };
+
+/**
+ * The mistakes that Claude says were made in more than one PR, from its structured answer. Only PRs in the batch count, so a
+ * mistake it names for one of them, or for others, is dropped. Null when there is no clear answer.
+ */
+export function readRepeated(answer: string, inBatch: number[]): Repeated[] | null {
+  let mistakes: unknown;
+  try {
+    mistakes = JSON.parse(answer)?.mistakes;
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(mistakes)) return null;
+  return (mistakes as (Partial<Repeated> | null)[]).flatMap((given) => {
+    if (typeof given?.mistake !== "string" || typeof given.check !== "string" || !Array.isArray(given.prs)) return [];
+    const prs = [...new Set(given.prs)].filter((number) => inBatch.includes(number));
+    return prs.length > 1 ? [{ mistake: given.mistake, prs, check: given.check }] : [];
+  });
+}
+
 /** Product rules, design, decisions of record and the guides Claude works by: a ticket that changes one can merge by itself, so the batch PR names it. */
-const isRule = (path: string) => /^docs\/(requirements|adr|agents)\/|^(docs\/DESIGN|CONTEXT)\.md$/.test(path);
+const isRule = (path: string) => /^docs\/(requirements|adr|agents)\/|^(docs\/(DESIGN|workflow)|CONTEXT)\.md$/.test(path);
 
 const START = "<!-- batch:start (written by scripts/batch; text outside these two lines is yours) -->";
 const END = "<!-- batch:end -->";
@@ -192,7 +241,7 @@ const MAX_BODY = 60_000;
 
 export const firstBody = `Tickets merged since the last batch (ADR 0013). This page fills itself in as they come.
 
-When the batch closes, the full suite runs. Once it passes: open this PR's preview, tick the cases still open, and merge.
+When the batch closes, the full suite runs. Once it passes: look at the things below on this PR's preview, read the decisions, and merge.
 
 ${START}
 ${END}`;
@@ -220,6 +269,9 @@ export function batchBody(body: string, merged: Merged[], takenOut: Merged[], de
   const render = (withSteps: (c: Case) => boolean) =>
     [
       START,
+      "## What to look at",
+      whatToLookAt(merged) ??
+        (merged.length > 0 ? "No ticket names anything to look at, so this batch can be merged once its suite passes." : "Nothing yet."),
       "## Tickets",
       list(
         merged.map((pr) => {
@@ -239,10 +291,10 @@ export function batchBody(body: string, merged: Merged[], takenOut: Merged[], de
           ]
         : []),
       "## Decisions",
-      decisions.length > 0 ? 'Reply "change 14 to …" for any you want different. Merging the batch accepts the rest.' : "",
-      list(decisions.map((d) => `- **${d.number}** (${d.ticket}): ${d.chosen}. Instead of: ${d.insteadOf}.`), "None."),
+      decisions.length > 0 ? CHANGE_A_DECISION : "",
+      decisionList(decisions) || "None.",
       "## Test cases",
-      cases.size > 0 ? "Those ticked were checked on the ticket's own preview. One left unticked is recorded as not checked." : "",
+      cases.size > 0 ? "A record. You test these later, in the test pack's sheet. Those ticked were checked on the ticket's own preview." : "",
       list([...cases.values()].map((c) => `- [${c.ticked ? "x" : " "}] ${withSteps(c) ? c.text : c.text.split("\n")[0]}\n`), "None."),
       END,
     ]

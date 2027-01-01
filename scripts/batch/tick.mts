@@ -5,7 +5,10 @@
 import type { Git } from "./git.mts";
 import type { GitHub, Pull, Run } from "./github.mts";
 import { riskOf, type Risk } from "./risk.mts";
-import { AGAIN, batchBody, behind, casesIn, closesBecause, failuresIn, firstBody, FIX, mayMerge, type Merged, newDecisions, nextBatch, REVERT, ticketsOf } from "./rules.mts";
+import {
+  AGAIN, batchBody, behind, CHANGE_A_DECISION, closesBecause, type Decision, decisionList, failuresIn, firstBody, FIX, mayMerge, type Merged, newDecisions,
+  nextBatch, readRepeated, REVERT, ticketsOf, whatToLookAt,
+} from "./rules.mts";
 
 export type Context = {
   github: GitHub;
@@ -25,6 +28,8 @@ const CLOSED = "batch-closed";
 /** On a ticket's issue: still to be triaged or built, and then merged into the open batch. */
 const WAITING = ["needs-triage", "ready-for-agent"];
 const MERGED = "merged-into-batch";
+/** The workflow in which Claude looks for a mistake made in more than one of a batch's PRs. */
+const REPEATED = "repeated-mistakes.yml";
 /** "2026-12-29-2", from "batch/2026-12-29-2". */
 const nameOf = (batch: Pull) => batch.head.slice("batch/".length);
 const mends = (pull: Pull) => pull.automatic && (pull.head.startsWith(FIX) || pull.head.startsWith(REVERT));
@@ -35,13 +40,16 @@ const reverted = (pull: Pull) => [...pull.body.matchAll(/<!-- takes out PR (\d+)
 
 export async function tick(context: Context): Promise<void> {
   const { github, log } = context;
-  const [newest] = await github.batches();
-  let batch = newest;
+  const batches = await github.batches();
+  let batch = batches[0];
   if (!batch?.open) {
     // A batch closed without merging was the owner's choice: they say when to start again.
     if (!batch?.mergedAt) return log("No batch is open, and the last one didn't merge: nothing to do.");
     batch = await openNext(context, batch);
   }
+  // Not worth holding the open batch up for: the next run tries again.
+  const last = batches.find((pull) => pull.mergedAt);
+  if (last) await askWhatRepeated(context, last).catch((error) => log(`Couldn't ask what went wrong more than once: ${error}`));
 
   const problems: unknown[] = [];
   let merges = 0;
@@ -61,7 +69,9 @@ export async function tick(context: Context): Promise<void> {
 async function runBatch(context: Context, batch: Pull): Promise<void> {
   const { github, log } = context;
   const merged = await mergedInto(context, batch);
-  await fillIn(context, batch, merged);
+  const path = "docs/decisions.md";
+  const decisions = newDecisions(await github.fileAt(path, batch.head), await github.fileAt(path, "main"));
+  await fillIn(context, batch, merged, decisions);
   // Not worth stopping the batch for: the next run tries again.
   await labelIssues(context, merged).catch((error) => log(`Couldn't read the issues to label: ${error}`));
 
@@ -79,15 +89,12 @@ async function runBatch(context: Context, batch: Pull): Promise<void> {
   if (!batch.labels.includes(CLOSED)) {
     await github.setLabels(batch.number, [CLOSED], []).catch((error) => log(`Couldn't label ${batch.title}: ${error}`));
   }
-  await runSuite(context, batch, merged);
+  await runSuite(context, batch, merged, decisions);
 }
 
-/** After a batch merged: notes what nobody checked, opens the next one, and moves what missed it across. */
+/** After a batch merged: opens the next one, and moves what missed it across. */
 async function openNext(context: Context, last: Pull): Promise<Pull> {
   const { github, git, log } = context;
-  const unticked = casesIn(last.body).filter((c) => !c.ticked).map((c) => c.id);
-  await once(context, last, "not-checked", unticked.length > 0 ? `Not checked before this batch merged: ${unticked.join(", ")}.` : "Every test case was checked before this batch merged.");
-
   const { branch, title } = nextBatch(context.now, (await github.batches()).map((batch) => batch.head));
   // GitHub opens no PR without a commit to show.
   await github.startBranch(branch, `Start ${title.toLowerCase()}`);
@@ -114,6 +121,40 @@ async function openNext(context: Context, last: Pull): Promise<Pull> {
     await openAutomatic(context, { title: pull.title, body, head, base: branch }, { review: true });
   }
   return batch;
+}
+
+/** Has Claude look, once for each merged batch, for a mistake made in more than one of its PRs. The comment says that it was asked. */
+async function askWhatRepeated({ github, log }: Context, last: Pull): Promise<void> {
+  const key = "repeated";
+  if (await hasSaid(github, last, key)) return;
+  // GitHub may have started it though it said that it didn't.
+  if (!(await github.isRunning(REPEATED, last.head))) await github.dispatch(REPEATED, { batch: last.head });
+  await github.comment(last.number, `Claude now looks for mistakes made more than once in this batch. If there are any, it files one issue for you.\n\n${mark(key)}`);
+  log(`Asked what went wrong more than once in ${last.title}.`);
+}
+
+/** Files the one issue about a merged batch's repeated mistakes, if Claude found any (.github/workflows/repeated-mistakes.yml). */
+export async function fileRepeated({ github, log }: Context, batchBranch: string, answer: string): Promise<void> {
+  const batch = (await github.batches()).find((pull) => pull.mergedAt && pull.head === batchBranch);
+  if (!batch) throw new Error(`${batchBranch} hasn't merged.`);
+  const merged = (await github.closedPulls(batch.head)).filter((pull) => pull.mergedAt);
+  const repeated = readRepeated(answer, merged.map((pull) => pull.number));
+  if (!repeated) throw new Error("Claude gave no clear answer, so nothing is filed.");
+  if (repeated.length === 0) return log(`Nothing went wrong more than once in ${batch.title}.`);
+  const key = mark(`repeated ${batch.head}`);
+  if ((await github.filedWith("admin")).some((body) => body.includes(key))) return log(`The issue for ${batch.title} is there already.`);
+
+  const oneLine = (text: string) => text.trim().replace(/\s+/g, " ");
+  const mistakes = repeated.map(({ mistake, prs, check }) => {
+    const where = merged.filter((pull) => prs.includes(pull.number)).map((pull) => `- [PR ${pull.number}](${pull.url}): ${pull.title}`);
+    return `## ${oneLine(mistake)}\n\n${where.join("\n")}\n\n**What would stop it:** ${oneLine(check)}`;
+  });
+  const number = await github.createIssue({
+    title: `What went wrong more than once in ${batch.title.toLowerCase()}`,
+    body: `Claude read the reviews of the PRs in [${batch.title}](${batch.url}). For each mistake, decide whether to add the check.\n\n${mistakes.join("\n\n")}\n\n${key}`,
+    labels: ["admin", "ready-for-human"],
+  });
+  log(`Filed issue ${number}: ${repeated.length} went wrong more than once in ${batch.title}.`);
 }
 
 /** A PR made with the workflow's token starts nothing by itself, so its CI (the full suite) and review are asked for. */
@@ -211,10 +252,8 @@ async function mergedInto({ github }: Context, batch: Pull): Promise<InBatch> {
 }
 
 /** Brings the lists in the batch PR's description up to date. */
-async function fillIn({ github, log }: Context, batch: Pull, { tickets, takenOut }: InBatch): Promise<void> {
-  const path = "docs/decisions.md";
-  const decisions = newDecisions(await github.fileAt(path, batch.head), await github.fileAt(path, "main"));
-  // Read again as late as possible: the owner may be ticking cases.
+async function fillIn({ github, log }: Context, batch: Pull, { tickets, takenOut }: InBatch, decisions: Decision[]): Promise<void> {
+  // Read again as late as possible: the owner may be writing in it.
   const { body } = await github.pull(batch.number);
   const now = batchBody(body, tickets.map((t) => t.merged), takenOut.map((t) => t.merged), decisions);
   if (now === null) log("The batch PR's description was written by hand: left alone.");
@@ -234,7 +273,7 @@ async function labelIssues({ github, log }: Context, { tickets }: InBatch): Prom
 }
 
 /** A closed batch: starts its full suite, says when it passed, and mends it when it failed. */
-async function runSuite(context: Context, batch: Pull, inBatch: InBatch): Promise<void> {
+async function runSuite(context: Context, batch: Pull, inBatch: InBatch, decisions: Decision[]): Promise<void> {
   const { github, log } = context;
   const suite = await github.ciRun(batch.sha);
   if (!suite) {
@@ -243,7 +282,13 @@ async function runSuite(context: Context, batch: Pull, inBatch: InBatch): Promis
   }
   if (suite.result === "running") return log("The full suite is running.");
   if (suite.result === "passed") {
-    const lines = ["The full suite passed. Open the preview, tick the cases still open, read the decisions, then merge:", `\`\`\`bash\ngh pr merge ${batch.number} --repo ${context.repo} --merge\n\`\`\``];
+    const things = whatToLookAt(inBatch.tickets.map((t) => t.merged));
+    const lines = [
+      "The full suite passed, so this batch can be merged.",
+      things ? `**Look at these first, on this PR's preview:**\n\n${things}` : "No ticket names anything to look at.",
+      decisions.length > 0 ? `**Decisions.** ${CHANGE_A_DECISION}\n\n${decisionList(decisions)}` : "There are no decisions to read.",
+      `\`\`\`bash\ngh pr merge ${batch.number} --repo ${context.repo} --merge\n\`\`\``,
+    ];
     if (!context.autoMerge) lines.push("Automatic merging is off. If you agree with the risk of every ticket above, turn it on for the next batch: `gh variable set AUTO_MERGE --body on`");
     return tellOwner(context, batch, `passed-${batch.sha}`, lines.join("\n\n"));
   }

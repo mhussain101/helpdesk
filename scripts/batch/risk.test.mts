@@ -68,6 +68,7 @@ describe("riskOf", () => {
     ["CI and automation", ".claude/settings.json"],
     ["CI and automation", "CLAUDE.md"],
     ["CI and automation", "docs/HOW-WE-WORK.md"],
+    ["CI and automation", "docs/workflow.md"],
     ["CI and automation", "docs/agents/batches.md"],
     ["CI and automation", "docs/agents/aws.md"],
     ["What we set up in AWS", "aws/email-and-files.yaml"],

@@ -40,6 +40,10 @@ export interface GitHub {
   setLabels(number: number, add: string[], remove: string[]): Promise<void>;
   /** Every open issue, PRs left out. */
   openIssues(): Promise<{ number: number; labels: string[] }[]>;
+  /** The descriptions of the issues this automation filed with this label, closed ones too. */
+  filedWith(label: string): Promise<string[]>;
+  /** Files an issue, and gives its number. */
+  createIssue(issue: { title: string; body: string; labels: string[] }): Promise<number>;
   assign(number: number, login: string): Promise<void>;
   /** The "checks" check on this commit. */
   checks(sha: string): Promise<Result>;
@@ -191,6 +195,11 @@ export function connect(options: { repo: string; token: string; api?: string; fe
       (await all("issues?state=open"))
         .filter((raw) => !raw.pull_request)
         .map((raw) => ({ number: raw.number, labels: raw.labels.map((label: Json) => label.name) })),
+    filedWith: async (label) =>
+      (await all(`issues?state=all&labels=${encodeURIComponent(label)}`))
+        .filter((raw) => !raw.pull_request && raw.user?.login === BOT)
+        .map((raw) => raw.body ?? ""),
+    createIssue: async (issue) => (await call("POST", "issues", issue)).number,
     assign: async (number, login) => void (await call("POST", `issues/${number}/assignees`, { assignees: [login] })),
     async checks(sha) {
       const runs = (await all(`commits/${sha}/check-runs?check_name=checks&filter=all`, "check_runs"))
