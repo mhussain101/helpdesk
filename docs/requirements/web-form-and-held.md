@@ -82,7 +82,9 @@ from and what it replaced: `docs/requirements/archive/`.
   receipt; a held email never gets one. Busy labels: "Making ticket", "Deleting". With no message chosen: "No message
   open." / "Choose one from the list." *(A form request's ticket has both history lines, "Tom Baker created the ticket
   from the web form", then Priya's. A message its sender confirmed meanwhile opens its ticket; one that is gone just
-  leaves the list. While one opens: "Loading this message…".)* [§1k]
+  leaves the list. While one opens: "Loading this message…".)* [§1k] From 3c, a held reply from the portal joins the
+  request it answered, and a held new request from the portal becomes a ticket, with its receipt:
+  `later/portal.md`, "Letting a held portal message through". [#500]
 - **A held email that is let through shows the time it came in**, however it is let through: on its message, and, for a new
   ticket, after "created" and in "Tom Baker created the ticket by email". An answer stands in its ticket's conversation
   at that time. Every other line has the time it was let through ("Priya Shah made the ticket from a held message", a
