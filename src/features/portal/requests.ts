@@ -15,13 +15,13 @@ import { settingsOf } from "@/features/workspaces/workspaces";
 import { REQUEST_STATUS, type RequestStatus } from "./request-status";
 
 /** The signed-in customer, in the database of the workspace they are signed in at. */
-export type Visitor = { db: WorkspaceDb; customer: Pick<SignedInCustomer, "id"> };
+export type PortalCustomer = { db: WorkspaceDb; customer: Pick<SignedInCustomer, "id"> };
 
 /**
  * Whether a request is theirs, in a query of tickets: the only place that decides it. Being copied in doesn't count. Every read goes through
  * it, and so must everything a customer does to a request.
  */
-const isTheirs = ({ customer: { id } }: Visitor) => and(eq(ticket.customerId, id), isNull(ticket.deletedAt));
+const isTheirs = ({ customer: { id } }: PortalCustomer) => and(eq(ticket.customerId, id), isNull(ticket.deletedAt));
 
 /** The messages a customer can see: never an internal note. Named one by one, so that a new kind isn't shown until it is added. */
 const isPublic = inArray(message.kind, ["customer", "reply"]);
@@ -35,15 +35,15 @@ export type MyRequests = { requests: RequestRow[]; showMore: number | null };
 const AT_A_TIME = 20;
 
 /** Their requests, the last updated first. show: how many, as the page's address has it, in steps of 20. */
-export async function myRequests(visitor: Visitor, show = ""): Promise<MyRequests> {
+export async function myRequests(reader: PortalCustomer, show = ""): Promise<MyRequests> {
   const asked = /^\d{1,6}$/.test(show) ? Number(show) : 0;
   const many = Math.max(1, Math.ceil(asked / AT_A_TIME)) * AT_A_TIME;
   const newestMessage = sql`(select max(${message.createdAt}) from ${message} where ${message.ticketId} = ${ticket.id} and ${isPublic})`;
   const lastUpdate = sql`greatest(${newestMessage}, ${statusMovedAt(REQUEST_STATUS)})`.mapWith(ticket.updatedAt);
-  const found = await visitor.db
+  const found = await reader.db
     .select({ number: ticket.number, subject: ticket.subject, status: ticket.status, lastUpdate })
     .from(ticket)
-    .where(isTheirs(visitor))
+    .where(isTheirs(reader))
     .orderBy(desc(lastUpdate), desc(ticket.number))
     .limit(many + 1);
   return {
@@ -52,21 +52,24 @@ export async function myRequests(visitor: Visitor, show = ""): Promise<MyRequest
   };
 }
 
-/** by: the customer themselves, a staff member, or anyone else, who was copied in when they wrote it (ccs.md). name: what heads it. */
+/**
+ * by: the customer themselves, a staff member, or anyone else: a CC, now or before, or the customer it belonged to before, if they were kept as
+ * a CC (else their messages became the new customer's: tickets.md, "Change customer"). name: what heads it.
+ */
 export type RequestMessage = { id: string; by: "you" | "staff" | "cc"; name: string; body: string; at: Date };
 
 /** copiedIn: its CCs' addresses, in the order they were added. messages: the oldest first. */
 export type OpenRequest = { number: number; subject: string; status: RequestStatus; copiedIn: string[]; messages: RequestMessage[] };
 
 /** One of their requests, by its reference as the page's address has it, or null: "We can't find that request". */
-export async function openRequest(visitor: Visitor, reference: string): Promise<OpenRequest | null> {
+export async function openRequest(reader: PortalCustomer, reference: string): Promise<OpenRequest | null> {
   // A longer number is no ticket's, and too big for the database to compare.
   if (!/^[1-9]\d{0,8}$/.test(reference)) return null;
-  const { db } = visitor;
+  const { db } = reader;
   const [found] = await db
     .select({ id: ticket.id, number: ticket.number, subject: ticket.subject, status: ticket.status })
     .from(ticket)
-    .where(and(eq(ticket.number, Number(reference)), isTheirs(visitor)));
+    .where(and(eq(ticket.number, Number(reference)), isTheirs(reader)));
   if (!found) return null;
   const { id, ...request } = found;
   const [written, ccs, settings] = await Promise.all([
@@ -95,7 +98,7 @@ export async function openRequest(visitor: Visitor, reference: string): Promise<
   const messages = written.map(({ kind, writer, agent, ...rest }): RequestMessage => {
     // As their emails are signed: the first name alone, and only the business for someone who has left.
     if (kind === "reply" || !writer) return { ...rest, by: "staff", name: [agent?.firstName, senderNameOf(settings)].filter(Boolean).join(" · ") };
-    return writer.id === visitor.customer.id ? { ...rest, by: "you", name: "You" } : { ...rest, by: "cc", name: customerName(writer) };
+    return writer.id === reader.customer.id ? { ...rest, by: "you", name: "You" } : { ...rest, by: "cc", name: customerName(writer) };
   });
   return { ...request, status: REQUEST_STATUS[request.status], copiedIn: ccs.map(({ email }) => email), messages };
 }

@@ -14,8 +14,8 @@ const NOT_FOUND = "We can't find that request";
 
 /** Read once, for the tab's title and the page alike. */
 const requestHere = cache(async (reference: string) => {
-  const { workspace, timezone, ...visitor } = await requireCustomer();
-  return { workspace, timezone, request: await openRequest(visitor, reference) };
+  const { workspace, timezone, ...reader } = await requireCustomer();
+  return { workspace, timezone, request: await openRequest(reader, reference) };
 });
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {

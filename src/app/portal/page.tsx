@@ -28,9 +28,9 @@ export default function MyRequestsPage({ searchParams }: { searchParams: Search 
 }
 
 async function MyRequests({ searchParams }: { searchParams: Search }) {
-  const { workspace, timezone, ...visitor } = await requireCustomer();
+  const { workspace, timezone, ...reader } = await requireCustomer();
   const { show } = await searchParams;
-  const { requests, showMore } = await myRequests(visitor, String(show ?? ""));
+  const { requests, showMore } = await myRequests(reader, String(show ?? ""));
   return (
     <PublicPage title={TITLE} business={workspace.name}>
       {requests.length === 0 ? (

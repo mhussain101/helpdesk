@@ -4,11 +4,12 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb } from "@/db/client";
-import { customer } from "@/db/workspace-schema";
+import { customer, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { send } from "@/features/customer-email/customer-email";
 import { createCustomerAuth } from "@/features/customer-logins/auth";
 import { emailSignUpLink, openSignUpLink, signedInCustomer, signUp, type SignedInCustomer } from "@/features/customer-logins/customer-logins";
+import { suspendCustomer } from "@/features/customers/customers";
 import { storingFiles } from "@/features/files/incoming-files";
 import { addCc, removeCc } from "@/features/tickets/ccs";
 import { place, type EmailMessage } from "@/features/tickets/place";
@@ -21,7 +22,7 @@ import { testDatabases, type TestDatabases } from "@/test/databases";
 import { CONTENT, testFiles, upload } from "@/test/files";
 import { makeWorkspace } from "@/test/workspaces";
 import * as portal from "./requests";
-import { myRequests, openRequest, type Visitor } from "./requests";
+import { myRequests, openRequest, type PortalCustomer } from "./requests";
 
 const start = new Date("2027-01-04T09:00:00Z");
 const MINUTE = 60_000;
@@ -33,7 +34,7 @@ let dbs: TestDatabases;
 let main: MainDb;
 let acme: WorkspaceDb;
 let by: TestSender;
-let tom: Visitor;
+let tom: PortalCustomer;
 
 /** A minute passes, and it is this time. */
 function later(): Date {
@@ -56,7 +57,7 @@ afterEach(() => {
 });
 
 /** A customer who signs up at this workspace, opens the emailed link, and is signed in there. */
-async function signedInAs(firstName: string, surname: string, at: TestSender = by): Promise<Visitor & { customer: SignedInCustomer }> {
+async function signedInAs(firstName: string, surname: string, at: TestSender = by): Promise<PortalCustomer & { customer: SignedInCustomer }> {
   const email = `${firstName.toLowerCase()}@example.com`;
   const { db } = at;
   const asked = await signUp(
@@ -115,9 +116,9 @@ async function copyIn(on: Made, email: string) {
 }
 const idOf = async (email: string) => (await acme.select().from(customer).where(eq(customer.email, email)))[0].id;
 
-const subjects = async (visitor = tom) => (await myRequests(visitor)).requests.map(({ subject }) => subject);
+const subjects = async (reader = tom) => (await myRequests(reader)).requests.map(({ subject }) => subject);
 const only = async () => (await myRequests(tom)).requests[0];
-const page = async (of: Made, visitor = tom) => (await openRequest(visitor, String(of.number)))!;
+const page = async (of: Made, reader = tom) => (await openRequest(reader, String(of.number)))!;
 
 describe("My requests", () => {
   it("has each request with its subject, reference, last update and status, however it came, the last updated first", async () => {
@@ -203,6 +204,14 @@ describe("the status a customer sees", () => {
     if (status !== "new") await change(lid, "status", status);
     expect((await only()).status).toBe(shown);
     expect((await page(lid)).status).toBe(shown);
+  });
+
+  it("of a closed ticket is solved", async () => {
+    const lid = await typedIn("Lid");
+    // Nothing in the app closes a ticket yet.
+    await acme.update(ticket).set({ status: "closed" }).where(eq(ticket.id, lid.id));
+    expect((await only()).status).toBe("solved");
+    expect((await page(lid)).status).toBe("solved");
   });
 });
 
@@ -298,6 +307,21 @@ describe("a request's page", () => {
     expect(messages.map(({ by, name }) => [by, name])).toEqual([["cc", "Tom Baker"], ["cc", "Ana Diaz"], ["you", "You"]]);
   });
 
+  it("heads with 'You' what the customer before wrote, when they weren't kept as a CC", async () => {
+    const sam = await signedInAs("Sam", "Lee");
+    const lid = await typedIn("Lid");
+    await typedIn("Cups", { email: "sam@example.com", name: "Sam Lee" });
+    await changeCustomer(acme, priya, lid.id, { customerId: await idOf("sam@example.com") }, { main, workspace: by.workspace, keepAsCc: false });
+    expect(await page(lid, sam)).toMatchObject({ copiedIn: [], messages: [{ by: "you", name: "You" }] });
+  });
+
+  it("is there for a suspended customer, as is the list", async () => {
+    const lid = await typedIn("Lid");
+    const before = [await myRequests(tom), await page(lid)];
+    expect(await suspendCustomer(acme, priya, tom.customer.id)).toMatchObject({ ok: true });
+    expect([await myRequests(tom), await page(lid)]).toEqual(before);
+  });
+
   it("has a public reply whose email failed, and one past the day's limit", async () => {
     const lid = await typedIn("Lid");
     later();
@@ -340,7 +364,7 @@ describe("the wall", () => {
    * Every function of the portal, asked as Tom about the request with this reference: what it gives when the request is his, and the
    * one answer it gives when it isn't. A function that isn't here fails the first test below.
    */
-  const interface_: Record<keyof typeof portal, { ask: (reference: string) => Promise<unknown>; his: unknown; refused: unknown }> = {
+  const portalFunctions: Record<keyof typeof portal, { ask: (reference: string) => Promise<unknown>; his: unknown; refused: unknown }> = {
     myRequests: {
       ask: async (reference) => (await myRequests(tom, "1000")).requests.filter(({ number }) => String(number) === reference),
       his: [expect.objectContaining({ subject: "His" })],
@@ -373,10 +397,10 @@ describe("the wall", () => {
   ];
 
   it("has every function of the portal in its table", () => {
-    expect(Object.keys(interface_).sort()).toEqual(Object.keys(portal).sort());
+    expect(Object.keys(portalFunctions).sort()).toEqual(Object.keys(portal).sort());
   });
 
-  describe.each(Object.entries(interface_))("%s", (_, { ask, his, refused }) => {
+  describe.each(Object.entries(portalFunctions))("%s", (_, { ask, his, refused }) => {
     it("answers about his own", async () => {
       expect(await ask(String((await typedIn("His")).number))).toEqual(his);
     });

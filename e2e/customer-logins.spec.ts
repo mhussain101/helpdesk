@@ -182,7 +182,7 @@ test("one browser signed in as staff and as a customer stays signed in as staff 
   // The same email for both, with a password for each.
   const { email, subdomain } = await startHelpdesk(page, { owner: "customer-logins", width: 390 });
   await page.goto(`${site(subdomain)}/portal/sign-up`);
-  await fillInSignUp(page, { firstName: "Priya", surname: "Shah", email });
+  await fillInSignUp(page, { firstName: "Priya", surname: "Shah", email, password: customerPassword });
   await submitSignUp(page);
   await expect(page.getByRole("heading", { level: 1, name: "Check your email" })).toBeVisible();
 

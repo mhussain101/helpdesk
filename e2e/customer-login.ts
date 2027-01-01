@@ -10,7 +10,7 @@ export const customerPassword = "customers-horse-1";
 export const menuOf = (page: Page, name: string) => page.getByRole("button", { name: `Your menu: ${name}` });
 
 /** Fills in the customer sign-up that is open. */
-export async function fillInSignUp(page: Page, { firstName, surname, email, password = customerPassword }: { firstName: string; surname: string; email: string; password?: string }) {
+export async function fillInSignUp(page: Page, { firstName, surname, email, password }: { firstName: string; surname: string; email: string; password: string }) {
   const main = page.getByRole("main");
   await main.getByLabel("First name").fill(firstName);
   await main.getByLabel("Surname").fill(surname);
@@ -28,10 +28,10 @@ export async function customerLinkFor(email: string): Promise<string> {
   return linkIn((await mails()).at(-1)!);
 }
 
-/** Signs up in this browser, which is then waiting for the link, and returns the link. */
+/** Signs up in this browser, with customerPassword, which is then waiting for the link, and returns the link. */
 export async function askForLogin(page: Page, subdomain: string, names: { firstName: string; surname: string; email: string }): Promise<string> {
   await page.goto(`${site(subdomain)}/portal/sign-up`);
-  await fillInSignUp(page, names);
+  await fillInSignUp(page, { ...names, password: customerPassword });
   await submitSignUp(page);
   await expect(page.getByRole("heading", { level: 1, name: "Check your email" })).toBeVisible();
   return customerLinkFor(names.email);
