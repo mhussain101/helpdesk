@@ -606,8 +606,8 @@ test("Change customer has no box when the old customer can't become a CC", { tag
   await expect(second.pane.getByRole("checkbox")).toHaveCount(0);
 });
 
-test("a CC's address that fails is named in the mark, a toast and an email, and reopens the ticket once", { tag: ["@TC-1752", "@TC-1753", "@TC-1754", "@TC-1755", "@TC-1757"] }, async ({ page, browser }) => {
-  test.setTimeout(180_000);
+test("a CC's address that fails is named in the mark, a toast and an email, and reopens the ticket once", { tag: ["@TC-1752", "@TC-1753", "@TC-1754", "@TC-1755", "@TC-1756", "@TC-1757", "@TC-1791"] }, async ({ page, browser }) => {
+  test.setTimeout(300_000);
   const { at, owner, subdomain } = await start(page, "cc-bounce");
   const [tom, sam, ana] = [at("tom"), at("sam"), at("ana")];
   await wantStaffEmails(page);
@@ -638,14 +638,24 @@ test("a CC's address that fails is named in the mark, a toast and an email, and 
   expect(text).toContain(`couldn't be delivered to ${sam}. Check the address is right. The ticket is Open again.`);
   expect(text).not.toContain(tom);
 
-  // Ana's address fails later, with the ticket Pending again: it isn't reopened, and Priya isn't emailed again. The mark is read after a
-  // reload: that it shows by itself waits for #418.
+  // The others get it, which shows by itself too, with no toast.
+  await expect(toastsOn(page)).toHaveText("", { timeout: 10_000 });
+  await mail.deliver("2");
+  const others = open.mark(`Delivered to ${tom}`, `Couldn't be delivered to ${sam}`, `Delivered to ${ana}`);
+  await expect(others).toBeVisible({ timeout: 75_000 });
+  await expect(toastsOn(page)).toHaveText("", { timeout: 1_000 });
+  await expect(others.locator("svg")).toHaveCSS("color", colours.red);
+
+  // Ana's address fails later, with the ticket Pending again. That shows by itself, but it isn't reopened, and Priya isn't emailed again.
   await open.status.selectOption("pending");
   await expect(open.line("Priya Shah changed status from Open to Pending")).toBeVisible();
-  await page.reload();
   await mail.bounce("2", ana, `Now ${ana} is among those it couldn't be delivered to; nothing else changed.`);
+  await expectToast(page, `Couldn't be delivered to ${ana}`, 75_000);
+  await expect(toastsOn(page).getByRole("paragraph").filter({ hasText: `Couldn't be delivered to ${ana}` }).locator("svg")).toHaveCSS("color", colours.red);
+  const both = open.mark(`Delivered to ${tom}`, `Couldn't be delivered to ${sam}`, `Couldn't be delivered to ${ana}`);
+  await expect(both).toBeVisible();
   await page.reload();
-  await expect(open.mark(`Emailed to ${tom}`, `Couldn't be delivered to ${sam}`, `Couldn't be delivered to ${ana}`)).toBeVisible();
+  await expect(both).toBeVisible();
   await expect(open.status).toHaveValue("pending");
   await expect(reopened).toHaveCount(1);
   expect(await told()).toHaveLength(1);
