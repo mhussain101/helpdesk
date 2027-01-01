@@ -106,7 +106,7 @@ from the tickets' own previews: nobody ticks them here. Text outside the markers
 title and its test cases as `npm run -s test-scripts:pr` prints them.
 
 It also labels those tickets' issues `merged-into-batch` and takes `ready-for-agent` and `needs-triage` off them. They stay
-open until the batch merges into `main`. Any other open issue loses `merged-into-batch`. A ticket that was taken out doesn't get
+open until the batch merges into `main`, and then lose `merged-into-batch` as they close. Any other open issue loses it too. A ticket that was taken out doesn't get
 its old label back, as the next batch opens a PR for it, or tells the owner that it can't.
 
 ## Closing

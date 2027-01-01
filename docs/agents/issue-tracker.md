@@ -51,7 +51,7 @@ New issues in this repo are added to it automatically. After creating a ticket, 
 
 | Field | Values |
 | --- | --- |
-| Status | Backlog (blocked, or not ready) · Ready (nothing blocking) · In progress · In review (PR open) · Done |
+| Status | Backlog (blocked, or not ready) · Ready (every blocker closed or merged into a batch) · In progress · In review (PR open) · Done |
 | Kind | Feature · Bug · Chore · Spec |
 | Size | S (an hour or two) · M (half a day) · L (a day; bigger means split it) |
 | Requirement IDs | The baseline IDs the ticket covers, e.g. `D82, PRIV-03` |
@@ -68,7 +68,13 @@ gh project item-edit --project-id <project-id> --id "$item" --field-id <field-id
 
 `/implement #<n>` moves its ticket to In progress by itself (`scripts/claude-hooks/next-ticket.mts`). When you start a ticket
 any other way, or the command says it couldn't, move it. The board moves an issue to In review when a PR is linked to it,
-and to Done when it closes. When a blocker closes, move the tickets it blocked from Backlog to Ready.
+and to Done when it closes.
+
+On the board, a blocker is built once it closes or is labelled `merged-into-batch`: its code is going to `main`. Whoever is
+working, or the next session to see it, moves each ticket with no blocker left unbuilt from Backlog to Ready, unless something
+else keeps it from being ready. If a blocker is taken out of its batch, move those tickets back. A cloud session can't write
+to the board: it tells the owner which tickets to move.
+
 `gh project` needs the `project` scope (`gh auth refresh -s project`).
 
 ## Pull requests as a triage surface

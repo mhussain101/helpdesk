@@ -262,10 +262,14 @@ async function fillIn({ github, log }: Context, batch: Pull, { tickets, takenOut
   else if (now !== body.replace(/\r\n/g, "\n")) await github.edit(batch.number, { body: now });
 }
 
-/** Marks the issues of the batch's tickets as merged into it, and takes the mark off any other, such as a ticket taken out. */
+/**
+ * Marks the issues of the batch's tickets as merged into it, and takes the mark off any other, such as a ticket taken out,
+ * or one that its batch's merge into main has closed.
+ */
 async function labelIssues({ github, log }: Context, { tickets }: InBatch): Promise<void> {
   const merged = new Set(tickets.flatMap((t) => ticketsOf(t.merged)));
-  for (const { number, labels } of await github.openIssues()) {
+  const [open, closed] = await Promise.all([github.openIssues(), github.closedIssues(MERGED)]);
+  for (const { number, labels } of [...open, ...closed]) {
     const add = merged.has(number) ? [MERGED] : [];
     const remove = merged.has(number) ? WAITING : [MERGED];
     await github
