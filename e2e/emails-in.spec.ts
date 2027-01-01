@@ -477,3 +477,35 @@ test("a ticket made from an email fits a narrow window, and follows dark mode", 
   await expectNoLightBox(page);
   await mail.close();
 });
+
+test("a customer's name of 100 letters with no space fits the window, and so do the ticket's buttons", { tag: "@TC-1550" }, async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const address = await startHelpdesk(page);
+  const mail = await openMail(browser, address);
+  const name = "N".repeat(100);
+  await mail.sendIn({ from: `${name} <${customer("long")}>`, subject: "Long word as a name", message: "Hello there" }, made(2));
+  await openTicket(page, 2, name);
+
+  const conversation = page.getByRole("list", { name: "Conversation" });
+  const sender = thread(page).nth(0).getByText(name, { exact: true });
+  for (const width of [1024, 375, 320]) {
+    await page.setViewportSize({ width, height: 812 });
+    await expect(sender).toBeVisible();
+    // All of the name is there, on more than one line.
+    expect(await sender.evaluate((e) => e.clientHeight > 1.5 * parseFloat(getComputedStyle(e).lineHeight))).toBe(true);
+    for (const button of ["Edit", "Mark as spam", "Delete", /^Customer/, "Add CC", "Send reply"]) {
+      const box = (await page.getByRole("button", { name: button, exact: true }).boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }
+    if (width < 768) {
+      // On a phone the customer's button has their name too, cut short with "…".
+      const onButton = page.getByText(`Customer: ${name}`, { exact: true });
+      await expect(onButton).toHaveCSS("text-overflow", "ellipsis");
+      expect(await onButton.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+    }
+    await expectFits(page);
+    expect(await conversation.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+  }
+  await mail.close();
+});

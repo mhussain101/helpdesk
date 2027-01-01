@@ -191,7 +191,7 @@ export function Message({
           </p>
         )}
         <div className="relative flex flex-wrap items-baseline gap-x-2">
-          <span className="text-sm font-semibold text-ink">{messageSender(entry, customer, authors)}</span>
+          <span className="min-w-0 text-sm font-semibold text-ink [overflow-wrap:anywhere]">{messageSender(entry, customer, authors)}</span>
           {entry.cc !== null && <CcTag />}
           <time dateTime={entry.at.toISOString()} className="text-[13px] text-muted">
             {ticketTime(entry.at, timezone)}
