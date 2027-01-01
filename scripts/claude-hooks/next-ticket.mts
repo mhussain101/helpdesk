@@ -131,8 +131,13 @@ async function implement({ hook_event_name: event, session_id, command_args = ""
   });
   if ("problem" in read) {
     // A number that GitHub doesn't know is a slip: the right one may follow in this session.
-    if (!read.problem.includes("HTTP 404")) start();
-    tell(event, `Whether #${number} can start now wasn't checked: ${read.problem}`, "Tell the owner this first:");
+    const lines = [`Whether #${number} can start now wasn't checked: ${read.problem}`];
+    if (!read.problem.includes("HTTP 404")) {
+      start();
+      const unmoved = await moveToInProgress(number);
+      if (unmoved) lines.push(unmoved);
+    }
+    tell(event, lines.join("\n"), "Tell the owner this first:");
   }
   const { refusal, warning } = gate(read.value.seen, read.value.ticket, startedIn(note));
   if (refusal) answer({ decision: "block", reason: refusal });

@@ -244,7 +244,10 @@ describe("when GitHub can't be asked", () => {
     expect(start().systemMessage).toBe("What's next wasn't checked: error connecting to api.github.com");
     const { decision, systemMessage } = implement("#5");
     expect(decision).toBeUndefined();
-    expect(systemMessage).toBe("Whether #5 can start now wasn't checked: error connecting to api.github.com");
+    expect(systemMessage).toBe([
+      "Whether #5 can start now wasn't checked: error connecting to api.github.com",
+      "#5 wasn't moved to In progress on the board: error connecting to api.github.com",
+    ].join("\n"));
     // It did start.
     gh("exit 1");
     expect(readFileSync(path.join(dir, "helpdesk-session-tickets/s1"), "utf8")).toBe("5\n");
@@ -253,7 +256,10 @@ describe("when GitHub can't be asked", () => {
   it("waits 10 seconds at most", () => {
     gh("exec sleep 60");
     const before = Date.now();
-    expect(implement("#5").systemMessage).toBe("Whether #5 can start now wasn't checked: GitHub didn't answer within 10 seconds");
+    expect(implement("#5").systemMessage).toBe([
+      "Whether #5 can start now wasn't checked: GitHub didn't answer within 10 seconds",
+      "#5 wasn't moved to In progress on the board: GitHub didn't answer within 7 seconds",
+    ].join("\n"));
     expect(Date.now() - before).toBeLessThan(20_000);
   });
 });
