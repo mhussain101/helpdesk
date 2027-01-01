@@ -72,16 +72,16 @@ from and what it replaced: `docs/requirements/archive/`.
   inline pictures kept as attachments. Formatting waits for Release 5. [§1k]
 - **No editable signatures**: a reply ends with the agent's first name and the sender name (§1g). Company and personal
   signatures arrive with editable email wording in Release 7. [§1k]
-- To customers: a **receipt** ("we've got your request", with `[#101]`) for a ticket that came from the web form or by
-  email, and **every public reply**. No receipt for a ticket a staff member types in, and no separate "solved" email.
-  [§1k]
+- To customers: a **receipt** ("we've got your request", with `[#101]`) for a ticket that came from the web form, by
+  email or, from 3c, as a new request in the portal (`later/portal.md`), and **every public reply**. No receipt for a
+  ticket a staff member types in, and no separate "solved" email. [§1k; owner, 1 Jan 2027, #500]
 - To staff: a new ticket and each customer reply email the assignee, or every staff member when the ticket is
   unassigned, but only those who switched it on in "Your details". **The switch is off by default**: ChatNow itself is
   where staff learn about tickets. One switch covers all three emails (new ticket, customer reply, bounce). Until the
   bell exists, the owner can switch the emails on. [§1k]
 - **A reply email** holds only the new reply: no earlier messages, since the customer's mail app threads them. Subject
   "Re: <ticket subject> [#101]". It ends with the agent's first name and the sender name. From 3c it also links to the
-  request in the portal. [§1k]
+  request in the portal, unless the portal is switched off (`later/portal.md`). [§1k]
 - **When an email can't be handed to Resend**, we try three times within a few seconds. If all three fail, the reply
   shows that it wasn't sent, with a "Send again" button. Retries on a schedule (1, 5, 15, 30 minutes) come back at
   go-live, with Vercel Pro. "Send again" goes to the address the ticket's customer has now, so a corrected address works

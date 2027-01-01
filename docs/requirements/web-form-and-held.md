@@ -82,7 +82,9 @@ from and what it replaced: `docs/requirements/archive/`.
   receipt; a held email never gets one. Busy labels: "Making ticket", "Deleting". With no message chosen: "No message
   open." / "Choose one from the list." *(A form request's ticket has both history lines, "Tom Baker created the ticket
   from the web form", then Priya's. A message its sender confirmed meanwhile opens its ticket; one that is gone just
-  leaves the list. While one opens: "Loading this message…".)* [§1k]
+  leaves the list. While one opens: "Loading this message…".)* [§1k] From 3c, a held reply from the portal joins the
+  request it answered, and a held new request from the portal becomes a ticket, with its receipt:
+  `later/portal.md`, "Letting a held portal message through". [#500]
 - **A held email that is let through shows the time it came in**, however it is let through: on its message, and, for a new
   ticket, after "created" and in "Tom Baker created the ticket by email". An answer stands in its ticket's conversation
   at that time. Every other line has the time it was let through ("Priya Shah made the ticket from a held message", a
@@ -138,7 +140,8 @@ from and what it replaced: `docs/requirements/archive/`.
   oldest first. So does Undo after "Mark as spam". A suspension is nearly always lifted because it was a mistake. [§1l]
 - **A reply to a suspended customer is saved but not emailed**, with a warning before it is sent. It arises because
   marking a ticket as spam deletes that ticket only, and "Suspend customer" deletes none: their other tickets stay as
-  they are (§1k). One rule: a suspended customer is never emailed. [§1l]
+  they are (§1k). One rule: a suspended customer is never emailed, the emails about their login included (from 3c:
+  `later/portal.md`). [§1l; owner, 1 Jan 2027, #458]
 - **A reply that wasn't emailed because its customer was suspended** gets "Send again" once the suspension is lifted.
   [§1l]
 - **"Suspended" shows everywhere the customer appears**: on their page (with "Lift suspension"), in the ticket's

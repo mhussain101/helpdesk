@@ -1244,8 +1244,16 @@ test("the owner adds support addresses and tests one, whose status changes witho
   for (const [typed, error] of [["help", "Enter a valid email address"], [builtIn, "That's your helpdesk's own address"]]) {
     await field.fill(typed);
     await add.click();
-    await expect(part.getByText(error)).toBeVisible();
-    await expect(field).toBeFocused();
+    await expectFieldRefused(field, error);
+    // The message goes with the first letter typed and stays away when that is taken out again. The same value sent again is refused again.
+    await field.press("End");
+    await field.pressSequentially("x");
+    await expectNoMessage(field, error);
+    await field.press("Backspace");
+    await expect(field).toHaveValue(typed);
+    await expectNoMessage(field, error);
+    await add.click();
+    await expectFieldRefused(field, error);
   }
 
   // A new address isn't tested yet, and says what to do.
@@ -1394,7 +1402,7 @@ test("the owner adds their own domain, sees its records found and the domain ver
   const add = part.getByRole("button", { name: "Add domain" });
   await expect(part).toContainText(`Your emails to customers come from ${builtIn}.`);
 
-  // Refused in place, with the cursor back in the field.
+  // Refused in place, with the cursor back in the field, the help in the message's place once the field is changed.
   for (const [typed, error] of [
     ["", "Enter a domain, like acme.com"],
     ["https://acme.com", "That isn't a domain. Enter it like acme.com"],
@@ -1403,8 +1411,17 @@ test("the owner adds their own domain, sees its records found and the domain ver
   ]) {
     await field.fill(typed);
     await add.click();
-    await expect(part.getByText(error)).toBeVisible();
-    await expect(field).toBeFocused();
+    await expectFieldRefused(field, error);
+    // The message goes with the first letter typed and stays away when that is taken out again. The same value sent again is refused again.
+    await field.press("End");
+    await field.pressSequentially("x");
+    await expectNoMessage(field, error);
+    await expect(part.getByText("For example acme.com or help.acme.com.")).toBeVisible();
+    await field.press("Backspace");
+    await expect(field).toHaveValue(typed);
+    await expectNoMessage(field, error);
+    await add.click();
+    await expectFieldRefused(field, error);
   }
 
   // Added: 3 records, none found yet, each to copy, and the days left.
@@ -1595,6 +1612,61 @@ test("emails to customers come from a tested address at the verified domain, the
   await dialog(support).getByRole("button", { name: "Remove address" }).click();
   await expect(own).toContainText("One step left.");
   await expect(limit).toBeVisible();
+});
+
+test("the dialogs that remove an address and a domain fit their window, however long the title's one word is", { tag: "@TC-447-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const now = Date.now();
+  // About as long as support@harbourcoffee.co.uk, and new each time: a domain belongs to one helpdesk.
+  const domain = `harbour${Math.random().toString(36).slice(2, 8).padEnd(6, "0")}.example`;
+  const address = `support@${domain}`;
+  const longDomain = `${"n".repeat(50)}${now}.example`; // 63 letters before the dot, the most there can be
+  const email = `long-titles-${now}@example.com`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email));
+  const context = await browser.newContext();
+  const service = await context.newPage();
+  await openHere(page, "/settings/email");
+  const own = page.getByRole("region", { name: "Send from your own domain" });
+  const addDomain = async (added: string) => {
+    await own.getByRole("textbox", { name: "Your domain" }).fill(added);
+    await own.getByRole("button", { name: "Add domain" }).click();
+    await expect(own.getByText("Not verified yet")).toBeVisible();
+  };
+  /** Opens the dialog at 1280 and 320 px: all of its title is inside it, and nothing scrolls sideways. */
+  const expectTitleFits = async (remove: Locator, title: string) => {
+    for (const width of [1280, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      await remove.click();
+      const dialog = page.getByRole("dialog", { name: title, exact: true });
+      await expect(dialog.getByRole("heading", { name: title, exact: true })).toBeVisible();
+      expect(await dialog.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(dialog).toHaveCount(0);
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+  };
+
+  // Only the reply address asks before it goes: a tested one at a verified domain.
+  await addDomain(domain);
+  await service.goto("/test-email");
+  await service.getByLabel("Own domain").fill(domain);
+  await service.getByRole("button", { name: "Verified", exact: true }).click();
+  await expect(service.getByRole("status")).toHaveText(`${domain} in Smoke Test Co is verified now.`);
+  await addTestedAddress(page, service, `${subdomain}@mail.chatnow.help`, address);
+  await context.close();
+  const addresses = page.getByRole("region", { name: "Your own support addresses" });
+  await expect(addresses.getByText("Reply address", { exact: true })).toBeVisible();
+  await expectTitleFits(addresses.getByRole("button", { name: `Remove ${address}` }), `Remove ${address}?`);
+
+  // A helpdesk has one domain, so the long one takes its place.
+  const removeDomain = own.getByRole("button", { name: "Remove domain" });
+  await removeDomain.click();
+  await page.getByRole("dialog", { name: `Remove ${domain}?` }).getByRole("button", { name: "Remove domain" }).click();
+  await addDomain(longDomain);
+  await expectTitleFits(removeDomain, `Remove ${longDomain}?`);
 });
 
 test("a domain that stops being verified falls back to the built-in address, and is back as it was when its records are, with one email to the owner each time", { tag: "@TC-207-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {

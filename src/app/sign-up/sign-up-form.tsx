@@ -62,7 +62,7 @@ export function SignUpForm({
   return (
     <Card>
       <form ref={form} action={formAction} onSubmit={submit} className="flex flex-col gap-4.5" noValidate>
-        <EmailField label="Work email" defaultValue={state.values.email} error={e.email} />
+        <EmailField label="Work email" defaultValue={state.values.email} error={e.email} answer={state} />
         <PasswordField label="Password" error={e.password} answer={state} />
         <Field
           label="Workspace name"
@@ -75,7 +75,8 @@ export function SignUpForm({
             setWorkspaceName(event.target.value);
             if (!addressEdited) setAddress(suggestAddress(event.target.value));
           }}
-          error={workspaceName === state.values.workspaceName ? e.workspaceName : undefined}
+          error={e.workspaceName}
+          answer={state}
         />
         <SubdomainField
           label="Subdomain"
@@ -94,7 +95,8 @@ export function SignUpForm({
           timezones={timezones}
           value={timezone}
           onChange={setTimezone}
-          error={timezone === state.values.timezone ? e.timezone : undefined}
+          error={e.timezone}
+          answer={state}
         />
         <SelectField
           label="Data region"
@@ -105,7 +107,8 @@ export function SignUpForm({
           placeholder="Choose a data region"
           options={REGIONS.map(({ code, label }) => ({ value: code, label }))}
           hint="Where your customers' conversations and your team's sign-in details are stored. You can't change this later."
-          error={dataRegion === state.values.dataRegion ? e.dataRegion : undefined}
+          error={e.dataRegion}
+          answer={state}
         />
         <SubmitButton pending={pending} busyLabel="Creating workspace">
           Create workspace

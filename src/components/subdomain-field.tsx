@@ -2,7 +2,7 @@
 // The subdomain field (docs/DESIGN.md "Forms"), on sign-up (#7, #50) and in "Change subdomain" (#152): the rules are
 // checked as the person types, and whether the subdomain is free a moment later, on the server. "Available" or "Taken" sits
 // on the label row, and the whole address is written out under the field.
-import { useEffect, useState, type ComponentProps } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { checkAddress, TAKEN } from "@/features/auth/workspace-address";
 import { Field, type FieldSize } from "./fields";
 import { Pill } from "./ui";
@@ -26,7 +26,7 @@ export function SubdomainField({
   value: string;
   onChange: (subdomain: string) => void;
   check: (subdomain: string) => Promise<{ error: string | null }>;
-  refused?: { subdomain: string; error?: string };
+  refused?: { subdomain: string; error?: ReactNode };
   hint?: string;
   fieldSize?: FieldSize;
 } & Omit<ComponentProps<"input">, "value" | "onChange">) {
@@ -70,6 +70,7 @@ export function SubdomainField({
       hint={available ?? hint}
       badge={available ? <Pill tone="available">Available</Pill> : error === TAKEN ? <Pill tone="taken">Taken</Pill> : undefined}
       error={error}
+      answer="as-typed"
     />
   );
 }

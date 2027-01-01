@@ -96,8 +96,9 @@ from and what it replaced: `docs/requirements/archive/`.
 - **Keyword rules**: a rule can add a tag when the subject or message contains given words. [§1f]
 - **Release 7**: the wording of automatic emails becomes editable. [§1g]
 - Access mode: Open, Restricted (allow-listed only) or Closed (known customers only); applies to email, web form and
-  portal sign-up, never to live chat, and the admin screen says so (TEN-05). Until Release 7 it is Open only. [§3 Slice
-  4]
+  portal sign-up, never to live chat, and the admin screen says so (TEN-05). Until Release 7 it is Open only, except
+  that from 3c a business can keep portal sign-up to people who are already its customers (`portal.md`, "The Customer
+  portal settings"; owner, 1 Jan 2027, #168). [§3 Slice 4]
 - Triggers on create/update with ordering, cascade cap 10 passes per update (RUL-03). Time-based automations every 5
   minutes, fire-once (RUL-04). Preview which tickets a rule matches before saving (RUL-05). Every rule change recorded
   with before/after (RUL-07). Clone a rule or view, second clone named "(copy 2)" (ADM-06). [§3 Slice 9]

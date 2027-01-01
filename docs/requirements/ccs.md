@@ -19,8 +19,9 @@ from and what it replaced: `docs/requirements/archive/`.
 - **A CC's address bounces**: as for the customer's own bounce. The reply's line names the address, the ticket goes back
   to Open and the assignee is emailed. [§1l]
 - **When a CC writes** to the helpdesk only, the message joins the ticket and reopens it, and is **not** emailed on to
-  the customer or the other CCs: ChatNow never passes one customer's words to another. The agent's next reply goes to
-  everyone. [§1l]
+  the customer or the other CCs: ChatNow never emails one customer's words to another. The agent's next reply goes to
+  everyone. [§1l] From 3c the ticket's customer reads it on the request's page in the portal, which shows every public
+  message (`later/portal.md`; owner, 1 Jan 2027, #500).
 - CCs are added from the reply box of an existing ticket, not on New ticket. [§1l]
 - A CC's reply emails staff as a customer's reply does. A reply sent again goes to the customer and CCs the ticket has
   now. [§1l]
@@ -40,6 +41,9 @@ from and what it replaced: `docs/requirements/archive/`.
   CC who is suspended stays on the ticket with "Suspended" on their chip; replies leave them out of the email, the count
   and the details, and say nothing more. When a second address of the same reply bounces later, only the mark and a
   toast say so: the ticket isn't reopened and the assignee isn't emailed again. [§1l]
+
+- **CCs a customer adds in the portal** (from 3c): [`later/portal.md`](later/portal.md), "CCs from the
+  portal". (owner, 1 Jan 2027, #168)
 
 ## Wording
 

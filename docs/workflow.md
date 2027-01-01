@@ -21,15 +21,15 @@ starts with their first message, Claude's first reply begins with it. (`scripts/
 | | A release is next, and it relies on an outside service or a choice that is hard to undo | `research` | Claude | A cited file in `docs/research/` | The grilling |
 | | The research is there, or isn't needed | `/grill-with-docs` | Owner | Rules, `CONTEXT.md`, ADRs | The brief |
 | | The grilling ends | The one-page brief (below) | Claude | A page the owner approves | The spec |
-| | The brief is approved | `/to-spec` | Owner | A spec issue for at most about 12 tickets | The tickets |
+| | The owner has typed "Brief approved" | `/to-spec` | Owner | A spec issue for at most about 12 tickets, with `## Brief` first | The tickets |
 | | The spec is filed | `/to-tickets`, in the same session | Owner | Tickets, each with "Touches" and "Blocked by" | Build |
 | **Build** | A batch is open and a ticket is ready | `/implement #<n>`, which works by `tdd` | Owner | One ticket, committed on its own branch | Review |
 | **Review** | The ticket is committed | `mattpocock-skills:code-review`, then GitHub's own review | Claude | Fixes, "Review" in the PR, the `review verdict` | Ship |
 | | The PR conflicts with the batch | `resolving-merge-conflicts`, with the rules in `batches.md` | Claude | A PR that merges | Ship |
-| **Ship** | The batch PR calls the owner | "What should I look at in this batch?" (below) | Owner | A merge into `main` | Maintain |
+| **Ship** | The batch PR calls the owner | They look at what it lists (below) | Owner | A merge into `main` | Maintain |
 | **Maintain** | A test-pack row or a person finds a fault | Search the app for the same fault, then file it (below) | Claude | One ticket for each fault | Build |
 | | A bug's cause isn't known | `diagnosing-bugs` | Claude | A test that fails on the bug, then the fix | Review |
-| | A batch has merged | "What did Claude get wrong more than once?" (below) | Claude, in the first session on the new batch | An issue for each check worth adding | Build |
+| | A batch has merged | "What went wrong more than once?" (below) | The "Batch" Action | One issue for the owner, if anything was repeated | Build |
 | | A release is finished | `/improve-codebase-architecture` | Owner | Refactoring tickets | The next Plan |
 
 The planning commands run on Fable (`HOW-WE-WORK.md`, "Which model for what").
@@ -49,8 +49,14 @@ was turned down:
 - what is deleted, and when;
 - the wording of new emails.
 
-A line the owner changes goes back to the grilling. It is approved when the owner says so about the page itself. The approved page is the
-first section of the spec.
+Claude writes it as one message with the heading `# Brief: <name>`, and asks the owner to type **Brief approved**, as a message of its own.
+A line the owner changes goes back to the grilling, and then Claude writes the whole page again under the same heading, to be approved again.
+The approved page is the spec's first section, `## Brief`.
+
+**`/to-spec` and `/to-tickets` check this by themselves** (`scripts/claude-hooks/require-brief.mts`). They are refused until this session has
+a brief and the owner has approved it. `/to-tickets #<spec>` also runs, in any session, when that issue has the section `## Brief`. If GitHub doesn't answer
+within 10 seconds, it runs and says that it wasn't checked. `/to-spec anyway` and `/to-tickets anyway` skip the check, but still need Fable. The check can't tell
+whether a brief is any good, only that the owner has approved one.
 
 **Size.** A spec holds at most about 12 tickets. Split a bigger release into specs that each give the owner something to use.
 
@@ -79,13 +85,14 @@ first section of the spec.
 The owner merges a batch once its suite passes, and tests its cases later, in the test pack's sheet. This replaces what ADR 0013 says
 about ticking every case on the batch's preview. High-risk ticket PRs are still tested and merged one by one by the owner.
 
-**"What should I look at in this batch?"** Answer with at most five things, the most important first, each with where to click and what
-should happen. Choose from: what was high risk, what only a person can judge (an email's wording, a new screen), and decisions that are
-hard to undo. If nothing qualifies, say that it can be merged.
+**What to look at** is at the top of the batch PR, and in the comment that calls the owner: at most five things, high risk first. Each comes
+from a ticket PR's section "Look at", which says in one or two lines what only a person can judge (an email's wording, a new screen), with
+where to click and what should happen, or "Nothing". If no ticket names anything, the batch PR says that it can be merged.
 
-**When a batch has merged**, the first session on the new one looks through the merged PRs' "Review" sections and review comments: what did
-Claude get wrong more than once, and what check would stop it? Prefer a check in lint, a type or a test to a new rule in a document. File each
-as an issue, or say in one line that there is none.
+**"What went wrong more than once?"** When a batch has merged, the "Batch" Action has Claude read its PRs' "Review" sections and review
+comments (`.github/workflows/repeated-mistakes.yml`). If a mistake was made in more than one PR, it files one issue for the batch, labelled
+`admin` and `ready-for-human`, with each mistake, its PRs and the check that would stop it: lint, a type or a test before a rule in a
+document. The owner decides which checks to add. If nothing was repeated, it files nothing.
 
 ## Maintain
 
@@ -112,7 +119,7 @@ and #275 were rescued from chats days later.
 | `grill-me` | `/grill-with-docs` does the same and keeps what was decided |
 | `implement-spec` | One PR for a whole spec goes round the batches and risk labels |
 | `pr` | Our PR description asks for more |
-| `retro` | The question after each batch replaces it. The plugin doesn't install it, nor `claude-handoff`, `implement-spec`, `pr`, `loop-me` and others here |
+| `retro` | "What went wrong more than once?", after each batch, replaces it. The plugin doesn't install it, nor `claude-handoff`, `implement-spec`, `pr`, `loop-me` and others here |
 | `loop-me` | It designs routines by interview; this page and the "Batch" Action are ours |
 | `git-guardrails-claude-code`, `setup-pre-commit` | GitHub protects `main` and the batches, and `npm run check` and CI check the code |
 | `setup-ts-deep-modules`, `migrate-to-shoehorn` | Each adds a dependency that no ticket needs |
@@ -141,6 +148,7 @@ and #275 were rescued from chats days later.
 2. `/grill-with-docs` and a design session: the screens, and the upload link's limits and wording.
 3. The brief. For example: customer passwords are stored in the workspace's own database; requests someone is only copied in on aren't shown; an
    upload link works for whoever has it, for 4 days at most.
-4. `/to-spec` and `/to-tickets`, probably twice: customer logins; then requests, the profile and the upload link.
+4. `/to-spec` and `/to-tickets`, three times (the brief, 1 Jan 2027): customer logins; the portal (requests, the profile, CCs, search); then
+   the upload link, Settings, Customer portal, and what staff can do about a customer's login.
 5. Build: login tickets mostly one after another, as they share the schema and the sign-in code. Request pages can go side by side.
 6. Ship: most login tickets are high risk. One thing to look at: signed in as one customer, another customer's request can't be opened.

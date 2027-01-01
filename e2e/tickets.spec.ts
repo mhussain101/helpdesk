@@ -299,7 +299,7 @@ test("pressing Create ticket twice makes one ticket, which opens with the custom
   await expect(page).toHaveURL(ticketUrl);
 });
 
-test("a known customer is recognised in New ticket, and the priority and assignee chosen show in the list", { tag: ["@TC-917", "@TC-918", "@TC-919", "@TC-920"] }, async ({ page }) => {
+test("a known customer is recognised in New ticket, and the priority and assignee chosen show in the list", { tag: ["@TC-917", "@TC-918", "@TC-919", "@TC-920", "@TC-978"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startHelpdesk(page);
   await createTicket(page, { subject: "Cannot print an invoice" });
@@ -319,8 +319,20 @@ test("a known customer is recognised in New ticket, and the priority and assigne
   expect(await inList.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
   expect((await inList.boundingBox())!.height).toBeLessThan(30);
 
-  // Sam is known, in capitals too: no name to give.
+  // Someone new without a name is refused. Once the email was a known customer's, the name asked for next is another one, with no message yet.
   const { sheet, email, name, subject, message, priority, assignee, create } = await openNewTicket(page);
+  await email.fill("kim@example.com");
+  await expect(name).toBeVisible();
+  await create.click();
+  await expectFieldRefused(name, "Enter the customer's name");
+  await email.fill("alex@example.com");
+  await expect(sheet.getByText("Known customer: Alex Kim", { exact: true })).toBeVisible();
+  await expect(name).toHaveCount(0);
+  await email.fill("kim@example.com");
+  await expect(name).toBeVisible();
+  await expectNoMessage(name, "Enter the customer's name");
+
+  // Sam is known, in capitals too: no name to give.
   await email.fill("SAM@EXAMPLE.COM");
   const known = sheet.getByText("Known customer: Sam Lee", { exact: true });
   await expect(known).toHaveCSS("color", colours.green);
@@ -1250,6 +1262,35 @@ test("what opens from the Customer panel of a narrower window can be used, and B
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(pane.getByRole("heading", { name: "Sam Lee" })).toBeVisible();
   await expect(sheet).toHaveCount(0);
+});
+
+test("Change customer fits every window when the customer's name is 100 letters with no space", { tag: "@TC-864" }, async ({ page }) => {
+  test.setTimeout(60_000);
+  const name = "N".repeat(100);
+  await startHelpdesk(page);
+  await createTicket(page, { subject: "Long word as a name", name });
+  const sheet = page.getByRole("dialog", { name: "Customer", exact: true });
+
+  for (const width of [1280, 1024, 375, 320]) {
+    await page.setViewportSize({ width, height: 812 });
+    // The pane beside the ticket, and under 1280 px the side sheet.
+    const panel = width < 1280 ? sheet : page.getByRole("region", { name: "Customer", exact: true });
+    if (width < 1280) await page.getByRole("button", { name: /^Customer/ }).click();
+    await panel.getByRole("button", { name: "Change customer" }).click();
+
+    // All of the name is there, on more than one line, beside a tick box of its own size.
+    const label = panel.getByText(`Keep ${name} copied in as a CC`, { exact: true });
+    await expect(label).toBeVisible();
+    expect(await label.evaluate((e) => e.getBoundingClientRect().height > 1.5 * parseFloat(getComputedStyle(e).lineHeight))).toBe(true);
+    const box = (await panel.getByRole("checkbox").boundingBox())!;
+    expect([box.width, box.height]).toEqual([20, 20]);
+    await expectFits(page);
+    // What scrolls is the part around the form.
+    expect(await panel.locator(":has(> form)").evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+
+    await panel.getByRole("button", { name: "Cancel" }).click();
+    if (width < 1280) await panel.getByRole("button", { name: "Close" }).click();
+  }
 });
 
 test("New ticket is as it was left after Back and Forward, over a dimmed page, and still shuts", { tag: "@TC-977" }, async ({ page }) => {

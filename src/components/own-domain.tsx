@@ -43,24 +43,23 @@ export function OwnDomain({ builtIn, replyAddress, domain }: { builtIn: string; 
 
 function AddDomain({ onAdded }: { onAdded: () => void }) {
   const [domain, setDomain] = useState("");
-  const [error, setError] = useState<string>();
+  const [answer, setAnswer] = useState<{ error?: string }>();
   const [adding, startAdding] = useTransition();
   const form = useRef<HTMLFormElement>(null);
   const id = useId();
 
   // Refused: back to the field.
   useEffect(() => {
-    if (error) form.current?.querySelector("input")?.focus();
-  }, [error]);
+    if (answer?.error) form.current?.querySelector("input")?.focus();
+  }, [answer]);
 
   const add = (event: FormEvent) => {
     event.preventDefault();
     if (adding) return;
     startAdding(async () => {
-      setError(undefined);
-      const answer = await addOwnDomainAction(domain);
-      if (!answer.error) onAdded();
-      startAdding(() => setError(answer.error));
+      const next = await addOwnDomainAction(domain);
+      if (!next.error) onAdded();
+      startAdding(() => setAnswer(next));
     });
   };
 
@@ -79,7 +78,8 @@ function AddDomain({ onAdded }: { onAdded: () => void }) {
           value={domain}
           onChange={(event) => setDomain(event.target.value)}
           hint="For example acme.com or help.acme.com."
-          error={error}
+          error={answer?.error}
+          answer={answer}
         />
       </div>
       {/* On the field's own line: under its label (20 px) and the gap below that. */}

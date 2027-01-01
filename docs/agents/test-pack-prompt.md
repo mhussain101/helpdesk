@@ -357,7 +357,8 @@ Area 8 (seen in the app on 31 Dec 2026, on the batch of that day at 80ee74e):
   "One more thing" (area 13) and the page that "Ask for details" emails (area 19) did the same, and keep it now too (TC-1361, TC-202-01).
 - **Fixed in #385, TC-863**: under 1280 px, what you opened from the "Customer" panel (their page, another ticket) couldn't be clicked until Escape or
   a reload, as the panel stayed open behind it, and Back showed the panel again. No link or button in the other side sheets does this.
-- **Automated (#369, #370, #385)**: 55 rows have a browser test, and 8 are by hand only.
+- **Fixed in #447, TC-864**: a customer's name of 100 letters with no space made "Change customer" scroll sideways, as its tick box didn't wrap the name.
+- **Automated (#369, #370, #385, #447)**: 56 rows have a browser test, and 8 are by hand only.
 - **Questions for the owner** (no rule says): on a customer's page, saving with Enter moves the cursor to the top of the page; "Changes saved" stays while
   new changes are typed; a customer's email has no maximum length; the open customer isn't scrolled into view in a long list.
 - **Moves to another area**: suspending (area 16), "Ask for details" (area 19), CCs and the ticked "Keep … copied in as a CC" (area 17), the
@@ -461,10 +462,9 @@ Area 14 (seen in the app on 31 Dec 2026, on a build of the second batch of that 
 
 Area 15 (seen in the app on 31 Dec 2026, on a build of the batch `batch/2026-12-31-2` at 84c4755):
 
-- **Likely bug, TC-1550 (#412)**: a customer's name of 100 letters with no space pushes "Edit", "Mark as spam", "Delete", "Customer" and "Send
-  reply" out of a window 1024 px wide, where nothing scrolls to them. The rule says that nothing scrolls sideways (`DESIGN.md`). The name over a message
-  in `src/components/open-ticket.tsx` doesn't wrap. The row is only in the sheet until its fix has the test.
-- **Automated (#411)**: 49 rows have a browser test, in `e2e/emails-in.spec.ts`, and 11 are by hand only.
+- **Fixed in #412, TC-1550**: a customer's name of 100 letters with no space pushed "Edit", "Mark as spam", "Delete", "Customer" and "Send reply"
+  out of a window 1024 px wide, where nothing scrolled to them.
+- **Automated (#411, #412)**: 50 rows have a browser test, in `e2e/emails-in.spec.ts`, and 11 are by hand only.
 - **Question, TC-1525**: a customer's answer shows on the open ticket by itself, but only if you have replied by email on that ticket. A new
   ticket, or an answer to the receipt, shows after a reload. No rule covers it. Should the inbox show them by itself too?
 - **Question, TC-1510**: an email to two helpdesks makes each one a CC on the other's ticket, so a reply from one is emailed to the other. That follows

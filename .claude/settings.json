@@ -1,4 +1,8 @@
 {
+  "autoCompactWindow": 200000,
+  "env": {
+    "CLAUDE_CODE_SUBAGENT_MODEL": "opus"
+  },
   "hooks": {
     "SessionStart": [
       {
@@ -38,6 +42,12 @@
         "matcher": "^(mattpocock-skills:)?(grill-with-docs|to-spec|to-tickets|improve-codebase-architecture)$",
         "hooks": [
           { "type": "command", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/scripts/claude-hooks/require-fable.mts"] }
+        ]
+      },
+      {
+        "matcher": "^(mattpocock-skills:)?(to-spec|to-tickets)$",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/scripts/claude-hooks/require-brief.mts"], "timeout": 20 }
         ]
       },
       {

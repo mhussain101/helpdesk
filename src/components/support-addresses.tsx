@@ -229,25 +229,24 @@ function GoogleCode({ address, code, link }: { address: string; code: string; li
 
 function AddAddress() {
   const [address, setAddress] = useState("");
-  const [error, setError] = useState<string>();
+  const [answer, setAnswer] = useState<{ error?: string }>();
   const [adding, startAdding] = useTransition();
   const form = useRef<HTMLFormElement>(null);
   const id = useId();
 
   // Refused: back to the field.
   useEffect(() => {
-    if (error) form.current?.querySelector("input")?.focus();
-  }, [error]);
+    if (answer?.error) form.current?.querySelector("input")?.focus();
+  }, [answer]);
 
   const add = (event: FormEvent) => {
     event.preventDefault();
     if (adding) return;
     startAdding(async () => {
-      setError(undefined);
-      const answer = await addSupportAddressAction(address);
+      const next = await addSupportAddressAction(address);
       startAdding(() => {
-        setError(answer.error);
-        if (!answer.error) setAddress("");
+        setAnswer(next);
+        if (!next.error) setAddress("");
       });
     });
   };
@@ -264,7 +263,8 @@ function AddAddress() {
           autoComplete="off"
           value={address}
           onChange={(event) => setAddress(event.target.value)}
-          error={error}
+          error={answer?.error}
+          answer={answer}
         />
       </div>
       {/* On the field's own line: under its label (20 px) and the gap below that. */}

@@ -14,14 +14,14 @@ to paste, so you don't have to remember it.
 
 | Step | You type | What happens |
 | --- | --- | --- |
-| 1. Align | `/grill-with-docs` | If the release relies on an outside service, Claude researches it first. Then it interviews you until the feature is unambiguous, and updates `CONTEXT.md` and `docs/adr/` as it goes. It ends with one page of the choices that are hard to undo, which you approve |
-| 2. Spec | `/to-spec` | The conversation becomes a spec, filed as a GitHub issue |
-| 3. Split | `/to-tickets` | Thin tracer-bullet tickets with blocking links, each at most a day |
+| 1. Align | `/grill-with-docs` | If the release relies on an outside service, Claude researches it first. Then it interviews you until the feature is unambiguous, and updates `CONTEXT.md` and `docs/adr/` as it goes. It ends with one page of the choices that are hard to undo, the brief. Read it, then type **Brief approved**. If Claude changes it, type that again |
+| 2. Spec | `/to-spec` | The conversation becomes a spec, filed as a GitHub issue that starts with the brief. Refused until you have approved the brief; `/to-spec anyway` skips that check |
+| 3. Split | `/to-tickets` | Thin tracer-bullet tickets with blocking links, each at most a day. Refused like `/to-spec`, unless the spec you name (`/to-tickets #<spec>`) has a brief; `/to-tickets anyway` skips that check |
 | 4. Ready | — | `/to-tickets` labels each ticket `ready-for-agent` (Claude can build it), or `ready-for-human` if you decide or do it. `/triage` is only for issues other people open |
-| 5. Build | `/implement #<issue>`, or comment `@claude implement this` on the issue | Test-first, then a review of the finished work against the ticket and our rules (`/mattpocock-skills:code-review`, which Claude runs by itself) and its fixes, then a PR into the open batch. `@claude` on GitHub doesn't have that skill, so it makes the same checks itself. The PR says what was found, under "Review". The ticket's own browser tests run in CI once the PR is open, never on your Mac. |
+| 5. Build | `/implement #<issue>`, or comment `@claude implement this` on the issue | Test-first, then a review of the finished work against the ticket and our rules (`/mattpocock-skills:code-review`, which Claude runs by itself) and its fixes, then a PR into the open batch. `@claude` on GitHub doesn't have that skill, so it makes the same checks itself. The PR says what was found, under "Review". The ticket's own browser tests, and the full set of other tests, run in CI once the PR is open, never on your Mac: there Claude runs only the tests of what it changed. |
 | 6. Check | — | CI labels the PR low or high risk. **Low**: nothing for you; it joins the batch once CI and the review pass. **High**: Claude gives you the preview and the cases; test them, tick them and press **Squash and merge**. |
 | 7. Batch | — | It closes itself at 12 tickets, or at 18:00 London time with at least one, and gets the `batch-closed` label. The full suite runs, and GitHub lets you merge once it passes. If it fails, Claude gets one try at a fix, then the ticket behind it is taken out and comes back in the next batch. |
-| 8. Ship | **Merge** the batch PR | Ask Claude "What should I look at in this batch?", check those things (five at most), then press Merge. That deploys it, and the next batch opens. You test the cases later, in the test pack's sheet. A smoke test then opens the live site, and files an issue assigned to you only if something is wrong. |
+| 8. Ship | **Merge** the batch PR | The top of the PR says what to look at (five things at most). Check those, then press Merge. That deploys it, and the next batch opens. You test the cases later, in the test pack's sheet. A smoke test then opens the live site, and files an issue assigned to you only if something is wrong. Claude also looks for mistakes it made in more than one of the batch's PRs, and files one issue for you if there are any. |
 
 **Low-risk merging starts as a dry run.** Each low-risk PR says "It would have merged by itself now", and you merge it. When you
 agree with every label in a batch, switch it on: `gh variable set AUTO_MERGE --body on`. `off` stops it again at any time. The
@@ -35,7 +35,7 @@ After each release: `/improve-codebase-architecture`.
 
 | Risk | What | You |
 | --- | --- | --- |
-| High | Sign-in with its pages, workspace separation, changes to data already stored, who can open a file, automatic clean-up, money, new dependencies, the AWS templates, CI and the automation (with `CLAUDE.md`, the AWS guide and this page), and anything raised by hand, such as a ticket whose setup isn't finished | Test it on its own preview, then merge it |
+| High | Sign-in with its pages, workspace separation, changes to data already stored, who can open a file, automatic clean-up, money, new dependencies, the AWS templates, CI and the automation (with `CLAUDE.md`, the workflow, the guides to batches and AWS, and this page), and anything raised by hand, such as a ticket whose setup isn't finished | Test it on its own preview, then merge it |
 | Low | Everything else, including new tables and product rules | Nothing until the batch, whose PR lists the rules that changed |
 
 A script in CI decides from the files changed. You or Claude can raise a level, never lower it.
@@ -52,8 +52,8 @@ Start on the [board](https://github.com/users/mhussain101/projects/1): "Needs me
 2. **Start sessions**: `/implement #<n>`. One ticket each, at most three sessions at once. A new session shows what waits for you and the
    command to paste, and when its PR is open, it gives you the prompt for the next one. If a ticket can't start yet, `/implement` refuses it, and
    says why and which one to take instead. `/implement #<n> anyway` starts it all the same.
-3. **Once per batch**, when a comment on the batch PR calls you: ask "What should I look at in this batch?" and check those
-   things; read the decisions and reply "change 14 to …" for any you want different; then press **Merge** (a merge commit). A small
+3. **Once per batch**, when a comment on the batch PR calls you: check the things it says to look at; read the decisions
+   and reply "change 14 to …" for any you want different; then press **Merge** (a merge commit). A small
    problem is fixed in the same batch; a bigger one is taken out and comes back in the next.
 
 ## Which model for what
@@ -65,13 +65,34 @@ Pick the model when you start the session. Mistakes in planning spread to every 
 | Planning: `/grill-with-docs`, `/to-spec`, `/to-tickets`, `/improve-codebase-architecture` | Fable (enforced) | High |
 | Tickets touching sign-in, workspace separation, database changes or deletion | Opus | High |
 | Ordinary tickets | Opus | Medium |
-| Wording, docs, small styling | Sonnet | Medium |
-| Automatic PR review and batch fixes on GitHub | Opus (set in their workflows) | — |
+| Wording, docs, small styling, filing a ticket | Sonnet | Medium |
+| Looking after a PR: its CI, review comments and conflicts | The session that opened it, on its model | — |
+| Automatic PR review, batch fixes and the look for repeated mistakes on GitHub | Opus (set in their workflows) | — |
 
 **Enforced** means those four commands refuse to start on any other model and tell you to switch
 (`scripts/claude-hooks/require-fable.mts`, run by `.claude/settings.json`). As a new session's first message the command
 starts, then stops before it can do anything. The check is made once per command, so stay on Fable until the planning
 session is done. The effort level and the other rows are a guide.
+
+**Sub-agents** are the helpers a session starts for a search, a review or a document. These have their own model, whatever the session
+is on, so a Fable session keeps Fable for the judging and for talking to you:
+
+| Sub-agent (`.claude/agents/`) | Does | Model |
+| --- | --- | --- |
+| `reader` | Finds where something is | Haiku |
+| `writer` | Writes a document from a brief, except for the tickets in the first table's second row | Haiku |
+| `standards-reviewer` | Reviews a ticket's work against our rules | Sonnet; Opus for the tickets in the first table's second row |
+| `spec-reviewer` | Reviews it against the ticket | Opus |
+| Any other that is given no model | Whatever the session asks | Opus (`CLAUDE_CODE_SUBAGENT_MODEL` in `.claude/settings.json`) |
+
+Two still copy the session's model: the app's own `Plan` sub-agent, and a fork, which is the session's copy of itself.
+
+**A session summarises its history at 200,000 tokens** and carries on (`autoCompactWindow` in `.claude/settings.json`; the app's own
+limit is 400,000). Every request re-reads the whole conversation, so long sessions cost the most: from 11 Dec 2026 to 1 Jan 2027, 68% of
+the main conversations' tokens went on requests above 200,000. What a session needs afterwards is in the ticket, its PR and the repo.
+
+A new session is about 86,000 tokens before its first message. Most is the app's own. The plugins and connectors this project
+doesn't use are yours to switch off in the app.
 
 ## Old worktrees
 

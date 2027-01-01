@@ -7,6 +7,7 @@
 import Image from "next/image";
 import { useState } from "react";
 import { box, boxUnderPeer, Chevron, describe, FieldLayout, heights } from "./fields";
+import { useFieldError, type FieldErrorProps } from "./use-field-error";
 
 /** label: as the list names it, "United Kingdom (+44)". code: "+44". */
 export type PhoneCountry = { value: string; label: string; code: string };
@@ -17,7 +18,8 @@ export function PhoneField({
   countries,
   country,
   number,
-  error,
+  error: given,
+  answer,
   hint,
   countryName = "country",
   numberName = "number",
@@ -31,7 +33,6 @@ export function PhoneField({
   /** Pre-selected: a saved number's country, else the visitor's (src/lib/phone.ts countryFromHeaders). */
   country: string;
   number: string;
-  error?: string;
   /** Help under the field, which an error takes the place of. */
   hint?: string;
   countryName?: string;
@@ -39,7 +40,9 @@ export function PhoneField({
   /** The number's own ID, for a page with another phone field; else numberName. */
   id?: string;
   disabled?: boolean;
-}) {
+} & FieldErrorProps) {
+  // About the two parts together: a change to either hides it.
+  const { error, listen } = useFieldError({ error: given, answer });
   const [chosen, setChosen] = useState(country);
   return (
     <FieldLayout
@@ -48,6 +51,7 @@ export function PhoneField({
       group
       beside={optional && <span className="text-[13px] text-muted">Optional</span>}
       error={error}
+      listen={listen}
       hint={hint}
       live
     >

@@ -9,7 +9,7 @@ the end of a lock and of the IP address's 15 minutes (`sign-in.test.ts`, `ip-lim
 the browsers' names (`browser-label.test.ts`).
 
 - REQ-401 (TC-401, TC-402, TC-403, TC-404, TC-405, TC-406, TC-407, TC-408, TC-409, TC-410, TC-411): As a staff member, I want to find my helpdesk's sign-in page so that I can get to my inbox.
-- REQ-402 (TC-412, TC-413, TC-414, TC-415, TC-416, TC-417, TC-418, TC-419, TC-420, TC-421, TC-422, TC-423, TC-424): As a staff member, I want only the right email and password to open my helpdesk so that nobody else can read our tickets.
+- REQ-402 (TC-412, TC-413, TC-414, TC-415, TC-416, TC-417, TC-418, TC-419, TC-420, TC-421, TC-422, TC-423, TC-424, TC-466, TC-467): As a staff member, I want only the right email and password to open my helpdesk so that nobody else can read our tickets.
 - REQ-403 (TC-425, TC-426, TC-427, TC-428, TC-429, TC-430, TC-431, TC-432): As a staff member, I want to stay signed in until I sign out so that I can work without interruption, and leave safely.
 - REQ-404 (TC-433, TC-434, TC-435, TC-436, TC-437, TC-438, TC-439, TC-440): As a staff member, I want my account to lock after wrong passwords so that nobody can guess their way in.
 - REQ-405 (TC-441, TC-442, TC-443, TC-444, TC-445, TC-446): As a staff member, I want to see my recent sign-ins so that I notice when someone else tries my account.
@@ -950,3 +950,29 @@ Steps:
 Expected: Step 3, message: "Email or password is wrong"
 Where: just under "Password", in red, with a red circle and exclamation mark in front.
 Step 4, on screen: the inbox of QA Preview Two.
+
+## TC-466 — "Enter your email and password" goes away as soon as you change either one
+Type: Playwright
+Playwright: signing in needs the right email and password, however the email is typed, and a double click signs in once
+
+Preconditions: https://qa-signin.chatnow.help/sign-in, freshly reloaded, both fields empty
+
+Steps:
+1. Click "Sign in"
+2. Type one letter in "Password", without pressing the button
+
+Expected: Step 1, message: "Enter your email and password", in red under "Email".
+Step 2, goes away: the message, and the red outline round "Email".
+
+## TC-467 — "Email or password is wrong" goes away as soon as you change the email
+Type: Playwright
+Playwright: signing in needs the right email and password, however the email is typed, and a double click signs in once
+
+Preconditions: https://qa-signin.chatnow.help/sign-in is open
+
+Steps:
+1. Sign in with you+d1 as Email and a wrong password
+2. Type one letter at the end of "Email", without pressing the button
+
+Expected: Step 1, message: "Email or password is wrong", in red under "Password".
+Step 2, goes away: the message, and the red outline round "Password".

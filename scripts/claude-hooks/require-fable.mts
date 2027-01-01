@@ -9,6 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { read } from "./hook.mts";
 
 type HookInput = {
   hook_event_name: string;
@@ -30,14 +31,6 @@ const isFable = (model: string) => /fable/i.test(model);
 function save(file: string, text: string) {
   mkdirSync(notes, { recursive: true });
   writeFileSync(file, text);
-}
-
-function read(file: string | undefined) {
-  try {
-    return file ? readFileSync(file, "utf8") : "";
-  } catch {
-    return "";
-  }
 }
 
 function lastModelInTranscript() {

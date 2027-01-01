@@ -17,7 +17,7 @@ and requests with another workspace's customer or ticket.
 - REQ-807 (TC-835, TC-836, TC-837, TC-838, TC-863): As a support agent, I want to see who is asking while I answer so that I don't have to look them up.
 - REQ-808 (TC-839, TC-840, TC-841, TC-842, TC-843, TC-844, TC-845, TC-846, TC-847, TC-848): As a support agent, I want to move a ticket to the right customer so that it isn't under the wrong name.
 - REQ-809 (TC-849, TC-850, TC-851): As a business, I want nobody else to see my customers so that their details stay private.
-- REQ-810 (TC-852, TC-853, TC-854, TC-855, TC-856, TC-857, TC-858): As a support agent, I want customers to work on any device so that I can help from anywhere.
+- REQ-810 (TC-852, TC-853, TC-854, TC-855, TC-856, TC-857, TC-858, TC-864): As a support agent, I want customers to work on any device so that I can help from anywhere.
 - REQ-811 (TC-859, TC-860, TC-861): As a blind person, I want to hear each field, choice and mistake so that I can look after customers on my own.
 - REQ-812 (TC-862): As a business with many customers, I want the list in pages so that it stays quick to use.
 
@@ -914,6 +914,26 @@ Expected: Step 1, on screen: the panel "Customer" fills the screen. Every button
 Step 2, on screen: the keyboard has an @ key, the page doesn't zoom in, and you can scroll to the violet button while the keyboard is up.
 Step 3, on screen: "Kim Park" and "kim@example.com".
 Step 4, on screen: the ticket's button says "Customer: Kim Park", and the conversation's last line is "Priya Shah changed customer from Sam Lee to Kim Park", with the date and time.
+
+## TC-864 — "Change customer" fits a long name with no spaces
+Type: Playwright
+Playwright: Change customer fits every window when the customer's name is 100 letters with no space
+
+Preconditions: Setup done. Window 1 is about 1300 px wide
+
+Steps:
+1. In the inbox, click "New ticket" and fill in:
+Customer email: you+long
+Customer name: copy this: NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN
+Subject: Long word as a name
+Customer's message: Please help.
+Then click "Create ticket"
+2. Click "Change customer" in the pane on the right, and read the line beside the tick box. Then click "Cancel"
+3. Make the window about 1000 px wide. Click "Customer", next to the ticket's Assignee, and do step 2 again in the panel that opens. Click the cross
+4. On a phone, or in a window about 320 px wide, do the rest of step 3 again. The button says "Customer: NNN…" there
+
+Expected: Steps 2, 3 and 4, on screen: beside the tick box, "Keep NNN… copied in as a CC" goes on to more lines, with all the letters of the name. "Change customer" and "Cancel" are under it.
+Not there: a bar to scroll the pane or the panel sideways.
 
 ## TC-859 — A blind person can add a customer
 Type: Manual only

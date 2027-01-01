@@ -31,6 +31,10 @@ function resourcesOf(text: string) {
   });
 }
 
+/** The lines of the only resource of this type in a template. */
+const blockOfType = (name: string, type: string) =>
+  resourcesOf(templates.find((template) => template.name === name)?.text ?? "").find((resource) => resource.type === type)?.block ?? "";
+
 const tagsOf = (block: string) =>
   Object.fromEntries([...block.matchAll(/^ +- Key: (\S+)\n +Value: (.+)$/gm)].map(([, key, value]) => [key, value]));
 
@@ -133,10 +137,9 @@ describe("access.yaml", () => {
 
 describe("costs.yaml", () => {
   const text = templates.find(({ name }) => name === "costs.yaml")?.text ?? "";
-  const blockOfType = (type: string) => resourcesOf(text).find((resource) => resource.type === type)?.block ?? "";
 
   it("warns at half of $10 a month, at all of it, and when more is forecast", () => {
-    const budget = blockOfType("AWS::Budgets::Budget");
+    const budget = blockOfType("costs.yaml", "AWS::Budgets::Budget");
     expect(budget).toMatch(/BudgetLimit:\n +Amount: 10\n +Unit: USD\n/);
     expect(budget).toContain("TimeUnit: MONTHLY\n");
     expect(budget).toContain("IncludeCredit: false\n");
@@ -145,7 +148,7 @@ describe("costs.yaml", () => {
   });
 
   it("tells of a sudden jump from $5, whatever its percentage", () => {
-    const rule = JSON.parse(blockOfType("AWS::CE::AnomalySubscription").match(/ThresholdExpression: '(.+)'/)?.[1] ?? "{}");
+    const rule = JSON.parse(blockOfType("costs.yaml", "AWS::CE::AnomalySubscription").match(/ThresholdExpression: '(.+)'/)?.[1] ?? "{}");
     expect(rule).toEqual({ Dimensions: { Key: "ANOMALY_TOTAL_IMPACT_ABSOLUTE", MatchOptions: ["GREATER_THAN_OR_EQUAL"], Values: ["5"] } });
   });
 
@@ -156,5 +159,42 @@ describe("costs.yaml", () => {
   it("hides the address that the alerts go to, and uses it for every one", () => {
     expect(text).toMatch(/^  AlertsAddress:\n(?:    .+\n)*    NoEcho: true$/m);
     expect(text.match(/Address: .+/g)).toEqual(Array(4).fill("Address: !Ref AlertsAddress"));
+  });
+});
+
+describe("record.yaml", () => {
+  const trail = blockOfType("record.yaml", "AWS::CloudTrail::Trail");
+  const store = blockOfType("record.yaml", "AWS::S3::Bucket");
+  const policy = blockOfType("record.yaml", "AWS::S3::BucketPolicy");
+
+  it("records the changes made in every region, and not each file that is read or written", () => {
+    expect(trail).toContain("IsLogging: true\n");
+    expect(trail).toContain("IsMultiRegionTrail: true\n");
+    expect(trail).toContain("IncludeGlobalServiceEvents: true\n");
+    expect(trail).toMatch(/EventSelectors:\n +- IncludeManagementEvents: true\n +ReadWriteType: WriteOnly\n/);
+    expect(trail).not.toContain("DataResources");
+  });
+
+  it("lets its own trail, and no other, put the record in the store", () => {
+    const name = trail.match(/TrailName: (\S+)/)![1];
+    expect(policy.match(/Service: .+/g)).toEqual(Array(2).fill("Service: cloudtrail.amazonaws.com"));
+    expect(policy.match(/aws:SourceArn: .+/g)).toEqual(Array(2).fill(`aws:SourceArn: !Sub arn:aws:cloudtrail:\${AWS::Region}:\${AWS::AccountId}:trail/${name}`));
+  });
+
+  it("keeps the record for a year, in a private store that stays if the stack is deleted", () => {
+    expect(store.match(/ExpirationInDays: .+/g)).toEqual(["ExpirationInDays: 365"]);
+    expect(store).not.toContain("Prefix:");
+    expect(store.match(/(BlockPublicAcls|BlockPublicPolicy|IgnorePublicAcls|RestrictPublicBuckets): true/g)).toHaveLength(4);
+    expect(store).toMatch(/^    DeletionPolicy: Retain/m);
+    expect(store).toMatch(/^    UpdateReplacePolicy: Retain$/m);
+  });
+
+  it("refuses the app's user everything in the store, whatever rights it is given later", () => {
+    const user = templates.find(({ name }) => name === "access.yaml")!.text.match(/UserName: (\S+)/)![1];
+    const [, refusal = ""] = policy.match(/- Sid: NeverTheApp\n((?: {12}.+\n)+)/) ?? [];
+    expect(refusal).toContain("Effect: Deny\n");
+    expect(refusal).toContain(`AWS: !Sub arn:aws:iam::\${AWS::AccountId}:user/${user}\n`);
+    expect(refusal).toContain("Action: s3:*\n");
+    expect(refusal).toMatch(/- !GetAtt Store\.Arn\n +- !Sub \$\{Store\.Arn\}\/\*\n/);
   });
 });

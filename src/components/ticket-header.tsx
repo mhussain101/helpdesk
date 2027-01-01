@@ -142,7 +142,7 @@ function Menu({
 
 /** The subject as a field, in place of the title. A refused subject stays typed, with its error under the field until it is changed. */
 function SubjectForm({ id, subject, onDone }: { id: string; subject: string; onDone: () => void }) {
-  const [error, setError] = useState<string>();
+  const [answer, setAnswer] = useState<{ error?: string }>();
   const [saving, startSaving] = useTransition();
   const input = useRef<HTMLInputElement>(null);
   const fieldId = useId();
@@ -159,7 +159,7 @@ function SubjectForm({ id, subject, onDone }: { id: string; subject: string; onD
     startSaving(async () => {
       const result = await changeTicketAction(id, { field: "subject", value });
       if (result.error) {
-        setError(result.error);
+        setAnswer(result);
         input.current?.focus();
       } else onDone();
     });
@@ -172,9 +172,9 @@ function SubjectForm({ id, subject, onDone }: { id: string; subject: string; onD
   };
 
   return (
-    <form onSubmit={save} onKeyDown={cancelOnEscape} noValidate className="flex flex-col gap-1.5">
-      <Field ref={input} label="Subject" id={fieldId} name="subject" fieldSize="app" autoComplete="off" defaultValue={subject} error={error} onChange={() => setError(undefined)} />
-      <div className={`flex items-center gap-2 ${error ? "pt-1.5" : ""}`}>
+    <form onSubmit={save} onKeyDown={cancelOnEscape} noValidate className="group flex flex-col gap-1.5">
+      <Field ref={input} label="Subject" id={fieldId} name="subject" fieldSize="app" autoComplete="off" defaultValue={subject} error={answer?.error} answer={answer} />
+      <div className="flex items-center gap-2 group-has-[[aria-invalid]]:pt-1.5">
         <Button type="submit" look="primary" size="small" busy={saving} busyLabel="Saving subject">
           Save subject
         </Button>

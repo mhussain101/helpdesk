@@ -21,4 +21,4 @@ The other way was to put customers in the accounts database beside staff, with o
 
 - There are two login systems to keep safe. Every hardening of staff sign-in (lockout, limits, never revealing who has an account) has to be made for customers as well, and tested there.
 - A customer has a separate login for each business they deal with. There is no "one ChatNow account" for customers, and none is wanted.
-- Whether the portal reuses Better Auth against the workspace database or has its own small login code is settled in part 3c's spec.
+- Whether the portal reuses Better Auth against the workspace database or has its own small login code is settled in part 3c's spec. *Settled on 1 Jan 2027: Better Auth, a second time ([ADR 0015](0015-customer-logins-use-better-auth-a-second-time.md)).*

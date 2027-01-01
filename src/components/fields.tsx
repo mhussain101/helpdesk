@@ -1,8 +1,9 @@
 // Every form field's look, in one place (#223, docs/DESIGN.md "Forms"): FieldLayout puts the label, the box, and the help
 // or error under it; the constants above it decide the box's edge, fill, height and states. Each kind of field below, and
 // the ones in phone-field.tsx and switch.tsx, draws only its own box. /components shows them all.
-// Errors follow D61/D62: a red edge on the field and a message under it, no summary box.
+// Errors follow D61/D62: a red edge on the field and a message under it, no summary box. The field hides it once it is changed (#435).
 import type { ComponentProps, ReactNode } from "react";
+import { useFieldError, type FieldErrorProps } from "./use-field-error";
 
 /** How high the box is: "page" outside the app and in side sheets, "app" on a form inside it, "menu" for a ticket's menus. On a phone the last two are 44 px. */
 export type FieldSize = "page" | "app" | "menu";
@@ -77,6 +78,7 @@ export function FieldLayout({
   group = false,
   beside,
   error,
+  listen,
   hint,
   live = false,
   keepsLine = live,
@@ -90,7 +92,9 @@ export function FieldLayout({
   group?: boolean;
   /** On the label's row, to its right: the "Available" pill, "Optional", or a switch's "· On". */
   beside?: ReactNode;
-  error?: ReactNode;
+  /** useFieldError's, as is `listen`, which hears that the field was changed. */
+  error: ReactNode;
+  listen: ReturnType<typeof useFieldError>["listen"];
   hint?: ReactNode;
   /** The message changes as the person types: screen readers announce it. */
   live?: boolean;
@@ -111,7 +115,7 @@ export function FieldLayout({
 
   if (group) {
     return (
-      <fieldset className="flex min-w-0 flex-col gap-1.5">
+      <fieldset {...listen} className="flex min-w-0 flex-col gap-1.5">
         <legend className="mb-1.5 flex w-full items-baseline justify-between gap-2">
           <span className={labelClass}>{label}</span>
           {beside}
@@ -124,10 +128,10 @@ export function FieldLayout({
 
   if (place === "after") {
     return (
-      <div className="flex flex-col">
+      <div {...listen} className="flex flex-col">
         <label htmlFor={id} className="group flex min-h-11 cursor-pointer items-center gap-3 self-start has-disabled:cursor-default">
           {children}
-          <span className="text-[15px] text-ink group-has-disabled:text-muted">
+          <span className="min-w-0 text-[15px] text-ink [overflow-wrap:anywhere] group-has-disabled:text-muted">
             <span id={`${id}-label`}>{label}</span> {beside}
           </span>
         </label>
@@ -139,7 +143,7 @@ export function FieldLayout({
   if (place === "before" || place === "across") {
     const row = place === "before" ? "flex-col gap-1.5 md:flex-row md:items-center md:gap-2" : "items-center gap-2 max-md:justify-between";
     return (
-      <div className={`flex flex-col gap-1.5 ${place === "across" ? "max-md:w-full" : ""}`}>
+      <div {...listen} className={`flex flex-col gap-1.5 ${place === "across" ? "max-md:w-full" : ""}`}>
         <div className={`flex ${row}`}>
           <label htmlFor={id} className="text-sm text-muted">
             {label}
@@ -157,7 +161,7 @@ export function FieldLayout({
     </label>
   );
   return (
-    <div className={`relative flex flex-col ${place === "hidden" ? "gap-2.5" : "gap-1.5"}`}>
+    <div {...listen} className={`relative flex flex-col ${place === "hidden" ? "gap-2.5" : "gap-1.5"}`}>
       {beside ? (
         <div className="flex min-h-6 items-center justify-between gap-2">
           {name}
@@ -178,18 +182,17 @@ type Shared = {
   name: string;
   /** Its own ID, for a form that can share the page with another one that has a field of this name; else its name. */
   id?: string;
-  /** Usually words; may hold a link too, e.g. "Another customer has that email." with the way to that customer. */
-  error?: ReactNode;
   /** Help under the field, which an error takes the place of. */
   hint?: ReactNode;
-};
+} & FieldErrorProps;
 
 /** One line of text. */
 export function Field({
   label,
   name,
   id = name,
-  error,
+  error: given,
+  answer,
   hint,
   fieldSize = "page",
   suffix,
@@ -212,6 +215,7 @@ export function Field({
   /** The message under the field changes as the person types: screen readers announce it. */
   live?: boolean;
 } & ComponentProps<"input">) {
+  const { error, listen } = useFieldError({ error: given, answer });
   let control = (
     <input
       id={id}
@@ -252,7 +256,7 @@ export function Field({
     );
   }
   return (
-    <FieldLayout id={id} label={label} beside={badge} error={error} hint={hint} live={live} keepsLine>
+    <FieldLayout id={id} label={label} beside={badge} error={error} listen={listen} hint={hint} live={live} keepsLine>
       {control}
     </FieldLayout>
   );
@@ -263,14 +267,16 @@ export function DateField({
   label,
   name,
   id = name,
-  error,
+  error: given,
+  answer,
   hint,
   fieldSize = "page",
   "aria-describedby": describedBy,
   ...input
 }: Shared & { fieldSize?: FieldSize } & Omit<ComponentProps<"input">, "type">) {
+  const { error, listen } = useFieldError({ error: given, answer });
   return (
-    <FieldLayout id={id} label={label} error={error} hint={hint}>
+    <FieldLayout id={id} label={label} error={error} listen={listen} hint={hint}>
       <input
         id={id}
         name={name}
@@ -292,15 +298,17 @@ export function TextAreaField({
   label,
   name,
   id = name,
-  error,
+  error: given,
+  answer,
   hint,
   look = "box",
   dropping = false,
   "aria-describedby": describedBy,
   ...textarea
 }: Shared & { look?: "box" | "reply" | "note"; dropping?: boolean } & ComponentProps<"textarea">) {
+  const { error, listen } = useFieldError({ error: given, answer });
   return (
-    <FieldLayout id={id} label={label} place={look === "box" ? "above" : "hidden"} error={error} hint={hint}>
+    <FieldLayout id={id} label={label} place={look === "box" ? "above" : "hidden"} error={error} listen={listen} hint={hint}>
       <textarea
         id={id}
         name={name}
@@ -324,7 +332,8 @@ export function SelectField({
   label,
   name,
   id = name,
-  error,
+  error: given,
+  answer,
   hint,
   fieldSize = "page",
   labelPlace = "above",
@@ -338,9 +347,10 @@ export function SelectField({
   placeholder?: string;
   options: (SelectOption | { label: string; options: SelectOption[] })[];
 } & ComponentProps<"select">) {
+  const { error, listen } = useFieldError({ error: given, answer });
   const menu = fieldSize === "menu";
   return (
-    <FieldLayout id={id} label={label} place={labelPlace} error={error} hint={hint}>
+    <FieldLayout id={id} label={label} place={labelPlace} error={error} listen={listen} hint={hint}>
       <div className="relative">
         <select
           id={id}
@@ -390,13 +400,15 @@ export function CheckboxField({
   label,
   name,
   id = name,
-  error,
+  error: given,
+  answer,
   hint,
   "aria-describedby": describedBy,
   ...input
 }: Shared & Omit<ComponentProps<"input">, "type">) {
+  const { error, listen } = useFieldError({ error: given, answer });
   return (
-    <FieldLayout id={id} label={label} place="after" error={error} hint={hint}>
+    <FieldLayout id={id} label={label} place="after" error={error} listen={listen} hint={hint}>
       <span className="relative size-5 shrink-0">
         <input
           id={id}

@@ -22,7 +22,8 @@ Preconditions: A verified account at qa+r{N}-tc20301@<test mailbox> with workspa
 qa+r{N}-tc20301a@<test mailbox> and qa+r{N}-tc20301b@<test mailbox>.
 
 Steps:
-1. Open Settings, Email. Under "Your own support addresses" type `help` and click "Add address". Then try the helpdesk's address.
+1. Open Settings, Email. Under "Your own support addresses" type `help` and click "Add address". Type one more
+   letter, take it out again and click "Add address" again. Then do the same with the helpdesk's address.
 2. Add address 1. Then add it again, in capitals.
 3. Click "Send test email" beside address 1, and keep this tab open. Look in the mailbox of address 1.
 4. In a second tab, open the preview's address with /test-email at the end. Under "Forward a test email" type the helpdesk's address and
@@ -34,7 +35,8 @@ Steps:
 8. In Settings, Email, click "Remove" beside address 2. Open the ticket again.
 9. Open Settings, Email and make the window about 320 px wide.
 
-Expected: Step 1 shows "Enter a valid email address", then "That's your helpdesk's own address". Step 2: the address is listed as "Not
+Expected: Step 1 shows "Enter a valid email address", then "That's your helpdesk's own address". Each message and its red edge go with the letter typed, and come
+back with the second click. Step 2: the address is listed as "Not
 tested yet", with "In your email provider, forward <address 1> to <the helpdesk's address>. Then press Send test email."; the second time
 says "You've already added that address". Step 3: "Waiting for the test email. This can take 2 minutes."; the email's subject is "ChatNow
 forwarding test". Step 4: within a few seconds the first tab says "Forwarding works · tested" with today's date and the time. Step 6 says

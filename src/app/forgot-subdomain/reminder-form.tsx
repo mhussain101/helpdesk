@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 import { Field } from "@/components/fields";
 import { AuthCard, Notice, SubmitButton, TextLink } from "@/components/ui";
 import { subdomainReminderAction, type SubdomainReminderState } from "@/features/auth/actions";
@@ -8,8 +8,6 @@ import { subdomainReminderAction, type SubdomainReminderState } from "@/features
 /** One answer for every well-formed email, so the page never reveals who has an account (#79). */
 export function ReminderForm({ email }: { email: string }) {
   const [state, formAction, pending] = useActionState(subdomainReminderAction, { email } satisfies SubdomainReminderState);
-  /** The refusal whose email has been changed since: its message goes (docs/decisions.md 103). */
-  const [changedSince, setChangedSince] = useState<SubdomainReminderState>();
 
   // Refused on submit: straight to the field (D61, D62).
   const form = useRef<HTMLFormElement>(null);
@@ -39,8 +37,8 @@ export function ReminderForm({ email }: { email: string }) {
           autoComplete="email"
           required
           defaultValue={state.email}
-          onInput={() => setChangedSince(state)}
-          error={changedSince === state ? undefined : state.error}
+          error={state.error}
+          answer={state}
         />
         <SubmitButton pending={pending} busyLabel="Sending reminder">
           Remind me

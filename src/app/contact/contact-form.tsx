@@ -7,8 +7,7 @@ import { startTransition, useActionState, useEffect, useRef, useState, type Form
 import { Field, TextAreaField } from "@/components/fields";
 import { FilesField } from "@/components/files-field";
 import { Card, Notice, SubmitButton } from "@/components/ui";
-import { useChangedFields } from "@/components/use-changed-fields";
-import { FORM_FILES_NOT_UPLOADED, formFileErrors } from "@/features/files/file-rules";
+import { FORM_FILES_NOT_UPLOADED } from "@/features/files/file-rules";
 import { postFiles } from "@/features/files/post-file";
 import { sendRequestAction, type RequestState } from "@/features/web-form/actions";
 import type { BotCheckKind } from "@/features/web-form/bot-check";
@@ -41,16 +40,10 @@ export function ContactForm({ subdomain, box }: { subdomain: string; box: BotChe
     }
   }
   const [state, formAction, pending] = useActionState(send, { values: blank, fieldErrors: {}, checks: 0 } satisfies RequestState);
-  const { changed, onChange } = useChangedFields(state);
   const form = useRef<HTMLFormElement>(null);
   const problem = useRef<HTMLDivElement>(null);
   const typed = useRef(false);
   const e = state.fieldErrors;
-  const errorOf = (name: keyof RequestInput) => (changed(name) ? undefined : e[name]);
-  // What the server said of the files stands until they change.
-  const [changedAfter, setChangedAfter] = useState<RequestState | null>(null);
-  const wrongFiles = formFileErrors(files);
-  const fileErrors = wrongFiles.length > 0 || changedAfter === state ? wrongFiles : (e.files ?? []);
 
   // On opening, and on coming back: Next keeps the page behind as it was, so once its request is sent it is emptied here.
   useEffect(() => {
@@ -77,7 +70,6 @@ export function ContactForm({ subdomain, box }: { subdomain: string; box: BotChe
   function changeFiles(next: File[]) {
     save();
     setFiles(next);
-    setChangedAfter(state);
   }
 
   // Submitting through startTransition, not the form's own action, so nothing typed is cleared on a refusal.
@@ -94,13 +86,13 @@ export function ContactForm({ subdomain, box }: { subdomain: string; box: BotChe
       <div ref={problem} role="alert">
         {state.problem && <Notice tone="danger">{state.problem}</Notice>}
       </div>
-      <form ref={form} action={formAction} onSubmit={submit} onInput={save} onChange={onChange} className="flex flex-col gap-4.5" noValidate>
-        <Field label="First name" name="firstName" autoComplete="given-name" required defaultValue={state.values.firstName} error={errorOf("firstName")} />
-        <Field label="Surname" name="surname" autoComplete="family-name" required defaultValue={state.values.surname} error={errorOf("surname")} />
-        <Field label="Email" name="email" type="email" inputMode="email" autoComplete="email" required defaultValue={state.values.email} error={errorOf("email")} />
-        <Field label="Subject" name="subject" autoComplete="off" required defaultValue={state.values.subject} error={errorOf("subject")} />
-        <TextAreaField label="Message" name="message" rows={5} required defaultValue={state.values.message} error={errorOf("message")} />
-        <FilesField files={files} errors={fileErrors} sending={pending} onChange={changeFiles} />
+      <form ref={form} action={formAction} onSubmit={submit} onInput={save} className="flex flex-col gap-4.5" noValidate>
+        <Field label="First name" name="firstName" autoComplete="given-name" required defaultValue={state.values.firstName} error={e.firstName} answer={state} />
+        <Field label="Surname" name="surname" autoComplete="family-name" required defaultValue={state.values.surname} error={e.surname} answer={state} />
+        <Field label="Email" name="email" type="email" inputMode="email" autoComplete="email" required defaultValue={state.values.email} error={e.email} answer={state} />
+        <Field label="Subject" name="subject" autoComplete="off" required defaultValue={state.values.subject} error={e.subject} answer={state} />
+        <TextAreaField label="Message" name="message" rows={5} required defaultValue={state.values.message} error={e.message} answer={state} />
+        <FilesField files={files} errors={e.files} answer={state} sending={pending} onChange={changeFiles} />
         {/* The trap (#145): out of sight, and skipped by the keyboard and screen readers, so only a bot fills it in. */}
         <div aria-hidden="true" className="absolute left-[-9999px]">
           <label>

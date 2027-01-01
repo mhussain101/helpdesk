@@ -112,10 +112,7 @@ function AddCc({ ticketId, onDone }: { ticketId: string; onDone: () => void }) {
           fieldSize="app"
           value={email}
           readOnly={saving}
-          onChange={(event) => {
-            setEmail(event.currentTarget.value);
-            setRefusal(undefined);
-          }}
+          onChange={(event) => setEmail(event.currentTarget.value)}
           onKeyDown={(event) => {
             if (event.key !== "Enter") return;
             // Not the composer's own Enter, which sends the reply.
@@ -125,6 +122,7 @@ function AddCc({ ticketId, onDone }: { ticketId: string; onDone: () => void }) {
           hint={knownCustomerLine(known, "New customer: they're added when you add the CC.")}
           live
           error={refusal?.error}
+          answer={refusal}
         />
       </div>
       {/* On the box's line, under the height of its label; under it all on a phone. */}

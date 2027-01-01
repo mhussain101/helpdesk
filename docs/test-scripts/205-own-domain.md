@@ -21,7 +21,7 @@ Preconditions: A verified account at qa+r{N}-tc20501@<test mailbox> with workspa
 
 Steps:
 1. Open Settings, Email. Under "Send from your own domain" click "Add domain" with the field empty. Then try `https://acme.com`, `gmail.com` and
-   `chatnow.help`.
+   `chatnow.help`. After each, type one more letter, take it out again and click "Add domain" again.
 2. Add `ACME-TC20501.EXAMPLE`. Click "Copy name" beside the first record, and paste it somewhere.
 3. Make the window about 320 px wide, and back.
 4. Click "Check now" and keep this tab open. In a second tab, open the app's address with /test-email at the end. Under "Verify a domain" type
@@ -31,7 +31,8 @@ Steps:
 7. Add the same domain again.
 
 Expected: Step 1 shows "Enter a domain, like acme.com", "That isn't a domain. Enter it like acme.com", "Free email domains like gmail.com can't be
-used. Enter a domain your business owns." and "Another helpdesk already uses that domain". Step 2: the domain shows in small letters with "Not verified yet", and 3
+used. Enter a domain your business owns." and "Another helpdesk already uses that domain". Each message and its red edge go
+with the letter typed, with "For example acme.com or help.acme.com." in their place, and come back with the second click. Step 2: the domain shows in small letters with "Not verified yet", and 3
 records, each CNAME and "Not found"; the button reads "Copied" for 2 seconds, and what is pasted is the record's name; at the bottom, "A domain
 that isn't verified within 7 days is removed. 7 days left." Step 3: only the table scrolls sideways. Step 4: the button reads "Checking", with "This
 page updates by itself."; within a few seconds the page says "Verified" and "acme-tc20501.example is verified.", the table is gone, a box starts "One step left." (#206), and it says "Last

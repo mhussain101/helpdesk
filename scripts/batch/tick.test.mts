@@ -5,7 +5,7 @@ import type { Git } from "./git.mts";
 import type { GitHub, Pull, Run } from "./github.mts";
 import { firstBody, type Result } from "./rules.mts";
 import type { ChangedFile } from "./risk.mts";
-import { openFix, tick } from "./tick.mts";
+import { fileRepeated, openFix, tick } from "./tick.mts";
 
 type State = Pull & {
   files: ChangedFile[]; review: Result; talk: { id: number; body: string }[]; raised?: boolean; asked?: boolean; conflicts?: boolean; broken?: boolean; assignee?: string;
@@ -23,7 +23,9 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
   const verdicts = new Map<string, { passed: boolean; says: string }>();
   /** Open issues and their labels. */
   const issues = new Map<number, string[]>();
-  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true, verdicts: true, badIssue: 0 };
+  /** Issues the automation filed. */
+  const filed: { title: string; body: string; labels: string[] }[] = [];
+  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true, verdicts: true, badIssue: 0, decisions: "" };
   let count = 0;
 
   function add(pull: Partial<State> & { head: string; base: string }): State {
@@ -74,6 +76,8 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
       if (!world.assigns) throw new Error("GitHub answered 502");
       at(number).assignee = login;
     },
+    filedWith: async (label) => filed.filter((issue) => issue.labels.includes(label)).map(({ body }) => body),
+    createIssue: async (issue) => filed.push(issue),
     openIssues: async () => [...issues].map(([number, labels]) => ({ number, labels: [...labels] })),
     checks: async (sha) => suites.get(sha)?.result ?? "none",
     verdict: async (sha) => (verdicts.get(sha)?.passed ? "passed" : (pulls.find((p) => p.sha === sha)?.review ?? "none")),
@@ -107,7 +111,7 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
     failedLogs: async (id) => [...suites.values()].find((r) => r.id === id)!.logs ?? [],
     dispatch: async (workflow, inputs = {}, ref = "main") => void dispatched.push([workflow, ref, ...Object.values(inputs)].join(" ")),
     isRunning: async (workflow, name) => running.has(workflow) || running.has(`${workflow} ${name}`),
-    fileAt: async () => "",
+    fileAt: async (_, ref) => (ref === "main" ? "" : world.decisions),
   };
   function push(branch: string, call: string): string | null {
     gitCalls.push(call);
@@ -130,9 +134,10 @@ function setUp(options: { autoMerge?: boolean; now?: string } = {}) {
     return pull;
   }
   return {
-    world, github, pulls, issues, suite, suites, dispatched, gitCalls, running, verdicts, openBatch, ticket, mergeNow, add,
+    world, github, pulls, issues, filed, suite, suites, dispatched, gitCalls, running, verdicts, openBatch, ticket, mergeNow, add,
     tick: () => tick(context()),
     openFix: (batch: string) => openFix(context(), batch, "fix.patch", "It was the date."),
+    fileRepeated: (batch: string, answer: unknown) => fileRepeated(context(), batch, typeof answer === "string" ? answer : JSON.stringify(answer)),
     said: (pull: State) => pull.talk.map((c) => c.body).join("\n---\n"),
   };
 }
@@ -285,7 +290,7 @@ describe("a review that gave no verdict", () => {
     await w.tick();
     expect(cutOff.base).toBe("batch/2026-12-29-2");
     expect(reviewed.base).toBe("batch/2026-12-29-2");
-    expect(w.dispatched).toEqual([review(cutOff)]);
+    expect(w.dispatched).toEqual(["repeated-mistakes.yml main batch/2026-12-29", review(cutOff)]);
   });
 });
 
@@ -409,6 +414,21 @@ describe("closing", () => {
     expect(batch.open).toBe(true);
     expect(w.said(batch).match(/@owner/g)).toHaveLength(1);
     expect(w.said(batch)).toContain("gh pr merge 1 --repo o/r --merge");
+    expect(w.said(batch)).toContain("No ticket names anything to look at");
+    expect(w.said(batch)).not.toMatch(/\btick\b/i);
+  });
+
+  it("says then what to look at, and the decisions", async () => {
+    const w = setUp();
+    const batch = w.openBatch({ draft: false });
+    w.world.decisions = "| 7 | 29 Dec 2026 | #10 | Sorted by name | By date | D |";
+    w.mergeNow(w.ticket(10, { body: "## Look at\n\nOpen the inbox: the badge is easy to see" }));
+    w.suite(batch.sha, "passed");
+    await w.tick();
+    for (const text of [w.said(batch), batch.body]) {
+      expect(text).toContain("- Open the inbox: the badge is easy to see ([PR 2](");
+      expect(text).toContain("- **7** (#10): Sorted by name. Instead of: By date.");
+    }
   });
 });
 
@@ -609,7 +629,7 @@ describe("a red batch", () => {
 });
 
 describe("after a batch merged", () => {
-  it("opens the next one, moves what missed it, and records what nobody checked", async () => {
+  it("opens the next one, moves what missed it, and says nothing about cases", async () => {
     const w = setUp();
     const batch = w.openBatch({ draft: false, body: "- [x] **[TC-10-01](x) A**\n- [ ] **[TC-10-02](x) B**" });
     const late = w.ticket(11, { review: "none" });
@@ -620,8 +640,7 @@ describe("after a batch merged", () => {
     const open = w.pulls.filter((pull) => pull.open && pull.head.startsWith("batch/"));
     expect(open).toMatchObject([{ title: "Batch 2026-12-29 #2", draft: true, base: "main", assignee: "owner" }]);
     expect(late.base).toBe("batch/2026-12-29-2");
-    expect(w.said(batch)).toContain("Not checked before this batch merged: TC-10-02.");
-    expect(batch.talk).toHaveLength(1);
+    expect(w.said(batch)).not.toMatch(/checked|TC-10-02/);
   });
 
   it("still moves what missed it when the owner can't be assigned", async () => {
@@ -639,5 +658,98 @@ describe("after a batch merged", () => {
     w.openBatch({ open: false });
     await w.tick();
     expect(w.pulls).toHaveLength(1);
+    expect(w.dispatched).toEqual([]);
+  });
+
+  const ASKED = "repeated-mistakes.yml main batch/2026-12-29";
+  const asked = (w: World) => w.dispatched.filter((run) => run.startsWith("repeated-mistakes.yml"));
+
+  it("asks once what went wrong more than once", async () => {
+    const w = setUp();
+    const batch = w.openBatch({ draft: false });
+    w.mergeNow(batch);
+    for (let i = 0; i < 3; i++) await w.tick();
+    expect(asked(w)).toEqual([ASKED]);
+    expect(w.said(batch)).toContain("more than once");
+    expect(batch.talk).toHaveLength(1);
+  });
+
+  it("opens the next batch and carries on with it when GitHub doesn't start that question, and asks it later", async () => {
+    const w = setUp();
+    const batch = w.openBatch({ draft: false });
+    w.mergeNow(batch);
+    const { dispatch } = w.github;
+    w.github.dispatch = async () => {
+      throw new Error("GitHub answered 502");
+    };
+    await w.tick();
+    const next = w.pulls.find((pull) => pull.head === "batch/2026-12-29-2")!;
+    expect(next).toMatchObject({ open: true, draft: true });
+    expect(batch.talk).toEqual([]);
+    const ticket = w.ticket(20, { base: next.head, files: [{ path: "src/lib/auth.ts", patch: "+a" }] });
+    await w.tick();
+    expect(ticket.labels).toEqual(["risk: high"]);
+    w.github.dispatch = dispatch;
+    await w.tick();
+    await w.tick();
+    expect(asked(w)).toEqual([ASKED]);
+  });
+
+  it("doesn't ask again when GitHub started it but said that it didn't", async () => {
+    const w = setUp();
+    const batch = w.openBatch({ draft: false });
+    w.mergeNow(batch);
+    w.running.add("repeated-mistakes.yml batch/2026-12-29");
+    await w.tick();
+    w.running.clear();
+    await w.tick();
+    expect(asked(w)).toEqual([]);
+    expect(batch.talk).toHaveLength(1);
+  });
+});
+
+describe("what went wrong more than once", () => {
+  function mergedBatch() {
+    const w = setUp();
+    const batch = w.openBatch({ draft: false });
+    const [first, second] = [w.ticket(10), w.ticket(20)];
+    for (const pull of [first, second, batch]) w.mergeNow(pull);
+    const answer = { mistakes: [{ mistake: "A message stays\nafter its field is changed", prs: [first.number, second.number], check: "A type that asks for the answer" }] };
+    return { w, batch, first, second, answer };
+  }
+
+  it("is filed as one issue for the batch, however often it is asked", async () => {
+    const { w, first, second, answer } = mergedBatch();
+    await w.fileRepeated("batch/2026-12-29", answer);
+    await w.fileRepeated("batch/2026-12-29", answer);
+    expect(w.filed).toHaveLength(1);
+    expect(w.filed[0]).toMatchObject({ title: "What went wrong more than once in batch 2026-12-29", labels: ["admin", "ready-for-human"] });
+    for (const text of ["A message stays after its field is changed", first.url, second.url, "A type that asks for the answer"]) expect(w.filed[0].body).toContain(text);
+  });
+
+  it("is filed for a second batch of the same day too", async () => {
+    const { w, answer } = mergedBatch();
+    w.filed.push({ title: "", body: "<!-- batch: repeated batch/2026-12-29-2 -->", labels: ["admin"] });
+    await w.fileRepeated("batch/2026-12-29", answer);
+    expect(w.filed).toHaveLength(2);
+  });
+
+  it("files nothing when nothing was repeated", async () => {
+    const { w, first } = mergedBatch();
+    await w.fileRepeated("batch/2026-12-29", { mistakes: [] });
+    await w.fileRepeated("batch/2026-12-29", { mistakes: [{ mistake: "Once", prs: [first.number], check: "A test" }] });
+    expect(w.filed).toEqual([]);
+  });
+
+  it("files nothing without a clear answer, and the run fails", async () => {
+    const { w } = mergedBatch();
+    await expect(w.fileRepeated("batch/2026-12-29", "")).rejects.toThrow("no clear answer");
+    expect(w.filed).toEqual([]);
+  });
+
+  it("files nothing for a batch that hasn't merged", async () => {
+    const { w, answer } = mergedBatch();
+    await expect(w.fileRepeated("batch/2026-12-30", answer)).rejects.toThrow("hasn't merged");
+    expect(w.filed).toEqual([]);
   });
 });

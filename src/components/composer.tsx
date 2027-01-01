@@ -48,9 +48,8 @@ export function Composer({
   latest: string;
 }) {
   const { kind, setKind, text, setText, chosen, setChosen, attachments } = useUnsentMessage();
-  // Each goes as soon as its field is changed.
-  const [error, setError] = useState<string>();
-  const [statusError, setStatusError] = useState<string>();
+  /** The last send's: what is wrong with the text, or with the status. */
+  const [answer, setAnswer] = useState<{ error?: string; statusError?: string }>();
   const [saving, startSaving] = useTransition();
   // Set at the first press, before anything redraws, so a second press adds nothing.
   const sending = useRef(false);
@@ -69,8 +68,8 @@ export function Composer({
 
   // The menu is off while saving, so it can only take the cursor after that.
   useEffect(() => {
-    if (statusError && !saving) statusMenu.current?.focus();
-  }, [statusError, saving]);
+    if (answer?.statusError && !saving) statusMenu.current?.focus();
+  }, [answer, saving]);
 
   const note = kind === "note";
   const drop = useFileDrop(attachments, saving);
@@ -88,15 +87,14 @@ export function Composer({
     if (sending.current) return;
     sending.current = true;
     // Else a file that then fails to upload would send the cursor back to the menu.
-    setStatusError(undefined);
+    if (answer?.statusError) setAnswer(undefined);
     startSaving(async () => {
       try {
         // With no text it is refused whatever its files, so that needn't wait for them.
         const files = text.trim() ? await attachments.ready() : [];
         if (!files) return;
         const result = await addMessageAction(id, note ? { kind, body: text } : { kind, body: text, status: setTo }, files);
-        setError(result.error);
-        setStatusError(result.statusError);
+        setAnswer(result);
         if (result.fileErrors) attachments.refuse(result.fileErrors);
         if (result.error) box.current?.focus();
         if (result.fileErrors || result.error || result.statusError) return;
@@ -129,8 +127,7 @@ export function Composer({
               checked={choice.kind === kind}
               onChange={() => {
                 setKind(choice.kind);
-                setError(undefined);
-                setStatusError(undefined);
+                setAnswer(undefined);
               }}
               className="absolute inset-0 cursor-pointer appearance-none rounded-full outline-none"
             />
@@ -148,11 +145,9 @@ export function Composer({
         look={kind}
         value={text}
         readOnly={saving}
-        onChange={(event) => {
-          setText(event.currentTarget.value);
-          setError(undefined);
-        }}
-        error={error}
+        onChange={(event) => setText(event.currentTarget.value)}
+        error={answer?.error}
+        answer={answer}
         dropping={drop.dropping}
         onPaste={drop.paste}
       />
@@ -179,11 +174,9 @@ export function Composer({
             options={choices.map((value) => ({ value, label: STATUS_LABELS[value] }))}
             value={setTo}
             disabled={saving}
-            error={statusError}
-            onChange={(event) => {
-              setChosen(event.currentTarget.value as TicketStatus);
-              setStatusError(undefined);
-            }}
+            error={answer?.statusError}
+            answer={answer}
+            onChange={(event) => setChosen(event.currentTarget.value as TicketStatus)}
           />
         )}
         <Button type="submit" look="primary" size="small" busy={saving} busyLabel={note ? "Adding note" : "Sending reply"} className="max-md:w-full">

@@ -23,13 +23,15 @@ Steps:
 5. In DateField, click the day of the Normal sample. Type a date with the number keys, then press the up arrow.
 6. In CheckboxField, press Tab until the Normal box has the ring, press Space, then click the word "Checkbox".
 7. Switch the computer to dark mode and look through the page again.
+8. In each group, change the Error sample: type a letter, pick something else or untick it. Reload, and pick another country in PhoneField's.
 
 Expected: Step 1: the page "Components" opens, with the heading "Fields" and 11 groups. Step 2: Error has a thick red edge,
 with a red alert icon and "This is an error message." under it; Help text has "This is help text." under it; Unavailable
 has a grey fill and grey text. Step 3: Normal's edge gets darker; Error's stays red; Unavailable's doesn't change, and it
 can't be typed in or changed. Step 4: each field gets a violet ring, and Unavailable ones are skipped. Step 5: the date
 changes as you type, and the up arrow adds one to the part you are in. Step 6: Space unticks the box and the click ticks
-it again, violet with a white tick. Step 7: everything is as easy to read in dark mode.
+it again, violet with a white tick. Step 7: everything is as easy to read in dark mode. Step 8: each message and
+its red edge go at once.
 
 ## TC-223-02 — The forms people already use look and work as before
 Type: Manual only

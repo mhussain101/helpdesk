@@ -23,10 +23,11 @@
   | `aws/email-and-files.yaml` | `chatnow-receiving` | London and Frankfurt |
   | `aws/access.yaml`: what the app and Claude may do | `chatnow-access` | London only, as it has no Region. It needs `--capabilities CAPABILITY_NAMED_IAM` |
   | `aws/costs.yaml`: the emails that warn about costs | `chatnow-costs` | London only, as costs have no Region |
+  | `aws/record.yaml`: the record of changes | `chatnow-record` | London only, as its one trail records every Region |
 
   In a Region that has none yet, make the stack from the template, then make its rule set the active one (below) and put the domains' DNS records in.
 
-  AWS's own check that a stack is still as its template says ("drift detection") can't see the store's policy, the bounce topic's policy or the subscriptions.
+  AWS's own check that a stack is still as its template says ("drift detection") can't see the stores' policies (the record's store too), the bounce topic's policy or the subscriptions.
   Read the policies back yourself. For the subscriptions, `aws sns get-topic-attributes` says how many are confirmed. Never read a subscription's `Endpoint`,
   which holds a secret. As `helpdesk-look` can't see the subscriptions either, the check says with it that `Topic` and `BounceTopic` of `chatnow-receiving` differ in
   `/Subscription`. That is expected, and anything else isn't. From London it can't check the budget: read that back with `aws budgets describe-budgets`.
@@ -46,6 +47,27 @@
 - **AWS's access checker** looks in both Regions, at no charge, for anything that someone outside the account can open. It emails nobody: read what it
   found at each change of AWS, and tell the owner of anything new (`aws accessanalyzer list-analyzers`, then
   `aws accessanalyzer list-findings-v2 --analyzer-arn <arn>`). There should be nothing.
+- **The record of changes**: who changed what in the account, from which IP address and when, in every Region, kept for 1 year (the owner's choice, #282). By itself
+  AWS keeps 90 days. The trail `chatnow-changes` puts it in the store `chatnow-record-<account>` in London, usually within 15 minutes. It has changes and
+  sign-ins, not each look at a setting, nor files and emails that are read or written. Nothing from before the stack was made is in it.
+  - **The app's key can't reach it**: the store refuses the app's user everything. `helpdesk-look` can't open it either, as it shows the address Amazon calls.
+  - **Is it recording?** `aws cloudtrail get-trail-status --name chatnow-changes --query '[IsLogging,LatestDeliveryTime,LatestDeliveryError]'`
+  - **To look something up**, ask the owner first, as it takes the profile `helpdesk`. The files are by Region and the day (UTC) they were put there, so a change made just before midnight can be under the next day. Changes to users and rights are
+    under `us-east-1`, as they have no Region, and so are some sign-ins. This prints one day of one Region, without what each change was given, which can hold a secret. Run it in a
+    scratch folder, and delete the copy afterwards:
+
+    ```bash
+    REGION=eu-west-2 DAY=2027/01/31
+    ACCOUNT=$(aws sts get-caller-identity --profile helpdesk --query Account --output text)
+    aws s3 cp --recursive --quiet --profile helpdesk "s3://chatnow-record-$ACCOUNT/AWSLogs/$ACCOUNT/CloudTrail/$REGION/$DAY/" record/
+    find record -name '*.json.gz' -exec gunzip -c {} + | jq -r '.Records[] | [.eventTime, .eventSource, .eventName, .userIdentity.userName // .userIdentity.sessionContext.sessionIssuer.userName // .userIdentity.invokedBy // .userIdentity.type, .sourceIPAddress, .errorCode // .errorMessage // "done"] | @tsv' | sort
+    rm -r record
+    ```
+
+    What a change was made to is in its `requestParameters`. Print only the field you need, such as `.requestParameters.bucketName`, and never those of `Subscribe`.
+
+  - **Was it changed or deleted?** AWS signs a list of the files each hour. After the owner's yes, once for each Region, as it checks one at a time (`eu-west-2`,
+    `eu-central-1` and `us-east-1`): `aws cloudtrail validate-logs --profile helpdesk --region <region> --trail-arn <the trail's ARN> --start-time <when>`.
 - **Tags**, on every resource that takes them, set only by templates and always spelled like this:
 
   | Tag | Value |

@@ -69,7 +69,9 @@ export async function resetPassword(
   const [person] = await deps.db.select({ email: user.email }).from(user).where(eq(user.id, userId));
   if (!person) return { ok: false, reason: "invalid-link" };
   try {
-    // Uses the link up and signs out every session, in one transaction.
+    // Uses the link up, signs out every session, then changes the password, in that order but not in one transaction (createAuth
+    // doesn't turn the adapter's on). If the sign-out or the change fails, the old password still works and the person needs a new
+    // link (#453). The "Signed out: password reset" lines are written last: if that fails, the reset is done all the same.
     await deps.auth.api.resetPassword({ body: { token: input.token, newPassword: parsed.data } });
   } catch (error) {
     // Used or expired in the moment since the check above.

@@ -10,7 +10,6 @@ import { useMenu } from "./menu";
 import { PhoneField, type PhoneCountry } from "./phone-field";
 import { Field } from "./fields";
 import { linkClass, SubmitButton } from "./ui";
-import { useChangedFields } from "./use-changed-fields";
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
 const itemClass = `flex h-10 w-full items-center rounded-lg px-3 text-left text-sm font-semibold text-ink hover:bg-selected-row focus-visible:bg-selected-row ${focusRing} max-md:h-11`;
@@ -80,7 +79,6 @@ export function CustomerDetailsForm({
     fieldErrors: {},
     saved: false,
   } satisfies CustomerDetailsState);
-  const { changed, onChange } = useChangedFields(state);
   const form = useRef<HTMLFormElement>(null);
 
   // A refused save puts focus on the first bad field.
@@ -102,7 +100,7 @@ export function CustomerDetailsForm({
 
   return (
     // Keyed on what was saved, so the fields show it again (the email in lower case, the phone in its own form).
-    <form ref={form} action={formAction} onChange={onChange} noValidate className="flex max-w-md flex-col gap-4.5">
+    <form ref={form} action={formAction} noValidate className="flex max-w-md flex-col gap-4.5">
       <div key={JSON.stringify(state.values)} className="flex flex-col gap-4.5">
         <Field
           label="Name"
@@ -111,7 +109,8 @@ export function CustomerDetailsForm({
           autoComplete="off"
           required
           defaultValue={state.values.name}
-          error={changed("name") ? undefined : state.fieldErrors.name}
+          error={state.fieldErrors.name}
+          answer={state}
         />
         <Field
           label="Email"
@@ -122,7 +121,8 @@ export function CustomerDetailsForm({
           autoComplete="off"
           required
           defaultValue={state.values.email}
-          error={changed("email") ? undefined : emailError}
+          error={emailError}
+          answer={state}
         />
         <PhoneField
           label="Phone"
@@ -131,7 +131,8 @@ export function CustomerDetailsForm({
           countries={countries}
           country={state.values.country}
           number={state.values.number}
-          error={changed("number") || changed("country") ? undefined : state.fieldErrors.number}
+          error={state.fieldErrors.number}
+          answer={state}
         />
       </div>
       {underPhone}
