@@ -1,7 +1,7 @@
 // Forgot password (#10, IAM-01): one answer whoever asks, a 60-minute single-use link, the sign-up password
 // rule, and a reset that signs out every other session and signs the person in.
 // Real Postgres (PGlite, in memory), the file-capturing mailer and a fake clock.
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -293,6 +293,23 @@ describe("a successful reset", () => {
     expect(await sessionsFor(beta)).toHaveLength(1);
     expect((await beta.auth.api.signInEmail({ body: { email, password } })).user.email).toBe(email);
     await expect(beta.auth.api.signInEmail({ body: { email, password: newPassword } })).rejects.toThrow();
+  });
+});
+
+describe("a reset whose sign-out fails (#453)", () => {
+  it("leaves the old password working, never a new one with the other sessions still signed in", async () => {
+    const acme = await acmeOwner();
+    const laptop = await signIn(password);
+    await requestPasswordReset(asking(), { email });
+    const token = await resetToken();
+    await own.execute(sql`create function refuse() returns trigger language plpgsql as $$ begin raise exception 'refused'; end $$`);
+    await own.execute(sql`create trigger refuse_sign_outs before delete on session for each row execute function refuse()`);
+
+    await expect(resetPassword({ auth, db: own }, { token, password: newPassword })).rejects.toThrow();
+
+    expect((await sessionsFor(acme)).map((s) => s.token)).toEqual([laptop.token]);
+    await expect(signIn(newPassword)).rejects.toThrow();
+    expect((await signIn(password)).user.email).toBe(email);
   });
 });
 
