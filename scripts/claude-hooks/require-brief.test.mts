@@ -87,6 +87,7 @@ describe.each(["to-spec", "to-tickets"])("/%s", (command) => {
   it("runs with `anyway`", () => {
     expect(type(command, "anyway")).toEqual({});
     expect(type(command, "Anyway, for the portal")).toEqual({});
+    expect(type(command, "the portal we would build anyway").decision).toBe("block");
   });
 });
 
@@ -177,16 +178,23 @@ describe("/to-tickets #<spec>, in a new session", () => {
     },
   );
 
-  it("runs with `anyway`, without asking GitHub", () => {
+  it.each(["#212 anyway", "#212, anyway", "the spec #212 anyway"])("runs with `%s`, without asking GitHub", (args) => {
     spec(212, "");
-    expect(toTickets("#212 anyway")).toEqual({});
+    expect(toTickets(args)).toEqual({});
     expect(existsSync(path.join(dir, "calls"))).toBe(false);
   });
 
+  it("is refused when there is no such issue", () => {
+    const { decision, reason } = toTickets("#999");
+    expect(decision).toBe("block");
+    expect(reason).toContain("GitHub has no issue #999");
+  });
+
   it("runs when GitHub doesn't answer, and has Claude say that it wasn't checked", () => {
-    const { decision, systemMessage, hookSpecificOutput } = toTickets("#999");
+    writeFileSync(path.join(dir, "bin/gh"), "#!/usr/bin/env bash\necho 'error connecting to api.github.com' >&2; exit 1\n");
+    const { decision, systemMessage, hookSpecificOutput } = toTickets("#212");
     expect(decision).toBeUndefined();
-    expect(systemMessage).toContain("Whether #999 has an approved brief wasn't checked: gh: Not Found (HTTP 404)");
+    expect(systemMessage).toContain("Whether #212 has a brief wasn't checked: error connecting to api.github.com");
     expect(hookSpecificOutput?.additionalContext).toContain(systemMessage);
   });
 

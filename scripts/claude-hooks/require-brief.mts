@@ -3,10 +3,10 @@
 // - A brief is a message from Claude with the heading `# Brief: <name>`. The owner approves it by typing "Brief approved".
 //   A changed brief needs approving again.
 // - /to-tickets also runs when the spec it is given has the section `## Brief`.
-// - `anyway` always runs. So does /to-tickets when GitHub doesn't answer, and then it says so.
+// - `anyway` skips this check. When GitHub doesn't answer, /to-tickets runs, and says that it wasn't checked.
 // It can't tell whether a brief is any good, only that the owner has approved one.
 import { readFileSync } from "node:fs";
-import { answer, gh, inTime, repoName, tell } from "./hook.mts";
+import { answer, gh, inTime, read, repoName, tell } from "./hook.mts";
 
 type HookInput = { hook_event_name: string; transcript_path?: string; command_name: string; command_args?: string };
 type Entry = {
@@ -53,36 +53,22 @@ function briefIn(transcript: string): "none" | "waiting" | "approved" {
   return approved ? "approved" : "waiting";
 }
 
-function read(file: string | undefined): string {
-  try {
-    return file ? readFileSync(file, "utf8") : "";
-  } catch {
-    return "";
-  }
-}
-
 const input = JSON.parse(readFileSync(0, "utf8")) as HookInput;
 const { command_args: args = "" } = input;
 const command = input.command_name.split(":").pop();
 
-if (/^\s*(\S*\d+\s+)?anyway\b/i.test(args)) answer();
-const brief = briefIn(read(input.transcript_path));
-if (brief === "approved") answer();
+if (/(^|\d)\W*anyway\b/i.test(args)) answer();
+const state = briefIn(read(input.transcript_path));
+if (state === "approved") answer();
 
+const missing = [state === "none" ? "There is no brief yet. Ask Claude for the one-page brief." : "Read the brief above, then type: Brief approved"];
 const spec = command === "to-tickets" ? args.match(/(?:^\s*|#|\/issues\/)(\d+)\b/)?.[1] : undefined;
 if (spec) {
   const issue = await inTime(async () => JSON.parse(await gh(`/repos/${repoName()}/issues/${spec}`)) as { body: string | null });
-  if ("problem" in issue) {
-    tell(input.hook_event_name, `Whether #${spec} has an approved brief wasn't checked: ${issue.problem}`, "Tell the owner this first:");
-  }
-  if (/^## Brief[ \t]*$/m.test(issue.value.body ?? "")) answer();
+  if ("value" in issue) {
+    if (/^## Brief[ \t]*$/m.test(issue.value.body ?? "")) answer();
+    missing.push(`#${spec} has no "## Brief" section.`);
+  } else if (issue.problem.includes("HTTP 404")) missing.push(`GitHub has no issue #${spec}.`);
+  else tell(input.hook_event_name, `Whether #${spec} has a brief wasn't checked: ${issue.problem}`, "Tell the owner this first:");
 }
-
-answer({
-  decision: "block",
-  reason: [
-    brief === "none" ? "There is no brief yet. Ask Claude for the one-page brief." : "Read the brief above, then type: Brief approved",
-    ...(spec ? [`#${spec} has no "## Brief" section.`] : []),
-    `\`/${command} ${spec ? `#${spec} ` : ""}anyway\` always runs.`,
-  ].join("\n"),
-});
+answer({ decision: "block", reason: [...missing, `\`/${command} ${spec ? `#${spec} ` : ""}anyway\` skips this check.`].join("\n") });

@@ -1,9 +1,18 @@
-// What the Claude Code hooks beside this file share: asking GitHub, in time, and answering Claude Code.
+// What the Claude Code hooks beside this file share: reading a file, asking GitHub, in time, and answering Claude Code.
 import { execFile, execFileSync } from "node:child_process";
-import { writeSync } from "node:fs";
+import { readFileSync, writeSync } from "node:fs";
 import { promisify } from "node:util";
 
 const SECONDS = 10;
+
+/** A file's text, or nothing when it can't be read. */
+export function read(file: string | undefined): string {
+  try {
+    return file ? readFileSync(file, "utf8") : "";
+  } catch {
+    return "";
+  }
+}
 
 /** `gh api`, as a cloud session's network lets nothing else through, and refuses GraphQL. */
 export async function gh(url: string): Promise<string> {

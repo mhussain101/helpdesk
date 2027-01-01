@@ -55,7 +55,7 @@ The approved page is the spec's first section, `## Brief`.
 
 **`/to-spec` and `/to-tickets` check this by themselves** (`scripts/claude-hooks/require-brief.mts`). They are refused until this session has
 a brief and the owner has approved it. `/to-tickets #<spec>` also runs, in any session, when that issue has the section `## Brief`. If GitHub doesn't answer
-within 10 seconds, it runs and says that it wasn't checked. `/to-spec anyway` and `/to-tickets anyway` always run. The check can't tell
+within 10 seconds, it runs and says that it wasn't checked. `/to-spec anyway` and `/to-tickets anyway` skip the check, but still need Fable. The check can't tell
 whether a brief is any good, only that the owner has approved one.
 
 **Size.** A spec holds at most about 12 tickets. Split a bigger release into specs that each give the owner something to use.
