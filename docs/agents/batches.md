@@ -43,6 +43,7 @@ standards in step 2, and say so under "Review".
   are in `scripts/batch/risk.mts`; the batch branch's copy counts.
 - **"Look at"** in its description: one or two lines on what only a person can judge, such as an email's wording or a new screen, each with
   where to click and what should happen. Or "Nothing". The batch PR gathers them under that heading, so spell it like that.
+  The owner looks on the live site, after the batch merges. If it can't be seen there (`/components` and `/test-email` are off), label the PR `risk: high`, so that they look on its own preview.
 - **Raise it** with `gh pr edit <n> --add-label "risk: high"` when the files don't show the risk, and always while its setup
   isn't finished. A raised level stays: taking the label off changes nothing.
 - **Low** merges by itself once `checks` passed, the review says pass for the newest commit, nobody's comment is open and it has

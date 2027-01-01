@@ -5,7 +5,8 @@
 *Amended 1 Jan 2027, by the owner: Vercel no longer makes a preview of a batch's branch. Each merge into a batch made one: 28 of the 83
 deployments in 24 hours, and the free plan allows 100 a day, production's included. Ticket PRs keep their previews, for testing the high-risk ones, and a batch's merge
 into `main` deploys as before. The cost: what a low-risk ticket names to look at is first seen on the live site, after the merge, because a
-ticket's preview loses its database when its PR closes. Where this page says "the batch's preview", it is out of date.*
+ticket's preview loses its database when its PR closes. So low-risk work now reaches `main` without a person looking at it first. Where this page
+says otherwise, or "the batch's preview", it is out of date.*
 
 Replaces [ADR 0003](0003-a-daily-batch-into-main.md), [ADR 0004](0004-several-batches-a-day.md),
 [ADR 0005](0005-a-batch-stays-a-draft-until-green.md) and [ADR 0006](0006-batches-of-up-to-12-tickets.md). Decided by

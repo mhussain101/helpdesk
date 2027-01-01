@@ -21,7 +21,7 @@ to paste, so you don't have to remember it.
 | 5. Build | `/implement #<issue>`, or comment `@claude implement this` on the issue | Test-first, then a review of the finished work against the ticket and our rules (`/mattpocock-skills:code-review`, which Claude runs by itself) and its fixes, then a PR into the open batch. `@claude` on GitHub doesn't have that skill, so it makes the same checks itself. The PR says what was found, under "Review". The ticket's own browser tests, and the full set of other tests, run in CI once the PR is open, never on your Mac: there Claude runs only the tests of what it changed. |
 | 6. Check | — | CI labels the PR low or high risk. **Low**: nothing for you; it joins the batch once CI and the review pass. **High**: Claude gives you the preview and the cases; test them, tick them and press **Squash and merge**. |
 | 7. Batch | — | It closes itself at 12 tickets, or at 18:00 London time with at least one, and gets the `batch-closed` label. The full suite runs, and GitHub lets you merge once it passes. If it fails, Claude gets one try at a fix, then the ticket behind it is taken out and comes back in the next batch. |
-| 8. Ship | **Merge** the batch PR | The top of the PR says what to look at (five things at most). Check those, then press Merge. That deploys it, and the next batch opens. You test the cases later, in the test pack's sheet. A smoke test then opens the live site, and files an issue assigned to you only if something is wrong. Claude also looks for mistakes it made in more than one of the batch's PRs, and files one issue for you if there are any. |
+| 8. Ship | **Merge** the batch PR | Read the decisions, then press Merge. That deploys it, and the next batch opens. The top of the PR says what to look at on the live site (five things at most). You test the cases later, in the test pack's sheet. A smoke test then opens the live site, and files an issue assigned to you only if something is wrong. Claude also looks for mistakes it made in more than one of the batch's PRs, and files one issue for you if there are any. |
 
 **Low-risk merging starts as a dry run.** Each low-risk PR says "It would have merged by itself now", and you merge it. When you
 agree with every label in a batch, switch it on: `gh variable set AUTO_MERGE --body on`. `off` stops it again at any time. The
@@ -52,9 +52,9 @@ Start on the [board](https://github.com/users/mhussain101/projects/1): its "Need
 2. **Start sessions**: `/implement #<n>`. One ticket each, at most three sessions at once. A new session shows what waits for you and the
    command to paste, and when its PR is open, it gives you the prompt for the next one. If a ticket can't start yet, `/implement` refuses it, and
    says why and which one to take instead. `/implement #<n> anyway` starts it all the same.
-3. **Once per batch**, when a comment on the batch PR calls you: check the things it says to look at; read the decisions
-   and reply "change 14 to …" for any you want different; then press **Merge** (a merge commit). A small
-   problem is fixed in the same batch; a bigger one is taken out and comes back in the next.
+3. **Once per batch**, when a comment on the batch PR calls you: read the decisions and reply "change 14 to …" for any
+   you want different; then press **Merge** (a merge commit). Once it is live, look at the things it lists. A problem is fixed
+   in the next batch; if it can't wait, [roll back](runbooks/rollback.md).
 
 ## Which model for what
 

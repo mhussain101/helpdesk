@@ -185,7 +185,7 @@ setup, given in its first rows. Do harmless checks before ones that lock, use up
 ## 8. Where the owner tests
 
 - **Live**, https://chatnow.help: whatever works there. It sends email through Resend, and has no own-domain part in Settings.
-- **Preview**: one fixed preview, of an open ticket PR as a batch has none, for what needs Amazon: #188 to #191, #205 to #207, and any other row
+- **Preview**: the preview of an open ticket PR labelled `risk: high`, as a batch has none and a closed PR's stops working. Use one for the whole sitting, for what needs Amazon: #188 to #191, #205 to #207, and any other row
   whose old script says so. Previews have no subdomains. Real incoming email reaches only the preview that Amazon calls: put
   the steps from `docs/runbooks/189-amazon-receiving.md` in that sitting's setup.
 - **Not by hand**: what needs a long wait, the database or a broken service (30-day deletion, 12-hour sign-out, 7-day clean-up,

@@ -18,7 +18,7 @@ while that version was already live.
 - **A suite the batch automation starts says its result as a commit status too**, also called `checks`. GitHub counts no check from
   a run started by `workflow_dispatch`, and holds a PR's own run until a person approves it when the automation opened the PR. So
   two fixes that passed (29 Dec 2026) were refused. The status comes from the same job as the check, and says a failure too.
-- **The owner still merges the batch**, after looking at what its PR lists (ADR 0013). GitHub refuses the merge until `checks` passes.
+- **The owner still merges the batch**, after reading its decisions, and looks at what its PR lists once it is live (ADR 0013). GitHub refuses the merge until `checks` passes.
 - **Vercel waits too.** Its Deployment Checks hold each new version until `checks` passes on `main`. After a batch that takes about
   a minute, as the suite already passed on the same files ([ADR 0011](0011-ci-in-parallel.md)).
 - **A smoke test after each release** (`.github/workflows/production-smoke.yml`) waits for the new version, asks `/api/status`
