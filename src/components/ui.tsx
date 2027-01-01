@@ -207,10 +207,13 @@ export function PageBanner({ children }: { children: ReactNode }) {
   );
 }
 
-/** The one page title of a screen: Space Grotesk, 30 px on a phone, 44 px from 768 px wide. */
-export function PageTitle({ children, className = "" }: { children: ReactNode; className?: string }) {
+/**
+ * The one page title of a screen: Space Grotesk, 30 px on a phone, 44 px from 768 px wide.
+ * long: for one that runs longer than a page's name, such as a request's subject (#518): 26 px, then 36 px.
+ */
+export function PageTitle({ children, long = false, className = "" }: { children: ReactNode; long?: boolean; className?: string }) {
   return (
-    <h1 className={`font-display text-[30px] leading-[1.1] font-bold tracking-[-0.02em] text-ink md:text-[44px] ${className}`}>
+    <h1 className={`font-display leading-[1.1] font-bold tracking-[-0.02em] text-ink ${long ? "text-[26px] md:text-[36px]" : "text-[30px] md:text-[44px]"} ${className}`}>
       {children}
     </h1>
   );

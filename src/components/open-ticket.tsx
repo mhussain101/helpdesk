@@ -8,7 +8,6 @@ import { HELD_REASON_LABELS, type OpenHeldMessage } from "@/features/held-messag
 import { historyWords, type HistoryEntry } from "@/features/tickets/history-words";
 import type { Names, TicketPageData } from "@/features/tickets/inbox-page";
 import { CAME, goneIn, type CameBy } from "@/features/tickets/labels";
-import { messageParts } from "@/features/tickets/message-text";
 import { messageSender, ticketDate, ticketFiles, ticketTime, type ThreadMessage } from "@/features/tickets/tickets";
 import { Composer } from "./composer";
 import { CustomerButton, type CustomerPanelProps } from "./customer-panel";
@@ -18,6 +17,7 @@ import { HeldFilesLine, LeftOutLine, MessageFiles } from "./file-chip";
 import { FilesButton } from "./files-sheet";
 import { HeldMessageButtons } from "./held-message";
 import { backIcon, Icon, lockIcon } from "./icon";
+import { MessageBody } from "./message-body";
 import { NotSentLine } from "./not-sent-line";
 import { ReplyEmail } from "./reply-email";
 import { TicketHeader } from "./ticket-header";
@@ -240,21 +240,4 @@ function HistoryLine({
       </span>
     );
   });
-}
-
-/** Plain text with its line breaks; web addresses are links that open in a new tab and tell that page nothing. */
-function MessageBody({ text }: { text: string }) {
-  return (
-    <p className="text-[15px] whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
-      {messageParts(text).map((part, i) =>
-        part.href ? (
-          <a key={i} href={part.href} target="_blank" rel="noopener noreferrer nofollow" className={linkClass}>
-            {part.text}
-          </a>
-        ) : (
-          part.text
-        ),
-      )}
-    </p>
-  );
 }

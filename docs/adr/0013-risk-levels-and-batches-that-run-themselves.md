@@ -19,7 +19,7 @@ closes. At most 12 ticket PRs wait for the owner.
 script, so a PR can't loosen its own rules. Claude or the owner can raise a level, never lower it.
 
 - **High**: where a mistake is hard to undo or shows data to the wrong person. Sign-in with its pages, workspace separation, a
-  migration that touches data already stored, who can open a file, automatic clean-up (the daily jobs and the code they delete with), money, new dependencies, the AWS templates in `aws/`, CI and the
+  migration that touches data already stored, who can open a file, who can see a request in the customer portal, automatic clean-up (the daily jobs and the code they delete with), money, new dependencies, the AWS templates in `aws/`, CI and the
   automation (with the settings files in the top folder, `CLAUDE.md`, `HOW-WE-WORK.md`, and `batches.md` and `aws.md` in `docs/agents/`), and anything raised by hand, always while a
   ticket's setup isn't finished. The owner tests it on its own preview and merges it.
 - **Low**: everything else, including new tables and optional columns, the forms on sign-in pages (`*-form.tsx`), product rules,

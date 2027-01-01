@@ -1,0 +1,110 @@
+// The customer portal's pages: "My requests" and a request (#518), drawn at 390 px first.
+// Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { askForLogin, menuOf, phone } from "./customer-login";
+import { startHelpdesk } from "./fresh-helpdesk";
+import { expectBadge, expectFits, openHere, otherBrowser, site, typeInTicket } from "./helpers";
+
+const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
+const requestRows = (page: Page) => page.getByRole("list", { name: "My requests" }).getByRole("listitem");
+const requestMessages = (page: Page) => page.getByRole("list", { name: "Messages" }).getByRole("listitem");
+
+/** Opens "My requests" from the customer's menu. */
+async function openMyRequests(page: Page, name: string) {
+  await menuOf(page, name).click();
+  await page.getByRole("menuitem", { name: "My requests" }).click();
+  await expect(heading(page, "My requests")).toBeVisible();
+}
+
+test("a customer finds their request in My requests and reads it", { tag: "@TC-518-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const { subdomain } = await startHelpdesk(page, { owner: "portal-requests", width: 1440 });
+  const email = `tom-${Date.now()}@example.com`;
+  const customer = await otherBrowser(browser, phone);
+
+  // Signed out, both pages lead to the customers' sign-in.
+  for (const path of ["/portal", "/portal/1"]) {
+    await customer.goto(`${site(subdomain)}${path}`);
+    await expect(customer).toHaveURL(`${site(subdomain)}/portal/sign-in`);
+  }
+  await customer.goto(await askForLogin(customer, subdomain, { firstName: "Tom", surname: "Baker", email }));
+  await openMyRequests(customer, "Tom Baker");
+  await expect(customer).toHaveTitle("My requests · Smoke Test Co");
+  await expect(customer.getByText("You haven't sent a request yet.")).toBeVisible();
+
+  // Two that staff typed in: #2 and #3, as the sample is #1. A reply on the older one puts it first; a note doesn't show.
+  const parcel = await typeInTicket(page, email, { subject: "Where is my parcel" });
+  await typeInTicket(page, email, { subject: "Wrong size" });
+  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /Where is my parcel/ }).click();
+  await parcel.send("It is on its way.\nWhat is your postcode?");
+  await parcel.composer.getByRole("radio", { name: "Internal note" }).check();
+  await parcel.composer.getByLabel("Your internal note").fill("Tom rang twice.");
+  await parcel.composer.getByRole("button", { name: "Add note" }).click();
+  await expect(parcel.lines.filter({ hasText: "Tom rang twice." })).toBeVisible();
+
+  await customer.reload();
+  await expect(requestRows(customer)).toHaveCount(2);
+  const [first, second] = [requestRows(customer).nth(0), requestRows(customer).nth(1)];
+  await expect(first).toContainText("Where is my parcel");
+  await expect(first).toContainText("#2 · ");
+  await expect(first.getByText("Awaiting your reply", { exact: true })).toBeVisible();
+  await expect(second).toContainText("Wrong size");
+  await expect(second).toContainText("#3 · ");
+  await expectBadge(second, "Open");
+  await expectFits(customer);
+  await menuOf(customer, "Tom Baker").click();
+  await expect(customer.getByRole("menuitem", { name: "My requests" })).toHaveAttribute("aria-current", "page");
+  await customer.keyboard.press("Escape");
+
+  await first.getByRole("link").click();
+  await expect(customer).toHaveURL(`${site(subdomain)}/portal/2`);
+  await expect(heading(customer, "Where is my parcel")).toBeVisible();
+  await expect(customer).toHaveTitle("Where is my parcel · Smoke Test Co");
+  await expect(customer.getByRole("main").getByText("Awaiting your reply", { exact: true })).toBeVisible();
+  await expect(requestMessages(customer)).toHaveCount(2);
+  await expect(requestMessages(customer).nth(0)).toContainText("You");
+  await expect(requestMessages(customer).nth(0)).toContainText("It was due on Monday.");
+  await expect(requestMessages(customer).nth(1)).toContainText("Priya · Smoke Test Co Support");
+  await expect(requestMessages(customer).nth(1)).toContainText("What is your postcode?");
+  await expect(customer.getByText("Tom rang twice.")).toHaveCount(0);
+  await expectFits(customer);
+
+  await customer.getByRole("main").getByRole("link", { name: "My requests" }).click();
+  await expect(customer).toHaveURL(`${site(subdomain)}/portal`);
+  await expect(heading(customer, "My requests")).toBeVisible();
+});
+
+test("a customer who opens another customer's request by its address can't find it", { tag: "@TC-518-02" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const { subdomain } = await startHelpdesk(page, { owner: "portal-wall", width: 1440 });
+  const stamp = Date.now();
+  const people = [
+    { firstName: "Ann", surname: "Other", email: `ann-${stamp}@example.com` },
+    { firstName: "Tom", surname: "Baker", email: `tom-${stamp}@example.com` },
+  ];
+  const [ann, tom] = [await otherBrowser(browser, phone), await otherBrowser(browser, phone)];
+  await ann.goto(await askForLogin(ann, subdomain, people[0]));
+  await expect(menuOf(ann, "Ann Other")).toBeVisible();
+  await tom.goto(await askForLogin(tom, subdomain, people[1]));
+  await expect(menuOf(tom, "Tom Baker")).toBeVisible();
+  await typeInTicket(page, people[0].email, { subject: "My invoice is wrong", name: "Ann Other" });
+
+  await openHere(ann, "/portal/2");
+  await expect(heading(ann, "My invoice is wrong")).toBeVisible();
+
+  // Hers and one that never was: the same page.
+  for (const path of ["/portal/2", "/portal/999"]) {
+    await openHere(tom, path);
+    await expect(heading(tom, "We can't find that request")).toBeVisible();
+    await expect(tom).toHaveTitle("We can't find that request · Smoke Test Co");
+    await expect(tom.getByText("My invoice is wrong")).toHaveCount(0);
+  }
+  await expectFits(tom);
+  await tom.getByRole("main").getByRole("link", { name: "My requests" }).click();
+  await expect(tom).toHaveURL(`${site(subdomain)}/portal`);
+  await expect(tom.getByText("You haven't sent a request yet.")).toBeVisible();
+
+  // A customer's login opens no page of the staff's.
+  await openHere(tom, "/inbox");
+  await expect(tom).toHaveURL(`${site(subdomain)}/sign-in`);
+});
