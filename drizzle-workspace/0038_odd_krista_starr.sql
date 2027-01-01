@@ -1,0 +1,1 @@
+ALTER TABLE "customer_login" ADD COLUMN "reset_email_sent_at" timestamp with time zone;

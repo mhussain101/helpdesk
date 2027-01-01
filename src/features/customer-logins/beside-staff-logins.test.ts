@@ -2,15 +2,18 @@
 // through its own interface. Run them on every upgrade of Better Auth. Real Postgres (PGlite, in memory).
 import { beforeEach, describe, expect, it } from "vitest";
 import { account, customerAccount, customerLogin, customerSession, customerVerification, session, signInEvent, user, verification } from "@/db/workspace-schema";
+import { requestPasswordReset as requestStaffReset, resetPassword as resetStaffPassword } from "@/features/auth/password-reset";
 import { signIn as staffSignIn } from "@/features/auth/sign-in";
 import { STAND_IN_PASS } from "@/features/web-form/bot-check";
 import { fixedLeakedPasswords } from "@/lib/leaked-passwords";
+import type { Mail } from "@/lib/mailer";
 import { testBrowser, type TestBrowser } from "@/test/browser";
 import { testSender, type TestSender } from "@/test/customer-emails";
 import { testDatabases, type TestDatabases } from "@/test/databases";
 import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
 import { createCustomerAuth, type CustomerAuth } from "./auth";
 import { emailSignUpLink, openSignUpLink, signedInCustomer, signIn, signOut, signUp } from "./customer-logins";
+import { requestPasswordReset, resetLinkWorks, resetPassword } from "./password-reset";
 
 const email = "priya@example.com";
 const staffPassword = "staff-password-1";
@@ -20,6 +23,11 @@ let dbs: TestDatabases;
 let acme: VerifiedOwner;
 let customers: CustomerAuth;
 let by: TestSender;
+/** What staff logins have emailed. */
+let staffMails: Mail[];
+
+/** The token of the link in the newest of these emails. */
+const tokenIn = (mails: { text: string }[]) => new URL(mails.at(-1)!.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
 
 /** Opens the link of a sign-up with this email at Acme, which makes the login. */
 async function makeCustomerLogin(browser: TestBrowser) {
@@ -29,8 +37,7 @@ async function makeCustomerLogin(browser: TestBrowser) {
   );
   if (!made.ok) throw new Error("Refused");
   await emailSignUpLink(by, made.signUpId);
-  const token = new URL(by.mails.at(-1)!.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
-  return openSignUpLink({ db: acme.db, auth: browser.at(customers), headers: browser.headers() }, { token, waiting: made.waiting });
+  return openSignUpLink({ db: acme.db, auth: browser.at(customers), headers: browser.headers() }, { token: tokenIn(by.mails), waiting: made.waiting });
 }
 
 const asStaff = (browser: TestBrowser, password = staffPassword) =>
@@ -56,7 +63,14 @@ const customerRows = async () => ({
 
 beforeEach(async () => {
   dbs = await testDatabases();
-  acme = await verifiedOwner({ ...dbs, mailer: { send: async () => ({ id: "sent" }) } }, { email, password: staffPassword, workspaceAddress: "acme" });
+  staffMails = [];
+  const mailer = {
+    send: async (mail: Mail) => {
+      staffMails.push(mail);
+      return { id: "sent" };
+    },
+  };
+  acme = await verifiedOwner({ ...dbs, mailer }, { email, password: staffPassword, workspaceAddress: "acme" });
   by = testSender(acme.db);
   customers = createCustomerAuth(acme.db, { nextjs: false });
 });
@@ -109,5 +123,53 @@ describe("one browser signed in as staff and as a customer", () => {
 
     expect(await customerRows()).toEqual(before);
     expect([await staffIn(browser), await customerIn(browser)]).toEqual([null, email]);
+  });
+});
+
+describe("a password reset for an email with both logins", () => {
+  const changed = "changed-password-2";
+  /** Asks for a link for each login, and returns the two tokens. */
+  async function bothAsk() {
+    await requestPasswordReset({ by, auth: customers }, { email });
+    await requestStaffReset({ workspace: { auth: acme.auth, db: acme.db } }, { email });
+    return { customerToken: tokenIn(by.mails), staffToken: tokenIn(staffMails) };
+  }
+  const resetCustomer = (browser: TestBrowser, token: string) =>
+    resetPassword({ auth: browser.at(customers), headers: browser.headers(), leakedPasswords: fixedLeakedPasswords([]) }, { token, password: changed });
+  const resetStaff = (browser: TestBrowser, token: string) =>
+    resetStaffPassword({ auth: browser.at(acme.auth), db: acme.db, headers: browser.headers() }, { token, password: changed });
+
+  it("by the customer leaves the staff login's sessions, password and reset link as they were", async () => {
+    const browser = testBrowser();
+    await makeCustomerLogin(browser);
+    await asStaff(browser);
+    const { customerToken, staffToken } = await bothAsk();
+    const before = await staffRows();
+    expect(before.sessions).toHaveLength(1);
+
+    expect(await resetStaff(browser, customerToken)).toEqual({ ok: false, reason: "invalid-link" });
+    expect(await resetCustomer(browser, customerToken)).toEqual({ ok: true });
+
+    expect(await staffRows()).toEqual(before);
+    expect([await staffIn(browser), await customerIn(browser)]).toEqual([email, email]);
+    expect(await asStaff(testBrowser(), changed)).toEqual({ ok: false, error: "wrong" });
+    expect(await resetStaff(testBrowser(), staffToken)).toEqual({ ok: true });
+  });
+
+  it("by staff leaves the customer's sessions, password and reset link as they were", async () => {
+    const browser = testBrowser();
+    await makeCustomerLogin(browser);
+    await asStaff(browser);
+    const { customerToken, staffToken } = await bothAsk();
+    const before = await customerRows();
+    expect([before.sessions.length, before.links.length]).toEqual([1, 1]);
+
+    expect(await resetCustomer(browser, staffToken)).toEqual({ ok: false, reason: "invalid-link" });
+    expect(await resetStaff(browser, staffToken)).toEqual({ ok: true });
+
+    expect(await customerRows()).toEqual(before);
+    expect([await staffIn(browser), await customerIn(browser)]).toEqual([email, email]);
+    expect(await asCustomer(testBrowser(), changed)).toEqual({ ok: false });
+    expect(await resetLinkWorks({ auth: customers }, customerToken)).toBe(true);
   });
 });

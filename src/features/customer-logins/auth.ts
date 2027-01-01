@@ -23,12 +23,17 @@ export function createCustomerAuth(db: WorkspaceDb, { nextjs = true }: { nextjs?
     session: { expiresIn: CUSTOMER_SESSION_SECONDS, updateAge: DAY_SECONDS },
     database: drizzleAdapter(db, {
       provider: "pg",
+      // What Better Auth does in several steps is done whole or not at all: a reset that fails part way changes nothing (#453).
+      transaction: true,
       schema: { user: customerLogin, session: customerSession, account: customerAccount, verification: customerVerification },
     }),
     advanced: { cookiePrefix: "portal", database: { generateId: "uuid" } },
     user: { additionalFields: { customerId: { type: "string", required: true, input: false } } },
     // A login is only ever made by opening a sign-up's link (./customer-logins), never here.
-    emailAndPassword: { enabled: true, disableSignUp: true },
+    // A reset signs every browser out (#483).
+    emailAndPassword: { enabled: true, disableSignUp: true, revokeSessionsOnPasswordReset: true },
+    // Only reset links are kept here (./password-reset): each as a hash of itself, so nobody who reads the table can open one.
+    verification: { storeIdentifier: "hashed" },
     plugins: [
       openSessionPlugin,
       // Must stay last: lets server actions and the sign-up link set the cookie.

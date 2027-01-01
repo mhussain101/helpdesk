@@ -5,7 +5,7 @@ A business's customers sign in at /portal/sign-in on its subdomain with their em
 sign-up, opened in a browser that isn't waiting for it, or opened again, leads there with "Email address verified" and signs nobody in.
 
 Until later tickets: "Sign in" on the business's page is still for agents, so the customers' page is reached by typing its address or
-from the sign-up page. There is no "Forgot password?" and no lockout.
+from the sign-up page. There is no lockout. "Forgot password?" is in #483's cases.
 
 The integration tests cover the rest, with the clock moved: a session with a visit 29 days ago still works and one with none for 30
 days doesn't; the browser's cookie gets 30 days again on each page view; an address with no login does the same password work as a
@@ -26,7 +26,7 @@ Steps:
 5. Open the address with /portal/sign-in at the end, then with /portal/sign-up.
 
 Expected: Step 1: the tab reads "Sign in · qa-r{N}-tc48001"; under the title "See your requests to qa-r{N}-tc48001 Support and reply
-to them."; under the card "New here? Sign up"; above "Powered by ChatNow" a small grey "Agent? Sign in here". Step 2: first "Enter your email and password" under Email. Steps 2 and 3: "Email or
+to them."; under Password "Forgot password?"; under the card "New here? Sign up"; above "Powered by ChatNow" a small grey "Agent? Sign in here". Step 2: first "Enter your email and password" under Email. Steps 2 and 3: "Email or
 password is wrong" under Password, with the password emptied and the email kept. Step 4: the business's page, with the round button in
 place of "Sign in". Step 5: the business's page both times. Nothing sticks out at the side on any page.
 
