@@ -1,7 +1,7 @@
 # Roadmap: releases a real team could use
 
 Source for every rule: the area files listed in [`docs/requirements/baseline.md`](requirements/baseline.md), which also says where each § cited below went.
-Each release is a GitHub milestone, due on its date in [The dates](#the-dates). Each bullet is roughly one ticket: one PR, one preview link, at most a day.
+Each release from 3 to Go-live is a GitHub milestone, due on its date in [The dates](#the-dates). Each bullet is roughly one ticket: one PR, one preview link, at most a day.
 Before each release: `/grill-with-docs` → `/to-spec` → `/to-tickets`. The bullets below are a starting point for that grilling, not a fixed spec.
 
 The old MVP was about 90 stories across 11 epics. That's months of work. The order below gets something **usable by a 3-person email support team** first (Releases 0–3), then adds what makes it better than the alternatives. Selling starts at version 1, once everything is in, webhooks included (baseline §1c).
@@ -11,7 +11,8 @@ The old MVP was about 90 stories across 11 epics. That's months of work. The ord
 ## The dates
 
 Predicted on 1 Jan 2027 from the pace of merged tickets. Each is an even chance: as likely to be early as late. The weeks in the
-headings below are the original plan, counted from 19 Dec 2026. Nothing else waits on these dates.
+headings below are the original plan, counted from 19 Dec 2026. Nothing else waits on these dates. Releases 11b and 12
+come after go-live and have none yet.
 
 | Release | Original plan | Predicted | Tickets left |
 | --- | --- | --- | --- |
@@ -33,7 +34,7 @@ headings below are the original plan, counted from 19 Dec 2026. Nothing else wai
 **How they are predicted**
 
 1. **Pace:** count the merged PRs that built a release's ticket, for every full day since 20 Dec. Bugs, tests and admin don't count
-   as pace, but the days they took do: 102 tickets in 13 days, or 7.8 a day (9.6 on 21–29 Dec, 2.3 on 30 Dec–1 Jan).
+   as pace, but the days they took do: 102 tickets in 13 days, or 7.8 a day (9 on 20 Dec, 9.6 a day on 21–29 Dec, 2.3 a day on 30 Dec–1 Jan).
 2. **Work left:** the open tickets of a release that has them. For one that doesn't, an estimate from its bullets and
    `requirements/later/`. Every "about" is a guess until `/to-tickets` has run.
 3. **Dates:** replay those 13 days at random, 20,000 times, until the work is done, with each "about" anywhere from 20% fewer tickets to
