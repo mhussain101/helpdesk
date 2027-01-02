@@ -13,6 +13,7 @@ import type { Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
 import { testDatabases } from "@/test/databases";
+import type { TestChatNowMail } from "@/test/chatnow-emails";
 import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
 import { requestPasswordReset, resetLinkWorks, resetPassword } from "./password-reset";
 
@@ -20,6 +21,8 @@ let regionDbs: RegionDbs;
 let main: MainDb;
 /** The staff logins of Acme, once its owner has verified. */
 let auth: Auth;
+/** What they send their emails with. */
+let chat: TestChatNowMail;
 /** Its database. */
 let own: WorkspaceDb;
 let workspaces: WorkspaceDirectory;
@@ -48,7 +51,7 @@ const newPassword = "brand-new-horse-2";
 
 async function acmeOwner(): Promise<VerifiedOwner> {
   const acme = await verifiedOwner({ regionDbs, main, workspaces, mailer }, { email, password, workspaceAddress: "acme" });
-  auth = acme.auth;
+  ({ auth, chat } = acme);
   own = acme.db;
   return acme;
 }
@@ -73,7 +76,17 @@ describe("asking for a reset", () => {
     expect(mails).toHaveLength(1);
     expect(mails[0].text).toContain("http://acme.localhost:3000/reset-password?token=");
     expect(mails[0].text).toContain("The link works for 60 minutes");
+    expect(mails[0].headers).toEqual({ "Auto-Submitted": "auto-generated" });
     expect(await resetEmails("nobody@example.com")).toHaveLength(0);
+  });
+
+  it("gives the mail service a key for the email that holds neither the link's token nor the address (#463)", async () => {
+    await acmeOwner();
+    await requestPasswordReset(asking(), { email });
+    const [{ idempotencyKey }] = chat.tries;
+    expect(idempotencyKey).toMatch(/./);
+    expect(idempotencyKey).not.toContain(await resetToken());
+    expect(idempotencyKey).not.toContain("@");
   });
 
   it("is closed at Better Auth's own addresses, so every reset goes through our password rule", async () => {
@@ -131,16 +144,17 @@ describe("asking for a reset", () => {
     expect(await resetEmails(email)).toHaveLength(1);
   });
 
-  it("doesn't spend the minute, or cancel the link already sent, on an email that couldn't be sent", async () => {
-    const failing = vi.spyOn(mailer, "send");
+  it("doesn't spend the minute, or cancel the link already sent, on an email that couldn't be sent in three tries", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     await acmeOwner();
     await requestPasswordReset(asking(), { email });
     const first = await resetToken();
 
     at(MINUTE);
-    failing.mockRejectedValueOnce(new Error("The mail service is down"));
+    chat.tries.length = 0;
+    chat.failNext(3);
     expect(await requestPasswordReset(asking(), { email })).toEqual({ ok: true });
+    expect(chat.tries).toHaveLength(3);
     expect(await resetEmails(email)).toHaveLength(1);
     expect(await resetLinkWorks({ auth }, first)).toBe(true);
 

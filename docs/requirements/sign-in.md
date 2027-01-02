@@ -111,7 +111,8 @@ from and what it replaced: `docs/requirements/archive/`.
 - "Sign in" on `chatnow.help` asks for the subdomain: a field with a read-only ".chatnow.help" after it, then that
   subdomain's agent sign-in page. [§1g]
 - **Lockout**: 5 wrong passwords in a row lock the account for **15 minutes**; an email is sent at each lock; a success
-  or a reset restarts the count, a reset ends the lock. Per-IP limit: **20 failed sign-ins per 15 minutes**. [§1a]
+  or a reset restarts the count, a reset ends the lock. The screen says the account is locked even when that email
+  couldn't be sent (#463). Per-IP limit: **20 failed sign-ins per 15 minutes**. [§1a]
 - **Never reveal who has an account**: password reset always says "If an account exists for that email, we've sent a
   link". Sign-up looks no email up. [§1a]
 - **A staff login belongs to one workspace. The same email in two workspaces is two logins**, each with its own

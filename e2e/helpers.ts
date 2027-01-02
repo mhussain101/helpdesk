@@ -1,8 +1,9 @@
 // What the browser tests share: signing up and in, onboarding, and reading the emails the app wrote.
 import { expect, type Browser, type BrowserContextOptions, type Locator, type Page } from "@playwright/test";
-import { existsSync, readdirSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { readCapturedEmails } from "../src/lib/captured-emails";
+import { EMAIL_DIR } from "../src/lib/mailer";
 
 export const password = "correct-horse-1";
 
@@ -463,6 +464,16 @@ export async function mailServiceOf(browser: Browser, subdomain: string) {
 
 /** The emails sent to this address, oldest first. */
 export const emailsTo = async (address: string) => (await readCapturedEmails()).filter((m) => m.to === address);
+
+/** The mail service is down meanwhile: here, the folder that takes the emails is locked. */
+export async function whileMailIsDown(act: () => Promise<void>) {
+  chmodSync(EMAIL_DIR, 0o555);
+  try {
+    await act();
+  } finally {
+    chmodSync(EMAIL_DIR, 0o755);
+  }
+}
 
 /** The open ticket with this subject, and what is on it. */
 export function openTicketOn(page: Page, subject = "Where is my parcel") {

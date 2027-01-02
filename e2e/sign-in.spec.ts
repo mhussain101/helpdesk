@@ -3,8 +3,8 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import {
-  colours, darkColours, expectAboveEmail, expectBusy, expectDark, expectInboxOf, expectLightCard, expectNoMessage, expectOneFocusOutline, expectPageSays, expectRedMessage, expectRefused, expectReminderAnswer, freshIp, linkFor, linkIn, openAccountMenu, openHere,
-  otherBrowser, password, remind, reminderEmails, reminderPage, sampleSubject, signIn, signOutFromInbox, signUp, site, useOwnIp, verify,
+  colours, darkColours, emailsTo, expectAboveEmail, expectBusy, expectDark, expectInboxOf, expectLightCard, expectNoMessage, expectOneFocusOutline, expectPageSays, expectRedMessage, expectRefused, expectReminderAnswer, freshIp, linkFor, linkIn, openAccountMenu, openHere,
+  otherBrowser, password, remind, reminderEmails, reminderPage, sampleSubject, signIn, signOutFromInbox, signUp, site, useOwnIp, verify, whileMailIsDown,
 } from "./helpers";
 
 const newPassword = "brand-new-horse-2";
@@ -420,6 +420,30 @@ test("five wrong passwords lock the account, even against the right password, un
   await other.getByRole("button", { name: "Set new password" }).click();
   await expect(other).toHaveURL(/\/inbox$/);
   await expectInboxOf(other, "Smoke Test Co");
+});
+
+test("the fifth wrong password says the account is locked even while no email can be sent", { tag: "@TC-470" }, async ({ page }) => {
+  const email = `locked-no-mail-${Date.now()}@example.com`;
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email));
+  await signOutFromInbox(page);
+  await expectSignInPage(page);
+
+  for (let i = 1; i <= 4; i++) await expectSignInRefused(page, email);
+  await whileMailIsDown(async () => {
+    await signIn(page, email, wrongPassword);
+    // The answer waits for the three tries at the email, which take two seconds.
+    await expect(lockedBox(page)).toBeVisible({ timeout: 15_000 });
+  });
+  await expectLocked(page);
+  expect((await emailsTo(email)).map(({ subject }) => subject)).not.toContain("Your account was locked");
+
+  // The lock is real, and the way out of it is there.
+  await signIn(page, email);
+  await expectLocked(page);
+  await lockedBox(page).getByRole("link", { name: "Reset your password" }).click();
+  await expect(page).toHaveURL(`${site(subdomain)}/forgot-password`);
+  await expectPageSays(page, forgotPasswordPage);
 });
 
 test("twenty failed sign-ins from one IP address refuse the next, but not other addresses", { tag: ["@TC-460", "@TC-461"] }, async ({

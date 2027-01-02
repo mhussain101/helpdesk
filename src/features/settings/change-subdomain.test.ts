@@ -12,7 +12,7 @@ import type { WorkspaceDirectory } from "@/db/workspaces";
 import { findWorkspace } from "@/features/workspaces/workspaces";
 import { type Auth } from "@/lib/auth";
 import type { Mail, Mailer } from "@/lib/mailer";
-import { testChatNowMail } from "@/test/chatnow-emails";
+import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { verifiedOwner } from "@/test/workspaces";
 import { testFileStore } from "@/test/files";
@@ -23,6 +23,8 @@ type Asking = Parameters<typeof changeSubdomain>[1];
 let regionDbs: RegionDbs;
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
+/** What sends Acme's "Your account was locked", its emails in the one list. */
+let chat: TestChatNowMail;
 /** Acme's own logins, and the unfinished sign-ups'. */
 let auth: Auth;
 let mails: Mail[];
@@ -67,16 +69,18 @@ beforeEach(async () => {
   ({ main, regionDbs, workspaces } = await testDatabases());
   const acme = await owner("priya@example.com", "Acme", "acme");
   auth = acme.auth;
+  chat = acme.chat;
   priya = acme.asking;
   mails = [];
 });
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 const change = (values: Partial<ChangeSubdomainInput> = {}, who = priya, theirAuth = auth) =>
-  changeSubdomain({ auth: theirAuth, region: "eu", regionDbs, main, mailer }, who, { subdomain: "acme-help", password, ...values });
+  changeSubdomain({ auth: theirAuth, region: "eu", main, chatNow: chat.chatNow }, who, { subdomain: "acme-help", password, ...values });
 
 const subdomainNow = async () => (await list.workspace(main, priya.workspace.id))!.subdomain;
 
@@ -174,10 +178,24 @@ describe("the owner's password", () => {
     expect(await change({ password: wrong })).toEqual(locked);
     expect(await change()).toEqual(locked);
     expect(mails.map(({ to, subject, region }) => [to, subject, region])).toEqual([["priya@example.com", "Your account was locked", "eu"]]);
+    expect(mails[0].headers).toEqual({ "Auto-Submitted": "auto-generated" });
     expect(await signInAt("acme", password)).toEqual({ ok: false, error: "locked" });
 
     vi.setSystemTime(new Date(start.getTime() + 16 * 60 * 1000));
     expect(await change()).toMatchObject({ ok: true });
+  });
+
+  it("says the account is locked even when the email about it can't be sent, after three tries (#463)", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (let tries = 1; tries <= 4; tries++) await change({ password: wrong });
+    chat.failNext(Infinity);
+    const locked = { ok: false, problem: "This account is locked for 15 minutes after too many wrong passwords." };
+    expect(await change({ password: wrong })).toEqual(locked);
+    expect(chat.tries).toHaveLength(3);
+    expect(log.mock.calls.flat().join(" ")).not.toContain("priya@example.com");
+    expect(await change()).toEqual(locked);
+    expect(chat.tries).toHaveLength(3);
+    expect(mails).toEqual([]);
   });
 
   it("starts the count of wrong tries again when it is right", async () => {

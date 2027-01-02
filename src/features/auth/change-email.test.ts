@@ -15,6 +15,7 @@ import { settingsOf } from "@/features/workspaces/workspaces";
 import { createAuth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases, type MemoryServer } from "@/test/databases";
 import { changeEmail, changeEmailOffer, resendFromHoldingPage } from "./change-email";
 import { signUpOwner, type SignUpInput } from "./sign-up";
@@ -75,7 +76,7 @@ async function workspaceOf(email: string) {
   const [{ id: userId, role }] = await own.select().from(staffLogin).where(eq(staffLogin.email, email));
   const { name, timezone } = await settingsOf(own);
   const signIn = (as: string, pw: string) =>
-    createAuth(own, { regionDb: db, main, workspaceId: id, region: "eu", mailer, nextjs: false }).api.signInEmail({ body: { email: as, password: pw } });
+    createAuth(own, { regionDb: db, main, workspaceId: id, region: "eu", chatNow: testChatNowMail(regionDbs, { through: mailer }).chatNow, nextjs: false }).api.signInEmail({ body: { email: as, password: pw } });
   return { details: { userId, name, slug, timezone, role }, signIn };
 }
 

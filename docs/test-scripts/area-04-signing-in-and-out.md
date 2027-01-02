@@ -11,7 +11,7 @@ the browsers' names (`browser-label.test.ts`).
 - REQ-401 (TC-401, TC-402, TC-403, TC-404, TC-405, TC-406, TC-407, TC-408, TC-409, TC-410, TC-411, TC-468): As a staff member, I want to find my helpdesk's sign-in page so that I can get to my inbox.
 - REQ-402 (TC-412, TC-413, TC-414, TC-415, TC-416, TC-417, TC-418, TC-419, TC-420, TC-421, TC-422, TC-423, TC-424, TC-466, TC-467, TC-469): As a staff member, I want only the right email and password to open my helpdesk so that nobody else can read our tickets.
 - REQ-403 (TC-425, TC-426, TC-427, TC-428, TC-429, TC-430, TC-431, TC-432): As a staff member, I want to stay signed in until I sign out so that I can work without interruption, and leave safely.
-- REQ-404 (TC-433, TC-434, TC-435, TC-436, TC-437, TC-438, TC-439, TC-440): As a staff member, I want my account to lock after wrong passwords so that nobody can guess their way in.
+- REQ-404 (TC-433, TC-434, TC-435, TC-436, TC-437, TC-438, TC-439, TC-440, TC-470): As a staff member, I want my account to lock after wrong passwords so that nobody can guess their way in.
 - REQ-405 (TC-441, TC-442, TC-443, TC-444, TC-445, TC-446): As a staff member, I want to see my recent sign-ins so that I notice when someone else tries my account.
 - REQ-406 (TC-447, TC-448, TC-449, TC-450, TC-451, TC-452, TC-453, TC-454): As someone with two businesses, I want one email to work at both helpdesks, apart from each other, so that one can't open or lock the other.
 - REQ-407 (TC-455, TC-456, TC-457, TC-458, TC-459): As a staff member, I want signing in to work on any device, also without a mouse or without seeing the screen, so that I can work wherever I am.
@@ -1002,3 +1002,23 @@ Steps:
 
 Expected: Message: "Email or password is wrong", in red under "Password". The cursor is in "Password", which is empty.
 Stays the same: the email is still in capital letters.
+
+## TC-470 — A lock is told on the screen even when its email can't be sent
+Type: Playwright
+Playwright: the fifth wrong password says the account is locked even while no email can be sent
+
+Preconditions: a verified account that isn't locked, on a computer running the app, signed out. Only there can you stop the emails: `chmod 555 .data/emails`, and `chmod 755 .data/emails` to let them go again
+
+Steps:
+1. Open the helpdesk's sign-in page, type your email and a wrong password, and click "Sign in". Do this 4 times
+2. Stop the emails
+3. Type a wrong password once more and click "Sign in"
+4. Let the emails go again
+5. Type the right password and click "Sign in"
+6. Click "Reset your password" in the message
+
+Expected: Step 3, message, after about two seconds: "This account is locked for 15 minutes after too many wrong passwords. Reset your password to sign in now."
+Step 3, where: in red, in a box at the top of the card, above "Email".
+Step 5: the same message.
+Step 6, on screen: the page "Forgot password".
+Not there: a message that something went wrong, or an email with the subject "Your account was locked".
