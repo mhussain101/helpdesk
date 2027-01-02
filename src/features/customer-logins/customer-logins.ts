@@ -313,8 +313,8 @@ export type SignInResult =
 
 /**
  * Signs this browser in. An address without a login and a wrong password get one answer, until wrong ones lock the login. A password that isn't
- * the login's is tried against the address's unfinished sign-ups. One that fits counts nothing for the IP address, but for the login's lock
- * as any wrong one: else someone could guess a login's password for ever, by signing up with each guess first.
+ * the login's is tried against the address's unfinished sign-ups. One that fits counts nothing, unless the address has a login: for that one it
+ * is a wrong password like any other, or someone could guess it for ever by signing up with each guess first.
  */
 export async function signIn({ db, auth, headers }: Visit & { db: WorkspaceDb }, input: { email: string; password: string }): Promise<SignInResult> {
   const email = input.email.trim().toLowerCase();
@@ -323,10 +323,13 @@ export async function signIn({ db, auth, headers }: Visit & { db: WorkspaceDb },
   if (await isLocked(db, email)) return { ok: false, error: "locked", newLock: null };
   const refused = async (): Promise<SignInResult> => {
     // First, so that many guesses at once can't get past the lock while the sign-ups are looked at.
-    const { locked, newLock } = await countWrongPassword(db, email);
+    const { login, locked, newLock } = await countWrongPassword(db, email);
     const signUpId = await signUpWithPassword(db, email, input.password);
-    if (!signUpId && ip) await failedCustomerSignIns.count(db, ip, new Date());
+    // Asked again: other tries from this IP address may have used it up meanwhile.
+    const usedUp = ip !== null && (await failedCustomerSignIns.isUsedUp(db, ip, new Date()));
+    if (ip && (login || !signUpId)) await failedCustomerSignIns.count(db, ip, new Date());
     if (locked) return { ok: false, error: "locked", newLock };
+    if (usedUp) return { ok: false, error: "too-many" };
     const waiting = signUpId && (await waitOn(db, signUpId));
     return waiting ? { ok: false, error: "unconfirmed", waiting } : { ok: false, error: "wrong" };
   };

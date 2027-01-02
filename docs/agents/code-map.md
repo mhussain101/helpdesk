@@ -41,7 +41,7 @@ Read this before changing the database, sign-in, workspaces or files.
   (`current-customer.ts`) who is signed in; `password-reset.ts` is their forgotten password; `sign-up-emails.ts` is when the sign-up
   page's emails may go: whatever sends one counts it there first; `lockout.ts` is the lock after 5 wrong
   passwords: whoever checks a login's password counts a wrong one there, and sends `emailLocked()` after the response; `signIn()` answers
-  "unconfirmed" for an unfinished sign-up's password, when nobody is signed in; `end-login.ts` ends a customer's login: nothing else deletes one; `daily-cleanup.ts` is what the daily job
+  "unconfirmed" for an unfinished sign-up's password, and signs nobody in; `end-login.ts` ends a customer's login: nothing else deletes one; `daily-cleanup.ts` is what the daily job
   deletes of theirs, in each workspace; `session-cookie.ts` is what `src/proxy.ts` renews its cookie with. **The two setups never call each other**: neither imports the other, nor is called from inside the other's hooks or
   requests (an open fault in Better Auth, #13577 there). What both need is in `src/lib/auth-parts.ts`. After an upgrade of Better Auth, read
   `beside-staff-logins.test.ts` first. Tests: `testBrowser()` (`src/test/browser.ts`) is a browser that keeps the cookies of both.

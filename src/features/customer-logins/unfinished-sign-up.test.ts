@@ -3,7 +3,7 @@
 // clock the test moves.
 import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { customerLogin, customerSignInFailureByIp, customerSignUpBrowser } from "@/db/workspace-schema";
+import { customerSignInFailureByIp, customerSignUpBrowser } from "@/db/workspace-schema";
 import { STAND_IN_PASS } from "@/features/web-form/bot-check";
 import { fixedLeakedPasswords } from "@/lib/leaked-passwords";
 import { acme, cleanAcmeEachTest } from "@/test/acme";
@@ -67,8 +67,8 @@ const attempt = (secret: string, { address = email, ip = HOME, browser = testBro
   return signIn({ db: acme, auth: browser.at(auth), headers }, { email: address, password: secret });
 };
 /** A sign-in that leads to "Check your email": the sign-up that this browser then waits on, and its cookie. */
-async function leadsToSignUp(secret: string) {
-  const result = await attempt(secret);
+async function leadsToSignUp(secret: string, options?: Parameters<typeof attempt>[1]) {
+  const result = await attempt(secret, options);
   expect(result).toEqual(unconfirmed);
   const waiting = "waiting" in result ? result.waiting : "";
   return { waiting, id: (await waitingSignUp(acme, waiting))?.id };
@@ -80,10 +80,8 @@ describe("the email and password of an unfinished sign-up", () => {
   it("have another browser wait on it: it can send the email again, and the link signs it in", async () => {
     const { id } = await signsUp();
     const browser = testBrowser();
-    const result = await attempt(password, { address: " Tom@Example.com ", browser });
-    expect(result).toEqual(unconfirmed);
-    const waiting = "waiting" in result ? result.waiting : "";
-    expect(await waitingSignUp(acme, waiting)).toEqual({ id, email });
+    const { waiting, id: waitsOn } = await leadsToSignUp(password, { address: " Tom@Example.com ", browser });
+    expect(waitsOn).toBe(id);
     expect(await whoIsIn(browser)).toBeNull();
 
     vi.setSystemTime(Date.now() + MINUTE);
@@ -93,13 +91,16 @@ describe("the email and password of an unfinished sign-up", () => {
     expect(await whoIsIn(browser)).toMatchObject({ name: "Tom Baker", email });
   });
 
-  it("lead to that sign-up, of two for the address, and its link confirms it", async () => {
+  it("lead to that sign-up, of two for the address, and the link sent from there confirms it", async () => {
     const first = await signsUp("first-horse-1");
     const second = await signsUp("second-horse-2");
     expect((await leadsToSignUp("second-horse-2")).id).toBe(second.id);
     const { id, waiting } = await leadsToSignUp("first-horse-1");
     expect(id).toBe(first.id);
-    expect(await open(first.token, waiting)).toEqual({ outcome: "signed-in" });
+    vi.setSystemTime(Date.now() + MINUTE);
+    expect(await sendAgain({ db: acme, ip: HOME }, waiting)).toMatchObject({ state: "sent", signUpId: first.id });
+    await emailSignUpLink(by, first.id);
+    expect(await open(newestToken(), waiting)).toEqual({ outcome: "signed-in" });
     expect(await attempt("first-horse-1")).toEqual(signedIn);
     expect(await attempt("second-horse-2")).toEqual(wrong);
   });
@@ -114,6 +115,16 @@ describe("the email and password of an unfinished sign-up", () => {
     await signsUp();
     for (let i = 0; i < 21; i++) expect(await attempt(password)).toEqual(unconfirmed);
     expect(await failures()).toEqual([]);
+  });
+
+  it("are refused when other tries use up the IP address's limit at that moment", async () => {
+    await signsUp();
+    vi.mocked(verifyPassword).mockImplementationOnce(async () => {
+      for (let i = 0; i < 20; i++) await attempt("wrong-horse-9", { address: "nobody@example.com" });
+      return true;
+    });
+    expect(await attempt(password)).toEqual(tooMany);
+    expect(await attempt(password, { ip: "198.51.100.20" })).toEqual(unconfirmed);
   });
 
   it("are refused when its link is opened elsewhere at that moment", async () => {
@@ -169,12 +180,12 @@ describe("an address with a login and an unfinished sign-up", () => {
     expect(await attempt(password)).toEqual(signedIn);
   });
 
-  it("has the sign-up's password counted for the login's lock, or signing up with guesses would get round it, but not for the IP address", async () => {
+  it("has the sign-up's password counted as a wrong one for the login, or signing up with guesses would get round its lock and the IP address's limit", async () => {
     for (let i = 0; i < 4; i++) expect(await attempt("sign-up-horse-2")).toEqual(unconfirmed);
     expect(await attempt("sign-up-horse-2")).toEqual({ ok: false, error: "locked", newLock: expect.any(String) });
     for (const secret of [password, "sign-up-horse-2"]) expect(await attempt(secret)).toEqual({ ok: false, error: "locked", newLock: null });
-    expect(await failures()).toEqual([]);
-    expect(await acme.$count(customerLogin)).toBe(1);
+    // As for any wrong password: the five count, and the tries during the lock don't.
+    expect(await failures()).toEqual([5]);
   });
 });
 

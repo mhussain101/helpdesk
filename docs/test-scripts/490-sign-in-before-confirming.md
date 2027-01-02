@@ -6,15 +6,16 @@ browser, with the email and password they signed up with. They come to "Check yo
 
 The integration tests cover the rest, with the clock moved: "Send the email again" works from there, and its link signs that browser in; with two
 sign-ups for one address each password leads to its own; an address with a login has that tried first; the newest 3 sign-ups are looked at;
-ten wrong passwords lock nothing and send nothing, and each counts for the IP address; the sign-up's own password counts nothing for it, but for an
-address with a login the fifth in a row locks that login; "Forgot password" sends nothing; and every refusal takes the same password work.
+ten wrong passwords lock nothing and send nothing, and each counts for the IP address; the sign-up's own password counts nothing, but for an
+address with a login it counts as a wrong one, and the fifth in a row locks that login; "Forgot password" sends nothing; and every refusal takes the same password work.
 
 ## TC-490-01 — Sign in before opening the sign-up link
 Type: Playwright
 Playwright: a customer who signs in before opening their sign-up link is brought to Check your email, and the link signs them in there
 
 Preconditions: A verified account with workspace name and subdomain qa-r{N}-tc49001, on a preview. An address you can read, for the
-customer. Two browsers (or a private window as the second), the second a phone or about 390 px wide.
+customer. Two browsers (or a private window as the second), the second a phone or about 390 px wide. On a preview, which has one address for
+every workspace, first click "Sign in" in each browser and type the subdomain, so that it remembers the workspace.
 
 Steps:
 1. In the first browser, sign up at /portal/sign-up as `Tom` `Baker` with the customer's address and `customers-horse-1`. Close it, and don't
