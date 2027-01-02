@@ -1,9 +1,10 @@
 # #491 "Sign in" on a business's page opens the customer sign-in
 Release: R3 · Requirements: baseline §1g, portal "Separate sign-in pages", DESIGN "Release 3c screens"
 
-"Sign in" at the top right of every customer page, the business's page and the web form's pages among them, opens the customers' sign-in
-page (/portal/sign-in). Agents go on from there by "Agent? Sign in here". Their own page stays at /sign-in, for bookmarks and the links in
-staff emails, and "Sign in" on ChatNow's own site still asks for the subdomain.
+"Sign in" at the top right of the business's page, the web form's pages and the other customer pages that have it opens the customers'
+sign-in page (/portal/sign-in). The sign-in, sign-up and password pages have none, and a signed-in customer has their menu there. Agents go
+on from there by "Agent? Sign in here". Their own page stays at /sign-in, for bookmarks and the links in staff emails, and "Sign in" on
+ChatNow's own site still asks for the subdomain.
 
 Those staff ways in are in areas 4 and 6.
 
