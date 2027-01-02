@@ -230,7 +230,7 @@ To press a form's button on the live site without creating anything, have the ro
 subdomain `support` on sign-up. Say in the setup row which rows do create something.
 
 **When the owner says "file my failures"**: first search the whole app for each fault, as `docs/workflow.md`, "Maintain", says. Open one issue
-for each fault, however many rows and places it is in, labelled `bug` and `ready-for-agent` (or `ready-for-human`, as that section says), with every place, the failing rows' steps,
+for each fault, however many rows and places it is in, of type `Bug`, labelled `bug` and `ready-for-agent` (or `ready-for-human`, as that section says), with every place, the failing rows' steps,
 expected results and their comments, in the shape `docs/agents/issue-tracker.md` gives, and on the board. Put its link in Bug on each of those rows. For each
 Blocked row, say what blocked it and how to unblock it, and file an issue only if the app is the cause. List the UI Comments apart, grouped by screen, and ask which to file. After a fix, list the rows to test again.
 

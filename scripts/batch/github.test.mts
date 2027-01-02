@@ -44,22 +44,22 @@ describe("CI on a commit", () => {
   });
 });
 
-it("goes by the newest check of a PR's decisions that ran, as none runs while the PR is pointed at main", async () => {
+it.each([["decisionsCheck", "decisions logged"], ["ticketCheck", "ticket and test cases"]] as const)("goes by the newest %s of a PR that ran, as none runs while the PR is pointed at main", async (check, name) => {
   const run = (id: number, conclusion: string | null, status = "completed") => ({ id, app, status, conclusion });
-  const decisions = async (...runs: unknown[]) => {
+  const result = async (...runs: unknown[]) => {
     const { github, asked } = answering({ "GET commits/abc/check-runs": { check_runs: runs } });
-    const result = await github.decisionsCheck("abc");
-    expect(asked[0].query).toMatchObject({ check_name: "decisions logged", filter: "all" });
-    return result;
+    const found = await github[check]("abc");
+    expect(asked[0].query).toMatchObject({ check_name: name, filter: "all" });
+    return found;
   };
-  expect(await decisions()).toBe("none");
-  expect(await decisions(run(1, "failure"), run(2, "success"))).toBe("passed");
-  expect(await decisions(run(1, "success"), run(2, "failure"))).toBe("failed");
-  expect(await decisions(run(1, "success"), run(2, null, "in_progress"))).toBe("running");
-  expect(await decisions(run(1, "failure"), run(2, "skipped"))).toBe("failed");
-  expect(await decisions(run(1, "success"), run(2, "skipped"))).toBe("passed");
-  expect(await decisions(run(1, "skipped"))).toBe("none");
-  expect(await decisions({ ...run(1, "success"), app: { id: 7 } })).toBe("none");
+  expect(await result()).toBe("none");
+  expect(await result(run(1, "failure"), run(2, "success"))).toBe("passed");
+  expect(await result(run(1, "success"), run(2, "failure"))).toBe("failed");
+  expect(await result(run(1, "success"), run(2, null, "in_progress"))).toBe("running");
+  expect(await result(run(1, "failure"), run(2, "skipped"))).toBe("failed");
+  expect(await result(run(1, "success"), run(2, "skipped"))).toBe("passed");
+  expect(await result(run(1, "skipped"))).toBe("none");
+  expect(await result({ ...run(1, "success"), app: { id: 7 } })).toBe("none");
 });
 
 it("takes the review's verdict only from the automation itself, and the newest", async () => {
@@ -172,20 +172,20 @@ it("lists open issues without the PRs that GitHub counts among them", async () =
   const { github } = answering({
     "GET issues": [
       {
-        number: 5, title: "A page", body: "Part of #39", labels: [{ name: "bug" }], parent_issue_url: "https://api.github.com/repos/o/r/issues/39",
+        number: 5, title: "A page", body: "Part of #39", type: { id: 1, name: "Bug" }, labels: [{ name: "bug" }], parent_issue_url: "https://api.github.com/repos/o/r/issues/39",
         issue_dependencies_summary: { blocked_by: 1, total_blocked_by: 2 }, sub_issues_summary: { total: 3 }, assignees: [{ login: "o" }],
         html_url: "https://github.com/o/r/issues/5", author_association: "OWNER", user: { login: "o" },
       },
-      { number: 6, title: "Another", body: null, labels: [], html_url: "", author_association: "NONE", user: { login: "someone" } },
+      { number: 6, title: "Another", body: null, type: null, labels: [], html_url: "", author_association: "NONE", user: { login: "someone" } },
       { number: 7, labels: [], pull_request: {} },
     ],
   });
   expect(await github.openIssues()).toEqual([
     {
-      number: 5, title: "A page", body: "Part of #39", url: "https://github.com/o/r/issues/5", labels: ["bug"], parent: 39, blockers: 2, openBlockers: 1,
+      number: 5, title: "A page", body: "Part of #39", url: "https://github.com/o/r/issues/5", type: "Bug", labels: ["bug"], parent: 39, blockers: 2, openBlockers: 1,
       children: 3, assigned: true, ours: true,
     },
-    { number: 6, title: "Another", body: "", url: "", labels: [], parent: null, blockers: 0, openBlockers: 0, children: 0, assigned: false, ours: false },
+    { number: 6, title: "Another", body: "", url: "", type: null, labels: [], parent: null, blockers: 0, openBlockers: 0, children: 0, assigned: false, ours: false },
   ]);
 });
 
@@ -223,10 +223,10 @@ it("reads what this automation filed, closed issues too, and nobody else's", asy
   expect(asked[0].query).toMatchObject({ state: "all", labels: "admin" });
 });
 
-it("files an issue with its labels", async () => {
+it("files an issue with its type and labels", async () => {
   const { github, asked } = answering({ "POST issues": { number: 12 } });
-  expect(await github.createIssue({ title: "A", body: "B", labels: ["admin"] })).toBe(12);
-  expect(asked[0].body).toEqual({ title: "A", body: "B", labels: ["admin"] });
+  expect(await github.createIssue({ title: "A", body: "B", type: "Task", labels: ["admin"] })).toBe(12);
+  expect(asked[0].body).toEqual({ title: "A", body: "B", type: "Task", labels: ["admin"] });
 });
 
 it("counts a risk label as raised only when a person put it there", async () => {

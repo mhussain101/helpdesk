@@ -27,6 +27,8 @@ export type EndedRun = { id: number; failed: boolean; url: string; at: Date };
 /** `parent` and `blockers` are GitHub's own links. `blockers` counts the closed ones too. */
 export type Issue = {
   number: number; title: string; body: string; url: string; labels: string[]; parent: number | null; blockers: number;
+  /** GitHub's own: Feature, Bug or Task. */
+  type: string | null;
   /** How many of `blockers` are still open. */
   openBlockers: number;
   /** How many sub-issues it has, the closed ones too. */
@@ -65,12 +67,14 @@ export interface GitHub {
   /** The descriptions of the issues this automation filed with this label, closed ones too. */
   filedWith(label: string): Promise<string[]>;
   /** Files an issue, and gives its number. */
-  createIssue(issue: { title: string; body: string; labels: string[] }): Promise<number>;
+  createIssue(issue: { title: string; body: string; type: "Feature" | "Bug" | "Task"; labels: string[] }): Promise<number>;
   assign(number: number, login: string): Promise<void>;
   /** The "checks" check on this commit. */
   checks(sha: string): Promise<Result>;
   /** The check of "Decisions logged" on this commit (.github/workflows/pr-changed.yml). */
   decisionsCheck(sha: string): Promise<Result>;
+  /** The check of the ticket and "Test cases" in the description, on this commit (the same workflow). */
+  ticketCheck(sha: string): Promise<Result>;
   /** The "review verdict" status on this commit. */
   verdict(sha: string): Promise<Result>;
   setVerdict(sha: string, passed: boolean, description: string, url: string): Promise<void>;
@@ -218,9 +222,11 @@ export function connect(options: { repo: string; token: string; api?: string; fe
       .filter((run) => run.app?.id === ACTIONS_APP)
       .sort((a, b) => b.id - a.id);
   const toResult = (run: Json | undefined): Result => (run ? resultOf(run.status, run.conclusion) : "none");
+  /** Skipped when the PR closes, or is pointed at main because its batch merged: that says nothing about its description. */
+  const descriptionCheck = async (sha: string, name: string) => toResult((await checkRuns(sha, name)).find((run) => run.conclusion !== "skipped"));
 
   const toIssue = (raw: Json): Issue => ({
-    number: raw.number, title: raw.title, body: raw.body ?? "", url: raw.html_url, labels: raw.labels.map((label: Json) => label.name),
+    number: raw.number, title: raw.title, body: raw.body ?? "", url: raw.html_url, type: raw.type?.name ?? null, labels: raw.labels.map((label: Json) => label.name),
     parent: Number(raw.parent_issue_url?.split("/").at(-1)) || null,
     blockers: raw.issue_dependencies_summary?.total_blocked_by ?? 0, openBlockers: raw.issue_dependencies_summary?.blocked_by ?? 0,
     children: raw.sub_issues_summary?.total ?? 0,
@@ -277,8 +283,8 @@ export function connect(options: { repo: string; token: string; api?: string; fe
     createIssue: async (issue) => (await call("POST", "issues", issue)).number,
     assign: async (number, login) => void (await call("POST", `issues/${number}/assignees`, { assignees: [login] })),
     checks: async (sha) => toResult((await checkRuns(sha, "checks"))[0]),
-    // Skipped when the PR closes, or is pointed at main because its batch merged: that says nothing about its decisions.
-    decisionsCheck: async (sha) => toResult((await checkRuns(sha, "decisions logged")).find((run) => run.conclusion !== "skipped")),
+    decisionsCheck: (sha) => descriptionCheck(sha, "decisions logged"),
+    ticketCheck: (sha) => descriptionCheck(sha, "ticket and test cases"),
     async verdict(sha) {
       // Newest first.
       const status = (await all(`commits/${sha}/statuses`)).find((s) => s.context === "review verdict" && s.creator?.login === BOT);

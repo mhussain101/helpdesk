@@ -10,6 +10,7 @@ import { isUniqueViolation } from "@/lib/unique-violation";
 import { endLogin } from "@/features/customer-logins/end-login";
 import { may } from "@/features/workspaces/permissions";
 import { parsePhone, shownPhone } from "@/lib/phone";
+import { shownTime } from "@/lib/shown-time";
 import { isSampleCustomer } from "./sample-customer";
 
 export const PAGE_SIZE = 50;
@@ -31,7 +32,10 @@ export const emailInput = z.email({ error: "Enter a valid email address" });
 /** An address as it was typed or written, tidied: trimmed, in lower case. */
 export const emailOf = (raw: string) => raw.trim().toLowerCase();
 
-const nameInput = z.string().min(1, { error: "Enter a name" }).max(NAME_MAX, { error: "Use 100 characters or fewer" });
+/** empty: what the form says without one. */
+const nameInput = (empty: string) => z.string().min(1, { error: empty }).max(NAME_MAX, { error: "Use 100 characters or fewer" });
+const nameFromStaff = nameInput("Enter a name");
+const ownName = nameInput("Enter your name");
 
 export type CustomerErrors = Partial<Record<"email" | "name" | "number", string>>;
 
@@ -93,22 +97,37 @@ export async function fillName(tx: Pick<WorkspaceDb, "update">, address: string,
 
 export type CustomerInput = { email: string; name: string; country: string; number: string };
 
-/**
- * A customer's fields, checked: email required, name required (at most NAME_MAX characters), phone optional and checked
- * for its country. Every bad field gets its message.
- */
-function parseCustomer(raw: CustomerInput) {
-  const email = emailInput.safeParse(emailOf(raw.email));
-  const name = nameInput.safeParse(raw.name.trim());
+/** The fields that a customer's record and their own Profile (#528) share, checked: name required (at most NAME_MAX characters), phone optional and checked for its country. */
+function parseNameAndPhone(raw: OwnDetailsInput, nameRule: typeof ownName): { ok: true; values: OwnDetails } | { ok: false; fieldErrors: OwnDetailsErrors } {
+  const name = nameRule.safeParse(raw.name.trim());
   const phone = parsePhone(raw.country, raw.number);
-  if (email.success && name.success && phone.ok) {
-    return { ok: true as const, values: { email: email.data, name: name.data, phone: phone.phone } };
-  }
-  const fieldErrors: CustomerErrors = {};
-  if (!email.success) fieldErrors.email = email.error.issues[0].message;
+  if (name.success && phone.ok) return { ok: true, values: { name: name.data, phone: phone.phone } };
+  const fieldErrors: OwnDetailsErrors = {};
   if (!name.success) fieldErrors.name = name.error.issues[0].message;
   if (!phone.ok) fieldErrors.number = phone.error;
+  return { ok: false, fieldErrors };
+}
+
+/** A customer's fields, checked: email required, the others by parseNameAndPhone. Every bad field gets its message. */
+function parseCustomer(raw: CustomerInput) {
+  const email = emailInput.safeParse(emailOf(raw.email));
+  const others = parseNameAndPhone(raw, nameFromStaff);
+  if (email.success && others.ok) return { ok: true as const, values: { email: email.data, ...others.values } };
+  const fieldErrors: CustomerErrors = others.ok ? {} : { ...others.fieldErrors };
+  if (!email.success) fieldErrors.email = email.error.issues[0].message;
   return { ok: false as const, fieldErrors };
+}
+
+export type OwnDetailsInput = Omit<CustomerInput, "email">;
+export type OwnDetailsErrors = Omit<CustomerErrors, "email">;
+type OwnDetails = Pick<Customer, "phone"> & { name: string };
+
+/** What a customer says of themselves in Profile (#528), in words to them. Their email isn't theirs to change. */
+export const parseOwnDetails = (raw: OwnDetailsInput) => parseNameAndPhone(raw, ownName);
+
+/** Saves them on the customer's record, and moves Updated. values: what parseOwnDetails gives. */
+export async function saveOwnDetails(tx: Pick<WorkspaceDb, "update">, id: string, { name, phone }: OwnDetails): Promise<void> {
+  await tx.update(customer).set({ name, phone, updatedAt: new Date() }).where(eq(customer.id, id));
 }
 
 /** A used email, refused by the database's unique index: the error, with the customer who has it for its link. */
@@ -318,14 +337,4 @@ export function customerForm(saved: Customer, country: string): CustomerInput {
 }
 
 /** Created and Updated: "22 Dec 2026, 09:05", in the workspace's time zone. */
-export function customerTime(at: Date, timezone: string): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone: timezone,
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(at);
-}
+export const customerTime = shownTime;

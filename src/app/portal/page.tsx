@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Icon, plusIcon } from "@/components/icon";
+import { CustomerTime } from "@/components/customer-time";
 import { PublicPage } from "@/components/public-page";
 import { RequestFilters } from "@/components/request-filters";
 import { RequestStatusBadge } from "@/components/ticket-marks";
 import { ButtonLink, Card } from "@/components/ui";
-import { requireCustomer } from "@/features/portal/require-customer";
+import { requireCustomer, type CustomerTimezones } from "@/features/portal/require-customer";
 import { myRequests, type RequestRow } from "@/features/portal/requests";
 import { AT_A_TIME, nothingIn, requestsFoundLine, requestsHref, requestsView } from "@/features/portal/requests-view";
-import { ticketTime } from "@/features/tickets/ticket-times";
 import { publicWorkspace } from "@/features/workspaces/public-workspace";
 import { RequestSent } from "./request-sent";
 
@@ -33,7 +33,7 @@ export default function MyRequestsPage({ searchParams }: { searchParams: Search 
 }
 
 async function MyRequests({ searchParams }: { searchParams: Search }) {
-  const { workspace, timezone, ...reader } = await requireCustomer();
+  const { workspace, timezones, ...reader } = await requireCustomer();
   const params = await searchParams;
   // One given twice counts as not given.
   const one = (name: string) => (typeof params[name] === "string" ? params[name] : undefined);
@@ -66,7 +66,7 @@ async function MyRequests({ searchParams }: { searchParams: Search }) {
           className="mt-5 w-full max-w-115 divide-y divide-line overflow-hidden rounded-card-phone border border-card-edge bg-surface shadow-(--card-shadow) md:rounded-card"
         >
           {requests.map((request) => (
-            <Row key={request.number} request={request} timezone={timezone} />
+            <Row key={request.number} request={request} timezones={timezones} />
           ))}
         </ul>
       )}
@@ -79,7 +79,7 @@ async function MyRequests({ searchParams }: { searchParams: Search }) {
   );
 }
 
-function Row({ request: { number, subject, status, lastUpdate }, timezone }: { request: RequestRow; timezone: string }) {
+function Row({ request: { number, subject, status, lastUpdate }, timezones }: { request: RequestRow; timezones: CustomerTimezones }) {
   return (
     <li>
       <Link
@@ -89,7 +89,7 @@ function Row({ request: { number, subject, status, lastUpdate }, timezone }: { r
         <span className="line-clamp-2 font-semibold text-ink [overflow-wrap:anywhere]">{subject}</span>
         <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
           <span className="text-[13px] text-muted">
-            #{number} · <time dateTime={lastUpdate.toISOString()}>{ticketTime(lastUpdate, timezone)}</time>
+            #{number} · <CustomerTime at={lastUpdate} timezones={timezones} />
           </span>
           <RequestStatusBadge status={status} />
         </span>

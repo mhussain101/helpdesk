@@ -213,6 +213,8 @@ export const customerLogin = pgTable("customer_login", {
   /** Wrong passwords in a row (#485), and until when the fifth locks the login. A time that has passed is no lock. */
   wrongPasswords: integer("wrong_passwords").notNull().default(0),
   lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  /** The time zone they chose in Profile (#528), an IANA name that is a place. Null: none yet, and the portal goes by their browser's. */
+  timezone: text("timezone"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

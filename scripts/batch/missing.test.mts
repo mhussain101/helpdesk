@@ -4,7 +4,7 @@ import { sayWhatIsMissing } from "./missing.mts";
 
 const body = (touches = "## Touches\n\ntickets\n\n") => `## Parent\n\n#39\n\n## What to build\n\nA page.\n\n## Acceptance criteria\n\n- [ ] It opens\n\n${touches}## Blocked by\n\n- #43\n`;
 const ticket = (more: Partial<Issue> = {}): Issue => ({
-  number: 7, title: "A page", labels: ["ready-for-agent"], body: body(), url: "", parent: 39, blockers: 1, openBlockers: 0, children: 0, assigned: false, ours: true, ...more,
+  number: 7, title: "A page", type: "Feature", labels: ["ready-for-agent"], body: body(), url: "", parent: 39, blockers: 1, openBlockers: 0, children: 0, assigned: false, ours: true, ...more,
 });
 
 /** One issue's comments by the automation. */
@@ -39,6 +39,15 @@ describe("the comment about what an issue lacks", () => {
     expect(talk.comments).toHaveLength(1);
     expect(talk.comments[0].body).toContain("- It has 2 state labels: needs-info, ready-for-human.\n");
     await talk.say(ticket({ labels: ["bug", "ready-for-human"] }));
+    expect(talk.comments).toEqual([]);
+  });
+
+  it("is there while the issue has no type, and gone once it has one", async () => {
+    const talk = talkOf();
+    await talk.say(ticket({ type: null }));
+    expect(talk.comments).toHaveLength(1);
+    expect(talk.comments[0].body).toContain("- It has no type.\n");
+    await talk.say(ticket({ type: "Bug" }));
     expect(talk.comments).toEqual([]);
   });
 

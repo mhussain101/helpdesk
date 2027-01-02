@@ -87,5 +87,5 @@ jobs:
           if [ -n "$open" ]; then
             gh issue comment "$open" --body-file issue.md
           else
-            gh issue create --title "$title" --label production-smoke --assignee "$OWNER" --body-file issue.md
+            gh issue create --title "$title" --type Bug --label production-smoke --assignee "$OWNER" --body-file issue.md
           fi

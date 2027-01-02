@@ -103,14 +103,14 @@ comments (`.github/workflows/repeated-mistakes.yml`). If a mistake was made in m
 document. The owner decides which checks to add. If nothing was repeated, it files nothing.
 
 **`/tidy-issues`** is for after each merge, in a new session: the comment that says a batch can be merged asks for it, and names the issues a
-script found something wrong with (`scripts/batch/issues.mts`). Claude puts labels, sections, links and milestones right, and asks the
+script found something wrong with (`scripts/batch/issues.mts`). Claude puts labels, types, sections, links and milestones right, and asks the
 owner about anything that changes what gets built (`.claude/skills/tidy-issues/SKILL.md`). GitHub Actions only checks, and never has Claude
 change issues: this repository is public, so anyone can write an issue for it to read.
 
 ## Maintain
 
 **One fault, one ticket.** Before filing a bug, search the whole app for the same fault. The ticket names every place it is in, and asks for
-the fix that new code gets by itself, where there is one. Label it `ready-for-agent` when the rule and the places are clear, or `ready-for-human`
+the fix that new code gets by itself, where there is one. Give it the type `Bug`, and label it `ready-for-agent` when the rule and the places are clear, or `ready-for-human`
 when the owner has to decide something first. "A message stays after its field is changed" (decision 103) was fixed on the sign-up pages in
 #343, then filed 12 more times, form by form.
 

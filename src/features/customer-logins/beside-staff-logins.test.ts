@@ -16,6 +16,7 @@ import { saveCustomer } from "@/features/customers/customers";
 import { createCustomerAuth, type CustomerAuth } from "./auth";
 import { emailSignUpLink, openSignUpLink, signedInCustomer, signIn, signOut, signUp } from "./customer-logins";
 import { requestPasswordReset, resetLinkWorks, resetPassword } from "./password-reset";
+import { signOutEverywhere } from "./sign-out-everywhere";
 
 const email = "priya@example.com";
 const staffPassword = "staff-password-1";
@@ -104,6 +105,20 @@ describe("one browser signed in as staff and as a customer", () => {
     expect(await staffIn(browser)).toBe(email);
     expect(await staffRows()).toEqual(before);
     expect(await asStaff(testBrowser())).toEqual({ ok: true, verified: true });
+  });
+
+  it("leaves the staff login of the same email signed in when staff sign the customer out everywhere (#512)", async () => {
+    const browser = testBrowser();
+    await asStaff(browser);
+    await makeCustomerLogin(browser);
+    const [{ id }] = await acme.db.select().from(customer).where(eq(customer.email, email));
+    const before = await staffRows();
+    expect(before.sessions).toHaveLength(1);
+
+    expect(await signOutEverywhere(acme.db, { role: "owner" }, id)).toEqual({ ok: true, hadLogin: true });
+
+    expect([await staffIn(browser), await customerIn(browser)]).toEqual([email, null]);
+    expect(await staffRows()).toEqual(before);
   });
 
   it("leaves the staff login, its sessions and its history as they were through everything a customer does", async () => {

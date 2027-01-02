@@ -44,7 +44,7 @@ Read this before changing the database, sign-in, workspaces or files.
   (`current-customer.ts`) who is signed in; `password-reset.ts` is their forgotten password; `sign-up-emails.ts` is when the sign-up
   page's emails may go: whatever sends one counts it there first; `lockout.ts` is the lock after 5 wrong
   passwords: whoever checks a login's password counts a wrong one there, and sends `emailLocked()` after the response; `signIn()` answers
-  "unconfirmed" for an unfinished sign-up's password, and signs nobody in; `end-login.ts` ends a customer's login: nothing else deletes one; `daily-cleanup.ts` is what the daily job
+  "unconfirmed" for an unfinished sign-up's password, and signs nobody in; `end-login.ts` ends a customer's login: nothing else deletes one; `sign-out-everywhere.ts` ends its sessions and nothing more; `daily-cleanup.ts` is what the daily job
   deletes of theirs, in each workspace; `session-cookie.ts` is what `src/proxy.ts` renews its cookie with. **The two setups never call each other**: neither imports the other, nor is called from inside the other's hooks or
   requests (an open fault in Better Auth, #13577 there). What both need is in `src/lib/auth-parts.ts`. After an upgrade of Better Auth, read
   `beside-staff-logins.test.ts` first. Tests: `testBrowser()` (`src/test/browser.ts`) is a browser that keeps the cookies of both.
@@ -54,6 +54,8 @@ Read this before changing the database, sign-in, workspaces or files.
   at `/portal/files/<id>`, never at the staff's `/files/<id>`. A reply's files upload as they are chosen, through `startRequestUpload()` and `checkRequestUpload()` there; a new
   request's go by a pass, as the web form's do (`src/features/files/public-uploads.ts`). Nothing else in the portal reads
   tickets. A new function there goes in the table of cases in `requests.test.ts`, which fails until it is in it.
+- `src/features/portal/profile.ts`: a customer's own details in Profile (#528), saved through `customers.ts` and, for their time zone, `chooseTimezone()` of the customer logins.
+  Every time a page of the portal shows is drawn by `CustomerTime` (`src/components/customer-time.tsx`), which gets `requireCustomer()`'s `timezones`: the browser's counts until one is chosen.
 - `src/lib/ip-limit.ts`: `ipLimit(table, …)`, every "at most N from one IP address in a window", counted in whichever database its table is in: main, region or
   workspace. A new limit is a small table of its own and one declaration, next to what it guards, as `src/features/auth/ip-limit.ts` is.
 - `src/lib/file-store.ts`: `createFileStore()`, where files on tickets are kept: Amazon's store of the workspace's data region on
