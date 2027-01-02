@@ -13,7 +13,7 @@ type Box = { at: number; ticked: boolean; text: string; key: string };
 
 /** The text with code blocks and comments blanked out, which keeps everything else in its place. */
 const shown = (text: string) =>
-  text.replace(/^[ \t]*(`{3,}|~{3,})[^`\n]*\n[\s\S]*?(?:^[ \t]*\1[`~]*[ \t]*$|(?![\s\S]))|`[^`\n]+`|<!--[\s\S]*?-->|^ {0,3}<!--[\s\S]*/gm, (part, fence) =>
+  text.replace(/^[ \t]*(?:(?:[-*+>]|\d+[.)])[ \t]+)*(`{3,}|~{3,})[^`\n]*\n[\s\S]*?(?:^[ \t]*\1[`~]*[ \t]*$|(?![\s\S]))|`[^`\n]+`|<!--[\s\S]*?-->|^ {0,3}<!--[\s\S]*/gm, (part, fence) =>
     fence || part.trimStart().startsWith("<!--") ? part.replace(/[^\r\n]/g, " ") : part);
 
 /** The checkboxes under "Acceptance criteria", up to the next heading that isn't a smaller one. */
@@ -45,13 +45,13 @@ export function withTicks(body: string, keys: string[], ticked: boolean): string
   return text;
 }
 
-/** What may be meant as the heading, and how it has to be written. */
-const MEANT = /^[\s#*_>+-]*(?:acceptance )?criteria not met\b/i;
+/** What may be meant as the heading, whatever its marks, and how it has to be written. In backticks, it is only talked about. */
+const isMeant = (line: string) => /^[^a-z`]*(?:acceptance )?criteria not met\b/i.test(line.replace(/[*_]/g, "").replace(/\s+/g, " "));
 const HEADING = /^ {0,3}(?:(#{1,6}) +|\*\*)(?:acceptance )?criteria not met(?:[ #]*$|(?::\*\*|\*\*:?|:)(.*)$)/i;
 /** "2: why", "2 and 3: why" or "#570 2: why", with or without a bullet. */
 const ITEM = /^(?:#(\d+) +)?(\d+(?:(?: *, *| +and +)\d+)*) *:(.*)$/i;
-/** Something like another item, where none can be read. "10:30" isn't. */
-const LIKE_ITEM = /\d *:(?!\d)/;
+/** Something like another item, where none can be read: "3:", or a line that starts with a number. "10:30" in a line isn't. */
+const LIKE_ITEM = /\d *:(?!\d)|^\s+(?:[-*+] +)?[`#(]*\d|^[`#(]*\d/;
 
 /**
  * The numbers of this ticket's criteria that "Criteria not met" in a PR's description names, counted from the top. `closes`: all the
@@ -59,14 +59,14 @@ const LIKE_ITEM = /\d *:(?!\d)/;
  */
 export function notMet(body: string, ticket: number, closes: number[]): number[] | null {
   const lines = shown(body.replace(/\r\n/g, "\n")).split("\n");
-  const meant = lines.flatMap((line, i) => (MEANT.test(line) ? [i] : []));
+  const meant = lines.flatMap((line, i) => (isMeant(line) ? [i] : []));
   if (meant.length === 0) return [];
   const heading = lines[meant[0]].match(HEADING);
   if (meant.length > 1 || !heading) return null;
   const [, marks, onIt = ""] = heading;
   const rest = lines.slice(meant[0] + 1);
-  // A smaller heading doesn't end it, and can't be read.
-  const end = rest.findIndex((line) => DECISIONS_END.test(line) && !(marks && (line.match(/^#+/)?.[0].length ?? 0) > marks.length));
+  // A smaller heading, or one that names a ticket, doesn't end it, and can't be read.
+  const end = rest.findIndex((line) => DECISIONS_END.test(line) && !/^(?:#+ +|\*\*)#\d/.test(line) && !(marks && (line.match(/^#+/)?.[0].length ?? 0) > marks.length));
   const section = [onIt, ...rest.slice(0, end < 0 ? undefined : end)];
   const written = section.filter((line) => line.trim() !== "");
   if (written.length === 1 && /^[\s*_-]*none[\s.*_]*$/i.test(written[0])) return [];
@@ -76,7 +76,7 @@ export function notMet(body: string, ticket: number, closes: number[]): number[]
     if (line.trim() === "") continue;
     const [, of, list, why] = line.trim().replace(/^[-*+] +/, "").replace(/[*_]/g, "").match(ITEM) ?? [];
     if (list) {
-      if (LIKE_ITEM.test(why) || (of && !closes.includes(Number(of)))) return null;
+      if (LIKE_ITEM.test(`: ${why}`) || (of && !closes.includes(Number(of)))) return null;
       if (!of || Number(of) === ticket) numbers.push(...list.match(/\d+/g)!.map(Number));
     } else {
       // Else it has to say more about the item above: indented, or the same paragraph.
