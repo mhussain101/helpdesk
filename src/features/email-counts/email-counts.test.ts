@@ -3,10 +3,10 @@
 // each of those is counted is proven at ChatNow email (chatnow-email.test.ts), and only what becomes of one that bounced is here.
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
+import type { RegionDb } from "@/db/client";
 import { sentStaffEmail } from "@/db/schema";
 import { emailCount, outgoingEmail, supportAddress, ticket } from "@/db/workspace-schema";
-import { databaseNameFor, type WorkspaceDb, type WorkspaceDirectory } from "@/db/workspaces";
+import { databaseNameFor } from "@/db/workspaces";
 import type { ChatNowEmailKind } from "@/features/chatnow-email/chatnow-email";
 import { askForDetails } from "@/features/details-request/details-request";
 import { receiveBounce } from "@/features/receiving/bounces";
@@ -19,46 +19,38 @@ import { sendRequest } from "@/features/web-form/requests";
 import { storageUsed } from "@/features/files/storage-used";
 import { recordAgain, send } from "@/features/customer-email/customer-email";
 import type { IncomingEmail } from "@/lib/mailer";
+import { acme, bolt, cleanAcmeEachTest, dbs, main, PRIYA, regionDbs, workspaces } from "@/test/acme";
+import type { TestDatabases } from "@/test/databases";
 import { testChatNowMail } from "@/test/chatnow-emails";
-import { testDatabases, type TestDatabases } from "@/test/databases";
 import { bytes, CONTENT, testFiles } from "@/test/files";
 import { testSender, type TestSender } from "@/test/customer-emails";
-import { makeWorkspace } from "@/test/workspaces";
 import { countEmails, monthlyTotals } from "./email-counts";
 import { countStaffBounce, forgetOldStaffEmails } from "./staff-emails";
 
-let regionDbs: RegionDbs;
 const files = testFiles("w-acme");
 const today = () => new Date().toISOString().slice(0, 10);
 
-let main: MainDb;
 let servers: TestDatabases["servers"];
 let regionDb: RegionDb;
-let workspaces: WorkspaceDirectory;
-let acme: WorkspaceDb;
-let bolt: WorkspaceDb;
 let by: TestSender;
 
 const workspace = { id: "w-acme", slug: "acme", region: "uk" };
 const priya = { staffId: "u-priya", role: "owner", staff: [{ id: "u-priya", name: "Priya Shah" }] };
 
-beforeAll(async () => {
-  const dbs = await testDatabases({ regions: ["eu", "uk"] });
-  ({ main, regionDbs, workspaces, servers } = dbs);
-  regionDb = await dbs.regionDbs("eu");
-  await Promise.all([regionDbs("eu"), regionDbs("uk")]);
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme", dataRegion: "uk" }, [
-    { id: "u-priya", name: "Priya Shah", email: "priya@example.com", ticketEmails: true },
+cleanAcmeEachTest({
+  region: "uk",
+  staff: [
+    { ...PRIYA, ticketEmails: true },
     { id: "u-sam", name: "Sam Lee", email: "sam@example.com", role: "member", ticketEmails: true },
-  ]);
-  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-bo", name: "Bo Lt", email: "bo@example.com", ticketEmails: true }]);
+  ],
+  bolt: { staff: [{ id: "u-bo", name: "Bo Lt", email: "bo@example.com", ticketEmails: true }] },
+});
+beforeAll(async () => {
+  ({ servers } = dbs);
+  regionDb = await regionDbs("eu");
 });
 
 beforeEach(async () => {
-  for (const db of [acme, bolt]) {
-    await db.execute(sql`truncate email_count, support_address, forwarding_test, ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
-  }
-  for (const region of ["eu", "uk"]) await (await regionDbs(region)).delete(sentStaffEmail);
   by = testSender(acme, { workspace });
 });
 afterEach(() => {

@@ -1,20 +1,16 @@
 // Files on a reply (#197, TKT-04, EML-03) against real Postgres, a file store in a folder and a mail service that records what it
 // is given: attachments up to 20 MB together, links over that, and what a link does for whoever has it.
-import { sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MainDb } from "@/db/client";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { outgoingEmail, settings, ticketFile } from "@/db/workspace-schema";
-import type { WorkspaceDb } from "@/db/workspaces";
 import { liftSuspension } from "@/features/held-messages/held-messages";
 import { suspendCustomer } from "@/features/customers/customers";
 import { addCc } from "@/features/tickets/ccs";
 import { addMessage, createTicket, deleteTicket, getTicket, restoreTicket, workspaceStaff } from "@/features/tickets/tickets";
 import { recordAgain, send } from "@/features/customer-email/customer-email";
 import { readLocalFile } from "@/lib/local-file-store";
-import { testDatabases } from "@/test/databases";
+import { acme, AISHA, bolt, cleanAcmeEachTest, main } from "@/test/acme";
 import { bytes, CONTENT, testFiles, upload, type TestFiles } from "@/test/files";
 import { testSender, type TestSender } from "@/test/customer-emails";
-import { makeWorkspace } from "@/test/workspaces";
 import { openSharedFile, sharedFilePath, type Chosen } from "./files";
 
 const MB = 1024 * 1024;
@@ -22,22 +18,13 @@ const DAY = 24 * 60 * 60 * 1000;
 const SENT = new Date("2026-12-26T09:14:00Z");
 const owner = { staffId: "u-aisha", role: "owner" };
 
-let main: MainDb;
-let acme: WorkspaceDb;
-let bolt: WorkspaceDb;
 let files: TestFiles;
 let by: TestSender;
 
-beforeAll(async () => {
-  const dbs = await testDatabases();
-  ({ main } = dbs);
-  acme = await makeWorkspace(dbs, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" }]);
-  bolt = await makeWorkspace(dbs, { id: "w-bolt", name: "Bolt", slug: "bolt" });
-});
+cleanAcmeEachTest({ staff: [AISHA], bolt: {} });
 
 beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
   files = testFiles("w-acme", { region: "eu" });
   by = testSender(acme, { store: files.store });
 });
@@ -137,7 +124,6 @@ describe("files over 20 MB together", () => {
 
     await acme.update(settings).set({ timezone: "Pacific/Auckland" });
     await send(by, await reply(await newTicket(), [await pdf("a.pdf", 21 * MB)]), { now: new Date("2026-12-26T18:00:00Z") });
-    await acme.update(settings).set({ timezone: "Europe/Berlin" });
     expect(by.mails[1].text).toContain("until 26 Jan 2027.");
   });
 

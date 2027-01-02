@@ -4,9 +4,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { ticket } from "@/db/workspace-schema";
 import { inboxList } from "./tickets";
 import { inboxHref, inboxView } from "./inbox-view";
-import { acme, addNameless, backdate, bolt, create, staff, newWorkspacesEachTest } from "@/test/tickets";
+import { acme, bolt, cleanAcmeEachTest, staff } from "@/test/acme";
+import { addNameless, AISHA_BEN_AND_BOLT, backdate, create } from "@/test/tickets";
 
-newWorkspacesEachTest();
+cleanAcmeEachTest(AISHA_BEN_AND_BOLT);
 
 describe("the inbox", () => {
   /** Sets a ticket's fields directly, by its number: the state a sort or filter starts from. Its updated time is backdate's. */

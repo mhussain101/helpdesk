@@ -2,10 +2,8 @@
 // what it is given and can be told to be down.
 import { readFileSync } from "node:fs";
 import { eq, sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MainDb, RegionDbs } from "@/db/client";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { customer, outgoingEmail, ticket } from "@/db/workspace-schema";
-import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { addCustomer, customerForm, getCustomer, saveCustomer, suspendCustomer } from "@/features/customers/customers";
 import { heldList, liftSuspension, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { receiveBounce } from "@/features/receiving/bounces";
@@ -15,14 +13,10 @@ import { changeCustomer, makeSampleTicket } from "@/features/tickets/tickets";
 import { confirmRequest, sendRequest } from "@/features/web-form/requests";
 import { emailsToday } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
+import { acme, AISHA, bolt, cleanAcmeEachTest, main, regionDbs, workspaces } from "@/test/acme";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
-import { testDatabases } from "@/test/databases";
-import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { askForDetails, detailsAsk, openDetailsLink, saveDetails } from "./details-request";
-
-/** Asked only about a forwarding test (#203), of which there are none here. */
-let regionDbs: RegionDbs;
 
 const files = testFiles("w-acme");
 
@@ -31,26 +25,12 @@ const DAY = 24 * 60 * 60_000;
 const after = (ms: number) => new Date(start.getTime() + ms);
 const owner = { staffId: "u-aisha", role: "owner" };
 
-let main: MainDb;
-let workspaces: WorkspaceDirectory;
-let acme: WorkspaceDb;
-let bolt: WorkspaceDb;
 let by: TestSender;
 
-beforeAll(async () => {
-  ({ main, regionDbs, workspaces } = await testDatabases());
-  await regionDbs("eu"); // Opened here, as one first opened in a test is closed after it.
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [
-    { id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" },
-  ]);
-  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
-});
+cleanAcmeEachTest({ staff: [AISHA], bolt: {} });
 
 beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  for (const db of [acme, bolt]) {
-    await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
-  }
   by = testSender(acme);
 });
 

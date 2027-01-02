@@ -1,18 +1,15 @@
 // Customer email (#142, baseline §1k) against real Postgres: PGlite in memory, with a mail service that records what
 // it is given and can be told to fail.
-import { desc, eq, sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MainDb } from "@/db/client";
+import { desc, eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { customer, message, outgoingEmail, settings, ticket } from "@/db/workspace-schema";
-import type { WorkspaceDb } from "@/db/workspaces";
 import { getCustomer, suspendCustomer } from "@/features/customers/customers";
 import { liftSuspension } from "@/features/held-messages/held-messages";
 import { addCc, removeCc } from "@/features/tickets/ccs";
 import { addMessage, changeCustomer, createTicket, deleteTicket, getTicket, makeSampleTicket, type StaffMember } from "@/features/tickets/tickets";
+import { acme, AISHA, bolt, cleanAcmeEachTest, main } from "@/test/acme";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
-import { testDatabases } from "@/test/databases";
 import { testFiles } from "@/test/files";
-import { makeWorkspace } from "@/test/workspaces";
 import { emailsToday, recordAgain, send } from "./customer-email";
 
 const files = testFiles("w-acme");
@@ -21,29 +18,18 @@ const MINUTE = 60_000;
 const staff: StaffMember[] = [{ id: "u-aisha", name: "Aisha Khan" }];
 const aisha = { staffId: "u-aisha", staff };
 
-let main: MainDb;
-let acme: WorkspaceDb;
-let openBolt: () => Promise<WorkspaceDb>;
 let by: TestSender;
 /** How many of the day's emails are used up. */
 const usedToday = async (now?: Date, db = acme) => (await emailsToday(db, now)).used;
 
 // Starting databases is the slow part, so they are opened once and the workspace is emptied before each test.
-beforeAll(async () => {
-  const dbs = await testDatabases();
-  ({ main } = dbs);
-  acme = await makeWorkspace(dbs, { id: "w-acme", name: "Acme", slug: "acme" }, [
-    { id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", firstName: "Aisha", surname: "Khan" },
-    { id: "u-ben", name: "Ben Ode", email: "ben@example.com", firstName: "Ben", surname: "Ode" },
-  ]);
-  await makeWorkspace(dbs, { id: "w-bolt", name: "Bolt", slug: "bolt" });
-  openBolt = () => dbs.workspaces.open("w-bolt");
+cleanAcmeEachTest({
+  staff: [AISHA, { id: "u-ben", name: "Ben Ode", email: "ben@example.com", firstName: "Ben", surname: "Ode" }],
+  bolt: {},
 });
 
 beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
-  await acme.update(settings).set({ name: "Acme", senderName: null, poweredByOnEmails: true });
   by = testSender(acme);
 });
 
@@ -218,7 +204,7 @@ describe("Send again", () => {
     await send(by, await reply(id));
     const failed = await replyId(id);
     const refused = { kind: "reply", refused: "nothing" };
-    expect(await recordAgain(await openBolt(), { reply: failed })).toEqual(refused);
+    expect(await recordAgain(bolt, { reply: failed })).toEqual(refused);
     expect(await recordAgain(acme, { reply: "not-an-id" })).toEqual(refused);
     await deleteTicket(acme, { staffId: "u-aisha", role: "owner" }, id);
     expect(await recordAgain(acme, { reply: failed })).toEqual(refused);
@@ -396,7 +382,7 @@ describe("the limit of 100 a day (#143)", () => {
     expect((await getTicket(acme, other))!.status).toBe("pending");
     expect(await usedToday(noon)).toBe(100);
     // Each workspace has its own 100.
-    expect(await usedToday(noon, await openBolt())).toBe(0);
+    expect(await usedToday(noon, bolt)).toBe(0);
   });
 
   it("starts again at midnight UTC", async () => {

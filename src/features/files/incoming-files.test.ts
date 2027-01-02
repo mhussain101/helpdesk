@@ -2,40 +2,26 @@
 // file store in a folder.
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { MainDb, RegionDbs } from "@/db/client";
+import { beforeEach, describe, expect, it } from "vitest";
 import { customer, heldFile, heldMessage, message, ticket } from "@/db/workspace-schema";
-import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { deleteExpiredHeldMessages, deleteHeldMessage, liftSuspension, openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { receiveEmail } from "@/features/receiving/receiving";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { getTicket } from "@/features/tickets/tickets";
 import type { IncomingFile } from "@/lib/mailer";
 import { readRawEmail } from "@/lib/raw-email";
+import { acme, cleanAcmeEachTest, main, PRIYA, regionDbs, workspaces } from "@/test/acme";
 import { testChatNowMail } from "@/test/chatnow-emails";
-import { testDatabases } from "@/test/databases";
 import { bytes, CONTENT, testFiles } from "@/test/files";
-import { makeWorkspace } from "@/test/workspaces";
 import { filesLine, leftOutLine } from "./file-rules";
 import { fileLink, type FileDeps } from "./files";
 import { sortIncoming } from "./incoming-files";
 
-/** Asked only about a forwarding test (#203), of which there are none here. */
-let regionDbs: RegionDbs;
-
 const files = testFiles("w-acme");
 const priya = { staffId: "u-priya", role: "owner" };
-let main: MainDb;
-let workspaces: WorkspaceDirectory;
-let acme: WorkspaceDb;
 
-beforeAll(async () => {
-  ({ main, regionDbs, workspaces } = await testDatabases());
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com", ticketEmails: true }]);
-});
+cleanAcmeEachTest({ staff: [{ ...PRIYA, ticketEmails: true }] });
 beforeEach(async () => {
-  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
   await files.store.remove(files.workspace.region, stored());
 });
 

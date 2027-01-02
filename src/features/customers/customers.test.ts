@@ -1,10 +1,9 @@
 // Customers (#82, baseline §1d, §1j) against real Postgres: PGlite in memory for the main database and for each
 // workspace's own database, as the app makes them (ADR-0002). No mocks.
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { customer } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
-import { testDatabases } from "@/test/databases";
-import { makeWorkspace } from "@/test/workspaces";
+import { acme, bolt, cleanAcmeEachTest } from "@/test/acme";
 import { testFiles } from "@/test/files";
 import { addCustomer, customerList, customerName, customerSince, customersHref, getCustomer, customerForm, customerTime, PAGE_SIZE, saveCustomer, suspendCustomer } from "./customers";
 import { liftSuspension } from "@/features/held-messages/held-messages";
@@ -12,14 +11,7 @@ import { suspensionLifted } from "./suspension-lifted";
 
 const files = testFiles("w-acme");
 
-let acme: WorkspaceDb;
-let bolt: WorkspaceDb;
-
-beforeEach(async () => {
-  const dbs = await testDatabases();
-  acme = await makeWorkspace(dbs, { id: "w-acme", name: "Acme", slug: "acme" });
-  bolt = await makeWorkspace(dbs, { id: "w-bolt", name: "Bolt", slug: "bolt" });
-});
+cleanAcmeEachTest({ staff: [], bolt: {} });
 
 const blank = { email: "", name: "Priya Shah", country: "GB", number: "" };
 

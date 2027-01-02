@@ -1,10 +1,8 @@
 // Email goes from the workspace's own data region (#188, baseline §1l, ADR-0008), against real Postgres: one UK and one EU
 // workspace, a mail service that records what it is given, and MAIL_SERVICE as each environment sets it.
-import { sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
+import type { RegionDb } from "@/db/client";
 import { outgoingEmail, user } from "@/db/workspace-schema";
-import type { WorkspaceDirectory } from "@/db/workspaces";
 import { receiveEmail } from "@/features/receiving/receiving";
 import { sendSubdomainChanged } from "@/features/settings/change-subdomain";
 import { emailSettings } from "@/features/settings/email-settings";
@@ -12,32 +10,22 @@ import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
 import { confirmRequest, sendLateConfirmEmails, sendRequest } from "@/features/web-form/requests";
 import { findPublicWorkspace, openStaffWorkspace, type PublicWorkspace } from "@/features/workspaces/workspaces";
+import { cleanAcmeEachTest, main, regionDbs, workspaces } from "@/test/acme";
 import { testSender, type TestSender } from "@/test/customer-emails";
 import { testChatNowMail } from "@/test/chatnow-emails";
-import { testDatabases } from "@/test/databases";
-import { makeWorkspace, moveTo } from "@/test/workspaces";
+import { moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { recordAgain, send } from "./customer-email";
 
-/** Asked only about a forwarding test (#203), of which there are none here. */
-let regionDbs: RegionDbs;
-
 const files = testFiles("w-acme");
 
-let main: MainDb;
 let regionDb: RegionDb;
-let workspaces: WorkspaceDirectory;
 let mail: TestSender;
 
+const priyaAt = (slug: string) => [{ id: `u-${slug}`, name: "Priya Shah", firstName: "Priya", surname: "Shah", email: `priya@${slug}.example`, ticketEmails: true }];
+cleanAcmeEachTest({ region: "uk", staff: priyaAt("acme"), bolt: { staff: priyaAt("bolt") } });
 beforeAll(async () => {
-  const dbs = await testDatabases({ regions: ["eu", "uk"] });
-  ({ main, regionDbs, workspaces } = dbs);
-  regionDb = await dbs.regionDbs("eu");
-  await regionDbs("uk"); // Opened here, as one first opened in a test is closed after it.
-  for (const [slug, name, dataRegion] of [["acme", "Acme", "uk"], ["bolt", "Bolt", "eu"]]) {
-    const staff = { id: `u-${slug}`, name: "Priya Shah", firstName: "Priya", surname: "Shah", email: `priya@${slug}.example`, ticketEmails: true };
-    await makeWorkspace({ main, workspaces }, { id: `w-${slug}`, name, slug, dataRegion }, [staff]);
-  }
+  regionDb = await regionDbs("eu");
 });
 
 beforeEach(async () => {
@@ -46,13 +34,9 @@ beforeEach(async () => {
   const { db } = await open("acme");
   mail = testSender(db);
 });
-afterEach(async () => {
+afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
-  for (const slug of ["acme", "bolt"]) {
-    const { db } = await open(slug);
-    await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
-  }
 });
 
 const open = async (slug: string): Promise<PublicWorkspace> => (await findPublicWorkspace({ main, workspaces }, slug))!;

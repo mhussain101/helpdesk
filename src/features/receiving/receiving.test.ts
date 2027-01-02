@@ -2,10 +2,8 @@
 // what it is given.
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { MainDb, RegionDbs } from "@/db/client";
 import { customer, heldMessage, message, outgoingEmail, settings, ticket, ticketEvent } from "@/db/workspace-schema";
 import * as list from "@/db/workspace-list";
-import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { deleteExpiredHeldMessages, deleteHeldMessage, heldList, openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { search } from "@/features/search/search";
 import {
@@ -21,37 +19,25 @@ import {
 } from "@/features/tickets/tickets";
 import { send } from "@/features/customer-email/customer-email";
 import type { IncomingEmail } from "@/lib/mailer";
+import { acme, bolt, cleanAcmeEachTest, main, regionDbs, workspaces } from "@/test/acme";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
-import { testDatabases } from "@/test/databases";
-import { makeWorkspace, moveTo } from "@/test/workspaces";
+import { moveTo } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { receiveEmail } from "./receiving";
 
-/** Asked only about a forwarding test (#203), of which there are none here. */
-let regionDbs: RegionDbs;
-
 const files = testFiles("w-acme");
 
-let main: MainDb;
-let workspaces: WorkspaceDirectory;
-let acme: WorkspaceDb;
-let bolt: WorkspaceDb;
 let by: TestSender;
 
 const start = new Date("2026-12-24T09:00:00Z");
 
+cleanAcmeEachTest({ bolt: { staff: [{ id: "u-bo", name: "Bo Lt", email: "bo@example.com" }] } });
+// An unfinished sign-up, whose subdomain receives nothing.
 beforeAll(async () => {
-  ({ main, regionDbs, workspaces } = await testDatabases());
-  // An unfinished sign-up, whose subdomain receives nothing.
   await list.hold(main, { id: "w-new", subdomain: "newco", region: "eu" });
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
-  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-bo", name: "Bo Lt", email: "bo@example.com" }]);
 });
 
 beforeEach(async () => {
-  for (const db of [acme, bolt]) {
-    await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
-  }
   by = testSender(acme);
 });
 
@@ -787,11 +773,7 @@ describe("a held email's 14 days", () => {
 
 it("the receipt of an email has the sender name and the switch saved in Settings (#153)", async () => {
   await acme.update(settings).set({ senderName: "Acme Customer Care", poweredByOnEmails: false });
-  try {
-    await receive();
-  } finally {
-    await acme.update(settings).set({ senderName: null, poweredByOnEmails: true });
-  }
+  await receive();
   expect(by.mails).toMatchObject([{ from: "Acme Customer Care <acme@mail.chatnow.help>" }]);
   expect(by.mails[0].text).toMatch(/\n\nAcme Customer Care$/);
 });

@@ -2,46 +2,33 @@
 // own database, with a mail service and a DNS whose answers a test can change (src/test/domains.ts), and the test mail service of
 // ChatNow email (#460).
 import { sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MainDb, RegionDbs } from "@/db/client";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { RegionDbs } from "@/db/client";
 import { claimedDomain } from "@/db/schema";
-import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { handleCall } from "@/features/receiving/handle-call";
 import type { Mail } from "@/lib/mailer";
+import { acme as acmeDb, bolt as boltDb, cleanAcmeEachTest, main, PRIYA, regionDbs, workspaces } from "@/test/acme";
 import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
-import { testDatabases } from "@/test/databases";
 import { recordsFor, testDomains } from "@/test/domains";
 import { testFileStore } from "@/test/files";
-import { makeWorkspace } from "@/test/workspaces";
 import { addOwnDomain, checkOwnDomain, checkOwnDomains, ownDomain, removeOwnDomain } from "./own-domain";
 
 const DAY = 24 * 60 * 60_000;
 const noon = new Date("2026-12-26T12:00:00Z");
 const after = (ms: number) => new Date(noon.getTime() + ms);
 
-let main: MainDb;
-let regionDbs: RegionDbs;
-let workspaces: WorkspaceDirectory;
-let acmeDb: WorkspaceDb;
-let boltDb: WorkspaceDb;
 let domains: ReturnType<typeof testDomains>;
 let chatNow: TestChatNowMail["chatNow"];
 let failNext: TestChatNowMail["failNext"];
 let mails: Mail[];
 
-beforeAll(async () => {
-  ({ main, regionDbs, workspaces } = await testDatabases({ regions: ["eu", "uk"] }));
-  await Promise.all([regionDbs("eu"), regionDbs("uk")]);
-  acmeDb = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme", dataRegion: "uk" }, [
-    { id: "u-priya", name: "Priya Shah", email: "priya@example.com" },
-    { id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", role: "agent" },
-  ]);
-  boltDb = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt", dataRegion: "eu" }, [{ id: "u-ben", name: "Ben", email: "ben@example.com" }]);
+cleanAcmeEachTest({
+  region: "uk",
+  staff: [PRIYA, { id: "u-aisha", name: "Aisha Khan", email: "aisha@example.com", role: "agent" }],
+  bolt: { staff: [{ id: "u-ben", name: "Ben", email: "ben@example.com" }] },
 });
 
 beforeEach(async () => {
-  for (const db of [acmeDb, boltDb]) await db.execute(sql`truncate own_domain, unproven_domain, email_count`);
-  for (const region of ["eu", "uk"]) await (await regionDbs(region)).delete(claimedDomain);
   domains = testDomains();
   ({ chatNow, failNext, mails } = testChatNowMail(regionDbs));
 });

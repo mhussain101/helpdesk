@@ -6,9 +6,9 @@ import { customer, customerLogin, customerResendPressByIp, customerSignUpEmails 
 import type { WorkspaceDb } from "@/db/workspaces";
 import { STAND_IN_PASS } from "@/features/web-form/bot-check";
 import { fixedLeakedPasswords } from "@/lib/leaked-passwords";
+import { ACME, acme as acmeDb, cleanAcmeEachTest, dbs } from "@/test/acme";
 import { testBrowser } from "@/test/browser";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
-import { testDatabases, type TestDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { createCustomerAuth } from "./auth";
 import { emailSignUpLink, openSignUpLink, sendAgain, signedInCustomer, signUp, waitingSignUp } from "./customer-logins";
@@ -33,23 +33,18 @@ const sent = sentThen({ state: "wait", ms: MINUTE });
 const sentTheLast = sentThen(limit);
 const gone = { outcome: "gone" };
 
-let dbs: TestDatabases;
+cleanAcmeEachTest({ staff: [] });
+
 let acme: TestSender;
 
-beforeEach(async () => {
+beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
-  dbs = await testDatabases();
-  acme = await business("acme");
+  acme = testSender(acmeDb, { workspace: { id: ACME.id, slug: ACME.slug, region: "uk" } });
 });
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
-
-async function business(slug: string): Promise<TestSender> {
-  const workspace = { id: `w-${slug}`, slug, region: "uk" };
-  return testSender(await makeWorkspace(dbs, { id: workspace.id, name: slug, slug }), { workspace });
-}
 
 const tokenIn = ({ text }: { text: string }) => new URL(text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
 const tokens = (by = acme) => by.mails.map(tokenIn);
@@ -88,7 +83,7 @@ describe("the button", () => {
     at(MINUTE);
     expect(await nextSignUpEmail(acme.db, TOM)).toEqual(ready);
     expect(await press(waiting)).toEqual(sent);
-    expect(acme.mails.map(({ to, subject }) => [to, subject])).toEqual(Array(2).fill([TOM, "Confirm your email address for acme Support"]));
+    expect(acme.mails.map(({ to, subject }) => [to, subject])).toEqual(Array(2).fill([TOM, "Confirm your email address for Acme Support"]));
     expect(await nextSignUpEmail(acme.db, TOM)).toEqual({ state: "wait", ms: MINUTE });
   });
 
@@ -282,7 +277,7 @@ describe("5 presses an hour from one IP address", () => {
   });
 
   it("are counted for each business by itself, and not for an address that isn't known", async () => {
-    const beta = await business("beta");
+    const beta = testSender(await makeWorkspace(dbs, { id: "w-beta", name: "Beta", slug: "beta" }), { workspace: { id: "w-beta", slug: "beta", region: "uk" } });
     const [here, there] = [await waitingBrowsers(6), await waitingBrowsers(1, beta)];
     for (const waiting of here.slice(0, 5)) await press(waiting);
     expect(await press(here[5])).toEqual(tooMany);

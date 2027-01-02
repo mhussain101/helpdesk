@@ -3,9 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MainDb } from "@/db/client";
 import { customer, ticket, ticketFile } from "@/db/workspace-schema";
-import type { WorkspaceDb } from "@/db/workspaces";
 import { send } from "@/features/customer-email/customer-email";
 import { createCustomerAuth } from "@/features/customer-logins/auth";
 import { emailSignUpLink, openSignUpLink, signedInCustomer, signUp, type SignedInCustomer } from "@/features/customer-logins/customer-logins";
@@ -18,11 +16,10 @@ import { addMessage, changeCustomer, changeTicket, createTicket, deleteTicket, g
 import { STAND_IN_PASS } from "@/features/web-form/bot-check";
 import { fixedLeakedPasswords } from "@/lib/leaked-passwords";
 import { readLocalFile } from "@/lib/local-file-store";
+import { acme, bolt, cleanAcmeEachTest, main, PRIYA } from "@/test/acme";
 import { testBrowser } from "@/test/browser";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
-import { testDatabases, type TestDatabases } from "@/test/databases";
 import { bytes, CONTENT, testFiles, upload } from "@/test/files";
-import { makeWorkspace } from "@/test/workspaces";
 import * as portal from "./requests";
 import { openFile, openRequest, type PortalCustomer } from "./requests";
 import { nothingIn, requestsFoundLine, requestsHref, requestsView, type RequestsAsked } from "./requests-view";
@@ -33,9 +30,6 @@ const MINUTE = 60_000;
 const priya = { staffId: "u-priya", role: "owner", staff: [{ id: "u-priya", name: "Priya Shah" }] };
 const files = testFiles("w-acme");
 
-let dbs: TestDatabases;
-let main: MainDb;
-let acme: WorkspaceDb;
 let by: TestSender;
 let tom: PortalCustomer;
 
@@ -45,13 +39,10 @@ function later(): Date {
   return new Date();
 }
 
+cleanAcmeEachTest({ staff: [{ ...PRIYA, firstName: "Priya", surname: "Shah" }], bolt: { staff: [PRIYA] } });
+
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
-  dbs = await testDatabases();
-  ({ main } = dbs);
-  acme = await makeWorkspace(dbs, { id: "w-acme", name: "Acme", slug: "acme" }, [
-    { id: "u-priya", name: "Priya Shah", email: "priya@example.com", firstName: "Priya", surname: "Shah" },
-  ]);
   by = testSender(acme);
   tom = await signedInAs("Tom", "Baker");
 });
@@ -647,7 +638,6 @@ describe("the wall", () => {
   });
 
   it("stands between two businesses where one person is a customer", async () => {
-    const bolt = await makeWorkspace(dbs, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
     const there = await signedInAs("Tom", "Baker", testSender(bolt, { workspace: { ...by.workspace, id: "w-bolt", slug: "bolt" } }));
     const atAcme = await typedIn("At Acme", { attach });
     await typedIn("At Bolt", { db: bolt });

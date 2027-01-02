@@ -1,24 +1,18 @@
 // What a suspended customer sends (#186, EML-04, baseline §1l "Suspending") against real Postgres: PGlite in memory, with
 // a mail service that records what it is given.
-import { eq, sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
+import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { customer, heldMessage, message, outgoingEmail, ticket } from "@/db/workspace-schema";
-import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { saveCustomer, suspendCustomer } from "@/features/customers/customers";
 import { receiveEmail } from "@/features/receiving/receiving";
 import { changeTicket, getTicket } from "@/features/tickets/tickets";
 import { asksForPhone, confirmRequest, sendLateConfirmEmails, sendRequest, type RequestDeps, type Submission } from "@/features/web-form/requests";
 import { send } from "@/features/customer-email/customer-email";
 import type { IncomingEmail, Mail } from "@/lib/mailer";
+import { acme, cleanAcmeEachTest, main, regionDb, regionDbs, workspaces } from "@/test/acme";
 import { testSender, type TestSender } from "@/test/customer-emails";
-import { testDatabases } from "@/test/databases";
-import { makeWorkspace } from "@/test/workspaces";
 import { testFiles } from "@/test/files";
 import { deleteExpiredHeldMessages, heldList, liftSuspension, openHeldMessage, ticketFromHeldMessage } from "./held-messages";
-
-/** Asked only about a forwarding test (#203), of which there are none here. */
-let regionDbs: RegionDbs;
 
 const files = testFiles("w-acme");
 
@@ -29,27 +23,13 @@ const after = (ms: number) => new Date(start.getTime() + ms);
 const priya = { staffId: "u-priya", role: "owner" };
 const staff = [{ id: "u-priya", name: "Priya Shah" }];
 
-let regionDb: RegionDb;
-let main: MainDb;
-let workspaces: WorkspaceDirectory;
-let acme: WorkspaceDb;
-let bolt: WorkspaceDb;
 let by: TestSender;
 let deps: RequestDeps;
 
-beforeAll(async () => {
-  const dbs = await testDatabases();
-  ({ main, regionDbs, workspaces } = dbs);
-  regionDb = await dbs.regionDbs("eu");
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
-  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" });
-});
+cleanAcmeEachTest({ bolt: {} });
 
 beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  for (const db of [acme, bolt]) {
-    await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
-  }
   by = testSender(acme);
   deps = {
     regionDb,

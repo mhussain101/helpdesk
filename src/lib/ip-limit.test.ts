@@ -6,6 +6,7 @@ import { reminderPressByIp } from "@/db/main-schema";
 import { signInFailureByIp } from "@/db/schema";
 import { customerSignInFailureByIp } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
+import { ACME } from "@/test/acme";
 import { testDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { ipLimit } from "./ip-limit";
@@ -107,7 +108,7 @@ describe("in a workspace's own database", () => {
 
   it("counts, answers and forgets as in the others, and each workspace by itself", async () => {
     const dbs = await testDatabases();
-    const acme = await makeWorkspace(dbs, { id: "w-acme", name: "Acme", slug: "acme" });
+    const acme = await makeWorkspace(dbs, ACME);
     const beta = await makeWorkspace(dbs, { id: "w-beta", name: "Beta", slug: "beta" });
     const answers = [];
     for (let i = 0; i < 3; i++) answers.push(await perWorkspace.count(acme, HOME, after(i)));

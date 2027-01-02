@@ -1,20 +1,16 @@
 // The 1 GB of files a workspace can store (#201, TKT-04) against real Postgres (PGlite, in memory) and a file store in a folder.
 // The big files are only rows, as it is their recorded sizes that count.
 import { randomUUID } from "node:crypto";
-import { sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
+import { describe, expect, it } from "vitest";
 import { heldMessage, message, ticket, ticketFile } from "@/db/workspace-schema";
-import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { deleteHeldMessage, openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { receiveEmail } from "@/features/receiving/receiving";
 import { addMessage, createTicket, deleteTicket, eraseDeletedTickets, getTicket, workspaceStaff } from "@/features/tickets/tickets";
 import { confirmRequest, sendRequest, sendUploadedRequest, type RequestDeps } from "@/features/web-form/requests";
 import type { IncomingEmail } from "@/lib/mailer";
-import { testDatabases } from "@/test/databases";
+import { acme, bolt, cleanAcmeEachTest, main, PRIYA, regionDb, regionDbs, workspaces } from "@/test/acme";
 import { bytes, CONTENT, post, realHeic, testFiles, upload } from "@/test/files";
 import { testSender } from "@/test/customer-emails";
-import { makeWorkspace } from "@/test/workspaces";
 import { leftOutLine, storageShown } from "./file-rules";
 import type { Chosen } from "./files";
 import { startStaffUpload } from "./storage";
@@ -29,27 +25,8 @@ const FULL = "Your helpdesk's 1 GB of file storage is full, so files can't be at
 const files = testFiles("w-acme");
 const boltFiles = testFiles("w-bolt", { store: files.store });
 const priya = { staffId: "u-priya", role: "owner" };
-let regionDbs: RegionDbs;
-let main: MainDb;
-let regionDb: RegionDb;
-let workspaces: WorkspaceDirectory;
-let acme: WorkspaceDb;
-let bolt: WorkspaceDb;
 
-beforeAll(async () => {
-  const dbs = await testDatabases();
-  ({ main, regionDbs, workspaces } = dbs);
-  regionDb = await dbs.regionDbs("eu");
-  const owner = { id: "u-priya", name: "Priya Shah", email: "priya@example.com" };
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [owner]);
-  bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [owner]);
-});
-beforeEach(async () => {
-  for (const db of [acme, bolt]) {
-    await db.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
-  }
-});
-
+cleanAcmeEachTest({ bolt: { staff: [PRIYA] } });
 async function makeTicket(db = acme): Promise<string> {
   const values = { email: "tom@example.com", name: "Tom Baker", subject: "Broken lid", message: "The lid is broken.", priority: "normal", assignee: "" } as const;
   const made = await createTicket(db, { ...priya, staff: await workspaceStaff(db) }, values);

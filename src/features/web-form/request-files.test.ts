@@ -2,21 +2,17 @@
 // store in a folder.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { MainDb, RegionDb } from "@/db/client";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { heldFile, heldMessage, ticket } from "@/db/workspace-schema";
-import type { WorkspaceDb } from "@/db/workspaces";
 import { suspendCustomer } from "@/features/customers/customers";
 import { deleteExpiredHeldMessages, deleteHeldMessage, liftSuspension, openHeldMessage, ticketFromHeldMessage } from "@/features/held-messages/held-messages";
 import { sendTicketNews } from "@/features/staff-mail/staff-mail";
 import { getTicket } from "@/features/tickets/tickets";
 import type { Mail } from "@/lib/mailer";
+import { acme, cleanAcmeEachTest, main, PRIYA, regionDb } from "@/test/acme";
 import { testChatNowMail } from "@/test/chatnow-emails";
-import { testDatabases } from "@/test/databases";
 import { bytes, CONTENT, post, realHeic, testFiles } from "@/test/files";
 import { testSender, type TestSender } from "@/test/customer-emails";
-import { makeWorkspace } from "@/test/workspaces";
 import type { BotCheckResult } from "./bot-check";
 import { confirmRequest, sendRequest, sendUploadedRequest, type RequestDeps, type RequestErrors, type Submission } from "./requests";
 
@@ -28,25 +24,16 @@ const after = (ms: number) => new Date(start.getTime() + ms);
 
 const files = testFiles("w-acme");
 const priya = { staffId: "u-priya", role: "owner" };
-let main: MainDb;
-let regionDb: RegionDb;
-let acme: WorkspaceDb;
 let by: TestSender;
 let botCheck: BotCheckResult;
 let checked: number;
 let deps: RequestDeps;
 
-beforeAll(async () => {
-  const dbs = await testDatabases();
-  ({ main } = dbs);
-  regionDb = await dbs.regionDbs("eu");
-  acme = await makeWorkspace(dbs, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com", ticketEmails: true }]);
-});
+cleanAcmeEachTest({ staff: [{ ...PRIYA, ticketEmails: true }] });
 
 beforeEach(async () => {
   vi.restoreAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => {});
-  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
   await files.store.remove(files.workspace.region, stored());
   by = testSender(acme, { store: files.store });
   botCheck = "passed";

@@ -4,9 +4,10 @@ import { describe, expect, it } from "vitest";
 import { customer, message } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { changeCustomer, changeTicket, customerTickets, getTicket, inboxList, knownCustomer, otherTickets, type ChosenCustomer } from "./tickets";
-import { acme, addNameless, bolt, create, rows, staff, newWorkspacesEachTest } from "@/test/tickets";
+import { acme, bolt, cleanAcmeEachTest, staff } from "@/test/acme";
+import { addNameless, AISHA_BEN_AND_BOLT, create, rows } from "@/test/tickets";
 
-newWorkspacesEachTest();
+cleanAcmeEachTest(AISHA_BEN_AND_BOLT);
 
 describe("changing a ticket's customer (#88)", () => {
   /** Moves a ticket to another customer as Aisha. */

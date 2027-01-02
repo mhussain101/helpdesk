@@ -1,31 +1,21 @@
 // Placing (#307, EML-04, baseline §1k) against real Postgres: PGlite in memory. What each way in reads, checks and holds is
 // tested with it (receiving, web-form, held-messages); here, what becomes of a message once it is let in.
 import { randomUUID } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
 import { customer, heldMessage, outgoingEmail, ticket } from "@/db/workspace-schema";
-import type { WorkspaceDb } from "@/db/workspaces";
 import { suspendCustomer } from "@/features/customers/customers";
 import { storeHeldFiles, storingFiles, type NewFile } from "@/features/files/incoming-files";
-import { testDatabases } from "@/test/databases";
+import { acme, cleanAcmeEachTest } from "@/test/acme";
 import { bytes, CONTENT, testFiles } from "@/test/files";
-import { makeWorkspace } from "@/test/workspaces";
 import { place, type EmailMessage, type Message, type MessageFiles } from "./place";
 import { deleteTicket, getTicket } from "./tickets";
 
 const files = testFiles("w-acme");
 const priya = { staffId: "u-priya", role: "owner" };
 const now = new Date("2026-12-29T09:00:00Z");
-let acme: WorkspaceDb;
 
-beforeAll(async () => {
-  const { main, workspaces } = await testDatabases();
-  acme = await makeWorkspace({ main, workspaces }, { id: "w-acme", name: "Acme", slug: "acme" }, [{ id: "u-priya", name: "Priya Shah", email: "priya@example.com" }]);
-});
-beforeEach(async () => {
-  await acme.execute(sql`truncate ticket_file, ticket_cc, customer, ticket, ticket_counter, message, ticket_event, outgoing_email, held_file, held_message cascade`);
-});
-
+cleanAcmeEachTest();
 const text = { name: "Tom Baker", subject: "Broken lid", body: "The lid is broken." };
 const request: Message = { by: "web_form", email: "tom@example.com", ...text };
 let sent = 0;
