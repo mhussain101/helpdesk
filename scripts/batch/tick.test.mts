@@ -570,6 +570,58 @@ describe("a ticket's own labels", () => {
   });
 });
 
+describe("the label `blocked`", () => {
+  const waitsFor = (...numbers: number[]): Partial<Issue> => ({ body: `## Blocked by\n\n${numbers.map((n) => `- #${n}`).join("\n")}\n`, blockers: numbers.length });
+
+  it("is on a ticket while anything that blocks it is to be built, and gone in the run that merges the last one", async () => {
+    const w = setUp();
+    w.openBatch();
+    w.issues.set(110, ["ready-for-agent"]).set(111, ["ready-for-agent"]).set(112, ["admin", "ready-for-agent"]).set(113, ["ready-for-human"]);
+    w.about.set(112, waitsFor(110, 111)).set(113, waitsFor(90));
+    w.mergeNow(w.ticket(110));
+    await w.tick();
+    expect(w.issues.get(112)).toEqual(["admin", "ready-for-agent", "blocked"]);
+    // 90 is closed.
+    expect(w.issues.get(113)).toEqual(["ready-for-human"]);
+    w.ticket(111);
+    await w.tick();
+    expect(w.issues.get(112)).toEqual(["admin", "ready-for-agent"]);
+  });
+
+  it("is never put on an issue that a stranger opened, nor taken off one", async () => {
+    const w = setUp();
+    w.openBatch();
+    w.issues.set(110, ["ready-for-agent"]).set(111, []).set(112, ["needs-triage", "blocked"]);
+    w.about.set(111, { ...waitsFor(110), ours: false }).set(112, { ours: false });
+    await w.tick();
+    expect(w.issues.get(111)).toEqual([]);
+    expect(w.issues.get(112)).toEqual(["needs-triage", "blocked"]);
+  });
+
+  it("comes back on the tickets that wait for one that is taken out of the batch", async () => {
+    const w = setUp();
+    const batch = w.openBatch();
+    w.issues.set(110, ["ready-for-agent"]).set(111, ["ready-for-agent", "blocked"]);
+    w.about.set(111, waitsFor(110));
+    const out = w.ticket(110);
+    await w.tick();
+    expect(w.issues.get(111)).toEqual(["ready-for-agent"]);
+    w.mergeNow(w.add({ head: "batch-revert/2026-12-29", base: batch.head, automatic: true, body: `<!-- takes out PR ${out.number} -->` }));
+    await w.tick();
+    expect(w.issues.get(111)).toEqual(["ready-for-agent", "blocked"]);
+  });
+
+  it("goes when the ticket is merged itself, and is never on a spec, which nobody builds", async () => {
+    const w = setUp();
+    w.openBatch();
+    w.issues.set(110, ["ready-for-agent"]).set(111, ["ready-for-agent", "blocked"]).set(112, []);
+    w.about.set(111, waitsFor(110)).set(112, { ...waitsFor(110), title: "Spec: the portal" });
+    w.mergeNow(w.ticket(111));
+    await w.tick();
+    expect(Object.fromEntries(w.issues)).toEqual({ 110: ["ready-for-agent"], 111: ["merged-into-batch"], 112: [] });
+  });
+});
+
 describe("closing", () => {
   it("happens at 18:00 with a ticket in it: ready, labelled, suite started, and who misses it", async () => {
     const w = setUp({ now: "2026-12-29T17:00:00Z" });

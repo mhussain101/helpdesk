@@ -7,7 +7,7 @@ import { type Next, nextTicket } from "../claude-hooks/ticket-rules.mts";
 import type { Git } from "./git.mts";
 import type { GitHub, Pull, Run } from "./github.mts";
 import { findIssueNews } from "./issue-news.mts";
-import { faultsOf, MERGED, missingFrom } from "./issues.mts";
+import { BLOCKED, faultsOf, MERGED, missingFrom, waitingIn } from "./issues.mts";
 import {
   batchClosed, batchMerged, batchReady, batchStuck, called, ciFailed, ciStillFails, fixWaits, hasConflict, pullMerged, pullOpened, pullReady, suiteFailed,
   ticketTakenOut,
@@ -411,15 +411,19 @@ async function fillIn({ github, log }: Context, batch: Pull, { tickets, takenOut
 
 /**
  * Marks the issues of the batch's tickets as merged into it, and takes the mark off any other, such as a ticket taken out,
- * or one that its batch's merge into main has closed.
+ * or one that its batch's merge into main has closed. Marks those that wait for another ticket too, by what is merged as of this run.
  */
 async function labelIssues({ github, log }: Context, { tickets }: InBatch): Promise<void> {
   const merged = new Set(tickets.flatMap((t) => ticketsOf(t.merged)));
   const [open, closed] = await Promise.all([github.openIssues(), github.closedIssues(MERGED)]);
+  const blocked = new Set(waitingIn(open, ({ number }) => merged.has(number)));
   for (const issue of [...open, ...closed]) {
-    const { number, labels } = issue;
-    const add = (merged.has(number) ? [MERGED] : []).filter((label) => !labels.includes(label));
-    const remove = (merged.has(number) ? WAITING : [MERGED]).filter((label) => labels.includes(label));
+    const { number, labels, ours } = issue;
+    // A stranger's issue never gets this one, whatever its text names.
+    const wanted = [...(merged.has(number) ? [MERGED] : []), ...(ours && blocked.has(number) ? [BLOCKED] : [])];
+    const unwanted = [...(merged.has(number) ? WAITING : [MERGED]), ...(ours && !blocked.has(number) ? [BLOCKED] : [])];
+    const add = wanted.filter((label) => !labels.includes(label));
+    const remove = unwanted.filter((label) => labels.includes(label));
     try {
       // What this does starts no "Issue check", so a comment that is then no longer true goes here. A new one is never made here: a stranger
       // may have opened the issue. The comment first: once the labels are right, no later run would look at it.
