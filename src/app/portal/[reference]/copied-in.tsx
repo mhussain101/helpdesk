@@ -42,7 +42,7 @@ export function CopiedIn({ reference, copiedIn, senderName }: { reference: numbe
   );
 }
 
-/** Escape or Cancel shuts it, and so does an address that is added. */
+/** Escape or Cancel shuts it, except while it saves, and so does an address that is added. */
 function AddSomeone({ reference, senderName, onDone }: { reference: number; senderName: string; onDone: () => void }) {
   const field = useRef<HTMLInputElement>(null);
   async function add(prev: AddSomeoneState, data: FormData): Promise<AddSomeoneState> {
@@ -61,7 +61,7 @@ function AddSomeone({ reference, senderName, onDone }: { reference: number; send
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         event.preventDefault();
-        onDone();
+        if (!pending) onDone();
       }}
       className="mt-4 flex w-full max-w-115 flex-col gap-2.5"
     >
@@ -83,7 +83,7 @@ function AddSomeone({ reference, senderName, onDone }: { reference: number; send
         <Button type="submit" look="primary" size="field" busy={pending} busyLabel="Adding">
           Add
         </Button>
-        <Button look="text" onClick={onDone}>
+        <Button look="text" unavailable={pending} onClick={onDone}>
           Cancel
         </Button>
       </div>
