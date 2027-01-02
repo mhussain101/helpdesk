@@ -106,6 +106,21 @@ export const writeLoginConfirm = (by: Sender, email: ToSend, { link }: { link: s
     ],
   }));
 
+/**
+ * The email that tells the owner of an address that someone signed up with it, though it has a login (#489). link: the page where they sign in.
+ * passwordLink: the page that sends a link to choose a new password. Neither signs anyone in.
+ */
+export const writeLoginExists = (by: Sender, email: ToSend, { link, passwordLink }: { link: string; passwordLink: string }): Written =>
+  writeLoginEmail(by, email, (business) => ({
+    subject: `You already have a login for ${business}`,
+    parts: [
+      `Someone, probably you, tried to sign up with this email address. It already has a login for ${business}, so nothing has changed.`,
+      { button: "Sign in", link },
+      { text: "Forgotten your password? Choose a new one.", linked: "Choose a new one", link: passwordLink },
+      "If this wasn't you, you can ignore this email.",
+    ],
+  }));
+
 /** The email with which a customer chooses a new password (#483). link: the page where they do. */
 export const writeLoginReset = (by: Sender, email: ToSend, { link }: { link: string }): Written =>
   writeLoginEmail(by, email, (business) => ({
