@@ -22,6 +22,8 @@ export type Pull = {
   automatic: boolean;
 };
 export type Run = { id: number; result: Result; attempt: number };
+/** `at`: when it ended. */
+export type EndedRun = { id: number; failed: boolean; url: string; at: Date };
 /** `parent` and `blockers` are GitHub's own links. `blockers` counts the closed ones too. */
 export type Issue = {
   number: number; title: string; body: string; url: string; labels: string[]; parent: number | null; blockers: number;
@@ -65,6 +67,8 @@ export interface GitHub {
   assign(number: number, login: string): Promise<void>;
   /** The "checks" check on this commit. */
   checks(sha: string): Promise<Result>;
+  /** The check of "Decisions logged" on this commit (.github/workflows/pr-changed.yml). */
+  decisionsCheck(sha: string): Promise<Result>;
   /** The "review verdict" status on this commit. */
   verdict(sha: string): Promise<Result>;
   setVerdict(sha: string, passed: boolean, description: string, url: string): Promise<void>;
@@ -76,6 +80,7 @@ export interface GitHub {
   /** Comments, and gives the comment's id. */
   comment(number: number, body: string): Promise<number>;
   editComment(id: number, body: string): Promise<void>;
+  deleteComment(id: number): Promise<void>;
   /** Squash-merges if `sha` is still the newest commit. Says why not, or null when it merged. */
   merge(pull: Pull): Promise<string | null>;
   edit(number: number, change: { body?: string; base?: string; state?: "closed" }): Promise<void>;
@@ -96,6 +101,8 @@ export interface GitHub {
   dispatch(workflow: string, inputs?: Record<string, string>, ref?: string): Promise<void>;
   /** Whether a run of this workflow is waiting or going whose name ends with `name`, or that is on the commit `sha`. */
   isRunning(workflow: string, name: string, sha?: string): Promise<boolean>;
+  /** The runs of this workflow that passed or failed, among its last 100, newest first. Never a fork's. */
+  endedRuns(workflow: string): Promise<EndedRun[]>;
   fileAt(path: string, ref: string): Promise<string>;
 }
 
@@ -104,6 +111,8 @@ type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- Gi
 const BOT = "github-actions[bot]";
 /** GitHub Actions' own app: a check of the same name from anywhere else doesn't count. */
 const ACTIONS_APP = 15368;
+/** How a run ends that went wrong. .github/workflows/batch.yml has the same list. */
+export const FAILED = ["failure", "timed_out", "startup_failure"];
 /** A second run of these takes the place of the first, so asking for one twice does no harm. */
 const SAFE_TO_START_TWICE = ["ci.yml", "claude-code-review.yml"];
 
@@ -201,6 +210,13 @@ export function connect(options: { repo: string; token: string; api?: string; fe
     return `git/refs/heads/${branch}`;
   };
 
+  /** A check's runs on a commit, newest first. */
+  const checkRuns = async (sha: string, name: string) =>
+    (await all(`commits/${sha}/check-runs?check_name=${encodeURIComponent(name)}&filter=all`, "check_runs"))
+      .filter((run) => run.app?.id === ACTIONS_APP)
+      .sort((a, b) => b.id - a.id);
+  const toResult = (run: Json | undefined): Result => (run ? resultOf(run.status, run.conclusion) : "none");
+
   const toIssue = (raw: Json): Issue => ({
     number: raw.number, title: raw.title, body: raw.body ?? "", url: raw.html_url, labels: raw.labels.map((label: Json) => label.name),
     parent: Number(raw.parent_issue_url?.split("/").at(-1)) || null,
@@ -257,12 +273,9 @@ export function connect(options: { repo: string; token: string; api?: string; fe
         .map((raw) => raw.body ?? ""),
     createIssue: async (issue) => (await call("POST", "issues", issue)).number,
     assign: async (number, login) => void (await call("POST", `issues/${number}/assignees`, { assignees: [login] })),
-    async checks(sha) {
-      const runs = (await all(`commits/${sha}/check-runs?check_name=checks&filter=all`, "check_runs"))
-        .filter((run) => run.app?.id === ACTIONS_APP)
-        .sort((a, b) => b.id - a.id);
-      return runs[0] ? resultOf(runs[0].status, runs[0].conclusion) : "none";
-    },
+    checks: async (sha) => toResult((await checkRuns(sha, "checks"))[0]),
+    // Skipped when the PR closes, or is pointed at main because its batch merged: that says nothing about its decisions.
+    decisionsCheck: async (sha) => toResult((await checkRuns(sha, "decisions logged")).find((run) => run.conclusion !== "skipped")),
     async verdict(sha) {
       // Newest first.
       const status = (await all(`commits/${sha}/statuses`)).find((s) => s.context === "review verdict" && s.creator?.login === BOT);
@@ -307,6 +320,11 @@ export function connect(options: { repo: string; token: string; api?: string; fe
       (await all(`issues/${number}/comments`)).filter((c) => c.user?.login === BOT).map((c) => ({ id: c.id, body: c.body ?? "" })),
     comment: async (number, body) => (await call("POST", `issues/${number}/comments`, { body })).id,
     editComment: async (id, body) => void (await call("PATCH", `issues/comments/${id}`, { body }, true)),
+    async deleteComment(id) {
+      const response = await send("DELETE", `repos/${repo}/issues/comments/${id}`, undefined, true);
+      // 404: it is gone already.
+      if (!response.ok && response.status !== 404) throw new Error(`GitHub answered ${response.status} to deleting comment ${id}: ${(await response.text()).slice(0, 500)}`);
+    },
     async merge({ number, sha, title }) {
       // The test sheet finds a case's PR by the "(#31)" its commit's title ends with (scripts/test-scripts/git.mts).
       const change = { merge_method: "squash", sha, commit_title: `${title} (#${number})` };
@@ -369,6 +387,11 @@ export function connect(options: { repo: string; token: string; api?: string; fe
       ((await call("GET", `actions/workflows/${workflow}/runs?per_page=100`)).workflow_runs as Json[]).some(
         (run) => !["completed", "action_required"].includes(run.status) && (run.display_title.endsWith(name) || run.head_sha === sha),
       ),
+    endedRuns: async (workflow) =>
+      ((await call("GET", `actions/workflows/${workflow}/runs?status=completed&per_page=100`)).workflow_runs as Json[])
+        // Any other, such as one that was skipped or cancelled, says nothing about whether it works.
+        .filter((run) => run.head_repository?.full_name === repo && ["success", ...FAILED].includes(run.conclusion))
+        .map((run) => ({ id: run.id, failed: run.conclusion !== "success", url: run.html_url, at: new Date(run.updated_at) })),
     async fileAt(path, ref) {
       const response = await send("GET", `repos/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`);
       if (response.status === 404) return "";

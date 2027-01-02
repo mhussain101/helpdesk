@@ -8,6 +8,7 @@ import {
   addCustomer, anotherOwner, colours, customersList, darkColours, expectBusy, expectCountryShown, expectFieldMessage, expectFieldRefused, expectFits, expectNoLightBox, expectNoMessage,
   expectOneFocusOutline, expectPageSays, expectWhiteCard, freshIp, holdBack, linkFor, linkIn, otherBrowser, sampleSubject, shown, signIn, signOutFromInbox, signUp, site, tabTo, verify,
 } from "./helpers";
+import { inbox, rows, sampleRowStart } from "./inbox-list";
 
 // The business's page: area 12 of the test pack, docs/test-scripts/area-12-….md. Its form is area 13's, further down.
 const contactUs = (page: Page) => page.getByRole("link", { name: "Contact us" });
@@ -232,8 +233,6 @@ async function confirmLink(email: string, subject = parcel.Subject) {
   return linkIn((await found())!);
 }
 
-const inboxList = (page: Page) => page.getByRole("region", { name: "Inbox", exact: true });
-
 test("the web form asks for what the business needs, and opens for staff too, but not where there is no helpdesk", { tag: ["@TC-1301", "@TC-1302", "@TC-1303", "@TC-1304"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   const { subdomain, visitor } = await businessAndVisitor(page, browser);
   // Tall enough for the whole form.
@@ -408,7 +407,7 @@ test("what is typed on the web form stays in its own tab until the request is se
   await expectSent();
   expect((await emailsTo(tom)).map((m) => m.subject)).toEqual(["Confirm your request to Smoke Test Co Support"]);
   await page.reload();
-  await expect(inboxList(page).getByRole("listitem")).toHaveText([new RegExp(`^${sampleSubject}`)]);
+  await expect(rows(page)).toHaveText([sampleRowStart]);
 
   // The form is empty again, whichever way back.
   await visitor.goBack();
@@ -505,11 +504,11 @@ test("the emailed link makes one ticket with a receipt, in any browser, and a wr
 
   // The inbox has each request once. The ticket is new and nobody's, in the customer's words.
   await page.reload();
-  await expect(inboxList(page).getByRole("listitem")).toHaveText([/^<b>Lid<\/b> & "box"/, /^Where is my parcel/, new RegExp(`^${sampleSubject}`)]);
-  await inboxList(page).getByRole("link", { name: /^<b>Lid/ }).click();
+  await expect(rows(page)).toHaveText([/^<b>Lid<\/b> & "box"/, /^Where is my parcel/, sampleRowStart]);
+  await inbox(page).getByRole("link", { name: /^<b>Lid/ }).click();
   const lid = page.getByRole("region", { name: code.Subject });
   await expect(lid.getByText(code.Message, { exact: true })).toBeVisible();
-  await inboxList(page).getByRole("link", { name: /^Where is my parcel/ }).click();
+  await inbox(page).getByRole("link", { name: /^Where is my parcel/ }).click();
   const ticket = page.getByRole("region", { name: "Where is my parcel" });
   const today = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", day: "numeric", month: "short" }).format();
   await expect(ticket.getByText(`#2 · created ${today} from the web form`, { exact: true })).toBeVisible();
@@ -683,7 +682,7 @@ test("a customer who confirms a request is asked once for a phone number, which 
 
   // Staff see it beside the ticket and on the customer's page.
   await page.reload();
-  await inboxList(page).getByRole("link", { name: /^Where is my parcel/ }).click();
+  await inbox(page).getByRole("link", { name: /^Where is my parcel/ }).click();
   await expect(page.getByText("+44 20 7946 0000")).toBeVisible();
   await page.getByRole("link", { name: "Open customer" }).click();
   await expect(title(page)).toHaveText("Tom Baker");
@@ -1074,7 +1073,7 @@ test("a customer adds files to a web form request, which reach the store only on
   await customer.goto(await linkFor(tom));
   await expect(customer.getByText(`Your reference is #2. We'll reply by email to ${tom}.`)).toBeVisible();
   await page.reload();
-  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /^Broken lid/ }).click();
+  await inbox(page).getByRole("link", { name: /^Broken lid/ }).click();
   const first = page.getByRole("region", { name: "Broken lid" }).getByRole("list", { name: "Conversation" }).locator(":scope > li").first();
   for (const name of ["lid.png", "extra-5.png"]) await expect(first.getByRole("img", { name })).toBeVisible();
   await context.close();

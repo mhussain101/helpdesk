@@ -22,7 +22,8 @@ import { testDatabases, type TestDatabases } from "@/test/databases";
 import { CONTENT, testFiles, upload } from "@/test/files";
 import { makeWorkspace } from "@/test/workspaces";
 import * as portal from "./requests";
-import { myRequests, openRequest, type PortalCustomer } from "./requests";
+import { openRequest, type PortalCustomer } from "./requests";
+import { nothingIn, requestsFoundLine, requestsHref, requestsView, type RequestsAsked } from "./requests-view";
 
 const start = new Date("2027-01-04T09:00:00Z");
 const MINUTE = 60_000;
@@ -116,7 +117,11 @@ async function copyIn(on: Made, email: string) {
 }
 const idOf = async (email: string) => (await acme.select().from(customer).where(eq(customer.email, email)))[0].id;
 
-const subjects = async (reader = tom) => (await myRequests(reader)).requests.map(({ subject }) => subject);
+/** My requests, as the page shows them at an address that asks for this. */
+const myRequests = (reader: PortalCustomer, asked: RequestsAsked = {}) => portal.myRequests(reader, requestsView(asked));
+const subjects = async (reader = tom, asked: RequestsAsked = {}) => (await myRequests(reader, asked)).requests.map(({ subject }) => subject);
+/** The subjects of the requests that Tom finds with this search, in order. */
+const found = (q: string, status?: string) => subjects(tom, { q, status });
 const only = async () => (await myRequests(tom)).requests[0];
 const page = async (of: Made, reader = tom) => (await openRequest(reader, String(of.number)))!;
 
@@ -176,10 +181,10 @@ describe("My requests", () => {
     const first = await myRequests(tom);
     expect(first.requests.map(({ subject }) => subject)).toEqual(Array.from({ length: 20 }, (_, i) => `Request ${41 - i}`));
     expect(first.showMore).toBe(40);
-    const second = await myRequests(tom, String(first.showMore));
+    const second = await myRequests(tom, { show: String(first.showMore) });
     expect(second.requests).toHaveLength(40);
     expect(second.requests.slice(0, 20)).toEqual(first.requests);
-    const third = await myRequests(tom, String(second.showMore));
+    const third = await myRequests(tom, { show: String(second.showMore) });
     expect(third.requests).toHaveLength(41);
     expect(third.showMore).toBeNull();
   });
@@ -188,8 +193,128 @@ describe("My requests", () => {
     for (let n = 1; n <= 20; n++) await typedIn(`Request ${n}`);
     expect((await myRequests(tom)).showMore).toBeNull();
     await typedIn("One more");
-    for (const asked of ["", "0", "-20", "abc", "1e9", "99999999999999999999", "7"]) expect((await myRequests(tom, asked)).requests, asked).toHaveLength(20);
+    for (const asked of ["", "0", "-20", "abc", "1e9", "99999999999999999999", "7"]) expect((await myRequests(tom, { show: asked })).requests, asked).toHaveLength(20);
   });
+});
+
+describe("searching My requests", () => {
+  it("finds every word, in any order, by its start, in the subject and the public messages together", async () => {
+    const lid = await byWebForm("Cracked kettle lid");
+    await reply(lid, "Could you send a photograph?");
+    await copyIn(lid, "sam@example.com");
+    await byEmail("Re: lid", { from: "sam@example.com", name: "Sam Lee", body: "The saucer broke too.", answers: lid });
+    await typedIn("Kettle too loud");
+    for (const q of ["kett lid", "LID  cracked", "photogr", "saucer", "photo kettle", "(lid)"]) expect(await found(q), q).toEqual(["Cracked kettle lid"]);
+    for (const q of ["kettel", "ettle", "lid loud", "!?"]) expect(await found(q), q).toEqual([]);
+    expect(await found("  ")).toHaveLength(2);
+  });
+
+  it("puts the request with that reference first, above ones updated later that only mention it", async () => {
+    const lid = await typedIn("Lid");
+    later();
+    await typedIn(`Invoice ${lid.number}`);
+    later();
+    await typedIn(`Order ${lid.number}`);
+    for (const q of [`${lid.number}`, `#${lid.number}`]) expect(await found(q), q).toEqual(["Lid", `Order ${lid.number}`, `Invoice ${lid.number}`]);
+    for (const q of ["4040", "99999999999999999999"]) expect(await found(q), q).toEqual([]);
+  });
+
+  it("finds nothing by a word that is only in an internal note", async () => {
+    const lid = await typedIn("Lid");
+    await add(lid, { kind: "note", body: "Suspected fraudster" });
+    expect(await found("fraudster")).toEqual([]);
+    expect(await found("lid fraudster")).toEqual([]);
+    expect(await found("lid")).toEqual(["Lid"]);
+  });
+
+  it("finds nothing by a word in another customer's request, a deleted one or one they are copied in on", async () => {
+    await typedIn("Hers umbrella", { email: "ana@example.com", name: "Ana Diaz" });
+    const copied = await typedIn("Copied umbrella", { email: "sam@example.com", name: "Sam Lee" });
+    await copyIn(copied, "tom@example.com");
+    await byEmail("Re: umbrella", { body: "My umbrella too", answers: copied });
+    await deleteTicket(acme, priya, (await typedIn("Deleted umbrella")).id);
+    expect(await found("umbrella")).toEqual([]);
+    await typedIn("His umbrella");
+    expect(await found("umbrella")).toEqual(["His umbrella"]);
+  });
+
+  it("has the last updated first, by what the customer can see, 20 at a time", async () => {
+    const first = await typedIn("Kettle 1");
+    for (let n = 2; n <= 21; n++) {
+      later();
+      await typedIn(`Kettle ${n}`);
+    }
+    await typedIn("Cups");
+    later();
+    await add(first, { kind: "note", body: "Ask the warehouse" });
+    const some = await myRequests(tom, { q: "kettle" });
+    expect(some.requests.map(({ subject }) => subject)).toEqual(Array.from({ length: 20 }, (_, i) => `Kettle ${21 - i}`));
+    expect(some.showMore).toBe(40);
+    const all = await myRequests(tom, { q: "kettle", show: "40" });
+    expect(all.requests).toHaveLength(21);
+    expect(all.showMore).toBeNull();
+  });
+});
+
+describe("choosing a status", () => {
+  beforeEach(async () => {
+    for (const status of ["new", "open", "on_hold", "pending", "solved"]) {
+      const made = await typedIn(`Kettle ${status}`);
+      if (status !== "new") await change(made, "status", status);
+      later();
+    }
+    // Nothing in the app closes a ticket yet.
+    await acme.update(ticket).set({ status: "closed" }).where(eq(ticket.id, (await typedIn("Cups closed")).id));
+  });
+
+  it.each([
+    ["open", ["Kettle on_hold", "Kettle open", "Kettle new"]],
+    ["awaiting-reply", ["Kettle pending"]],
+    ["solved", ["Cups closed", "Kettle solved"]],
+  ])("shows those the customer reads as %s", async (status, shown) => {
+    expect(await subjects(tom, { status })).toEqual(shown);
+  });
+
+  it("narrows a search too, one by its reference as well", async () => {
+    expect(await found("kettle", "solved")).toEqual(["Kettle solved"]);
+    expect(await found("cups", "open")).toEqual([]);
+    const { number } = (await myRequests(tom, { q: "pending" })).requests[0];
+    expect(await found(`#${number}`, "awaiting-reply")).toEqual(["Kettle pending"]);
+    expect(await found(`#${number}`, "solved")).toEqual([]);
+  });
+
+  it.each([undefined, "", "all", "pending", "toString"])("shows every status for %j", async (status) => {
+    expect(await subjects(tom, { status })).toHaveLength(6);
+  });
+});
+
+describe("the page's address", () => {
+  it("keeps the search, the status and how many show, and leaves out what is as usual", () => {
+    expect(requestsHref(requestsView({}))).toBe("/portal");
+    const href = requestsHref(requestsView({ q: "  kett   lid ", status: "awaiting-reply", show: "40" }));
+    expect(href).toBe("/portal?q=kett+lid&status=awaiting-reply&show=40");
+    expect(requestsHref(requestsView(Object.fromEntries(new URL(href, "https://acme.test").searchParams)))).toBe(href);
+  });
+});
+
+it.each<[RequestsAsked, string]>([
+  [{}, "You haven't sent a request yet."],
+  [{ status: "open" }, "No open requests."],
+  [{ status: "awaiting-reply" }, "No requests awaiting your reply."],
+  [{ status: "solved" }, "No solved requests."],
+  [{ q: " kettel " }, 'No requests match "kettel".'],
+  [{ q: "kettel", status: "solved" }, 'No requests match "kettel".'],
+])("explains an empty list: %j", (asked, line) => {
+  expect(nothingIn(requestsView(asked))).toBe(line);
+});
+
+it("tells a screen reader how many a search found", () => {
+  expect([requestsFoundLine(0, false), requestsFoundLine(1, false), requestsFoundLine(2, false), requestsFoundLine(20, true)]).toEqual([
+    "No requests found",
+    "1 request found",
+    "2 requests found",
+    "More than 20 requests found",
+  ]);
 });
 
 describe("the status a customer sees", () => {
@@ -364,9 +489,14 @@ describe("the wall", () => {
    * Every function of the portal, asked as Tom about the request with this reference: what it gives when the request is his, and the
    * one answer it gives when it isn't. A function that isn't here fails the first test below.
    */
-  const portalFunctions: Record<keyof typeof portal, { ask: (reference: string) => Promise<unknown>; his: unknown; refused: unknown }> = {
+  const portalFunctions: Record<keyof typeof portal | "myRequests, searching", { ask: (reference: string) => Promise<unknown>; his: unknown; refused: unknown }> = {
     myRequests: {
-      ask: async (reference) => (await myRequests(tom, "1000")).requests.filter(({ number }) => String(number) === reference),
+      ask: async (reference) => (await myRequests(tom, { show: "1000" })).requests.filter(({ number }) => String(number) === reference),
+      his: [expect.objectContaining({ subject: "His" })],
+      refused: [],
+    },
+    "myRequests, searching": {
+      ask: async (reference) => (await myRequests(tom, { q: `#${reference}`, show: "1000" })).requests,
       his: [expect.objectContaining({ subject: "His" })],
       refused: [],
     },
@@ -397,7 +527,7 @@ describe("the wall", () => {
   ];
 
   it("has every function of the portal in its table", () => {
-    expect(Object.keys(portalFunctions).sort()).toEqual(Object.keys(portal).sort());
+    expect(Object.keys(portalFunctions)).toEqual(expect.arrayContaining(Object.keys(portal)));
   });
 
   describe.each(Object.entries(portalFunctions))("%s", (_, { ask, his, refused }) => {

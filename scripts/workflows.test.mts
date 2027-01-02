@@ -4,6 +4,8 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { FAILED } from "./batch/github.mts";
+import { TOLD_OTHERWISE, WATCHED } from "./batch/workflow-news.mts";
 
 const folder = path.join(import.meta.dirname, "../.github/workflows");
 const files = readdirSync(folder).filter((file) => /\.ya?ml$/.test(file));
@@ -19,7 +21,7 @@ describe("workflows on a public repository", () => {
   const byAnyone = files.filter((file) => /^ {2}(issues|issue_comment|pull_request_review|pull_request_review_comment|discussion\w*|fork|watch):/m.test(triggers(file)));
 
   it("finds the ones an issue or a comment starts", () => {
-    expect(byAnyone).toEqual(["claude.yml", "close-finished-parent-issues.yml", "link-issue-relationships.yml", "ticket-in-progress.yml"]);
+    expect(byAnyone).toEqual(["claude.yml", "close-finished-parent-issues.yml", "issue-check.yml", "link-issue-relationships.yml", "ticket-in-progress.yml"]);
   });
 
   it.each(byAnyone)("%s starts only for the owner, or for Claude's own account", (file) => {
@@ -30,6 +32,23 @@ describe("workflows on a public repository", () => {
 
   it("never gives Claude an issue a stranger wrote because the owner assigned it", () => {
     expect(condition(jobs("claude.yml")[0].job)).toContain("github.event_name == 'issues' && github.event.issue.user.login == github.repository_owner &&");
+  });
+
+  it("checks only an open issue that the owner or our own bots opened, and reads nothing of it but its number", () => {
+    const [{ job }, ...others] = jobs("issue-check.yml");
+    expect(others).toEqual([]);
+    const checks = (login: string, actor = "owner", state = "open") =>
+      new Function("github", "contains", "fromJSON", `return ${condition(job).replace(/^(>- )?\$\{\{ | \}\}$/g, "")}`)(
+        { actor, repository_owner: "owner", event: { issue: { state, user: { login } } } }, (list: string[], one: string) => list.includes(one), JSON.parse,
+      );
+    expect(["owner", "claude[bot]", "github-actions[bot]", "stranger", "claude"].map((login) => checks(login))).toEqual([true, true, true, false, false]);
+    expect(checks("owner", "claude[bot]")).toBe(true);
+    expect(checks("owner", "stranger")).toBe(false);
+    expect(checks("owner", "owner", "closed")).toBe(false);
+    expect([...code("issue-check.yml").matchAll(/github\.event\.[\w.]+/g)].map(([read]) => read).filter((read) => !/\.(number|state|user\.login)$/.test(read))).toEqual([]);
+    expect(triggers("issue-check.yml")).toMatch(/types: \[opened, edited, reopened, labeled, unlabeled\]/);
+    expect(code("issue-check.yml")).not.toContain("secrets.");
+    expect(job).toContain("persist-credentials: false");
   });
 
   it("gives the board's token only to the batch automation, and to the step that moves a card, for an open issue given to the owner", () => {
@@ -45,16 +64,68 @@ describe("workflows on a public repository", () => {
     expect(files.filter((file) => triggers(file).includes("pull_request_target"))).toEqual([]);
   });
 
-  it("tells the batch automation that a PR changed from a workflow that can do nothing else", () => {
-    const [{ job }, ...others] = jobs("pr-changed.yml");
+  it("tells the batch automation that a PR changed, or its description, from a workflow that can only read", () => {
+    const [changed, decisions, ...others] = jobs("pr-changed.yml");
     expect(others).toEqual([]);
     expect(code("pr-changed.yml")).toMatch(/^permissions: \{\}$/m);
-    expect(job).not.toMatch(/uses:|permissions:|secrets|\$\{\{/);
+    expect(code("pr-changed.yml")).not.toMatch(/secrets|github\.token|: write\b|write-all/);
+    expect(changed.job).not.toMatch(/uses:|permissions:|\$\{\{/);
+    expect(decisions.job).toMatch(/^ {4}permissions:\n {6}contents: read\n {4}\w/m);
+    expect(decisions.job).toContain("persist-credentials: false");
+    expect(triggers("pr-changed.yml")).toMatch(/types: \[opened, edited, synchronize, /);
     expect(triggers("batch.yml")).toMatch(/workflows: \[.*\bPR changed\b.*\]/);
   });
 
+  it("checks the decisions of ticket PRs only, and never puts a description in a command", () => {
+    const { job } = jobs("pr-changed.yml").find(({ name }) => name === "decisions")!;
+    // The name that github.mts looks for.
+    expect(job).toMatch(/^ {4}name: decisions logged$/m);
+    expect(job.match(/\$\{\{/g)).toHaveLength(1);
+    const runs = (base_ref: string, head_ref: string, action = "edited", login = "mhussain101") =>
+      new Function("github", "startsWith", `return ${condition(job).replace(/^(>- )?\$\{\{ | \}\}$/g, "")}`)(
+        { base_ref, head_ref, event: { action, pull_request: { user: { login } } } }, (text: string, start: string) => text.startsWith(start));
+    expect(runs("batch/2027-01-02", "ticket/542")).toBe(true);
+    expect(runs("batch/2027-01-02", "again/7-2027-01-02")).toBe(true);
+    expect(runs("main", "batch/2027-01-02")).toBe(false);
+    expect(runs("main", "ticket/542")).toBe(false);
+    // As "mends" in tick.mts: a person's PR from a branch named so waits for the check, so it has to run.
+    for (const head of ["batch-fix/2027-01-02", "batch-revert/2027-01-02"]) {
+      expect(runs("batch/2027-01-02", head, "edited", "github-actions[bot]")).toBe(false);
+      expect(runs("batch/2027-01-02", head)).toBe(true);
+    }
+    expect(runs("batch/2027-01-02", "ticket/542", "closed")).toBe(false);
+  });
+
   it("doesn't start the batch automation for a fork's PR", () => {
-    expect(condition(jobs("batch.yml")[0].job)).toBe("${{ !inputs.slack_test && (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository) }}");
+    expect(condition(jobs("batch.yml")[0].job)).toMatch(/^>- \$\{\{ !inputs\.slack_test && \(github\.event_name != 'workflow_run' \|\| \(github\.event\.workflow_run\.head_repository\.full_name == github\.repository && /);
+  });
+
+  it("starts the batch automation after a workflow that it only watches when that failed, and after the others each time", () => {
+    const bare = (text: string) => text.replace(/\s+/g, " ").replace(/^\s*(>- )?\$\{\{ | \}\}\s*$/g, "");
+    const group = code("batch.yml").match(/^concurrency:\n {2}group: ([\s\S]*?)\n {2}cancel-in-progress: false$/m)![1];
+    const starts = (name: string, conclusion: string, from = "o/r"): boolean => {
+      const [runs, runsIn] = [condition(jobs("batch.yml")[0].job), group].map((text) =>
+        new Function("github", "inputs", "contains", "fromJSON", `return ${bare(text)}`)(
+          { event_name: "workflow_run", repository: "o/r", run_id: "its own", event: {
+            workflow: { name },
+            // As GitHub names a run whose workflow has a "run-name": by that.
+            workflow_run: { name: `${name} of PR 7`, conclusion, head_repository: { full_name: from } },
+          } },
+          {}, (list: string[], one: string) => list.includes(one), JSON.parse,
+        ));
+      // One that does nothing would otherwise cancel one that waits: GitHub puts a run in its group before it reads the job's "if".
+      expect(runsIn).toBe(runs ? "batch" : "its own");
+      return runs;
+    };
+    expect(FAILED).toEqual(["failure", "timed_out", "startup_failure"]);
+    for (const name of Object.keys(WATCHED)) {
+      expect(["failure", "timed_out", "startup_failure", "success", "skipped", "cancelled"].map((conclusion) => starts(name, conclusion)), name).toEqual([true, true, true, false, false, false]);
+      expect(starts(name, "failure", "stranger/r")).toBe(false);
+    }
+    for (const name of ["CI", "PR changed", "Claude Code Review", "Batch fix", "Production smoke test"]) {
+      expect(["success", "failure", "cancelled"].map((conclusion) => starts(name, conclusion)), name).toEqual([true, true, true]);
+      expect(starts(name, "success", "stranger/r")).toBe(false);
+    }
   });
 
   it("gives Slack's webhook to no workflow that runs a PR's own code: only to the batch automation, which runs the batch's", () => {
@@ -79,6 +150,13 @@ describe("workflows on a public repository", () => {
       if (!action.startsWith("actions/")) expect(version, action).toMatch(/^[0-9a-f]{40}$/);
     }
   });
+});
+
+it("tells the owner when any workflow fails: a new one goes in one of the two lists", () => {
+  const names = Object.fromEntries(files.map((file) => [file, code(file).match(/^name: (.*)$/m)![1]]));
+  const watched = Object.entries(WATCHED).map(([name, { file }]) => [file, name]);
+  const otherwise = Object.entries(names).filter(([, name]) => TOLD_OTHERWISE.includes(name));
+  expect(Object.fromEntries([...watched, ...otherwise])).toEqual(names);
 });
 
 it("tells the owner when CI fails on main, as the new version then isn't released", () => {

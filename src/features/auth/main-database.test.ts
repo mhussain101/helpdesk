@@ -8,9 +8,11 @@ import * as mainSchema from "@/db/main-schema";
 import * as list from "@/db/workspace-list";
 import { unfinishedSignUp, verifiedStaffEmail } from "@/db/schema";
 import { databaseNameFor, type WorkspaceDirectory } from "@/db/workspaces";
+import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { changeSubdomain } from "@/features/settings/change-subdomain";
 import { createAuth } from "@/lib/auth";
 import type { Mail, Mailer } from "@/lib/mailer";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { signIn } from "./sign-in";
 import { signUpOwner } from "./sign-up";
@@ -23,6 +25,7 @@ let db: RegionDb;
 let main: MainDb;
 let workspaces: WorkspaceDirectory;
 let mails: Mail[];
+let chatNow: ChatNowMail;
 const mailer: Mailer = {
   async send(mail) {
     mails.push(mail);
@@ -34,6 +37,7 @@ beforeEach(async () => {
   mails = [];
   ({ main, regionDbs, workspaces } = await testDatabases({ regions: ["eu", "uk"] }));
   db = await regionDbs("uk");
+  chatNow = testChatNowMail(regionDbs, { through: mailer }).chatNow;
 });
 
 const email = "priya@example.com";
@@ -42,7 +46,7 @@ const input = { email, password, workspaceName: "Shah Lamps", workspaceAddress: 
 const IP = "203.0.113.7";
 
 async function signUp() {
-  const made = await signUpOwner({ regionDbs, main, mailer }, input);
+  const made = await signUpOwner({ regionDbs, main, chatNow }, input);
   if (!made.ok) throw new Error("sign-up failed");
   return { id: made.workspaceId, token: decodeURIComponent(mails.at(-1)!.text.match(/token=(\S+)/)![1]) };
 }
@@ -67,13 +71,13 @@ it("names nobody and holds no readable IP address after a sign-up, sign-in, chan
   const { id, token } = await signUp();
   await verifyLink({ regionDbs, main, workspaces }, { region: "uk", token });
   const own = await workspaces.open(id);
-  const auth = createAuth(own, { regionDb: db, main, workspaceId: id, region: "uk", mailer, nextjs: false });
+  const auth = createAuth(own, { regionDb: db, main, workspaceId: id, region: "uk", chatNow, nextjs: false });
   const headers = new Headers({ "x-forwarded-for": IP });
   expect(await signIn({ regionDbs, main, staffAuth: auth, subdomain: "acme", headers }, { email, password })).toMatchObject({ ok: true });
   const staff = { id, email, role: "owner", firstName: "Priya", surname: "Shah" };
   const workspace = { id, name: input.workspaceName, region: "uk", timezone: input.timezone };
-  expect(await changeSubdomain({ auth, region: "uk", regionDbs, main, mailer }, { staff, workspace, db: own }, { subdomain: "acme-help", password })).toMatchObject({ ok: true });
-  expect(await sendSubdomainReminder({ regionDbs, main, mailer, ip: IP }, { email })).toEqual({ ok: true });
+  expect(await changeSubdomain({ auth, region: "uk", main, chatNow }, { staff, workspace, db: own }, { subdomain: "acme-help", password })).toMatchObject({ ok: true });
+  expect(await sendSubdomainReminder({ regionDbs, main, chatNow, ip: IP }, { email })).toEqual({ ok: true });
   expect(mails.at(-1)).toMatchObject({ to: email, subject: "Your helpdesk's address" });
 
   const all = await everything();
@@ -87,7 +91,7 @@ it("names nobody and holds no readable IP address after a sign-up, sign-in, chan
 
 it("scrambles an IP address with the app's secret: the same one each time, another with another secret", async () => {
   const stored = async () => (await main.select({ ip: mainSchema.reminderPressByIp.ip }).from(mainSchema.reminderPressByIp)).map((row) => row.ip);
-  const press = () => sendSubdomainReminder({ regionDbs, main, mailer, ip: IP }, { email: "nobody@example.com" });
+  const press = () => sendSubdomainReminder({ regionDbs, main, chatNow, ip: IP }, { email: "nobody@example.com" });
   await press();
   await press();
   const [first, ...more] = await stored();

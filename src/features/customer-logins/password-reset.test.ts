@@ -69,8 +69,8 @@ async function asked(address = email) {
 }
 
 const reset = (token: string | null, { browser = testBrowser(), to = newPassword }: { browser?: TestBrowser; to?: string } = {}) =>
-  resetPassword({ auth: browser.at(auth), headers: browser.headers(), leakedPasswords }, { token: token ?? "", password: to });
-const signInWith = (secret: string, browser = testBrowser(), address = email) => signIn({ auth: browser.at(auth), headers: browser.headers() }, { email: address, password: secret });
+  resetPassword({ db: acme, auth: browser.at(auth), headers: browser.headers(), leakedPasswords }, { token: token ?? "", password: to });
+const signInWith = (secret: string, browser = testBrowser(), address = email) => signIn({ db: acme, auth: browser.at(auth), headers: browser.headers() }, { email: address, password: secret });
 const whoIsIn = (browser: TestBrowser) => signedInCustomer({ db: by.db, auth: browser.at(auth), headers: browser.headers() });
 
 it("takes a customer from a forgotten password to signed in with a new one", async () => {
@@ -79,7 +79,7 @@ it("takes a customer from a forgotten password to signed in with a new one", asy
   const { token } = await asked();
   expect(await reset(token, { browser })).toEqual({ ok: true });
   expect(await whoIsIn(browser)).toMatchObject({ name: "Tom Baker", email });
-  expect(await signInWith(password)).toEqual({ ok: false });
+  expect(await signInWith(password)).toEqual({ ok: false, error: "wrong" });
   expect(await signInWith(newPassword)).toEqual({ ok: true });
 });
 
@@ -294,7 +294,7 @@ describe("the new password", () => {
     await expect(reset(token)).rejects.toThrow();
 
     expect(await whoIsIn(laptop)).toMatchObject({ email });
-    expect(await signInWith(newPassword)).toEqual({ ok: false });
+    expect(await signInWith(newPassword)).toEqual({ ok: false, error: "wrong" });
     expect(await signInWith(password)).toEqual({ ok: true });
     expect(await resetLinkWorks({ auth }, token!)).toBe(true);
   });

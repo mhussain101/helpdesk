@@ -41,6 +41,8 @@ export type Gate = {
   /** The newest commit's "checks", and its review verdict. */
   ci: Result;
   review: Result;
+  /** Whether its description names the decisions it adds (wrongDecisions). */
+  decisions: Result;
   /** Comments by people that nobody resolved, or a person's "changes requested". */
   openComments: boolean;
   conflicts: boolean;
@@ -58,6 +60,9 @@ export function mayMerge(pr: Gate): { merge: true } | { merge: false; waitsFor: 
   if (pr.risk === "high" && !pr.revert) return wait("you to test it on its preview and merge it");
   if (pr.conflicts) return wait("its conflicts with the batch to be fixed");
   if (pr.ci !== "passed") return wait(pr.ci === "failed" ? "CI, which failed" : "CI");
+  if (pr.decisions === "failed") return wait('"Decisions logged" in its description to match the decisions it adds');
+  if (pr.decisions === "none") return wait('the check of "Decisions logged" in its description: edit the description to start it');
+  if (pr.decisions !== "passed") return wait('the check of "Decisions logged" in its description');
   if (pr.openComments && !pr.revert) return wait("open comments to be resolved");
   if (pr.review === "failed") return wait("the review's findings to be fixed");
   if (pr.review !== "passed") return wait("the review to say pass for the newest commit");
@@ -174,9 +179,12 @@ export function casesIn(body: string): Case[] {
 
 export type Decision = { number: string; ticket: string; chosen: string; insteadOf: string };
 
-/** The rows of docs/decisions.md in `now` that `before` doesn't have. */
+/** The decision log: a file for each ticket, and the one that held them all until 2 Jan 2027. */
+export const isDecisionLog = (path: string) => /^docs\/decisions(\/\d+)?\.md$/.test(path);
+
+/** The rows of the decision log in `now` that `before` doesn't have. Each is the text of one file of it, or of several. */
 export function newDecisions(now: string, before: string): Decision[] {
-  const rows = (text: string) => text.split("\n").filter((line) => /^\| *\d+ *\|/.test(line));
+  const rows = (text: string) => text.split("\n").filter((line) => /^\| *\d+(\.\d+)? *\|/.test(line));
   const old = new Set(rows(before));
   return rows(now).filter((row) => !old.has(row)).map((row) => {
     const [number, , ticket, chosen, insteadOf] = row.slice(1).split(/(?<!\\)\|/).map((cell) => cell.trim());
@@ -185,7 +193,7 @@ export function newDecisions(now: string, before: string): Decision[] {
 }
 
 /** What the batch PR and the comment that calls the owner say about the decisions. */
-export const CHANGE_A_DECISION = 'Reply "change 14 to …" for any you want different. Merging the batch accepts the rest.';
+export const CHANGE_A_DECISION = 'Reply "change 467.1 to …" for any you want different. Merging the batch accepts the rest.';
 export const decisionList = (decisions: Decision[]) =>
   decisions.map((d) => `- **${d.number}** (${d.ticket}): ${d.chosen}. Instead of: ${d.insteadOf}.`).join("\n");
 
@@ -224,6 +232,55 @@ export function pointsToLookAt(body: string): string[] {
     afterBlank = false;
   }
   return points.map(({ text }) => text).filter((text) => !NOTHING.test(text));
+}
+
+/** "Decisions logged", or "Decisions", as a heading or in bold, and what follows it on that line. */
+const DECISIONS = /^(?:#{1,6} +|\*\*)Decisions(?: logged)?(?: *$|(?::\*\*|\*\*:?|:)(.*)$)/i;
+/** As SECTION_ENDS, but for a decision in bold. */
+const DECISIONS_END = /^(?:#{1,6} |-{3,} *$|\*\*(?!\d)[^*]+\*\*:? *$|🤖|_Generated )/u;
+
+/**
+ * The numbers that "Decisions logged" in a PR's description names, or null without that section. Each list item, paragraph and line that
+ * starts with a number is about the numbers before its colon: none if it starts with "None". "#558", "TC-143-02" and "D103" aren't decisions. "467.1" is one number.
+ */
+function decisionsNamed(body: string): string[] | null {
+  const lines = body.replace(/\r\n/g, "\n").replace(/<!--[\s\S]*?(-->|$)/g, "").split("\n");
+  const heading = lines.findIndex((line) => DECISIONS.test(line));
+  if (heading < 0) return null;
+  const section = [lines[heading].match(DECISIONS)![1] ?? "", ...lines.slice(heading + 1)];
+  const end = section.findIndex((line, i) => i > 0 && DECISIONS_END.test(line));
+  const numbers = (text: string) => text.split(":")[0].replace(/#\d+(\.\d+)?|[a-z][\w.-]*/gi, " ").match(/\d+(\.\d+)?/g) ?? [];
+  return section.slice(0, end < 0 ? undefined : end).flatMap((line, i, all) => {
+    const text = line.trim().replace(/^[-*+] +(?:\[[ xX]\] +)?/, "");
+    const starts = text !== line.trim() || !all[i - 1]?.trim() || /^[*_`]*\d+[*_`]*[:.)]/.test(text);
+    if (!starts || /^[*_`]*none\b/i.test(text)) return [];
+    // "1. 189: A" is the first item of a list, and "189. A" is a decision.
+    const [, marker, rest] = text.match(/^(\d+)[.)] +(.*)$/) ?? [];
+    return marker && numbers(rest).length > 0 ? numbers(rest) : numbers(text);
+  });
+}
+
+/**
+ * What is wrong with "Decisions logged" in a ticket PR's description, or null: it names every row that the PR adds to
+ * the decision log, and no other. It may name a row that the PR changes. `now` and `before`: the log with the PR, and without it.
+ */
+export function wrongDecisions(body: string, now: string, before: string): string | null {
+  const numbers = (decisions: Decision[]) => decisions.map(({ number }) => number);
+  const touched = numbers(newDecisions(now, before));
+  const gone = numbers(newDecisions(before, now));
+  const added = touched.filter((number) => !gone.includes(number));
+  const section = decisionsNamed(body);
+  const named = new Set(section);
+  const missing = added.filter((number) => !named.has(number));
+  const others = [...named].filter((number) => !touched.includes(number));
+  if (missing.length === 0 && others.length === 0) return null;
+
+  const list = (some: string[]) => [some.slice(0, -1).join(", "), some.at(-1)].filter(Boolean).join(" and ");
+  const wrong = [
+    ...(missing.length > 0 ? [`${section ? "it" : 'there is no section "Decisions logged", so it'} doesn't name ${list(missing)}, which this PR adds`] : []),
+    ...(others.length > 0 ? [`it names ${list(others)}, which this PR doesn't add`] : []),
+  ];
+  return `The PR's description is wrong: ${wrong.join("; and ")}. Write a line for each row the PR adds, its number first and then a colon: "- 467.1: what was chosen". Numbers after the colon aren't read. With no rows, write "None". To check it again, edit the description.`;
 }
 
 /** What only a person can judge in a batch, high risk first: as many as are shown, and how many are left out. */

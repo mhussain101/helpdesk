@@ -42,7 +42,7 @@ async function makeCustomerLogin(browser: TestBrowser) {
 
 const asStaff = (browser: TestBrowser, password = staffPassword) =>
   staffSignIn({ ...dbs, staffAuth: browser.at(acme.auth), subdomain: "acme", headers: browser.headers() }, { email, password });
-const asCustomer = (browser: TestBrowser, password = customerPassword) => signIn({ auth: browser.at(customers), headers: browser.headers() }, { email, password });
+const asCustomer = (browser: TestBrowser, password = customerPassword) => signIn({ db: acme.db, auth: browser.at(customers), headers: browser.headers() }, { email, password });
 
 const staffIn = async (browser: TestBrowser) => (await browser.at(acme.auth).api.getSession({ headers: browser.headers() }))?.user.email ?? null;
 const customerIn = async (browser: TestBrowser) => (await signedInCustomer({ db: acme.db, auth: browser.at(customers), headers: browser.headers() }))?.email ?? null;
@@ -79,7 +79,7 @@ describe("one email with a staff login and a customer login", () => {
   it("has a password for each, and each sign-in refuses the other's", async () => {
     await makeCustomerLogin(testBrowser());
     const browser = testBrowser();
-    expect(await asCustomer(browser, staffPassword)).toEqual({ ok: false });
+    expect(await asCustomer(browser, staffPassword)).toEqual({ ok: false, error: "wrong" });
     expect(await asStaff(browser, customerPassword)).toEqual({ ok: false, error: "wrong" });
     expect(browser.cookieNames()).toEqual([]);
 
@@ -126,6 +126,28 @@ describe("one browser signed in as staff and as a customer", () => {
   });
 });
 
+describe("a lock on one login of an email with both", () => {
+  it("of the customer leaves the staff login as it was, and it still signs in", async () => {
+    await makeCustomerLogin(testBrowser());
+    const [before, mails] = [await staffRows(), staffMails.length];
+    for (let i = 0; i < 5; i++) await asCustomer(testBrowser(), "wrong-password-1");
+    expect(await asCustomer(testBrowser())).toMatchObject({ ok: false, error: "locked" });
+    expect(await staffRows()).toEqual(before);
+    expect(staffMails).toHaveLength(mails);
+    expect(await asStaff(testBrowser())).toEqual({ ok: true, verified: true });
+  });
+
+  it("of staff leaves the customer's login as it was, and it still signs in", async () => {
+    await makeCustomerLogin(testBrowser());
+    const [before, mails] = [await customerRows(), by.mails.length];
+    for (let i = 0; i < 5; i++) await asStaff(testBrowser(), "wrong-password-1");
+    expect(await asStaff(testBrowser())).toEqual({ ok: false, error: "locked" });
+    expect(await customerRows()).toEqual(before);
+    expect(by.mails).toHaveLength(mails);
+    expect(await asCustomer(testBrowser())).toEqual({ ok: true });
+  });
+});
+
 describe("a password reset for an email with both logins", () => {
   const changed = "changed-password-2";
   /** Asks for a link for each login, and returns the two tokens. */
@@ -135,7 +157,7 @@ describe("a password reset for an email with both logins", () => {
     return { customerToken: tokenIn(by.mails), staffToken: tokenIn(staffMails) };
   }
   const resetCustomer = (browser: TestBrowser, token: string) =>
-    resetPassword({ auth: browser.at(customers), headers: browser.headers(), leakedPasswords: fixedLeakedPasswords([]) }, { token, password: changed });
+    resetPassword({ db: acme.db, auth: browser.at(customers), headers: browser.headers(), leakedPasswords: fixedLeakedPasswords([]) }, { token, password: changed });
   const resetStaff = (browser: TestBrowser, token: string) =>
     resetStaffPassword({ auth: browser.at(acme.auth), db: acme.db, headers: browser.headers() }, { token, password: changed });
 
@@ -169,7 +191,7 @@ describe("a password reset for an email with both logins", () => {
 
     expect(await customerRows()).toEqual(before);
     expect([await staffIn(browser), await customerIn(browser)]).toEqual([email, email]);
-    expect(await asCustomer(testBrowser(), changed)).toEqual({ ok: false });
+    expect(await asCustomer(testBrowser(), changed)).toEqual({ ok: false, error: "wrong" });
     expect(await resetLinkWorks({ auth: customers }, customerToken)).toBe(true);
   });
 });

@@ -4,15 +4,19 @@
 //
 // What a customer reads is chosen here, column by column, and never taken from the staff's read of a ticket (getTicket): something
 // that staff get later doesn't show to customers unless it is added here too.
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { customer, message, ticket, ticketCc, user } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { senderNameOf } from "@/features/customer-email/sender";
 import type { SignedInCustomer } from "@/features/customer-logins/customer-logins";
 import { customerName } from "@/features/customers/customers";
+import { hasWord, numberIn } from "@/features/search/search";
+import { searchWords } from "@/features/search/search-text";
+import type { TicketStatus } from "@/features/tickets/labels";
 import { statusMovedAt } from "@/features/tickets/ticket-change";
 import { settingsOf } from "@/features/workspaces/workspaces";
 import { REQUEST_STATUS, type RequestStatus } from "./request-status";
+import { AT_A_TIME, type RequestsView } from "./requests-view";
 
 /** The signed-in customer, in the database of the workspace they are signed in at. */
 export type PortalCustomer = { db: WorkspaceDb; customer: Pick<SignedInCustomer, "id"> };
@@ -32,23 +36,45 @@ export type RequestRow = { number: number; subject: string; status: RequestStatu
 /** showMore: how many to ask for next, or null when these are all. */
 export type MyRequests = { requests: RequestRow[]; showMore: number | null };
 
-const AT_A_TIME = 20;
+const TICKET_STATUSES = Object.keys(REQUEST_STATUS) as TicketStatus[];
 
-/** Their requests, the last updated first. show: how many, as the page's address has it, in steps of 20. */
-export async function myRequests(reader: PortalCustomer, show = ""): Promise<MyRequests> {
-  const asked = /^\d{1,6}$/.test(show) ? Number(show) : 0;
-  const many = Math.max(1, Math.ceil(asked / AT_A_TIME)) * AT_A_TIME;
+/** The requests with this word in their subject or in a message the customer can see (#520). */
+const withWord = (db: WorkspaceDb, word: string) =>
+  or(
+    hasWord(ticket.subject, word),
+    inArray(
+      ticket.id,
+      db
+        .select({ id: message.ticketId })
+        .from(message)
+        .where(and(isPublic, hasWord(message.body, word))),
+    ),
+  );
+
+/**
+ * Their requests, the last updated first: all of them, or those with the status asked for, or that a search finds by the staff search's rules for
+ * words (tickets.md, "Search"). The one whose reference is searched for comes before the rest.
+ */
+export async function myRequests(reader: PortalCustomer, { q, status, show }: RequestsView): Promise<MyRequests> {
+  const { db } = reader;
+  const words = searchWords(q);
+  // Only symbols: nothing has them. Without this, "every word" would be true of every request.
+  if (q && !words.length) return { requests: [], showMore: null };
+  const number = numberIn(q);
+  const hasNumber = number === null ? undefined : eq(ticket.number, number);
+  const searched = words.length ? or(hasNumber, and(...words.map((word) => withWord(db, word)))) : undefined;
+  const shown = status ? inArray(ticket.status, TICKET_STATUSES.filter((one) => REQUEST_STATUS[one] === status)) : undefined;
   const newestMessage = sql`(select max(${message.createdAt}) from ${message} where ${message.ticketId} = ${ticket.id} and ${isPublic})`;
   const lastUpdate = sql`greatest(${newestMessage}, ${statusMovedAt(REQUEST_STATUS)})`.mapWith(ticket.updatedAt);
-  const found = await reader.db
+  const found = await db
     .select({ number: ticket.number, subject: ticket.subject, status: ticket.status, lastUpdate })
     .from(ticket)
-    .where(isTheirs(reader))
-    .orderBy(desc(lastUpdate), desc(ticket.number))
-    .limit(many + 1);
+    .where(and(isTheirs(reader), shown, searched))
+    .orderBy(...(hasNumber ? [desc(hasNumber)] : []), desc(lastUpdate), desc(ticket.number))
+    .limit(show + 1);
   return {
-    requests: found.slice(0, many).map((row) => ({ ...row, status: REQUEST_STATUS[row.status] })),
-    showMore: found.length > many ? many + AT_A_TIME : null,
+    requests: found.slice(0, show).map((row) => ({ ...row, status: REQUEST_STATUS[row.status] })),
+    showMore: found.length > show ? show + AT_A_TIME : null,
   };
 }
 

@@ -2,13 +2,13 @@
 // on, a merged batch's branch goes away, and nothing starts by itself on what the automation does.
 import { describe, expect, it } from "vitest";
 import type { Git } from "./git.mts";
-import type { GitHub, Issue, Pull, Run } from "./github.mts";
+import type { EndedRun, GitHub, Issue, Pull, Run } from "./github.mts";
 import { firstBody, type Result } from "./rules.mts";
 import type { ChangedFile } from "./risk.mts";
 import { fileRepeated, openFix, tick } from "./tick.mts";
 
 type State = Pull & {
-  files: ChangedFile[]; review: Result; talk: { id: number; body: string }[]; raised?: boolean; asked?: boolean; conflicts?: boolean | null; broken?: boolean; assignee?: string;
+  files: ChangedFile[]; review: Result; decisions: Result; talk: { id: number; body: string }[]; raised?: boolean; asked?: boolean; conflicts?: boolean | null; broken?: boolean; assignee?: string;
 };
 
 function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } = {}) {
@@ -32,11 +32,13 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
   /** Issues closed as done lately. */
   const done: Issue[] = [];
   const issueTalk = new Map<number, string[]>();
+  /** The runs of our other workflows that passed or failed, newest first, by the workflow's file. */
+  const ended = new Map<string, EndedRun[]>();
   /** What Slack took. */
   const slack: string[] = [];
   /** Issues the automation filed. */
   const filed: { title: string; body: string; labels: string[] }[] = [];
-  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true, issues: true, verdicts: true, previews: true, badIssue: 0, decisions: "", slack: null as { problem: string; answered: boolean } | null };
+  const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true, issues: true, deletes: true, verdicts: true, previews: true, runs: true, badIssue: 0, decisions: {} as Record<string, string>, slack: null as { problem: string; answered: boolean } | null };
   let count = 0;
 
   function add(pull: Partial<State> & { head: string; base: string }): State {
@@ -44,7 +46,7 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
     const made: State = {
       number, title: `PR ${number}`, body: "", url: `https://github.test/pull/${number}`, draft: false, open: true, mergedAt: null,
       mergeCommit: null, sha: `sha-${number}-1`, labels: [], automatic: false, createdAt: new Date("2026-12-28T00:00:00Z"), files: [{ path: "src/components/icon.tsx", patch: "+a" }],
-      review: "none", talk: [], ...pull,
+      review: "none", decisions: "none", talk: [], ...pull,
     };
     pulls.push(made);
     return made;
@@ -103,6 +105,7 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
     doneSince: async () => done,
     closedIssues: async (label) => [...closedIssues].filter(([, labels]) => labels.includes(label)).map(toIssue),
     checks: async (sha) => suites.get(sha)?.result ?? "none",
+    decisionsCheck: async (sha) => pulls.find((p) => p.sha === sha)?.decisions ?? "none",
     verdict: async (sha) => (verdicts.get(sha)?.passed ? "passed" : (pulls.find((p) => p.sha === sha)?.review ?? "none")),
     async setVerdict(sha, passed, says) {
       if (!world.verdicts) throw new Error("GitHub answered 403");
@@ -110,7 +113,11 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
     },
     postFindings: async () => {},
     openComments: async (number) => at(number).asked ?? false,
-    comments: async (number) => at(number)?.talk.map((c) => ({ ...c })) ?? (issueTalk.get(number) ?? []).map((body, id) => ({ id, body })),
+    comments: async (number) => at(number)?.talk.map((c) => ({ ...c })) ?? (issueTalk.get(number) ?? []).map((body, i) => ({ id: number * 1_000_000 + i, body })),
+    async deleteComment(id) {
+      if (!world.deletes) throw new Error("GitHub answered 502");
+      issueTalk.get(Math.floor(id / 1_000_000))!.splice(id % 1_000_000, 1);
+    },
     async comment(number, body) {
       at(number).talk.push({ id: ++count * 1000, body });
       return count * 1000;
@@ -149,7 +156,11 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
     failedLogs: async (id) => [...suites.values()].find((r) => r.id === id)!.logs ?? [],
     dispatch: async (workflow, inputs = {}, ref = "main") => void dispatched.push([workflow, ref, ...Object.values(inputs)].join(" ")),
     isRunning: async (workflow, name) => running.has(workflow) || running.has(`${workflow} ${name}`),
-    fileAt: async (_, ref) => (ref === "main" ? "" : world.decisions),
+    async endedRuns(workflow) {
+      if (!world.runs) throw new Error("GitHub answered 502");
+      return ended.get(workflow) ?? [];
+    },
+    fileAt: async (path, ref) => (ref === "main" ? "" : (world.decisions[path] ?? "")),
   };
   function push(branch: string, call: string): string | null {
     gitCalls.push(call);
@@ -173,12 +184,12 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
   const openBatch = (more: Partial<State> = {}) => add({ title: "Batch 2026-12-29", head: "batch/2026-12-29", base: "main", draft: true, body: firstBody, ...more });
   /** A ticket PR that is ready: CI and the review passed. */
   function ticket(issue: number, more: Partial<State> = {}): State {
-    const pull = add({ title: `Ticket (#${issue})`, body: `Issue: #${issue}`, head: `feat/${issue}`, base: "batch/2026-12-29", review: "passed", ...more });
+    const pull = add({ title: `Ticket (#${issue})`, body: `Issue: #${issue}`, head: `feat/${issue}`, base: "batch/2026-12-29", review: "passed", decisions: "passed", ...more });
     suite(pull.sha, "passed");
     return pull;
   }
   return {
-    world, github, pulls, issues, about, done, issueTalk, slack, closedIssues, filed, suite, suites, dispatched, gitCalls, previews, running, verdicts, openBatch, ticket, mergeNow, add,
+    world, github, pulls, issues, about, done, issueTalk, ended, slack, closedIssues, filed, suite, suites, dispatched, gitCalls, previews, running, verdicts, openBatch, ticket, mergeNow, add,
     tick: () => tick(context()),
     openFix: (batch: string) => openFix(context(), batch, "fix.patch", "It was the date."),
     fileRepeated: (batch: string, answer: unknown) => fileRepeated(context(), batch, typeof answer === "string" ? answer : JSON.stringify(answer)),
@@ -251,6 +262,21 @@ describe("a ticket PR", () => {
     expect(pull.open).toBe(false);
     expect(pull.talk).toHaveLength(1);
     expect(w.said(pull)).toContain("It merged by itself");
+  });
+
+  it("waits while its description doesn't match the decisions it logs, and merges once it does, without a new commit", async () => {
+    const w = setUp();
+    w.openBatch();
+    const pull = w.ticket(10, { decisions: "failed" });
+    await w.tick();
+    expect(pull.open).toBe(true);
+    expect(w.said(pull)).toContain('"Decisions logged"');
+    pull.decisions = "none";
+    await w.tick();
+    expect(w.said(pull)).toContain("edit the description to start it");
+    pull.decisions = "passed";
+    await w.tick();
+    expect(pull.open).toBe(false);
   });
 
   it("says so when GitHub refuses the merge", async () => {
@@ -463,6 +489,41 @@ describe("a ticket's own labels", () => {
     });
   });
 
+  it("take the comment about what it lacks with them, as nothing is left to build, and don't hold the batch up when that fails", async () => {
+    const w = setUp();
+    w.openBatch();
+    const lacks = "It has no Touches.\n\n<!-- batch: missing -->";
+    w.issues.set(110, ["ready-for-agent"]).set(111, ["ready-for-agent"]);
+    w.issueTalk.set(110, ["Something else", lacks]).set(111, [lacks]);
+    w.mergeNow(w.ticket(110));
+    await w.tick();
+    expect(w.issueTalk.get(110)).toEqual(["Something else"]);
+    w.world.deletes = false;
+    w.mergeNow(w.ticket(111));
+    await w.tick();
+    w.world.deletes = true;
+    await w.tick();
+    expect(w.issueTalk.get(111)).toEqual([]);
+    expect(w.issues.get(111)).toEqual(["merged-into-batch"]);
+  });
+
+  it("never bring a new comment about what an issue lacks, as a stranger may have opened it, and take an old one away when it is taken out", async () => {
+    const w = setUp();
+    const batch = w.openBatch();
+    const lacks = "It has 2 state labels.\n\n<!-- batch: missing -->";
+    w.issues.set(110, ["needs-info", "ready-for-agent"]).set(111, ["needs-info", "merged-into-batch"]).set(112, ["merged-into-batch"]);
+    w.issueTalk.set(111, [lacks]);
+    w.mergeNow(w.ticket(110));
+    for (const issue of [111, 112]) {
+      const out = w.ticket(issue);
+      w.mergeNow(out);
+      w.mergeNow(w.add({ head: `batch-revert/${issue}`, base: batch.head, automatic: true, body: `<!-- takes out PR ${out.number} -->` }));
+    }
+    await w.tick();
+    expect(Object.fromEntries(w.issues)).toEqual({ 110: ["needs-info", "merged-into-batch"], 111: ["needs-info"], 112: [] });
+    expect([110, 111, 112].map((issue) => w.issueTalk.get(issue) ?? [])).toEqual([[], [], []]);
+  });
+
   it("no longer say so once the ticket is taken out, or when the issue is open again after its batch", async () => {
     const w = setUp();
     const batch = w.openBatch({ draft: false });
@@ -582,14 +643,20 @@ describe("closing", () => {
 
   it("says then what to look at, and the decisions", async () => {
     const w = setUp();
-    const batch = w.openBatch({ draft: false });
-    w.world.decisions = "| 7 | 29 Dec 2026 | #10 | Sorted by name | By date | D |";
+    const files = ["docs/decisions.md", "docs/decisions/10.md", "docs/decisions/9.md", "docs/DESIGN.md"].map((path) => ({ path }));
+    const batch = w.openBatch({ draft: false, files });
+    w.world.decisions = {
+      "docs/decisions.md": "| 7 | 29 Dec 2026 | #8 | Sorted by name | By date | D |",
+      "docs/decisions/10.md": "| 10.1 | 29 Dec 2026 | #10 | Red | Blue | D |",
+      "docs/decisions/9.md": "| 9.1 | 29 Dec 2026 | #9 | Big | Small | D |",
+      "docs/DESIGN.md": "| 3 | not | a | decision | at | all |",
+    };
     w.mergeNow(w.ticket(10, { body: "## Look at\n\nOpen the inbox: the badge is easy to see" }));
     w.suite(batch.sha, "passed");
     await w.tick();
     for (const text of [w.said(batch), batch.body]) {
       expect(text).toContain("- Open the inbox: the badge is easy to see ([PR 2](");
-      expect(text).toContain("- **7** (#10): Sorted by name. Instead of: By date.");
+      expect(text).toContain("- **7** (#8): Sorted by name. Instead of: By date.\n- **9.1** (#9): Big. Instead of: Small.\n- **10.1** (#10): Red. Instead of: Blue.\n");
     }
   });
 });
@@ -1128,6 +1195,66 @@ describe("what Slack is told", () => {
     expect(await told(w)).toEqual([]);
     later(w, 60);
     expect(first(await told(w))).toEqual(["🔴 The spec for Release 4 is filed, but it has no tickets yet."]);
+  });
+
+  /** A run of one of our other workflows that ends now. */
+  const ended = (w: World, file: string, failed: boolean) => {
+    const runs = w.ended.get(file) ?? [];
+    const id = runs.length + 1;
+    w.ended.set(file, [{ id, failed, url: `https://github.test/${file}/${id}`, at: w.world.now }, ...runs]);
+  };
+
+  it("20: a workflow of our own failed, once until it works again", async () => {
+    const { w } = await on();
+    ended(w, "ticket-in-progress.yml", true);
+    const [message, ...more] = await told(w);
+    expect(more).toEqual([]);
+    expect(first([message])).toEqual(['🔴 "Ticket in progress" failed on GitHub.']);
+    expect(message).toContain("https://github.test/ticket-in-progress.yml/1");
+    later(w, 23 * 60);
+    ended(w, "ticket-in-progress.yml", true);
+    expect(await told(w)).toEqual([]);
+    later(w, 2 * 60);
+    ended(w, "ticket-in-progress.yml", true);
+    expect(await told(w)).toEqual([]);
+    ended(w, "ticket-in-progress.yml", false);
+    expect(await told(w)).toEqual([]);
+    ended(w, "ticket-in-progress.yml", true);
+    expect(await told(w)).toHaveLength(1);
+  });
+
+  it("20: also when it worked for another ticket before the batch automation looked", async () => {
+    const { w } = await on();
+    for (const failed of [true, false, true, true, false]) ended(w, "ticket-in-progress.yml", failed);
+    // Each run of this one does everything, so nothing is left undone.
+    for (const failed of [true, false]) ended(w, "sync-test-sheet.yml", failed);
+    const messages = await told(w);
+    expect(messages.map((message) => message.match(/yml\/(\d)\|/)?.[1]).toSorted()).toEqual(["1", "3"]);
+  });
+
+  it("20: of the batch automation itself only when it still fails an hour later, as the next run often mends it", async () => {
+    const { w } = await on();
+    ended(w, "batch.yml", true);
+    expect(await told(w)).toEqual([]);
+    ended(w, "batch.yml", false);
+    later(w, 61);
+    expect(await told(w)).toEqual([]);
+    ended(w, "batch.yml", true);
+    later(w, 59);
+    ended(w, "batch.yml", true);
+    expect(await told(w)).toEqual([]);
+    later(w, 1);
+    expect(first(await told(w))).toEqual(['🔴 "Batch" failed on GitHub.']);
+  });
+
+  it("20: nothing of a workflow that failed over a day ago, and the rest when the runs can't be read", async () => {
+    const { w } = await on();
+    ended(w, "sync-test-sheet.yml", true);
+    later(w, 25 * 60);
+    expect(await told(w)).toEqual([]);
+    w.world.runs = false;
+    w.issues.set(542, ["ready-for-human"]);
+    expect(first(await told(w))).toEqual(["🔴 There's something for you to decide: Issue 542"]);
   });
 
   it("any other call to the owner, by its first sentence", async () => {

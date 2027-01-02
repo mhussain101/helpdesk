@@ -7,8 +7,11 @@ import { emailsSentToAddress, unfinishedSignUp } from "@/db/schema";
 import type { UndeliveredEmail } from "@/lib/mailer";
 import { REGIONS } from "@/lib/regions";
 
-/** Longer than handing one email over can take. Its send is claimed first, and its ID saved after. */
-const SENDING_MS = 30_000;
+/**
+ * Longer than handing one email over can take (src/lib/hand-over.ts): three tries of up to 10 seconds, and waits of 2 seconds in all. Its
+ * send is claimed first, and its ID saved after.
+ */
+const SENDING_MS = 45_000;
 
 /**
  * Records that an email bounced on the sign-up whose newest one it was. False, with nothing changed, when there is none: it

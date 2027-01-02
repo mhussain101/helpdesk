@@ -44,6 +44,13 @@ standards in step 2, and say so under "Review".
 - **"Look at"** in its description: one or two lines on what only a person can judge, such as an email's wording or a new screen, each with
   where to click and what should happen. Or "Nothing". The batch PR gathers them under that heading, so spell it like that.
   The owner looks on the live site, after the batch merges. If it can't be seen there (`/components` and `/test-email` are off), label the PR `risk: high`, so that they look on its own preview.
+- **"Decisions logged"** in its description: a line for each row the PR adds to `docs/decisions/<ticket>.md`, its number first and then a colon, as in
+  `- 467.1: the cursor moves when a form is answered`. Or "None". The check `decisions logged` fails when a new row's number is missing or another
+  decision's is there, and its error names them. Numbers after the colon aren't read, nor is a line that starts with "None"; a list item or paragraph without a colon is read
+  whole, so "219 (218 is used by #558)" fails. Each row has its own number there: "467.1 to 467.3" fails. A row that the PR only changes may be named. Rows that only the batch
+  has aren't the PR's. It runs on each push and each edit of the description (`.github/workflows/pr-changed.yml`), so a corrected description needs no push. Edit it rather than
+  run the check again, which reads the old one; an edit also starts a check that never ran, as when the PR was opened between two batches. Not on a
+  batch PR, nor on one that mends a batch. GitHub doesn't require it: a high-risk PR shows it in red, and can still be merged.
 - **Preview**: only a high-risk PR into the open batch has one. Vercel deploys on the push, before the risk is known, so `vercel.json`
   turns every branch off but `main` and `pr-preview/**`, and the Action copies each of those PRs' newest commit to
   `pr-preview/<PR number>` (`scripts/batch/tick.mts`). Never push there yourself. The Action's comment on the PR gives the address,
@@ -51,7 +58,7 @@ standards in step 2, and say so under "Review".
   push. To have a low-risk PR's preview, raise it.
 - **Raise it** with `gh pr edit <n> --add-label "risk: high"` when the files don't show the risk, and always while its setup
   isn't finished. A raised level stays: taking the label off changes nothing.
-- **Low** merges by itself once `checks` passed, the review says pass for the newest commit, nobody's comment is open and it has
+- **Low** merges by itself once `checks` and `decisions logged` passed, the review says pass for the newest commit, nobody's comment is open and it has
   no conflicts. **High** waits for the owner: give them its merge command.
 - The review's answer is the status `review verdict`. Fix each finding and push. If one is wrong, resolve its thread with a reply
   saying why, then `gh workflow run claude-code-review.yml -f pr=<n>`.
@@ -98,8 +105,8 @@ own way:
   still have your first version: delete the Neon branch `preview/pr-preview/<PR number>` and redeploy, which empties the preview of its test data. For the main
   schema, delete it in the project `helpdesk-main` only. For a region or workspace schema, delete it in all three projects, as
   `scripts/neon-preview-cleanup.sh` does: the list of workspaces is in `helpdesk-main`, and a list without its databases fails every build.
-- **`docs/decisions.md`**: keep both rows. The batch's keep their numbers, yours take the next free ones, and so do the PR's description and any
-  comment, test or rule that cites them.
+- **`docs/decisions.md`**, in a PR that still adds rows to its table: take the batch's table as it is, and move your rows to your ticket's own file
+  (the top of `docs/decisions.md` says how). Give the new numbers to the PR's description and any comment, test or rule that cites them.
 
 Then run the checks (`CLAUDE.md`, "Commands"), with the tests of every file that had a conflict, and push with `--force-with-lease`. The conflict is settled when
 CI passes, and the PR's diff against the batch shows only your ticket.
@@ -160,6 +167,7 @@ The Action also tells the owner in Slack what happened and the one thing to do n
 | A ticket PR | it opened (⚪) · a high-risk one can be tested and merged (🔴) · it merged into the batch (⚪) · CI failed (⚪), and still does an hour later (🔴) · it has a conflict (🔴) |
 | A batch | it closed (⚪) · it can be merged (🔴) · its suite failed twice (⚪) · Claude's fix is high risk (🔴) · a ticket is taken out (⚪) · it is stuck (🔴) · it merged, with what to look at (🔴) |
 | The live site | its smoke test failed, or CI failed on `main` (🔴) |
+| Our other workflows | one failed, such as "Ticket in progress" or "Sync test sheet" (🔴). "Batch" itself: when it still does an hour later |
 | Planning | a release's last spec closed (🔴) · an issue got the label `ready-for-human` (🔴) · a spec has had no tickets for an hour (🔴) |
 
 - **A new comment that calls the owner** (`tellOwner` in `tick.mts`) goes to Slack by itself, as its first sentence and a link. Give it a message of
@@ -168,6 +176,8 @@ The Action also tells the owner in Slack what happened and the one thing to do n
 - **Once each.** What Slack was told is kept in one comment on the newest batch PR, "For the automation", and goes along to the next batch. Don't edit or
   delete it: without it, Slack starts afresh and isn't told of what there is by then. What Slack didn't take is tried again on
   each run, for as long as it is still so: what is over by then isn't sent.
+- **A new workflow** goes in one of the two lists in `scripts/batch/workflow-news.mts`, and in `batch.yml` if it is watched: a test checks it. A failed
+  workflow is told once, until it has worked again, and not if that began over a day ago. Nothing tells when "Batch" itself can't get as far as its script.
 - **Nothing waits for it.** With Slack down, or `SLACK_WEBHOOK_URL` missing, the batches carry on.
 - GitHub doesn't say when a PR gets a conflict, so that can come half an hour late, as can "still fails" and what is about planning.
 

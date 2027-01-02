@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { connect } from "./github.mts";
+import { WATCHED } from "./workflow-news.mts";
 
 type Answers = Record<string, unknown>;
 function answering(answers: Answers) {
@@ -43,6 +44,24 @@ describe("CI on a commit", () => {
   });
 });
 
+it("goes by the newest check of a PR's decisions that ran, as none runs while the PR is pointed at main", async () => {
+  const run = (id: number, conclusion: string | null, status = "completed") => ({ id, app, status, conclusion });
+  const decisions = async (...runs: unknown[]) => {
+    const { github, asked } = answering({ "GET commits/abc/check-runs": { check_runs: runs } });
+    const result = await github.decisionsCheck("abc");
+    expect(asked[0].query).toMatchObject({ check_name: "decisions logged", filter: "all" });
+    return result;
+  };
+  expect(await decisions()).toBe("none");
+  expect(await decisions(run(1, "failure"), run(2, "success"))).toBe("passed");
+  expect(await decisions(run(1, "success"), run(2, "failure"))).toBe("failed");
+  expect(await decisions(run(1, "success"), run(2, null, "in_progress"))).toBe("running");
+  expect(await decisions(run(1, "failure"), run(2, "skipped"))).toBe("failed");
+  expect(await decisions(run(1, "success"), run(2, "skipped"))).toBe("passed");
+  expect(await decisions(run(1, "skipped"))).toBe("none");
+  expect(await decisions({ ...run(1, "success"), app: { id: 7 } })).toBe("none");
+});
+
 it("takes the review's verdict only from the automation itself, and the newest", async () => {
   const verdict = (list: unknown[]) => answering({ "GET commits/abc/statuses": list }).github.verdict("abc");
   const status = (state: string, creator = bot, context = "review verdict") => ({ state, creator, context });
@@ -66,10 +85,30 @@ it("knows a run by the commit it is on, or by how its name ends", async () => {
   expect(await running({ head_sha: "abc", status: "action_required" })).toBe(false);
 });
 
+it("gives a workflow's runs that passed or failed, and never a fork's", async () => {
+  let id = 0;
+  const run = (conclusion: string, head_repository: object | null = { full_name: "o/r" }) => ({ id: ++id, conclusion, html_url: `https://github.test/${id}`, updated_at: "2027-01-02T01:18:12Z", head_repository });
+  const workflow_runs = [
+    ...["skipped", "cancelled", "action_required", "failure", "timed_out", "startup_failure", "success"].map((conclusion) => run(conclusion)),
+    run("failure", { full_name: "stranger/r" }), run("failure", null),
+  ];
+  const runs = await answering({ "GET actions/workflows/a.yml/runs": { workflow_runs } }).github.endedRuns("a.yml");
+  expect(runs.map(({ id, failed }) => [id, failed])).toEqual([[4, true], [5, true], [6, true], [7, false]]);
+  expect(runs[0]).toEqual({ id: 4, failed: true, url: "https://github.test/4", at: new Date("2027-01-02T01:18:12Z") });
+});
+
 it("assigns a PR to someone", async () => {
   const { github, asked } = answering({ "POST issues/7/assignees": {} });
   await github.assign(7, "owner");
   expect(asked).toEqual([{ method: "POST", path: "/repos/o/r/issues/7/assignees", body: { assignees: ["owner"] } }]);
+});
+
+it("deletes a comment, and takes one that is gone already as deleted", async () => {
+  const { github, asked } = answering({ "DELETE issues/comments/5": new Response(null, { status: 204 }) });
+  await github.deleteComment(5);
+  expect(asked).toMatchObject([{ method: "DELETE", path: "/repos/o/r/issues/comments/5" }]);
+  await github.deleteComment(6);
+  await expect(answering({ "DELETE issues/comments/5": new Response("{}", { status: 403 }) }).github.deleteComment(5)).rejects.toThrow("403");
 });
 
 it("merges the commit it looked at, as one commit titled with the PR's number", async () => {
@@ -311,7 +350,8 @@ describe("the workflows", () => {
   it("have the names that wake the batch", () => {
     const woken = code("batch.yml").match(/workflows: \[(.*)\]/)![1].split(", ");
     const names = ["pr-changed.yml", "ci.yml", "claude-code-review.yml", "batch-fix.yml", "production-smoke.yml"].map((file) => workflow(file).match(/^name: (.*)$/m)![1]);
-    expect(woken).toEqual(names);
+    // GitHub starts no workflow after its own run.
+    expect(woken).toEqual([...names, ...Object.keys(WATCHED).filter((name) => name !== "Batch")]);
   });
 
   it("started twice for one branch or PR, run once", () => {

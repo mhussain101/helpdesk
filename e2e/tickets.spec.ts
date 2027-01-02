@@ -7,26 +7,8 @@ import {
   addCustomer, colours, customersList, darkColours, expectBadge, expectBusy, expectFieldMessage, expectFieldRefused, expectFits, expectNoMessage, expectOneFocusOutline, expectOverPage, linkFor, longCustomerName, openHere, sampleSubject, signIn, signOutFromInbox,
   signUp, verify,
 } from "./helpers";
-
-const inboxList = (page: Page) => page.getByRole("region", { name: "Inbox", exact: true });
-const newTicketSheet = (page: Page) => page.getByRole("dialog", { name: "New ticket" });
-
-/** Opens New ticket from the inbox, and gives its fields. */
-async function openNewTicket(page: Page) {
-  await inboxList(page).getByRole("button", { name: "New ticket" }).first().click();
-  const sheet = newTicketSheet(page);
-  await expect(sheet.getByLabel("Customer email")).toBeFocused();
-  return {
-    sheet,
-    email: sheet.getByLabel("Customer email"),
-    name: sheet.getByLabel("Customer name"),
-    subject: sheet.getByLabel("Subject"),
-    message: sheet.getByLabel("Customer's message"),
-    priority: sheet.getByLabel("Priority"),
-    assignee: sheet.getByLabel("Assignee"),
-    create: sheet.getByRole("button", { name: "Create ticket" }),
-  };
-}
+import { inbox, listMenu, newTicketButton, nothingOpen, rows, sampleRowStart, statusButton } from "./inbox-list";
+import { newTicketSheet, openNewTicket, typeInTicket, type NewTicket } from "./new-ticket-sheet";
 
 /** The open ticket with this subject, and what is on it. A ticket that Next keeps hidden is no region, so it isn't found. */
 function ticketOn(page: Page, subject: string) {
@@ -56,23 +38,13 @@ function ticketOn(page: Page, subject: string) {
   };
 }
 
-type NewTicket = { subject: string; message?: string; email?: string; name?: string; priority?: string; assignee?: string };
-
 /** Makes a ticket from New ticket, for Sam Lee unless told otherwise, and gives it, open. */
-async function createTicket(page: Page, { subject, message = "Please help.", email = "sam@example.com", name = "Sam Lee", priority, assignee }: NewTicket) {
-  const form = await openNewTicket(page);
-  await form.email.fill(email);
-  await expect(form.sheet.getByText(/^(New|Known) customer: /)).toBeVisible();
-  if (await form.name.count()) await form.name.fill(name);
-  await form.subject.fill(subject);
-  await form.message.fill(message);
-  if (priority) await form.priority.selectOption(priority);
-  if (assignee) await form.assignee.selectOption(assignee);
-  await form.create.click();
-  await expect(form.sheet).toHaveCount(0);
-  const made = ticketOn(page, subject);
-  await expect(made.title).toHaveText(subject);
-  return made;
+async function createTicket(
+  page: Page,
+  { subject, message = "Please help.", email = "sam@example.com", name = "Sam Lee", priority, assignee }: Pick<NewTicket, "subject"> & Partial<Pick<NewTicket, "message" | "email" | "name" | "priority" | "assignee">>,
+) {
+  await typeInTicket(page, { subject, message, email, nameIfNew: name, priority, assignee });
+  return ticketOn(page, subject);
 }
 
 /** How a time is written on a ticket and in the list. */
@@ -81,8 +53,8 @@ const time = String.raw`\d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d`;
 const line = (words: string) => new RegExp(`^${words.replace(/[.?]/g, "\\$&")} · ${time}$`);
 /** The time on an entry of the conversation. */
 const timeOf = async (entry: Locator) => (await entry.locator("time").textContent())!;
-const row = (page: Page, subject: string) => inboxList(page).getByRole("link", { name: new RegExp(`^${subject}`) });
-const firstRow = (page: Page) => inboxList(page).getByRole("listitem").first();
+const row = (page: Page, subject: string) => inbox(page).getByRole("link", { name: new RegExp(`^${subject}`) });
+const firstRow = (page: Page) => rows(page).first();
 /** The answer to the next change that the page sends. */
 const changeAnswered = (page: Page) => page.waitForResponse((response) => response.request().method() === "POST" && response.url().includes("/inbox"));
 
@@ -132,8 +104,8 @@ test("New ticket opens a sheet from the right, and leaving it saves nothing", { 
   await close.click();
   await expect(sheet).toHaveCount(0);
   await page.reload();
-  await expect(inboxList(page).getByRole("listitem")).toHaveText([new RegExp(`^${sampleSubject}`)]);
-  await expect(page.getByRole("region", { name: "No ticket open" }).getByText("No ticket open.")).toBeVisible();
+  await expect(rows(page)).toHaveText([sampleRowStart]);
+  await expect(nothingOpen(page).getByText("No ticket open.")).toBeVisible();
 });
 
 test("New ticket refuses what is missing or too long, and keeps what was typed", { tag: ["@TC-903", "@TC-904", "@TC-905", "@TC-906", "@TC-907", "@TC-908", "@TC-909", "@TC-910", "@TC-911", "@TC-979"] }, async ({ page }) => {
@@ -226,7 +198,7 @@ test("New ticket refuses what is missing or too long, and keeps what was typed",
   await expectChoicesKept();
   await sheet.getByRole("button", { name: "Close" }).click();
   await page.reload();
-  await expect(inboxList(page).getByRole("listitem")).toHaveCount(1);
+  await expect(rows(page)).toHaveCount(1);
 });
 
 test("pressing Create ticket twice makes one ticket, which opens with the customer's words exactly as typed", { tag: ["@TC-912", "@TC-913", "@TC-914", "@TC-915", "@TC-916"] }, async ({ page }) => {
@@ -249,9 +221,9 @@ test("pressing Create ticket twice makes one ticket, which opens with the custom
   const made = ticketOn(page, "Cannot print an invoice");
   await expect(made.title).toHaveText("Cannot print an invoice");
   await page.reload();
-  await expect(inboxList(page).getByRole("listitem")).toHaveText([
+  await expect(rows(page)).toHaveText([
     new RegExp(`^Cannot print an invoice\\s*${time}\\s*#2 · Sam Lee · Priya Shah\\s*New$`),
-    new RegExp(`^${sampleSubject}`),
+    sampleRowStart,
   ]);
   const inList = row(page, "Cannot print an invoice");
   await expect(inList).toHaveAttribute("aria-current", "page");
@@ -377,7 +349,7 @@ test("a ticket has its own address, which opens only for its own helpdesk, signe
   await expect(invoice.title).toBeVisible();
   await page.reload();
   await expect(invoice.title).toBeVisible();
-  await expect(inboxList(page).getByRole("listitem")).toHaveCount(3);
+  await expect(rows(page)).toHaveCount(3);
   await page.goBack();
   await expect(refund.title).toBeVisible();
   await expect(page).toHaveURL(refundUrl);
@@ -470,11 +442,12 @@ test("each status and priority has its own look in the list, and a solved ticket
   test.setTimeout(60_000);
   await startHelpdesk(page, { owner: "tickets", width: 1440 });
   const { title, status, priority, entries } = await createTicket(page, { subject: "Refund for order 1042" });
-  const list = inboxList(page);
+  const list = inbox(page);
   const inList = row(page, "Refund for order 1042");
   const show = async (now: string, then: string) => {
-    await list.getByRole("button", { name: `Status: ${now}`, exact: true }).click();
-    await page.getByRole("menu", { name: "Status" }).getByRole("menuitemradio", { name: then, exact: true }).click();
+    await expect(statusButton(page)).toHaveText(`Status: ${now}`);
+    await statusButton(page).click();
+    await listMenu(page, "Status").getByRole("menuitemradio", { name: then, exact: true }).click();
   };
 
   await expectBadge(row(page, sampleSubject), "New");
@@ -842,8 +815,8 @@ test("tickets fit a phone and a narrow window", { tag: ["@TC-969", "@TC-970", "@
   test.setTimeout(60_000);
   await startHelpdesk(page, { owner: "tickets", width: 1440 });
   const { ticket, status, priority, assignee, edit, subject, composer, asReply, asNote, send, addNote } = await createTicket(page, { subject: "Cannot print an invoice" });
-  const list = inboxList(page);
-  const sheet = newTicketSheet(page);
+  const list = inbox(page);
+  const { sheet } = newTicketSheet(page);
   const back = ticket.getByRole("link", { name: "Back to inbox" });
   const box = async (e: Locator) => (await e.boundingBox())!;
 
@@ -871,7 +844,7 @@ test("tickets fit a phone and a narrow window", { tag: ["@TC-969", "@TC-970", "@
   expect((await box(list)).width).toBe(375);
 
   // The sheet covers it all, with Create ticket over Cancel at its foot.
-  await list.getByRole("button", { name: "New ticket" }).click();
+  await newTicketButton(page).click();
   expect(await sheet.boundingBox()).toEqual({ x: 0, y: 0, width: 375, height: 812 });
   const [create, cancel] = await Promise.all(["Create ticket", "Cancel"].map((name) => box(sheet.getByRole("button", { name }))));
   expect([create.width, cancel.width]).toEqual([375 - 48, 375 - 48]);
@@ -906,7 +879,7 @@ test("tickets fit a phone and a narrow window", { tag: ["@TC-969", "@TC-970", "@
   await expectToFit(ticket);
   await back.click();
   await expectToFit(list);
-  await list.getByRole("button", { name: "New ticket" }).click();
+  await newTicketButton(page).click();
   await expectToFit(sheet);
 });
 
@@ -964,9 +937,9 @@ test("a ticket is created, changed and answered with the keyboard alone", { tag:
     await expect(target).toBeFocused();
     await expectOneFocusOutline(page);
   };
-  await tabTo(inboxList(page).getByRole("button", { name: "New ticket" }));
+  await tabTo(newTicketButton(page));
   await page.keyboard.press("Enter");
-  const sheet = newTicketSheet(page);
+  const { sheet } = newTicketSheet(page);
   await expect(sheet.getByLabel("Customer email")).toBeFocused();
   await page.keyboard.type("sam@example.com");
   await expect(sheet.getByText("Known customer: Sam Lee")).toBeVisible();
@@ -1022,7 +995,7 @@ test("an owner sees a customer's tickets on their page and creates one for them 
 
   // Someone else's ticket, #2 (the sample ticket is #1), which must never show on Sam's page.
   const sheet = page.getByRole("dialog", { name: "New ticket" });
-  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("button", { name: "New ticket" }).first().click();
+  await newTicketButton(page).first().click();
   await sheet.getByLabel("Customer email").fill("alex@example.com");
   await sheet.getByLabel("Customer name").fill("Alex Kim");
   await sheet.getByLabel("Subject").fill("Alex's question");
@@ -1126,14 +1099,14 @@ async function startSamsTickets(page: Page, subjects: string[]) {
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Customers" }).click();
   await addCustomer(page, "sam@example.com", "Sam Lee", "020 7946 0000");
   const title = page.getByRole("heading", { level: 1 });
-  const sheet = page.getByRole("dialog", { name: "New ticket" });
+  const form = newTicketSheet(page);
   for (const subject of subjects) {
     await expect(title).toHaveText("Sam Lee");
     await page.getByRole("region", { name: "Tickets" }).getByRole("button", { name: "New ticket" }).click();
-    await sheet.getByLabel("Subject").fill(subject);
-    await sheet.getByLabel("Customer's message").fill("Please help.");
-    await sheet.getByRole("button", { name: "Create ticket" }).click();
-    await expect(sheet).toHaveCount(0);
+    await form.subject.fill(subject);
+    await form.message.fill("Please help.");
+    await form.create.click();
+    await expect(form.sheet).toHaveCount(0);
     await expect(title).toHaveText(subject);
     if (subject !== subjects.at(-1)) await page.goBack();
   }
@@ -1304,8 +1277,8 @@ test("New ticket is as it was left after Back and Forward, over a dimmed page, a
   const customerName = page.getByRole("region", { name: "Details" }).getByLabel("Name");
   const ways = [
     () => page.keyboard.press("Escape"),
-    () => newTicketSheet(page).getByRole("button", { name: "Close" }).click(),
-    () => newTicketSheet(page).getByRole("button", { name: "Cancel" }).click(),
+    () => newTicketSheet(page).sheet.getByRole("button", { name: "Close" }).click(),
+    () => newTicketSheet(page).sheet.getByRole("button", { name: "Cancel" }).click(),
   ];
 
   for (const shut of ways) {
@@ -1339,7 +1312,7 @@ test("New ticket is as it was left after Back and Forward, over a dimmed page, a
   await expect(title).toHaveText("Sam Lee");
   await page.goForward();
   await expect(title).toHaveText("Where is my order?");
-  await expect(newTicketSheet(page)).toHaveCount(0);
+  await expect(newTicketSheet(page).sheet).toHaveCount(0);
 });
 
 test("Change customer asks for an email, then a new customer's name, and changes nothing when left", { tag: ["@TC-839", "@TC-840", "@TC-841", "@TC-842", "@TC-843", "@TC-844", "@TC-845"] }, async ({ page }) => {
@@ -1447,7 +1420,7 @@ test("an owner moves a ticket to a new customer, then to a known one", { tag: ["
   await expect(lines.nth(0)).toContainText("Alex Kim");
   await expect(lines.nth(0)).not.toContainText("Sam Lee");
   await expect(lines.nth(2)).toHaveText(new RegExp(`^Priya Shah changed customer from Sam Lee to Alex Kim · ${time}$`));
-  await expect(page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /Change my address/ })).toContainText("#3 · Alex Kim · Priya Shah");
+  await expect(inbox(page).getByRole("link", { name: /Change my address/ })).toContainText("#3 · Alex Kim · Priya Shah");
 
   // It is on Alex's page now, and no longer on Sam's.
   await pane.getByRole("link", { name: "Open customer" }).click();

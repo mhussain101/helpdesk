@@ -26,7 +26,8 @@ from and what it replaced: `docs/requirements/archive/`.
   [owner, 1 Jan 2027, #458]
 - **Sign-in protection** is the staff rule (§1a): 5 wrong passwords lock the login for 15 minutes, with an email at each
   lock; 20 failed sign-ins per IP per 15 minutes, counted for each workspace by itself (ADR 0007, ADR 0015), where
-  staff's are counted per region. [§1k; owner, 1 Jan 2027, #168]
+  staff's are counted per region. [§1k; owner, 1 Jan 2027, #168] As on the staff page, the page says that the login is
+  locked whether or not the email could be sent. [#463, #485]
 - **Customer logins are stored in the workspace's own database**, in its data region, apart from staff logins
   (ADR-0007). [§1k]
 - **My requests**: the subject, reference, status ("Open", "Awaiting your reply", "Solved": Slice 3) and last update,
@@ -35,7 +36,7 @@ from and what it replaced: `docs/requirements/archive/`.
   search matches the reference number, the subject and the public messages of their own requests, by the staff search's
   rules (`tickets.md`, "Search"): every word, in any order, and the start of a word is enough. Never internal notes.
   [§1k; owner, 1 Jan 2027, #168] Results come 20 at a time, as the list does, an exact reference first. [#500, decision
-  176]
+  176] "Clear search" keeps the status chosen. [#520, decision 231]
 - **"Last update"** on My requests is the time of the newest thing the customer can see on the request: a public
   message, or a change of the status they are shown. The list is ordered by it. An internal note or a change of assignee
   doesn't move it. [#500, decision 168]
@@ -203,7 +204,7 @@ from and what it replaced: `docs/requirements/archive/`.
 
 Approved by the owner on 1 Jan 2027 (#168), as drawn on https://claude.ai/artifact/XFoVuSSAx3nm223bEb9C44. "Acme
 Support" stands for the business's sender name and "Acme" for its workspace name. Where they go: `docs/DESIGN.md`,
-"Release 3c screens". A decision tag here is about the one thing its row of `docs/decisions.md` decides, not the rest
+"Release 3c screens". A decision tag here is about the one thing its row of the decision log decides, not the rest
 of the wording before it, and that thing is the owner's only if the row says so.
 
 ### Customer logins
@@ -245,7 +246,8 @@ of the wording before it, and that thing is the owner's only if the row says so.
 - **My requests**: the button "New request"; the search box "Search your requests"; the menu "Status: All" (All, Open,
   Awaiting your reply, Solved); each request's subject, then "#104 · 31 Dec 2026, 16:02" and its status; "Show more".
   With none: "You haven't sent a request yet." Nothing found: "No requests match "kettel"." with "Clear search"; with a
-  status chosen and none in it, "No solved requests." (and so for each status).
+  status chosen and none in it, "No solved requests." (and so for each status): "No open requests." and "No requests
+  awaiting your reply." [#520, decision 230]
 - **A request**: the back link "My requests"; the subject as the title, the reference and the status; "Copied in:
   sam@example.com" with "Add someone"; their own messages are headed "You", a staff member's "Priya · Acme Support",
   anyone else's by their name, a CC's with the tag "CC" after it (#500);

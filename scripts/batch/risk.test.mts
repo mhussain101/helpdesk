@@ -33,6 +33,7 @@ describe("riskOf", () => {
     "docs/ROADMAP.md",
     ".env.example",
     "docs/decisions.md",
+    "docs/decisions/467.md",
   ])("calls %s low", (path) => {
     expect(riskOf([changed(path)])).toEqual({ level: "low", reasons: [] });
   });

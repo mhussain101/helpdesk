@@ -7,11 +7,8 @@ import { startHelpdesk } from "./fresh-helpdesk";
 import {
   anotherOwner, colours, customersList, darkColours, expectBadge, expectFits, expectNoLightBox, expectOneFocusOutline, longCustomerName, openHere, tabTo,
 } from "./helpers";
+import { bar, inbox, newTicketButton, rowOf, rows, searchBox, undo } from "./inbox-list";
 
-const inbox = (page: Page) => page.getByRole("region", { name: "Inbox", exact: true });
-const rows = (page: Page) => inbox(page).getByRole("listitem");
-/** A ticket in the list, by the line under its subject, such as "#2 · Tom Baker". */
-const rowOf = (page: Page, line: string) => rows(page).filter({ hasText: line });
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const thread = (page: Page) => page.getByRole("list", { name: "Conversation" }).getByRole("listitem");
 const status = (page: Page) => page.getByLabel("Status", { exact: true });
@@ -323,7 +320,7 @@ test("a reply finds its ticket by the email it answers, then by the number in it
   await expectMessage(page, 0, `Any news?${quoted}`);
 
   // A ticket Priya typed in for Tom: only the reply came by email.
-  await inbox(page).getByRole("button", { name: "New ticket" }).click();
+  await newTicketButton(page).click();
   const sheet = page.getByRole("dialog", { name: "New ticket" });
   await sheet.getByLabel("Customer email").fill(tom);
   await expect(sheet.getByText("Known customer: Tom Baker")).toBeVisible();
@@ -338,7 +335,7 @@ test("a reply finds its ticket by the email it answers, then by the number in it
   await expect(thread(page).nth(2)).toHaveText(/Here is the invoice number\.By email$/);
 
   // Words of a reply find its ticket.
-  const box = inbox(page).getByRole("searchbox", { name: "Search tickets and customers" });
+  const box = searchBox(page);
   await box.fill("purple van");
   await box.press("Enter");
   await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe("purple van");
@@ -408,8 +405,7 @@ test("a reply that can't join its ticket is a new one, which leads to the first"
   // Tom's ticket is deleted: their reply is a new one, whose link shows the bar with Undo.
   await openTicket(page, 2, "Tom Baker");
   await page.getByRole("button", { name: "Delete", exact: true }).click();
-  const bar = page.getByRole("region", { name: "No ticket open" }).getByRole("status");
-  await expect(bar).toContainText("Ticket #2 deleted.");
+  await expect(bar(page)).toContainText("Ticket #2 deleted.");
   await mail.sendIn({ from: `Tom Baker <${tom}>`, subject: "Re: Where is my parcel [#2]", message: "Any news?" }, made(5));
   await openTicket(page, 5, "Tom Baker");
   await expect(title(page)).toHaveText("Where is my parcel");
@@ -418,8 +414,8 @@ test("a reply that can't join its ticket is a new one, which leads to the first"
   await expect(rowOf(page, "#2 · Tom Baker")).toHaveCount(0);
   await expect(thread(page).last()).toHaveText(line("Tom Baker sent this in reply to ticket #2"));
   await thread(page).last().getByRole("link", { name: "#2", exact: true }).click();
-  await expect(bar).toContainText("Ticket #2 deleted. It's deleted for good in 30 days");
-  await expect(bar.getByRole("button", { name: "Undo" })).toBeVisible();
+  await expect(bar(page)).toContainText("Ticket #2 deleted. It's deleted for good in 30 days");
+  await expect(undo(page)).toBeVisible();
 
   // Ana's ticket is moved to Alex: Ana's next reply is their own.
   await mail.sendIn({ from: `Ana Diaz <${ana}>`, subject: "Broken lamp", message: "It arrived broken." }, made(6));

@@ -3,9 +3,10 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import {
-  colours, darkColours, expectBusy, expectDark, expectInboxOf, expectLightCard, expectNoMessage, expectOneFocusOutline, expectPageSays, expectRedMessage, expectRefused, expectReminderAnswer, freshIp, linkFor, linkIn, openAccountMenu, openHere,
-  otherBrowser, password, remind, reminderEmails, reminderPage, sampleSubject, signIn, signOutFromInbox, signUp, site, useOwnIp, verify,
+  colours, darkColours, emailsTo, expectAboveEmail, expectBusy, expectDark, expectInboxOf, expectLightCard, expectNoMessage, expectOneFocusOutline, expectPageSays, expectRedMessage, expectRefused, expectReminderAnswer, freshIp, linkFor, linkIn, openAccountMenu, openHere,
+  otherBrowser, password, remind, reminderEmails, reminderPage, sampleSubject, signIn, signOutFromInbox, signUp, site, useOwnIp, verify, whileMailIsDown,
 } from "./helpers";
+import { inbox } from "./inbox-list";
 
 const newPassword = "brand-new-horse-2";
 const signInPage = "ChatNow Sign in Email Password Sign in Forgot password? New here? Create a helpdesk";
@@ -69,12 +70,6 @@ async function lockAccount(page: Page, email: string) {
   await expectLocked(page);
 }
 
-/** A refusal's red box is the first thing in the card: above the Email label. */
-async function expectAboveEmail(page: Page, box: Locator) {
-  const [notice, label] = await Promise.all([box.boundingBox(), page.getByRole("main").getByText("Email", { exact: true }).boundingBox()]);
-  expect(notice!.y + notice!.height).toBeLessThan(label!.y);
-}
-
 /** The lines of "Your recent sign-ins", from the top: these events, each with a date and time, an IP address and a browser. */
 async function expectSignInLines(page: Page, events: string[]) {
   const line = (event: string) => new RegExp(`^${event}\\d{1,2} [A-Z][a-z]{2,3} \\d{4}, \\d{2}:\\d{2}\\d+\\.\\d+\\.\\d+\\.\\d+ · Chrome on \\w+$`);
@@ -131,7 +126,7 @@ test("a forgotten password can be reset by email, which signs out other browsers
   await other.getByRole("button", { name: "Set new password" }).click();
   await expect(other).toHaveURL(/\/inbox$/);
   await expectInboxOf(other, "Smoke Test Co");
-  const list = other.getByRole("region", { name: "Inbox", exact: true });
+  const list = inbox(other);
   await expect(list.getByRole("listitem")).toHaveText([new RegExp(`^${sampleSubject}[\\s\\S]*New$`)]);
   await expect(other.getByText("No ticket open.")).toBeVisible();
   await expect(other.getByText("Choose one from the list.")).toBeVisible();
@@ -426,6 +421,30 @@ test("five wrong passwords lock the account, even against the right password, un
   await other.getByRole("button", { name: "Set new password" }).click();
   await expect(other).toHaveURL(/\/inbox$/);
   await expectInboxOf(other, "Smoke Test Co");
+});
+
+test("the fifth wrong password says the account is locked even while no email can be sent", { tag: "@TC-470" }, async ({ page }) => {
+  const email = `locked-no-mail-${Date.now()}@example.com`;
+  const subdomain = await signUp(page, email);
+  await verify(page, await linkFor(email));
+  await signOutFromInbox(page);
+  await expectSignInPage(page);
+
+  for (let i = 1; i <= 4; i++) await expectSignInRefused(page, email);
+  await whileMailIsDown(async () => {
+    await signIn(page, email, wrongPassword);
+    // The answer waits for the three tries at the email, which take two seconds.
+    await expect(lockedBox(page)).toBeVisible({ timeout: 15_000 });
+  });
+  await expectLocked(page);
+  expect((await emailsTo(email)).map(({ subject }) => subject)).not.toContain("Your account was locked");
+
+  // The lock is real, and the way out of it is there.
+  await signIn(page, email);
+  await expectLocked(page);
+  await lockedBox(page).getByRole("link", { name: "Reset your password" }).click();
+  await expect(page).toHaveURL(`${site(subdomain)}/forgot-password`);
+  await expectPageSays(page, forgotPasswordPage);
 });
 
 test("twenty failed sign-ins from one IP address refuse the next, but not other addresses", { tag: ["@TC-460", "@TC-461"] }, async ({
@@ -1081,10 +1100,10 @@ test("staff stay signed in after closing the browser", { tag: "@TC-425" }, async
   expect(hoursLeft).toBeLessThanOrEqual(12);
 
   // "Restart" the browser: a new one with only what the old one kept.
-  const inbox = page.url();
+  const inboxUrl = page.url();
   await page.context().close();
   const restarted = await (await browser.newContext({ storageState: state })).newPage();
-  await restarted.goto(inbox);
+  await restarted.goto(inboxUrl);
   await expect(restarted).toHaveURL(/\/inbox$/);
   await expectInboxOf(restarted, "Smoke Test Co");
 });

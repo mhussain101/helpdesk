@@ -26,9 +26,10 @@ Neon. Pages in `src/app` stay thin; a feature's logic, server actions and tests 
 
 ## Decisions
 
-1. Search the area's rules, `docs/DESIGN.md`, `docs/decisions.md` and the ticket. If there is a rule, follow it and cite it
-   (`D73`, `TKT-09`, `§1k`).
-2. No rule, and easy to undo: take your own recommendation, add a line to `docs/decisions.md` in the same PR, carry on.
+1. Search the area's rules, `docs/DESIGN.md`, the decision log (`docs/decisions.md` and `docs/decisions/`) and the ticket. If there is a rule,
+   follow it and cite it (`D73`, `TKT-09`, `§1k`).
+2. No rule, and easy to undo: take your own recommendation, add a row to your ticket's own file, `docs/decisions/<ticket>.md`
+   (how: the top of `docs/decisions.md`), in the same PR, carry on.
    Easy to undo means on-screen wording, layout, sort order, empty states and the like.
 3. Otherwise ask, all at once before building (AskUserQuestion, your recommendation first): the wording of emails,
    limits, what is stored or deleted, who can see what, security, money, and anything that contradicts a rule or where
@@ -52,7 +53,7 @@ Neon. Pages in `src/app` stay thin; a feature's logic, server actions and tests 
   with: commit first, and run it once. Fix the findings that are right, then open the PR. How: `docs/agents/batches.md`,
   "Review it first".
 - PR description: what a user can now do, how to check it (on the preview if it is high risk: a low-risk PR has none),
-  the requirement IDs, the decisions logged, "Look at" (one or two lines on what only a person can judge, or "Nothing": `batches.md`, "Your ticket PR"),
+  the requirement IDs, "Decisions logged" (`- <number>: …` for each row added, or "None": a check reads it), "Look at" (one or two lines on what only a person can judge, or "Nothing": `batches.md`, "Your ticket PR"),
   "Review" (as `batches.md` says), and "Test cases": the pasted output of
   `npm run -s test-scripts:pr -- TC-<issue> …`, never written by hand (or "No test cases" and why).
 - After opening a PR, turn on Auto-fix for it (`ccd_pr` `set_monitor`, `auto_fix` and `address_comments` on), without

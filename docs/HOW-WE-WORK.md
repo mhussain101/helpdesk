@@ -19,7 +19,7 @@ to paste, so you don't have to remember it.
 | 3. Split | `/to-tickets` | Thin tracer-bullet tickets with blocking links, each at most a day. Refused like `/to-spec`, unless the spec you name (`/to-tickets #<spec>`) has a brief; `/to-tickets anyway` skips that check |
 | 4. Ready | — | `/to-tickets` labels each ticket `ready-for-agent` (Claude can build it), or `ready-for-human` if you decide or do it. `/triage` is only for issues other people open |
 | 5. Build | `/implement #<issue>`, or comment `@claude implement this` on the issue | Test-first, then a review of the finished work against the ticket and our rules (`/mattpocock-skills:code-review`, which Claude runs by itself) and its fixes, then a PR into the open batch. `@claude` on GitHub doesn't have that skill, so it makes the same checks itself. The PR says what was found, under "Review". The ticket's own browser tests, and the full set of other tests, run in CI once the PR is open, never on your Mac: there Claude runs only the tests of what it changed. |
-| 6. Check | — | CI labels the PR low or high risk. **Low**: nothing for you; it joins the batch once CI and the review pass. **High**: Claude gives you the preview and the cases; test them, tick them and press **Squash and merge**. |
+| 6. Check | — | CI labels the PR low or high risk. **Low**: nothing for you; it joins the batch once CI and the review pass, and its description names the decisions it logs. **High**: Claude gives you the preview and the cases; test them, tick them and press **Squash and merge**. |
 | 7. Batch | — | It closes itself at 12 tickets, or at 18:00 London time with at least one, and gets the `batch-closed` label. The full suite runs, and GitHub lets you merge once it passes. If it fails, Claude gets one try at a fix, then the ticket behind it is taken out and comes back in the next batch. |
 | 8. Ship | **Merge** the batch PR | Read the decisions, then press Merge. That deploys it, and the next batch opens. The top of the PR says what to look at on the live site (five things at most). You test the cases later, in the test pack's sheet. A smoke test then opens the live site, and files an issue assigned to you only if something is wrong. Claude also looks for mistakes it made in more than one of the batch's PRs, and files one issue for you if there are any. Then type `/tidy-issues` in a new session: Claude puts the issues in order, and asks you what only you can decide. |
 
@@ -41,15 +41,15 @@ After each release: `/improve-codebase-architecture`.
 A script in CI decides from the files changed. You or Claude can raise a level, never lower it.
 
 **Questions.** Claude follows a written rule if there is one. If not, and the choice is easy to undo (wording on a screen,
-layout, sort order), it decides and writes a line in [the decision log](decisions.md). It still asks about email wording,
+layout, sort order), it decides and logs it in a file of the ticket's own ([the decision log](decisions.md)). It still asks about email wording,
 limits, what is stored or deleted, who can see what, security and money.
 
 ## Your day
 
 **Slack tells you what happened and the one thing to do next**, with the command or prompt to paste. 🔴 means that you have to do something, and
 tags you. ⚪ means that you don't. So you can set Slack to notify you of mentions only, and read the rest when you like. It tells you of PRs that
-open, fail, conflict or are ready for you; of batches that close, can be merged, get stuck or went live; of a live site that may be broken; and of a
-decision, a spec without tickets or a finished release ([all of it, and how to set it up](agents/batches.md)).
+open, fail, conflict or are ready for you; of batches that close, can be merged, get stuck or went live; of a live site that may be broken; of a
+workflow that failed on GitHub; and of a decision, a spec without tickets or a finished release ([all of it, and how to set it up](agents/batches.md)).
 
 Or start on the [board](https://github.com/users/mhussain101/projects/1): its "Needs me" tab, beside "Board", lists what waits on you.
 
@@ -57,7 +57,7 @@ Or start on the [board](https://github.com/users/mhussain101/projects/1): its "N
 2. **Start sessions**: `/implement #<n>`. One ticket each, at most three sessions at once. A new session shows what waits for you and the
    command to paste, and when its PR is open, it gives you the prompt for the next one. If a ticket can't start yet, `/implement` refuses it, and
    says why and which one to take instead. `/implement #<n> anyway` starts it all the same.
-3. **Once per batch**, when a comment on the batch PR calls you: read the decisions and reply "change 14 to …" for any
+3. **Once per batch**, when a comment on the batch PR calls you: read the decisions and reply "change 467.1 to …" for any
    you want different; then press **Merge** (a merge commit). Once it is live, look at the things it lists. A problem is fixed
    in the next batch; if it can't wait, [roll back](runbooks/rollback.md). Then `/tidy-issues`, in a new session.
 

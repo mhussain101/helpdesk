@@ -4,7 +4,7 @@ import type { Mail, Mailer } from "./mailer";
 /** The mail service refused an email because the domain it is from isn't verified (any more), which only a business's own can be (#207). Another try can't help. */
 export class UnverifiedSender extends Error {}
 
-/** The waits between the three tries at handing an email to the mail service. */
+/** The waits between the three tries at handing an email to the mail service. All of it has to fit in SENDING_MS (src/features/auth/bounced-email.ts). */
 const WAITS_MS = [500, 1500];
 
 /** pause: waits between tries; tests don't. */

@@ -4,7 +4,7 @@ Release: R3 · Requirements: baseline §1g and §1k, portal "Customer logins" an
 A customer asks for a link on the page behind "Forgot password?" on their sign-in page, and the emailed link lets them choose a new
 password, which signs them in. Staff keep /forgot-password and /reset-password.
 
-Until a later ticket there is no lockout after wrong passwords.
+The lock after wrong passwords, which a new password ends, is in #485's cases.
 
 The integration tests cover the rest, with the clock moved: the same answer before anything is looked up, for a login, no login, an
 unfinished sign-up, a suspended customer and the sample customer, with an email only to a login that may be emailed; one email a minute,

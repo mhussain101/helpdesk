@@ -11,7 +11,9 @@ import * as list from "@/db/workspace-list";
 import { databaseNameFor, type DatabaseServer, type WorkspaceDirectory } from "@/db/workspaces";
 import { createAuth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
+import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { fileMailer, type Mailer } from "@/lib/mailer";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases, type MemoryServer } from "@/test/databases";
 import { verifiedOwner } from "@/test/workspaces";
 import { changeEmail } from "./change-email";
@@ -28,6 +30,7 @@ let eu: MemoryServer;
 let workspaces: WorkspaceDirectory;
 let emailDir: string;
 let mailer: Mailer;
+let chatNow: ChatNowMail;
 
 beforeEach(async () => {
   const dbs = await testDatabases();
@@ -36,13 +39,14 @@ beforeEach(async () => {
   db = await regionDbs("eu");
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
+  chatNow = testChatNowMail(regionDbs, { through: mailer }).chatNow;
 });
 afterEach(() => vi.useRealTimers());
 
 const input = { email: "priya@example.com", password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" };
 
 async function signUp(overrides: Partial<typeof input> = {}) {
-  const result = await signUpOwner({ regionDbs, main, mailer }, { ...input, ...overrides });
+  const result = await signUpOwner({ regionDbs, main, chatNow }, { ...input, ...overrides });
   if (!result.ok) throw new Error("sign-up failed");
   const emails = await readCapturedEmails(emailDir);
   const mail = emails.filter((m) => m.to === result.email).at(-1)!;
@@ -53,7 +57,7 @@ async function signUp(overrides: Partial<typeof input> = {}) {
 /** The workspace a sign-up made, once verified: its own database and logins. */
 async function opened(workspaceId: string) {
   const own = await workspaces.open(workspaceId);
-  return { db: own, auth: createAuth(own, { regionDb: db, main, workspaceId, region: "eu", mailer, nextjs: false }) };
+  return { db: own, auth: createAuth(own, { regionDb: db, main, workspaceId, region: "eu", chatNow, nextjs: false }) };
 }
 
 describe("sign-up", () => {
@@ -314,7 +318,7 @@ describe("when the workspace's database can't be made (#215)", () => {
   it("then a change of address: the login gets the address verified in the end (#216)", async () => {
     const { workspaceId, token } = await signUp();
     await failAtTheEnd(() => verifyLink({ regionDbs, main, workspaces }, { region: "eu", token }));
-    expect(await changeEmail({ db, region: "eu", mailer }, workspaceId, { email: "new@example.com" })).toMatchObject({ ok: true });
+    expect(await changeEmail({ db, region: "eu", chatNow }, workspaceId, { email: "new@example.com" })).toMatchObject({ ok: true });
     const mail = (await readCapturedEmails(emailDir)).find((m) => m.to === "new@example.com")!;
     const newToken = new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
     expect(await verifyLink({ regionDbs, main, workspaces }, { region: "eu", token: newToken })).toMatchObject({ status: "verified", email: "new@example.com" });

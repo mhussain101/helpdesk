@@ -210,6 +210,9 @@ export const customerLogin = pgTable("customer_login", {
   signUpLinkExpiresAt: timestamp("sign_up_link_expires_at", { withTimezone: true }),
   /** When its last password reset email went, or started to (#483): the next may go a minute later. Null: none, or the last couldn't be sent. */
   resetEmailSentAt: timestamp("reset_email_sent_at", { withTimezone: true }),
+  /** Wrong passwords in a row (#485), and until when the fifth locks the login. A time that has passed is no lock. */
+  wrongPasswords: integer("wrong_passwords").notNull().default(0),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -299,6 +302,15 @@ export const customerSignUpBrowser = pgTable(
   },
   (t) => [index("customer_sign_up_browser_sign_up_id_idx").on(t.signUpId)],
 );
+
+// Limit per IP address on customers' sign-in (#484, ADR 0007): failed sign-ins here from one IP address in its current 15-minute window,
+// which starts at its first. Kept by features/customer-logins/ip-limit; the next failed sign-in here after a
+// row's window has passed deletes it.
+export const customerSignInFailureByIp = pgTable("customer_sign_in_failure_by_ip", {
+  ip: text("ip").primaryKey(),
+  failures: integer("failures").notNull(),
+  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
+});
 
 // The business's own addresses that forward to the built-in one (#203, "Support address" in CONTEXT.md). Kept by
 // features/settings/support-addresses, as is forwarding_test.

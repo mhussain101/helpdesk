@@ -7,6 +7,7 @@ import { signUpOwner, type SignUpInput } from "@/features/auth/sign-up";
 import { verifyLink } from "@/features/auth/verification";
 import { createAuth, type Auth } from "@/lib/auth";
 import type { Mailer } from "@/lib/mailer";
+import { testChatNowMail, type TestChatNowMail } from "./chatnow-emails";
 import { DEFAULT_REGION } from "./databases";
 
 type Staff = Pick<typeof user.$inferInsert, "id" | "email" | "name"> & Partial<typeof user.$inferInsert>;
@@ -36,34 +37,29 @@ export function linkIn(text: string): { region: string | null; token: string } {
   return { region: searchParams.get("region"), token: searchParams.get("token")! };
 }
 
-export type VerifiedOwner = { userId: string; workspaceId: string; subdomain: string; db: WorkspaceDb; auth: Auth };
+export type VerifiedOwner = { userId: string; workspaceId: string; subdomain: string; db: WorkspaceDb; auth: Auth; chat: TestChatNowMail };
 
 /**
  * Signs up and opens the emailed link in another browser, so nobody is signed in. db and auth: the new workspace's own.
- * Every email goes to mailer, the sign-up's too.
+ * chat: what its logins send ChatNow emails with, which a test can make fail. Every email goes on to mailer, the sign-up's too.
  */
 export async function verifiedOwner(
   { regionDbs, main, workspaces, mailer }: { regionDbs: RegionDbs; main: MainDb; workspaces: WorkspaceDirectory; mailer: Mailer },
   { email, ...values }: { email: string } & Partial<SignUpInput>,
 ): Promise<VerifiedOwner> {
-  let link: string | undefined;
-  const reading: Mailer = {
-    send(mail) {
-      link = mail.text.match(/\S+\/verify-email\?\S+/)?.[0] ?? link;
-      return mailer.send(mail);
-    },
-  };
+  const signingUp = testChatNowMail(regionDbs, { through: mailer });
   const signedUp = await signUpOwner(
-    { regionDbs, main, mailer: reading },
+    { regionDbs, main, chatNow: signingUp.chatNow },
     { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: email.split("@")[0], timezone: "Europe/London", dataRegion: DEFAULT_REGION, ...values },
   );
   if (!signedUp.ok) throw new Error(`Sign-up refused: ${JSON.stringify(signedUp.fieldErrors)}`);
-  if (!link) throw new Error("No verification email.");
-  const verified = await verifyLink({ regionDbs, main, workspaces }, linkIn(link));
+  if (signingUp.mails.length === 0) throw new Error("No verification email.");
+  const verified = await verifyLink({ regionDbs, main, workspaces }, linkIn(signingUp.mails[0].text));
   if (verified.status !== "verified") throw new Error(`Not verified: ${verified.status}`);
   const { workspaceId, workspaceSlug: subdomain } = signedUp;
   const db = await workspaces.open(workspaceId);
   const region = values.dataRegion ?? DEFAULT_REGION;
-  const auth = createAuth(db, { regionDb: await regionDbs(region), main, workspaceId, region, mailer, nextjs: false });
-  return { userId: workspaceId, workspaceId, subdomain, db, auth };
+  const chat = testChatNowMail(regionDbs, { through: mailer });
+  const auth = createAuth(db, { regionDb: await regionDbs(region), main, workspaceId, region, chatNow: chat.chatNow, nextjs: false });
+  return { userId: workspaceId, workspaceId, subdomain, db, auth, chat };
 }

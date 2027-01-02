@@ -1,11 +1,24 @@
 # Decision log
 
 Choices Claude made while building, where no rule existed and the choice is easy to undo (what counts: `CLAUDE.md`,
-"Decisions"). The owner reads a batch's entries on its batch PR and replies "change 14 to …"; merging the batch accepts
-the rest. An accepted entry that is really a product rule is moved into its file in `docs/requirements/`, and its line
-here then says where.
+"Decisions"). The owner reads a batch's entries on its batch PR and replies "change 467.1 to …"; merging the batch accepts
+the rest. An accepted entry that is really a product rule is moved into its file in `docs/requirements/`, and its row
+in the log then says where.
 
-Newest last. Numbers are never reused.
+**Log a new decision in your ticket's own file**, `docs/decisions/<ticket>.md`, never in the table below: PRs built side by side then never add to
+the same lines or take the same number. Ticket 467's rows are 467.1, 467.2 and so on, newest last, and a number is never reused. Work without a
+ticket goes by its PR's number, so its rows are added once the PR is open. GitHub gives issues and PRs their numbers from one
+list, so the two never clash. The file, which `scripts/decision-log.test.mts` checks:
+
+```markdown
+# Decisions of #<ticket>
+
+| No. | Date | Ticket | Chosen | Instead of | Looked in |
+| --- | --- | --- | --- | --- | --- |
+| <ticket>.1 | <date> | #<ticket> | What you chose | What you could have chosen, and why not | Where you looked for a rule |
+```
+
+To search all of it: `grep -rn "<word>" docs/decisions.md docs/decisions`. The table below holds what was logged before, and keeps its numbers.
 
 | No. | Date | Ticket | Chosen | Instead of | Looked in |
 | --- | --- | --- | --- | --- | --- |
@@ -237,3 +250,14 @@ Newest last. Numbers are never reused.
 | 226 | 2 Jan 2027 | #559 | With automatic merging off, a low-risk PR that is ready is a 🔴 message with its merge command | Saying that it merges by itself, which it then doesn't | `batches.md` ("On, off and dry run"), #559 |
 | 227 | 2 Jan 2027 | #559 | After a finished release, the next one in the roadmap that has no open spec is named | Always the one after it, which may be planned already | `ROADMAP.md`, #559 |
 | 228 | 2 Jan 2027 | #559 | The Batch workflow can be started by hand to send only two test messages (`slack_test`) | A workflow of its own with the secret, which GitHub starts by hand only once it is on `main` | `workflows.test.mts`, #559 |
+| 229 | 2 Jan 2027 | Owner's request | Slack also tells you, as a 🔴 message, when any of our other workflows fails: '"Ticket in progress" failed on GitHub.', with a prompt to paste that finds the cause. Once for each workflow until it has worked again, and for "Batch" only when it still fails an hour later. Nothing that began to fail over a day ago. Not of a review that gave no verdict, which #559 left out | Only "Ticket in progress", so that the next one fails in silence too; one message for each failed run, which would repeat one fault | `batches.md` ("Slack"), #559 |
+| 230 | 2 Jan 2027 | #520 | With "Awaiting your reply" chosen and none in it, My requests says "No requests awaiting your reply." | "No awaiting your reply requests.", which is what the words for the other two statuses would make | `portal.md` ("The portal"), #520 |
+| 231 | 2 Jan 2027 | #520 | "Clear search" on My requests keeps the status chosen | Going back to every status, so that one button undoes two choices. The inbox keeps it too | `portal.md` ("My requests"), `DESIGN.md` ("Search"), #520 |
+| 232 | 2 Jan 2027 | #520 | A new search or status on My requests starts at the first 20 again, and a screen reader hears "2 requests found", or "More than 20 requests found" when there is a "Show more" | Keeping the longer list for the next search; counting every match only to read the number out | `portal.md` ("My requests"), `DESIGN.md` ("Search"), #520 |
+| 233 | 2 Jan 2027 | #520 | The status menu on My requests is as high as the search box (46 px), and its choices are as wide as it. An empty list is one line in a card, with "Clear search" as an outline button under it | The inbox's 36 px menu with a 240 px list; the inbox's empty message with its round icon | `DESIGN.md` ("The portal"), #520 |
+| 234 | 2 Jan 2027 | #562 | The comment about what an issue lacks is deleted once nothing is missing, and only an open issue gets one. "Batch" deletes it too when its own labels put the issue right, as they start no other workflow, but never adds one | Changing it to "nothing is missing", which leaves a comment on every issue that ever lacked something; leaving it on a merged ticket, where it is no longer true | `issue-tracker.md` ("Relationships"), #562 |
+| 235 | 2 Jan 2027 | #467 | A browser test that types in a ticket says how the customer's name is given: `nameIfNew` waits for the "New customer" or "Known customer" line and gives the name only to a new one, and `name` is typed in without waiting. The driver has no default subject, message or customer: a file whose tickets are alike keeps them as data of its own (`fromSam`) | A switch for the wait beside the name, which could be set without meaning to; the shared helper's own "Where is my parcel" from Tom Baker, which picks for the test | #459 ("Differences between copies"), #467 |
+| 236 | 2 Jan 2027 | #467 | The inbox tests' `parcel`, a subject, is now `missingParcel`, as decision 192 asks. A test that types into the sheet step by step in its own body keeps those steps: only helpers moved | Renaming the web form tests' whole request, in a file this ticket doesn't touch; moving every such step to the driver, in the tests of five files | No. 192, #467 |
+| 237 | 2 Jan 2027 | #542 | "Decisions logged" is checked in the workflow "PR changed", which an edited description now starts too. Each edit costs one short run and one look by Batch, which has to look again once the description is right | A workflow of its own, so that each push starts Batch once more; CI, where an edit would run every test again | ADR 0012, #542 |
+| 238 | 2 Jan 2027 | #542 | Only the numbers before a line's colon count as the decisions it logs, and a line that starts with "None" is not read. A row that the PR only changes may be named, but needn't be | Every number in the section, so that "the first 20 requests" or "which decision 49 took away" fails | `batches.md` ("Your ticket PR"), #542 |
+| 239 | 2 Jan 2027 | #542 | A low-risk PR whose decisions were never checked waits too, and its comment says so. One that mends a batch doesn't, as GitHub starts no check on it | Merging it, as if it had passed | ADR 0013, #542 |

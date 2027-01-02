@@ -4,22 +4,14 @@ import { expect, test, type Browser, type Locator, type Page } from "@playwright
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import { startHelpdesk } from "./fresh-helpdesk";
 import { colours, darkColours, expectBusy, expectFieldRefused, expectOneFocusOutline, openHere, sampleSubject, signIn, site } from "./helpers";
+import { bar, chooseStatus, inbox, listMenu, newTicketButton, nothingOpen, rowOf, rows, sampleRowStart, searchBox, sortButton, statusButton, undo } from "./inbox-list";
+import { typeInTicket, type NewTicket } from "./new-ticket-sheet";
 
-const inbox = (page: Page) => page.getByRole("region", { name: "Inbox", exact: true });
-const rows = (page: Page) => inbox(page).getByRole("listitem");
-const rowOf = (page: Page, subject: string) => rows(page).filter({ hasText: subject });
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
 /** The open ticket. By role, which leaves out a page that Next keeps hidden. */
 const ticketPane = (page: Page, subject: string) => page.getByRole("region", { name: subject, exact: true });
-const nothingOpen = (page: Page) => page.getByRole("region", { name: "No ticket open" });
-/** The bar over "No ticket open.", where the ticket was. */
-const bar = (page: Page) => nothingOpen(page).getByRole("status");
-const undo = (page: Page) => bar(page).getByRole("button", { name: "Undo" });
 const deleteButton = (page: Page) => page.getByRole("button", { name: "Delete", exact: true });
 const thread = (page: Page) => page.getByRole("list", { name: "Conversation" }).getByRole("listitem");
-const statusButton = (page: Page) => inbox(page).getByRole("button", { name: /^Status: / });
-const sortButton = (page: Page) => inbox(page).getByRole("button", { name: /^Sort: / });
-const sampleRow = new RegExp(`^${sampleSubject}`);
 const refusal = "This ticket was deleted. Restore it to add this.";
 const time = String.raw`\d{1,2} [A-Z][a-z]+ \d{4}, \d{2}:\d{2}`;
 
@@ -27,19 +19,8 @@ const time = String.raw`\d{1,2} [A-Z][a-z]+ \d{4}, \d{2}:\d{2}`;
 const written = (iso: string, timeZone = "Europe/London") =>
   new Intl.DateTimeFormat("en-GB", { timeZone, day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
 
-/** Makes a ticket for Sam Lee, which then is open. */
-async function newTicket(page: Page, subject: string, message = `About: ${subject}`, customer = "sam@example.com") {
-  const sheet = page.getByRole("dialog", { name: "New ticket" });
-  await inbox(page).getByRole("button", { name: "New ticket" }).first().click();
-  await sheet.getByLabel("Customer email").fill(customer);
-  await expect(sheet.getByText(/^(New customer|Known customer)/)).toBeVisible();
-  if (await sheet.getByLabel("Customer name").isVisible()) await sheet.getByLabel("Customer name").fill("Sam Lee");
-  await sheet.getByLabel("Subject").fill(subject);
-  await sheet.getByLabel("Customer's message").fill(message);
-  await sheet.getByRole("button", { name: "Create ticket" }).click();
-  await expect(sheet).toHaveCount(0);
-  await expect(title(page)).toHaveText(subject);
-}
+/** A ticket for Sam Lee. */
+const fromSam = (subject: string, message = `About: ${subject}`, email = "sam@example.com"): NewTicket => ({ subject, message, email, nameIfNew: "Sam Lee" });
 
 async function open(page: Page, subject: string) {
   await rowOf(page, subject).getByRole("link").click();
@@ -52,14 +33,7 @@ async function deleteOpen(page: Page, number: number) {
   await expect(bar(page)).toContainText(`Ticket #${number} deleted.`);
 }
 
-/** Chooses a list in the Status menu. shown: what its button then reads. */
-async function chooseStatus(page: Page, item: string, shown = item) {
-  await statusButton(page).click();
-  await page.getByRole("menu", { name: "Status" }).getByRole("menuitemradio", { name: item, exact: true }).click();
-  await expect(statusButton(page)).toHaveText(`Status: ${shown}`);
-}
-
-const chooseDeleted = (page: Page) => chooseStatus(page, "Deleted tickets", "Deleted");
+const chooseDeleted = (page: Page) => chooseStatus(page, "Deleted tickets");
 
 /** The bar, word for word, for a ticket deleted just now. Returns the moment it gives, for when the ticket is gone for good. */
 async function expectWholeBar(page: Page, number: number, timeZone?: string) {
@@ -96,8 +70,8 @@ const expectNoSidewaysScroll = async (page: Page) =>
 
 test("Delete takes a ticket away at once, and a bar says when it is gone for good", { tag: ["@TC-1101", "@TC-1102", "@TC-1103", "@TC-1104"] }, async ({ page, context }) => {
   await startHelpdesk(page, { owner: "delete", width: 1280 });
-  await newTicket(page, "Broken lamp");
-  await newTicket(page, "Where is my parcel");
+  await typeInTicket(page, fromSam("Broken lamp"));
+  await typeInTicket(page, fromSam("Where is my parcel"));
   await open(page, "Broken lamp");
   const address = page.url();
 
@@ -124,7 +98,7 @@ test("Delete takes a ticket away at once, and a bar says when it is gone for goo
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(ticketPane(page, "Broken lamp")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Customer", exact: true })).toHaveCount(0);
-  await expect(rows(page)).toHaveText([/^Where is my parcel/, sampleRow]);
+  await expect(rows(page)).toHaveText([/^Where is my parcel/, sampleRowStart]);
 
   // The ticket's address goes on saying so: after a reload, and in another window.
   await expect(page).toHaveURL(address);
@@ -145,15 +119,15 @@ test("Delete takes a ticket away at once, and a bar says when it is gone for goo
 
 test("a double click deletes a ticket once, and Back and Forward stay right", { tag: ["@TC-1105", "@TC-1106"] }, async ({ page }) => {
   await startHelpdesk(page, { owner: "delete", width: 1280 });
-  await newTicket(page, "Where is my parcel");
-  await newTicket(page, "Wrong colour");
+  await typeInTicket(page, fromSam("Where is my parcel"));
+  await typeInTicket(page, fromSam("Wrong colour"));
   await open(page, "Where is my parcel");
   await deleteOpen(page, 2);
 
   // Back: the ticket that was open before, beside a list without the deleted one. Forward: the bar.
   await page.goBack();
   await expect(title(page)).toHaveText("Wrong colour");
-  await expect(rows(page)).toHaveText([/^Wrong colour/, sampleRow]);
+  await expect(rows(page)).toHaveText([/^Wrong colour/, sampleRowStart]);
   await page.goForward();
   await expectWholeBar(page, 2);
   await undo(page).click();
@@ -163,7 +137,7 @@ test("a double click deletes a ticket once, and Back and Forward stay right", { 
   await open(page, "Wrong colour");
   await expectBusy(page, "/inbox/", () => deleteButton(page).dblclick(), "Deleting");
   await expectWholeBar(page, 3);
-  await expect(rows(page)).toHaveText([/^Where is my parcel/, sampleRow]);
+  await expect(rows(page)).toHaveText([/^Where is my parcel/, sampleRowStart]);
   await expectBusy(page, "/inbox/", () => undo(page).dblclick(), "Restoring");
   await expect(title(page)).toHaveText("Wrong colour");
   await expect(rows(page)).toHaveCount(3);
@@ -172,8 +146,8 @@ test("a double click deletes a ticket once, and Back and Forward stay right", { 
 
 test("Undo brings a deleted ticket back as it was, also with the keyboard alone", { tag: ["@TC-1107", "@TC-1108", "@TC-1109", "@TC-1110"] }, async ({ page }) => {
   await startHelpdesk(page, { owner: "delete", width: 1280 });
-  await newTicket(page, "Broken lamp", "The lamp arrived broken.");
-  await newTicket(page, "Where is my parcel");
+  await typeInTicket(page, fromSam("Broken lamp", "The lamp arrived broken."));
+  await typeInTicket(page, fromSam("Where is my parcel"));
   await open(page, "Broken lamp");
   const lamp = ticketPane(page, "Broken lamp");
   await lamp.getByLabel("Status", { exact: true }).selectOption("Open");
@@ -185,9 +159,9 @@ test("Undo brings a deleted ticket back as it was, also with the keyboard alone"
   await lamp.getByRole("button", { name: "Add note" }).click();
   await expect(thread(page).filter({ hasText: "Check the depot." })).toBeVisible();
   // Changed after it, so that Broken lamp is second in the list, and would move up if deleting or restoring counted as a change.
-  await newTicket(page, "Wrong colour");
+  await typeInTicket(page, fromSam("Wrong colour"));
   await open(page, "Broken lamp");
-  await expect(rows(page)).toHaveText([/^Wrong colour/, /^Broken lamp/, /^Where is my parcel/, sampleRow]);
+  await expect(rows(page)).toHaveText([/^Wrong colour/, /^Broken lamp/, /^Where is my parcel/, sampleRowStart]);
   const list = await rows(page).allTextContents();
   const updated = (await rowOf(page, "Broken lamp").locator("time").getAttribute("datetime"))!;
   const conversation = await thread(page).allTextContents();
@@ -235,8 +209,8 @@ test("Undo brings a deleted ticket back as it was, also with the keyboard alone"
 test("Undo brings back a reply or note that wasn't sent, in the window it was typed in", { tag: "@TC-1143" }, async ({ page, context }) => {
   test.setTimeout(90_000);
   await startHelpdesk(page, { owner: "delete", width: 1280 });
-  await newTicket(page, "Where is my parcel");
-  await newTicket(page, "Broken lamp");
+  await typeInTicket(page, fromSam("Where is my parcel"));
+  await typeInTicket(page, fromSam("Broken lamp"));
   /** A ticket's box. files: those chosen for the message, not those of messages in the conversation. */
   const boxOf = (window: Page, subject: string) => {
     const composer = ticketPane(window, subject).getByRole("form", { name: "Add to this ticket" });
@@ -350,8 +324,8 @@ test("Undo brings back a reply or note that wasn't sent, in the window it was ty
 
 test("a deleted ticket is in no search, list or customer page, and its number isn't used again", { tag: ["@TC-1111", "@TC-1112", "@TC-1113", "@TC-1114"] }, async ({ page }) => {
   await startHelpdesk(page, { owner: "delete", width: 1280 });
-  await newTicket(page, "Where is my parcel");
-  await newTicket(page, "Broken lamp", "The lamp arrived broken.");
+  await typeInTicket(page, fromSam("Where is my parcel"));
+  await typeInTicket(page, fromSam("Broken lamp", "The lamp arrived broken."));
   const address = page.url();
   const lamp = ticketPane(page, "Broken lamp");
   await lamp.getByLabel("Status", { exact: true }).selectOption("Open");
@@ -362,7 +336,7 @@ test("a deleted ticket is in no search, list or customer page, and its number is
   await expect(thread(page).filter({ hasText: "Check the depot." })).toBeVisible();
 
   // Each search finds it first, so that finding nothing later is because it was deleted.
-  const box = inbox(page).getByRole("searchbox", { name: "Search tickets and customers" });
+  const box = searchBox(page);
   const searchFor = async (query: string) => {
     await box.fill(query);
     await box.press("Enter");
@@ -400,12 +374,12 @@ test("a deleted ticket is in no search, list or customer page, and its number is
   await chooseStatus(page, "Open");
   await expect(inbox(page).getByText("No Open tickets.")).toBeVisible();
   await inbox(page).getByRole("link", { name: "Show all statuses" }).click();
-  await expect(rows(page)).toHaveText([/^Where is my parcel/, sampleRow]);
+  await expect(rows(page)).toHaveText([/^Where is my parcel/, sampleRowStart]);
 
   // It had the highest number, #3, and the next ticket is still #4. Back from that one leads to the bar.
   await page.goto(address);
   await expect(bar(page)).toContainText("Ticket #3 deleted.");
-  await newTicket(page, "Spare part");
+  await typeInTicket(page, fromSam("Spare part"));
   await expect(rowOf(page, "Spare part")).toContainText("#4 · Sam Lee");
   await page.goBack();
   await expect(bar(page)).toContainText("Ticket #3 deleted.");
@@ -420,7 +394,7 @@ test("a ticket deleted in another window takes no reply or change there until it
   test.setTimeout(120_000);
   await startHelpdesk(page, { owner: "delete", width: 1280 });
   const sam = `sam-${Date.now()}@example.com`;
-  await newTicket(page, "Broken lamp", undefined, sam);
+  await typeInTicket(page, fromSam("Broken lamp", undefined, sam));
   const address = page.url();
   const other = await context.newPage();
   await other.setViewportSize({ width: 1280, height: 900 });
@@ -516,19 +490,19 @@ test("Deleted tickets lists what was deleted, the last first, and Restore brings
   test.setTimeout(90_000);
   await startHelpdesk(page, { owner: "delete", width: 1280 });
   const longSubject = "The lampshade I ordered in blue came in green, and the invoice in the box is for somebody else altogether";
-  await newTicket(page, "Broken lamp");
-  await newTicket(page, "Where is my parcel");
-  await newTicket(page, longSubject);
+  await typeInTicket(page, fromSam("Broken lamp"));
+  await typeInTicket(page, fromSam("Where is my parcel"));
+  await typeInTicket(page, fromSam(longSubject));
   await open(page, "Broken lamp");
   await deleteOpen(page, 2);
   const goneAt = await expectWholeBar(page, 2);
 
   // In the Status menu it comes after a line, with only Held under it.
   await sortButton(page).click();
-  await page.getByRole("menu", { name: "Sort" }).getByRole("menuitemradio", { name: "Number, newest first" }).click();
+  await listMenu(page, "Sort").getByRole("menuitemradio", { name: "Number, newest first" }).click();
   await expect(sortButton(page)).toHaveText("Sort: Number");
   await statusButton(page).click();
-  const menu = page.getByRole("menu", { name: "Status" });
+  const menu = listMenu(page, "Status");
   await expect(menu.getByRole("menuitemradio", { checked: true })).toHaveText(["All statuses"]);
   await expect(menu.getByRole("menuitemradio", { name: "All statuses" }).locator("svg")).toBeVisible();
   await expect(menu.getByRole("menuitemradio")).toHaveText(["All statuses", "New", "Open", "Pending", "On-hold", "Solved", "Deleted tickets", "Held"]);
@@ -557,7 +531,7 @@ test("Deleted tickets lists what was deleted, the last first, and Restore brings
   await expect(page).toHaveURL(address);
 
   // The last deleted comes first, though the inbox was sorted by number; a long subject is cut short beside its Restore.
-  await chooseStatus(page, "All statuses", "All");
+  await chooseStatus(page, "All statuses");
   await open(page, longSubject);
   await deleteOpen(page, 4);
   await open(page, "Where is my parcel");
@@ -587,14 +561,14 @@ test("Deleted tickets lists what was deleted, the last first, and Restore brings
   await expect(thread(other).filter({ hasText: "restored the ticket" })).toHaveCount(1);
 
   // The other lists are sorted as before.
-  await chooseStatus(page, "All statuses", "All");
+  await chooseStatus(page, "All statuses");
   await expect(sortButton(page)).toHaveText("Sort: Number");
-  await expect(rows(page)).toHaveText([/^Broken lamp/, sampleRow]);
+  await expect(rows(page)).toHaveText([/^Broken lamp/, sampleRowStart]);
 });
 
 test("a solved ticket comes back solved, and the lists say when they are empty", { tag: ["@TC-1130", "@TC-1131", "@TC-1132"] }, async ({ page }) => {
   await startHelpdesk(page, { owner: "delete", width: 1280 });
-  await newTicket(page, "Where is my parcel");
+  await typeInTicket(page, fromSam("Where is my parcel"));
   const parcel = ticketPane(page, "Where is my parcel");
   await parcel.getByLabel("Status", { exact: true }).selectOption("Solved");
   await expect(parcel.getByText(/changed status from New to Solved/)).toBeVisible();
@@ -614,35 +588,35 @@ test("a solved ticket comes back solved, and the lists say when they are empty",
   await expect(inbox(page).getByText("Deleted tickets stay 30 days")).toHaveCount(0);
   await inbox(page).getByRole("link", { name: "Show all statuses" }).click();
   await expect(statusButton(page)).toHaveText("Status: All");
-  await expect(rows(page)).toHaveText([sampleRow]);
+  await expect(rows(page)).toHaveText([sampleRowStart]);
   await chooseStatus(page, "Solved");
   await expect(rows(page)).toHaveText([/^Where is my parcel/]);
   await deleteOpen(page, 2);
 
   // The sample ticket can be deleted too. With no ticket left, the inbox is as good as new.
-  await chooseStatus(page, "All statuses", "All");
+  await chooseStatus(page, "All statuses");
   await open(page, sampleSubject);
   await deleteOpen(page, 1);
   await expect(inbox(page).getByText("No tickets yet.")).toBeVisible();
   await expect(inbox(page).getByText("When customers get in touch, their requests appear here.")).toBeVisible();
-  await expect(inbox(page).getByRole("button", { name: "New ticket" })).toHaveCount(2);
+  await expect(newTicketButton(page)).toHaveCount(2);
   await expect(rows(page)).toHaveCount(0);
 
   // And one can still come back, and be opened again.
   await chooseDeleted(page);
-  await expect(rows(page)).toHaveText([sampleRow, /^Where is my parcel/]);
+  await expect(rows(page)).toHaveText([sampleRowStart, /^Where is my parcel/]);
   await rowOf(page, "Where is my parcel").getByRole("button", { name: "Restore" }).click();
   await expect(title(page)).toHaveText("Where is my parcel");
   await parcel.getByLabel("Status", { exact: true }).selectOption("Open");
   await expect(parcel.getByText(/changed status from Solved to Open/)).toBeVisible();
-  await chooseStatus(page, "All statuses", "All");
+  await chooseStatus(page, "All statuses");
   await expect(rows(page)).toHaveText([/^Where is my parcel/]);
 });
 
 test("a deleted ticket's address shows nothing to someone signed out or in another helpdesk", { tag: ["@TC-1133", "@TC-1134"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(90_000);
   const { email } = await startHelpdesk(page, { owner: "delete", width: 1280 });
-  await newTicket(page, "Broken lamp");
+  await typeInTicket(page, fromSam("Broken lamp"));
   const address = page.url();
   await deleteOpen(page, 2);
 
@@ -671,7 +645,7 @@ test("a deleted ticket's address shows nothing to someone signed out or in anoth
 
 test("the bar and Deleted tickets fit a narrow window, and follow dark mode", { tag: ["@TC-1136", "@TC-1137"] }, async ({ page }) => {
   await startHelpdesk(page, { owner: "delete", width: 1280 });
-  await newTicket(page, "Broken lamp");
+  await typeInTicket(page, fromSam("Broken lamp"));
 
   // As narrow as a window goes, one pane at a time: the bar, with Undo under its words, below the way back to the list.
   await page.setViewportSize({ width: 320, height: 700 });
@@ -684,7 +658,7 @@ test("the bar and Deleted tickets fit a narrow window, and follow dark mode", { 
   expect(undoBox.height).toBe(44);
   await expect(inbox(page)).toHaveCount(0);
   await back.click();
-  await expect(rows(page)).toHaveText([sampleRow]);
+  await expect(rows(page)).toHaveText([sampleRowStart]);
   await chooseDeleted(page);
   await expectNoSidewaysScroll(page);
   const restore = rows(page).getByRole("button", { name: "Restore" });

@@ -1,16 +1,12 @@
 // Holding-page limit per IP (#45, D87): at most 5 presses an hour from one IP address, across "Send the email again"
 // and submitting a new address. Only presses that would send an email count; refused ones don't. The hour starts at
 // the first counted press. Over the limit: refused, and no email goes. Other IPs are unaffected, and no row for an IP
-// is kept past its hour. Real Postgres (PGlite, in memory), the file-capturing mailer and a fake clock.
+// is kept past its hour. Real Postgres (PGlite, in memory), a mail service that is a list and a fake clock.
 import { eq } from "drizzle-orm";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { holdingPagePressByIp, unfinishedSignUp } from "@/db/schema";
-import { readCapturedEmails } from "@/lib/captured-emails";
-import { fileMailer, type Mailer } from "@/lib/mailer";
+import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { changeEmail, changeEmailOffer, resendFromHoldingPage } from "./change-email";
 import { signUpOwner } from "./sign-up";
@@ -20,8 +16,7 @@ let regionDbs: RegionDbs;
 /** The EU's region database, where these sign-ups are. */
 let db: RegionDb;
 let main: MainDb;
-let mailer: Mailer;
-let emailDir: string;
+let by: TestChatNowMail;
 
 const start = new Date("2026-12-20T09:00:00Z");
 const at = (ms: number) => vi.setSystemTime(new Date(start.getTime() + ms));
@@ -33,8 +28,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: start });
   ({ main, regionDbs } = await testDatabases());
   db = await regionDbs("eu");
-  emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
-  mailer = fileMailer(emailDir);
+  by = testChatNowMail(regionDbs);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -47,17 +41,17 @@ async function signUp() {
   signUps++;
   const email = `owner-${signUps}@example.com`;
   const result = await signUpOwner(
-    { regionDbs, main, mailer },
+    { regionDbs, main, chatNow: by.chatNow },
     { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: `acme-${signUps}`, timezone: "Europe/London", dataRegion: "eu" },
   );
   if (!result.ok) throw new Error("sign-up failed");
   return { signUpId: result.workspaceId, email };
 }
 
-const deps = (ip: string | null) => ({ db, region: "eu", mailer, ip });
+const deps = (ip: string | null) => ({ db, region: "eu", chatNow: by.chatNow, ip });
 const resend = (ip: string, signUpId: string) => resendFromHoldingPage(deps(ip), signUpId);
 const change = (ip: string, signUpId: string, email: string) => changeEmail(deps(ip), signUpId, { email });
-const emailCount = async () => (await readCapturedEmails(emailDir)).length;
+const emailCount = async () => by.mails.length;
 const emailOf = async (signUpId: string) => (await db.select({ email: unfinishedSignUp.email }).from(unfinishedSignUp).where(eq(unfinishedSignUp.id, signUpId)))[0].email;
 
 /** Five counted presses from this IP, starting at the given time: resends and changes, across three sign-ups. */

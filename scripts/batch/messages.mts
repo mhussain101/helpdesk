@@ -204,6 +204,14 @@ export const specWithoutTickets = (spec: Issue) =>
     toCopy(`/to-tickets #${spec.number}`),
   );
 
+/** One of our own workflows, on no PR (workflow-news.mts). `name` is ours. */
+export const workflowFailed = (name: string, url: string) =>
+  lines(
+    `${RED} ${link(url, `"${name}" failed on GitHub`)}.`,
+    "You: paste this into a new session:",
+    toCopy(`/diagnosing-bugs The workflow "${name}" failed: ${url}. Find the cause and fix it.`),
+  );
+
 /** A comment that calls the owner and has no message of its own: its first sentence, and where it is. */
 export function called(pull: Pull, comment: string): string {
   const text = oneLine(words(comment));

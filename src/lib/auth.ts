@@ -1,14 +1,14 @@
+import { randomUUID } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthEndpoint, createAuthMiddleware, isAPIError } from "better-auth/api";
 import * as z from "zod";
 import { appUrl, openSessionPlugin, requestIp, trustedOrigins } from "@/lib/auth-parts";
-import { createMailer, type Mailer } from "@/lib/mailer";
 import { appSecret } from "@/lib/secret";
 import { workspaceLink } from "@/features/tenancy/links";
 import { createLeakedPasswords, fixedLeakedPasswords, LOCAL_LEAKED_PASSWORDS, type LeakedPasswords } from "@/lib/leaked-passwords";
 import { IDLE_SIGN_OUT_SECONDS } from "@/features/auth/session-cookie";
 import { clearWrongPasswords, countWrongPassword, isLocked, LOCKED_CODE } from "@/features/auth/lockout";
-import { countStaffEmail } from "@/features/email-counts/staff-emails";
+import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { cancelEarlierLinks, giveBackResetEmail } from "@/features/auth/reset-emails";
 import { failedSignIns, TOO_MANY_TRIES_CODE } from "@/features/auth/ip-limit";
 import { closeExpiredSessions, recordFailedSignIn, recordSessionEnd, recordSignIn, type RequestOrigin } from "@/features/auth/sign-in-audit";
@@ -51,15 +51,16 @@ function requestOrigin(ctx: { request?: Request; headers?: Headers }): RequestOr
 }
 
 /**
+ * chatNow: what sends its emails, each tried three times and counted in the workspace's totals.
  * nextjs: false for tests that call the auth API outside a Next.js request.
  * leakedPasswords: defaults to the fixed local list; the app passes Have I Been Pwned on Vercel.
  */
-type Options = { mailer: Mailer; nextjs?: boolean; leakedPasswords?: LeakedPasswords };
+type Options = { chatNow: ChatNowMail; nextjs?: boolean; leakedPasswords?: LeakedPasswords };
 
 /**
  * The staff logins of one workspace, in its own database (#215, ADR-0010): sign-in, lockout, password reset, sessions and
  * their history. A login is only ever made by verifying a sign-up (features/auth/verification), never here.
- * region: its data region, for its emails. regionDb: that region's database, for the limit per IP and the emails sent. main: the main one, for the workspace's subdomain of the day.
+ * region: its data region, for its emails. regionDb: that region's database, for the limit per IP. main: the main one, for the workspace's subdomain of the day.
  */
 export function createAuth(
   db: WorkspaceDb,
@@ -68,13 +69,13 @@ export function createAuth(
     main,
     workspaceId,
     region,
-    mailer,
+    chatNow,
     nextjs = true,
     leakedPasswords = fixedLeakedPasswords(LOCAL_LEAKED_PASSWORDS),
   }: Options & { regionDb: RegionDb; main: MainDb; workspaceId: string; region: string },
 ) {
-  /** Where its emails are counted (#287). */
-  const counting = { db, regionDbs: async () => regionDb, workspace: { id: workspaceId, region } };
+  /** Whose its emails are. */
+  const whose = { db, workspace: { id: workspaceId, region } };
   return betterAuth({
     baseURL: appUrl(),
     secret: appSecret(),
@@ -117,19 +118,20 @@ export function createAuth(
       async sendResetPassword({ user, token }) {
         // At the workspace's own subdomain (#78).
         const link = await workspaceLink(main, workspaceId, `/reset-password?token=${encodeURIComponent(token)}`);
-        const mail = {
-          to: user.email,
-          region,
-          subject: "Reset your password",
-          text: `Choose a new password with this link:\n\n${link}\n\nThe link works for 60 minutes, once. If you didn't ask for this, you can ignore this email: your password stays the same.`,
-          html: `<p>Choose a new password with this link:</p><p><a href="${link}">Reset your password</a></p><p>The link works for 60 minutes, once. If you didn't ask for this, you can ignore this email: your password stays the same.</p>`,
-        };
-        const { id } = await mailer.send(mail).catch(async (error) => {
-          await giveBackResetEmail(db, user.id);
-          throw error;
-        });
-        await cancelEarlierLinks(db, { userId: user.id, token });
-        await countStaffEmail(counting, "account", id);
+        const [{ taken }] = await chatNow.send([
+          {
+            to: user.email,
+            subject: "Reset your password",
+            text: `Choose a new password with this link:\n\n${link}\n\nThe link works for 60 minutes, once. If you didn't ask for this, you can ignore this email: your password stays the same.`,
+            html: `<p>Choose a new password with this link:</p><p><a href="${link}">Reset your password</a></p><p>The link works for 60 minutes, once. If you didn't ask for this, you can ignore this email: your password stays the same.</p>`,
+            kind: "account",
+            // Never the token: that would let whoever reads the key set the password.
+            key: `reset-password/${randomUUID()}`,
+            whose,
+          },
+        ]);
+        if (taken) await cancelEarlierLinks(db, { userId: user.id, token });
+        else await giveBackResetEmail(db, user.id);
       },
     },
     // Closed to browsers. Password reset goes through features/auth/password-reset, which applies our password rule.
@@ -160,7 +162,7 @@ export function createAuth(
         await recordFailedSignIn(db, { email, event: "wrong-password", ...origin });
         // The 5th wrong password in a row locks the account, and already says so.
         const resetPageLink = await workspaceLink(main, workspaceId, "/forgot-password");
-        if (await countWrongPassword({ ...counting, mailer, resetPageLink }, email)) throw lockedError();
+        if (await countWrongPassword({ ...whose, chatNow, resetPageLink }, email)) throw lockedError();
       }),
     },
     plugins: [
@@ -181,10 +183,10 @@ export async function getStaffAuth(workspace: Pick<OpenWorkspace, "id" | "region
   const kept = (globalForAuth.helpdeskStaffAuth ??= new WeakMap());
   let auth = kept.get(workspace.db);
   if (!auth) {
-    const { getMainDb, getRegionDb } = await import("@/db/client");
+    const [{ getMainDb, getRegionDb }, { liveChatNowMail }] = await Promise.all([import("@/db/client"), import("@/features/chatnow-email/live")]);
     const { id: workspaceId, region } = workspace;
     const [regionDb, main] = await Promise.all([getRegionDb(region), getMainDb()]);
-    auth = createAuth(workspace.db, { regionDb, main, workspaceId, region, mailer: createMailer(), leakedPasswords: createLeakedPasswords() });
+    auth = createAuth(workspace.db, { regionDb, main, workspaceId, region, chatNow: liveChatNowMail(), leakedPasswords: createLeakedPasswords() });
     kept.set(workspace.db, auth);
   }
   return auth;

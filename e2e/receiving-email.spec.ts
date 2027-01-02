@@ -2,7 +2,9 @@
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
-import { changeEmailOf, colours, emailsTo, linkFor, mailServiceOf, openHere, openTicketOn, password, sampleSubject, signUp, site, toastsOn, typeInTicket, verify } from "./helpers";
+import { changeEmailOf, colours, emailsTo, linkFor, mailServiceOf, openHere, openTicketOn, password, sampleSubject, signUp, site, toastsOn, verify } from "./helpers";
+import { bar, inbox, listMenu, nothingOpen, rowOf, rows, statusButton, undo } from "./inbox-list";
+import { typeInTicket } from "./new-ticket-sheet";
 
 test("choosing another status while a held message is open leaves it and shows that list", { tag: "@TC-968" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(60_000);
@@ -25,23 +27,21 @@ test("choosing another status while a held message is open leaves it and shows t
   await expect(customer.getByRole("heading", { level: 1 })).toHaveText("Check your email to send your request");
   await context.close();
 
-  const inbox = page.getByRole("region", { name: "Inbox", exact: true });
-  const statusButton = inbox.getByRole("button", { name: /^Status: / });
   const title = page.getByRole("heading", { level: 1 });
   await openHere(page, "/inbox");
-  await statusButton.click();
-  await page.getByRole("menu", { name: "Status" }).getByRole("menuitemradio", { name: "Held", exact: true }).click();
-  await inbox.getByRole("link", { name: /Where is my parcel/ }).click();
+  await statusButton(page).click();
+  await listMenu(page, "Status").getByRole("menuitemradio", { name: "Held", exact: true }).click();
+  await inbox(page).getByRole("link", { name: /Where is my parcel/ }).click();
   await expect(title).toHaveText("Where is my parcel");
-  await expect(statusButton).toHaveText("Status: Held");
+  await expect(statusButton(page)).toHaveText("Status: Held");
 
-  await statusButton.click();
-  await page.getByRole("menu", { name: "Status" }).getByRole("menuitemradio", { name: "New", exact: true }).click();
+  await statusButton(page).click();
+  await listMenu(page, "Status").getByRole("menuitemradio", { name: "New", exact: true }).click();
   await expect(page).toHaveURL(/\/inbox\?status=new$/);
-  await expect(statusButton).toHaveText("Status: New");
-  await expect(inbox.getByRole("link", { name: new RegExp(sampleSubject) })).toBeVisible();
+  await expect(statusButton(page)).toHaveText("Status: New");
+  await expect(inbox(page).getByRole("link", { name: new RegExp(sampleSubject) })).toBeVisible();
   await expect(title).toHaveText("Inbox");
-  await expect(page.getByRole("region", { name: "No ticket open" })).toBeVisible();
+  await expect(nothingOpen(page)).toBeVisible();
 });
 
 // A bounce (#151): staff see it on the reply, and the ticket comes back, with the ticket left open on screen.
@@ -58,7 +58,7 @@ test("a reply that couldn't be delivered says so and reopens the ticket, without
   await expect(await mail.bounce(2)).toHaveText("Nothing bounced: that workspace has no such ticket, or no reply on it was emailed.");
 
   // Two replies; the ticket is left Pending.
-  const list = page.getByRole("region", { name: "Inbox", exact: true });
+  const list = inbox(page);
   const ticket = page.getByRole("region", { name: "Where is my parcel" });
   const lines = ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem");
   const status = ticket.getByLabel("Status", { exact: true });
@@ -114,12 +114,12 @@ test("a bounce leaves an Open ticket Open and a deleted one as it was, and the n
   const bounced = `The last reply on ticket #2 in Smoke Test Co couldn't be delivered to ${tom}.`;
 
   // Open already: only the mark changes, and the ticket moves up the inbox, above a newer one.
-  const { ticket, lines, status, mark, details, send } = await typeInTicket(page, tom);
+  const { ticket, lines, status, mark, details, send } = await typeInTicket(page, { email: tom, nameIfNew: "Tom Baker", subject: "Where is my parcel", message: "It was due on Monday." });
   await send("Which address is right?", "Open");
   await expect(mark(`Emailed to ${tom}`)).toBeVisible();
   const address = page.url();
-  await typeInTicket(page, `sam-${Date.now()}@example.com`, { subject: "Broken lamp", name: "Sam Lee" });
-  const list = page.getByRole("region", { name: "Inbox", exact: true });
+  await typeInTicket(page, { email: `sam-${Date.now()}@example.com`, nameIfNew: "Sam Lee", subject: "Broken lamp", message: "It was due on Monday." });
+  const list = inbox(page);
   const first = list.getByRole("listitem").first();
   await expect(first).toContainText("Broken lamp");
   await list.getByRole("link", { name: /^Where is my parcel/ }).click();
@@ -135,10 +135,9 @@ test("a bounce leaves an Open ticket Open and a deleted one as it was, and the n
   await send("All done.", "Solved");
   await expect(mark(`Emailed to ${tom}`)).toBeVisible();
   await page.getByRole("button", { name: "Delete", exact: true }).click();
-  const bar = page.getByRole("region", { name: "No ticket open" }).getByRole("status");
-  await expect(bar).toContainText("Ticket #2 deleted.");
+  await expect(bar(page)).toContainText("Ticket #2 deleted.");
   await expect(await mail.bounce(2)).toHaveText(bounced);
-  await bar.getByRole("button", { name: "Undo" }).click();
+  await undo(page).click();
   await expect(ticket).toBeVisible();
   await expect(mark(`Couldn't be delivered to ${tom}`)).toHaveCount(2);
   await expect(status).toHaveValue("solved");
@@ -185,17 +184,16 @@ test("an email that may contain a virus and one that looks like spam are held, a
 
   // Both wait in Held with their reasons, the newest first.
   await openHere(page, "/inbox?status=held");
-  const rows = page.getByRole("region", { name: "Inbox", exact: true }).getByRole("listitem");
-  await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toContainText(/^Cheap watches.*Looks like spamDeleted for good in 14 days/);
-  await expect(rows.nth(1)).toContainText(/^Your invoice.*May contain a virusDeleted for good in 14 days/);
+  await expect(rows(page)).toHaveCount(2);
+  await expect(rows(page).nth(0)).toContainText(/^Cheap watches.*Looks like spamDeleted for good in 14 days/);
+  await expect(rows(page).nth(1)).toContainText(/^Your invoice.*May contain a virusDeleted for good in 14 days/);
 
   // Make a ticket recovers each, and its sender is sent nothing.
   for (const [subject, number] of [["Your invoice", 2], ["Cheap watches", 3]] as const) {
-    await rows.filter({ hasText: subject }).getByRole("button", { name: "Make a ticket" }).click();
+    await rowOf(page, subject).getByRole("button", { name: "Make a ticket" }).click();
     await expect(page.getByRole("region", { name: subject }).getByText(new RegExp(`^#${number} · created .+ by email$`))).toBeVisible();
   }
-  await expect(rows).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(0);
   expect((await readCapturedEmails()).filter((m) => m.to === tom)).toHaveLength(0);
 });
 
@@ -224,7 +222,7 @@ test("a reply on a solved ticket that bounces brings that ticket back to Open an
   // A reply on each leaves it Solved.
   for (const [subject, to] of [["Where is my parcel", tom], ["Wrong size", ana]]) {
     await openHere(page, "/inbox");
-    await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: new RegExp(`^${subject}`) }).click();
+    await inbox(page).getByRole("link", { name: new RegExp(`^${subject}`) }).click();
     const ticket = page.getByRole("region", { name: subject });
     await ticket.getByLabel("Your reply").fill("It's sorted.");
     await ticket.getByLabel("Then set status to").selectOption("Solved");
@@ -242,7 +240,7 @@ test("a reply on a solved ticket that bounces brings that ticket back to Open an
 
   // Only the first is back in the inbox, which shows no solved ticket.
   await openHere(page, "/inbox");
-  const list = page.getByRole("region", { name: "Inbox", exact: true });
+  const list = inbox(page);
   await expect(list.getByRole("link", { name: /^Where is my parcel/ })).toBeVisible();
   await expect(list.getByRole("link", { name: /^Wrong size/ })).toHaveCount(0);
   await list.getByRole("link", { name: /^Where is my parcel/ }).click();
@@ -287,7 +285,7 @@ test("while Resend is in use, a UK and an EU workspace each receive and answer a
 
     // The reply goes out from the same address, and the customer's answer to it joins the ticket.
     await openHere(page, "/inbox");
-    await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /^Where is my parcel/ }).click();
+    await inbox(page).getByRole("link", { name: /^Where is my parcel/ }).click();
     const ticket = page.getByRole("region", { name: "Where is my parcel" });
     await ticket.getByLabel("Your reply").fill("It's on its way.");
     await ticket.getByRole("button", { name: "Send reply" }).click();
@@ -341,7 +339,7 @@ test("files on a customer's email are on their message, one of another type is l
 
   // Each message has its own email's files.
   await openHere(page, "/inbox");
-  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /^Broken lid/ }).click();
+  await inbox(page).getByRole("link", { name: /^Broken lid/ }).click();
   const ticket = page.getByRole("region", { name: "Broken lid" });
   const messages = ticket.getByRole("list", { name: "Conversation" }).locator(":scope > li");
   const [first, reply] = [messages.filter({ hasText: leftOut }), messages.filter({ hasText: "300 KB" })];
@@ -353,7 +351,7 @@ test("files on a customer's email are on their message, one of another type is l
 
   // The held one names its files and opens none, until it is a ticket.
   await openHere(page, "/inbox?status=held");
-  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("link", { name: /^Your invoice/ }).click();
+  await inbox(page).getByRole("link", { name: /^Your invoice/ }).click();
   const held = page.getByRole("region", { name: "Your invoice" });
   await expect(held.getByText("2 files: lid-photo.png (1 KB), invoice.pdf (300 KB). Make a ticket to open them.")).toBeVisible();
   await expect(held.getByText(leftOut)).toBeVisible();

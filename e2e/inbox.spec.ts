@@ -1,22 +1,18 @@
 // The inbox (#89), its search (#91) and the sample ticket a new owner starts with (#90). The cases: docs/test-scripts/area-10-inbox-and-search.md.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { closeSampleSheet, colours, darkColours, expectBusy, expectFieldRefused, expectNoMessage, linkFor, openHere, sampleSheet, sampleSubject, signIn, signOutFromInbox, signUp, tabTo, verify } from "./helpers";
+import { chooseStatus, inbox, listMenu, newTicketButton, nothingOpen, rows, sampleRow, sampleRowStart, searchBox, sortButton, statusButton } from "./inbox-list";
+import { typeInTicket, type NewTicket } from "./new-ticket-sheet";
 
-const inbox = (page: Page) => page.getByRole("region", { name: "Inbox", exact: true });
-const rows = (page: Page) => inbox(page).getByRole("listitem");
-const statusButton = (page: Page) => inbox(page).getByRole("button", { name: /^Status: / });
-const sortButton = (page: Page) => inbox(page).getByRole("button", { name: /^Sort: / });
-const menu = (page: Page, name: "Status" | "Sort") => page.getByRole("menu", { name });
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const openTicket = (page: Page, subject: string) => page.getByRole("region", { name: subject, exact: true });
 const thread = (page: Page, subject: string) => openTicket(page, subject).getByRole("list", { name: "Conversation" }).getByRole("listitem");
 const rail = (page: Page) => page.getByRole("navigation", { name: "Main" });
-const box = (page: Page) => page.getByRole("searchbox", { name: "Search tickets and customers" });
 const foundTickets = (page: Page) => page.getByRole("region", { name: /^Tickets · / });
 const foundCustomers = (page: Page) => page.getByRole("region", { name: /^Customers · / });
 
 const time = String.raw`\d{1,2} [A-Z][a-z]{2,3} \d{4}, \d\d:\d\d`;
-const [lamp, signInProblem, parcel, refund] = ["Broken lamp", "Can't sign in", "Where is my parcel", "Refund for order 1042"];
+const [lamp, signInProblem, missingParcel, refund] = ["Broken lamp", "Can't sign in", "Where is my parcel", "Refund for order 1042"];
 const selectedRow = { light: colours.selected, dark: "rgb(42, 36, 64)" };
 
 /** A new owner, Priya Shah, on a computer unless the page has another size, at the inbox. */
@@ -27,31 +23,14 @@ async function newOwner(page: Page, name: string, sample: "close" | "open" = "cl
   return email;
 }
 
-type NewTicket = { subject: string; message: string; email: string; name?: string; priority?: string; assignee?: string };
-
-/** Creates a ticket, which opens. name: only for a customer who is new. */
-async function newTicket(page: Page, ticket: NewTicket) {
-  await inbox(page).getByRole("button", { name: "New ticket" }).first().click();
-  const sheet = page.getByRole("dialog", { name: "New ticket" });
-  await sheet.getByLabel("Customer email").fill(ticket.email);
-  if (ticket.name) await sheet.getByLabel("Customer name").fill(ticket.name);
-  await sheet.getByLabel("Subject").fill(ticket.subject);
-  await sheet.getByLabel("Customer's message").fill(ticket.message);
-  if (ticket.priority) await sheet.getByLabel("Priority").selectOption(ticket.priority);
-  if (ticket.assignee) await sheet.getByLabel("Assignee").selectOption(ticket.assignee);
-  await sheet.getByRole("button", { name: "Create ticket" }).click();
-  await expect(sheet).toHaveCount(0);
-  await expect(title(page)).toHaveText(ticket.subject);
-}
-
 const firstTicket: NewTicket = { subject: lamp, message: "It arrived in pieces and I would like a refund.", email: "sam@example.com", name: "Sam Lee", assignee: "Unassigned" };
 
 /** The owner's four tickets, #2 to #5, after the sample ticket. */
 async function createTickets(page: Page) {
-  await newTicket(page, firstTicket);
-  await newTicket(page, { subject: signInProblem, message: "I forgot my password.", email: "zoe@example.com", name: "Zoe Adams", priority: "Urgent" });
-  await newTicket(page, { subject: parcel, message: "I ordered 2 lamps and they never came.", email: "ana@refunds.example", name: "Ana Diaz", priority: "High" });
-  await newTicket(page, { subject: refund, message: "Please pay me back.", email: "ben@example.com", name: "Ben Ode", priority: "Low" });
+  await typeInTicket(page, firstTicket);
+  await typeInTicket(page, { subject: signInProblem, message: "I forgot my password.", email: "zoe@example.com", name: "Zoe Adams", priority: "Urgent" });
+  await typeInTicket(page, { subject: missingParcel, message: "I ordered 2 lamps and they never came.", email: "ana@refunds.example", name: "Ana Diaz", priority: "High" });
+  await typeInTicket(page, { subject: refund, message: "Please pay me back.", email: "ben@example.com", name: "Ben Ode", priority: "Low" });
 }
 
 /** Opens a ticket from the list, changes one of its menus, and waits until its history says so. */
@@ -66,21 +45,15 @@ async function change(page: Page, subject: string, field: "Status" | "Priority",
 async function giveStatuses(page: Page) {
   await change(page, refund, "Status", "Solved");
   await change(page, lamp, "Status", "Open");
-  await change(page, parcel, "Status", "Pending");
+  await change(page, missingParcel, "Status", "Pending");
 }
 
 /** The list shows exactly these tickets, in this order. */
 const shows = (page: Page, ...subjects: string[]) => expect(rows(page)).toHaveText(subjects.map((subject) => new RegExp(`^${subject}`)));
 
-async function chooseStatus(page: Page, status: string) {
-  await statusButton(page).click();
-  await menu(page, "Status").getByRole("menuitemradio", { name: status, exact: true }).click();
-  await expect(statusButton(page)).toHaveText(`Status: ${status === "All statuses" ? "All" : status}`);
-}
-
 async function chooseSort(page: Page, item: string) {
   await sortButton(page).click();
-  await menu(page, "Sort").getByRole("menuitemradio", { name: item, exact: true }).click();
+  await listMenu(page, "Sort").getByRole("menuitemradio", { name: item, exact: true }).click();
   await expect(sortButton(page)).toHaveText(`Sort: ${item.split(",")[0]}`);
 }
 
@@ -92,7 +65,7 @@ async function expectOpenRow(page: Page, text: RegExp, mode: "light" | "dark" = 
   await expect(open).toHaveText([text]);
   await expect(open).toHaveCSS("background-color", selectedRow[mode]);
   await expect(open).toHaveCSS("box-shadow", new RegExp(`${(mode === "light" ? colours.violet : darkColours.violetText).replace(/[()]/g, "\\$&")} 3px 0px 0px 0px inset`));
-  for (const other of await inbox(page).getByRole("listitem").getByRole("link").and(page.locator(":not([aria-current])")).all()) {
+  for (const other of await rows(page).getByRole("link").and(page.locator(":not([aria-current])")).all()) {
     await expect(other).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   }
 }
@@ -101,7 +74,7 @@ async function expectOpenRow(page: Page, text: RegExp, mode: "light" | "dark" = 
 const expectLive = (page: Page) =>
   expect(async () => {
     await page.keyboard.press("Control+k");
-    await expect(box(page)).toBeFocused({ timeout: 500 });
+    await expect(searchBox(page)).toBeFocused({ timeout: 500 });
   }).toPass({ timeout: 10_000 });
 
 /** Opens an address of the inbox afresh. */
@@ -124,8 +97,8 @@ async function expectReason(page: Page, reason: string, button?: string) {
 
 /** Searches at once, with Enter, and waits for how much a screen reader hears was found. */
 async function searchFor(page: Page, query: string, heard: string) {
-  await box(page).fill(query);
-  await box(page).press("Enter");
+  await searchBox(page).fill(query);
+  await searchBox(page).press("Enter");
   await expect(page.getByRole("search").locator("xpath=following-sibling::*[@role='status']")).toHaveText(heard);
 }
 
@@ -225,7 +198,7 @@ test("a new owner's inbox opens once with a sample ticket to reply to, and their
   };
   await onlyTheSample();
   await expect(inbox(page).getByText("1–1 of 1")).toBeVisible();
-  await expect(page.getByRole("region", { name: "No ticket open" })).toHaveText("No ticket open.Choose one from the list.");
+  await expect(nothingOpen(page)).toHaveText("No ticket open.Choose one from the list.");
 
   // It never opens again: not after a reload, nor after signing in again.
   await page.reload();
@@ -255,7 +228,7 @@ test("a new owner's inbox opens once with a sample ticket to reply to, and their
   await expect(customer.getByText("sample.customer@example.com", { exact: true })).toBeVisible();
 
   // The owner's own first ticket is #2.
-  await newTicket(page, firstTicket);
+  await typeInTicket(page, firstTicket);
   await expect(openTicket(page, lamp).getByText(/^#2 · created \d{1,2} [A-Z][a-z]{2,3} by Priya Shah$/)).toBeVisible();
 });
 
@@ -274,7 +247,7 @@ test("\"Open ticket\" on the sample ticket's sheet opens the ticket and adds not
   await page.goBack();
   await expect(page).toHaveURL(/\/inbox$/);
   await expect(title(page)).toHaveText("Inbox");
-  await expect(page.getByRole("region", { name: "No ticket open" })).toBeVisible();
+  await expect(nothingOpen(page)).toBeVisible();
   await expect(sampleSheet(page)).toHaveCount(0);
 });
 
@@ -360,17 +333,16 @@ test("the inbox lists the tickets that need work, the last changed first, and sh
   await createTickets(page);
 
   // The newest on top, with how many there are, and nowhere else to go.
-  await shows(page, refund, parcel, signInProblem, lamp, sampleSubject);
+  await shows(page, refund, missingParcel, signInProblem, lamp, sampleSubject);
   await expect(inbox(page).getByText("1–5 of 5")).toBeVisible();
   for (const name of ["Previous", "Next"]) await expect(inbox(page).getByRole("link", { name })).toHaveCount(0);
 
   // The header, from top to bottom.
-  const newTicketButton = inbox(page).getByRole("button", { name: "New ticket" });
-  await expect(newTicketButton).toHaveCSS("background-color", colours.violet);
+  await expect(newTicketButton(page)).toHaveCSS("background-color", colours.violet);
   await expect(statusButton(page)).toHaveText("Status: All");
   await expect(sortButton(page)).toHaveText("Sort: Updated");
   const [heading, button, search, status, sort] = await Promise.all(
-    [inbox(page).getByRole("heading", { name: "Inbox" }), newTicketButton, inbox(page).getByRole("search"), statusButton(page), sortButton(page)].map(async (part) => (await part.boundingBox())!),
+    [inbox(page).getByRole("heading", { name: "Inbox" }), newTicketButton(page), inbox(page).getByRole("search"), statusButton(page), sortButton(page)].map(async (part) => (await part.boundingBox())!),
   );
   expect([button.height, search.height, status.height, sort.height]).toEqual([36, 40, 36, 36]);
   expect(button.x).toBeGreaterThan(heading.x + heading.width);
@@ -383,7 +355,7 @@ test("the inbox lists the tickets that need work, the last changed first, and sh
   const line = (subject: string, under: string, marks: string) => new RegExp(`^${subject}\\s*${time}\\s*${under}\\s*${marks}$`);
   await expect(rows(page)).toHaveText([
     line(refund, "#5 · Ben Ode · Priya Shah", "New"),
-    line(parcel, "#4 · Ana Diaz · Priya Shah", String.raw`High\s*New`),
+    line(missingParcel, "#4 · Ana Diaz · Priya Shah", String.raw`High\s*New`),
     line(signInProblem, "#3 · Zoe Adams · Priya Shah", String.raw`Urgent\s*New`),
     line(lamp, "#2 · Sam Lee · Unassigned", "New"),
     line(sampleSubject, "#1 · Sample customer · Priya Shah", "New"),
@@ -411,12 +383,12 @@ test("the inbox lists the tickets that need work, the last changed first, and sh
     await inbox(page).getByRole("link", { name: new RegExp(`^${subject}`) }).click();
     await expect(title(page)).toHaveText(subject);
     await expectOpenRow(page, new RegExp(`^${subject}`));
-    await shows(page, refund, parcel, signInProblem, lamp, sampleSubject);
+    await shows(page, refund, missingParcel, signInProblem, lamp, sampleSubject);
   }
 
   // A solved ticket leaves the list, and stays open.
   await change(page, refund, "Status", "Solved");
-  await shows(page, parcel, signInProblem, lamp, sampleSubject);
+  await shows(page, missingParcel, signInProblem, lamp, sampleSubject);
   await expect(inbox(page).getByText("1–4 of 4")).toBeVisible();
   await expect(title(page)).toHaveText(refund);
   await expect(openTicket(page, refund).getByLabel("Status", { exact: true })).toHaveValue("solved");
@@ -432,39 +404,39 @@ test("an owner filters the inbox by status and sorts it, and a reload or a copie
   await newOwner(page, "inbox-list");
   await createTickets(page);
   await change(page, refund, "Status", "Solved");
-  await shows(page, parcel, signInProblem, lamp, sampleSubject);
+  await shows(page, missingParcel, signInProblem, lamp, sampleSubject);
 
   /** The open menu has these choices, and only the first has the violet tick. */
   const expectChoices = async (name: "Status" | "Sort", choices: string[]) => {
-    const items = menu(page, name).getByRole("menuitemradio");
+    const items = listMenu(page, name).getByRole("menuitemradio");
     await expect(items).toHaveText(choices);
     for (const [i] of choices.entries()) await expect(items.nth(i)).toHaveAttribute("aria-checked", String(i === 0));
-    await expect(menu(page, name).locator("svg")).toHaveCount(1);
+    await expect(listMenu(page, name).locator("svg")).toHaveCount(1);
     await expect(items.first().locator("svg")).toHaveCSS("color", colours.violet);
   };
   await statusButton(page).click();
   await expectChoices("Status", ["All statuses", "New", "Open", "Pending", "On-hold", "Solved", "Deleted tickets", "Held"]);
-  await expect(menu(page, "Status").locator("> li").nth(6)).toHaveRole("separator"); // between Solved and Deleted tickets
-  const [button, open] = [(await statusButton(page).boundingBox())!, (await menu(page, "Status").boundingBox())!];
+  await expect(listMenu(page, "Status").locator("> li").nth(6)).toHaveRole("separator"); // between Solved and Deleted tickets
+  const [button, open] = [(await statusButton(page).boundingBox())!, (await listMenu(page, "Status").boundingBox())!];
   expect(open.y).toBeGreaterThanOrEqual(button.y + button.height);
 
   // Escape, or a click elsewhere, shuts it and changes nothing.
   for (const shut of [() => page.keyboard.press("Escape"), () => inbox(page).getByRole("heading", { name: "Inbox" }).click()]) {
-    if (!(await menu(page, "Status").isVisible())) await statusButton(page).click();
-    await expect(menu(page, "Status")).toBeVisible();
+    if (!(await listMenu(page, "Status").isVisible())) await statusButton(page).click();
+    await expect(listMenu(page, "Status")).toBeVisible();
     await shut();
-    await expect(menu(page, "Status")).toHaveCount(0);
+    await expect(listMenu(page, "Status")).toHaveCount(0);
     await expect(statusButton(page)).toHaveText("Status: All");
-    await shows(page, parcel, signInProblem, lamp, sampleSubject);
+    await shows(page, missingParcel, signInProblem, lamp, sampleSubject);
   }
 
   // Each status shows its own tickets, with its own colour. All statuses leaves out Solved.
   await change(page, lamp, "Status", "Open");
-  await change(page, parcel, "Status", "Pending");
+  await change(page, missingParcel, "Status", "Pending");
   for (const [status, subjects, text, fill] of [
     ["New", [signInProblem, sampleSubject], "rgb(91, 33, 182)", "rgb(237, 233, 254)"],
     ["Open", [lamp], "rgb(6, 95, 70)", "rgb(236, 253, 245)"],
-    ["Pending", [parcel], "rgb(30, 64, 175)", "rgb(219, 234, 254)"],
+    ["Pending", [missingParcel], "rgb(30, 64, 175)", "rgb(219, 234, 254)"],
     ["Solved", [refund], "rgb(71, 85, 105)", "rgb(241, 245, 249)"],
   ] as const) {
     await chooseStatus(page, status);
@@ -476,43 +448,43 @@ test("an owner filters the inbox by status and sorts it, and a reload or a copie
   }
   await expect(inbox(page).getByText("1–1 of 1")).toBeVisible();
   await chooseStatus(page, "All statuses");
-  await shows(page, parcel, lamp, signInProblem, sampleSubject);
+  await shows(page, missingParcel, lamp, signInProblem, sampleSubject);
 
   // A status without tickets says so and offers the way back. The open ticket stays open.
   await chooseStatus(page, "On-hold");
   await expect(statusButton(page)).toBeFocused();
   await expectReason(page, "No On-hold tickets.", "Show all statuses");
   await expect(rows(page)).toHaveCount(0);
-  await expect(title(page)).toHaveText(parcel);
+  await expect(title(page)).toHaveText(missingParcel);
   await inbox(page).getByRole("link", { name: "Show all statuses" }).click();
   await expect(statusButton(page)).toHaveText("Status: All");
-  await shows(page, parcel, lamp, signInProblem, sampleSubject);
-  await expect(title(page)).toHaveText(parcel);
+  await shows(page, missingParcel, lamp, signInProblem, sampleSubject);
+  await expect(title(page)).toHaveText(missingParcel);
 
   // Each sort has its one direction.
   await sortButton(page).click();
   await expectChoices("Sort", ["Updated, newest first", "Priority, Urgent first", "Requester, A to Z", "Status, New to Solved", "Assignee, A to Z", "Number, newest first"]);
   await page.keyboard.press("Escape");
   for (const [sort, ...subjects] of [
-    ["Priority, Urgent first", signInProblem, parcel, lamp, sampleSubject],
-    ["Requester, A to Z", parcel, lamp, sampleSubject, signInProblem],
-    ["Status, New to Solved", signInProblem, sampleSubject, lamp, parcel],
-    ["Assignee, A to Z", lamp, parcel, signInProblem, sampleSubject],
-    ["Number, newest first", parcel, signInProblem, lamp, sampleSubject],
-    ["Updated, newest first", parcel, lamp, signInProblem, sampleSubject],
+    ["Priority, Urgent first", signInProblem, missingParcel, lamp, sampleSubject],
+    ["Requester, A to Z", missingParcel, lamp, sampleSubject, signInProblem],
+    ["Status, New to Solved", signInProblem, sampleSubject, lamp, missingParcel],
+    ["Assignee, A to Z", lamp, missingParcel, signInProblem, sampleSubject],
+    ["Number, newest first", missingParcel, signInProblem, lamp, sampleSubject],
+    ["Updated, newest first", missingParcel, lamp, signInProblem, sampleSubject],
   ]) {
     await chooseSort(page, sort);
     await shows(page, ...subjects);
   }
   // A change moves a ticket to the top.
   await change(page, signInProblem, "Priority", "High");
-  await shows(page, signInProblem, parcel, lamp, sampleSubject);
+  await shows(page, signInProblem, missingParcel, lamp, sampleSubject);
   await expect(rows(page).first()).toHaveText(/High\s*New$/);
 
   // The address has the status, the sort and the ticket, for a reload or another tab.
   await chooseStatus(page, "New");
   await chooseSort(page, "Priority, Urgent first");
-  await inbox(page).getByRole("link", { name: new RegExp(`^${sampleSubject}`) }).click();
+  await sampleRow(page).click();
   // Its title first: the address already looked like this with the ticket before it.
   await expect(title(page)).toHaveText(sampleSubject);
   await expect(page).toHaveURL(/\/inbox\/[0-9a-f-]{36}\?status=new&sort=priority$/);
@@ -521,7 +493,7 @@ test("an owner filters the inbox by status and sorts it, and a reload or a copie
     await expect(sortButton(on)).toHaveText("Sort: Priority");
     await shows(on, signInProblem, sampleSubject);
     await expect(title(on)).toHaveText(sampleSubject);
-    await expectOpenRow(on, new RegExp(`^${sampleSubject}`));
+    await expectOpenRow(on, sampleRowStart);
   };
   await page.reload();
   await expectLive(page);
@@ -533,7 +505,7 @@ test("an owner filters the inbox by status and sorts it, and a reload or a copie
 
   // Back goes back a choice.
   await chooseStatus(page, "Pending");
-  await shows(page, parcel);
+  await shows(page, missingParcel);
   await page.goBack();
   await expectSameList(page);
 
@@ -542,7 +514,7 @@ test("an owner filters the inbox by status and sorts it, and a reload or a copie
     await openHere(page, address);
     await expect(statusButton(page)).toHaveText("Status: All");
     await expect(sortButton(page)).toHaveText("Sort: Updated");
-    await shows(page, signInProblem, parcel, lamp, sampleSubject);
+    await shows(page, signInProblem, missingParcel, lamp, sampleSubject);
     await expect(inbox(page).getByText("1–4 of 4")).toBeVisible();
   }
 });
@@ -558,10 +530,10 @@ test("an owner finds tickets and customers from the search box, and gets the lis
   await newOwner(page, "search");
   await createTickets(page);
   await giveStatuses(page);
-  await openTicket(page, parcel).getByText("Internal note", { exact: true }).click();
-  await openTicket(page, parcel).getByLabel("Your internal note").fill("Check the lighthouse depot");
-  await openTicket(page, parcel).getByRole("button", { name: "Add note" }).click();
-  await expect(thread(page, parcel).last()).toHaveText(/Check the lighthouse depot$/);
+  await openTicket(page, missingParcel).getByText("Internal note", { exact: true }).click();
+  await openTicket(page, missingParcel).getByLabel("Your internal note").fill("Check the lighthouse depot");
+  await openTicket(page, missingParcel).getByRole("button", { name: "Add note" }).click();
+  await expect(thread(page, missingParcel).last()).toHaveText(/Check the lighthouse depot$/);
 
   // The list that every search gives back: New tickets by number.
   await openInbox(page, "/inbox?status=new&sort=number");
@@ -569,28 +541,28 @@ test("an owner finds tickets and customers from the search box, and gets the lis
     await expect(statusButton(page)).toHaveText("Status: New");
     await expect(sortButton(page)).toHaveText("Sort: Number");
     await shows(page, signInProblem, sampleSubject);
-    await expect(box(page)).toHaveValue("");
+    await expect(searchBox(page)).toHaveValue("");
   };
   await expectListBack();
   const around = page.getByRole("search");
   await expect(around).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await expect(around).toHaveCSS("border-top-color", colours.fieldEdge);
   await expect(around.locator("svg")).toBeVisible();
-  await expect(box(page)).toHaveAttribute("placeholder", "Search tickets and customers");
+  await expect(searchBox(page)).toHaveAttribute("placeholder", "Search tickets and customers");
   await expect(around.getByText(/^(⌘K|Ctrl K)$/)).toBeVisible();
 
   // The shortcut goes to the box, as ⌘K does on a Mac.
   for (const keys of ["Control+k", "Meta+k"]) {
     await inbox(page).getByRole("heading", { name: "Inbox" }).click();
-    await expect(box(page)).not.toBeFocused();
+    await expect(searchBox(page)).not.toBeFocused();
     await page.keyboard.press(keys);
-    await expect(box(page)).toBeFocused();
+    await expect(searchBox(page)).toBeFocused();
     await expect(around).toHaveCSS("outline-color", colours.violet);
     await expect(around).toHaveCSS("outline-style", "solid");
   }
 
   // Typed a letter at a time and without Enter, the results take the list's place, and the box keeps the cursor.
-  await box(page).pressSequentially("refund", { delay: 120 });
+  await searchBox(page).pressSequentially("refund", { delay: 120 });
   await expect(foundTickets(page).getByRole("heading")).toHaveText("Tickets · 2");
   await expect(foundTickets(page).getByRole("listitem")).toHaveText([/^Broken lamp.*#2 · …would like a refund\.Open$/, /^Refund for order 1042.*#5 · Ben Ode · Priya ShahSolved$/]);
   const match = foundTickets(page).locator("strong");
@@ -600,8 +572,8 @@ test("an owner finds tickets and customers from the search box, and gets the lis
   await expect(foundCustomers(page).getByRole("heading")).toHaveText("Customers · 1");
   await expect(foundCustomers(page).getByRole("listitem")).toHaveText(["Ana Diazana@refunds.example"]);
   expect((await foundCustomers(page).boundingBox())!.y).toBeGreaterThan((await foundTickets(page).boundingBox())!.y);
-  await expect(box(page)).toBeFocused();
-  await expect(box(page)).toHaveValue("refund");
+  await expect(searchBox(page)).toBeFocused();
+  await expect(searchBox(page)).toHaveValue("refund");
   await expect(around.getByRole("button", { name: "Clear search" })).toHaveCSS("color", colours.violet);
   await expect(around.getByText(/^(⌘K|Ctrl K)$/)).toHaveCount(0);
   for (const gone of [statusButton(page), sortButton(page), inbox(page).getByText(/^\d+–\d+ of \d+$/)]) await expect(gone).toHaveCount(0);
@@ -611,14 +583,14 @@ test("an owner finds tickets and customers from the search box, and gets the lis
   await foundTickets(page).getByRole("link", { name: /^Broken lamp/ }).click();
   await expect(title(page)).toHaveText(lamp);
   await expectOpenRow(page, /^Broken lamp/);
-  await expect(box(page)).toHaveValue("refund");
+  await expect(searchBox(page)).toHaveValue("refund");
   await foundCustomers(page).getByRole("link").click();
   const expectAna = async () => {
     await expect(title(page)).toHaveText("Ana Diaz");
-    await expect(page.getByRole("region", { name: "Ana Diaz" }).getByRole("link", { name: parcel }).first()).toBeVisible();
+    await expect(page.getByRole("region", { name: "Ana Diaz" }).getByRole("link", { name: missingParcel }).first()).toBeVisible();
     await expectOpenRow(page, /^Ana Diaz/);
     await expect(rail(page).locator('[aria-current="page"]')).toHaveAccessibleName("Inbox");
-    await expect(box(page)).toHaveValue("refund");
+    await expect(searchBox(page)).toHaveValue("refund");
     await expect(foundTickets(page).getByRole("listitem")).toHaveCount(2);
   };
   await expectAna();
@@ -664,14 +636,14 @@ test("an owner finds tickets and customers from the search box, and gets the lis
   await inbox(page).getByRole("link", { name: "Clear search" }).click();
   await expectListBack();
   await page.goBack();
-  await expect(box(page)).toHaveValue(odd);
+  await expect(searchBox(page)).toHaveValue(odd);
   await nothingFor(odd);
   await around.getByRole("button", { name: "Clear search" }).click();
   await expectListBack();
-  await expect(box(page)).toBeFocused();
+  await expect(searchBox(page)).toBeFocused();
 
   // So does deleting what was typed.
-  await box(page).pressSequentially("lamp");
+  await searchBox(page).pressSequentially("lamp");
   await expect(foundTickets(page).getByRole("listitem")).toHaveText([/^Where is my parcel/, /^Broken lamp/]);
   for (let letters = 0; letters < 4; letters++) await page.keyboard.press("Backspace");
   await expectListBack();
@@ -691,15 +663,15 @@ test("an owner finds tickets and customers from the search box, and gets the lis
   await expect(page).toHaveURL(/\/inbox\/[0-9a-f-]{36}\?q=lamp$/);
   await expect(title(page)).toHaveText(lamp);
   await expect(foundTickets(page).getByRole("listitem")).toHaveCount(2);
-  await expect(box(page)).toHaveValue("lamp");
+  await expect(searchBox(page)).toHaveValue("lamp");
   await expect(rail(page).locator('[aria-current="page"]')).toHaveAccessibleName("Inbox");
 
   // A pasted text is cut to 200 characters.
   const pasted = "a long paragraph ".repeat(15);
-  await box(page).fill("");
-  await box(page).focus();
+  await searchBox(page).fill("");
+  await searchBox(page).focus();
   await page.keyboard.insertText(pasted);
-  await expect(box(page)).toHaveValue(pasted.slice(0, 200));
+  await expect(searchBox(page)).toHaveValue(pasted.slice(0, 200));
   await nothingFor(pasted.slice(0, 200).trim());
   await around.getByRole("button", { name: "Clear search" }).click();
   await expect(statusButton(page)).toHaveText("Status: All");
@@ -710,7 +682,7 @@ test("a helpdesk finds nothing of another one's, and says when every ticket is s
 }, async ({ page, browser }) => {
   test.setTimeout(60_000);
   await newOwner(page, "search-own");
-  await newTicket(page, firstTicket);
+  await typeInTicket(page, firstTicket);
   await searchFor(page, "lamp", "1 ticket found");
   await searchFor(page, "sam@example.com", "1 customer found");
 
@@ -727,7 +699,7 @@ test("a helpdesk finds nothing of another one's, and says when every ticket is s
   const expectEmpty = async (says: string, more: string) => {
     await expectReason(other, says);
     await expect(inbox(other).getByText(more, { exact: true })).toHaveCSS("color", colours.grey);
-    await expect(inbox(other).getByRole("button", { name: "New ticket" })).toHaveCount(2);
+    await expect(newTicketButton(other)).toHaveCount(2);
     await expect(rows(other)).toHaveCount(0);
   };
   await change(other, sampleSubject, "Status", "Solved");
@@ -750,7 +722,7 @@ test("the inbox shows 50 tickets to a page in the sort's order, and a search its
   await page.setViewportSize({ width: 1280, height: 900 });
   await newOwner(page, "inbox-pages");
   for (let n = 1; n <= 51; n++) {
-    await newTicket(page, { subject: `Question ${n}`, message: "Where is the lighthouse?", email: "kate@example.com", name: n === 1 ? "Kate Long" : undefined, priority: n === 51 ? "Low" : undefined });
+    await typeInTicket(page, { subject: `Question ${n}`, message: "Where is the lighthouse?", email: "kate@example.com", name: n === 1 ? "Kate Long" : undefined, priority: n === 51 ? "Low" : undefined });
   }
 
   const list = inbox(page);
@@ -818,8 +790,8 @@ test("the inbox shows 50 tickets to a page in the sort's order, and a search its
   await expect(foundTickets(page).getByRole("heading")).toHaveText("Tickets · 51");
   await expectQuestions(51, 2);
   await expect(more).toHaveCSS("color", colours.grey);
-  await box(page).press("End");
-  await box(page).pressSequentially(" 51");
+  await searchBox(page).press("End");
+  await searchBox(page).pressSequentially(" 51");
   await expect(foundTickets(page).getByRole("heading")).toHaveText("Tickets · 1");
   await expect(subject(rows(page).first())).toHaveText("Question 51");
   await expect(more).toHaveCount(0);
@@ -839,7 +811,7 @@ test("the inbox and its search follow dark mode, work with the keyboard alone, a
   await openInbox(page, "/inbox");
   await expect(page.locator("body")).toHaveCSS("background-color", darkColours.page);
   await expect(inbox(page)).toHaveCSS("background-color", darkColours.card);
-  await expect(rows(page).first().getByText(parcel)).toHaveCSS("color", darkColours.ink);
+  await expect(rows(page).first().getByText(missingParcel)).toHaveCSS("color", darkColours.ink);
   await expect(rows(page).first().locator("time")).toHaveCSS("color", darkColours.grey);
   for (const [row, status, text, fill] of [
     [0, "Pending", "rgb(147, 197, 253)", "rgb(19, 35, 63)"],
@@ -852,8 +824,8 @@ test("the inbox and its search follow dark mode, work with the keyboard alone, a
     await expect(badge).toHaveCSS("background-color", fill);
   }
   await statusButton(page).click();
-  await expect(menu(page, "Status")).toHaveCSS("background-color", darkColours.card);
-  await expect(menu(page, "Status")).toHaveCSS("border-top-color", darkColours.line);
+  await expect(listMenu(page, "Status")).toHaveCSS("background-color", darkColours.card);
+  await expect(listMenu(page, "Status")).toHaveCSS("border-top-color", darkColours.line);
   await expectNoLightBox(page);
   await page.keyboard.press("Escape");
   await searchFor(page, "refund", "2 tickets and 1 customer found");
@@ -867,7 +839,7 @@ test("the inbox and its search follow dark mode, work with the keyboard alone, a
 
   // The menus with the keyboard alone.
   await openInbox(page, "/inbox");
-  await shows(page, parcel, lamp, signInProblem, sampleSubject);
+  await shows(page, missingParcel, lamp, signInProblem, sampleSubject);
   await tabTo(statusButton(page));
   await expectOutlined(statusButton(page));
   await page.keyboard.press("Enter");
@@ -879,8 +851,8 @@ test("the inbox and its search follow dark mode, work with the keyboard alone, a
   }
   await page.keyboard.press("Enter");
   await expect(statusButton(page)).toHaveText("Status: Pending");
-  await expect(menu(page, "Status")).toHaveCount(0);
-  await shows(page, parcel);
+  await expect(listMenu(page, "Status")).toHaveCount(0);
+  await shows(page, missingParcel);
   // A choice leaves the keyboard on the button, so the next Tab is the menu beside it.
   await expectOutlined(statusButton(page));
   await page.keyboard.press("Tab");
@@ -891,18 +863,18 @@ test("the inbox and its search follow dark mode, work with the keyboard alone, a
   await expectOutlined(choice("Number, newest first"));
   await page.keyboard.press("Enter");
   await expect(sortButton(page)).toHaveText("Sort: Number");
-  await expect(menu(page, "Sort")).toHaveCount(0);
+  await expect(listMenu(page, "Sort")).toHaveCount(0);
   await expectOutlined(sortButton(page));
   await page.keyboard.press("Shift+Tab");
   await expectOutlined(statusButton(page));
   for (const shut of ["Escape", "Tab"]) {
     await page.keyboard.press("Enter");
-    await expect(menu(page, "Status")).toBeVisible();
+    await expect(listMenu(page, "Status")).toBeVisible();
     await page.keyboard.press(shut);
-    await expect(menu(page, "Status")).toHaveCount(0);
+    await expect(listMenu(page, "Status")).toHaveCount(0);
     await expectOutlined(statusButton(page));
     await expect(statusButton(page)).toHaveText("Status: Pending");
-    await shows(page, parcel);
+    await shows(page, missingParcel);
   }
 
   // The search too: the shortcut, then Tab to the first result.
@@ -935,7 +907,7 @@ test("the inbox and its search follow dark mode, work with the keyboard alone, a
     for (const [button, name] of [[statusButton(page), "Status"], [sortButton(page), "Sort"]] as const) {
       expect((await button.boundingBox())!.height).toBe(44);
       await button.click();
-      await expect(menu(page, name)).toBeInViewport({ ratio: 1 });
+      await expect(listMenu(page, name)).toBeInViewport({ ratio: 1 });
       await expectNoSideways(page);
       await page.keyboard.press("Escape");
     }

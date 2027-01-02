@@ -9,8 +9,8 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { connect } from "../batch/github.mts";
-import { type AskGraphql, moveToInProgress, startedOnBoard } from "./board.mts";
-import { answer, gh, inTime, repoName, runGh, tell } from "./hook.mts";
+import { moveToInProgress, startedOnBoard } from "./board.mts";
+import { answer, gh, graphql, inTime, repoName, runGh, tell } from "./hook.mts";
 import { isBatch, readSeen, readTicket } from "./read-tickets.mts";
 import { gate, type Issue, type Seen, type Ticket, whatsNext } from "./ticket-rules.mts";
 
@@ -26,12 +26,8 @@ function openRepo() {
   /** A cloud session's network refuses GraphQL. Being assigned, or an open PR, still shows that a ticket is started. */
   async function onBoard(): Promise<number[]> {
     if (inCloud) return [];
-    const ask: AskGraphql = async (query, variables) => {
-      const fields = Object.entries({ query, ...variables }).flatMap(([key, value]) => ["-f", `${key}=${value}`]);
-      return (JSON.parse(await runGh(["api", "graphql", ...fields])) as { data: unknown }).data;
-    };
     // Less than the whole check's time, so that a slow board doesn't keep the owner from hearing what's next.
-    const read = await inTime(() => startedOnBoard(repo, ask), 5);
+    const read = await inTime(() => startedOnBoard(repo, graphql), 5);
     return "value" in read ? read.value : [];
   }
 

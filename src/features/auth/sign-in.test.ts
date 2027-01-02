@@ -8,9 +8,11 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MainDb, RegionDbs } from "@/db/client";
 import type { WorkspaceDirectory } from "@/db/workspaces";
+import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 import { type Auth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
 import { requestPasswordReset } from "./password-reset";
@@ -29,6 +31,7 @@ let auth: Auth;
 let workspaces: WorkspaceDirectory;
 let emailDir: string;
 let mailer: Mailer;
+let chatNow: ChatNowMail;
 
 const start = new Date("2026-12-20T09:00:00Z");
 const at = (ms: number) => vi.setSystemTime(new Date(start.getTime() + ms));
@@ -39,8 +42,12 @@ beforeEach(async () => {
   ({ main, regionDbs, workspaces } = await testDatabases());
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
+  chatNow = testChatNowMail(regionDbs, { through: mailer }).chatNow;
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 const email = "priya@example.com";
 const password = "correct-horse-1";
@@ -76,6 +83,7 @@ describe("a lock", () => {
     expect(mails).toHaveLength(1);
     expect(mails[0].text).toContain("locked it for 15 minutes");
     expect(mails[0].text).toContain("http://acme.localhost:3000/forgot-password");
+    expect(mails[0].headers).toEqual({ "Auto-Submitted": "auto-generated" });
   });
 
   it("is not changed by more attempts: no new email, and it still ends 15 minutes after it began", async () => {
@@ -98,6 +106,25 @@ describe("a lock", () => {
     for (let i = 0; i < 4; i++) expect(await attempt(wrong)).toEqual({ ok: false, error: "wrong" });
     expect(await attempt(wrong)).toEqual({ ok: false, error: "locked" });
     expect(await lockEmails()).toHaveLength(2);
+  });
+
+  it("is told even when its email can't be sent, which is tried three times under one key and logged without an address (#463)", async () => {
+    const { chat, workspaceId } = await acmeOwner();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await wrongTimes(4);
+    chat.failNext(Infinity);
+    expect(await attempt(wrong)).toEqual({ ok: false, error: "locked" });
+    expect(chat.tries).toHaveLength(3);
+    const [key, ...others] = new Set(chat.tries.map(({ idempotencyKey }) => idempotencyKey));
+    expect(others).toEqual([]);
+    expect(key).toMatch(/./);
+    expect(key).not.toContain("@");
+    expect(log.mock.calls.flat().join(" ")).toContain(`ChatNow email not sent (account). Workspace: ${workspaceId}`);
+    expect(log.mock.calls.flat().join(" ")).not.toContain(email);
+
+    // The lock is kept, and no more tries are made at its email.
+    expect(await attempt(password)).toEqual({ ok: false, error: "locked" });
+    expect(chat.tries).toHaveLength(3);
   });
 });
 
@@ -191,7 +218,7 @@ describe("at an unfinished sign-up's subdomain (#215)", () => {
     signIn({ regionDbs, main, staffAuth: null, subdomain: "acme", headers }, { email: who, password: pw });
   beforeEach(async () => {
     const result = await signUpOwner(
-      { regionDbs, main, mailer },
+      { regionDbs, main, chatNow },
       { email, password, workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" },
     );
     if (!result.ok) throw new Error("sign-up failed");
@@ -208,7 +235,7 @@ describe("at an unfinished sign-up's subdomain (#215)", () => {
 
   it("gives another unfinished sign-up, with its right password, the same answer after the same password work", async () => {
     await signUpOwner(
-      { regionDbs, main, mailer },
+      { regionDbs, main, chatNow },
       { email: "tom@example.com", password, workspaceName: "Beta", workspaceAddress: "beta", timezone: "Europe/London", dataRegion: "eu" },
     );
     for (const [pw, who] of [[password, "tom@example.com"], [password, "nobody@example.com"], [wrong, email]]) {
@@ -237,7 +264,7 @@ describe("at an unfinished sign-up's subdomain (#215)", () => {
 
   it("opens the sign-up at that subdomain, of two with one email (#216)", async () => {
     const beta = await signUpOwner(
-      { regionDbs, main, mailer },
+      { regionDbs, main, chatNow },
       { email, password: "battery-staple-2", workspaceName: "Beta", workspaceAddress: "beta", timezone: "Europe/London", dataRegion: "eu" },
     );
     expect(await at("battery-staple-2")).toEqual({ ok: false, error: "wrong" });

@@ -32,15 +32,16 @@ Read this before changing the database, sign-in, workspaces or files.
   workspaces and verified owners with `src/test/workspaces.ts`.
 - `src/features/customer-logins/customer-logins.ts`: everything about a customer's login (ADR 0015). `auth.ts` there is Better Auth set up a second time
   over the same workspace database, with its own tables (`customer_login`, `customer_session`, …), cookie and secret, and no web address. Pages ask `customerHere()`
-  (`current-customer.ts`) who is signed in; `password-reset.ts` is their forgotten password; `session-cookie.ts` is what `src/proxy.ts` renews its cookie with. **The two setups never call each other**: neither imports the other, nor is called from inside the other's hooks or
+  (`current-customer.ts`) who is signed in; `password-reset.ts` is their forgotten password; `lockout.ts` is the lock after 5 wrong
+  passwords: whoever checks a login's password counts a wrong one there, and sends `emailLocked()` after the response; `session-cookie.ts` is what `src/proxy.ts` renews its cookie with. **The two setups never call each other**: neither imports the other, nor is called from inside the other's hooks or
   requests (an open fault in Better Auth, #13577 there). What both need is in `src/lib/auth-parts.ts`. After an upgrade of Better Auth, read
   `beside-staff-logins.test.ts` first. Tests: `testBrowser()` (`src/test/browser.ts`) is a browser that keeps the cookies of both.
 - `src/features/portal/requests.ts`: every read of a customer's own requests. Each function starts from a `PortalCustomer` (a workspace's database and the
   signed-in customer) and keeps to what is theirs and not deleted; a page or action gets one from `requireCustomer()` (`require-customer.ts`). What a
   customer reads of a ticket is a read of its own, never the staff's `getTicket` with parts taken out. Nothing else in the portal reads
   tickets. A new function there goes in the table of cases in `requests.test.ts`, which fails until it is in it.
-- `src/lib/ip-limit.ts`: `ipLimit(table, …)`, every "at most N from one IP address in a window". A new limit is a small table of its own and one
-  declaration, next to what it guards, as `src/features/auth/ip-limit.ts` is.
+- `src/lib/ip-limit.ts`: `ipLimit(table, …)`, every "at most N from one IP address in a window", counted in whichever database its table is in: main, region or
+  workspace. A new limit is a small table of its own and one declaration, next to what it guards, as `src/features/auth/ip-limit.ts` is.
 - `src/lib/file-store.ts`: `createFileStore()`, where files on tickets are kept: Amazon's store of the workspace's data region on
   Vercel, `.data/files` locally. `src/features/files/files.ts` has the rules. Tests: `testFiles()` (`src/test/files.ts`).
   `src/lib/heic.ts` makes a JPEG of a HEIC picture, in a thread (`heic-worker.mjs`) that `next.config.ts` adds to each function.
@@ -71,7 +72,7 @@ Read this before changing the database, sign-in, workspaces or files.
   A new kind of email calls it too, never inside a transaction. One that ChatNow itself sends, from its own address, doesn't: it goes through ChatNow email.
 - `src/features/chatnow-email/chatnow-email.ts`: ChatNow email, which sends what ChatNow itself sends: to staff about a ticket, about an account, or a forwarding
   test. It does the tries, the "automatic" mark, the count and the record for a bounce. The app's is `liveChatNowMail()` (`live.ts`); tests use
-  `testChatNowMail()` (`src/test/chatnow-emails.ts`). Ticket news, the forwarding test, "subdomain changed" and the own-domain emails to the owner go through it. The other senders still call `countStaffEmail()`
-  (`email-counts/staff-emails.ts`) themselves until they move (#457); a new email doesn't.
+  `testChatNowMail()` (`src/test/chatnow-emails.ts`). Every email of ChatNow's own goes through it. "Confirm your email" and the subdomain
+  reminder belong to no workspace: they go from a data region, and it neither counts nor remembers them. A sign-up keeps its newest email's ID itself, for its bounce.
 - `src/features/<area>/`: the logic for a feature, its server actions and its tests, kept together.
   Pages in `src/app` stay thin and call into `src/features`.

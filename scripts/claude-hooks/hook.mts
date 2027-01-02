@@ -28,6 +28,12 @@ export async function runGh(args: string[]): Promise<string> {
   }
 }
 
+/** Asks GitHub's GraphQL API through `gh`: the answer's `data`. A cloud session's network refuses it. */
+export async function graphql(query: string, variables: Record<string, string>): Promise<unknown> {
+  const fields = Object.entries({ query, ...variables }).flatMap(([key, value]) => ["-f", `${key}=${value}`]);
+  return (JSON.parse(await runGh(["api", "graphql", ...fields])) as { data: unknown }).data;
+}
+
 /** This checkout's repository on GitHub: `owner/name`. */
 export function repoName(): string {
   const origin = execFileSync("git", ["remote", "get-url", "origin"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });

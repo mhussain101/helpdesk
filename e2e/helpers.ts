@@ -1,8 +1,9 @@
 // What the browser tests share: signing up and in, onboarding, and reading the emails the app wrote.
 import { expect, type Browser, type BrowserContextOptions, type Locator, type Page } from "@playwright/test";
-import { existsSync, readdirSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { readCapturedEmails } from "../src/lib/captured-emails";
+import { EMAIL_DIR } from "../src/lib/mailer";
 
 export const password = "correct-horse-1";
 
@@ -253,6 +254,12 @@ export async function expectNoMessage(field: Locator, message: string) {
 export const expectRedMessage = (page: Page, label: string, message: string) => expectFieldMessage(page.getByRole("main").getByLabel(label), message);
 export const expectRefused = (page: Page, label: string, message: string) => expectFieldRefused(page.getByRole("main").getByLabel(label), message);
 
+/** A refusal's red box is the first thing in the card: above the Email label. */
+export async function expectAboveEmail(page: Page, box: Locator) {
+  const [notice, label] = await Promise.all([box.boundingBox(), page.getByRole("main").getByText("Email", { exact: true }).boundingBox()]);
+  expect(notice!.y + notice!.height).toBeLessThan(label!.y);
+}
+
 /**
  * A page outside the app follows the device's dark mode (docs/DESIGN.md): a card with an edge and no shadow, and no light box left.
  * button: the fill of its button, grey while it can't be pressed, or null when it has none. others: what else is filled, such as a progress bar.
@@ -458,6 +465,16 @@ export async function mailServiceOf(browser: Browser, subdomain: string) {
 /** The emails sent to this address, oldest first. */
 export const emailsTo = async (address: string) => (await readCapturedEmails()).filter((m) => m.to === address);
 
+/** The mail service is down meanwhile: here, the folder that takes the emails is locked. */
+export async function whileMailIsDown(act: () => Promise<void>) {
+  chmodSync(EMAIL_DIR, 0o555);
+  try {
+    await act();
+  } finally {
+    chmodSync(EMAIL_DIR, 0o755);
+  }
+}
+
 /** The open ticket with this subject, and what is on it. */
 export function openTicketOn(page: Page, subject = "Where is my parcel") {
   const ticket = page.getByRole("region", { name: subject, exact: true });
@@ -483,23 +500,6 @@ export function openTicketOn(page: Page, subject = "Where is my parcel") {
       await expect(reply).toHaveValue("");
     },
   };
-}
-
-/** Types in a ticket from New ticket, in the inbox, and gives it, open. */
-export async function typeInTicket(page: Page, customer: string, { subject = "Where is my parcel", name = "Tom Baker" } = {}) {
-  const sheet = page.getByRole("dialog", { name: "New ticket" });
-  await page.getByRole("region", { name: "Inbox", exact: true }).getByRole("button", { name: "New ticket" }).first().click();
-  await sheet.getByLabel("Customer email").fill(customer);
-  // A known customer's name isn't asked for.
-  await expect(sheet.getByText(/^(New|Known) customer: /)).toBeVisible();
-  if (await sheet.getByLabel("Customer name").count()) await sheet.getByLabel("Customer name").fill(name);
-  await sheet.getByLabel("Subject").fill(subject);
-  await sheet.getByLabel("Customer's message").fill("It was due on Monday.");
-  await sheet.getByRole("button", { name: "Create ticket" }).click();
-  await expect(sheet).toHaveCount(0);
-  const made = openTicketOn(page, subject);
-  await expect(made.ticket).toBeVisible();
-  return made;
 }
 
 /** Corrects the email address of this customer, on their page. */

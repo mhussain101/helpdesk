@@ -4,8 +4,8 @@ Release: R3 · Requirements: baseline §1g and §1k, portal "My requests", "A re
 A signed-in customer finds every request sent from their own email address under "My requests", in the menu at the top right, and opens
 one to read its messages. A request that isn't theirs, was deleted or never was gets one page: "We can't find that request".
 
-Until later tickets: a request's page has no files, reply box, "Add someone" or "Mark as solved", and "My requests" has no search,
-status menu or "New request". Times are in the workspace's time zone. "Sign in" on the business's page is still for agents.
+Its search and status menu are #520's. Until later tickets: a request's page has no files, reply box, "Add someone" or "Mark as solved", and
+"My requests" has no "New request". Times are in the workspace's time zone. "Sign in" on the business's page is still for agents.
 
 The integration tests cover the rest: 20 requests at a time with "Show more"; which changes move a request up the list; every status as
 the customer reads it; the CC'd people and their messages; a reply whose email didn't go; a deleted and a restored request; a suspended

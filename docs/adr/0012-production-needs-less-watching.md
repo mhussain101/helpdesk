@@ -48,14 +48,15 @@ Anyone can open an issue, comment, or open a PR from their own copy (a fork).
 | CI | No secret. One job writes a commit status | Run it from a fork, once the owner approves that run. GitHub makes a fork's token read-only |
 | Claude Code (`@claude`) | `CLAUDE_CODE_OAUTH_TOKEN` | Nothing: only the owner starts it, and an issue counts only if the owner wrote it |
 | Claude Code Review | `CLAUDE_CODE_OAUTH_TOKEN`. One job writes comments and the verdict | Nothing: forks are skipped, and the reviewer is shown only what people with access and our own bots said |
-| Batch | `SLACK_WEBHOOK_URL`, which can only post in one Slack channel, and `BOARD_TOKEN` (see "Ticket in progress"). Merges, branches, PRs, issues, the review verdict, starting workflows | Nothing from a fork: its runs are skipped, and Slack is told nothing of its PRs. It never runs a PR's own code. An unresolved comment, or a review asking for changes, holds up a low-risk merge |
-| PR changed | No secret, and its token can do nothing | Run it from a fork, once the owner approves that run. It only starts Batch, which GitHub no longer lets a PR start itself (`pull_request_target` is blocked on public repositories) |
+| Batch | `SLACK_WEBHOOK_URL`, which can only post in one Slack channel, and `BOARD_TOKEN` (see "Ticket in progress"). Merges, branches, PRs, issues, the review verdict, starting workflows | Nothing from a fork: its runs are skipped, and Slack is told nothing of its PRs. A comment starts a run after "Claude Code" that does nothing, and holds up no other. It never runs a PR's own code. An unresolved comment, or a review asking for changes, holds up a low-risk merge |
+| PR changed | No secret. One job's token can read the code, which is public, and the other's can do nothing | Run it from a fork, once the owner approves that run. It checks a ticket PR's "Decisions logged", reading the description without ever running it (#542), and starts Batch, which GitHub no longer lets a PR start itself (`pull_request_target` is blocked on public repositories) |
 | Batch fix | `CLAUDE_CODE_OAUTH_TOKEN`. One job writes branches and PRs | Nothing: started by hand or by Batch |
 | Repeated mistakes | `CLAUDE_CODE_OAUTH_TOKEN`. One job writes issues | Nothing: started by hand or by Batch, and Claude is shown only what people with access and our own bots said |
 | Neon preview cleanup | `NEON_API_KEY` | Cause a run by closing a fork's PR. GitHub gives it no secret, so it fails |
 | Sync test sheet | `GOOGLE_SERVICE_ACCOUNT_JSON` | Nothing: only `main` |
 | Production smoke test | Issues | Nothing: only CI on a push to `main`, or by hand |
 | Ticket in progress | `BOARD_TOKEN`, which can change all of the owner's project boards, but no code, issue or PR | Nothing: only the owner starts it, and it reads only the issue's number |
+| Issue check | No secret. Issues, which it uses only for its own comment | Nothing: only the owner and Claude start it, and only for an issue that they or `github-actions[bot]` opened. It never runs or quotes the issue's text, and uses no model |
 | Link issue relationships, Close finished parent issues | Issues | Nothing: only the owner and Claude. Before, a stranger's issue could attach itself to a spec and keep it open |
 
 - **Slack's webhook goes to Batch only** (#559), as it runs the batch's own scripts and never a PR's. CI, "PR changed" and the review run or read

@@ -18,8 +18,11 @@ import { parseNames } from "@/features/onboarding/onboarding";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
 import { customerFor, fillName } from "@/features/tickets/tickets";
 import { NOT_CHECKED, NOT_TICKED, type BotCheck } from "@/features/web-form/bot-check";
+import { requestIp } from "@/lib/auth-parts";
 import type { LeakedPasswords } from "@/lib/leaked-passwords";
 import type { CustomerAuth } from "./auth";
+import { failedCustomerSignIns } from "./ip-limit";
+import { clearWrongPasswords, countWrongPassword, isLocked } from "./lockout";
 
 /** How long a sign-up's link works, and a browser waits for it. */
 export const SIGN_UP_LINK_MS = 24 * 60 * 60 * 1000;
@@ -206,14 +209,30 @@ async function makeLogin(db: WorkspaceDb, token: string, waiting: string | undef
   });
 }
 
-/** Signs this browser in. An address without a login and a wrong password get one answer. */
-export async function signIn({ auth, headers }: Visit, { email, password }: { email: string; password: string }): Promise<{ ok: boolean }> {
+export type SignInResult =
+  | { ok: true }
+  /** too-many: this IP address has failed too often here (./ip-limit), whatever was typed. */
+  | { ok: false; error: "wrong" | "too-many" }
+  /** Too many wrong passwords in a row (./lockout), whatever was typed. newLock: for emailLocked, when this try locked the login; else null. */
+  | { ok: false; error: "locked"; newLock: string | null };
+
+/** Signs this browser in. An address without a login and a wrong password get one answer, until wrong ones lock the login. */
+export async function signIn({ db, auth, headers }: Visit & { db: WorkspaceDb }, input: { email: string; password: string }): Promise<SignInResult> {
+  const email = input.email.trim().toLowerCase();
+  const ip = headers ? requestIp(headers) : null;
+  if (ip && (await failedCustomerSignIns.isUsedUp(db, ip, new Date()))) return { ok: false, error: "too-many" };
+  if (await isLocked(db, email)) return { ok: false, error: "locked", newLock: null };
   try {
-    await auth.api.signInEmail({ body: { email: email.trim().toLowerCase(), password }, headers });
-    return { ok: true };
+    const { token } = await auth.api.signInEmail({ body: { email, password: input.password }, headers });
+    if (await clearWrongPasswords(db, email)) return { ok: true };
+    // Locked by other tries at this moment: many guesses at once mustn't get past the lock.
+    await (await auth.$context).internalAdapter.deleteSession(token);
+    return { ok: false, error: "locked", newLock: null };
   } catch (error) {
     if (!isAPIError(error)) throw error;
-    return { ok: false };
+    if (ip) await failedCustomerSignIns.count(db, ip, new Date());
+    const { locked, newLock } = await countWrongPassword(db, email);
+    return locked ? { ok: false, error: "locked", newLock } : { ok: false, error: "wrong" };
   }
 }
 

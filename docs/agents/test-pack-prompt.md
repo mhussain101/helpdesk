@@ -110,7 +110,7 @@ usage counts and scripts (#287, #292), code tidy-ups (#304, #306).
 Use these in this order. A lower one never overrides a higher one.
 
 1. **The rules**: `docs/requirements/` (start at `baseline.md`; never `archive/` or `later/`), then `docs/DESIGN.md` and
-   `docs/decisions.md`.
+   the decision log (`docs/decisions.md` and `docs/decisions/`).
 2. **The app as it is today**: read the code in `src/app`, `src/components` and `src/features/<area>`, and open the screen
    locally with `npm run dev`. This finds what nobody wrote a test for.
 3. **The old test scripts and PRs**: a starting point for ideas. Their wording may be out of date.

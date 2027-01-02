@@ -7,17 +7,19 @@ import { type Next, nextTicket } from "../claude-hooks/ticket-rules.mts";
 import type { Git } from "./git.mts";
 import type { GitHub, Pull, Run } from "./github.mts";
 import { findIssueNews } from "./issue-news.mts";
-import { faultsOf, MERGED } from "./issues.mts";
+import { faultsOf, MERGED, missingFrom } from "./issues.mts";
 import {
   batchClosed, batchMerged, batchReady, batchStuck, called, ciFailed, ciStillFails, fixWaits, hasConflict, pullMerged, pullOpened, pullReady, suiteFailed,
   ticketTakenOut,
 } from "./messages.mts";
+import { sayWhatIsMissing } from "./missing.mts";
 import { riskOf, type Risk } from "./risk.mts";
 import {
-  AGAIN, batchBody, behind, CHANGE_A_DECISION, closesBecause, type Decision, decisionList, failuresIn, firstBody, FIX, mayMerge, type Merged, newDecisions,
+  AGAIN, batchBody, behind, CHANGE_A_DECISION, closesBecause, type Decision, decisionList, failuresIn, firstBody, FIX, isDecisionLog, mayMerge, type Merged, newDecisions,
   nextBatch, PREVIEW, readRepeated, type Result, REVERT, ticketsOf, whatToLookAt,
 } from "./rules.mts";
 import { type News, type Send, sendNews, startNews } from "./slack.mts";
+import { findWorkflowNews } from "./workflow-news.mts";
 
 export type Context = {
   github: GitHub;
@@ -71,6 +73,10 @@ async function tellSlack({ github, slack, news, now, log }: Look, complete: bool
     await findIssueNews({ github, news, now }).catch((error) => {
       complete = false;
       log(`Slack: couldn't read the issues: ${error}`);
+    });
+    await findWorkflowNews({ github, news, now }).catch((error) => {
+      complete = false;
+      log(`Slack: couldn't read the workflows' runs: ${error}`);
     });
   }
   await sendNews({ github, send: slack ?? null, now, log }, await github.batches(), news, complete);
@@ -132,8 +138,7 @@ async function lookAtAll(context: Look): Promise<boolean> {
 async function runBatch(context: Look, batch: Pull): Promise<void> {
   const { github, log } = context;
   const merged = await mergedInto(context, batch);
-  const path = "docs/decisions.md";
-  const decisions = newDecisions(await github.fileAt(path, batch.head), await github.fileAt(path, "main"));
+  const decisions = await decisionsIn(context, batch);
   await fillIn(context, batch, merged, decisions);
   if (merged.takenOut.length > 0) findTakenOut(context, batch, merged.takenOut.map(({ pull }) => pull));
   merged.tickets.forEach(({ pull }, i) => context.news.tell(`merged ${pull.number}`, async () => pullMerged(pull, i + 1, await context.next())));
@@ -265,6 +270,8 @@ async function lookAt(context: Look, batch: Pull, found: Pull, previews: Map<str
   const gate = mayMerge({
     risk, revert, review, ci, missedBatch,
     draft: pull.draft,
+    // What mends a batch is no ticket, so its description isn't checked.
+    decisions: mends(pull) ? "passed" : await github.decisionsCheck(pull.sha),
     openComments: await github.openComments(pull.number),
     conflicts: pull.conflicts ?? false,
   });
@@ -385,6 +392,14 @@ async function mergedInto({ github }: Context, batch: Pull): Promise<InBatch> {
   return { tickets: all.filter(({ pull }) => !out.has(pull.number)), takenOut: all.filter(({ pull }) => out.has(pull.number)), closed };
 }
 
+/** The decisions that the batch adds to the log, ticket by ticket. */
+async function decisionsIn({ github }: Context, batch: Pull): Promise<Decision[]> {
+  const paths = (await github.files(batch.number)).map(({ path }) => path).filter(isDecisionLog)
+    .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  const logAt = async (ref: string) => (await Promise.all(paths.map((path) => github.fileAt(path, ref)))).join("\n");
+  return newDecisions(await logAt(batch.head), await logAt("main"));
+}
+
 /** Brings the lists in the batch PR's description up to date. */
 async function fillIn({ github, log }: Context, batch: Pull, { tickets, takenOut }: InBatch, decisions: Decision[]): Promise<void> {
   // Read again as late as possible: the owner may be writing in it.
@@ -401,12 +416,19 @@ async function fillIn({ github, log }: Context, batch: Pull, { tickets, takenOut
 async function labelIssues({ github, log }: Context, { tickets }: InBatch): Promise<void> {
   const merged = new Set(tickets.flatMap((t) => ticketsOf(t.merged)));
   const [open, closed] = await Promise.all([github.openIssues(), github.closedIssues(MERGED)]);
-  for (const { number, labels } of [...open, ...closed]) {
-    const add = merged.has(number) ? [MERGED] : [];
-    const remove = merged.has(number) ? WAITING : [MERGED];
-    await github
-      .setLabels(number, add.filter((label) => !labels.includes(label)), remove.filter((label) => labels.includes(label)))
-      .catch((error) => log(`Couldn't label issue ${number}: ${error}`));
+  for (const issue of [...open, ...closed]) {
+    const { number, labels } = issue;
+    const add = (merged.has(number) ? [MERGED] : []).filter((label) => !labels.includes(label));
+    const remove = (merged.has(number) ? WAITING : [MERGED]).filter((label) => labels.includes(label));
+    try {
+      // What this does starts no "Issue check", so a comment that is then no longer true goes here. A new one is never made here: a stranger
+      // may have opened the issue. The comment first: once the labels are right, no later run would look at it.
+      const after = { ...issue, labels: [...labels.filter((label) => !remove.includes(label)), ...add] };
+      if (add.length + remove.length > 0 && missingFrom(after).length === 0) await sayWhatIsMissing(github, after);
+      await github.setLabels(number, add, remove);
+    } catch (error) {
+      log(`Couldn't label issue ${number}: ${error}`);
+    }
   }
 }
 
