@@ -32,7 +32,7 @@ Read this before changing the database, sign-in, workspaces or files.
   workspaces and verified owners with `src/test/workspaces.ts`.
 - `src/features/customer-logins/customer-logins.ts`: everything about a customer's login (ADR 0015). `auth.ts` there is Better Auth set up a second time
   over the same workspace database, with its own tables (`customer_login`, `customer_session`, …), cookie and secret, and no web address. Pages ask `customerHere()`
-  (`current-customer.ts`) who is signed in; `session-cookie.ts` is what `src/proxy.ts` renews its cookie with. **The two setups never call each other**: neither imports the other, nor is called from inside the other's hooks or
+  (`current-customer.ts`) who is signed in; `password-reset.ts` is their forgotten password; `session-cookie.ts` is what `src/proxy.ts` renews its cookie with. **The two setups never call each other**: neither imports the other, nor is called from inside the other's hooks or
   requests (an open fault in Better Auth, #13577 there). What both need is in `src/lib/auth-parts.ts`. After an upgrade of Better Auth, read
   `beside-staff-logins.test.ts` first. Tests: `testBrowser()` (`src/test/browser.ts`) is a browser that keeps the cookies of both.
 - `src/features/portal/requests.ts`: every read of a customer's own requests. Each function starts from a `PortalCustomer` (a workspace's database and the

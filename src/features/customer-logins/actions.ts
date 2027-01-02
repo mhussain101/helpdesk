@@ -12,6 +12,7 @@ import { createLeakedPasswords } from "@/lib/leaked-passwords";
 import { getCustomerAuth } from "./auth";
 import { signOutCustomerHere, WAITING_COOKIE } from "./current-customer";
 import { emailSignUpLink, SIGN_UP_LINK_MS, signIn, signUp, type SignUpErrors, type SignUpInput } from "./customer-logins";
+import { requestPasswordReset, resetPassword } from "./password-reset";
 
 /**
  * problem: a refusal that isn't about one field, for the top of the card. checks: how many bot checks this page has used up; each new
@@ -60,6 +61,33 @@ export async function signInCustomerAction(_prev: SignInState, formData: FormDat
   const { db } = await requirePublicWorkspace();
   const { ok } = await signIn({ auth: getCustomerAuth(db), headers: await headers() }, { email, password });
   return ok ? { email, fieldErrors: {}, goTo: "/" } : { email, fieldErrors: { password: "Email or password is wrong" } };
+}
+
+/** sent: the page says so, whoever the email belongs to. */
+export type ForgotCustomerPasswordState = { sent: boolean; email: string; error?: string };
+
+/** "Send link" on a business's customer pages (#483). Whether an email goes is only decided once the answer is on its way. */
+export async function forgotCustomerPasswordAction(_prev: ForgotCustomerPasswordState, formData: FormData): Promise<ForgotCustomerPasswordState> {
+  const email = String(formData.get("email") ?? "");
+  const { workspace, db } = await requirePublicWorkspace();
+  const result = await requestPasswordReset({ by: liveSender({ db, workspace }), auth: getCustomerAuth(db), afterwards: after }, { email });
+  return result.ok ? { sent: true, email } : { sent: false, email, error: result.fieldErrors.email };
+}
+
+/** goTo: the password is changed and this browser signed in, and where the page then loads whole. */
+export type ChooseCustomerPasswordState = { error?: string; goTo?: string };
+
+/** "Set new password" on the page that the emailed link opens (#483). */
+export async function chooseCustomerPasswordAction(_prev: ChooseCustomerPasswordState, formData: FormData): Promise<ChooseCustomerPasswordState> {
+  const { db } = await requirePublicWorkspace();
+  const result = await resetPassword(
+    { auth: getCustomerAuth(db), headers: await headers(), leakedPasswords: createLeakedPasswords() },
+    { token: String(formData.get("token") ?? ""), password: String(formData.get("password") ?? "") },
+  );
+  if (result.ok) return { goTo: "/" };
+  // Without a token the page says that the link no longer works.
+  if ("reason" in result) redirect("/portal/reset-password");
+  return { error: result.fieldErrors.password };
 }
 
 /** "Sign out" in a customer's menu: this browser only, then the business's page. */

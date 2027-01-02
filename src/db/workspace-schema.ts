@@ -208,6 +208,8 @@ export const customerLogin = pgTable("customer_login", {
   /** SHA-256 of the token of the sign-up link that made this login, and when that link is too old: opening it again says so (#480). */
   signUpLinkHash: text("sign_up_link_hash"),
   signUpLinkExpiresAt: timestamp("sign_up_link_expires_at", { withTimezone: true }),
+  /** When its last password reset email went, or started to (#483): the next may go a minute later. Null: none, or the last couldn't be sent. */
+  resetEmailSentAt: timestamp("reset_email_sent_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

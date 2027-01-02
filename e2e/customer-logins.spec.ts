@@ -1,7 +1,7 @@
 // Customers' logins at a business's subdomain (#479), drawn at 390 px first.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { askForLogin, customerLinkFor, customerPassword, fillInSignUp, menuOf, phone, submitSignUp } from "./customer-login";
+import { askForLogin, customerLinkFor, customerPassword, customerResetLinkFor, fillInSignUp, menuOf, phone, submitSignUp } from "./customer-login";
 import { startHelpdesk } from "./fresh-helpdesk";
 import { expectFits, expectRedMessage, expectRefused, otherBrowser, signIn, signOutFromInbox, site } from "./helpers";
 
@@ -141,6 +141,100 @@ test("the link of a sign-up opened in another browser makes the login and signs 
   await waiting.goto(link);
   await expectVerifiedSignIn(waiting, email);
 });
+
+/** Asks for a link to choose a new password, on the page that is open. */
+async function askForResetLink(page: Page, email: string) {
+  await page.getByRole("main").getByLabel("Email").fill(email);
+  await page.getByRole("main").getByRole("button", { name: "Send link" }).click();
+  await expect(page.getByRole("status").getByText("If a login exists for that email, we've sent a link. The link works for 60 minutes.")).toBeVisible();
+}
+
+/** Chooses a new password on the page that an emailed link opened. */
+async function chooseNewPassword(page: Page, password: string) {
+  await page.getByRole("main").getByLabel("New password").fill(password);
+  await page.getByRole("main").getByRole("button", { name: "Set new password" }).click();
+}
+
+test("a customer who forgot their password chooses a new one and is signed in", { tag: "@TC-483-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(60_000);
+  const { subdomain } = await startHelpdesk(page, { owner: "customer-reset", width: 1440 });
+  // Their laptop, which stays signed in until the password changes.
+  const laptop = await otherBrowser(browser, { viewport: { width: 1440, height: 900 } });
+  const email = `tom-${Date.now()}@example.com`;
+  await laptop.goto(await askForLogin(laptop, subdomain, { firstName: "Tom", surname: "Baker", email }));
+  await expect(menuOf(laptop, "Tom Baker")).toBeVisible();
+
+  const customer = await otherBrowser(browser, phone);
+  await customer.goto(`${site(subdomain)}/portal/sign-in`);
+  await customer.getByRole("main").getByRole("link", { name: "Forgot password?" }).click();
+  await expect(customer).toHaveURL(`${site(subdomain)}/portal/forgot-password`);
+  await expect(customer).toHaveTitle("Forgot password · Smoke Test Co");
+  await expect(customer.getByText("Enter your email and we'll send you a link to choose a new password.")).toBeVisible();
+  await expect(customer.getByRole("main").getByRole("link", { name: "Back to sign in" })).toHaveAttribute("href", "/portal/sign-in");
+  await customer.getByRole("main").getByRole("button", { name: "Send link" }).click();
+  await expectRefused(customer, "Email", "Enter a valid email address");
+  // Nobody's address, then theirs: the same answer.
+  await askForResetLink(customer, "nobody@example.com");
+  await expectFits(customer);
+  await customer.reload();
+  await askForResetLink(customer, email);
+
+  await customer.goto(await customerResetLinkFor(email));
+  await expect(customer).toHaveTitle("Choose a new password · Smoke Test Co");
+  await expect(customer.getByRole("heading", { level: 1, name: "Choose a new password" })).toBeVisible();
+  await chooseNewPassword(customer, "short");
+  await expectRefused(customer, "New password", "Use at least 10 characters");
+  await expectFits(customer);
+  await chooseNewPassword(customer, "password1234");
+  await expectRefused(customer, "New password", "This password has appeared in a data breach. Choose a different password");
+  await chooseNewPassword(customer, "customers-new-horse-2");
+  await expect(customer).toHaveURL(`${site(subdomain)}/`);
+  await expect(menuOf(customer, "Tom Baker")).toBeVisible();
+
+  // The laptop is signed out, and only the new password works there.
+  await laptop.reload();
+  await expect(signInLink(laptop)).toBeVisible();
+  await laptop.goto(`${site(subdomain)}/portal/sign-in`);
+  await signIn(laptop, email, customerPassword);
+  await expectRefused(laptop, "Password", "Email or password is wrong");
+  await signIn(laptop, email, "customers-new-horse-2");
+  await expect(menuOf(laptop, "Tom Baker")).toBeVisible();
+});
+
+test("a link to choose a new password that no longer works offers a new one", { tag: "@TC-483-02" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(60_000);
+  const { subdomain } = await startHelpdesk(page, { owner: "customer-dead-link", width: 1440 });
+  const customer = await otherBrowser(browser, phone);
+  const email = `tom-${Date.now()}@example.com`;
+  await customer.goto(await askForLogin(customer, subdomain, { firstName: "Tom", surname: "Baker", email }));
+  await expect(menuOf(customer, "Tom Baker")).toBeVisible();
+  await customer.goto(`${site(subdomain)}/portal/forgot-password`);
+  await askForResetLink(customer, email);
+  const link = await customerResetLinkFor(email);
+
+  // Open twice, and used in one of them: the other can't set a password any more.
+  const other = await otherBrowser(browser, phone);
+  for (const opened of [customer, other]) await opened.goto(link);
+  await chooseNewPassword(customer, "customers-new-horse-2");
+  await expect(customer).toHaveURL(`${site(subdomain)}/`);
+  await chooseNewPassword(other, "customers-new-horse-3");
+  await expectDeadLink(other);
+  await expectFits(other);
+
+  // Opened again, and one that never was a link.
+  for (const address of [link, `${site(subdomain)}/portal/reset-password?token=nothing`]) {
+    await other.goto(address);
+    await expectDeadLink(other);
+  }
+  await other.getByRole("main").getByRole("link", { name: "Send a new link" }).click();
+  await expect(other).toHaveURL(`${site(subdomain)}/portal/forgot-password`);
+});
+
+async function expectDeadLink(page: Page) {
+  await expect(page.getByRole("heading", { level: 1, name: "This link no longer works" })).toBeVisible();
+  await expect(page.getByText("This link has expired, has already been used, or a newer one was sent. Links work once, for 60 minutes.")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("textbox")).toHaveCount(0);
+}
 
 test("signing out as staff or as a customer leaves the other signed in", { tag: "@TC-480-03" }, async ({ page }: { page: Page }) => {
   test.setTimeout(60_000);

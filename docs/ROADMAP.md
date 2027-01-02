@@ -41,7 +41,7 @@ already there for every release but Go-live. The grilling can still find a choic
    as pace, but the days they took do: 102 tickets in 13 days, or 7.8 a day (9 on 20 Dec, 9.6 a day on 21–29 Dec, 2.3 a day on 30 Dec–1 Jan).
 2. **Work left:** the open tickets of a release that has them. For one that doesn't, an estimate from its bullets and
    `requirements/later/`. Every "about" is a guess until `/to-tickets` has run.
-3. **Planning:** 2 days for each release that has no spec (No. 215), counted as if no ticket merges in them.
+3. **Planning:** 2 days for each release that has no spec (No. 219), counted as if no ticket merges in them.
 4. **Dates:** replay those 13 days at random, 20,000 times, until the work is done, with each "about" anywhere from 20% fewer tickets to
    45% more, and Release 3 up to 20% more. The middle result is the date.
 5. **Check the order:** "Blocked by", at most three sessions at once, and one ticket at a time that changes the database.
