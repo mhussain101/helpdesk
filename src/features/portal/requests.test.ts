@@ -774,7 +774,7 @@ describe("a new request", () => {
     const mails = by.mails.length;
     const made = await asked();
     expect(await send(by, made.receipt as Exclude<typeof made.receipt, null>)).toBe(true);
-    expect(by.mails.slice(mails)).toMatchObject([{ to: "tom@example.com", subject: `Cracked kettle lid [#${made.number}]` }]);
+    expect(by.mails.slice(mails)).toMatchObject([{ from: expect.stringMatching(/^Acme Support </), to: "tom@example.com", subject: `Cracked kettle lid [#${made.number}]` }]);
     const { mailMessageId } = (await acme.select().from(outgoingEmail).where(eq(outgoingEmail.ticketId, made.id)))[0];
     const asTicket = { name: "Tom Baker", subject: "Re: Cracked kettle lid", body: "Any news?" };
     const answered = await placed({ by: "email", from: { address: "tom@example.com", name: null }, mailMessageId: "<re@example.com>", writtenTo: null, copied: [], asTicket, answers: { tickets: { mailMessageIds: [mailMessageId], numbers: [] }, reply: "Any news?", asTicket } });
