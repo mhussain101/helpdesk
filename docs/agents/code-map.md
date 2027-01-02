@@ -71,6 +71,10 @@ Read this before changing the database, sign-in, workspaces or files.
   both call it through `handleNow()` (`receive-now.ts`), which also sends the emails that follow.
   Tests of receiving: `emailArrives()` hands Tom Baker's email to `receiveEmail()`, and the test says what is different about it and whether its receipt is sent.
   `emailFromTom()` is that email alone, for `handleCall()` (both `src/test/incoming-email.ts`). Never an incoming email written out by hand.
+- `src/features/customers/customers.ts`: customers, and the only place where one is found by their email (#496). `customerWithEmail()` finds them, `customerFor()`
+  finds or makes them, `fillName()` gives a name to one who has none, and `emailInput` and `emailOf()` are the rule for an address and the way to tidy it.
+  A bigger query takes the condition `hasEmail(address)`. **That comparison, ignoring case, is never written anywhere else**: `email-comparison.test.ts` there
+  reads the source and refuses it (`email-comparison.wrong.ts` has some on purpose, and fails `npm run check` if the check stops working).
 - `src/features/tickets/place.ts`: `place()`, the one way a customer's message becomes a ticket or a reply on one: the customer, the CCs, the files, the
   receipt and who gets one, and the news for staff. A new way in (a chat) is one more kind of `Message`, and decides for itself first
   whether to hold it. A held message goes through `placeHeld()` (`held-messages.ts`). Then send what is left with `sendPlaced()` (`send-placed.ts`).

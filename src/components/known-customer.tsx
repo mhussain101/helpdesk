@@ -2,8 +2,8 @@
 // Whose email is this? As an email is typed in New ticket (#84) or Change customer (#88): "Known customer: Priya Shah",
 // or that it is a new one.
 import { useEffect, useState, type ReactNode } from "react";
+import type { KnownCustomer } from "@/features/customers/customers";
 import { knownCustomerAction } from "@/features/tickets/actions";
-import type { KnownCustomer } from "@/features/tickets/tickets";
 
 const looksLikeEmail = (text: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text.trim());
 

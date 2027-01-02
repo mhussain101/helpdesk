@@ -10,7 +10,7 @@ import { and, count, eq, gt, isNotNull, notExists, sql } from "drizzle-orm";
 import type { MainDb, RegionDbs } from "@/db/client";
 import { customer, heldMessage, message, ticket, type HELD_REASONS, type LeftOut } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
-import { suspendedSender } from "@/features/customers/customers";
+import { emailOf, hasEmail, suspendedSender } from "@/features/customers/customers";
 import { countEmails } from "@/features/email-counts/email-counts";
 import { asJpegs } from "@/features/files/heic-pictures";
 import { sortIncoming, storeHeldFiles, storingFiles, type NewFile } from "@/features/files/incoming-files";
@@ -19,7 +19,6 @@ import { receiveForwardingTest, receiveGoogleConfirmation } from "@/features/set
 import { whatFits } from "@/features/files/storage";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { place } from "@/features/tickets/place";
-import { emailOf } from "@/features/tickets/tickets";
 import { builtInAddress } from "@/features/customer-email/built-in-address";
 import type { CustomerEmail } from "@/features/customer-email/customer-email";
 import { workspaceWithAddress, type FindingDeps } from "@/features/customer-email/sender";
@@ -165,7 +164,7 @@ async function emailsInLastHour(tx: Tx, address: string, now: Date): Promise<num
     .select({ emails: count() })
     .from(message)
     .innerJoin(customer, eq(message.customerId, customer.id))
-    .where(and(eq(sql`lower(${customer.email})`, address), isNotNull(message.mailMessageId), gt(message.createdAt, hourAgo), notExists(wasHeld)));
+    .where(and(hasEmail(address), isNotNull(message.mailMessageId), gt(message.createdAt, hourAgo), notExists(wasHeld)));
   const held = await tx.$count(
     heldMessage,
     and(eq(heldMessage.senderEmail, address), isNotNull(heldMessage.mailMessageId), gt(heldMessage.receivedAt, hourAgo)),

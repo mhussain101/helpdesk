@@ -13,10 +13,9 @@ import type { WorkspaceDb } from "@/db/workspaces";
 import { loginEmail } from "@/features/auth/login-email";
 import { leakedPasswordError, newPassword } from "@/features/auth/password-rule";
 import { recordLoginConfirm, send, type Sender } from "@/features/customer-email/customer-email";
-import { customerName, isId, rememberAddress } from "@/features/customers/customers";
+import { customerFor, customerName, fillName, hasEmail, isId, rememberAddress } from "@/features/customers/customers";
 import { parseNames } from "@/features/onboarding/onboarding";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
-import { customerFor, fillName } from "@/features/tickets/tickets";
 import { NOT_CHECKED, NOT_TICKED, type BotCheck } from "@/features/web-form/bot-check";
 import { isPasswordStill, requestIp } from "@/lib/auth-parts";
 import type { LeakedPasswords } from "@/lib/leaked-passwords";
@@ -100,7 +99,7 @@ async function hasLogin(tx: Pick<WorkspaceDb, "select">, email: string): Promise
     .select({ id: customerLogin.id })
     .from(customerLogin)
     .innerJoin(customer, eq(customer.id, customerLogin.customerId))
-    .where(or(eq(customerLogin.email, email), eq(sql`lower(${customer.email})`, email)))
+    .where(or(eq(customerLogin.email, email), hasEmail(email)))
     .limit(1);
   return found.length > 0;
 }

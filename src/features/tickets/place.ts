@@ -5,7 +5,7 @@
 import { eq } from "drizzle-orm";
 import { customer, type LeftOut } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
-import { rememberAddress } from "@/features/customers/customers";
+import { customerFor, emailOf, fillName, rememberAddress } from "@/features/customers/customers";
 import { recordReceipt, type CustomerEmail } from "@/features/customer-email/customer-email";
 import type { FileDeps } from "@/features/files/files";
 import { copyHeldFiles, recordLeftOut, storeFiles, type NewFile } from "@/features/files/incoming-files";
@@ -13,7 +13,7 @@ import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import type { Person } from "@/lib/mailer";
 import { copyIn } from "./ccs";
 import type { MadeTicket } from "./ticket-change";
-import { addCustomerReply, answeredTicket, customerFor, emailOf, fillName, insertTicket, type Answering } from "./tickets";
+import { addCustomerReply, answeredTicket, insertTicket, type Answering } from "./tickets";
 
 type Tx = Pick<WorkspaceDb, "select" | "insert" | "update" | "$count" | "execute">;
 

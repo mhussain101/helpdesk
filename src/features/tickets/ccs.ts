@@ -5,12 +5,12 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import type { MainDb } from "@/db/client";
 import { CCS_MAX, customer, ticket, ticketCc } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
-import { customerName, isId } from "@/features/customers/customers";
+import { customerFor, customerName, customerWithEmail, emailInput, emailOf, fillName, isId } from "@/features/customers/customers";
 import { isSampleCustomer } from "@/features/customers/sample-customer";
 import { isOwnAddress, isStaffAddress, supportAddressesOf } from "@/features/receiving/own-addresses";
 import type { Person } from "@/lib/mailer";
 import { keptOffCcs, openForChange, REFUSED, type MadeTicket } from "./ticket-change";
-import { canHaveCcs, customerFor, customerWithEmail, emailInput, emailOf, fillName } from "./tickets";
+import { canHaveCcs } from "./tickets";
 
 /** 400: a ticket that can't have CCs. 404: no such ticket here. 410: it is deleted. */
 type Refusal = { ok: false; status: 400 | 404 | 410 };

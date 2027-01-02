@@ -3,7 +3,8 @@ import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { customer, message } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
-import { changeCustomer, changeTicket, customerTickets, getTicket, inboxList, knownCustomer, otherTickets, type ChosenCustomer } from "./tickets";
+import { knownCustomer } from "@/features/customers/customers";
+import { changeCustomer, changeTicket, customerTickets, getTicket, inboxList, otherTickets, type ChosenCustomer } from "./tickets";
 import { acme, bolt, cleanAcmeEachTest, staff } from "@/test/acme";
 import { addNameless, AISHA_BEN_AND_BOLT, create, rows } from "@/test/tickets";
 
