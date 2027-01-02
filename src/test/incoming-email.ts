@@ -1,5 +1,5 @@
-// For tests: an email arriving (#473, spec #471), on the clean workspaces of acme.ts. The only place where a test gets an email to hand to receiving, so a
-// new field on one is one edit here. Amazon's own notices, which are what the mail service sends, are in amazon.ts.
+// For tests: an email arriving (#473, spec #471), on the clean workspaces of acme.ts. The only place where an email to hand to receiving is written out, so
+// a new field on one is one edit in the tests. Amazon's own notices, which are what the mail service sends, are in amazon.ts.
 import { send } from "@/features/customer-email/customer-email";
 import { receiveEmail, type Received } from "@/features/receiving/receiving";
 import type { FileStore } from "@/lib/file-store";

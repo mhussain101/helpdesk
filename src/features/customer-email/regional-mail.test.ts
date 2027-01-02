@@ -53,8 +53,8 @@ async function reply(slug: string) {
   return { db, workspace, ticketId: made.id };
 }
 
-/** Tom's email to this address arrives. Its receipt is sent only when the test says what sends it. */
-const arrivesAt = (address: string, { receiptBy = null, now }: { receiptBy?: TestSender | null; now?: Date } = {}) => emailArrives({ to: [address], subject: "Hi" }, { store: files.store, receiptBy, now });
+/** Tom's email to this address arrives. receiptBy: what sends its receipt, or null for none. */
+const arrivesAt = (address: string, receiptBy: TestSender | null, now?: Date) => emailArrives({ to: [address], subject: "Hi" }, { store: files.store, receiptBy, now });
 
 const form = { firstName: "Tom", surname: "Baker", email: "tom@example.com", subject: "Where is my parcel", message: "Hello", botCheck: "a-token", trap: "" };
 const request = async (slug: string) => {
@@ -111,8 +111,8 @@ describe.each([
   });
 
   it("an email to the regional address reaches it, and one to the old address reaches nobody", async () => {
-    expect(await arrivesAt(address)).toMatchObject([{ workspace: { slug }, number: 1 }]);
-    expect(await arrivesAt(`${slug}@mail.chatnow.help`)).toEqual([]);
+    expect(await arrivesAt(address, null)).toMatchObject([{ workspace: { slug }, number: 1 }]);
+    expect(await arrivesAt(`${slug}@mail.chatnow.help`, null)).toEqual([]);
   });
 
   it("after a change of subdomain the old regional address still receives for 90 days, answered from the new one (#191)", async () => {
@@ -121,13 +121,13 @@ describe.each([
     const moved = `${slug}-help`;
     await moveTo(main, `w-${slug}`, moved, changedAt);
     try {
-      const [received] = await arrivesAt(address, { receiptBy: mail, now: new Date(changedAt.getTime() + 90 * DAY - 1) });
+      const [received] = await arrivesAt(address, mail, new Date(changedAt.getTime() + 90 * DAY - 1));
       expect(received).toMatchObject({ workspace: { slug: moved }, number: 1 });
       const now = `${moved}@${region}.mail.chatnow.help`;
       expect(mail.mails).toMatchObject([{ region, from: `${name} Support <${now}>`, replyTo: now, subject: "Re: Hi [#1]" }]);
 
       const dropped = async (to: string, days: number) =>
-        expect(await arrivesAt(to, { now: new Date(changedAt.getTime() + days * DAY) })).toEqual([]);
+        expect(await arrivesAt(to, null, new Date(changedAt.getTime() + days * DAY))).toEqual([]);
       await dropped(address, 90);
       await dropped(`${slug}@mail.chatnow.help`, 1);
       await dropped(`${slug}@${region === "uk" ? "eu" : "uk"}.mail.chatnow.help`, 1);
@@ -140,8 +140,8 @@ describe.each([
     vi.stubEnv("MAIL_SERVICE", "");
     await reply(slug);
     expect(mail.mails).toMatchObject([{ from: `${name} Support <${slug}@mail.chatnow.help>`, replyTo: `${slug}@mail.chatnow.help` }]);
-    expect(await arrivesAt(address)).toEqual([]);
-    expect(await arrivesAt(`${slug}@mail.chatnow.help`)).toMatchObject([{ workspace: { slug } }]);
+    expect(await arrivesAt(address, null)).toEqual([]);
+    expect(await arrivesAt(`${slug}@mail.chatnow.help`, null)).toMatchObject([{ workspace: { slug } }]);
   });
 });
 
