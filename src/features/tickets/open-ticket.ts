@@ -22,7 +22,7 @@ export type ThreadEntry =
    */
   /**
    * delivery: what became of a public reply's email (#142); null for one that is never emailed, and for other messages.
-   * byEmail: the customer sent it by email, however the ticket itself came (#149). fromPortal: they sent it from the customer portal (#521), which staff are never told: it only says nothing of how it came. writtenTo: which of the workspace's addresses that email was to (#203), or null when that wasn't recorded. cc: what its writer is called now, when
+   * byEmail: the customer sent it by email, however the ticket itself came (#149). fromPortal: they sent it from the customer portal (#521), which staff are never told, or by an upload link (#506), which has its own history line: it only says nothing of how it came. writtenTo: which of the workspace's addresses that email was to (#203), or null when that wasn't recorded. cc: what its writer is called now, when
    * they aren't the ticket's customer but were a CC (#193), still one or not; null for any other message. files: those attached to it (#195), in order.
    * leftOut: those on the customer's email that weren't kept (#198).
    */
@@ -41,6 +41,8 @@ export type ThreadEntry =
   | { kind: "undelivered"; id: string; from: TicketStatus; to: TicketStatus; at: Date }
   /** The customer pressed "Mark as solved" in the portal (#525). */
   | { kind: "solved_by_customer"; id: string; at: Date }
+  /** This many of the customer's files came by an upload link (#506). */
+  | { kind: "upload_link_used"; id: string; customer: string; count: number; at: Date }
   /**
    * from and to as stored: an assignee is a user ID, null for Unassigned. A customer is what they are called now.
    * customer: whose reply caused it (#149), or null when a staff member did it. keptAsCc: the old customer became a CC (#194).
@@ -93,6 +95,7 @@ function customersIn(line: HistoryLine): string[] {
     case "marked_as_spam":
     case "restored":
     case "upload_link_sent":
+    case "upload_link_used":
       return by;
   }
 }
@@ -138,7 +141,7 @@ export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): 
       at: m.createdAt,
       delivery: deliveries.get(m.id) ?? null,
       byEmail: m.mailMessageId !== null,
-      // Nobody typed it in, it is no email, and it didn't come with the ticket: only the portal is left.
+      // Nobody typed it in, it is no email, and it didn't come with the ticket: only the portal and an upload link are left.
       fromPortal: m.kind === "customer" && m.addedBy === null && m.mailMessageId === null && (m.id !== messages[0].id || found.ticket.source === "portal"),
       writtenTo: m.writtenTo,
       cc: m.customerId && m.customerId !== found.ticket.customerId ? called.get(m.customerId)! : null,
@@ -165,6 +168,8 @@ export async function getTicket(db: WorkspaceDb, id: string, now = new Date()): 
           return { kind: line.kind, id: lineId, from: line.from, to: line.to, at };
         case "solved_by_customer":
           return { kind: line.kind, id: lineId, at };
+        case "upload_link_used":
+          return { kind: line.kind, id: lineId, customer: called.get(line.by.customerId)!, count: line.count, at };
         case "in_reply_to": {
           const { number } = line;
           return { kind: line.kind, id: lineId, customer: called.get(line.by.customerId)!, ticket: { number, id: there.find((t) => t.number === number)?.id ?? null }, at };

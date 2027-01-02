@@ -9,7 +9,7 @@ import { Field, TextAreaField } from "@/components/fields";
 import { FilesField } from "@/components/files-field";
 import { Form } from "@/components/form";
 import { Card, Notice, SubmitButton } from "@/components/ui";
-import { FORM_FILES_NOT_UPLOADED } from "@/features/files/file-rules";
+import { FILES_NOT_UPLOADED, FORM_FILES_HELP, formFileErrors } from "@/features/files/file-rules";
 import { postFiles } from "@/features/files/post-file";
 import { sendRequestAction, type RequestState } from "@/features/web-form/actions";
 import type { BotCheckKind } from "@/features/web-form/bot-check";
@@ -29,7 +29,7 @@ export function ContactForm({ subdomain, box }: { subdomain: string; box: BotChe
     data.set("files", JSON.stringify(files.map(({ name, size }) => ({ name, size }))));
     const { uploads, ...first } = await sendRequestAction(prev, data);
     if (!uploads) return first;
-    const failed = { ...first, fieldErrors: { files: [FORM_FILES_NOT_UPLOADED] }, checks: first.checks + 1 };
+    const failed = { ...first, fieldErrors: { files: [FILES_NOT_UPLOADED] }, checks: first.checks + 1 };
     if (!(await postFiles(uploads.targets, files))) return failed;
     data.set("pass", uploads.pass);
     try {
@@ -88,7 +88,7 @@ export function ContactForm({ subdomain, box }: { subdomain: string; box: BotChe
         <Field label="Email" name="email" type="email" inputMode="email" autoComplete="email" required defaultValue={state.values.email} error={e.email} answer={state} />
         <Field label="Subject" name="subject" autoComplete="off" required defaultValue={state.values.subject} error={e.subject} answer={state} />
         <TextAreaField label="Message" name="message" rows={5} required defaultValue={state.values.message} error={e.message} answer={state} />
-        <FilesField files={files} errors={e.files} answer={state} sending={pending} onChange={changeFiles} />
+        <FilesField label="Files (optional)" hint={FORM_FILES_HELP} errorsOf={formFileErrors} files={files} errors={e.files} answer={state} sending={pending} onChange={changeFiles} />
         {/* The trap (#145): out of sight, and skipped by the keyboard and screen readers, so only a bot fills it in. */}
         <div aria-hidden="true" className="absolute left-[-9999px]">
           <label>

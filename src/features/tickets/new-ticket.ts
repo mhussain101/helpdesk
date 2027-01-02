@@ -7,7 +7,7 @@ import { message, ticket, ticketCounter, TICKET_PRIORITIES } from "@/db/workspac
 import type { WorkspaceDb } from "@/db/workspaces";
 import { customerFor, emailInput, emailOf, missingName, NAME_MAX } from "@/features/customers/customers";
 import { STORAGE_FULL } from "@/features/files/file-rules";
-import { attachFiles, recordFiles, type FileRefusal, type FilesToAttach } from "@/features/files/files";
+import { attachFiles, inTicket, recordFiles, type FileRefusal, type FilesToAttach } from "@/features/files/files";
 import { whatFits } from "@/features/files/storage";
 import type { StaffMember } from "./staff";
 import { justMade, type MadeTicket } from "./ticket-change";
@@ -63,7 +63,7 @@ export async function createTicket(
 
   // Its ID is made here, as its files go in its own folder first.
   const id = randomUUID();
-  return attachFiles(files, id, (kept) =>
+  return attachFiles(files, inTicket(id), (kept) =>
     db.transaction(async (tx) => {
       if ((await whatFits(tx, kept, new Date())).leftOut.length > 0) return noRoom;
       const customerId = await customerFor(tx, email.data, name.data);
@@ -81,7 +81,7 @@ export async function createTicket(
 type Writing = Pick<WorkspaceDb, "select" | "insert" | "update">;
 
 /** Its files don't all fit in the workspace's storage (#201): nothing is saved, and staff choose which to take off. */
-export const noRoom: { ok: false; fileErrors: FileRefusal[] } = { ok: false, fileErrors: [{ uploadId: null, error: STORAGE_FULL }] };
+export const noRoom: { ok: false; fileErrors: FileRefusal[] } = { ok: false, fileErrors: [{ uploadId: null, error: STORAGE_FULL.staff }] };
 
 /**
  * Saves a ticket with the next number, the customer's first message and its "created" line. from: the email the

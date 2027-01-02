@@ -82,6 +82,13 @@ describe("a history line says", () => {
     expect(words({ kind: "upload_link_sent", actorId: "u-aisha" })).toBe("**Aisha Khan** sent an upload link");
   });
 
+  it.each([
+    [1, "1 file"],
+    [2, "2 files"],
+  ])("whose files came by an upload link: %i", (count, files) => {
+    expect(words({ kind: "upload_link_used", customer: "Tom Baker", count })).toBe(`**Tom Baker** sent ${files} by the upload link`);
+  });
+
   it("who wasn't added as a CC", () => {
     expect(words({ kind: "cc_left_out", name: "Lee Wong" })).toBe("**Lee Wong** wasn't added as a CC: a ticket can have at most 10");
   });

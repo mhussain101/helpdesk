@@ -7,15 +7,13 @@ import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { unfinishedSignUp } from "@/db/schema";
 import { ownDomain, ticket } from "@/db/workspace-schema";
 import type { DatabaseServer, WorkspaceDb } from "@/db/workspaces";
-import { signUpOwner } from "@/features/auth/sign-up";
 import { addOwnDomain } from "@/features/settings/own-domain";
 import { deleteTicket } from "@/features/tickets/deleted-tickets";
 import { createTicket } from "@/features/tickets/new-ticket";
 import { createDnsLookup } from "@/lib/dns-lookup";
 import { createDomainService } from "@/lib/domain-service";
-import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases, type MemoryServer } from "@/test/databases";
-import { makeWorkspace } from "@/test/workspaces";
+import { makeWorkspace, signedUpOwner } from "@/test/workspaces";
 import { GET } from "./route";
 
 // The package that keeps server code out of the browser refuses to load outside Next.js.
@@ -59,11 +57,7 @@ beforeEach(async () => {
   if (!added?.ok) throw new Error("domain refused");
 
   // An unfinished sign-up, 8 days old by then.
-  const signedUp = await signUpOwner(
-    { regionDbs, main, chatNow: testChatNowMail(regionDbs).chatNow },
-    { email: "priya@example.com", password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "Europe/London", dataRegion: "eu" },
-  );
-  if (!signedUp.ok) throw new Error("sign-up failed");
+  await signedUpOwner(dbs, { email: "priya@example.com" });
   vi.setSystemTime(new Date(start.getTime() + 31 * DAY));
 });
 afterEach(() => {

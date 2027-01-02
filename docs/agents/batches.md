@@ -39,6 +39,18 @@ standards in step 2, and say so under "Review".
 
 ## Your ticket PR
 
+Write the title and the description for this ticket, starting from nothing: a description copied from another PR, or a file that another session left,
+went up three times in one batch (#597). Save the description in a new file with the ticket's number in its name, and check it before the PR is opened, with the title and
+the file that `gh pr create` then gets. Give the file's full path: `$TMPDIR` is another folder outside the sandbox.
+
+```bash
+node scripts/batch/check-ticket.mts --base origin/<batch> --title "<title>" --body-file <file>
+```
+
+It reads what is committed, and fails when the description names a ticket ("Issue: #12", "For #12", "closes #12") but nowhere the one in the title, or when its "Test cases" aren't the PR's:
+every case that the PR adds to `docs/test-scripts/` has to be there. A case whose script or browser test it changes may be, and no other. Only a PR that adds a whole area's file says "No test cases" and why, as they would hardly fit. The check `ticket and test cases` does
+the same on the PR, on each push and each edit of the title or description, and not on a batch PR or one that mends a batch.
+
 - The Action labels it `risk: high` or `risk: low` and keeps one comment on it: the level, why, and what it waits for. The rules
   are in `scripts/batch/risk.mts`; the batch branch's copy counts.
 - **"Look at"** in its description: one or two lines on what only a person can judge, such as an email's wording or a new screen, each with
@@ -64,7 +76,7 @@ standards in step 2, and say so under "Review".
   push. To have a low-risk PR's preview, raise it.
 - **Raise it** with `gh pr edit <n> --add-label "risk: high"` when the files don't show the risk, and always while its setup
   isn't finished. A raised level stays: taking the label off changes nothing.
-- **Low** merges by itself once `checks` and `decisions logged` passed, the review says pass for the newest commit, nobody's comment is open and it has
+- **Low** merges by itself once `checks`, `decisions logged` and `ticket and test cases` passed, the review says pass for the newest commit, nobody's comment is open and it has
   no conflicts. **High** waits for the owner: give them its merge command.
 - The review's answer is the status `review verdict`. Fix each finding and push. If one is wrong, resolve its thread with a reply
   saying why, then `gh workflow run claude-code-review.yml -f pr=<n>`.

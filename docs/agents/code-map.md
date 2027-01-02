@@ -35,19 +35,27 @@ Read this before changing the database, sign-in, workspaces or files.
 - `src/lib/auth.ts`: `getStaffAuth(workspace)` / `createAuth(db, …)`, one workspace's staff logins (Better Auth).
   `src/features/auth/unfinished-sign-ups.ts`: sign-ups until their email is verified, in their region's database, without Better
   Auth. `src/features/auth/current-user.ts` says who is signed in. Tests make
-  verified owners, and workspaces other than Acme and Bolt, with `src/test/workspaces.ts`.
+  owners, and workspaces other than Acme and Bolt, with `src/test/workspaces.ts`: `signedUpOwner()` has signed up and not yet confirmed, and comes with the link in
+  their email; `verifiedOwner()` has confirmed. The test says what is different about them. One that checks a sign-up's answer calls `signUpOwner()` with `signUpValues()`.
+  The test's mailbox is its `testChatNowMail()` (`src/test/chatnow-emails.ts`): `mails`, `mailsTo(address)`, and the newest link to an address with `confirmLinkTo()` and
+  `resetLinkTo()`. Never a file mailer to read emails from, nor a pattern of the test's own for a confirm or reset link.
 - `src/features/customer-logins/customer-logins.ts`: everything about a customer's login (ADR 0015). `auth.ts` there is Better Auth set up a second time
   over the same workspace database, with its own tables (`customer_login`, `customer_session`, …), cookie and secret, and no web address. Pages ask `customerHere()`
   (`current-customer.ts`) who is signed in; `password-reset.ts` is their forgotten password; `sign-up-emails.ts` is when the sign-up
   page's emails may go: whatever sends one counts it there first; `lockout.ts` is the lock after 5 wrong
-  passwords: whoever checks a login's password counts a wrong one there, and sends `emailLocked()` after the response; `end-login.ts` ends a customer's login: nothing else deletes one; `session-cookie.ts` is what `src/proxy.ts` renews its cookie with. **The two setups never call each other**: neither imports the other, nor is called from inside the other's hooks or
+  passwords: whoever checks a login's password counts a wrong one there, and sends `emailLocked()` after the response; `signIn()` answers
+  "unconfirmed" for an unfinished sign-up's password, and signs nobody in; `end-login.ts` ends a customer's login: nothing else deletes one; `sign-out-everywhere.ts` ends its sessions and nothing more; `daily-cleanup.ts` is what the daily job
+  deletes of theirs, in each workspace; `session-cookie.ts` is what `src/proxy.ts` renews its cookie with. **The two setups never call each other**: neither imports the other, nor is called from inside the other's hooks or
   requests (an open fault in Better Auth, #13577 there). What both need is in `src/lib/auth-parts.ts`. After an upgrade of Better Auth, read
   `beside-staff-logins.test.ts` first. Tests: `testBrowser()` (`src/test/browser.ts`) is a browser that keeps the cookies of both.
-- `src/features/portal/requests.ts`: every read of a customer's own requests, and what they do to one: `replyToRequest()`, and `sendNewRequest()`, which hold a suspended customer's, and `markAsSolved()`, which doesn't. Each function starts from a `PortalCustomer` (a workspace's database and the
+- `src/features/portal/requests.ts`: every read of a customer's own requests, and what they do to one: `replyToRequest()`, and `sendNewRequest()` (with files `sendUploadedRequest()` after it), which hold a suspended customer's, and `markAsSolved()` and `copySomeoneIn()`, which don't. Each function starts from a `PortalCustomer` (a workspace's database and the
   signed-in customer) and keeps to what is theirs and not deleted; a page or action gets one from `requireCustomer()` (`require-customer.ts`). What a
   customer reads of a ticket is a read of its own, never the staff's `getTicket` with parts taken out. A file on a request opens through `openFile()` there,
-  at `/portal/files/<id>`, never at the staff's `/files/<id>`. Nothing else in the portal reads
+  at `/portal/files/<id>`, never at the staff's `/files/<id>`. A reply's files upload as they are chosen, through `startRequestUpload()` and `checkRequestUpload()` there; a new
+  request's go by a pass, as the web form's do (`src/features/files/public-uploads.ts`). Nothing else in the portal reads
   tickets. A new function there goes in the table of cases in `requests.test.ts`, which fails until it is in it.
+- `src/features/portal/profile.ts`: a customer's own details in Profile (#528), saved through `customers.ts` and, for their time zone, `chooseTimezone()` of the customer logins.
+  Every time a page of the portal shows is drawn by `CustomerTime` (`src/components/customer-time.tsx`), which gets `requireCustomer()`'s `timezones`: the browser's counts until one is chosen.
 - `src/lib/ip-limit.ts`: `ipLimit(table, …)`, every "at most N from one IP address in a window", counted in whichever database its table is in: main, region or
   workspace. A new limit is a small table of its own and one declaration, next to what it guards, as `src/features/auth/ip-limit.ts` is.
 - `src/lib/file-store.ts`: `createFileStore()`, where files on tickets are kept: Amazon's store of the workspace's data region on
@@ -70,6 +78,9 @@ Read this before changing the database, sign-in, workspaces or files.
 - `src/features/upload-links/upload-links.ts`: an upload link (#505), which an agent sends with a reply. It owns the link's table and every rule about when
   one works: `makeUploadLink()` as the reply's email is written, `openUploadLink()` for its page (`/send-files`), `canBeSentUploadLink()`. The reply box, the email
   and the page call only that, and take its words from `upload-link-words.ts`. That a reply asked for one is on its message, as the link's row goes.
+  Sending files by it (#506) is `send-files.ts` beside it, a file of its own because a ticket's replies ask `upload-links.ts` too: `startSending()` and `sendFiles()`. Files reach the ticket
+  through `place()`, as `by: "upload_link"`, which never proves the customer's address. The two steps of an upload by someone who isn't signed in, here and on the web
+  form, are `src/features/files/public-uploads.ts`. Tests: `storedKeys()` (`src/test/files.ts`) says what the store holds.
 - `src/features/receiving/handle-call.ts`: `handleCall()`, what is done about each thing the mail service says. The webhook and the test page
   both call it through `handleNow()` (`receive-now.ts`), which also sends the emails that follow.
   Tests of receiving: `emailArrives()` hands Tom Baker's email to `receiveEmail()`, and the test says what is different about it and whether its receipt is sent.

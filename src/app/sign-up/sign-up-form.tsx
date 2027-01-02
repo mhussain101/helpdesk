@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, useSyncExternalStore } from "react";
+import { useActionState, useState } from "react";
 import { Field, SelectField } from "@/components/fields";
 import { Form } from "@/components/form";
 import { Card, SubmitButton } from "@/components/ui";
@@ -8,6 +8,7 @@ import { EmailField } from "@/components/email-field";
 import { PasswordField } from "@/components/password-field";
 import { SubdomainField } from "@/components/subdomain-field";
 import { TimezoneField } from "@/components/timezone-field";
+import { useBrowserTimezone } from "@/components/use-timezone";
 import { checkAddressAction, signUpAction, type SignUpState } from "@/features/auth/actions";
 import { preselectTimezone } from "@/features/auth/timezone";
 import { suggestAddress } from "@/features/auth/workspace-address";
@@ -41,7 +42,7 @@ export function SignUpForm({
 
   // Pre-selected: the browser's own timezone, else the address's guess, else blank (never UTC), until the owner
   // picks another (or a refused submit sends one back). On the server the browser's is not known yet.
-  const browserTimezone = useSyncExternalStore(noSubscription, readBrowserTimezone, () => null);
+  const browserTimezone = useBrowserTimezone();
   const [chosenTimezone, setTimezone] = useState(state.values.timezone || null);
   const timezone = chosenTimezone ?? preselectTimezone(browserTimezone, addressTimezone) ?? "";
 
@@ -107,7 +108,3 @@ export function SignUpForm({
     </Card>
   );
 }
-
-// The browser's timezone never changes while the page is open, so there is nothing to subscribe to.
-const noSubscription = () => () => {};
-const readBrowserTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || null;

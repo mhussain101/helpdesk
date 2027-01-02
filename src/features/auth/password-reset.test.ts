@@ -48,12 +48,8 @@ async function acmeOwner(): Promise<VerifiedOwner> {
   own = acme.db;
   return acme;
 }
-const resetEmails = (to: string) =>
-  chat.mails.filter((m) => m.to === to && m.subject === "Reset your password");
-async function resetToken(to = email) {
-  const mail = resetEmails(to).at(-1)!;
-  return new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
-}
+const resetEmails = (to: string) => chat.mailsTo(to, "Reset your password");
+const resetToken = async (to = email) => chat.resetLinkTo(to).token;
 /** Asking at Acme's subdomain. */
 const asking = () => ({ workspace: { auth, db: own } });
 const signIn = (password: string) => auth.api.signInEmail({ body: { email, password } });

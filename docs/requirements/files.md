@@ -7,7 +7,8 @@ from and what it replaced: `docs/requirements/archive/`.
 
 - Files are kept in **Amazon S3**: two private stores, London and Frankfurt, picked by the workspace's data region
   (ADR-0008). [§1l]
-- On agent replies, internal notes, New ticket, incoming emails and the web form. Allowed types, checked by file
+- On agent replies, internal notes, New ticket, incoming emails, the web form and, in the portal, a customer's reply and new
+  request (`later/portal.md`, "Files in the portal"). Allowed types, checked by file
   signature: PNG, JPEG, GIF, WebP, HEIC, PDF, text, CSV, DOCX, XLSX, PPTX, MP4, MOV, WebM. **50 MB** a file, 10 per
   message for staff, private links valid 5 minutes, one upload per file (TKT-04, D31). [§1k, §3 Slice 2]
 - **File types**: video is added, MP4, MOV and WebM, shown as a name and size. ZIP, old Word and Excel files, SVG and

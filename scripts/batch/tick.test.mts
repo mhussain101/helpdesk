@@ -8,7 +8,7 @@ import type { ChangedFile } from "./risk.mts";
 import { fileRepeated, openFix, tick } from "./tick.mts";
 
 type State = Pull & {
-  files: ChangedFile[]; review: Result; decisions: Result; talk: { id: number; body: string }[]; raised?: boolean; asked?: boolean; conflicts?: boolean | null; broken?: boolean; assignee?: string;
+  files: ChangedFile[]; review: Result; decisions: Result; ticket: Result; talk: { id: number; body: string }[]; raised?: boolean; asked?: boolean; conflicts?: boolean | null; broken?: boolean; assignee?: string;
 };
 
 function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } = {}) {
@@ -37,7 +37,7 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
   /** What Slack took. */
   const slack: string[] = [];
   /** Issues the automation filed. */
-  const filed: { title: string; body: string; labels: string[] }[] = [];
+  const filed: Parameters<GitHub["createIssue"]>[0][] = [];
   const world = { now: new Date(options.now ?? "2026-12-29T10:00:00Z"), refuses: null as string | null, gitWorks: true, assigns: true, labels: true, issues: true, deletes: true, verdicts: true, previews: true, runs: true, badIssue: 0, decisions: {} as Record<string, string>, slack: null as { problem: string; answered: boolean } | null };
   let count = 0;
 
@@ -46,13 +46,13 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
     const made: State = {
       number, title: `PR ${number}`, body: "", url: `https://github.test/pull/${number}`, draft: false, open: true, mergedAt: null,
       mergeCommit: null, sha: `sha-${number}-1`, labels: [], automatic: false, createdAt: new Date("2026-12-28T00:00:00Z"), files: [{ path: "src/components/icon.tsx", patch: "+a" }],
-      review: "none", decisions: "none", talk: [], ...pull,
+      review: "none", decisions: "none", ticket: "none", talk: [], ...pull,
     };
     pulls.push(made);
     return made;
   }
   const toIssue = ([number, labels]: [number, string[]]): Issue => ({
-    number, title: `Issue ${number}`, body: "", url: `https://github.test/issues/${number}`, labels: [...labels], parent: null, blockers: 0, openBlockers: 0,
+    number, title: `Issue ${number}`, body: "", url: `https://github.test/issues/${number}`, type: "Feature", labels: [...labels], parent: null, blockers: 0, openBlockers: 0,
     children: 0, assigned: false, ours: true, ...about.get(number),
   });
   const at = (number: number) => pulls.find((pull) => pull.number === number)!;
@@ -110,6 +110,7 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
     closedIssues: async (label) => [...closedIssues].filter(([, labels]) => labels.includes(label)).map(toIssue),
     checks: async (sha) => suites.get(sha)?.result ?? "none",
     decisionsCheck: async (sha) => pulls.find((p) => p.sha === sha)?.decisions ?? "none",
+    ticketCheck: async (sha) => pulls.find((p) => p.sha === sha)?.ticket ?? "none",
     verdict: async (sha) => (verdicts.get(sha)?.passed ? "passed" : (pulls.find((p) => p.sha === sha)?.review ?? "none")),
     async setVerdict(sha, passed, says) {
       if (!world.verdicts) throw new Error("GitHub answered 403");
@@ -188,7 +189,7 @@ function setUp(options: { autoMerge?: boolean; now?: string; slack?: boolean } =
   const openBatch = (more: Partial<State> = {}) => add({ title: "Batch 2026-12-29", head: "batch/2026-12-29", base: "main", draft: true, body: firstBody, ...more });
   /** A ticket PR that is ready: CI and the review passed. */
   function ticket(issue: number, more: Partial<State> = {}): State {
-    const pull = add({ title: `Ticket (#${issue})`, body: `Issue: #${issue}`, head: `feat/${issue}`, base: "batch/2026-12-29", review: "passed", decisions: "passed", ...more });
+    const pull = add({ title: `Ticket (#${issue})`, body: `Issue: #${issue}`, head: `feat/${issue}`, base: "batch/2026-12-29", review: "passed", decisions: "passed", ticket: "passed", ...more });
     suite(pull.sha, "passed");
     return pull;
   }
@@ -279,6 +280,21 @@ describe("a ticket PR", () => {
     await w.tick();
     expect(w.said(pull)).toContain("edit the description to start it");
     pull.decisions = "passed";
+    await w.tick();
+    expect(pull.open).toBe(false);
+  });
+
+  it("waits while its description names another ticket or other test cases, and merges once it is right, without a new commit", async () => {
+    const w = setUp();
+    w.openBatch();
+    const pull = w.ticket(10, { ticket: "failed" });
+    await w.tick();
+    expect(pull.open).toBe(true);
+    expect(w.said(pull)).toContain("its own ticket and test cases");
+    pull.ticket = "none";
+    await w.tick();
+    expect(w.said(pull)).toContain("edit the description to start it");
+    pull.ticket = "passed";
     await w.tick();
     expect(pull.open).toBe(false);
   });
@@ -1152,13 +1168,13 @@ describe("what went wrong more than once", () => {
     await w.fileRepeated("batch/2026-12-29", answer);
     await w.fileRepeated("batch/2026-12-29", answer);
     expect(w.filed).toHaveLength(1);
-    expect(w.filed[0]).toMatchObject({ title: "What went wrong more than once in batch 2026-12-29", labels: ["admin", "ready-for-human"] });
+    expect(w.filed[0]).toMatchObject({ title: "What went wrong more than once in batch 2026-12-29", type: "Task", labels: ["admin", "ready-for-human"] });
     for (const text of ["A message stays after its field is changed", first.url, second.url, "A type that asks for the answer"]) expect(w.filed[0].body).toContain(text);
   });
 
   it("is filed for a second batch of the same day too", async () => {
     const { w, answer } = mergedBatch();
-    w.filed.push({ title: "", body: "<!-- batch: repeated batch/2026-12-29-2 -->", labels: ["admin"] });
+    w.filed.push({ title: "", body: "<!-- batch: repeated batch/2026-12-29-2 -->", type: "Task", labels: ["admin"] });
     await w.fileRepeated("batch/2026-12-29", answer);
     expect(w.filed).toHaveLength(2);
   });
@@ -1367,7 +1383,7 @@ describe("what Slack is told", () => {
   it("17: a release is finished, once its last spec is done", async () => {
     const { w } = await on();
     const spec = (number: number, title: string, ours = true): Issue => ({
-      number, title, body: "", url: `https://github.test/issues/${number}`, labels: [], parent: null, blockers: 0, openBlockers: 0, children: 5, assigned: false, ours,
+      number, title, body: "", url: `https://github.test/issues/${number}`, type: "Feature", labels: [], parent: null, blockers: 0, openBlockers: 0, children: 5, assigned: false, ours,
     });
     w.done.push(spec(458, "Spec: Release 3c, customer logins (spec 1 of 3)"), spec(900, "Spec: Release 4, by a stranger", false));
     w.issues.set(500, []);

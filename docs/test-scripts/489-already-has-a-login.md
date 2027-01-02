@@ -21,12 +21,13 @@ Steps:
 1. In the private window, open the preview's address with /portal/sign-up at the end. Sign up as `Mallory` `Moss` with the customer's
    address and the password `another-horse-2`.
 2. Look in the customer's mailbox. Open the link of the newest email's "Sign in" button in the private window.
-3. Type the customer's address and `another-horse-2`, and click "Sign in". Then do it with `customers-horse-1`.
+3. Type the customer's address and `another-horse-2`, and click "Sign in". Then open the address with /portal/sign-in at the end and do it with
+   `customers-horse-1`.
 4. Reload the page in the browser where the customer was signed in.
 
 Expected: Step 1: "Check your email", with "We sent a link to" and the address in bold, and "The link works for 24 hours.", as for a new address.
 Nothing sticks out at the side. Step 2: one new email, "You already have a login for qa-r{N}-tc48901 Support", and no second "Confirm your email
-address". Its button opens the customers' sign-in page, with nobody signed in. Step 3: "Email or password is wrong" under Password, then the
+address". Its button opens the customers' sign-in page, with nobody signed in. Step 3: "Check your email" again (#490), with nobody signed in; then the
 business's page, signed in, with the round button "TB". Step 4: still signed in, as Tom Baker.
 
 ## TC-489-02 — The email in a real Gmail and a real iCloud inbox

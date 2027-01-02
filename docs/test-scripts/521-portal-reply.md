@@ -5,7 +5,7 @@ A request's page has "Your reply" and "Send reply" under its messages. The reply
 reply by email: the ticket is open again, and nothing on it says that it came from the portal. A suspended customer's reply is held: TC-1672 in
 area 16.
 
-Until later tickets: the reply card has no "Attach files", and a suspended customer doesn't see their held reply on the request's page.
+"Attach files" came with #523. Until a later ticket, a suspended customer doesn't see their held reply on the request's page.
 
 The integration tests cover the rest: each status the ticket can have; the emails to staff, and none to the customer; 20,000 characters and
 one more; a reply on a request that isn't theirs, was deleted, never was or only copies them in; and what becomes of a held reply by

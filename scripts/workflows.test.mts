@@ -46,7 +46,7 @@ describe("workflows on a public repository", () => {
     expect(checks("owner", "stranger")).toBe(false);
     expect(checks("owner", "owner", "closed")).toBe(false);
     expect([...code("issue-check.yml").matchAll(/github\.event\.[\w.]+/g)].map(([read]) => read).filter((read) => !/\.(number|state|user\.login)$/.test(read))).toEqual([]);
-    expect(triggers("issue-check.yml")).toMatch(/types: \[opened, edited, reopened, labeled, unlabeled\]/);
+    expect(triggers("issue-check.yml")).toMatch(/types: \[opened, edited, reopened, labeled, unlabeled, typed, untyped\]/);
     expect(code("issue-check.yml")).not.toContain("secrets.");
     expect(job).toContain("persist-credentials: false");
   });
@@ -65,21 +65,23 @@ describe("workflows on a public repository", () => {
   });
 
   it("tells the batch automation that a PR changed, or its description, from a workflow that can only read", () => {
-    const [changed, decisions, ...others] = jobs("pr-changed.yml");
-    expect(others).toEqual([]);
+    const [changed, ...checks] = jobs("pr-changed.yml");
+    expect(checks.map(({ name }) => name)).toEqual(["decisions", "ticket"]);
     expect(code("pr-changed.yml")).toMatch(/^permissions: \{\}$/m);
     expect(code("pr-changed.yml")).not.toMatch(/secrets|github\.token|: write\b|write-all/);
     expect(changed.job).not.toMatch(/uses:|permissions:|\$\{\{/);
-    expect(decisions.job).toMatch(/^ {4}permissions:\n {6}contents: read\n {4}\w/m);
-    expect(decisions.job).toContain("persist-credentials: false");
+    for (const { name, job } of checks) {
+      expect(job, name).toMatch(/^ {4}permissions:\n {6}contents: read\n {4}\w/m);
+      expect(job, name).toContain("persist-credentials: false");
+    }
     expect(triggers("pr-changed.yml")).toMatch(/types: \[opened, edited, synchronize, /);
     expect(triggers("batch.yml")).toMatch(/workflows: \[.*\bPR changed\b.*\]/);
   });
 
-  it("checks the decisions of ticket PRs only, and never puts a description in a command", () => {
-    const { job } = jobs("pr-changed.yml").find(({ name }) => name === "decisions")!;
-    // The name that github.mts looks for.
-    expect(job).toMatch(/^ {4}name: decisions logged$/m);
+  // The names that github.mts looks for.
+  it.each([["decisions", "decisions logged"], ["ticket", "ticket and test cases"]])("checks the %s of ticket PRs only, and never puts a description in a command", (id, check) => {
+    const { job } = jobs("pr-changed.yml").find(({ name }) => name === id)!;
+    expect(job).toMatch(new RegExp(`^ {4}name: ${check}$`, "m"));
     expect(job.match(/\$\{\{/g)).toHaveLength(1);
     const runs = (base_ref: string, head_ref: string, action = "edited", login = "mhussain101") =>
       new Function("github", "startsWith", `return ${condition(job).replace(/^(>- )?\$\{\{ | \}\}$/g, "")}`)(
@@ -157,6 +159,11 @@ it("tells the owner when any workflow fails: a new one goes in one of the two li
   const watched = Object.entries(WATCHED).map(([name, { file }]) => [file, name]);
   const otherwise = Object.entries(names).filter(([, name]) => TOLD_OTHERWISE.includes(name));
   expect(Object.fromEntries([...watched, ...otherwise])).toEqual(names);
+});
+
+it("gives an issue that a workflow files with `gh issue create` its type, as nothing starts the check that would miss it", () => {
+  const made = files.flatMap((file) => [...code(file).matchAll(/gh issue create.*/g)].map(([command]) => ({ file, type: command.match(/ --type (\w+)/)?.[1] })));
+  expect(made).toEqual([{ file: "production-smoke.yml", type: "Bug" }]);
 });
 
 it("tells the owner when CI fails on main, as the new version then isn't released", () => {

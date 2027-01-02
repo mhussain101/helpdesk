@@ -1,6 +1,6 @@
 // Files on the web form (#199, WEB-01, TKT-04), from the form to the ticket, against real Postgres (PGlite, in memory) and a file
 // store in a folder.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { heldFile, heldMessage, ticket } from "@/db/workspace-schema";
@@ -11,7 +11,7 @@ import { getTicket } from "@/features/tickets/open-ticket";
 import type { Mail } from "@/lib/mailer";
 import { acme, cleanAcmeEachTest, main, PRIYA, regionDb } from "@/test/acme";
 import { testChatNowMail } from "@/test/chatnow-emails";
-import { bytes, CONTENT, post, realHeic, testFiles } from "@/test/files";
+import { bytes, CONTENT, post, realHeic, storedKeys, testFiles } from "@/test/files";
 import { testSender, type TestSender } from "@/test/customer-emails";
 import type { BotCheckResult } from "./bot-check";
 import { confirmRequest, sendRequest, sendUploadedRequest, type RequestDeps, type RequestErrors, type Submission } from "./requests";
@@ -49,12 +49,7 @@ beforeEach(async () => {
   };
 });
 
-/** Every file in the store, by its key. */
-function stored(): string[] {
-  const root = path.join(files.store.folder, files.workspace.region);
-  if (!existsSync(root)) return [];
-  return readdirSync(root, { recursive: true, withFileTypes: true }).flatMap((entry) => (entry.isFile() ? [path.relative(root, path.join(entry.parentPath, entry.name))] : []));
-}
+const stored = () => storedKeys(files);
 
 const tom: Submission = { firstName: "Tom", surname: "Baker", email: "tom@example.com", subject: "Broken lid", message: "The lid is broken.", botCheck: "a-token", trap: "" };
 

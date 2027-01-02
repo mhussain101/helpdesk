@@ -30,8 +30,8 @@ export function localFileStore(folder: string): LocalFileStore {
   const at = (region: string, key: string) => path.join(folder, region, key);
   return {
     folder,
-    async uploadTarget(region, key, { type, maxBytes }) {
-      return { url: ADDRESS, fields: signed({ action: "upload", region, key, type, maxBytes: String(maxBytes), expires: inMinutes(UPLOAD_MINUTES) }) };
+    async uploadTarget(region, key, { type, maxBytes, minutes = UPLOAD_MINUTES }) {
+      return { url: ADDRESS, fields: signed({ action: "upload", region, key, type, maxBytes: String(maxBytes), expires: inMinutes(minutes) }) };
     },
     async put(region, key, { content }) {
       await mkdir(path.dirname(at(region, key)), { recursive: true });

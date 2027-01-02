@@ -27,6 +27,9 @@ export const tickIcon = "M5 12.5l4.5 4.5L19 7.5";
 export const paperclipIcon = "M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8";
 export const fileIcon = "M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7zM14 3v4h4";
 
+/** Send files, on the page of an upload link (#506). */
+export const upArrowIcon = "M12 19V5M6 11l6-6 6 6";
+
 /** Back to a list, from what it opened. */
 export const backIcon = "M15 6l-6 6 6 6";
 

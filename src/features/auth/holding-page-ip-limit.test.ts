@@ -8,8 +8,8 @@ import type { MainDb, RegionDb, RegionDbs } from "@/db/client";
 import { holdingPagePressByIp, unfinishedSignUp } from "@/db/schema";
 import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
+import { signedUpOwner } from "@/test/workspaces";
 import { changeEmail, changeEmailOffer, resendFromHoldingPage } from "./change-email";
-import { signUpOwner } from "./sign-up";
 import { findSignUp } from "./unfinished-sign-ups";
 
 let regionDbs: RegionDbs;
@@ -40,12 +40,8 @@ let signUps = 0;
 async function signUp() {
   signUps++;
   const email = `owner-${signUps}@example.com`;
-  const result = await signUpOwner(
-    { regionDbs, main, chatNow: by.chatNow },
-    { email, password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: `acme-${signUps}`, timezone: "Europe/London", dataRegion: "eu" },
-  );
-  if (!result.ok) throw new Error("sign-up failed");
-  return { signUpId: result.workspaceId, email };
+  const { workspaceId: signUpId } = await signedUpOwner({ regionDbs, main, chat: by }, { email });
+  return { signUpId, email };
 }
 
 const deps = (ip: string | null) => ({ db, region: "eu", chatNow: by.chatNow, ip });

@@ -213,6 +213,8 @@ export const customerLogin = pgTable("customer_login", {
   /** Wrong passwords in a row (#485), and until when the fifth locks the login. A time that has passed is no lock. */
   wrongPasswords: integer("wrong_passwords").notNull().default(0),
   lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  /** The time zone they chose in Profile (#528), an IANA name that is a place. Null: none yet, and the portal goes by their browser's. */
+  timezone: text("timezone"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -305,7 +307,7 @@ export const customerSignUpBrowser = pgTable(
 
 // Limit per IP address on customers' sign-in (#484, ADR 0007): failed sign-ins here from one IP address in its current 15-minute window,
 // which starts at its first. Kept by features/customer-logins/ip-limit; the next failed sign-in here after a
-// row's window has passed deletes it.
+// row's window has passed deletes it, or the daily job.
 export const customerSignInFailureByIp = pgTable("customer_sign_in_failure_by_ip", {
   ip: text("ip").primaryKey(),
   failures: integer("failures").notNull(),
@@ -314,7 +316,7 @@ export const customerSignInFailureByIp = pgTable("customer_sign_in_failure_by_ip
 
 // When the sign-up page's emails went to each address in the last 24 hours (#486), whichever sign-up they were for. One that was asked for and
 // kept back (a suspended customer's, one past the day's 200) is here too, as the page mustn't tell. Kept by
-// features/customer-logins/sign-up-emails; the next such email deletes an address with none in the last 24 hours.
+// features/customer-logins/sign-up-emails; the next such email, or the daily job, deletes an address with none in the last 24 hours.
 export const customerSignUpEmails = pgTable("customer_sign_up_emails", {
   /** In lower case. */
   email: text("email").primaryKey(),
@@ -322,7 +324,7 @@ export const customerSignUpEmails = pgTable("customer_sign_up_emails", {
 });
 
 // Limit per IP address on a customer's "Send the email again" (#486, ADR 0007): presses here from one IP address in its current hour, which
-// starts at its first. Kept by features/customer-logins/ip-limit; the next press here after a row's hour has passed deletes it.
+// starts at its first. Kept by features/customer-logins/ip-limit; the next press here after a row's hour has passed deletes it, or the daily job.
 export const customerResendPressByIp = pgTable("customer_resend_press_by_ip", {
   ip: text("ip").primaryKey(),
   presses: integer("presses").notNull(),
@@ -332,6 +334,7 @@ export const customerResendPressByIp = pgTable("customer_resend_press_by_ip", {
 // Limits per IP address on "Forgot password?" (#555): presses here with a valid email from one IP address in its current hour, which starts
 // at its first. The customer page and the staff page count apart (ADR 0015), so each has its table. Kept by
 // features/customer-logins/ip-limit and features/auth/password-reset; the next press on that page after a row's hour has passed deletes it.
+// The daily job deletes such rows of the customers' table, and not of the staff one.
 export const customerResetPressByIp = pgTable("customer_reset_press_by_ip", {
   ip: text("ip").primaryKey(),
   presses: integer("presses").notNull(),
@@ -553,6 +556,8 @@ export const uploadLink = pgTable("upload_link", {
   tokenHash: text("token_hash").notNull().unique(),
   madeAt: timestamp("made_at", { withTimezone: true }).notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  /** When files were sent through it (#506), which it is good for once. Before madeAt: through the link it replaced. */
+  usedAt: timestamp("used_at", { withTimezone: true }),
 });
 
 // The files attached to a ticket's messages (#195, TKT-04). The files themselves are in the private store of the workspace's
@@ -621,6 +626,8 @@ export const heldMessage = pgTable(
     answersTicketId: uuid("answers_ticket_id").references(() => ticket.id, { onDelete: "cascade" }),
     /** Whether it is a new request from the customer portal (#522). A reply from there says so by answersTicketId. */
     portalRequest: boolean("portal_request").notNull().default(false),
+    /** The addresses in such a request's CC field (#524), in lower case, for when it is let through; none for anything else. */
+    copied: jsonb("copied").$type<string[]>(),
     /** The ticket it became, or none while it waits. */
     ticketId: uuid("ticket_id").references(() => ticket.id, { onDelete: "cascade" }),
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
@@ -762,7 +769,7 @@ export const ticketEvent = pgTable(
     actorId: text("actor_id"),
     /**
      * The customer who did it: on the "created" line of a ticket they sent (#144), its "in_reply_to" line, a "changed"
-     * line their reply caused (#149), and a "copied_in" line (#193) and a "solved_by_customer" line (#525). It stays theirs if the ticket is moved.
+     * line their reply caused (#149), a "copied_in" line (#193), a "solved_by_customer" line (#525) and an "upload_link_used" line (#506). It stays theirs if the ticket is moved.
      */
     customerId: uuid("customer_id").references(() => customer.id),
     /** The order lines were written in: two changes in the same instant (a clock that ticks in milliseconds) keep their order. */
@@ -777,8 +784,9 @@ export const ticketEvent = pgTable(
      * cc_left_out: an email copied in this person, but the ticket had CCS_MAX; fromValue is their address, toValue what they were called.
      * solved_by_customer: the customer pressed "Mark as solved" in the portal (#525): a change of the status, with its field and values as a "changed" line has them.
      * upload_link_sent: a staff member's reply asked for an upload link (#505).
+     * upload_link_used: the customer's files came by it (#506); toValue is how many.
      */
-    kind: text("kind", { enum: ["created", "changed", "deleted", "marked_as_spam", "restored", "let_through", "in_reply_to", "undelivered", "cc_added", "cc_removed", "copied_in", "cc_left_out", "solved_by_customer", "upload_link_sent"] }).notNull(),
+    kind: text("kind", { enum: ["created", "changed", "deleted", "marked_as_spam", "restored", "let_through", "in_reply_to", "undelivered", "cc_added", "cc_removed", "copied_in", "cc_left_out", "solved_by_customer", "upload_link_sent", "upload_link_used"] }).notNull(),
     /** A "changed", "undelivered" or "solved_by_customer" line's field, and its value before and after as stored on the ticket: an assignee is a user ID, none is Unassigned; a customer is their ID. */
     field: text("field", { enum: TICKET_FIELDS }),
     fromValue: text("from_value"),

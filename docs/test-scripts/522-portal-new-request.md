@@ -5,7 +5,7 @@ Release: R3 · Requirements: baseline §1k, portal "New request", "A bot check o
 its page opens with the reference, and the usual receipt goes. Staff find a New ticket with nothing on it that says how it came. "Contact us" and the
 web form's address lead here for a signed-in customer: TC-1379 in area 13. A suspended customer's request is held: TC-1673 in area 16.
 
-Until later tickets: the form has no CC field and no files, and a suspended customer doesn't see their held request in My requests.
+The CC field came with #524 and the files with #523. Until a later ticket, a suspended customer doesn't see their held request in My requests.
 
 The integration tests cover the rest: 250 and 20,000 characters, and one more; a bot check that refuses or can't be reached; the 200 automatic
 emails a day; an emailed reply to the receipt; the email to staff; and what becomes of a held request by "Make a ticket", by lifting the

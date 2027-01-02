@@ -233,6 +233,7 @@ export async function fileRepeated({ github, log }: Context, batchBranch: string
   const number = await github.createIssue({
     title: `What went wrong more than once in ${batch.title.toLowerCase()}`,
     body: `Claude read the reviews of the PRs in [${batch.title}](${batch.url}). For each mistake, decide whether to add the check.\n\n${mistakes.join("\n\n")}\n\n${key}`,
+    type: "Task",
     labels: [ADMIN, "ready-for-human"],
   });
   log(`Filed issue ${number}: ${repeated.length} went wrong more than once in ${batch.title}.`);
@@ -274,6 +275,7 @@ async function lookAt(context: Look, batch: Pull, found: Pull, previews: Map<str
     draft: pull.draft,
     // What mends a batch is no ticket, so its description isn't checked.
     decisions: mends(pull) ? "passed" : await github.decisionsCheck(pull.sha),
+    ticket: mends(pull) ? "passed" : await github.ticketCheck(pull.sha),
     openComments: await github.openComments(pull.number),
     conflicts: pull.conflicts ?? false,
   });

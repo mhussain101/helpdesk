@@ -9,10 +9,10 @@ import * as list from "@/db/workspace-list";
 import { customer, heldMessage, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
 import { emailInput, emailOf, hasEmail, rememberAddress, suspendedSender } from "@/features/customers/customers";
-import { FORM_FILES_NOT_UPLOADED, formFileErrors } from "@/features/files/file-rules";
+import { FILES_NOT_UPLOADED, formFileErrors } from "@/features/files/file-rules";
 import type { FileDeps, KeptFile } from "@/features/files/files";
-import { formFileName, keepFormFiles, openPass, startFormUploads, type FormUploads } from "@/features/files/form-files";
-import { recordHeldFiles, storingFiles } from "@/features/files/incoming-files";
+import { heldKey, recordHeldFiles, storingFiles } from "@/features/files/incoming-files";
+import { CANT_BE_SENT, keepUploads, openPass, publicFileName, startUploads, type PublicUploads, type WayIn } from "@/features/files/public-uploads";
 import { whatFits } from "@/features/files/storage";
 import { heldAsSuspended, lockHeld, placeHeld } from "@/features/held-messages/held-messages";
 import { parseNames } from "@/features/onboarding/onboarding";
@@ -26,6 +26,9 @@ import { countSend } from "./ip-limit";
 
 /** How long a request waits for its sender, and so how long its link works. */
 const REQUEST_FOR_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** A request's files (#199). Each pass is good for one held request, whose ID it has (owner, 28 Dec 2026: 30 minutes). */
+const FORM_UPLOADS: WayIn = { signedAs: "web form uploads", minutes: 30, errorsOf: formFileErrors, ...CANT_BE_SENT };
 
 export type RequestInput = { firstName: string; surname: string; email: string; subject: string; message: string };
 /**
@@ -48,7 +51,7 @@ export type SendResult =
   /** A refusal that isn't about one field. */
   | { ok: false; problem: string };
 /** Nothing is held yet: the bot check has passed, and the files are to be uploaded for sendUploadedRequest (#199). */
-export type FirstSendResult = SendResult | { ok: false; uploads: FormUploads };
+export type FirstSendResult = SendResult | { ok: false; uploads: PublicUploads };
 
 const newToken = () => randomBytes(32).toString("base64url");
 const hashOf = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -82,7 +85,7 @@ function checkFields(raw: RequestInput): { ok: true; request: Request } | { ok: 
  */
 export async function sendRequest(deps: RequestDeps, raw: Submission, now = new Date()): Promise<FirstSendResult> {
   const fields = checkFields(raw);
-  const chosen = (raw.files ?? []).map(({ name, size }) => ({ name: formFileName(name), size }));
+  const chosen = (raw.files ?? []).map(({ name, size }) => ({ name: publicFileName(name), size }));
   const wrongFiles = formFileErrors(chosen);
   const right = fields.ok && wrongFiles.length === 0;
   // A bot: it is shown the page a person sees, so it learns nothing.
@@ -101,10 +104,10 @@ export async function sendRequest(deps: RequestDeps, raw: Submission, now = new 
 
   if (chosen.length > 0) {
     try {
-      return { ok: false, uploads: await startFormUploads(deps, chosen, now) };
+      return { ok: false, uploads: await startUploads(deps, FORM_UPLOADS, randomUUID(), chosen, now) };
     } catch (error) {
       console.error("The file store failed:", deps.workspace.slug, String(error));
-      return { ok: false, fieldErrors: { files: [FORM_FILES_NOT_UPLOADED] } };
+      return { ok: false, fieldErrors: { files: [FILES_NOT_UPLOADED] } };
     }
   }
   const token = newToken();
@@ -120,15 +123,15 @@ export async function sendRequest(deps: RequestDeps, raw: Submission, now = new 
 export async function sendUploadedRequest(deps: RequestDeps, raw: RequestInput & { pass: string }, now = new Date()): Promise<SendResult> {
   const fields = checkFields(raw);
   if (!fields.ok) return fields;
-  const pass = openPass(deps, raw.pass, now);
-  if (!pass) return { ok: false, fieldErrors: { files: [FORM_FILES_NOT_UPLOADED] } };
+  const pass = openPass(deps, FORM_UPLOADS, raw.pass, now);
+  if (!pass) return { ok: false, fieldErrors: { files: [FILES_NOT_UPLOADED] } };
   const sentAlready: SendResult = { ok: true, email: fields.request.senderEmail, delayed: false };
-  if ((await deps.db.$count(heldMessage, eq(heldMessage.id, pass.heldId))) > 0) return sentAlready;
+  if ((await deps.db.$count(heldMessage, eq(heldMessage.id, pass.goodFor))) > 0) return sentAlready;
 
   const token = newToken();
   let held: HeldRequest | null = null;
-  const result = await keepFormFiles(deps, pass, async (kept) => {
-    held = await holdRequest(deps.db, fields.request, { id: pass.heldId, token, kept }, now);
+  const result = await keepUploads(deps, FORM_UPLOADS, pass, (id) => heldKey(deps, pass.goodFor, id), async (kept) => {
+    held = await holdRequest(deps.db, fields.request, { id: pass.goodFor, token, kept }, now);
     return held?.kept ?? null;
   });
   if (!result.ok) return { ok: false, fieldErrors: { files: result.errors } };

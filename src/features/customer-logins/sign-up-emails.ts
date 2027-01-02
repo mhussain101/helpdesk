@@ -51,7 +51,7 @@ export async function countSignUpEmail(db: WorkspaceDb, email: string, { wait }:
   return counted.length > 0;
 }
 
-/** Deletes the addresses with no email in the last 24 hours. */
-async function forgetQuietAddresses(db: WorkspaceDb): Promise<void> {
+/** Deletes the addresses with no email in the last 24 hours. Every count does; the daily job (./daily-cleanup) takes what the last one left. */
+export async function forgetQuietAddresses(db: WorkspaceDb): Promise<void> {
   await db.delete(customerSignUpEmails).where(sql`not (${before(new Date(), DAY_MS)} < any(${SENT_AT}))`);
 }

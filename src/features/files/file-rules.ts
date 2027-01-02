@@ -68,7 +68,14 @@ export const tooBig = (name: string) => `${name} wasn't attached: it's over 50 M
 export const notUploaded = (name: string) => `${name} couldn't be uploaded. Try again.`;
 export const TOO_MANY_FILES = `You can attach at most ${FILES_MAX} files to one message.`;
 
-export const STORAGE_FULL = "Your helpdesk's 1 GB of file storage is full, so files can't be attached.";
+/** Who reads about a message's files: staff in the app, or a customer in the portal. */
+export type FilesAudience = "staff" | "customer";
+
+/** What is said when no more files fit. A customer isn't told whose storage is full, or that it is (decision 173). */
+export const STORAGE_FULL: Record<FilesAudience, string> = {
+  staff: "Your helpdesk's 1 GB of file storage is full, so files can't be attached.",
+  customer: "Files can't be attached right now.",
+};
 
 /** Why a file of this name and size can't be attached, or null when it can. An empty one is no file of its type. */
 export function refusal({ name, size }: { name: string; size: number }): string | null {
@@ -76,16 +83,29 @@ export function refusal({ name, size }: { name: string; size: number }): string 
   return size > FILE_MAX_BYTES ? tooBig(name) : null;
 }
 
+/** Which of these files can go on a message that has this many already, in order, and a line for each thing wrong with the others. */
+export function sortChosen<T extends { name: string; size: number }>(chosen: T[], already = 0): { taken: T[]; errors: string[] } {
+  const errors = chosen.flatMap((file) => refusal(file) ?? []);
+  const allowed = chosen.filter((file) => refusal(file) === null);
+  const taken = allowed.slice(0, Math.max(0, FILES_MAX - already));
+  return { taken, errors: taken.length < allowed.length ? [...errors, TOO_MANY_FILES] : errors };
+}
+
+/** Under "Choose files" where a message's own limits hold: a new request in the portal (#523) and an upload link's page (#506). */
+export const MESSAGE_FILES_HELP = `Up to ${FILES_MAX} files, 50 MB each. Photos, videos, PDFs and documents.`;
+
+/** What the web form (#199) and the page of an upload link (#506) say of files that can't be sent. */
+export const FILES_NOT_UPLOADED = "We couldn't upload your files. Try again.";
+export const typeCantBeSent = (name: string) => `${name} can't be sent: that type of file isn't allowed`;
+
 /** The web form's own limits (#199): anyone can send it, before confirming anything. */
 const FORM_FILES_MAX = 5;
 const FORM_FILES_MAX_BYTES = 20 * 1024 * 1024;
 export const FORM_FILES_HELP = `Up to ${FORM_FILES_MAX} files, 20 MB in total. Photos, videos, PDFs and documents.`;
-export const FORM_FILES_NOT_UPLOADED = "We couldn't upload your files. Try again.";
-export const formTypeRefused = (name: string) => `${name} can't be sent: that type of file isn't allowed`;
 
 /** Why the web form can't be sent with these files: a line for each of a type that isn't allowed, then those about them all. */
 export function formFileErrors(files: { name: string; size: number }[]): string[] {
-  const errors = files.filter(({ name, size }) => typeOf(name) === null || size === 0).map(({ name }) => formTypeRefused(name));
+  const errors = files.filter(({ name, size }) => typeOf(name) === null || size === 0).map(({ name }) => typeCantBeSent(name));
   if (files.length > FORM_FILES_MAX) errors.push(`You can attach at most ${FORM_FILES_MAX} files`);
   if (files.reduce((total, { size }) => total + size, 0) > FORM_FILES_MAX_BYTES) errors.push("Your files are over 20 MB in total. Remove one or more.");
   return errors;
@@ -96,19 +116,19 @@ const WHY_LEFT_OUT: Record<LeftOut["reason"], string> = { size: "over 50 MB", ty
 /** In the portal (#519): a customer isn't told of the business's storage (decision 173). */
 const WHY_LEFT_OUT_TO_CUSTOMER: typeof WHY_LEFT_OUT = { ...WHY_LEFT_OUT, storage: "it couldn't be attached" };
 
-/** Who reads about a message's files: staff in the app, or a customer in the portal. */
-export type FilesAudience = "staff" | "customer";
-
 /** The line under a customer's message about its files that weren't kept (#198). */
 export function leftOutLine(leftOut: LeftOut[], audience: FilesAudience = "staff"): string {
   const why = audience === "staff" ? WHY_LEFT_OUT : WHY_LEFT_OUT_TO_CUSTOMER;
   return `Left out: ${leftOut.map(({ name, reason }) => `${name} (${why[reason]})`).join(", ")}`;
 }
 
+/** "1 file", "2 files". */
+export const fileCount = (count: number) => (count === 1 ? "1 file" : `${count} files`);
+
 /** "2 files: lid.jpg (2 MB), invoice.pdf (300 KB). Open the ticket to see them." what: how to see one, less its last word. */
 export function filesLine(files: { name: string; size: number }[], what: "Open the ticket to see" | "Make a ticket to open"): string {
   const one = files.length === 1;
-  return `${one ? "1 file" : `${files.length} files`}: ${files.map(({ name, size }) => `${name} (${fileSize(size)})`).join(", ")}. ${what} ${one ? "it" : "them"}.`;
+  return `${fileCount(files.length)}: ${files.map(({ name, size }) => `${name} (${fileSize(size)})`).join(", ")}. ${what} ${one ? "it" : "them"}.`;
 }
 
 /**

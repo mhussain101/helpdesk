@@ -14,7 +14,7 @@ import { type Auth } from "@/lib/auth";
 import type { Mail } from "@/lib/mailer";
 import { testChatNowMail, type TestChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
-import { verifiedOwner } from "@/test/workspaces";
+import { signUpValues, verifiedOwner } from "@/test/workspaces";
 import { testFileStore } from "@/test/files";
 import { changeSubdomain, newSubdomainError, sendSubdomainChanged, subdomainChangeableOn, type ChangeSubdomainInput } from "./change-subdomain";
 
@@ -232,10 +232,7 @@ describe("the limit of 2 changes in any 30 days", () => {
 
 describe("the old subdomain", () => {
   const signUpAt = (subdomain: string) =>
-    signUpOwner(
-      { regionDbs, main, chatNow: testChatNowMail(regionDbs).chatNow },
-      { email: `new-${subdomain}@example.com`, password, workspaceName: "New", workspaceAddress: subdomain, timezone: "Europe/London", dataRegion: "eu" },
-    );
+    signUpOwner({ regionDbs, main, chatNow: testChatNowMail(regionDbs).chatNow }, signUpValues({ email: `new-${subdomain}@example.com`, workspaceAddress: subdomain }));
 
   it("is nobody else's to take for 90 days, by a sign-up or a change, and its own workspace's all along", async () => {
     const bo = await owner("bo@example.com", "Bolt", "bolt");

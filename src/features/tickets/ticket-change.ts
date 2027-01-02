@@ -40,6 +40,8 @@ type ChangeLine =
   | { kind: "copied_in"; ccs: string[]; by: ByCustomer }
   /** Their public reply asked for an upload link (#505). */
   | { kind: "upload_link_sent"; by: ByStaff }
+  /** This many of the customer's files came by it (#506). */
+  | { kind: "upload_link_used"; count: number; by: ByCustomer }
   /** An email copied in this person, but the ticket had as many CCs as it can (#193). name: what they were called. */
   | { kind: "cc_left_out"; address: string; name: string };
 
@@ -133,6 +135,8 @@ function stored(line: Line): Pick<typeof ticketEvent.$inferInsert, "kind" | "act
       return { kind, ...by, field: "status", fromValue: line.from, toValue: "solved" };
     case "in_reply_to":
       return { kind, ...by, toValue: String(line.number) };
+    case "upload_link_used":
+      return { kind, ...by, toValue: String(line.count) };
     case "cc_added":
     case "cc_removed":
       return { kind, ...by, toValue: line.cc };
@@ -163,6 +167,8 @@ function lineOf(row: Stored): HistoryLine {
       return { id, at, kind, from: row.fromValue as TicketStatus, by: byCustomer };
     case "in_reply_to":
       return { id, at, kind, number: Number(row.toValue), by: byCustomer };
+    case "upload_link_used":
+      return { id, at, kind, count: Number(row.toValue), by: byCustomer };
     case "cc_added":
     case "cc_removed":
       return { id, at, kind, cc: row.toValue!, by: byStaff };

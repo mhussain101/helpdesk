@@ -5,7 +5,7 @@
 //   node scripts/batch/run.mts logs <run>                        print the failed jobs' logs, for Claude to read
 //   node scripts/batch/run.mts open-fix <batch> <patch file>     open the PR with Claude's fix; FIX_SUMMARY says what it does
 //   node scripts/batch/run.mts file-repeated <batch>             file the mistakes made more than once, given in ANSWER
-//   node scripts/batch/run.mts check-issue <issue>             say on the issue which section or state label it lacks
+//   node scripts/batch/run.mts check-issue <issue>             say on the issue which section, state label or type it lacks
 //   node scripts/batch/run.mts slack-test                        send the owner two messages in Slack, one that tags them
 import { appendFileSync } from "node:fs";
 import { startedOnBoard } from "../claude-hooks/board.mts";

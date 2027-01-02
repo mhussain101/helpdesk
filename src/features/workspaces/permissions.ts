@@ -10,7 +10,7 @@ const ROLES: Record<Permission, string[]> = {
   settings: ["owner"],
   /** Its name, time zone and subdomain: the owner's alone (settings.md). */
   "the workspace": ["owner"],
-  /** Delete and restore, mark as spam, suspend a customer and lift that. Later admins too, who can grant it to agents (TKT-09). */
+  /** Delete and restore, mark as spam, suspend a customer and lift that, sign a customer out everywhere (#512). Later admins too, who can grant it to agents (TKT-09). */
   "delete tickets": ["owner"],
   /** See what is held, make a ticket of it, or delete it. Admins too, from Release 4 (web-form-and-held.md). */
   "the held list": ["owner"],

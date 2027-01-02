@@ -2,7 +2,7 @@
 Release: R3 · Requirements: baseline §1l, portal "An upload link" and "Wording", DESIGN "The upload link"
 
 "Include an upload link" beside Attach files puts a "Send files" button in the reply's email. It opens a page, with no sign-in, that names
-the request it is for. Choosing and sending the files comes with the next ticket, so the page has no "Files" field yet.
+the request it is for. Choosing and sending the files: `506-send-files-by-upload-link.md`.
 
 The integration tests cover the rest: 4 days and one moment less, a link at another workspace, two made at once, the CCs' copy, "Send
 again", the last day in the workspace's time zone, and the refusal for a note, a suspended customer and the sample customer.
@@ -28,7 +28,8 @@ files or you reply again." On Internal note there is no box; back on Reply it is
 says "Emailed to <the customer's address>, with an upload link" (or "Delivered to"), and the history "Priya Shah sent an upload link", with
 your own name. Step 4: the button "Send files", then "Up to 10 files, 50 MB each. The link works for 4 days, until <the date 4 days from
 now>, or until you've sent your files." The page opens both times with no sign-in: "Send files to qa-r{N}-tc50501 Support" and
-"qa-r{N}-tc50501 Support asked you for files about your request Cracked kettle lid (#2)." Nothing else of the request is there. Step 5: the first
+"qa-r{N}-tc50501 Support asked you for files about your request Cracked kettle lid (#2)." Nothing else of the request is there; under it are
+"Files", "Choose files" and "Send files". Step 5: the first
 says "This link no longer works", "Your files were sent already, or the link has expired. To send more, reply to qa-r{N}-tc50501 Support's
 email." and "Contact us"; the second works. Step 6: the same page as the first. Step 7: no box.
 

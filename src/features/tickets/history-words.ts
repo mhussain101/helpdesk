@@ -2,6 +2,7 @@
 // with people's names looked up. A new kind doesn't compile until it has its words here. They are words only: the inbox screen makes
 // the names and values bold and the ticket a link.
 import { CCS_MAX } from "@/db/workspace-schema";
+import { fileCount } from "@/features/files/file-rules";
 import { PRIORITY_LABELS, STATUS_LABELS, type CameBy } from "./labels";
 import type { ThreadEntry } from "./open-ticket";
 
@@ -23,7 +24,7 @@ type Named = { names: (id: string | null) => string; authors: (id: string | null
  * With the old customer kept as a CC (#194): "**Priya Shah** changed customer from **Tom Baker** to **Ana Diaz** and kept **Tom Baker** as a CC".
  * A CC (#192): "**Priya Shah** added **Sam Lee** as a CC" or "… removed **Sam Lee** from the CCs". By email (#193): "**Tom Baker**
  * copied in **Sam Lee** and **Ana Diaz**", and "**Lee Wong** wasn't added as a CC: a ticket can have at most 10".
- * A reply with an upload link (#505): "**Aisha Khan** sent an upload link".
+ * A reply with an upload link (#505): "**Aisha Khan** sent an upload link". Files that came by it (#506): "**Tom Baker** sent 2 files by the upload link".
  * A bounce (#151): "A reply couldn't be delivered, so status changed from **Pending** to **Open**".
  * "Mark as solved" in the portal (#525, decision 146): "Solved by customer".
  */
@@ -56,6 +57,8 @@ export function historyWords(entry: HistoryEntry, { names, authors, came }: Name
       return [bold(entry.customer), " copied in ", ...new Intl.ListFormat("en-GB").formatToParts(entry.ccs).map(({ type, value }) => (type === "element" ? bold(value) : value))];
     case "upload_link_sent":
       return [bold(authors(entry.actorId)), " sent an upload link"];
+    case "upload_link_used":
+      return [bold(entry.customer), ` sent ${fileCount(entry.count)} by the upload link`];
     case "cc_left_out":
       return [bold(entry.name), ` wasn't added as a CC: a ticket can have at most ${CCS_MAX}`];
     case "in_reply_to":

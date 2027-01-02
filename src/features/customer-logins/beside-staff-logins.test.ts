@@ -16,6 +16,7 @@ import { saveCustomer } from "@/features/customers/customers";
 import { createCustomerAuth, type CustomerAuth } from "./auth";
 import { emailSignUpLink, openSignUpLink, signedInCustomer, signIn, signOut, signUp } from "./customer-logins";
 import { requestPasswordReset, resetLinkWorks, resetPassword } from "./password-reset";
+import { signOutEverywhere } from "./sign-out-everywhere";
 
 const email = "priya@example.com";
 const staffPassword = "staff-password-1";
@@ -28,7 +29,7 @@ let by: TestSender;
 /** What staff logins have emailed. */
 let staffMails: Mail[];
 
-/** The token of the link in the newest of these emails. */
+/** The token of the link in the newest of these emails to customers. */
 const tokenIn = (mails: { text: string }[]) => new URL(mails.at(-1)!.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
 
 /** Opens the link of a sign-up with this address at Acme, which makes the login. */
@@ -106,6 +107,20 @@ describe("one browser signed in as staff and as a customer", () => {
     expect(await asStaff(testBrowser())).toEqual({ ok: true, verified: true });
   });
 
+  it("leaves the staff login of the same email signed in when staff sign the customer out everywhere (#512)", async () => {
+    const browser = testBrowser();
+    await asStaff(browser);
+    await makeCustomerLogin(browser);
+    const [{ id }] = await acme.db.select().from(customer).where(eq(customer.email, email));
+    const before = await staffRows();
+    expect(before.sessions).toHaveLength(1);
+
+    expect(await signOutEverywhere(acme.db, { role: "owner" }, id)).toEqual({ ok: true, hadLogin: true });
+
+    expect([await staffIn(browser), await customerIn(browser)]).toEqual([email, null]);
+    expect(await staffRows()).toEqual(before);
+  });
+
   it("leaves the staff login, its sessions and its history as they were through everything a customer does", async () => {
     const browser = testBrowser();
     await asStaff(browser);
@@ -168,7 +183,7 @@ describe("a password reset for an email with both logins", () => {
   async function bothAsk() {
     await requestPasswordReset({ by, auth: customers }, { email });
     await requestStaffReset({ workspace: { auth: acme.auth, db: acme.db } }, { email });
-    return { customerToken: tokenIn(by.mails), staffToken: tokenIn(staffMails) };
+    return { customerToken: tokenIn(by.mails), staffToken: acme.chat.resetLinkTo(email).token };
   }
   const resetCustomer = (browser: TestBrowser, token: string) =>
     resetPassword({ db: acme.db, auth: browser.at(customers), headers: browser.headers(), leakedPasswords: fixedLeakedPasswords([]) }, { token, password: changed });

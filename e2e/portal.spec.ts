@@ -1,16 +1,21 @@
-// The customer portal's pages: "My requests" (#518), its search and status menu (#520), a request with its files (#519), a reply on it (#521), "Mark as solved" (#525), and a new request (#522), drawn at 390 px first.
+// The customer portal's pages: "My requests" (#518), its search and status menu (#520), a request with its files (#519), a reply on it (#521), "Mark as solved" (#525), "Add someone" (#524), a new request (#522), and Profile (#528), drawn at 390 px first.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { askForLogin, menuOf, phone } from "./customer-login";
+import { shownTime } from "../src/lib/shown-time";
+import { askForLogin, customerPassword, menuOf, phone } from "./customer-login";
 import { startHelpdesk } from "./fresh-helpdesk";
 import { emailsTo, expectBadge, expectFits, openHere, otherBrowser, site } from "./helpers";
 import { inbox, rowOf } from "./inbox-list";
 import { fillInNewTicket, typeInTicket, type NewTicket } from "./new-ticket-sheet";
 import { customerPanel, suspend, ticketOn } from "./open-ticket";
+import { phoneField } from "./phone-field";
 
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 const requestRows = (page: Page) => page.getByRole("list", { name: "My requests" }).getByRole("listitem");
-const requestMessages = (page: Page) => page.getByRole("list", { name: "Messages" }).getByRole("listitem");
+/** A real picture, so that the browser can draw it. */
+const onePixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+/** The messages themselves: the files under one are list items too. */
+const requestMessages = (page: Page) => page.getByRole("list", { name: "Messages" }).locator(":scope > li");
 
 /** A request that staff type in for this customer. */
 const requestOf = (email: string, subject: string, nameIfNew = "Tom Baker"): NewTicket => ({ subject, message: "It was due on Monday.", email, nameIfNew });
@@ -129,10 +134,10 @@ test("a customer opens a file on their request, and another customer can't at th
   await ann.goto(await askForLogin(ann, subdomain, people[1]));
   await expect(menuOf(ann, "Ann Other")).toBeVisible();
 
-  // #2, as the sample is #1. The picture is a real one of one pixel, so that the browser can draw it.
+  // #2, as the sample is #1.
   const { sheet, create } = await fillInNewTicket(page, requestOf(people[0].email, "Cracked kettle lid"));
   await sheet.locator('input[type="file"]').setInputFiles([
-    { name: "lid-photo.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64") },
+    { name: "lid-photo.png", mimeType: "image/png", buffer: onePixel },
     { name: "invoice.pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.7 ${"x".repeat(300 * 1024)}`) },
   ]);
   await create.click();
@@ -165,6 +170,74 @@ test("a customer opens a file on their request, and another customer can't at th
   await expect(ann).toHaveTitle("We can't find that request · Smoke Test Co");
   await openHere(page, address);
   await expect(page).toHaveURL(`${site(subdomain)}/portal/sign-in`);
+});
+
+test("a customer sends files with a reply and with a new request, and staff find them on the tickets", { tag: "@TC-523-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const { subdomain } = await startHelpdesk(page, { owner: "portal-send-files", width: 1440 });
+  const email = `tom-${Date.now()}@example.com`;
+  const customer = await otherBrowser(browser, phone);
+  await customer.goto(await askForLogin(customer, subdomain, { firstName: "Tom", surname: "Baker", email }));
+  await expect(menuOf(customer, "Tom Baker")).toBeVisible();
+  const pdf = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.7 ${name}`) });
+  const zip = { name: "order.zip", mimeType: "application/zip", buffer: Buffer.from("PK") };
+  const photo = { name: "lid-photo.png", mimeType: "image/png", buffer: onePixel };
+
+  // #2, as the sample is #1.
+  const lid = await typeInTicket(page, requestOf(email, "Cracked kettle lid"));
+  await openHere(customer, "/portal/2");
+  const main = customer.getByRole("main");
+  const card = main.locator("form").filter({ has: customer.getByLabel("Your reply") });
+  const box = card.getByLabel("Your reply");
+  const chips = card.getByRole("list", { name: "Files" }).getByRole("listitem");
+  await box.fill("Here is the lid.");
+  await expect(card.getByRole("button", { name: "Attach files" })).toBeVisible();
+  await card.locator('input[type="file"]').setInputFiles([photo, zip, pdf("invoice.pdf"), pdf("wrong.pdf")]);
+  await expect(card.getByText("order.zip wasn't attached: that type of file isn't allowed.")).toBeVisible();
+  await expect(chips).toHaveCount(3);
+  await expect(card.getByText("Uploading")).toHaveCount(0);
+  await expectFits(customer);
+  await card.getByRole("button", { name: "Remove wrong.pdf" }).click();
+  await expect(chips).toHaveCount(2);
+  await expect(box).toHaveValue("Here is the lid.");
+  await card.getByRole("button", { name: "Send reply" }).click();
+
+  const reply = requestMessages(customer).last();
+  await expect(reply).toContainText("Here is the lid.");
+  await expect(reply.getByRole("link")).toHaveText([/lid-photo\.png/, /invoice\.pdf/]);
+  await expect.poll(() => reply.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+  await expect(chips).toHaveCount(0);
+  await expect(box).toHaveValue("");
+  await expectFits(customer);
+  await page.reload();
+  const onTicket = lid.entries.filter({ hasText: "Here is the lid." });
+  await expect(onTicket.getByRole("img", { name: "lid-photo.png" })).toBeVisible();
+  await expect(onTicket.getByRole("link", { name: "invoice.pdf" })).toBeVisible();
+
+  // A new request's files go once it is sent: an eleventh is refused as it is chosen, and the others stay.
+  await openHere(customer, "/portal/new");
+  const files = main.getByRole("group", { name: "Files (optional)" });
+  const chosen = files.getByRole("listitem");
+  await expect(files.getByText("Up to 10 files, 50 MB each. Photos, videos, PDFs and documents.")).toBeVisible();
+  await main.getByLabel("Subject").fill("Two cups missing");
+  await main.getByLabel("Message").fill("The box had four.");
+  await files.locator('input[type="file"]').setInputFiles(Array.from({ length: 11 }, (_, i) => pdf(`page-${i + 1}.pdf`)));
+  await expect(files.getByText("You can attach at most 10 files to one message.")).toBeVisible();
+  await expect(chosen).toHaveCount(10);
+  await expectFits(customer);
+  for (let left = 10; left > 1; left--) await files.getByRole("button", { name: `Remove page-${left}.pdf` }).click();
+  await expect(chosen).toHaveCount(1);
+  // Without the bot check nothing goes, and the file stays.
+  await main.getByRole("button", { name: "Send request" }).click();
+  await expect(main.getByText("Tick the box to show you're not a robot")).toBeVisible();
+  await expect(chosen).toHaveCount(1);
+  await main.getByRole("checkbox", { name: "I'm not a robot" }).check();
+  await main.getByRole("button", { name: "Send request" }).click();
+  await expect(main.getByText("Request sent. Your reference is #3.")).toBeVisible();
+  await expect(requestMessages(customer).last().getByRole("link", { name: "page-1.pdf" })).toBeVisible();
+  await openHere(page, "/inbox");
+  await rowOf(page, "Two cups missing").getByRole("link").click();
+  await expect(ticketOn(page, "Two cups missing").entries.filter({ hasText: "The box had four." }).getByRole("link", { name: "page-1.pdf" })).toBeVisible();
 });
 
 test("a customer searches their requests, chooses a status and clears the search", { tag: "@TC-520-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
@@ -365,6 +438,64 @@ test("a customer marks a request as solved, and their reply opens it again", { t
   await expect(markAsSolved).toHaveCount(0);
 });
 
+test("a customer copies someone in on a request, and an address that can't be copied in is refused", { tag: ["@TC-524-01", "@TC-1792"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const { subdomain, email: owner } = await startHelpdesk(page, { owner: "portal-copy-in", width: 1440 });
+  const stamp = Date.now();
+  const [email, sam] = [`tom-${stamp}@example.com`, `sam-${stamp}@example.com`];
+  const customer = await otherBrowser(browser, phone);
+  await customer.goto(await askForLogin(customer, subdomain, { firstName: "Tom", surname: "Baker", email }));
+  await expect(menuOf(customer, "Tom Baker")).toBeVisible();
+
+  // #2 is Sam's own, so he has a name, and #3 is Tom's; the sample is #1.
+  await typeInTicket(page, requestOf(sam, "Wrong size", "Sam Lee"));
+  const lid = await typeInTicket(page, requestOf(email, "Cracked kettle lid"));
+
+  await openHere(customer, "/portal/3");
+  const main = customer.getByRole("main");
+  const addSomeone = main.getByRole("button", { name: "Add someone" });
+  const field = main.getByLabel("Email address");
+  const add = main.getByRole("button", { name: "Add", exact: true });
+  await expect(main.getByText("Copied in:")).toHaveCount(0);
+  await addSomeone.click();
+  await expect(field).toBeFocused();
+  await expect(main.getByText("They'll get Smoke Test Co Support's replies by email. They won't see this page.")).toBeVisible();
+  await expect(addSomeone).toHaveCount(0);
+  await expectFits(customer);
+  await customer.keyboard.press("Escape");
+  await expect(field).toHaveCount(0);
+  await expect(addSomeone).toBeFocused();
+
+  await addSomeone.click();
+  await field.fill(sam);
+  await add.click();
+  await expect(main.getByText(`Copied in: ${sam}`, { exact: true })).toBeVisible();
+  await expect(field).toHaveCount(0);
+  await expect(addSomeone).toBeFocused();
+  await expectFits(customer);
+
+  // Refused: the owner's own address, without a word about why. Nothing changes, and nothing there takes Sam off.
+  await addSomeone.click();
+  await field.fill(owner);
+  await field.press("Enter");
+  await expect(main.getByText("That address can't be copied in")).toBeVisible();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue(owner);
+  await expectFits(customer);
+  await main.getByRole("button", { name: "Cancel" }).click();
+  await expect(main.getByText(`Copied in: ${sam}`, { exact: true })).toBeVisible();
+  await expect(main.getByRole("button", { name: /remove/i })).toHaveCount(0);
+  expect(await emailsTo(sam)).toEqual([]);
+
+  // Staff see him among the CCs, and he gets their next reply.
+  await page.reload();
+  await expect(lid.chips).toHaveCount(1);
+  await expect(lid.chips).toContainText("Sam Lee");
+  await expect(lid.line("Tom Baker copied in Sam Lee")).toBeVisible();
+  await lid.sendReply("A new lid is on its way.");
+  await expect.poll(async () => (await emailsTo(email)).at(-1)).toMatchObject({ text: expect.stringContaining("A new lid is on its way."), cc: [sam] });
+});
+
 test("a customer who is signed in sends a new request, and it waits in Held once they are suspended", { tag: ["@TC-522-01", "@TC-1379", "@TC-1673"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(90_000);
   const { subdomain } = await startHelpdesk(page, { owner: "portal-new-request", width: 1440 });
@@ -466,4 +597,98 @@ test("a customer who is signed in sends a new request, and it waits in Held once
   await customer.reload();
   await expect(requestRows(customer).first()).toContainText("Two cups missing");
   expect(await emailsTo(email)).toHaveLength(emailsBefore + 1);
+});
+
+test("a customer corrects their details in Profile, and the time zone they choose changes the times they are shown", { tag: "@TC-528-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const { subdomain } = await startHelpdesk(page, { owner: "portal-profile", width: 1440 });
+  const email = `tom-${Date.now()}@example.com`;
+  // The helpdesk is in London.
+  const customer = await otherBrowser(browser, { ...phone, timezoneId: "America/New_York" });
+  await customer.goto(await askForLogin(customer, subdomain, { firstName: "Tom", surname: "Baker", email }));
+  await expect(menuOf(customer, "Tom Baker")).toBeVisible();
+  const lid = await typeInTicket(page, requestOf(email, "Cracked kettle lid"));
+
+  const expectTimesIn = async (on: Page, timezone: string) => {
+    const time = on.getByRole("main").getByRole("time").filter({ visible: true }).first();
+    const at = new Date((await time.getAttribute("datetime"))!);
+    await expect(time).toHaveText(shownTime(at, timezone));
+  };
+  await openMyRequests(customer, "Tom Baker");
+  await expect(requestRows(customer)).toHaveCount(1);
+  await expectTimesIn(customer, "America/New_York");
+
+  await menuOf(customer, "Tom Baker").click();
+  await expect(customer.getByRole("menuitem")).toHaveText(["My requests", "Profile", "Sign out"]);
+  await customer.getByRole("menuitem", { name: "Profile" }).click();
+  await expect(heading(customer, "Profile")).toBeVisible();
+  await expect(customer).toHaveTitle("Profile · Smoke Test Co");
+  const main = customer.getByRole("main");
+  const name = main.getByRole("textbox", { name: "Name" });
+  const { number } = phoneField(main);
+  const timezone = main.getByRole("combobox", { name: "Timezone" });
+  const save = main.getByRole("button", { name: "Save", exact: true });
+  const saved = main.getByText("Saved.", { exact: true });
+  await expect(name).toHaveValue("Tom Baker");
+  await expect(main.getByRole("group", { name: "Email" })).toContainText(email);
+  await expect(main.getByRole("group", { name: "Email" }).getByRole("textbox")).toHaveCount(0);
+  await expect(main.getByText("To change your email address, write to Smoke Test Co Support.")).toBeVisible();
+  await expect(number).toHaveValue("");
+  await expect(timezone).toHaveValue("America/New_York");
+  await expectFits(customer);
+  await menuOf(customer, "Tom Baker").click();
+  await expect(customer.getByRole("menuitem", { name: "Profile" })).toHaveAttribute("aria-current", "page");
+  await customer.keyboard.press("Escape");
+
+  await name.fill("");
+  await number.fill("12");
+  await save.click();
+  await expect(main.getByText("Enter your name")).toBeVisible();
+  await expect(main.getByText("Enter a valid phone number")).toBeVisible();
+  await expect(name).toBeFocused();
+  await expect(number).toHaveValue("12");
+  await expectFits(customer);
+
+  await name.fill("Thomas Baker");
+  await number.fill("02079460000");
+  await save.click();
+  await expect(saved).toBeVisible();
+  await expect(number).toHaveValue("020 7946 0000");
+  await expect(menuOf(customer, "Thomas Baker")).toBeVisible();
+  await expectFits(customer);
+
+  // Staff see both at once.
+  await page.reload();
+  await expect(lid.ticket).toBeVisible();
+  await customerPanel(page).getByRole("link", { name: "Open customer" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Thomas Baker" })).toBeVisible();
+  await expect(phoneField(page).number).toHaveValue("020 7946 0000");
+
+  await timezone.selectOption("Asia/Tokyo");
+  await save.click();
+  await expect(saved).toBeVisible();
+  await openMyRequests(customer, "Thomas Baker");
+  await expectTimesIn(customer, "Asia/Tokyo");
+  await requestRows(customer).getByRole("link").click();
+  await expect(heading(customer, "Cracked kettle lid")).toBeVisible();
+  await expectTimesIn(customer, "Asia/Tokyo");
+
+  // In another browser, which is somewhere else, too.
+  const laptop = await otherBrowser(browser, { timezoneId: "America/New_York" });
+  await laptop.goto(`${site(subdomain)}/portal/sign-in`);
+  await laptop.getByRole("main").getByLabel("Email").fill(email);
+  await laptop.getByRole("main").getByLabel("Password").fill(customerPassword);
+  await laptop.getByRole("main").getByRole("button", { name: "Sign in" }).click();
+  await openMyRequests(laptop, "Thomas Baker");
+  await expectTimesIn(laptop, "Asia/Tokyo");
+
+  await openHere(customer, "/portal/profile");
+  await expect(timezone).toHaveValue("Asia/Tokyo");
+  await main.getByRole("button", { name: "Sign out" }).click();
+  await expect(customer).toHaveURL(`${site(subdomain)}/`);
+  await expect(menuOf(customer, "Thomas Baker")).toHaveCount(0);
+  await openHere(customer, "/portal/profile");
+  await expect(customer).toHaveURL(`${site(subdomain)}/portal/sign-in`);
+  await openHere(laptop, "/portal/profile");
+  await expect(heading(laptop, "Profile")).toBeVisible();
 });

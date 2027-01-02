@@ -11,11 +11,9 @@ import { getRegionDb } from "@/db/client";
 import * as list from "@/db/workspace-list";
 import { unfinishedSignUp } from "@/db/schema";
 import { serversFromEnv } from "@/db/workspaces";
-import { signUpOwner } from "@/features/auth/sign-up";
 import { verifyLink } from "@/features/auth/verification";
-import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
-import { linkIn } from "@/test/workspaces";
+import { signedUpOwner } from "@/test/workspaces";
 import { isRegion, REGIONS, regionLabel, suggestedRegion, type Region } from "./regions";
 
 // The form is only drawn here, never submitted: its actions need a running Next.js server.
@@ -97,13 +95,8 @@ describe("a third region added to the list", () => {
 
     const cwd = mkdtempSync(path.join(tmpdir(), "regions-"));
     const { main, regionDbs, workspaces } = await testDatabases({ servers: serversFromEnv({}, cwd) });
-    const by = testChatNowMail(regionDbs);
-    const result = await signUpOwner(
-      { regionDbs, main, chatNow: by.chatNow },
-      { email: "sam@example.com", password: "correct-horse-1", workspaceName: "Acme", workspaceAddress: "acme", timezone: "America/New_York", dataRegion: "us" },
-    );
-    if (!result.ok) throw new Error("sign-up failed");
-    await verifyLink({ regionDbs, main, workspaces }, { ...linkIn(by.mails[0].text), cookie: result.pendingCookie });
+    const { link, pendingCookie } = await signedUpOwner({ regionDbs, main }, { email: "sam@example.com", timezone: "America/New_York", dataRegion: "us" });
+    await verifyLink({ regionDbs, main, workspaces }, { ...link, cookie: pendingCookie });
 
     const [made] = await list.workspaces(main);
     expect(made.region).toBe("us");

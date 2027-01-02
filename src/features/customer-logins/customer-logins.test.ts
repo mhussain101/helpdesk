@@ -162,7 +162,7 @@ describe("signing up with an address that already has a login (#489)", () => {
     expect(await open(`${signUpId}.made-up`, { waiting })).toEqual(gone);
     expect(await kept()).toEqual(before);
     expect(await whoIsIn(browser)).toMatchObject(names);
-    expect(await signIn({ db: acme, auth }, { email: tom.email, password: again.password })).toEqual({ ok: false, error: "wrong" });
+    expect(await signIn({ db: acme, auth }, { email: tom.email, password: again.password })).toMatchObject({ ok: false, error: "unconfirmed" });
     expect(await signIn({ db: acme, auth }, tom)).toEqual({ ok: true });
   });
 
@@ -255,7 +255,7 @@ describe("opening the link", () => {
     const browser = testBrowser();
     const { token, waiting } = await signedUp();
     expect(await open(token, { waiting, browser })).toEqual(signedIn);
-    expect(await whoIsIn(browser)).toEqual({ id: expect.any(String), ...names, initials: "TB" });
+    expect(await whoIsIn(browser)).toEqual({ id: expect.any(String), ...names, initials: "TB", timezone: null });
     expect(await acme.select({ name: customer.name, email: customer.email, knownEmail: customer.knownEmail }).from(customer)).toEqual([{ ...names, knownEmail: "tom@example.com" }]);
     expect(await waitingSignUp(acme, waiting)).toBeNull();
     expect(await acme.$count(customerSignUp)).toBe(0);

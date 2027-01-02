@@ -5,8 +5,11 @@ import type { SignedInCustomer } from "@/features/customer-logins/customer-login
 import { requirePublicWorkspace } from "@/features/workspaces/public-workspace";
 import type { PublicWorkspace } from "@/features/workspaces/workspaces";
 
-/** timezone: the one their times are shown in. Until they choose their own (#500), the workspace's. */
-export type CustomerInWorkspace = PublicWorkspace & { customer: SignedInCustomer; timezone: string };
+/** chosen: the time zone the customer chose in Profile (#528), or null. workspace: the workspace's. */
+export type CustomerTimezones = { chosen: string | null; workspace: string };
+
+/** timezones: which one their times are shown in is for the browser to say, until they have chosen (CustomerTime, src/components/customer-time.tsx). */
+export type CustomerInWorkspace = PublicWorkspace & { customer: SignedInCustomer; timezones: CustomerTimezones };
 
 /**
  * The customer signed in at this request's subdomain, in its workspace's database (#518): what every page and action of the portal starts with,
@@ -16,5 +19,5 @@ export async function requireCustomer(): Promise<CustomerInWorkspace> {
   const { workspace, db } = await requirePublicWorkspace();
   const customer = await customerHere();
   if (!customer) redirect("/portal/sign-in");
-  return { workspace, db, customer, timezone: workspace.timezone || "UTC" };
+  return { workspace, db, customer, timezones: { chosen: customer.timezone, workspace: workspace.timezone || "UTC" } };
 }
