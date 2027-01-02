@@ -1,10 +1,14 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { sendPlaced } from "@/features/tickets/send-placed";
+import { createBotCheck } from "@/features/web-form/bot-check";
+import { requestIp } from "@/lib/auth-parts";
 import { createFileStore } from "@/lib/file-store";
 import { requireCustomer } from "./require-customer";
-import { markAsSolved, replyToRequest } from "./requests";
+import { markAsSolved, replyToRequest, sendNewRequest, type NewRequestErrors, type NewRequestInput } from "./requests";
 
 /** text: what was typed, after a refusal. */
 export type ReplyState = { text: string; error?: string };
@@ -28,4 +32,28 @@ export async function markAsSolvedAction(reference: string): Promise<void> {
   const { db, customer } = await requireCustomer();
   await markAsSolved({ db, customer }, String(reference));
   refresh();
+}
+
+/** problem, checks: as the web form's RequestState has them. */
+export type NewRequestState = { values: NewRequestInput; fieldErrors: NewRequestErrors; problem?: string; checks: number };
+
+/**
+ * "Send request" on New request (#522): opens the new request's page, which says that it was sent, and the receipt and the emails to staff go
+ * after that. A suspended customer's has no page yet, so My requests says it.
+ */
+export async function sendNewRequestAction(prev: NewRequestState, formData: FormData): Promise<NewRequestState> {
+  const { workspace, db, customer } = await requireCustomer();
+  const field = (name: string) => String(formData.get(name) ?? "");
+  const values = { subject: field("subject"), message: field("message") };
+  const botCheck = field("botCheck");
+  const deps = { files: { store: createFileStore(), workspace }, botCheck: createBotCheck(), ip: requestIp(await headers()) };
+  const result = await sendNewRequest({ db, customer }, deps, { ...values, botCheck });
+  if (!result.ok) {
+    if ("problem" in result) return { values, fieldErrors: {}, problem: result.problem, checks: prev.checks + 1 };
+    // Not ticked yet: the box may still be ticking itself, so it is left to.
+    const usedUp = botCheck !== "" && result.fieldErrors.botCheck !== undefined;
+    return { values, fieldErrors: result.fieldErrors, checks: prev.checks + (usedUp ? 1 : 0) };
+  }
+  sendPlaced({ db, workspace }, result.placed);
+  redirect(result.placed ? `/portal/${result.placed.number}?sent=1` : "/portal?sent=1");
 }

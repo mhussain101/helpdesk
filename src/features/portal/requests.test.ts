@@ -15,7 +15,7 @@ import { sortIncoming, storingFiles } from "@/features/files/incoming-files";
 import { addCc, removeCc } from "@/features/tickets/ccs";
 import { place, type EmailMessage } from "@/features/tickets/place";
 import { addMessage, changeCustomer, changeTicket, createTicket, deleteTicket, getTicket, reopenUndelivered, restoreTicket, type NewMessage, type TicketChange } from "@/features/tickets/tickets";
-import { STAND_IN_PASS } from "@/features/web-form/bot-check";
+import { NOT_CHECKED, NOT_TICKED, STAND_IN_PASS, type BotCheckResult } from "@/features/web-form/bot-check";
 import { fixedLeakedPasswords } from "@/lib/leaked-passwords";
 import { readLocalFile } from "@/lib/local-file-store";
 import { acme, bolt, cleanAcmeEachTest, main, PRIYA, regionDbs } from "@/test/acme";
@@ -24,7 +24,7 @@ import { testChatNowMail } from "@/test/chatnow-emails";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { bytes, CONTENT, testFiles, upload } from "@/test/files";
 import * as portal from "./requests";
-import { markAsSolved, openFile, openRequest, replyToRequest, type PortalCustomer } from "./requests";
+import { markAsSolved, openFile, openRequest, replyToRequest, sendNewRequest, type NewRequestInput, type PortalCustomer } from "./requests";
 import { nothingIn, requestsFoundLine, requestsHref, requestsView, type RequestsAsked } from "./requests-view";
 
 const start = new Date("2027-01-04T09:00:00Z");
@@ -738,6 +738,165 @@ describe("a suspended customer's reply on a request's page", () => {
   });
 });
 
+/** Tom fills in New request and presses "Send request". box: what the bot check says of his box. */
+const ask = (more: Partial<NewRequestInput & { botCheck: string }> = {}, box: BotCheckResult = "passed") =>
+  sendNewRequest(tom, { files, ip: null, botCheck: async () => box }, { subject: "Cracked kettle lid", message: "It broke on Monday.", botCheck: STAND_IN_PASS, ...more });
+/** The same, for one that became a ticket. */
+async function asked(more?: Partial<NewRequestInput>) {
+  const result = await ask(more);
+  if (!result.ok || !result.placed) throw new Error(`Not placed: ${JSON.stringify(result)}`);
+  return { ...result.placed, id: result.placed.ticketId };
+}
+/** What there is at all: nothing may be added by a request that is refused. */
+const all = () => Promise.all([ticket, message, heldMessage, outgoingEmail].map((table) => acme.$count(table)));
+
+describe("a new request", () => {
+  it("is first in My requests, as Open, with its message on its page", async () => {
+    await typedIn("Cups");
+    const at = later();
+    const made = await asked({ subject: " Cracked kettle lid ", message: " It broke.\r\nOn Monday. " });
+    expect((await myRequests(tom)).requests).toMatchObject([{ number: made.number, subject: "Cracked kettle lid", status: "open", lastUpdate: at }, { subject: "Cups" }]);
+    expect((await page(made)).messages).toMatchObject([{ by: "you", body: "It broke.\nOn Monday.", at }]);
+  });
+
+  it("is a New ticket that nobody has yet, and nothing on it says how it came", async () => {
+    const made = await asked();
+    const found = (await getTicket(acme, made.id))!;
+    expect(found).toMatchObject({ number: made.number, status: "new", priority: "normal", assigneeId: null, customer: { name: "Tom Baker", email: "tom@example.com" } });
+    expect(found.thread).toMatchObject([
+      { kind: "message", type: "customer", addedBy: null, byEmail: false, fromPortal: true },
+      { kind: "created", customer: "Tom Baker" },
+    ]);
+    expect(found.thread).toHaveLength(2);
+  });
+
+  it("gets the usual receipt and no email to confirm, and an emailed reply to the receipt joins it", async () => {
+    const mails = by.mails.length;
+    const made = await asked();
+    expect(await send(by, made.receipt as Exclude<typeof made.receipt, null>)).toBe(true);
+    expect(by.mails.slice(mails)).toMatchObject([{ to: "tom@example.com", subject: `Cracked kettle lid [#${made.number}]` }]);
+    const { mailMessageId } = (await acme.select().from(outgoingEmail).where(eq(outgoingEmail.ticketId, made.id)))[0];
+    const asTicket = { name: "Tom Baker", subject: "Re: Cracked kettle lid", body: "Any news?" };
+    const answered = await placed({ by: "email", from: { address: "tom@example.com", name: null }, mailMessageId: "<re@example.com>", writtenTo: null, copied: [], asTicket, answers: { tickets: { mailMessageIds: [mailMessageId], numbers: [] }, reply: "Any news?", asTicket } });
+    expect(answered.id).toBe(made.id);
+  });
+
+  it("is made past the day's 200 automatic emails too, without the receipt", async () => {
+    await emailsIn(acme, "sent", 200, { kind: "confirm" });
+    const made = await asked();
+    expect(made.receipt).toMatchObject({ refused: "limit" });
+    expect(await subjects()).toEqual(["Cracked kettle lid"]);
+  });
+
+  it("is emailed to the staff who asked for that", async () => {
+    vi.stubEnv("BETTER_AUTH_URL", "https://chatnow.help");
+    await acme.update(user).set({ ticketEmails: true });
+    const made = await asked();
+    expect(made.news).toMatchObject({ kind: "new_ticket", by: null });
+    const staffMail = testChatNowMail(regionDbs);
+    await sendTicketNews({ chatNow: staffMail.chatNow, main, db: acme, workspace: by.workspace }, made.news);
+    expect(staffMail.mails).toMatchObject([{ to: "priya@example.com" }]);
+    expect(staffMail.mails[0].text).toContain("It broke on Monday.");
+    expect(staffMail.mails[0].text).not.toMatch(/portal|web form/i);
+  });
+
+  it.each<[string, Parameters<typeof ask>[0], object]>([
+    ["nothing filled in", { subject: " ", message: " \r\n ", botCheck: "" }, { subject: "Enter a subject", message: "Enter a message", botCheck: NOT_TICKED }],
+    ["a long subject", { subject: "x".repeat(251) }, { subject: "Use 250 characters or fewer" }],
+    ["a long message", { message: "x".repeat(20_001) }, { message: "Keep it under 20,000 characters" }],
+    ["an unticked box", { botCheck: "" }, { botCheck: NOT_TICKED }],
+  ])("is refused for %s, each mistake by name, and nothing is saved", async (_, more, fieldErrors) => {
+    const before = await all();
+    expect(await ask(more)).toEqual({ ok: false, fieldErrors });
+    expect(await all()).toEqual(before);
+  });
+
+  it("may have 250 and 20,000 characters, each line break counted once", async () => {
+    expect(await ask({ subject: "x".repeat(250), message: `${"x".repeat(19_998)}\r\nx` })).toMatchObject({ ok: true });
+  });
+
+  it("is refused when the bot check is, or can't be made, and nothing is saved", async () => {
+    const before = await all();
+    expect(await ask({}, "refused")).toEqual({ ok: false, fieldErrors: { botCheck: NOT_TICKED } });
+    expect(await ask({}, "unreachable")).toEqual({ ok: false, problem: NOT_CHECKED });
+    expect(await all()).toEqual(before);
+  });
+
+  it("asks the bot check only once the fields are right", async () => {
+    const botCheck = vi.fn(async () => "passed" as const);
+    const send = (subject: string) => sendNewRequest(tom, { files, ip: "203.0.113.7", botCheck }, { subject, message: "Hi", botCheck: "token" });
+    await send("");
+    expect(botCheck).not.toHaveBeenCalled();
+    await send("Lid");
+    expect(botCheck.mock.calls).toEqual([["token", "203.0.113.7"]]);
+  });
+});
+
+describe("a suspended customer's new request", () => {
+  const DAY = 24 * 60 * MINUTE;
+  const held = async () => (await heldList(acme, priya, undefined))!.rows;
+  beforeEach(async () => {
+    expect(await suspendCustomer(acme, priya, tom.customer.id)).toMatchObject({ ok: true });
+  });
+
+  it("is held for 14 days, with no ticket, receipt or email to staff", async () => {
+    const before = await all();
+    expect(await ask()).toEqual({ ok: true, placed: null });
+    const [tickets, messages, heldBefore, emails] = before;
+    expect(await all()).toEqual([tickets, messages, heldBefore + 1, emails]);
+    const [row] = await held();
+    expect(row).toMatchObject({ subject: "Cracked kettle lid", senderName: "Tom Baker", senderEmail: "tom@example.com", reason: "suspended_customer", daysLeft: 14 });
+    expect(await openHeldMessage(acme, priya, row.id)).toMatchObject({ state: "held", message: { body: "It broke on Monday.", byEmail: false, fromPortal: true } });
+    vi.setSystemTime(Date.now() + 14 * DAY);
+    expect(await held()).toEqual([]);
+  });
+
+  it("is refused for the same mistakes as anyone's", async () => {
+    expect(await ask({ subject: "" })).toEqual({ ok: false, fieldErrors: { subject: "Enter a subject" } });
+    expect(await ask({}, "refused")).toEqual({ ok: false, fieldErrors: { botCheck: NOT_TICKED } });
+    expect(await held()).toEqual([]);
+  });
+
+  it("becomes a New ticket by Make a ticket, at the time it was sent, without its receipt while they are suspended", async () => {
+    const sentAt = later();
+    await ask();
+    later();
+    const made = await ticketFromHeldMessage(acme, files, priya, (await held())[0].id);
+    if (!made.ok || !made.ticketId) throw new Error("Not made");
+    expect(made).toMatchObject({ receipt: { refused: "suspended" }, news: { kind: "new_ticket", by: "u-priya" } });
+    const found = (await getTicket(acme, made.ticketId))!;
+    expect(found).toMatchObject({ subject: "Cracked kettle lid", status: "new", assigneeId: null, createdAt: sentAt, customer: { email: "tom@example.com" } });
+    expect(found.thread).toMatchObject([
+      { kind: "message", body: "It broke on Monday.", at: sentAt, fromPortal: true },
+      { kind: "created", customer: "Tom Baker", at: sentAt },
+      { kind: "let_through", actorId: "u-priya" },
+    ]);
+    expect(await held()).toEqual([]);
+  });
+
+  it("is let through with the rest when the suspension is lifted, the oldest first, with its receipt", async () => {
+    await ask({ subject: "One" });
+    later();
+    await ask({ subject: "Two" });
+    later();
+    const lifted = await liftSuspension(acme, files, priya, tom.customer.id);
+    if (!lifted.ok) throw new Error(`Refused: ${lifted.status}`);
+    const mails = by.mails.length;
+    for (const { receipt } of lifted.placed) expect(await send(by, receipt as Exclude<typeof receipt, null>)).toBe(true);
+    const [one, two] = lifted.placed.map(({ number }) => number);
+    expect(two).toBe(one + 1);
+    expect(by.mails.slice(mails).map(({ subject }) => subject)).toEqual([`One [#${one}]`, `Two [#${two}]`]);
+    expect(await subjects()).toEqual(["Two", "One"]);
+  });
+
+  it("is still theirs when staff changed their address meanwhile", async () => {
+    await ask();
+    await acme.update(customer).set({ email: "thomas@example.com" }).where(eq(customer.id, tom.customer.id));
+    await ticketFromHeldMessage(acme, files, priya, (await held())[0].id);
+    expect(await subjects()).toEqual(["Cracked kettle lid"]);
+  });
+});
+
 describe("Mark as solved", () => {
   const solve = (on: Made, reader = tom) => markAsSolved(reader, String(on.number));
   /** The lines of the ticket's history, as staff have them, after the one that made it. */
@@ -856,11 +1015,13 @@ it("shows nothing of an internal note, a file on it or a history line, in the li
 });
 
 describe("the wall", () => {
+  /** Those that take no reference, as they are about no request there is. */
+  const ABOUT_NONE = ["sendNewRequest"] as const;
   /**
    * Every function of the portal, asked as Tom about the request with this reference: what it gives when the request is his, and the
    * one answer it gives when it isn't. A function that isn't here fails the first test below.
    */
-  const portalFunctions: Record<keyof typeof portal | "myRequests, searching", { ask: (reference: string) => Promise<unknown>; his: unknown; refused: unknown }> = {
+  const portalFunctions: Record<Exclude<keyof typeof portal, (typeof ABOUT_NONE)[number]> | "myRequests, searching", { ask: (reference: string) => Promise<unknown>; his: unknown; refused: unknown }> = {
     myRequests: {
       ask: async (reference) => (await myRequests(tom, { show: "1000" })).requests.filter(({ number }) => String(number) === reference),
       his: [expect.objectContaining({ subject: "His" })],
@@ -915,7 +1076,7 @@ describe("the wall", () => {
   ];
 
   it("has every function of the portal in its table", () => {
-    expect(Object.keys(portalFunctions)).toEqual(expect.arrayContaining(Object.keys(portal)));
+    expect([...Object.keys(portalFunctions), ...ABOUT_NONE]).toEqual(expect.arrayContaining(Object.keys(portal)));
   });
 
   describe.each(Object.entries(portalFunctions))("%s", (_, { ask, his, refused }) => {
@@ -931,14 +1092,14 @@ describe("the wall", () => {
 
   it.each(cases)("lets no reply or Mark as solved on %s change anything, from a suspended customer either", async (_, made) => {
     const reference = await made();
-    const all = () => Promise.all([acme.select().from(ticket).orderBy(ticket.number), acme.select().from(message), acme.$count(heldMessage)]);
-    const before = await all();
+    const everything = () => Promise.all([acme.select().from(ticket).orderBy(ticket.number), acme.select().from(message), acme.$count(heldMessage)]);
+    const before = await everything();
     await replyToRequest(tom, files, reference, "Any news?");
     await markAsSolved(tom, reference);
     await suspendCustomer(acme, priya, tom.customer.id);
     expect(await replyToRequest(tom, files, reference, "Any news?")).toEqual({ ok: false, error: null });
     expect(await markAsSolved(tom, reference)).toBe(false);
-    expect(await all()).toEqual(before);
+    expect(await everything()).toEqual(before);
   });
 
   it.each(["", "0", "abc", "1.0", " 1", "01", "+1", "-1", "99999999999999999999", "1;2"])("takes %j for no request at all", async (reference) => {

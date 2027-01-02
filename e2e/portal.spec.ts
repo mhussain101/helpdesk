@@ -1,4 +1,4 @@
-// The customer portal's pages: "My requests" (#518), its search and status menu (#520), a request with its files (#519), a reply on it (#521), and "Mark as solved" (#525), drawn at 390 px first.
+// The customer portal's pages: "My requests" (#518), its search and status menu (#520), a request with its files (#519), a reply on it (#521), "Mark as solved" (#525), and a new request (#522), drawn at 390 px first.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { askForLogin, menuOf, phone } from "./customer-login";
@@ -363,4 +363,107 @@ test("a customer marks a request as solved, and their reply opens it again", { t
   await customer.reload();
   await expect(main.getByText("This request is solved. Reply to open it again.")).toBeVisible();
   await expect(markAsSolved).toHaveCount(0);
+});
+
+test("a customer who is signed in sends a new request, and it waits in Held once they are suspended", { tag: ["@TC-522-01", "@TC-1379", "@TC-1673"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const { subdomain } = await startHelpdesk(page, { owner: "portal-new-request", width: 1440 });
+  const email = `tom-${Date.now()}@example.com`;
+  const customer = await otherBrowser(browser, phone);
+
+  // Signed out, the web form's address is the web form.
+  await customer.goto(`${site(subdomain)}/contact`);
+  await expect(heading(customer, "Contact Smoke Test Co")).toBeVisible();
+  await customer.goto(await askForLogin(customer, subdomain, { firstName: "Tom", surname: "Baker", email }));
+  await expect(menuOf(customer, "Tom Baker")).toBeVisible();
+  const main = customer.getByRole("main");
+  await main.getByRole("link", { name: "Contact us" }).click();
+  await expect(heading(customer, "New request")).toBeVisible();
+  await openHere(customer, "/contact");
+  await expect(heading(customer, "New request")).toBeVisible();
+
+  await openMyRequests(customer, "Tom Baker");
+  await expect(main.getByText("You haven't sent a request yet.")).toBeVisible();
+  await expectFits(customer);
+  const newRequest = main.getByRole("link", { name: "New request" });
+  await newRequest.click();
+  await expect(customer).toHaveURL(`${site(subdomain)}/portal/new`);
+  await expect(customer).toHaveTitle("New request · Smoke Test Co");
+  const [subject, message] = [main.getByLabel("Subject"), main.getByLabel("Message")];
+  const notARobot = main.getByRole("checkbox", { name: "I'm not a robot" });
+  const sendRequest = main.getByRole("button", { name: "Send request" });
+  const from = main.getByRole("group", { name: "From" });
+  await expect(from).toContainText("Tom Baker");
+  await expect(from).toContainText(email);
+  await expect(from.getByRole("textbox")).toHaveCount(0);
+
+  await sendRequest.click();
+  for (const error of ["Enter a subject", "Enter a message", "Tick the box to show you're not a robot"]) await expect(main.getByText(error)).toBeVisible();
+  await expect(subject).toBeFocused();
+  await expectFits(customer);
+  const emailsBefore = (await emailsTo(email)).length;
+  await subject.fill("Cracked kettle lid");
+  await message.fill("It broke on Monday.");
+  await sendRequest.click();
+  await expect(notARobot).toBeFocused();
+  await expect(subject).toHaveValue("Cracked kettle lid");
+  await expect(message).toHaveValue("It broke on Monday.");
+  await notARobot.check();
+  await sendRequest.click();
+
+  // #2, as the sample is #1.
+  await expect(main.getByText("Request sent. Your reference is #2.")).toBeVisible();
+  await expect(heading(customer, "Cracked kettle lid")).toBeVisible();
+  await expectBadge(main, "Open");
+  await expect(requestMessages(customer)).toHaveCount(1);
+  await expect(requestMessages(customer)).toContainText("You");
+  await expect(requestMessages(customer)).toContainText("It broke on Monday.");
+  await expectFits(customer);
+  await expect.poll(async () => (await emailsTo(email)).slice(emailsBefore).map((mail) => mail.subject)).toEqual(["Cracked kettle lid [#2]"]);
+
+  await main.getByRole("link", { name: "My requests" }).click();
+  await expect(requestRows(customer)).toHaveCount(1);
+  await expect(requestRows(customer)).toContainText("#2 · ");
+  await expectBadge(requestRows(customer), "Open");
+  await expect(main.getByText("Request sent.")).toHaveCount(0);
+
+  // Staff find it as any new ticket.
+  await openHere(page, "/inbox");
+  await rowOf(page, "Cracked kettle lid").getByRole("link").click();
+  const lid = ticketOn(page, "Cracked kettle lid");
+  await expect(lid.status).toHaveValue("new");
+  await expect(lid.assignee).toHaveValue("");
+  await expect(lid.entries.last()).toContainText("Tom Baker created the ticket");
+  await expect(lid.ticket.getByText(/Added by|by email|web form|portal/i)).toHaveCount(0);
+
+  // Suspended, his next one looks sent to him, from a form that is empty again.
+  await customerPanel(page).getByRole("link", { name: "Open customer" }).click();
+  await suspend(page, page.getByRole("button", { name: "Lift suspension" }));
+  await newRequest.click();
+  await expect(subject).toHaveValue("");
+  await expect(message).toHaveValue("");
+  await expect(main.getByText("Tick the box to show you're not a robot")).toHaveCount(0);
+  await subject.fill("Two cups missing");
+  await message.fill("The box had four.");
+  await notARobot.check();
+  await sendRequest.click();
+  await expect(heading(customer, "My requests")).toBeVisible();
+  await expect(main.getByText("Request sent.", { exact: true })).toBeVisible();
+  await expect(main.getByText(/held|suspended|Your reference/i)).toHaveCount(0);
+  await expect(requestRows(customer)).toHaveCount(1);
+  await expectFits(customer);
+
+  await openHere(page, "/inbox?status=held");
+  await expect(rowOf(page, "Two cups missing")).toContainText("From a suspended customerDeleted for good in 14 days");
+  await rowOf(page, "Two cups missing").getByRole("link").click();
+  const held = page.getByRole("region", { name: "Two cups missing", exact: true });
+  await expect(held.getByText("The box had four.")).toBeVisible();
+  await expect(held.getByText(/Added by|By email|web form|portal/i)).toHaveCount(0);
+  await held.getByRole("button", { name: "Make a ticket" }).click();
+  const cups = ticketOn(page, "Two cups missing");
+  await expect(cups.status).toHaveValue("new");
+  await expect(cups.entries.last()).toContainText("made the ticket from a held message");
+  await customer.reload();
+  await expect(requestRows(customer).first()).toContainText("Two cups missing");
+  expect(await emailsTo(email)).toHaveLength(emailsBefore + 1);
 });
