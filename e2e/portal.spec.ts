@@ -1,4 +1,4 @@
-// The customer portal's pages: "My requests" and a request (#518), drawn at 390 px first.
+// The customer portal's pages: "My requests" (#518), its search and status menu (#520), and a request, drawn at 390 px first.
 // Each test's @TC-… tag names its case in docs/test-scripts/, the manual script it mirrors.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { askForLogin, menuOf, phone } from "./customer-login";
@@ -107,4 +107,74 @@ test("a customer who opens another customer's request by its address can't find 
   // A customer's login opens no page of the staff's.
   await openHere(tom, "/inbox");
   await expect(tom).toHaveURL(`${site(subdomain)}/sign-in`);
+});
+
+test("a customer searches their requests, chooses a status and clears the search", { tag: "@TC-520-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  test.setTimeout(90_000);
+  const { subdomain } = await startHelpdesk(page, { owner: "portal-search", width: 1440 });
+  const email = `tom-${Date.now()}@example.com`;
+  const customer = await otherBrowser(browser, phone);
+  await customer.goto(await askForLogin(customer, subdomain, { firstName: "Tom", surname: "Baker", email }));
+  await expect(menuOf(customer, "Tom Baker")).toBeVisible();
+
+  // #2 is solved and #3 is open; the sample is #1. "It was due on Monday." is the message of both.
+  const lid = await typeInTicket(page, email, { subject: "Cracked kettle lid" });
+  await lid.send("A new lid is on its way.", "Solved");
+  await typeInTicket(page, email, { subject: "Kettle too loud" });
+
+  await openMyRequests(customer, "Tom Baker");
+  const box = customer.getByRole("searchbox", { name: "Search your requests" });
+  const status = (chosen: string) => customer.getByRole("button", { name: `Status: ${chosen}`, exact: true });
+  const choose = async (from: string, to: string) => {
+    await status(from).click();
+    await customer.getByRole("menuitemradio", { name: to, exact: true }).click();
+    await expect(status(to)).toBeVisible();
+  };
+  await expect(requestRows(customer)).toHaveCount(2);
+  await expectFits(customer);
+
+  // Without a button: by the subject, by a word of the reply, and by the reference.
+  for (const words of ["kett lid", "on its way", "#2"]) {
+    await box.fill(words);
+    await expect(requestRows(customer)).toHaveCount(1);
+    await expect(requestRows(customer)).toContainText("Cracked kettle lid");
+  }
+  await box.fill("kettle");
+  await expect(requestRows(customer)).toHaveCount(2);
+
+  // A status chosen before the search has run keeps it, and a search typed before the status has come keeps that.
+  await box.fill("kettle lid");
+  await choose("All", "Solved");
+  await expect(customer).toHaveURL(`${site(subdomain)}/portal?q=kettle+lid&status=solved`);
+  await status("Solved").click();
+  await customer.getByRole("menuitemradio", { name: "All", exact: true }).click();
+  await box.fill("kettle");
+  await expect(customer).toHaveURL(`${site(subdomain)}/portal?q=kettle`);
+  await expect(requestRows(customer)).toHaveCount(2);
+
+  await choose("All", "Solved");
+  await expect(requestRows(customer)).toHaveCount(1);
+  await expect(requestRows(customer)).toContainText("Cracked kettle lid");
+  await customer.reload();
+  await expect(box).toHaveValue("kettle");
+  await expect(status("Solved")).toBeVisible();
+  await expect(requestRows(customer)).toHaveCount(1);
+  await requestRows(customer).getByRole("link").click();
+  await expect(heading(customer, "Cracked kettle lid")).toBeVisible();
+  await customer.goBack();
+  await expect(box).toHaveValue("kettle");
+  await expect(status("Solved")).toBeVisible();
+  await expect(requestRows(customer)).toHaveCount(1);
+
+  await box.fill("kettel");
+  await expect(customer.getByText('No requests match "kettel".')).toBeVisible();
+  await expectFits(customer);
+  await customer.getByRole("main").getByRole("link", { name: "Clear search" }).click();
+  await expect(box).toHaveValue("");
+  await expect(requestRows(customer)).toHaveCount(1);
+  await choose("Solved", "Awaiting your reply");
+  await expect(customer.getByText("No requests awaiting your reply.")).toBeVisible();
+  await choose("Awaiting your reply", "All");
+  await expect(customer).toHaveURL(`${site(subdomain)}/portal`);
+  await expect(requestRows(customer)).toHaveCount(2);
 });
