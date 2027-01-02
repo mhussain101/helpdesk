@@ -25,6 +25,7 @@ import { signInTime } from "@/features/auth/sign-in-audit";
 import { customerName, isId, NAME_MAX } from "@/features/customers/customers";
 import { isSampleCustomer, SAMPLE_CUSTOMER_EMAIL } from "@/features/customers/sample-customer";
 import { attachFiles, deleteFilesOf, filesOn, recordFiles, type FileDeps, type FileRefusal, type FilesToAttach, type ShownFile } from "@/features/files/files";
+import { canBeSentUploadLink } from "@/features/upload-links/upload-links";
 import { STORAGE_FULL } from "@/features/files/file-rules";
 import { whatFits } from "@/features/files/storage";
 import { isOwnAddress, isStaffAddress, supportAddressesOf } from "@/features/receiving/own-addresses";
@@ -481,8 +482,8 @@ export async function changeCustomer(db: WorkspaceDb, by: { staffId: string }, i
   });
 }
 
-/** What the composer sends (#87): a public reply with the status to set, or an internal note, which has none. */
-export type NewMessage = { kind: "reply"; body: string; status: string } | { kind: "note"; body: string };
+/** What the composer sends (#87): a public reply with the status to set, and whether its email carries an upload link (#505), or an internal note, which has neither. */
+export type NewMessage = { kind: "reply"; body: string; status: string; withUploadLink?: boolean } | { kind: "note"; body: string; withUploadLink?: boolean };
 
 export type AddMessageResult =
   /** email: a public reply's, saved with it and now to be sent, or why it won't be. None for a note. */
@@ -493,7 +494,9 @@ export type AddMessageResult =
   | { ok: false; error: string }
   /** A reply that would set New, when the ticket left it meanwhile (#367): refused in place too, about its status. */
   | { ok: false; statusError: string }
-  /** 400: a kind or status the composer never sends. 404: no such ticket here. */
+  /** A reply with an upload link, to a customer who was suspended, or changed to the sample customer, meanwhile (#505): refused in place too. */
+  | { ok: false; uploadLinkError: string }
+  /** 400: a kind or status the composer never sends, or a note with an upload link. 404: no such ticket here. */
   | { ok: false; status: 400 | 404 };
 
 /** Under the reply box, when the ticket was deleted while it was being typed (owner, 24 Dec 2026). */
@@ -501,11 +504,15 @@ const TICKET_DELETED = "This ticket was deleted. Restore it to add this.";
 /** Under the reply's status menu, when it was on New and the ticket left New while the reply was being typed (docs/decisions.md 113). */
 const NO_LONGER_NEW = "This ticket is no longer New. Check the status and send again.";
 
+/** Under the reply box, whose tick box is gone by then (docs/decisions/505.md). */
+const NO_UPLOAD_LINK = "This customer can't be sent an upload link now. Send your reply again without it.";
+
 /**
  * Adds a public reply or an internal note to a ticket as the staff member `by.staffId` (WS-03): 1 to 20,000
  * characters. A reply also sets the chosen status, with a history line when that changes it; a note never touches the
  * status. The message, the status, its line and the ticket's updated time are saved together, all at the same time, and
  * with them a reply's email to the customer (#142), which the caller then sends: whatever becomes of it, the reply is saved.
+ * With an upload link (#505) the history says so; the link itself is made as the email is sent.
  * files: uploaded for a note (#195), and saved with it; a reply takes none until #197.
  */
 export async function addMessage(
@@ -516,6 +523,8 @@ export async function addMessage(
   { files, now = new Date() }: { files?: FilesToAttach; now?: Date } = {},
 ): Promise<AddMessageResult> {
   if (input.kind !== "reply" && input.kind !== "note") return { ok: false, status: 400 };
+  const withUploadLink = input.withUploadLink === true;
+  if (input.kind === "note" && withUploadLink) return { ok: false, status: 400 };
   const body = messageInput(input.kind === "reply" ? "Enter a reply" : "Enter a note").safeParse(input.body.trim());
   if (!body.success) return { ok: false, error: body.error.issues[0].message };
   if (!isId(id)) return { ok: false, status: 404 };
@@ -530,14 +539,19 @@ export async function addMessage(
     // New is offered while the ticket is New, so it has left it.
     if (!status && input.kind === "reply" && input.status === "new") return { ok: false as const, statusError: NO_LONGER_NEW };
     if (!status) return { ok: false as const, status: 400 as const };
+    if (withUploadLink) {
+      const [to] = await tx.select({ email: customer.email, suspendedAt: customer.suspendedAt }).from(customer).where(eq(customer.id, open.ticket.customerId));
+      if (!canBeSentUploadLink(to)) return { ok: false as const, uploadLinkError: NO_UPLOAD_LINK };
+    }
 
     const at = await open.change({ status });
     const [added] = await tx
       .insert(message)
-      .values({ ticketId: id, kind: input.kind, addedBy: by.staffId, body: body.data, createdAt: at.time })
+      .values({ ticketId: id, kind: input.kind, addedBy: by.staffId, body: body.data, withUploadLink, createdAt: at.time })
       .returning({ id: message.id });
     await recordFiles(tx, { ticketId: id, messageId: added.id }, kept);
     const email = input.kind === "reply" ? await recordReply(tx, added.id, now) : null;
+    if (withUploadLink) await at.line({ kind: "upload_link_sent", by });
     if (status !== before) await at.line({ kind: "changed", field: "status", from: before, to: status, by });
     return email ? { ok: true as const, email } : { ok: true as const };
   }));
@@ -780,7 +794,7 @@ export type ThreadEntry =
    */
   | { kind: "message"; type: MessageKind; id: string; body: string; addedBy: string | null; at: Date; delivery: Delivery | null; byEmail: boolean; fromPortal: boolean; writtenTo: string | null; cc: string | null; files: ShownFile[]; leftOut: LeftOut[] }
   | { kind: "created"; id: string; actorId: string | null; customer: string | null; at: Date }
-  | { kind: "deleted" | "marked_as_spam" | "restored" | "let_through"; id: string; actorId: string | null; at: Date }
+  | { kind: "deleted" | "marked_as_spam" | "restored" | "let_through" | "upload_link_sent"; id: string; actorId: string | null; at: Date }
   /** A staff member added or removed a CC (#192). cc: what they are called now. */
   | { kind: "cc_added" | "cc_removed"; id: string; actorId: string | null; cc: string; at: Date }
   /** The customer's email made these people CCs (#193). ccs: what they are called now, in the order written. */
@@ -841,6 +855,7 @@ function customersIn(line: HistoryLine): string[] {
     case "deleted":
     case "marked_as_spam":
     case "restored":
+    case "upload_link_sent":
       return by;
   }
 }

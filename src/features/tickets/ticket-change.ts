@@ -38,6 +38,8 @@ type ChangeLine =
   | { kind: "cc_added" | "cc_removed"; cc: string; by: ByStaff }
   /** The customer's email made these people CCs (#193): their customer IDs, in the order written. */
   | { kind: "copied_in"; ccs: string[]; by: ByCustomer }
+  /** Their public reply asked for an upload link (#505). */
+  | { kind: "upload_link_sent"; by: ByStaff }
   /** An email copied in this person, but the ticket had as many CCs as it can (#193). name: what they were called. */
   | { kind: "cc_left_out"; address: string; name: string };
 

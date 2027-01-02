@@ -137,7 +137,7 @@ describe("a bounce that Amazon tells of", () => {
     const { status, thread } = (await getTicket(acme, id))!;
     expect(status).toBe("open");
     expect(thread.filter((entry) => entry.kind === "undelivered")).toMatchObject([{ from: "pending", to: "open" }]);
-    expect(thread).toContainEqual(expect.objectContaining({ body: "It's on its way.", delivery: { state: "bounced", attempt: 1, to: "tom@example.com", cc: [], left: null, dayLimit: null, delivered: [], failed: ["tom@example.com", "ana@example.com"], asLinks: false } }));
+    expect(thread).toContainEqual(expect.objectContaining({ body: "It's on its way.", delivery: { state: "bounced", attempt: 1, to: "tom@example.com", cc: [], left: null, dayLimit: null, delivered: [], failed: ["tom@example.com", "ana@example.com"], asLinks: false, withUploadLink: false } }));
     expect(await acme.select({ failed: outgoingEmail.failed }).from(outgoingEmail).where(eq(outgoingEmail.serviceId, ID))).toEqual([{ failed: ["tom@example.com", "ana@example.com"] }]);
   });
 

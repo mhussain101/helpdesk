@@ -64,6 +64,9 @@ Read this before changing the database, sign-in, workspaces or files.
 - `src/features/customer-email/customer-email.ts`: every email to a customer. Record it in the transaction that saves what it is about, then
   send it with `sendAfterResponse()` (`send-afterwards.ts`), or `send()` while the caller waits. An email about a customer's login is recorded and sent after the response, by `customer-logins/actions.ts`. It refuses a suspended or the sample customer
   by itself. Tests: `testSender()`, `emailsAre()` and `emailsIn()` (`src/test/customer-emails.ts`), never `outgoing_email` rows by hand.
+- `src/features/upload-links/upload-links.ts`: an upload link (#505), which an agent sends with a reply. It owns the link's table and every rule about when
+  one works: `makeUploadLink()` as the reply's email is written, `openUploadLink()` for its page (`/send-files`), `canBeSentUploadLink()`. The reply box, the email
+  and the page call only that, and take its words from `upload-link-words.ts`. That a reply asked for one is on its message, as the link's row goes.
 - `src/features/receiving/handle-call.ts`: `handleCall()`, what is done about each thing the mail service says. The webhook and the test page
   both call it through `handleNow()` (`receive-now.ts`), which also sends the emails that follow.
 - `src/features/tickets/place.ts`: `place()`, the one way a customer's message becomes a ticket or a reply on one: the customer, the CCs, the files, the

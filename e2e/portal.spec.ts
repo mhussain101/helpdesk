@@ -342,7 +342,7 @@ test("a customer marks a request as solved, and their reply opens it again", { t
 
   await page.reload();
   await expect(lid.status).toHaveValue("solved");
-  await expect(lid.lines.last()).toContainText("Solved by customer");
+  await expect(lid.entries.last()).toContainText("Solved by customer");
   expect(await emailsTo(email)).toHaveLength(emailsBefore);
 
   await requestRows(customer).first().getByRole("link").click();
@@ -355,11 +355,11 @@ test("a customer marks a request as solved, and their reply opens it again", { t
   await expect(markAsSolved).toBeVisible();
   await page.reload();
   await expect(lid.status).toHaveValue("open");
-  await expect(lid.lines.last()).toContainText("Tom Baker replied, so status changed from Solved to Open");
+  await expect(lid.entries.last()).toContainText("Tom Baker replied, so status changed from Solved to Open");
 
   // Solved by staff: the other line, and no button.
   await lid.status.selectOption("Solved");
-  await expect(lid.lines.last()).toContainText("changed status from Open to Solved");
+  await expect(lid.entries.last()).toContainText("changed status from Open to Solved");
   await customer.reload();
   await expect(main.getByText("This request is solved. Reply to open it again.")).toBeVisible();
   await expect(markAsSolved).toHaveCount(0);

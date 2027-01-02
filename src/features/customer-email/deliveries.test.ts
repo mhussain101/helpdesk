@@ -42,9 +42,9 @@ describe("a reply that was delivered", () => {
   it("says to whom, and changes nothing else on the ticket", async () => {
     const { id, serviceId } = await sent();
     const before = (await getTicket(acme, id))!;
-    expect(await deliveryOn(id)).toEqual({ state: "sent", attempt: 1, to: "tom@example.com", cc: [], left: null, dayLimit: null, delivered: [], failed: [], asLinks: false });
+    expect(await deliveryOn(id)).toEqual({ state: "sent", attempt: 1, to: "tom@example.com", cc: [], left: null, dayLimit: null, delivered: [], failed: [], asLinks: false, withUploadLink: false });
     expect(await deliver(serviceId)).toMatchObject({ workspace: { name: "Acme" }, to: "tom@example.com", bounced: null, step: null });
-    expect(await deliveryOn(id)).toEqual({ state: "sent", attempt: 1, to: "tom@example.com", cc: [], left: null, dayLimit: null, delivered: ["tom@example.com"], failed: [], asLinks: false });
+    expect(await deliveryOn(id)).toEqual({ state: "sent", attempt: 1, to: "tom@example.com", cc: [], left: null, dayLimit: null, delivered: ["tom@example.com"], failed: [], asLinks: false, withUploadLink: false });
     const after = (await getTicket(acme, id))!;
     expect(after).toMatchObject({ status: "pending", updatedAt: before.updatedAt });
     expect(after.thread).toHaveLength(before.thread.length);

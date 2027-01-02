@@ -1,5 +1,5 @@
 "use client";
-// What is typed in the composer and not sent yet: a reply or an internal note, its status and its files (#389,
+// What is typed in the composer and not sent yet: a reply or an internal note, its status, its tick for an upload link (#505) and its files (#389,
 // docs/DESIGN.md "Deleting and restoring"). It is kept around the open ticket, not in the composer, which goes when a
 // deleted ticket makes way for the bar: so Undo brings it all back, and a file that was uploading carries on. It is only
 // in this window's memory, never in the browser's storage or on the server.
@@ -11,8 +11,9 @@ function useUnsent() {
   const [kind, setKind] = useState<"reply" | "note">("reply");
   const [text, setText] = useState("");
   const [chosen, setChosen] = useState<TicketStatus>("pending");
+  const [withUploadLink, setWithUploadLink] = useState(false);
   const attachments = useAttachments();
-  return { kind, setKind, text, setText, chosen, setChosen, attachments };
+  return { kind, setKind, text, setText, chosen, setChosen, withUploadLink, setWithUploadLink, attachments };
 }
 
 const Unsent = createContext<ReturnType<typeof useUnsent> | null>(null);
