@@ -80,7 +80,8 @@ describe("the email (#464)", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     by.failNext(3);
     const signedUp = await signUpOwner({ regionDbs, main, chatNow: by.chatNow }, signUpValues({ email }));
-    const signUpId = signedUp.ok ? signedUp.workspaceId : "";
+    if (!signedUp.ok) throw new Error("sign-up failed");
+    const signUpId = signedUp.workspaceId;
     expect(await savedLink(signUpId)).toEqual({ linkHash: null, linkExpiresAt: null, emailServiceId: null });
 
     at(MINUTE);

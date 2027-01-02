@@ -1,5 +1,5 @@
 // A test's mailbox with a signed-up owner (#475): what was sent, the link in an email, and an owner who signed up, each in one line.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { unfinishedSignUp } from "@/db/schema";
 import { requestPasswordReset, resetPassword } from "@/features/auth/password-reset";
 import { signUpOwner } from "@/features/auth/sign-up";
@@ -17,6 +17,7 @@ beforeEach(async () => {
   dbs = await testDatabases({ regions: ["eu", "uk"] });
   chat = testChatNowMail(dbs.regionDbs);
 });
+afterEach(() => void vi.restoreAllMocks());
 
 it("an owner signs up, the one email to them has the link that confirms them, and a reset email's link resets their password", async () => {
   const owner = await signedUpOwner({ ...dbs, chat }, { email: priya, workspaceAddress: "acme" });
@@ -74,13 +75,11 @@ describe("the signed-up owner", () => {
     await expect(signedUpOwner({ ...dbs, chat }, { email: priya, workspaceAddress: "acme" })).rejects.toThrow("taken");
     chat.failNext(Infinity);
     await expect(signedUpOwner({ ...dbs, chat }, { email: priya, workspaceAddress: "beta" })).rejects.toThrow("didn't go");
-    vi.restoreAllMocks();
   });
 
   it("can be made by the test itself, from the same values", async () => {
     chat.failNext(Infinity);
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await signUpOwner({ ...dbs, chatNow: chat.chatNow }, signUpValues({ email: priya, workspaceAddress: "acme" }))).toMatchObject({ ok: true, workspaceSlug: "acme" });
-    vi.restoreAllMocks();
   });
 });

@@ -39,11 +39,13 @@ type Options = {
 const linkIn = (mail: Pick<Mail, "text">, page: string): URL | undefined =>
   mail.text.match(/https?:\/\/\S+/g)?.map((href) => new URL(href)).find(({ pathname }) => pathname === page);
 
+const asConfirmLink = ({ searchParams, href }: URL): ConfirmLink => ({ region: searchParams.get("region"), token: searchParams.get("token")!, href });
+
 /** The confirm link in this one email. Throws when it has none. */
 export function confirmLinkIn(mail: Pick<Mail, "text">): ConfirmLink {
   const link = linkIn(mail, "/verify-email");
   if (!link) throw new Error("No confirm link in the email");
-  return { region: link.searchParams.get("region"), token: link.searchParams.get("token")!, href: link.href };
+  return asConfirmLink(link);
 }
 
 /** It waits for nothing between tries. */
@@ -70,18 +72,18 @@ export function testChatNowMail(
     },
   };
   const mailsTo = (address: string, subject?: string) => mails.filter((mail) => mail.to === address && (subject === undefined || mail.subject === subject));
-  const newestTo = (address: string, page: string): Mail => {
-    const mail = mailsTo(address).findLast((each) => linkIn(each, page));
-    if (!mail) throw new Error(`No email to ${address} has a link to ${page}`);
-    return mail;
+  const newestLinkTo = (address: string, page: string): URL => {
+    const link = mailsTo(address).flatMap((mail) => linkIn(mail, page) ?? []).at(-1);
+    if (!link) throw new Error(`No email to ${address} has a link to ${page}`);
+    return link;
   };
   return {
     chatNow: chatNowMail({ mailer, regionDbs, pause: async () => {} }),
     tries,
     mails,
     mailsTo,
-    confirmLinkTo: (address) => confirmLinkIn(newestTo(address, "/verify-email")),
-    resetLinkTo: (address) => ({ token: linkIn(newestTo(address, "/reset-password"), "/reset-password")!.searchParams.get("token")! }),
+    confirmLinkTo: (address) => asConfirmLink(newestLinkTo(address, "/verify-email")),
+    resetLinkTo: (address) => ({ token: newestLinkTo(address, "/reset-password").searchParams.get("token")! }),
     failNext: (count) => void (failures = count),
   };
 }
