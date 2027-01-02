@@ -3,12 +3,12 @@
 // their address is already a customer's, or that a limit (#145) kept their email from going. Every function takes the
 // workspace of the subdomain the page is at (requirePublicWorkspace), so a link works only there.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, or } from "drizzle-orm";
 import type { MainDb, RegionDb } from "@/db/client";
 import * as list from "@/db/workspace-list";
 import { customer, heldMessage, ticket } from "@/db/workspace-schema";
 import type { WorkspaceDb, WorkspaceDirectory } from "@/db/workspaces";
-import { rememberAddress, suspendedSender } from "@/features/customers/customers";
+import { emailInput, emailOf, hasEmail, rememberAddress, suspendedSender } from "@/features/customers/customers";
 import { FORM_FILES_NOT_UPLOADED, formFileErrors } from "@/features/files/file-rules";
 import type { FileDeps, KeptFile } from "@/features/files/files";
 import { formFileName, keepFormFiles, openPass, startFormUploads, type FormUploads } from "@/features/files/form-files";
@@ -18,7 +18,7 @@ import { heldAsSuspended, lockHeld, placeHeld } from "@/features/held-messages/h
 import { parseNames } from "@/features/onboarding/onboarding";
 import type { TicketNews } from "@/features/staff-mail/staff-mail";
 import { deployment, workspaceOrigin } from "@/features/tenancy/site";
-import { emailInput, emailOf, messageInput, subjectInput } from "@/features/tickets/tickets";
+import { messageInput, subjectInput } from "@/features/tickets/tickets";
 import { lateConfirmEmails, recordAgain, recordConfirm, send, type CustomerEmail, type MailService, type Sender } from "@/features/customer-email/customer-email";
 import { INVALID_PHONE, parsePhone } from "@/lib/phone";
 import { NOT_CHECKED, NOT_TICKED, type BotCheck } from "./bot-check";
@@ -209,7 +209,7 @@ async function senderOf(db: WorkspaceDb, token: string, now: Date): Promise<stri
 }
 
 /** The customer with the sender's address, while they have no phone number: by address, as staff may move the ticket to someone else. */
-const withoutPhone = (email: string) => and(eq(sql`lower(${customer.email})`, email), isNull(customer.phone));
+const withoutPhone = (email: string) => and(hasEmail(email), isNull(customer.phone));
 
 /** Whether the opened link's page shows "One more thing" (#146): on every opening, until its sender has a phone number. */
 export async function asksForPhone(db: WorkspaceDb, token: string, now = new Date()): Promise<boolean> {

@@ -22,7 +22,7 @@ import type { MainDb } from "@/db/client";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { staffName } from "@/features/app-frame/staff-name";
 import { signInTime } from "@/features/auth/sign-in-audit";
-import { customerName, isId, NAME_MAX } from "@/features/customers/customers";
+import { customerFor, customerName, customerWithEmail, emailInput, emailOf, hasEmail, isId, missingName, NAME_MAX } from "@/features/customers/customers";
 import { isSampleCustomer, SAMPLE_CUSTOMER_EMAIL } from "@/features/customers/sample-customer";
 import { attachFiles, deleteFilesOf, filesOn, recordFiles, type FileDeps, type FileRefusal, type FilesToAttach, type ShownFile } from "@/features/files/files";
 import { canBeSentUploadLink } from "@/features/upload-links/upload-links";
@@ -75,7 +75,6 @@ export type CreateResult =
   /** Something the form never sends, such as an assignee from another workspace. Nothing is saved. */
   | { ok: false; status: 400 };
 
-export const emailInput = z.email({ error: "Enter a valid email address" });
 const nameInput = z.string().max(NAME_MAX, { error: "Use 100 characters or fewer" });
 const NAME_MISSING = "Enter the customer's name";
 /** The longest subject a ticket has. */
@@ -83,53 +82,6 @@ export const SUBJECT_MAX = 250;
 export const subjectInput = z.string().min(1, { error: "Enter a subject" }).max(SUBJECT_MAX, { error: "Use 250 characters or fewer" });
 /** Any message's text; `empty` is what an empty one is told. */
 export const messageInput = (empty: string) => z.string().min(1, { error: empty }).max(20_000, { error: "Keep it under 20,000 characters" });
-
-export const emailOf = (raw: string) => raw.trim().toLowerCase();
-
-/** The customer with this email, ignoring case, if there is one. */
-export async function customerWithEmail(db: Pick<WorkspaceDb, "select">, email: string) {
-  const [found] = await db
-    .select({ id: customer.id, name: customer.name, email: customer.email, suspendedAt: customer.suspendedAt })
-    .from(customer)
-    .where(sql`lower(${customer.email}) = ${email}`)
-    .limit(1);
-  return found ?? null;
-}
-
-/** A customer already in the workspace, as a form that asks for an email names them. */
-export type KnownCustomer = { id: string; name: string };
-
-/** "Known customer: Priya Shah" as the email is typed: the customer this email belongs to, or null for a new one. */
-export async function knownCustomer(db: WorkspaceDb, raw: string): Promise<KnownCustomer | null> {
-  const email = emailInput.safeParse(emailOf(raw));
-  if (!email.success) return null;
-  const found = await customerWithEmail(db, email.data);
-  return found ? { id: found.id, name: customerName(found) } : null;
-}
-
-/** A new customer needs a name (owner, 23 Dec 2026). A known one doesn't: the form doesn't ask for it. */
-async function missingName(db: WorkspaceDb, email: string, name: string): Promise<boolean> {
-  return !name && !(await customerWithEmail(db, email));
-}
-
-/** The ID of the customer with this email: a new one, unless one has it; if another request adds them first, theirs. */
-export async function customerFor(tx: Pick<WorkspaceDb, "select" | "insert">, email: string, name: string): Promise<string> {
-  const [added] = await tx
-    .insert(customer)
-    .values({ email, name: name || null })
-    .onConflictDoNothing()
-    .returning({ id: customer.id });
-  return added?.id ?? (await customerWithEmail(tx, email))!.id;
-}
-
-/** Gives the customer with this address (in lower case) this name, if one is given and they have none: a saved name is never replaced (#144, #193). */
-export async function fillName(tx: Pick<WorkspaceDb, "update">, address: string, name: string | null): Promise<void> {
-  if (!name) return;
-  await tx
-    .update(customer)
-    .set({ name, updatedAt: sql`now()` })
-    .where(and(eq(sql`lower(${customer.email})`, address), isNull(customer.name)));
-}
 
 /**
  * Makes a ticket as the staff member `by.staffId`: the customer by their email (a known one, ignoring case, or a new
@@ -253,7 +205,7 @@ export async function answeredTicket(
     .select({ id: ticketCc.ticketId })
     .from(ticketCc)
     .innerJoin(customer, eq(ticketCc.customerId, customer.id))
-    .where(and(inArray(ticketCc.ticketId, found.map(({ id }) => id)), eq(sql`lower(${customer.email})`, address)));
+    .where(and(inArray(ticketCc.ticketId, found.map(({ id }) => id)), hasEmail(address)));
   const isTheirs = (id: string, email: string) => emailOf(email) === address || copiedOn.some((cc) => cc.id === id);
   const named = [...ids.map((id) => found.find((t) => t.id === ticketOf(id))), ...numbers.map((number) => found.find((t) => t.number === number))]
     .filter((t) => t !== undefined)

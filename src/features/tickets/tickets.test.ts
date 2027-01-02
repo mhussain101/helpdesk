@@ -3,10 +3,10 @@ import { sql } from "drizzle-orm";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { ticketCounter } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
-import { addMessage, changeTicket, createTicket, type TicketChange, getTicket, inboxList, knownCustomer, ticketDate, ticketTime, type NewMessage } from "./tickets";
+import { addMessage, changeTicket, createTicket, type TicketChange, getTicket, inboxList, ticketDate, ticketTime, type NewMessage } from "./tickets";
 import { statusChoices } from "./labels";
 import { acme, bolt, cleanAcmeEachTest, staff } from "@/test/acme";
-import { addNameless, AISHA_BEN_AND_BOLT, backdate, blank, create, rows } from "@/test/tickets";
+import { AISHA_BEN_AND_BOLT, backdate, blank, create, rows } from "@/test/tickets";
 
 cleanAcmeEachTest(AISHA_BEN_AND_BOLT);
 
@@ -141,26 +141,6 @@ describe("creating a ticket", () => {
     const { id } = await create(acme);
     expect((await getTicket(acme, id))!.customer.name).toBe("Priya Shah");
     expect(await rows(acme)).toMatchObject({ customers: 1 });
-  });
-});
-
-describe("a known customer", () => {
-  it("is found by email ignoring case, with their name", async () => {
-    await create(acme, { name: "Priya Shah" });
-    expect(await knownCustomer(acme, "  PRIYA@example.com ")).toMatchObject({ name: "Priya Shah" });
-  });
-
-  it("with no name shows their email", async () => {
-    await addNameless(acme, "priya@example.com");
-    await create(acme);
-    expect(await knownCustomer(acme, "priya@example.com")).toMatchObject({ name: "priya@example.com" });
-  });
-
-  it("isn't found for a new email, another workspace's customer, or something that isn't an email", async () => {
-    await create(acme);
-    expect(await knownCustomer(acme, "sam@example.com")).toBeNull();
-    expect(await knownCustomer(bolt, "priya@example.com")).toBeNull();
-    expect(await knownCustomer(acme, "priya")).toBeNull();
   });
 });
 
