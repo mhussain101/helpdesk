@@ -1,7 +1,7 @@
 // Each workspace's emails, counted day by day (#287, EML-01, EML-03), against real Postgres: PGlite in memory, with a mail
 // service that takes every email unless it is down. Each count starts from what really causes the email, except ChatNow's own: that
 // each of those is counted is proven at ChatNow email (chatnow-email.test.ts), and only what becomes of one that bounced is here.
-import { eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RegionDb } from "@/db/client";
 import { sentStaffEmail } from "@/db/schema";
@@ -12,8 +12,6 @@ import { askForDetails } from "@/features/details-request/details-request";
 import { receiveBounce } from "@/features/receiving/bounces";
 import { googleConfirmationEmail } from "@/features/settings/google-confirmation";
 import { addSupportAddress, sendForwardingTest } from "@/features/settings/support-addresses";
-import { addCc } from "@/features/tickets/ccs";
-import { addMessage, createTicket } from "@/features/tickets/tickets";
 import { sendRequest } from "@/features/web-form/requests";
 import { storageUsed } from "@/features/files/storage-used";
 import { recordAgain, send } from "@/features/customer-email/customer-email";
@@ -24,6 +22,7 @@ import { testChatNowMail } from "@/test/chatnow-emails";
 import { bytes, CONTENT, testFiles } from "@/test/files";
 import { testSender, type TestSender } from "@/test/customer-emails";
 import { emailArrives } from "@/test/incoming-email";
+import { repliedTicket, sendReply, tomsTicket } from "@/test/replied-ticket";
 import { countEmails, monthlyTotals } from "./email-counts";
 import { countStaffBounce, forgetOldStaffEmails } from "./staff-emails";
 
@@ -35,7 +34,6 @@ let regionDb: RegionDb;
 let by: TestSender;
 
 const workspace = { id: "w-acme", slug: "acme", region: "uk" };
-const priya = { staffId: "u-priya", role: "owner", staff: [{ id: "u-priya", name: "Priya Shah" }] };
 
 cleanAcmeEachTest({
   region: "uk",
@@ -65,29 +63,12 @@ const counts = async (db = acme): Promise<Record<string, number>> =>
 /** What sends ChatNow's own emails, in the same list as the customers'. */
 const chatNow = () => testChatNowMail(regionDbs, { through: by.mailer }).chatNow;
 
-async function newTicket(): Promise<string> {
-  const made = await createTicket(acme, priya, { email: "tom@example.com", name: "Tom Baker", subject: "Where is my parcel", message: "Hello", priority: "normal", assignee: "" });
-  if (!made.ok) throw new Error("refused");
-  return made.id;
-}
-const copyIn = async (id: string, email: string) => addCc({ main, db: acme, workspace }, priya, id, email);
-async function reply(id: string) {
-  const added = await addMessage(acme, priya, id, { kind: "reply", body: "It's on its way.", status: "pending" });
-  if (!added.ok || !added.email || added.email.refused) throw new Error("not emailed");
-  await send(by, added.email);
-  const [last] = await acme.select().from(outgoingEmail).where(eq(outgoingEmail.id, added.email.id));
-  return last;
-}
-
 /** Tom's email arrives. No receipt is sent. */
 const receive = (values: Partial<IncomingEmail> = {}, now = new Date()) => emailArrives(values, { store: files.store, receiptBy: null, now });
 
 describe("sent to customers", () => {
   it("a reply counts once for each person it goes to, in its own workspace only", async () => {
-    const id = await newTicket();
-    await copyIn(id, "ann@example.com");
-    await copyIn(id, "ben@example.com");
-    await reply(id);
+    await repliedTicket(by, { copiedIn: ["ann@example.com", "ben@example.com"] });
     expect(by.mails).toMatchObject([{ to: "tom@example.com", cc: ["ann@example.com", "ben@example.com"] }]);
     expect(await acme.select().from(emailCount)).toEqual([{ day: today(), kind: "reply", emails: 3 }]);
     expect(await counts(bolt)).toEqual({});
@@ -95,12 +76,12 @@ describe("sent to customers", () => {
 
   it("one that the mail service refuses isn't counted until Send again", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const id = await newTicket();
+    const { email } = await repliedTicket(by, { unsent: true });
     by.failNext(Infinity);
-    const { messageId } = await reply(id);
+    await send(by, email);
     expect(await counts()).toEqual({});
     by.failNext(0);
-    await send(by, await recordAgain(acme, { reply: messageId! }));
+    await send(by, await recordAgain(acme, { reply: email.messageId! }));
     expect(await counts()).toEqual({ reply: 1 });
   });
 
@@ -154,10 +135,8 @@ describe("received", () => {
 });
 
 it("bounced counts each address once, however often and in whatever order the mail service tells of it", async () => {
-  const id = await newTicket();
-  await copyIn(id, "ann@example.com");
-  const { serviceId } = await reply(id);
-  const bounce = (...failed: string[]) => receiveBounce({ main, regionDbs, workspaces }, { serviceId: serviceId!, from: "acme@mail.chatnow.help", failed });
+  const { serviceId } = await repliedTicket(by, { copiedIn: ["ann@example.com"] });
+  const bounce = (...failed: string[]) => receiveBounce({ main, regionDbs, workspaces }, { serviceId, from: "acme@mail.chatnow.help", failed });
   await bounce("ann@example.com");
   await Promise.all([bounce("ann@example.com"), bounce("ann@example.com")]);
   expect(await counts()).toEqual({ reply: 2, bounced: 1 });
@@ -209,9 +188,9 @@ describe("an email to staff that bounced", () => {
 
 it("counts on Amazon too, where the region is in the address", async () => {
   vi.stubEnv("MAIL_SERVICE", "amazon");
-  const { serviceId } = await reply(await newTicket());
+  const { serviceId } = await repliedTicket(by);
   await receive({ to: ["acme@uk.mail.chatnow.help"] });
-  await receiveBounce({ main, regionDbs, workspaces }, { serviceId: serviceId!, from: "acme@uk.mail.chatnow.help", failed: [] });
+  await receiveBounce({ main, regionDbs, workspaces }, { serviceId, from: "acme@uk.mail.chatnow.help", failed: [] });
   expect(await counts()).toEqual({ reply: 1, received: 1, bounced: 1 });
 });
 
@@ -230,7 +209,7 @@ it("the day is UTC's", async () => {
 });
 
 it("erasing the ticket and its emails changes no total", async () => {
-  await reply(await newTicket());
+  await repliedTicket(by);
   await receive();
   const before = await counts();
   await acme.delete(ticket);
@@ -241,10 +220,10 @@ it("erasing the ticket and its emails changes no total", async () => {
 
 it("when counting fails, every email still goes and comes in, and the error is logged", async () => {
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-  const id = await newTicket();
+  const id = await tomsTicket(acme);
   await acme.execute(sql`alter table email_count rename to email_count_gone`);
   try {
-    expect(await reply(id)).toMatchObject({ state: "sent", serviceId: "service-1" });
+    expect((await sendReply(by, id)).email).toMatchObject({ state: "sent", serviceId: "service-1" });
     expect(await receive()).toMatchObject([{ held: null, again: false }]);
     expect(by.mails.map(({ to }) => to)).toEqual(["tom@example.com"]);
     expect(logged).toHaveBeenCalledTimes(2);

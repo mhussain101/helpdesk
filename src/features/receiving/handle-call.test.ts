@@ -4,22 +4,20 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { unfinishedSignUp } from "@/db/schema";
 import { outgoingEmail } from "@/db/workspace-schema";
 import { signUpOwner } from "@/features/auth/sign-up";
-import { send } from "@/features/customer-email/customer-email";
-import { addCc } from "@/features/tickets/ccs";
-import { addMessage, createTicket, getTicket } from "@/features/tickets/tickets";
+import { getTicket } from "@/features/tickets/tickets";
 import { readWebhook, type WebhookCall } from "@/lib/mail-service";
 import { acme, cleanAcme, cleanAcmeEachTest, main, regionDbs, workspaces } from "@/test/acme";
 import { amazonCall, amazonNetwork, bounced, bounceTopicIn, delivered } from "@/test/amazon";
 import { testChatNowMail } from "@/test/chatnow-emails";
 import { testSender } from "@/test/customer-emails";
 import { testFileStore } from "@/test/files";
+import { repliedTicket } from "@/test/replied-ticket";
 import { moveTo } from "@/test/workspaces";
 import { handleCall } from "./handle-call";
 import { bouncedReply, bouncedSignUps, deliveredReply } from "./test-notices";
 
 const ID = "0107018dc83ba7e0-7b3149d7-3616-49c2-92b6-00e7d574f567-000000";
 const ACME = "acme@uk.mail.chatnow.help";
-const priya = { staffId: "u-priya", staff: [{ id: "u-priya", name: "Priya Shah" }] };
 
 const deps = () => ({ main, workspaces, regionDbs, store: testFileStore() });
 
@@ -27,17 +25,11 @@ beforeEach(() => void vi.stubEnv("MAIL_SERVICE", "amazon"));
 afterEach(() => vi.unstubAllEnvs());
 cleanAcmeEachTest({ region: "uk" });
 
-/** Ticket #1 alone in Acme, with Sam copied in, left Pending by a reply to both that Amazon took, sent from this subdomain. */
-async function replied(slug = "acme"): Promise<string> {
+/** Ticket #1 alone in Acme, with Sam copied in, left Pending by a reply to both that Amazon took. */
+async function replied(): Promise<string> {
   await cleanAcme();
-  const made = await createTicket(acme, priya, { email: "tom@example.com", name: "Tom Baker", subject: "Where is my parcel", message: "It was due on Monday.", priority: "normal", assignee: "u-priya" });
-  if (!made.ok) throw new Error("refused");
-  const workspace = { id: "w-acme", slug, region: "uk" };
-  await addCc({ main, db: acme, workspace }, priya, made.id, "sam@example.com");
-  const added = await addMessage(acme, priya, made.id, { kind: "reply", body: "It's on its way.", status: "pending" });
-  if (!added.ok || !added.email) throw new Error("not emailed");
-  await send(testSender(acme, { workspace, serviceId: () => ID }), added.email);
-  return made.id;
+  const by = testSender(acme, { workspace: { id: "w-acme", slug: "acme", region: "uk" }, serviceId: () => ID });
+  return (await repliedTicket(by, { copiedIn: ["sam@example.com"] })).id;
 }
 /** What the ticket shows, without its IDs and times, which differ each time it is made, and so may the order of what was saved in one millisecond. */
 async function shown(id: string) {

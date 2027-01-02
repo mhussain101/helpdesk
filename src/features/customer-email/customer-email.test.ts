@@ -6,10 +6,11 @@ import { customer, message, outgoingEmail, settings, ticket } from "@/db/workspa
 import { getCustomer, suspendCustomer } from "@/features/customers/customers";
 import { liftSuspension } from "@/features/held-messages/held-messages";
 import { addCc, removeCc } from "@/features/tickets/ccs";
-import { addMessage, changeCustomer, createTicket, deleteTicket, getTicket, makeSampleTicket, type StaffMember } from "@/features/tickets/tickets";
+import { addMessage, changeCustomer, deleteTicket, getTicket, makeSampleTicket, type StaffMember } from "@/features/tickets/tickets";
 import { acme, AISHA, bolt, cleanAcmeEachTest, main } from "@/test/acme";
 import { emailsIn, testSender, type TestSender } from "@/test/customer-emails";
 import { testFiles } from "@/test/files";
+import { repliedTicket, saveReply, tomsTicket } from "@/test/replied-ticket";
 import { emailsToday, recordAgain, send } from "./customer-email";
 
 const files = testFiles("w-acme");
@@ -33,26 +34,9 @@ beforeEach(async () => {
   by = testSender(acme);
 });
 
-async function newTicket(values: Partial<{ email: string; subject: string }> = {}): Promise<string> {
-  const made = await createTicket(acme, aisha, {
-    email: "tom@example.com",
-    name: "Tom Baker",
-    subject: "Where is my parcel",
-    message: "It was due on Monday.",
-    priority: "normal",
-    assignee: "",
-    ...values,
-  });
-  if (!made.ok) throw new Error("refused");
-  return made.id;
-}
-
-/** Adds a public reply, without sending its email yet. */
-async function reply(id: string, body = "It's on its way.", staffId = "u-aisha", now?: Date) {
-  const result = await addMessage(acme, { staffId }, id, { kind: "reply", body, status: "pending" }, { now });
-  if (!result.ok || !result.email) throw new Error("refused");
-  return result.email;
-}
+const newTicket = (values: { email?: string } = {}) => tomsTicket(acme, { staffId: "u-aisha", ...values });
+/** Adds a public reply, without sending its email yet: what sending it does is what these tests check. */
+const reply = (id: string, body?: string, staffId = "u-aisha", now?: Date) => saveReply(acme, id, { body, staffId, now });
 
 /** The delivery of each public reply on the ticket, oldest first. */
 const deliveries = async (id: string, now?: Date) =>
@@ -97,7 +81,7 @@ describe("a public reply's email", () => {
 
   it("comes from the sender name saved in Settings, and is signed with it (#153)", async () => {
     await acme.update(settings).set({ senderName: "Acme Customer Care" });
-    await send(by, await reply(await newTicket(), "Hello"));
+    await repliedTicket(by, { staffId: "u-aisha", body: "Hello" });
     expect(by.tries[0].from).toBe("Acme Customer Care <acme@mail.chatnow.help>");
     expect(by.tries[0].text).toBe("Hello\n\nAisha\nAcme Customer Care\n\nPowered by ChatNow: https://chatnow.help");
     expect(by.tries[0].html).toContain("Aisha<br>Acme Customer Care");
@@ -105,7 +89,7 @@ describe("a public reply's email", () => {
 
   it("has no \"Powered by ChatNow\" with the switch off (#153)", async () => {
     await acme.update(settings).set({ poweredByOnEmails: false });
-    await send(by, await reply(await newTicket(), "Hello"));
+    await repliedTicket(by, { staffId: "u-aisha", body: "Hello" });
     expect(by.tries[0].text).toBe("Hello\n\nAisha\nAcme Support");
     expect(by.tries[0].html).not.toMatch(/powered by|https:\/\/chatnow\.help/i);
   });
@@ -468,7 +452,7 @@ describe("a reply on a ticket with CCs (#192)", () => {
   });
 
   it("has no Cc line without CCs", async () => {
-    await send(by, await reply(await newTicket()));
+    await repliedTicket(by, { staffId: "u-aisha" });
     expect(by.tries[0]).not.toHaveProperty("cc");
   });
 
