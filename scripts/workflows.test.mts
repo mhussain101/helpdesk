@@ -65,7 +65,11 @@ describe("workflows on a public repository", () => {
     const starts = (name: string, conclusion: string, from = "o/r"): boolean => {
       const [runs, runsIn] = [condition(jobs("batch.yml")[0].job), group].map((text) =>
         new Function("github", "inputs", "contains", "fromJSON", `return ${bare(text)}`)(
-          { event_name: "workflow_run", repository: "o/r", run_id: "its own", event: { workflow_run: { name, conclusion, head_repository: { full_name: from } } } },
+          { event_name: "workflow_run", repository: "o/r", run_id: "its own", event: {
+            workflow: { name },
+            // As GitHub names a run whose workflow has a "run-name": by that.
+            workflow_run: { name: `${name} of PR 7`, conclusion, head_repository: { full_name: from } },
+          } },
           {}, (list: string[], one: string) => list.includes(one), JSON.parse,
         ));
       // One that does nothing would otherwise cancel one that waits: GitHub puts a run in its group before it reads the job's "if".

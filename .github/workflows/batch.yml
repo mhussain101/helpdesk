@@ -33,7 +33,7 @@ concurrency:
   group: >-
     ${{ inputs.slack_test && 'slack-test' || (github.event_name != 'workflow_run' ||
     (github.event.workflow_run.head_repository.full_name == github.repository &&
-    (contains(fromJSON('["PR changed", "CI", "Claude Code Review", "Batch fix", "Production smoke test"]'), github.event.workflow_run.name) ||
+    (contains(fromJSON('["PR changed", "CI", "Claude Code Review", "Batch fix", "Production smoke test"]'), github.event.workflow.name) ||
     contains(fromJSON('["failure", "timed_out", "startup_failure"]'), github.event.workflow_run.conclusion)))) && 'batch' || github.run_id }}
   cancel-in-progress: false
 
@@ -44,7 +44,7 @@ jobs:
     if: >-
       ${{ !inputs.slack_test && (github.event_name != 'workflow_run' ||
       (github.event.workflow_run.head_repository.full_name == github.repository &&
-      (contains(fromJSON('["PR changed", "CI", "Claude Code Review", "Batch fix", "Production smoke test"]'), github.event.workflow_run.name) ||
+      (contains(fromJSON('["PR changed", "CI", "Claude Code Review", "Batch fix", "Production smoke test"]'), github.event.workflow.name) ||
       contains(fromJSON('["failure", "timed_out", "startup_failure"]'), github.event.workflow_run.conclusion)))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
