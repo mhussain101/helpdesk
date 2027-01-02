@@ -80,7 +80,10 @@ async function openTom(page: Page) {
 }
 
 /** Suspends Tom, whose page is open. */
-const suspendTom = (page: Page) => suspend(pane(page, "Tom Baker"), suspensionBox(page).filter({ hasText: isSuspended }));
+async function suspendTom(page: Page) {
+  await suspend(pane(page, "Tom Baker"), suspensionBox(page));
+  await expect(suspensionBox(page)).toContainText(isSuspended);
+}
 
 /** An outlined button's edge and words, in one colour, with nothing behind them. */
 async function expectOutlined(button: Locator, colour: string) {
@@ -473,7 +476,7 @@ test("the owner suspends a customer, whose replies are then saved but not emaile
   await openFromList(page, "Where is my parcel");
   await expect(warning).toHaveCount(0);
   await expect(sent).toContainText(notEmailed);
-  await reply.getByRole("button", { name: "Send again" }).click();
+  await sent.getByRole("button", { name: "Send again" }).click();
   await expect(toastsOn(page)).toContainText(`Emailed to ${tom}`);
   await expect(sent.getByRole("button", { name: `Emailed to ${tom}` }).locator(tick)).toBeVisible();
   await expect.poll(async () => (await emailsTo(tom)).length).toBe(before + 1);
@@ -532,7 +535,7 @@ test("a suspended customer's email, reply and form request are held, and lifting
   await rowOf(page, "Cheap kettles").getByRole("button", { name: "Make a ticket" }).click();
   await expect(pane(page, "Cheap kettles").getByText(/^#3 · created .+ by email$/)).toBeVisible();
   await expect(thread(page).last()).toContainText("Priya Shah made the ticket from a held message");
-  expect(await Promise.all([0, 1].map((line) => timeOf(thread(page).nth(line))))).toEqual([cameIn, cameIn]);
+  expect(await Promise.all([0, 1].map((at) => timeOf(thread(page).nth(at))))).toEqual([cameIn, cameIn]);
   expect(Date.parse((await timeOf(thread(page).nth(2)))!)).toBeGreaterThan(Date.parse(cameIn!));
   await expect(rows(page)).toHaveCount(3);
   await expect(suspendedPill(customerPanel(page))).toBeVisible();

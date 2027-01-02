@@ -7,7 +7,7 @@ import {
   otherBrowser, password, remind, reminderEmails, reminderPage, sampleSubject, signIn, signOutFromInbox, signUp, site, useOwnIp, verify, whileMailIsDown,
 } from "./helpers";
 import { inbox } from "./inbox-list";
-import { time } from "./open-ticket";
+import { ticketOn, time } from "./open-ticket";
 
 const newPassword = "brand-new-horse-2";
 const signInPage = "ChatNow Sign in Email Password Sign in Forgot password? New here? Create a helpdesk";
@@ -519,7 +519,7 @@ test("signed-out visitors are sent to sign in, and a ticket's address leads on t
   await expectSignInRefused(visitor, email);
   await signIn(visitor, email);
   await expect(visitor).toHaveURL(ticket);
-  await expect(visitor.getByRole("region", { name: sampleSubject })).toBeVisible();
+  await expect(ticketOn(visitor, sampleSubject).ticket).toBeVisible();
 });
 
 test("signing out closes the helpdesk in every tab, but not in another browser", { tag: ["@TC-428", "@TC-429", "@TC-430", "@TC-431", "@TC-432"] }, async ({
