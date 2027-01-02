@@ -66,14 +66,14 @@ describe("wrong passwords", () => {
   });
 });
 
-const lockEmails = async () =>
+const lockEmails = () =>
   chat.mails.filter((m) => m.to === email && m.subject === "Your account was locked");
 
 describe("a lock", () => {
   it("sends one email, which links to password reset", async () => {
     await acmeOwner();
     await wrongTimes(5);
-    const mails = await lockEmails();
+    const mails = lockEmails();
     expect(mails).toHaveLength(1);
     expect(mails[0].text).toContain("locked it for 15 minutes");
     expect(mails[0].text).toContain("http://acme.localhost:3000/forgot-password");
@@ -88,7 +88,7 @@ describe("a lock", () => {
     expect(await attempt(password)).toEqual({ ok: false, error: "locked" });
     at(15 * MINUTE - 1000);
     expect(await attempt(password)).toEqual({ ok: false, error: "locked" });
-    expect(await lockEmails()).toHaveLength(1);
+    expect(lockEmails()).toHaveLength(1);
     at(15 * MINUTE);
     expect(await attempt(password)).toEqual({ ok: true, verified: true });
   });
@@ -99,7 +99,7 @@ describe("a lock", () => {
     at(15 * MINUTE);
     for (let i = 0; i < 4; i++) expect(await attempt(wrong)).toEqual({ ok: false, error: "wrong" });
     expect(await attempt(wrong)).toEqual({ ok: false, error: "locked" });
-    expect(await lockEmails()).toHaveLength(2);
+    expect(lockEmails()).toHaveLength(2);
   });
 
   it("is told even when its email can't be sent, which is tried three times under one key and logged without an address (#463)", async () => {
@@ -202,7 +202,7 @@ describe("at a workspace's subdomain (#78, #215)", () => {
 
     for (let i = 0; i < 4; i++) await at("beta", beta.auth, wrong);
     expect(await at("beta", beta.auth, "battery-staple-2")).toEqual({ ok: false, error: "locked" });
-    expect((await lockEmails()).map((m) => m.text.includes("http://beta.localhost:3000/forgot-password"))).toEqual([true]);
+    expect(lockEmails().map((m) => m.text.includes("http://beta.localhost:3000/forgot-password"))).toEqual([true]);
     expect(await at("acme", auth)).toEqual({ ok: true, verified: true });
     expect((await recentSignIns(acme.db, acme.userId)).map((e) => e.event)).toEqual(["Signed in"]);
   });
@@ -243,7 +243,7 @@ describe("at an unfinished sign-up's subdomain (#215)", () => {
 
   it("never locks, and counts failures for the IP address", async () => {
     for (let i = 0; i < 20; i++) expect(await at(wrong)).toEqual({ ok: false, error: "wrong" });
-    expect(await lockEmails()).toHaveLength(0);
+    expect(lockEmails()).toHaveLength(0);
     expect(await at(password)).toEqual({ ok: false, error: "too-many" });
     expect(await at(password, email, new Headers({ "x-forwarded-for": "198.18.0.3" }))).toMatchObject({ ok: true, verified: false });
   });

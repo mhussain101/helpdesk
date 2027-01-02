@@ -47,10 +47,10 @@ async function acmeOwner(): Promise<VerifiedOwner> {
   own = acme.db;
   return acme;
 }
-const resetEmails = async (to: string) =>
+const resetEmails = (to: string) =>
   chat.mails.filter((m) => m.to === to && m.subject === "Reset your password");
 async function resetToken(to = email) {
-  const mail = (await resetEmails(to)).at(-1)!;
+  const mail = resetEmails(to).at(-1)!;
   return new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
 }
 /** Asking at Acme's subdomain. */
@@ -64,12 +64,12 @@ describe("asking for a reset", () => {
     expect(await requestPasswordReset(asking(), { email: "Priya@Example.com" })).toEqual({ ok: true });
     expect(await requestPasswordReset(asking(), { email: "nobody@example.com" })).toEqual({ ok: true });
 
-    const mails = await resetEmails(email);
+    const mails = resetEmails(email);
     expect(mails).toHaveLength(1);
     expect(mails[0].text).toContain("http://acme.localhost:3000/reset-password?token=");
     expect(mails[0].text).toContain("The link works for 60 minutes");
     expect(mails[0].headers).toEqual({ "Auto-Submitted": "auto-generated" });
-    expect(await resetEmails("nobody@example.com")).toHaveLength(0);
+    expect(resetEmails("nobody@example.com")).toHaveLength(0);
   });
 
   it("gives the mail service a key for the email that holds neither the link's token nor the address (#463)", async () => {
@@ -93,7 +93,7 @@ describe("asking for a reset", () => {
       );
     expect((await post("/request-password-reset", { email })).status).toBe(404);
     expect((await post("/reset-password", { token: "x", newPassword: "short" })).status).toBe(404);
-    expect(await resetEmails(email)).toHaveLength(0);
+    expect(resetEmails(email)).toHaveLength(0);
   });
 
   it("gives the same answer at an unfinished sign-up's subdomain, which has no logins, and emails nobody (#215)", async () => {
@@ -104,7 +104,7 @@ describe("asking for a reset", () => {
   it("accepts an email address copied with a space before or after it", async () => {
     await acmeOwner();
     expect(await requestPasswordReset(asking(), { email: ` ${email} ` })).toEqual({ ok: true });
-    expect(await resetEmails(email)).toHaveLength(1);
+    expect(resetEmails(email)).toHaveLength(1);
   });
 
   it("emails one login at most once a minute, with the same answer, and the link already sent goes on working (#343)", async () => {
@@ -114,18 +114,18 @@ describe("asking for a reset", () => {
 
     at(MINUTE - SECOND);
     expect(await requestPasswordReset(asking(), { email })).toEqual({ ok: true });
-    expect(await resetEmails(email)).toHaveLength(1);
+    expect(resetEmails(email)).toHaveLength(1);
     expect(await resetLinkWorks({ auth }, first)).toBe(true);
 
     at(MINUTE);
     expect(await requestPasswordReset(asking(), { email })).toEqual({ ok: true });
-    expect(await resetEmails(email)).toHaveLength(2);
+    expect(resetEmails(email)).toHaveLength(2);
   });
 
   it("sends one email for two presses at once", async () => {
     await acmeOwner();
     await Promise.all([requestPasswordReset(asking(), { email }), requestPasswordReset(asking(), { email })]);
-    expect(await resetEmails(email)).toHaveLength(1);
+    expect(resetEmails(email)).toHaveLength(1);
   });
 
   it("keeps the minute after a link was used", async () => {
@@ -133,7 +133,7 @@ describe("asking for a reset", () => {
     await requestPasswordReset(asking(), { email });
     await resetPassword({ auth, db: own }, { token: await resetToken(), password: newPassword });
     await requestPasswordReset(asking(), { email });
-    expect(await resetEmails(email)).toHaveLength(1);
+    expect(resetEmails(email)).toHaveLength(1);
   });
 
   it("doesn't spend the minute, or cancel the link already sent, on an email that couldn't be sent in three tries", async () => {
@@ -147,11 +147,11 @@ describe("asking for a reset", () => {
     chat.failNext(3);
     expect(await requestPasswordReset(asking(), { email })).toEqual({ ok: true });
     expect(chat.tries).toHaveLength(3);
-    expect(await resetEmails(email)).toHaveLength(1);
+    expect(resetEmails(email)).toHaveLength(1);
     expect(await resetLinkWorks({ auth }, first)).toBe(true);
 
     await requestPasswordReset(asking(), { email });
-    expect(await resetEmails(email)).toHaveLength(2);
+    expect(resetEmails(email)).toHaveLength(2);
     expect(await resetLinkWorks({ auth }, first)).toBe(false);
   });
 
@@ -161,9 +161,9 @@ describe("asking for a reset", () => {
     const afterwards = (work: () => Promise<void>) => void later.push(work);
     expect(await requestPasswordReset({ ...asking(), afterwards }, { email })).toEqual({ ok: true });
     expect(await requestPasswordReset({ ...asking(), afterwards }, { email: "nobody@example.com" })).toEqual({ ok: true });
-    expect(await resetEmails(email)).toHaveLength(0);
+    expect(resetEmails(email)).toHaveLength(0);
     for (const work of later) await work();
-    expect(await resetEmails(email)).toHaveLength(1);
+    expect(resetEmails(email)).toHaveLength(1);
   });
 
   it("asks for a valid email address", async () => {
@@ -290,7 +290,7 @@ describe("a successful reset", () => {
     await beta.auth.api.signInEmail({ body: { email, password } });
     await acmeOwner();
     await requestPasswordReset(asking(), { email });
-    expect((await resetEmails(email)).map((m) => m.text.includes("http://acme.localhost:3000/reset-password"))).toEqual([true]);
+    expect(resetEmails(email).map((m) => m.text.includes("http://acme.localhost:3000/reset-password"))).toEqual([true]);
     const token = await resetToken();
     // Acme's link does nothing at Beta.
     expect(await resetPassword({ auth: beta.auth, db: beta.db }, { token, password: newPassword })).toEqual({ ok: false, reason: "invalid-link" });

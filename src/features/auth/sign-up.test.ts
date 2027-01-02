@@ -162,7 +162,7 @@ describe("signUpOwner", () => {
 });
 
 describe("an email that already has a sign-up or a workspace (#216)", () => {
-  const emails = async () => chat.mails.map((m) => [m.to, m.subject]);
+  const emails = () => chat.mails.map((m) => [m.to, m.subject]);
   const again = { ...valid, workspaceAddress: "acme-two", password: "battery-staple-2" };
   const link = ["priya@example.com", "Confirm your email address"];
 
@@ -172,13 +172,13 @@ describe("an email that already has a sign-up or a workspace (#216)", () => {
     expect(second).toMatchObject({ ok: true, email: "priya@example.com", workspaceSlug: "acme-two" });
     expect(second).not.toMatchObject({ workspaceId: first.ok && first.workspaceId });
     expect(await db.$count(unfinishedSignUp)).toBe(2);
-    expect(await emails()).toEqual([link, link]);
+    expect(emails()).toEqual([link, link]);
   });
 
   it("does the same when the first is verified", async () => {
     await verifiedOwner({ regionDbs, main, workspaces, chat }, valid);
     expect(await signUpOwner({ regionDbs, main, chatNow }, again)).toMatchObject({ ok: true, workspaceSlug: "acme-two" });
-    expect(await emails()).toEqual([link, link]);
+    expect(emails()).toEqual([link, link]);
   });
 
   it("shares the address's 3 emails a day: a 4th sign-up is made, and its email waits", async () => {
@@ -186,7 +186,7 @@ describe("an email that already has a sign-up or a workspace (#216)", () => {
       expect(await signUpOwner({ regionDbs, main, chatNow }, { ...valid, workspaceAddress })).toMatchObject({ ok: true });
     }
     expect(await db.$count(unfinishedSignUp)).toBe(4);
-    expect(await emails()).toHaveLength(3);
+    expect(emails()).toHaveLength(3);
   });
 });
 

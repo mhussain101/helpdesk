@@ -25,7 +25,7 @@ const OPEN_WORKSPACE_DATABASES = ["src/db/**", "src/features/workspaces/**"];
 const HAND_OVER_EMAILS = [
   "src/features/chatnow-email/**",
   "src/features/customer-email/**",
-  // The mail code itself.
+  // The mail code itself. domain-service.ts asks mail-service.ts which service is in use.
   "src/lib/{mailer,hand-over,mail-service,domain-service}.ts",
 ];
 
@@ -52,6 +52,8 @@ const eslintConfig = defineConfig([
           selector,
           message: "Use Form from @/components/form: after a refusal it puts the cursor in the first bad field and keeps what was typed.",
         })),
+        // The rule on imports doesn't see await import(…), which nobody needs for these (#465). Here, as this rule too keeps one set of options a file.
+        { selector: "ImportExpression[source.value=/\\b(mailer|hand-over|mail-service)(\\.ts)?$/]", message: USE_THE_MODULE },
       ],
     },
   },

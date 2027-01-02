@@ -22,4 +22,6 @@ import { mailDomains, readWebhook } from "@/lib/mail-service";
 import type { Mail } from "@/lib/mailer";
 
 export const goingRound = [createWorkspaceDirectory, handOver, createServiceMailer, mailService, createMailer, fileMailer];
+// eslint-disable-next-line no-restricted-syntax -- the mailer, imported only as it is needed
+export const later = async () => (await import("@/lib/mailer")).createMailer();
 export const free = { mailDomains, readWebhook, describe: (mail: Mail) => mail.subject };

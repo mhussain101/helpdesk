@@ -65,7 +65,7 @@ export function chatNowMail(deps: HandOverDeps & { regionDbs: RegionDbs }): Chat
             ...(kind !== "forwarding_test" && { headers: { "Auto-Submitted": "auto-generated" } }),
           });
           answers.push({ taken: true, serviceId: taken.id });
-          if (whose.workspace) counting.push(count(deps.regionDbs, whose, kind, taken.id));
+          if (whose.workspace) counting.push(countAndRemember(deps.regionDbs, whose, kind, taken.id));
         } catch (error) {
           const where = whose.workspace ? `Workspace: ${whose.workspace.id}` : `Region: ${whose.noWorkspaceIn}`;
           // A mail service's error can name the address.
@@ -83,7 +83,7 @@ export function chatNowMail(deps: HandOverDeps & { regionDbs: RegionDbs }): Chat
  * Counts a workspace's email, to one address, that the mail service took, and remembers it for its bounce (email-counts/staff-emails.ts). serviceId:
  * the service's ID for it. Never throws: what fails is logged.
  */
-async function count(regionDbs: RegionDbs, { db, workspace }: Extract<Whose, { db: WorkspaceDb }>, kind: ChatNowEmailKind, serviceId: string | null): Promise<void> {
+async function countAndRemember(regionDbs: RegionDbs, { db, workspace }: Extract<Whose, { db: WorkspaceDb }>, kind: ChatNowEmailKind, serviceId: string | null): Promise<void> {
   const remember = async () => {
     if (!serviceId) return;
     try {
