@@ -47,14 +47,19 @@ export type CustomerDetailsState = {
 /**
  * Saves a customer's details (#83) in the signed-in staff member's own workspace, then redraws the page so the title
  * and the list show them. The form then shows what was saved (the email in lower case, the phone in its own form).
- * Another workspace's customer ID is a bad request: it is refused and nothing changes.
+ * Another workspace's customer ID is a bad request: it is refused and nothing changes. Nor is a new address saved that ends a login the form didn't
+ * tell of (#487): the page, redrawn, then tells it.
  */
 export async function saveCustomerAction(id: string, _prev: CustomerDetailsState, formData: FormData): Promise<CustomerDetailsState> {
   const { db } = await requireWorkspace();
   const values = valuesOf(formData);
-  const result = await saveCustomer(db, id, values);
+  const result = await saveCustomer(db, id, values, { toldLoginEnds: formData.get("toldLoginEnds") === "yes" });
   if (!result.ok) {
     if ("status" in result) throw new Error(`Bad request (${result.status}): no customer ${id} in this workspace.`);
+    if ("endsLogin" in result) {
+      refresh();
+      return { values, fieldErrors: {}, saved: false };
+    }
     return { values, fieldErrors: result.fieldErrors, sameEmail: result.sameEmail, saved: false };
   }
   refresh();

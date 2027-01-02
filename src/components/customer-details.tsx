@@ -62,19 +62,21 @@ export function EmailMenu({ email }: { email: string }) {
   );
 }
 
-/** Name, Email and Phone (optional) with Save changes. Saving redraws the page and the list. underPhone: "Ask for details" (#202), or nothing. login: "Has a login since 26 Dec 2026" or "No login" (#482). */
+/** Name, Email and Phone (optional) with Save changes. Saving redraws the page and the list. underPhone: "Ask for details" (#202), or nothing. login: "Has a login since 26 Dec 2026" or "No login" (#482). loginOf: what a customer who has a login is called, for the message that a new address ends it (#487); else null. */
 export function CustomerDetailsForm({
   id,
   values,
   countries,
   underPhone,
   login,
+  loginOf,
 }: {
   id: string;
   values: NewCustomerValues;
   countries: PhoneCountry[];
   underPhone?: ReactNode;
   login: string;
+  loginOf: string | null;
 }) {
   // The page behind has fields of these names too: these need IDs of their own.
   const formId = useId();
@@ -87,10 +89,16 @@ export function CustomerDetailsForm({
   // after a refusal, they are left alone, with the cursor in them.
   const [sent, setSent] = useState<Record<string, unknown>>(values);
   const [stored, setStored] = useState({ values: state.values, redrawn: 0 });
+  /** What is in Email now. */
+  const [email, setEmail] = useState(values.email);
   if (state.saved && state.values !== stored.values) {
     const asTyped = Object.entries(state.values).every(([name, value]) => sent[name] === value);
     setStored({ values: state.values, redrawn: asTyped ? stored.redrawn : stored.redrawn + 1 });
+    if (!asTyped) setEmail(state.values.email);
   }
+
+  // Compared as it is saved, trimmed and in any case, with the address the customer has now, which someone else may have changed.
+  const endsLogin = loginOf !== null && email.trim().toLowerCase() !== values.email.toLowerCase();
 
   const emailError =
     state.sameEmail && state.fieldErrors.email ? (
@@ -122,18 +130,30 @@ export function CustomerDetailsForm({
           error={state.fieldErrors.name}
           answer={state}
         />
-        <Field
-          label="Email"
-          id={`${formId}-email`}
-          name="email"
-          type="email"
-          inputMode="email"
-          autoComplete="off"
-          required
-          defaultValue={stored.values.email}
-          error={emailError}
-          answer={state}
-        />
+        <div>
+          <Field
+            label="Email"
+            id={`${formId}-email`}
+            name="email"
+            type="email"
+            inputMode="email"
+            autoComplete="off"
+            required
+            defaultValue={stored.values.email}
+            onChange={(event) => setEmail(event.target.value)}
+            error={emailError}
+            answer={state}
+          />
+          {/* Always on the page, empty when there is nothing to say, so a screen reader announces the words as they appear. */}
+          <input type="hidden" name="toldLoginEnds" value={endsLogin ? "yes" : ""} />
+          <div role="status">
+            {endsLogin && (
+              <p className="mt-1.5 rounded-field border border-field-border px-4 py-3 text-sm text-ink [overflow-wrap:anywhere]">
+                {loginOf} has a login for this address. If you change it, that login ends and they sign up again with the new address.
+              </p>
+            )}
+          </div>
+        </div>
         <PhoneField
           label="Phone"
           id={`${formId}-number`}

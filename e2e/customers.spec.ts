@@ -9,7 +9,7 @@ import {
 } from "./helpers";
 import { inbox } from "./inbox-list";
 import { customerPanel, ticketOn, time } from "./open-ticket";
-import { askForLogin, menuOf } from "./customer-login";
+import { askForLogin, customerPassword, customerResetLinkFor, menuOf } from "./customer-login";
 import { phoneField } from "./phone-field";
 
 const newCustomerSheet = (page: Page) => page.getByRole("dialog", { name: "New customer" });
@@ -297,6 +297,77 @@ test("staff see whether a customer has a login, on their page and beside their t
   await page.goto(ticketPage);
   await expect(beside.getByText(/^Login Has a login since \d{1,2} [A-Z][a-z]{2,3} \d{4}$/)).toBeVisible();
   await expect(beside.getByText("No login")).toHaveCount(0);
+});
+
+test("changing the email address of a customer who has a login ends it, and staff are told before saving", { tag: "@TC-867" }, async ({ page, browser }) => {
+  test.setTimeout(60_000);
+  const { subdomain } = await startCustomers(page);
+  const [old, changed] = [`tom-${Date.now()}@example.com`, `tom-new-${Date.now()}@example.com`];
+  const names = { firstName: "Tom", surname: "Baker" };
+  await addCustomer(page, old, "Tom Baker", "020 7946 0000");
+  const details = page.getByRole("region", { name: "Details" });
+  const email = details.getByLabel("Email");
+  const login = details.getByRole("group", { name: "Login" });
+  const save = saveChanges(details);
+  const told = details.getByText("Tom Baker has a login for this address. If you change it, that login ends and they sign up again with the new address.", { exact: true });
+
+  // Without a login there is nothing to tell.
+  await email.fill(changed);
+  await expect(login.getByText("No login", { exact: true })).toBeVisible();
+  await expect(told).toHaveCount(0);
+
+  const customer = await otherBrowser(browser);
+  await customer.goto(await askForLogin(customer, subdomain, { ...names, email: old }));
+  await expect(menuOf(customer, "Tom Baker")).toBeVisible();
+  const forgetful = await otherBrowser(browser);
+  await forgetful.goto(`${site(subdomain)}/portal/forgot-password`);
+  await forgetful.getByRole("main").getByLabel("Email").fill(old);
+  await forgetful.getByRole("main").getByRole("button").click();
+  const resetLink = await customerResetLinkFor(old);
+
+  // The login is newer than the page: the first save changes nothing, and tells of it.
+  await save.click();
+  await expect(told).toBeVisible();
+  await expect(login.getByText(/^Has a login since/)).toBeVisible();
+  await expect(email).toHaveValue(changed);
+  await expect(details.getByText("Changes saved")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: old, exact: true })).toBeVisible();
+  await page.reload();
+  await expect(login.getByText(/^Has a login since/)).toBeVisible();
+  await expect(told).toHaveCount(0);
+
+  // Told once the address differs from the saved one, until it is typed back.
+  await email.fill(changed);
+  await expectInOrder(email, told, phoneField(details).number);
+  await email.fill(old);
+  await expect(told).toHaveCount(0);
+
+  await email.fill(changed);
+  await save.click();
+  await expect(details.getByText("Changes saved")).toBeVisible();
+  await expect(login.getByText("No login", { exact: true })).toBeVisible();
+  await expect(told).toHaveCount(0);
+  await expect(details.getByLabel("Name")).toHaveValue("Tom Baker");
+  await expect(phoneField(details).number).toHaveValue("020 7946 0000");
+
+  // Signed out, and neither the old password nor the link works.
+  await customer.goto(`${site(subdomain)}/`);
+  await expect(menuOf(customer, "Tom Baker")).toHaveCount(0);
+  await customer.goto(`${site(subdomain)}/portal/sign-in`);
+  const main = customer.getByRole("main");
+  await main.getByLabel("Email").fill(old);
+  await main.getByLabel("Password").fill(customerPassword);
+  await main.getByRole("button", { name: "Sign in" }).click();
+  await expect(customer.getByText("Email or password is wrong")).toBeVisible();
+  await forgetful.goto(resetLink);
+  await expect(title(forgetful)).toHaveText("This link no longer works");
+
+  // The new address gives the same customer a login.
+  await customer.goto(await askForLogin(customer, subdomain, { ...names, email: changed }));
+  await expect(menuOf(customer, "Tom Baker")).toBeVisible();
+  await page.reload();
+  await expect(login.getByText(/^Has a login since/)).toBeVisible();
+  await expect(customersList(page).getByRole("listitem")).toHaveCount(2);
 });
 
 test("a customer's page shows who they are, refuses bad details and saves good ones", { tag: ["@TC-818", "@TC-819", "@TC-820", "@TC-821", "@TC-822", "@TC-823", "@TC-824", "@TC-825", "@TC-865"] }, async ({ page }) => {

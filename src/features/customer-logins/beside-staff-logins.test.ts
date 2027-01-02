@@ -1,7 +1,8 @@
 // The two checks of ADR 0015 (#479): Better Auth set up twice over one workspace database, once for staff and once for customers, each
 // through its own interface. Run them on every upgrade of Better Auth. Real Postgres (PGlite, in memory).
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
-import { account, customerAccount, customerLogin, customerSession, customerVerification, session, signInEvent, user, verification } from "@/db/workspace-schema";
+import { account, customer, customerAccount, customerLogin, customerSession, customerVerification, session, signInEvent, user, verification } from "@/db/workspace-schema";
 import { requestPasswordReset as requestStaffReset, resetPassword as resetStaffPassword } from "@/features/auth/password-reset";
 import { signIn as staffSignIn } from "@/features/auth/sign-in";
 import { STAND_IN_PASS } from "@/features/web-form/bot-check";
@@ -11,6 +12,7 @@ import { testBrowser, type TestBrowser } from "@/test/browser";
 import { testSender, type TestSender } from "@/test/customer-emails";
 import { testDatabases, type TestDatabases } from "@/test/databases";
 import { verifiedOwner, type VerifiedOwner } from "@/test/workspaces";
+import { saveCustomer } from "@/features/customers/customers";
 import { createCustomerAuth, type CustomerAuth } from "./auth";
 import { emailSignUpLink, openSignUpLink, signedInCustomer, signIn, signOut, signUp } from "./customer-logins";
 import { requestPasswordReset, resetLinkWorks, resetPassword } from "./password-reset";
@@ -29,11 +31,11 @@ let staffMails: Mail[];
 /** The token of the link in the newest of these emails. */
 const tokenIn = (mails: { text: string }[]) => new URL(mails.at(-1)!.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
 
-/** Opens the link of a sign-up with this email at Acme, which makes the login. */
-async function makeCustomerLogin(browser: TestBrowser) {
+/** Opens the link of a sign-up with this address at Acme, which makes the login. */
+async function makeCustomerLogin(browser: TestBrowser, address = email) {
   const made = await signUp(
     { db: acme.db, leakedPasswords: fixedLeakedPasswords([]), botCheck: async () => "passed", ip: null },
-    { firstName: "Priya", surname: "Shah", email, password: customerPassword, botCheck: STAND_IN_PASS },
+    { firstName: "Priya", surname: "Shah", email: address, password: customerPassword, botCheck: STAND_IN_PASS },
   );
   if (!made.ok) throw new Error("Refused");
   await emailSignUpLink(by, made.signUpId);
@@ -86,6 +88,24 @@ describe("one email with a staff login and a customer login", () => {
 });
 
 describe("one browser signed in as staff and as a customer", () => {
+  it.each([
+    ["old", email, "priya@new.example"],
+    ["new", "someone@example.com", email],
+  ])("leaves the staff login with the %s address alone when the customer's email is changed, which ends their login (#487)", async (_, from, to) => {
+    const browser = testBrowser();
+    await asStaff(browser);
+    await makeCustomerLogin(browser, from);
+    const [{ id, name }] = await acme.db.select().from(customer).where(eq(customer.email, from));
+    const before = await staffRows();
+
+    expect(await saveCustomer(acme.db, id, { email: to, name: name!, country: "GB", number: "" }, { toldLoginEnds: true })).toEqual({ ok: true });
+
+    expect(await customerIn(browser)).toBeNull();
+    expect(await staffIn(browser)).toBe(email);
+    expect(await staffRows()).toEqual(before);
+    expect(await asStaff(testBrowser())).toEqual({ ok: true, verified: true });
+  });
+
   it("leaves the staff login, its sessions and its history as they were through everything a customer does", async () => {
     const browser = testBrowser();
     await asStaff(browser);
