@@ -145,7 +145,12 @@ from and what it replaced: `docs/requirements/archive/`.
   (`email.md`), so a flood of sign-ups can't stop receipts and a flood of form requests can't stop password resets. Past
   it the pages look the same and nothing is sent. Per address the staff limits: 3 emails from the sign-up page in 24
   hours (confirm emails, and "You already have a login", below), after which "Check your email" says so as the staff
-  page does ("Wording", below), for any address alike; and one reset a minute. [owner, 1 Jan 2027, #168, #458]
+  page does ("Wording", below), for any address alike; and one reset a minute. [owner, 1 Jan 2027, #168, #458] An email
+  that was asked for and kept back counts as one that went, here and per IP address (below), so that nothing tells. The
+  minute before "Send the email again" is the address's, whichever sign-up its last email was for; a new sign-up waits
+  for none. [owner, 2 Jan 2027, #486]
+- **After "Send the email again"** the browser waits for the new link for 24 hours from then. If the new email can't
+  go, the last link still works. [owner, 2 Jan 2027, #486]
 - **"Send the email again" per IP address**: the staff page's limit (`sign-in.md`, "Verifying the email, and the holding
   page"), 5 presses an hour that would send an email, counted for each workspace by itself, then "That's too many tries
   for now. Try again in an hour." [owner, 1 Jan 2027, #458]

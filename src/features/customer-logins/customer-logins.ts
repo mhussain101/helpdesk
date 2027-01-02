@@ -21,10 +21,11 @@ import { NOT_CHECKED, NOT_TICKED, type BotCheck } from "@/features/web-form/bot-
 import { requestIp } from "@/lib/auth-parts";
 import type { LeakedPasswords } from "@/lib/leaked-passwords";
 import type { CustomerAuth } from "./auth";
-import { failedCustomerSignIns } from "./ip-limit";
+import { customerResendPresses, failedCustomerSignIns } from "./ip-limit";
 import { clearWrongPasswords, countWrongPassword, isLocked } from "./lockout";
+import { countSignUpEmail, nextSignUpEmail, type NextSignUpEmail } from "./sign-up-emails";
 
-/** How long a sign-up's link works, and a browser waits for it. */
+/** How long a sign-up's link works, and a browser waits for it, from when its email was asked for. */
 export const SIGN_UP_LINK_MS = 24 * 60 * 60 * 1000;
 
 /** For a link or a cookie: nobody can guess it. */
@@ -35,8 +36,11 @@ export type SignUpInput = { firstName: string; surname: string; email: string; p
 export type SignUpErrors = Partial<Record<keyof SignUpInput | "botCheck", string>>;
 
 export type SignUpResult =
-  /** signUpId: for emailSignUpLink. waiting: the value of this browser's cookie, for waitingSignUp and openSignUpLink. */
-  | { ok: true; signUpId: string; waiting: string }
+  /**
+   * emailDue: whether its address may have one more email (./sign-up-emails): then call emailSignUpLink with signUpId. waiting: the value of
+   * this browser's cookie, for waitingSignUp, sendAgain and openSignUpLink.
+   */
+  | { ok: true; signUpId: string; emailDue: boolean; waiting: string }
   | { ok: false; fieldErrors: SignUpErrors }
   /** A refusal that isn't about one field. */
   | { ok: false; problem: string };
@@ -74,7 +78,7 @@ export async function signUp(
     await tx.insert(customerSignUpBrowser).values({ secretHash: hashOf(waiting), signUpId: id, expiresAt: new Date(Date.now() + SIGN_UP_LINK_MS) });
     return id;
   });
-  return { ok: true, signUpId, waiting };
+  return { ok: true, signUpId, emailDue: await countSignUpEmail(deps.db, email.data, { wait: false }), waiting };
 }
 
 /** Since when this customer has a login, for what staff see of them (#482), or null without one. An unfinished sign-up is none. */
@@ -102,27 +106,35 @@ async function hasLogin(tx: Pick<WorkspaceDb, "select">, email: string): Promise
 }
 
 /**
- * Emails a sign-up its link, which works from now. Nothing goes to an address that has a login, a suspended customer or the sample
- * customer, nor past the day's limit (#481). Call it once the page has answered, as how long it takes would tell which.
+ * Emails a sign-up its link, which works from now and is then its only one. Nothing goes to an address that has a login, a suspended customer
+ * or the sample customer, nor past the day's limit (#481). When nothing goes, or the email can't be handed over, its last link still works.
+ * Call it once the page has answered, as how long it takes would tell which, and only for an email that was counted (signUp, sendAgain).
  */
 export async function emailSignUpLink(by: Sender, signUpId: string): Promise<void> {
   const token = `${signUpId}.${newSecret()}`;
-  const email = await by.db.transaction(async (tx) => {
-    const [signUp] = await tx.select({ email: customerSignUp.email }).from(customerSignUp).where(eq(customerSignUp.id, signUpId)).for("update");
+  const due = await by.db.transaction(async (tx) => {
+    const [signUp] = await tx
+      .select({ email: customerSignUp.email, linkHash: customerSignUp.linkHash, linkExpiresAt: customerSignUp.linkExpiresAt })
+      .from(customerSignUp)
+      .where(eq(customerSignUp.id, signUpId))
+      .for("update");
     if (!signUp || (await hasLogin(tx, signUp.email))) return null;
-    const recorded = await recordLoginConfirm(tx, signUp.email, new Date());
-    if (recorded.refused) return null;
+    const email = await recordLoginConfirm(tx, signUp.email, new Date());
+    if (email.refused) return null;
     await tx
       .update(customerSignUp)
       .set({ linkHash: hashOf(token), linkExpiresAt: new Date(Date.now() + SIGN_UP_LINK_MS) })
       .where(eq(customerSignUp.id, signUpId));
-    return recorded;
+    return { email, lastLink: { linkHash: signUp.linkHash, linkExpiresAt: signUp.linkExpiresAt } };
   });
-  if (email) await send(by, email, { link: `${workspaceOrigin(by.workspace.slug, deployment())}/portal/confirm?token=${token}` });
+  if (!due) return;
+  const sent = await send(by, due.email, { link: `${workspaceOrigin(by.workspace.slug, deployment())}/portal/confirm?token=${token}` });
+  // Unless a later email has replaced the link meanwhile.
+  if (!sent) await by.db.update(customerSignUp).set(due.lastLink).where(and(eq(customerSignUp.id, signUpId), eq(customerSignUp.linkHash, hashOf(token))));
 }
 
-/** The sign-up that this browser waits on, by its cookie. Null: none, too long ago, or finished since. */
-async function signUpOfBrowser(db: Pick<WorkspaceDb, "select">, waiting: string | undefined): Promise<{ id: string; email: string } | null> {
+/** The sign-up that this browser waits on, by its cookie, for "Check your email". Null: none, too long ago, or finished since. */
+export async function waitingSignUp(db: Pick<WorkspaceDb, "select">, waiting: string | undefined): Promise<{ id: string; email: string } | null> {
   if (!waiting) return null;
   const [found] = await db
     .select({ id: customerSignUp.id, email: customerSignUp.email })
@@ -132,10 +144,37 @@ async function signUpOfBrowser(db: Pick<WorkspaceDb, "select">, waiting: string 
   return found ?? null;
 }
 
-/** What "Check your email" shows this browser: the address its sign-up is for. Null when it waits on none. */
-export async function waitingSignUp(db: WorkspaceDb, waiting: string | undefined): Promise<{ email: string } | null> {
-  const found = await signUpOfBrowser(db, waiting);
-  return found && { email: found.email };
+export type SendAgainResult =
+  /**
+   * An email may go: call emailSignUpLink with signUpId. The browser waits for its link, so its cookie lasts SIGN_UP_LINK_MS from now.
+   * next: when one more may. "limit" if this was its address's third.
+   */
+  | { state: "sent"; signUpId: string; next: NextSignUpEmail }
+  /** Nothing goes, for its address's minute or its 3 emails. "ready": its minute ended just now. */
+  | NextSignUpEmail
+  /** Too many presses from this IP address here (./ip-limit). */
+  | { state: "too-many" }
+  /** This browser waits on no sign-up, or on one that is finished. */
+  | { state: "not-waiting" };
+
+/**
+ * "Send the email again", for the sign-up that this browser waits on. Only a press that may send an email counts for the IP address, whoever's
+ * the sign-up's address is: a suspended customer's counts too, or the sixth press would tell. ip: the browser's, or null if unknown.
+ */
+export async function sendAgain({ db, ip }: { db: WorkspaceDb; ip: string | null }, waiting: string | undefined): Promise<SendAgainResult> {
+  const signUp = await waitingSignUp(db, waiting);
+  if (!waiting || !signUp) return { state: "not-waiting" };
+  const next = await nextSignUpEmail(db, signUp.email);
+  if (next.state !== "ready") return next;
+  if (ip && (await customerResendPresses.isUsedUp(db, ip, new Date()))) return { state: "too-many" };
+  // Another press at this moment was first.
+  if (!(await countSignUpEmail(db, signUp.email, { wait: true }))) return nextSignUpEmail(db, signUp.email);
+  if (ip) await customerResendPresses.count(db, ip, new Date());
+  await db
+    .update(customerSignUpBrowser)
+    .set({ expiresAt: new Date(Date.now() + SIGN_UP_LINK_MS) })
+    .where(eq(customerSignUpBrowser.secretHash, hashOf(waiting)));
+  return { state: "sent", signUpId: signUp.id, next: await nextSignUpEmail(db, signUp.email) };
 }
 
 /** auth: the customers' logins of this workspace. headers: the browser's request. */
@@ -193,7 +232,7 @@ async function makeLogin(db: WorkspaceDb, token: string, waiting: string | undef
     if (await hasLogin(tx, found.email)) return null;
     const { email, passwordHash: password, linkHash: signUpLinkHash, linkExpiresAt: signUpLinkExpiresAt } = found;
     const name = `${found.firstName} ${found.surname}`;
-    const waitedHere = (await signUpOfBrowser(tx, waiting))?.id === id;
+    const waitedHere = (await waitingSignUp(tx, waiting))?.id === id;
 
     const customerId = await customerFor(tx, email, name);
     await fillName(tx, email, name);

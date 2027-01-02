@@ -888,8 +888,9 @@ customer page as in 3a, drawn at 390 px first.
   link in semibold.
 - **Sign up** has the password rule list under Password, as staff sign-up has, and Cloudflare's box above the
   button, as the web form has.
-- **Check your email**: the card holds the two sentences and **Send the email again** (outline, full width, 50 px).
-  Messages after pressing are message boxes at the top of the card.
+- **Check your email**: the card holds the two sentences and **Send the email again** (outline, full width, 50 px),
+  which isn't drawn in the minute after an email nor after 3 in 24 hours (#486). Messages after pressing are message boxes
+  at the top of the card: `success` for a new link, `info` for the 3 emails, `danger` for too many tries.
 - **Messages that aren't about one field** (locked, too many tries, "Email address verified", the forgot-password
   answer) are message boxes at the top of the card. "Email or password is wrong" is a field error under Password.
 - **A page that is only a message** ("This link no longer works", "We can't find that request", "Files sent", "Page
