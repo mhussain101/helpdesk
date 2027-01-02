@@ -39,8 +39,8 @@ Read this before changing the database, sign-in, workspaces or files.
   signed-in customer) and keeps to what is theirs and not deleted; a page or action gets one from `requireCustomer()` (`require-customer.ts`). What a
   customer reads of a ticket is a read of its own, never the staff's `getTicket` with parts taken out. Nothing else in the portal reads
   tickets. A new function there goes in the table of cases in `requests.test.ts`, which fails until it is in it.
-- `src/lib/ip-limit.ts`: `ipLimit(table, …)`, every "at most N from one IP address in a window". A new limit is a small table of its own and one
-  declaration, next to what it guards, as `src/features/auth/ip-limit.ts` is.
+- `src/lib/ip-limit.ts`: `ipLimit(table, …)`, every "at most N from one IP address in a window", counted in whichever database its table is in: main, region or
+  workspace. A new limit is a small table of its own and one declaration, next to what it guards, as `src/features/auth/ip-limit.ts` is.
 - `src/lib/file-store.ts`: `createFileStore()`, where files on tickets are kept: Amazon's store of the workspace's data region on
   Vercel, `.data/files` locally. `src/features/files/files.ts` has the rules. Tests: `testFiles()` (`src/test/files.ts`).
   `src/lib/heic.ts` makes a JPEG of a HEIC picture, in a thread (`heic-worker.mjs`) that `next.config.ts` adds to each function.

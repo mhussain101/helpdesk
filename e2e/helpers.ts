@@ -253,6 +253,12 @@ export async function expectNoMessage(field: Locator, message: string) {
 export const expectRedMessage = (page: Page, label: string, message: string) => expectFieldMessage(page.getByRole("main").getByLabel(label), message);
 export const expectRefused = (page: Page, label: string, message: string) => expectFieldRefused(page.getByRole("main").getByLabel(label), message);
 
+/** A refusal's red box is the first thing in the card: above the Email label. */
+export async function expectAboveEmail(page: Page, box: Locator) {
+  const [notice, label] = await Promise.all([box.boundingBox(), page.getByRole("main").getByText("Email", { exact: true }).boundingBox()]);
+  expect(notice!.y + notice!.height).toBeLessThan(label!.y);
+}
+
 /**
  * A page outside the app follows the device's dark mode (docs/DESIGN.md): a card with an edge and no shadow, and no light box left.
  * button: the fill of its button, grey while it can't be pressed, or null when it has none. others: what else is filled, such as a progress bar.

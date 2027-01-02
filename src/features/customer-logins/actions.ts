@@ -50,8 +50,8 @@ export async function signUpCustomerAction(prev: SignUpState, formData: FormData
   redirect("/portal/check-email");
 }
 
-/** goTo: signed in, and where the page then loads whole. */
-export type SignInState = { email: string; fieldErrors: { email?: string; password?: string }; goTo?: string };
+/** problem: a refusal that isn't about one field, for the top of the card. goTo: signed in, and where the page then loads whole. */
+export type SignInState = { email: string; fieldErrors: { email?: string; password?: string }; problem?: string; goTo?: string };
 
 /** "Sign in" on a business's customer pages (#480), which ends on the business's page. */
 export async function signInCustomerAction(_prev: SignInState, formData: FormData): Promise<SignInState> {
@@ -59,8 +59,10 @@ export async function signInCustomerAction(_prev: SignInState, formData: FormDat
   const password = String(formData.get("password") ?? "");
   if (!email || !password) return { email, fieldErrors: { [email ? "password" : "email"]: "Enter your email and password" } };
   const { db } = await requirePublicWorkspace();
-  const { ok } = await signIn({ auth: getCustomerAuth(db), headers: await headers() }, { email, password });
-  return ok ? { email, fieldErrors: {}, goTo: "/" } : { email, fieldErrors: { password: "Email or password is wrong" } };
+  const result = await signIn({ db, auth: getCustomerAuth(db), headers: await headers() }, { email, password });
+  if (result.ok) return { email, fieldErrors: {}, goTo: "/" };
+  if (result.error === "too-many") return { email, fieldErrors: {}, problem: "That's too many tries for now. Try again in 15 minutes." };
+  return { email, fieldErrors: { password: "Email or password is wrong" } };
 }
 
 /** sent: the page says so, whoever the email belongs to. */

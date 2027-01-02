@@ -3,7 +3,7 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import {
-  colours, darkColours, expectBusy, expectDark, expectInboxOf, expectLightCard, expectNoMessage, expectOneFocusOutline, expectPageSays, expectRedMessage, expectRefused, expectReminderAnswer, freshIp, linkFor, linkIn, openAccountMenu, openHere,
+  colours, darkColours, expectAboveEmail, expectBusy, expectDark, expectInboxOf, expectLightCard, expectNoMessage, expectOneFocusOutline, expectPageSays, expectRedMessage, expectRefused, expectReminderAnswer, freshIp, linkFor, linkIn, openAccountMenu, openHere,
   otherBrowser, password, remind, reminderEmails, reminderPage, sampleSubject, signIn, signOutFromInbox, signUp, site, useOwnIp, verify,
 } from "./helpers";
 
@@ -67,12 +67,6 @@ async function lockAccount(page: Page, email: string) {
   for (let i = 1; i <= 4; i++) await expectSignInRefused(page, email);
   await signIn(page, email, wrongPassword);
   await expectLocked(page);
-}
-
-/** A refusal's red box is the first thing in the card: above the Email label. */
-async function expectAboveEmail(page: Page, box: Locator) {
-  const [notice, label] = await Promise.all([box.boundingBox(), page.getByRole("main").getByText("Email", { exact: true }).boundingBox()]);
-  expect(notice!.y + notice!.height).toBeLessThan(label!.y);
 }
 
 /** The lines of "Your recent sign-ins", from the top: these events, each with a date and time, an IP address and a browser. */

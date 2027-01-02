@@ -219,7 +219,7 @@ describe("opening the link", () => {
     expect(await open(token, { browser: other })).toEqual(confirmed);
     expect(await whoIsIn(other)).toBeNull();
     expect(await acme.$count(customerSession)).toBe(0);
-    expect(await signIn({ auth }, tom)).toEqual({ ok: true });
+    expect(await signIn({ db: acme, auth }, tom)).toEqual({ ok: true });
   });
 
   it("in a browser that waits on another sign-up signs nobody in", async () => {
@@ -252,8 +252,8 @@ describe("opening the link", () => {
     expect(await open(second.token)).toEqual(confirmed);
     expect(await open(first.token, { waiting: first.waiting })).toEqual(gone);
     expect(await waitingSignUp(acme, first.waiting)).toBeNull();
-    expect(await signIn({ auth }, { email: tom.email, password: "first-password-1" })).toEqual({ ok: false });
-    expect(await signIn({ auth }, { email: tom.email, password: "second-password-2" })).toEqual({ ok: true });
+    expect(await signIn({ db: acme, auth }, { email: tom.email, password: "first-password-1" })).toEqual({ ok: false, error: "wrong" });
+    expect(await signIn({ db: acme, auth }, { email: tom.email, password: "second-password-2" })).toEqual({ ok: true });
   });
 
   it("twice at the same moment, or those of two sign-ups, makes one login", async () => {
@@ -311,7 +311,7 @@ describe("signed in", () => {
   it("stays so for 30 days without a visit, pushed out by each day's use", async () => {
     await tomWithLogin();
     const [visits, stays] = [testBrowser(), testBrowser()];
-    for (const browser of [visits, stays]) await signIn({ auth: browser.at(auth) }, tom);
+    for (const browser of [visits, stays]) await signIn({ db: acme, auth: browser.at(auth) }, tom);
     at(29 * DAY);
     expect(await whoIsIn(visits)).toMatchObject(names);
     at(30 * DAY + 1000);
@@ -329,7 +329,7 @@ describe("signed in", () => {
     for (const email of [tom.email, "nobody@example.com"]) {
       hash.mockClear();
       verify.mockClear();
-      expect(await signIn({ auth }, { email, password: "wrong-password-1" })).toEqual({ ok: false });
+      expect(await signIn({ db: acme, auth }, { email, password: "wrong-password-1" })).toEqual({ ok: false, error: "wrong" });
       expect(hash.mock.calls.length + verify.mock.calls.length).toBe(1);
     }
   });
@@ -337,7 +337,7 @@ describe("signed in", () => {
   it("lasts until this browser signs out, which leaves their other browsers signed in", async () => {
     await tomWithLogin();
     const [phone, laptop] = [testBrowser(), testBrowser()];
-    for (const browser of [phone, laptop]) expect(await signIn({ auth: browser.at(auth) }, { email: " Tom@Example.com ", password: tom.password })).toEqual({ ok: true });
+    for (const browser of [phone, laptop]) expect(await signIn({ db: acme, auth: browser.at(auth) }, { email: " Tom@Example.com ", password: tom.password })).toEqual({ ok: true });
     await signOut({ auth: phone.at(auth), headers: phone.headers() });
     expect(await whoIsIn(phone)).toBeNull();
     expect(phone.cookieNames()).toEqual([]);
@@ -346,15 +346,15 @@ describe("signed in", () => {
 
   it("refuses a wrong password and an address without a login alike", async () => {
     await tomWithLogin();
-    expect(await signIn({ auth }, { email: tom.email, password: "wrong-password-1" })).toEqual({ ok: false });
-    expect(await signIn({ auth }, { email: "nobody@example.com", password: tom.password })).toEqual({ ok: false });
-    expect(await signIn({ auth }, { email: "nonsense", password: "" })).toEqual({ ok: false });
+    expect(await signIn({ db: acme, auth }, { email: tom.email, password: "wrong-password-1" })).toEqual({ ok: false, error: "wrong" });
+    expect(await signIn({ db: acme, auth }, { email: "nobody@example.com", password: tom.password })).toEqual({ ok: false, error: "wrong" });
+    expect(await signIn({ db: acme, auth }, { email: "nonsense", password: "" })).toEqual({ ok: false, error: "wrong" });
   });
 
   it("shows the customer's name of the day, and the initials of its first and last words", async () => {
     await tomWithLogin();
     const browser = testBrowser();
-    await signIn({ auth: browser.at(auth) }, tom);
+    await signIn({ db: acme, auth: browser.at(auth) }, tom);
     for (const [name, initials] of [["Thomas van der Baker", "TB"], ["émile", "É"]]) {
       await acme.update(customer).set({ name });
       expect(await whoIsIn(browser)).toMatchObject({ name, initials });
@@ -394,16 +394,16 @@ it("a customer of two businesses has a login at each, in its own database", asyn
   const beta = await makeWorkspace(dbs, { id: "w-beta", name: "Beta", slug: "beta" });
   const betaAuth = createCustomerAuth(beta, { nextjs: false });
   expect(await beta.$count(customerLogin)).toBe(0);
-  expect(await signIn({ auth: betaAuth }, tom)).toEqual({ ok: false });
+  expect(await signIn({ db: beta, auth: betaAuth }, tom)).toEqual({ ok: false, error: "wrong" });
 
   by = testSender(beta, { workspace: { id: "w-beta", slug: "beta", region: by.workspace.region } });
   auth = betaAuth;
   await tomWithLogin({ password: "beta-password-1" });
-  expect(await signIn({ auth: betaAuth }, { email: tom.email, password: "beta-password-1" })).toEqual({ ok: true });
-  expect(await signIn({ auth: createCustomerAuth(acme, { nextjs: false }) }, { email: tom.email, password: "beta-password-1" })).toEqual({ ok: false });
+  expect(await signIn({ db: beta, auth: betaAuth }, { email: tom.email, password: "beta-password-1" })).toEqual({ ok: true });
+  expect(await signIn({ db: acme, auth: createCustomerAuth(acme, { nextjs: false }) }, { email: tom.email, password: "beta-password-1" })).toEqual({ ok: false, error: "wrong" });
 
   // A session of one is nobody at the other.
   const browser = testBrowser();
-  await signIn({ auth: browser.at(betaAuth) }, { email: tom.email, password: "beta-password-1" });
+  await signIn({ db: beta, auth: browser.at(betaAuth) }, { email: tom.email, password: "beta-password-1" });
   expect(await signedInCustomer({ db: acme, auth: browser.at(createCustomerAuth(acme, { nextjs: false })), headers: browser.headers() })).toBeNull();
 });

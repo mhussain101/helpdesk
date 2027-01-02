@@ -42,7 +42,7 @@ async function makeCustomerLogin(browser: TestBrowser) {
 
 const asStaff = (browser: TestBrowser, password = staffPassword) =>
   staffSignIn({ ...dbs, staffAuth: browser.at(acme.auth), subdomain: "acme", headers: browser.headers() }, { email, password });
-const asCustomer = (browser: TestBrowser, password = customerPassword) => signIn({ auth: browser.at(customers), headers: browser.headers() }, { email, password });
+const asCustomer = (browser: TestBrowser, password = customerPassword) => signIn({ db: acme.db, auth: browser.at(customers), headers: browser.headers() }, { email, password });
 
 const staffIn = async (browser: TestBrowser) => (await browser.at(acme.auth).api.getSession({ headers: browser.headers() }))?.user.email ?? null;
 const customerIn = async (browser: TestBrowser) => (await signedInCustomer({ db: acme.db, auth: browser.at(customers), headers: browser.headers() }))?.email ?? null;
@@ -79,7 +79,7 @@ describe("one email with a staff login and a customer login", () => {
   it("has a password for each, and each sign-in refuses the other's", async () => {
     await makeCustomerLogin(testBrowser());
     const browser = testBrowser();
-    expect(await asCustomer(browser, staffPassword)).toEqual({ ok: false });
+    expect(await asCustomer(browser, staffPassword)).toEqual({ ok: false, error: "wrong" });
     expect(await asStaff(browser, customerPassword)).toEqual({ ok: false, error: "wrong" });
     expect(browser.cookieNames()).toEqual([]);
 
@@ -169,7 +169,7 @@ describe("a password reset for an email with both logins", () => {
 
     expect(await customerRows()).toEqual(before);
     expect([await staffIn(browser), await customerIn(browser)]).toEqual([email, email]);
-    expect(await asCustomer(testBrowser(), changed)).toEqual({ ok: false });
+    expect(await asCustomer(testBrowser(), changed)).toEqual({ ok: false, error: "wrong" });
     expect(await resetLinkWorks({ auth: customers }, customerToken)).toBe(true);
   });
 });

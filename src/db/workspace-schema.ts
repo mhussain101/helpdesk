@@ -300,6 +300,15 @@ export const customerSignUpBrowser = pgTable(
   (t) => [index("customer_sign_up_browser_sign_up_id_idx").on(t.signUpId)],
 );
 
+// Limit per IP address on customers' sign-in (#484, ADR 0007): failed sign-ins here from one IP address in its current 15-minute window,
+// which starts at its first. Kept by features/customer-logins/ip-limit; the next failed sign-in here after a
+// row's window has passed deletes it.
+export const customerSignInFailureByIp = pgTable("customer_sign_in_failure_by_ip", {
+  ip: text("ip").primaryKey(),
+  failures: integer("failures").notNull(),
+  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
+});
+
 // The business's own addresses that forward to the built-in one (#203, "Support address" in CONTEXT.md). Kept by
 // features/settings/support-addresses, as is forwarding_test.
 export const supportAddress = pgTable("support_address", {
