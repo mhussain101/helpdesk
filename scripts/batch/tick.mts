@@ -274,6 +274,7 @@ async function lookAt(context: Look, batch: Pull, found: Pull, previews: Map<str
     draft: pull.draft,
     // What mends a batch is no ticket, so its description isn't checked.
     decisions: mends(pull) ? "passed" : await github.decisionsCheck(pull.sha),
+    ticket: mends(pull) ? "passed" : await github.ticketCheck(pull.sha),
     openComments: await github.openComments(pull.number),
     conflicts: pull.conflicts ?? false,
   });

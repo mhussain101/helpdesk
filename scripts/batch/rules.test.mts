@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { batchBody, behind, casesIn, closesBecause, failuresIn, firstBody, pointsToLookAt, mayMerge, type Gate, type Merged, newDecisions, nextBatch, PREVIEW, readRepeated, readVerdict, ticketsOf, whatToLookAt, wrongDecisions } from "./rules.mts";
+import { batchBody, behind, casesIn, closesBecause, failuresIn, firstBody, pointsToLookAt, mayMerge, type Gate, type Merged, newDecisions, nextBatch, PREVIEW, readRepeated, readVerdict, ticketsOf, whatToLookAt, wrongCases, wrongDecisions, wrongTicket } from "./rules.mts";
 
-const ready: Gate = { risk: "low", draft: false, ci: "passed", decisions: "passed", review: "passed", openComments: false, conflicts: false, missedBatch: false, revert: false };
+const ready: Gate = { risk: "low", draft: false, ci: "passed", decisions: "passed", ticket: "passed", review: "passed", openComments: false, conflicts: false, missedBatch: false, revert: false };
 
 describe("mayMerge", () => {
   it("merges a low-risk PR once CI and the review pass", () => {
@@ -19,6 +19,9 @@ describe("mayMerge", () => {
     ["its description doesn't match its decisions", { decisions: "failed" }],
     ["its decisions are being checked", { decisions: "running" }],
     ["its decisions were never checked", { decisions: "none" }],
+    ["its description names another ticket or other test cases", { ticket: "failed" }],
+    ["its ticket and test cases are being checked", { ticket: "running" }],
+    ["its ticket and test cases were never checked", { ticket: "none" }],
     ["the review said nothing", { review: "none" }],
     ["the review found something", { review: "failed" }],
     ["a person's comment is open", { openComments: true }],
@@ -250,6 +253,76 @@ describe("a ticket PR's \"Decisions logged\"", () => {
     expect(wrong("## Decisions logged\n\n- 177: A", now)).toContain("names 177");
     // Not changed but added: the row that had the number first is still there.
     expect(wrong("## Decisions logged\n\nNone.", `${log(177, 178, 179)}\n| 179 | 2 Jan 2027 | #2 | D | E | F |`)).toContain("doesn't name 179");
+  });
+});
+
+describe("the ticket that a PR's description names", () => {
+  const wrong = (body: string, title = "A customer marks a request as solved (#525)") => wrongTicket({ title, body });
+
+  it("is wrong when it is another ticket than the title's, as in #584 and #589, and right once corrected", () => {
+    const says = wrong("Issue: #562\n\n**What you can now do:** see what an issue lacks.");
+    expect(says).toContain("names #562");
+    expect(says).toContain("#525");
+    expect(wrong("Issue: #525 · Spec: #500\n\n## What a user can now do")).toBeNull();
+  });
+
+  it.each(["Closes #562. Part of #500.", "**Ticket:** #562", "None: no rule is touched. Spec: #500. Ticket: #562", "Issue: [#562](https://github.com/o/r/issues/562)", "Fixes: #562\r\n\r\nNothing to set up."])("is found in %j", (body) => {
+    expect(wrong(body)).toContain("names #562");
+  });
+
+  it.each([
+    "", "Since #593 (ticket #522), \"Contact us\" opens New request.", "The last of the five tickets of #459.", "Spec: #500. As in #562.", "<!-- Issue: #562 -->",
+    "Closes #525, closes #562", "Closes #525\n\n## Review\n\n- Ticket: #562 has the same fault.",
+  ])("isn't wrong in %j", (body) => {
+    expect(wrong(body)).toBeNull();
+  });
+
+  it("isn't checked for a PR without a ticket in its title", () => {
+    expect(wrong("Issue: #562", "Tidy the issues after each batch")).toBeNull();
+  });
+});
+
+describe("a ticket PR's \"Test cases\"", () => {
+  const script = (...cases: [id: string, steps?: string][]) =>
+    ({ file: "docs/test-scripts/522-portal.md", text: `# #522 The portal\n\n${cases.map(([id, steps = "Click it."]) => `## ${id} — A case\nType: Playwright\n\nSteps:\n1. ${steps}\n`).join("\n")}` });
+  const spec = (...tests: [tags: string, does?: string][]) =>
+    ({ file: "e2e/portal.spec.ts", text: `import { test } from "./helpers";\n\n${tests.map(([tags, does = "click"]) => `test("${tags}", { tag: ${tags} }, async ({ page }) => {\n  await page.${does}();\n});\n`).join("\n")}` });
+  const before = [script(["TC-521-01"], ["TC-1672"]), spec(['"@TC-521-01"'], ['["@TC-1672", "@TC-1671"]'])];
+  const body = (...ids: string[]) => `Closes #522\n\n## Test cases\n\n${ids.map((id) => testCase(id)).join("\n") || "No test cases: nothing on a screen changes."}`;
+
+  it("are wrong when they are another ticket's, as in #593, and right once corrected", () => {
+    const now = [script(["TC-521-01"], ["TC-1672"], ["TC-522-01"], ["TC-1379"]), spec(['"@TC-521-01"'], ['["@TC-1672", "@TC-1671"]'], ['["@TC-522-01", "@TC-1379"]'])];
+    const says = wrongCases(body("TC-521-01", "TC-1672"), now, before);
+    expect(says).toContain("doesn't name TC-522-01 and TC-1379");
+    expect(says).toContain("names TC-521-01 and TC-1672");
+    expect(says).toContain("npm run -s test-scripts:pr -- TC-522-01 TC-1379`");
+    expect(wrongCases(body("TC-522-01", "TC-1379"), now, before)).toBeNull();
+  });
+
+  it("are wrong when they are left out, but the PR adds one", () => {
+    expect(wrongCases(body(), [script(["TC-521-01"], ["TC-1672"], ["TC-522-02"])], [before[0]])).toContain("doesn't name TC-522-02");
+  });
+
+  it("are wrong when the PR changes no case", () => {
+    expect(wrongCases(body("TC-521-01"), [], [])).toContain("names TC-521-01");
+    expect(wrongCases(body(), [], [])).toBeNull();
+  });
+
+  it("may name a case whose script or browser test the PR changes, but needn't", () => {
+    const steps = [script(["TC-521-01"], ["TC-1672", "Press it."]), before[1]];
+    const test = [before[0], spec(['"@TC-521-01"'], ['["@TC-1672", "@TC-1671"]', "press"])];
+    for (const now of [steps, test]) {
+      expect(wrongCases(body("TC-1672"), now, before)).toBeNull();
+      expect(wrongCases(body(), now, before)).toBeNull();
+      expect(wrongCases(body("TC-521-01"), now, before)).toContain("names TC-521-01");
+    }
+    expect(wrongCases(body("TC-1671"), test, before)).toBeNull();
+  });
+
+  it("aren't added by moving to another file", () => {
+    const moved = [{ ...script(["TC-521-01"], ["TC-1672"]), file: "docs/test-scripts/area-16-portal.md" }, { ...before[1], file: "e2e/replies.spec.ts" }];
+    expect(wrongCases(body(), moved, before)).toBeNull();
+    expect(wrongCases(body("TC-521-01"), moved, before)).toContain("names TC-521-01");
   });
 });
 
