@@ -302,6 +302,13 @@
       "when": 1798897454824,
       "tag": "0042_massive_lester",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798898942079,
+      "tag": "0043_high_logan",
+      "breakpoints": true
     }
   ]
 }

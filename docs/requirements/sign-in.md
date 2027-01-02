@@ -143,6 +143,13 @@ from and what it replaced: `docs/requirements/archive/`.
 
 - **In the region database**, one count per IP address across that region's workspaces: failed sign-ins, the holding
   page's presses (the sign-up's region is known) and web form sends. [§1m]
+- **In the workspace's own database**, for each workspace by itself: "Forgot password?" presses on the staff page. At most
+  **5 presses an hour** from one IP address, then "That's too many tries for now. Try again in an hour." and nothing is
+  sent. The hour starts at the first counted press. Every press with a valid email counts, whether or not there is a
+  login and whether or not an email goes, so that the limit doesn't tell who has one; an email that isn't valid and a
+  refused press count nothing. The customer page has the same limit, counted apart (`later/portal.md`). At the subdomain
+  of an unfinished sign-up, which has no workspace database yet, the page answers as always and sends nothing. [owner, 2
+  Jan 2027, #555]
 - **In the main database**: "Forgot your subdomain?" presses, the only count with no region. The IP address is stored
   scrambled with a secret key, so it can't be read back, and the row is deleted within the hour. [§1m]
 

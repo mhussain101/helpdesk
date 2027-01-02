@@ -329,6 +329,20 @@ export const customerResendPressByIp = pgTable("customer_resend_press_by_ip", {
   windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
 });
 
+// Limits per IP address on "Forgot password?" (#555): presses here with a valid email from one IP address in its current hour, which starts
+// at its first. The customer page and the staff page count apart (ADR 0015), so each has its table. Kept by
+// features/customer-logins/ip-limit and features/auth/password-reset; the next press on that page after a row's hour has passed deletes it.
+export const customerResetPressByIp = pgTable("customer_reset_press_by_ip", {
+  ip: text("ip").primaryKey(),
+  presses: integer("presses").notNull(),
+  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
+});
+export const staffResetPressByIp = pgTable("staff_reset_press_by_ip", {
+  ip: text("ip").primaryKey(),
+  presses: integer("presses").notNull(),
+  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull(),
+});
+
 // The business's own addresses that forward to the built-in one (#203, "Support address" in CONTEXT.md). Kept by
 // features/settings/support-addresses, as is forwarding_test.
 export const supportAddress = pgTable("support_address", {

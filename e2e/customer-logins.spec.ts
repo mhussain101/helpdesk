@@ -348,6 +348,50 @@ test("a customer who forgot their password chooses a new one and is signed in", 
   await expect(menuOf(laptop, "Tom Baker")).toBeVisible();
 });
 
+test("a sixth press of Forgot password in an hour from one IP address is refused, on the customer page and on the staff page apart", { tag: "@TC-555-01" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
+  // Twelve presses, one after another.
+  test.setTimeout(90_000);
+  const { subdomain } = await startHelpdesk(page, { owner: "forgot-ip-limit", width: 1440 });
+  // This browser has an IP address of its own, so no other test is shut out. Nobody at this helpdesk has these emails.
+  const visitor = await otherBrowser(browser, phone);
+  const main = visitor.getByRole("main");
+  const typeAndSend = async (email: string) => {
+    await main.getByLabel("Email").fill(email);
+    await main.getByRole("button", { name: "Send link" }).click();
+  };
+  const expectTooMany = async (email: string) => {
+    const tooMany = visitor.getByRole("alert").filter({ hasText: "too many tries" });
+    await expect(tooMany).toHaveText("That's too many tries for now. Try again in an hour.");
+    await expect(tooMany).toHaveCSS("color", colours.red);
+    await expectAboveEmail(visitor, tooMany);
+    await expect(main.getByLabel("Email")).toHaveValue(email);
+    await expect(main.getByText(/we've sent a link/)).toHaveCount(0);
+    await expectFits(visitor);
+  };
+
+  for (let i = 1; i <= 5; i++) {
+    await visitor.goto(`${site(subdomain)}/portal/forgot-password`);
+    await askForResetLink(visitor, `nobody-${i}@example.com`);
+  }
+  await typeAndSend("nobody-6@example.com");
+  await expectTooMany("nobody-6@example.com");
+
+  // The staff page has a count of its own.
+  for (let i = 1; i <= 5; i++) {
+    await visitor.goto(`${site(subdomain)}/forgot-password`);
+    await typeAndSend(`nobody-${i}@example.com`);
+    await expect(main.getByText("If an account exists for that email, we've sent a link.")).toBeVisible();
+  }
+  await visitor.goto(`${site(subdomain)}/forgot-password`);
+  await typeAndSend("nobody-6@example.com");
+  await expectTooMany("nobody-6@example.com");
+
+  // Another address isn't refused.
+  const other = await otherBrowser(browser, phone);
+  await other.goto(`${site(subdomain)}/portal/forgot-password`);
+  await askForResetLink(other, "nobody@example.com");
+});
+
 test("a link to choose a new password that no longer works offers a new one", { tag: "@TC-483-02" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(60_000);
   const { subdomain } = await startHelpdesk(page, { owner: "customer-dead-link", width: 1440 });

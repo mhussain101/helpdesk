@@ -157,6 +157,11 @@ from and what it replaced: `docs/requirements/archive/`.
 - **"Send the email again" per IP address**: the staff page's limit (`sign-in.md`, "Verifying the email, and the holding
   page"), 5 presses an hour that would send an email, counted for each workspace by itself, then "That's too many tries
   for now. Try again in an hour." [owner, 1 Jan 2027, #458]
+- **Forgot password per IP address**: at most 5 presses an hour, counted for each workspace by itself, in its own
+  database, then "That's too many tries for now. Try again in an hour." and nothing is sent. Unlike "Send the email
+  again", every press with a valid email counts, whether or not there is a login and whether or not an email goes. The
+  staff page has the same limit and counts apart: presses on one never shut the other (`sign-in.md`, "Limits per IP
+  address"). [owner, 2 Jan 2027, #555]
 - **A suspended customer is never emailed about their login** either: the 3b rule has no exception
   (`web-form-and-held.md`, "Suspending"). The pages look the same to them and nothing is sent. One who has a login still
   signs in with the password they have. [owner, 1 Jan 2027, #458] Nor is the sample customer, whose address gets no mail
@@ -239,7 +244,8 @@ of the wording before it, and that thing is the owner's only if the row says so.
   sign up: the page "This link no longer works", "Sign up again to get a new link." and the button "Sign up".
 - **Forgot password**: "Enter your email and we'll send you a link to choose a new password."; "Email"; the button "Send
   link"; "Back to sign in". Afterwards, whoever the email belongs to: "If a login exists for that email, we've sent a
-  link. The link works for 60 minutes."
+  link. The link works for 60 minutes." Past 5 presses an hour from one IP address: "That's too many tries for now. Try
+  again in an hour." [owner, 2 Jan 2027, #555]
 - **Choose a new password**: "New password" with the rule; the button "Set new password". A link that no longer works:
   "This link has expired, has already been used, or a newer one was sent. Links work once, for 60 minutes." and the
   button "Send a new link".
