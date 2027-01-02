@@ -293,16 +293,19 @@ export function wrongDecisions(body: string, now: string, before: string): strin
   return `The PR's description is wrong: ${wrong.join("; and ")}. Write a line for each row the PR adds, its number first and then a colon: "- 467.1: what was chosen". Numbers after the colon aren't read. With no rows, write "None". To check it again, edit the description.`;
 }
 
+/** "Issue: #12" anywhere, or "For #12", "Issue #12" and the like at the start of a line; with a link in place of the number too. */
+const TICKET_NAMED = /(?:\b(?:issue|ticket)[*_]*:[*_]*|^[*_]*(?:for|implements|issue|ticket)) *(?:\[?#|https:\/\/github\.com\/\S+?\/issues\/)(\d+)/gim;
+
 /**
- * What is wrong with the ticket that a PR's description names, or null: one written for another ticket names that one in "Issue: #12",
- * "Ticket: #12" or "closes #12", and not the one its title ends with. Naming none, or others too, is fine.
+ * What is wrong with the ticket that a PR's description names, or null: one written for another ticket names that one (TICKET_NAMED, or
+ * "closes #12"), and nowhere the one its title ends with. Naming none is fine.
  */
 export function wrongTicket({ title, body }: { title: string; body: string }): string | null {
   const [own] = ticketInTitle(title);
   const text = shownIn(body);
-  const named = [...new Set([...[...text.matchAll(/\b(?:issue|ticket)[*_]*:[*_]* *\[?#(\d+)/gi)].map((m) => Number(m[1])), ...ticketsClosedBy(text)])];
-  if (own === undefined || named.length === 0 || named.includes(own)) return null;
-  return `The PR's description names ${list(named.map((n) => `#${n}`))}, but its title ends with #${own}. Was it written for another ticket? To check it again, edit the description or the title.`;
+  const named = [...new Set([...[...text.matchAll(TICKET_NAMED)].map((m) => Number(m[1])), ...ticketsClosedBy(text)])];
+  if (own === undefined || named.length === 0 || new RegExp(`(?:#|/issues/)${own}\\b`).test(text)) return null;
+  return `The PR's description names ${list(named.map((n) => `#${n}`))}, and nowhere #${own}, which its title ends with. Was it written for another ticket? To check it again, edit the description or the title.`;
 }
 
 /** A file of test scripts (docs/test-scripts/), or of browser tests (e2e/). */
@@ -316,20 +319,21 @@ export const isCaseFile = (path: string) => /^docs\/test-scripts\/(?!README\.md$
 function caseTexts(files: CaseFile[]): { id: string; text: string; scripted: boolean }[] {
   return files.flatMap(({ file, text }) => {
     const scripted = file.endsWith(".md");
-    return text.split(scripted ? /^(?=## )/m : /^(?=[ \t]*test(?:\.\w+)*\()/m).flatMap((part) =>
+    return text.split(scripted ? /^(?=## )/m : /^(?=[ \t]*test(?:\.(?:only|skip|fixme|fail))?\(\s*["'`])/m).flatMap((part) =>
       [...part.matchAll(scripted ? /^## (TC-\d+(?:-\d+)?) /g : /"@(TC-\d+(?:-\d+)?)"/g)].map(([, id]) => ({ id, text: part.trim(), scripted })));
   });
 }
 
 /**
  * What is wrong with the test cases in a ticket PR's description, or null: it names every case that the PR adds to the test
- * scripts, and no other. It may name a case whose script or browser test the PR changes. `now` and `before`: the files that the PR
- * changes, with it and without it.
+ * scripts, and no other. It may name a case whose script or browser test the PR changes, and those of an area whose file the PR
+ * adds: pasted, a whole area hardly fits in a description. `now` and `before`: the files that the PR changes, with it and without it.
  */
 export function wrongCases(body: string, now: CaseFile[], before: CaseFile[]): string | null {
   const [texts, old] = [caseTexts(now), caseTexts(before)];
   const touched = new Set(texts.filter(({ id, text }) => !old.some((c) => c.id === id && c.text === text)).map(({ id }) => id));
-  const added = [...new Set(texts.filter(({ id, scripted }) => scripted && !old.some((c) => c.scripted && c.id === id)).map(({ id }) => id))];
+  const newArea = ({ file }: CaseFile) => /\/area-[^/]+\.md$/.test(file) && !before.some((old) => old.file === file);
+  const added = [...new Set(caseTexts(now.filter((file) => !newArea(file))).filter(({ id, scripted }) => scripted && !old.some((c) => c.scripted && c.id === id)).map(({ id }) => id))];
   const named = [...new Set(casesIn(body).map(({ id }) => id))];
   const missing = added.filter((id) => !named.includes(id));
   const others = named.filter((id) => !touched.has(id));

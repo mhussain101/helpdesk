@@ -266,13 +266,13 @@ describe("the ticket that a PR's description names", () => {
     expect(wrong("Issue: #525 · Spec: #500\n\n## What a user can now do")).toBeNull();
   });
 
-  it.each(["Closes #562. Part of #500.", "**Ticket:** #562", "None: no rule is touched. Spec: #500. Ticket: #562", "Issue: [#562](https://github.com/o/r/issues/562)", "Fixes: #562\r\n\r\nNothing to set up."])("is found in %j", (body) => {
+  it.each(["Closes #562. Part of #500.", "**Ticket:** #562", "None: no rule is touched. Spec: #500. Ticket: #562", "Issue: [#562](https://github.com/o/r/issues/562)", "Fixes: #562\r\n\r\nNothing to set up.", "For #562. Part of #500.", "**Issue #562**", "Intro\n\nImplements #562", "Issue: https://github.com/o/r/issues/562"])("is found in %j", (body) => {
     expect(wrong(body)).toContain("names #562");
   });
 
   it.each([
     "", "Since #593 (ticket #522), \"Contact us\" opens New request.", "The last of the five tickets of #459.", "Spec: #500. As in #562.", "<!-- Issue: #562 -->",
-    "Closes #525, closes #562", "Closes #525\n\n## Review\n\n- Ticket: #562 has the same fault.",
+    "Closes #525, closes #562", "For #525. Blocked by ticket: #562", "https://github.com/o/r/issues/525\n\nTicket: #562 is next", "Part of #500.", "Closes #525\n\n## Review\n\n- Ticket: #562 has the same fault.",
   ])("isn't wrong in %j", (body) => {
     expect(wrong(body)).toBeNull();
   });
@@ -317,6 +317,19 @@ describe("a ticket PR's \"Test cases\"", () => {
       expect(wrongCases(body("TC-521-01"), now, before)).toContain("names TC-521-01");
     }
     expect(wrongCases(body("TC-1671"), test, before)).toBeNull();
+  });
+
+  it("may name a browser test that the PR changes after a step, a longer time limit or a skip of its own", () => {
+    const long = (last: string) => [{ file: "e2e/portal.spec.ts", text: `test.describe("The portal", () => {\n  test(\n    "A case",\n    { tag: "@TC-521-01" },\n    async ({ page }) => {\n      test.setTimeout(60_000);\n      test.skip(isPhone, "a wide window only");\n      await test.step("first", async () => {});\n      await page.${last}();\n    },\n  );\n\n  test.fixme("Another", { tag: "@TC-1672" }, async () => {});\n});\n` }];
+    expect(wrongCases(body("TC-521-01"), long("press"), long("click"))).toBeNull();
+    expect(wrongCases(body("TC-1672"), long("press"), long("click"))).toContain("names TC-1672");
+  });
+
+  it("needn't list the cases of a whole area that the PR adds, which are too long for a description", () => {
+    const area = { ...script(["TC-1801"], ["TC-1802"]), file: "docs/test-scripts/area-18-roles.md" };
+    expect(wrongCases(body(), [area], [])).toBeNull();
+    expect(wrongCases(body("TC-1801"), [area], [])).toBeNull();
+    expect(wrongCases(body(), [{ ...script(["TC-1801"], ["TC-1802"], ["TC-1803"]), file: area.file }], [area])).toContain("doesn't name TC-1803");
   });
 
   it("aren't added by moving to another file", () => {
