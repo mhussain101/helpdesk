@@ -17,7 +17,7 @@ order of the reasons; the 20th and 21st email in an hour, and the next one after
 - REQ-1605 (TC-1621, TC-1622): As an owner, I want held messages to stay private so that nobody outside my helpdesk reads them.
 - REQ-1606 (TC-1623, TC-1624, TC-1625, TC-1626, TC-1627): As an owner, I want to suspend a customer so that they can't bother us any more.
 - REQ-1607 (TC-1628, TC-1629): As an owner, I want to know that a suspended customer isn't emailed so that I don't wait for an answer.
-- REQ-1608 (TC-1630, TC-1631, TC-1632, TC-1633, TC-1634, TC-1672): As an owner, I want what a suspended customer sends to be held, without telling them, so that they don't try another way.
+- REQ-1608 (TC-1630, TC-1631, TC-1632, TC-1633, TC-1634, TC-1672, TC-1673): As an owner, I want what a suspended customer sends to be held, without telling them, so that they don't try another way.
 - REQ-1609 (TC-1635, TC-1636, TC-1637, TC-1638, TC-1639): As an owner, I want to lift a suspension so that a mistake costs the customer nothing.
 - REQ-1610 (TC-1640, TC-1641, TC-1642, TC-1643, TC-1644, TC-1645, TC-1646, TC-1647): As an owner, I want to mark a ticket as spam so that the ticket goes and its sender stops.
 - REQ-1611 (TC-1648, TC-1649, TC-1650, TC-1651, TC-1652, TC-1653, TC-1654, TC-1655, TC-1656, TC-1657): As an owner, I want to do all this on any device, and with the keyboard, so that I can keep the inbox clean wherever I am.
@@ -1094,3 +1094,22 @@ Step 2, stays the same: the ticket is "Solved", and the reply isn't on it.
 Step 3, on screen: the row says "From a suspended customer" and "Deleted for good in 14 days". The open message says "Is anyone there?", and nothing under it about how it came.
 Step 4, on screen: the ticket "Cracked kettle lid", with "Is anyone there?" at the time Tom sent it, and "Tom Baker replied, so status changed from Solved to Open". Status says "Open".
 Step 5, on screen: "Is anyone there?" is the last message, headed "You", and the request is "Open".
+
+## TC-1673 — A suspended customer's new request in the portal is held, and "Make a ticket" makes it a ticket
+Type: Playwright
+Playwright: a customer who is signed in sends a new request, and it waits in Held once they are suspended
+
+Preconditions: Signed in to qa-held in Window 1. In Window 2, Tom is signed in at https://qa-held.chatnow.help/portal. In Window 1, Tom is suspended
+
+Steps:
+1. In Window 2, click "New request", type Two cups missing as Subject and The box had four. as Message, tick the bot check's box and click "Send request"
+2. In Window 1, choose "Held" as Status, and click "Two cups missing"
+3. Click "Make a ticket"
+4. Look in Tom's inbox
+5. In Window 2, reload the page
+
+Expected: Step 1, on screen: "My requests", with "Request sent." and no reference. The request isn't in the list. Nothing says that it is held.
+Step 2, on screen: the row says "From a suspended customer" and "Deleted for good in 14 days". The open message says "The box had four.", and nothing under it about how it came.
+Step 3, on screen: the ticket "Two cups missing", "New" and "Unassigned", with "Tom Baker created the ticket" and "Priya Shah made the ticket from a held message".
+Step 4: no email about "Two cups missing".
+Step 5, on screen: "Two cups missing" is first in the list, as "Open".

@@ -25,7 +25,7 @@ export function RequestFilters({ view }: { view: RequestsView }) {
   };
 
   return (
-    <div className="mt-6 flex w-full max-w-115 flex-col gap-3 md:mt-7">
+    <div className="mt-5 flex w-full max-w-115 flex-col gap-3">
       <SearchBox by="customer" value={view.q} onSearch={(q, how) => ask({ q }, how)} />
       <ListMenu
         label="Status"

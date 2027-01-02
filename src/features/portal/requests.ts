@@ -1,6 +1,6 @@
 // A customer's requests, as the portal shows them to that customer (#518, docs/requirements/later/portal.md). Every function takes who is
 // signed in (requireCustomer, ./require-customer.ts) and answers only about requests that are theirs. What isn't theirs, was deleted or never was
-// gets one answer, so nothing tells which. Each function exported here has its row in "the wall" in requests.test.ts.
+// gets one answer, so nothing tells which. Each function exported here has its row in "the wall" in requests.test.ts, or is named there as about none.
 //
 // What a customer reads is chosen here, column by column, and never taken from the staff's read of a ticket (getTicket): something
 // that staff get later doesn't show to customers unless it is added here too.
@@ -17,7 +17,8 @@ import { searchWords } from "@/features/search/search-text";
 import type { TicketStatus } from "@/features/tickets/labels";
 import { place, type Placed } from "@/features/tickets/place";
 import { openForChange, solvedByItsCustomer, statusMovedAt } from "@/features/tickets/ticket-change";
-import { emailOf, messageInput } from "@/features/tickets/tickets";
+import { emailOf, messageInput, subjectInput } from "@/features/tickets/tickets";
+import { NOT_CHECKED, NOT_TICKED, type BotCheck } from "@/features/web-form/bot-check";
 import { settingsOf } from "@/features/workspaces/workspaces";
 import { REQUEST_STATUS, type RequestStatus } from "./request-status";
 import { AT_A_TIME, type RequestsView } from "./requests-view";
@@ -173,6 +174,20 @@ async function lockTheirs(tx: Pick<WorkspaceDb, "select">, reader: PortalCustome
   return theirs;
 }
 
+/** A message's text as it was typed: a form sends each line break as two characters. */
+const typed = (text: string) => text.replace(/\r\n?/g, "\n").trim();
+
+/** Who is writing, locked until the transaction ends, before any ticket, as markAsSpam locks them: what is sent as they are suspended is placed already, or held. */
+async function lockSender(tx: Pick<WorkspaceDb, "select">, reader: PortalCustomer) {
+  const [sender] = await tx.select().from(customer).where(eq(customer.id, reader.customer.id)).for("no key update");
+  return sender;
+}
+
+/** Holds what a suspended customer sends (#186). */
+async function hold(tx: Pick<WorkspaceDb, "insert">, sender: typeof customer.$inferSelect, held: { subject: string; body: string } & ({ answersTicketId: string } | { portalRequest: true }), now: Date) {
+  await tx.insert(heldMessage).values({ senderName: sender.name ?? "", senderEmail: emailOf(sender.email), receivedAt: now, ...held, ...heldAsSuspended(sender.id, now) });
+}
+
 const replyInput = messageInput("Enter a reply");
 
 /**
@@ -180,24 +195,63 @@ const replyInput = messageInput("Enter a reply");
  * the ticket stays as it was.
  */
 export async function replyToRequest(reader: PortalCustomer, files: FileDeps, reference: string, text: string, now = new Date()): Promise<ReplyResult> {
-  // A form sends each line break as two characters.
-  const reply = replyInput.safeParse(text.replace(/\r\n?/g, "\n").trim());
+  const reply = replyInput.safeParse(typed(text));
   if (!reply.success) return { ok: false, error: reply.error.issues[0].message };
   const number = numberOf(reference);
   if (number === null) return { ok: false, error: null };
   return reader.db.transaction(async (tx) => {
-    // The customer, then the ticket, as markAsSpam locks them: a reply sent as they are suspended is on the ticket already, or held.
-    const [sender] = await tx.select().from(customer).where(eq(customer.id, reader.customer.id)).for("no key update");
+    const sender = await lockSender(tx, reader);
     const answered = await lockTheirs(tx, reader, number);
     if (!sender || !answered) return { ok: false as const, error: null };
     const { id: answersTicketId, subject } = answered;
     if (sender.suspendedAt) {
-      await tx
-        .insert(heldMessage)
-        .values({ senderName: sender.name ?? "", senderEmail: emailOf(sender.email), subject, body: reply.data, answersTicketId, receivedAt: now, ...heldAsSuspended(sender.id, now) });
+      await hold(tx, sender, { subject, body: reply.data, answersTicketId }, now);
       return { ok: true as const, placed: null };
     }
     const placed = await place(tx, files, { by: "portal", customerId: sender.id, answers: number, subject, body: reply.data }, { now, provesAddress: false });
+    return { ok: true as const, placed };
+  });
+}
+
+export type NewRequestInput = { subject: string; message: string };
+export type NewRequestErrors = Partial<Record<keyof NewRequestInput | "botCheck", string>>;
+/** placed: as a reply's. problem: a refusal that isn't about one field. */
+export type NewRequestResult = { ok: true; placed: Placed | null } | { ok: false; fieldErrors: NewRequestErrors } | { ok: false; problem: string };
+
+const newMessageInput = messageInput("Enter a message");
+
+/**
+ * Their new request (#522): a New ticket that nobody has yet, with no email to confirm, as their login has proved their address. Every bad field
+ * gets its message, and then, or without a passed bot check, nothing is saved. A suspended customer's is held instead (#186).
+ * botCheck: the web form's; raw.botCheck is the token of its box. ip: the customer's, or null if unknown.
+ */
+export async function sendNewRequest(
+  reader: PortalCustomer,
+  { files, botCheck, ip }: { files: FileDeps; botCheck: BotCheck; ip: string | null },
+  raw: NewRequestInput & { botCheck: string },
+  now = new Date(),
+): Promise<NewRequestResult> {
+  const subject = subjectInput.safeParse(raw.subject.trim());
+  const body = newMessageInput.safeParse(typed(raw.message));
+  if (!subject.success || !body.success || !raw.botCheck) {
+    const fieldErrors: NewRequestErrors = {};
+    if (!subject.success) fieldErrors.subject = subject.error.issues[0].message;
+    if (!body.success) fieldErrors.message = body.error.issues[0].message;
+    if (!raw.botCheck) fieldErrors.botCheck = NOT_TICKED;
+    return { ok: false, fieldErrors };
+  }
+  const checked = await botCheck(raw.botCheck, ip);
+  if (checked === "refused") return { ok: false, fieldErrors: { botCheck: NOT_TICKED } };
+  if (checked === "unreachable") return { ok: false, problem: NOT_CHECKED };
+
+  const request = { subject: subject.data, body: body.data };
+  return reader.db.transaction(async (tx) => {
+    const sender = await lockSender(tx, reader);
+    if (sender.suspendedAt) {
+      await hold(tx, sender, { ...request, portalRequest: true }, now);
+      return { ok: true as const, placed: null };
+    }
+    const placed = await place(tx, files, { by: "portal", customerId: sender.id, answers: null, ...request }, { now, provesAddress: false });
     return { ok: true as const, placed };
   });
 }

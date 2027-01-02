@@ -8,10 +8,12 @@ import { ButtonLink, Card } from "@/components/ui";
 import { requireCustomer } from "@/features/portal/require-customer";
 import { openRequest, type RequestMessage } from "@/features/portal/requests";
 import { ticketTime } from "@/features/tickets/tickets";
+import { RequestSent } from "../request-sent";
 import { MarkAsSolved, SolvedLine } from "./mark-as-solved";
 import { ReplyForm } from "./reply-form";
 
 type Params = Promise<{ reference: string }>;
+type Search = Promise<{ sent?: string | string[] }>;
 
 const NOT_FOUND = "We can't find that request";
 
@@ -27,16 +29,16 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 }
 
 // One of the signed-in customer's requests, at its reference (#518, docs/DESIGN.md "The portal"). One that isn't theirs, was deleted or never was
-// gets the same page, whichever it is.
-export default function RequestPage({ params }: { params: Params }) {
+// gets the same page, whichever it is. sent=1: they have just sent it from New request (#522).
+export default function RequestPage({ params, searchParams }: { params: Params; searchParams: Search }) {
   return (
     <Suspense fallback={null}>
-      <Request params={params} />
+      <Request params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Request({ params }: { params: Params }) {
+async function Request({ params, searchParams }: { params: Params; searchParams: Search }) {
   const { workspace, timezone, request } = await requestHere((await params).reference);
   if (!request) return <NotFound business={workspace.name} />;
   const { number, subject, status, solvedByYou, copiedIn, messages } = request;
@@ -47,6 +49,7 @@ async function Request({ params }: { params: Params }) {
         <RequestStatusBadge status={status} />
       </p>
       {copiedIn.length > 0 && <p className="mt-3 max-w-115 text-center text-sm text-ink [overflow-wrap:anywhere]">Copied in: {copiedIn.join(", ")}</p>}
+      {(await searchParams).sent === "1" && <RequestSent reference={number} />}
       {status === "solved" && <SolvedLine byYou={solvedByYou} />}
       <ol aria-label="Messages" className="mt-6 flex w-full max-w-115 flex-col gap-3">
         {messages.map((message) => (

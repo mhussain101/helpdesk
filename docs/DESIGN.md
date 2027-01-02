@@ -933,7 +933,8 @@ customer page as in 3a, drawn at 390 px first.
   in view (#525).
 - **New request**: the back link, the title, then one card: "From" as a value that can't be edited (a label over
   plain text), CC (optional), Subject, Message (5 rows), Files as on the web form, Cloudflare's box above the
-  button, as the web form has (#500), and **Send request**.
+  button, as the web form has (#500), and **Send request**. Afterwards "Request sent. Your reference is **#105**." is a `success` message box
+  between the status and the messages; a suspended customer's "Request sent." is one under the title of My requests (#522).
 - **Profile**: the back link, the title, then two cards, each with its name as an `h2` in 20 px: "Your details"
   (Name, Email as a value that can't be edited with its help, the phone field, Timezone, **Save**) and "Password"
   (Current password, New password with the rule list, **Change password** as an outline button). Under them,

@@ -1,5 +1,5 @@
 # Area 13: Web form
-Release: R3 · Requirements: REQ-1301 to REQ-1309
+Release: R3a to R3c · Requirements: REQ-1301 to REQ-1309
 
 The form on the business's own page, /contact, where a customer asks for help; the email that confirms it; the ticket it makes; and "One more thing", which
 asks for a phone number. Files on the form are in `199-files-on-the-web-form.md`, and the business's own page is in area 12.
@@ -13,7 +13,7 @@ address, to the moment (TC-1350's browser test sends again from another address 
 - REQ-1302 (TC-1305, TC-1306, TC-1307, TC-1308, TC-1309, TC-1310, TC-1311, TC-1312, TC-1313, TC-1314, TC-1315, TC-1316, TC-1317, TC-1318, TC-1319, TC-1320): As a customer, I want to be told exactly what is wrong so that I can put it right.
 - REQ-1303 (TC-1321, TC-1322, TC-1323, TC-1324): As a customer, I want the form to keep what I typed so that I never have to start again.
 - REQ-1304 (TC-1325, TC-1326, TC-1327, TC-1328, TC-1329, TC-1330, TC-1331): As a customer, I want to know that my request is on its way, and what is left to do, so that I don't send it twice.
-- REQ-1305 (TC-1332, TC-1333, TC-1334, TC-1335, TC-1336, TC-1337, TC-1338, TC-1339, TC-1340, TC-1341): As a customer, I want to confirm my request with one click so that the business can answer me.
+- REQ-1305 (TC-1332, TC-1333, TC-1334, TC-1335, TC-1336, TC-1337, TC-1338, TC-1339, TC-1340, TC-1341, TC-1379): As a customer, I want to confirm my request with one click so that the business can answer me.
 - REQ-1306 (TC-1342, TC-1343, TC-1344, TC-1345, TC-1346): As an owner, I want each request to arrive as a ticket so that I can answer it like any other.
 - REQ-1307 (TC-1347, TC-1348, TC-1349, TC-1350, TC-1351, TC-1352, TC-1353, TC-1354): As an owner, I want bots and floods to be stopped so that my inbox and my customers aren't bothered.
 - REQ-1308 (TC-1355, TC-1356, TC-1357, TC-1358, TC-1359, TC-1360, TC-1361, TC-1362, TC-1363, TC-1364, TC-1365, TC-1366, TC-1367): As a customer, I want to leave a phone number if I like so that the business can still reach me if an email doesn't arrive.
@@ -1101,3 +1101,17 @@ Steps:
 
 Expected: Step 1: VoiceOver says "Enter a valid phone number".
 Step 2: VoiceOver says "Thanks, we've saved your number."
+
+## TC-1379 — A customer who is signed in gets "New request" and not the web form
+Type: Playwright
+Playwright: a customer who is signed in sends a new request, and it waits in Held once they are suspended
+
+Preconditions: In Window 2, Tom is signed in at https://qa-form.chatnow.help/portal. Window 3 is a private window where nobody is signed in
+
+Steps:
+1. In Window 2, click "QA Form" at the top left, then "Contact us"
+2. In Window 2, open https://qa-form.chatnow.help/contact
+3. In Window 3, open https://qa-form.chatnow.help/contact
+
+Expected: Steps 1 and 2, on screen: the large title "New request", with Tom's name and email under "From", and no field for either.
+Step 3, on screen: the large title "Contact QA Form", and the form with "First name", "Surname" and "Email".

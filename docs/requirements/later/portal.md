@@ -110,6 +110,7 @@ from and what it replaced: `docs/requirements/archive/`.
   the request it answered in the Held list, and once let through it shows the time it was sent, as a held email does. One
   whose request was deleted or moved to another customer meanwhile becomes a ticket of its own with that subject, whose
   history says which ticket it answered, and no receipt goes, as for a held email. [#521, decisions 521.1, 521.2, 521.3]
+  A held new request shows the time it was sent too, on its ticket and its message. [#522, decision 522.1]
 - **A suspended customer's held new request** has a page like any request's, at an address of its own, with "Request
   sent."; once it is let through, that address opens the request it became. A reply on it is held with it: let through
   after its request, it joins that request's ticket; let through first, it becomes a ticket with that request's subject.
@@ -282,7 +283,9 @@ of the wording before it, and that thing is the owner's only if the row says so.
   to 10 files, 50 MB each. Photos, videos, PDFs and documents."; the bot check, with "Tick the box to show you're not a
   robot" (#500); the button "Send request". Afterwards the new request's
   page opens with "Request sent. Your reference is **#105**."; a suspended customer's, which is held and has no
-  reference, with "Request sent."
+  reference, with "Request sent." While it is sent the button says "Sending request", and when the bot check can't be
+  reached the card says what the web form's does (`web-form-and-held.md`, "Wording: the web form"). [#522] "Request sent"
+  is there again after a reload, and gone once they come to the page another way. [#522, decision 522.2]
 - **Errors on a reply and a new request**: "Enter a reply", "Enter a subject", "Use 250 characters or fewer", "Enter a
   message", "Keep it under 20,000 characters", "unboxing.mov wasn't attached: it's over 50 MB.", "order.zip wasn't
   attached: that type of file isn't allowed.", "You can attach at most 10 files to one message.", "lid-photo.jpg
