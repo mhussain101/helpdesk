@@ -3,12 +3,11 @@
 // When a lock ends, the count starts again at 0. A successful sign-in restarts the count; a reset ends the lock.
 // The auth factory calls these before and after every email-and-password sign-in, so Better Auth's own
 // /api/auth/sign-in/email can't skip them.
+import { randomUUID } from "node:crypto";
 import { and, eq, gt, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { user } from "@/db/workspace-schema";
-import type { RegionDbs } from "@/db/client";
 import type { WorkspaceDb } from "@/db/workspaces";
-import { countStaffEmail } from "@/features/email-counts/staff-emails";
-import type { Mailer } from "@/lib/mailer";
+import type { ChatNowMail } from "@/features/chatnow-email/chatnow-email";
 
 export const WRONG_PASSWORDS_TO_LOCK = 5;
 export const LOCK_MINUTES = 15;
@@ -30,16 +29,22 @@ export async function isLocked(db: WorkspaceDb, email: string): Promise<boolean>
 }
 
 /**
- * Counts one wrong password. Returns true if it locked the account, and then sends the lock email.
- * regionDbs, workspace: for counting that email (#287); it goes from the workspace's data region. The count and the lock are one atomic update, so two attempts at once can't both lock or both slip past.
+ * Counts one wrong password. Returns true if it locked the account, once the lock email has gone or has failed: the lock
+ * stands either way (#463). workspace: whose email it is. The count and the lock are one atomic update, so two attempts at
+ * once can't both lock or both slip past.
  */
 export async function countWrongPassword(
-  deps: { db: WorkspaceDb; regionDbs: RegionDbs; workspace: { id: string; region: string }; mailer: Mailer; resetPageLink: string },
+  { db, workspace, chatNow, resetPageLink }: {
+    db: WorkspaceDb;
+    workspace: { id: string; region: string };
+    chatNow: ChatNowMail;
+    resetPageLink: string;
+  },
   email: string,
 ): Promise<boolean> {
   const now = new Date();
   const lockedUntil = new Date(now.getTime() + LOCK_MINUTES * 60 * 1000);
-  const [row] = await deps.db
+  const [row] = await db
     .update(user)
     .set({
       failedSignIns: sql`${user.failedSignIns} + 1`,
@@ -49,14 +54,17 @@ export async function countWrongPassword(
     .where(and(eq(user.email, email), or(isNull(user.lockedUntil), lte(user.lockedUntil, now))))
     .returning({ lockedUntil: user.lockedUntil });
   if (!row?.lockedUntil) return false;
-  const { id } = await deps.mailer.send({
-    to: email,
-    region: deps.workspace.region,
-    subject: "Your account was locked",
-    text: `Someone entered the wrong password for your account ${WRONG_PASSWORDS_TO_LOCK} times, so we locked it for ${LOCK_MINUTES} minutes. If this wasn't you, reset your password:\n\n${deps.resetPageLink}`,
-    html: `<p>Someone entered the wrong password for your account ${WRONG_PASSWORDS_TO_LOCK} times, so we locked it for ${LOCK_MINUTES} minutes. If this wasn't you, reset your password:</p><p><a href="${deps.resetPageLink}">Reset your password</a></p>`,
-  });
-  await countStaffEmail(deps, "account", id);
+  await chatNow.send([
+    {
+      to: email,
+      subject: "Your account was locked",
+      text: `Someone entered the wrong password for your account ${WRONG_PASSWORDS_TO_LOCK} times, so we locked it for ${LOCK_MINUTES} minutes. If this wasn't you, reset your password:\n\n${resetPageLink}`,
+      html: `<p>Someone entered the wrong password for your account ${WRONG_PASSWORDS_TO_LOCK} times, so we locked it for ${LOCK_MINUTES} minutes. If this wasn't you, reset your password:</p><p><a href="${resetPageLink}">Reset your password</a></p>`,
+      kind: "account",
+      key: `account-locked/${randomUUID()}`,
+      whose: { db, workspace },
+    },
+  ]);
   return true;
 }
 

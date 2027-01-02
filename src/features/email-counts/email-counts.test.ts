@@ -56,7 +56,7 @@ beforeAll(async () => {
     { id: "u-sam", name: "Sam Lee", email: "sam@example.com", role: "member", ticketEmails: true },
   ]);
   bolt = await makeWorkspace({ main, workspaces }, { id: "w-bolt", name: "Bolt", slug: "bolt" }, [{ id: "u-bo", name: "Bo Lt", email: "bo@example.com", ticketEmails: true }]);
-  acmeAuth = createAuth(acme, { regionDb: await regionDbs("uk"), main, workspaceId: "w-acme", region: "uk", mailer: { send: (mail) => by.mailer.send(mail) }, nextjs: false });
+  acmeAuth = createAuth(acme, { regionDb: await regionDbs("uk"), main, workspaceId: "w-acme", region: "uk", chatNow: testChatNowMail(regionDbs, { through: { send: (mail) => by.mailer.send(mail) } }).chatNow, nextjs: false });
 });
 
 beforeEach(async () => {

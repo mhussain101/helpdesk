@@ -1,13 +1,10 @@
 // The hand-over after email verification (#78), against a real Postgres (PGlite, in memory). No mocks.
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { session } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";
 import { createAuth, type Auth } from "@/lib/auth";
-import { fileMailer } from "@/lib/mailer";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases } from "@/test/databases";
 import { makeWorkspace } from "@/test/workspaces";
 import { startHandover, takeHandover } from "./handover";
@@ -20,10 +17,9 @@ let beta: { auth: Auth; db: WorkspaceDb };
 beforeEach(async () => {
   const dbs = await testDatabases();
   const regionDb = await dbs.regionDbs("eu");
-  const mailer = fileMailer(await mkdtemp(path.join(tmpdir(), "mail-")));
   const open = async (id: string, slug: string) => {
     const db = await makeWorkspace(dbs, { id, name: slug, slug }, [{ id: "u1", name: "priya", email: "priya@example.com" }]);
-    return { db, auth: createAuth(db, { regionDb, main: dbs.main, workspaceId: id, region: "eu", mailer, nextjs: false }) };
+    return { db, auth: createAuth(db, { regionDb, main: dbs.main, workspaceId: id, region: "eu", chatNow: testChatNowMail(dbs.regionDbs).chatNow, nextjs: false }) };
   };
   ({ db, auth } = await open("w1", "acme"));
   beta = await open("w2", "beta");

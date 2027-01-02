@@ -12,7 +12,6 @@ import { staffWorkspaceHere } from "@/features/workspaces/staff-workspace";
 import { getStaffAuth } from "@/lib/auth";
 import { createDnsLookup } from "@/lib/dns-lookup";
 import { createDomainService } from "@/lib/domain-service";
-import { createMailer } from "@/lib/mailer";
 import { changeSubdomain, newSubdomainError, sendSubdomainChanged, type ChangeSubdomainErrors } from "./change-subdomain";
 import { saveEmailSettings, type EmailSettingsErrors, type EmailSettingsValues } from "./email-settings";
 import { addOwnDomain, checkOwnDomain, removeOwnDomain } from "./own-domain";
@@ -132,7 +131,7 @@ export async function changeSubdomainAction(_prev: ChangeSubdomainState, formDat
   const here = await staffWorkspaceHere();
   if (!here) notFound();
   const auth = await getStaffAuth(here);
-  const deps = { auth, region: here.region, regionDbs: getRegionDb, main: await getMainDb(), mailer: createMailer(), headers: requestHeaders };
+  const deps = { auth, region: here.region, main: await getMainDb(), chatNow: liveChatNowMail(), headers: requestHeaders };
   const result = await changeSubdomain(deps, inWorkspace, { subdomain, password: String(formData.get("password") ?? "") });
   if (!result) notFound();
   if (!result.ok) return { subdomain, fieldErrors: {}, ...result };

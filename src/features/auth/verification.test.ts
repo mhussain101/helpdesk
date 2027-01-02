@@ -12,6 +12,7 @@ import { databaseNameFor, type DatabaseServer, type WorkspaceDirectory } from "@
 import { createAuth } from "@/lib/auth";
 import { readCapturedEmails } from "@/lib/captured-emails";
 import { fileMailer, type Mailer } from "@/lib/mailer";
+import { testChatNowMail } from "@/test/chatnow-emails";
 import { testDatabases, type MemoryServer } from "@/test/databases";
 import { verifiedOwner } from "@/test/workspaces";
 import { changeEmail } from "./change-email";
@@ -53,7 +54,7 @@ async function signUp(overrides: Partial<typeof input> = {}) {
 /** The workspace a sign-up made, once verified: its own database and logins. */
 async function opened(workspaceId: string) {
   const own = await workspaces.open(workspaceId);
-  return { db: own, auth: createAuth(own, { regionDb: db, main, workspaceId, region: "eu", mailer, nextjs: false }) };
+  return { db: own, auth: createAuth(own, { regionDb: db, main, workspaceId, region: "eu", chatNow: testChatNowMail(regionDbs, { through: mailer }).chatNow, nextjs: false }) };
 }
 
 describe("sign-up", () => {

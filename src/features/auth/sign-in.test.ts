@@ -40,7 +40,10 @@ beforeEach(async () => {
   emailDir = await mkdtemp(path.join(tmpdir(), "mail-"));
   mailer = fileMailer(emailDir);
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 const email = "priya@example.com";
 const password = "correct-horse-1";
@@ -76,6 +79,7 @@ describe("a lock", () => {
     expect(mails).toHaveLength(1);
     expect(mails[0].text).toContain("locked it for 15 minutes");
     expect(mails[0].text).toContain("http://acme.localhost:3000/forgot-password");
+    expect(mails[0].headers).toEqual({ "Auto-Submitted": "auto-generated" });
   });
 
   it("is not changed by more attempts: no new email, and it still ends 15 minutes after it began", async () => {
@@ -98,6 +102,25 @@ describe("a lock", () => {
     for (let i = 0; i < 4; i++) expect(await attempt(wrong)).toEqual({ ok: false, error: "wrong" });
     expect(await attempt(wrong)).toEqual({ ok: false, error: "locked" });
     expect(await lockEmails()).toHaveLength(2);
+  });
+
+  it("is told even when its email can't be sent, which is tried three times under one key and logged without an address (#463)", async () => {
+    const { chat, workspaceId } = await acmeOwner();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await wrongTimes(4);
+    chat.failNext(Infinity);
+    expect(await attempt(wrong)).toEqual({ ok: false, error: "locked" });
+    expect(chat.tries).toHaveLength(3);
+    const [key, ...others] = new Set(chat.tries.map(({ idempotencyKey }) => idempotencyKey));
+    expect(others).toEqual([]);
+    expect(key).toMatch(/./);
+    expect(key).not.toContain("@");
+    expect(log.mock.calls.flat().join(" ")).toContain(`ChatNow email not sent (account). Workspace: ${workspaceId}`);
+    expect(log.mock.calls.flat().join(" ")).not.toContain(email);
+
+    // The lock is kept, and no more tries are made at its email.
+    expect(await attempt(password)).toEqual({ ok: false, error: "locked" });
+    expect(chat.tries).toHaveLength(3);
   });
 });
 
