@@ -1,4 +1,5 @@
 // The open ticket (#84, TKT-02): its conversation, which is its messages and its history in one thread, with its files.
+// It is looked up in one workspace's own database (requireWorkspace), so another workspace's tickets can't be reached: an ID from there simply isn't found.
 import { and, asc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import { customer, message, ticket, type MESSAGE_KINDS, type LeftOut } from "@/db/workspace-schema";
 import type { WorkspaceDb } from "@/db/workspaces";

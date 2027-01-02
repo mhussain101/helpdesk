@@ -78,15 +78,16 @@ Read this before changing the database, sign-in, workspaces or files.
   finds or makes them, `fillName()` gives a name to one who has none, and `emailInput` and `emailOf()` are the rule for an address and the way to tidy it.
   A bigger query takes the condition `hasEmail(address)`. **That comparison, ignoring case, is never written anywhere else**: `email-comparison.test.ts` there
   reads the source and refuses it (`email-comparison.wrong.ts` has some on purpose, and fails `npm run check` if the check stops working).
-- `src/features/tickets/`: one file for each subject (#497), its tests beside it. No file is "everything about tickets", and none re-exports another: import the
-  subject you need.
+- `src/features/tickets/`: one file for each subject (#497), its tests beside it unless this says where. No file is "everything about tickets", and none
+  re-exports another: import the subject you need. Every function takes one workspace's database, so another workspace's ticket can't be reached: an ID from there isn't found.
   `new-ticket.ts`: making a ticket, the rules for a subject and a message, and `insertTicket()`, which gives the next number.
   `staff-changes.ts`: what staff change: the header's fields, the customer (tests: `ticket-customer.test.ts`), a reply and a note.
   `deleted-tickets.ts`: deleting, restoring, a deleted ticket's page, and what the daily job erases. `spam.ts`: "Mark as spam" and its Undo.
   `inbox-list.ts`: the inbox's list. `open-ticket.ts`: `getTicket()`, the open ticket's conversation with its files.
   `sample-ticket.ts`: making the sample ticket, and what a sample can't have; `sample-to-reply.ts`: what its sheet shows.
-  `email-answers.ts`: the ticket an email answers, the customer's reply on it, and reopening when an email couldn't be delivered.
-  `ccs.ts`: a ticket's CCs. `customer-tickets.ts`: a customer's tickets. `staff.ts`: staff by name. `ticket-times.ts`: dates and times.
+  `email-answers.ts`: the ticket an email answers, the customer's reply on it, and reopening when an email couldn't be delivered (tests: `place.test.ts`, and those
+  of `src/features/receiving/`).
+  `ccs.ts`: a ticket's CCs. `customer-tickets.ts`: a customer's tickets (tests: `ticket-customer.test.ts`). `staff.ts`: staff by name. `ticket-times.ts`: dates and times.
   **A new subject** gets a file of its own, with its tests. Two files never import each other, directly or through a third, not even for a type: what both need
   goes in the one that needs nothing of the other, as what a sample can't have does. What one neighbour needs is exported from its subject's file, for it to import there.
 - `src/features/tickets/place.ts`: `place()`, the one way a customer's message becomes a ticket or a reply on one: the customer, the CCs, the files, the
