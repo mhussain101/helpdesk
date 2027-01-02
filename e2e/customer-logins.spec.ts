@@ -48,7 +48,7 @@ test("a customer signs up, is signed in by the emailed link, and signs out", { t
 
   // On every customer page, until they sign out.
   await customer.getByRole("link", { name: "Contact us" }).click();
-  await expect(customer.getByRole("heading", { level: 1, name: "Contact Smoke Test Co" })).toBeVisible();
+  await expect(customer.getByRole("heading", { level: 1, name: "New request" })).toBeVisible();
   await menuOf(customer, "Tom Baker").click();
   await expect(customer.getByRole("banner").getByText(email)).toBeVisible();
   await expectFits(customer);

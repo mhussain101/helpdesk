@@ -39,7 +39,7 @@ there is nothing at the top right. Under the fields: "Enter your first name", "E
 at least 10 characters" and "Tick the box to show you're not a robot", with the cursor in First name. Step 2: "This password has appeared
 in a data breach. Choose a different password", with the cursor there and everything typed still there. Step 3: "Check your email", with
 the customer's address in bold and "The link works for 24 hours." Step 4: the business's page, with a round button "TB" in place of
-"Sign in". Step 5: the button is on the form's page too; it opens a menu with "Tom Baker", the address and "Sign out". Step 6: the
+"Sign in". Step 5: "New request", with the button there too; it opens a menu with "Tom Baker", the address and "Sign out". Step 6: the
 business's page, with "Sign in" again. Step 7: the customers' sign-in page, with "Email address verified" and the address filled in,
 and nobody signed in; then "This link no longer works" and "Sign up again to get a new link.", whose button opens the sign-up page.
 Nothing sticks out at the side on any page.
