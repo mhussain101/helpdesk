@@ -9,48 +9,13 @@ import {
 } from "./helpers";
 import { inbox, listMenu, newTicketButton, nothingOpen, rows, sampleRowStart, statusButton } from "./inbox-list";
 import { newTicketSheet, openNewTicket, typeInTicket, type NewTicket } from "./new-ticket-sheet";
+import { customerPanel, line, theTicket, ticketOn, time } from "./open-ticket";
 
-/** The open ticket with this subject, and what is on it. A ticket that Next keeps hidden is no region, so it isn't found. */
-function ticketOn(page: Page, subject: string) {
-  const ticket = page.getByRole("region", { name: subject, exact: true });
-  const composer = ticket.getByRole("form", { name: "Add to this ticket" });
-  return {
-    ticket,
-    title: ticket.getByRole("heading", { level: 1 }),
-    status: ticket.getByLabel("Status", { exact: true }),
-    priority: ticket.getByLabel("Priority"),
-    assignee: ticket.getByLabel("Assignee"),
-    edit: ticket.getByRole("button", { name: "Edit", exact: true }),
-    subject: ticket.getByLabel("Subject"),
-    saveSubject: ticket.getByRole("button", { name: "Save subject" }),
-    /** The conversation: messages and history lines, oldest first. */
-    entries: ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem"),
-    composer,
-    /** The half of the switch with this word, which has the colour: the radio button in it is invisible. */
-    half: (word: "Reply" | "Internal note") => composer.locator("label").filter({ has: page.getByRole("radio", { name: word }) }),
-    asReply: composer.getByRole("radio", { name: "Reply" }),
-    asNote: composer.getByRole("radio", { name: "Internal note" }),
-    reply: composer.getByLabel("Your reply"),
-    note: composer.getByLabel("Your internal note"),
-    setTo: composer.getByLabel("Then set status to"),
-    send: composer.getByRole("button", { name: "Send reply" }),
-    addNote: composer.getByRole("button", { name: "Add note" }),
-  };
-}
-
-/** Makes a ticket from New ticket, for Sam Lee unless told otherwise, and gives it, open. */
-async function createTicket(
-  page: Page,
+/** A ticket for Sam Lee, unless told otherwise. */
+const samsTicket = (
   { subject, message = "Please help.", email = "sam@example.com", name = "Sam Lee", priority, assignee }: Pick<NewTicket, "subject"> & Partial<Pick<NewTicket, "message" | "email" | "name" | "priority" | "assignee">>,
-) {
-  await typeInTicket(page, { subject, message, email, nameIfNew: name, priority, assignee });
-  return ticketOn(page, subject);
-}
+): NewTicket => ({ subject, message, email, nameIfNew: name, priority, assignee });
 
-/** How a time is written on a ticket and in the list. */
-const time = String.raw`\d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d`;
-/** A history line, all of it. */
-const line = (words: string) => new RegExp(`^${words.replace(/[.?]/g, "\\$&")} · ${time}$`);
 /** The time on an entry of the conversation. */
 const timeOf = async (entry: Locator) => (await entry.locator("time").textContent())!;
 const row = (page: Page, subject: string) => inbox(page).getByRole("link", { name: new RegExp(`^${subject}`) });
@@ -278,11 +243,11 @@ test("pressing Create ticket twice makes one ticket, which opens with the custom
 test("a known customer is recognised in New ticket, and the priority and assignee chosen show in the list", { tag: ["@TC-917", "@TC-918", "@TC-919", "@TC-920", "@TC-978"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startHelpdesk(page, { owner: "tickets", width: 1440 });
-  await createTicket(page, { subject: "Cannot print an invoice" });
+  await typeInTicket(page, samsTicket({ subject: "Cannot print an invoice" }));
 
   // The longest subject wraps inside the ticket, and is cut off in the list. Its markup is only text.
   const longest = `<b>Hi</b> ${"s".repeat(240)}`;
-  const long = await createTicket(page, { subject: longest, email: "alex@example.com", name: "Alex Kim" });
+  const long = await typeInTicket(page, samsTicket({ subject: longest, email: "alex@example.com", name: "Alex Kim" }));
   await expect(long.ticket.getByText(/^#3 · created/)).toBeVisible();
   const [title, pane] = await Promise.all([long.title, long.ticket].map(async (e) => (await e.boundingBox())!));
   expect(title.x + title.width).toBeLessThanOrEqual(pane.x + pane.width);
@@ -335,9 +300,9 @@ test("a known customer is recognised in New ticket, and the priority and assigne
 test("a ticket has its own address, which opens only for its own helpdesk, signed in", { tag: ["@TC-921", "@TC-922", "@TC-923", "@TC-924", "@TC-925"] }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   test.setTimeout(90_000);
   const { email } = await startHelpdesk(page, { owner: "tickets", width: 1440 });
-  const refund = await createTicket(page, { subject: "Refund for order 1042" });
+  const refund = await typeInTicket(page, samsTicket({ subject: "Refund for order 1042" }));
   const refundUrl = page.url();
-  const invoice = await createTicket(page, { subject: "Cannot print an invoice" });
+  const invoice = await typeInTicket(page, samsTicket({ subject: "Cannot print an invoice" }));
   const invoiceUrl = page.url();
   expect(invoiceUrl).not.toBe(refundUrl);
 
@@ -387,8 +352,8 @@ test("a ticket has its own address, which opens only for its own helpdesk, signe
 test("status, priority and assignee save at once, each with a line in the history and a change in the list", { tag: ["@TC-926", "@TC-927", "@TC-928", "@TC-929", "@TC-930", "@TC-931", "@TC-932", "@TC-933"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startHelpdesk(page, { owner: "tickets", width: 1440 });
-  await createTicket(page, { subject: "Cannot print an invoice" });
-  const { ticket, status, priority, assignee, setTo, entries } = await createTicket(page, { subject: "Refund for order 1042", priority: "High", assignee: "Unassigned" });
+  await typeInTicket(page, samsTicket({ subject: "Cannot print an invoice" }));
+  const { ticket, status, priority, assignee, setTo, entries } = await typeInTicket(page, samsTicket({ subject: "Refund for order 1042", priority: "High", assignee: "Unassigned" }));
   const inList = row(page, "Refund for order 1042");
 
   await expect(status.locator("option")).toHaveText(["New", "Open", "Pending", "On-hold", "Solved"]);
@@ -441,7 +406,7 @@ test("status, priority and assignee save at once, each with a line in the histor
 test("each status and priority has its own look in the list, and a solved ticket leaves it until it is opened again", { tag: ["@TC-934", "@TC-935", "@TC-936", "@TC-937"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startHelpdesk(page, { owner: "tickets", width: 1440 });
-  const { title, status, priority, entries } = await createTicket(page, { subject: "Refund for order 1042" });
+  const { title, status, priority, entries } = await typeInTicket(page, samsTicket({ subject: "Refund for order 1042" }));
   const list = inbox(page);
   const inList = row(page, "Refund for order 1042");
   const show = async (now: string, then: string) => {
@@ -491,7 +456,7 @@ test("each status and priority has its own look in the list, and a solved ticket
 test("the subject is edited in place, and refused when it is empty or too long", { tag: ["@TC-938", "@TC-939", "@TC-940", "@TC-941", "@TC-942", "@TC-943", "@TC-944", "@TC-945"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startHelpdesk(page, { owner: "tickets", width: 1440 });
-  const { ticket, title, edit, subject, saveSubject, entries } = await createTicket(page, { subject: "Refund for order 1042" });
+  const { ticket, title, edit, subject, saveSubject, entries } = await typeInTicket(page, samsTicket({ subject: "Refund for order 1042" }));
 
   // The field takes the title's place, with everything in it selected.
   await edit.click();
@@ -564,7 +529,7 @@ test("an owner replies to a ticket, and pressing Send reply twice adds one reply
   test.setTimeout(60_000);
   const sam = `sam-${Date.now()}@example.com`;
   await startHelpdesk(page, { owner: "tickets", width: 1440 });
-  const { status, entries, composer, half, asReply, asNote, reply, note, setTo, send, addNote } = await createTicket(page, { subject: "Cannot print an invoice", email: sam });
+  const { status, entries, composer, half, asReply, asNote, reply, note, setTo, send, addNote } = await typeInTicket(page, samsTicket({ subject: "Cannot print an invoice", email: sam }));
 
   // The box starts as a reply to Sam, with Pending chosen.
   await expect(asReply).toBeChecked();
@@ -651,7 +616,7 @@ test("an owner replies to a ticket, and pressing Send reply twice adds one reply
 test("a reply sets the status chosen, and adds no line when the status stays the same", { tag: ["@TC-955", "@TC-956", "@TC-957"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startHelpdesk(page, { owner: "tickets", width: 1440 });
-  const { status, entries, reply, setTo, send } = await createTicket(page, { subject: "Cannot print an invoice" });
+  const { status, entries, reply, setTo, send } = await typeInTicket(page, samsTicket({ subject: "Cannot print an invoice" }));
   await status.selectOption("Pending");
   await expect(entries).toHaveCount(3);
 
@@ -689,7 +654,7 @@ test("a reply that would set New, from a tab opened before the ticket left it, i
   test.setTimeout(60_000);
   const sam = `sam-${Date.now()}@example.com`;
   await startHelpdesk(page, { owner: "tickets", width: 1440 });
-  const { status, entries } = await createTicket(page, { subject: "Two tabs", message: "Hello", email: sam });
+  const { status, entries } = await typeInTicket(page, samsTicket({ subject: "Two tabs", message: "Hello", email: sam }));
   const secondTab = await context.newPage();
   await secondTab.goto(page.url());
   const second = ticketOn(secondTab, "Two tabs");
@@ -722,8 +687,8 @@ test("a reply that would set New, from a tab opened before the ticket left it, i
 test("a half-written reply stays with its ticket, and the reply box stays in sight while the conversation scrolls", { tag: ["@TC-958", "@TC-959"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startHelpdesk(page, { owner: "tickets", width: 1440 });
-  const refund = await createTicket(page, { subject: "Refund for order 1042" });
-  const invoice = await createTicket(page, { subject: "Cannot print an invoice", message: Array.from({ length: 40 }, (_, i) => `Line ${i + 1}`).join("\n") });
+  const refund = await typeInTicket(page, samsTicket({ subject: "Refund for order 1042" }));
+  const invoice = await typeInTicket(page, samsTicket({ subject: "Cannot print an invoice", message: Array.from({ length: 40 }, (_, i) => `Line ${i + 1}`).join("\n") }));
 
   await invoice.reply.fill("Not finished");
   await row(page, "Refund for order 1042").click();
@@ -751,8 +716,8 @@ test("an internal note looks different from a reply, isn't emailed and leaves th
   test.setTimeout(60_000);
   const sam = `sam-${Date.now()}@example.com`;
   await startHelpdesk(page, { owner: "tickets", width: 1440 });
-  const refund = await createTicket(page, { subject: "Refund for order 1042" });
-  const { status, entries, composer, half, asReply, asNote, reply, note, setTo, send, addNote } = await createTicket(page, { subject: "Cannot print an invoice", email: sam });
+  const refund = await typeInTicket(page, samsTicket({ subject: "Refund for order 1042" }));
+  const { status, entries, composer, half, asReply, asNote, reply, note, setTo, send, addNote } = await typeInTicket(page, samsTicket({ subject: "Cannot print an invoice", email: sam }));
   await status.selectOption("Pending");
   await expect(entries).toHaveCount(3);
 
@@ -814,7 +779,7 @@ test("an internal note looks different from a reply, isn't emailed and leaves th
 test("tickets fit a phone and a narrow window", { tag: ["@TC-969", "@TC-970", "@TC-971"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await startHelpdesk(page, { owner: "tickets", width: 1440 });
-  const { ticket, status, priority, assignee, edit, subject, composer, asReply, asNote, send, addNote } = await createTicket(page, { subject: "Cannot print an invoice" });
+  const { ticket, status, priority, assignee, edit, subject, composer, asReply, asNote, send, addNote } = await typeInTicket(page, samsTicket({ subject: "Cannot print an invoice" }));
   const list = inbox(page);
   const { sheet } = newTicketSheet(page);
   const back = ticket.getByRole("link", { name: "Back to inbox" });
@@ -886,7 +851,7 @@ test("tickets fit a phone and a narrow window", { tag: ["@TC-969", "@TC-970", "@
 test("tickets follow the device's dark mode", { tag: "@TC-972" }, async ({ page }) => {
   test.setTimeout(60_000);
   await startHelpdesk(page, { owner: "tickets", width: 1440 });
-  const { ticket, title, entries, asNote, note, reply, addNote, send } = await createTicket(page, { subject: "Cannot print an invoice" });
+  const { ticket, title, entries, asNote, note, reply, addNote, send } = await typeInTicket(page, samsTicket({ subject: "Cannot print an invoice" }));
   await reply.fill("Try the newest link.");
   await send.click();
   await expect(entries).toHaveCount(4);
@@ -928,7 +893,7 @@ test("tickets follow the device's dark mode", { tag: "@TC-972" }, async ({ page 
 test("a ticket is created, changed and answered with the keyboard alone", { tag: "@TC-973" }, async ({ page }) => {
   test.setTimeout(60_000);
   await startHelpdesk(page, { owner: "tickets", width: 1440 });
-  await createTicket(page, { subject: "Cannot print an invoice" });
+  await typeInTicket(page, samsTicket({ subject: "Cannot print an invoice" }));
   await openHere(page, "/inbox");
   /** Tab, until the cursor is there, with its violet ring. */
   const tabTo = async (target: Locator) => {
@@ -1051,8 +1016,9 @@ test("an owner sees a customer's tickets on their page and creates one for them 
   // Choosing one opens it. Solving the oldest changes its status there, not its place.
   await table.getByRole("link", { name: "Where is my order?" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Where is my order?");
-  await page.getByRole("region", { name: "Where is my order?" }).getByLabel("Status", { exact: true }).selectOption("solved");
-  await expect(page.getByRole("list", { name: "Conversation" }).getByText(/changed status from New to Solved/)).toBeVisible();
+  const { status, conversation } = ticketOn(page, "Where is my order?");
+  await status.selectOption("solved");
+  await expect(conversation.getByText(/changed status from New to Solved/)).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(samUrl);
   await expect(table.getByRole("row").last()).toHaveText(new RegExp(`^#3Where is my order\\?Solved${time}$`));
@@ -1090,7 +1056,10 @@ test("an owner sees a customer's tickets on their page and creates one for them 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Change my address");
 });
 
-/** Signs up an owner, Priya Shah, whose customer Sam Lee has a phone number and these tickets, from #2. The last is open. */
+/**
+ * Signs up an owner, Priya Shah, whose customer Sam Lee has a phone number and these tickets, from #2.
+ * The last is open. Gives what is on whichever ticket is open; its title is also that of a customer's page.
+ */
 async function startSamsTickets(page: Page, subjects: string[]) {
   const email = `customer-panel-${Date.now()}@example.com`;
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -1110,15 +1079,7 @@ async function startSamsTickets(page: Page, subjects: string[]) {
     await expect(title).toHaveText(subject);
     if (subject !== subjects.at(-1)) await page.goBack();
   }
-  const pane = page.getByRole("region", { name: "Customer", exact: true });
-  return {
-    title,
-    pane,
-    lines: page.getByRole("list", { name: "Conversation" }).getByRole("listitem"),
-    change: pane.getByRole("button", { name: "Change customer" }),
-    customerEmail: pane.getByLabel("Customer email"),
-    customerName: pane.getByLabel("Customer name"),
-  };
+  return theTicket(page);
 }
 
 test("an owner sees who is asking beside a ticket, and their other tickets", { tag: ["@TC-835", "@TC-836", "@TC-837", "@TC-838"] }, async ({ page }) => {
@@ -1146,8 +1107,9 @@ test("an owner sees who is asking beside a ticket, and their other tickets", { t
   await others.filter({ hasText: "Change my address" }).getByRole("link").click();
   await expect(title).toHaveText("Change my address");
   await expect(others).toHaveText([/^Refund for order 1042/, /^Where is my order\?/]);
-  await page.getByRole("region", { name: "Change my address" }).getByLabel("Status", { exact: true }).selectOption("solved");
-  await expect(page.getByRole("list", { name: "Conversation" }).getByText(/changed status from New to Solved/)).toBeVisible();
+  const { status, conversation } = ticketOn(page, "Change my address");
+  await status.selectOption("solved");
+  await expect(conversation.getByText(/changed status from New to Solved/)).toBeVisible();
   await others.filter({ hasText: "Refund for order 1042" }).getByRole("link").click();
   await expect(title).toHaveText("Refund for order 1042");
   await expect(others).toHaveText([/^Change my address[\s\S]*Solved$/, /^Where is my order\?[\s\S]*New$/]);
@@ -1246,13 +1208,13 @@ test("Change customer fits every window when the customer's name is 100 letters 
   test.setTimeout(60_000);
   const name = "N".repeat(100);
   await startHelpdesk(page, { owner: "tickets", width: 1440 });
-  await createTicket(page, { subject: "Long word as a name", name });
+  await typeInTicket(page, samsTicket({ subject: "Long word as a name", name }));
   const sheet = page.getByRole("dialog", { name: "Customer", exact: true });
 
   for (const width of [1280, 1024, 375, 320]) {
     await page.setViewportSize({ width, height: 812 });
     // The pane beside the ticket, and under 1280 px the side sheet.
-    const panel = width < 1280 ? sheet : page.getByRole("region", { name: "Customer", exact: true });
+    const panel = width < 1280 ? sheet : customerPanel(page);
     if (width < 1280) await page.getByRole("button", { name: /^Customer/ }).click();
     await panel.getByRole("button", { name: "Change customer" }).click();
 
@@ -1317,22 +1279,22 @@ test("New ticket is as it was left after Back and Forward, over a dimmed page, a
 
 test("Change customer asks for an email, then a new customer's name, and changes nothing when left", { tag: ["@TC-839", "@TC-840", "@TC-841", "@TC-842", "@TC-843", "@TC-844", "@TC-845"] }, async ({ page }) => {
   test.setTimeout(60_000);
-  const { pane, lines, change, customerEmail, customerName } = await startSamsTickets(page, ["Where is my order?", "Change my address"]);
-  const keep = pane.getByLabel("Keep Sam Lee copied in as a CC");
+  const { pane, entries, change, customerEmail, customerName, keep } = await startSamsTickets(page, ["Where is my order?", "Change my address"]);
+  const keepSam = keep("Sam Lee");
   const samIsBack = async () => {
     await expect(customerEmail).toHaveCount(0);
     await expect(pane.getByRole("heading", { name: "Sam Lee" })).toBeVisible();
     await expect(change).toBeFocused();
-    await expect(lines).toHaveCount(2);
+    await expect(entries).toHaveCount(2);
   };
-  await expect(lines).toHaveCount(2);
+  await expect(entries).toHaveCount(2);
 
   // In place of who they are, over their other tickets.
   await change.click();
   await expect(customerEmail).toBeFocused();
   await expect(customerEmail).toHaveValue("");
   await expect(customerName).toHaveCount(0);
-  await expect(keep).toBeChecked();
+  await expect(keepSam).toBeChecked();
   await expect(pane.getByRole("heading")).toHaveText(["Customer", "Change customer", "Other tickets"]);
   await expect(pane.getByText("sam@example.com")).toHaveCount(0);
   await expect(pane.getByRole("link", { name: /Where is my order\?/ })).toBeVisible();
@@ -1392,23 +1354,23 @@ test("Change customer asks for an email, then a new customer's name, and changes
   // None of it was saved, on the ticket or among the customers.
   await page.reload();
   await expect(pane.getByRole("heading", { name: "Sam Lee" })).toBeVisible();
-  await expect(lines).toHaveCount(2);
+  await expect(entries).toHaveCount(2);
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Customers" }).click();
   await expect(page.getByRole("region", { name: "Customers", exact: true }).getByRole("listitem")).toHaveText([/^Sam Lee/, /^Sample customer/]);
 });
 
 test("an owner moves a ticket to a new customer, then to a known one", { tag: ["@TC-846", "@TC-847", "@TC-848"] }, async ({ page }) => {
   test.setTimeout(60_000);
-  const { title, pane, lines, change, customerEmail, customerName } = await startSamsTickets(page, ["Where is my order?", "Change my address"]);
+  const { title, pane, entries, change, customerEmail, customerName, keep } = await startSamsTickets(page, ["Where is my order?", "Change my address"]);
   const customers = customersList(page);
   const tickets = page.getByRole("region", { name: "Tickets" }).getByRole("table");
-  await expect(lines.nth(0)).toContainText("Sam Lee");
+  await expect(entries.nth(0)).toContainText("Sam Lee");
 
   // The pane, the message, the inbox row and one history line show the new customer.
   await change.click();
   await customerEmail.fill("alex@example.com");
   await customerName.fill("Alex Kim");
-  await pane.getByLabel("Keep Sam Lee copied in as a CC").uncheck();
+  await keep("Sam Lee").uncheck();
   await expectBusy(page, new URL(page.url()).pathname, () => change.click(), "Changing customer");
   await expect(pane.getByRole("heading", { name: "Alex Kim" })).toBeVisible();
   await expect(pane.getByText("alex@example.com", { exact: true })).toBeVisible();
@@ -1416,10 +1378,10 @@ test("an owner moves a ticket to a new customer, then to a known one", { tag: ["
   await expect(pane.getByText("No other tickets")).toBeVisible();
   await expect(pane.getByRole("link", { name: "Open customer" })).toBeVisible();
   await expect(change).toBeVisible();
-  await expect(lines).toHaveCount(3);
-  await expect(lines.nth(0)).toContainText("Alex Kim");
-  await expect(lines.nth(0)).not.toContainText("Sam Lee");
-  await expect(lines.nth(2)).toHaveText(new RegExp(`^Priya Shah changed customer from Sam Lee to Alex Kim · ${time}$`));
+  await expect(entries).toHaveCount(3);
+  await expect(entries.nth(0)).toContainText("Alex Kim");
+  await expect(entries.nth(0)).not.toContainText("Sam Lee");
+  await expect(entries.nth(2)).toHaveText(line("Priya Shah changed customer from Sam Lee to Alex Kim"));
   await expect(inbox(page).getByRole("link", { name: /Change my address/ })).toContainText("#3 · Alex Kim · Priya Shah");
 
   // It is on Alex's page now, and no longer on Sam's.
@@ -1440,10 +1402,10 @@ test("an owner moves a ticket to a new customer, then to a known one", { tag: ["
   await customerEmail.fill("PRIYA@example.com");
   await expect(pane.getByText("Known customer: Priya Patel")).toHaveCSS("color", colours.green);
   await expect(customerName).toHaveCount(0);
-  await pane.getByLabel("Keep Alex Kim copied in as a CC").uncheck();
+  await keep("Alex Kim").uncheck();
   await change.click();
   await expect(pane.getByRole("heading", { name: "Priya Patel" })).toBeVisible();
   await expect(pane.getByText("priya@example.com", { exact: true })).toBeVisible();
-  await expect(lines).toHaveCount(4);
-  await expect(lines.nth(3)).toHaveText(new RegExp(`^Priya Shah changed customer from Alex Kim to Priya Patel · ${time}$`));
+  await expect(entries).toHaveCount(4);
+  await expect(entries.nth(3)).toHaveText(line("Priya Shah changed customer from Alex Kim to Priya Patel"));
 });

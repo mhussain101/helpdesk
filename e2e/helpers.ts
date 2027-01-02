@@ -340,6 +340,9 @@ export async function signIn(page: Page, email: string, withPassword = password)
   await main.getByRole("button", { name: "Sign in" }).click();
 }
 
+/** The heading of the page that is open: a ticket, but also Customers, a customer's page and the web form's pages. */
+export const title = (page: Page) => page.getByRole("heading", { level: 1 });
+
 export const customersList = (page: Page) => page.getByRole("region", { name: "Customers", exact: true });
 
 /** One character more than a customer's name may have. */
@@ -473,33 +476,6 @@ export async function whileMailIsDown(act: () => Promise<void>) {
   } finally {
     chmodSync(EMAIL_DIR, 0o755);
   }
-}
-
-/** The open ticket with this subject, and what is on it. */
-export function openTicketOn(page: Page, subject = "Where is my parcel") {
-  const ticket = page.getByRole("region", { name: subject, exact: true });
-  const composer = ticket.getByRole("form", { name: "Add to this ticket" });
-  const reply = composer.getByLabel("Your reply");
-  return {
-    ticket,
-    composer,
-    reply,
-    /** The conversation: messages and history lines, oldest first. */
-    lines: ticket.getByRole("list", { name: "Conversation" }).getByRole("listitem"),
-    status: ticket.getByLabel("Status", { exact: true }),
-    /** The mark by a reply's time, by its words. */
-    mark: (words: string) => ticket.getByRole("button", { name: words, exact: true }),
-    /** The mark's details, which repeat its words, for the eyes only. */
-    details: (words: string) => ticket.locator('[aria-hidden="true"]').getByText(words, { exact: true }),
-    sendAgain: ticket.getByRole("button", { name: "Send again" }),
-    /** Sends a reply. then: the status it sets, if not the one chosen already. */
-    send: async (text: string, then?: string) => {
-      await reply.fill(text);
-      if (then) await composer.getByLabel("Then set status to").selectOption(then);
-      await composer.getByRole("button", { name: "Send reply" }).click();
-      await expect(reply).toHaveValue("");
-    },
-  };
 }
 
 /** Corrects the email address of this customer, on their page. */

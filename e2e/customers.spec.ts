@@ -5,13 +5,13 @@ import { chmodSync } from "node:fs";
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import { EMAIL_DIR } from "../src/lib/mailer";
 import {
-  addCustomer, colours, customersList, darkColours, expectBusy, expectCountryShown, expectFieldMessage, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, linkFor, longCustomerName, openHere, openNewCustomer, otherBrowser, signOutFromInbox, signUp, site, tabTo, verify,
+  addCustomer, colours, customersList, darkColours, expectBusy, expectCountryShown, expectFieldMessage, expectFits, expectNoLightBox, expectNoMessage, expectOneFocusOutline, linkFor, longCustomerName, openHere, openNewCustomer, otherBrowser, signOutFromInbox, signUp, site, tabTo, title, verify,
 } from "./helpers";
 import { inbox } from "./inbox-list";
+import { customerPanel, ticketOn, time } from "./open-ticket";
 import { askForLogin, menuOf } from "./customer-login";
 
 const newCustomerSheet = (page: Page) => page.getByRole("dialog", { name: "New customer" });
-const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const sameEmail = "Another customer has that email. Open customer";
 
 /** Signs up an owner, Priya Shah, and opens Customers at 1280 px, which has the sample customer. */
@@ -263,7 +263,7 @@ test("staff see whether a customer has a login, on their page and beside their t
   await addCustomer(page, email, "Tom Baker", "020 7946 0000");
   const details = page.getByRole("region", { name: "Details" });
   const login = details.getByRole("group", { name: "Login" });
-  const beside = page.getByRole("region", { name: "Customer", exact: true });
+  const beside = customerPanel(page);
   const hasLogin = /^Has a login since \d{1,2} [A-Z][a-z]{2,3} \d{4}$/;
 
   // Under Phone, and nothing to type in or to press.
@@ -319,7 +319,7 @@ test("a customer's page shows who they are, refuses bad details and saves good o
   await expect(country).toHaveValue("GB");
   await expect(number).toHaveValue("020 7946 0000");
   await expect(details.getByText("Optional")).toHaveCount(1);
-  for (const time of [created, updated]) await expect(time).toHaveText(/^\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}$/);
+  for (const shown of [created, updated]) await expect(shown).toHaveText(new RegExp(`^${time}$`));
   await page.mouse.move(0, 0);
   await expect(priya.getByRole("button", { name: "Suspend customer" })).toHaveCSS("border-top-color", colours.red);
   await expect(save).toHaveCSS("background-color", colours.violet);
@@ -523,10 +523,11 @@ test("customers fit a phone and a narrow window, and follow the device's dark mo
   const priya = page.getByRole("region", { name: "Priya Patel", exact: true });
   const ticketSheet = page.getByRole("dialog", { name: "New ticket" });
   await priya.getByRole("button", { name: "New ticket" }).click();
-  await ticketSheet.getByLabel("Subject").fill("My order 1042 has not arrived and the tracking page has said out for delivery since Monday");
+  const longSubject = "My order 1042 has not arrived and the tracking page has said out for delivery since Monday";
+  await ticketSheet.getByLabel("Subject").fill(longSubject);
   await ticketSheet.getByLabel("Customer's message").fill("Please help.");
   await ticketSheet.getByRole("button", { name: "Create ticket" }).click();
-  const ticket = page.getByRole("region", { name: /^My order 1042/ });
+  const { ticket } = ticketOn(page, longSubject);
   await expect(ticket).toBeVisible();
   const ticketUrl = page.url();
 
@@ -545,7 +546,7 @@ test("customers fit a phone and a narrow window, and follow the device's dark mo
     expect((await priya.boundingBox())!.width).toBe(width);
     const tickets = priya.getByRole("region", { name: "Tickets" });
     await expect(tickets.getByRole("table")).toBeHidden();
-    await expect(tickets.getByRole("listitem")).toHaveText([/^My order 1042.*#2 · \d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d\s*New$/]);
+    await expect(tickets.getByRole("listitem")).toHaveText([new RegExp(`^My order 1042.*#2 · ${time}\\s*New$`)]);
     await expectFits(page);
     await priya.getByRole("link", { name: "Customers" }).click();
     await expect(page).toHaveURL(/\/customers$/);
@@ -577,7 +578,7 @@ test("customers fit a phone and a narrow window, and follow the device's dark mo
   await expect(sheet.getByRole("button", { name: "Cancel" })).toHaveCSS("color", darkColours.violetText);
   await expectNoLightBox(page);
   await page.goto(ticketUrl);
-  const pane = page.getByRole("region", { name: "Customer", exact: true });
+  const pane = customerPanel(page);
   await expect(pane).toHaveCSS("background-color", darkColours.card);
   await expect(pane.getByRole("heading", { name: "Priya Patel" })).toHaveCSS("color", darkColours.ink);
   await expect(pane.getByRole("button", { name: "Change customer" })).toHaveCSS("color", darkColours.violetText);
@@ -691,7 +692,7 @@ test("staff ask a customer who wrote by email for their details, and the emailed
   // In the ticket's panel: the button with its help. While email is down it says so, and stays.
   await page.reload();
   await inbox(page).getByRole("link", { name: /^Where is my parcel/ }).click();
-  const panel = page.getByRole("region", { name: "Customer", exact: true });
+  const panel = customerPanel(page);
   const button = panel.getByRole("button", { name: "Ask for details" });
   await expect(panel.getByText(`Emails ${tom} a link to add their name and phone number.`)).toBeVisible();
   await expect.poll(async () => (await readCapturedEmails()).filter((m) => m.to === tom).length).toBe(1); // the receipt

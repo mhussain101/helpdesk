@@ -4,17 +4,15 @@ import { expect, test, type Browser, type Locator, type Page } from "@playwright
 import { readCapturedEmails } from "../src/lib/captured-emails";
 import { startHelpdesk } from "./fresh-helpdesk";
 import {
-  anotherOwner, colours, customersList, darkColours, expectBusy, expectFits, expectNoLightBox, expectOneFocusOutline, linkFor, openHere, otherBrowser, sampleSubject, signIn, site, tabTo, toastsOn,
+  anotherOwner, colours, customersList, darkColours, expectBusy, expectFits, expectNoLightBox, expectOneFocusOutline, linkFor, openHere, otherBrowser, sampleSubject, signIn, site, tabTo, title, toastsOn,
 } from "./helpers";
 import { bar, chooseStatus, inbox, listMenu, nothingOpen, rowOf, rows, sampleRowStart, searchBox, sortButton, statusButton, undo } from "./inbox-list";
 import { typeInTicket, type NewTicket } from "./new-ticket-sheet";
+import { customerPanel, line, openFromList, suspend, thread, ticketOn, time } from "./open-ticket";
 
-const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const noMessageOpen = (page: Page) => page.getByRole("region", { name: "No message open" });
 /** The open ticket, held message or customer. By role, which leaves out a page that Next keeps hidden. */
 const pane = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
-const lines = (page: Page) => page.getByRole("list", { name: "Conversation" }).getByRole("listitem");
-const panel = (page: Page) => page.getByRole("region", { name: "Customer", exact: true });
 const suspendedPill = (on: Locator) => on.getByText("Suspended", { exact: true });
 const suspendButton = (page: Page) => pane(page, "Tom Baker").getByRole("button", { name: "Suspend customer" });
 const liftButton = (page: Page) => pane(page, "Tom Baker").getByRole("button", { name: "Lift suspension" });
@@ -22,7 +20,6 @@ const liftButton = (page: Page) => pane(page, "Tom Baker").getByRole("button", {
 const suspensionBox = (page: Page) => pane(page, "Tom Baker").getByRole("status").filter({ hasText: /suspen/i });
 const spamButton = (page: Page) => page.getByRole("button", { name: "Mark as spam" });
 
-const time = String.raw`\d{1,2} [A-Z][a-z]+ \d{4}, \d{2}:\d{2}`;
 const isSuspended = "Tom Baker is suspended. Anything new they send is held, and they are emailed nothing.";
 const darkerViolet = "rgb(76, 29, 149)";
 const redFill = "rgb(254, 226, 226)";
@@ -76,20 +73,15 @@ async function sendIn(outside: Page, to: string, values: { from: string; subject
 /** A ticket for Tom Baker, at this address of his. */
 const fromTom = (email: string, subject: string): NewTicket => ({ subject, message: "It was due on Monday.", email, nameIfNew: "Tom Baker" });
 
-async function open(page: Page, subject: string) {
-  await rowOf(page, subject).getByRole("link").click();
-  await expect(title(page)).toHaveText(subject);
-}
-
 /** From the open ticket, to its customer's page. */
 async function openTom(page: Page) {
-  await panel(page).getByRole("link", { name: "Open customer" }).click();
+  await customerPanel(page).getByRole("link", { name: "Open customer" }).click();
   await expect(title(page)).toHaveText("Tom Baker");
 }
 
 /** Suspends Tom, whose page is open. */
-async function suspend(page: Page) {
-  await suspendButton(page).click();
+async function suspendTom(page: Page) {
+  await suspend(pane(page, "Tom Baker"), suspensionBox(page));
   await expect(suspensionBox(page)).toContainText(isSuspended);
 }
 
@@ -167,7 +159,7 @@ test("a request that isn't confirmed waits in Held, where the owner can read all
   expect(at.x + at.width).toBeLessThanOrEqual(whole.x + whole.width);
 
   // Choosing one opens the whole message, with nothing to reply in and no customer beside it.
-  await open(page, "Where is my parcel");
+  await openFromList(page, "Where is my parcel");
   await expect(parcel.getByRole("link")).toHaveAttribute("aria-current", "page");
   const message = pane(page, "Where is my parcel");
   await expect(message.getByText(new RegExp(`^Held · ${time}$`))).toBeVisible();
@@ -182,13 +174,13 @@ test("a request that isn't confirmed waits in Held, where the owner can read all
   await expect(message.getByRole("button", { name: "Make a ticket" })).toHaveCSS("background-color", colours.violet);
   await expect(parcel).toHaveCSS("background-color", colours.selected);
   await expect(page.getByLabel("Your reply")).toHaveCount(0);
-  await expect(panel(page)).toHaveCount(0);
+  await expect(customerPanel(page)).toHaveCount(0);
 
   // Reload, Back and Forward keep to it.
   await page.reload();
   await expect(title(page)).toHaveText("Where is my parcel");
   await expect(statusButton(page)).toHaveText("Status: Held");
-  await open(page, "Cheap watches");
+  await openFromList(page, "Cheap watches");
   await page.goBack();
   await expect(title(page)).toHaveText("Where is my parcel");
   await page.goForward();
@@ -203,7 +195,7 @@ test("a request that isn't confirmed waits in Held, where the owner can read all
   await expect(rows(page)).toHaveCount(3);
 
   // The whole of a long subject is above its message.
-  await open(page, long);
+  await openFromList(page, long);
   expect(await title(page).evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
 });
 
@@ -216,18 +208,18 @@ test("a held message is made a ticket once, and its sender gets a receipt", { ta
   await openHere(page, "/inbox?status=held");
 
   // Above the message: the ticket opens beside the list, which no longer has it.
-  await open(page, "Where is my parcel");
+  await openFromList(page, "Where is my parcel");
   await expectBusy(page, "/inbox/held/", () => pane(page, "Where is my parcel").getByRole("button", { name: "Make a ticket" }).click(), "Making ticket");
   await expect(page).toHaveURL(/\/inbox\/[0-9a-f-]{36}\?status=held$/);
-  const ticket = pane(page, "Where is my parcel");
+  const { ticket, status, priority, assignee } = ticketOn(page, "Where is my parcel");
   await expect(ticket.getByText(/^#2 · created .+ from the web form$/)).toBeVisible();
-  await expect(ticket.getByLabel("Status", { exact: true })).toHaveValue("new");
-  await expect(ticket.getByLabel("Priority")).toHaveValue("normal");
-  await expect(ticket.getByLabel("Assignee").locator("option:checked")).toHaveText("Unassigned");
-  await expect(lines(page)).toHaveCount(3);
-  await expect(lines(page).nth(0)).toContainText("Please help.");
-  await expect(lines(page).nth(1)).toHaveText(new RegExp(`^Tom Baker created the ticket from the web form · ${time}$`));
-  await expect(lines(page).nth(2)).toHaveText(new RegExp(`^Priya Shah made the ticket from a held message · ${time}$`));
+  await expect(status).toHaveValue("new");
+  await expect(priority).toHaveValue("normal");
+  await expect(assignee.locator("option:checked")).toHaveText("Unassigned");
+  await expect(thread(page)).toHaveCount(3);
+  await expect(thread(page).nth(0)).toContainText("Please help.");
+  await expect(thread(page).nth(1)).toHaveText(line("Tom Baker created the ticket from the web form"));
+  await expect(thread(page).nth(2)).toHaveText(line("Priya Shah made the ticket from a held message"));
   await expect(statusButton(page)).toHaveText("Status: Held");
   await expect(rows(page)).toHaveText([/^Parcel for Ana/, /^Blue kettle/]);
 
@@ -248,7 +240,7 @@ test("a held message is made a ticket once, and its sender gets a receipt", { ta
   await expect(rows(page)).toHaveText([/^Parcel for Ana/]);
 
   // With a search on, the search stays, and clearing it leads back to Held.
-  await open(page, "Parcel for Ana");
+  await openFromList(page, "Parcel for Ana");
   await searchBox(page).fill("parcel");
   await expect(page).toHaveURL(/\/inbox\/held\/[0-9a-f-]{36}\?status=held&q=parcel$/);
   await expect(inbox(page).getByRole("link", { name: /^Where is my parcel/ })).toBeVisible();
@@ -292,7 +284,7 @@ test("a held message is deleted at once and for good", { tag: ["@TC-1614", "@TC-
   await expect(outside).toHaveURL(/\/contact$/);
 
   // Above the open message: back to the list, and Back doesn't bring it back.
-  await open(page, "Broken lid");
+  await openFromList(page, "Broken lid");
   await pane(page, "Broken lid").getByRole("button", { name: "Delete" }).click();
   await expect(noMessageOpen(page)).toContainText("No message open.Choose one from the list.");
   await expect(inbox(page).getByText("Nothing is held.")).toBeVisible();
@@ -318,12 +310,12 @@ test("a held message that was confirmed or deleted meanwhile opens its ticket, o
   };
   const expectConfirmedTicket = async (subject: string, number: number) => {
     await expect(pane(page, subject).getByText(new RegExp(`^#${number} · created .+ from the web form$`))).toBeVisible();
-    await expect(lines(page)).toHaveCount(2);
-    await expect(lines(page).last()).toContainText("Tom Baker created the ticket from the web form");
+    await expect(thread(page)).toHaveCount(2);
+    await expect(thread(page).last()).toContainText("Tom Baker created the ticket from the web form");
   };
 
   // Delete, above a message that Tom has just confirmed, opens his ticket and deletes nothing.
-  await open(page, "Refund for order 1042");
+  await openFromList(page, "Refund for order 1042");
   await confirm("Refund for order 1042", 2);
   await pane(page, "Refund for order 1042").getByRole("button", { name: "Delete" }).click();
   await expectConfirmedTicket("Refund for order 1042", 2);
@@ -334,7 +326,7 @@ test("a held message that was confirmed or deleted meanwhile opens its ticket, o
   await expectConfirmedTicket("Do you sell lamps", 3);
 
   // The address of a message that was made a ticket opens the ticket.
-  await open(page, "Spare part");
+  await openFromList(page, "Spare part");
   const address = page.url();
   await pane(page, "Spare part").getByRole("button", { name: "Make a ticket" }).click();
   await expect(pane(page, "Spare part").getByText(/^#4 · created/)).toBeVisible();
@@ -344,7 +336,7 @@ test("a held message that was confirmed or deleted meanwhile opens its ticket, o
   await expect(statusButton(page)).toHaveText("Status: Held");
 
   // One that another tab deleted just goes.
-  await open(page, "Old news");
+  await openFromList(page, "Old news");
   const secondTab = await context.newPage();
   await secondTab.goto(page.url());
   await expect(title(secondTab)).toHaveText("Old news");
@@ -362,7 +354,7 @@ test("a held message's address shows nothing to someone signed out or in another
   const { email, tom, subdomain, outside } = await startWithTom(page, browser);
   await sendUnconfirmed(outside, subdomain, { email: tom, subject: "Private question", message: "Please keep this to yourself." });
   await openHere(page, "/inbox?status=held");
-  await open(page, "Private question");
+  await openFromList(page, "Private question");
   const address = page.url();
 
   await outside.goto(address);
@@ -388,9 +380,9 @@ test("the owner suspends a customer, whose replies are then saved but not emaile
   await expect(title(outside)).toHaveText("Request sent");
   await expect.poll(async () => (await emailsTo(tom)).length).toBe(2); // the link and the receipt
   await openHere(page, "/inbox");
-  await open(page, "Where is my parcel");
-  await expect(suspendedPill(panel(page))).toHaveCount(0);
-  await expect(panel(page).getByRole("button", { name: "Ask for details" })).toBeVisible();
+  await openFromList(page, "Where is my parcel");
+  await expect(suspendedPill(customerPanel(page))).toHaveCount(0);
+  await expect(customerPanel(page).getByRole("button", { name: "Ask for details" })).toBeVisible();
 
   // Suspend customer, in red, is on the line of "Customer since", at its right.
   await openTom(page);
@@ -428,41 +420,40 @@ test("the owner suspends a customer, whose replies are then saved but not emaile
 
   // Their ticket is as it was, but for the pill in the panel.
   await openHere(page, "/inbox");
-  await open(page, "Where is my parcel");
-  const ticket = pane(page, "Where is my parcel");
-  const status = ticket.getByLabel("Status", { exact: true });
-  await expect(suspendedPill(panel(page))).toBeVisible();
-  await expect(panel(page).getByRole("button", { name: "Ask for details" })).toHaveCount(0);
+  await openFromList(page, "Where is my parcel");
+  const { ticket, status, sendAgain, asReply, asNote, reply, setTo, send } = ticketOn(page, "Where is my parcel");
+  await expect(suspendedPill(customerPanel(page))).toBeVisible();
+  await expect(customerPanel(page).getByRole("button", { name: "Ask for details" })).toHaveCount(0);
   await expect(status).toHaveValue("new");
-  await expect(lines(page)).toHaveCount(2);
+  await expect(thread(page)).toHaveCount(2);
 
   // The warning, on a reply but not on a note.
   const warning = ticket.getByText("Tom Baker is suspended, so this reply won't be emailed.");
   await expect(warning).toBeVisible();
   await expect(warning).toHaveCSS("color", colours.red);
-  await ticket.getByRole("radio", { name: "Internal note" }).check();
+  await asNote.check();
   await expect(warning).toHaveCount(0);
-  await ticket.getByRole("radio", { name: "Reply" }).check();
+  await asReply.check();
   await expect(warning).toBeVisible();
 
   // A reply is saved with its status, and nothing is emailed.
   const before = (await emailsTo(tom)).length;
   const notEmailed = "Not emailed: the customer was suspended";
-  await ticket.getByLabel("Your reply").fill("It's on its way.");
-  await ticket.getByLabel("Then set status to").selectOption("Solved");
-  await ticket.getByRole("button", { name: "Send reply" }).click();
+  await reply.fill("It's on its way.");
+  await setTo.selectOption("Solved");
+  await send.click();
   await expect(toastsOn(page)).toContainText(notEmailed);
-  await expect(lines(page)).toHaveCount(4);
-  const reply = lines(page).nth(2);
-  await expect(reply).toContainText("It's on its way.");
+  await expect(thread(page)).toHaveCount(4);
+  const sent = thread(page).nth(2);
+  await expect(sent).toContainText("It's on its way.");
   // The crossed-out envelope is beside the reply's time, and again in the grey line under it.
   const [crossedEnvelope, tick] = ['svg path[d$="M3 3l18 18"]', 'svg path[d*="M8 12.5l2.8 2.8"]'];
-  await expect(reply.getByRole("button", { name: notEmailed }).locator(crossedEnvelope)).toBeVisible();
-  await expect(reply.getByRole("paragraph").filter({ hasText: notEmailed }).locator(crossedEnvelope)).toBeVisible();
-  await expect(reply.getByRole("paragraph").filter({ hasText: notEmailed })).toHaveCSS("color", colours.grey);
-  await expect(lines(page).nth(3)).toContainText("Priya Shah changed status from New to Solved");
+  await expect(sent.getByRole("button", { name: notEmailed }).locator(crossedEnvelope)).toBeVisible();
+  await expect(sent.getByRole("paragraph").filter({ hasText: notEmailed }).locator(crossedEnvelope)).toBeVisible();
+  await expect(sent.getByRole("paragraph").filter({ hasText: notEmailed })).toHaveCSS("color", colours.grey);
+  await expect(thread(page).nth(3)).toContainText("Priya Shah changed status from New to Solved");
   await expect(status).toHaveValue("solved");
-  await expect(ticket.getByRole("button", { name: "Send again" })).toHaveCount(0);
+  await expect(sendAgain).toHaveCount(0);
   expect(await emailsTo(tom)).toHaveLength(before);
 
   // Lifted: the pill and the box go, and the page says so, once.
@@ -482,12 +473,12 @@ test("the owner suspends a customer, whose replies are then saved but not emaile
 
   // The reply can now be sent. All statuses leaves out Solved.
   await openHere(page, "/inbox?status=solved");
-  await open(page, "Where is my parcel");
+  await openFromList(page, "Where is my parcel");
   await expect(warning).toHaveCount(0);
-  await expect(reply).toContainText(notEmailed);
-  await reply.getByRole("button", { name: "Send again" }).click();
+  await expect(sent).toContainText(notEmailed);
+  await sent.getByRole("button", { name: "Send again" }).click();
   await expect(toastsOn(page)).toContainText(`Emailed to ${tom}`);
-  await expect(reply.getByRole("button", { name: `Emailed to ${tom}` }).locator(tick)).toBeVisible();
+  await expect(sent.getByRole("button", { name: `Emailed to ${tom}` }).locator(tick)).toBeVisible();
   await expect.poll(async () => (await emailsTo(tom)).length).toBe(before + 1);
   expect((await emailsTo(tom)).at(-1)!.text).toMatch(/^It's on its way\./);
 });
@@ -504,12 +495,12 @@ test("a suspended customer's email, reply and form request are held, and lifting
   await expect.poll(subjectsToTom).toEqual(["Re: Where is my parcel [#2]"]);
   const link = await sendUnconfirmed(outside, subdomain, { email: tom, subject: "Before" });
   await openHere(page, "/inbox");
-  await open(page, "Where is my parcel");
-  const status = pane(page, "Where is my parcel").getByLabel("Status", { exact: true });
+  await openFromList(page, "Where is my parcel");
+  const { status } = ticketOn(page, "Where is my parcel");
   await status.selectOption("Solved");
-  await expect(lines(page).last()).toContainText("changed status from New to Solved");
+  await expect(thread(page).last()).toContainText("changed status from New to Solved");
   await openTom(page);
-  await suspend(page);
+  await suspendTom(page);
 
   // Everything he sends looks sent to him.
   for (let opening = 1; opening <= 2; opening++) {
@@ -526,15 +517,15 @@ test("a suspended customer's email, reply and form request are held, and lifting
 
   // All four wait in Held, and the ticket is as it was. All statuses leaves out Solved.
   await openHere(page, "/inbox?status=solved");
-  await open(page, "Where is my parcel");
+  await openFromList(page, "Where is my parcel");
   await expect(status).toHaveValue("solved");
-  await expect(lines(page)).toHaveCount(3);
+  await expect(thread(page)).toHaveCount(3);
   await openHere(page, "/inbox?status=held");
   await expect(rows(page)).toHaveCount(4);
   for (const subject of ["Before", "Wrong colour", "Cheap kettles", "Any news"]) {
     await expect(rowOf(page, subject)).toContainText("From a suspended customerDeleted for good in 14 days");
   }
-  await open(page, "Cheap kettles");
+  await openFromList(page, "Cheap kettles");
   await expect(pane(page, "Cheap kettles").getByText("Do you sell them?")).toBeVisible();
   await expect(pane(page, "Cheap kettles").getByText("By email", { exact: true })).toBeVisible();
 
@@ -543,11 +534,11 @@ test("a suspended customer's email, reply and form request are held, and lifting
   const cameIn = await timeOf(pane(page, "Cheap kettles").getByText(/^Held · /));
   await rowOf(page, "Cheap kettles").getByRole("button", { name: "Make a ticket" }).click();
   await expect(pane(page, "Cheap kettles").getByText(/^#3 · created .+ by email$/)).toBeVisible();
-  await expect(lines(page).last()).toContainText("Priya Shah made the ticket from a held message");
-  expect(await Promise.all([0, 1].map((line) => timeOf(lines(page).nth(line))))).toEqual([cameIn, cameIn]);
-  expect(Date.parse((await timeOf(lines(page).nth(2)))!)).toBeGreaterThan(Date.parse(cameIn!));
+  await expect(thread(page).last()).toContainText("Priya Shah made the ticket from a held message");
+  expect(await Promise.all([0, 1].map((at) => timeOf(thread(page).nth(at))))).toEqual([cameIn, cameIn]);
+  expect(Date.parse((await timeOf(thread(page).nth(2)))!)).toBeGreaterThan(Date.parse(cameIn!));
   await expect(rows(page)).toHaveCount(3);
-  await expect(suspendedPill(panel(page))).toBeVisible();
+  await expect(suspendedPill(customerPanel(page))).toBeVisible();
   expect(await subjectsToTom()).toHaveLength(2);
 
   // Lifting lets the rest through: the requests' receipts go, and the reply is on its ticket, which is open again.
@@ -559,18 +550,18 @@ test("a suspended customer's email, reply and form request are held, and lifting
   await expect(inbox(page).getByText("Nothing is held.")).toBeVisible();
   await openHere(page, "/inbox");
   await expect(rowOf(page, "Before")).toBeVisible();
-  await open(page, "Where is my parcel");
+  await openFromList(page, "Where is my parcel");
   await expect(status).toHaveValue("open");
-  await expect(lines(page)).toHaveCount(5);
-  await expect(lines(page).nth(3)).toContainText("Any news on my parcel?");
-  await expect(lines(page).nth(4)).toContainText("Tom Baker replied, so status changed from Solved to Open");
+  await expect(thread(page)).toHaveCount(5);
+  await expect(thread(page).nth(3)).toContainText("Any news on my parcel?");
+  await expect(thread(page).nth(4)).toContainText("Tom Baker replied, so status changed from Solved to Open");
 });
 
 test("lifting a suspension says when one held message became a ticket", { tag: "@TC-1639" }, async ({ page, browser }: { page: Page; browser: Browser }) => {
   const { tom, subdomain, outside } = await startWithTom(page, browser);
   await typeInTicket(page, fromTom(tom, "Where is my parcel"));
   await openTom(page);
-  await suspend(page);
+  await suspendTom(page);
   await sendForm(outside, subdomain, { email: tom, subject: "Gift card" });
   await liftButton(page).click();
   await expect(suspensionBox(page)).toHaveText("Suspension lifted. 1 held message from Tom Baker is now a ticket.");
@@ -581,13 +572,13 @@ test("an owner marks a ticket as spam, undoes it, and restores one from Deleted 
   const { tom, address, outside } = await startWithTom(page, browser);
 
   // Not on the sample ticket.
-  await open(page, sampleSubject);
+  await openFromList(page, sampleSubject);
   await expect(page.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
   await expect(spamButton(page)).toHaveCount(0);
 
   await typeInTicket(page, fromTom(tom, "Gift card"));
   await typeInTicket(page, fromTom(tom, "Cheap watches"));
-  const suspended = suspendedPill(panel(page));
+  const suspended = suspendedPill(customerPanel(page));
 
   // Between Edit and Delete, in red, with a light red fill under the pointer.
   const buttons = pane(page, "Cheap watches").getByRole("button");
@@ -605,7 +596,7 @@ test("an owner marks a ticket as spam, undoes it, and restores one from Deleted 
   await expect(rows(page)).toHaveText([/^Gift card/, sampleRowStart]);
   await page.reload();
   await expectSpamBar(page, 3);
-  await open(page, "Gift card");
+  await openFromList(page, "Gift card");
   await expect(suspended).toBeVisible();
   await page.goBack();
   await expectSpamBar(page, 3);
@@ -614,8 +605,8 @@ test("an owner marks a ticket as spam, undoes it, and restores one from Deleted 
   await expect(await sendIn(outside, address, { from: `Tom Baker <${tom}>`, subject: "Refund please" })).toHaveText("Held in Smoke Test Co: From a suspended customer. Nothing was sent.");
   await expectBusy(page, "/inbox/", () => undo(page).click(), "Restoring");
   await expect(title(page)).toHaveText("Cheap watches");
-  await expect(lines(page).nth(-2)).toHaveText(new RegExp(`^Priya Shah marked the ticket as spam · ${time}$`));
-  await expect(lines(page).last()).toHaveText(new RegExp(`^Priya Shah restored the ticket · ${time}$`));
+  await expect(thread(page).nth(-2)).toHaveText(line("Priya Shah marked the ticket as spam"));
+  await expect(thread(page).last()).toHaveText(line("Priya Shah restored the ticket"));
   await expect(suspended).toHaveCount(0);
   await expect(rowOf(page, "Refund please")).toBeVisible();
   await expect(page.getByText(/Suspension lifted|held message/)).toHaveCount(0);
@@ -627,7 +618,7 @@ test("an owner marks a ticket as spam, undoes it, and restores one from Deleted 
   await expect(rows(page)).toHaveText([`Cheap watches#3 · Tom Baker · Marked as spamDeleted for good on ${goneAt}Restore`]);
   await rows(page).getByRole("button", { name: "Restore" }).click();
   await expect(title(page)).toHaveText("Cheap watches");
-  await expect(lines(page).last()).toContainText("Priya Shah restored the ticket");
+  await expect(thread(page).last()).toContainText("Priya Shah restored the ticket");
   await expect(suspended).toBeVisible();
 
   // Suspended already: the bar doesn't say so, and Undo leaves them suspended.
@@ -649,12 +640,12 @@ test("automatic replies, failure notices, staff mail and a loop are held, and on
 
   // Priya replies, which leaves the ticket Pending.
   await page.reload();
-  await open(page, "Where is my parcel");
-  const parcel = pane(page, "Where is my parcel");
-  await parcel.getByLabel("Your reply").fill("Is this the right address?");
-  await parcel.getByRole("button", { name: "Send reply" }).click();
-  await expect(lines(page).nth(2)).toContainText(`Emailed to ${tom}`);
-  await expect(lines(page)).toHaveCount(4);
+  await openFromList(page, "Where is my parcel");
+  const parcel = ticketOn(page, "Where is my parcel");
+  await parcel.reply.fill("Is this the right address?");
+  await parcel.send.click();
+  await expect(thread(page).nth(2)).toContainText(`Emailed to ${tom}`);
+  await expect(thread(page)).toHaveCount(4);
   const [sentToTom, sentToPriya] = [await countTo(tom), await countTo(email)];
 
   // An out-of-office answer, delivered twice, a failure notice, Priya's own email and one from the helpdesk's address are held.
@@ -669,8 +660,8 @@ test("automatic replies, failure notices, staff mail and a loop are held, and on
 
   // The ticket has nothing new; the four wait in Held, the newest first.
   await page.reload();
-  await expect(lines(page)).toHaveCount(4);
-  await expect(parcel.getByLabel("Status", { exact: true })).toHaveValue("pending");
+  await expect(thread(page)).toHaveCount(4);
+  await expect(parcel.status).toHaveValue("pending");
   await chooseStatus(page, "Held");
   const row = (subject: string, sender: string, reason: string) => new RegExp(`^${subject}${time}${sender}${reason}Deleted for good in 14 daysMake a ticketDelete$`);
   await expect(rows(page)).toHaveText([
@@ -681,7 +672,7 @@ test("automatic replies, failure notices, staff mail and a loop are held, and on
   ]);
 
   // Let through, Tom's joins the ticket it answers and reopens it, with no line about being held.
-  await open(page, "Out of office");
+  await openFromList(page, "Out of office");
   const message = pane(page, "Out of office");
   await expect(message.getByText("Automatic reply · Deleted for good in 14 days")).toBeVisible();
   await expect(message.getByText("I am away until Monday.")).toBeVisible();
@@ -689,16 +680,16 @@ test("automatic replies, failure notices, staff mail and a loop are held, and on
   const cameIn = await message.getByText(/^Held · /).locator("time").getAttribute("datetime");
   await message.getByRole("button", { name: "Make a ticket" }).click();
   await expect(title(page)).toHaveText("Where is my parcel");
-  await expect(lines(page)).toHaveCount(6);
-  await expect(lines(page).nth(4)).toContainText("I am away until Monday.");
-  await expect(lines(page).nth(4).locator("time")).toHaveAttribute("datetime", cameIn!);
-  await expect(lines(page).nth(5)).toContainText("Tom Baker replied, so status changed from Pending to Open");
+  await expect(thread(page)).toHaveCount(6);
+  await expect(thread(page).nth(4)).toContainText("I am away until Monday.");
+  await expect(thread(page).nth(4).locator("time")).toHaveAttribute("datetime", cameIn!);
+  await expect(thread(page).nth(5)).toContainText("Tom Baker replied, so status changed from Pending to Open");
 
   // Priya's own becomes a ticket of its own, which says who made it.
   await rowOf(page, "A note to myself").getByRole("button", { name: "Make a ticket" }).click();
   await expect(pane(page, "A note to myself").getByText(/^#3 · created .+ by email$/)).toBeVisible();
-  await expect(lines(page)).toHaveCount(3);
-  await expect(lines(page).nth(2)).toContainText("Priya Shah made the ticket from a held message");
+  await expect(thread(page)).toHaveCount(3);
+  await expect(thread(page).nth(2)).toContainText("Priya Shah made the ticket from a held message");
   await expect(rows(page)).toHaveCount(2);
 
   // The 21st email from one sender within the hour is held.
@@ -783,7 +774,7 @@ test("Held, suspending and spam fit a narrow window, and follow dark mode", { ta
   await page.setViewportSize({ width: 320, height: 700 });
   await openHere(page, "/inbox?status=held");
   await expectFits(page);
-  await open(page, "Private question");
+  await openFromList(page, "Private question");
   await expect(inbox(page)).toHaveCount(0);
   const message = pane(page, "Private question");
   const [make, remove] = ["Make a ticket", "Delete"].map((name) => message.getByRole("button", { name }));
@@ -801,7 +792,7 @@ test("Held, suspending and spam fit a narrow window, and follow dark mode", { ta
 
   // The customer's page, with Lift suspension under the box's words, and the bar with Undo under its words.
   await page.goto(customerAddress);
-  await suspend(page);
+  await suspendTom(page);
   await below(liftButton(page), suspensionBox(page).getByRole("paragraph"));
   await expectFits(page);
   await page.getByRole("link", { name: "Customers", exact: true }).first().click();
@@ -827,7 +818,7 @@ test("Held, suspending and spam fit a narrow window, and follow dark mode", { ta
   await page.setViewportSize({ width: 1360, height: 900 });
   await page.emulateMedia({ colorScheme: "dark" });
   await openHere(page, "/inbox?status=held");
-  await open(page, "Private question");
+  await openFromList(page, "Private question");
   await expect(page.locator("body")).toHaveCSS("background-color", darkColours.page);
   await expectNoLightBox(page);
   await expect(title(page)).toHaveCSS("color", darkColours.ink);
@@ -839,7 +830,7 @@ test("Held, suspending and spam fit a narrow window, and follow dark mode", { ta
 
   // The customer's page, suspended and lifted, and the bar.
   await page.goto(customerAddress);
-  await suspend(page);
+  await suspendTom(page);
   await expectNoLightBox(page);
   await expect(suspendedPill(pane(page, "Tom Baker"))).toHaveCSS("color", darkRed);
   await expect(suspensionBox(page)).toHaveCSS("color", darkColours.ink);
