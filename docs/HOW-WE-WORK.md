@@ -136,7 +136,7 @@ Sheet: [Helpdesk — test scripts & results](https://docs.google.com/spreadsheet
 3. **Tester runs it.** For each case the tester records Result (Pass / Fail / Blocked / Not run), Tested by, Date
    and Actual result / notes. Test data: addresses `qa+r{N}-tc<id>@…` and workspaces starting `qa-`.
 4. **File bugs from the failures.** Tell Claude "file bugs from Run – Release N". It opens one issue for each fault,
-   labelled `bug` and ready to build (or `ready-for-human` if you have to decide something), quoting the TC IDs, steps and actual
+   of type Bug, labelled `bug` and ready to build (or `ready-for-human` if you have to decide something), quoting the TC IDs, steps and actual
    results, and links it in the Bug issue column of each case. If the script was wrong rather than the app, the fix PR updates the script.
 
 ## Rules of thumb

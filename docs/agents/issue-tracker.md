@@ -20,7 +20,7 @@ Every open issue has one of GitHub's own types, its state label aside. Whoever f
 | Type | For |
 | --- | --- |
 | `Feature` | Something new that a user can do, and every spec (`Spec: …`), whatever it is about |
-| `Bug` | A fault: something that doesn't do what it should. It keeps the label `bug` too |
+| `Bug` | A fault: something that doesn't do what it should. It has the label `bug` too, but for the smoke test's issue, which has `production-smoke` |
 | `Task` | Upkeep and everything else: refactoring, tests, the automation, a question for the owner, an issue of `/wayfinder` |
 
 - **As you file it**: `gh issue create --type Bug …`. In a cloud session: `gh api repos/mhussain101/helpdesk/issues -f title="…" -f body="…" -f type=Bug -f "labels[]=bug"`.

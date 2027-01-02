@@ -159,7 +159,7 @@ it("tells the owner when any workflow fails: a new one goes in one of the two li
   expect(Object.fromEntries([...watched, ...otherwise])).toEqual(names);
 });
 
-it("gives each issue that a workflow files its type, as nothing starts the check that would miss it", () => {
+it("gives an issue that a workflow files with `gh issue create` its type, as nothing starts the check that would miss it", () => {
   const made = files.flatMap((file) => [...code(file).matchAll(/gh issue create.*/g)].map(([command]) => ({ file, type: command.match(/ --type (\w+)/)?.[1] })));
   expect(made).toEqual([{ file: "production-smoke.yml", type: "Bug" }]);
 });
