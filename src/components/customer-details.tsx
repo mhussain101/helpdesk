@@ -135,7 +135,7 @@ export function CustomerDetailsForm({
   return (
     <div className="max-w-md">
       {/* Always on the page, empty when there is nothing to say, so a screen reader announces the words as they appear. */}
-      <div ref={signedOutBox} role="status" className="[overflow-wrap:anywhere]">
+      <div ref={signedOutBox} role="status" className="scroll-mt-4 [overflow-wrap:anywhere]">
         {signOuts > 0 && (
           <Notice key={signOuts} tone="success">
             {loginOf} is signed out everywhere
